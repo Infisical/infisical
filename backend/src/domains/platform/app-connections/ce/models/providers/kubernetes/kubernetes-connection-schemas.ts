@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { parsePemCertificateChain } from "@app/services/certificate/certificate-fns";
+import { parsePemCertificateChain } from "@app/lib/certificates/x509-fns";
 
 import { AppConnectionProvider } from "../../app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../app-connection-maps";

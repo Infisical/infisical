@@ -1,6 +1,5 @@
 import z from "zod";
 
-import { TChefDataBagItemContent } from "@app/ee/services/secret-sync/chef";
 import { DiscriminativePick } from "@app/lib/types";
 
 import { AppConnectionProvider } from "../../../../ce/models/app-connection-enums";
@@ -40,16 +39,5 @@ export type TGetChefDataBagItem = {
   orgName: string;
   dataBagName: string;
   dataBagItemName: string;
-  gatewayId?: string | null;
-};
-
-export type TUpdateChefDataBagItem = {
-  serverUrl?: string;
-  userName: string;
-  privateKey: string;
-  orgName: string;
-  dataBagName: string;
-  dataBagItemName: string;
-  data: TChefDataBagItemContent;
   gatewayId?: string | null;
 };

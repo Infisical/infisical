@@ -1,9 +1,5 @@
 import { z } from "zod";
 
-import { TAppConnectionCredentialRotations } from "@app/db/schemas/app-connection-credential-rotations";
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
-
-import { TAppConnectionRaw } from "../app-connection-types";
 import { CreateAppConnectionCredentialRotationSchema } from "./app-connection-credential-rotation-schemas";
 import {
   TAzureClientSecretCredentialRotationCredentials,
@@ -15,15 +11,6 @@ import {
   TLdapGeneratedCredential,
   TLdapStrategyConfig
 } from "./ldap-credential-rotation-types";
-
-export type TAppConnectionCredentialRotationRaw = TAppConnectionCredentialRotations;
-
-export type TAppConnectionCredentialRotation = Omit<
-  TAppConnectionCredentialRotationRaw,
-  "encryptedLastRotationMessage"
-> & {
-  lastRotationMessage: string | null;
-};
 
 export type TCreateAppConnectionCredentialRotationSchema = z.infer<typeof CreateAppConnectionCredentialRotationSchema>;
 
@@ -42,60 +29,3 @@ export type TAppConnectionCredentialCredentials =
 
 export type TAppConnectionCredentialRotationGeneratedCredentials =
   (TAppConnectionCredentialRotationGeneratedCredential | null)[];
-
-// We might need to update this in the future to do more in-depth validation if need be
-export type TCredentialRotationValidateMethod = (method: string) => void;
-
-export type TCredentialRotationIssueInitialCredentials<
-  S extends TAppConnectionCredentialRotationStrategyConfig,
-  C extends TAppConnectionCredentialRotationGeneratedCredential
-> = (
-  credentials: Record<string, unknown>,
-  rotationInterval: number
-) => Promise<{
-  strategyConfig: S;
-  generatedCredentials: (C | null)[];
-  updatedCredentials: Record<string, unknown>;
-  postCommitCallback?: () => Promise<void>;
-}>;
-
-export type TCredentialRotationCreateCredential<
-  S extends TAppConnectionCredentialRotationStrategyConfig,
-  C extends TAppConnectionCredentialRotationGeneratedCredential
-> = (
-  strategyConfig: S,
-  credentials: TAppConnectionCredentialCredentials,
-  rotationInterval: number,
-  activeIndex: number
-) => Promise<C>;
-
-export type TCredentialRotationMergeCredentials<C extends TAppConnectionCredentialRotationGeneratedCredential> = (
-  currentCredentials: Record<string, unknown>,
-  newCredential: C
-) => Record<string, unknown>;
-
-export type TCredentialRotationRevokeCredential<
-  S extends TAppConnectionCredentialRotationStrategyConfig,
-  C extends TAppConnectionCredentialRotationGeneratedCredential
-> = (inactiveCredential: C, strategyConfig: S, credentials: TAppConnectionCredentialCredentials) => Promise<void>;
-
-export type TCredentialRotationProviderServices = {
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
-  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
-};
-
-// Factory type — takes connection context, returns typed operations.
-// Mirrors TRotationFactory in secret-rotation-v2.
-export type TCredentialRotationProviderFactory<
-  S extends TAppConnectionCredentialRotationStrategyConfig = TAppConnectionCredentialRotationStrategyConfig,
-  C extends TAppConnectionCredentialRotationGeneratedCredential = TAppConnectionCredentialRotationGeneratedCredential
-> = (
-  connection: TAppConnectionRaw,
-  services: TCredentialRotationProviderServices
-) => {
-  validateConnectionMethod: TCredentialRotationValidateMethod;
-  issueInitialCredentials: TCredentialRotationIssueInitialCredentials<S, C>;
-  createCredential: TCredentialRotationCreateCredential<S, C>;
-  mergeCredentials: TCredentialRotationMergeCredentials<C>;
-  revokeCredential: TCredentialRotationRevokeCredential<S, C>;
-};

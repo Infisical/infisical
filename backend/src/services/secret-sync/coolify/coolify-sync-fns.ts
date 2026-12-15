@@ -8,7 +8,7 @@ import {
   getCoolifyErrorMessage,
   resolveCoolifyGateway,
   TCoolifyConnection,
-  TCoolifyGatewayDeps
+  TGatewayRequestDeps
 } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { GatewayTransportError } from "@app/lib/errors";
@@ -23,7 +23,7 @@ import { COOLIFY_ENV_VAR_NAME_RULE, isManagedByCoolify, isValidCoolifyEnvVarName
 import { CoolifySyncScope } from "./coolify-sync-enums";
 import { TCoolifyEnvVar, TCoolifyEnvVarUpsert, TCoolifySyncWithCredentials } from "./coolify-sync-types";
 
-type TCoolifyEnvVarsApi = { connection: TCoolifyConnection; envsPath: string; deps: TCoolifyGatewayDeps };
+type TCoolifyEnvVarsApi = { connection: TCoolifyConnection; envsPath: string; deps: TGatewayRequestDeps };
 
 type TGatewayV2Service = Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
 type TGatewayPoolService = Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;

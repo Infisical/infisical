@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { RuleViolationError } from "@app/domains/lib/errors";
 
 import { TPowerDnsConnectionConfig } from "../../models/providers/powerdns/powerdns-connection-types";
-import { getPowerDnsZoneRrset, patchPowerDnsZoneRrsets, TPowerDnsGatewayDeps } from "./powerdns-connection-fns";
+import { TGatewayRequestDeps } from "../shared-gateway/gateway-request";
+import { getPowerDnsZoneRrset, patchPowerDnsZoneRrsets } from "./powerdns-connection-fns";
 
 vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: async ({ host }: { host: string }) => [host]
@@ -22,7 +23,7 @@ const deps = {
       throw KMS_REFUSAL;
     }
   }
-} as unknown as TPowerDnsGatewayDeps;
+} as unknown as TGatewayRequestDeps;
 
 describe("PowerDNS gateway refusals", () => {
   it("passes a KMS refusal through when reading a record set", async () => {

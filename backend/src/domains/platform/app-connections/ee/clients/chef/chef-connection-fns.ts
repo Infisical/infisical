@@ -20,9 +20,19 @@ import {
   TChefConnectionConfig,
   TChefDataBag,
   TChefDataBagItem,
-  TGetChefDataBagItem,
-  TUpdateChefDataBagItem
+  TGetChefDataBagItem
 } from "../../models/providers/chef/chef-connection-types";
+
+export type TUpdateChefDataBagItem = {
+  serverUrl?: string;
+  userName: string;
+  privateKey: string;
+  orgName: string;
+  dataBagName: string;
+  dataBagItemName: string;
+  data: TChefDataBagItemContent;
+  gatewayId?: string | null;
+};
 
 const CHEF_REQUEST_TIMEOUT_MS = 30_000;
 const CHEF_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;

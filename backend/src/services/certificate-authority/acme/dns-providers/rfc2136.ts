@@ -5,7 +5,7 @@ import {
   executeWithRfc2136Client,
   getRfc2136ErrorMessage,
   TRfc2136Connection,
-  TRfc2136GatewayDeps
+  TGatewayRequestDeps
 } from "@app/domains/platform/app-connections/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { delay } from "@app/lib/delay";
@@ -30,7 +30,7 @@ const NAMESERVER_QUERY_TIMEOUT_MS = 2000;
 const MAX_NAMESERVERS = 10;
 const SURROUNDING_QUOTES_REGEX = new RE2('^"|"$', "g");
 
-export type TRfc2136ProviderDeps = TRfc2136GatewayDeps & { abortSignal?: AbortSignal };
+export type TRfc2136ProviderDeps = TGatewayRequestDeps & { abortSignal?: AbortSignal };
 
 export const validateRfc2136Zone = (zone: string) => {
   if (zone && !isValidDnsName(zone)) {
@@ -252,7 +252,7 @@ export const rfc2136DeleteTxtRecord = async (
   hostedZoneId: string,
   domain: string,
   value: string,
-  gatewayDeps: TRfc2136GatewayDeps
+  gatewayDeps: TGatewayRequestDeps
 ) => {
   const name = normalizeDnsName(domain);
   const txtValue = value.replace(SURROUNDING_QUOTES_REGEX, "");

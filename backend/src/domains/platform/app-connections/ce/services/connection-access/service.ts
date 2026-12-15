@@ -5,17 +5,8 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
-import {
-  OrgPermissionAppConnectionActions,
-  OrgPermissionSubjects,
-  TOrgPermissionService
-} from "@app/domains/platform/organizations/ce/module";
-import {
-  ProjectPermissionAppConnectionActions,
-  ProjectPermissionSub,
-  TProjectPermissionService,
-  TProjectsService
-} from "@app/domains/platform/projects/ce/module";
+import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
+import { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 
 import { AppConnection } from "../../models/app-connection";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
@@ -31,8 +22,9 @@ import {
   TRefreshedCredentialsCondition,
   TRevealedAppConnection
 } from "../dependencies";
-import { encryptAppConnectionCredentials } from "../helpers/app-connection-credential-cipher";
-import { decryptAppConnection, hashEncryptedCredentials } from "../helpers/decrypt-app-connection";
+import { encryptJson, hashEncryptedCredentials } from "../helpers/connection-cipher";
+import { ConnectionPermissions, orgConnectionCheck, projectConnectionCheck } from "../helpers/connection-permissions";
+import { decryptAppConnection } from "../helpers/decrypt-app-connection";
 import { enterpriseAppCheck } from "../helpers/enterprise-app-check";
 
 export type TValidateAppConnectionUsageByIdDTO = {
@@ -115,25 +107,18 @@ const summarize = (connection: AppConnection): TAppConnectionSummary => {
 };
 
 const saveRefreshed = async (
-  appConnectionStore: Pick<TAppConnectionStore, "replaceCredentials">,
+  appConnectionStore: Pick<TAppConnectionStore, "save">,
   kmsDataKeyService: TCipherPairSource,
   connection: AppConnection | null,
   credentials: TPlaintextCredentials,
   { ifCurrentHash }: TRefreshedCredentialsCondition = {}
 ) => {
   if (!connection) return;
-  if (ifCurrentHash && hashEncryptedCredentials(connection.encryptedCredentials) !== ifCurrentHash) return;
+  const readCredentials = connection.encryptedCredentials;
+  if (ifCurrentHash && hashEncryptedCredentials(readCredentials) !== ifCurrentHash) return;
 
-  const encryptedCredentials = await encryptAppConnectionCredentials({
-    credentials,
-    scope: connection.scope,
-    kmsDataKeyService
-  });
-  await appConnectionStore.replaceCredentials(
-    connection.id,
-    encryptedCredentials,
-    ifCurrentHash ? { ifCurrent: connection.encryptedCredentials } : {}
-  );
+  connection.replaceCredentials(await encryptJson(kmsDataKeyService, connection, credentials));
+  await appConnectionStore.save(connection, ifCurrentHash ? { ifCredentials: readCredentials } : {});
 };
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.toLowerCase().localeCompare(b.name.toLowerCase());
@@ -146,7 +131,8 @@ export class ConnectionAccessService implements TConnectionAccessService {
     private readonly projectPermissionService: TProjectPermissionService,
     private readonly projectsService: TProjectsService,
     private readonly kmsDataKeyService: TKmsDataKeyService,
-    private readonly licenseService: TLicenseService
+    private readonly licenseService: TLicenseService,
+    private readonly connectionPermissions: ConnectionPermissions
   ) {}
 
   async findById(id: string, options?: TReadOptions) {
@@ -218,7 +204,7 @@ export class ConnectionAccessService implements TConnectionAccessService {
       throw new EntityNotFoundError({ message: `Could not find App Connection with ID ${connectionId}` });
     }
 
-    await this.assertMayConnect(connection, actor);
+    await this.connectionPermissions.assert("Connect", connection, actor);
 
     if (!allowedProviders.includes(connection.provider)) {
       throw new RuleViolationError({
@@ -268,28 +254,15 @@ export class ConnectionAccessService implements TConnectionAccessService {
       if (!project) throw new RuleViolationError({ message: `Could not find project with ID ${projectId}` });
 
       const projectPermission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
-      projectPermission.assert({
-        action: ProjectPermissionAppConnectionActions.Connect,
-        subject: ProjectPermissionSub.AppConnections
-      });
+      projectPermission.assert(projectConnectionCheck("Connect"));
 
       projectConnections = (await this.appConnectionStore.listByProvider({ provider, projectId })).filter(
-        (connection) =>
-          projectPermission.can({
-            action: ProjectPermissionAppConnectionActions.Connect,
-            subject: ProjectPermissionSub.AppConnections,
-            fields: { connectionId: connection.id }
-          })
+        (connection) => projectPermission.can(projectConnectionCheck("Connect", connection.id))
       );
     }
 
     const orgConnections = (await this.appConnectionStore.listByProvider({ provider, orgId: actor.org.id })).filter(
-      (connection) =>
-        orgPermission.can({
-          action: OrgPermissionAppConnectionActions.Connect,
-          subject: OrgPermissionSubjects.AppConnections,
-          fields: { connectionId: connection.id }
-        })
+      (connection) => orgPermission.can(orgConnectionCheck("Connect", connection.id))
     );
 
     return [...orgConnections, ...projectConnections].map(summarize).sort(byName);
@@ -324,27 +297,5 @@ export class ConnectionAccessService implements TConnectionAccessService {
       lockExistingForKeyShare: (ids) =>
         runner.run(({ stores }) => stores.appConnectionStore.lockExistingForKeyShare(ids))
     };
-  }
-
-  private async assertMayConnect(connection: AppConnection, actor: TActorContext) {
-    if (connection.projectId) {
-      const permission = await this.projectPermissionService.getProjectPermission({
-        actor,
-        projectId: connection.projectId
-      });
-      permission.assert({
-        action: ProjectPermissionAppConnectionActions.Connect,
-        subject: ProjectPermissionSub.AppConnections,
-        fields: { connectionId: connection.id }
-      });
-      return;
-    }
-
-    const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId: connection.orgId });
-    permission.assert({
-      action: OrgPermissionAppConnectionActions.Connect,
-      subject: OrgPermissionSubjects.AppConnections,
-      fields: { connectionId: connection.id }
-    });
   }
 }

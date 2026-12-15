@@ -36,26 +36,34 @@ catalog, and the code that talks to each provider.
 ## Inside
 
 - `models/`: `AppConnection` (the entity: scope, gateway route, credential and rotation changes), `ConnectionScope`,
-  `GatewayRoute`, `ConnectionMethod` (what a provider and auth method require: a gateway, re-entered credentials on
-  a gateway move, a GitHub App), `ProductConnectionCatalog`, and each provider's enums, schemas and types under
-  `providers/<name>/`. Request types (DTOs) live in the `service.ts` that takes them, queue payloads in
-  `services/scheduled-rotation/service.ts`, and the credential cipher in `services/helpers/`.
+  `GatewayRoute`, `ConnectionMethod` (what a provider and auth method require or allow, read from its
+  `PROVIDER_TRAITS` table: a gateway, a GitHub App, a rotation strategy, a bound external account),
+  `ProductConnectionCatalog`, and each provider's enums, schemas and types under `providers/<name>/`. Models import
+  no other layer of this domain. Request types (DTOs) live in the `service.ts` that takes them, queue payloads in
+  `services/scheduled-rotation/service.ts`, and the rotation provider contract in `services/dependencies.ts`.
   `models/credential-rotation/`: `CredentialRotation` (one method per change: `pause`, `resume`, `reschedule`,
   `recordSuccess`, `recordFailure`) and `RotationSchedule` (when the next run is). The connection's
-  `isAutoRotationEnabled` lives on `app_connections`, so a service writes it beside `pause` and `resume` and passes
-  it to `recordSuccess` and `recordFailure`.
+  `isAutoRotationEnabled` lives on `app_connections`, so a service changes it through
+  `AppConnection.enableAutoRotation` and `disableAutoRotation` beside `pause` and `resume`, and passes it to
+  `recordSuccess` and `recordFailure`.
 - `services/app-connections/service.ts`: create, update, delete, list and usage, for the API.
   `services/connection-access/service.ts`: what other code uses. `services/credential-rotation/` runs and queues
   rotations, `services/scheduled-rotation/` holds what the two queues and the daily cron run, and
   `services/helpers/credential-rotation-changes.ts` creates, pauses and reschedules a rotation with the stores of
-  the connection's transaction.
+  the connection's transaction. Every service encrypts through `services/helpers/connection-cipher.ts` (the
+  connection's project key, else its org key) and checks permissions through `ConnectionPermissions`
+  (`services/helpers/connection-permissions.ts`), which picks the org or project check from the connection.
 - `data-access/`: `AppConnectionStore`, `CredentialRotationStore`, and `ConnectionUsageStore`, each with a contract
   suite in `testing/` that runs on its in-memory double and on Postgres. Seed the in-memory doubles like the tables
   (`InMemoryConnectionUsageStore.usageRows`), so they filter by connection the way the queries do.
+  `AppConnectionStore.save` writes only what the model changed; `ifCredentials` makes it a compare-and-set on the
+  credentials the caller read, for refreshes that race a rotation.
 - `clients/<provider>/`: the calls to each external service. `<provider>-connection-service.ts` is a class
   (`GithubConnectionService`) with the lookups that provider's routes offer; `clients/provider-connection-services.ts`
   builds them. `<provider>-connection-fns.ts` holds the functions syncs, rotations and PKI call with a connection
-  they already hold.
+  they already hold. An HTTP provider that can tunnel takes `TGatewayRequestDeps` and sends through
+  `resolveRequestGatewayId` and `gatewayHttpRequest` (`clients/shared-gateway/gateway-request.ts`) rather than its
+  own copy of the proxy code.
 - `clients/connection-provider-registry.ts`: `ConnectionProviderRegistry`, the only way `services/` reaches provider
   code. It implements `TConnectionProviderRegistry` (`services/dependencies.ts`): list options, validate credentials,
   gateway pool filter, hand credentials to the platform, add the federated credential. A core service never imports
@@ -79,9 +87,12 @@ four `ce/module` services of `domains/platform/gateway`. A provider that tunnels
 Add its folder under `models/providers/` and `clients/`, then register it in `app-connection-enums.ts`,
 `app-connection-maps.ts`, `app-connection-types.ts`, `app-connection-credential-schema-map.ts`,
 `getAppConnectionMethodName`, the maps in `clients/connection-provider-registry.ts` (`listAppConnectionOptions`,
-`validateAppConnectionCredentials`, `TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM`),
-`clients/provider-connection-services.ts`, and `router/index.ts`. A method that authenticates as its gateway goes in
-`ConnectionMethod.authenticatesAsGateway`.
+`validateAppConnectionCredentials`, and `TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM` only if it supports
+platform-managed credentials), `clients/provider-connection-services.ts`, and `router/index.ts`. A method that needs
+a gateway, uses a GitHub App, rotates its own credentials or must stay bound to one external account gets an entry
+in `PROVIDER_TRAITS` (`models/connection-method.ts`); nothing else branches on the provider. A product that offers
+the provider adds it to that product's own list (for example `CERT_MANAGER_CONNECTION_PROVIDERS`), which
+`server/routes/index.ts` passes to `ProductConnectionCatalog.create`.
 
 Write its service as a class that takes `TConnectAppConnection` and its other dependencies in the constructor, and
 throw domain errors from `@app/domains/lib/errors`: lint refuses the HTTP classes anywhere in this domain. Wrap a
@@ -117,6 +128,9 @@ exception goes.
 - **`AppConnectionsModule.providerRegistry` is the concrete `ConnectionProviderRegistry`**, because the options
   route needs the precise option types `listOptions` returns, which `TConnectionProviderRegistry` doesn't declare.
 - **`router/types.ts` imports `clients/`** for the types of the provider services the routes call.
+- **API schemas in `models/` read `@app/db/schemas/app-connections` and `slugSchema`** (`app-connection-schemas.ts`
+  and the provider schemas built on it), because every provider's request and response schema starts from the row
+  schema. Move them to `router/` together with the provider schemas.
 
 The overrides for this domain in `backend/.oxlintrc.json` list exactly the files those last two need. Shrink them as
 the exceptions go.

@@ -17,12 +17,16 @@ import type { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-i
 import { AppConnection, TAppConnectionRecord } from "../models/app-connection";
 import { AppConnectionProvider } from "../models/app-connection-enums";
 import type { TAppConnectionWithFederatedCredential } from "../models/app-connection-federated-credential";
-import type { TAppConnection, TAppConnectionConfig } from "../models/app-connection-types";
+import type { TAppConnection, TAppConnectionConfig, TAppConnectionRaw } from "../models/app-connection-types";
 import {
   AppConnectionCredentialRotationStatus,
   AppConnectionCredentialRotationStrategy
 } from "../models/credential-rotation/app-connection-credential-rotation-enums";
-import type { TCredentialRotationProviderFactory } from "../models/credential-rotation/app-connection-credential-rotation-types";
+import type {
+  TAppConnectionCredentialCredentials,
+  TAppConnectionCredentialRotationGeneratedCredential,
+  TAppConnectionCredentialRotationStrategyConfig
+} from "../models/credential-rotation/app-connection-credential-rotation-types";
 import { CredentialRotation } from "../models/credential-rotation/credential-rotation";
 import type { ProductConnectionCatalog } from "../models/product-connection-catalog";
 
@@ -70,6 +74,9 @@ export type TGatewayConnectionSummary = {
 
 type TGatewayTarget = { gatewayId: string } | { gatewayPoolId: string };
 
+// `ifCredentials` only writes while the stored creds are still the ones the caller read.
+export type TSaveCondition = { ifCredentials?: Buffer };
+
 export type TAppConnectionStore = {
   findById(id: string, options?: TReadOptions): Promise<AppConnection | null>;
   findByIds(
@@ -88,12 +95,10 @@ export type TAppConnectionStore = {
   ): Promise<AppConnection[]>;
   // Skips connections whose project is being deleted.
   listWithDetails(filter: TConnectionListingFilter, options?: TReadOptions): Promise<TAppConnectionListing[]>;
-  // Both return the stored row since the DB sets the timestamps.
+  // Both return the stored row since the DB sets the timestamps. `save` writes only the changed fields, and
+  // answers null when the connection is gone or the condition no longer holds.
   insert(connection: AppConnection): Promise<AppConnection>;
-  save(connection: AppConnection): Promise<AppConnection | null>;
-  // `ifCurrent` only writes if the stored creds are still the ones the caller read.
-  replaceCredentials(id: string, encryptedCredentials: Buffer, condition?: { ifCurrent?: Buffer }): Promise<void>;
-  setAutoRotation(id: string, isAutoRotationEnabled: boolean): Promise<void>;
+  save(connection: AppConnection, condition?: TSaveCondition): Promise<AppConnection | null>;
   // Checks deferred FKs right away so an in-use connection fails here. Tx only.
   delete(connection: AppConnection): Promise<AppConnection | null>;
   // Tx only.
@@ -178,6 +183,62 @@ export type TConnectionProviderRegistry = {
   ): Promise<TAppConnectionRecord>;
   // Adds the values an admin registers to trust a federated connection. Never stored.
   withFederatedCredential(connection: TAppConnection): TAppConnectionWithFederatedCredential;
+};
+
+// We might need to update this in the future to do more in-depth validation if need be
+export type TCredentialRotationValidateMethod = (method: string) => void;
+
+export type TCredentialRotationIssueInitialCredentials<
+  S extends TAppConnectionCredentialRotationStrategyConfig,
+  C extends TAppConnectionCredentialRotationGeneratedCredential
+> = (
+  credentials: Record<string, unknown>,
+  rotationInterval: number
+) => Promise<{
+  strategyConfig: S;
+  generatedCredentials: (C | null)[];
+  updatedCredentials: Record<string, unknown>;
+  postCommitCallback?: () => Promise<void>;
+}>;
+
+export type TCredentialRotationCreateCredential<
+  S extends TAppConnectionCredentialRotationStrategyConfig,
+  C extends TAppConnectionCredentialRotationGeneratedCredential
+> = (
+  strategyConfig: S,
+  credentials: TAppConnectionCredentialCredentials,
+  rotationInterval: number,
+  activeIndex: number
+) => Promise<C>;
+
+export type TCredentialRotationMergeCredentials<C extends TAppConnectionCredentialRotationGeneratedCredential> = (
+  currentCredentials: Record<string, unknown>,
+  newCredential: C
+) => Record<string, unknown>;
+
+export type TCredentialRotationRevokeCredential<
+  S extends TAppConnectionCredentialRotationStrategyConfig,
+  C extends TAppConnectionCredentialRotationGeneratedCredential
+> = (inactiveCredential: C, strategyConfig: S, credentials: TAppConnectionCredentialCredentials) => Promise<void>;
+
+export type TCredentialRotationProviderServices = {
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+};
+
+/** Implemented per strategy in `clients/credential-rotation/`. Mirrors TRotationFactory in secret-rotation-v2. */
+export type TCredentialRotationProviderFactory<
+  S extends TAppConnectionCredentialRotationStrategyConfig = TAppConnectionCredentialRotationStrategyConfig,
+  C extends TAppConnectionCredentialRotationGeneratedCredential = TAppConnectionCredentialRotationGeneratedCredential
+> = (
+  connection: TAppConnectionRaw,
+  services: TCredentialRotationProviderServices
+) => {
+  validateConnectionMethod: TCredentialRotationValidateMethod;
+  issueInitialCredentials: TCredentialRotationIssueInitialCredentials<S, C>;
+  createCredential: TCredentialRotationCreateCredential<S, C>;
+  mergeCredentials: TCredentialRotationMergeCredentials<C>;
+  revokeCredential: TCredentialRotationRevokeCredential<S, C>;
 };
 
 export type TCredentialRotationProviders = Record<

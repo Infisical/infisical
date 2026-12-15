@@ -11,7 +11,8 @@ import {
   TAppConnectionListing,
   TAppConnectionStore,
   TConnectionListingFilter,
-  TGatewayConnectionSummary
+  TGatewayConnectionSummary,
+  TSaveCondition
 } from "../services/dependencies";
 
 const toRecord = (row: TAppConnections): TAppConnectionRecord => ({
@@ -179,39 +180,15 @@ export class AppConnectionStore implements TAppConnectionStore {
     }
   }
 
-  async save(connection: AppConnection): Promise<AppConnection | null> {
+  async save(connection: AppConnection, condition: TSaveCondition = {}): Promise<AppConnection | null> {
     try {
+      const query = this.connection.writer()(TableName.AppConnection).where({ id: connection.id });
+      if (condition.ifCredentials) void query.where({ encryptedCredentials: condition.ifCredentials });
       // Always write orgId so even a no-op save bumps updatedAt.
-      const [row] = await this.connection
-        .writer()(TableName.AppConnection)
-        .where({ id: connection.id })
-        .update({ orgId: connection.orgId, ...connection.pendingChanges() })
-        .returning("*");
+      const [row] = await query.update({ orgId: connection.orgId, ...connection.pendingChanges() }).returning("*");
       return row ? toModel(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "AppConnection: save" });
-    }
-  }
-
-  async replaceCredentials(
-    id: string,
-    encryptedCredentials: Buffer,
-    condition: { ifCurrent?: Buffer } = {}
-  ): Promise<void> {
-    try {
-      const query = this.connection.writer()(TableName.AppConnection).where({ id });
-      if (condition.ifCurrent) void query.where({ encryptedCredentials: condition.ifCurrent });
-      await query.update({ encryptedCredentials });
-    } catch (error) {
-      throw new DatabaseError({ error, name: "AppConnection: replaceCredentials" });
-    }
-  }
-
-  async setAutoRotation(id: string, isAutoRotationEnabled: boolean): Promise<void> {
-    try {
-      await this.connection.writer()(TableName.AppConnection).where({ id }).update({ isAutoRotationEnabled });
-    } catch (error) {
-      throw new DatabaseError({ error, name: "AppConnection: setAutoRotation" });
     }
   }
 

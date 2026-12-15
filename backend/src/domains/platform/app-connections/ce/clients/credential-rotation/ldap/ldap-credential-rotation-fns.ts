@@ -7,6 +7,13 @@ import { logger } from "@app/lib/logger";
 import { DistinguishedNameRegex } from "@app/lib/regex";
 
 import {
+  TLdapCredentialRotationCredentials,
+  TLdapGeneratedCredential,
+  TLdapStrategyConfig
+} from "../../../models/credential-rotation/ldap-credential-rotation-types";
+import { LdapConnectionMethod, LdapProvider } from "../../../models/providers/ldap/ldap-connection-enums";
+import { TLdapConnectionConfig } from "../../../models/providers/ldap/ldap-connection-types";
+import {
   TCredentialRotationCreateCredential,
   TCredentialRotationIssueInitialCredentials,
   TCredentialRotationMergeCredentials,
@@ -14,14 +21,7 @@ import {
   TCredentialRotationProviderServices,
   TCredentialRotationRevokeCredential,
   TCredentialRotationValidateMethod
-} from "../../../models/credential-rotation/app-connection-credential-rotation-types";
-import {
-  TLdapCredentialRotationCredentials,
-  TLdapGeneratedCredential,
-  TLdapStrategyConfig
-} from "../../../models/credential-rotation/ldap-credential-rotation-types";
-import { LdapConnectionMethod, LdapProvider } from "../../../models/providers/ldap/ldap-connection-enums";
-import { TLdapConnectionConfig } from "../../../models/providers/ldap/ldap-connection-types";
+} from "../../../services/dependencies";
 import {
   buildReferralUrl,
   executeLdapWithPotentialGateway,

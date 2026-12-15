@@ -4,7 +4,11 @@ import cookie from "@fastify/cookie";
 import { Knex } from "knex";
 
 import { OrgMembershipRole, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
+import { AGENT_VAULT_CONNECTION_PROVIDERS } from "@app/domains/agent-vault/agent-vault/ce/module";
+import { CERT_MANAGER_CONNECTION_PROVIDERS } from "@app/domains/certificates/cert-manager/ce/module";
 import { TDomains } from "@app/domains/domains";
+import { KMS_CONNECTION_PROVIDERS } from "@app/domains/kms/kms/ce/module";
+import { PAM_CONNECTION_PROVIDERS } from "@app/domains/pam/pam/ce/module";
 import { ProductConnectionCatalog } from "@app/domains/platform/app-connections/ce/module";
 import { secretAccessApprovalPolicyDALFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-dal";
 import { secretAccessApprovalPolicyServiceFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-service";
@@ -2014,7 +2018,11 @@ export const registerRoutes = async (
         ...EXTERNAL_MIGRATION_APP_CONNECTIONS,
         ...Object.values(DELEGATED_APPROVAL_CONNECTION_MAP)
       ],
-      [ProjectType.SecretScanning]: Object.values(SECRET_SCANNING_DATA_SOURCE_CONNECTION_MAP)
+      [ProjectType.SecretScanning]: Object.values(SECRET_SCANNING_DATA_SOURCE_CONNECTION_MAP),
+      [ProjectType.CertificateManager]: CERT_MANAGER_CONNECTION_PROVIDERS,
+      [ProjectType.KMS]: KMS_CONNECTION_PROVIDERS,
+      [ProjectType.PAM]: PAM_CONNECTION_PROVIDERS,
+      [ProjectType.AgentVault]: AGENT_VAULT_CONNECTION_PROVIDERS
     })
   });
 

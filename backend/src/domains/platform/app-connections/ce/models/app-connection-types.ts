@@ -1,6 +1,3 @@
-import { TGatewayConnectionService, TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
-import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
-
 import {
   TChefConnection,
   TChefConnectionConfig,
@@ -19,7 +16,6 @@ import {
   TValidateOracleDBConnectionCredentialsSchema
 } from "../../ee/models/providers/oracledb/oracledb-connection-types";
 import { TAppConnectionRecord } from "./app-connection";
-import { AWSRegion } from "./app-connection-enums";
 import {
   TOnePassConnection,
   TOnePassConnectionConfig,
@@ -1081,42 +1077,6 @@ export type TValidateAppConnectionCredentialsSchema =
   | TValidateLinearConnectionCredentialsSchema
   | TValidateRfc2136ConnectionCredentialsSchema
   | TValidateKubernetesConnectionCredentialsSchema;
-
-export type TListAwsConnectionKmsKeys = {
-  connectionId: string;
-  region: AWSRegion;
-  destination: SecretSync.AWSParameterStore | SecretSync.AWSSecretsManager;
-};
-
-export type TListAwsConnectionIamUsers = {
-  connectionId: string;
-};
-
-export type TListAwsConnectionLoadBalancers = {
-  connectionId: string;
-  region: AWSRegion;
-};
-
-export type TListAwsConnectionListeners = {
-  connectionId: string;
-  region: AWSRegion;
-  loadBalancerArn: string;
-};
-
-export type TAppConnectionCredentialsValidator = (
-  appConnection: TAppConnectionConfig,
-  gatewayConnectionService: Pick<
-    TGatewayConnectionService,
-    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
-  >,
-  gatewayReadService: Pick<TGatewayReadService, "getGatewayById">
-) => Promise<TAppConnection["credentials"]>;
-
-export type TAppConnectionTransitionCredentialsToPlatform = (
-  appConnection: TAppConnectionConfig,
-  callback: (credentials: TAppConnection["credentials"]) => Promise<TAppConnectionRaw>,
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
-) => Promise<TAppConnectionRaw>;
 
 export type TAppConnectionBaseConfig = {
   supportsPlatformManagedCredentials?: boolean;

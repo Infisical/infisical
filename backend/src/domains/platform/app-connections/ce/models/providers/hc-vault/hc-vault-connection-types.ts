@@ -1,6 +1,5 @@
 import z from "zod";
 
-import { TGatewayV2ConnectionDetails } from "@app/domains/platform/gateway/ce/module";
 import { DiscriminativePick } from "@app/lib/types";
 
 import { AppConnectionProvider } from "../../app-connection-enums";
@@ -164,12 +163,4 @@ export type THCVaultLdapRole = {
   username_template?: string;
   config: THCVaultLdapConfig;
   mountPath: string;
-};
-
-export type TGatewayDetails = {
-  details: TGatewayV2ConnectionDetails;
-  target: {
-    host: string;
-    port: number;
-  };
 };

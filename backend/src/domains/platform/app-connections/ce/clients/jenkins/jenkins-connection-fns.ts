@@ -1,13 +1,10 @@
 import { AxiosRequestConfig, isAxiosError } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { GatewayProxyProtocol, TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
-import { request } from "@app/lib/config/request";
+import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { logger, sanitizeUrlForLog } from "@app/lib/logger";
-import { getSharedHttpsAgent, safeRequest } from "@app/lib/validator/safe-request";
-import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { JenkinsConnectionMethod } from "../../models/providers/jenkins/jenkins-connection-enums";
@@ -15,9 +12,9 @@ import {
   TJenkinsConnection,
   TJenkinsConnectionConfig,
   TJenkinsFolder,
-  TJenkinsGatewayDeps,
   TJenkinsRequestConfig
 } from "../../models/providers/jenkins/jenkins-connection-types";
+import { gatewayHttpRequest, resolveRequestGatewayId, TGatewayRequestDeps } from "../shared-gateway/gateway-request";
 
 type TJenkinsRequest = {
   method: "GET" | "POST" | "DELETE";
@@ -88,26 +85,15 @@ export const getJenkinsErrorMessage = (error: unknown, fallback: string) => {
 export const jenkinsRequest = async <T>(
   config: TJenkinsRequestConfig,
   { method, path, data, params }: TJenkinsRequest,
-  { gatewayConnectionService, gatewayRoutingService }: TJenkinsGatewayDeps = {}
+  { gatewayConnectionService, gatewayRoutingService }: TGatewayRequestDeps = {}
 ): Promise<T> => {
   const { credentials, gatewayId: directGatewayId, gatewayPoolId } = config;
 
-  if (gatewayPoolId && !gatewayRoutingService) {
-    throw new RuleViolationError({
-      message: "This Jenkins connection uses a Gateway pool, which is not supported on this operation"
-    });
-  }
-
-  const gatewayId =
-    gatewayPoolId && gatewayRoutingService
-      ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
-      : directGatewayId;
-
-  if (gatewayId && !gatewayConnectionService) {
-    throw new RuleViolationError({
-      message: "This Jenkins connection uses a Gateway, which is not supported on this operation"
-    });
-  }
+  const gatewayId = await resolveRequestGatewayId(
+    "Jenkins",
+    { gatewayId: directGatewayId, gatewayPoolId },
+    { gatewayConnectionService, gatewayRoutingService }
+  );
 
   const url = new URL(`${getJenkinsInstanceUrl(config)}${path}`);
   // An API token authenticates through the Basic header, which also exempts the request from
@@ -129,53 +115,14 @@ export const jenkinsRequest = async <T>(
     maxBodyLength: JENKINS_MAX_RESPONSE_BYTES
   };
 
-  if (!gatewayId || !gatewayConnectionService) {
-    // URL validation and private-IP blocking happen inside `safeRequest`, which also pins the
-    // connection to the validated IPs so DNS rebinding cannot redirect the request after the check
-    const { data: responseData } = await safeRequest.request<T>({
-      ...baseRequestConfig,
-      url: url.toString(),
-      headers
-    });
-
-    return responseData;
-  }
-
-  const [targetHost] = await verifyHostInputValidity({ host: url.hostname, isGateway: true, isDynamicSecret: false });
-  const isHttps = url.protocol === "https:";
-  const targetPort = url.port ? Number(url.port) : (isHttps && 443) || 80;
-
-  const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
-    gatewayId,
-    targetHost,
-    targetPort
-  });
-
-  if (!platformConnectionDetails) {
-    throw new RuleViolationError({ message: "Unable to connect to the Gateway assigned to this Jenkins connection" });
-  }
-
-  return gatewayConnectionService.withProxy(
-    async (proxyPort) => {
-      const proxiedUrl = new URL(url.toString());
-      proxiedUrl.host = `localhost:${proxyPort}`;
-
-      const { data: responseData } = await request.request<T>({
-        ...baseRequestConfig,
-        url: proxiedUrl.toString(),
-        headers: { ...headers, Host: url.host },
-        maxRedirects: 0,
-        ...(isHttps && {
-          httpsAgent: getSharedHttpsAgent({ servername: targetHost, rejectUnauthorized: true })
-        })
-      });
-
-      return responseData;
-    },
+  return gatewayHttpRequest<T>(
     {
-      protocol: GatewayProxyProtocol.Tcp,
-      ...platformConnectionDetails
-    }
+      providerName: "Jenkins",
+      gatewayId,
+      url,
+      config: { ...baseRequestConfig, headers }
+    },
+    gatewayConnectionService
   );
 };
 
@@ -184,7 +131,7 @@ export const jenkinsRequest = async <T>(
 export const paginateJenkins = async <T>(
   config: TJenkinsRequestConfig,
   { path, field, tree }: { path: string; field: string; tree: string },
-  deps?: TJenkinsGatewayDeps
+  deps?: TGatewayRequestDeps
 ): Promise<T[]> => {
   const items: T[] = [];
 
@@ -254,7 +201,7 @@ const getFolderTreeQuery = (depth: number): string =>
 
 export const listJenkinsFolders = async (
   appConnection: TJenkinsConnection,
-  deps: TJenkinsGatewayDeps = {}
+  deps: TGatewayRequestDeps = {}
 ): Promise<TJenkinsFolder[]> => {
   let rootItems: TJenkinsItemResponse[];
 

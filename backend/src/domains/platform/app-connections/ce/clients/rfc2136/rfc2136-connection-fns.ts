@@ -4,8 +4,7 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import {
   GatewayProxyProtocol,
   getMissingGatewayMessage,
-  TGatewayConnectionService,
-  TGatewayRoutingService
+  TGatewayConnectionService
 } from "@app/domains/platform/gateway/ce/module";
 import { isBase64 } from "@app/lib/base64";
 import {
@@ -25,14 +24,10 @@ import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { Rfc2136ConnectionMethod } from "../../models/providers/rfc2136/rfc2136-connection-enums";
 import { TRfc2136Connection, TRfc2136ConnectionConfig } from "../../models/providers/rfc2136/rfc2136-connection-types";
+import { TGatewayRequestDeps } from "../shared-gateway/gateway-request";
 
 export const RFC2136_REQUEST_TIMEOUT_MS = 10_000;
 const LOOPBACK_HOST = "127.0.0.1";
-
-export type TRfc2136GatewayDeps = {
-  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
-  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
-};
 
 type TRfc2136ClientTarget = Pick<TRfc2136Connection, "credentials" | "gatewayId" | "gatewayPoolId">;
 
@@ -102,7 +97,7 @@ const createTcpTransport =
 // Runs the operation with a client whose every message goes directly to the server or through one Gateway proxy.
 export const executeWithRfc2136Client = async <T>(
   connection: TRfc2136ClientTarget,
-  { gatewayConnectionService, gatewayRoutingService }: TRfc2136GatewayDeps,
+  { gatewayConnectionService, gatewayRoutingService }: TGatewayRequestDeps,
   operation: (client: TDnsUpdateClient) => Promise<T>,
   abortSignal?: AbortSignal
 ): Promise<T> => {

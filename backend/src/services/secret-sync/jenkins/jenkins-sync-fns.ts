@@ -8,7 +8,7 @@ import {
   jenkinsRequest,
   paginateJenkins,
   TJenkinsConnection,
-  TJenkinsGatewayDeps
+  TGatewayRequestDeps
 } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { GatewayTransportError } from "@app/lib/errors";
@@ -93,7 +93,7 @@ const resolveGatewayConnection = async (
 const listJenkinsCredentials = async (
   connection: TJenkinsConnection,
   storePath: string,
-  deps: TJenkinsGatewayDeps
+  deps: TGatewayRequestDeps
 ): Promise<TJenkinsCredential[]> => {
   try {
     const credentials = await paginateJenkins<TJenkinsCredential>(
@@ -114,7 +114,7 @@ const writeJenkinsCredential = async (
   connection: TJenkinsConnection,
   storePath: string,
   { key, value, exists }: { key: string; value: string; exists: boolean },
-  deps: TJenkinsGatewayDeps
+  deps: TGatewayRequestDeps
 ) => {
   try {
     await jenkinsRequest(
@@ -137,7 +137,7 @@ const deleteJenkinsCredential = async (
   connection: TJenkinsConnection,
   storePath: string,
   key: string,
-  deps: TJenkinsGatewayDeps
+  deps: TGatewayRequestDeps
 ) => {
   try {
     await jenkinsRequest(

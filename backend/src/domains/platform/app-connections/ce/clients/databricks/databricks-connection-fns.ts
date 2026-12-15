@@ -1,13 +1,10 @@
 import { AxiosError, AxiosRequestConfig } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { GatewayProxyProtocol, TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
+import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { request } from "@app/lib/config/request";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { getSharedHttpsAgent, safeRequest } from "@app/lib/validator/safe-request";
-import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { DatabricksConnectionMethod } from "../../models/providers/databricks/databricks-connection-enums";
@@ -15,10 +12,10 @@ import {
   TAuthorizeDatabricksConnection,
   TDatabricksConnection,
   TDatabricksConnectionConfig,
-  TDatabricksGatewayDeps,
   TDatabricksRequestConfig
 } from "../../models/providers/databricks/databricks-connection-types";
 import { TRefreshedCredentialsWriter } from "../../services/dependencies";
+import { gatewayHttpRequest, resolveRequestGatewayId, TGatewayRequestDeps } from "../shared-gateway/gateway-request";
 
 type TDatabricksRequest = Pick<AxiosRequestConfig, "method" | "data" | "params" | "auth"> & {
   path: string;
@@ -37,7 +34,7 @@ export const getDatabricksConnectionListItem = () => {
 // Gateway the connection is configured to use
 export const assertDatabricksGatewaySupported = (
   { gatewayId, gatewayPoolId }: Pick<TDatabricksRequestConfig, "gatewayId" | "gatewayPoolId">,
-  { gatewayConnectionService, gatewayRoutingService }: TDatabricksGatewayDeps
+  { gatewayConnectionService, gatewayRoutingService }: TGatewayRequestDeps
 ) => {
   if (gatewayPoolId && !gatewayRoutingService) {
     throw new RuleViolationError({
@@ -55,68 +52,23 @@ export const assertDatabricksGatewaySupported = (
 export const databricksRequest = async <T>(
   config: TDatabricksRequestConfig,
   { path, headers, ...requestConfig }: TDatabricksRequest,
-  deps: TDatabricksGatewayDeps = {}
+  deps: TGatewayRequestDeps = {}
 ): Promise<T> => {
   const { credentials, gatewayId: directGatewayId, gatewayPoolId } = config;
-  const { gatewayConnectionService, gatewayRoutingService } = deps;
 
   assertDatabricksGatewaySupported(config, deps);
 
-  const gatewayId =
-    gatewayPoolId && gatewayRoutingService
-      ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
-      : directGatewayId;
+  const gatewayId = await resolveRequestGatewayId("Databricks", { gatewayId: directGatewayId, gatewayPoolId }, deps);
 
   const url = new URL(`${removeTrailingSlash(credentials.workspaceUrl)}${path}`);
 
-  if (!gatewayId || !gatewayConnectionService) {
-    // validates the URL and pins the connection to the checked IPs, so DNS rebinding cannot redirect it
-    const { data } = await safeRequest.request<T>({ ...requestConfig, url: url.toString(), headers });
-
-    return data;
-  }
-
-  const [targetHost] = await verifyHostInputValidity({ host: url.hostname, isGateway: true, isDynamicSecret: false });
-  const isHttps = url.protocol === "https:";
-  const targetPort = url.port ? Number(url.port) : (isHttps && 443) || 80;
-
-  const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
-    gatewayId,
-    targetHost,
-    targetPort
-  });
-
-  if (!platformConnectionDetails) {
-    throw new RuleViolationError({
-      message: "Unable to connect to the Gateway assigned to this Databricks connection"
-    });
-  }
-
-  return gatewayConnectionService.withProxy(
-    async (proxyPort) => {
-      const proxiedUrl = new URL(url.toString());
-      proxiedUrl.host = `localhost:${proxyPort}`;
-
-      const { data } = await request.request<T>({
-        ...requestConfig,
-        url: proxiedUrl.toString(),
-        headers: { ...headers, Host: url.host },
-        maxRedirects: 0,
-        ...(isHttps && {
-          httpsAgent: getSharedHttpsAgent({ servername: targetHost, rejectUnauthorized: true })
-        })
-      });
-
-      return data;
-    },
-    {
-      protocol: GatewayProxyProtocol.Tcp,
-      ...platformConnectionDetails
-    }
+  return gatewayHttpRequest<T>(
+    { providerName: "Databricks", gatewayId, url, config: { ...requestConfig, headers } },
+    deps.gatewayConnectionService
   );
 };
 
-const authorizeDatabricksConnection = async (config: TDatabricksRequestConfig, deps: TDatabricksGatewayDeps = {}) => {
+const authorizeDatabricksConnection = async (config: TDatabricksRequestConfig, deps: TGatewayRequestDeps = {}) => {
   const { clientId, clientSecret, scopes } = config.credentials;
 
   const data = await databricksRequest<TAuthorizeDatabricksConnection>(
@@ -143,7 +95,7 @@ export const getDatabricksConnectionAccessToken = async (
   { id, credentials, gatewayId, gatewayPoolId }: TDatabricksConnection,
   connectionAccessService: TRefreshedCredentialsWriter,
   kmsDataKeyService: TKmsDataKeyService,
-  deps: TDatabricksGatewayDeps = {}
+  deps: TGatewayRequestDeps = {}
 ) => {
   // checked before the cached token is returned, since a caller without gateway support goes on to call the workspace
   // directly with it

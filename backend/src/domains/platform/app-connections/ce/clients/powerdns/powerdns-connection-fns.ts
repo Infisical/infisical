@@ -1,17 +1,10 @@
 import { AxiosRequestConfig, isAxiosError } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import {
-  GatewayProxyProtocol,
-  TGatewayConnectionService,
-  TGatewayRoutingService
-} from "@app/domains/platform/gateway/ce/module";
-import { request } from "@app/lib/config/request";
+import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { logger, sanitizeUrlForLog } from "@app/lib/logger";
-import { getSharedHttpsAgent, safeRequest } from "@app/lib/validator/safe-request";
-import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { PowerDnsConnectionMethod } from "../../models/providers/powerdns/powerdns-connection-enums";
@@ -20,15 +13,11 @@ import {
   TPowerDnsRrset,
   TPowerDnsZone
 } from "../../models/providers/powerdns/powerdns-connection-types";
+import { gatewayHttpRequest, resolveRequestGatewayId, TGatewayRequestDeps } from "../shared-gateway/gateway-request";
 
 const POWERDNS_DEFAULT_SERVER_ID = "localhost";
 export const POWERDNS_REQUEST_TIMEOUT_MS = 30_000;
 const POWERDNS_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
-
-export type TPowerDnsGatewayDeps = {
-  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
-  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
-};
 
 type TPowerDnsRequest = {
   method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -84,27 +73,16 @@ export const getPowerDnsErrorMessage = (error: unknown, fallback: string) => {
 export const powerDnsRequest = async <T>(
   config: Pick<TPowerDnsConnectionConfig, "credentials" | "gatewayId" | "gatewayPoolId">,
   { method, path, data, params }: TPowerDnsRequest,
-  { gatewayConnectionService, gatewayRoutingService }: TPowerDnsGatewayDeps = {}
+  { gatewayConnectionService, gatewayRoutingService }: TGatewayRequestDeps = {}
 ): Promise<T> => {
   const { credentials, gatewayId: directGatewayId, gatewayPoolId } = config;
   const { apiUrl, apiKey, serverId, sslCertificate, sslRejectUnauthorized } = credentials;
 
-  if (gatewayPoolId && !gatewayRoutingService) {
-    throw new RuleViolationError({
-      message: "This PowerDNS connection uses a Gateway pool, which is not supported on this operation"
-    });
-  }
-
-  const gatewayId =
-    gatewayPoolId && gatewayRoutingService
-      ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
-      : directGatewayId;
-
-  if (gatewayId && !gatewayConnectionService) {
-    throw new RuleViolationError({
-      message: "This PowerDNS connection uses a Gateway, which is not supported on this operation"
-    });
-  }
+  const gatewayId = await resolveRequestGatewayId(
+    "PowerDNS",
+    { gatewayId: directGatewayId, gatewayPoolId },
+    { gatewayConnectionService, gatewayRoutingService }
+  );
 
   const url = new URL(getPowerDnsApiUrl(apiUrl, path, serverId));
   const headers = {
@@ -122,63 +100,21 @@ export const powerDnsRequest = async <T>(
     maxBodyLength: POWERDNS_MAX_RESPONSE_BYTES
   };
 
-  if (!gatewayId || !gatewayConnectionService) {
-    const { data: responseData } = await safeRequest.request<T>({
-      ...baseRequestConfig,
-      url: url.toString(),
-      headers,
-      ca: sslCertificate,
-      rejectUnauthorized: sslRejectUnauthorized
-    });
-
-    return responseData;
-  }
-
-  const [targetHost] = await verifyHostInputValidity({ host: url.hostname, isGateway: true, isDynamicSecret: false });
-  const isHttps = url.protocol === "https:";
-  const targetPort = url.port ? Number(url.port) : (isHttps && 443) || 80;
-
-  const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
-    gatewayId,
-    targetHost,
-    targetPort
-  });
-
-  if (!platformConnectionDetails) {
-    throw new RuleViolationError({ message: "Unable to connect to the Gateway assigned to this PowerDNS connection" });
-  }
-
-  return gatewayConnectionService.withProxy(
-    async (proxyPort) => {
-      const proxiedUrl = new URL(url.toString());
-      proxiedUrl.host = `localhost:${proxyPort}`;
-
-      const { data: responseData } = await request.request<T>({
-        ...baseRequestConfig,
-        url: proxiedUrl.toString(),
-        headers: { ...headers, Host: url.host },
-        maxRedirects: 0,
-        ...(isHttps && {
-          httpsAgent: getSharedHttpsAgent({
-            servername: targetHost,
-            ca: sslCertificate,
-            rejectUnauthorized: sslRejectUnauthorized ?? true
-          })
-        })
-      });
-
-      return responseData;
-    },
+  return gatewayHttpRequest<T>(
     {
-      protocol: GatewayProxyProtocol.Tcp,
-      ...platformConnectionDetails
-    }
+      providerName: "PowerDNS",
+      gatewayId,
+      url,
+      config: { ...baseRequestConfig, headers },
+      tls: { ca: sslCertificate, rejectUnauthorized: sslRejectUnauthorized }
+    },
+    gatewayConnectionService
   );
 };
 
 export const listPowerDnsZones = async (
   config: TPowerDnsConnectionConfig,
-  deps: TPowerDnsGatewayDeps = {}
+  deps: TGatewayRequestDeps = {}
 ): Promise<TPowerDnsZone[]> => {
   try {
     const zones = await powerDnsRequest<{ id: string; name: string }[]>(
@@ -203,7 +139,7 @@ export const listPowerDnsZones = async (
 export const getPowerDnsZoneRrset = async (
   config: TPowerDnsConnectionConfig,
   { zoneId, name, type }: { zoneId: string; name: string; type: string },
-  deps: TPowerDnsGatewayDeps = {}
+  deps: TGatewayRequestDeps = {}
 ): Promise<TPowerDnsRrset | undefined> => {
   try {
     const zone = await powerDnsRequest<{ rrsets?: TPowerDnsRrset[] }>(
@@ -228,7 +164,7 @@ export const getPowerDnsZoneRrset = async (
 export const patchPowerDnsZoneRrsets = async (
   config: TPowerDnsConnectionConfig,
   { zoneId, rrsets }: { zoneId: string; rrsets: (TPowerDnsRrset & { changetype: "REPLACE" | "DELETE" })[] },
-  deps: TPowerDnsGatewayDeps = {}
+  deps: TGatewayRequestDeps = {}
 ): Promise<void> => {
   try {
     await powerDnsRequest(

@@ -20,7 +20,6 @@ import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { HCVaultAuthType, HCVaultConnectionMethod } from "../../models/providers/hc-vault/hc-vault-connection-enums";
 import {
-  TGatewayDetails,
   THCVaultAuthMount,
   THCVaultAuthMountResponse,
   THCVaultConnection,
@@ -38,6 +37,14 @@ import {
   THCVaultMountResponse,
   TResolvedKvMount
 } from "../../models/providers/hc-vault/hc-vault-connection-types";
+
+export type TGatewayDetails = {
+  details: TGatewayV2ConnectionDetails;
+  target: {
+    host: string;
+    port: number;
+  };
+};
 
 // HashiCorp Vault stores JSON data, so values can be any valid JSON type
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };

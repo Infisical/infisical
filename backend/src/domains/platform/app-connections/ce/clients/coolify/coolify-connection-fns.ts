@@ -18,10 +18,10 @@ import { CoolifyConnectionMethod, CoolifyResourceType } from "../../models/provi
 import {
   TCoolifyConnection,
   TCoolifyConnectionConfig,
-  TCoolifyGatewayDeps,
   TCoolifyRequestConfig,
   TCoolifyResource
 } from "../../models/providers/coolify/coolify-connection-types";
+import { TGatewayRequestDeps } from "../shared-gateway/gateway-request";
 
 type TCoolifyRequest = {
   method: "GET" | "PATCH" | "DELETE";
@@ -99,7 +99,7 @@ export const resolveCoolifyGateway = async (
 export const coolifyRequest = async <T>(
   config: TCoolifyRequestConfig,
   { method, path, data }: TCoolifyRequest,
-  { gatewayConnectionService, gatewayRoutingService }: TCoolifyGatewayDeps = {}
+  { gatewayConnectionService, gatewayRoutingService }: TGatewayRequestDeps = {}
 ): Promise<T> => {
   const { credentials, gatewayId: directGatewayId, gatewayPoolId } = config;
 
@@ -202,7 +202,7 @@ const COOLIFY_MISSING_APPLICATION_PATH = "/applications/infisical-permission-che
 const assertCoolifyPermission = async (
   config: TCoolifyRequestConfig,
   coolifyRequestParams: TCoolifyRequest,
-  deps: TCoolifyGatewayDeps
+  deps: TGatewayRequestDeps
 ) => {
   try {
     await coolifyRequest(config, coolifyRequestParams, deps);

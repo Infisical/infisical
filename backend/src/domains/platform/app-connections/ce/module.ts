@@ -30,6 +30,7 @@ import {
   TGatewayServices
 } from "./services/dependencies";
 import { AppConnectionsDependents } from "./services/helpers/app-connections-dependents";
+import { ConnectionPermissions } from "./services/helpers/connection-permissions";
 import { LegacyPorts } from "./services/helpers/legacy-ports";
 import {
   ScheduledRotationService,
@@ -534,6 +535,7 @@ export * from "./clients/salesforce/salesforce-connection-service";
 export * from "./clients/sentinelone/sentinelone-connection-fns";
 export * from "./clients/servicenow/servicenow-connection-fns";
 export * from "./clients/shared-azure/azure-managed-identity-fns";
+export * from "./clients/shared-gateway/gateway-request";
 export * from "./clients/shared-azure/generate-client-assertion";
 export * from "./clients/shared-sql/sql-connection-fns";
 export * from "./clients/smb/smb-connection-fns";
@@ -647,6 +649,7 @@ export class AppConnectionsModule {
       legacyPorts: this.legacyPorts,
       dependents: this.dependents
     });
+    const connectionPermissions = new ConnectionPermissions(deps.orgPermissionService, deps.projectPermissionService);
     this.connectionAccessService = new ConnectionAccessService(
       stores.appConnectionStore,
       transactionRunner,
@@ -654,7 +657,8 @@ export class AppConnectionsModule {
       deps.projectPermissionService,
       deps.projectsService,
       deps.kmsDataKeyService,
-      deps.licenseService
+      deps.licenseService,
+      connectionPermissions
     );
     this.appConnectionsService = new AppConnectionsService(
       stores,
@@ -669,7 +673,8 @@ export class AppConnectionsModule {
       this.providerRegistry,
       deps.gateway,
       this.legacyPorts,
-      this.dependents
+      this.dependents,
+      connectionPermissions
     );
     this.providerConnectionServices = buildProviderConnectionServices({
       connect: (provider, connectionId, actor) => this.connectionAccessService.connect(provider, connectionId, actor),

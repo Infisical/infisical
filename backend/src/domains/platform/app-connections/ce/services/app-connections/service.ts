@@ -6,17 +6,11 @@ import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermission,
-  OrgPermissionAppConnectionActions,
   OrgPermissionGatewayActions,
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import {
-  ProjectPermissionAppConnectionActions,
-  ProjectPermissionSub,
-  TProjectPermissionService,
-  TProjectsService
-} from "@app/domains/platform/projects/ce/module";
+import { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 
@@ -43,18 +37,16 @@ import {
   TCredentialRotationProviders,
   TGatewayServices
 } from "../dependencies";
-import {
-  decryptAppConnectionCredentials,
-  encryptAppConnectionConfiguration,
-  encryptAppConnectionCredentials
-} from "../helpers/app-connection-credential-cipher";
 import { AppConnectionsDependents } from "../helpers/app-connections-dependents";
+import { decryptJson, encryptJson, hashEncryptedCredentials, prepareDataKey } from "../helpers/connection-cipher";
+import { ConnectionPermissions, orgConnectionCheck, projectConnectionCheck } from "../helpers/connection-permissions";
 import {
   createCredentialRotation,
+  setAutoRotation,
   TCredentialRotationChangeDeps,
   updateCredentialRotation
 } from "../helpers/credential-rotation-changes";
-import { decryptAppConnection, hashEncryptedCredentials } from "../helpers/decrypt-app-connection";
+import { decryptAppConnection } from "../helpers/decrypt-app-connection";
 import { enterpriseAppCheck } from "../helpers/enterprise-app-check";
 import { LegacyPorts } from "../helpers/legacy-ports";
 import { groupConnectionUsageByProject, TConnectionProjectUsage } from "./connection-usage";
@@ -96,7 +88,6 @@ const PENDING_DCV_REQUESTS_SHOWN = 3;
 const GATEWAY_PLAN_MESSAGE =
   "Your current plan does not support gateway usage with app connections. Please upgrade your plan or contact Infisical Sales for assistance.";
 
-type TAction = "Read" | "Edit" | "Delete" | "RotateCredentials";
 type TRotationSchedule = { hours: number; minutes: number };
 
 const isDatabaseError = (error: unknown, code: DatabaseErrorCode): error is DatabaseError =>
@@ -104,8 +95,6 @@ const isDatabaseError = (error: unknown, code: DatabaseErrorCode): error is Data
 
 const notFound = (connectionId: string) =>
   new EntityNotFoundError({ message: `Could not find App Connection with ID ${connectionId}` });
-
-const gitHubAppIdOf = (credentials: unknown) => (credentials as { gitHubAppId?: string | null }).gitHubAppId;
 
 // FKs that block a delete, and what the admin has to change to unblock it.
 const DELETE_BLOCKERS: Record<string, string> = {
@@ -182,7 +171,8 @@ export class AppConnectionsService implements TAppConnectionsService {
     private readonly providers: TConnectionProviderRegistry,
     private readonly gateway: TGatewayServices,
     private readonly legacyPorts: LegacyPorts,
-    private readonly dependents: AppConnectionsDependents
+    private readonly dependents: AppConnectionsDependents,
+    private readonly connectionPermissions: ConnectionPermissions
   ) {}
 
   private rotationChangeDeps(stores: TAppConnectionsStores, tx: TTransaction): TCredentialRotationChangeDeps {
@@ -222,7 +212,7 @@ export class AppConnectionsService implements TAppConnectionsService {
     scope?: TAppConnectionScope
   ) {
     const connection = await this.getVisible(connectionId, actor, scope);
-    await this.assertMay("Read", connection, actor);
+    await this.connectionPermissions.assert("Read", connection, actor);
     connection.assertProvider(provider);
 
     return this.reveal(connection);
@@ -245,7 +235,7 @@ export class AppConnectionsService implements TAppConnectionsService {
       });
     }
 
-    await this.assertMay("Read", connection, actor);
+    await this.connectionPermissions.assert("Read", connection, actor);
 
     if (connection.provider !== provider) {
       throw new RuleViolationError({
@@ -282,10 +272,7 @@ export class AppConnectionsService implements TAppConnectionsService {
 
     if (projectId) {
       const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
-      permission.assert({
-        action: ProjectPermissionAppConnectionActions.Create,
-        subject: ProjectPermissionSub.AppConnections
-      });
+      permission.assert(projectConnectionCheck("Create"));
 
       if (projectType && productConnectionCatalog.refusesOnCreate(app, projectType)) {
         const supported = (await this.providers.listOptions(projectType)).map((option) => option.name);
@@ -294,10 +281,7 @@ export class AppConnectionsService implements TAppConnectionsService {
         });
       }
     } else {
-      orgPermission.assert({
-        action: OrgPermissionAppConnectionActions.Create,
-        subject: OrgPermissionSubjects.AppConnections
-      });
+      orgPermission.assert(orgConnectionCheck("Create"));
     }
 
     if (gatewayId) {
@@ -325,7 +309,7 @@ export class AppConnectionsService implements TAppConnectionsService {
     );
 
     if (usesGitHubApp && projectId) {
-      const gitHubAppId = gitHubAppIdOf(credentials);
+      const gitHubAppId = connectionMethod.gitHubAppIdIn(credentials);
       if (gitHubAppId) await this.assertMayUseGitHubApp(gitHubAppId, actor.org.id, orgPermission);
     }
 
@@ -343,7 +327,7 @@ export class AppConnectionsService implements TAppConnectionsService {
     // First use of a data key creates it under advisory locks. Do it up front so we don't hold them through the
     // rotation's provider call inside the create tx.
     if (isAutoRotationEnabled && rotation) {
-      await this.kmsDataKeyService.createCipherPairWithDataKey(scope.dataKey());
+      await prepareDataKey(this.kmsDataKeyService, scope);
     }
 
     try {
@@ -351,17 +335,10 @@ export class AppConnectionsService implements TAppConnectionsService {
         this.transactionRunner.run(async ({ stores, tx }) => {
           const txDataKeyService = this.kmsDataKeyService.within(tx);
 
-          const encryptedCredentials = await encryptAppConnectionCredentials({
-            credentials: connectionCredentials,
-            scope,
-            kmsDataKeyService: txDataKeyService
-          });
-
-          const encryptedConfiguration = await encryptAppConnectionConfiguration({
-            configuration,
-            scope,
-            kmsDataKeyService: txDataKeyService
-          });
+          const encryptedCredentials = await encryptJson(txDataKeyService, scope, connectionCredentials);
+          const encryptedConfiguration = configuration
+            ? await encryptJson(txDataKeyService, scope, configuration)
+            : null;
 
           const created = await stores.appConnectionStore.insert(
             AppConnection.create({
@@ -385,7 +362,10 @@ export class AppConnectionsService implements TAppConnectionsService {
           }
 
           if (usesGitHubApp) {
-            await stores.appConnectionStore.linkGitHubApp(created.id, gitHubAppIdOf(connectionCredentials) ?? null);
+            await stores.appConnectionStore.linkGitHubApp(
+              created.id,
+              connectionMethod.gitHubAppIdIn(connectionCredentials) ?? null
+            );
           }
 
           return created.toJSON();
@@ -447,7 +427,7 @@ export class AppConnectionsService implements TAppConnectionsService {
     );
 
     const orgPermission = await this.orgPermissionService.getOrgPermission({ actor, orgId: connection.orgId });
-    await this.assertMay("Edit", connection, actor, orgPermission);
+    await this.connectionPermissions.assert("Edit", connection, actor, orgPermission);
     connection.assertProvider(app);
 
     const currentRoute = connection.route;
@@ -480,7 +460,8 @@ export class AppConnectionsService implements TAppConnectionsService {
     });
 
     const { method, name } = connection;
-    const { usesGitHubApp, handsCredentialsToGateway, providerName } = connection.connectionMethod;
+    const { connectionMethod } = connection;
+    const { usesGitHubApp, handsCredentialsToGateway, providerName } = connectionMethod;
     const { validatesGatewayAsCredentials } = connection.planReroute(route, { hasCredentials: Boolean(credentials) });
 
     let credentialsInput = credentials;
@@ -494,14 +475,14 @@ export class AppConnectionsService implements TAppConnectionsService {
     if (credentialsInput) {
       // Only when an app is explicitly picked, so existing connections (gitHubAppId undefined) stay editable.
       if (usesGitHubApp && connection.projectId) {
-        const requestedGitHubAppId = gitHubAppIdOf(credentials);
+        const requestedGitHubAppId = connectionMethod.gitHubAppIdIn(credentials);
         if (requestedGitHubAppId) await this.assertMayUseGitHubApp(requestedGitHubAppId, actor.org.id, orgPermission);
       }
 
       let credentialsToValidate = credentialsInput;
 
-      if (usesGitHubApp && gitHubAppIdOf(credentialsInput) === undefined) {
-        const existingGitHubAppId = gitHubAppIdOf(await this.decryptCredentials(connection));
+      if (usesGitHubApp && connectionMethod.gitHubAppIdIn(credentialsInput) === undefined) {
+        const existingGitHubAppId = connectionMethod.gitHubAppIdIn(await this.decryptCredentials(connection));
         if (existingGitHubAppId) {
           credentialsToValidate = { ...credentialsInput, gitHubAppId: existingGitHubAppId } as typeof credentialsInput;
         }
@@ -541,7 +522,9 @@ export class AppConnectionsService implements TAppConnectionsService {
         throw new RuleViolationError({ message: "Unable to validate connection - check credentials" });
       }
 
-      await this.assertSameExternalAccount(connection, updatedCredentials);
+      if (connectionMethod.isBoundToExternalAccount) {
+        connectionMethod.assertSameExternalAccount(await this.decryptCredentials(connection), updatedCredentials);
+      }
     }
 
     try {
@@ -560,11 +543,7 @@ export class AppConnectionsService implements TAppConnectionsService {
       const updatedConnection = await this.transactionRunner.run(async ({ stores, tx }) => {
         const txDataKeyService = this.kmsDataKeyService.within(tx);
         const encryptCredentials = (connectionCredentials: TAppConnection["credentials"]) =>
-          encryptAppConnectionCredentials({
-            credentials: connectionCredentials,
-            scope: connection.scope,
-            kmsDataKeyService: txDataKeyService
-          });
+          encryptJson(txDataKeyService, connection, connectionCredentials);
 
         const saveConnection = async (
           connectionCredentials: TAppConnection["credentials"] | undefined,
@@ -578,11 +557,7 @@ export class AppConnectionsService implements TAppConnectionsService {
 
           if (configuration !== undefined) {
             connection.replaceConfiguration(
-              await encryptAppConnectionConfiguration({
-                configuration,
-                scope: connection.scope,
-                kmsDataKeyService: txDataKeyService
-              })
+              configuration ? await encryptJson(txDataKeyService, connection, configuration) : null
             );
           }
 
@@ -624,7 +599,10 @@ export class AppConnectionsService implements TAppConnectionsService {
         }
 
         if (updatedCredentials && usesGitHubApp) {
-          await stores.appConnectionStore.linkGitHubApp(connectionId, gitHubAppIdOf(updatedCredentials) ?? null);
+          await stores.appConnectionStore.linkGitHubApp(
+            connectionId,
+            connectionMethod.gitHubAppIdIn(updatedCredentials) ?? null
+          );
         }
 
         revokeReplacedCredential = await this.applyRotationChange(
@@ -653,7 +631,7 @@ export class AppConnectionsService implements TAppConnectionsService {
     scope?: TAppConnectionScope
   ) {
     const connection = await this.getVisible(connectionId, actor, scope);
-    await this.assertMay("Delete", connection, actor);
+    await this.connectionPermissions.assert("Delete", connection, actor);
     connection.assertProvider(provider);
 
     // Leave the installation and GitHub App alone: other connections reuse them and they're managed elsewhere.
@@ -711,10 +689,7 @@ export class AppConnectionsService implements TAppConnectionsService {
     const connection = await this.getVisible(connectionId, actor);
 
     const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId: connection.orgId });
-    permission.assert({
-      action: OrgPermissionAppConnectionActions.Read,
-      subject: OrgPermissionSubjects.AppConnections
-    });
+    permission.assert(orgConnectionCheck("Read"));
 
     connection.assertProvider(provider);
 
@@ -728,7 +703,7 @@ export class AppConnectionsService implements TAppConnectionsService {
   ) {
     const connection = await this.getVisible(connectionId, actor, scope);
     connection.assertProvider(app);
-    await this.assertMay("RotateCredentials", connection, actor);
+    await this.connectionPermissions.assert("RotateCredentials", connection, actor);
 
     return this.credentialRotationService.triggerRotation({ connectionId });
   }
@@ -740,65 +715,21 @@ export class AppConnectionsService implements TAppConnectionsService {
     return connection;
   }
 
-  private async assertMay(
-    action: TAction,
-    connection: AppConnection,
-    actor: TActorContext,
-    orgPermission?: OrgPermission
-  ) {
-    const fields = { connectionId: connection.id };
-
-    if (connection.projectId) {
-      const permission = await this.projectPermissionService.getProjectPermission({
-        actor,
-        projectId: connection.projectId
-      });
-      permission.assert({
-        action: ProjectPermissionAppConnectionActions[action],
-        subject: ProjectPermissionSub.AppConnections,
-        fields
-      });
-      return;
-    }
-
-    const permission =
-      orgPermission ?? (await this.orgPermissionService.getOrgPermission({ actor, orgId: connection.orgId }));
-    permission.assert({
-      action: OrgPermissionAppConnectionActions[action],
-      subject: OrgPermissionSubjects.AppConnections,
-      fields
-    });
-  }
-
   private async listReadableInProject(actor: TActorContext, projectId: string, provider?: AppConnectionProvider) {
     const permission = await this.projectPermissionService.getProjectPermission({ actor, projectId });
-    permission.assert({
-      action: ProjectPermissionAppConnectionActions.Read,
-      subject: ProjectPermissionSub.AppConnections
-    });
+    permission.assert(projectConnectionCheck("Read"));
 
     return (await this.stores.appConnectionStore.listWithDetails({ projectId, provider })).filter((listing) =>
-      permission.can({
-        action: ProjectPermissionAppConnectionActions.Read,
-        subject: ProjectPermissionSub.AppConnections,
-        fields: { connectionId: listing.id }
-      })
+      permission.can(projectConnectionCheck("Read", listing.id))
     );
   }
 
   private async listReadableInOrg(actor: TActorContext, provider?: AppConnectionProvider) {
     const permission = await this.orgPermissionService.getOrgPermission({ actor });
-    permission.assert({
-      action: OrgPermissionAppConnectionActions.Read,
-      subject: OrgPermissionSubjects.AppConnections
-    });
+    permission.assert(orgConnectionCheck("Read"));
 
     return (await this.stores.appConnectionStore.listWithDetails({ orgId: actor.org.id, provider })).filter((listing) =>
-      permission.can({
-        action: OrgPermissionAppConnectionActions.Read,
-        subject: OrgPermissionSubjects.AppConnections,
-        fields: { connectionId: listing.id }
-      })
+      permission.can(orgConnectionCheck("Read", listing.id))
     );
   }
 
@@ -807,10 +738,7 @@ export class AppConnectionsService implements TAppConnectionsService {
   private async assertMayUseGitHubApp(gitHubAppId: string, orgId: string, orgPermission: OrgPermission) {
     const gitHubApp = await this.legacyPorts.get().gitHubAppDAL.findOne({ id: gitHubAppId, orgId });
     if (gitHubApp && !gitHubApp.projectId) {
-      orgPermission.assert({
-        action: OrgPermissionAppConnectionActions.Connect,
-        subject: OrgPermissionSubjects.AppConnections
-      });
+      orgPermission.assert(orgConnectionCheck("Connect"));
     }
   }
 
@@ -837,40 +765,6 @@ export class AppConnectionsService implements TAppConnectionsService {
     }
 
     return { credentials: await runValidation(route.gatewayId), gatewayId: route.gatewayId };
-  }
-
-  // Some connections are tied to the account they were created for, and new creds have to stay in it.
-  private async assertSameExternalAccount(
-    connection: AppConnection,
-    updatedCredentials: TAppConnection["credentials"]
-  ) {
-    // Switching accounts would strand rotated keys: Stripe 404s a delete for an unknown key, rotation reads that as
-    // already retired, and the old account's keys stay live with no way to revoke them.
-    if (connection.provider === AppConnectionProvider.Stripe) {
-      const existingAccountId = ((await this.decryptCredentials(connection)) as { accountId?: string }).accountId;
-      const updatedAccountId = (updatedCredentials as { accountId?: string }).accountId;
-
-      if (existingAccountId && updatedAccountId !== existingAccountId) {
-        throw new RuleViolationError({
-          message: `This connection is bound to Stripe account ${existingAccountId}, but the app was authorized on account ${updatedAccountId}. Reconnect using the same account, or create a new connection for ${updatedAccountId}.`
-        });
-      }
-    }
-
-    // Rules store this workspace's team keys and statuses, so another workspace's key would silently stop matching.
-    if (connection.provider === AppConnectionProvider.Linear) {
-      const existing = (await this.decryptCredentials(connection)) as {
-        workspaceId?: string;
-        workspaceUrlKey?: string;
-      };
-      const updated = updatedCredentials as { workspaceId?: string; workspaceUrlKey?: string };
-
-      if (existing.workspaceId && updated.workspaceId !== existing.workspaceId) {
-        throw new RuleViolationError({
-          message: `This connection is for the Linear workspace ${existing.workspaceUrlKey ?? existing.workspaceId}, but the new API key belongs to ${updated.workspaceUrlKey ?? "another workspace"}. Use a key from the same workspace, or create a new connection for the other one.`
-        });
-      }
-    }
   }
 
   private async applyRotationChange(
@@ -926,7 +820,7 @@ export class AppConnectionsService implements TAppConnectionsService {
         rotationInterval: rotation.rotationInterval,
         rotateAtUtc: rotation.rotateAtUtc
       });
-      await stores.appConnectionStore.setAutoRotation(connectionId, true);
+      await setAutoRotation(stores, connectionId, true);
       return created.postCommitCallback;
     }
 
@@ -937,11 +831,11 @@ export class AppConnectionsService implements TAppConnectionsService {
   }
 
   private decryptCredentials(connection: AppConnection) {
-    return decryptAppConnectionCredentials({
-      scope: connection.scope,
-      encryptedCredentials: connection.encryptedCredentials,
-      kmsDataKeyService: this.kmsDataKeyService
-    });
+    return decryptJson<TAppConnection["credentials"]>(
+      this.kmsDataKeyService,
+      connection,
+      connection.encryptedCredentials
+    );
   }
 
   private async reveal(connection: AppConnection) {

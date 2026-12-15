@@ -1,6 +1,6 @@
 import {
   TConnectionAccessService,
-  TDatabricksGatewayDeps,
+  TGatewayRequestDeps,
   databricksRequest,
   getDatabricksConnectionAccessToken
 } from "@app/domains/platform/app-connections/ce/module";
@@ -30,7 +30,7 @@ const DATABRICKS_SCOPE_SECRET_LIMIT = 1000;
 
 const listDatabricksSecrets = async (
   { connection, scope, accessToken }: TDatabricksListSecretKeys,
-  deps: TDatabricksGatewayDeps
+  deps: TGatewayRequestDeps
 ) => {
   const data = await databricksRequest<TDatabricksListSecretKeysResponse>(
     connection,
@@ -53,7 +53,7 @@ const listDatabricksSecrets = async (
 };
 const putDatabricksSecret = async (
   { connection, scope, key, value, accessToken }: TDatabricksPutSecret,
-  deps: TDatabricksGatewayDeps
+  deps: TGatewayRequestDeps
 ) =>
   databricksRequest(
     connection,
@@ -75,7 +75,7 @@ const putDatabricksSecret = async (
 
 const deleteDatabricksSecrets = async (
   { connection, scope, key, accessToken }: TDatabricksDeleteSecret,
-  deps: TDatabricksGatewayDeps
+  deps: TGatewayRequestDeps
 ) =>
   databricksRequest(
     connection,

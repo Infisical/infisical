@@ -1,25 +1,16 @@
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 
-import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { TAppConnection } from "../../models/app-connection-types";
-import { ConnectionScope } from "../../models/connection-scope";
-import { AppConnectionCredentialRotationStrategy } from "../../models/credential-rotation/app-connection-credential-rotation-enums";
-import { TCredentialRotationProviderServices } from "../../models/credential-rotation/app-connection-credential-rotation-types";
+import { ConnectionMethod } from "../../models/connection-method";
 import { CredentialRotation } from "../../models/credential-rotation/credential-rotation";
-import { AzureAppConfigurationConnectionMethod } from "../../models/providers/azure-app-configuration/azure-app-configuration-connection-enums";
-import { AzureClientSecretsConnectionMethod } from "../../models/providers/azure-client-secrets/azure-client-secrets-connection-enums";
-import { AzureDevOpsConnectionMethod } from "../../models/providers/azure-devops/azure-devops-enums";
-import { AzureDnsConnectionMethod } from "../../models/providers/azure-dns/azure-dns-connection-enums";
-import { AzureEntraIdConnectionMethod } from "../../models/providers/azure-entra-id/azure-entra-id-connection-enums";
-import { AzureKeyVaultConnectionMethod } from "../../models/providers/azure-key-vault/azure-key-vault-connection-enums";
-import { LdapConnectionMethod } from "../../models/providers/ldap/ldap-connection-enums";
+import { rotationTiming } from "../credential-rotation/app-connection-credential-rotation-fns";
 import {
-  encryptCredentialRotationGeneratedCredentials,
-  encryptStrategyConfig,
-  rotationTiming
-} from "../credential-rotation/app-connection-credential-rotation-fns";
-import { TAppConnectionsStores, TCipherPairSource, TCredentialRotationProviders } from "../dependencies";
-import { decryptAppConnectionCredentials, encryptAppConnectionCredentials } from "./app-connection-credential-cipher";
+  TAppConnectionsStores,
+  TCipherPairSource,
+  TCredentialRotationProviders,
+  TCredentialRotationProviderServices
+} from "../dependencies";
+import { decryptJson, encryptJson } from "./connection-cipher";
 
 export type TCreateAppConnectionCredentialRotationDTO = {
   connectionId: string;
@@ -44,53 +35,6 @@ export type TCredentialRotationChangeDeps = {
   providerServices: TCredentialRotationProviderServices;
 };
 
-const STRATEGY_MAP: Record<
-  AppConnectionCredentialRotationStrategy,
-  {
-    app: TAppConnection["app"];
-    method: TAppConnection["method"];
-  }[]
-> = {
-  [AppConnectionCredentialRotationStrategy.AzureClientSecret]: [
-    {
-      app: AppConnectionProvider.AzureKeyVault,
-      method: AzureKeyVaultConnectionMethod.ClientSecret
-    },
-    {
-      app: AppConnectionProvider.AzureClientSecrets,
-      method: AzureClientSecretsConnectionMethod.ClientSecret
-    },
-    {
-      app: AppConnectionProvider.AzureAppConfiguration,
-      method: AzureAppConfigurationConnectionMethod.ClientSecret
-    },
-    {
-      app: AppConnectionProvider.AzureDevOps,
-      method: AzureDevOpsConnectionMethod.ClientSecret
-    },
-    {
-      app: AppConnectionProvider.AzureDNS,
-      method: AzureDnsConnectionMethod.ClientSecret
-    },
-    {
-      app: AppConnectionProvider.AzureEntraId,
-      method: AzureEntraIdConnectionMethod.ClientSecret
-    }
-  ],
-  [AppConnectionCredentialRotationStrategy.LdapPassword]: [
-    {
-      app: AppConnectionProvider.LDAP,
-      method: LdapConnectionMethod.SimpleBind
-    }
-  ]
-};
-
-const findConnection = async (stores: Pick<TRotationStores, "appConnectionStore">, connectionId: string) => {
-  const connection = await stores.appConnectionStore.findById(connectionId);
-  if (!connection) throw new EntityNotFoundError({ message: `Connection ${connectionId} not found` });
-  return connection.toJSON();
-};
-
 const findRotation = async (stores: Pick<TRotationStores, "credentialRotationStore">, connectionId: string) => {
   const rotation = await stores.credentialRotationStore.findByConnectionId(connectionId);
   if (!rotation) {
@@ -104,13 +48,23 @@ export const storeConnectionCredentials = async (
   connectionId: string,
   credentials: TAppConnection["credentials"]
 ) => {
-  const connection = await findConnection(stores, connectionId);
-  const encryptedCredentials = await encryptAppConnectionCredentials({
-    scope: ConnectionScope.of(connection),
-    credentials,
-    kmsDataKeyService: dataKeyService
-  });
-  await stores.appConnectionStore.replaceCredentials(connectionId, encryptedCredentials);
+  const connection = await stores.appConnectionStore.findById(connectionId);
+  if (!connection) throw new EntityNotFoundError({ message: `Connection ${connectionId} not found` });
+  connection.replaceCredentials(await encryptJson(dataKeyService, connection, credentials));
+  await stores.appConnectionStore.save(connection);
+};
+
+// A connection deleted meanwhile has nothing left to turn on or off.
+export const setAutoRotation = async (
+  stores: Pick<TRotationStores, "appConnectionStore">,
+  connectionId: string,
+  isAutoRotationEnabled: boolean
+) => {
+  const connection = await stores.appConnectionStore.findById(connectionId);
+  if (!connection) return;
+  if (isAutoRotationEnabled) connection.enableAutoRotation();
+  else connection.disableAutoRotation();
+  await stores.appConnectionStore.save(connection);
 };
 
 /**
@@ -123,11 +77,11 @@ export const createCredentialRotation = async (
   { connectionId, rotationInterval, rotateAtUtc }: TCreateAppConnectionCredentialRotationDTO
 ) => {
   const { stores, dataKeyService } = deps;
-  const connection = await findConnection(stores, connectionId);
+  const stored = await stores.appConnectionStore.findById(connectionId);
+  if (!stored) throw new EntityNotFoundError({ message: `Connection ${connectionId} not found` });
+  const connection = stored.toJSON();
 
-  const strategy = Object.values(AppConnectionCredentialRotationStrategy).find((candidate) =>
-    STRATEGY_MAP[candidate].some(({ app, method }) => app === connection.app && method === connection.method)
-  );
+  const strategy = ConnectionMethod.of(connection.app, connection.method).rotationStrategy;
   if (!strategy) {
     throw new RuleViolationError({
       message: `Credential rotation is not supported for ${connection.app} connections with ${connection.method} method`
@@ -141,31 +95,28 @@ export const createCredentialRotation = async (
     throw new RuleViolationError({ message: "Credential rotation is already configured for this connection" });
   }
 
-  const credentials = (await decryptAppConnectionCredentials({
-    scope: ConnectionScope.of(connection),
-    encryptedCredentials: connection.encryptedCredentials,
-    kmsDataKeyService: dataKeyService
-  })) as Record<string, unknown>;
+  const credentials = await decryptJson<Record<string, unknown>>(
+    dataKeyService,
+    connection,
+    connection.encryptedCredentials
+  );
 
   const { strategyConfig, generatedCredentials, updatedCredentials, postCommitCallback } =
     await provider.issueInitialCredentials(credentials, rotationInterval);
 
-  const scope = { orgId: connection.orgId, projectId: connection.projectId, kmsDataKeyService: dataKeyService };
   const rotation = CredentialRotation.create({
     connectionId,
     strategy,
-    encryptedStrategyConfig: await encryptStrategyConfig({ ...scope, config: strategyConfig }),
-    encryptedGeneratedCredentials: await encryptCredentialRotationGeneratedCredentials({
-      ...scope,
-      generatedCredentials
-    }),
+    encryptedStrategyConfig: await encryptJson(dataKeyService, connection, strategyConfig),
+    encryptedGeneratedCredentials: await encryptJson(dataKeyService, connection, generatedCredentials),
     rotationInterval,
     rotateAtUtc,
     now: new Date(),
     timing: rotationTiming()
   });
 
-  await storeConnectionCredentials(deps, connectionId, updatedCredentials as TAppConnection["credentials"]);
+  stored.replaceCredentials(await encryptJson(dataKeyService, connection, updatedCredentials));
+  await stores.appConnectionStore.save(stored);
   await stores.credentialRotationStore.insert(rotation);
 
   return { postCommitCallback };
@@ -189,7 +140,7 @@ export const updateCredentialRotation = async (
   }
 
   if (isAutoRotationEnabled !== undefined) {
-    await stores.appConnectionStore.setAutoRotation(connectionId, isAutoRotationEnabled);
+    await setAutoRotation(stores, connectionId, isAutoRotationEnabled);
   }
   await stores.credentialRotationStore.save(rotation);
 };

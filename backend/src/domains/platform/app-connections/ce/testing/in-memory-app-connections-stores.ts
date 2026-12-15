@@ -11,7 +11,8 @@ import {
   TConnectionListingFilter,
   TConnectionUsageRows,
   TConnectionUsageStore,
-  TCredentialRotationStore
+  TCredentialRotationStore,
+  TSaveCondition
 } from "../services/dependencies";
 
 type TGatewayTarget = { gatewayId: string } | { gatewayPoolId: string };
@@ -137,25 +138,14 @@ export class InMemoryAppConnectionStore implements TAppConnectionStore {
     return AppConnection.restore({ ...record });
   }
 
-  async save(connection: AppConnection) {
+  async save(connection: AppConnection, condition: TSaveCondition = {}) {
     const stored = this.state.connections.get(connection.id);
     if (!stored) return null;
+    if (condition.ifCredentials && !stored.encryptedCredentials.equals(condition.ifCredentials)) return null;
     const saved = { ...stored, ...connection.pendingChanges(), updatedAt: new Date() };
     this.state.calls.push("save");
     this.state.connections.set(saved.id, saved);
     return AppConnection.restore({ ...saved });
-  }
-
-  async replaceCredentials(id: string, encryptedCredentials: Buffer, condition: { ifCurrent?: Buffer } = {}) {
-    const stored = this.state.connections.get(id);
-    if (!stored) return;
-    if (condition.ifCurrent && !stored.encryptedCredentials.equals(condition.ifCurrent)) return;
-    this.state.connections.set(id, { ...stored, encryptedCredentials });
-  }
-
-  async setAutoRotation(id: string, isAutoRotationEnabled: boolean) {
-    const stored = this.state.connections.get(id);
-    if (stored) this.state.connections.set(id, { ...stored, isAutoRotationEnabled });
   }
 
   async delete(connection: AppConnection) {

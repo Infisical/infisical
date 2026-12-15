@@ -2,7 +2,7 @@ import {
   getPowerDnsZoneRrset,
   patchPowerDnsZoneRrsets,
   POWERDNS_REQUEST_TIMEOUT_MS,
-  TPowerDnsGatewayDeps,
+  TGatewayRequestDeps,
   TPowerDnsConnection,
   TPowerDnsConnectionConfig
 } from "@app/domains/platform/app-connections/ce/module";
@@ -14,7 +14,7 @@ import { withDnsRecordLock } from "./dns-record-lock";
 const ACME_CHALLENGE_TTL_SECONDS = 60;
 const RRSET_LOCK_TTL_MS = POWERDNS_REQUEST_TIMEOUT_MS * 2 + 30_000;
 
-export type TPowerDnsProviderDeps = TPowerDnsGatewayDeps & {
+export type TPowerDnsProviderDeps = TGatewayRequestDeps & {
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
 };
 

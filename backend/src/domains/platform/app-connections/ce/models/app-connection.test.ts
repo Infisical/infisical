@@ -79,13 +79,11 @@ describe("create", () => {
 });
 
 describe("scope", () => {
-  test("keys a project connection by its project, and an org connection by its org", () => {
-    expect(loaded({ gatewayId: null, gatewayPoolId: null, projectId: "proj-1" }).scope.dataKey()).toEqual(
-      ConnectionScope.of({ orgId: "org-1", projectId: "proj-1" }).dataKey()
+  test("is the project for a project connection, and only the org for an org connection", () => {
+    expect(loaded({ gatewayId: null, gatewayPoolId: null, projectId: "proj-1" }).scope).toEqual(
+      ConnectionScope.of({ orgId: "org-1", projectId: "proj-1" })
     );
-    expect(loaded({ gatewayId: null, gatewayPoolId: null }).scope.dataKey()).toEqual(
-      ConnectionScope.of({ orgId: "org-1" }).dataKey()
-    );
+    expect(loaded({ gatewayId: null, gatewayPoolId: null }).scope).toEqual(ConnectionScope.of({ orgId: "org-1" }));
   });
 });
 

@@ -107,7 +107,9 @@ export const describeAppConnectionStoreContract = (name: string, setup: () => Pr
     test("saves only the fields the connection changed", async () => {
       const { store, newOrg } = await setup();
       const created = await store.insert(connectionIn({ orgId: await newOrg() }, { name: "before" }));
-      await store.replaceCredentials(created.id, Buffer.from("rotated meanwhile"));
+      const otherWriter = (await store.findById(created.id))!;
+      otherWriter.replaceCredentials(Buffer.from("rotated meanwhile"));
+      await store.save(otherWriter);
 
       created.describe({ name: "after", description: "renamed" });
       const saved = await store.save(created);
@@ -128,9 +130,13 @@ export const describeAppConnectionStoreContract = (name: string, setup: () => Pr
       const { store, newOrg } = await setup();
       const created = await store.insert(connectionIn({ orgId: await newOrg() }, { credentials: "first" }));
 
-      await store.replaceCredentials(created.id, Buffer.from("second"), { ifCurrent: Buffer.from("first") });
-      await store.replaceCredentials(created.id, Buffer.from("third"), { ifCurrent: Buffer.from("first") });
+      const first = (await store.findById(created.id))!;
+      first.replaceCredentials(Buffer.from("second"));
+      const second = (await store.findById(created.id))!;
+      second.replaceCredentials(Buffer.from("third"));
 
+      expect(await store.save(first, { ifCredentials: Buffer.from("first") })).not.toBeNull();
+      expect(await store.save(second, { ifCredentials: Buffer.from("first") })).toBeNull();
       expect((await store.findById(created.id))?.encryptedCredentials.toString()).toBe("second");
     });
 
@@ -138,8 +144,13 @@ export const describeAppConnectionStoreContract = (name: string, setup: () => Pr
       const { store, newOrg } = await setup();
       const created = await store.insert(connectionIn({ orgId: await newOrg() }));
 
-      await store.setAutoRotation(created.id, true);
+      created.enableAutoRotation();
+      await store.save(created);
       expect((await store.findById(created.id))?.toJSON().isAutoRotationEnabled).toBe(true);
+
+      created.disableAutoRotation();
+      await store.save(created);
+      expect((await store.findById(created.id))?.toJSON().isAutoRotationEnabled).toBe(false);
     });
 
     test("deletes under the row lock and answers null the second time", async () => {

@@ -7,19 +7,19 @@ import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 
 import {
+  TAzureClientSecretCredentialRotationCredentials,
+  TAzureClientSecretGeneratedCredential,
+  TAzureClientSecretStrategyConfig
+} from "../../../models/credential-rotation/azure-client-secret-credential-rotation-types";
+import { AzureKeyVaultConnectionMethod } from "../../../models/providers/azure-key-vault/azure-key-vault-connection-enums";
+import {
   TCredentialRotationCreateCredential,
   TCredentialRotationIssueInitialCredentials,
   TCredentialRotationMergeCredentials,
   TCredentialRotationProviderFactory,
   TCredentialRotationRevokeCredential,
   TCredentialRotationValidateMethod
-} from "../../../models/credential-rotation/app-connection-credential-rotation-types";
-import {
-  TAzureClientSecretCredentialRotationCredentials,
-  TAzureClientSecretGeneratedCredential,
-  TAzureClientSecretStrategyConfig
-} from "../../../models/credential-rotation/azure-client-secret-credential-rotation-types";
-import { AzureKeyVaultConnectionMethod } from "../../../models/providers/azure-key-vault/azure-key-vault-connection-enums";
+} from "../../../services/dependencies";
 
 export type AzureErrorResponse = { error: { message: string } };
 

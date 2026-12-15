@@ -1,6 +1,10 @@
 import { ProjectType } from "@app/db/schemas";
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayPoolMemberFilter } from "@app/domains/platform/gateway/ce/module";
+import {
+  TGatewayConnectionService,
+  TGatewayPoolMemberFilter,
+  TGatewayReadService
+} from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
@@ -17,12 +21,7 @@ import { getOracleDBConnectionListItem } from "../../ee/clients/oracledb/oracled
 import { AppConnectionProvider } from "../models/app-connection-enums";
 import { TAppConnectionWithFederatedCredential } from "../models/app-connection-federated-credential";
 import { APP_CONNECTION_NAME_MAP } from "../models/app-connection-maps";
-import {
-  TAppConnection,
-  TAppConnectionConfig,
-  TAppConnectionCredentialsValidator,
-  TAppConnectionTransitionCredentialsToPlatform
-} from "../models/app-connection-types";
+import { TAppConnection, TAppConnectionConfig, TAppConnectionRaw } from "../models/app-connection-types";
 import { ProductConnectionCatalog } from "../models/product-connection-catalog";
 import { ADCSConnectionMethod } from "../models/providers/adcs/adcs-connection-enums";
 import { TAwsConnectionConfig } from "../models/providers/aws/aws-connection-types";
@@ -326,6 +325,21 @@ import {
 import { getWinRMConnectionListItem, validateWinRMConnectionCredentials } from "./winrm/winrm-connection-fns";
 import { getZabbixConnectionListItem, validateZabbixConnectionCredentials } from "./zabbix/zabbix-connection-fns";
 import { getZeroSslConnectionListItem, validateZeroSslConnectionCredentials } from "./zerossl/zerossl-connection-fns";
+
+export type TAppConnectionCredentialsValidator = (
+  appConnection: TAppConnectionConfig,
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >,
+  gatewayReadService: Pick<TGatewayReadService, "getGatewayById">
+) => Promise<TAppConnection["credentials"]>;
+
+export type TAppConnectionTransitionCredentialsToPlatform = (
+  appConnection: TAppConnectionConfig,
+  callback: (credentials: TAppConnection["credentials"]) => Promise<TAppConnectionRaw>,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+) => Promise<TAppConnectionRaw>;
 
 export const listAppConnectionOptions = async (
   instanceConfigService: TInstanceConfigService,
@@ -719,120 +733,18 @@ const platformManagedCredentialsNotSupported: TAppConnectionTransitionCredential
   });
 };
 
-export const TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM: Record<
-  AppConnectionProvider,
-  TAppConnectionTransitionCredentialsToPlatform
+// Only these can swap the creds for ones Infisical alone knows. Everything else refuses.
+const TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM: Partial<
+  Record<AppConnectionProvider, TAppConnectionTransitionCredentialsToPlatform>
 > = {
-  [AppConnectionProvider.AWS]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Databricks]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.GitHub]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.GitHubRadar]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.GCP]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.AzureKeyVault]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.AzureAppConfiguration]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.AzureDevOps]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.AzureADCS]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.ADCS]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.WinRM]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Humanitec]: platformManagedCredentialsNotSupported,
   [AppConnectionProvider.Postgres]:
     transferSqlConnectionCredentialsToPlatform as TAppConnectionTransitionCredentialsToPlatform,
   [AppConnectionProvider.MsSql]:
     transferSqlConnectionCredentialsToPlatform as TAppConnectionTransitionCredentialsToPlatform,
   [AppConnectionProvider.MySql]:
     transferSqlConnectionCredentialsToPlatform as TAppConnectionTransitionCredentialsToPlatform,
-  [AppConnectionProvider.TerraformCloud]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Camunda]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Vercel]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.AzureClientSecrets]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Windmill]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Auth0]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.HCVault]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.LDAP]: platformManagedCredentialsNotSupported, // we could support this in the future
-  [AppConnectionProvider.TeamCity]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.OCI]: platformManagedCredentialsNotSupported,
   [AppConnectionProvider.OracleDB]:
-    transferSqlConnectionCredentialsToPlatform as TAppConnectionTransitionCredentialsToPlatform,
-  [AppConnectionProvider.OnePass]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Heroku]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.HasuraCloud]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Render]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Flyio]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.TriggerDev]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.GitLab]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Cloudflare]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.DNSMadeEasy]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.UltraDNS]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.AzureDNS]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Zabbix]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Railway]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Bitbucket]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Checkly]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Supabase]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.DigitalOcean]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Netlify]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Northflank]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Okta]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Redis]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.MongoDB]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.LaravelForge]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Chef]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.OctopusDeploy]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.SSH]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Dbt]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.SMB]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.OpenRouter]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.OpenAI]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Anthropic]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Devin]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.CircleCI]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Cloud66]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.AzureEntraId]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.MicrosoftIntune]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Venafi]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.VenafiTpp]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.ExternalInfisical]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.NetScaler]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.PaloAltoNetworks]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.KempLoadMaster]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Imperva]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Doppler]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.OVH]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Ona]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.DigiCert]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.TravisCI]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Salesforce]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Snowflake]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Datadog]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.F5BigIp]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.GoDaddy]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.ZeroSSL]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Convex]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Rundeck]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Portainer]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Jenkins]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Coolify]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Buildkite]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Qovery]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.LiteLLM]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Fireworks]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.NutanixPrismCentral]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.PowerDns]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Spacelift]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Daytona]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Stripe]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Keeper]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Redfish]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.ServiceNow]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.S3Compatible]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.AzureBlobStorage]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Jira]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.ClickHouse]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.IncidentIo]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.SentinelOne]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Linear]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Rfc2136]: platformManagedCredentialsNotSupported,
-  [AppConnectionProvider.Kubernetes]: platformManagedCredentialsNotSupported
+    transferSqlConnectionCredentialsToPlatform as TAppConnectionTransitionCredentialsToPlatform
 };
 
 export const getAppConnectionGatewayPoolFilter = (
@@ -892,11 +804,9 @@ export class ConnectionProviderRegistry implements TConnectionProviderRegistry {
     config: TAppConnectionConfig,
     save: Parameters<TAppConnectionTransitionCredentialsToPlatform>[1]
   ) {
-    return TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM[config.app](
-      config,
-      save,
-      this.deps.gateway.gatewayConnectionService
-    );
+    const transition =
+      TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM[config.app] ?? platformManagedCredentialsNotSupported;
+    return transition(config, save, this.deps.gateway.gatewayConnectionService);
   }
 
   // eslint-disable-next-line class-methods-use-this

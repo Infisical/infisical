@@ -33,7 +33,8 @@ type TMutableField =
   | "encryptedConfiguration"
   | "gatewayId"
   | "gatewayPoolId"
-  | "isPlatformManagedCredentials";
+  | "isPlatformManagedCredentials"
+  | "isAutoRotationEnabled";
 
 export type TAppConnectionChanges = Partial<Pick<TAppConnectionRecord, TMutableField>>;
 
@@ -73,7 +74,7 @@ export class AppConnection {
     private gatewayId: string | null,
     private gatewayPoolId: string | null,
     private isPlatformManagedCredentials: boolean | null,
-    private readonly isAutoRotationEnabled: boolean,
+    private isAutoRotationEnabled: boolean,
     private readonly createdAt: Date,
     private readonly updatedAt: Date
   ) {}
@@ -238,6 +239,17 @@ export class AppConnection {
     this.assertCredentialsEditable({ hasCredentials: false, isPlatformManagedCredentials: false });
     this.isPlatformManagedCredentials = false;
     this.mark("isPlatformManagedCredentials");
+  }
+
+  // The rotation schedule lives on its own row; this is whether it runs.
+  enableAutoRotation() {
+    this.isAutoRotationEnabled = true;
+    this.mark("isAutoRotationEnabled");
+  }
+
+  disableAutoRotation() {
+    this.isAutoRotationEnabled = false;
+    this.mark("isAutoRotationEnabled");
   }
 
   /**

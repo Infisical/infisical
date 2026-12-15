@@ -1,6 +1,5 @@
 import { AppConnectionCredentialRotationStrategy } from "../../models/credential-rotation/app-connection-credential-rotation-enums";
-import { TCredentialRotationProviderFactory } from "../../models/credential-rotation/app-connection-credential-rotation-types";
-import { TCredentialRotationProviders } from "../../services/dependencies";
+import { TCredentialRotationProviderFactory, TCredentialRotationProviders } from "../../services/dependencies";
 import { azureClientSecretRotationProviderFactory } from "./azure-client-secret/azure-client-secret-credential-rotation-fns";
 import { ldapCredentialRotationProviderFactory } from "./ldap/ldap-credential-rotation-fns";
 

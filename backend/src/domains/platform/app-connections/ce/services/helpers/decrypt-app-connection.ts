@@ -1,15 +1,9 @@
 import { TAppConnections } from "@app/db/schemas";
-import { crypto } from "@app/lib/crypto/cryptography";
 
-import { TAppConnection } from "../../models/app-connection-types";
-import { ConnectionScope } from "../../models/connection-scope";
+import { TAppConnection, TAppConnectionConfiguration } from "../../models/app-connection-types";
 import { AppConnectionCredentialRotationStatus } from "../../models/credential-rotation/app-connection-credential-rotation-enums";
-import { decryptRotationMessage } from "../credential-rotation/app-connection-credential-rotation-fns";
 import { TCipherPairSource } from "../dependencies";
-import { decryptAppConnectionConfiguration, decryptAppConnectionCredentials } from "./app-connection-credential-cipher";
-
-export const hashEncryptedCredentials = (encryptedCredentials: Buffer) =>
-  crypto.nativeCrypto.createHash("sha256").update(encryptedCredentials).digest("hex");
+import { decryptJson, decryptText, hashEncryptedCredentials } from "./connection-cipher";
 
 export const decryptAppConnection = async (
   appConnection: TAppConnections & {
@@ -25,33 +19,26 @@ export const decryptAppConnection = async (
   kmsDataKeyService: TCipherPairSource
 ) => {
   const { encryptedCredentials, encryptedConfiguration, ...connectionWithoutEncrypted } = appConnection;
-  const scope = ConnectionScope.of(appConnection);
+  const { rotation } = appConnection;
 
   return {
     ...connectionWithoutEncrypted,
-    rotation: appConnection.rotation
+    rotation: rotation
       ? {
-          ...appConnection.rotation,
-          lastRotationMessage: appConnection.rotation.encryptedLastRotationMessage
-            ? await decryptRotationMessage({
-                orgId: appConnection.orgId,
-                projectId: appConnection.projectId,
-                encryptedLastRotationMessage: appConnection.rotation.encryptedLastRotationMessage,
-                kmsDataKeyService
-              })
+          ...rotation,
+          lastRotationMessage: rotation.encryptedLastRotationMessage
+            ? await decryptText(kmsDataKeyService, appConnection, rotation.encryptedLastRotationMessage)
             : null
         }
       : undefined,
-    credentials: await decryptAppConnectionCredentials({
-      encryptedCredentials,
-      scope,
-      kmsDataKeyService
-    }),
-    configuration: await decryptAppConnectionConfiguration({
-      encryptedConfiguration,
-      scope,
-      kmsDataKeyService
-    }),
+    credentials: await decryptJson<TAppConnection["credentials"]>(
+      kmsDataKeyService,
+      appConnection,
+      encryptedCredentials
+    ),
+    configuration: encryptedConfiguration
+      ? await decryptJson<TAppConnectionConfiguration>(kmsDataKeyService, appConnection, encryptedConfiguration)
+      : undefined,
     credentialsHash: hashEncryptedCredentials(encryptedCredentials)
   } as TAppConnection;
 };

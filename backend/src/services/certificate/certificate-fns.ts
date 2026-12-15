@@ -8,7 +8,7 @@ import forge from "node-forge";
 import * as pkijs from "pkijs";
 import RE2 from "re2";
 
-import { splitPemChain } from "@app/lib/certificates/x509-fns";
+import { parsePemCertificateChain, splitPemChain } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { isCompositeAlgorithm } from "@app/lib/crypto/pqc/composite";
 import { pqcOidToName } from "@app/lib/crypto/pqc/pqc-utils";
@@ -46,6 +46,8 @@ import {
 } from "./certificate-types";
 
 const STORED_SERIAL_NUMBER_HEX_LENGTH = 40;
+
+export { parsePemCertificateChain };
 
 export const toMinimalSerialNumber = (serialNumber: string) => serialNumber.toLowerCase().replace(/^0+(?=.)/, "");
 
@@ -158,17 +160,6 @@ export const normalizePemText = (pemText: string) => {
 
   const beginMarkerCount = (cleaned.match(/-----BEGIN /g) ?? []).length;
   return blocks.length && blocks.length === beginMarkerCount ? blocks.join("\n") : pemText.trim();
-};
-
-export const parsePemCertificateChain = (chainPem: string): x509.X509Certificate[] | null => {
-  const chainBlocks = splitPemChain(chainPem);
-  if (chainBlocks.length !== (chainPem.match(/-----BEGIN /g) ?? []).length) return null;
-
-  try {
-    return chainBlocks.map((pem) => new x509.X509Certificate(pem));
-  } catch {
-    return null;
-  }
 };
 
 /**

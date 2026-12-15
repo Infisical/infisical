@@ -16,7 +16,7 @@ import {
   TGcpConnection,
   TGcpConnectionAuthDeps,
   listPowerDnsZones,
-  TPowerDnsGatewayDeps,
+  TGatewayRequestDeps,
   TPowerDnsConnection,
   TPowerDnsConnectionConfig,
   TRfc2136Connection,
@@ -42,7 +42,7 @@ const TXT_RECORD_TTL_SECONDS = 60;
 const TRAILING_DOT_REGEX = new RE2("\\.$");
 
 export type TDnsZoneLookupDeps = TGcpConnectionAuthDeps &
-  TPowerDnsGatewayDeps & { instanceConfigService: TInstanceConfigService };
+  TGatewayRequestDeps & { instanceConfigService: TInstanceConfigService };
 
 export type TDnsTxtRecordProviderDeps = TDnsZoneLookupDeps & { keyStore: Pick<TKeyStoreFactory, "acquireLock"> };
 

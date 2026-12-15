@@ -15,6 +15,7 @@ import { ConnectionAccessService } from "../services/connection-access/service";
 import { CredentialRotationService } from "../services/credential-rotation/service";
 import { TAppConnectionsStores, TConnectionProviderRegistry, TGatewayServices } from "../services/dependencies";
 import { AppConnectionsDependents } from "../services/helpers/app-connections-dependents";
+import { ConnectionPermissions } from "../services/helpers/connection-permissions";
 import { LegacyPorts } from "../services/helpers/legacy-ports";
 import {
   InMemoryAppConnectionsState,
@@ -136,6 +137,7 @@ export const buildAppConnections = ({
     withFederatedCredential: (connection) => registry.withFederatedCredential(connection),
     ...providers
   };
+  const connectionPermissions = new ConnectionPermissions(orgPermissionService, projectPermissionService);
   const connectionAccessService = new ConnectionAccessService(
     stores.appConnectionStore,
     transactionRunner,
@@ -143,7 +145,8 @@ export const buildAppConnections = ({
     projectPermissionService,
     projectsService,
     kmsDataKeyService,
-    licenseService
+    licenseService,
+    connectionPermissions
   );
   const appConnectionsService = new AppConnectionsService(
     stores,
@@ -158,7 +161,8 @@ export const buildAppConnections = ({
     providerRegistry,
     gatewayServices,
     legacyPorts,
-    dependents
+    dependents,
+    connectionPermissions
   );
 
   return {

@@ -5,18 +5,18 @@ import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import {
   TDatabricksConnection,
-  TDatabricksGatewayDeps,
   TDatabricksListSecretScopesResponse,
   TDatabricksListServicePrincipalsResponse
 } from "../../models/providers/databricks/databricks-connection-types";
 import { TConnectAppConnection, TRefreshedCredentialsWriter } from "../../services/dependencies";
+import { TGatewayRequestDeps } from "../shared-gateway/gateway-request";
 import { databricksRequest, getDatabricksConnectionAccessToken } from "./databricks-connection-fns";
 
 const listDatabricksSecretScopes = async (
   appConnection: TDatabricksConnection,
   connectionAccessService: TRefreshedCredentialsWriter,
   kmsDataKeyService: TKmsDataKeyService,
-  deps: TDatabricksGatewayDeps
+  deps: TGatewayRequestDeps
 ) => {
   const accessToken = await getDatabricksConnectionAccessToken(
     appConnection,

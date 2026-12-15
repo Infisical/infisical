@@ -6,7 +6,7 @@ import {
   portainerRequest,
   PortainerStackType,
   TPortainerEnvVar,
-  TPortainerGatewayDeps,
+  TGatewayRequestDeps,
   TPortainerStackResponse
 } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
@@ -109,7 +109,7 @@ export const buildPortainerGitUpdatePayload = (
 const getGatewayDeps = (
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
-): TPortainerGatewayDeps => ({ gatewayConnectionService, gatewayRoutingService });
+): TGatewayRequestDeps => ({ gatewayConnectionService, gatewayRoutingService });
 
 const toSyncError = (error: unknown, message: string) => {
   // A gateway that cannot be reached is a configuration problem a retry will not fix
@@ -130,7 +130,7 @@ const toStackUpdateError = (error: unknown, stack: TPortainerStackResponse) => {
   return toSyncError(error, `Failed to update the variables of Portainer stack '${stack.Name}'`);
 };
 
-const getPortainerStack = async (secretSync: TPortainerSyncWithCredentials, deps: TPortainerGatewayDeps) => {
+const getPortainerStack = async (secretSync: TPortainerSyncWithCredentials, deps: TGatewayRequestDeps) => {
   const { connection, destinationConfig } = secretSync;
   const { environmentId, stackId } = destinationConfig;
 
@@ -166,7 +166,7 @@ const writeGitStackEnv = async (
   secretSync: TPortainerSyncWithCredentials,
   stack: TPortainerStackResponse,
   env: TPortainerEnvVar[],
-  deps: TPortainerGatewayDeps
+  deps: TGatewayRequestDeps
 ) => {
   const { connection, destinationConfig } = secretSync;
 
@@ -197,7 +197,7 @@ const writeFileStackEnv = async (
   secretSync: TPortainerSyncWithCredentials,
   stack: TPortainerStackResponse,
   env: TPortainerEnvVar[],
-  deps: TPortainerGatewayDeps
+  deps: TGatewayRequestDeps
 ) => {
   const { connection, destinationConfig } = secretSync;
 
@@ -245,7 +245,7 @@ const writeStackEnvIfChanged = async (
   secretSync: TPortainerSyncWithCredentials,
   stack: TPortainerStackResponse,
   env: TPortainerEnvVar[],
-  deps: TPortainerGatewayDeps
+  deps: TGatewayRequestDeps
 ) => {
   if (areEnvVarsEqual(stack.Env ?? [], env)) return;
 

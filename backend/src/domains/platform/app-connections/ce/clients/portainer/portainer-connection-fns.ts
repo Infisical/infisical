@@ -1,13 +1,10 @@
 import { AxiosRequestConfig, isAxiosError } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { GatewayProxyProtocol, TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
-import { request } from "@app/lib/config/request";
+import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { logger, sanitizeUrlForLog } from "@app/lib/logger";
-import { getSharedHttpsAgent, safeRequest } from "@app/lib/validator/safe-request";
-import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import {
@@ -18,11 +15,11 @@ import {
   TPortainerConnection,
   TPortainerConnectionConfig,
   TPortainerEnvironment,
-  TPortainerGatewayDeps,
   TPortainerRequestConfig,
   TPortainerStack,
   TPortainerStackResponse
 } from "../../models/providers/portainer/portainer-connection-types";
+import { gatewayHttpRequest, resolveRequestGatewayId, TGatewayRequestDeps } from "../shared-gateway/gateway-request";
 
 type TPortainerEnvironmentResponse = {
   Id: number;
@@ -92,26 +89,15 @@ export const getPortainerErrorMessage = (error: unknown, fallback: string) => {
 export const portainerRequest = async <T>(
   config: TPortainerRequestConfig,
   { method, path, data, params, timeoutMs = PORTAINER_REQUEST_TIMEOUT_MS }: TPortainerRequest,
-  { gatewayConnectionService, gatewayRoutingService }: TPortainerGatewayDeps = {}
+  { gatewayConnectionService, gatewayRoutingService }: TGatewayRequestDeps = {}
 ): Promise<T> => {
   const { credentials, gatewayId: directGatewayId, gatewayPoolId } = config;
 
-  if (gatewayPoolId && !gatewayRoutingService) {
-    throw new RuleViolationError({
-      message: "This Portainer connection uses a Gateway pool, which is not supported on this operation"
-    });
-  }
-
-  const gatewayId =
-    gatewayPoolId && gatewayRoutingService
-      ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
-      : directGatewayId;
-
-  if (gatewayId && !gatewayConnectionService) {
-    throw new RuleViolationError({
-      message: "This Portainer connection uses a Gateway, which is not supported on this operation"
-    });
-  }
+  const gatewayId = await resolveRequestGatewayId(
+    "Portainer",
+    { gatewayId: directGatewayId, gatewayPoolId },
+    { gatewayConnectionService, gatewayRoutingService }
+  );
 
   const url = new URL(`${getPortainerInstanceUrl(config)}/api${path}`);
   const headers = {
@@ -129,53 +115,14 @@ export const portainerRequest = async <T>(
     maxBodyLength: PORTAINER_MAX_RESPONSE_BYTES
   };
 
-  if (!gatewayId || !gatewayConnectionService) {
-    // URL validation and private-IP blocking happen inside `safeRequest`, which also pins the
-    // connection to the validated IPs so DNS rebinding cannot redirect the request after the check
-    const { data: responseData } = await safeRequest.request<T>({
-      ...baseRequestConfig,
-      url: url.toString(),
-      headers
-    });
-
-    return responseData;
-  }
-
-  const [targetHost] = await verifyHostInputValidity({ host: url.hostname, isGateway: true, isDynamicSecret: false });
-  const isHttps = url.protocol === "https:";
-  const targetPort = url.port ? Number(url.port) : (isHttps && 443) || 80;
-
-  const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
-    gatewayId,
-    targetHost,
-    targetPort
-  });
-
-  if (!platformConnectionDetails) {
-    throw new RuleViolationError({ message: "Unable to connect to the Gateway assigned to this Portainer connection" });
-  }
-
-  return gatewayConnectionService.withProxy(
-    async (proxyPort) => {
-      const proxiedUrl = new URL(url.toString());
-      proxiedUrl.host = `localhost:${proxyPort}`;
-
-      const { data: responseData } = await request.request<T>({
-        ...baseRequestConfig,
-        url: proxiedUrl.toString(),
-        headers: { ...headers, Host: url.host },
-        maxRedirects: 0,
-        ...(isHttps && {
-          httpsAgent: getSharedHttpsAgent({ servername: targetHost, rejectUnauthorized: true })
-        })
-      });
-
-      return responseData;
-    },
+  return gatewayHttpRequest<T>(
     {
-      protocol: GatewayProxyProtocol.Tcp,
-      ...platformConnectionDetails
-    }
+      providerName: "Portainer",
+      gatewayId,
+      url,
+      config: { ...baseRequestConfig, headers }
+    },
+    gatewayConnectionService
   );
 };
 
@@ -199,7 +146,7 @@ export const validatePortainerConnectionCredentials = async (
 
 export const listPortainerEnvironments = async (
   appConnection: TPortainerConnection,
-  deps: TPortainerGatewayDeps = {}
+  deps: TGatewayRequestDeps = {}
 ): Promise<TPortainerEnvironment[]> => {
   try {
     // Returns the complete list when the optional start/limit query parameters are omitted
@@ -222,7 +169,7 @@ export const listPortainerEnvironments = async (
 
 export const listPortainerStacks = async (
   appConnection: TPortainerConnection,
-  deps: TPortainerGatewayDeps = {}
+  deps: TGatewayRequestDeps = {}
 ): Promise<TPortainerStack[]> => {
   try {
     // The stack list endpoint is not paginated

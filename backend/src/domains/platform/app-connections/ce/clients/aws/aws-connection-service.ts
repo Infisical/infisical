@@ -17,16 +17,31 @@ import { TInstanceConfigService } from "@app/domains/platform/instance-config-co
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 
 import { AppConnectionProvider, AWSRegion } from "../../models/app-connection-enums";
-import {
-  TListAwsConnectionIamUsers,
-  TListAwsConnectionKmsKeys,
-  TListAwsConnectionListeners,
-  TListAwsConnectionLoadBalancers
-} from "../../models/app-connection-types";
 import { AwsLoadBalancerType } from "../../models/providers/aws/aws-connection-enums";
 import { TAwsConnection } from "../../models/providers/aws/aws-connection-types";
 import { TConnectAppConnection } from "../../services/dependencies";
 import { getAwsConnectionConfig } from "./aws-connection-fns";
+
+export type TListAwsConnectionKmsKeys = {
+  connectionId: string;
+  region: AWSRegion;
+  destination: SecretSync.AWSParameterStore | SecretSync.AWSSecretsManager;
+};
+
+export type TListAwsConnectionIamUsers = {
+  connectionId: string;
+};
+
+export type TListAwsConnectionLoadBalancers = {
+  connectionId: string;
+  region: AWSRegion;
+};
+
+export type TListAwsConnectionListeners = {
+  connectionId: string;
+  region: AWSRegion;
+  loadBalancerArn: string;
+};
 
 const listAwsKmsKeys = async (
   appConnection: TAwsConnection,

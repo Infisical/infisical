@@ -1,6 +1,5 @@
 import z from "zod";
 
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { DiscriminativePick } from "@app/lib/types";
 
 import { AppConnectionProvider } from "../../app-connection-enums";
@@ -25,11 +24,6 @@ export type TCoolifyConnectionConfig = DiscriminativePick<
 >;
 
 export type TCoolifyRequestConfig = Pick<TCoolifyConnectionConfig, "credentials" | "gatewayId" | "gatewayPoolId">;
-
-export type TCoolifyGatewayDeps = {
-  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
-  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
-};
 
 export type TCoolifyResource = {
   id: string;

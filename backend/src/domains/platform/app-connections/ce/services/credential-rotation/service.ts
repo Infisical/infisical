@@ -10,27 +10,24 @@ import type { QueueJobs, QueueName } from "@app/queue";
 
 import { TAppConnectionRecord } from "../../models/app-connection";
 import { TAppConnection } from "../../models/app-connection-types";
-import { ConnectionScope } from "../../models/connection-scope";
 import { AppConnectionCredentialRotationStrategy } from "../../models/credential-rotation/app-connection-credential-rotation-enums";
 import {
   TAppConnectionCredentialCredentials,
-  TAppConnectionCredentialRotationStrategyConfig,
-  TCredentialRotationProviderServices
+  TAppConnectionCredentialRotationGeneratedCredentials,
+  TAppConnectionCredentialRotationStrategyConfig
 } from "../../models/credential-rotation/app-connection-credential-rotation-types";
 import { AzureClientSecretCredentialRotationCredentialsSchema } from "../../models/credential-rotation/azure-client-secret-credential-rotation-types";
 import { CredentialRotation } from "../../models/credential-rotation/credential-rotation";
 import { LdapCredentialRotationCredentialsSchema } from "../../models/credential-rotation/ldap-credential-rotation-types";
-import { TAppConnectionsStores, TCredentialRotationProviders, TGatewayServices } from "../dependencies";
-import { decryptAppConnectionCredentials } from "../helpers/app-connection-credential-cipher";
-import { storeConnectionCredentials } from "../helpers/credential-rotation-changes";
 import {
-  decryptCredentialRotationGeneratedCredentials,
-  decryptStrategyConfig,
-  encryptCredentialRotationGeneratedCredentials,
-  encryptRotationMessage,
-  parseRotationErrorMessage,
-  rotationTiming
-} from "./app-connection-credential-rotation-fns";
+  TAppConnectionsStores,
+  TCredentialRotationProviders,
+  TCredentialRotationProviderServices,
+  TGatewayServices
+} from "../dependencies";
+import { decryptJson, encryptJson, encryptText } from "../helpers/connection-cipher";
+import { storeConnectionCredentials } from "../helpers/credential-rotation-changes";
+import { parseRotationErrorMessage, rotationTiming } from "./app-connection-credential-rotation-fns";
 
 export type TTriggerAppConnectionCredentialRotationDTO = {
   connectionId: string;
@@ -152,20 +149,22 @@ export class CredentialRotationService implements TCredentialRotationService {
         connection = (await stores.appConnectionStore.findById(connectionId))?.toJSON();
         if (!connection) throw new Error(`Connection ${connectionId} not found`);
 
-        const scope = { orgId, projectId: connection.projectId, kmsDataKeyService };
-        const credentials = (await decryptAppConnectionCredentials({
-          scope: ConnectionScope.of(connection),
+        const scope = { orgId, projectId: connection.projectId };
+        const credentials = await decryptJson<Record<string, unknown>>(
           kmsDataKeyService,
-          encryptedCredentials: connection.encryptedCredentials
-        })) as Record<string, unknown>;
-        const config = await decryptStrategyConfig<TAppConnectionCredentialRotationStrategyConfig>({
-          ...scope,
-          encryptedStrategyConfig: rotation.encryptedStrategyConfig
-        });
-        const generatedCredentials = await decryptCredentialRotationGeneratedCredentials({
-          ...scope,
-          encryptedGeneratedCredentials: rotation.encryptedGeneratedCredentials
-        });
+          connection,
+          connection.encryptedCredentials
+        );
+        const config = await decryptJson<TAppConnectionCredentialRotationStrategyConfig>(
+          kmsDataKeyService,
+          scope,
+          rotation.encryptedStrategyConfig
+        );
+        const generatedCredentials = await decryptJson<TAppConnectionCredentialRotationGeneratedCredentials>(
+          kmsDataKeyService,
+          scope,
+          rotation.encryptedGeneratedCredentials
+        );
 
         const provider = this.rotationProviders[strategy](connection, this.providerServices());
         const { inactiveIndex } = rotation;
@@ -191,10 +190,7 @@ export class CredentialRotationService implements TCredentialRotationService {
         updatedGeneratedCredentials[inactiveIndex] = newCredential;
         rotation.recordSuccess({
           ...outcome,
-          encryptedGeneratedCredentials: await encryptCredentialRotationGeneratedCredentials({
-            ...scope,
-            generatedCredentials: updatedGeneratedCredentials
-          })
+          encryptedGeneratedCredentials: await encryptJson(kmsDataKeyService, scope, updatedGeneratedCredentials)
         });
 
         await this.transactionRunner.run(async ({ stores: txStores, tx }) => {
@@ -234,12 +230,11 @@ export class CredentialRotationService implements TCredentialRotationService {
       failed.recordFailure({
         ...outcome,
         encryptedMessage: connection
-          ? await encryptRotationMessage({
-              orgId,
-              projectId: connection.projectId,
-              message: parseRotationErrorMessage(error),
-              kmsDataKeyService
-            })
+          ? await encryptText(
+              kmsDataKeyService,
+              { orgId, projectId: connection.projectId },
+              parseRotationErrorMessage(error)
+            )
           : undefined
       });
       await stores.credentialRotationStore.save(failed);
