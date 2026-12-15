@@ -237,7 +237,7 @@ export const InfraRunDetailPage = () => {
                   <Button
                     variant={isDestroy ? "destructive" : "accent"}
                     icon="check"
-                    disabled={run.planPending}
+                    disabledReason={run.planPending ? "The plan is still loading" : undefined}
                     onClick={() => (isDestroy ? setConfirming(true) : confirm())}
                   >
                     {isDestroy ? "Confirm and destroy" : "Confirm and apply"}

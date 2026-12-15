@@ -25,10 +25,10 @@ const CLAIM_WAIT_MS = 25_000;
 const CLAIM_POLL_MS = 1_000;
 // A running job reports its progress about once a second, and job-token requests have no organization whose plan limit
 // could apply, so writeLimit would throttle a handful of jobs behind one NAT address. Every request is still checked
-// against its job token, so this only bounds what one address can send.
+// against its job token, before its body is read, so this only bounds what one address can send.
 const jobProgressLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
-  hook: "preValidation",
+  hook: "onRequest",
   max: 3000,
   keyGenerator: (req) => req.realIp
 };
@@ -271,6 +271,7 @@ export const registerIacExecutorRouter = async (server: FastifyZodProvider, serv
       url: "/job/logs",
       bodyLimit: LOG_CHUNK_LIMIT_BYTES,
       config: { rateLimit: jobProgressLimit },
+      onRequest: refuseBodyWithoutJob,
       schema: {
         operationId: "appendIacJobLogs",
         body: z.instanceof(Buffer),
