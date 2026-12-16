@@ -49,7 +49,7 @@ const getValidAccessToken = async (
     connection.credentials.refreshToken &&
     new Date(connection.credentials.expiresAt) < new Date()
   ) {
-    const accessToken = await refreshGitLabToken(
+    const { accessToken } = await refreshGitLabToken(
       connection.credentials.refreshToken,
       connection.id,
       connection.orgId,

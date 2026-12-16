@@ -10,7 +10,8 @@ Read before changing scan triggers, `secret-scanning-v2-queue.ts`, findings, or 
   request timeout on a large account. The scan job asks the provider for its one resource (`getResourceName`): it
   saves a rename there. For a scan queued from the data source's resources (`trigger` manual or resources-added) the
   job passes `applyListFilters`, and `getResourceName` then returns nothing for a resource `listRawResources` would
-  leave out (GitLab: archived, outside the group, or the user is no longer a member), so the job closes the scan
+  leave out (GitLab: archived, outside the group, the user is no longer a member, or not the single project the data
+  source is configured for), so the job closes the scan
   without a clone, a retry or an alert. Keep the two in step: a filter added to a provider's list belongs in its
   `getResourceName` too. The first scan of a resource a push added runs without those filters, because a GitLab group
   webhook also delivers subgroup projects, which the group's project list leaves out.

@@ -357,6 +357,12 @@ export const GitLabSecretScanningFactory = ({
     externalId,
     applyListFilters
   ) => {
+    // listRawResources returns only the configured project of a single-project data source, so a resource left from
+    // an earlier projectId is not that data source's to scan.
+    if (applyListFilters && config.scope === GitLabDataSourceScope.Project && externalId !== String(config.projectId)) {
+      return undefined;
+    }
+
     const client = await getGitLabConnectionClient(
       connection,
       appConnectionDAL,

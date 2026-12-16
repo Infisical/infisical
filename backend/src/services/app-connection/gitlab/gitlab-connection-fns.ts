@@ -19,6 +19,7 @@ import {
   TGitLabConnection,
   TGitLabConnectionConfig,
   TGitLabGroup,
+  TGitLabOAuthCredentials,
   TGitLabProject,
   TGitLabRequestAuth,
   TGitLabServiceAccount
@@ -85,7 +86,7 @@ export const refreshGitLabToken = async (
   kmsDataKeyService: TKmsDataKeyService,
   instanceConfigService: TInstanceConfigService,
   instanceUrl?: string
-): Promise<string> => {
+): Promise<Pick<TGitLabOAuthCredentials, "accessToken" | "refreshToken" | "expiresAt">> => {
   const { INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_ID, INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_SECRET } =
     await instanceConfigService.getOverridableEnv();
   const { SITE_URL, isCloud } = getConfig();
@@ -135,7 +136,7 @@ export const refreshGitLabToken = async (
     });
 
     await appConnectionDAL.updateById(appId, { encryptedCredentials });
-    return data.access_token;
+    return { accessToken: data.access_token, refreshToken: data.refresh_token, expiresAt };
   } catch (error: unknown) {
     if (error instanceof AxiosError) {
       throw new BadRequestError({
@@ -168,7 +169,7 @@ const getNavigationClient = async ({
     appConnection.credentials.refreshToken &&
     new Date(appConnection.credentials.expiresAt) < new Date()
   ) {
-    accessToken = await refreshGitLabToken(
+    ({ accessToken } = await refreshGitLabToken(
       appConnection.credentials.refreshToken,
       appConnection.id,
       appConnection.orgId,
@@ -177,7 +178,7 @@ const getNavigationClient = async ({
       kmsDataKeyService,
       instanceConfigService,
       appConnection.credentials.instanceUrl
-    );
+    ));
   }
 
   return getGitLabClient(
@@ -307,24 +308,29 @@ export const getGitLabConnectionClient = async (
   kmsDataKeyService: TKmsDataKeyService,
   instanceConfigService: TInstanceConfigService
 ) => {
-  let { accessToken } = appConnection.credentials;
-
   if (
     appConnection.method === GitLabConnectionMethod.OAuth &&
     appConnection.credentials.refreshToken &&
     new Date(appConnection.credentials.expiresAt) < new Date()
   ) {
-    accessToken = await refreshGitLabToken(
-      appConnection.credentials.refreshToken,
-      appConnection.id,
-      appConnection.orgId,
-      appConnection.projectId,
-      appConnectionDAL,
-      kmsDataKeyService,
-      instanceConfigService,
-      appConnection.credentials.instanceUrl
+    // Callers keep using this object after the call (a clone URL, a second client). Left as it was, they would send
+    // the expired access token, or refresh again with a refresh token GitLab has already retired.
+    Object.assign(
+      appConnection.credentials,
+      await refreshGitLabToken(
+        appConnection.credentials.refreshToken,
+        appConnection.id,
+        appConnection.orgId,
+        appConnection.projectId,
+        appConnectionDAL,
+        kmsDataKeyService,
+        instanceConfigService,
+        appConnection.credentials.instanceUrl
+      )
     );
   }
+
+  const { accessToken } = appConnection.credentials;
 
   const client = await getGitLabClient(
     accessToken,
@@ -384,7 +390,7 @@ export const listGitLabProjects = async ({
     appConnection.credentials.refreshToken &&
     new Date(appConnection.credentials.expiresAt) < new Date()
   ) {
-    accessToken = await refreshGitLabToken(
+    ({ accessToken } = await refreshGitLabToken(
       appConnection.credentials.refreshToken,
       appConnection.id,
       appConnection.orgId,
@@ -393,7 +399,7 @@ export const listGitLabProjects = async ({
       kmsDataKeyService,
       instanceConfigService,
       appConnection.credentials.instanceUrl
-    );
+    ));
   }
 
   try {
@@ -480,7 +486,7 @@ const getGitLabConnectionAccessToken = async (
     appConnection.credentials.refreshToken &&
     new Date(appConnection.credentials.expiresAt) < new Date()
   ) {
-    return refreshGitLabToken(
+    const { accessToken } = await refreshGitLabToken(
       appConnection.credentials.refreshToken,
       appConnection.id,
       appConnection.orgId,
@@ -490,6 +496,8 @@ const getGitLabConnectionAccessToken = async (
       instanceConfigService,
       appConnection.credentials.instanceUrl
     );
+
+    return accessToken;
   }
 
   return appConnection.credentials.accessToken;

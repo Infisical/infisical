@@ -85,8 +85,25 @@ describe("GitLab getResourceName for an account data source", () => {
   });
 });
 
-test("GitLab getResourceName keeps the archived project of a single-project data source, which its list also returns", async () => {
-  show.mockResolvedValue(project({ archived: true }));
+describe("GitLab getResourceName for a single-project data source", () => {
+  test("keeps the configured project when it is archived, which its list also returns", async () => {
+    show.mockResolvedValue(project({ archived: true }));
 
-  await expect(getResourceName({ scope: GitLabDataSourceScope.Project, projectId: 42 })).resolves.toBe("group/one");
+    await expect(getResourceName({ scope: GitLabDataSourceScope.Project, projectId: 42 })).resolves.toBe("group/one");
+  });
+
+  test("leaves out a resource of an earlier projectId, without a call to GitLab", async () => {
+    show.mockResolvedValue(project());
+
+    await expect(getResourceName({ scope: GitLabDataSourceScope.Project, projectId: 43 })).resolves.toBeUndefined();
+    expect(show).not.toHaveBeenCalled();
+  });
+
+  test("does not apply that rule when the list's filters are off", async () => {
+    show.mockResolvedValue(project());
+
+    await expect(getResourceName({ scope: GitLabDataSourceScope.Project, projectId: 43 }, false)).resolves.toBe(
+      "group/one"
+    );
+  });
 });
