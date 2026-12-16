@@ -33,6 +33,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@infisical/cipher
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { Pagination } from "@infisical/cipher/ui/pagination";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
@@ -887,16 +888,16 @@ export const FindingsTable = ({
       header: resourceTitle,
       primary: true,
       sortable: true,
-      width: 340,
+      minWidth: 240,
       maxWidth: 340,
       text: (row) => `${resourceSummary(row)} ${locationsLabel(row.locationCount)}`,
       mono: true,
       media: findingMedia,
       render: (row) =>
         row.resources[0] ? (
-          <Button variant="link" underline="hover" onClick={() => setOpened(row)}>
+          <RowButton onClick={() => setOpened(row)}>
             <code>{resourceSummary(row)}</code>
-          </Button>
+          </RowButton>
         ) : null,
       secondary: (row) => (row.resources[0] ? locationsLabel(row.locationCount) : undefined)
     },
@@ -1025,7 +1026,6 @@ export const FindingsTable = ({
         selectable
         selectedIds={selected}
         onSelectionChange={setSelected}
-        onRowActivate={(row) => setOpened(row)}
         rowProps={(row) => ({
           onPointerEnter: () => prefetchOnIntent(row.id),
           onPointerLeave: () => window.clearTimeout(intent.current),

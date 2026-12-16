@@ -51,7 +51,8 @@ type Props = {
   service?: TAgentVaultService | null;
   loaded: TLoadedMcpTools | null;
   onLoaded: (loaded: TLoadedMcpTools) => void;
-  // The OAuth sign-in from the Credential step expired, so nothing can load until the admin authorizes again.
+  // The OAuth sign-in from the Credential step expired or didn't finish, so nothing can load until the admin
+  // authorizes again.
   isAuthorizationExpired: boolean;
   // Each member provides the credential, so Infisical has none of its own to list the tools with.
   isCredentialMemberProvided: boolean;
@@ -291,10 +292,10 @@ export const McpToolsFields = ({
                 {isAuthorizationExpired && (
                   <Alert variant="warning">
                     <TriangleAlertIcon />
-                    <AlertTitle>The authorization expired</AlertTitle>
+                    <AlertTitle>Authorize again to reload the tools</AlertTitle>
                     <AlertDescription>
-                      Authorize again on the Credential step to reload the tools. Your selection is
-                      kept.
+                      The sign-in on the Credential step expired or didn&apos;t finish. Your
+                      selection is kept.
                       <Button
                         type="button"
                         variant="outline"

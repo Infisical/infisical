@@ -280,7 +280,7 @@ export const V4Shell = ({
         {
           value: entry.id,
           label: entry.name,
-          group: entry.group,
+          group: entry.group === "Current organization" ? undefined : entry.group,
           media: <Icon name="building" />
         },
         ...(entry.group === "Current organization" ? subOrgSwitcher.options : [])

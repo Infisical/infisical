@@ -7,6 +7,7 @@ import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table
 import { DateRangePicker, type DateRangePreset } from "@infisical/cipher/ui/date-range-picker";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Select } from "@infisical/cipher/ui/select";
 import { Meta, StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
@@ -255,14 +256,9 @@ const requestOriginOf = ({ via, client }: TAgentVaultSessionLogRecord) =>
     client ? `From ${mcpAppLabel(client)}` : null
   ].filter((line): line is string => Boolean(line));
 
-const truncate = {
-  minWidth: 0,
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  whiteSpace: "nowrap"
-} as const;
-
-const LOG_COLUMNS: DataTableColumn<TAgentVaultSessionLogRecord>[] = [
+const logColumns = (
+  setOpened: (record: TAgentVaultSessionLogRecord) => void
+): DataTableColumn<TAgentVaultSessionLogRecord>[] => [
   {
     id: "time",
     header: "Time",
@@ -307,7 +303,7 @@ const LOG_COLUMNS: DataTableColumn<TAgentVaultSessionLogRecord>[] = [
           ) : (
             icon
           )}
-          <span style={truncate}>{hostLabelOf(record)}</span>
+          <RowButton onClick={() => setOpened(record)}>{hostLabelOf(record)}</RowButton>
         </Inline>
       );
     }
@@ -410,7 +406,8 @@ export const SessionLogsPanel = ({
     canAddService ? (bundle?.id ?? "") : ""
   );
   const columns = useMemo(() => {
-    if (!canAddService || !bundle?.id || !bundleDetail) return LOG_COLUMNS;
+    const base = logColumns(setOpened);
+    if (!canAddService || !bundle?.id || !bundleDetail) return base;
     const covered = bundleDetail.services.flatMap((service) =>
       "hostPattern" in service ? service.hostPattern.split(",").map((host) => host.trim()) : []
     );
@@ -443,7 +440,7 @@ export const SessionLogsPanel = ({
           </Tooltip>
         ) : null
     };
-    return [...LOG_COLUMNS, addColumn];
+    return [...base, addColumn];
   }, [canAddService, bundle, bundleDetail]);
   const [search, setSearch] = useState("");
   const [tableRef, tableHeight] = useFillHeight<HTMLDivElement>();
@@ -956,7 +953,6 @@ export const SessionLogsPanel = ({
               columns={columns}
               getRowId={sessionLogRecordKey}
               rowLabel={(record) => `${sessionLogMethodLabel(record)} ${hostLabelOf(record)}`}
-              onRowActivate={setOpened}
               loading={isOpening}
               refreshing={isStillSearching || isStillLoading}
               virtual

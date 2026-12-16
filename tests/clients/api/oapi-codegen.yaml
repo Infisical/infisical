@@ -388,8 +388,10 @@ output-options:
     - deleteOrgMembership
     - deleteOrganizationGroupMembership
     - deleteOrganizationIdentityMembership
+    - deleteOrganizationMachineIdentity
     - deletePostgreSQLCredentialsRotation
     - deleteProject
+    - deleteProjectMachineIdentity
     - deleteProjectIdentityMembership
     - deleteProjectMembership
     - deleteProjectRole
@@ -399,6 +401,7 @@ output-options:
     - deleteSecretReminder
     - deleteSecretTag
     - deleteSharedSecret
+    - deleteTokenAuth
     - deleteTrustedIp
     - deleteUserFolderAccess
     - deleteWebhook
@@ -547,6 +550,7 @@ output-options:
     - updateSecretFoldersBatch
     - updateSecretImport
     - updateSecretTag
+    - updateTokenAuth
     - updateTrustedIp
     - updateUserFolderAccess
     - updateUserProjectAdditionalPrivilege
@@ -1061,6 +1065,11 @@ output-options:
     - updateAwsPcaCertificateAuthorityV1
     - getAwsAcmPublicCaCertificateAuthorityV1
     - updateAwsAcmPublicCaCertificateAuthorityV1
+    - createGcpCasCertificateAuthorityV1
+    - listGcpCasCertificateAuthoritiesV1
+    - getGcpCasCertificateAuthorityV1
+    - updateGcpCasCertificateAuthorityV1
+    - deleteGcpCasCertificateAuthorityV1
     - getAzureAdcsTemplates
     - createCaSigningConfig
     - installCaCertificateVenafi
@@ -1175,10 +1184,13 @@ output-options:
     - createProjectRoleV1
     - createUserProjectAdditionalPrivilege
     - updateOrganizationGroupMembership
+    - updateOrganizationIdentityMembership
     - updateProjectRoleV1
     - deleteProjectRoleV1
     - getIdentityProjectAdditionalPrivilege
     - getOrganizationGroupMembership
+    - getOrganizationIdentityMembershipById
+    - listOrganizationIdentityMemberships
     - getProjectRoleByIdV1
     - getProjectRoleBySlugV1
     - listAccessibleOrganizationsWithSubOrgs
