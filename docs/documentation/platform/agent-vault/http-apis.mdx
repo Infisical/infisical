@@ -283,7 +283,7 @@ If a more specific service in the session covers a host, the proxy applies only 
 
 A service's masking rules can use any combination of the following:
 
-- **Common values:** Email addresses, IPv4 and IPv6 addresses, phone numbers, card numbers, and JSON Web Tokens
+- **Common values:** Email addresses, IPv4 and IPv6 addresses, US-style phone numbers, card numbers, and JSON Web Tokens
 - **Patterns:** Up to 20 regular expressions in [Go's RE2 syntax](https://pkg.go.dev/regexp/syntax), such as `SN-\d{6}`
 - **JSON keys:** Up to 50 keys, such as `serialNumber`, whose values the proxy replaces in JSON responses at any depth and in any letter case
 
@@ -336,8 +336,9 @@ If the proxy can't mask a response, it withholds the whole response, and the age
 
 - The response is larger than 32 MiB, or an event in a Server-Sent Events stream is larger than 8 MiB
 - The API compressed the response with a format other than `gzip`
+- The agent asked for part of a text response with a `Range` header, and the API sent only that part (files that aren't text still download in parts)
 - The response isn't valid JSON (such as JSON with `NaN`) and one of your masked JSON keys has an object or array as its value
-- A single JSON string, or a response that isn't JSON, has more than 262,144 matches to mask
+- A single JSON string, or a response that isn't JSON, has more than about a million matches to mask
 - The proxy is busy masking other large responses (the agent can try again in a moment)
 
 For a large response, the agent can ask the API for less, such as a smaller page of results. If the request changed data, the agent should check whether the change went through before it repeats the request, because the API still received it.

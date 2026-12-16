@@ -6,7 +6,7 @@ export const RESPONSE_MASKING_PRESETS = Object.values(AgentVaultResponseMaskingP
 export const RESPONSE_MASKING_PRESET_LABELS: Record<AgentVaultResponseMaskingPreset, string> = {
   [AgentVaultResponseMaskingPreset.Email]: "Email addresses",
   [AgentVaultResponseMaskingPreset.IpAddress]: "IP addresses",
-  [AgentVaultResponseMaskingPreset.PhoneNumber]: "Phone numbers",
+  [AgentVaultResponseMaskingPreset.PhoneNumber]: "US-style phone numbers",
   [AgentVaultResponseMaskingPreset.CreditCard]: "Card numbers",
   [AgentVaultResponseMaskingPreset.Jwt]: "JSON Web Tokens"
 };
