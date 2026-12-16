@@ -41,7 +41,7 @@ export async function up(knex: Knex): Promise<void> {
       t.boolean("autoApply").notNullable().defaultTo(false);
       // Null tracks the branch of the project's repository connection.
       t.string("branch", 255);
-      t.specificType("triggerPaths", "text[]").notNullable().defaultTo("{}");
+      t.specificType("triggerPaths", "text[]").notNullable();
       t.uuid("currentStateVersionId");
       t.uuid("lockId");
       t.uuid("lockedByRunId");
@@ -169,6 +169,18 @@ export async function down(knex: Knex): Promise<void> {
     t.timestamp("lockedAt", { useTz: true });
     t.jsonb("engineLock");
   });
+  // A stack can hold state in a project whose settings were never saved, and its state pointer needs a row to land on.
+  await knex.raw(
+    `
+    INSERT INTO ?? ("projectId", "orgId", "engine", "engineVersion")
+    SELECT st."projectId", p."orgId", st."engine", st."engineVersion"
+    FROM ?? st
+    JOIN ?? p ON p."id" = st."projectId"
+    WHERE st."name" = ?
+    ON CONFLICT ("projectId") DO NOTHING
+    `,
+    [TableName.IacProjectSettings, TableName.IacStack, TableName.Project, DEFAULT_STACK_NAME]
+  );
   await knex.raw(
     `UPDATE ?? s SET ${STACK_COLUMNS.map(() => `?? = st.??`).join(", ")} FROM ?? st WHERE st."projectId" = s."projectId" AND st."name" = ?`,
     [
@@ -191,6 +203,12 @@ export async function down(knex: Knex): Promise<void> {
   });
   await knex.raw(
     `UPDATE ?? c SET "triggerPaths" = st."triggerPaths" FROM ?? st WHERE st."projectId" = c."projectId" AND st."name" = ?`,
+    [TableName.IacVcsConnection, TableName.IacStack, DEFAULT_STACK_NAME]
+  );
+  await knex.raw(`ALTER TABLE ?? ALTER COLUMN "triggerPaths" DROP DEFAULT`, [TableName.IacVcsConnection]);
+  // The retained state was built from the stack's branch, so the project keeps running that one.
+  await knex.raw(
+    `UPDATE ?? c SET "branch" = st."branch" FROM ?? st WHERE st."projectId" = c."projectId" AND st."name" = ? AND st."branch" IS NOT NULL`,
     [TableName.IacVcsConnection, TableName.IacStack, DEFAULT_STACK_NAME]
   );
 
