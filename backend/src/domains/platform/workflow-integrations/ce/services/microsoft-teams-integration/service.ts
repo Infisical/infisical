@@ -135,10 +135,8 @@ export class MicrosoftTeamsIntegrationService implements TMicrosoftTeamsIntegrat
 
     const integration = WorkflowIntegration.createMicrosoftTeams({ orgId: actor.org.id, slug, description, tenantId });
     await this.installBot(integration, credentials);
-    await this.transactionRunner.run(async ({ stores }) => {
-      await assertWorkflowIntegrationWithinLimit(limits, stores.workflowIntegrationStore, actor.org.id);
-      await stores.workflowIntegrationStore.create(integration);
-    });
+    // No second cap check: the bot is already in the tenant, so refusing would strand it. A race lands one over.
+    await this.transactionRunner.run(({ stores }) => stores.workflowIntegrationStore.create(integration));
     return integration;
   }
 

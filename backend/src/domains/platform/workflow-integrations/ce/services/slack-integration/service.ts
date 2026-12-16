@@ -243,11 +243,9 @@ export class SlackIntegrationService implements TSlackIntegrationService {
       description: metadata.description,
       installation
     });
-    const limits = await this.licenseService.getResourceLimits(metadata.orgId);
-    await this.transactionRunner.run(async ({ stores }) => {
-      await assertWorkflowIntegrationWithinLimit(limits, stores.workflowIntegrationStore, metadata.orgId);
-      await stores.workflowIntegrationStore.create(integration);
-    });
+    // No cap check here: Slack already installed the app, so refusing would strand it. getInstallUrl checked before
+    // consent, and a race lands one over the cap, like the other count caps.
+    await this.transactionRunner.run(({ stores }) => stores.workflowIntegrationStore.create(integration));
   }
 
   private async installUrl(metadata: string): Promise<string> {

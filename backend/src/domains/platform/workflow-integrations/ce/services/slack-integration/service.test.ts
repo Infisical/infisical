@@ -316,7 +316,7 @@ describe("SlackIntegrationService workflow integrations per org cap", () => {
     expect(url).toContain("metadata");
   });
 
-  test("should not store a new install that arrives past the cap", async () => {
+  test("should keep an install Slack already completed when the cap filled during consent", async () => {
     // Setup
     const { h, subOrgId } = await atCap();
     h.slackClient.nextInstall = { metadata: JSON.stringify({ slug: "alerts", orgId: subOrgId }) };
@@ -325,8 +325,11 @@ describe("SlackIntegrationService workflow integrations per org cap", () => {
     const outcome = await runCallback(h);
 
     // Assert
-    expect(outcome.url).toBe(SITE_URL);
-    expect((await h.memory.workflowIntegrationStore.listByOrg(subOrgId)).map(({ slug }) => slug)).toEqual(["teams"]);
+    expect(outcome.url).toBe(settingsUrl(subOrgId));
+    expect((await h.memory.workflowIntegrationStore.listByOrg(subOrgId)).map(({ slug }) => slug).sort()).toEqual([
+      "alerts",
+      "teams"
+    ]);
   });
 
   test("should still reinstall an existing integration at the cap", async () => {
