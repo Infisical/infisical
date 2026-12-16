@@ -3,23 +3,19 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { GitLabConnectionMethod } from "../../models/providers/gitlab/gitlab-connection-enums";
 import {
   GitLabConnectionAccessTokenCredentialsSchema,
   GitLabConnectionOAuthCredentialsSchema,
   GitLabConnectionOAuthOutputCredentialsSchema,
   GitLabConnectionRefreshTokenCredentialsSchema,
-  ValidateGitLabConnectionCredentialsSchema
+  ValidateGitLabConnectionCredentialsSchema,
+  BaseGitLabConnectionSchema
 } from "../../models/providers/gitlab/gitlab-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseGitLabConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.GitLab)
-});
 
 export const SanitizedGitLabConnectionSchema = z.discriminatedUnion("method", [
   BaseGitLabConnectionSchema.extend({

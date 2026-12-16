@@ -15,7 +15,9 @@ export const OnePassConnectionAccessTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.ONEPASS.instanceUrl)
 });
 
-const BaseOnePassConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.OnePass) });
+export const BaseOnePassConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.OnePass)
+});
 
 export const OnePassConnectionSchema = BaseOnePassConnectionSchema.extend({
   method: z.literal(OnePassConnectionMethod.ApiToken),

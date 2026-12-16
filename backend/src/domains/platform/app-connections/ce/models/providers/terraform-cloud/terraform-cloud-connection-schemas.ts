@@ -9,7 +9,7 @@ export const TerraformCloudConnectionAccessTokenCredentialsSchema = z.object({
   apiToken: z.string().trim().min(1, "API Token required").describe(AppConnections.CREDENTIALS.TERRAFORM_CLOUD.apiToken)
 });
 
-const BaseTerraformCloudConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseTerraformCloudConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.TerraformCloud)
 });
 

@@ -136,6 +136,14 @@ import {
 } from "./digicert/digicert-certificate-authority-types";
 import { TExternalCertificateAuthorityDALFactory } from "./external-certificate-authority-dal";
 import {
+  castDbEntryToGcpCasCertificateAuthority,
+  GcpCasCertificateAuthorityFns
+} from "./gcp-cas/gcp-cas-certificate-authority-fns";
+import {
+  TCreateGcpCasCertificateAuthorityDTO,
+  TUpdateGcpCasCertificateAuthorityDTO
+} from "./gcp-cas/gcp-cas-certificate-authority-types";
+import {
   castDbEntryToGoDaddyCertificateAuthority,
   GoDaddyCertificateAuthorityFns
 } from "./godaddy/godaddy-certificate-authority-fns";
@@ -380,6 +388,19 @@ export const certificateAuthorityServiceFactory = ({
     certificateProfileDAL
   });
 
+  const gcpCasFns = GcpCasCertificateAuthorityFns({
+    connectionAccessService,
+    certificateAuthorityDAL,
+    externalCertificateAuthorityDAL,
+    certificateDAL,
+    certificateBodyDAL,
+    certificateSecretDAL,
+    kmsDataKeyService,
+    instanceConfigService,
+    kmsKeyService,
+    oidcIssuerService
+  });
+
   const digicertFns = DigiCertCertificateAuthorityFns({
     connectionAccessService,
     certificateAuthorityDAL,
@@ -566,6 +587,17 @@ export const certificateAuthorityServiceFactory = ({
       });
     }
 
+    if (type === CaType.GCP_CAS) {
+      return gcpCasFns.createCertificateAuthority({
+        name,
+        projectId,
+        configuration: configuration as TCreateGcpCasCertificateAuthorityDTO["configuration"],
+        status,
+        hasDeleteProtection,
+        actor
+      });
+    }
+
     if (type === CaType.DIGICERT) {
       return digicertFns.createCertificateAuthority({
         name,
@@ -681,6 +713,10 @@ export const certificateAuthorityServiceFactory = ({
       return castDbEntryToAwsPcaCertificateAuthority(certificateAuthority);
     }
 
+    if (type === CaType.GCP_CAS) {
+      return castDbEntryToGcpCasCertificateAuthority(certificateAuthority);
+    }
+
     if (type === CaType.DIGICERT) {
       return castDbEntryToDigiCertCertificateAuthority(certificateAuthority);
     }
@@ -769,6 +805,10 @@ export const certificateAuthorityServiceFactory = ({
 
     if (type === CaType.AWS_PCA) {
       return castDbEntryToAwsPcaCertificateAuthority(certificateAuthority);
+    }
+
+    if (type === CaType.GCP_CAS) {
+      return castDbEntryToGcpCasCertificateAuthority(certificateAuthority);
     }
 
     if (type === CaType.DIGICERT) {
@@ -897,6 +937,10 @@ export const certificateAuthorityServiceFactory = ({
 
     if (type === CaType.AWS_PCA) {
       return awsPcaFns.listCertificateAuthorities({ projectId, permissionFilters });
+    }
+
+    if (type === CaType.GCP_CAS) {
+      return gcpCasFns.listCertificateAuthorities({ projectId, permissionFilters });
     }
 
     if (type === CaType.DIGICERT) {
@@ -1063,6 +1107,17 @@ export const certificateAuthorityServiceFactory = ({
       });
     }
 
+    if (type === CaType.GCP_CAS) {
+      return gcpCasFns.updateCertificateAuthority({
+        id: certificateAuthority.id,
+        configuration: configuration as TUpdateGcpCasCertificateAuthorityDTO["configuration"],
+        actor,
+        status,
+        name,
+        hasDeleteProtection
+      });
+    }
+
     if (type === CaType.DIGICERT) {
       return digicertFns.updateCertificateAuthority({
         id: certificateAuthority.id,
@@ -1204,6 +1259,10 @@ export const certificateAuthorityServiceFactory = ({
       return castDbEntryToAwsPcaCertificateAuthority(certificateAuthority);
     }
 
+    if (type === CaType.GCP_CAS) {
+      return castDbEntryToGcpCasCertificateAuthority(certificateAuthority);
+    }
+
     if (type === CaType.DIGICERT) {
       return castDbEntryToDigiCertCertificateAuthority(certificateAuthority);
     }
@@ -1319,6 +1378,16 @@ export const certificateAuthorityServiceFactory = ({
       return awsPcaFns.updateCertificateAuthority({
         id: certificateAuthority.id,
         configuration: configuration as TUpdateAwsPcaCertificateAuthorityDTO["configuration"],
+        actor,
+        status,
+        name
+      });
+    }
+
+    if (type === CaType.GCP_CAS) {
+      return gcpCasFns.updateCertificateAuthority({
+        id: certificateAuthority.id,
+        configuration: configuration as TUpdateGcpCasCertificateAuthorityDTO["configuration"],
         actor,
         status,
         name
@@ -1464,6 +1533,10 @@ export const certificateAuthorityServiceFactory = ({
       return castDbEntryToAwsPcaCertificateAuthority(certificateAuthority);
     }
 
+    if (type === CaType.GCP_CAS) {
+      return castDbEntryToGcpCasCertificateAuthority(certificateAuthority);
+    }
+
     if (type === CaType.DIGICERT) {
       return castDbEntryToDigiCertCertificateAuthority(certificateAuthority);
     }
@@ -1599,6 +1672,10 @@ export const certificateAuthorityServiceFactory = ({
 
     if (caType === CaType.AWS_PCA) {
       return awsPcaFns.revokeCertificate({ caId, serialNumber, reason });
+    }
+
+    if (caType === CaType.GCP_CAS) {
+      return gcpCasFns.revokeCertificate({ caId, serialNumber, reason });
     }
 
     if (caType === CaType.DIGICERT) {

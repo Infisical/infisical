@@ -3,7 +3,6 @@ import z from "zod";
 import { AppConnections } from "../../../ce/models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../../ce/models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../../ce/models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../../ce/models/app-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
@@ -11,10 +10,9 @@ import {
 import { OracleDBConnectionMethod } from "../../models/providers/oracledb/oracledb-connection-enums";
 import {
   OracleDBConnectionCredentialsSchema,
-  ValidateOracleDBConnectionCredentialsSchema
+  ValidateOracleDBConnectionCredentialsSchema,
+  BaseOracleDBConnectionSchema
 } from "../../models/providers/oracledb/oracledb-connection-schemas";
-
-const BaseOracleDBConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.OracleDB) });
 
 export const SanitizedOracleDBConnectionSchema = z.discriminatedUnion("method", [
   BaseOracleDBConnectionSchema.extend({

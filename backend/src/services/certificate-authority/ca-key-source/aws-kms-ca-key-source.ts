@@ -67,10 +67,7 @@ const KEY_RELEASE_RETRIES = 2;
 const KEY_RELEASE_RETRY_DELAY_MS = 500;
 
 type TAwsKmsCaKeySourceDep = {
-  connectionAccessService: Pick<
-    TConnectionAccessService,
-    "findById" | "connectForProject" | "saveRefreshedCredentials" | "reveal"
-  >;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "connectForProject" | "reveal">;
   instanceConfigService: TInstanceConfigService;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   licenseService: TLicenseService;
@@ -94,12 +91,16 @@ export const awsKmsCaKeySourceFactory = ({
   const ephemeralKeys = createEphemeralKeyCache();
 
   const $getKmsClient = async (appConnectionId: string, region: string) => {
+    const summary = await connectionAccessService.findById(appConnectionId);
+    if (!summary) {
+      throw new NotFoundError({ message: `AWS connection with ID '${appConnectionId}' not found` });
+    }
+    if (summary.app !== AppConnectionProvider.AWS) {
+      throw new BadRequestError({ message: `App connection with ID '${appConnectionId}' is not an AWS connection` });
+    }
     const appConnection = await connectionAccessService.reveal(appConnectionId);
     if (!appConnection) {
       throw new NotFoundError({ message: `AWS connection with ID '${appConnectionId}' not found` });
-    }
-    if (appConnection.app !== AppConnectionProvider.AWS) {
-      throw new BadRequestError({ message: `App connection with ID '${appConnectionId}' is not an AWS connection` });
     }
 
     const decryptedConnection = appConnection as TAwsConnection;

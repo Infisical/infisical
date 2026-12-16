@@ -3,18 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { RedisConnectionMethod } from "../../models/providers/redis/redis-connection-enums";
 import {
   RedisConnectionAccessTokenCredentialsSchema,
-  ValidateRedisConnectionCredentialsSchema
+  ValidateRedisConnectionCredentialsSchema,
+  BaseRedisConnectionSchema
 } from "../../models/providers/redis/redis-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseRedisConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Redis) });
 
 export const SanitizedRedisConnectionSchema = z.discriminatedUnion("method", [
   BaseRedisConnectionSchema.extend({

@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { AnthropicConnectionMethod } from "../../models/providers/anthropic/anthropic-connection-enums";
 import {
   AnthropicConnectionApiKeyCredentialsSchema,
-  ValidateAnthropicConnectionCredentialsSchema
+  ValidateAnthropicConnectionCredentialsSchema,
+  BaseAnthropicConnectionSchema
 } from "../../models/providers/anthropic/anthropic-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseAnthropicConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Anthropic)
-});
 
 export const SanitizedAnthropicConnectionSchema = z.discriminatedUnion("method", [
   BaseAnthropicConnectionSchema.extend({

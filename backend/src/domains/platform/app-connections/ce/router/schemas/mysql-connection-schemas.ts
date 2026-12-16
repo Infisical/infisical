@@ -3,18 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { MySqlConnectionMethod } from "../../models/providers/mysql/mysql-connection-enums";
 import {
   MySqlConnectionAccessTokenCredentialsSchema,
-  ValidateMySqlConnectionCredentialsSchema
+  ValidateMySqlConnectionCredentialsSchema,
+  BaseMySqlConnectionSchema
 } from "../../models/providers/mysql/mysql-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseMySqlConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.MySql) });
 
 export const SanitizedMySqlConnectionSchema = z.discriminatedUnion("method", [
   BaseMySqlConnectionSchema.extend({

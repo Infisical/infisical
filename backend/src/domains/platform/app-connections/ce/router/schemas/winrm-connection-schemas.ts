@@ -2,18 +2,16 @@ import { z } from "zod";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { WinRMConnectionMethod } from "../../models/providers/winrm/winrm-connection-enums";
 import {
   WinRMUsernamePasswordCredentialsSchema,
-  ValidateWinRMConnectionCredentialsSchema
+  ValidateWinRMConnectionCredentialsSchema,
+  BaseWinRMConnectionSchema
 } from "../../models/providers/winrm/winrm-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseWinRMConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.WinRM) });
 
 export const SanitizedWinRMConnectionSchema = z.discriminatedUnion("method", [
   BaseWinRMConnectionSchema.extend({

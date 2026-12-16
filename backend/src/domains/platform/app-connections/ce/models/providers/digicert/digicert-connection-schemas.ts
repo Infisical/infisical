@@ -10,7 +10,7 @@ export const DigiCertConnectionApiKeyCredentialsSchema = z.object({
   region: z.nativeEnum(DigiCertRegion).describe(AppConnections.CREDENTIALS.DIGICERT.region)
 });
 
-const BaseDigiCertConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseDigiCertConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.DigiCert)
 });
 

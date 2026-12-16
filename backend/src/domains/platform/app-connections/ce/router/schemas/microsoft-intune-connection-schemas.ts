@@ -3,12 +3,12 @@ import { z } from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { MicrosoftIntuneConnectionMethod } from "../../models/providers/microsoft-intune/microsoft-intune-connection-enums";
 import {
   MicrosoftIntuneConnectionClientSecretInputCredentialsSchema,
   MicrosoftIntuneConnectionClientSecretOutputCredentialsSchema,
-  ValidateMicrosoftIntuneConnectionCredentialsSchema
+  ValidateMicrosoftIntuneConnectionCredentialsSchema,
+  BaseMicrosoftIntuneConnectionSchema
 } from "../../models/providers/microsoft-intune/microsoft-intune-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
@@ -26,10 +26,6 @@ export const UpdateMicrosoftIntuneConnectionSchema = z
     )
   })
   .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.MicrosoftIntune));
-
-const BaseMicrosoftIntuneConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.MicrosoftIntune)
-});
 
 export const SanitizedMicrosoftIntuneConnectionSchema = z.discriminatedUnion("method", [
   BaseMicrosoftIntuneConnectionSchema.extend({

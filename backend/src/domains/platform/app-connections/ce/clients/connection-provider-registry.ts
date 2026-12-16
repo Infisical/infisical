@@ -7,8 +7,8 @@ import {
 } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TUniversalAuthService } from "@app/domains/platform/machine-identities/ce/module";
 import { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
-import { TIdentityUaDALFactory } from "@app/services/identity-ua/identity-ua-dal";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 
 import { ChefClient, chefConnectionOption } from "../../ee/clients/chef/client";
@@ -406,7 +406,7 @@ const validateAppConnectionCredentials = async (
   gatewayConnectionService: TGatewayServices["gatewayConnectionService"],
   gatewayReadService: Pick<TGatewayServices["gatewayReadService"], "getGatewayById">,
   deps: {
-    identityUaDAL: Pick<TIdentityUaDALFactory, "findOne">;
+    universalAuthService: Pick<TUniversalAuthService, "clientIdExists">;
     gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
     kmsDataKeyService: TKmsDataKeyService;
     instanceConfigService: TInstanceConfigService;
@@ -613,7 +613,7 @@ const validateAppConnectionCredentials = async (
       new TravisCIClient(config).validateCredentials()) as TAppConnectionCredentialsValidator,
     [AppConnectionProvider.ExternalInfisical]: ((config: TAppConnectionConfig) =>
       new ExternalInfisicalClient(config as TExternalInfisicalConnectionConfig, {
-        identityUaDAL: deps.identityUaDAL
+        universalAuthService: deps.universalAuthService
       }).validateCredentials()) as TAppConnectionCredentialsValidator,
     [AppConnectionProvider.Doppler]: ((config: TDopplerConnectionConfig) =>
       new DopplerClient(config).validateCredentials()) as TAppConnectionCredentialsValidator,
@@ -792,6 +792,7 @@ const getAppConnectionGatewayPoolFilter = (
 type TConnectionProviderRegistryDeps = {
   instanceConfigService: TInstanceConfigService;
   kmsDataKeyService: TKmsDataKeyService;
+  universalAuthService: Pick<TUniversalAuthService, "clientIdExists">;
   gateway: Pick<TGatewayServices, "gatewayConnectionService" | "gatewayReadService">;
   legacyPorts: { get(): TAppConnectionsLegacyPorts };
   dependents: { get(): TAppConnectionsDependents };
@@ -816,7 +817,7 @@ export class ConnectionProviderRegistry implements TConnectionProviderRegistry {
       this.deps.gateway.gatewayConnectionService,
       this.deps.gateway.gatewayReadService,
       {
-        identityUaDAL: ports.identityUaDAL,
+        universalAuthService: this.deps.universalAuthService,
         gitHubAppDAL: ports.gitHubAppDAL,
         kmsDataKeyService: this.deps.kmsDataKeyService,
         instanceConfigService: this.deps.instanceConfigService,

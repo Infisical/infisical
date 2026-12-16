@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { PowerDnsConnectionMethod } from "../../models/providers/powerdns/powerdns-connection-enums";
 import {
   PowerDnsConnectionApiKeyCredentialsSchema,
-  ValidatePowerDnsConnectionCredentialsSchema
+  ValidatePowerDnsConnectionCredentialsSchema,
+  BasePowerDnsConnectionSchema
 } from "../../models/providers/powerdns/powerdns-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BasePowerDnsConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.PowerDns)
-});
 
 export const SanitizedPowerDnsConnectionSchema = z.discriminatedUnion("method", [
   BasePowerDnsConnectionSchema.extend({

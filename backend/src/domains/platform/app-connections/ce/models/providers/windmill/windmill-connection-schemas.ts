@@ -19,7 +19,9 @@ export const WindmillConnectionAccessTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.WINDMILL.instanceUrl)
 });
 
-const BaseWindmillConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Windmill) });
+export const BaseWindmillConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.Windmill)
+});
 
 export const WindmillConnectionSchema = BaseWindmillConnectionSchema.extend({
   method: z.literal(WindmillConnectionMethod.AccessToken),

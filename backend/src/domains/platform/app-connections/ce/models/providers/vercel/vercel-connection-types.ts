@@ -35,13 +35,6 @@ export type VercelEnvironment = {
   updatedAt?: number;
 };
 
-export type VercelAppMeta = {
-  githubCommitRef?: string;
-  githubCommitSha?: string;
-  githubCommitMessage?: string;
-  githubCommitAuthorName?: string;
-};
-
 export type VercelApp = {
   name: string;
   id: string;

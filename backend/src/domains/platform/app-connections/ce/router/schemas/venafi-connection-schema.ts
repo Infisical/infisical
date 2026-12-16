@@ -3,18 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { VenafiConnectionMethod } from "../../models/providers/venafi/venafi-connection-enums";
 import {
   VenafiConnectionApiKeyCredentialsSchema,
-  ValidateVenafiConnectionCredentialsSchema
+  ValidateVenafiConnectionCredentialsSchema,
+  BaseVenafiConnectionSchema
 } from "../../models/providers/venafi/venafi-connection-schema";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseVenafiConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Venafi) });
 
 export const SanitizedVenafiConnectionSchema = z.discriminatedUnion("method", [
   BaseVenafiConnectionSchema.extend({

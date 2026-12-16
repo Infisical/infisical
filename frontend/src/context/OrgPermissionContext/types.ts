@@ -193,7 +193,8 @@ export enum OrgPermissionSubOrgActions {
   Edit = "edit",
   Delete = "delete",
   DirectAccess = "direct-access",
-  LinkGroup = "link-group"
+  LinkGroup = "link-group",
+  LinkIdentity = "link-identity"
 }
 
 export type AppConnectionSubjectFields = {

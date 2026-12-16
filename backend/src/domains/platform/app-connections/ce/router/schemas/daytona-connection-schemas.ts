@@ -3,21 +3,17 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { DaytonaConnectionMethod } from "../../models/providers/daytona/daytona-connection-enums";
 import {
   DaytonaConnectionApiKeyCredentialsSchema,
   DaytonaConnectionApiKeyStoredCredentialsSchema,
-  ValidateDaytonaConnectionCredentialsSchema
+  ValidateDaytonaConnectionCredentialsSchema,
+  BaseDaytonaConnectionSchema
 } from "../../models/providers/daytona/daytona-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseDaytonaConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Daytona)
-});
 
 export const SanitizedDaytonaConnectionSchema = z.discriminatedUnion("method", [
   BaseDaytonaConnectionSchema.extend({

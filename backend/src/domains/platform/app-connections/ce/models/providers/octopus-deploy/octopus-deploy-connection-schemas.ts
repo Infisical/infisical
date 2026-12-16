@@ -16,7 +16,7 @@ export const OctopusDeployConnectionApiKeyCredentialsSchema = z.object({
   apiKey: z.string().trim().min(1, "API key required").describe(AppConnections.CREDENTIALS.OCTOPUS_DEPLOY.apiKey)
 });
 
-const BaseOctopusDeployConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseOctopusDeployConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.OctopusDeploy)
 });
 

@@ -3,7 +3,6 @@ import { z } from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { refineCredentialRotationMethod } from "../../models/credential-rotation/app-connection-credential-rotation-schemas";
 import { AzureKeyVaultConnectionMethod } from "../../models/providers/azure-key-vault/azure-key-vault-connection-enums";
 import {
@@ -15,7 +14,8 @@ import {
   AzureKeyVaultConnectionCertificateOutputCredentialsSchema,
   AzureKeyVaultConnectionManagedIdentityInputCredentialsSchema,
   AzureKeyVaultConnectionManagedIdentityOutputCredentialsSchema,
-  ValidateAzureKeyVaultConnectionCredentialsSchema
+  ValidateAzureKeyVaultConnectionCredentialsSchema,
+  BaseAzureKeyVaultConnectionSchema
 } from "../../models/providers/azure-key-vault/azure-key-vault-connection-schemas";
 import { AzureConnectionFederatedCredentialSchema } from "../../models/providers/shared-azure/azure-managed-identity-schemas";
 import {
@@ -48,10 +48,6 @@ export const UpdateAzureKeyVaultConnectionSchema = z
       supportsGateways: true
     })
   );
-
-const BaseAzureKeyVaultConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.AzureKeyVault)
-});
 
 export const SanitizedAzureKeyVaultConnectionSchema = z.discriminatedUnion("method", [
   BaseAzureKeyVaultConnectionSchema.extend({

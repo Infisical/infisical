@@ -54,7 +54,7 @@ export const GitLabConnectionRefreshTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.GITLAB.instanceUrl)
 });
 
-const BaseGitLabConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseGitLabConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.GitLab)
 });
 

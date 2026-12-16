@@ -6,6 +6,7 @@ import {
   PERMISSION_BOUNDARY_ERROR_NAME,
   PermissionDeniedError,
   QuotaExceededError,
+  RateLimitedError,
   RuleViolationError,
   StateConflictError
 } from "@app/domains/lib/errors";
@@ -18,6 +19,7 @@ import {
   InternalServerError,
   NotFoundError,
   PermissionBoundaryError,
+  RateLimitError,
   UnauthorizedError
 } from "@app/lib/errors";
 
@@ -153,6 +155,35 @@ describe("toHttpError", () => {
     // Assert
     expect(result).toBeInstanceOf(DailyQuotaExceededError);
     expect(result).toMatchObject({ name: "DailyQuotaExceeded", message: "Daily invite limit reached" });
+  });
+
+  test("should turn a rate limit refusal into the 429 named RateLimitExceeded, keeping its message", () => {
+    // Setup
+    const error = new RateLimitedError({
+      message: "Failed to acquire lock: rate limit exceeded",
+      name: "SomethingElse"
+    });
+
+    // Action
+    const result = toHttpError(error);
+
+    // Assert
+    expect(result).toBeInstanceOf(RateLimitError);
+    expect(result).toMatchObject({ name: "RateLimitExceeded", message: "Failed to acquire lock: rate limit exceeded" });
+  });
+
+  test("should keep a refused authentication's details on the domain error for the caller that catches it", () => {
+    // Setup
+    const details = { reasonCode: "invalid_client_secret", identityId: "i", orgId: "o", identityName: "n" };
+    const error = new AuthenticationRefusedError({ message: "Invalid credentials", details });
+
+    // Action
+    const result = toHttpError(error);
+
+    // Assert
+    expect(error.details).toEqual(details);
+    expect(result).toBeInstanceOf(UnauthorizedError);
+    expect(result).toMatchObject({ name: "UnauthorizedError", message: "Invalid credentials" });
   });
 
   test("should return an error that is not a domain error unchanged", () => {

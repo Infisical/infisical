@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { SnowflakeConnectionMethod } from "../../models/providers/snowflake/snowflake-connection-enums";
 import {
   SnowflakeConnectionAccessTokenCredentialsSchema,
-  ValidateSnowflakeConnectionCredentialsSchema
+  ValidateSnowflakeConnectionCredentialsSchema,
+  BaseSnowflakeConnectionSchema
 } from "../../models/providers/snowflake/snowflake-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseSnowflakeConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Snowflake)
-});
 
 export const SanitizedSnowflakeConnectionSchema = z.discriminatedUnion("method", [
   BaseSnowflakeConnectionSchema.extend({

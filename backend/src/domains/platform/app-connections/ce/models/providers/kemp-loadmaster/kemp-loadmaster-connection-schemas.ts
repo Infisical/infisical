@@ -25,7 +25,7 @@ export const KempLoadMasterConnectionBasicAuthCredentialsSchema = z.object({
     .optional()
 });
 
-const BaseKempLoadMasterConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseKempLoadMasterConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.KempLoadMaster)
 });
 

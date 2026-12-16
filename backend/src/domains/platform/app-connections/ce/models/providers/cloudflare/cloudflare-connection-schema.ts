@@ -26,7 +26,7 @@ export const CloudflareConnectionApiTokenCredentialsSchema = z.object({
   apiToken: z.string().trim().min(1, "API token required").max(256, "API token cannot exceed 256 characters")
 });
 
-const BaseCloudflareConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseCloudflareConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Cloudflare)
 });
 

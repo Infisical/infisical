@@ -114,6 +114,34 @@ describe("resolveScanConnection", () => {
     expect(resolved.connection.gatewayId).toBe("gateway-b");
     expect(findGatewayById).toHaveBeenCalledWith({ gatewayId: "gateway-b" });
   });
+
+  test("refuses a connection from another org without decrypting it", async () => {
+    const reveal = vi.fn();
+    const deps = { connectionAccessService: { reveal } } as unknown as THostScanDeps;
+    const foreign = {
+      id: host.connectionId,
+      orgId: "other-org",
+      app: AppConnectionProvider.Kubernetes,
+      name: "cluster",
+      gatewayId: "gateway-a",
+      gatewayPoolId: null
+    };
+
+    await expect(
+      resolveScanConnection(
+        foreign as unknown as Parameters<typeof resolveScanConnection>[0],
+        "a0f1e2d3-c4b5-4a69-8778-695a4b3c2d1e",
+        {
+          discoveryType: PkiDiscoveryType.Kubernetes,
+          label: "Kubernetes",
+          app: AppConnectionProvider.Kubernetes,
+          capability: HostScanCapability.KubernetesCertificateScan
+        },
+        deps
+      )
+    ).rejects.toThrow("no longer exists");
+    expect(reveal).not.toHaveBeenCalled();
+  });
 });
 
 test("unexpected errors are hidden behind a product message", () => {

@@ -3,11 +3,11 @@ import { z } from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { SmbConnectionMethod } from "../../models/providers/smb/smb-connection-enums";
 import {
   SmbConnectionCredentialsSchema,
-  ValidateSmbConnectionCredentialsSchema
+  ValidateSmbConnectionCredentialsSchema,
+  BaseSmbConnectionSchema
 } from "../../models/providers/smb/smb-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
@@ -33,11 +33,6 @@ export const UpdateSmbConnectionSchema = z
       supportsGateways: true
     })
   );
-
-// Base connection schema
-const BaseSmbConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.SMB)
-});
 
 // Sanitized credentials schema (excludes sensitive fields)
 const SanitizedSmbConnectionCredentialsSchema = z.object({

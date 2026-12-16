@@ -3,20 +3,16 @@ import { z } from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { SalesforceConnectionMethod } from "../../models/providers/salesforce/salesforce-connection-enums";
 import {
   SalesforceConnectionClientCredentialsCredentialsSchema,
-  ValidateSalesforceConnectionCredentialsSchema
+  ValidateSalesforceConnectionCredentialsSchema,
+  BaseSalesforceConnectionSchema
 } from "../../models/providers/salesforce/salesforce-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseSalesforceConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Salesforce)
-});
 
 export const SanitizedSalesforceConnectionSchema = z.discriminatedUnion("method", [
   BaseSalesforceConnectionSchema.extend({

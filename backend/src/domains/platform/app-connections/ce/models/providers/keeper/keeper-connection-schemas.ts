@@ -21,7 +21,9 @@ export const KeeperConnectionApiKeyCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.KEEPER.instanceUrl)
 });
 
-const BaseKeeperConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Keeper) });
+export const BaseKeeperConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.Keeper)
+});
 
 export const KeeperConnectionSchema = BaseKeeperConnectionSchema.extend({
   method: z.literal(KeeperConnectionMethod.ApiKey),

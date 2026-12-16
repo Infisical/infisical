@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { KempLoadMasterConnectionMethod } from "../../models/providers/kemp-loadmaster/kemp-loadmaster-connection-enums";
 import {
   KempLoadMasterConnectionBasicAuthCredentialsSchema,
-  ValidateKempLoadMasterConnectionCredentialsSchema
+  ValidateKempLoadMasterConnectionCredentialsSchema,
+  BaseKempLoadMasterConnectionSchema
 } from "../../models/providers/kemp-loadmaster/kemp-loadmaster-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseKempLoadMasterConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.KempLoadMaster)
-});
 
 export const SanitizedKempLoadMasterConnectionSchema = z.discriminatedUnion("method", [
   BaseKempLoadMasterConnectionSchema.extend({

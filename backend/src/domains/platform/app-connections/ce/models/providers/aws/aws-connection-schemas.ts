@@ -41,7 +41,7 @@ export const AwsConnectionAccessTokenCredentialsSchema = z.object({
   secretAccessKey: z.string().trim().min(1, "Secret Access Key required")
 });
 
-const BaseAwsConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.AWS) });
+export const BaseAwsConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.AWS) });
 
 export const AwsConnectionSchema = z.intersection(
   BaseAwsConnectionSchema,

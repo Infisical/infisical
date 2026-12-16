@@ -32,7 +32,6 @@ export const awsIamUserSecretRotationFactory: TRotationFactory<
 > = (
   secretRotation,
   _connectionAccessService,
-  _kmsDataKeyService,
   _gatewayConnectionService,
   _gatewayRoutingService,
   _keyStore,

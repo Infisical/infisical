@@ -3,18 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { TeamCityConnectionMethod } from "../../models/providers/teamcity/teamcity-connection-enums";
 import {
   TeamCityConnectionAccessTokenCredentialsSchema,
-  ValidateTeamCityConnectionCredentialsSchema
+  ValidateTeamCityConnectionCredentialsSchema,
+  BaseTeamCityConnectionSchema
 } from "../../models/providers/teamcity/teamcity-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseTeamCityConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.TeamCity) });
 
 export const SanitizedTeamCityConnectionSchema = z.discriminatedUnion("method", [
   BaseTeamCityConnectionSchema.extend({

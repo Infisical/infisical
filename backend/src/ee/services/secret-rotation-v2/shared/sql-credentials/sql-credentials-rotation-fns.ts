@@ -67,7 +67,6 @@ export const sqlCredentialsRotationFactory: TRotationFactory<
 > = (
   secretRotation,
   _connectionAccessService,
-  _dataKeyService,
   gatewayConnectionService,
   gatewayRoutingService,
   _keyStore,

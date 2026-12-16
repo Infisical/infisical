@@ -41,7 +41,9 @@ export const RedfishConnectionBasicAuthCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.REDFISH.sslCertificate)
 });
 
-const BaseRedfishConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Redfish) });
+export const BaseRedfishConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.Redfish)
+});
 
 export const RedfishConnectionSchema = BaseRedfishConnectionSchema.extend({
   method: z.literal(RedfishConnectionMethod.BasicAuth),

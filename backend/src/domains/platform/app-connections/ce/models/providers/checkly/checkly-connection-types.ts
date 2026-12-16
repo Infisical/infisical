@@ -31,9 +31,3 @@ export type TChecklyAccount = {
   name: string;
   runtimeId: string;
 };
-
-export type TChecklyGroupEnvironmentVariable = {
-  key: string;
-  value: string;
-  locked: boolean;
-};

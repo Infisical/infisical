@@ -3,12 +3,12 @@ import { z } from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { GitHubIacConnectionMethod } from "../../models/providers/github-iac/github-iac-connection-enums";
 import {
   GitHubIacConnectionInputCredentialsSchema,
   GitHubIacConnectionOutputCredentialsSchema,
-  ValidateGitHubIacConnectionCredentialsSchema
+  ValidateGitHubIacConnectionCredentialsSchema,
+  BaseGitHubIacConnectionSchema
 } from "../../models/providers/github-iac/github-iac-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
@@ -26,10 +26,6 @@ export const UpdateGitHubIacConnectionSchema = z
     )
   })
   .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.GitHubIac));
-
-const BaseGitHubIacConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.GitHubIac)
-});
 
 export const SanitizedGitHubIacConnectionSchema = z.discriminatedUnion("method", [
   BaseGitHubIacConnectionSchema.extend({

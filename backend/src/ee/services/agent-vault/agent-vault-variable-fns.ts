@@ -28,8 +28,10 @@ export const AGENT_VAULT_INLINE_SERVICE_VARIABLE_MESSAGE =
 export const AGENT_VAULT_MOVING_OFF_VARIABLES_URL =
   "https://infisical.com/docs/documentation/platform/agent-vault/moving-off-variables";
 
-// Projects that have no text variable can't start using them: variables are being retired in favor of values entered
-// on the service itself.
+// A project that has no variable of a type can't start using that type: variables are being retired in favor of
+// values entered on the service itself.
+export const AGENT_VAULT_OAUTH_VARIABLES_RETIRED_MESSAGE = `Variables are being retired, so a project without OAuth variables can't add any. Give the service its own OAuth sign-in instead. See ${AGENT_VAULT_MOVING_OFF_VARIABLES_URL}#oauth-variables`;
+
 export const AGENT_VAULT_VARIABLES_RETIRED_MESSAGE = `Variables are being retired, so a project without text variables can't add any. Enter the value directly in the service's credential or in your personal values instead. See ${AGENT_VAULT_MOVING_OFF_VARIABLES_URL}`;
 
 // Every {{...}} counts as a reference, so a mistyped one fails the save instead of reaching a real host as

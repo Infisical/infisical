@@ -10,7 +10,7 @@ export const DNSMadeEasyConnectionApiKeyCredentialsSchema = z.object({
   secretKey: z.string().trim().min(1, "Secret key required").max(256, "Secret key cannot exceed 256 characters")
 });
 
-const BaseDNSMadeEasyConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseDNSMadeEasyConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.DNSMadeEasy)
 });
 

@@ -20,7 +20,7 @@ import {
   mcpAppUnavailableReason
 } from "@app/components/agent-vault/mcpAppAvailability";
 import { nativeTargetText } from "@app/components/agent-vault/nativeServiceMeta";
-import { OAuthStatusBadge } from "@app/components/agent-vault/service-sheet/OAuthAuthorizeCard";
+import { OAuthStatusBadge } from "@app/components/agent-vault/service-sheet/OAuthStatus";
 import {
   displayHostPattern,
   hostPatternOf,

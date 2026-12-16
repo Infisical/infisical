@@ -9,7 +9,9 @@ export const OpenAIConnectionApiKeyCredentialsSchema = z.object({
   apiKey: z.string().trim().min(1, "API Key required").describe(AppConnections.CREDENTIALS.OPENAI.apiKey)
 });
 
-const BaseOpenAIConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.OpenAI) });
+export const BaseOpenAIConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.OpenAI)
+});
 
 export const OpenAIConnectionSchema = BaseOpenAIConnectionSchema.extend({
   method: z.literal(OpenAIConnectionMethod.ApiKey),

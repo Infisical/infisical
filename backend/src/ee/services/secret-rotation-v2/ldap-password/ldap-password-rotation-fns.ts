@@ -33,7 +33,6 @@ export const ldapPasswordRotationFactory: TRotationFactory<
 > = (
   secretRotation,
   connectionAccessService,
-  _kmsDataKeyService,
   gatewayConnectionService,
   gatewayRoutingService,
   _keyStore,

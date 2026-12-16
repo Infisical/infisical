@@ -92,7 +92,7 @@ export type THostScanDeps = {
   kmsKeyService: TKmsKeyService;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "findByIds" | "reveal" | "saveRefreshedCredentials" | "tryClaimJobSlot" | "releaseJobSlot"
+    "findById" | "findByIds" | "reveal" | "tryClaimJobSlot" | "releaseJobSlot"
   >;
   gatewayConnectionService: Pick<
     TGatewayConnectionService,
@@ -191,11 +191,14 @@ export const resolveScanConnection = async <TCredentials>(
   type: THostScanType,
   deps: THostScanDeps
 ) => {
+  const isUsable = (c: { orgId: string; app: string } | null | undefined) => c?.orgId === orgId && c.app === type.app;
+  const missingConnection = () =>
+    new BadRequestError({ message: `The ${connectionKindOf(type.app)} connection no longer exists` });
+  if (!connection || !isUsable(connection)) throw missingConnection();
+
   // Route and credentials come from one read: the scan's cached row can name a gateway the credentials weren't set for.
-  const revealed = connection ? await deps.connectionAccessService.reveal(connection.id) : null;
-  if (!revealed || revealed.orgId !== orgId || revealed.app !== type.app) {
-    throw new BadRequestError({ message: `The ${connectionKindOf(type.app)} connection no longer exists` });
-  }
+  const revealed = await deps.connectionAccessService.reveal(connection.id);
+  if (!revealed || !isUsable(revealed)) throw missingConnection();
   if (!revealed.gatewayId && !revealed.gatewayPoolId) {
     throw new BadRequestError({ message: hostConnectionWithoutGatewayMessage(type, revealed.name) });
   }

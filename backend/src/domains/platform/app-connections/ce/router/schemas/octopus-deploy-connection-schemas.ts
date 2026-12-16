@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { OctopusDeployConnectionMethod } from "../../models/providers/octopus-deploy/octopus-deploy-connection-enums";
 import {
   OctopusDeployConnectionApiKeyCredentialsSchema,
-  ValidateOctopusDeployConnectionCredentialsSchema
+  ValidateOctopusDeployConnectionCredentialsSchema,
+  BaseOctopusDeployConnectionSchema
 } from "../../models/providers/octopus-deploy/octopus-deploy-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseOctopusDeployConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.OctopusDeploy)
-});
 
 export const SanitizedOctopusDeployConnectionSchema = z.discriminatedUnion("method", [
   BaseOctopusDeployConnectionSchema.extend({

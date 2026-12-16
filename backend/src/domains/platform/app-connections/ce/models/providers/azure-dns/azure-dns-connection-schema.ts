@@ -38,7 +38,7 @@ export const AzureDnsConnectionManagedIdentityCredentialsSchema = z.object({
   subscriptionId: azureGuidSchema.describe("Subscription ID must be a valid GUID")
 });
 
-const BaseAzureDnsConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseAzureDnsConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.AzureDNS)
 });
 

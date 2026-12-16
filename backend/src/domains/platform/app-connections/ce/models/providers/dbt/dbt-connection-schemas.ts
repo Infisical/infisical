@@ -20,7 +20,7 @@ export const DbtConnectionApiTokenCredentialsSchema = z.object({
   accountId: z.string().trim().min(1, "Account ID required").max(255).describe(AppConnections.CREDENTIALS.DBT.accountId)
 });
 
-const BaseDbtConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseDbtConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Dbt)
 });
 

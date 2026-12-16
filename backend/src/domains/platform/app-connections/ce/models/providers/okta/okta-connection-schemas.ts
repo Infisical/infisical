@@ -22,7 +22,7 @@ export const OktaConnectionApiTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.OKTA.apiToken)
 });
 
-const BaseOktaConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Okta) });
+export const BaseOktaConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Okta) });
 
 export const OktaConnectionSchema = BaseOktaConnectionSchema.extend({
   method: z.literal(OktaConnectionMethod.ApiToken),

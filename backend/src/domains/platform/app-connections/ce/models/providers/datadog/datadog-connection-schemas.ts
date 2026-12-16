@@ -27,7 +27,7 @@ export const DatadogConnectionTokenCredentialsSchema = DatadogConnectionApiKeyCr
   token: z.string().trim().min(1, "Token required").describe(AppConnections.CREDENTIALS.DATADOG.token)
 });
 
-const BaseDatadogConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseDatadogConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Datadog)
 });
 

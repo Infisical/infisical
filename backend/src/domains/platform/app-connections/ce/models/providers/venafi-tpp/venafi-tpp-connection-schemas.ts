@@ -33,7 +33,7 @@ export const VenafiTppOAuthCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.VENAFI_TPP.password)
 });
 
-const BaseVenafiTppConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseVenafiTppConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.VenafiTpp)
 });
 

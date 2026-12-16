@@ -13,6 +13,7 @@ import { Actor, type TActorContext, type TPrincipalActor } from "@app/domains/li
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Meter, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectPermissionCertificateActions,
@@ -76,6 +77,10 @@ import { TCertificateAuthoritySecretDALFactory } from "@app/services/certificate
 import { TCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/certificate-authority-service";
 import { DigiCertCertificateAuthorityFns } from "@app/services/certificate-authority/digicert/digicert-certificate-authority-fns";
 import {
+  GCP_CAS_DEVOPS_REVOCATION_REFUSED_MESSAGE,
+  isGcpCasDevOpsConfiguration
+} from "@app/services/certificate-authority/gcp-cas/gcp-cas-certificate-authority-validators";
+import {
   attributeChangeToActor,
   attributeChangeToApprovalRequester,
   attributeChangeToPlatform,
@@ -111,7 +116,6 @@ import {
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TApiEnrollmentConfigDALFactory } from "@app/services/enrollment-config/api-enrollment-config-dal";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TPkiAlertV2QueueServiceFactory } from "@app/services/pki-alert-v2/pki-alert-v2-queue";
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
@@ -265,7 +269,7 @@ type TCertificateServiceFactoryDep = {
   certificateRequestDAL: Pick<TCertificateRequestDALFactory, "update" | "findRequesterOfCertificate">;
   signerDAL: Pick<TSignerDALFactory, "findOne">;
   userDAL: Pick<TUserDALFactory, "findById" | "find">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
   actorContextService: Pick<TActorContextService, "forPrincipal" | "forSession">;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findActorsWithActiveOrgAccess" | "findMembership">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
@@ -344,7 +348,7 @@ export const certificateServiceFactory = ({
   internalCertificateAuthorityDAL,
   signerDAL,
   userDAL,
-  identityDAL,
+  machineIdentityService,
   actorContextService,
   orgDAL,
   approvalPolicyService,
@@ -428,7 +432,7 @@ export const certificateServiceFactory = ({
   };
 
   const $toStoredChange = (change: TCertificateChangeAttribution | TStoredCertificateChange) =>
-    toStoredCertificateChange({ userDAL, identityDAL }, change);
+    toStoredCertificateChange({ userDAL, machineIdentityService }, change);
 
   // The audit actor for the other records a revocation reaches, matching the revocation's own audit entry: a user or
   // machine identity that revoked directly, or the platform for an approved or system revocation.
@@ -598,7 +602,11 @@ export const certificateServiceFactory = ({
       cert.deletedByActorName ??
       (cert.deletedVia
         ? null
-        : await resolveCertificateActorName({ userDAL, identityDAL }, cert.deletedByActorType, cert.deletedByActorId));
+        : await resolveCertificateActorName(
+            { userDAL, machineIdentityService },
+            cert.deletedByActorType,
+            cert.deletedByActorId
+          ));
     const renewedBy = cert.renewedByCertificateId
       ? await $findRenewal(cert.renewedByCertificateId)
       : {
@@ -754,7 +762,7 @@ export const certificateServiceFactory = ({
     }
 
     if (actor === ActorType.IDENTITY) {
-      const identity = await identityDAL.findById(actorId);
+      const identity = await machineIdentityService.findById(actorId);
       return {
         requesterUserId: null,
         machineIdentityId: actorId,
@@ -1191,6 +1199,10 @@ export const certificateServiceFactory = ({
       } as const;
     }
 
+    if (caType === CaType.GCP_CAS && isGcpCasDevOpsConfiguration(ca.externalCa?.configuration)) {
+      return { notRevocableReason: GCP_CAS_DEVOPS_REVOCATION_REFUSED_MESSAGE } as const;
+    }
+
     return { ca } as const;
   };
 
@@ -1347,7 +1359,8 @@ export const certificateServiceFactory = ({
       ca.externalCa?.type === CaType.GODADDY ||
       ca.externalCa?.type === CaType.ZEROSSL ||
       ca.externalCa?.type === CaType.ADCS ||
-      ca.externalCa?.type === CaType.ACME
+      ca.externalCa?.type === CaType.ACME ||
+      ca.externalCa?.type === CaType.GCP_CAS
     ) {
       const { alreadyRevoked } = await certificateAuthorityService.revokeCertificate({
         caId: ca.id,
@@ -1820,7 +1833,10 @@ export const certificateServiceFactory = ({
             : "no longer has access to the organization";
         return `${requester} ${lostAccess}, ${notRun} ${askAgain}`;
       }
-      const actor = await buildMemberActorContext({ actorContextService, userDAL, identityDAL }, { target, orgId });
+      const actor = await buildMemberActorContext(
+        { actorContextService, userDAL, machineIdentityService },
+        { target, orgId }
+      );
       const canStillRequest = await canActOrRequestCertificateAction({
         actor,
         projectId: approvalRequest.projectId,

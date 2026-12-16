@@ -3,21 +3,17 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { DbtConnectionMethod } from "../../models/providers/dbt/dbt-connection-constants";
 import {
   DbtConnectionMethodSchema,
   DbtConnectionApiTokenCredentialsSchema,
-  ValidateDbtConnectionCredentialsSchema
+  ValidateDbtConnectionCredentialsSchema,
+  BaseDbtConnectionSchema
 } from "../../models/providers/dbt/dbt-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseDbtConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Dbt)
-});
 
 export const SanitizedDbtConnectionSchema = z.discriminatedUnion("method", [
   BaseDbtConnectionSchema.extend({

@@ -10,7 +10,7 @@ export const GoDaddyConnectionApiKeyCredentialsSchema = z.object({
   apiSecret: z.string().trim().min(1, "API Secret required").describe(AppConnections.CREDENTIALS.GODADDY.apiSecret)
 });
 
-const BaseGoDaddyConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseGoDaddyConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.GoDaddy)
 });
 

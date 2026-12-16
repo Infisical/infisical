@@ -70,11 +70,6 @@ export class DigitalOceanClient {
     return response.data.app;
   }
 
-  async getVariables(appId: string): Promise<TDigitalOceanVariable[]> {
-    const app = await this.getApp(appId);
-    return app.spec.envs || [];
-  }
-
   async putVariables(appId: string, ...input: TDigitalOceanVariable[]) {
     const response = await this.getApp(appId);
 

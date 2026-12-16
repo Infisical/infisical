@@ -3,13 +3,13 @@ import { z } from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { GitHubConnectionMethod } from "../../models/providers/github/github-connection-enums";
 import {
   GitHubConnectionOAuthInputCredentialsSchema,
   GitHubConnectionAppInputCredentialsSchema,
   GitHubConnectionPatInputCredentialsSchema,
-  ValidateGitHubConnectionCredentialsSchema
+  ValidateGitHubConnectionCredentialsSchema,
+  BaseGitHubConnectionSchema
 } from "../../models/providers/github/github-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
@@ -38,8 +38,6 @@ export const UpdateGitHubConnectionSchema = z
       supportsGateways: true
     })
   );
-
-const BaseGitHubConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.GitHub) });
 
 export const SanitizedGitHubConnectionSchema = z.discriminatedUnion("method", [
   BaseGitHubConnectionSchema.extend({

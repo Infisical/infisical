@@ -21,7 +21,7 @@ export const BitbucketConnectionAccessTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.BITBUCKET.email)
 });
 
-const BaseBitbucketConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseBitbucketConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Bitbucket)
 });
 

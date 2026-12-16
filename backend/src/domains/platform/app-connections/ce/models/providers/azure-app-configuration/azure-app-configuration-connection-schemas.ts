@@ -88,7 +88,7 @@ export const ValidateAzureAppConfigurationConnectionCredentialsSchema = z.discri
   })
 ]);
 
-const BaseAzureAppConfigurationConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseAzureAppConfigurationConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.AzureAppConfiguration)
 });
 

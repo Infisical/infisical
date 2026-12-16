@@ -3,23 +3,19 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { refineCredentialRotationMethod } from "../../models/credential-rotation/app-connection-credential-rotation-schemas";
 import { AzureDnsConnectionMethod } from "../../models/providers/azure-dns/azure-dns-connection-enums";
 import {
   AzureDnsConnectionClientSecretCredentialsSchema,
   AzureDnsConnectionManagedIdentityCredentialsSchema,
-  ValidateAzureDnsConnectionCredentialsSchema
+  ValidateAzureDnsConnectionCredentialsSchema,
+  BaseAzureDnsConnectionSchema
 } from "../../models/providers/azure-dns/azure-dns-connection-schema";
 import { AzureConnectionFederatedCredentialSchema } from "../../models/providers/shared-azure/azure-managed-identity-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseAzureDnsConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.AzureDNS)
-});
 
 export const SanitizedAzureDnsConnectionSchema = z.discriminatedUnion("method", [
   BaseAzureDnsConnectionSchema.extend({

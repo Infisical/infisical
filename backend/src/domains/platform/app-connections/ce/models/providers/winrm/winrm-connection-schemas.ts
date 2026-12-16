@@ -38,7 +38,9 @@ export const WinRMUsernamePasswordCredentialsSchema = z.object({
     .describe("CA certificate (PEM) used to verify a self-signed WinRM HTTPS listener (HTTPS only).")
 });
 
-const BaseWinRMConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.WinRM) });
+export const BaseWinRMConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.WinRM)
+});
 
 export const WinRMConnectionSchema = BaseWinRMConnectionSchema.extend({
   method: z.literal(WinRMConnectionMethod.UsernamePassword),

@@ -409,8 +409,7 @@ export class CloudflareClient {
     return this.paginate<T>(dnsRecordsUrl(zoneId), filter);
   }
 
-  // First page only, with `request` and JSON headers, like ACME TXT cleanup always did. It filters by content,
-  // so one page is enough.
+  // ACME TXT cleanup filters by content, so one page is enough. It sends `request` with JSON headers.
   async listDnsRecordsFirstPage(zoneId: string, filter: { type: string; name: string; content: string }) {
     const { data } = await request.get<{
       result: { id: string; type: string; name: string; content: string }[];
@@ -449,7 +448,7 @@ export class CloudflareClient {
     });
   }
 
-  // Unencoded record id, like ACME TXT cleanup always did.
+  // ACME TXT cleanup passes the record id unencoded.
   async deleteDnsRecordWithJsonHeaders(zoneId: string, recordId: string) {
     await request.delete(`${dnsRecordsUrl(zoneId)}/${recordId}`, { headers: this.dnsRecordHeaders });
   }

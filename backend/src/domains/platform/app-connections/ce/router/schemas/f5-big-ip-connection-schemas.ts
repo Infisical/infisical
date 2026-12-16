@@ -3,18 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { F5BigIpConnectionMethod } from "../../models/providers/f5-big-ip/f5-big-ip-connection-enums";
 import {
   F5BigIpConnectionBasicAuthCredentialsSchema,
-  ValidateF5BigIpConnectionCredentialsSchema
+  ValidateF5BigIpConnectionCredentialsSchema,
+  BaseF5BigIpConnectionSchema
 } from "../../models/providers/f5-big-ip/f5-big-ip-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseF5BigIpConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.F5BigIp) });
 
 export const SanitizedF5BigIpConnectionSchema = z.discriminatedUnion("method", [
   BaseF5BigIpConnectionSchema.extend({

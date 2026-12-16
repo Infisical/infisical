@@ -8,7 +8,7 @@ import { MsSqlConnectionMethod } from "./mssql-connection-enums";
 
 export const MsSqlConnectionAccessTokenCredentialsSchema = BaseSqlUsernameAndPasswordConnectionSchema;
 
-const BaseMsSqlConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseMsSqlConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.MsSql)
 });
 

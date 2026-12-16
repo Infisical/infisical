@@ -173,35 +173,6 @@ export class NetlifyClient {
     return res;
   }
 
-  async updateVariable({ account_id, ...params }: NetlifyParams, variable: TNetlifyVariable) {
-    const res = await this.send<TNetlifyVariable>({
-      method: "PUT",
-      url: `/accounts/${account_id}/env/${variable.key}`,
-      data: variable,
-      params
-    });
-
-    return res;
-  }
-
-  async getVariable({ account_id, ...params }: NetlifyParams, variable: Pick<TNetlifyVariable, "key">) {
-    try {
-      const res = await this.send<TNetlifyVariable>({
-        method: "GET",
-        url: `/accounts/${account_id}/env/${variable.key}`,
-        params
-      });
-
-      return res;
-    } catch (error) {
-      if (isAxiosError(error) && error.response?.status === HttpStatusCode.NotFound) {
-        return null;
-      }
-
-      throw error;
-    }
-  }
-
   async deleteVariable({ account_id, ...params }: NetlifyParams, variable: Pick<TNetlifyVariable, "key">) {
     try {
       const res = await this.send<TNetlifyVariable>({

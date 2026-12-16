@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { PaloAltoNetworksConnectionMethod } from "../../models/providers/palo-alto-networks/palo-alto-networks-connection-enums";
 import {
   PaloAltoNetworksConnectionBasicAuthCredentialsSchema,
-  ValidatePaloAltoNetworksConnectionCredentialsSchema
+  ValidatePaloAltoNetworksConnectionCredentialsSchema,
+  BasePaloAltoNetworksConnectionSchema
 } from "../../models/providers/palo-alto-networks/palo-alto-networks-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BasePaloAltoNetworksConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.PaloAltoNetworks)
-});
 
 export const SanitizedPaloAltoNetworksConnectionSchema = z.discriminatedUnion("method", [
   BasePaloAltoNetworksConnectionSchema.extend({

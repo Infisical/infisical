@@ -31,7 +31,9 @@ export const HCVaultConnectionAppRoleCredentialsSchema = z.object({
   secretId: z.string().trim().min(1, "Secret ID required").describe(AppConnections.CREDENTIALS.HC_VAULT.secretId)
 });
 
-const BaseHCVaultConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.HCVault) });
+export const BaseHCVaultConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.HCVault)
+});
 
 export const HCVaultConnectionSchema = z.intersection(
   BaseHCVaultConnectionSchema,

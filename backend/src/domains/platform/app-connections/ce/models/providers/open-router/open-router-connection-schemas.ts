@@ -9,7 +9,7 @@ export const OpenRouterConnectionApiKeyCredentialsSchema = z.object({
   apiKey: z.string().trim().min(1, "API Key required").describe(AppConnections.CREDENTIALS.OPEN_ROUTER.apiKey)
 });
 
-const BaseOpenRouterConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseOpenRouterConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.OpenRouter)
 });
 

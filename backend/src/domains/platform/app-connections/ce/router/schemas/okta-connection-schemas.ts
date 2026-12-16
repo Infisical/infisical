@@ -3,18 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { OktaConnectionMethod } from "../../models/providers/okta/okta-connection-enums";
 import {
   OktaConnectionApiTokenCredentialsSchema,
-  ValidateOktaConnectionCredentialsSchema
+  ValidateOktaConnectionCredentialsSchema,
+  BaseOktaConnectionSchema
 } from "../../models/providers/okta/okta-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseOktaConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Okta) });
 
 export const SanitizedOktaConnectionSchema = z.discriminatedUnion("method", [
   BaseOktaConnectionSchema.extend({

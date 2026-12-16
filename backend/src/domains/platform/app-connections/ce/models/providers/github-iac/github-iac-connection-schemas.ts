@@ -31,7 +31,7 @@ export const ValidateGitHubIacConnectionCredentialsSchema = z.discriminatedUnion
   })
 ]);
 
-const BaseGitHubIacConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseGitHubIacConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.GitHubIac)
 });
 

@@ -14,7 +14,7 @@ export const IncidentIoConnectionApiKeyCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.INCIDENT_IO.apiKey)
 });
 
-const BaseIncidentIoConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseIncidentIoConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.IncidentIo)
 });
 

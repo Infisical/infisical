@@ -29,7 +29,9 @@ export const F5BigIpConnectionBasicAuthCredentialsSchema = z.object({
     .optional()
 });
 
-const BaseF5BigIpConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.F5BigIp) });
+export const BaseF5BigIpConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.F5BigIp)
+});
 
 export const F5BigIpConnectionSchema = BaseF5BigIpConnectionSchema.extend({
   method: z.literal(F5BigIpConnectionMethod.BasicAuth),

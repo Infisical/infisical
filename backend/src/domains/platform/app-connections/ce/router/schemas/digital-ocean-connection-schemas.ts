@@ -3,21 +3,17 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { DigitalOceanConnectionMethod } from "../../models/providers/digital-ocean/digital-ocean-connection-constants";
 import {
   DigitalOceanConnectionMethodSchema,
   DigitalOceanConnectionAccessTokenCredentialsSchema,
-  ValidateDigitalOceanConnectionCredentialsSchema
+  ValidateDigitalOceanConnectionCredentialsSchema,
+  BaseDigitalOceanConnectionSchema
 } from "../../models/providers/digital-ocean/digital-ocean-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseDigitalOceanConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.DigitalOcean)
-});
 
 export const SanitizedDigitalOceanConnectionSchema = z.discriminatedUnion("method", [
   BaseDigitalOceanConnectionSchema.extend({

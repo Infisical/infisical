@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { HumanitecConnectionMethod } from "../../models/providers/humanitec/humanitec-connection-enums";
 import {
   HumanitecConnectionAccessTokenCredentialsSchema,
-  ValidateHumanitecConnectionCredentialsSchema
+  ValidateHumanitecConnectionCredentialsSchema,
+  BaseHumanitecConnectionSchema
 } from "../../models/providers/humanitec/humanitec-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseHumanitecConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Humanitec)
-});
 
 export const SanitizedHumanitecConnectionSchema = z.discriminatedUnion("method", [
   BaseHumanitecConnectionSchema.extend({

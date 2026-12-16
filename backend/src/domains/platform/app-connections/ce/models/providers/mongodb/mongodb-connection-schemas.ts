@@ -23,7 +23,9 @@ export const BaseMongoDBUsernameAndPasswordConnectionSchema = z.object({
 
 export const MongoDBConnectionAccessTokenCredentialsSchema = BaseMongoDBUsernameAndPasswordConnectionSchema;
 
-const BaseMongoDBConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.MongoDB) });
+export const BaseMongoDBConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.MongoDB)
+});
 
 export const MongoDBConnectionSchema = BaseMongoDBConnectionSchema.extend({
   method: z.literal(MongoDBConnectionMethod.UsernameAndPassword),

@@ -34,7 +34,7 @@ export const AzureADCSUsernamePasswordCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.AZURE_ADCS.sslCertificate)
 });
 
-const BaseAzureADCSConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseAzureADCSConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.AzureADCS)
 });
 

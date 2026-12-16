@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { MsSqlConnectionMethod } from "../../models/providers/mssql/mssql-connection-enums";
 import {
   MsSqlConnectionAccessTokenCredentialsSchema,
-  ValidateMsSqlConnectionCredentialsSchema
+  ValidateMsSqlConnectionCredentialsSchema,
+  BaseMsSqlConnectionSchema
 } from "../../models/providers/mssql/mssql-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseMsSqlConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.MsSql)
-});
 
 export const SanitizedMsSqlConnectionSchema = z.discriminatedUnion("method", [
   BaseMsSqlConnectionSchema.extend({

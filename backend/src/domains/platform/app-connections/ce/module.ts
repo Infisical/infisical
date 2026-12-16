@@ -8,6 +8,7 @@ import type { TInAppNotificationService } from "@app/domains/platform/in-app-not
 import type { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import type { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import type { TLicenseService } from "@app/domains/platform/license/ce/module";
+import type { TUniversalAuthService } from "@app/domains/platform/machine-identities/ce/module";
 import type { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import type { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 import { CronJobName } from "@app/lib/cron/cron-job";
@@ -446,7 +447,6 @@ export * from "./clients/digital-ocean/lookups";
 export * from "./clients/dns-made-easy/client";
 export * from "./clients/dns-made-easy/lookups";
 export * from "./clients/doppler/client";
-export * from "./clients/doppler/lookups";
 export * from "./clients/external-infisical/client";
 export * from "./clients/external-infisical/lookups";
 export * from "./clients/f5-big-ip/client";
@@ -622,6 +622,7 @@ export type TAppConnectionsDeps = {
   kmsDataKeyService: TKmsDataKeyService;
   instanceConfigService: TInstanceConfigService;
   licenseService: TLicenseService;
+  universalAuthService: Pick<TUniversalAuthService, "clientIdExists">;
   inAppNotificationService: TInAppNotificationService;
   gateway: TGatewayServices;
   config: TAppConnectionsConfig;
@@ -679,6 +680,7 @@ export class AppConnectionsModule {
     this.providerRegistry = new ConnectionProviderRegistry({
       instanceConfigService: deps.instanceConfigService,
       kmsDataKeyService: deps.kmsDataKeyService,
+      universalAuthService: deps.universalAuthService,
       gateway: deps.gateway,
       legacyPorts: this.legacyPorts,
       dependents: this.dependents
@@ -734,7 +736,7 @@ export class AppConnectionsModule {
     );
   }
 
-  // GitHub App, identity and OIDC services get built after the domains, so routes/index.ts hands them in once.
+  // GitHub App and OIDC services get built after the domains, so routes/index.ts hands them in once.
   // start() refuses to run without it.
   registerLegacyPorts(ports: TAppConnectionsLegacyPorts): void {
     this.legacyPorts.register(ports);

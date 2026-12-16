@@ -9,7 +9,7 @@ export const LaravelForgeConnectionApiTokenCredentialsSchema = z.object({
   apiToken: z.string().trim().min(1, "API token required").describe(AppConnections.CREDENTIALS.LARAVEL_FORGE.apiToken)
 });
 
-const BaseLaravelForgeConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseLaravelForgeConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.LaravelForge)
 });
 

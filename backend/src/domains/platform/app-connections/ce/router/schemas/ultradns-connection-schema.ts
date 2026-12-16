@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { UltraDNSConnectionMethod } from "../../models/providers/ultradns/ultradns-connection-enum";
 import {
   UltraDNSConnectionUsernamePasswordCredentialsSchema,
-  ValidateUltraDNSConnectionCredentialsSchema
+  ValidateUltraDNSConnectionCredentialsSchema,
+  BaseUltraDNSConnectionSchema
 } from "../../models/providers/ultradns/ultradns-connection-schema";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseUltraDNSConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.UltraDNS)
-});
 
 export const SanitizedUltraDNSConnectionSchema = z.discriminatedUnion("method", [
   BaseUltraDNSConnectionSchema.extend({

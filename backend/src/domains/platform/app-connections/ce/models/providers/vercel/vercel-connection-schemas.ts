@@ -9,7 +9,7 @@ export const VercelConnectionAccessTokenCredentialsSchema = z.object({
   apiToken: z.string().trim().min(1, "API Token required").describe(AppConnections.CREDENTIALS.VERCEL.apiToken)
 });
 
-const BaseVercelConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseVercelConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Vercel)
 });
 

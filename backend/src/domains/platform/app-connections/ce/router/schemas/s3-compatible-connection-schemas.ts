@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { S3CompatibleConnectionMethod } from "../../models/providers/s3-compatible/s3-compatible-connection-enums";
 import {
   S3CompatibleConnectionAccessKeyCredentialsSchema,
-  ValidateS3CompatibleConnectionCredentialsSchema
+  ValidateS3CompatibleConnectionCredentialsSchema,
+  BaseS3CompatibleConnectionSchema
 } from "../../models/providers/s3-compatible/s3-compatible-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseS3CompatibleConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.S3Compatible)
-});
 
 export const SanitizedS3CompatibleConnectionSchema = z.discriminatedUnion("method", [
   BaseS3CompatibleConnectionSchema.extend({

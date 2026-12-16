@@ -3,18 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { OpenAIConnectionMethod } from "../../models/providers/openai/openai-connection-enums";
 import {
   OpenAIConnectionApiKeyCredentialsSchema,
-  ValidateOpenAIConnectionCredentialsSchema
+  ValidateOpenAIConnectionCredentialsSchema,
+  BaseOpenAIConnectionSchema
 } from "../../models/providers/openai/openai-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseOpenAIConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.OpenAI) });
 
 export const SanitizedOpenAIConnectionSchema = z.discriminatedUnion("method", [
   BaseOpenAIConnectionSchema.extend({

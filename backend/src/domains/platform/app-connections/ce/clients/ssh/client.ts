@@ -440,7 +440,6 @@ export class SshClient<TGatewayConnection extends TSshGatewayConnectionService =
     return operation(credentials.host, credentials.port, targetAddresses);
   }
 
-  /** Connects, runs `operation` on the session and destroys it. */
   async execute<T>(operation: (client: Client) => Promise<T>, options?: TSshConnectionOptions): Promise<T> {
     return this.executeWithPotentialGateway(async (targetHost, targetPort, targetAddresses) => {
       const client = await this.connect(targetHost, targetPort, { ...options, targetAddresses });

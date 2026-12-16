@@ -32,7 +32,7 @@ const Auth0ConnectionClientCredentialsOutputCredentialsSchema = z
   })
   .merge(Auth0ConnectionClientCredentialsInputCredentialsSchema);
 
-const BaseAuth0ConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseAuth0ConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Auth0)
 });
 

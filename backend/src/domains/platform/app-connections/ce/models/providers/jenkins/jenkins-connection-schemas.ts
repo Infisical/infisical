@@ -38,7 +38,7 @@ export const JenkinsConnectionApiTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.JENKINS.apiToken)
 });
 
-const BaseJenkinsConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseJenkinsConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Jenkins)
 });
 

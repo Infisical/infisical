@@ -32,11 +32,6 @@ import {
 } from "@app/components/v3/generic/Command";
 import { OrgIcon, ProjectIcon, SubOrgIcon } from "@app/components/v3/platform/ScopeIcons";
 import {
-  type Theme,
-  type ThemeChangeSource,
-  useTheme
-} from "@app/components/v3/platform/ThemeProvider";
-import {
   OrgPermissionActions,
   OrgPermissionAuditLogsActions,
   OrgPermissionBillingActions,
@@ -64,6 +59,7 @@ import {
   ProjectPermissionSecretScanningFindingActions,
   ProjectPermissionSecretSyncActions
 } from "@app/context/ProjectPermissionContext/types";
+import { type Theme, type ThemeChangeSource, useTheme } from "@app/context/ThemeContext";
 import { setCertManagerActiveProjectCookie } from "@app/helpers/certManagerActiveProject";
 import { getOrganizationSwitchDestination } from "@app/helpers/organizationSwitch";
 import { getProjectDisplayName, getProjectLucideIcon, getProjectTitle } from "@app/helpers/project";

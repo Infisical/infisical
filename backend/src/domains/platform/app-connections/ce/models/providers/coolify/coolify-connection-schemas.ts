@@ -32,7 +32,7 @@ export const CoolifyConnectionApiTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.COOLIFY.apiToken)
 });
 
-const BaseCoolifyConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseCoolifyConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Coolify)
 });
 

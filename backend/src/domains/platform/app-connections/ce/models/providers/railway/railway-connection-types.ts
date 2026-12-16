@@ -42,30 +42,3 @@ export type TRailwayResponse<T = unknown> = {
     message: string;
   }[];
 };
-
-export interface TProjectEdge {
-  node: {
-    id: string;
-    name: string;
-    services: {
-      edges: TServiceEdge[];
-    };
-    environments: {
-      edges: TEnvironmentEdge[];
-    };
-  };
-}
-
-type TServiceEdge = {
-  node: {
-    id: string;
-    name: string;
-  };
-};
-
-type TEnvironmentEdge = {
-  node: {
-    id: string;
-    name: string;
-  };
-};

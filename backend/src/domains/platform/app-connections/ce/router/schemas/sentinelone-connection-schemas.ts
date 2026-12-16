@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { SentinelOneConnectionMethod } from "../../models/providers/sentinelone/sentinelone-connection-enums";
 import {
   SentinelOneConnectionApiTokenCredentialsSchema,
-  ValidateSentinelOneConnectionCredentialsSchema
+  ValidateSentinelOneConnectionCredentialsSchema,
+  BaseSentinelOneConnectionSchema
 } from "../../models/providers/sentinelone/sentinelone-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseSentinelOneConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.SentinelOne)
-});
 
 export const SanitizedSentinelOneConnectionSchema = z.discriminatedUnion("method", [
   BaseSentinelOneConnectionSchema.extend({

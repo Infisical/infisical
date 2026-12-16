@@ -3,12 +3,12 @@ import { z } from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { GitHubRadarConnectionMethod } from "../../models/providers/github-radar/github-radar-connection-enums";
 import {
   GitHubRadarConnectionInputCredentialsSchema,
   GitHubRadarConnectionOutputCredentialsSchema,
-  ValidateGitHubRadarConnectionCredentialsSchema
+  ValidateGitHubRadarConnectionCredentialsSchema,
+  BaseGitHubRadarConnectionSchema
 } from "../../models/providers/github-radar/github-radar-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
@@ -26,10 +26,6 @@ export const UpdateGitHubRadarConnectionSchema = z
     )
   })
   .and(GenericUpdateAppConnectionFieldsSchema(AppConnectionProvider.GitHubRadar));
-
-const BaseGitHubRadarConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.GitHubRadar)
-});
 
 export const SanitizedGitHubRadarConnectionSchema = z.discriminatedUnion("method", [
   BaseGitHubRadarConnectionSchema.extend({

@@ -49,7 +49,7 @@ export const ClickHouseConnectionUsernameAndPasswordCredentialsSchema = z.object
     .describe(AppConnections.CREDENTIALS.SQL_CONNECTION.sslCertificate)
 });
 
-const BaseClickHouseConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseClickHouseConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.ClickHouse)
 });
 

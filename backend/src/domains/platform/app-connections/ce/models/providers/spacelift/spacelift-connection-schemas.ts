@@ -20,7 +20,7 @@ export const SpaceliftConnectionApiKeyCredentialsSchema = z.object({
     .max(256, "API Key Secret cannot exceed 256 characters")
 });
 
-const BaseSpaceliftConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseSpaceliftConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Spacelift)
 });
 

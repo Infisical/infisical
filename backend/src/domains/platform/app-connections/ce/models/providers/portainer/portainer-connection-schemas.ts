@@ -21,7 +21,7 @@ export const PortainerConnectionApiTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.PORTAINER.apiToken)
 });
 
-const BasePortainerConnectionSchema = BaseAppConnectionSchema.extend({
+export const BasePortainerConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Portainer)
 });
 

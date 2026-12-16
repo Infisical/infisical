@@ -32,10 +32,12 @@ const reposCompareCommitsWithBasehead = vi.fn<(params: { basehead: string; page:
 const reposGetCommit = vi.fn<(params: { ref: string; page: number }) => Promise<unknown>>();
 
 vi.mock("probot", () => ({
-  ProbotOctokit: vi.fn(() => ({
-    checks: { update: checksUpdate, create: checksCreate, listForRef: checksListForRef },
-    repos: { compareCommitsWithBasehead: reposCompareCommitsWithBasehead, getCommit: reposGetCommit }
-  }))
+  ProbotOctokit: vi.fn(function MockProbotOctokit() {
+    return {
+      checks: { update: checksUpdate, create: checksCreate, listForRef: checksListForRef },
+      repos: { compareCommitsWithBasehead: reposCompareCommitsWithBasehead, getCommit: reposGetCommit }
+    };
+  })
 }));
 
 vi.mock("@app/lib/config/env", async (importOriginal) => ({

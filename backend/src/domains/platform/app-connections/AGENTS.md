@@ -57,7 +57,7 @@ and the code that talks to each provider.
     what a connection update does to its rotation.
     `rotationFromRow` returns null for a stored schedule that doesn't parse, so every read treats that rotation as absent.
 - `services/`:
-  - `app-connections/service.ts`: create, update, delete, list and usage, for the API.
+  - `app-connections/service.ts`: create, update, delete and list, for the API.
   - `connection-access/service.ts`: what other code uses.
   - `credential-rotation/` runs and queues rotations; `scheduled-rotation/` is what the two queues and the daily cron
     run; `helpers/credential-rotation-changes.ts` creates, pauses and reschedules a rotation on the connection's tx.
@@ -69,7 +69,7 @@ and the code that talks to each provider.
   deleted GitHub App and a foreign key blocking a delete into `RuleViolationError`s, so services never read Postgres
   error codes. Each has a contract suite
   in `testing/` that runs on the in-memory double and on Postgres. Seed the doubles like the tables
-  (`InMemoryConnectionUsageStore.usageRows`) so they filter the way the queries do. Stores return models (mapped in
+  (`InMemoryConnectionUsageStore.certificateRequests`) so they filter the way the queries do. Stores return models (mapped in
   `data-access/row-mappers.ts`); only `listByGateway` and `ConnectionUsageStore` return read-only projections.
   `AppConnectionStore.save` writes only what changed, and `ifCredentials` turns it into a compare-and-set for
   refreshes racing a rotation.
@@ -121,16 +121,16 @@ here), wrapping the provider's error as `cause` with a message the user can act 
 Each of these breaks a rule in `src/domains/AGENTS.md` on purpose. Don't copy them, and delete the entry once the
 exception is gone.
 
-- **Legacy ports** (`TAppConnectionsLegacyPorts`): `gitHubAppDAL.findOne`, `identityUaDAL.findOne`,
-  `oidcIssuerService.signToken`, `findRotationFailureRecipients`. Each goes when its owner becomes a domain.
+- **Legacy ports** (`TAppConnectionsLegacyPorts`): `gitHubAppDAL.findOne`, `oidcIssuerService.signToken`,
+  `findRotationFailureRecipients`. Each goes when its owner becomes a domain.
 - **`ConnectionUsageStore` reads other products' tables** (secret syncs, secret rotations, scanning data sources,
-  CAs, certificate requests, PAM account templates) to list usage and guard deletes, since none of those owners can
+  CAs, certificate requests, PAM account templates) to guard deletes, since none of those owners can
   answer inside our tx yet.
 - **`createCredentialRotation` calls the provider inside the caller's tx**, so the new credential and the schedule
   commit together.
-- **`ce/` imports the three `ee/` providers** in the type union, credential schema map, provider registry,
-  `provider-lookups.ts` and `router/index.ts`, because the API lists every provider regardless of license and the
-  license check runs per request (`enterpriseAppCheck` in `services/helpers/`).
+- **`ce/` imports the three `ee/` providers** in the type union, credential schema map, method names, provider
+  registry, `provider-lookups.ts`, `router/app-connection-router.ts` and `router/index.ts`, because the API lists
+  every provider regardless of license and the license check runs per request (`enterpriseAppCheck` in `services/helpers/`).
 - **Legacy DALs query `app_connections`.** Secret syncs, PKI syncs, secret rotations and scanning data sources join
   it and pass the row (ciphertext included) to their services, which decrypt via
   `connectionAccessService.revealStored(row)`. PAM accounts read a recording connection's provider, GitHub Apps
@@ -144,5 +144,5 @@ exception is gone.
   needs the exact option types `listOptions` returns, which the interface doesn't declare.
 - **`router/types.ts` imports `clients/`** for the types of the provider services the routes call.
 
-The overrides for this domain in `backend/.oxlintrc.json` list exactly the files those last two need. Shrink them as
-the exceptions go.
+The overrides for this domain in `backend/.oxlintrc.json` list exactly the files the `ce/` to `ee/` imports and
+`router/types.ts` need. Shrink them as the exceptions go.

@@ -5,7 +5,9 @@ import { AppConnectionProvider } from "../../app-connection-enums";
 import { BaseAppConnectionSchema } from "../../app-connection-schemas";
 import { CamundaConnectionMethod } from "./camunda-connection-enums";
 
-const BaseCamundaConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Camunda) });
+export const BaseCamundaConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.Camunda)
+});
 
 export const CamundaConnectionClientCredentialsInputCredentialsSchema = z.object({
   clientId: z.string().trim().min(1, "Client ID required").describe(AppConnections.CREDENTIALS.CAMUNDA.clientId),

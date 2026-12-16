@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { Rfc2136ConnectionMethod } from "../../models/providers/rfc2136/rfc2136-connection-enums";
 import {
   Rfc2136ConnectionTsigKeyCredentialsSchema,
-  ValidateRfc2136ConnectionCredentialsSchema
+  ValidateRfc2136ConnectionCredentialsSchema,
+  BaseRfc2136ConnectionSchema
 } from "../../models/providers/rfc2136/rfc2136-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseRfc2136ConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Rfc2136)
-});
 
 export const SanitizedRfc2136ConnectionSchema = z.discriminatedUnion("method", [
   BaseRfc2136ConnectionSchema.extend({

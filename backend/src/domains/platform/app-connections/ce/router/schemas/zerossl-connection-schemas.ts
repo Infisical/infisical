@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { ZeroSslConnectionMethod } from "../../models/providers/zerossl/zerossl-connection-enums";
 import {
   ZeroSslConnectionApiKeyCredentialsSchema,
-  ValidateZeroSslConnectionCredentialsSchema
+  ValidateZeroSslConnectionCredentialsSchema,
+  BaseZeroSslConnectionSchema
 } from "../../models/providers/zerossl/zerossl-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseZeroSslConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.ZeroSSL)
-});
 
 export const SanitizedZeroSslConnectionSchema = z.discriminatedUnion("method", [
   BaseZeroSslConnectionSchema.extend({

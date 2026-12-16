@@ -67,7 +67,7 @@ export const KubernetesServiceAccountTokenCredentialsSchema = z.object({
     .describe("The cluster's CA certificate (PEM), used to verify an API server certificate from a private CA.")
 });
 
-const BaseKubernetesConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseKubernetesConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Kubernetes)
 });
 

@@ -3,19 +3,17 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { HCVaultConnectionMethod } from "../../models/providers/hc-vault/hc-vault-connection-enums";
 import {
   HCVaultConnectionAccessTokenCredentialsSchema,
   HCVaultConnectionAppRoleCredentialsSchema,
-  ValidateHCVaultConnectionCredentialsSchema
+  ValidateHCVaultConnectionCredentialsSchema,
+  BaseHCVaultConnectionSchema
 } from "../../models/providers/hc-vault/hc-vault-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseHCVaultConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.HCVault) });
 
 export const SanitizedHCVaultConnectionSchema = z.discriminatedUnion("method", [
   BaseHCVaultConnectionSchema.extend({

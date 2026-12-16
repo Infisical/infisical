@@ -8,7 +8,9 @@ import { MySqlConnectionMethod } from "./mysql-connection-enums";
 
 export const MySqlConnectionAccessTokenCredentialsSchema = BaseSqlUsernameAndPasswordConnectionSchema;
 
-const BaseMySqlConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.MySql) });
+export const BaseMySqlConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.MySql)
+});
 
 export const MySqlConnectionSchema = BaseMySqlConnectionSchema.extend({
   method: z.literal(MySqlConnectionMethod.UsernameAndPassword),

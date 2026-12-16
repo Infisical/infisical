@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { TerraformCloudConnectionMethod } from "../../models/providers/terraform-cloud/terraform-cloud-connection-enums";
 import {
   TerraformCloudConnectionAccessTokenCredentialsSchema,
-  ValidateTerraformCloudConnectionCredentialsSchema
+  ValidateTerraformCloudConnectionCredentialsSchema,
+  BaseTerraformCloudConnectionSchema
 } from "../../models/providers/terraform-cloud/terraform-cloud-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseTerraformCloudConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.TerraformCloud)
-});
 
 export const SanitizedTerraformCloudConnectionSchema = z.discriminatedUnion("method", [
   BaseTerraformCloudConnectionSchema.extend({

@@ -9,7 +9,7 @@ export const TravisCIConnectionAccessTokenCredentialsSchema = z.object({
   apiToken: z.string().trim().min(1, "API Token required").describe(AppConnections.CREDENTIALS.TRAVISCI.apiToken)
 });
 
-const BaseTravisCIConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseTravisCIConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.TravisCI)
 });
 

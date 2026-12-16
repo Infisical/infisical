@@ -13,7 +13,7 @@ export const OnaConnectionPersonalAccessTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.ONA.personalAccessToken)
 });
 
-const BaseOnaConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseOnaConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Ona)
 });
 

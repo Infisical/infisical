@@ -62,7 +62,6 @@ export const azureClientSecretRotationFactory: TRotationFactory<
 > = (
   secretRotation,
   connectionAccessService,
-  _kmsDataKeyService,
   _gatewayConnectionService,
   _gatewayRoutingService,
   _keyStore,

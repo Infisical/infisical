@@ -174,6 +174,10 @@ const AppAvailabilityBadge = ({ service }: { service: TAgentVaultService }) => {
   );
 };
 
+const serviceMedia = (service: TListedService) => (
+  <ServiceIcon hostPattern={hostPatternOf(service)} serviceType={service.type} />
+);
+
 export const ServicesTable = ({
   orgId,
   projectId,
@@ -233,15 +237,13 @@ export const ServicesTable = ({
       grow: true,
       minWidth: 240,
       text: (service) => service.name,
+      media: serviceMedia,
       render: (service) => (
-        <Inline gap={8} align="center" wrap={false}>
-          <ServiceIcon hostPattern={hostPatternOf(service)} serviceType={service.type} />
-          <span title={service.name} className={css.name}>
-            {service.name}
-          </span>
-        </Inline>
+        <span title={service.name} className={css.name}>
+          {service.name}
+        </span>
       ),
-      secondary: (service) => descriptionLine(service.description, css.afterServiceIcon),
+      secondary: (service) => descriptionLine(service.description),
       badges: renderNameBadges
     },
     {

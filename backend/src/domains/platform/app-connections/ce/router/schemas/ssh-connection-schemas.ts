@@ -3,13 +3,13 @@ import { z } from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { SshConnectionMethod } from "../../models/providers/ssh/ssh-connection-enums";
 import {
   SshConnectionPasswordCredentialsSchema,
   SshConnectionSshKeyCredentialsSchema,
   SshConnectionConfigurationSchema,
-  ValidateSshConnectionCredentialsSchema
+  ValidateSshConnectionCredentialsSchema,
+  BaseSshConnectionSchema
 } from "../../models/providers/ssh/ssh-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
@@ -37,11 +37,6 @@ export const UpdateSshConnectionSchema = z
       supportsGateways: true
     })
   );
-
-// Base connection schema
-const BaseSshConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.SSH)
-});
 
 // Sanitized credentials schema (excludes sensitive fields)
 const SanitizedSshConnectionCredentialsSchema = z.object({

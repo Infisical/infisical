@@ -20,7 +20,9 @@ export const ConvexConnectionAccessTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.CONVEX.instanceUrl)
 });
 
-const BaseConvexConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Convex) });
+export const BaseConvexConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.Convex)
+});
 
 export const ConvexConnectionSchema = BaseConvexConnectionSchema.extend({
   method: z.literal(ConvexConnectionMethod.PersonalAccessToken),

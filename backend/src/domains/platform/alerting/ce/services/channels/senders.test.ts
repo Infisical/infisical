@@ -12,12 +12,14 @@ import { AlertNotificationTemplate } from "@app/services/smtp/emails/AlertNotifi
 
 import { AlertChannelType, DIRECTED_ALERT_CHANNEL_TYPES, WebhookAuthType } from "../../models/enums";
 import { FakeAlertChannelCiphers } from "../../testing/fake-alert-channel-ciphers";
+import { FakeIncidentIoClient } from "../../testing/fake-incident-io-client";
 import { FakeMicrosoftTeamsWebhookClient } from "../../testing/fake-microsoft-teams-webhook-client";
 import { FakePagerDutyClient } from "../../testing/fake-pagerduty-client";
 import { FakeSlackWebhookClient } from "../../testing/fake-slack-webhook-client";
 import { FakeWebhookClient } from "../../testing/fake-webhook-client";
 import { InMemoryAlertSlackMessageStore } from "../../testing/in-memory-alert-slack-message-store";
 import { TAlertPayload, TChannelSendInput } from "../dependencies";
+import { buildIncidentIoEvent, IncidentIoChannelConfigSchema } from "./incident-io/sender";
 import { buildMicrosoftTeamsPayload } from "./microsoft-teams/microsoft-teams-payload";
 import { MicrosoftTeamsChannelConfigSchema } from "./microsoft-teams/sender";
 import { buildPagerDutyEvent } from "./pagerduty/sender";
@@ -71,12 +73,14 @@ const buildSenders = ({ allowHttpWebhooks = false, isCloud = false } = {}) => {
   const slackWebhookClient = new FakeSlackWebhookClient();
   const microsoftTeamsWebhookClient = new FakeMicrosoftTeamsWebhookClient();
   const pagerDutyClient = new FakePagerDutyClient();
+  const incidentIoClient = new FakeIncidentIoClient();
   const senders = buildAlertChannelSenders({
     mailer,
     slackWebhookClient,
     microsoftTeamsWebhookClient,
     webhookClient,
     pagerDutyClient,
+    incidentIoClient,
     chatDeliveryService: new FakeChatDeliveryService(),
     workflowIntegrationService: new FakeWorkflowIntegrationService(),
     ciphers: new FakeAlertChannelCiphers(),
@@ -84,7 +88,15 @@ const buildSenders = ({ allowHttpWebhooks = false, isCloud = false } = {}) => {
     allowHttpWebhooks,
     isCloud
   });
-  return { senders, mailer, webhookClient, slackWebhookClient, microsoftTeamsWebhookClient, pagerDutyClient };
+  return {
+    senders,
+    mailer,
+    webhookClient,
+    slackWebhookClient,
+    microsoftTeamsWebhookClient,
+    pagerDutyClient,
+    incidentIoClient
+  };
 };
 
 const sendInput = (overrides: Partial<TChannelSendInput> = {}): TChannelSendInput => ({
@@ -132,7 +144,7 @@ describe("buildAlertChannelSenders", () => {
 
     // Assert
     types.forEach(([key, channelType]) => expect(channelType).toBe(key));
-    expect(types).toHaveLength(6);
+    expect(types).toHaveLength(7);
   });
 
   test("should mark only email as directed", () => {
@@ -160,7 +172,7 @@ describe("buildAlertChannelSenders", () => {
     expect([...DIRECTED_ALERT_CHANNEL_TYPES].sort()).toEqual(fromSenders.sort());
   });
 
-  test("should cap PagerDuty and redact each channel's secrets", () => {
+  test("should cap PagerDuty and incident.io and redact each channel's secrets", () => {
     // Setup
     const { senders } = buildSenders();
 
@@ -171,13 +183,15 @@ describe("buildAlertChannelSenders", () => {
 
     // Assert
     expect(senders[AlertChannelType.PagerDuty].maxTargetsPerRun).toBe(10);
+    expect(senders[AlertChannelType.IncidentIo].maxTargetsPerRun).toBe(10);
     expect(secrets).toEqual({
       [AlertChannelType.Email]: [],
       [AlertChannelType.Slack]: ["webhookUrl"],
       [AlertChannelType.SlackApp]: [],
       [AlertChannelType.Webhook]: ["signingSecret", "authCredentials", "basicPassword", "authHeaderValue"],
       [AlertChannelType.PagerDuty]: ["integrationKey"],
-      [AlertChannelType.MicrosoftTeams]: ["webhookUrl"]
+      [AlertChannelType.MicrosoftTeams]: ["webhookUrl"],
+      [AlertChannelType.IncidentIo]: ["token"]
     });
   });
 });
@@ -1129,5 +1143,186 @@ describe("MicrosoftTeamsChannelConfigSchema", () => {
 
     // Assert
     expect(result.success).toBe(expected);
+  });
+});
+
+const INCIDENT_IO_SOURCE_URL = "https://api.incident.io/v2/alert_events/http/01GW2G3V0S59R238FAHPDS1R66";
+const INCIDENT_IO_OTHER_URL = "https://api.incident.io/v2/alert_events/http/01HZXK4N8Q2M7V6C5B4A3D2E1F";
+const INCIDENT_IO_URL_ERROR =
+  "Enter the HTTPS URL of an incident.io HTTP alert source, like https://api.incident.io/v2/alert_events/http/<source-id>";
+
+describe("buildIncidentIoEvent", () => {
+  test("should build one firing event per item, and leave the alert description out when there is none", () => {
+    // Setup
+    const payload = samplePayload();
+
+    // Action
+    const event = buildIncidentIoEvent(payload, payload.items[0]);
+
+    // Assert
+    expect(event).toEqual({
+      title: `2 certificates expiring within 30d ${String.fromCodePoint(0x2014)} api.prod.example.com`,
+      description: "api.prod.example.com (4B:3E:2F:A1)",
+      deduplication_key: "alert-1:cert-a",
+      status: "firing",
+      source_url: "https://app.infisical.com/inventory",
+      metadata: {
+        Expires: "2025-11-12",
+        "Days Until Expiry": "7",
+        alert_name: "prod-cert-expiry",
+        event: "pki.certificate.expiration"
+      }
+    });
+  });
+
+  test("should put the alert description ahead of the item, and link the item when it has its own url", () => {
+    // Setup
+    const payload = withDescription("Page the on-call.");
+    payload.items[0].url = CERT_A_URL;
+
+    // Action
+    const event = buildIncidentIoEvent(payload, payload.items[0]);
+
+    // Assert
+    expect(event.description).toBe("Page the on-call.\n\napi.prod.example.com (4B:3E:2F:A1)");
+    expect(event.source_url).toBe(CERT_A_URL);
+  });
+});
+
+describe("IncidentIoChannelSender.send", () => {
+  const config = { url: INCIDENT_IO_SOURCE_URL, token: "source-token" };
+
+  test("should post each item with the source token as a bearer token, and not in the body", async () => {
+    // Setup
+    const { senders, incidentIoClient } = buildSenders();
+
+    // Action
+    const result = await senders[AlertChannelType.IncidentIo].send(sendInput({ config }));
+
+    // Assert
+    expect(result).toEqual({
+      success: true,
+      targetResults: [
+        { targetId: "cert-a", success: true },
+        { targetId: "cert-b", success: true }
+      ]
+    });
+    expect(incidentIoClient.events).toHaveLength(2);
+    expect(incidentIoClient.events[0]).toEqual({
+      url: INCIDENT_IO_SOURCE_URL,
+      token: "source-token",
+      event: buildIncidentIoEvent(samplePayload(), samplePayload().items[0])
+    });
+    expect(JSON.stringify(incidentIoClient.events[0].event)).not.toContain("source-token");
+  });
+
+  test("should report a failed item and still send the rest", async () => {
+    // Setup
+    const { senders, incidentIoClient } = buildSenders();
+    incidentIoClient.failDedupKeys.set("alert-1:cert-a", "incident.io rejected the alert");
+
+    // Action
+    const result = await senders[AlertChannelType.IncidentIo].send(sendInput({ config }));
+
+    // Assert
+    expect(incidentIoClient.events).toHaveLength(2);
+    expect(result).toEqual({
+      success: false,
+      error: "incident.io rejected the alert",
+      targetResults: [
+        { targetId: "cert-a", success: false, error: "incident.io rejected the alert" },
+        { targetId: "cert-b", success: true }
+      ]
+    });
+  });
+});
+
+describe("IncidentIoChannelConfigSchema", () => {
+  const message = (input: Record<string, unknown>) =>
+    IncidentIoChannelConfigSchema.safeParse(input).error?.issues[0].message;
+
+  test.each([
+    ["an http URL", "http://api.incident.io/v2/alert_events/http/01GW2G3V0S59R238FAHPDS1R66"],
+    ["a lookalike host", "https://api.incident.io.evil.com/v2/alert_events/http/01GW2G3V0S59R238FAHPDS1R66"],
+    ["a URL without a source id", "https://api.incident.io/v2/alert_events/http/"]
+  ])("should refuse %s", (_, url) => {
+    // Action
+    const result = message({ url, token: "source-token" });
+
+    // Assert
+    expect(result).toBe(INCIDENT_IO_URL_ERROR);
+  });
+
+  test("should ask for the token in its own field when the URL carries it", () => {
+    // Action
+    const result = message({ url: `${INCIDENT_IO_SOURCE_URL}?token=source-token`, token: "source-token" });
+
+    // Assert
+    expect(result).toBe(
+      "Enter the alert source token in the Token field. Don't put it in the URL, because the URL is shown when the channel is read"
+    );
+  });
+
+  test("should accept an incident.io HTTP alert source", () => {
+    // Action
+    const result = IncidentIoChannelConfigSchema.safeParse({ url: INCIDENT_IO_SOURCE_URL, token: "source-token" });
+
+    // Assert
+    expect(result.success).toBe(true);
+  });
+
+  test("should refuse a token that cannot be sent in an HTTP header", () => {
+    // Action
+    const result = IncidentIoChannelConfigSchema.safeParse({ url: INCIDENT_IO_SOURCE_URL, token: "tok\u{1F642}en" });
+
+    // Assert
+    expect(result.success).toBe(false);
+  });
+
+  test.each([
+    ["an empty token", { url: INCIDENT_IO_SOURCE_URL, token: "" }],
+    ["a missing token", { url: INCIDENT_IO_SOURCE_URL }]
+  ])("should ask for the token on %s", (_, input) => {
+    // Action
+    const result = message(input);
+
+    // Assert
+    expect(result).toBe("Enter the alert source token");
+  });
+});
+
+describe("IncidentIoChannelSender.assertStoredSecretsReusable", () => {
+  const stored = { url: INCIDENT_IO_SOURCE_URL, token: "source-token" };
+  const assertReusable = (incoming: Record<string, unknown>) =>
+    buildSenders().senders[AlertChannelType.IncidentIo].assertStoredSecretsReusable?.(incoming, stored);
+
+  test("should refuse to keep the saved token when the source URL changed", () => {
+    // Action
+    const act = () => assertReusable({ url: INCIDENT_IO_OTHER_URL });
+
+    // Assert
+    expect(act).toThrow(
+      new RuleViolationError({
+        message:
+          "Enter the alert source token again because the incident.io URL changed. The saved token is only sent to the URL it was saved with"
+      })
+    );
+  });
+
+  test("should allow a changed URL when the token is entered again", () => {
+    // Action
+    const act = () => assertReusable({ url: INCIDENT_IO_OTHER_URL, token: "new-token" });
+
+    // Assert
+    expect(act).not.toThrow();
+  });
+
+  test("should keep the saved token when only the host case differs", () => {
+    // Action
+    const act = () =>
+      assertReusable({ url: "https://API.incident.io/v2/alert_events/http/01GW2G3V0S59R238FAHPDS1R66" });
+
+    // Assert
+    expect(act).not.toThrow();
   });
 });

@@ -3,18 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { RedfishConnectionMethod } from "../../models/providers/redfish/redfish-connection-enums";
 import {
   RedfishConnectionBasicAuthCredentialsSchema,
-  ValidateRedfishConnectionCredentialsSchema
+  ValidateRedfishConnectionCredentialsSchema,
+  BaseRedfishConnectionSchema
 } from "../../models/providers/redfish/redfish-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseRedfishConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Redfish) });
 
 export const SanitizedRedfishConnectionSchema = z.discriminatedUnion("method", [
   BaseRedfishConnectionSchema.extend({

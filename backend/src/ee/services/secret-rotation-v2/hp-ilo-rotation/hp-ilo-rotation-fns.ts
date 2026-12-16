@@ -220,7 +220,7 @@ export const hpIloRotationFactory: TRotationFactory<
   THpIloRotationWithConnection,
   THpIloRotationGeneratedCredentials,
   THpIloRotationInput["temporaryParameters"]
-> = (secretRotation, connectionAccessService, kmsDataKeyService, gatewayConnectionService, gatewayRoutingService) => {
+> = (secretRotation, connectionAccessService, gatewayConnectionService, gatewayRoutingService) => {
   const { connection, parameters, secretsMapping, activeIndex } = secretRotation;
   const { username, passwordRequirements, rotationMethod = HpIloRotationMethod.LoginAsRoot } = parameters;
 

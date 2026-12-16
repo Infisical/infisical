@@ -9,7 +9,9 @@ export const DopplerConnectionApiTokenCredentialsSchema = z.object({
   apiToken: z.string().trim().min(1, "API token required").max(512, "API token cannot exceed 512 characters")
 });
 
-const BaseDopplerConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Doppler) });
+export const BaseDopplerConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.Doppler)
+});
 
 export const DopplerConnectionSchema = BaseDopplerConnectionSchema.extend({
   method: z.literal(DopplerConnectionMethod.ApiToken),

@@ -3,21 +3,17 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { AzureBlobStorageConnectionMethod } from "../../models/providers/azure-blob-storage/azure-blob-storage-connection-enums";
 import {
   AzureBlobStorageConnectionClientSecretCredentialsSchema,
   AzureBlobStorageConnectionAccessKeyCredentialsSchema,
-  ValidateAzureBlobStorageConnectionCredentialsSchema
+  ValidateAzureBlobStorageConnectionCredentialsSchema,
+  BaseAzureBlobStorageConnectionSchema
 } from "../../models/providers/azure-blob-storage/azure-blob-storage-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseAzureBlobStorageConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.AzureBlobStorage)
-});
 
 export const SanitizedAzureBlobStorageConnectionSchema = z.discriminatedUnion("method", [
   BaseAzureBlobStorageConnectionSchema.extend({

@@ -10,7 +10,9 @@ export const CircleCIConnectionAccessTokenCredentialsSchema = z.object({
   host: z.string().trim().optional()
 });
 
-const BaseCircleCIConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.CircleCI) });
+export const BaseCircleCIConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.CircleCI)
+});
 
 export const CircleCIConnectionSchema = BaseCircleCIConnectionSchema.extend({
   method: z.literal(CircleCIConnectionMethod.ApiToken),

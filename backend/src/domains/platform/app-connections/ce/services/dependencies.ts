@@ -11,7 +11,6 @@ import type {
 } from "@app/domains/platform/gateway/ce/module";
 import type { TKmsDataKeyTransaction } from "@app/domains/platform/kms-core/ce/module";
 import type { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
-import type { TIdentityUaDALFactory } from "@app/services/identity-ua/identity-ua-dal";
 import type { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 
 import { AppConnection, TAppConnectionRecord } from "../models/app-connection";
@@ -26,22 +25,6 @@ import type {
 } from "../models/credential-rotation/app-connection-credential-rotation-types";
 import { CredentialRotation } from "../models/credential-rotation/credential-rotation";
 import type { ProductConnectionCatalog } from "../models/product-connection-catalog";
-
-type TUsageRow = {
-  name: string;
-  id: string;
-  projectId: string;
-  projectName: string;
-  projectSlug: string;
-  projectType: string;
-};
-
-export type TConnectionUsageRows = {
-  secretSyncs: TUsageRow[];
-  secretRotations: TUsageRow[];
-  dataSources: TUsageRow[];
-  externalCas: (TUsageRow & { appConnectionId: string | null; dnsAppConnectionId: string | null })[];
-};
 
 export type TCipherPairSource = Pick<TKmsDataKeyTransaction, "createCipherPairWithDataKey">;
 
@@ -102,7 +85,6 @@ export type TAppConnectionStore = {
 };
 
 export type TConnectionUsageStore = {
-  findUsage(connectionId: string, options?: TReadOptions): Promise<TConnectionUsageRows>;
   findDevicePostureTemplateNames(connectionId: string, options?: TReadOptions): Promise<string[]>;
   // Both read the primary under the delete's lock. Tx only.
   hasExternalCaValidatingThrough(connectionId: string): Promise<boolean>;
@@ -148,7 +130,6 @@ export type TRotationFailureRecipients = { emails: string[]; userIds: string[]; 
 /** Declared exceptions (see ../../AGENTS.md). Handed in via `registerLegacyPorts` since they're built after the domains. */
 export type TAppConnectionsLegacyPorts = {
   gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
-  identityUaDAL: Pick<TIdentityUaDALFactory, "findOne">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   // Project admins, or org admins when there's no project.
   findRotationFailureRecipients(scope: {

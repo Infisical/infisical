@@ -40,7 +40,7 @@ export const ServiceNowConnectionBasicAuthCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.SERVICENOW.password)
 });
 
-const BaseServiceNowConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseServiceNowConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.ServiceNow)
 });
 

@@ -24,7 +24,7 @@ export const ExternalInfisicalConnectionMachineIdentityCredentialsSchema = z.obj
     .max(512, "Machine Identity Client Secret cannot exceed 512 characters")
 });
 
-const BaseExternalInfisicalConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseExternalInfisicalConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.ExternalInfisical)
 });
 

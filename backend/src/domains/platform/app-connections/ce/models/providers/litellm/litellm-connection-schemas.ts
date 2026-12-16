@@ -15,7 +15,9 @@ export const LiteLLMConnectionApiKeyCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.LITELLM.instanceUrl)
 });
 
-const BaseLiteLLMConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.LiteLLM) });
+export const BaseLiteLLMConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.LiteLLM)
+});
 
 export const LiteLLMConnectionSchema = BaseLiteLLMConnectionSchema.extend({
   method: z.literal(LiteLLMConnectionMethod.ApiKey),

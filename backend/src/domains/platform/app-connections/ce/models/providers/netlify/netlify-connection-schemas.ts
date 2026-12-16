@@ -18,7 +18,7 @@ export const NetlifyConnectionAccessTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.NETLIFY.accessToken)
 });
 
-const BaseNetlifyConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseNetlifyConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Netlify)
 });
 

@@ -52,7 +52,6 @@ export const gcpServiceAccountKeyRotationFactory: TRotationFactory<
 > = (
   secretRotation,
   connectionAccessService,
-  _kmsDataKeyService,
   _gatewayConnectionService,
   _gatewayRoutingService,
   _keyStore,

@@ -3,18 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { ConvexConnectionMethod } from "../../models/providers/convex/convex-connection-enums";
 import {
   ConvexConnectionAccessTokenCredentialsSchema,
-  ValidateConvexConnectionCredentialsSchema
+  ValidateConvexConnectionCredentialsSchema,
+  BaseConvexConnectionSchema
 } from "../../models/providers/convex/convex-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseConvexConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Convex) });
 
 export const SanitizedConvexConnectionSchema = z.discriminatedUnion("method", [
   BaseConvexConnectionSchema.extend({

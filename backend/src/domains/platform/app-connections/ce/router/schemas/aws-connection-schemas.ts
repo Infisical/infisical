@@ -3,19 +3,17 @@ import { z } from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { AwsConnectionMethod } from "../../models/providers/aws/aws-connection-enums";
 import {
   AwsConnectionAssumeRoleCredentialsSchema,
   AwsConnectionAccessTokenCredentialsSchema,
-  ValidateAwsConnectionCredentialsSchema
+  ValidateAwsConnectionCredentialsSchema,
+  BaseAwsConnectionSchema
 } from "../../models/providers/aws/aws-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseAwsConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.AWS) });
 
 export const SanitizedAwsConnectionSchema = z.discriminatedUnion("method", [
   BaseAwsConnectionSchema.extend({

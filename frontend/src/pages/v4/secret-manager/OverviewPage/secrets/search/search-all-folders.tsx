@@ -490,6 +490,8 @@ function SearchFilters({
   );
 }
 
+const hitMedia = (hit: Hit) => <ResourceKindIcon kind={hit.kind} />;
+
 function ResultsTable({
   orgId,
   projectId,
@@ -565,9 +567,9 @@ function ResultsTable({
       grow: true,
       minWidth: 240,
       text: (hit) => hit.name,
+      media: hitMedia,
       render: (hit) => (
         <span className={styles.name} data-mono={hit.kind === "secret" || undefined}>
-          <ResourceKindIcon kind={hit.kind} />
           <RowLink
             link={{
               to: OVERVIEW,

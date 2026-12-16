@@ -24,7 +24,7 @@ export const DatabricksConnectionServicePrincipalOutputCredentialsSchema = z
   })
   .merge(DatabricksConnectionServicePrincipalInputCredentialsSchema);
 
-const BaseDatabricksConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseDatabricksConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Databricks)
 });
 

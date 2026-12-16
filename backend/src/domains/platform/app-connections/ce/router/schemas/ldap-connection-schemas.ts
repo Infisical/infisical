@@ -3,20 +3,16 @@ import { z } from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { LdapConnectionMethod } from "../../models/providers/ldap/ldap-connection-enums";
 import {
   LdapConnectionSimpleBindCredentialsSchema,
-  ValidateLdapConnectionCredentialsSchema
+  ValidateLdapConnectionCredentialsSchema,
+  BaseLdapConnectionSchema
 } from "../../models/providers/ldap/ldap-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseLdapConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.LDAP)
-});
 
 export const SanitizedLdapConnectionSchema = z.discriminatedUnion("method", [
   BaseLdapConnectionSchema.extend({

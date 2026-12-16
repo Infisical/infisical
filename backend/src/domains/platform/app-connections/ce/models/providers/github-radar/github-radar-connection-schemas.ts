@@ -25,7 +25,7 @@ export const ValidateGitHubRadarConnectionCredentialsSchema = z.discriminatedUni
   })
 ]);
 
-const BaseGitHubRadarConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseGitHubRadarConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.GitHubRadar)
 });
 

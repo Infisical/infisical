@@ -19,7 +19,7 @@ export const SupabaseConnectionAccessTokenCredentialsSchema = z.object({
   instanceUrl: z.string().trim().url().max(255).describe(AppConnections.CREDENTIALS.SUPABASE.instanceUrl).optional()
 });
 
-const BaseSupabaseConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseSupabaseConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Supabase)
 });
 

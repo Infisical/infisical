@@ -9,7 +9,7 @@ export const AnthropicConnectionApiKeyCredentialsSchema = z.object({
   apiKey: z.string().trim().min(1, "API Key required").describe(AppConnections.CREDENTIALS.ANTHROPIC.apiKey)
 });
 
-const BaseAnthropicConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseAnthropicConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Anthropic)
 });
 

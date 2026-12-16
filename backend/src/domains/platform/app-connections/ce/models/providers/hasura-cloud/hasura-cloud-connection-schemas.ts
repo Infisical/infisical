@@ -13,7 +13,7 @@ export const HasuraCloudConnectionAccessTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.HASURA_CLOUD.accessToken)
 });
 
-const BaseHasuraCloudConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseHasuraCloudConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.HasuraCloud)
 });
 

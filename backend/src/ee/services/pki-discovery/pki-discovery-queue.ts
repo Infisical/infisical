@@ -39,7 +39,7 @@ type TPkiDiscoveryQueueFactoryDep = {
   kmsKeyService: TKmsKeyService;
   connectionAccessService: Pick<
     TConnectionAccessService,
-    "findById" | "findByIds" | "reveal" | "saveRefreshedCredentials" | "tryClaimJobSlot" | "releaseJobSlot"
+    "findById" | "findByIds" | "reveal" | "tryClaimJobSlot" | "releaseJobSlot"
   >;
   queueService: TQueueServiceFactory;
   cronJob: TCronJobFactory;

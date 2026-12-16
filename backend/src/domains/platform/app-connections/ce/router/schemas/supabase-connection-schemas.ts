@@ -3,21 +3,17 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { SupabaseConnectionMethod } from "../../models/providers/supabase/supabase-connection-constants";
 import {
   SupabaseConnectionMethodSchema,
   SupabaseConnectionAccessTokenCredentialsSchema,
-  ValidateSupabaseConnectionCredentialsSchema
+  ValidateSupabaseConnectionCredentialsSchema,
+  BaseSupabaseConnectionSchema
 } from "../../models/providers/supabase/supabase-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseSupabaseConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Supabase)
-});
 
 export const SanitizedSupabaseConnectionSchema = z.discriminatedUnion("method", [
   BaseSupabaseConnectionSchema.extend({

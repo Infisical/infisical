@@ -3,20 +3,16 @@ import { z } from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { Auth0ConnectionMethod } from "../../models/providers/auth0/auth0-connection-enums";
 import {
   Auth0ConnectionClientCredentialsInputCredentialsSchema,
-  ValidateAuth0ConnectionCredentialsSchema
+  ValidateAuth0ConnectionCredentialsSchema,
+  BaseAuth0ConnectionSchema
 } from "../../models/providers/auth0/auth0-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseAuth0ConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Auth0)
-});
 
 export const SanitizedAuth0ConnectionSchema = z.discriminatedUnion("method", [
   BaseAuth0ConnectionSchema.extend({

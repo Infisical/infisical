@@ -271,7 +271,6 @@ export class PaloAltoNetworksClient {
     return this.connection.credentials;
   }
 
-  /** Logs in with the connection's credentials and runs `operation` against that API session. */
   async withSession<T>(operation: (session: TPanOsSession) => Promise<T>): Promise<T> {
     const { gatewayRoutingService } = this.deps;
     const { connection } = this;

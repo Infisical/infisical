@@ -3,21 +3,17 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { NetlifyConnectionMethod } from "../../models/providers/netlify/netlify-connection-constants";
 import {
   NetlifyConnectionMethodSchema,
   NetlifyConnectionAccessTokenCredentialsSchema,
-  ValidateNetlifyConnectionCredentialsSchema
+  ValidateNetlifyConnectionCredentialsSchema,
+  BaseNetlifyConnectionSchema
 } from "../../models/providers/netlify/netlify-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseNetlifyConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Netlify)
-});
 
 export const SanitizedNetlifyConnectionSchema = z.discriminatedUnion("method", [
   BaseNetlifyConnectionSchema.extend({

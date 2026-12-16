@@ -2,7 +2,8 @@ import { createPortal } from "react-dom";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { toast } from "sonner";
 
-import { useTheme } from "../../platform/ThemeProvider";
+import { useTheme } from "@app/context/ThemeContext";
+
 import { Button, type ButtonProps } from "../Button";
 import { Toaster } from "./Toast";
 

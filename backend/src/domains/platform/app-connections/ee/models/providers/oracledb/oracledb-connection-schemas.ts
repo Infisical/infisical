@@ -8,7 +8,9 @@ import { OracleDBConnectionMethod } from "./oracledb-connection-enums";
 
 export const OracleDBConnectionCredentialsSchema = BaseSqlUsernameAndPasswordConnectionSchema;
 
-const BaseOracleDBConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.OracleDB) });
+export const BaseOracleDBConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.OracleDB)
+});
 
 export const OracleDBConnectionSchema = BaseOracleDBConnectionSchema.extend({
   method: z.literal(OracleDBConnectionMethod.UsernameAndPassword),

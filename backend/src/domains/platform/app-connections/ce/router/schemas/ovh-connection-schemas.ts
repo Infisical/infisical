@@ -3,19 +3,17 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { OVHConnectionMethod } from "../../models/providers/ovh/ovh-connection-enums";
 import {
   OvhConnectionCertificateCredentialsSchema,
   OvhConnectionTokenCredentialsSchema,
-  ValidateOvhConnectionCredentialsSchema
+  ValidateOvhConnectionCredentialsSchema,
+  BaseOvhConnectionSchema
 } from "../../models/providers/ovh/ovh-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseOvhConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.OVH) });
 
 export const SanitizedOvhConnectionSchema = z.discriminatedUnion("method", [
   BaseOvhConnectionSchema.extend({

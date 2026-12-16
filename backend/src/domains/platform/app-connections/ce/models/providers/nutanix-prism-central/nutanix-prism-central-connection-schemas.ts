@@ -39,7 +39,7 @@ export const NutanixPrismCentralBasicAuthCredentialsSchema = BaseHostSchema.exte
   password: z.string().trim().min(1, "Password is required").max(512, "Password cannot exceed 512 characters")
 });
 
-const BaseNutanixPrismCentralConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseNutanixPrismCentralConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.NutanixPrismCentral)
 });
 

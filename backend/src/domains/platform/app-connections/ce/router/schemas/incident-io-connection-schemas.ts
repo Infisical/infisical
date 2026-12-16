@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { IncidentIoConnectionMethod } from "../../models/providers/incident-io/incident-io-connection-enums";
 import {
   IncidentIoConnectionApiKeyCredentialsSchema,
-  ValidateIncidentIoConnectionCredentialsSchema
+  ValidateIncidentIoConnectionCredentialsSchema,
+  BaseIncidentIoConnectionSchema
 } from "../../models/providers/incident-io/incident-io-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseIncidentIoConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.IncidentIo)
-});
 
 export const SanitizedIncidentIoConnectionSchema = z.discriminatedUnion("method", [
   BaseIncidentIoConnectionSchema.extend({

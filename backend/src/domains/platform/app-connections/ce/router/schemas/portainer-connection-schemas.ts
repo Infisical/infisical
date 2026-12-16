@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { PortainerConnectionMethod } from "../../models/providers/portainer/portainer-connection-enums";
 import {
   PortainerConnectionApiTokenCredentialsSchema,
-  ValidatePortainerConnectionCredentialsSchema
+  ValidatePortainerConnectionCredentialsSchema,
+  BasePortainerConnectionSchema
 } from "../../models/providers/portainer/portainer-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BasePortainerConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Portainer)
-});
 
 export const SanitizedPortainerConnectionSchema = z.discriminatedUnion("method", [
   BasePortainerConnectionSchema.extend({

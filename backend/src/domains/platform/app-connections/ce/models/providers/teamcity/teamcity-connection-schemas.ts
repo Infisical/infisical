@@ -19,7 +19,9 @@ export const TeamCityConnectionAccessTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.TEAMCITY.instanceUrl)
 });
 
-const BaseTeamCityConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.TeamCity) });
+export const BaseTeamCityConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.TeamCity)
+});
 
 export const TeamCityConnectionSchema = BaseTeamCityConnectionSchema.extend({
   method: z.literal(TeamCityConnectionMethod.AccessToken),

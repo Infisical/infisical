@@ -1,9 +1,9 @@
 import { AxiosError } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
+import { TUniversalAuthService } from "@app/domains/platform/machine-identities/ce/module";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { safeRequest } from "@app/lib/validator";
-import { TIdentityUaDALFactory } from "@app/services/identity-ua/identity-ua-dal";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { ExternalInfisicalConnectionMethod } from "../../models/providers/external-infisical/external-infisical-connection-enums";
@@ -38,7 +38,7 @@ type TExternalInfisicalCredentials = {
 };
 
 // Only validating a new connection's config checks that its machine identity is not one of this instance's own
-type TExternalInfisicalValidationDeps = { identityUaDAL: Pick<TIdentityUaDALFactory, "findOne"> };
+type TExternalInfisicalValidationDeps = { universalAuthService: Pick<TUniversalAuthService, "clientIdExists"> };
 
 export class ExternalInfisicalClient {
   constructor(connection: { credentials: TExternalInfisicalCredentials });
@@ -66,13 +66,9 @@ export class ExternalInfisicalClient {
 
   async validateCredentials() {
     const { credentials: inputCredentials } = this.connection as TExternalInfisicalConnectionConfig;
-    const { identityUaDAL } = this.deps as TExternalInfisicalValidationDeps;
+    const { universalAuthService } = this.deps as TExternalInfisicalValidationDeps;
 
-    const localIdentity = await identityUaDAL.findOne({
-      clientId: inputCredentials.machineIdentityClientId
-    });
-
-    if (localIdentity) {
+    if (await universalAuthService.clientIdExists(inputCredentials.machineIdentityClientId)) {
       throw new RuleViolationError({
         message:
           "Cannot create an Infisical connection targeting the same instance. Use a machine identity from a different Infisical instance."

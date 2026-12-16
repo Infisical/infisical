@@ -9,6 +9,7 @@ import {
   getMissingGatewayMessage,
   TGatewayConnectionService
 } from "@app/domains/platform/gateway/ce/module";
+import { DEFAULT_MAX_RESPONSE_BYTES, isResponseTooLargeError, withReadableLimitError } from "@app/lib/config/request";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { getTlsServerNameOptions } from "@app/lib/tls";
@@ -234,7 +235,17 @@ const vaultFactory = (
           ...(hostHeader ? { Host: hostHeader } : {})
         },
         maxRedirects: 0,
+        maxContentLength: DEFAULT_MAX_RESPONSE_BYTES,
         httpsAgent
+      });
+
+      request.interceptors.response.use(undefined, (err: unknown) => {
+        if (isResponseTooLargeError(err)) {
+          throw new BadRequestError({
+            message: `Failed to import from Vault: ${(withReadableLimitError(err) as Error).message}`
+          });
+        }
+        throw err;
       });
 
       // Get all mounts in this namespace

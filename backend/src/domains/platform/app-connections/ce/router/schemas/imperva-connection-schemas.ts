@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { ImpervaConnectionMethod } from "../../models/providers/imperva/imperva-connection-enums";
 import {
   ImpervaConnectionApiKeyCredentialsSchema,
-  ValidateImpervaConnectionCredentialsSchema
+  ValidateImpervaConnectionCredentialsSchema,
+  BaseImpervaConnectionSchema
 } from "../../models/providers/imperva/imperva-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseImpervaConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Imperva)
-});
 
 export const SanitizedImpervaConnectionSchema = z.discriminatedUnion("method", [
   BaseImpervaConnectionSchema.extend({

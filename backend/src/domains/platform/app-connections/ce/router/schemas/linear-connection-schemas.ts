@@ -3,18 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { LinearConnectionMethod } from "../../models/providers/linear/linear-connection-enums";
 import {
   LinearConnectionApiKeyCredentialsSchema,
-  ValidateLinearConnectionCredentialsSchema
+  ValidateLinearConnectionCredentialsSchema,
+  BaseLinearConnectionSchema
 } from "../../models/providers/linear/linear-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseLinearConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Linear) });
 
 export const SanitizedLinearConnectionSchema = z.discriminatedUnion("method", [
   BaseLinearConnectionSchema.extend({

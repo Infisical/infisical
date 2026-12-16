@@ -3,18 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { KeeperConnectionMethod } from "../../models/providers/keeper/keeper-connection-enums";
 import {
   KeeperConnectionApiKeyCredentialsSchema,
-  ValidateKeeperConnectionCredentialsSchema
+  ValidateKeeperConnectionCredentialsSchema,
+  BaseKeeperConnectionSchema
 } from "../../models/providers/keeper/keeper-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseKeeperConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Keeper) });
 
 export const SanitizedKeeperConnectionSchema = z.discriminatedUnion("method", [
   BaseKeeperConnectionSchema.extend({

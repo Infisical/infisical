@@ -13,7 +13,7 @@ export const ChecklyConnectionAccessTokenCredentialsSchema = z.object({
   apiKey: z.string().trim().min(1, "API Key required").max(255).describe(AppConnections.CREDENTIALS.CHECKLY.apiKey)
 });
 
-const BaseChecklyConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseChecklyConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Checkly)
 });
 

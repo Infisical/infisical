@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { BitbucketConnectionMethod } from "../../models/providers/bitbucket/bitbucket-connection-enums";
 import {
   BitbucketConnectionAccessTokenCredentialsSchema,
-  ValidateBitbucketConnectionCredentialsSchema
+  ValidateBitbucketConnectionCredentialsSchema,
+  BaseBitbucketConnectionSchema
 } from "../../models/providers/bitbucket/bitbucket-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseBitbucketConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Bitbucket)
-});
 
 export const SanitizedBitbucketConnectionSchema = z.discriminatedUnion("method", [
   BaseBitbucketConnectionSchema.extend({

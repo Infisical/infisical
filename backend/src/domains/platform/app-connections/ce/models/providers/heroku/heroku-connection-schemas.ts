@@ -24,7 +24,7 @@ export const HerokuConnectionRefreshTokenCredentialsSchema = z.object({
   refreshToken: z.string().trim().min(1, "Refresh token required")
 });
 
-const BaseHerokuConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseHerokuConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Heroku)
 });
 

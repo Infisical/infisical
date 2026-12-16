@@ -25,7 +25,7 @@ export const NetScalerConnectionBasicAuthCredentialsSchema = z.object({
     .optional()
 });
 
-const BaseNetScalerConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseNetScalerConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.NetScaler)
 });
 

@@ -112,7 +112,9 @@ export const ValidateGitHubConnectionCredentialsSchema = z.discriminatedUnion("m
   })
 ]);
 
-const BaseGitHubConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.GitHub) });
+export const BaseGitHubConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.GitHub)
+});
 
 export const GitHubConnectionSchema = z.intersection(
   BaseGitHubConnectionSchema,

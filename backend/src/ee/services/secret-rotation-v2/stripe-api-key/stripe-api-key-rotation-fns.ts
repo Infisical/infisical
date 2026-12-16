@@ -35,7 +35,6 @@ export const stripeApiKeyRotationFactory: TRotationFactory<
 > = (
   secretRotation,
   connectionAccessService,
-  _kmsDataKeyService,
   _gatewayConnectionService,
   _gatewayRoutingService,
   keyStore,

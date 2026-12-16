@@ -3,19 +3,17 @@ import { z } from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { CamundaConnectionMethod } from "../../models/providers/camunda/camunda-connection-enums";
 import {
   CamundaConnectionClientCredentialsInputCredentialsSchema,
   CamundaConnectionClientCredentialsOutputCredentialsSchema,
-  ValidateCamundaConnectionCredentialsSchema
+  ValidateCamundaConnectionCredentialsSchema,
+  BaseCamundaConnectionSchema
 } from "../../models/providers/camunda/camunda-connection-schema";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseCamundaConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Camunda) });
 
 export const SanitizedCamundaConnectionSchema = z.discriminatedUnion("method", [
   BaseCamundaConnectionSchema.extend({

@@ -3,7 +3,6 @@ import z from "zod";
 import { AppConnections } from "../../../ce/models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../../ce/models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../../ce/models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../../ce/models/app-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
@@ -11,10 +10,9 @@ import {
 import { ChefConnectionMethod } from "../../models/providers/chef/chef-connection-enums";
 import {
   ChefConnectionUserKeyCredentialsSchema,
-  ValidateChefConnectionCredentialsSchema
+  ValidateChefConnectionCredentialsSchema,
+  BaseChefConnectionSchema
 } from "../../models/providers/chef/chef-connection-schemas";
-
-const BaseChefConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Chef) });
 
 export const SanitizedChefConnectionSchema = z.discriminatedUnion("method", [
   BaseChefConnectionSchema.extend({

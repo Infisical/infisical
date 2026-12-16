@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { BuildkiteConnectionMethod } from "../../models/providers/buildkite/buildkite-connection-enums";
 import {
   BuildkiteConnectionApiTokenCredentialsSchema,
-  ValidateBuildkiteConnectionCredentialsSchema
+  ValidateBuildkiteConnectionCredentialsSchema,
+  BaseBuildkiteConnectionSchema
 } from "../../models/providers/buildkite/buildkite-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseBuildkiteConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Buildkite)
-});
 
 export const SanitizedBuildkiteConnectionSchema = z.discriminatedUnion("method", [
   BaseBuildkiteConnectionSchema.extend({

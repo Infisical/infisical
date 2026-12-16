@@ -16,7 +16,7 @@ export const TriggerDevConnectionApiKeyCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.TRIGGER_DEV.instanceUrl)
 });
 
-const BaseTriggerDevConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseTriggerDevConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.TriggerDev)
 });
 

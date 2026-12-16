@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { ServiceNowConnectionMethod } from "../../models/providers/servicenow/servicenow-connection-enums";
 import {
   ServiceNowConnectionBasicAuthCredentialsSchema,
-  ValidateServiceNowConnectionCredentialsSchema
+  ValidateServiceNowConnectionCredentialsSchema,
+  BaseServiceNowConnectionSchema
 } from "../../models/providers/servicenow/servicenow-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseServiceNowConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.ServiceNow)
-});
 
 export const SanitizedServiceNowConnectionSchema = z.discriminatedUnion("method", [
   BaseServiceNowConnectionSchema.extend({

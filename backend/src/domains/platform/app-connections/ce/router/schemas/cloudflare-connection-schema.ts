@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { CloudflareConnectionMethod } from "../../models/providers/cloudflare/cloudflare-connection-enum";
 import {
   CloudflareConnectionApiTokenCredentialsSchema,
-  ValidateCloudflareConnectionCredentialsSchema
+  ValidateCloudflareConnectionCredentialsSchema,
+  BaseCloudflareConnectionSchema
 } from "../../models/providers/cloudflare/cloudflare-connection-schema";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseCloudflareConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Cloudflare)
-});
 
 export const SanitizedCloudflareConnectionSchema = z.discriminatedUnion("method", [
   BaseCloudflareConnectionSchema.extend({

@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { HasuraCloudConnectionMethod } from "../../models/providers/hasura-cloud/hasura-cloud-connection-enums";
 import {
   HasuraCloudConnectionAccessTokenCredentialsSchema,
-  ValidateHasuraCloudConnectionCredentialsSchema
+  ValidateHasuraCloudConnectionCredentialsSchema,
+  BaseHasuraCloudConnectionSchema
 } from "../../models/providers/hasura-cloud/hasura-cloud-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseHasuraCloudConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.HasuraCloud)
-});
 
 export const SanitizedHasuraCloudConnectionSchema = z.discriminatedUnion("method", [
   BaseHasuraCloudConnectionSchema.extend({

@@ -9,7 +9,7 @@ export const HumanitecConnectionAccessTokenCredentialsSchema = z.object({
   apiToken: z.string().trim().min(1, "API Token required")
 });
 
-const BaseHumanitecConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseHumanitecConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Humanitec)
 });
 

@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { ClickHouseConnectionMethod } from "../../models/providers/clickhouse/clickhouse-connection-enums";
 import {
   ClickHouseConnectionUsernameAndPasswordCredentialsSchema,
-  ValidateClickHouseConnectionCredentialsSchema
+  ValidateClickHouseConnectionCredentialsSchema,
+  BaseClickHouseConnectionSchema
 } from "../../models/providers/clickhouse/clickhouse-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseClickHouseConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.ClickHouse)
-});
 
 export const SanitizedClickHouseConnectionSchema = z.discriminatedUnion("method", [
   BaseClickHouseConnectionSchema.extend({

@@ -54,7 +54,7 @@ export const GcpConnectionFederatedCredentialSchema = z.object({
   audience: z.string()
 });
 
-const BaseGcpConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.GCP) });
+export const BaseGcpConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.GCP) });
 
 export const GcpConnectionSchema = z.intersection(
   BaseGcpConnectionSchema,

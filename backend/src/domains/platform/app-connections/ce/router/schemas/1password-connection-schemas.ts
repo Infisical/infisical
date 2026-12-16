@@ -3,18 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { OnePassConnectionMethod } from "../../models/providers/1password/1password-connection-enums";
 import {
   OnePassConnectionAccessTokenCredentialsSchema,
-  ValidateOnePassConnectionCredentialsSchema
+  ValidateOnePassConnectionCredentialsSchema,
+  BaseOnePassConnectionSchema
 } from "../../models/providers/1password/1password-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseOnePassConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.OnePass) });
 
 export const SanitizedOnePassConnectionSchema = z.discriminatedUnion("method", [
   BaseOnePassConnectionSchema.extend({

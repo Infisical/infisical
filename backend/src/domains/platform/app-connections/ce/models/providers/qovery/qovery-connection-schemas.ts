@@ -13,7 +13,7 @@ export const QoveryConnectionAccessTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.QOVERY.accessToken)
 });
 
-const BaseQoveryConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseQoveryConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Qovery)
 });
 

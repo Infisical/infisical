@@ -44,7 +44,7 @@ export const AzureBlobStorageConnectionAccessKeyCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.AZURE_BLOB_STORAGE.accountKey)
 });
 
-const BaseAzureBlobStorageConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseAzureBlobStorageConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.AzureBlobStorage)
 });
 

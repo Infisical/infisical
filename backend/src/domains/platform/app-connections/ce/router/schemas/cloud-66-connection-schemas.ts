@@ -3,18 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { Cloud66ConnectionMethod } from "../../models/providers/cloud-66/cloud-66-connection-enums";
 import {
   Cloud66ConnectionAccessTokenCredentialsSchema,
-  ValidateCloud66ConnectionCredentialsSchema
+  ValidateCloud66ConnectionCredentialsSchema,
+  BaseCloud66ConnectionSchema
 } from "../../models/providers/cloud-66/cloud-66-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseCloud66ConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Cloud66) });
 
 export const SanitizedCloud66ConnectionSchema = z.discriminatedUnion("method", [
   BaseCloud66ConnectionSchema.extend({

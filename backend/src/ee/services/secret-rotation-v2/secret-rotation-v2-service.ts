@@ -645,7 +645,6 @@ export const secretRotationV2ServiceFactory = ({
         rotationInterval: payload.rotationInterval
       } as TSecretRotationV2WithConnection,
       connectionAccessService,
-      kmsDataKeyService,
       gatewayConnectionService,
       gatewayRoutingService,
       keyStore,
@@ -1092,7 +1091,6 @@ export const secretRotationV2ServiceFactory = ({
           connection: appConnection
         } as TSecretRotationV2WithConnection,
         connectionAccessService,
-        kmsDataKeyService,
         gatewayConnectionService,
         gatewayRoutingService,
         keyStore,
@@ -1477,7 +1475,6 @@ export const secretRotationV2ServiceFactory = ({
           connection: appConnection
         } as TSecretRotationV2WithConnection,
         connectionAccessService,
-        kmsDataKeyService,
         gatewayConnectionService,
         gatewayRoutingService,
         keyStore,
@@ -1833,7 +1830,6 @@ export const secretRotationV2ServiceFactory = ({
         connection: appConnection
       } as TSecretRotationV2WithConnection,
       connectionAccessService,
-      kmsDataKeyService,
       gatewayConnectionService,
       gatewayRoutingService,
       keyStore,
@@ -2203,7 +2199,6 @@ export const secretRotationV2ServiceFactory = ({
         connection: appConnection
       } as TSecretRotationV2WithConnection,
       connectionAccessService,
-      kmsDataKeyService,
       gatewayConnectionService,
       gatewayRoutingService,
       keyStore,

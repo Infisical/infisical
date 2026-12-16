@@ -20,7 +20,9 @@ const LinearConnectionStoredCredentialsSchema = LinearConnectionApiKeyCredential
   workspaceUrlKey: z.string().optional()
 });
 
-const BaseLinearConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Linear) });
+export const BaseLinearConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.Linear)
+});
 
 export const LinearConnectionSchema = BaseLinearConnectionSchema.extend({
   method: z.literal(LinearConnectionMethod.ApiKey),

@@ -178,17 +178,35 @@ export const certificateRequestDALFactory = (db: TDbClient) => {
 
   const saveExternalCaResumeState = async (
     id: string,
-    { metadataPatch, encryptedPrivateKey }: { metadataPatch: Record<string, unknown>; encryptedPrivateKey?: Buffer }
+    {
+      metadataPatch,
+      encryptedPrivateKey,
+      onlyIfMetadataPath
+    }: {
+      metadataPatch: Record<string, unknown>;
+      encryptedPrivateKey?: Buffer;
+      // The save happens only while the dotted path (such as "gcpCas.claimedBy") holds `is`, or is unset when `is` is
+      // null, so a run can claim an order no other run holds, and release only a claim it still holds.
+      onlyIfMetadataPath?: { path: string; is: string | null };
+    }
   ): Promise<TCertificateRequests | null> => {
+    const storedMetadata = `COALESCE(CASE WHEN "metadata" ~ '^\\s*\\{' THEN "metadata"::jsonb END, '{}'::jsonb)`;
     try {
-      const [updated] = await db(TableName.CertificateRequests)
+      const pendingRequest = db(TableName.CertificateRequests)
         .where({ id })
-        .where("status", CertificateRequestStatus.PENDING)
+        .where("status", CertificateRequestStatus.PENDING);
+      if (onlyIfMetadataPath) {
+        const { path, is } = onlyIfMetadataPath;
+        const storedValue = `(${storedMetadata} #>> string_to_array(?, '.'))`;
+        void (is === null
+          ? pendingRequest.whereRaw(`${storedValue} IS NULL`, [path])
+          : pendingRequest.whereRaw(`${storedValue} = ?`, [path, is]));
+      }
+      const [updated] = await pendingRequest
         .update({
-          metadata: db.raw(
-            `(COALESCE(CASE WHEN "metadata" ~ '^\\s*\\{' THEN "metadata"::jsonb END, '{}'::jsonb) || ?::jsonb)::text`,
-            [JSON.stringify(metadataPatch)]
-          ) as unknown as string,
+          metadata: db.raw(`(${storedMetadata} || ?::jsonb)::text`, [
+            JSON.stringify(metadataPatch)
+          ]) as unknown as string,
           ...(encryptedPrivateKey && { encryptedPrivateKey })
         })
         .returning("*");

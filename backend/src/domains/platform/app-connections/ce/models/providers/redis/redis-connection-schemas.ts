@@ -22,7 +22,9 @@ export const BaseRedisUsernameAndPasswordConnectionSchema = z.object({
 
 export const RedisConnectionAccessTokenCredentialsSchema = BaseRedisUsernameAndPasswordConnectionSchema;
 
-const BaseRedisConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Redis) });
+export const BaseRedisConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.Redis)
+});
 
 export const RedisConnectionSchema = BaseRedisConnectionSchema.extend({
   method: z.literal(RedisConnectionMethod.UsernameAndPassword),

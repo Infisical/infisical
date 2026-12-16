@@ -15,7 +15,9 @@ export const DevinConnectionApiKeyCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.DEVIN.apiKey)
 });
 
-const BaseDevinConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Devin) });
+export const BaseDevinConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.Devin)
+});
 
 export const DevinConnectionSchema = BaseDevinConnectionSchema.extend({
   method: z.literal(DevinConnectionMethod.ApiKey),

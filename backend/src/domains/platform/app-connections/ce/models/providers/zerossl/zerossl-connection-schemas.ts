@@ -15,7 +15,7 @@ export const ZeroSslConnectionApiKeyCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.ZEROSSL.apiKey)
 });
 
-const BaseZeroSslConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseZeroSslConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.ZeroSSL)
 });
 

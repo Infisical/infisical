@@ -35,9 +35,13 @@ const {
 }));
 
 vi.mock("@aws-sdk/client-route-53", () => {
-  const command = (input: unknown) => ({ input });
+  const command = function MockCommand(input: unknown) {
+    return { input };
+  };
   return {
-    Route53Client: vi.fn(() => ({ send: route53Send })),
+    Route53Client: vi.fn(function MockRoute53Client() {
+      return { send: route53Send };
+    }),
     ChangeResourceRecordSetsCommand: vi.fn(command),
     GetHostedZoneCommand: vi.fn(command),
     ListResourceRecordSetsCommand: vi.fn(command)

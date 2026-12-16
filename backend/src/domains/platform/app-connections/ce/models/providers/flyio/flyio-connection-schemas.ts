@@ -15,7 +15,9 @@ export const FlyioConnectionAccessTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.FLYIO.accessToken)
 });
 
-const BaseFlyioConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Flyio) });
+export const BaseFlyioConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.Flyio)
+});
 
 export const FlyioConnectionSchema = BaseFlyioConnectionSchema.extend({
   method: z.literal(FlyioConnectionMethod.AccessToken),

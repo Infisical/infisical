@@ -57,7 +57,7 @@ export const JiraConnectionPersonalAccessTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.JIRA.sslCertificate)
 });
 
-const BaseJiraConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Jira) });
+export const BaseJiraConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Jira) });
 
 export const JiraConnectionSchema = z.intersection(
   BaseJiraConnectionSchema,

@@ -16,7 +16,7 @@ export const DaytonaConnectionApiKeyStoredCredentialsSchema = DaytonaConnectionA
   organizationId: z.string().trim().min(1).max(255).describe(AppConnections.CREDENTIALS.DAYTONA.organizationId)
 });
 
-const BaseDaytonaConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseDaytonaConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Daytona)
 });
 

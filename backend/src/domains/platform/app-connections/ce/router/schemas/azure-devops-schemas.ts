@@ -3,7 +3,6 @@ import { z } from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { refineCredentialRotationMethod } from "../../models/credential-rotation/app-connection-credential-rotation-schemas";
 import { AzureDevOpsConnectionMethod } from "../../models/providers/azure-devops/azure-devops-enums";
 import {
@@ -15,7 +14,8 @@ import {
   AzureDevOpsConnectionClientSecretOutputCredentialsSchema,
   AzureDevOpsConnectionManagedIdentityInputCredentialsSchema,
   AzureDevOpsConnectionManagedIdentityOutputCredentialsSchema,
-  ValidateAzureDevOpsConnectionCredentialsSchema
+  ValidateAzureDevOpsConnectionCredentialsSchema,
+  BaseAzureDevOpsConnectionSchema
 } from "../../models/providers/azure-devops/azure-devops-schemas";
 import { AzureConnectionFederatedCredentialSchema } from "../../models/providers/shared-azure/azure-managed-identity-schemas";
 import {
@@ -46,10 +46,6 @@ export const UpdateAzureDevOpsConnectionSchema = z
       supportsCredentialRotation: true
     })
   );
-
-const BaseAzureDevOpsConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.AzureDevOps)
-});
 
 export const SanitizedAzureDevOpsConnectionSchema = z.discriminatedUnion("method", [
   BaseAzureDevOpsConnectionSchema.extend({

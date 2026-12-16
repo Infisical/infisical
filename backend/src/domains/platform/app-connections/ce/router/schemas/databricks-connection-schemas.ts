@@ -3,21 +3,17 @@ import { z } from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { DatabricksConnectionMethod } from "../../models/providers/databricks/databricks-connection-enums";
 import {
   DatabricksConnectionServicePrincipalInputCredentialsSchema,
   DatabricksConnectionServicePrincipalOutputCredentialsSchema,
-  ValidateDatabricksConnectionCredentialsSchema
+  ValidateDatabricksConnectionCredentialsSchema,
+  BaseDatabricksConnectionSchema
 } from "../../models/providers/databricks/databricks-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseDatabricksConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Databricks)
-});
 
 export const SanitizedDatabricksConnectionSchema = z.discriminatedUnion("method", [
   BaseDatabricksConnectionSchema.extend({

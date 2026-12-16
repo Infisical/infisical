@@ -28,6 +28,7 @@ import { Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import {
   Sheet,
   SheetBody,
@@ -195,9 +196,7 @@ export const InfraStatePage = () => {
       minWidth: 280,
       text: (resource) => resource.address,
       render: (resource) => (
-        <Button variant="link" underline="hover" onClick={() => setViewing(resource)}>
-          {resource.address}
-        </Button>
+        <RowButton onClick={() => setViewing(resource)}>{resource.address}</RowButton>
       )
     },
     { id: "type", header: "Type", mono: true, width: 240, text: (resource) => resource.type },
@@ -371,8 +370,6 @@ export const InfraStatePage = () => {
               columns={resourceColumns}
               getRowId={(resource) => resource.address}
               rowLabel={(resource) => resource.address}
-              // v4-check-ignore row-activate-navigates -- opens the resource sheet in place
-              onRowActivate={setViewing}
               stackBelow={720}
               empty={
                 term ? (

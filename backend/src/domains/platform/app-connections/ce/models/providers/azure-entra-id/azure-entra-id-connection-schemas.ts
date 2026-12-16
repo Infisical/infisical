@@ -64,7 +64,7 @@ export const ValidateAzureEntraIdConnectionCredentialsSchema = z.discriminatedUn
   })
 ]);
 
-const BaseAzureEntraIdConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseAzureEntraIdConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.AzureEntraId)
 });
 

@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { AzureADCSConnectionMethod } from "../../models/providers/azure-adcs/azure-adcs-connection-enums";
 import {
   AzureADCSUsernamePasswordCredentialsSchema,
-  ValidateAzureADCSConnectionCredentialsSchema
+  ValidateAzureADCSConnectionCredentialsSchema,
+  BaseAzureADCSConnectionSchema
 } from "../../models/providers/azure-adcs/azure-adcs-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseAzureADCSConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.AzureADCS)
-});
 
 export const SanitizedAzureADCSConnectionSchema = z.discriminatedUnion("method", [
   BaseAzureADCSConnectionSchema.extend({

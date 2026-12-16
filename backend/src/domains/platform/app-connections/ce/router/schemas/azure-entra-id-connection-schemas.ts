@@ -3,7 +3,6 @@ import { z } from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { refineCredentialRotationMethod } from "../../models/credential-rotation/app-connection-credential-rotation-schemas";
 import { AzureEntraIdConnectionMethod } from "../../models/providers/azure-entra-id/azure-entra-id-connection-enums";
 import {
@@ -11,7 +10,8 @@ import {
   AzureEntraIdConnectionClientSecretOutputCredentialsSchema,
   AzureEntraIdConnectionManagedIdentityInputCredentialsSchema,
   AzureEntraIdConnectionManagedIdentityOutputCredentialsSchema,
-  ValidateAzureEntraIdConnectionCredentialsSchema
+  ValidateAzureEntraIdConnectionCredentialsSchema,
+  BaseAzureEntraIdConnectionSchema
 } from "../../models/providers/azure-entra-id/azure-entra-id-connection-schemas";
 import { AzureConnectionFederatedCredentialSchema } from "../../models/providers/shared-azure/azure-managed-identity-schemas";
 import {
@@ -40,10 +40,6 @@ export const UpdateAzureEntraIdConnectionSchema = z
       supportsCredentialRotation: true
     })
   );
-
-const BaseAzureEntraIdConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.AzureEntraId)
-});
 
 export const SanitizedAzureEntraIdConnectionSchema = z.discriminatedUnion("method", [
   BaseAzureEntraIdConnectionSchema.extend({

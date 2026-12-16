@@ -423,6 +423,22 @@ describe("AWS KMS CA key source", () => {
     expect(access.reveal).not.toHaveBeenCalled();
   });
 
+  test("refuses a connection that is not AWS without decrypting it", async () => {
+    const deps = buildDeps();
+    const access = deps.connectionAccessService as unknown as Record<"reveal" | "findById", ReturnType<typeof vi.fn>>;
+    access.findById.mockResolvedValue({ id: "conn", name: "prod-gcp", app: "gcp", orgId: "org" });
+
+    await expect(
+      awsKmsCaKeySourceFactory(deps).createKey({
+        projectId: "project",
+        caName: "root-ca",
+        keyAlgorithm: CertKeyAlgorithm.RSA_2048,
+        input: { appConnectionId: "conn", region: AWSRegion.US_EAST_1 }
+      })
+    ).rejects.toThrow("is not an AWS connection");
+    expect(access.reveal).not.toHaveBeenCalled();
+  });
+
   test("releasing a key schedules its deletion with a 30-day window", async () => {
     const send = vi.spyOn(KMSClient.prototype, "send").mockResolvedValue({} as never);
     const provider = awsKmsCaKeySourceFactory(buildDeps());

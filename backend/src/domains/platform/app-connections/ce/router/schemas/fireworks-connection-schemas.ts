@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { FireworksConnectionMethod } from "../../models/providers/fireworks/fireworks-connection-enums";
 import {
   FireworksConnectionApiKeyCredentialsSchema,
-  ValidateFireworksConnectionCredentialsSchema
+  ValidateFireworksConnectionCredentialsSchema,
+  BaseFireworksConnectionSchema
 } from "../../models/providers/fireworks/fireworks-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseFireworksConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Fireworks)
-});
 
 export const SanitizedFireworksConnectionSchema = z.discriminatedUnion("method", [
   BaseFireworksConnectionSchema.extend({

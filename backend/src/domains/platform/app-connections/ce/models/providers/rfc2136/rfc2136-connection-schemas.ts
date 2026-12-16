@@ -45,7 +45,7 @@ export const Rfc2136ConnectionTsigKeyCredentialsSchema = z.object({
     .describe("The base64-encoded secret of the TSIG key.")
 });
 
-const BaseRfc2136ConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseRfc2136ConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Rfc2136)
 });
 

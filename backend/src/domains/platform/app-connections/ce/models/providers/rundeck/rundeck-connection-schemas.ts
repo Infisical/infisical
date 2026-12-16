@@ -16,7 +16,7 @@ export const RundeckConnectionApiTokenCredentialsSchema = z.object({
   apiToken: z.string().trim().min(1, "API token required").describe(AppConnections.CREDENTIALS.RUNDECK.apiToken)
 });
 
-const BaseRundeckConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseRundeckConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Rundeck)
 });
 

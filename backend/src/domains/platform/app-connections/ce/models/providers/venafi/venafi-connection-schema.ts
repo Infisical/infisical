@@ -10,7 +10,9 @@ export const VenafiConnectionApiKeyCredentialsSchema = z.object({
   region: z.nativeEnum(VenafiRegion).describe("The region of the Venafi TLS Protect Cloud instance")
 });
 
-const BaseVenafiConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Venafi) });
+export const BaseVenafiConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.Venafi)
+});
 
 export const VenafiConnectionSchema = BaseVenafiConnectionSchema.extend({
   method: z.literal(VenafiConnectionMethod.ApiKey),

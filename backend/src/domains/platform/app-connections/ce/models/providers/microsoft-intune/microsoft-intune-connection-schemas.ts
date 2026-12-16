@@ -28,7 +28,7 @@ export const ValidateMicrosoftIntuneConnectionCredentialsSchema = z.discriminate
   })
 ]);
 
-const BaseMicrosoftIntuneConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseMicrosoftIntuneConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.MicrosoftIntune)
 });
 

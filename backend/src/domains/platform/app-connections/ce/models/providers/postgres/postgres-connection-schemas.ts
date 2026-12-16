@@ -8,7 +8,9 @@ import { PostgresConnectionMethod } from "./postgres-connection-enums";
 
 export const PostgresConnectionAccessTokenCredentialsSchema = BaseSqlUsernameAndPasswordConnectionSchema;
 
-const BasePostgresConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Postgres) });
+export const BasePostgresConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.Postgres)
+});
 
 export const PostgresConnectionSchema = BasePostgresConnectionSchema.extend({
   method: z.literal(PostgresConnectionMethod.UsernameAndPassword),

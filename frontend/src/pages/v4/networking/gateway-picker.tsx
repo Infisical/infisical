@@ -71,6 +71,14 @@ export const gatewayRouteOptions = ({
     })
   ]);
 
+export const noGatewayPoolsHint = (
+  isPoolRequired: boolean,
+  pools: readonly unknown[] | undefined
+) =>
+  isPoolRequired && pools?.length === 0
+    ? "Ask your organization admin to create a gateway pool."
+    : undefined;
+
 /** Opens Networking in a new tab, as main does, so the form the picker sits in stays open. */
 export const useGatewaySetUpAction = (isPoolRequired: boolean) => {
   const orgId = useOrgId();
@@ -149,6 +157,16 @@ export const GatewayPicker = ({
   const gateways = unlistedSelected ? [unlistedSelected, ...listed] : listed;
 
   const setUpAction = useGatewaySetUpAction(isPoolRequired);
+  const emptyText = isPoolRequired ? "No gateway pools yet" : "No gateways yet";
+
+  const options = [
+    ...(required ? [] : [{ value: "internet", label: noGatewayLabel }]),
+    ...gatewayRouteOptions({
+      pools: (pools ?? []).filter((pool) => showPools || pool.id === value.gatewayPoolId),
+      gateways,
+      isBlocked: (gatewayId) => isPoolRequired && gatewayId !== value.gatewayId
+    })
+  ];
 
   let selected = required ? "" : "internet";
   if (value.gatewayPoolId) selected = `pool:${value.gatewayPoolId}`;
@@ -163,16 +181,9 @@ export const GatewayPicker = ({
       disabled={disabled || gatewaysPending || (loadPools && poolsPending)}
       placeholder="Select gateway"
       searchPlaceholder="Search gateways"
-      emptyText={isPoolRequired ? "No gateway pools yet" : "No gateways yet"}
-      footer={setUpAction}
-      options={[
-        ...(required ? [] : [{ value: "internet", label: noGatewayLabel }]),
-        ...gatewayRouteOptions({
-          pools: (pools ?? []).filter((pool) => showPools || pool.id === value.gatewayPoolId),
-          gateways,
-          isBlocked: (gatewayId) => isPoolRequired && gatewayId !== value.gatewayId
-        })
-      ]}
+      emptyText={emptyText}
+      footer={setUpAction ?? noGatewayPoolsHint(isPoolRequired, pools)}
+      options={options}
       onValueChange={(next) => {
         if (!next || next === selected) return;
         if (next === "internet") onChange({ gatewayId: null, gatewayPoolId: null });

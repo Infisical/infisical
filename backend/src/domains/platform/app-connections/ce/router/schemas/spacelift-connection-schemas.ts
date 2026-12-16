@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { SpaceliftConnectionMethod } from "../../models/providers/spacelift/spacelift-connection-enums";
 import {
   SpaceliftConnectionApiKeyCredentialsSchema,
-  ValidateSpaceliftConnectionCredentialsSchema
+  ValidateSpaceliftConnectionCredentialsSchema,
+  BaseSpaceliftConnectionSchema
 } from "../../models/providers/spacelift/spacelift-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseSpaceliftConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Spacelift)
-});
 
 export const SanitizedSpaceliftConnectionSchema = z.discriminatedUnion("method", [
   BaseSpaceliftConnectionSchema.extend({

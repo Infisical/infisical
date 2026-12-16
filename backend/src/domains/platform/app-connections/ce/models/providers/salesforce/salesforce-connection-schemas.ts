@@ -23,7 +23,7 @@ export const SalesforceConnectionClientCredentialsCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.SALESFORCE_CONNECTION.consumerSecret)
 });
 
-const BaseSalesforceConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseSalesforceConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Salesforce)
 });
 

@@ -25,7 +25,7 @@ export const UltraDNSConnectionUsernamePasswordCredentialsSchema = z.object({
     )
 });
 
-const BaseUltraDNSConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseUltraDNSConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.UltraDNS)
 });
 

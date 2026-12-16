@@ -148,7 +148,7 @@ export const ValidateAzureDevOpsConnectionCredentialsSchema = z.discriminatedUni
   })
 ]);
 
-const BaseAzureDevOpsConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseAzureDevOpsConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.AzureDevOps)
 });
 

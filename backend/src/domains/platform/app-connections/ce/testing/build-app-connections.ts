@@ -106,7 +106,6 @@ export const buildAppConnections = ({
   const legacyPorts = new LegacyPorts();
   legacyPorts.register({
     gitHubAppDAL: unused("gitHubAppDAL"),
-    identityUaDAL: unused("identityUaDAL"),
     oidcIssuerService: unused("oidcIssuerService"),
     findRotationFailureRecipients: async () => ({ emails: [], userIds: [] })
   });
@@ -127,6 +126,7 @@ export const buildAppConnections = ({
   const registry = new ConnectionProviderRegistry({
     instanceConfigService: unused<TInstanceConfigService>("instanceConfigService"),
     kmsDataKeyService,
+    universalAuthService: unused("universalAuthService"),
     gateway: gatewayServices,
     legacyPorts,
     dependents

@@ -2,19 +2,17 @@ import { z } from "zod";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { ADCSConnectionMethod } from "../../models/providers/adcs/adcs-connection-enums";
 import {
   ADCSUsernamePasswordCredentialsSchema,
   ADCSKerberosCredentialsSchema,
-  ValidateADCSConnectionCredentialsSchema
+  ValidateADCSConnectionCredentialsSchema,
+  BaseADCSConnectionSchema
 } from "../../models/providers/adcs/adcs-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseADCSConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.ADCS) });
 
 export const SanitizedADCSConnectionSchema = z.discriminatedUnion("method", [
   BaseADCSConnectionSchema.extend({

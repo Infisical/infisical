@@ -18,7 +18,7 @@ export const DigitalOceanConnectionAccessTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.DIGITAL_OCEAN_APP_PLATFORM.apiToken)
 });
 
-const BaseDigitalOceanConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseDigitalOceanConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.DigitalOcean)
 });
 

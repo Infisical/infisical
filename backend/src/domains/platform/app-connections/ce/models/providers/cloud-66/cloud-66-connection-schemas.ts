@@ -13,7 +13,9 @@ export const Cloud66ConnectionAccessTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.CLOUD66.accessToken)
 });
 
-const BaseCloud66ConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Cloud66) });
+export const BaseCloud66ConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.Cloud66)
+});
 
 export const Cloud66ConnectionSchema = BaseCloud66ConnectionSchema.extend({
   method: z.literal(Cloud66ConnectionMethod.AccessToken),

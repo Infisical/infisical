@@ -289,13 +289,4 @@ export class RailwayClient {
       variables
     );
   }
-
-  async upsertVariable(variables: {
-    input: { projectId: string; environmentId: string; name: string; value: string; serviceId?: string };
-  }) {
-    await this.send<TRailwayResponse<{ variables: Record<string, string> }>>(
-      `mutation variableUpsert($input: VariableUpsertInput!) { variableUpsert(input: $input) }`,
-      variables
-    );
-  }
 }

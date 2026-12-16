@@ -5,83 +5,11 @@ import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { CertificateRequestStatus } from "@app/services/certificate-request/certificate-request-types";
 
-import { TConnectionUsageRows, TConnectionUsageStore } from "../services/dependencies";
+import { TConnectionUsageStore } from "../services/dependencies";
 
 /** Reads other products' tables directly since none of them offers this lookup yet. Move a query out once one does. */
 export class ConnectionUsageStore implements TConnectionUsageStore {
   constructor(private readonly connection: TStoreConnection) {}
-
-  async findUsage(connectionId: string, options?: TReadOptions): Promise<TConnectionUsageRows> {
-    try {
-      const knex = this.connection.reader(options);
-
-      const secretSyncs = await knex(TableName.SecretSync)
-        .where(`${TableName.SecretSync}.connectionId`, connectionId)
-        .join(TableName.Project, `${TableName.SecretSync}.projectId`, `${TableName.Project}.id`)
-        .select(
-          knex.ref("name").withSchema(TableName.SecretSync),
-          knex.ref("id").withSchema(TableName.SecretSync),
-          knex.ref("projectId").withSchema(TableName.SecretSync),
-          knex.ref("name").as("projectName").withSchema(TableName.Project),
-          knex.ref("slug").as("projectSlug").withSchema(TableName.Project),
-          knex.ref("type").as("projectType").withSchema(TableName.Project)
-        );
-
-      const secretRotations = await knex(TableName.SecretRotationV2)
-        .where(`${TableName.SecretRotationV2}.connectionId`, connectionId)
-        .join(TableName.SecretFolder, `${TableName.SecretRotationV2}.folderId`, `${TableName.SecretFolder}.id`)
-        .join(TableName.Environment, `${TableName.SecretFolder}.envId`, `${TableName.Environment}.id`)
-        .whereNull(`${TableName.Environment}.deleteAfter`)
-        .join(TableName.Project, `${TableName.Environment}.projectId`, `${TableName.Project}.id`)
-        .select(
-          knex.ref("name").withSchema(TableName.SecretRotationV2),
-          knex.ref("id").withSchema(TableName.SecretRotationV2),
-          knex.ref("id").as("projectId").withSchema(TableName.Project),
-          knex.ref("name").as("projectName").withSchema(TableName.Project),
-          knex.ref("slug").as("projectSlug").withSchema(TableName.Project),
-          knex.ref("type").as("projectType").withSchema(TableName.Project)
-        );
-
-      const externalCas = await knex(TableName.ExternalCertificateAuthority)
-        .where((qb) => {
-          void qb
-            .where(`${TableName.ExternalCertificateAuthority}.appConnectionId`, connectionId)
-            .orWhere(`${TableName.ExternalCertificateAuthority}.dnsAppConnectionId`, connectionId);
-        })
-        .join(
-          TableName.CertificateAuthority,
-          `${TableName.ExternalCertificateAuthority}.caId`,
-          `${TableName.CertificateAuthority}.id`
-        )
-        .join(TableName.Project, `${TableName.CertificateAuthority}.projectId`, `${TableName.Project}.id`)
-        .select(
-          knex.ref("name").withSchema(TableName.CertificateAuthority),
-          knex.ref("id").withSchema(TableName.ExternalCertificateAuthority),
-          knex.ref("appConnectionId").withSchema(TableName.ExternalCertificateAuthority),
-          knex.ref("dnsAppConnectionId").withSchema(TableName.ExternalCertificateAuthority),
-          knex.ref("id").as("projectId").withSchema(TableName.Project),
-          knex.ref("name").as("projectName").withSchema(TableName.Project),
-          knex.ref("slug").as("projectSlug").withSchema(TableName.Project),
-          knex.ref("type").as("projectType").withSchema(TableName.Project)
-        );
-
-      const dataSources = await knex(TableName.SecretScanningDataSource)
-        .where(`${TableName.SecretScanningDataSource}.connectionId`, connectionId)
-        .join(TableName.Project, `${TableName.SecretScanningDataSource}.projectId`, `${TableName.Project}.id`)
-        .select(
-          knex.ref("name").withSchema(TableName.SecretScanningDataSource),
-          knex.ref("id").withSchema(TableName.SecretScanningDataSource),
-          knex.ref("id").as("projectId").withSchema(TableName.Project),
-          knex.ref("name").as("projectName").withSchema(TableName.Project),
-          knex.ref("slug").as("projectSlug").withSchema(TableName.Project),
-          knex.ref("type").as("projectType").withSchema(TableName.Project)
-        );
-
-      return { secretSyncs, secretRotations, dataSources, externalCas } as TConnectionUsageRows;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "ConnectionUsage: findUsage" });
-    }
-  }
 
   // Device posture keeps connection IDs in JSON, so no FK blocks a delete.
   async findDevicePostureTemplateNames(connectionId: string, options?: TReadOptions): Promise<string[]> {

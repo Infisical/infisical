@@ -36,7 +36,6 @@ import { DbtLookups } from "./dbt/lookups";
 import { DigiCertLookups } from "./digicert/lookups";
 import { DigitalOceanLookups } from "./digital-ocean/lookups";
 import { DnsMadeEasyLookups } from "./dns-made-easy/lookups";
-import { DopplerLookups } from "./doppler/lookups";
 import { ExternalInfisicalLookups } from "./external-infisical/lookups";
 import { FireworksLookups } from "./fireworks/lookups";
 import { FlyioLookups } from "./flyio/lookups";
@@ -198,7 +197,6 @@ export const buildProviderLookups = ({
     dbt: new DbtLookups(connect),
     circleci: new CircleCILookups(connect),
     azureEntraId: new AzureEntraIdLookups(connect, connectionAccessService, oidcIssuerService),
-    doppler: new DopplerLookups(connect),
     digicert: new DigiCertLookups(connect),
     travisCI: new TravisCILookups(connect),
     snowflake: new SnowflakeLookups(connect),

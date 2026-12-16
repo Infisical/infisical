@@ -10,7 +10,9 @@ const { lookupByEmail } = vi.hoisted(() => ({
 
 vi.mock("@slack/web-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@slack/web-api")>()),
-  WebClient: vi.fn().mockImplementation(() => ({ users: { lookupByEmail } }))
+  WebClient: vi.fn(function MockWebClient() {
+    return { users: { lookupByEmail } };
+  })
 }));
 
 const lookUp = () => new SlackClient("state-secret").lookupUserByEmail({ botToken: "xoxb", email: "a@example.com" });

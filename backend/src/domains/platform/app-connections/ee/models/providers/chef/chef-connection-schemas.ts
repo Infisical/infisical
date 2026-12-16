@@ -39,7 +39,7 @@ export const ChefConnectionUserKeyCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.CHEF.dataBagSecret)
 });
 
-const BaseChefConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Chef) });
+export const BaseChefConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Chef) });
 
 export const ChefConnectionSchema = BaseChefConnectionSchema.extend({
   method: z.literal(ChefConnectionMethod.UserKey),

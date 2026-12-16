@@ -112,7 +112,7 @@ export const ValidateAzureKeyVaultConnectionCredentialsSchema = z.discriminatedU
   })
 ]);
 
-const BaseAzureKeyVaultConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseAzureKeyVaultConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.AzureKeyVault)
 });
 

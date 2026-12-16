@@ -45,8 +45,7 @@ export const ValidateSshConnectionCredentialsSchema = z.discriminatedUnion("meth
   })
 ]);
 
-// Base connection schema
-const BaseSshConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseSshConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.SSH)
 });
 

@@ -38,7 +38,7 @@ export const OvhConnectionTokenCredentialsSchema = z.object({
   okmsId: OkmsIdSchema
 });
 
-const BaseOvhConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.OVH) });
+export const BaseOvhConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.OVH) });
 
 export const OvhConnectionSchema = z.intersection(
   BaseOvhConnectionSchema,

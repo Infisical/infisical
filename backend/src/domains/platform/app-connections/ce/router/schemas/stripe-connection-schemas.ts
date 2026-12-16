@@ -3,21 +3,17 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { StripeConnectionMethod } from "../../models/providers/stripe/stripe-connection-enums";
 import {
   StripeConnectionOAuthCredentialsSchema,
   StripeConnectionOAuthOutputCredentialsSchema,
-  ValidateStripeConnectionCredentialsSchema
+  ValidateStripeConnectionCredentialsSchema,
+  BaseStripeConnectionSchema
 } from "../../models/providers/stripe/stripe-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseStripeConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Stripe)
-});
 
 export const SanitizedStripeConnectionSchema = z.discriminatedUnion("method", [
   BaseStripeConnectionSchema.extend({

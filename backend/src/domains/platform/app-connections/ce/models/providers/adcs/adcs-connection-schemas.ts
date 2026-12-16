@@ -90,7 +90,7 @@ export const ADCSKerberosCredentialsSchema = ADCSUsernamePasswordCredentialsSche
     )
 });
 
-const BaseADCSConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.ADCS) });
+export const BaseADCSConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.ADCS) });
 
 export const ADCSConnectionSchema = z.intersection(
   BaseADCSConnectionSchema,

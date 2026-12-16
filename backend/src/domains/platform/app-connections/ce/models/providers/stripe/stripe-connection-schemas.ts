@@ -16,7 +16,7 @@ export const StripeConnectionOAuthOutputCredentialsSchema = z.object({
   refreshToken: z.string()
 });
 
-const BaseStripeConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseStripeConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Stripe)
 });
 

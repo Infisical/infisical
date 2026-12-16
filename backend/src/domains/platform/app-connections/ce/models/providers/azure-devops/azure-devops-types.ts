@@ -44,13 +44,3 @@ export interface ExchangeCodeAzureDevOpsResponse {
   refresh_token: string;
   id_token: string;
 }
-
-export interface TAzureDevOpsRegisteredApp {
-  id: string;
-  appId: string;
-  displayName: string;
-  description?: string;
-  createdDateTime: string;
-  identifierUris?: string[];
-  signInAudience?: string;
-}

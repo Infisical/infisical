@@ -33,7 +33,7 @@ export const LdapConnectionSimpleBindCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.LDAP.sslCertificate)
 });
 
-const BaseLdapConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseLdapConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.LDAP)
 });
 

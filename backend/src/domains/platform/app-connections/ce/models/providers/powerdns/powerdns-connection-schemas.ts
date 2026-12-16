@@ -59,7 +59,7 @@ export const PowerDnsConnectionApiKeyCredentialsSchema = z.object({
     .describe("A PEM-encoded CA certificate to trust when connecting to PowerDNS over HTTPS.")
 });
 
-const BasePowerDnsConnectionSchema = BaseAppConnectionSchema.extend({
+export const BasePowerDnsConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.PowerDns)
 });
 

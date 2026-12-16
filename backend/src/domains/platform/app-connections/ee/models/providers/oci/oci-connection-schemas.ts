@@ -13,7 +13,7 @@ export const OCIConnectionAccessTokenCredentialsSchema = z.object({
   privateKey: z.string().trim().min(1, "Private Key required").describe(AppConnections.CREDENTIALS.OCI.privateKey)
 });
 
-const BaseOCIConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.OCI) });
+export const BaseOCIConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.OCI) });
 
 export const OCIConnectionSchema = BaseOCIConnectionSchema.extend({
   method: z.literal(OCIConnectionMethod.AccessKey),

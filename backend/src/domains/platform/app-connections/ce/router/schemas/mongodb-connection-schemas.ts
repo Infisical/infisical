@@ -2,18 +2,16 @@ import z from "zod";
 
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { MongoDBConnectionMethod } from "../../models/providers/mongodb/mongodb-connection-enums";
 import {
   MongoDBConnectionAccessTokenCredentialsSchema,
-  ValidateMongoDBConnectionCredentialsSchema
+  ValidateMongoDBConnectionCredentialsSchema,
+  BaseMongoDBConnectionSchema
 } from "../../models/providers/mongodb/mongodb-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseMongoDBConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.MongoDB) });
 
 export const SanitizedMongoDBConnectionSchema = z.discriminatedUnion("method", [
   BaseMongoDBConnectionSchema.extend({

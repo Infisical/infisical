@@ -14,7 +14,6 @@ export const gitLabGroupAccessTokenRotationFactory: TRotationFactory<
 > = (
   secretRotation,
   connectionAccessService,
-  _kmsDataKeyService,
   _gatewayConnectionService,
   _gatewayRoutingService,
   _keyStore,

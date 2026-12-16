@@ -2,23 +2,19 @@ import { z } from "zod";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { KubernetesConnectionMethod } from "../../models/providers/kubernetes/kubernetes-connection-enums";
 import {
   KubernetesGatewayServiceAccountCredentialsSchema,
   KubernetesServiceAccountTokenCredentialsSchema,
   ValidateKubernetesConnectionCredentialsSchema,
   GATEWAY_SERVICE_ACCOUNT_REQUIRES_GATEWAY_MESSAGE,
-  SERVICE_ACCOUNT_TOKEN_REQUIRES_GATEWAY_MESSAGE
+  SERVICE_ACCOUNT_TOKEN_REQUIRES_GATEWAY_MESSAGE,
+  BaseKubernetesConnectionSchema
 } from "../../models/providers/kubernetes/kubernetes-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseKubernetesConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Kubernetes)
-});
 
 export const SanitizedKubernetesConnectionSchema = z.discriminatedUnion("method", [
   BaseKubernetesConnectionSchema.extend({

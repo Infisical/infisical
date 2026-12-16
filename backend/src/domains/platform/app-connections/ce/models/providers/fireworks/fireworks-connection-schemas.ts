@@ -15,7 +15,7 @@ export const FireworksConnectionApiKeyCredentialsSchema = z.object({
   apiKey: z.string().trim().min(1, "API Key required").describe(AppConnections.CREDENTIALS.FIREWORKS.apiKey)
 });
 
-const BaseFireworksConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseFireworksConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Fireworks)
 });
 

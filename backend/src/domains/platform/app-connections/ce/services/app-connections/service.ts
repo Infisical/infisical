@@ -49,7 +49,6 @@ import {
 import { decryptAppConnection, decryptListedConnection } from "../helpers/decrypt-app-connection";
 import { enterpriseAppCheck } from "../helpers/enterprise-app-check";
 import { LegacyPorts } from "../helpers/legacy-ports";
-import { groupConnectionUsageByProject, TConnectionProjectUsage } from "./connection-usage";
 
 export type TCreateAppConnectionDTO = Pick<
   TAppConnectionInput,
@@ -124,11 +123,6 @@ export type TAppConnectionsService = {
     actor: TActorContext,
     scope?: TAppConnectionScope
   ): Promise<TAppConnectionWithFederatedCredential>;
-  findAppConnectionUsageById(
-    provider: AppConnectionProvider,
-    connectionId: string,
-    actor: TActorContext
-  ): Promise<TConnectionProjectUsage[]>;
   triggerCredentialRotation(
     dto: { app: AppConnectionProvider; connectionId: string },
     actor: TActorContext,
@@ -646,17 +640,6 @@ export class AppConnectionsService implements TAppConnectionsService {
 
     if (!deleted) throw notFound(connectionId);
     return await this.reveal(deleted);
-  }
-
-  async findAppConnectionUsageById(provider: AppConnectionProvider, connectionId: string, actor: TActorContext) {
-    const connection = await this.getVisible(connectionId, actor);
-
-    const permission = await this.orgPermissionService.getOrgPermission({ actor, orgId: connection.orgId });
-    permission.assert(orgConnectionCheck("Read"));
-
-    connection.assertProvider(provider);
-
-    return groupConnectionUsageByProject(await this.stores.connectionUsageStore.findUsage(connectionId));
   }
 
   async triggerCredentialRotation(

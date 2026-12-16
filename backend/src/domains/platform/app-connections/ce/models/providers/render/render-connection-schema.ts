@@ -9,7 +9,9 @@ export const RenderConnectionApiKeyCredentialsSchema = z.object({
   apiKey: z.string().trim().min(1, "API key required").max(256, "API key cannot exceed 256 characters")
 });
 
-const BaseRenderConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Render) });
+export const BaseRenderConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.Render)
+});
 
 export const RenderConnectionSchema = BaseRenderConnectionSchema.extend({
   method: z.literal(RenderConnectionMethod.ApiKey),

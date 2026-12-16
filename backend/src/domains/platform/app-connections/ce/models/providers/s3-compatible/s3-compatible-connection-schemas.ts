@@ -145,7 +145,7 @@ export const S3CompatibleConnectionAccessKeyCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.S3_COMPATIBLE.region)
 });
 
-const BaseS3CompatibleConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseS3CompatibleConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.S3Compatible)
 });
 

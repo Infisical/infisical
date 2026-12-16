@@ -66,8 +66,7 @@ export const ValidateSmbConnectionCredentialsSchema = z.object({
   credentials: SmbConnectionCredentialsSchema.describe(AppConnections.CREATE(AppConnectionProvider.SMB).credentials)
 });
 
-// Base connection schema
-const BaseSmbConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseSmbConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.SMB)
 });
 

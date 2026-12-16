@@ -3,18 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { WindmillConnectionMethod } from "../../models/providers/windmill/windmill-connection-enums";
 import {
   WindmillConnectionAccessTokenCredentialsSchema,
-  ValidateWindmillConnectionCredentialsSchema
+  ValidateWindmillConnectionCredentialsSchema,
+  BaseWindmillConnectionSchema
 } from "../../models/providers/windmill/windmill-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseWindmillConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Windmill) });
 
 export const SanitizedWindmillConnectionSchema = z.discriminatedUnion("method", [
   BaseWindmillConnectionSchema.extend({

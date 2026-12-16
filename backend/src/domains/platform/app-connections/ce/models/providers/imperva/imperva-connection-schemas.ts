@@ -37,7 +37,7 @@ export const ImpervaConnectionApiKeyCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.IMPERVA.accountId)
 });
 
-const BaseImpervaConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseImpervaConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Imperva)
 });
 

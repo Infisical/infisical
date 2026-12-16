@@ -22,7 +22,7 @@ export const BuildkiteConnectionApiTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.BUILDKITE.apiToken)
 });
 
-const BaseBuildkiteConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseBuildkiteConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Buildkite)
 });
 

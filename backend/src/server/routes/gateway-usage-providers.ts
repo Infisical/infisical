@@ -4,7 +4,6 @@ import { TDynamicSecretDALFactory } from "@app/ee/services/dynamic-secret/dynami
 import { TPamAccountTemplateDALFactory } from "@app/ee/services/pam-account-template/pam-account-template-dal";
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
 import { TPkiDiscoveryConfigDALFactory } from "@app/ee/services/pki-discovery/pki-discovery-config-dal";
-import { TIdentityKubernetesAuthDALFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-dal";
 
 type TPerIdCount = (id: string) => Promise<number>;
 type TGroupedCount = (ids: string[]) => Promise<{ id: string; count: number }[]>;
@@ -27,10 +26,6 @@ type TGatewayUsageProviderDeps = {
     TDynamicSecretDALFactory,
     "findByGatewayId" | "countByGatewayId" | "findByGatewayPoolId" | "countByGatewayPoolId"
   >;
-  identityKubernetesAuthDAL: Pick<
-    TIdentityKubernetesAuthDALFactory,
-    "findByGatewayId" | "countByGatewayId" | "findByGatewayPoolId" | "countByGatewayPoolId"
-  >;
   pkiDiscoveryConfigDAL: Pick<
     TPkiDiscoveryConfigDALFactory,
     "findByGatewayId" | "countByGatewayId" | "findByGatewayPoolId" | "countByGatewayPoolId"
@@ -44,7 +39,6 @@ type TGatewayUsageProviderDeps = {
 export const buildGatewayUsageProviders = ({
   connectionAccessService,
   dynamicSecretDAL,
-  identityKubernetesAuthDAL,
   pkiDiscoveryConfigDAL,
   pamAccountDAL,
   pamAccountTemplateDAL
@@ -62,13 +56,6 @@ export const buildGatewayUsageProviders = ({
     countByGateways: countEach((id) => dynamicSecretDAL.countByGatewayId(id)),
     findByPool: (poolId) => dynamicSecretDAL.findByGatewayPoolId(poolId),
     countByPools: countEach((id) => dynamicSecretDAL.countByGatewayPoolId(id))
-  };
-  const kubernetesAuths: TGatewayUsageProvider<GatewayUsageKind.KubernetesAuths> = {
-    kind: GatewayUsageKind.KubernetesAuths,
-    findByGateway: (gatewayId) => identityKubernetesAuthDAL.findByGatewayId(gatewayId),
-    countByGateways: countEach((id) => identityKubernetesAuthDAL.countByGatewayId(id)),
-    findByPool: (poolId) => identityKubernetesAuthDAL.findByGatewayPoolId(poolId),
-    countByPools: countEach((id) => identityKubernetesAuthDAL.countByGatewayPoolId(id))
   };
   const pkiDiscoveryConfigs: TGatewayUsageProvider<GatewayUsageKind.PkiDiscoveryConfigs> = {
     kind: GatewayUsageKind.PkiDiscoveryConfigs,
@@ -88,5 +75,5 @@ export const buildGatewayUsageProviders = ({
     countByGateways: countGrouped((ids) => pamAccountTemplateDAL.countByGatewayIds(ids))
   };
 
-  return [appConnections, dynamicSecrets, kubernetesAuths, pkiDiscoveryConfigs, pamAccounts, pamAccountTemplates];
+  return [appConnections, dynamicSecrets, pkiDiscoveryConfigs, pamAccounts, pamAccountTemplates];
 };

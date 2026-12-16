@@ -3,23 +3,19 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { HerokuConnectionMethod } from "../../models/providers/heroku/heroku-connection-enums";
 import {
   HerokuConnectionAuthTokenCredentialsSchema,
   HerokuConnectionOAuthCredentialsSchema,
   HerokuConnectionOAuthOutputCredentialsSchema,
   HerokuConnectionRefreshTokenCredentialsSchema,
-  ValidateHerokuConnectionCredentialsSchema
+  ValidateHerokuConnectionCredentialsSchema,
+  BaseHerokuConnectionSchema
 } from "../../models/providers/heroku/heroku-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseHerokuConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Heroku)
-});
 
 export const SanitizedHerokuConnectionSchema = z.discriminatedUnion("method", [
   BaseHerokuConnectionSchema.extend({

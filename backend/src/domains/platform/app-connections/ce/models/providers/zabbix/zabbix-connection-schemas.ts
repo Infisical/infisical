@@ -15,7 +15,9 @@ export const ZabbixConnectionApiTokenCredentialsSchema = z.object({
   instanceUrl: z.string().trim().url("Invalid Instance URL").describe(AppConnections.CREDENTIALS.ZABBIX.instanceUrl)
 });
 
-const BaseZabbixConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Zabbix) });
+export const BaseZabbixConnectionSchema = BaseAppConnectionSchema.extend({
+  app: z.literal(AppConnectionProvider.Zabbix)
+});
 
 export const ZabbixConnectionSchema = BaseZabbixConnectionSchema.extend({
   method: z.literal(ZabbixConnectionMethod.ApiToken),

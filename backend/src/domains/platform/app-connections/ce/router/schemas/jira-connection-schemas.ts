@@ -3,19 +3,17 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { JiraConnectionMethod } from "../../models/providers/jira/jira-connection-enums";
 import {
   JiraConnectionApiTokenCredentialsSchema,
   JiraConnectionPersonalAccessTokenCredentialsSchema,
-  ValidateJiraConnectionCredentialsSchema
+  ValidateJiraConnectionCredentialsSchema,
+  BaseJiraConnectionSchema
 } from "../../models/providers/jira/jira-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseJiraConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Jira) });
 
 export const SanitizedJiraConnectionSchema = z.discriminatedUnion("method", [
   BaseJiraConnectionSchema.extend({

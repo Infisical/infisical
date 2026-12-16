@@ -18,7 +18,7 @@ export const RailwayConnectionAccessTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.RAILWAY.apiToken)
 });
 
-const BaseRailwayConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseRailwayConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Railway)
 });
 

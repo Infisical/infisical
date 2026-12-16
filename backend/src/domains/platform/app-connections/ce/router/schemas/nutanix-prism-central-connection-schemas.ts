@@ -3,21 +3,17 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { NutanixPrismCentralConnectionMethod } from "../../models/providers/nutanix-prism-central/nutanix-prism-central-connection-enums";
 import {
   NutanixPrismCentralApiKeyCredentialsSchema,
   NutanixPrismCentralBasicAuthCredentialsSchema,
-  ValidateNutanixPrismCentralConnectionCredentialsSchema
+  ValidateNutanixPrismCentralConnectionCredentialsSchema,
+  BaseNutanixPrismCentralConnectionSchema
 } from "../../models/providers/nutanix-prism-central/nutanix-prism-central-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseNutanixPrismCentralConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.NutanixPrismCentral)
-});
 
 export const SanitizedNutanixPrismCentralConnectionSchema = z.discriminatedUnion("method", [
   BaseNutanixPrismCentralConnectionSchema.extend({

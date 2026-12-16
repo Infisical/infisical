@@ -140,7 +140,7 @@ export const ValidateAzureClientSecretsConnectionCredentialsSchema = z.discrimin
   })
 ]);
 
-const BaseAzureClientSecretsConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseAzureClientSecretsConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.AzureClientSecrets)
 });
 

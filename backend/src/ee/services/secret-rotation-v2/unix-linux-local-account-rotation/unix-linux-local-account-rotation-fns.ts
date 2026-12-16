@@ -421,7 +421,6 @@ export const unixLinuxLocalAccountRotationFactory: TRotationFactory<
 > = (
   secretRotation,
   connectionAccessService,
-  kmsDataKeyService,
   gatewayConnectionService,
   gatewayRoutingService,
   _keyStore,

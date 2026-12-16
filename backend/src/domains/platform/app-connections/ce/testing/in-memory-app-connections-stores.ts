@@ -10,7 +10,6 @@ import {
   TAppConnectionListing,
   TAppConnectionStore,
   TConnectionListingFilter,
-  TConnectionUsageRows,
   TConnectionUsageStore,
   TCredentialRotationStore,
   TSaveCondition
@@ -201,14 +200,8 @@ export class InMemoryAppConnectionStore implements TAppConnectionStore {
   }
 }
 
-/** Usage lives in other products' tables, so tests just set it. */
-type TUsageKind = keyof TConnectionUsageRows;
-type TUsageRow = TConnectionUsageRows[TUsageKind][number];
-
 /** Holds what other products would have pointing at a connection. Seed it with the `seed*` methods. */
 export class InMemoryConnectionUsageStore implements TConnectionUsageStore {
-  readonly usageRows: { kind: TUsageKind; connectionIds: string[]; row: TUsageRow }[] = [];
-
   readonly devicePostureTemplates: { name: string; connectionId: string }[] = [];
 
   readonly dnsZoneCas: { type: string; connectionId: string }[] = [];
@@ -216,19 +209,6 @@ export class InMemoryConnectionUsageStore implements TConnectionUsageStore {
   readonly certificateRequests: { id: string; status: string; dcvConnectionId: string }[] = [];
 
   constructor(private readonly state: InMemoryAppConnectionsState) {}
-
-  async findUsage(connectionId: string) {
-    const rows = (kind: TUsageKind) =>
-      this.usageRows
-        .filter((usage) => usage.kind === kind && usage.connectionIds.includes(connectionId))
-        .map((usage) => usage.row);
-    return {
-      secretSyncs: rows("secretSyncs"),
-      secretRotations: rows("secretRotations"),
-      dataSources: rows("dataSources"),
-      externalCas: rows("externalCas")
-    } as TConnectionUsageRows;
-  }
 
   async findDevicePostureTemplateNames(connectionId: string) {
     return this.devicePostureTemplates

@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { NorthflankConnectionMethod } from "../../models/providers/northflank/northflank-connection-enums";
 import {
   NorthflankConnectionApiTokenCredentialsSchema,
-  ValidateNorthflankConnectionCredentialsSchema
+  ValidateNorthflankConnectionCredentialsSchema,
+  BaseNorthflankConnectionSchema
 } from "../../models/providers/northflank/northflank-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseNorthflankConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Northflank)
-});
 
 export const SanitizedNorthflankConnectionSchema = z.discriminatedUnion("method", [
   BaseNorthflankConnectionSchema.extend({

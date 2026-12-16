@@ -3,18 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { PostgresConnectionMethod } from "../../models/providers/postgres/postgres-connection-enums";
 import {
   PostgresConnectionAccessTokenCredentialsSchema,
-  ValidatePostgresConnectionCredentialsSchema
+  ValidatePostgresConnectionCredentialsSchema,
+  BasePostgresConnectionSchema
 } from "../../models/providers/postgres/postgres-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BasePostgresConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.Postgres) });
 
 export const SanitizedPostgresConnectionSchema = z.discriminatedUnion("method", [
   BasePostgresConnectionSchema.extend({

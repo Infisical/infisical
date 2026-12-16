@@ -9,7 +9,7 @@ export const NorthflankConnectionApiTokenCredentialsSchema = z.object({
   apiToken: z.string().trim().min(1, "API Token required").describe(AppConnections.CREDENTIALS.NORTHFLANK.apiToken)
 });
 
-const BaseNorthflankConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseNorthflankConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Northflank)
 });
 

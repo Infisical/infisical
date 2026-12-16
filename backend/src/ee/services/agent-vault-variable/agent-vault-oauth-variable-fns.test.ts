@@ -141,4 +141,13 @@ describe("isOauthVariableClientChanged", () => {
     );
     expect(isOauthVariableClientChanged(manual, { ...manual, tokenEndpointAuthMethod: null })).toBe(true);
   });
+
+  test("a discovered provider's server URL and issuer count, since the token endpoint is found from them", () => {
+    const realm = toOauthVariableSettings({ serverUrl: "https://sso.example.com/realms/acme", clientId: "app" });
+    expect(isOauthVariableClientChanged(realm, { ...realm, scopes: ["email"] })).toBe(false);
+    expect(isOauthVariableClientChanged(realm, { ...realm, serverUrl: "https://sso.example.com/realms/other" })).toBe(
+      true
+    );
+    expect(isOauthVariableClientChanged(realm, { ...realm, issuer: "https://other.example.com" })).toBe(true);
+  });
 });

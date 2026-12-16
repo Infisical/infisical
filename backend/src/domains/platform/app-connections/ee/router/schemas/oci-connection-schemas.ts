@@ -3,7 +3,6 @@ import z from "zod";
 import { AppConnections } from "../../../ce/models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../../ce/models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../../ce/models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../../ce/models/app-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
@@ -11,10 +10,9 @@ import {
 import { OCIConnectionMethod } from "../../models/providers/oci/oci-connection-enums";
 import {
   OCIConnectionAccessTokenCredentialsSchema,
-  ValidateOCIConnectionCredentialsSchema
+  ValidateOCIConnectionCredentialsSchema,
+  BaseOCIConnectionSchema
 } from "../../models/providers/oci/oci-connection-schemas";
-
-const BaseOCIConnectionSchema = BaseAppConnectionSchema.extend({ app: z.literal(AppConnectionProvider.OCI) });
 
 export const SanitizedOCIConnectionSchema = z.discriminatedUnion("method", [
   BaseOCIConnectionSchema.extend({

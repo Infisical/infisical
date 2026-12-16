@@ -21,7 +21,7 @@ export const SentinelOneConnectionApiTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.SENTINEL_ONE.apiToken)
 });
 
-const BaseSentinelOneConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseSentinelOneConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.SentinelOne)
 });
 

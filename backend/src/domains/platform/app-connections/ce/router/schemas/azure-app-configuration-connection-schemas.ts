@@ -3,7 +3,6 @@ import { z } from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { refineCredentialRotationMethod } from "../../models/credential-rotation/app-connection-credential-rotation-schemas";
 import { AzureAppConfigurationConnectionMethod } from "../../models/providers/azure-app-configuration/azure-app-configuration-connection-enums";
 import {
@@ -13,7 +12,8 @@ import {
   AzureAppConfigurationConnectionClientSecretOutputCredentialsSchema,
   AzureAppConfigurationConnectionManagedIdentityInputCredentialsSchema,
   AzureAppConfigurationConnectionManagedIdentityOutputCredentialsSchema,
-  ValidateAzureAppConfigurationConnectionCredentialsSchema
+  ValidateAzureAppConfigurationConnectionCredentialsSchema,
+  BaseAzureAppConfigurationConnectionSchema
 } from "../../models/providers/azure-app-configuration/azure-app-configuration-connection-schemas";
 import { AzureConnectionFederatedCredentialSchema } from "../../models/providers/shared-azure/azure-managed-identity-schemas";
 import {
@@ -43,10 +43,6 @@ export const UpdateAzureAppConfigurationConnectionSchema = z
       supportsCredentialRotation: true
     })
   );
-
-const BaseAzureAppConfigurationConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.AzureAppConfiguration)
-});
 
 export const SanitizedAzureAppConfigurationConnectionSchema = z.discriminatedUnion("method", [
   BaseAzureAppConfigurationConnectionSchema.extend({

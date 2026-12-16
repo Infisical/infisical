@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { VercelConnectionMethod } from "../../models/providers/vercel/vercel-connection-enums";
 import {
   VercelConnectionAccessTokenCredentialsSchema,
-  ValidateVercelConnectionCredentialsSchema
+  ValidateVercelConnectionCredentialsSchema,
+  BaseVercelConnectionSchema
 } from "../../models/providers/vercel/vercel-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseVercelConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Vercel)
-});
 
 export const SanitizedVercelConnectionSchema = z.discriminatedUnion("method", [
   BaseVercelConnectionSchema.extend({

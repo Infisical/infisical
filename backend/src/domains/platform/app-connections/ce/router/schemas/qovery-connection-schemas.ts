@@ -3,20 +3,16 @@ import z from "zod";
 import { AppConnections } from "../../models/app-connection-api-docs";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "../../models/app-connection-maps";
-import { BaseAppConnectionSchema } from "../../models/app-connection-schemas";
 import { QoveryConnectionMethod } from "../../models/providers/qovery/qovery-connection-enums";
 import {
   QoveryConnectionAccessTokenCredentialsSchema,
-  ValidateQoveryConnectionCredentialsSchema
+  ValidateQoveryConnectionCredentialsSchema,
+  BaseQoveryConnectionSchema
 } from "../../models/providers/qovery/qovery-connection-schemas";
 import {
   GenericCreateAppConnectionFieldsSchema,
   GenericUpdateAppConnectionFieldsSchema
 } from "./app-connection-schemas";
-
-const BaseQoveryConnectionSchema = BaseAppConnectionSchema.extend({
-  app: z.literal(AppConnectionProvider.Qovery)
-});
 
 export const SanitizedQoveryConnectionSchema = z.discriminatedUnion("method", [
   BaseQoveryConnectionSchema.extend({

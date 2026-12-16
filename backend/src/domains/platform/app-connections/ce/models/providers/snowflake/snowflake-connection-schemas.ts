@@ -15,7 +15,7 @@ export const SnowflakeConnectionAccessTokenCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.SNOWFLAKE.password)
 });
 
-const BaseSnowflakeConnectionSchema = BaseAppConnectionSchema.extend({
+export const BaseSnowflakeConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.Snowflake)
 });
 

@@ -40,7 +40,7 @@ export const PaloAltoNetworksConnectionBasicAuthCredentialsSchema = z.object({
     .describe(AppConnections.CREDENTIALS.PALO_ALTO_NETWORKS.sslCertificate)
 });
 
-const BasePaloAltoNetworksConnectionSchema = BaseAppConnectionSchema.extend({
+export const BasePaloAltoNetworksConnectionSchema = BaseAppConnectionSchema.extend({
   app: z.literal(AppConnectionProvider.PaloAltoNetworks)
 });
 
