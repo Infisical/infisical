@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -6,13 +8,11 @@ import { HoneyTokenManagedBy } from "../honey-token-enums";
 import { THoneyTokenProviderHooks, THoneyTokenProviderHooksDep } from "../honey-token-service-types";
 import {
   createOpenAIHoneyTokenServiceAccount,
+  createOpenAIProject,
   deleteOpenAIHoneyTokenServiceAccount,
   findOpenAIProjectKeysNotFromHoneyTokens,
   getOpenAIErrorMessage,
-  getOpenAIProject,
-  isOpenAIHoneyTokenProjectName,
   isOpenAIProjectArchivedError,
-  OPENAI_HONEY_TOKEN_PROJECT_NAME_PREFIX,
   listOpenAIProjectApiKeys
 } from "./honey-token-openai-fns";
 import { getOpenAIHoneyTokenAdminApiKey, queueOpenAIHoneyTokenProjectLockdown } from "./honey-token-openai-shared-fns";
@@ -51,32 +51,33 @@ const $assertProjectHoldsOnlyHoneyTokenKeys = async (adminApiKey: string, projec
   }
 };
 
+const PendingConfigSchema = z.object({
+  connectionId: z.string(),
+  openaiProjectId: z.string().optional(),
+  newOpenAIProjectName: z.string().optional()
+});
+
 export const honeyTokenOpenAIProviderHooksFactory = ({
   kmsDataKeyService,
-  queueService
+  queueService,
+  honeyTokenDAL
 }: THoneyTokenProviderHooksDep): THoneyTokenProviderHooks => ({
-  prepareCreate: async ({ config, getAppConnection }) => {
-    const { connectionId, openaiProjectId } = OpenAIHoneyTokenCreateConfigSchema.parse(config);
+  prepareCreate: async ({ config, orgId, getAppConnection }) => {
+    const { connectionId, openaiProjectId, newOpenAIProjectName } = OpenAIHoneyTokenCreateConfigSchema.parse(config);
     const appConnection = await getAppConnection(connectionId);
 
-    let project: Awaited<ReturnType<typeof getOpenAIProject>>;
-    try {
-      project = await getOpenAIProject(getOpenAIHoneyTokenAdminApiKey(appConnection), openaiProjectId);
-    } catch (error) {
+    // A decoy key can read everything in its project, so an existing project is accepted only when Infisical
+    // created it for an earlier honey token; nothing anyone can change in OpenAI decides that.
+    if (openaiProjectId && !(await honeyTokenDAL.isOpenAIProjectInUse({ orgId, connectionId, openaiProjectId }))) {
       throw new BadRequestError({
-        message: `Failed to read the OpenAI project '${openaiProjectId}' with the selected connection: ${getOpenAIErrorMessage(error)}`
-      });
-    }
-    if (!isOpenAIHoneyTokenProjectName(project.name)) {
-      throw new BadRequestError({
-        message: `The OpenAI project '${openaiProjectId}' was not created by Infisical for honey tokens, since its name doesn't start with "${OPENAI_HONEY_TOKEN_PROJECT_NAME_PREFIX}". Create a project for honey tokens and use it instead.`
+        message: `The OpenAI project '${openaiProjectId}' isn't used by any honey token of this organization with the selected connection. Create a new project for this honey token instead.`
       });
     }
 
     return {
       target: { managedBy: HoneyTokenManagedBy.Organization, appConnection },
       orgConnection: null,
-      providerConfig: { connectionId, openaiProjectId }
+      pendingConfig: { connectionId, openaiProjectId, newOpenAIProjectName }
     };
   },
   // Revokes through the connection and project the token was created in.
@@ -87,30 +88,45 @@ export const honeyTokenOpenAIProviderHooksFactory = ({
   },
   // The project's lockdown is queued rather than awaited: until it finishes, the key's $1 monthly spend limit is
   // what stops it from running models.
-  createCredentials: async (target, rowConfig) => {
+  createCredentials: async (target, pendingConfig) => {
     if (target.managedBy !== HoneyTokenManagedBy.Organization) {
       throw new BadRequestError({ message: "OpenAI honey tokens need an organization-level OpenAI connection" });
     }
-    const config = OpenAIHoneyTokenRowConfigSchema.parse(rowConfig);
-
+    const { connectionId, openaiProjectId, newOpenAIProjectName } = PendingConfigSchema.parse(pendingConfig);
     const adminApiKey = getOpenAIHoneyTokenAdminApiKey(target.appConnection);
-    await $assertProjectHoldsOnlyHoneyTokenKeys(adminApiKey, config.openaiProjectId);
 
-    const credentials = await createOpenAIHoneyTokenServiceAccount(adminApiKey, config.openaiProjectId);
+    let projectId: string;
+    if (newOpenAIProjectName) {
+      try {
+        projectId = (await createOpenAIProject(adminApiKey, newOpenAIProjectName)).id;
+      } catch (error) {
+        throw new BadRequestError({
+          message: `Failed to create the OpenAI project with the selected connection: ${getOpenAIErrorMessage(error)}`
+        });
+      }
+    } else {
+      projectId = openaiProjectId as string;
+      await $assertProjectHoldsOnlyHoneyTokenKeys(adminApiKey, projectId);
+    }
+
+    // A project created above stays in OpenAI if this fails, since OpenAI projects can only be archived; it holds
+    // no key, so it is harmless.
+    const credentials = await createOpenAIHoneyTokenServiceAccount(adminApiKey, projectId);
 
     // Throwing now would leave the new key behind with no row to find it by; the next poll locks the project down.
     await queueOpenAIHoneyTokenProjectLockdown(queueService, {
       orgId: target.appConnection.orgId,
-      connectionId: config.connectionId,
-      projectId: config.openaiProjectId
+      connectionId,
+      projectId
     }).catch((error: unknown) => {
-      logger.error(
-        { err: error },
-        `honey-token-openai: failed to queue the project lockdown [projectId=${config.openaiProjectId}]`
-      );
+      logger.error({ err: error }, `honey-token-openai: failed to queue the project lockdown [projectId=${projectId}]`);
     });
 
-    return { credentials, tokenIdentifier: credentials.keyId };
+    return {
+      credentials,
+      tokenIdentifier: credentials.keyId,
+      providerConfig: { connectionId, openaiProjectId: projectId }
+    };
   },
   revokeCredentials: async ({ target, credentials, config: rowConfig }) => {
     if (target.managedBy !== HoneyTokenManagedBy.Organization) {

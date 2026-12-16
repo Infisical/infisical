@@ -25,7 +25,7 @@ export type THoneyTokenProviderHooksDep = Pick<
   THoneyTokenServiceFactoryDep,
   "kmsDataKeyService" | "appConnectionDAL" | "instanceConfigService"
 > & {
-  honeyTokenDAL: Pick<THoneyTokenDALFactory, "findOneByTokenIdentifier" | "transaction">;
+  honeyTokenDAL: Pick<THoneyTokenDALFactory, "findOneByTokenIdentifier" | "transaction" | "isOpenAIProjectInUse">;
   honeyTokenConfigDAL: Pick<THoneyTokenServiceFactoryDep["honeyTokenConfigDAL"], "findOne">;
   queueService: Pick<TQueueServiceFactory, "queue">;
 };
@@ -60,8 +60,9 @@ export type THoneyTokenTriggerAuthentication =
 
 export type THoneyTokenProviderHooks = {
   // Throws when the requested configuration cannot be used. orgConnection is set when the credentials live
-  // behind the organization's own connection, whose deployment the service verifies. providerConfig is what the
-  // provider stores on the token besides target.managedBy.
+  // behind the organization's own connection, whose deployment the service verifies. pendingConfig is what
+  // createCredentials needs; it runs only once every other check has passed, so nothing is created for a request
+  // that fails them.
   prepareCreate: (input: {
     config: THoneyTokenCreateInput["config"];
     orgId: string;
@@ -69,7 +70,7 @@ export type THoneyTokenProviderHooks = {
   }) => Promise<{
     target: THoneyTokenCredentialTarget;
     orgConnection: { appConnection: TAppConnection; connectionId: string; encryptedConfig?: Buffer | null } | null;
-    providerConfig?: Omit<THoneyTokenRowConfig, "managedBy">;
+    pendingConfig?: Record<string, unknown>;
   }>;
   getRevokeTarget: (input: {
     honeyToken: { config?: unknown };
@@ -83,12 +84,14 @@ export type THoneyTokenProviderHooks = {
     signatureHash: string;
     rawBody: string;
   }) => Promise<THoneyTokenTriggerAuthentication>;
+  // providerConfig is what the token stores besides target.managedBy.
   createCredentials: (
     target: THoneyTokenCredentialTarget,
-    config: THoneyTokenRowConfig
+    pendingConfig?: Record<string, unknown>
   ) => Promise<{
     credentials: Record<string, string>;
     tokenIdentifier: string;
+    providerConfig?: Omit<THoneyTokenRowConfig, "managedBy">;
   }>;
   revokeCredentials: (input: {
     target: THoneyTokenCredentialTarget;

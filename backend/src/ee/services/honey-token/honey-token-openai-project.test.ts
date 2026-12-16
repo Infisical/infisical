@@ -1,100 +1,66 @@
 import { vi } from "vitest";
 
-import { QueueJobs, QueueName } from "@app/queue";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { honeyTokenServiceFactory } from "./honey-token-service";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
-const createOpenAIProject = vi.fn();
-const listOpenAIHoneyTokenProjects = vi.fn();
+const listOpenAIProjectsWithArchived = vi.fn();
 vi.mock("./openai/honey-token-openai-fns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./openai/honey-token-openai-fns")>()),
-  listOpenAIHoneyTokenProjects: (...args: unknown[]) => listOpenAIHoneyTokenProjects(...args) as unknown,
-  createOpenAIProject: (...args: unknown[]) => createOpenAIProject(...args) as unknown
+  listOpenAIProjectsWithArchived: (...args: unknown[]) => listOpenAIProjectsWithArchived(...args) as unknown
 }));
 
 const CONNECTION_ID = "6f1c4a52-1f0e-4d8a-9a43-2b1d3c4e5f60";
-const input = {
-  projectId: "infisical-project-1",
-  environment: "prod",
-  secretPath: "/",
-  connectionId: CONNECTION_ID,
-  name: "decoys"
-};
 const actor = { org: { id: "org-1" }, principal: { id: "user-1" } } as never;
+const input = { projectId: "infisical-project-1", connectionId: CONNECTION_ID };
 
-const buildService = ({ hasHoneyTokens = true, projectScoped = false } = {}) => {
-  const assert = vi.fn();
-  const queue = vi.fn().mockResolvedValue(undefined);
+const buildService = (projectIdsInUse: string[]) => {
+  const findOpenAIProjectIdsInUse = vi.fn().mockResolvedValue(projectIdsInUse);
   const service = honeyTokenServiceFactory({
-    queueService: { queue },
-    secretsPermissionService: { getSecretsPermission: async () => ({ permission: { assert } }) },
-    licenseService: { getPlan: async () => ({ has: () => hasHoneyTokens }) },
+    honeyTokenDAL: { findOpenAIProjectIdsInUse },
+    secretsPermissionService: { getSecretsPermission: async () => ({ permission: { assert: vi.fn() } }) },
     appConnectionService: {
       validateAppConnectionUsageById: async () => ({
         id: CONNECTION_ID,
         name: "openai-admin",
         app: AppConnection.OpenAI,
         orgId: "org-1",
-        projectId: projectScoped ? "infisical-project-1" : null,
+        projectId: null,
         credentials: { apiKey: "sk-admin-test" }
       })
     }
   } as never);
-  return { service, assert, queue };
+  return { service, findOpenAIProjectIdsInUse };
 };
 
 beforeEach(() => {
-  createOpenAIProject.mockReset();
-  createOpenAIProject.mockResolvedValue({ id: "proj_new", name: "[infisical-honey-tokens] decoys" });
+  listOpenAIProjectsWithArchived.mockReset();
+  listOpenAIProjectsWithArchived.mockResolvedValue([
+    { id: "proj_decoys", name: "Honey Tokens", status: "active" },
+    { id: "proj_old", name: "Old decoys", status: "archived" },
+    { id: "proj_app", name: "Production apps", status: "active" }
+  ]);
 });
 
-describe("OpenAI honey token project create", () => {
-  test("creates the project and queues its lockdown, checking create access where the token will go", async () => {
-    const { service, assert, queue } = buildService();
+describe("OpenAI honey token projects", () => {
+  test("lists the projects honey tokens of the org use with the connection, except archived ones", async () => {
+    const { service, findOpenAIProjectIdsInUse } = buildService(["proj_decoys", "proj_old", "proj_just_created"]);
 
-    await expect(service.createOpenAIProject(input, actor)).resolves.toEqual({
-      project: { id: "proj_new", name: "[infisical-honey-tokens] decoys" },
-      connection: { id: CONNECTION_ID, name: "openai-admin" }
+    await expect(service.listOpenAIProjects(input, actor)).resolves.toEqual({
+      projects: [
+        { id: "proj_decoys", name: "Honey Tokens" },
+        { id: "proj_just_created", name: "proj_just_created" }
+      ]
     });
-    expect(assert).toHaveBeenCalledWith(expect.objectContaining({ fields: { environment: "prod", secretPath: "/" } }));
-    expect(createOpenAIProject).toHaveBeenCalledWith("sk-admin-test", "[infisical-honey-tokens] decoys");
-    expect(queue).toHaveBeenCalledWith(
-      QueueName.HoneyTokenOpenAI,
-      QueueJobs.HoneyTokenOpenAILockdown,
-      { orgId: "org-1", connectionId: CONNECTION_ID, projectId: "proj_new" },
-      expect.objectContaining({ jobId: "honey-token-openai-lockdown-proj_new" })
-    );
+    expect(findOpenAIProjectIdsInUse).toHaveBeenCalledWith({ orgId: "org-1", connectionId: CONNECTION_ID });
   });
 
-  test("creates nothing without the honey tokens plan or with a project-level connection", async () => {
-    const { service: unlicensed, queue } = buildService({ hasHoneyTokens: false });
-    await expect(unlicensed.createOpenAIProject(input, actor)).rejects.toThrow("plan restriction");
-    await expect(buildService({ projectScoped: true }).service.createOpenAIProject(input, actor)).rejects.toThrow(
-      "organization-level"
-    );
-    expect(createOpenAIProject).not.toHaveBeenCalled();
-    expect(queue).not.toHaveBeenCalled();
-  });
+  test("skips OpenAI when no honey token uses the connection yet", async () => {
+    const { service } = buildService([]);
 
-  test("returns the created project even when its lockdown can't be queued", async () => {
-    const { service, queue } = buildService();
-    queue.mockRejectedValue(new Error("redis unavailable"));
-
-    await expect(service.createOpenAIProject(input, actor)).resolves.toMatchObject({
-      project: { id: "proj_new" }
-    });
-  });
-
-  test("lists the connection's honey token projects", async () => {
-    const { service } = buildService();
-    listOpenAIHoneyTokenProjects.mockResolvedValue([{ id: "proj_new", name: "[infisical-honey-tokens] decoys" }]);
-
-    await expect(
-      service.listOpenAIProjects({ projectId: "infisical-project-1", connectionId: CONNECTION_ID }, actor)
-    ).resolves.toEqual({ projects: [{ id: "proj_new", name: "[infisical-honey-tokens] decoys" }] });
-    expect(listOpenAIHoneyTokenProjects).toHaveBeenCalledWith("sk-admin-test");
+    await expect(service.listOpenAIProjects(input, actor)).resolves.toEqual({ projects: [] });
+    expect(listOpenAIProjectsWithArchived).not.toHaveBeenCalled();
   });
 });

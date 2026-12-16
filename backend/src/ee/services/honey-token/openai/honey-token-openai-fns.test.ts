@@ -9,11 +9,9 @@ import {
   deleteOpenAIHoneyTokenServiceAccount,
   getOpenAIProject,
   getOpenAIProjectApiKey,
-  listOpenAIHoneyTokenProjects,
   listOpenAIProjectApiKeys,
   lockDownOpenAIProject,
-  OpenAIRequestError,
-  toOpenAIHoneyTokenProjectName
+  OpenAIRequestError
 } from "./honey-token-openai-fns";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
@@ -186,41 +184,16 @@ describe("project API keys", () => {
 
 describe("createOpenAIProject", () => {
   test("creates the project with the given name", async () => {
-    post.mockResolvedValueOnce({ data: { id: "proj_new", name: "[infisical-honey-tokens] decoys" } });
+    post.mockResolvedValueOnce({ data: { id: "proj_new", name: "Honey Tokens" } });
 
-    await expect(createOpenAIProject(ADMIN_KEY, "[infisical-honey-tokens] decoys")).resolves.toEqual({
+    await expect(createOpenAIProject(ADMIN_KEY, "Honey Tokens")).resolves.toEqual({
       id: "proj_new",
-      name: "[infisical-honey-tokens] decoys"
+      name: "Honey Tokens"
     });
     expect(post).toHaveBeenCalledWith(
       expect.stringContaining("/organization/projects"),
-      { name: "[infisical-honey-tokens] decoys" },
+      { name: "Honey Tokens" },
       expect.anything()
     );
-  });
-});
-
-describe("honey token project names", () => {
-  test("adds the prefix to a name that lacks it, and keeps one that has it", () => {
-    expect(toOpenAIHoneyTokenProjectName("prod decoys")).toBe("[infisical-honey-tokens] prod decoys");
-    expect(toOpenAIHoneyTokenProjectName("[infisical-honey-tokens] decoys")).toBe("[infisical-honey-tokens] decoys");
-  });
-
-  test("lists only active projects whose names carry the prefix", async () => {
-    get.mockResolvedValueOnce({
-      data: {
-        object: "list",
-        has_more: false,
-        data: [
-          { id: "proj_ht", name: "[infisical-honey-tokens] decoys", status: "active" },
-          { id: "proj_ht_archived", name: "[infisical-honey-tokens] decoys old", status: "archived" },
-          { id: "proj_app", name: "Production apps", status: "active" }
-        ]
-      }
-    });
-
-    await expect(listOpenAIHoneyTokenProjects(ADMIN_KEY)).resolves.toEqual([
-      { id: "proj_ht", name: "[infisical-honey-tokens] decoys" }
-    ]);
   });
 });

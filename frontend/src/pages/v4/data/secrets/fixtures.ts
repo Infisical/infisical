@@ -353,7 +353,7 @@ const honeyToken = (
 
 const DEMO_OPENAI_HONEY_TOKEN_PROJECT = {
   id: "proj_demo_decoys",
-  name: "[infisical-honey-tokens] decoys"
+  name: "Honey Tokens"
 };
 const openaiKeyUsedAt = "2026-11-02T14:37:00Z";
 

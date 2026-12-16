@@ -4,8 +4,6 @@ export type {
   TAwsHoneyTokenOption,
   TCreateHoneyTokenDTO,
   TCreateHoneyTokenResponse,
-  TCreateOpenAIHoneyTokenProjectDTO,
-  TCreateOpenAIHoneyTokenProjectResponse,
   TDashboardAwsHoneyToken,
   TDashboardHoneyToken,
   TDashboardOpenAIHoneyToken,

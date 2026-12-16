@@ -66,16 +66,8 @@ import {
   THoneyTokenTriggerSignal
 } from "./honey-token-service-types";
 import { getHoneyTokenConfig, THoneyTokenEventsInput, THoneyTokenWebhookPayload } from "./honey-token-types";
-import {
-  createOpenAIProject as createOpenAIProjectWithAdminKey,
-  getOpenAIErrorMessage,
-  listOpenAIHoneyTokenProjects,
-  toOpenAIHoneyTokenProjectName
-} from "./openai/honey-token-openai-fns";
-import {
-  getOpenAIHoneyTokenAdminApiKey,
-  queueOpenAIHoneyTokenProjectLockdown
-} from "./openai/honey-token-openai-shared-fns";
+import { getOpenAIErrorMessage, listOpenAIProjectsWithArchived } from "./openai/honey-token-openai-fns";
+import { getOpenAIHoneyTokenAdminApiKey } from "./openai/honey-token-openai-shared-fns";
 
 const TRIGGER_NOTIFICATION_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
@@ -299,14 +291,10 @@ export const honeyTokenServiceFactory = ({
 
     assertMappableCredentialFields(providerType, secretsMapping);
 
-    const { target, orgConnection, providerConfig } = await providerHooks.prepareCreate({
+    const { target, orgConnection, pendingConfig } = await providerHooks.prepareCreate({
       config: requestConfig,
       orgId: actor.org.id,
       getAppConnection: $getOrgAppConnection({ type: providerType, projectId, actor })
-    });
-    const config = getHoneyTokenProviderDefinition(providerType).rowConfigSchema.parse({
-      managedBy: target.managedBy,
-      ...providerConfig
     });
 
     const existingHoneyToken = await honeyTokenDAL.findOne({ name, folderId: folder.id });
@@ -358,15 +346,18 @@ export const honeyTokenServiceFactory = ({
       }
     }
 
-    const { credentials: honeyTokenCredentials, tokenIdentifier } = await providerHooks.createCredentials(
-      target,
-      config
-    );
+    const {
+      credentials: honeyTokenCredentials,
+      tokenIdentifier,
+      providerConfig
+    } = await providerHooks.createCredentials(target, pendingConfig);
+    const unvalidatedConfig = { managedBy: target.managedBy, ...providerConfig };
 
     // From here on the provider credentials exist, so any failure, including invalid input caught below, has
     // to revoke them or they are left behind with no row to find them by.
     let honeyToken: THoneyTokens;
     try {
+      const config = getHoneyTokenProviderDefinition(providerType).rowConfigSchema.parse(unvalidatedConfig);
       const { secretManager: projectCipher, blindIndexer } = await prepareSecretWriteCiphers({
         kmsDataKeyService,
         projectId,
@@ -449,7 +440,7 @@ export const honeyTokenServiceFactory = ({
       });
     } catch (err) {
       await providerHooks
-        .revokeCredentials({ target, credentials: honeyTokenCredentials, config })
+        .revokeCredentials({ target, credentials: honeyTokenCredentials, config: unvalidatedConfig })
         .catch((revokeErr: unknown) => {
           logger.error(
             { err: revokeErr, tokenIdentifier },
@@ -1352,56 +1343,6 @@ export const honeyTokenServiceFactory = ({
     return { events, totalCount };
   };
 
-  // Creates the OpenAI project a honey token will hold its key in and queues its lockdown.
-  const createOpenAIProject = async (
-    {
-      projectId,
-      environment,
-      secretPath,
-      connectionId,
-      name
-    }: { projectId: string; environment: string; secretPath: string; connectionId: string; name: string },
-    actor: TActorContext
-  ) => {
-    const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
-    permission.assert({
-      action: ProjectPermissionHoneyTokenActions.Create,
-      subject: ProjectPermissionSub.HoneyTokens,
-      fields: { environment, secretPath: prefixWithSlash(removeTrailingSlash(secretPath)) }
-    });
-
-    const plan = await licenseService.getPlan(actor.org.id);
-    if (!plan.has(PlanFeature.HoneyTokens)) {
-      throw new BadRequestError({
-        message: "Failed to create the OpenAI project due to plan restriction. Upgrade plan to use honey tokens."
-      });
-    }
-
-    const appConnection = await $getOrgAppConnection({ type: HoneyTokenType.OpenAI, projectId, actor })(connectionId);
-    const adminApiKey = getOpenAIHoneyTokenAdminApiKey(appConnection);
-
-    let project: { id: string; name: string };
-    try {
-      project = await createOpenAIProjectWithAdminKey(adminApiKey, toOpenAIHoneyTokenProjectName(name));
-    } catch (error) {
-      throw new BadRequestError({
-        message: `Failed to create the OpenAI project with the selected connection: ${getOpenAIErrorMessage(error)}`
-      });
-    }
-
-    // The project already exists in OpenAI, so failing now would only make a retry create a second one. The first
-    // poll after a token is created in it locks it down.
-    await queueOpenAIHoneyTokenProjectLockdown(queueService, {
-      orgId: actor.org.id,
-      connectionId,
-      projectId: project.id
-    }).catch((error: unknown) =>
-      logger.error(error, `honey-token-openai: failed to queue the project lockdown [projectId=${project.id}]`)
-    );
-
-    return { project, connection: { id: appConnection.id, name: appConnection.name } };
-  };
-
   const listOpenAIProjects = async (
     { projectId, connectionId }: { projectId: string; connectionId: string },
     actor: TActorContext
@@ -1413,8 +1354,22 @@ export const honeyTokenServiceFactory = ({
     });
 
     const appConnection = await $getOrgAppConnection({ type: HoneyTokenType.OpenAI, projectId, actor })(connectionId);
+    const inUse = new Set(await honeyTokenDAL.findOpenAIProjectIdsInUse({ orgId: actor.org.id, connectionId }));
+    if (!inUse.size) return { projects: [] };
+
     try {
-      return { projects: await listOpenAIHoneyTokenProjects(getOpenAIHoneyTokenAdminApiKey(appConnection)) };
+      const openAIProjects = new Map(
+        (await listOpenAIProjectsWithArchived(getOpenAIHoneyTokenAdminApiKey(appConnection))).map((project) => [
+          project.id,
+          project
+        ])
+      );
+      // OpenAI's list takes a few seconds to include a new project, so one it doesn't return yet is kept under its ID.
+      const projects = [...inUse]
+        .map((id) => ({ id, project: openAIProjects.get(id) }))
+        .filter(({ project }) => !project || (project.status !== "archived" && !project.archived_at))
+        .map(({ id, project }) => ({ id, name: project?.name || id }));
+      return { projects };
     } catch (error) {
       throw new BadRequestError({
         message: `Failed to list the OpenAI projects with the selected connection: ${getOpenAIErrorMessage(error)}`
@@ -1424,7 +1379,6 @@ export const honeyTokenServiceFactory = ({
 
   return {
     create,
-    createOpenAIProject,
     listOpenAIProjects,
     updateHoneyToken,
     revokeHoneyToken,

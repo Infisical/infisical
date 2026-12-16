@@ -4,8 +4,6 @@ import type { TAwsHoneyTokenDeploymentOption } from "@app/hooks/api/honeyToken/t
 import type {
   TCreateHoneyTokenDTO,
   TCreateHoneyTokenResponse,
-  TCreateOpenAIHoneyTokenProjectDTO,
-  TCreateOpenAIHoneyTokenProjectResponse,
   THoneyTokenEvent,
   TOpenAIHoneyTokenProject,
   TRevokeHoneyTokenDTO,
@@ -95,10 +93,6 @@ export type SecretsManagedAdapter = SecretsOptionsAdapter &
       refetchOnWindowFocus?: "always";
     }) => V4QueryResult<TAwsHoneyTokenDeploymentOption[]> & { refetch: () => unknown };
     useCreateHoneyToken: V4Mutation<TCreateHoneyTokenDTO, TCreateHoneyTokenResponse>;
-    useCreateOpenAIHoneyTokenProject: V4Mutation<
-      TCreateOpenAIHoneyTokenProjectDTO,
-      TCreateOpenAIHoneyTokenProjectResponse
-    >;
     useUpdateHoneyToken: V4Mutation<TUpdateHoneyTokenDTO>;
     useResetHoneyToken: V4Mutation<TRevokeHoneyTokenDTO>;
     useRevokeHoneyToken: V4Mutation<TRevokeHoneyTokenDTO>;

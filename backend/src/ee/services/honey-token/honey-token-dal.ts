@@ -259,6 +259,34 @@ export const honeyTokenDALFactory = (db: TDbClient) => {
         db.raw(`"${TableName.HoneyToken}"."config"->>'openaiProjectId' as "openaiProjectId"`)
       );
 
+  // The OpenAI projects an org's honey tokens use through a connection. Revoked tokens count, since their rows stay;
+  // these are the only existing projects a new token may go in, because Infisical created each of them for a token.
+  const $openAIProjectsInUse = (knex: Knex, { orgId, connectionId }: { orgId: string; connectionId: string }) =>
+    knex(TableName.HoneyToken)
+      .join(TableName.Project, `${TableName.HoneyToken}.projectId`, `${TableName.Project}.id`)
+      .where(`${TableName.Project}.orgId`, orgId)
+      .where(`${TableName.HoneyToken}.type`, HoneyTokenType.OpenAI)
+      .whereRaw(`"${TableName.HoneyToken}"."config"->>'connectionId' = ?`, [connectionId]);
+
+  // Reads the primary, so a project a token was just created in is listed right away.
+  const findOpenAIProjectIdsInUse = async (input: { orgId: string; connectionId: string }, tx?: Knex) => {
+    const rows = await $openAIProjectsInUse(tx || db, input).distinct<{ openaiProjectId: string }[]>(
+      db.raw(`"${TableName.HoneyToken}"."config"->>'openaiProjectId' as "openaiProjectId"`)
+    );
+    return rows.map((row) => row.openaiProjectId);
+  };
+
+  // Reads the primary: a project another token was just created in must already count.
+  const isOpenAIProjectInUse = async (
+    { orgId, connectionId, openaiProjectId }: { orgId: string; connectionId: string; openaiProjectId: string },
+    tx?: Knex
+  ) =>
+    Boolean(
+      await $openAIProjectsInUse(tx || db, { orgId, connectionId })
+        .whereRaw(`"${TableName.HoneyToken}"."config"->>'openaiProjectId' = ?`, [openaiProjectId])
+        .first(`${TableName.HoneyToken}.id`)
+    );
+
   // Skips rows that already hold the value, so a healthy poll writes nothing.
   const setLastCheckError = async (honeyTokenIds: string[], lastCheckError: string | null, tx?: Knex) => {
     if (!honeyTokenIds.length) return;
@@ -307,6 +335,8 @@ export const honeyTokenDALFactory = (db: TDbClient) => {
     findPollableOpenAITokens,
     findPollableOpenAIProjects,
     setLastCheckError,
+    findOpenAIProjectIdsInUse,
+    isOpenAIProjectInUse,
     markUnavailable
   };
 };

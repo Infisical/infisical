@@ -36,7 +36,12 @@ export type THoneyTokenCredentialsResponseMap = {
 export type TCreateHoneyTokenDTO = {
   projectId: string;
   type: HoneyTokenType;
-  config: { managedBy: HoneyTokenManagedBy; connectionId?: string; openaiProjectId?: string };
+  config: {
+    managedBy: HoneyTokenManagedBy;
+    connectionId?: string;
+    openaiProjectId?: string;
+    newOpenAIProjectName?: string;
+  };
   name: string;
   description?: string | null;
   secretsMapping: Record<string, string>;
@@ -52,19 +57,7 @@ export type TCreateHoneyTokenResponse = {
   };
 };
 
-export type TCreateOpenAIHoneyTokenProjectDTO = {
-  projectId: string;
-  environment: string;
-  secretPath: string;
-  connectionId: string;
-  name: string;
-};
-
 export type TOpenAIHoneyTokenProject = { id: string; name: string };
-
-export type TCreateOpenAIHoneyTokenProjectResponse = {
-  project: TOpenAIHoneyTokenProject;
-};
 
 export type TUpdateHoneyTokenDTO = {
   honeyTokenId: string;

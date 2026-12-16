@@ -36,8 +36,12 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import {
   buildHoneyTokenConfig,
+  DEFAULT_OPENAI_HONEY_TOKEN_PROJECT_NAME,
+  getOpenAIHoneyTokenProjectError,
   HONEY_TOKEN_DEFAULT_SECRET_NAMES,
-  HONEY_TOKEN_MAP
+  HONEY_TOKEN_MAP,
+  OPENAI_HONEY_TOKEN_PROJECT_NAME_MAX_LENGTH,
+  OpenAIHoneyTokenProjectMode
 } from "@app/helpers/honeyTokens";
 import { isInfisicalCloud } from "@app/helpers/platform";
 import type { TChannelForm } from "@app/hooks/api/alerts/types";
@@ -50,7 +54,6 @@ import {
 import { slugSchema } from "@app/lib/schemas/slugSchema";
 
 import { useOrgId, useOrgPermission, useProjectPermission } from "../../../../access/permissions";
-import { errorMessage } from "../../../../access/toast";
 import type { TFieldErrors } from "../../../../cert-manager/SettingsPage/alert-model";
 import { useOrgConnectionCreateAction } from "../../../../components/connection-create-action";
 import { ProviderIcon } from "../../../../components/provider-icon";
@@ -130,6 +133,12 @@ export const mappingOf = (type: HoneyTokenType, keys: string[]) => {
 export const mappedKeysOf = (type: HoneyTokenType, mapping: Record<string, string>) =>
   MAPPING_ITEMS[type].map((item) => (mapping[item.field] ?? "").trim());
 
+const OPENAI_PROJECT_SHAPE = {
+  openaiProjectMode: z.nativeEnum(OpenAIHoneyTokenProjectMode).optional(),
+  openaiProjectId: z.string().optional(),
+  newOpenAIProjectName: z.string().optional()
+};
+
 const CONFIGURATION_SCHEMAS: Record<HoneyTokenType, z.ZodRawShape> = {
   [HoneyTokenType.AWS]: {
     managedBy: z.nativeEnum(HoneyTokenManagedBy, { required_error: "Select an AWS account" })
@@ -137,15 +146,12 @@ const CONFIGURATION_SCHEMAS: Record<HoneyTokenType, z.ZodRawShape> = {
   [HoneyTokenType.OpenAI]: {
     connectionId: z
       .string({ required_error: "Select an OpenAI connection" })
-      .min(1, "Select an OpenAI connection"),
-    openaiProjectId: z
-      .string({ required_error: "Select an OpenAI project" })
-      .min(1, "Select an OpenAI project")
+      .min(1, "Select an OpenAI connection")
   }
 };
 
-export const honeyTokenSchema = (type: HoneyTokenType) =>
-  z.object({
+export const honeyTokenSchema = (type: HoneyTokenType) => {
+  const schema = z.object({
     name: slugSchema({ field: "Name" }),
     description: z.string().trim().max(256, "Cannot exceed 256 characters").nullish(),
     environment: z.string({ required_error: "Required" }).min(1, "Required"),
@@ -159,8 +165,15 @@ export const honeyTokenSchema = (type: HoneyTokenType) =>
       )
     )
   });
+  if (type !== HoneyTokenType.OpenAI) return schema;
+  return schema.extend(OPENAI_PROJECT_SHAPE).superRefine((values, ctx) => {
+    const error = getOpenAIHoneyTokenProjectError(values);
+    if (error)
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: error.message, path: [error.field] });
+  });
+};
 export const HONEY_TOKEN_STEP_FIELDS = [
-  ["environment", "managedBy", "connectionId", "openaiProjectId"],
+  ["environment", "managedBy", "connectionId", "openaiProjectId", "newOpenAIProjectName"],
   ["secretsMapping"],
   ["name", "description"],
   []
@@ -388,75 +401,13 @@ function ProviderSelect({
   );
 }
 
-const DEFAULT_OPENAI_PROJECT_NAME = "decoys";
-
-function CreateOpenAIProjectForm({
-  onClose,
-  onCreate
-}: {
-  onClose: () => void;
-  onCreate: (name: string) => Promise<void>;
-}) {
-  const [name, setName] = useState(DEFAULT_OPENAI_PROJECT_NAME);
-  const completed = useRef(false);
-  const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
-    isDirty: name !== DEFAULT_OPENAI_PROJECT_NAME,
-    onDiscard: onClose
-  });
-  return (
-    <>
-      <MultiStep
-        variant="dialog"
-        completeVariant="accent"
-        open
-        onOpenChange={(next) => {
-          if (next) return;
-          if (completed.current) onClose();
-          else requestDiscard();
-        }}
-        title="Create OpenAI project"
-        description={`A new project used only for honey tokens. Infisical adds the "[infisical-honey-tokens]" prefix to a name without it and sets every rate limit in the project to 0, so decoy keys there can't run models. OpenAI projects can't be deleted, only archived.`}
-        completeLabel="Create project"
-        onComplete={async () => {
-          try {
-            await onCreate(name.trim());
-          } catch (error) {
-            return { message: errorMessage(error) ?? "The project was not created. Try again." };
-          }
-          completed.current = true;
-          onClose();
-          return true;
-        }}
-        steps={[
-          {
-            title: "Project",
-            validate: () => (name.trim() ? true : { fields: { name: "Enter a project name" } }),
-            content: (
-              <Field label="Project name" name="name">
-                <Input
-                  value={name}
-                  maxLength={64}
-                  autoComplete="off"
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </Field>
-            )
-          }
-        ]}
-      />
-      <DiscardChangesAlertDialog
-        {...discardDialogProps}
-        description="The project name you entered will be lost."
-      />
-    </>
-  );
-}
-
 type Draft = {
   environment: string;
   managedBy?: HoneyTokenManagedBy;
   connectionId: string;
+  openaiProjectMode?: OpenAIHoneyTokenProjectMode;
   openaiProjectId: string;
+  newOpenAIProjectName: string;
   secretsMapping: Record<string, string>;
   name: string;
   description: string;
@@ -475,6 +426,7 @@ type ConfigurationArgs = {
 
 type HoneyTokenConfiguration = {
   content: ReactNode;
+  summary?: string;
   overlays?: ReactNode;
   validate: () => Record<string, string>;
 };
@@ -617,10 +569,17 @@ function useAwsConfiguration({
   };
 }
 
+const UNSELECTED_OPENAI_PROJECT = {
+  openaiProjectMode: undefined,
+  openaiProjectId: "",
+  newOpenAIProjectName: DEFAULT_OPENAI_HONEY_TOKEN_PROJECT_NAME
+};
+
 function useOpenAIConfiguration({
   active,
   scope,
   draft,
+  setDraft,
   patch,
   errors,
   setErrors,
@@ -633,7 +592,7 @@ function useOpenAIConfiguration({
   const createConnection = useOrgConnectionCreateAction({
     app: active ? AppConnection.OpenAI : undefined,
     onCreated: (connection) => {
-      patch({ connectionId: connection.id, openaiProjectId: "" });
+      patch({ connectionId: connection.id, ...UNSELECTED_OPENAI_PROJECT });
       setErrors({});
     }
   });
@@ -649,8 +608,105 @@ function useOpenAIConfiguration({
     enabled: active && Boolean(draft.connectionId)
   });
   const openaiProjects = openaiProjectsQuery.data ?? [];
-  const createOpenAIProject = useV4Adapter("secrets").useCreateOpenAIHoneyTokenProject();
-  const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
+  const hasLoadedProjects = Boolean(openaiProjectsQuery.data);
+  // A connection with no honey token projects yet can only start a new one.
+  useEffect(() => {
+    if (!active || !draft.connectionId || !hasLoadedProjects || draft.openaiProjectMode) return;
+    setDraft((current) => ({
+      ...current,
+      openaiProjectMode: openaiProjects.length
+        ? OpenAIHoneyTokenProjectMode.Existing
+        : OpenAIHoneyTokenProjectMode.New
+    }));
+  }, [
+    active,
+    draft.connectionId,
+    hasLoadedProjects,
+    openaiProjects.length,
+    draft.openaiProjectMode
+  ]);
+  const isNewProject = draft.openaiProjectMode === OpenAIHoneyTokenProjectMode.New;
+  const selectedProjectName = openaiProjects.find(
+    (project) => project.id === draft.openaiProjectId
+  )?.name;
+  const projectField = isNewProject ? (
+    <Stack gap={8}>
+      <Field
+        label="New OpenAI project"
+        name="newOpenAIProjectName"
+        description="Infisical creates this project with the honey token and sets every rate limit in it to 0, so decoy keys can't run models. OpenAI projects can't be deleted, only archived."
+        error={errors.newOpenAIProjectName}
+      >
+        <Input
+          value={draft.newOpenAIProjectName}
+          maxLength={OPENAI_HONEY_TOKEN_PROJECT_NAME_MAX_LENGTH}
+          autoComplete="off"
+          invalid={Boolean(errors.newOpenAIProjectName)}
+          onChange={(event) => {
+            patch({ newOpenAIProjectName: event.target.value });
+            setErrors({});
+          }}
+        />
+      </Field>
+      {openaiProjects.length > 0 && (
+        <Inline>
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            onClick={() => {
+              patch({ openaiProjectMode: OpenAIHoneyTokenProjectMode.Existing });
+              setErrors({});
+            }}
+          >
+            Use an existing project instead
+          </Button>
+        </Inline>
+      )}
+    </Stack>
+  ) : (
+    <Field
+      label="OpenAI project"
+      description="Only projects that honey tokens already use with this connection are listed. To use another, create a new project with this honey token."
+      error={errors.openaiProjectId}
+    >
+      <Combobox
+        label="OpenAI project"
+        options={openaiProjects.map((project) => ({
+          value: project.id,
+          label: project.name,
+          description: project.id
+        }))}
+        value={draft.openaiProjectId}
+        selectedLabel={selectedProjectName}
+        placeholder={draft.connectionId ? "Select project..." : "Select a connection first"}
+        emptyText="No honey token projects for this connection yet."
+        disabledReason={draft.connectionId ? undefined : "Select an OpenAI connection first"}
+        loading={Boolean(draft.connectionId) && openaiProjectsQuery.isPending}
+        invalid={Boolean(errors.openaiProjectId)}
+        footer={
+          draft.connectionId ? (
+            <ComboboxFooterAction
+              icon="plus"
+              onClick={() => {
+                patch({
+                  openaiProjectMode: OpenAIHoneyTokenProjectMode.New,
+                  openaiProjectId: ""
+                });
+                setErrors({});
+              }}
+            >
+              Create a new project
+            </ComboboxFooterAction>
+          ) : undefined
+        }
+        onValueChange={(openaiProjectId) => {
+          patch({ openaiProjectMode: OpenAIHoneyTokenProjectMode.Existing, openaiProjectId });
+          setErrors({});
+        }}
+      />
+    </Field>
+  );
   const openaiConfiguration = (
     <>
       {environmentField}
@@ -678,75 +734,21 @@ function useOpenAIConfiguration({
             patch(
               connectionId === draft.connectionId
                 ? { connectionId }
-                : { connectionId, openaiProjectId: "" }
+                : { connectionId, ...UNSELECTED_OPENAI_PROJECT }
             );
             setErrors({});
           }}
         />
       </Field>
-      <Field
-        label="OpenAI project"
-        description={
-          draft.environment
-            ? 'Only projects whose names start with "[infisical-honey-tokens]" are listed, since a decoy key can read everything in its project.'
-            : 'Only projects whose names start with "[infisical-honey-tokens]" are listed, since a decoy key can read everything in its project. Select an environment to create a project.'
-        }
-        error={errors.openaiProjectId}
-      >
-        <Combobox
-          label="OpenAI project"
-          options={openaiProjects.map((project) => ({
-            value: project.id,
-            label: project.name,
-            description: project.id
-          }))}
-          value={draft.openaiProjectId}
-          selectedLabel={
-            openaiProjects.find((project) => project.id === draft.openaiProjectId)?.name
-          }
-          placeholder={draft.connectionId ? "Select project..." : "Select a connection first"}
-          emptyText="No honey token projects for this connection yet."
-          disabledReason={draft.connectionId ? undefined : "Select an OpenAI connection first"}
-          loading={Boolean(draft.connectionId) && openaiProjectsQuery.isPending}
-          invalid={Boolean(errors.openaiProjectId)}
-          footer={
-            draft.connectionId && draft.environment ? (
-              <ComboboxFooterAction icon="plus" onClick={() => setIsCreateProjectOpen(true)}>
-                Create OpenAI project
-              </ComboboxFooterAction>
-            ) : undefined
-          }
-          onValueChange={(openaiProjectId) => {
-            patch({ openaiProjectId });
-            setErrors({});
-          }}
-        />
-      </Field>
+      {projectField}
     </>
   );
   return {
     content: openaiConfiguration,
-    overlays: (
-      <>
-        {createConnection.sheet}
-        {isCreateProjectOpen && (
-          <CreateOpenAIProjectForm
-            onClose={() => setIsCreateProjectOpen(false)}
-            onCreate={async (name) => {
-              const { project } = await createOpenAIProject.mutateAsync({
-                projectId: scope.project,
-                environment: draft.environment,
-                secretPath: scope.path,
-                connectionId: draft.connectionId,
-                name
-              });
-              patch({ openaiProjectId: project.id });
-              setErrors({});
-            }}
-          />
-        )}
-      </>
-    ),
+    summary: isNewProject
+      ? `New project: ${draft.newOpenAIProjectName.trim()}`
+      : (selectedProjectName ?? (draft.openaiProjectId || undefined)),
+    overlays: createConnection.sheet,
     validate: () => ({})
   };
 }
@@ -762,7 +764,7 @@ export function CreateHoneyTokenFlow({
   const [draft, setDraft] = useState<Draft>({
     environment: "",
     connectionId: "",
-    openaiProjectId: "",
+    ...UNSELECTED_OPENAI_PROJECT,
     secretsMapping: {},
     name: "",
     description: ""
@@ -842,7 +844,7 @@ export function CreateHoneyTokenFlow({
       setDraft((current) => ({
         ...current,
         connectionId: "",
-        openaiProjectId: "",
+        ...UNSELECTED_OPENAI_PROJECT,
         secretsMapping: defaultMapping(next)
       }));
     setType(next);
@@ -940,6 +942,7 @@ export function CreateHoneyTokenFlow({
         {
           title: HONEY_TOKEN_STEPS[0].name,
           heading: HONEY_TOKEN_STEPS[0].title,
+          summary: configurations[type].summary,
           validate: () => validateStep(type, 0),
           content: configurations[type].content
         },

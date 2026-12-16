@@ -724,7 +724,8 @@ const OverviewPageContent = () => {
             config: {
               managedBy: entry.managedBy ?? HoneyTokenManagedBy.Organization,
               connectionId: entry.connectionId,
-              openaiProjectId: entry.openaiProjectId
+              openaiProjectId: entry.openaiProjectId,
+              newOpenAIProjectName: entry.newOpenAIProjectName
             },
             name: entry.name,
             description: entry.description || null,

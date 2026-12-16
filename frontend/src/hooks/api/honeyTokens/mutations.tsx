@@ -3,13 +3,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@app/config/request";
 import { dashboardKeys } from "@app/hooks/api/dashboard/queries";
 
-import { honeyTokenKeys } from "./queries";
 import {
   TCreateHoneyTokenDTO,
   TCreateHoneyTokenResponse,
-  TCreateOpenAIHoneyTokenProjectDTO,
-  TCreateOpenAIHoneyTokenProjectResponse,
-  TOpenAIHoneyTokenProject,
   THoneyToken,
   TRevokeHoneyTokenDTO,
   TUpdateHoneyTokenDTO
@@ -29,31 +25,6 @@ export const useCreateHoneyToken = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["honeyTokens"] });
       queryClient.invalidateQueries({ queryKey: dashboardKeys.all() });
-    }
-  });
-};
-
-export const useCreateOpenAIHoneyTokenProject = () => {
-  const queryClient = useQueryClient();
-
-  return useMutation<
-    TCreateOpenAIHoneyTokenProjectResponse,
-    object,
-    TCreateOpenAIHoneyTokenProjectDTO
-  >({
-    mutationFn: async (dto) => {
-      const { data } = await apiRequest.post<TCreateOpenAIHoneyTokenProjectResponse>(
-        "/api/v1/honey-tokens/openai/projects",
-        dto
-      );
-      return data;
-    },
-    // OpenAI's project list takes a few seconds to include a new project, so a refetch would drop it.
-    onSuccess: ({ project }, { projectId, connectionId }) => {
-      queryClient.setQueryData<TOpenAIHoneyTokenProject[]>(
-        honeyTokenKeys.openaiProjects(projectId, connectionId),
-        (projects = []) => [project, ...projects.filter(({ id }) => id !== project.id)]
-      );
     }
   });
 };

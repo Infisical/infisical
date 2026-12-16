@@ -15,8 +15,10 @@ import {
 import { useOrganization, useProject, useProjectPermission } from "@app/context";
 import {
   buildHoneyTokenConfig,
+  DEFAULT_OPENAI_HONEY_TOKEN_PROJECT_NAME,
   HONEY_TOKEN_DEFAULT_SECRET_NAMES,
   HONEY_TOKEN_MAP,
+  OpenAIHoneyTokenProjectMode,
   pickHoneyTokenConfigFields
 } from "@app/helpers/honeyTokens";
 import { isInfisicalCloud } from "@app/helpers/platform";
@@ -95,7 +97,7 @@ const FORM_PROVIDERS: Record<
       title: "Choose where to plant it",
       subtitle:
         "Choose the OpenAI project that holds the decoy API key and the environment where Infisical stores it.",
-      fields: ["environment", "connectionId", "openaiProjectId"]
+      fields: ["environment", "connectionId", "openaiProject"]
     },
     usesDeploymentOptions: false
   }
@@ -193,6 +195,12 @@ const HoneyTokenFormContent = ({
           ...honeyToken,
           managedBy: honeyToken.config.managedBy,
           ...pickHoneyTokenConfigFields(honeyToken.type, honeyToken.config),
+          ...(honeyToken.type === HoneyTokenType.OpenAI && {
+            openaiProject: {
+              openaiProjectMode: OpenAIHoneyTokenProjectMode.Existing,
+              openaiProjectId: honeyToken.config.openaiProjectId
+            }
+          }),
           environment: currentProject?.environments.find(
             (env) => env.slug === honeyToken.environment.slug
           ),
@@ -203,6 +211,9 @@ const HoneyTokenFormContent = ({
       : ({
           type,
           ...(fixedManagedBy && { managedBy: fixedManagedBy }),
+          ...(type === HoneyTokenType.OpenAI && {
+            openaiProject: { newOpenAIProjectName: DEFAULT_OPENAI_HONEY_TOKEN_PROJECT_NAME }
+          }),
           environment: currentProject?.environments.find((env) => env.slug === envSlug),
           secretPath,
           secretsMapping: HONEY_TOKEN_DEFAULT_SECRET_NAMES[type],
@@ -297,7 +308,10 @@ const HoneyTokenFormContent = ({
           description: formData.description,
           secretsMapping: formData.secretsMapping,
           secretPath: formData.secretPath,
-          config: buildHoneyTokenConfig(form.type, form),
+          config: buildHoneyTokenConfig(
+            form.type,
+            form.type === HoneyTokenType.OpenAI ? { ...form, ...form.openaiProject } : form
+          ),
           environment: environment.slug,
           projectId: currentProject.id
         }

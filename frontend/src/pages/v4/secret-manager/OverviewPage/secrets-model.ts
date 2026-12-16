@@ -116,6 +116,7 @@ export type Resource =
       managedBy?: HoneyTokenManagedBy;
       connectionId?: string;
       openaiProjectId?: string;
+      newOpenAIProjectName?: string;
       status: "active" | "triggered" | "revoked" | "unavailable";
       lastCheckError?: string;
       description: string;

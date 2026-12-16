@@ -20,6 +20,37 @@ export type THoneyTokenEventColumn = {
 type THoneyTokenConfig = TCreateHoneyTokenDTO["config"];
 type THoneyTokenConfigField = Exclude<keyof THoneyTokenConfig, "managedBy">;
 
+export enum OpenAIHoneyTokenProjectMode {
+  Existing = "existing",
+  New = "new"
+}
+
+export const DEFAULT_OPENAI_HONEY_TOKEN_PROJECT_NAME = "Honey Tokens";
+export const OPENAI_HONEY_TOKEN_PROJECT_NAME_MAX_LENGTH = 64;
+
+export const getOpenAIHoneyTokenProjectError = ({
+  openaiProjectMode,
+  openaiProjectId,
+  newOpenAIProjectName
+}: {
+  openaiProjectMode?: OpenAIHoneyTokenProjectMode;
+  openaiProjectId?: string;
+  newOpenAIProjectName?: string;
+}): { field: "openaiProjectId" | "newOpenAIProjectName"; message: string } | undefined => {
+  if (openaiProjectMode !== OpenAIHoneyTokenProjectMode.New)
+    return openaiProjectId
+      ? undefined
+      : { field: "openaiProjectId", message: "Select an OpenAI project" };
+  const name = newOpenAIProjectName?.trim() ?? "";
+  if (!name) return { field: "newOpenAIProjectName", message: "Enter a project name" };
+  if (name.length > OPENAI_HONEY_TOKEN_PROJECT_NAME_MAX_LENGTH)
+    return {
+      field: "newOpenAIProjectName",
+      message: `Cannot exceed ${OPENAI_HONEY_TOKEN_PROJECT_NAME_MAX_LENGTH} characters`
+    };
+  return undefined;
+};
+
 export const HONEY_TOKEN_MAP: Record<
   HoneyTokenType,
   {
@@ -99,7 +130,7 @@ export const HONEY_TOKEN_MAP: Record<
       }
     ],
     fixedManagedBy: HoneyTokenManagedBy.Organization,
-    configFields: ["connectionId", "openaiProjectId"],
+    configFields: ["connectionId", "openaiProjectId", "newOpenAIProjectName"],
     credentialNoun: "decoy OpenAI API key",
     revokedNotice: "The decoy OpenAI API key has been revoked and the decoy secrets removed.",
     revokeDescription:
@@ -113,15 +144,30 @@ export const pickHoneyTokenConfigFields = (
   type: HoneyTokenType,
   values: Partial<THoneyTokenConfig>
 ): Partial<Pick<THoneyTokenConfig, THoneyTokenConfigField>> =>
-  Object.fromEntries(HONEY_TOKEN_MAP[type].configFields.map((field) => [field, values[field]]));
+  Object.fromEntries(
+    HONEY_TOKEN_MAP[type].configFields
+      .filter((field) => values[field] !== undefined)
+      .map((field) => [field, values[field]])
+  );
 
+// The API takes exactly one of openaiProjectId and newOpenAIProjectName, so only the chosen one is sent.
 export const buildHoneyTokenConfig = (
   type: HoneyTokenType,
-  values: Partial<THoneyTokenConfig>
+  {
+    openaiProjectMode,
+    openaiProjectId,
+    newOpenAIProjectName,
+    ...values
+  }: Partial<THoneyTokenConfig> & { openaiProjectMode?: OpenAIHoneyTokenProjectMode }
 ): THoneyTokenConfig => ({
   managedBy:
     HONEY_TOKEN_MAP[type].fixedManagedBy ?? values.managedBy ?? HoneyTokenManagedBy.Organization,
-  ...pickHoneyTokenConfigFields(type, values)
+  ...pickHoneyTokenConfigFields(type, {
+    ...values,
+    ...(openaiProjectMode === OpenAIHoneyTokenProjectMode.New
+      ? { newOpenAIProjectName: newOpenAIProjectName?.trim() }
+      : { openaiProjectId })
+  })
 });
 
 export const HONEY_TOKEN_CONNECTION_MAP: Record<HoneyTokenType, AppConnection> = {
