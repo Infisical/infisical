@@ -30,15 +30,12 @@ import {
 import { ProjectPermissionIacSettingsActions } from "@app/context/ProjectPermissionContext/types";
 import {
   formatInfraRelativeTime,
-  getInfraSetupSteps,
   INFRA_STACK_COPY,
-  InfraSetupStep,
   useInfraProject
 } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { InfraLoadError } from "../components/InfraLoadError";
-import { InfraSetupChecklist } from "../components/InfraSetupChecklist";
 import { RunStatusBadge } from "../components/RunBadges";
 import { CreateStackDialog } from "./CreateStackDialog";
 
@@ -53,11 +50,6 @@ export const InfraStacksPage = () => {
   const infraProject = useInfraProject(projectId, null);
   const { stacks, isPending, loadError } = infraProject;
   const [isCreating, setIsCreating] = useState(false);
-  // The first run belongs to a stack, so only the project's own steps are listed here.
-  const setupSteps = getInfraSetupSteps(infraProject)?.filter(
-    ({ step }) => step !== InfraSetupStep.FirstRun
-  );
-  const setupPending = Boolean(setupSteps?.some((step) => !step.isComplete));
 
   return (
     <div className="mx-auto mb-6 flex w-full max-w-8xl flex-col gap-5">
@@ -69,18 +61,13 @@ export const InfraStacksPage = () => {
         description={currentProject.description || INFRA_STACK_COPY.listDescription}
       >
         {canEdit && (
-          // While setup is unfinished its next step is the page's one primary action.
-          <Button
-            variant={setupPending ? "outline" : "project"}
-            onClick={() => setIsCreating(true)}
-          >
+          <Button variant="project" onClick={() => setIsCreating(true)}>
             <PlusIcon />
             Create Stack
           </Button>
         )}
       </PageHeader>
       <InfraLoadError message={loadError} />
-      {setupPending && setupSteps && <InfraSetupChecklist steps={setupSteps} />}
 
       <Card>
         {isPending && (

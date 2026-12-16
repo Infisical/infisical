@@ -26,10 +26,8 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import {
   formatInfraRelativeTime,
-  getInfraSetupSteps,
   getInfraStackNameError,
   INFRA_STACK_COPY,
-  InfraSetupStep,
   type TInfraStack
 } from "@app/hooks/api/infraManager";
 
@@ -37,7 +35,6 @@ import { useProjectPermission } from "../../access/permissions";
 import { useV4Adapter } from "../../data/adapters";
 import { useGo } from "../../links";
 import { InfraLoadError } from "../resources/load-error";
-import { SetupChecklist } from "../resources/setup-checklist";
 import { attempt, RunStatusBadge, stackHref, useInfraScope } from "../resources/shared";
 
 const CreateStackDialog = ({
@@ -143,15 +140,9 @@ export const InfraStacksPage = () => {
   )
     ? undefined
     : "Your role can't create stacks in this project.";
-  // The first run belongs to a stack, so only the project's own steps are listed here.
-  const setupSteps = getInfraSetupSteps(infraProject)?.filter(
-    ({ step }) => step !== InfraSetupStep.FirstRun
-  );
-  const setupPending = Boolean(setupSteps?.some((step) => !step.isComplete));
-  // While setup is unfinished its next step is the page's one primary action.
   const createButton = (
     <Button
-      variant={setupPending ? "outline" : "accent"}
+      variant="accent"
       icon="plus"
       disabledReason={createBlocker}
       onClick={() => setCreating(true)}
@@ -226,15 +217,6 @@ export const InfraStacksPage = () => {
           actions={stacks.length > 0 ? createButton : undefined}
         />
         <InfraLoadError message={loadError} />
-        {setupPending && setupSteps && (
-          <SetupChecklist
-            orgId={orgId}
-            projectId={projectId}
-            steps={setupSteps}
-            startRunBlocker={null}
-            onStartRun={() => undefined}
-          />
-        )}
         {isPending ? (
           <Skeleton height={240} />
         ) : (
