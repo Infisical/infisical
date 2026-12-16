@@ -21,6 +21,7 @@ export const InfraSettingsPage = () => {
     <ProjectSettingsLayout
       key={projectId}
       tabs={[
+        { key: "tab-project-general", name: "General", Body: ProjectGeneralSettings },
         {
           key: "tab-execution",
           name: "Execution",
@@ -38,10 +39,9 @@ export const InfraSettingsPage = () => {
           name: "Shared variables",
           description: INFRA_STACK_COPY.projectVariablesDescription,
           Body: SharedVariablesSettings
-        },
-        { key: "tab-project-general", name: "General", Body: ProjectGeneralSettings }
+        }
       ]}
-      selectedTab={selectedTab ?? (connectionId ? "tab-version-control" : "tab-execution")}
+      selectedTab={selectedTab ?? (connectionId ? "tab-version-control" : "tab-project-general")}
       generalHref={infraHref(orgId, projectId, "/settings?selectedTab=tab-project-general")}
     />
   );

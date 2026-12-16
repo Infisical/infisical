@@ -385,10 +385,10 @@ export const infraSections = (base: string): readonly ShellNavSection[] => [
     items: [
       access(base),
       settings(base, (tab) => [
+        tab("general", "General", "settings", "tab-project-general"),
         tab("execution", "Execution", "server", "tab-execution"),
         tab("version-control", "Version control", "git", "tab-version-control"),
-        tab("shared-variables", "Shared variables", "braces", "tab-shared-variables"),
-        tab("general", "General", "settings", "tab-project-general")
+        tab("shared-variables", "Shared variables", "braces", "tab-shared-variables")
       ])
     ]
   }

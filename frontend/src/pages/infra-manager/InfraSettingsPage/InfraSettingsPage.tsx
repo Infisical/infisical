@@ -32,12 +32,12 @@ export const InfraSettingsPage = () => {
         title="Settings"
         description="The gateway, repository and shared variables every stack in this project uses."
       />
-      <Tabs defaultValue={selectedTab ?? (createdConnection ? "version-control" : "execution")}>
+      <Tabs defaultValue={selectedTab ?? (createdConnection ? "version-control" : "general")}>
         <TabsList>
+          <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="execution">Execution</TabsTrigger>
           <TabsTrigger value="version-control">Version Control</TabsTrigger>
           <TabsTrigger value="shared-variables">Shared Variables</TabsTrigger>
-          <TabsTrigger value="general">General</TabsTrigger>
         </TabsList>
         {/* A form built from settings that failed to load would save defaults over the real ones. */}
         <TabsContent value="execution">
