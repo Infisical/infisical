@@ -3,9 +3,16 @@ import { FilterBar, type FilterBarField } from "@infisical/cipher/patterns/filte
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Button } from "@infisical/cipher/ui/button";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
+import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Stack } from "@infisical/cipher/ui/layout";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
@@ -15,6 +22,7 @@ import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { PageTitle } from "@app/components/PageTitle";
 import {
   canManageAgentVaultGrants,
+  canManageAgentVaultHooks,
   canManageAgentVaultServices
 } from "@app/helpers/agentVaultPermissions";
 import { allResourcesSearch, isAllResourcesView } from "@app/helpers/agentVaultResourceView";
@@ -35,6 +43,7 @@ import {
 } from "../AgentVaultSessionsPage/create-session-sheet";
 import { AgentVaultIntro } from "../intro";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
+import { ManageHooksDialog } from "../resources/hooks";
 import { ManageAccessSheet, type TManageAccessTarget } from "../resources/manage-access-sheet";
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
 import { ServiceSheet } from "../resources/service-sheet";
@@ -69,10 +78,11 @@ const Services = ({
 }) => {
   const resources = useV4Adapter("agentVaultResources");
   const navigate = useNavigate();
-  const { requiresSetup } = useSearch({ from: route });
+  const { requiresSetup, manageHooks } = useSearch({ from: route });
   const { permission } = useProjectPermission(projectId);
   const canManageServices = canManageAgentVaultServices(permission);
   const canManageGrants = canManageAgentVaultGrants(permission);
+  const canManageHooks = canManageAgentVaultHooks(permission);
   const onlyRequiringSetup = Boolean(requiresSetup);
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
@@ -85,6 +95,14 @@ const Services = ({
   const [isStartingSession, setIsStartingSession] = useState(false);
   useAgentVaultCreateIntent(() => setSheet({}), canManageServices);
   const mcpEndpoints = useAgentVaultMcpEndpoints(projectId);
+
+  const setManagingHooks = (next: boolean) =>
+    navigate({
+      to: route,
+      params: { orgId, projectId },
+      search: (prev) => ({ ...prev, manageHooks: next || undefined }),
+      replace: true
+    });
 
   const setRequiringSetup = (next: boolean) => {
     navigate({
@@ -208,9 +226,26 @@ const Services = ({
           badges={<DocumentationLink href={AgentVaultDocs.services} subject="services" />}
           actions={
             isAll ? (
-              <Button variant="accent" icon="plus" onClick={() => setSheet({})}>
-                Add service
-              </Button>
+              <Inline gap={8} wrap={false}>
+                <Button variant="accent" icon="plus" onClick={() => setSheet({})}>
+                  Add service
+                </Button>
+                {canManageHooks && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" iconRight="more">
+                        Options
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => setManagingHooks(true)}>
+                        <Icon name="webhook" />
+                        Manage hooks
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </Inline>
             ) : (
               <>
                 <ConnectAppButton {...mcpEndpoints} orgId={orgId} projectId={projectId} />
@@ -322,6 +357,14 @@ const Services = ({
         service={settingUp && (services.find(({ id }) => id === settingUp.id) ?? settingUp)}
         onOpenChange={(open) => !open && setSettingUp(undefined)}
       />
+      {isAll && canManageHooks && (
+        <ManageHooksDialog
+          orgId={orgId}
+          projectId={projectId}
+          open={Boolean(manageHooks)}
+          onOpenChange={setManagingHooks}
+        />
+      )}
       <ManageAccessSheet
         projectId={projectId}
         target={managing}

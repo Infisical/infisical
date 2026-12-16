@@ -12,7 +12,6 @@ const ADMIN_ROWS = [
   "all-skills",
   "infrastructure",
   "global-variables",
-  "hooks",
   "proxies",
   "mcp-gateways",
   "access",

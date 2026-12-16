@@ -1157,7 +1157,7 @@ export const ServiceSheet = ({
                       onSignInChange={setIsSigningIn}
                     />
                   )}
-                  {current.step === ServiceStep.Hook && <HookField />}
+                  {current.step === ServiceStep.Hook && <HookField serviceId={service?.id} />}
                   {current.step === ServiceStep.Review && (
                     <ReviewFields
                       showHooks={canReadHooks}

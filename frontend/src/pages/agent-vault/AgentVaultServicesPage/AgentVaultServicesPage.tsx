@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { FilterIcon, PlugIcon, TriangleAlertIcon } from "lucide-react";
+import { EllipsisIcon, FilterIcon, PlugIcon, TriangleAlertIcon, WebhookIcon } from "lucide-react";
 
 import { PersonalValuesDialog } from "@app/components/agent-vault/PersonalValuesDialog";
 import { ServiceSheet } from "@app/components/agent-vault/service-sheet";
@@ -14,13 +14,17 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
   IconButton,
   PageHeader
 } from "@app/components/v3";
 import { useProject, useProjectPermission } from "@app/context";
-import { canManageAgentVaultServices } from "@app/helpers/agentVaultPermissions";
+import {
+  canManageAgentVaultHooks,
+  canManageAgentVaultServices
+} from "@app/helpers/agentVaultPermissions";
 import {
   getUserTablePreference,
   PreferenceKey,
@@ -35,6 +39,7 @@ import { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { ConnectAppButton, useAgentVaultMcpEndpoints } from "./components/ConnectAppButton";
+import { ManageHooksDialog } from "./components/ManageHooksDialog";
 
 const ORDER_BY: Record<ServiceSortColumn, "name" | "type" | "createdAt"> = {
   [ServiceSortColumn.Name]: "name",
@@ -48,6 +53,7 @@ export const AgentVaultServicesPage = () => {
   const { projectId } = useProject();
   const { permission } = useProjectPermission();
   const canManageServices = canManageAgentVaultServices(permission);
+  const canManageHooks = canManageAgentVaultHooks(permission);
 
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
@@ -58,7 +64,7 @@ export const AgentVaultServicesPage = () => {
   const navigate = useNavigate({
     from: "/organizations/$orgId/projects/agent-vault/$projectId/services"
   });
-  const { requiresSetup } = useSearch({
+  const { requiresSetup, manageHooks } = useSearch({
     from: "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/agent-vault/$projectId/_agent-vault-layout/services"
   });
   const onlyRequiringSetup = Boolean(requiresSetup);
@@ -72,6 +78,12 @@ export const AgentVaultServicesPage = () => {
   const [perPage, setPerPage] = useState(() =>
     getUserTablePreference("agentVaultServicesTable", PreferenceKey.PerPage, 20)
   );
+  // In the URL, so the retired Hooks page can redirect here with the dialog open.
+  const setManagingHooks = (next: boolean) =>
+    navigate({
+      search: (prev) => ({ ...prev, manageHooks: next || undefined }),
+      replace: true
+    });
 
   const { data, isPending, isError, refetch } = useListAgentVaultServices(projectId, {
     search: debouncedSearch.trim() || undefined,
@@ -109,6 +121,22 @@ export const AgentVaultServicesPage = () => {
         }
       >
         <ConnectAppButton {...mcpEndpoints} />
+        {canManageHooks && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline">
+                Options
+                <EllipsisIcon />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => setManagingHooks(true)}>
+                <WebhookIcon />
+                Manage Hooks
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </PageHeader>
 
       {requiringSetupCount > 0 && firstRequiringSetup && (
@@ -211,6 +239,10 @@ export const AgentVaultServicesPage = () => {
 
       {canManageServices && (
         <ServiceSheet isOpen={isSheetOpen} onOpenChange={setIsSheetOpen} service={serviceToEdit} />
+      )}
+
+      {canManageHooks && (
+        <ManageHooksDialog isOpen={Boolean(manageHooks)} onOpenChange={setManagingHooks} />
       )}
 
       <PersonalValuesDialog
