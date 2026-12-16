@@ -54,16 +54,21 @@ Infisical is available as a single Docker image. The image contains only the app
 ## Verify image signatures
 
 Infisical signs each release of the `infisical/infisical` and `infisical/infisical-fips` images with [Cosign](https://github.com/sigstore/cosign) from its GitHub release workflow.
-To check an image before you run it, [install Cosign](https://docs.sigstore.dev/cosign/system_config/installation/) v3 or later and run:
+Releases from before signing was added have no signature, so `cosign verify` fails for them.
+
+To check an image before you run it, [install Cosign](https://docs.sigstore.dev/cosign/system_config/installation/) v3 or later and run the following command.
+Replace `<version>` in both places with the image tag, such as `v0.167.28`, which is also the release's Git tag. For the FIPS image, replace `infisical/infisical:<version>` with `infisical/infisical-fips:<version>` and keep the same certificate identity.
 
 ```bash
 cosign verify infisical/infisical:<version> \
-  --certificate-identity-regexp "^https://github\.com/Infisical/infisical/\.github/workflows/release-standalone-docker-img-postgres-offical\.yml@refs/tags/" \
+  --certificate-identity "https://github.com/Infisical/infisical/.github/workflows/release-standalone-docker-img-postgres-offical.yml@refs/tags/<version>" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
 ```
 
-For the FIPS image, replace `infisical/infisical:<version>` with `infisical/infisical-fips:<version>`.
+The output includes the image's `docker-manifest-digest`. Deploy the image by that digest, as in `infisical/infisical@<digest>`, so the image you run is the one you verified.
 If you run Infisical in an air-gapped environment, verify the image before you import it into your internal registry.
+
+Each platform image also has an SPDX SBOM attached. To check it, run `cosign verify-attestation --type spdxjson` with the same flags against a platform digest that `docker buildx imagetools inspect infisical/infisical:<version>` lists.
 
 ## Next steps
 
