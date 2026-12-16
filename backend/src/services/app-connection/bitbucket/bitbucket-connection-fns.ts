@@ -2,6 +2,7 @@ import { AxiosError, HttpStatusCode } from "axios";
 
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
@@ -70,11 +71,6 @@ interface BitbucketWorkspaceMembership {
   workspace: { slug: string };
 }
 
-interface BitbucketWorkspacesResponse {
-  values: BitbucketWorkspaceMembership[];
-  next?: string;
-}
-
 export const listBitbucketWorkspaces = async (appConnection: TBitbucketConnection, search?: string) => {
   const { email, apiToken } = appConnection.credentials;
 
@@ -83,26 +79,17 @@ export const listBitbucketWorkspaces = async (appConnection: TBitbucketConnectio
     Accept: "application/json"
   };
 
-  let allWorkspaces: TBitbucketWorkspace[] = [];
-
   const baseUrl = new URL(`${IntegrationUrls.BITBUCKET_API_URL}/2.0/user/workspaces`);
   baseUrl.searchParams.set("pagelen", BITBUCKET_PAGE_SIZE.toString());
   if (search) {
     baseUrl.searchParams.set("q", `slug ~ "${search.replace(/"/g, "")}"`);
   }
 
-  const endpoint = baseUrl.toString();
-  try {
-    const { data }: { data: BitbucketWorkspacesResponse } = await request.get<BitbucketWorkspacesResponse>(endpoint, {
-      headers
-    });
+  // Workspaces are returned as memberships; follow the pagination so owners of
+  // more than one page of workspaces are not silently truncated at 100.
+  const memberships = await paginateBitbucketRequest<BitbucketWorkspaceMembership>(baseUrl.toString(), headers);
 
-    allWorkspaces = allWorkspaces.concat(data.values.map((membership) => ({ slug: membership.workspace.slug })));
-  } catch (error) {
-    ensureBitbucketRateLimitNotExceeded(error);
-  }
-
-  return allWorkspaces;
+  return memberships.map((membership) => ({ slug: membership.workspace.slug }) satisfies TBitbucketWorkspace);
 };
 
 interface BitbucketPaginatedResponse<T> {
@@ -128,6 +115,8 @@ const paginateBitbucketRequest = async <T>(url: string, headers: Record<string, 
     ensureBitbucketRateLimitNotExceeded(error);
   }
 
+  if (nextUrl) logger.warn(`Bitbucket listing truncated after ${BITBUCKET_MAX_PAGES} pages`);
+
   return allItems;
 };
 
@@ -145,19 +134,16 @@ export const listBitbucketRepositories = async (
 
   const encodedSlug = encodeURIComponent(workspaceSlug);
 
-  try {
-    const baseUrl = new URL(`${IntegrationUrls.BITBUCKET_API_URL}/2.0/repositories/${encodedSlug}`);
-    baseUrl.searchParams.set("pagelen", String(BITBUCKET_PAGE_SIZE));
-    baseUrl.searchParams.set("sort", "slug");
-    if (search) {
-      baseUrl.searchParams.set("q", `name ~ "${search.replace(/"/g, "")}"`);
-    }
-
-    const { data } = await request.get<BitbucketPaginatedResponse<TBitbucketRepo>>(baseUrl.toString(), { headers });
-    return data.values;
-  } catch (error) {
-    return ensureBitbucketRateLimitNotExceeded(error);
+  const baseUrl = new URL(`${IntegrationUrls.BITBUCKET_API_URL}/2.0/repositories/${encodedSlug}`);
+  baseUrl.searchParams.set("pagelen", String(BITBUCKET_PAGE_SIZE));
+  baseUrl.searchParams.set("sort", "slug");
+  if (search) {
+    baseUrl.searchParams.set("q", `name ~ "${search.replace(/"/g, "")}"`);
   }
+
+  // Follow the pagination so secret scanning and the repository picker see the
+  // whole workspace, not only its first 100 repositories.
+  return paginateBitbucketRequest<TBitbucketRepo>(baseUrl.toString(), headers);
 };
 
 export const listBitbucketEnvironments = async (
