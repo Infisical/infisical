@@ -364,7 +364,7 @@ export const McpToolsLoadButton = ({
               <DialogFooter>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   isDisabled={isBusy}
                   onClick={() => changeOpen(false)}
                 >

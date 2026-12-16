@@ -211,7 +211,7 @@ export const MicrosoftIntuneConnectionForm = ({ appConnection, onSubmit }: Props
           >
             {isUpdate ? "Reconnect to Microsoft Intune" : "Connect to Microsoft Intune"}
           </Button>
-          <Button type="button" variant="outline" onClick={onCancel} isDisabled={isSubmitting}>
+          <Button type="button" variant="ghost" onClick={onCancel} isDisabled={isSubmitting}>
             Cancel
           </Button>
         </SheetFooter>

@@ -168,7 +168,7 @@ export const AddBundleSkillDialog = ({
         </Field>
 
         <DialogFooter>
-          <Button variant="outline" onClick={handleClose} isDisabled={addSkill.isPending}>
+          <Button variant="ghost" onClick={handleClose} isDisabled={addSkill.isPending}>
             Cancel
           </Button>
           <Button

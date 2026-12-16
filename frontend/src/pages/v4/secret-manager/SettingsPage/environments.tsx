@@ -188,7 +188,7 @@ const EnvironmentDialog = ({
         </form>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
+            <Button variant="ghost">Cancel</Button>
           </DialogClose>
           <Button type="submit" form={formId} loading={pending}>
             {environment ? "Save" : "Create environment"}

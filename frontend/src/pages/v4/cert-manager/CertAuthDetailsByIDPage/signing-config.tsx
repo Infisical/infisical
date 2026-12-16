@@ -305,7 +305,7 @@ const EditSigningSheet = ({
               Save
             </Button>
             <Button
-              variant="outline"
+              variant="ghost"
               disabledReason={update.isPending ? "Wait for the save to finish" : undefined}
               onClick={requestDiscard}
             >

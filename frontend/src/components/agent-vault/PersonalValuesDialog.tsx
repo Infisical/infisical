@@ -518,7 +518,7 @@ export const PersonalValuesDialog = ({ target, onOpenChange }: Props) => {
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel variant="outline">Cancel</AlertDialogCancel>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
               {/* A plain button rather than AlertDialogAction, which closes on click and would drop the
                   pending state before the request settles. */}
               <Button

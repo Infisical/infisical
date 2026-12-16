@@ -378,7 +378,7 @@ const InstallFlow = ({
               </Button>
             ) : (
               <Button
-                variant="outline"
+                variant="ghost"
                 disabledReason={pending ? "Wait for the install to finish" : undefined}
                 onClick={requestDiscard}
               >

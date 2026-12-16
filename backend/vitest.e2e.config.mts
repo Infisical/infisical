@@ -53,7 +53,11 @@ export default defineConfig({
     environment: "./e2e-test/vitest-environment-knex.ts",
     include: ["./e2e-test/**/*.spec.ts"],
     // Runs per test file, after the environment is up — see each file for why.
-    setupFiles: ["./e2e-test/setup/reset-shared-org-flags.ts", "./e2e-test/setup/reset-fakes.ts"],
+    setupFiles: [
+      "./e2e-test/setup/await-test-server.ts",
+      "./e2e-test/setup/reset-shared-org-flags.ts",
+      "./e2e-test/setup/reset-fakes.ts"
+    ],
     sequence: { sequencer: PathSequencer },
     pool: "forks",
     maxWorkers: 1,
