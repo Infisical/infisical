@@ -977,18 +977,21 @@ function ImportEnvCell({ entry, source }: { entry?: Of<"import">; source: Import
           {status.label}
         </StatusText>
       ) : (
-        <div className={styles.importCount}>
-          <StatusText size="sm" loading={status.count === undefined} reason={status.reason}>
-            {status.count === undefined ? (
-              ""
-            ) : (
-              <>
-                <span className={styles.importCountWide}>{secretCount(status.count)}</span>
-                <span className={styles.importCountNarrow}>{status.count.toLocaleString()}</span>
-              </>
-            )}
-          </StatusText>
-        </div>
+        <StatusText
+          size="sm"
+          className={styles.importCount}
+          loading={status.count === undefined}
+          reason={status.reason}
+        >
+          {status.count === undefined ? (
+            ""
+          ) : (
+            <span className={styles.importCountFit}>
+              <span className={styles.importCountNumber}>{status.count.toLocaleString()}</span>
+              <span>{`\u00a0${status.count === 1 ? "secret" : "secrets"}`}</span>
+            </span>
+          )}
+        </StatusText>
       )}
     </TableCell>
   );
