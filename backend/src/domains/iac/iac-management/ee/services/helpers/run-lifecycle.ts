@@ -7,9 +7,13 @@ import { iacProjectLock, iacStackLock, TIacStackRef, TIacStores } from "../depen
 
 // Takes the stack's lock, then reads the stack. Reading first would let another transaction change the lock holder
 // between the read and the write.
-export const lockStack = async (stores: TIacStores, ref: TIacStackRef): Promise<IacStack> => {
+export const lockStackIfExists = async (stores: TIacStores, ref: TIacStackRef): Promise<IacStack | null> => {
   await stores.locks.acquire(iacStackLock(ref.stackId));
-  const stack = await stores.stackStore.findById(ref);
+  return stores.stackStore.findById(ref);
+};
+
+export const lockStack = async (stores: TIacStores, ref: TIacStackRef): Promise<IacStack> => {
+  const stack = await lockStackIfExists(stores, ref);
   if (!stack) throw new EntityNotFoundError({ message: `Stack '${ref.stackId}' not found` });
   return stack;
 };

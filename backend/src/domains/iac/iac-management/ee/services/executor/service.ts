@@ -23,7 +23,7 @@ import {
   TIacVariableStore
 } from "../dependencies";
 import { decryptManyWithProjectKey, decryptWithProjectKey, encryptWithProjectKey } from "../helpers/project-cipher";
-import { endRun, findRunOrThrow, lockStack } from "../helpers/run-lifecycle";
+import { endRun, findRunOrThrow, lockStack, lockStackIfExists } from "../helpers/run-lifecycle";
 import { collectSensitiveVariableValues, effectiveVariables } from "../helpers/sensitive-values";
 
 const CLAIM_CANDIDATES = 10;
@@ -120,7 +120,9 @@ export class IacExecutorService implements TIacExecutorService {
   // another executor may have claimed the job, or another run may have taken the lock, since.
   private async tryClaim(candidate: IacRunJob, scope: TIacExecutorScope) {
     return this.transactionRunner.run(async ({ stores }) => {
-      const stack = await lockStack(stores, refOf(candidate));
+      // The stack may have been deleted since the candidates were read, which is no reason to fail the claim.
+      const stack = await lockStackIfExists(stores, refOf(candidate));
+      if (!stack) return null;
       const job = await stores.runJobStore.findById(candidate.id);
       if (!job?.isQueued) return null;
       // Read inside the transaction, so an executor changed before it began is seen. One changed during it is the

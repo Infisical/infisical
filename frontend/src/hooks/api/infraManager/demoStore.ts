@@ -307,11 +307,17 @@ export const demoInfraManagerActions = {
   updateStack: (
     { projectId, stackId }: TInfraStackRef,
     patch: Partial<Pick<TInfraStack, "name" | "description">>
-  ) =>
+  ) => {
+    if (
+      ensure(projectId).stacks.some((stack) => stack.id !== stackId && stack.name === patch.name)
+    ) {
+      throw new Error(`This project already has a stack named '${patch.name}'`);
+    }
     updateProject(projectId, (project) => ({
       ...project,
       stacks: project.stacks.map((stack) => (stack.id === stackId ? { ...stack, ...patch } : stack))
-    })),
+    }));
+  },
   deleteStack: ({ projectId, stackId }: TInfraStackRef) => {
     if (stackOf({ projectId, stackId }).data.runs.some(isInfraRunActive)) {
       throw new Error(
