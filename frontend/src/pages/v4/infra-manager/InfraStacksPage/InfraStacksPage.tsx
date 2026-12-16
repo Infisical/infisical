@@ -202,7 +202,15 @@ export const InfraStacksPage = () => {
       id: "branch",
       header: "Branch",
       width: 144,
-      render: (stack) => (stack.branch ? <Meta mono>{stack.branch}</Meta> : <EmptyValue />)
+      render: (stack) =>
+        stack.branch ? (
+          <Meta mono>
+            {stack.branch}
+            {stack.isBranchInherited && " (project)"}
+          </Meta>
+        ) : (
+          <EmptyValue />
+        )
     },
     { id: "engine", header: "Engine", width: 160, text: (stack) => stack.engineLabel }
   ];

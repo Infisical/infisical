@@ -469,6 +469,7 @@ const toStack = ({ id: stackId, name, description, createdAt, data }: DemoStack)
   engineLabel: getInfraEngineLabel(data.settings),
   workingDirectory: data.settings.workingDirectory,
   branch: data.settings.branch || data.settings.vcs?.branch || "",
+  isBranchInherited: !data.settings.branch,
   triggerPaths: data.settings.triggerPaths,
   isLocked: Boolean(data.settings.lock),
   latestRun: data.runs[0] ?? null,

@@ -1,4 +1,5 @@
 import { Controller, useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 
 import {
   Button,
@@ -24,20 +25,17 @@ import {
   TagsInput
 } from "@app/components/v3";
 import {
-  getInfraWorkingDirectoryError,
   INFRA_STACK_COPY,
   INFRA_TRIGGER_MODE_DISPLAY,
   infraManagerActions,
   InfraTriggerMode,
-  TInfraSettings,
   useInfraBranches,
   useInfraProject
 } from "@app/hooks/api/infraManager";
 
 import { runInfraAction } from "../../components/runInfraAction";
+import { stackSourceSchema, TStackSourceForm } from "../../components/stackFormSchemas";
 import { useInfraStackRef } from "../../components/useInfraScope";
-
-type TForm = Pick<TInfraSettings, "workingDirectory" | "branch" | "triggerMode" | "triggerPaths">;
 
 export const StackSourceSection = () => {
   const ref = useInfraStackRef();
@@ -49,7 +47,8 @@ export const StackSourceSection = () => {
     handleSubmit,
     reset,
     formState: { isDirty }
-  } = useForm<TForm>({
+  } = useForm<TStackSourceForm>({
+    resolver: zodResolver(stackSourceSchema),
     defaultValues: {
       workingDirectory: settings.workingDirectory,
       branch: settings.branch,
@@ -59,8 +58,7 @@ export const StackSourceSection = () => {
   });
   const triggerMode = useWatch({ control, name: "triggerMode" });
 
-  const onSubmit = async (form: TForm) => {
-    const data = { ...form, workingDirectory: form.workingDirectory.trim() };
+  const onSubmit = async (data: TStackSourceForm) => {
     const isSaved = await runInfraAction(
       infraManagerActions.updateSettings(ref, data),
       "Source settings saved",
@@ -86,7 +84,6 @@ export const StackSourceSection = () => {
               <Controller
                 control={control}
                 name="workingDirectory"
-                rules={{ validate: (value) => getInfraWorkingDirectoryError(value) ?? true }}
                 render={({ field, fieldState }) => (
                   <Field>
                     <FieldLabel htmlFor="infra-working-directory">
@@ -172,7 +169,6 @@ export const StackSourceSection = () => {
               <Controller
                 control={control}
                 name="triggerPaths"
-                rules={{ validate: (paths) => paths.length > 0 || "Add at least one path" }}
                 render={({ field, fieldState }) => (
                   <Field>
                     <FieldLabel>Watched Paths</FieldLabel>

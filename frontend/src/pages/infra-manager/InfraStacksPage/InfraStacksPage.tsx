@@ -141,7 +141,12 @@ export const InfraStacksPage = () => {
                   <TableCell className="font-mono text-sm">
                     {stack.workingDirectory || "/"}
                   </TableCell>
-                  <TableCell className="text-sm">{stack.branch || "-"}</TableCell>
+                  <TableCell className="text-sm">
+                    {stack.branch || "-"}
+                    {stack.branch && stack.isBranchInherited && (
+                      <span className="text-muted"> (project)</span>
+                    )}
+                  </TableCell>
                   <TableCell className="text-sm text-muted">{stack.engineLabel}</TableCell>
                 </TableRow>
               ))}

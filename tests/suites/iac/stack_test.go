@@ -227,6 +227,35 @@ func TestIacStack(t *testing.T) {
 		require.Nil(t, asReader.JSON200.Stacks[0].LatestRun, "a run was shown to a member who may not read runs")
 	})
 
+	t.Run("should show stacks to a member who may read runs only and to no one without an IaC permission", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newIacProject(t, tn)
+		proj.project.NewRole(t, "run-reader", fixture.Permission{Subject: "iac-runs", Action: []string{"read"}})
+		proj.project.NewRole(t, "member-reader", fixture.Permission{Subject: "member", Action: []string{"read"}})
+		runReader := proj.project.NewUser(t, fixture.WithRoles("run-reader"))
+		outsider := proj.project.NewUser(t, fixture.WithRoles("member-reader"))
+
+		// Action
+		listed, err := runReader.API.ListIacStacksWithResponse(t.Context(), proj.project.ID)
+		require.NoError(t, err)
+		opened, err := runReader.API.GetIacStackWithResponse(t.Context(), proj.project.ID, proj.stackID)
+		require.NoError(t, err)
+		refusedList, err := outsider.API.ListIacStacksWithResponse(t.Context(), proj.project.ID)
+		require.NoError(t, err)
+		refusedOpen, err := outsider.API.GetIacStackWithResponse(t.Context(), proj.project.ID, proj.stackID)
+
+		// Assert
+		require.NoError(t, err)
+		require.NotNilf(t, listed.JSON200, "listing stacks returned %d: %s", listed.StatusCode(), apierr.Body(listed.Body))
+		require.Len(t, listed.JSON200.Stacks, 1)
+		require.NotNilf(t, opened.JSON200, "reading the stack returned %d: %s", opened.StatusCode(), apierr.Body(opened.Body))
+		require.Equalf(t, http.StatusForbidden, refusedList.StatusCode(), "listing: %s", apierr.Body(refusedList.Body))
+		require.Equalf(t, http.StatusForbidden, refusedOpen.StatusCode(), "reading: %s", apierr.Body(refusedOpen.Body))
+	})
+
 	t.Run("should refuse a stack addressed through a project it does not belong to", func(t *testing.T) {
 		t.Parallel()
 

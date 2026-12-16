@@ -1,4 +1,5 @@
 import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 
 import {
   Button,
@@ -17,16 +18,14 @@ import {
   Input
 } from "@app/components/v3";
 import {
-  getInfraStackNameError,
   INFRA_STACK_COPY,
   infraManagerActions,
   useInfraProject
 } from "@app/hooks/api/infraManager";
 
 import { runInfraAction } from "../../components/runInfraAction";
+import { stackDetailsSchema, TStackDetailsForm } from "../../components/stackFormSchemas";
 import { useInfraStackRef } from "../../components/useInfraScope";
-
-type TForm = { name: string; description: string };
 
 export const StackDetailsSection = () => {
   const ref = useInfraStackRef();
@@ -36,12 +35,12 @@ export const StackDetailsSection = () => {
     handleSubmit,
     reset,
     formState: { isDirty }
-  } = useForm<TForm>({
+  } = useForm<TStackDetailsForm>({
+    resolver: zodResolver(stackDetailsSchema),
     defaultValues: { name: stack?.name ?? "", description: stack?.description ?? "" }
   });
 
-  const onSubmit = async (form: TForm) => {
-    const data = { name: form.name.trim(), description: form.description.trim() };
+  const onSubmit = async (data: TStackDetailsForm) => {
     const isSaved = await runInfraAction(
       infraManagerActions.updateStack(ref, data),
       "Stack saved",
@@ -62,7 +61,6 @@ export const StackDetailsSection = () => {
             <Controller
               control={control}
               name="name"
-              rules={{ validate: (value) => getInfraStackNameError(value.trim()) ?? true }}
               render={({ field, fieldState }) => (
                 <Field>
                   <FieldLabel htmlFor="infra-stack-name">Name</FieldLabel>
@@ -83,7 +81,6 @@ export const StackDetailsSection = () => {
             <Controller
               control={control}
               name="description"
-              rules={{ maxLength: { value: 512, message: "Use 512 characters or fewer" } }}
               render={({ field, fieldState }) => (
                 <Field>
                   <FieldLabel htmlFor="infra-stack-description">Description (optional)</FieldLabel>

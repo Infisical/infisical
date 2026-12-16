@@ -69,8 +69,7 @@ export class IacStackService implements TIacStackService {
   ) {}
 
   async listStacks({ actor, projectId }: TProjectInput): Promise<TIacStackOverview[]> {
-    const permission = await this.permissionService.getIacPermission({ actor, projectId });
-    permission.assert({ action: ProjectPermissionIacSettingsActions.Read, subject: ProjectPermissionSub.IacSettings });
+    const permission = await this.assertCanRead(actor, projectId);
     const canReadRuns = permission.can({
       action: ProjectPermissionIacRunActions.Read,
       subject: ProjectPermissionSub.IacRuns
@@ -228,9 +227,20 @@ export class IacStackService implements TIacStackService {
     });
   }
 
-  private async assertCanRead(actor: TActorContext, projectId: string): Promise<void> {
+  // Runs, state and variables are reached through their stack, so reading any of them is enough to see the stacks.
+  private async assertCanRead(actor: TActorContext, projectId: string) {
     const permission = await this.permissionService.getIacPermission({ actor, projectId });
-    permission.assert({ action: ProjectPermissionIacSettingsActions.Read, subject: ProjectPermissionSub.IacSettings });
+    const canReachAStack =
+      permission.can({ action: ProjectPermissionIacRunActions.Read, subject: ProjectPermissionSub.IacRuns }) ||
+      permission.can({ action: ProjectPermissionIacStateActions.Read, subject: ProjectPermissionSub.IacState }) ||
+      permission.can({ action: ProjectPermissionIacVariableActions.Read, subject: ProjectPermissionSub.IacVariables });
+    if (!canReachAStack) {
+      permission.assert({
+        action: ProjectPermissionIacSettingsActions.Read,
+        subject: ProjectPermissionSub.IacSettings
+      });
+    }
+    return permission;
   }
 
   private async assertCanEdit(actor: TActorContext, projectId: string): Promise<void> {

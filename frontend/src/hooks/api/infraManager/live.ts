@@ -685,6 +685,7 @@ export const useInfraProject = (
       engineLabel: getInfraEngineLabel({ ...stack, customImage: stack.customImage ?? "" }),
       workingDirectory: stack.workingDirectory,
       branch: stack.branch ?? vcs?.branch ?? "",
+      isBranchInherited: !stack.branch,
       triggerPaths: stack.triggerPaths,
       isLocked: Boolean(stack.lock),
       latestRun: stack.latestRun ? toRun(stack.latestRun) : null,

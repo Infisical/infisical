@@ -1,4 +1,5 @@
 import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "@tanstack/react-router";
 
 import {
@@ -17,15 +18,10 @@ import {
   Input
 } from "@app/components/v3";
 import { useOrganization, useProject } from "@app/context";
-import {
-  getInfraStackNameError,
-  INFRA_STACK_COPY,
-  infraManagerActions
-} from "@app/hooks/api/infraManager";
+import { INFRA_STACK_COPY, infraManagerActions } from "@app/hooks/api/infraManager";
 
 import { runInfraAction } from "../components/runInfraAction";
-
-type TForm = { name: string; description: string };
+import { stackDetailsSchema, TStackDetailsForm } from "../components/stackFormSchemas";
 
 type Props = { isOpen: boolean; onOpenChange: (isOpen: boolean) => void };
 
@@ -38,21 +34,22 @@ export const CreateStackDialog = ({ isOpen, onOpenChange }: Props) => {
     handleSubmit,
     reset,
     formState: { isSubmitting }
-  } = useForm<TForm>({ defaultValues: { name: "", description: "" } });
+  } = useForm<TStackDetailsForm>({
+    resolver: zodResolver(stackDetailsSchema),
+    defaultValues: { name: "", description: "" }
+  });
 
   const close = () => {
     reset();
     onOpenChange(false);
   };
 
-  const onSubmit = async ({ name, description }: TForm) => {
+  const onSubmit = async ({ name, description }: TStackDetailsForm) => {
     let stackId = "";
     const isCreated = await runInfraAction(
-      infraManagerActions
-        .createStack(projectId, { name: name.trim(), description: description.trim() })
-        .then((stack) => {
-          stackId = stack.id;
-        }),
+      infraManagerActions.createStack(projectId, { name, description }).then((stack) => {
+        stackId = stack.id;
+      }),
       undefined,
       "Couldn't create the stack"
     );
@@ -77,7 +74,6 @@ export const CreateStackDialog = ({ isOpen, onOpenChange }: Props) => {
           <Controller
             control={control}
             name="name"
-            rules={{ validate: (value) => getInfraStackNameError(value.trim()) ?? true }}
             render={({ field, fieldState }) => (
               <Field>
                 <FieldLabel htmlFor="infra-stack-name">Name</FieldLabel>
@@ -99,7 +95,6 @@ export const CreateStackDialog = ({ isOpen, onOpenChange }: Props) => {
           <Controller
             control={control}
             name="description"
-            rules={{ maxLength: { value: 512, message: "Use 512 characters or fewer" } }}
             render={({ field, fieldState }) => (
               <Field>
                 <FieldLabel htmlFor="infra-stack-description">Description (optional)</FieldLabel>

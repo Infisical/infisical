@@ -251,7 +251,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
           type: EventType.IAC_STACK_DELETE,
           metadata: {
             stackId: record.id,
-            name: record.name,
+            stackName: record.name,
             currentStateVersionId: record.currentStateVersionId,
             currentStateVersion: deletedStateVersion
           }

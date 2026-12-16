@@ -219,6 +219,7 @@ export type TInfraStack = {
   workingDirectory: string;
   // The branch its runs track, the project's when the stack names none.
   branch: string;
+  isBranchInherited: boolean;
   triggerPaths: string[];
   isLocked: boolean;
   // Absent when the caller may not read runs.

@@ -21,7 +21,7 @@ export interface IacStackDeleteEvent {
   type: EventType.IAC_STACK_DELETE;
   metadata: {
     stackId: string;
-    name: string;
+    stackName: string;
     // The state deleted with the stack. Null when it had none.
     currentStateVersionId: string | null;
     currentStateVersion: number | null;
