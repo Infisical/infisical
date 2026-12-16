@@ -218,7 +218,7 @@ export const RequestToSignSheet = ({ isOpen, onOpenChange, signerId }: Props) =>
           </div>
 
           <SheetFooter className="flex-row items-center justify-end border-t">
-            <Button type="button" variant="outline" onClick={() => handleClose(false)}>
+            <Button type="button" variant="ghost" onClick={() => handleClose(false)}>
               Cancel
             </Button>
             <Button type="submit" variant="project" isPending={submitting}>

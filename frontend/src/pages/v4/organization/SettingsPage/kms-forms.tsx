@@ -128,7 +128,7 @@ const FormSheet = ({
           )}
           <Inline gap={8}>
             <Button
-              variant="outline"
+              variant="ghost"
               disabledReason={pending ? "Wait for the KMS to save" : undefined}
               onClick={onCancel}
             >

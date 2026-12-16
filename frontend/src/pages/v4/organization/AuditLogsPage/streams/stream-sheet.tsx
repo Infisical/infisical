@@ -523,7 +523,7 @@ const StreamForm = ({
             )}
             <Inline gap={8}>
               <Button
-                variant="outline"
+                variant="ghost"
                 onClick={onCancel}
                 disabledReason={isSubmitting ? "Wait for the log stream to save" : undefined}
               >

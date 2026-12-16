@@ -239,7 +239,7 @@ export const VenafiTppConnectionForm = ({ appConnection, onSubmit }: Props) => {
           >
             {isUpdate ? "Update Credentials" : "Connect to Venafi TPP"}
           </Button>
-          <Button type="button" variant="outline" onClick={onCancel} isDisabled={isSubmitting}>
+          <Button type="button" variant="ghost" onClick={onCancel} isDisabled={isSubmitting}>
             Cancel
           </Button>
         </SheetFooter>

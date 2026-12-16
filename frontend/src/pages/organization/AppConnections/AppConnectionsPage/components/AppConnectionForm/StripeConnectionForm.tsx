@@ -179,7 +179,7 @@ export const StripeConnectionForm = ({ appConnection, projectId }: Props) => {
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             onClick={onCancel}
             isDisabled={isSubmitting || isRedirecting}
           >

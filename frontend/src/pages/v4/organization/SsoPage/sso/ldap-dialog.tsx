@@ -416,7 +416,7 @@ export const LdapConfigDialog = ({
                     {isExistingConfig ? "Update" : "Configure LDAP"}
                   </Button>
                   <SheetClose asChild>
-                    <Button type="button" variant="outline">
+                    <Button type="button" variant="ghost">
                       Cancel
                     </Button>
                   </SheetClose>

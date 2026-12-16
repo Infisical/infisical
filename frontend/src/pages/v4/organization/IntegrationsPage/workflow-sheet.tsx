@@ -273,7 +273,7 @@ const WorkflowForm = ({
               {isAdd ? `Connect ${name}` : "Save changes"}
             </Button>
             <Button
-              variant="outline"
+              variant="ghost"
               onClick={requestDiscard}
               disabledReason={
                 isSubmitting ? `Wait for the ${isAdd ? "connection" : "save"} to finish` : undefined

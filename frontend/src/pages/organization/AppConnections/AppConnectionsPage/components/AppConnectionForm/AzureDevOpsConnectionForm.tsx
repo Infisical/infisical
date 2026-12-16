@@ -571,7 +571,7 @@ export const AzureDevOpsConnectionForm = ({ appConnection, onSubmit, projectId }
           )}
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             onClick={onCancel}
             isDisabled={isSubmitting || isRedirecting}
           >

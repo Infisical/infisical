@@ -673,7 +673,7 @@ export const RequestAccessSheet = ({
               Request access
             </Button>
             <Button
-              variant="outline"
+              variant="ghost"
               onClick={requestDiscard}
               disabledReason={pending ? "Wait for the request to send" : undefined}
             >

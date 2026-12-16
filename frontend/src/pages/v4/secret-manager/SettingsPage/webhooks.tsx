@@ -285,7 +285,7 @@ const AddWebhookSheet = ({
               Create webhook
             </Button>
             <SheetClose asChild>
-              <Button variant="outline">Cancel</Button>
+              <Button variant="ghost">Cancel</Button>
             </SheetClose>
           </SheetFooter>
         </form>
@@ -326,7 +326,7 @@ const EditEventsDialog = ({ webhook, onClose }: { webhook: TWebhook; onClose: ()
             <EventsField value={events} onChange={setEvents} />
             <DialogFooter>
               <Button
-                variant="outline"
+                variant="ghost"
                 disabledReason={pending ? "Wait for the save to finish" : undefined}
                 onClick={onClose}
               >
