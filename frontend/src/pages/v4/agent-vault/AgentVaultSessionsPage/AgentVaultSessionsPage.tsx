@@ -682,6 +682,7 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
       <Stack gap={24}>
         <PageHeader
           title="Sessions"
+          description="Create sessions that let your agents reach the services they need."
           badges={<DocumentationLink href={AGENT_VAULT_DOCS.sessions} subject="sessions" />}
           actions={
             <CreateSessionButton
