@@ -204,7 +204,7 @@ export const QoveryConfigurePage = () => {
             <DocumentationLinkBadge href="https://infisical.com/docs/integrations/cloud/qovery" />
           </CardTitle>
           <CardDescription>
-            Choose which environment in Infisical you want to sync to Checkly environment variables.
+            Choose which environment in Infisical you want to sync to Qovery environment variables.
           </CardDescription>
         </CardHeader>
         <CardContent>
