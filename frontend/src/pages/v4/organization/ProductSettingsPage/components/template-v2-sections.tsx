@@ -778,18 +778,15 @@ export const TemplateV2IdentitiesCard = (props: SectionProps) => {
           takenIds={
             new Set(items.flatMap((identity) => (identity.identityId ? [identity.identityId] : [])))
           }
+          takenNames={
+            new Set(
+              items.flatMap((identity) =>
+                identity.identityId ? [] : [identity.name.toLowerCase()]
+              )
+            )
+          }
           onOpenChange={setAdding}
           onAdd={async (entry, roles) => {
-            if (
-              entry.kind === "project" &&
-              items.some(
-                (identity) =>
-                  !identity.identityId && identity.name.toLowerCase() === entry.name.toLowerCase()
-              )
-            ) {
-              failed(`A machine identity named "${entry.name}" is already in this template`);
-              return;
-            }
             onChange(
               patchSection(draft, "identities", [
                 ...items,

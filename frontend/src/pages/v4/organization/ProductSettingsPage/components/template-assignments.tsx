@@ -428,11 +428,14 @@ type Identities = {
 export const AddIdentityDialog = ({
   roleOptions,
   takenIds,
+  takenNames,
   onAdd,
   onOpenChange
 }: {
   roleOptions: MultiSelectOption[];
   takenIds: Set<string>;
+  // Lower-cased names of the identities the template already creates.
+  takenNames?: Set<string>;
   onAdd: (
     entry: { kind: "project"; name: string } | { kind: "org"; id: string; name: string },
     roles: string[]
@@ -462,7 +465,11 @@ export const AddIdentityDialog = ({
       dirty={Boolean(name.trim() || identityId || roles.length)}
       validate={() => ({
         fields: {
-          name: kind === "project" && !name.trim() ? "Enter a name" : undefined,
+          name:
+            (kind === "project" && !name.trim() && "Enter a name") ||
+            (kind === "project" && takenNames?.has(name.trim().toLowerCase())
+              ? "A machine identity with this name is already in this template"
+              : undefined),
           identity: kind === "org" && !picked ? "Select a machine identity" : undefined,
           roles: roles.length ? undefined : "Select at least one role"
         }
