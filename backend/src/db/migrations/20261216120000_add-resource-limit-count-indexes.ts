@@ -3,7 +3,7 @@ import { Knex } from "knex";
 import { TableName } from "../schemas";
 import { createIndexConcurrently, withMigrationConnection } from "./utils/concurrent-index";
 
-// Plan caps count these rows on every create, and the only indexes here led with another column, so each
+// Plan caps count these rows on every create, and none of these columns had an index leading with it, so each
 // count was a full table scan.
 const INDEXES = [
   {
@@ -23,6 +23,36 @@ const INDEXES = [
     column: "orgId",
     name: "idx_app_connections_org_id",
     definition: `ON "${TableName.AppConnection}" ("orgId")`
+  },
+  {
+    table: TableName.ScimToken,
+    column: "orgId",
+    name: "idx_scim_tokens_org_id",
+    definition: `ON "${TableName.ScimToken}" ("orgId")`
+  },
+  {
+    table: TableName.IncidentContact,
+    column: "orgId",
+    name: "idx_incident_contacts_org_id",
+    definition: `ON "${TableName.IncidentContact}" ("orgId")`
+  },
+  {
+    table: TableName.IdentityAuthTemplate,
+    column: "orgId",
+    name: "idx_identity_auth_templates_org_id",
+    definition: `ON "${TableName.IdentityAuthTemplate}" ("orgId")`
+  },
+  {
+    table: TableName.TrustedIps,
+    column: "projectId",
+    name: "idx_trusted_ips_project_id",
+    definition: `ON "${TableName.TrustedIps}" ("projectId")`
+  },
+  {
+    table: TableName.LdapGroupMap,
+    column: "ldapConfigId",
+    name: "idx_ldap_group_maps_ldap_config_id",
+    definition: `ON "${TableName.LdapGroupMap}" ("ldapConfigId")`
   }
 ];
 
