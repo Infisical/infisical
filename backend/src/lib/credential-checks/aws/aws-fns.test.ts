@@ -1,6 +1,22 @@
 import { describe, expect, test } from "vitest";
 
-import { parseSignedGetCallerIdentityRequest } from "./aws-fns";
+import { isAwsRootPrincipalArn, parseSignedGetCallerIdentityRequest } from "./aws-fns";
+
+describe("isAwsRootPrincipalArn", () => {
+  test.each(["arn:aws:iam::123456789012:root", "arn:aws-us-gov:iam::123456789012:root"])("is true for %s", (arn) => {
+    expect(isAwsRootPrincipalArn(arn)).toBe(true);
+  });
+
+  test.each([
+    "arn:aws:iam::123456789012:user/root",
+    "arn:aws:iam::123456789012:role/root",
+    "arn:aws:sts::123456789012:assumed-role/root/session",
+    "arn:aws:sts::123456789012:root",
+    "root"
+  ])("is false for %s", (arn) => {
+    expect(isAwsRootPrincipalArn(arn)).toBe(false);
+  });
+});
 
 describe("parseSignedGetCallerIdentityRequest", () => {
   const authorizationFor = (region: string) =>
