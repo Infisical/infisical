@@ -24,6 +24,10 @@
 .mutedText {
   color: var(--cipher-muted);
 }
+/* A long URL or host in a narrow details column breaks anywhere rather than overflowing it. */
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+}
 /* A service's host after its name on the same line. It takes only the room the name leaves, so the name truncates last. */
 .inlineTarget {
   flex: 1 1 0;

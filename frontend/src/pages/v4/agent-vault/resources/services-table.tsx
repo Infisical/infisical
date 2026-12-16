@@ -104,7 +104,7 @@ const HostList = ({ hosts }: { hosts: string[] }) => {
   );
 };
 
-export const Target = ({ service }: { service: TAgentVaultService }) => {
+const Target = ({ service }: { service: TAgentVaultService }) => {
   if (service.type === AgentVaultServiceType.Http) {
     return <HostList hosts={displayHostPattern(service.hostPattern).split(", ")} />;
   }
@@ -189,22 +189,31 @@ const ORG_CONNECTION_BADGES = {
   [OrgConnection.NotConnected]: { tone: "warn", icon: "alert-c" }
 } as const;
 
-const OrgConnectionCell = ({ service }: { service: TAgentVaultService }) => {
-  const connection = orgConnectionOf(service);
-  const reason = orgConnectionReasonOf(service, connection);
-  const label = ORG_CONNECTION_LABELS[connection];
-  if (connection === OrgConnection.EachMember || connection === OrgConnection.Passthrough)
-    return (
-      <TooltipText content={reason}>
-        <span className={css.mutedText}>{label}</span>
-      </TooltipText>
-    );
+export const OrgConnectionBadge = ({
+  connection,
+  reason
+}: {
+  connection: keyof typeof ORG_CONNECTION_BADGES;
+  reason?: string;
+}) => {
   const { tone, icon } = ORG_CONNECTION_BADGES[connection];
   return (
     <Badge tone={tone} icon={icon} reason={reason}>
-      {label}
+      {ORG_CONNECTION_LABELS[connection]}
     </Badge>
   );
+};
+
+const OrgConnectionCell = ({ service }: { service: TAgentVaultService }) => {
+  const connection = orgConnectionOf(service);
+  const reason = orgConnectionReasonOf(service, connection);
+  if (connection === OrgConnection.EachMember || connection === OrgConnection.Passthrough)
+    return (
+      <TooltipText content={reason}>
+        <span className={css.mutedText}>{ORG_CONNECTION_LABELS[connection]}</span>
+      </TooltipText>
+    );
+  return <OrgConnectionBadge connection={connection} reason={reason} />;
 };
 
 const serviceMedia = (service: TListedService) => (

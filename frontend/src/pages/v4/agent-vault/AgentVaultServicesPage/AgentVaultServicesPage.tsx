@@ -170,7 +170,7 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
           onOpen={(service) => setOpened({ id: service.id })}
           onManageAccess={
             canManageGrants
-              ? (service) => setOpened({ id: service.id, tab: ServiceDetailsTab.Members })
+              ? (service) => setOpened({ id: service.id, tab: ServiceDetailsTab.DirectAccess })
               : undefined
           }
         />

@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { Badge, Count } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
@@ -18,50 +18,147 @@ import { Meta, SmallText } from "@infisical/cipher/ui/text";
 
 import {
   credentialLabel,
+  displayHostPattern,
+  hasDatabase,
   hostPatternOf,
-  SERVICE_TYPE_LABELS
+  SERVICE_TYPE_LABELS,
+  TRANSPORT_LABELS
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
+import {
+  ORG_CONNECTION_LABELS,
+  OrgConnection,
+  orgConnectionOf,
+  orgConnectionReasonOf
+} from "@app/components/agent-vault/serviceConnection";
 import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import {
   AgentVaultCredentialType,
-  AgentVaultGrantTargetType
+  AgentVaultGrantTargetType,
+  AgentVaultServiceType
 } from "@app/hooks/api/agentVault/enums";
-import type { TAgentVaultService } from "@app/hooks/api/agentVault/types";
+import type { TAgentVaultNativeTls, TAgentVaultService } from "@app/hooks/api/agentVault/types";
 
 import { v4Path } from "../../links";
-import { AgentVaultDocs } from "./agent-vault-utils";
+import { AgentVaultDocs, formatDay, targetOf } from "./agent-vault-utils";
 import { ManageAccessPanel } from "./manage-access-sheet";
-import { type TListedService, Target } from "./services-table";
-import { DateCell, ServiceIcon } from "./shared";
+import { OrgConnectionBadge, type TListedService } from "./services-table";
+import { ServiceIcon } from "./shared";
+
+import css from "./resources.module.css";
 
 const bundleRoute = v4Path(
   "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
 );
 
 export enum ServiceDetailsTab {
-  Members = "members",
+  DirectAccess = "direct-access",
   AccessBundles = "access-bundles"
 }
 
-// Whose sign-in the service sends: one the admin saved for everyone, or each member's own.
-const signedInAsOf = (service: TAgentVaultService) => {
-  const { credential } = service;
-  if (credential.type === AgentVaultCredentialType.Passthrough) return null;
-  const isEachMembers =
-    "memberProvidedFields" in credential && Boolean(credential.memberProvidedFields?.length);
-  return isEachMembers ? "Each member" : "The organization";
+// A short list reads better by name; a long one would push the rest of the details out of view.
+const TOOLS_LISTED = 5;
+
+const tlsSummary = (tls: TAgentVaultNativeTls) => {
+  if (!tls.enabled) return "Off";
+  if (!tls.verify) return "On, doesn't verify the certificate";
+  return tls.ca ? "On, verifies the certificate with a custom CA" : "On, verifies the certificate";
 };
 
-const ServiceSummary = ({ service }: { service: TListedService }) => {
-  const signedInAs = signedInAsOf(service);
-  const items: DataListItem[] = [
-    ["Target", <Target key="target" service={service} />],
-    ["Credential", credentialLabel(service.type, service.credential.type)],
-    ...(signedInAs ? [["Signed in as", signedInAs] as DataListItem] : []),
-    ["Created", <DateCell key="created" value={service.createdAt} />]
-  ];
-  return <DataList variant="props" items={items} />;
+const TargetValue = ({ service }: { service: TAgentVaultService }) => {
+  if (service.type !== AgentVaultServiceType.Http)
+    return <span className={css.wrapAnywhere}>{targetOf(service)}</span>;
+  return (
+    <Stack gap={2}>
+      {displayHostPattern(service.hostPattern)
+        .split(", ")
+        .map((host) => (
+          <span key={host} className={css.wrapAnywhere}>
+            {host}
+          </span>
+        ))}
+    </Stack>
+  );
 };
+
+const ConnectionValue = ({
+  service,
+  connection
+}: {
+  service: TAgentVaultService;
+  connection: Exclude<OrgConnection, OrgConnection.Passthrough>;
+}) => {
+  const reason = orgConnectionReasonOf(service, connection);
+  return (
+    <Stack gap={4} align="start">
+      {connection === OrgConnection.EachMember ? (
+        <span>{ORG_CONNECTION_LABELS[connection]}</span>
+      ) : (
+        <OrgConnectionBadge connection={connection} />
+      )}
+      {reason && <SmallText muted>{reason}</SmallText>}
+    </Stack>
+  );
+};
+
+const detailsOf = (service: TAgentVaultService): DataListItem[] => {
+  const { credential } = service;
+  const connection = orgConnectionOf(service);
+  const orgOAuth =
+    credential.type === AgentVaultCredentialType.OAuth && connection !== OrgConnection.EachMember
+      ? credential
+      : null;
+  const items: [string, ReactNode][] = [
+    [
+      service.type === AgentVaultServiceType.Mcp ? "Server URL" : "Target",
+      <TargetValue key="target" service={service} />
+    ]
+  ];
+  if (service.type === AgentVaultServiceType.Mcp) {
+    const tools = service.allowedTools;
+    let toolsText = "All tools";
+    if (tools) toolsText = tools.length > TOOLS_LISTED ? `${tools.length} tools` : tools.join(", ");
+    items.push(["Transport", TRANSPORT_LABELS[service.transport]], ["Tools", toolsText]);
+  }
+  if (service.type === AgentVaultServiceType.Http)
+    items.push(
+      [
+        "Methods",
+        service.allowedMethods?.length ? service.allowedMethods.join(", ") : "All methods"
+      ],
+      [
+        "Path prefixes",
+        service.allowedPathPrefixes?.length ? service.allowedPathPrefixes.join(", ") : "Every path"
+      ]
+    );
+  if (hasDatabase(service.type) && "tls" in service) items.push(["TLS", tlsSummary(service.tls)]);
+  items.push(["Credential", credentialLabel(service.type, credential.type)]);
+  if (connection !== OrgConnection.Passthrough)
+    items.push([
+      "Connection",
+      <ConnectionValue key="connection" service={service} connection={connection} />
+    ]);
+  if (orgOAuth?.variable) items.push(["OAuth variable", orgOAuth.variable.key]);
+  else if (orgOAuth?.grantedScopes.length)
+    items.push(["Scopes", orgOAuth.grantedScopes.join(", ")]);
+  if (orgOAuth?.authorizedAt) items.push(["Signed in", formatDay(orgOAuth.authorizedAt)]);
+  if ("customHeaders" in service && service.customHeaders.length)
+    items.push(["Custom headers", service.customHeaders.map((header) => header.name).join(", ")]);
+  if (service.type === AgentVaultServiceType.Http && service.substitutions.length)
+    items.push([
+      "Substitutions",
+      service.substitutions.map((substitution) => substitution.placeholder).join(", ")
+    ]);
+  // Left out for a caller who can't read hooks, so no row claims there is none.
+  if (service.hook !== undefined) items.push(["Hook", service.hook?.name ?? "Off"]);
+  items.push(["Created", formatDay(service.createdAt)]);
+  if (service.updatedAt !== service.createdAt)
+    items.push(["Updated", formatDay(service.updatedAt)]);
+  return items;
+};
+
+const ServiceSummary = ({ service }: { service: TListedService }) => (
+  <DataList variant="props" items={detailsOf(service)} />
+);
 
 const AccessBundlesPanel = ({
   orgId,
@@ -127,7 +224,7 @@ export const ServiceDetailsSheet = ({
   onOpenChange: (open: boolean) => void;
 }) => {
   const tabs = [
-    ...(canManageGrants ? [ServiceDetailsTab.Members] : []),
+    ...(canManageGrants ? [ServiceDetailsTab.DirectAccess] : []),
     ServiceDetailsTab.AccessBundles
   ];
   const [chosenTab, setChosenTab] = useState(initialTab);
@@ -141,7 +238,7 @@ export const ServiceDetailsSheet = ({
   const grants = service?.directGrants;
   const grantCount = grants ? grants.users + grants.groups + grants.machineIdentities : undefined;
   const labels: Record<ServiceDetailsTab, { label: string; count?: number }> = {
-    [ServiceDetailsTab.Members]: { label: "Members", count: grantCount },
+    [ServiceDetailsTab.DirectAccess]: { label: "Direct access", count: grantCount },
     [ServiceDetailsTab.AccessBundles]: {
       label: "Access bundles",
       count: service?.accessBundles?.length
@@ -196,10 +293,11 @@ export const ServiceDetailsSheet = ({
               }
             />
             <SheetBody {...panel}>
-              {activeTab === ServiceDetailsTab.Members ? (
+              {activeTab === ServiceDetailsTab.DirectAccess ? (
                 <Stack gap={16}>
                   <SmallText muted>
-                    Members granted this service on its own, without an access bundle.{" "}
+                    Users, groups and machine identities who can use this service without an access
+                    bundle.{" "}
                     <DocumentationLink
                       href={AgentVaultDocs.serviceDirectGrants}
                       subject="direct grants"
@@ -219,7 +317,7 @@ export const ServiceDetailsSheet = ({
                 <AccessBundlesPanel orgId={orgId} projectId={projectId} service={service} />
               )}
             </SheetBody>
-            {activeTab === ServiceDetailsTab.Members && (
+            {activeTab === ServiceDetailsTab.DirectAccess && (
               <SheetFooter>
                 <Meta mono={false}>Changes save automatically</Meta>
               </SheetFooter>
