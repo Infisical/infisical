@@ -10,6 +10,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DiscardChangesAlertDialog,
   Field,
   FieldLabel,
   Input,
@@ -26,7 +27,7 @@ import {
   TProjectTemplateV2Draft,
   TSectionUpdate
 } from "@app/helpers/projectTemplateV2";
-import { useDebounce } from "@app/hooks";
+import { useDebounce, useDiscardChangesGuard } from "@app/hooks";
 import { useSearchOrgIdentityMemberships } from "@app/hooks/api";
 
 import {
@@ -97,110 +98,124 @@ const AddIdentityDialog = ({
     }
     onOpenChange(open);
   };
+  const { confirmDiscard, isDiscardDialogOpen, requestDiscard, setIsDiscardDialogOpen } =
+    useDiscardChangesGuard({
+      isDirty: Boolean(trimmedName || picked || roles.length),
+      onDiscard: () => close(false)
+    });
 
   const isCreate = mode === AddMode.CreateNew;
   const canSubmit = roles.length > 0 && (isCreate ? Boolean(trimmedName) && !nameTaken : picked);
 
   return (
-    <Dialog open={isOpen} onOpenChange={close}>
-      <DialogContent className="max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Add Machine Identity to Template</DialogTitle>
-          <DialogDescription>
-            Create a new machine identity or assign an existing one
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-center gap-x-2">
-            <Tabs
-              value={mode}
-              onValueChange={(value) => setMode(value as AddMode)}
-              className="w-3/4"
-            >
-              <TabsList variant="filled" className="w-full">
-                <TabsTrigger value={AddMode.CreateNew}>Create New</TabsTrigger>
-                <TabsTrigger value={AddMode.AssignExisting}>Assign Existing</TabsTrigger>
-              </TabsList>
-            </Tabs>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <InfoIcon size={16} className="text-muted" />
-              </TooltipTrigger>
-              <TooltipContent className="max-w-sm">
-                Create New adds a project-managed identity to every linked project. Assign Existing
-                gives an organization identity access to them.
-              </TooltipContent>
-            </Tooltip>
-          </div>
-          {isCreate ? (
+    <>
+      <Dialog open={isOpen} onOpenChange={(open) => (open ? close(true) : requestDiscard())}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Add Machine Identity to Template</DialogTitle>
+            <DialogDescription>
+              Create a new machine identity or assign an existing one
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <div className="flex items-center justify-center gap-x-2">
+              <Tabs
+                value={mode}
+                onValueChange={(value) => setMode(value as AddMode)}
+                className="w-3/4"
+              >
+                <TabsList variant="filled" className="w-full">
+                  <TabsTrigger value={AddMode.CreateNew}>Create New</TabsTrigger>
+                  <TabsTrigger value={AddMode.AssignExisting}>Assign Existing</TabsTrigger>
+                </TabsList>
+              </Tabs>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <InfoIcon size={16} className="text-muted" />
+                </TooltipTrigger>
+                <TooltipContent className="max-w-sm">
+                  Create New adds a project-managed identity to every linked project. Assign
+                  Existing gives an organization identity access to them.
+                </TooltipContent>
+              </Tooltip>
+            </div>
+            {isCreate ? (
+              <Field>
+                <FieldLabel>Name</FieldLabel>
+                <Input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Machine identity name..."
+                  autoComplete="off"
+                />
+                {nameTaken && (
+                  <span className="text-xs text-danger">
+                    This template already creates an identity with that name.
+                  </span>
+                )}
+              </Field>
+            ) : (
+              <Field>
+                <FieldLabel>Machine Identity</FieldLabel>
+                <Combobox
+                  value={picked}
+                  isClearable={false}
+                  onValueChange={setPicked}
+                  isLoading={isPending}
+                  placeholder="Select machine identity..."
+                  searchAriaLabel="Search machine identities"
+                  options={options}
+                  getOptionValue={(option) => option.id}
+                  getOptionLabel={(option) => option.name}
+                  onSearchChange={setSearch}
+                />
+              </Field>
+            )}
             <Field>
-              <FieldLabel>Name</FieldLabel>
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Machine identity name..."
-                autoComplete="off"
-              />
-              {nameTaken && (
-                <span className="text-xs text-danger">
-                  This template already creates an identity with that name.
-                </span>
-              )}
-            </Field>
-          ) : (
-            <Field>
-              <FieldLabel>Machine Identity</FieldLabel>
+              <FieldLabel>Select roles</FieldLabel>
               <Combobox
-                value={picked}
-                isClearable={false}
-                onValueChange={setPicked}
-                isLoading={isPending}
-                placeholder="Select machine identity..."
-                searchAriaLabel="Search machine identities"
-                options={options}
-                getOptionValue={(option) => option.id}
+                multiple
+                options={roleOptions}
+                value={roles}
+                onValueChange={setRoles}
+                getOptionValue={(option) => option.slug}
+                getOptionKeywords={(option) => [option.slug]}
                 getOptionLabel={(option) => option.name}
-                onSearchChange={setSearch}
+                placeholder="Select roles..."
+                searchAriaLabel="Search roles"
               />
             </Field>
-          )}
-          <Field>
-            <FieldLabel>Select roles</FieldLabel>
-            <Combobox
-              multiple
-              options={roleOptions}
-              value={roles}
-              onValueChange={setRoles}
-              getOptionValue={(option) => option.slug}
-              getOptionKeywords={(option) => [option.slug]}
-              getOptionLabel={(option) => option.name}
-              placeholder="Select roles..."
-              searchAriaLabel="Search roles"
-            />
-          </Field>
-        </div>
-        <DialogFooter className="mt-4">
-          <Button variant="ghost" onClick={() => close(false)}>
-            Cancel
-          </Button>
-          <Button
-            variant="project"
-            isDisabled={!canSubmit}
-            onClick={() => {
-              onAdd(
-                isCreate
-                  ? { name: trimmedName }
-                  : { identityId: picked?.id, name: picked?.name ?? "" },
-                roles.map(({ slug }) => slug)
-              );
-              close(false);
-            }}
-          >
-            {isCreate ? "Add to Template" : "Assign to Template"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          </div>
+          <DialogFooter className="mt-4">
+            <Button variant="ghost" onClick={() => close(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="project"
+              isDisabled={!canSubmit}
+              onClick={() => {
+                onAdd(
+                  isCreate
+                    ? { name: trimmedName }
+                    : { identityId: picked?.id, name: picked?.name ?? "" },
+                  roles.map(({ slug }) => slug)
+                );
+                close(false);
+              }}
+            >
+              {isCreate ? "Add to Template" : "Assign to Template"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <DiscardChangesAlertDialog
+        open={isDiscardDialogOpen}
+        onOpenChange={setIsDiscardDialogOpen}
+        onDiscard={confirmDiscard}
+        title="Discard Changes?"
+        description="Your selections will be lost."
+      />
+    </>
   );
 };
 

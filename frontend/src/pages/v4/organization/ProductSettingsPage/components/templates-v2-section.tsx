@@ -51,10 +51,8 @@ export const ProjectTemplatesV2Section = ({
   const { permission } = useOrgPermission();
   const { data: subscription } = productSettings.useSubscription(orgId);
   const licensed = Boolean(subscription?.projectTemplates);
-  const { data, isPending } = productSettings.useProjectTemplatesV2(
-    { type: projectType },
-    { enabled: licensed }
-  );
+  // Not gated on the plan: after a downgrade, saved templates stay listed so they can still be deleted.
+  const { data, isPending } = productSettings.useProjectTemplatesV2({ type: projectType });
   const templates = data?.projectTemplates ?? [];
   const createTemplate = productSettings.useCreateProjectTemplateV2();
   const deleteTemplate = productSettings.useDeleteProjectTemplateV2();
@@ -135,7 +133,7 @@ export const ProjectTemplatesV2Section = ({
     }
   };
 
-  const loading = licensed && isPending;
+  const loading = isPending;
   return (
     <>
       <SettingsCard
@@ -193,18 +191,8 @@ export const ProjectTemplatesV2Section = ({
             }}
           />
         ) : (
-          (licensed && templates.length > 0 && (
-            <NoResultsState onClear={() => list.setSearch("")} />
-          )) || (
-            <EmptyState
-              size="sm"
-              icon="layout-grid"
-              title={
-                licensed
-                  ? "No project templates"
-                  : "Project templates are not included in your plan"
-              }
-            />
+          (templates.length > 0 && <NoResultsState onClear={() => list.setSearch("")} />) || (
+            <EmptyState size="sm" icon="layout-grid" title="No project templates" />
           )
         )}
       </SettingsCard>

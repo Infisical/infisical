@@ -62,10 +62,11 @@ export const ProjectTemplatesV2Section = ({ projectType, getTemplateLink }: Prop
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search.trim());
 
-  const { data, isPending } = useListProjectTemplatesV2(
-    { type: projectType, search: debouncedSearch || undefined },
-    { enabled: subscription?.projectTemplates }
-  );
+  // Not gated on the plan: after a downgrade, saved templates stay listed so they can still be deleted.
+  const { data, isPending } = useListProjectTemplatesV2({
+    type: projectType,
+    search: debouncedSearch || undefined
+  });
   const templates = data?.projectTemplates ?? [];
   const deleteTemplate = useDeleteProjectTemplateV2();
 
@@ -87,9 +88,8 @@ export const ProjectTemplatesV2Section = ({ projectType, getTemplateLink }: Prop
     handlePopUpClose("deleteTemplate");
   };
 
-  const isLoading = Boolean(subscription?.projectTemplates) && isPending;
-  const shouldShowEmptyState =
-    !subscription?.projectTemplates || (!isPending && templates.length === 0);
+  const isLoading = isPending;
+  const shouldShowEmptyState = !isPending && templates.length === 0;
 
   return (
     <>

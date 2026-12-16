@@ -247,11 +247,6 @@ const TemplateV2Editor = ({
       reset(next);
       setConflict(false);
       saved(`Project template "${next.name}" saved`);
-      // A role added in this session gets its saved id as its key, so follow it there.
-      const openRole = role && draft.roles.items.find((item) => item.key === role);
-      const savedRole =
-        openRole && next.accessControl.roles.items.find((item) => item.slug === openRole.slug);
-      if (savedRole && savedRole.id !== role) go(roleLink(links.template, savedRole.id));
     } catch (error) {
       if (isTemplateV2ConflictError(error)) {
         setConflict(true);
@@ -285,10 +280,11 @@ const TemplateV2Editor = ({
     }
   };
 
+  // A save resets the draft to the saved template, so edits made while it runs would be lost.
   const sectionProps: SectionProps = {
     draft,
     projectType: base.type,
-    canEdit,
+    canEdit: canEdit && !update.isPending,
     onChange: setDraft
   };
 
@@ -362,24 +358,27 @@ const TemplateV2Editor = ({
           <TemplateV2IdentitiesCard {...sectionProps} />
         </Stack>
       )}
-      <div className={styles.fabDock} data-active={changes > 0 || undefined}>
-        <FloatingActionBar
-          label="Pending change actions"
-          count={changes}
-          noun={pendingNoun(changes)}
-          clearLabel="Discard changes"
-          onClear={() => setDiscarding(true)}
-          actions={[
-            {
-              label: "Save",
-              icon: "check",
-              loading: update.isPending,
-              disabledReason: canEdit ? undefined : RESTRICTED,
-              onClick: save
-            }
-          ]}
-        />
-      </div>
+      {/* The role editor keeps unsaved policies of its own, so the template is saved only from the template page. */}
+      {!role && (
+        <div className={styles.fabDock} data-active={changes > 0 || undefined}>
+          <FloatingActionBar
+            label="Pending change actions"
+            count={changes}
+            noun={pendingNoun(changes)}
+            clearLabel="Discard changes"
+            onClear={() => setDiscarding(true)}
+            actions={[
+              {
+                label: "Save",
+                icon: "check",
+                loading: update.isPending,
+                disabledReason: canEdit ? undefined : RESTRICTED,
+                onClick: save
+              }
+            ]}
+          />
+        </div>
+      )}
       {editingDetails && (
         <TemplateV2DetailsDialog
           title="Edit template details"
@@ -461,32 +460,22 @@ export const TemplateV2Detail = ({
     data: template,
     isPending,
     refetch
-  } = productSettings.useProjectTemplateV2(templateId, { enabled: canRead && inPlan });
-  const canEdit = permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.ProjectTemplates);
+  } = productSettings.useProjectTemplateV2(templateId, { enabled: canRead });
+  // After a downgrade the template stays readable and deletable; only editing needs the plan.
+  const canEdit =
+    inPlan && permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.ProjectTemplates);
   const canDelete = permission.can(
     OrgPermissionActions.Delete,
     OrgPermissionSubjects.ProjectTemplates
   );
 
   let body;
-  if (permissionPending || subscriptionPending || (canRead && inPlan && isPending))
+  if (permissionPending || subscriptionPending || (canRead && isPending))
     body = <PageLoader label="Loading project template" />;
   else if (!canRead)
     body = (
       <AccessRestricted
         missing={[orgPermission(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates)]}
-      />
-    );
-  else if (!inPlan)
-    body = (
-      <EmptyState
-        icon="layout-grid"
-        title="Your plan doesn't include project templates"
-        actions={
-          <Button variant="outline" icon="chev-left" asChild>
-            <a href={links.back}>{links.backLabel}</a>
-          </Button>
-        }
       />
     );
   else if (!template || template.type !== projectType)

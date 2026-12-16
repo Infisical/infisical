@@ -25,8 +25,31 @@ export const fetchProjectTemplatesV2 = async (params: TListProjectTemplatesV2DTO
   return data;
 };
 
+const LIST_PAGE_SIZE = 100;
+
+// The API returns at most 100 templates per page, and the lists search and page over the whole set.
+export const fetchAllProjectTemplatesV2 = async (
+  params: Omit<TListProjectTemplatesV2DTO, "offset" | "limit">
+) => {
+  const projectTemplates: TListProjectTemplatesV2Response["projectTemplates"] = [];
+  let totalCount = 0;
+  do {
+    // eslint-disable-next-line no-await-in-loop
+    const page = await fetchProjectTemplatesV2({
+      ...params,
+      offset: projectTemplates.length,
+      limit: LIST_PAGE_SIZE
+    });
+    totalCount = page.totalCount;
+    projectTemplates.push(...page.projectTemplates);
+    if (!page.projectTemplates.length) break;
+  } while (projectTemplates.length < totalCount);
+
+  return { projectTemplates, totalCount };
+};
+
 export const useListProjectTemplatesV2 = (
-  params: TListProjectTemplatesV2DTO = {},
+  params: Omit<TListProjectTemplatesV2DTO, "offset" | "limit"> = {},
   options?: Omit<
     UseQueryOptions<
       TListProjectTemplatesV2Response,
@@ -39,7 +62,7 @@ export const useListProjectTemplatesV2 = (
 ) => {
   return useQuery({
     queryKey: projectTemplateV2Keys.list(params),
-    queryFn: () => fetchProjectTemplatesV2(params),
+    queryFn: () => fetchAllProjectTemplatesV2(params),
     ...options
   });
 };

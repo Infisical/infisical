@@ -86,11 +86,16 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
     "deleteTemplate"
   ] as const);
 
-  const canEdit = permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.ProjectTemplates);
+  // After a downgrade the template stays readable and deletable; only editing needs the plan.
+  const canEdit =
+    Boolean(subscription?.projectTemplates) &&
+    permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.ProjectTemplates);
   const canDelete = permission.can(
     OrgPermissionActions.Delete,
     OrgPermissionSubjects.ProjectTemplates
   );
+  // A save resets the draft to the saved template, so edits made while it runs would be lost.
+  const canEditSections = canEdit && !updateTemplate.isPending;
   const withEnvironments = template.type === ProjectType.SecretManager;
   const changeCount = countTemplateV2Changes(savedDraft, draft);
   const blockingProblem = findBlockingProblem(draft, withEnvironments);
@@ -233,7 +238,7 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
           <TemplateV2EnvironmentsSection
             section={draft.environments}
             onChange={sectionChange.environments}
-            isEditable={canEdit}
+            isEditable={canEditSections}
             environmentLimit={subscription.environmentLimit}
             showErrors={hasTriedSaving}
           />
@@ -242,25 +247,25 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
           draft={draft}
           projectType={template.type}
           onChange={sectionChange.roles}
-          isEditable={canEdit}
+          isEditable={canEditSections}
         />
         <TemplateV2UsersSection
           section={draft.users}
           onChange={sectionChange.users}
           roleOptions={roleOptions}
-          isEditable={canEdit}
+          isEditable={canEditSections}
         />
         <TemplateV2GroupsSection
           section={draft.groups}
           onChange={sectionChange.groups}
           roleOptions={roleOptions}
-          isEditable={canEdit}
+          isEditable={canEditSections}
         />
         <TemplateV2IdentitiesSection
           section={draft.identities}
           onChange={sectionChange.identities}
           roleOptions={roleOptions}
-          isEditable={canEdit}
+          isEditable={canEditSections}
         />
       </div>
       <ProjectTemplateV2DetailsModal

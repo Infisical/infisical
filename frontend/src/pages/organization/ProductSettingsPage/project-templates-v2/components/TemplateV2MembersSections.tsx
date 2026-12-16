@@ -10,6 +10,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DiscardChangesAlertDialog,
   Field,
   FieldLabel
 } from "@app/components/v3";
@@ -19,6 +20,7 @@ import {
   TProjectTemplateV2Draft,
   TSectionUpdate
 } from "@app/helpers/projectTemplateV2";
+import { useDiscardChangesGuard } from "@app/hooks";
 import { useGetOrganizationGroups } from "@app/hooks/api";
 import { useGetOrgUsers } from "@app/hooks/api/users";
 
@@ -63,69 +65,83 @@ const AddAssigneesDialog = ({
     }
     onOpenChange(open);
   };
+  const { confirmDiscard, isDiscardDialogOpen, requestDiscard, setIsDiscardDialogOpen } =
+    useDiscardChangesGuard({
+      isDirty: picks.length > 0 || roles.length > 0,
+      onDiscard: () => close(false)
+    });
 
   return (
-    <Dialog open={isOpen} onOpenChange={close}>
-      <DialogContent className="max-w-xl">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            Select {noun} and roles to add to this project template
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-4">
-          <Field>
-            <FieldLabel>Select {noun}</FieldLabel>
-            <Combobox
-              multiple
-              options={options}
-              value={picks}
-              onValueChange={setPicks}
-              getOptionValue={(option) => option.value}
-              getOptionKeywords={(option) => [option.value]}
-              getOptionLabel={(option) => option.label}
-              placeholder={`Select one or more ${noun}...`}
-              searchAriaLabel={`Search ${noun}`}
-              emptyMessage={() =>
-                options.length === 0 ? `Every one is already in this template` : "No matches"
-              }
-            />
-          </Field>
-          <Field>
-            <FieldLabel>Select roles</FieldLabel>
-            <Combobox
-              multiple
-              options={roleOptions}
-              value={roles}
-              onValueChange={setRoles}
-              getOptionValue={(option) => option.slug}
-              getOptionKeywords={(option) => [option.slug]}
-              getOptionLabel={(option) => option.name}
-              placeholder="Select roles..."
-              searchAriaLabel="Search roles"
-            />
-          </Field>
-        </div>
-        <DialogFooter className="mt-4">
-          <Button variant="ghost" onClick={() => close(false)}>
-            Cancel
-          </Button>
-          <Button
-            variant="project"
-            isDisabled={picks.length === 0 || roles.length === 0}
-            onClick={() => {
-              onAdd(
-                picks,
-                roles.map(({ slug }) => slug)
-              );
-              close(false);
-            }}
-          >
-            {submitLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog open={isOpen} onOpenChange={(open) => (open ? close(true) : requestDiscard())}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>
+              Select {noun} and roles to add to this project template
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <Field>
+              <FieldLabel>Select {noun}</FieldLabel>
+              <Combobox
+                multiple
+                options={options}
+                value={picks}
+                onValueChange={setPicks}
+                getOptionValue={(option) => option.value}
+                getOptionKeywords={(option) => [option.value]}
+                getOptionLabel={(option) => option.label}
+                placeholder={`Select one or more ${noun}...`}
+                searchAriaLabel={`Search ${noun}`}
+                emptyMessage={() =>
+                  options.length === 0 ? `Every one is already in this template` : "No matches"
+                }
+              />
+            </Field>
+            <Field>
+              <FieldLabel>Select roles</FieldLabel>
+              <Combobox
+                multiple
+                options={roleOptions}
+                value={roles}
+                onValueChange={setRoles}
+                getOptionValue={(option) => option.slug}
+                getOptionKeywords={(option) => [option.slug]}
+                getOptionLabel={(option) => option.name}
+                placeholder="Select roles..."
+                searchAriaLabel="Search roles"
+              />
+            </Field>
+          </div>
+          <DialogFooter className="mt-4">
+            <Button variant="ghost" onClick={() => close(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="project"
+              isDisabled={picks.length === 0 || roles.length === 0}
+              onClick={() => {
+                onAdd(
+                  picks,
+                  roles.map(({ slug }) => slug)
+                );
+                close(false);
+              }}
+            >
+              {submitLabel}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <DiscardChangesAlertDialog
+        open={isDiscardDialogOpen}
+        onOpenChange={setIsDiscardDialogOpen}
+        onDiscard={confirmDiscard}
+        title="Discard Changes?"
+        description="Your selections will be lost."
+      />
+    </>
   );
 };
 
