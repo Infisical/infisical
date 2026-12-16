@@ -38,7 +38,7 @@ const COMMUNITY_LINKS: {
   icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" | "false" }>;
 }[] = [
   {
-    label: "29k+ Stars",
+    label: "34k+ Stars",
     href: "https://github.com/Infisical/infisical",
     resource: "github",
     icon: SiGithub

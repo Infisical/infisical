@@ -10,7 +10,6 @@ import {
   DialogTitle
 } from "@infisical/cipher/ui/dialog";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { SmallText } from "@infisical/cipher/ui/text";
 import { TooltipText } from "@infisical/cipher/ui/tooltip";
@@ -55,11 +54,11 @@ import { useV4Adapter, useV4Mode } from "../data/adapters";
 import { orgHref } from "../links";
 import { useResolveV4Href } from "../resolveV4Href";
 import { CapabilityUpgradeGate } from "./CapabilityUpgradeGate";
-import { productHue, productLabel } from "./product-hue";
+import { productLabel } from "./product-hue";
 import { ProductIcon } from "./product-icon";
 import { ProductUpgradeDialog } from "./ProductUpgradeDialog";
 import { ProductUpgradeSuccessDialog } from "./ProductUpgradeSuccessDialog";
-import { focusUpgradeDialog, UpgradeDialogLayout } from "./UpgradeDialogLayout";
+import { focusUpgradeDialog } from "./UpgradeDialogLayout";
 
 const CONTACT_SALES_URL = "https://infisical.com/talk-to-us";
 
@@ -373,14 +372,11 @@ const ProductUpgradeGate = ({
 
   if (isResolvingAccess || overview.isPending || catalog.isPending || checkingBillingReturn) {
     return (
-      <UpgradeDialogLayout
-        key="loading"
-        busy
-        scopeName={productName}
-        icon={<ProductIcon product={{ id: intent.productKey, name: productName }} size={24} />}
-        title={intent.upgradeLabel ?? `Unlock ${productName}`}
-        hue={productHue(intent.productKey)}
-        seed={intent.productKey}
+      <ProductUpgradeDialog
+        loading
+        productName={productName}
+        productKey={intent.productKey}
+        upgradeLabel={intent.upgradeLabel ?? `Unlock ${productName}`}
         onOpenChange={(open) => {
           if (!open && !hasTrackedView.current) {
             hasTrackedView.current = true;
@@ -388,13 +384,7 @@ const ProductUpgradeGate = ({
           }
           onOpenChange(open);
         }}
-        footer={<Skeleton height={32} width="100%" />}
-      >
-        <div className="flex flex-col gap-6" aria-label={`Loading plan details for ${productName}`}>
-          <Skeleton height={32} width="60%" />
-          <Skeleton lines={6} />
-        </div>
-      </UpgradeDialogLayout>
+      />
     );
   }
 

@@ -26,6 +26,19 @@ const path = v4Path("/organizations/$orgId/projects/secret-management/$projectId
 
 const APP_CONNECTIONS_TAB = "app-connections";
 
+const documentationFor = (tab: string | undefined) => {
+  if (tab === SECRET_SYNCS_TAB)
+    return <DocumentationLink href={SYNC_DOCS} subject="secret syncs" />;
+  if (tab === APP_CONNECTIONS_TAB)
+    return (
+      <DocumentationLink
+        href="https://infisical.com/docs/integrations/app-connections/overview"
+        subject="app connections"
+      />
+    );
+  return null;
+};
+
 const IntegrationsPageContent = () => {
   const { orgId, projectId } = useProjectScope();
   const { selectedTab } = useSearch({ from: route });
@@ -94,11 +107,7 @@ const IntegrationsPageContent = () => {
       <Stack gap={24}>
         <PageHeader
           title="Integrations"
-          badges={
-            activeTab === SECRET_SYNCS_TAB ? (
-              <DocumentationLink href={SYNC_DOCS} subject="secret syncs" />
-            ) : undefined
-          }
+          badges={documentationFor(activeTab)}
           tabs={
             <Tabs
               label="Integration sections"

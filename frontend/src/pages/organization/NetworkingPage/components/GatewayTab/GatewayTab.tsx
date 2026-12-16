@@ -81,6 +81,7 @@ import { gatewaysQueryKeys } from "@app/hooks/api/gateways";
 import { useDeleteGatewayV2ById, useTriggerGatewayV2Heartbeat } from "@app/hooks/api/gateways-v2";
 import { TGatewayV2 } from "@app/hooks/api/gateways-v2/types";
 
+import { GatewayCliVersion } from "../GatewayCliVersion";
 import { RenameGatewayModal } from "../RenameGatewayModal";
 import { CreateGatewayPoolModal } from "./components/CreateGatewayPoolModal";
 import { GatewayAlertAction } from "./components/GatewayAlertAction";
@@ -302,6 +303,9 @@ export const GatewayTab = withPermission(
                           <TableHeadLabel>Connected</TableHeadLabel>
                         </TableHead>
                         <TableHead>
+                          <TableHeadLabel>CLI Version</TableHeadLabel>
+                        </TableHead>
+                        <TableHead>
                           <TableHeadLabel
                             trailing={
                               <Tooltip>
@@ -324,8 +328,8 @@ export const GatewayTab = withPermission(
                       {isGatewaysLoading &&
                         ["first", "second", "third"].map((row) => (
                           <TableRow key={`gateway-skeleton-${row}`}>
-                            {["name", "pools", "connected", "health", "actions"]
-                              .slice(0, showPoolsTab ? 5 : 4)
+                            {["name", "pools", "connected", "version", "health", "actions"]
+                              .slice(0, showPoolsTab ? 6 : 5)
                               .map((cell) => (
                                 <TableCell key={`gateway-skeleton-${row}-${cell}`}>
                                   <Skeleton className="h-4 w-full" />
@@ -378,6 +382,9 @@ export const GatewayTab = withPermission(
                               ) : (
                                 <span className="text-muted">—</span>
                               )}
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap">
+                              <GatewayCliVersion gateway={el} />
                             </TableCell>
                             <TableCell className="whitespace-nowrap">
                               <GatewayHealthStatus

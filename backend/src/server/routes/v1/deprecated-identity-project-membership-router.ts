@@ -8,6 +8,10 @@ import {
   ProjectUserMembershipRolesSchema,
   TemporaryPermissionMode
 } from "@app/db/schemas";
+import {
+  ProjectIdentityOrderBy,
+  TIdentityProjectMembershipService
+} from "@app/domains/platform/project-management/ce/module";
 import { ApiDocsTags, ORGANIZATIONS, PROJECT_IDENTITIES } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
@@ -15,11 +19,13 @@ import { ms } from "@app/lib/ms";
 import { OrderByDirection } from "@app/lib/types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { ProjectIdentityOrderBy } from "@app/services/identity-project/identity-project-types";
 
 import { SanitizedProjectSchema } from "../sanitizedSchemas";
 
-export const registerDeprecatedIdentityProjectMembershipRouter = async (server: FastifyZodProvider) => {
+export const registerDeprecatedIdentityProjectMembershipRouter = async (
+  server: FastifyZodProvider,
+  { identityProjectMembershipService }: { identityProjectMembershipService: TIdentityProjectMembershipService }
+) => {
   server.route({
     method: "POST",
     url: "/:projectId/identity-memberships/:identityId",
@@ -83,17 +89,11 @@ export const registerDeprecatedIdentityProjectMembershipRouter = async (server: 
       const { role, roles } = req.body;
       if (!role && !roles) throw new BadRequestError({ message: "You must provide either role or roles field" });
 
-      const { membership } = await server.services.membershipIdentity.createMembership({
+      const membership = await identityProjectMembershipService.createMembership({
         actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Project,
-          orgId: req.actor.orgId,
-          projectId: req.params.projectId
-        },
-        data: {
-          identityId: req.params.identityId,
-          roles: roles || [{ role, isTemporary: false }]
-        }
+        projectId: req.params.projectId,
+        identityId: req.params.identityId,
+        roles: roles || [{ role, isTemporary: false }]
       });
 
       return {
@@ -160,19 +160,11 @@ export const registerDeprecatedIdentityProjectMembershipRouter = async (server: 
       }
     },
     handler: async (req) => {
-      const { membership } = await server.services.membershipIdentity.updateMembership({
+      const membership = await identityProjectMembershipService.updateMembership({
         actor: req.actor,
-        scopeData: {
-          scope: AccessScope.Project,
-          orgId: req.actor.orgId,
-          projectId: req.params.projectId
-        },
-        selector: {
-          identityId: req.params.identityId
-        },
-        data: {
-          roles: req.body.roles
-        }
+        projectId: req.params.projectId,
+        identityId: req.params.identityId,
+        roles: req.body.roles
       });
 
       return {
@@ -304,7 +296,7 @@ export const registerDeprecatedIdentityProjectMembershipRouter = async (server: 
       }
     },
     handler: async (req) => {
-      const { identityMemberships, totalCount } = await server.services.identityProject.listProjectIdentities({
+      const { identityMemberships, totalCount } = await identityProjectMembershipService.listProjectIdentities({
         actor: req.actor,
         projectId: req.params.projectId,
         limit: req.query.limit,
@@ -370,7 +362,7 @@ export const registerDeprecatedIdentityProjectMembershipRouter = async (server: 
       }
     },
     handler: async (req) => {
-      const identityMembership = await server.services.identityProject.getProjectIdentityByIdentityId({
+      const identityMembership = await identityProjectMembershipService.getProjectIdentityByIdentityId({
         actor: req.actor,
         projectId: req.params.projectId,
         identityId: req.params.identityId
@@ -422,7 +414,7 @@ export const registerDeprecatedIdentityProjectMembershipRouter = async (server: 
       }
     },
     handler: async (req) => {
-      const identityMembership = await server.services.identityProject.getProjectIdentityByMembershipId({
+      const identityMembership = await identityProjectMembershipService.getProjectIdentityByMembershipId({
         actor: req.actor,
         identityMembershipId: req.params.identityMembershipId
       });

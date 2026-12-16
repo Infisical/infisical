@@ -7,6 +7,7 @@ import type { TSettableAuthMethod } from "@app/domains/platform/resource-auth/ce
 import { TGatewayLoginService } from "../services/gateway-login/service";
 import { TGatewayPoolService } from "../services/gateway-pools/service";
 import { TGatewayService } from "../services/gateways/service";
+import { TCliRelease } from "../services/helpers/cli-release-version";
 import { TRelayService } from "../services/relays/service";
 
 // What the routes need, handed in where the routers are mounted. Routes never read from server.services.
@@ -30,8 +31,14 @@ export type TResourceLoginTelemetry = {
   }): void;
 };
 
+// The Infisical CLI releases the instance's update check last read, to recommend gateway updates. Never throws.
+export type TCliReleaseReader = {
+  getCliReleases(): Promise<TCliRelease[]>;
+};
+
 export type TGatewayV2RouterDeps = TGatewayRouterRecorderDeps & {
   gatewayService: TGatewayService;
+  cliReleaseReader: TCliReleaseReader;
 };
 
 export type TGatewayV3RouterDeps = TGatewayRouterAuditDeps & {
@@ -39,6 +46,7 @@ export type TGatewayV3RouterDeps = TGatewayRouterAuditDeps & {
   gatewayLoginService: TGatewayLoginService;
   telemetry: TTelemetryRecorder;
   loginTelemetry: TResourceLoginTelemetry;
+  cliReleaseReader: TCliReleaseReader;
 };
 
 export type TGatewayPoolRouterDeps = TGatewayRouterRecorderDeps & {

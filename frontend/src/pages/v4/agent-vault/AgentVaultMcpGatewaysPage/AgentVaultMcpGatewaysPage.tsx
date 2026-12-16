@@ -650,6 +650,7 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
       <Stack gap={24}>
         <PageHeader
           title="MCP gateways"
+          description="Manage the MCP gateways that let agents access your MCP services via one URL."
           badges={<DocumentationLink href={AgentVaultDocs.mcpGateways} subject="MCP gateways" />}
           actions={
             canCreate ? (

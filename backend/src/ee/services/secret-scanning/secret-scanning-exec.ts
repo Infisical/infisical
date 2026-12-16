@@ -1,6 +1,7 @@
+import { StringDecoder } from "node:string_decoder";
+
 import { spawn } from "child_process";
 import RE2 from "re2";
-import { StringDecoder } from "string_decoder";
 
 import { getConfig } from "@app/lib/config/env";
 

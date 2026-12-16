@@ -9,6 +9,7 @@ import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TOauthResourceService } from "@app/domains/platform/oauth-server/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -36,7 +37,6 @@ import {
   UnauthorizedError
 } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -54,6 +54,7 @@ import {
   isInlineTokensOauth,
   isMemberOauthConnectionUsable,
   isMemberProvidedOauth,
+  isServiceOauthNotConnected,
   isVariableOauth,
   oauthVariableIdOf,
   toResolvedOauthCredential
@@ -203,7 +204,7 @@ type TAgentVaultProxyServiceFactoryDep = {
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   userDAL: Pick<TUserDALFactory, "findById">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
   accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAccessBundlePermission" | "intersectReach">;
   actorContextService: Pick<TActorContextService, "forPrincipal">;
@@ -270,7 +271,7 @@ export const agentVaultProxyServiceFactory = ({
   orgDAL,
   projectDAL,
   userDAL,
-  identityDAL,
+  machineIdentityService,
   projectPermissionService,
   accessBundlePermissionService,
   actorContextService,
@@ -679,13 +680,15 @@ export const agentVaultProxyServiceFactory = ({
     decryptor: ((input: { cipherTextBlob: Buffer }) => Buffer) | null
   ): TResolvedService["credential"] => {
     const config = (row.credentialConfig ?? {}) as Record<string, string>;
-    // The sealed half of a sign-in left to members is the client's secret, never a token. $applyPersonalValues fills in
-    // the member's own token, and an OAuth variable's token is read from the variable.
+    // The sealed half of a sign-in left to members, or of a service not signed in yet, is the client's secret, never a
+    // token. $applyPersonalValues fills in the member's own token, and an OAuth variable's token is read from the
+    // variable.
     if (
       row.credentialType === AgentVaultCredentialType.Passthrough ||
       !row.encryptedCredential ||
       isMemberProvidedOauth(row) ||
-      isVariableOauth(row)
+      isVariableOauth(row) ||
+      isServiceOauthNotConnected(row)
     ) {
       return { type: AgentVaultCredentialType.Passthrough };
     }
@@ -957,7 +960,7 @@ export const agentVaultProxyServiceFactory = ({
     let reach: TAgentVaultReach;
     try {
       const userCtx = await agentVaultActorContext(
-        { actorContextService, userDAL, identityDAL },
+        { actorContextService, userDAL, machineIdentityService },
         { actor: { type: ActorType.USER, id: userId }, orgId }
       );
       const { permission, accessBundleIds, grantedServiceIds, grantedSkillIds } =
@@ -1038,7 +1041,10 @@ export const agentVaultProxyServiceFactory = ({
     let canUseInlineServices: boolean;
     let canUseInlineSkills: boolean;
     try {
-      const actorCtx = await agentVaultActorContext({ actorContextService, userDAL, identityDAL }, { actor, orgId });
+      const actorCtx = await agentVaultActorContext(
+        { actorContextService, userDAL, machineIdentityService },
+        { actor, orgId }
+      );
       const { permission, accessBundleIds, grantedServiceIds, grantedSkillIds } =
         await accessBundlePermissionService.getAccessBundlePermission({
           actor: actorCtx,
@@ -1307,7 +1313,13 @@ export const agentVaultProxyServiceFactory = ({
     };
 
     rows.forEach((row) => {
-      if (row.credentialType !== AgentVaultCredentialType.OAuth || isVariableOauth(row)) return;
+      if (
+        row.credentialType !== AgentVaultCredentialType.OAuth ||
+        isVariableOauth(row) ||
+        isServiceOauthNotConnected(row)
+      ) {
+        return;
+      }
       const memberOauth = isMemberProvidedOauth(row);
       const connection = memberOauth
         ? personalOauthConfigs.get(row.id)
@@ -1553,7 +1565,8 @@ export const agentVaultProxyServiceFactory = ({
       personalValuesMissing: false,
       memberProvided: Boolean(row.memberProvidedFields?.length),
       hook: null,
-      ...(isVariableOauth(row) ? variableCredentialFields(oauthVariableIdOf(row)!, row.id) : {})
+      ...(isVariableOauth(row) ? variableCredentialFields(oauthVariableIdOf(row)!, row.id) : {}),
+      ...(isServiceOauthNotConnected(row) ? { personalValuesMissing: true, credentialNotConnected: true } : {})
     }));
 
     const bundleServices = await $applyPersonalValues({
