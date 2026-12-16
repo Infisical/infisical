@@ -555,7 +555,11 @@ export const CreatePkiSyncForm = ({
           Step {selectedTabIndex + 1} of {FORM_TABS.length}
         </span>
         <div className="flex items-center gap-3">
-          <Button type="button" variant="outline" onClick={handleBack}>
+          <Button
+            type="button"
+            variant={selectedTabIndex === 0 ? "ghost" : "outline"}
+            onClick={handleBack}
+          >
             {selectedTabIndex === 0 ? "Cancel" : "Back"}
           </Button>
           <Button

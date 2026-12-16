@@ -485,7 +485,7 @@ export const SamlConfigDialog = ({
                     {!data?.isActive ? "Configure SAML" : "Update configuration"}
                   </Button>
                   <SheetClose asChild>
-                    <Button type="button" variant="outline">
+                    <Button type="button" variant="ghost">
                       Cancel
                     </Button>
                   </SheetClose>

@@ -173,7 +173,7 @@ const RotationConfirmation = ({
         >
           I Understand
         </Button>
-        <Button variant="outline" onClick={onCancel} isDisabled={isSubmitting}>
+        <Button variant="ghost" onClick={onCancel} isDisabled={isSubmitting}>
           Cancel
         </Button>
       </div>

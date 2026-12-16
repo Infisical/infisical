@@ -483,7 +483,7 @@ const EditSecretSyncFormContent = ({
         <SheetFooter className="shrink-0 items-center justify-between border-t">
           <div className="flex items-center gap-3">
             <Button
-              variant="outline"
+              variant="ghost"
               type="button"
               onClick={onCancel ?? (() => onComplete(secretSync))}
             >

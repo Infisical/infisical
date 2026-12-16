@@ -127,7 +127,7 @@ export const AddGroupModal = ({ isOpen, onOpenChange }: Props) => {
 
         {availableGroups.length > 0 && (
           <DialogFooter>
-            <Button variant="outline" onClick={handleClose}>
+            <Button variant="ghost" onClick={handleClose}>
               Cancel
             </Button>
             <Button

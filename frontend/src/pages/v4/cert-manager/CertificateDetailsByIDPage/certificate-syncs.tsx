@@ -232,7 +232,7 @@ const SyncsDialog = ({
           </Stack>
           <DialogFooter>
             <Button
-              variant="outline"
+              variant="ghost"
               disabledReason={isSubmitting ? "Wait for the save to finish" : undefined}
               onClick={requestDiscard}
             >

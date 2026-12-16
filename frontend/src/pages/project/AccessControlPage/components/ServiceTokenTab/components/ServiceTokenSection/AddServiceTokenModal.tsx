@@ -415,7 +415,7 @@ const ServiceTokenForm = () => {
         ) : (
           <>
             <SheetClose asChild>
-              <Button type="button" variant="outline" isDisabled={isSubmitting}>
+              <Button type="button" variant="ghost" isDisabled={isSubmitting}>
                 Cancel
               </Button>
             </SheetClose>

@@ -486,7 +486,7 @@ export const OauthClientSheet = ({
               {isEditing ? "Save changes" : "Create application"}
             </Button>
             <SheetClose asChild>
-              <Button variant="outline">Cancel</Button>
+              <Button variant="ghost">Cancel</Button>
             </SheetClose>
           </SheetFooter>
         </form>

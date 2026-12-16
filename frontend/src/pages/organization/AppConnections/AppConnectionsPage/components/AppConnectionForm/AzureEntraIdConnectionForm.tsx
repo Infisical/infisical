@@ -349,7 +349,7 @@ export const AzureEntraIdConnectionForm = ({ appConnection, onSubmit }: Props) =
               {submitLabel}
             </Button>
           )}
-          <Button type="button" variant="outline" onClick={onCancel} isDisabled={isSubmitting}>
+          <Button type="button" variant="ghost" onClick={onCancel} isDisabled={isSubmitting}>
             Cancel
           </Button>
           {isConfiguringManagedIdentity && (

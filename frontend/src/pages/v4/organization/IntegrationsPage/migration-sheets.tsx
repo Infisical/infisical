@@ -86,7 +86,7 @@ const MigrationSheet = ({
               Import data
             </Button>
             <Button
-              variant="outline"
+              variant="ghost"
               onClick={requestDiscard}
               disabledReason={pending ? "Wait for the import to finish" : undefined}
             >
