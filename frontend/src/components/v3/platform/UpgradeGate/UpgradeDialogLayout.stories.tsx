@@ -1,13 +1,16 @@
-import { useState } from "react";
+import { ComponentProps, FC, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { CircleAlert, Server, Shield } from "lucide-react";
 
 import { UpgradeDialogLayout } from "@app/components/license/UpgradeGate/UpgradeDialogLayout";
 import { Alert, AlertDescription, Button } from "@app/components/v3";
 
+const LoadedLayout: FC<Exclude<ComponentProps<typeof UpgradeDialogLayout>, { loading: true }>> =
+  UpgradeDialogLayout;
+
 const meta = {
   title: "License/Capability Upgrade Dialog",
-  component: UpgradeDialogLayout,
+  component: LoadedLayout,
   args: {
     scopeName: "Infisical Platform",
     icon: <Shield className="size-10 text-muted" />,
@@ -42,7 +45,7 @@ const meta = {
       <Button onClick={() => setIsOpen(true)}>Open Upgrade Dialog</Button>
     );
   }
-} satisfies Meta<typeof UpgradeDialogLayout>;
+} satisfies Meta<typeof LoadedLayout>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
