@@ -12,7 +12,8 @@ import {
   SearchIcon,
   TrashIcon,
   TriangleAlertIcon,
-  UnlinkIcon
+  UnlinkIcon,
+  UsersIcon
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
@@ -123,7 +124,11 @@ type TListedService = TAgentVaultService & {
 
 const EmptyCell = () => <span className="text-sm text-muted">&mdash;</span>;
 
-const BundlesCell = ({
+type TAccessItem = { id: string; label: string; isBundle: boolean };
+
+const directGrantsIcon = <UsersIcon />;
+
+const AccessCell = ({
   service,
   orgId,
   projectId
@@ -133,36 +138,31 @@ const BundlesCell = ({
   projectId: string;
 }) => {
   const bundles = service.accessBundles ?? [];
-  if (!bundles.length) return <EmptyCell />;
+  const grants = accessSummaryOf({ directGrants: service.directGrants });
+  if (!bundles.length && !grants) return <EmptyCell />;
+  // Direct grants are one more badge in the same list, so they sit next to the bundles and fold into "+N" with them.
+  const items: TAccessItem[] = [
+    ...bundles.map((bundle) => ({ id: bundle.id, label: bundle.name, isBundle: true })),
+    ...(grants ? [{ id: "direct-grants", label: grants, isBundle: false }] : [])
+  ];
   return (
     <OverflowBadgeList
-      items={bundles}
-      getKey={(bundle) => bundle.id}
-      getLabel={(bundle) => bundle.name}
-      getLinkProps={(bundle) =>
-        linkOptions({
-          to: "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId",
-          params: { orgId, projectId, accessBundleId: bundle.id }
-        })
+      items={items}
+      getKey={(item) => item.id}
+      getLabel={(item) => item.label}
+      getIcon={(item) => (item.isBundle ? undefined : directGrantsIcon)}
+      getTooltip={(item) =>
+        item.isBundle ? undefined : "Granted directly, without an access bundle"
+      }
+      getLinkProps={(item) =>
+        item.isBundle
+          ? linkOptions({
+              to: "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId",
+              params: { orgId, projectId, accessBundleId: item.id }
+            })
+          : undefined
       }
     />
-  );
-};
-
-// Classic has no way to manage a service's direct grants, so the count only says who holds them.
-const DirectAccessCell = ({ service }: { service: TListedService }) => {
-  const grants = service.directGrants;
-  const total = grants ? grants.users + grants.groups + grants.machineIdentities : 0;
-  if (!total) return <EmptyCell />;
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="text-sm whitespace-nowrap">
-          {total} {total === 1 ? "member" : "members"}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>{accessSummaryOf({ directGrants: grants })}</TooltipContent>
-    </Tooltip>
   );
 };
 
@@ -554,8 +554,7 @@ export const ServicesCard = ({
               ) : (
                 <>
                   <TableHead>Connection</TableHead>
-                  <TableHead>Access Bundles</TableHead>
-                  <TableHead>Direct Access</TableHead>
+                  <TableHead>Access</TableHead>
                 </>
               )}
               <TableHead className="w-0" />
@@ -567,7 +566,7 @@ export const ServicesCard = ({
               Array.from({ length: 3 }).map((_, index) => (
                 // eslint-disable-next-line react/no-array-index-key
                 <TableRow key={`service-skeleton-${index}`}>
-                  {Array.from({ length: 5 }).map((__, cell) => (
+                  {Array.from({ length: isBundle ? 5 : 4 }).map((__, cell) => (
                     // eslint-disable-next-line react/no-array-index-key
                     <TableCell key={`service-skeleton-${index}-${cell}`}>
                       <Skeleton className="h-4 w-full" />
@@ -670,14 +669,7 @@ export const ServicesCard = ({
                         <OrgConnectionCell service={service} />
                       </TableCell>
                       <TableCell>
-                        <BundlesCell
-                          service={service}
-                          orgId={currentOrg.id}
-                          projectId={projectId}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <DirectAccessCell service={service} />
+                        <AccessCell service={service} orgId={currentOrg.id} projectId={projectId} />
                       </TableCell>
                     </>
                   )}

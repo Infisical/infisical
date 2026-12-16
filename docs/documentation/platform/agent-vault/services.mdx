@@ -12,13 +12,12 @@ Every project member can go to **My resources** > **Services** to see the servic
 For each service, the **All resources** > **Services** page shows:
 
 - **Connection**: whether a credential the organization manages still works (such as **Needs reauthorization** when its OAuth sign-in has to be renewed), **Each member's own** when each member connects their own credential, or **Pass-through** when the service adds no credential
-- **Access bundles**: the access bundles that hold the service
-- **Direct access**: how many users, groups, and machine identities hold a [direct grant](#direct-grants) on the service (select the number to manage them)
+- **Access**: the access bundles that hold the service, and how many users, groups, and machine identities hold a [direct grant](#direct-grants) on it
 
 In the new UI, select a service to see its details, such as its credential and scopes, and to edit it.
 
 <Frame>
-  <img src="/images/platform/agent-vault/services.png" alt="The All services page of the Engineering Agents project. The table lists each service with its target, connection, access bundles, and direct access, such as anthropic, which is connected and in the analytics and engineering access bundles, datadog, which is granted directly to two members, and github, whose credential each member connects." />
+  <img src="/images/platform/agent-vault/services.png" alt="The All services page of the Engineering Agents project. The table lists each service with its target, connection, and access, such as anthropic, which is connected and in the analytics and engineering access bundles, datadog, which is in the on-call access bundle and granted directly to a group and a machine identity, and github, whose credential each member connects." />
 </Frame>
 
 ## Prerequisites

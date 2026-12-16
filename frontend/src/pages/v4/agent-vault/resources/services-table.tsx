@@ -10,7 +10,6 @@ import {
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
-import { Button } from "@infisical/cipher/ui/button";
 import {
   DataTable,
   type DataTableColumn,
@@ -49,12 +48,12 @@ import type {
 
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
-import { plural, targetOf } from "./agent-vault-utils";
+import { targetOf } from "./agent-vault-utils";
 import { OAuthStatusBadge } from "./service-oauth";
 import {
+  BadgeList,
   DateCell,
   descriptionLine,
-  NameList,
   ServiceIcon,
   ServiceNameCell,
   useFittingCount
@@ -70,49 +69,23 @@ export type TListedService = TAgentVaultService & {
 
 const EmptyCell = () => <span className={css.mutedText}>&mdash;</span>;
 
-const BundlesCell = ({ service }: { service: TListedService }) => {
+const AccessCell = ({ service }: { service: TListedService }) => {
   const bundles = service.accessBundles ?? [];
-  if (!bundles.length) return <EmptyCell />;
+  const direct = accessSummaryOf({ directGrants: service.directGrants });
+  if (!bundles.length && !direct) return <EmptyCell />;
   return (
-    <NameList
+    <BadgeList
       label={`Access bundles with ${service.name}`}
       caption="Access bundles"
-      shown={bundles.length}
-      wrap={false}
-      items={bundles.map((bundle) => ({
-        id: bundle.id,
-        name: bundle.name,
-        media: <Icon name="package" />
-      }))}
+      items={bundles.map((bundle) => ({ id: bundle.id, name: bundle.name, icon: "package" }))}
+      trailing={
+        direct && (
+          <Badge tone="soft" icon="users" reason="Granted directly, without an access bundle">
+            {direct}
+          </Badge>
+        )
+      }
     />
-  );
-};
-
-// The count opens the service's direct access, where an admin grants and revokes it.
-const DirectAccessCell = ({
-  service,
-  onManageAccess
-}: {
-  service: TListedService;
-  onManageAccess: (service: TListedService) => void;
-}) => {
-  const grants = service.directGrants;
-  const total = grants ? grants.users + grants.groups + grants.machineIdentities : 0;
-  if (!total) return <EmptyCell />;
-  return (
-    <Tooltip content={accessSummaryOf({ directGrants: grants })}>
-      <Button
-        variant="link"
-        underline="always"
-        data-row-interactive
-        onClick={(event) => {
-          event.stopPropagation();
-          onManageAccess(service);
-        }}
-      >
-        {plural(total, "member")}
-      </Button>
-    </Tooltip>
   );
 };
 
@@ -373,23 +346,11 @@ export const ServicesTable = ({
       render: (service) => <OrgConnectionCell service={service} />
     },
     {
-      id: "accessBundles",
-      header: "Access bundles",
-      width: 220,
-      render: (service) => <BundlesCell service={service} />
-    },
-    ...(manageAccess
-      ? [
-          {
-            id: "directAccess",
-            header: "Direct access",
-            width: 140,
-            render: (service: TListedService) => (
-              <DirectAccessCell service={service} onManageAccess={manageAccess} />
-            )
-          } satisfies DataTableColumn<TListedService>
-        ]
-      : [])
+      id: "access",
+      header: "Access",
+      width: 300,
+      render: (service) => <AccessCell service={service} />
+    }
   ];
 
   const columns = isBundle ? bundleColumns : allColumns;
