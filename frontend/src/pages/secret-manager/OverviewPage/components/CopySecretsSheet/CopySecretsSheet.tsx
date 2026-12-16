@@ -667,8 +667,8 @@ const CopySecretsSession = ({
               </SheetDescription>
             </SheetHeader>
 
-            <div className="@container/copy-sheet flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-4">
-              <div className="grid min-h-0 flex-1 gap-4 @xl/copy-sheet:grid-cols-[minmax(0,1fr)_1rem_minmax(0,1fr)] @xl/copy-sheet:grid-rows-[auto_minmax(0,1fr)] @xl/copy-sheet:gap-x-2 @xl/copy-sheet:gap-y-3">
+            <div className="@container/copy-sheet flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+              <div className="grid min-h-0 flex-none gap-4 @xl/copy-sheet:flex-1 @xl/copy-sheet:grid-cols-[minmax(0,1fr)_1rem_minmax(0,1fr)] @xl/copy-sheet:grid-rows-[auto_minmax(0,1fr)] @xl/copy-sheet:gap-x-2 @xl/copy-sheet:gap-y-3">
                 <section
                   className="flex min-h-0 min-w-0 flex-col gap-3 @xl/copy-sheet:col-start-1 @xl/copy-sheet:row-span-2 @xl/copy-sheet:row-start-1 @xl/copy-sheet:grid @xl/copy-sheet:grid-cols-[minmax(0,1fr)] @xl/copy-sheet:grid-rows-subgrid"
                   aria-labelledby="copy-source-contents-heading"
@@ -745,7 +745,9 @@ const CopySecretsSession = ({
                       </p>
                     )}
                   </div>
-                  <div className="min-h-0 min-w-0 flex-1">{sourceContent}</div>
+                  <div className="h-72 min-h-0 min-w-0 flex-none @xl/copy-sheet:h-auto @xl/copy-sheet:flex-1">
+                    {sourceContent}
+                  </div>
                 </section>
                 <div
                   className="flex items-center justify-center text-muted @xl/copy-sheet:col-start-2 @xl/copy-sheet:row-start-2"
@@ -804,7 +806,9 @@ const CopySecretsSession = ({
                       </Field>
                     </div>
                   </div>
-                  <div className="min-h-0 min-w-0 flex-1">{destinationContent}</div>
+                  <div className="h-72 min-h-0 min-w-0 flex-none @xl/copy-sheet:h-auto @xl/copy-sheet:flex-1">
+                    {destinationContent}
+                  </div>
                 </section>
               </div>
 
