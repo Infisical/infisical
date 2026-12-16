@@ -366,6 +366,8 @@ export enum TableName {
   ApprovalRequestApprovals = "approval_request_approvals",
   ApprovalRequestGrants = "approval_request_grants",
   SecretChangeRequests = "secret_change_requests",
+  SecretImportVersion = "secret_import_versions",
+  SecretChangeRequestImportVersion = "secret_change_request_import_versions",
   DelegatedApprovalPolicies = "delegated_approval_policies",
   DelegatedApprovalRequests = "delegated_approval_requests",
 

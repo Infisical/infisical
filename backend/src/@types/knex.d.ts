@@ -671,6 +671,9 @@ import {
   TSecretBlindIndexes,
   TSecretBlindIndexesInsert,
   TSecretBlindIndexesUpdate,
+  TSecretChangeRequestImportVersions,
+  TSecretChangeRequestImportVersionsInsert,
+  TSecretChangeRequestImportVersionsUpdate,
   TSecretChangeRequests,
   TSecretChangeRequestsInsert,
   TSecretChangeRequestsUpdate,
@@ -683,6 +686,9 @@ import {
   TSecretImports,
   TSecretImportsInsert,
   TSecretImportsUpdate,
+  TSecretImportVersions,
+  TSecretImportVersionsInsert,
+  TSecretImportVersionsUpdate,
   TSecretReadActivity,
   TSecretReadActivityInsert,
   TSecretReadActivityUpdate,
@@ -2202,6 +2208,16 @@ declare module "knex/types/tables" {
       TSecretChangeRequests,
       TSecretChangeRequestsInsert,
       TSecretChangeRequestsUpdate
+    >;
+    [TableName.SecretImportVersion]: KnexOriginal.CompositeTableType<
+      TSecretImportVersions,
+      TSecretImportVersionsInsert,
+      TSecretImportVersionsUpdate
+    >;
+    [TableName.SecretChangeRequestImportVersion]: KnexOriginal.CompositeTableType<
+      TSecretChangeRequestImportVersions,
+      TSecretChangeRequestImportVersionsInsert,
+      TSecretChangeRequestImportVersionsUpdate
     >;
     [TableName.DelegatedApprovalPolicies]: KnexOriginal.CompositeTableType<
       TDelegatedApprovalPolicies,
