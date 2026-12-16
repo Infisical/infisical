@@ -88,11 +88,21 @@ Write each entry as `schema.table.column` for PostgreSQL, `database.schema.table
 
 A MongoDB field can be a nested path, as in `crm.customers.address.street`. A field inside an array is matched in every element, as in MongoDB queries, so leave out array positions: `crm.customers.payments.accountNumber` covers the account number in every payment, while `crm.customers.payments.0.accountNumber` doesn't match any element.
 
+#### Renamed and computed values
+
 On PostgreSQL, a masked column stays masked when a query renames it, as in `SELECT ssn AS tax_id`. On Snowflake, a renamed column stays masked unless the new name is [another column in the same table](#masking-limitations). If a query reads a column through a PostgreSQL view, a partitioned table, or one of its partitions, Infisical matches the column under the view or table that the query names. List the column under each name that queries use, such as `public.active_users.ssn` for a view, or use a wildcard to cover a table and its partitions, such as `public.customers*.email`.
+
+On PostgreSQL and Snowflake, queries can compute values that have no source column, such as `upper(ssn)` or `count(*)`. **Mask listed columns** masks a computed value if the query that computes it:
+
+- Names a table or view with a listed column
+- Reads a table without naming it, such as with `query_to_xml` on PostgreSQL or `RESULT_SCAN` on Snowflake
+
+On Snowflake, if an entry has a `*` in its table name, Infisical masks the computed values of a query that names any table that the `*` matches, even if the table has no matching column.
 
 **Mask listed columns** doesn't mask these values:
 
-- A value that a query computes from a column, such as `upper(ssn)`, since it has no source column
+- A computed value from a view that reads a listed column, if the view has no listed columns of its own
+- A computed value from a user-defined function or procedure that reads a listed column
 - A MongoDB field that an aggregation renames, since Infisical matches MongoDB fields by their name in the result
 - A field in a document that `$lookup` or `$unionWith` adds to a MongoDB aggregation, since Infisical matches it against the rules for the collection that the aggregation runs on, not the collection it comes from
 
@@ -125,6 +135,7 @@ A user can still learn a masked value in these ways:
 - By encoding the text, such as in Base64, so that no pattern matches it
 - By filtering on a masked column and seeing which rows come back, as in `WHERE ssn LIKE '1%'`
 - On Snowflake, by giving a column the name of another column in the same table, as in `SELECT ssn AS email`, so that Infisical treats it as that column
+- If the template uses **Mask listed columns**, by storing the value in a session variable or setting and reading it in a later query, such as with `set_config` on PostgreSQL or `SET` on Snowflake
 - If the account can write to the database, by copying the value into a column that the rules don't mask (on PostgreSQL, every database user can create temporary tables unless you revoke `TEMPORARY` on the database from `PUBLIC`)
 
 To restrict access on a database, grant the account's database user access to only the columns it needs, or to a view that leaves out the rest. [Session recordings](/documentation/platform/pam/sessions/session-recording) contain each query a user runs, so you can review a session for attempts to learn masked values.

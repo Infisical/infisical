@@ -12,7 +12,7 @@ export type TColumnRuleShape = {
 };
 
 const SQL_MASK_LISTED_HELP =
-  "Renamed columns are still masked, but computed values like upper(ssn) aren't, and views, partitioned tables and their partitions each need their own entries. Use Show only listed columns to cover those.";
+  "Renamed columns are still masked, and so are computed values like upper(ssn) or count(*) in a query that names a table with a listed column. Views, partitioned tables and their partitions each need their own entries. Use Show only listed columns to cover those.";
 const SQL_SHOW_ONLY_HELP =
   "Computed values are masked too, so some client tools show [MASKED] in their schema views.";
 const MONGODB_ARRAY_HELP =
@@ -37,7 +37,7 @@ export const COLUMN_RULE_SHAPES: Partial<Record<PamAccountType, TColumnRuleShape
     placeholder: "ANALYTICS.PUBLIC.USERS.SSN",
     wildcardExample: "*.*.*.PASSWORD_*",
     maskListedHelp:
-      "Renamed columns are still masked unless the new name is another column in the same table. Computed values like UPPER(ssn) are masked only when Snowflake reports which table they come from.",
+      "Renamed columns are still masked unless the new name is another column in the same table. Computed values like UPPER(ssn) or COUNT(*) are masked in a query that names a table with a listed column.",
     showOnlyHelp: `${SQL_SHOW_ONLY_HELP} A column renamed to a listed column's name in the same table is shown.`
   },
   [PamAccountType.MongoDB]: {
