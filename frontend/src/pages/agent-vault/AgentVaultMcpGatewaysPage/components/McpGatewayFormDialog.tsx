@@ -385,7 +385,7 @@ export const McpGatewayFormDialog = ({ isOpen, onOpenChange, mcpGateway, onCreat
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
-                <AlertDialogCancel variant="outline">Cancel</AlertDialogCancel>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
                 {/* A plain button rather than AlertDialogAction, which closes before the save settles. */}
                 <Button
                   variant="danger"

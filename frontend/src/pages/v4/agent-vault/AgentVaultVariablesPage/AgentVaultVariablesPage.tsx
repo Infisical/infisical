@@ -208,7 +208,9 @@ const DeleteVariableDialog = ({
           <AlertDialogDescription>{deleteDescription}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>{inUse ? "Close" : "Cancel"}</AlertDialogCancel>
+          <AlertDialogCancel variant={inUse ? "outline" : "ghost"}>
+            {inUse ? "Close" : "Cancel"}
+          </AlertDialogCancel>
           {!inUse && (
             <AlertDialogAction
               variant="destructive"

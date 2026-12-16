@@ -145,7 +145,7 @@ export const StartRunDialog = ({ isOpen, onOpenChange }: Props) => {
             )}
           />
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={close} isDisabled={isSubmitting}>
+            <Button type="button" variant="ghost" onClick={close} isDisabled={isSubmitting}>
               Cancel
             </Button>
             <Button type="submit" variant="project" isPending={isSubmitting}>

@@ -63,6 +63,7 @@ import {
 } from "../secrets-model";
 import { isRotationTypeSupported } from "./flows/secret-rotation/model";
 import { childPath } from "./flows/shared";
+import { useOverviewAnalytics } from "./overview-analytics";
 import {
   ChildSelectCell,
   ChildSelectHead,
@@ -715,6 +716,7 @@ function FolderRowView({
   onEdit: (folder: Of<"folder">) => void;
   onDelete: (folder: Of<"folder">) => void;
 }) {
+  const overviewAnalytics = useOverviewAnalytics();
   const first = entries[0];
   const folderScopes = entries.map((entry) => ({
     environment: entry.environment,
@@ -839,6 +841,13 @@ function FolderRowView({
                   )
               }}
               className={styles.folderLink}
+              onClick={() =>
+                overviewAnalytics.interaction({
+                  action: "folder-navigation",
+                  source: "row",
+                  resourceType: "folder"
+                })
+              }
             >
               {first.name}
               <span

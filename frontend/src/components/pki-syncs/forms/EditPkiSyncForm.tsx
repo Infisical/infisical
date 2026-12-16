@@ -506,11 +506,7 @@ export const EditPkiSyncForm = ({
 
         <SheetFooter className="shrink-0 items-center justify-between border-t">
           <div className="flex items-center gap-3">
-            <Button
-              variant="outline"
-              type="button"
-              onClick={onCancel ?? (() => onComplete(pkiSync))}
-            >
+            <Button variant="ghost" type="button" onClick={onCancel ?? (() => onComplete(pkiSync))}>
               Cancel
             </Button>
             <span className="text-xs text-muted">{isDirty ? "Unsaved changes" : ""}</span>

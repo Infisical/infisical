@@ -132,7 +132,7 @@ export const EnrollmentFooter = ({
           </Button>
         )}
         <Button
-          variant="outline"
+          variant={formId ? "ghost" : "outline"}
           disabledReason={busy ? "Wait for the save to finish" : undefined}
           onClick={onCancel}
         >

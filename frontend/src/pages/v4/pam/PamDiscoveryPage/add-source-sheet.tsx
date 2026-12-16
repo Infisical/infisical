@@ -112,7 +112,7 @@ export const AddSourceSheet = ({
           <SheetFooter>
             {step === 1 ? (
               <>
-                <Button variant="outline" onClick={guard.requestDiscard}>
+                <Button variant="ghost" onClick={guard.requestDiscard}>
                   Cancel
                 </Button>
                 <Button

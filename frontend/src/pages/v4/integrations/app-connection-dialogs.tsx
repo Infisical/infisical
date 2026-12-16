@@ -698,7 +698,7 @@ export const AddConnectionSheet = ({
                   {submitLabel}
                 </Button>
                 <Button
-                  variant="outline"
+                  variant="ghost"
                   onClick={() => request(close)}
                   disabledReason={pending ? "Wait for the connection to be created" : undefined}
                 >
@@ -802,7 +802,7 @@ export const EditConnectionDetailsDialog = ({
           </form>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">Cancel</Button>
+              <Button variant="ghost">Cancel</Button>
             </DialogClose>
             <Button
               type="submit"
@@ -1207,7 +1207,7 @@ const CredentialsForm = ({
               {submitLabel({ redirect, federated, failed: Boolean(failure) })}
             </Button>
             <Button
-              variant="outline"
+              variant="ghost"
               onClick={requestDiscard}
               disabledReason={pending ? "Wait for the credentials to update" : undefined}
             >

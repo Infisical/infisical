@@ -104,6 +104,7 @@ import { toMcpAppView } from "../agent-vault/agent-vault-known-mcp-apps";
 import { toResolvedNativeTarget } from "../agent-vault/agent-vault-native-config-schemas";
 import { TAgentVaultOwner } from "../agent-vault/agent-vault-owner-fns";
 import { agentVaultActorContext } from "../agent-vault/agent-vault-permission";
+import { withResolvedResponseMasking } from "../agent-vault/agent-vault-response-masking-schemas";
 import { getServiceServerUrl, getServiceTransport } from "../agent-vault/agent-vault-service-type-fns";
 import { expandStoredVariableReferences, findStoredVariableIds } from "../agent-vault/agent-vault-variable-fns";
 import { generateProxyRootCa, getRootCaFingerprint, parseRootCaCertificate } from "./agent-vault-ca-fns";
@@ -1222,7 +1223,8 @@ export const agentVaultProxyServiceFactory = ({
     orgId,
     sessionToken,
     accessToken,
-    hasSessionLogKey
+    hasSessionLogKey,
+    supportsResponseMasking = false
   }: TResolveSessionDTO) => {
     const { session, onPrimary, proxy, reach, ownerCanUseInlineServices, accessTokenExpiresAt } =
       await $authorizeSession({
@@ -1652,11 +1654,16 @@ export const agentVaultProxyServiceFactory = ({
       hook: hooksByServiceId.get(service.id) ?? null
     });
 
+    const storedMaskingByServiceId = new Map<string, unknown>(
+      [...rows, ...inlineServiceRows].map((row) => [row.id, row.responseMasking])
+    );
     const services = [
       ...bundleServices.filter((service) => !overrideIds.has(service.id)),
       ...inlineServices,
       ...bundleServices.filter((service) => overrideIds.has(service.id))
-    ].map(withHook);
+    ].map((service) =>
+      withResolvedResponseMasking(withHook(service), storedMaskingByServiceId.get(service.id), supportsResponseMasking)
+    );
 
     // A key that can't be opened turns logs off for this session instead of cutting the agent off from its services.
     const $sessionLogs = (): { enabled: boolean; sessionKey: string | null } => {
@@ -1680,7 +1687,7 @@ export const agentVaultProxyServiceFactory = ({
     const sessionLogs = $sessionLogs();
 
     logger.info(
-      `agentVaultResolve: resolved [sessionId=${session.id}] [proxyId=${proxyId}] [services=${services.length}] [inlineServices=${inlineServices.length}] [personalValuesMissing=${services.filter((service) => service.personalValuesMissing).length}]`
+      `agentVaultResolve: resolved [sessionId=${session.id}] [proxyId=${proxyId}] [services=${services.length}] [inlineServices=${inlineServices.length}] [personalValuesMissing=${services.filter((service) => service.personalValuesMissing).length}] [maskedServices=${services.filter((service) => service.responseMasking).length}] [proxyMasks=${supportsResponseMasking}]`
     );
 
     const isMcpSession = session.source === AgentVaultSessionSource.App;

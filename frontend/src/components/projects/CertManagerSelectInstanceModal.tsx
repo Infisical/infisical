@@ -88,7 +88,7 @@ export const CertManagerSelectInstanceModal = ({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button variant="project" isDisabled={!selectedId} onClick={handleOpenProject}>

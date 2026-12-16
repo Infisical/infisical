@@ -1,3 +1,4 @@
+import { buildResponseMasking } from "@app/helpers/agentVaultResponseMasking";
 import {
   AgentVaultCredentialType,
   AgentVaultServiceType,
@@ -279,13 +280,21 @@ const buildSubstitutions = (data: TServiceForm) =>
     ...(substitution.value === UNCHANGED_SECRET ? {} : { value: substitution.value })
   }));
 
+const buildFormResponseMasking = (data: TServiceForm) =>
+  buildResponseMasking({
+    presets: data.maskPresets,
+    patterns: data.maskPatterns,
+    jsonKeys: data.maskJsonKeys
+  });
+
 const buildHttpFields = (data: TServiceForm) => ({
   name: data.name,
   hostPattern: data.hosts.join(","),
   allowedMethods: isAllMethods(data.methods) ? null : data.methods,
   allowedPathPrefixes: data.pathPrefixes.length ? data.pathPrefixes : null,
   customHeaders: buildCustomHeaders(data),
-  substitutions: buildSubstitutions(data)
+  substitutions: buildSubstitutions(data),
+  responseMasking: buildFormResponseMasking(data)
 });
 
 const buildMcpConnection = (data: TServiceForm) => ({
@@ -297,7 +306,8 @@ const buildMcpConnection = (data: TServiceForm) => ({
 const buildMcpFields = (data: TServiceForm) => ({
   name: data.name,
   ...buildMcpConnection(data),
-  allowedTools: data.toolScope === McpToolScope.Selected ? data.allowedTools : null
+  allowedTools: data.toolScope === McpToolScope.Selected ? data.allowedTools : null,
+  responseMasking: buildFormResponseMasking(data)
 });
 
 const buildSshKeyCredential = (data: TServiceForm): TAgentVaultSshKeyCredentialInput => ({

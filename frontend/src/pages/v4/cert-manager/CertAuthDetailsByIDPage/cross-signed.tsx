@@ -517,7 +517,7 @@ const ImportDialog = ({
               {action}
             </Button>
             <Button
-              variant="outline"
+              variant="ghost"
               disabledReason={
                 importCert.isPending ? `Wait for the ${action.toLowerCase()} to finish` : undefined
               }
