@@ -339,7 +339,7 @@ export interface GetProjectTemplatesV2Event {
   type: EventType.GET_PROJECT_TEMPLATES_V2;
   metadata: {
     count: number;
-    templateIds: string[];
+    templates: { templateId: string; templateName: string }[];
   };
 }
 

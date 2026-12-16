@@ -2,6 +2,7 @@ import isEqual from "lodash.isequal";
 
 import { ProjectType, TProjectTemplatesV2 } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
@@ -14,6 +15,7 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
+import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { TGroupDALFactory } from "../group/group-dal";
 import { TProjectTemplateV2DALFactory } from "./project-template-v2-dal";
@@ -33,7 +35,8 @@ type TProjectTemplateV2ServiceFactoryDep = {
   licenseService: Pick<TLicenseService, "getPlan">;
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
   projectTemplateV2DAL: TProjectTemplateV2DALFactory;
-  groupDAL: Pick<TGroupDALFactory, "find">;
+  groupDAL: Pick<TGroupDALFactory, "findByOrgId">;
+  orgDAL: Pick<TOrgDALFactory, "findActorsWithActiveOrgAccess" | "primaryNode">;
   machineIdentityService: Pick<TIdentityService, "findByIds">;
 };
 
@@ -44,6 +47,7 @@ export const projectTemplateV2ServiceFactory = ({
   orgPermissionService,
   projectTemplateV2DAL,
   groupDAL,
+  orgDAL,
   machineIdentityService
 }: TProjectTemplateV2ServiceFactoryDep) => {
   const $getPlanAllowingTemplates = async (actor: TActorContext, verb: "create" | "update") => {
@@ -62,11 +66,50 @@ export const projectTemplateV2ServiceFactory = ({
     return template;
   };
 
-  // Identities are looked up by id across the instance, so the org is checked here.
-  const $findOrgIdentities = async (orgId: string, identityIds: string[]) =>
-    identityIds.length
-      ? (await machineIdentityService.findByIds(identityIds)).filter((identity) => identity.orgId === orgId)
-      : [];
+  // Org members are read from the primary: a member the save accepted must not look gone when the view is built from a
+  // replica that hasn't caught up, or the editor would drop it on the next save. Users and identities count when they
+  // reach the org directly or through a group, and groups when they belong to it or are linked into it from the root.
+  const $findOrgMembers = async ({
+    orgId,
+    users,
+    groupIds,
+    groupSlugs,
+    identityIds
+  }: {
+    orgId: string;
+    users: { usernames: string[] } | { userIds: string[] };
+    groupIds?: string[];
+    groupSlugs?: string[];
+    identityIds: string[];
+  }) => {
+    const primary = orgDAL.primaryNode();
+    const [candidateUsers, orgGroups, candidateIdentities] = await Promise.all([
+      "usernames" in users
+        ? projectTemplateV2DAL.findUsersByUsernames(users.usernames, primary)
+        : projectTemplateV2DAL.findUsersByIds(users.userIds, primary),
+      groupIds?.length || groupSlugs?.length ? groupDAL.findByOrgId(orgId, primary) : Promise.resolve([]),
+      identityIds.length
+        ? machineIdentityService.findByIds(identityIds, { readFrom: ReadFrom.Primary })
+        : Promise.resolve([])
+    ]);
+    const withAccess = await orgDAL.findActorsWithActiveOrgAccess(
+      {
+        orgId,
+        userIds: candidateUsers.map((user) => user.userId),
+        identityIds: candidateIdentities.map((identity) => identity.id)
+      },
+      primary
+    );
+
+    const groupsById = new Map(orgGroups.map((group) => [group.id, group]));
+    return {
+      users: candidateUsers.filter((user) => withAccess.userIds.has(user.userId)),
+      groups: [...groupsById.values()].filter(
+        (group) => groupIds?.includes(group.id) || groupSlugs?.includes(group.slug)
+      ),
+      identities: candidateIdentities.filter((identity) => withAccess.identityIds.has(identity.id))
+    };
+  };
 
   const $resolveDocument = async ({
     orgId,
@@ -82,16 +125,16 @@ export const projectTemplateV2ServiceFactory = ({
     const { users, groups, identities } = document.accessControl;
     const identityIds = identities.items.flatMap((identity) => (identity.identityId ? [identity.identityId] : []));
 
-    const [orgUsers, orgGroups, orgIdentities] = await Promise.all([
-      projectTemplateV2DAL.findOrgUsersByUsernames(
-        orgId,
-        users.items.map((user) => user.username)
-      ),
-      groups.items.length
-        ? groupDAL.find({ orgId, $in: { slug: groups.items.map((group) => group.slug) } })
-        : Promise.resolve([]),
-      $findOrgIdentities(orgId, identityIds)
-    ]);
+    const {
+      users: orgUsers,
+      groups: orgGroups,
+      identities: orgIdentities
+    } = await $findOrgMembers({
+      orgId,
+      users: { usernames: users.items.map((user) => user.username) },
+      groupSlugs: groups.items.map((group) => group.slug),
+      identityIds
+    });
 
     const policy = ProjectProductPolicy.forType(type);
     const { problems, definition } = resolveProjectTemplateV2Document({
@@ -124,11 +167,12 @@ export const projectTemplateV2ServiceFactory = ({
       identity.identityId ? [identity.identityId] : []
     );
 
-    const [users, groups, identities] = await Promise.all([
-      projectTemplateV2DAL.findOrgUsersByIds(template.orgId, userIds),
-      groupIds.length ? groupDAL.find({ orgId: template.orgId, $in: { id: groupIds } }) : Promise.resolve([]),
-      $findOrgIdentities(template.orgId, identityIds)
-    ]);
+    const { users, groups, identities } = await $findOrgMembers({
+      orgId: template.orgId,
+      users: { userIds },
+      groupIds,
+      identityIds
+    });
     const usernamesById = new Map(users.map((user) => [user.userId, user.username]));
     const groupsById = new Map(groups.map((group) => [group.id, group]));
     const identityNamesById = new Map(identities.map((identity) => [identity.id, identity.name]));

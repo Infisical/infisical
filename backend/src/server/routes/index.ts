@@ -2810,6 +2810,7 @@ export const registerRoutes = async (
     orgPermissionService,
     projectTemplateV2DAL,
     groupDAL,
+    orgDAL,
     machineIdentityService: domains.machineIdentities.identityService
   });
 

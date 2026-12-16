@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
-import { AccessScope, ProjectType, TableName, TProjectTemplatesV2, TProjectTemplatesV2Update } from "@app/db/schemas";
+import { ProjectType, TableName, TProjectTemplatesV2, TProjectTemplatesV2Update } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify } from "@app/lib/knex";
@@ -134,39 +134,34 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     }
   };
 
-  // Any membership status, ghost users excluded.
-  const orgUsersQuery = (orgId: string) =>
-    db
-      .replicaNode()(TableName.Membership)
-      .where(`${TableName.Membership}.scopeOrgId`, orgId)
-      .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-      .whereNotNull(`${TableName.Membership}.actorUserId`)
-      .join(TableName.Users, `${TableName.Membership}.actorUserId`, `${TableName.Users}.id`)
+  // Ghost users excluded. Callers decide who still reaches the org, since that can come through a group.
+  const usersQuery = (tx: Knex) =>
+    tx(TableName.Users)
       .where(`${TableName.Users}.isGhost`, false)
       .select(db.ref("id").withSchema(TableName.Users).as("userId"), `${TableName.Users}.username`);
 
   // Usernames are matched case-insensitively.
-  const findOrgUsersByUsernames = async (orgId: string, usernames: string[]) => {
+  const findUsersByUsernames = async (usernames: string[], tx: Knex) => {
     if (!usernames.length) return [];
     try {
-      return (await orgUsersQuery(orgId).whereRaw(`lower(??) = any(?)`, [
+      return (await usersQuery(tx).whereRaw(`lower(??) = any(?)`, [
         `${TableName.Users}.username`,
         usernames.map((name) => name.toLowerCase())
       ])) as { userId: string; username: string }[];
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find organization users by usernames" });
+      throw new DatabaseError({ error, name: "Find users by usernames" });
     }
   };
 
-  const findOrgUsersByIds = async (orgId: string, userIds: string[]) => {
+  const findUsersByIds = async (userIds: string[], tx: Knex) => {
     if (!userIds.length) return [];
     try {
-      return (await orgUsersQuery(orgId).whereIn(`${TableName.Users}.id`, userIds)) as {
+      return (await usersQuery(tx).whereIn(`${TableName.Users}.id`, userIds)) as {
         userId: string;
         username: string;
       }[];
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find organization users by ids" });
+      throw new DatabaseError({ error, name: "Find users by ids" });
     }
   };
 
@@ -175,8 +170,8 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     findByOrgPaginated,
     updateIfRevision,
     countByTypeInOrgTree,
-    findOrgUsersByUsernames,
-    findOrgUsersByIds,
+    findUsersByUsernames,
+    findUsersByIds,
     findByIdInOrg
   };
 };

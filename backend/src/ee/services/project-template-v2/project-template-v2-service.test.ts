@@ -60,11 +60,20 @@ const NEW_DOCUMENT: TProjectTemplateV2DocumentInput = {
 const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) => {
   const getPlan = vi.fn(async () => ({ has: () => hasFeature, exceeds: () => false, limit: () => null }));
   const assert = vi.fn();
+  const orgDAL = {
+    primaryNode: () => ({}),
+    findActorsWithActiveOrgAccess: vi.fn(
+      async ({ userIds, identityIds }: { userIds: string[]; identityIds: string[] }) => ({
+        userIds: new Set(userIds),
+        identityIds: new Set(identityIds)
+      })
+    )
+  };
   const dal = {
     findByIdInOrg: vi.fn(async (id: string, orgId: string) =>
       id === template.id && orgId === template.orgId ? template : undefined
     ),
-    findOrgUsersByIds: vi.fn(async () => []),
+    findUsersByIds: vi.fn(async () => [] as { userId: string; username: string }[]),
     findOne: vi.fn(async (filter: { id?: string; orgId: string; name?: string }) => {
       if (filter.orgId !== template.orgId) return undefined;
       if (filter.id && filter.id !== template.id) return undefined;
@@ -84,18 +93,19 @@ const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) =
     deleteById: vi.fn(async () => template),
     transaction: async <T>(fn: (tx: object) => Promise<T>) => fn({}),
     countByTypeInOrgTree: vi.fn(async () => 0),
-    findOrgUsersByUsernames: vi.fn(async () => [])
+    findUsersByUsernames: vi.fn(async () => [] as { userId: string; username: string }[])
   };
 
   const service = projectTemplateV2ServiceFactory({
     licenseService: { getPlan },
     orgPermissionService: { getOrgPermission: async () => ({ assert }) },
     projectTemplateV2DAL: dal,
-    groupDAL: { find: async () => [] },
+    groupDAL: { findByOrgId: async () => [] },
+    orgDAL,
     machineIdentityService: { findByIds: async () => [] }
   } as never);
 
-  return { service, dal, getPlan, assert };
+  return { service, dal, orgDAL, getPlan, assert };
 };
 
 describe("project template v2 service", () => {
@@ -166,7 +176,7 @@ describe("project template v2 service", () => {
   });
 
   test("returns no username for a user who left the organization", async () => {
-    const { service, dal } = buildService({
+    const { service, dal, orgDAL } = buildService({
       template: storedTemplate({
         definition: {
           ...definition,
@@ -180,7 +190,14 @@ describe("project template v2 service", () => {
         }
       })
     });
-    dal.findOrgUsersByIds.mockResolvedValueOnce([{ userId: "user-1", username: "ada@example.com" }] as never);
+    dal.findUsersByIds.mockResolvedValueOnce([
+      { userId: "user-1", username: "ada@example.com" },
+      { userId: "user-gone", username: "gone@example.com" }
+    ]);
+    orgDAL.findActorsWithActiveOrgAccess.mockResolvedValueOnce({
+      userIds: new Set(["user-1"]),
+      identityIds: new Set()
+    });
 
     const template = await service.getTemplateById({ actor, templateId: TEMPLATE_ID });
 

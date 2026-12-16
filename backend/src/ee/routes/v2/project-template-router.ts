@@ -29,24 +29,24 @@ const itemIdSchema = z.string().uuid().describe(DOCUMENT.itemId);
 const memberRolesSchema = z.string().trim().min(1).max(64).array().min(1).max(20).describe(DOCUMENT.memberRoles);
 
 const environmentFields = {
-  name: z.string().trim().min(1).max(64).describe(DOCUMENT.environmentName),
+  name: auditSafeText(z.string().trim().min(1).max(64)).describe(DOCUMENT.environmentName),
   slug: slugSchema({ field: "Environment slug" }).describe(DOCUMENT.environmentSlug),
   position: z.number().int().min(1).describe(DOCUMENT.environmentPosition)
 };
 
 const roleFields = {
-  name: z.string().trim().min(1).max(64).describe(DOCUMENT.roleName),
+  name: auditSafeText(z.string().trim().min(1).max(64)).describe(DOCUMENT.roleName),
   slug: slugSchema({ field: "Role slug" }).describe(DOCUMENT.roleSlug),
   permissions: ProjectPermissionV2Schema.array().max(200).describe(DOCUMENT.rolePermissions)
 };
 
 const userFields = {
-  username: z.string().trim().min(1).max(255).describe(DOCUMENT.username),
+  username: auditSafeText(z.string().trim().min(1).max(255)).describe(DOCUMENT.username),
   roles: memberRolesSchema
 };
 
 const groupFields = {
-  slug: z.string().trim().min(1).max(255).describe(DOCUMENT.groupSlug),
+  slug: auditSafeText(z.string().trim().min(1).max(255)).describe(DOCUMENT.groupSlug),
   roles: memberRolesSchema
 };
 
@@ -78,7 +78,9 @@ const CreateDocumentSchema = documentSchema(false);
 const UpdateDocumentSchema = documentSchema(true);
 
 const nameSchema = slugSchema({ field: "Name" }).describe(DOCUMENT.name);
-const descriptionSchema = z.string().trim().max(255).nullish().describe(DOCUMENT.description);
+const descriptionSchema = auditSafeText(z.string().trim().max(255), { allowMultiline: true })
+  .nullish()
+  .describe(DOCUMENT.description);
 
 const ProjectTemplateV2Schema = z.object({
   id: z.string().uuid(),
@@ -157,20 +159,32 @@ const ProjectTemplateV2SummarySchema = ProjectTemplateV2Schema.pick({
   updatedAt: true
 }).extend({ linkedProjectCount: z.number() });
 
-const toAuditTemplate = (template: TProjectTemplateV2View) => ({
-  templateId: template.id,
-  templateName: template.name,
-  type: template.type,
-  description: template.description,
-  revision: template.revision,
-  environments: template.environments,
-  roles: template.accessControl.roles,
-  users: template.accessControl.users,
+// Spreads every access control section, so a new section reaches the audit log without another change here.
+const toAuditTemplate = ({
+  id,
+  name,
+  type,
+  description,
+  revision,
+  environments,
+  accessControl
+}: TProjectTemplateV2View) => ({
+  templateId: id,
+  templateName: name,
+  type,
+  description,
+  revision,
+  environments,
+  ...accessControl,
   groups: {
-    strict: template.accessControl.groups.strict,
-    items: template.accessControl.groups.items.map(({ id, groupId, slug, roles }) => ({ id, groupId, slug, roles }))
-  },
-  identities: template.accessControl.identities
+    ...accessControl.groups,
+    items: accessControl.groups.items.map(({ id: itemId, groupId, slug, roles }) => ({
+      id: itemId,
+      groupId,
+      slug,
+      roles
+    }))
+  }
 });
 
 export const registerProjectTemplateV2Router = async (server: FastifyZodProvider) => {
@@ -212,7 +226,7 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
           type: EventType.GET_PROJECT_TEMPLATES_V2,
           metadata: {
             count: templates.length,
-            templateIds: templates.map((template) => template.id)
+            templates: templates.map((template) => ({ templateId: template.id, templateName: template.name }))
           }
         }
       });
