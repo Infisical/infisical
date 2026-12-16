@@ -490,7 +490,6 @@ const buildFns = (overrides: Record<string, unknown> = {}) => {
   };
 };
 
-
 describe("GcpCasCertificateAuthorityFns.createCertificateAuthority", () => {
   beforeEach(() => {
     getMock.mockReset();
