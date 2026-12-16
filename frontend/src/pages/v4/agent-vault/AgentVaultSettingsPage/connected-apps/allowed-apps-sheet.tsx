@@ -185,7 +185,7 @@ export const AllowedAppsSheet = ({
         </SheetBody>
         <AlertDialog
           open={Boolean(turningOff)}
-          onOpenChange={(isOpen) => !isOpen && !pending && setTurningOff(undefined)}
+          onOpenChange={(isOpen) => !isOpen && setTurningOff(undefined)}
         >
           <AlertDialogContent tone="danger" icon={UnplugIcon} pending={pending}>
             <AlertDialogHeader>

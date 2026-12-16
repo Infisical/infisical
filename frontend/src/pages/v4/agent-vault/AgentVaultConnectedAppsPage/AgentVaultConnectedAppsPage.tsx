@@ -129,7 +129,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
       </Stack>
       <AlertDialog
         open={Boolean(disconnecting)}
-        onOpenChange={(open) => !open && !revoke.isPending && setDisconnecting(undefined)}
+        onOpenChange={(open) => !open && setDisconnecting(undefined)}
       >
         <AlertDialogContent tone="danger" icon={UnplugIcon} pending={revoke.isPending}>
           <AlertDialogHeader>

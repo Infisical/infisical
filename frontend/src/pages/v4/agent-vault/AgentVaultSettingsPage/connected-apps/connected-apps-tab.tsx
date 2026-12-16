@@ -117,7 +117,7 @@ const ConnectedApps = ({ orgId, projectId }: { orgId: string; projectId: string 
       </Card>
       <AlertDialog
         open={Boolean(revoking)}
-        onOpenChange={(open) => !open && !revoke.isPending && setRevoking(undefined)}
+        onOpenChange={(open) => !open && setRevoking(undefined)}
       >
         <AlertDialogContent tone="danger" icon={UnplugIcon} pending={revoke.isPending}>
           <AlertDialogHeader>
