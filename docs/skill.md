@@ -69,14 +69,20 @@ leave out.
 
 ## Find the page for the request
 
-Read the page for the user's request before you answer or run anything. Every page has a Markdown version at its URL
-followed by `.md`.
+Read the page for the user's request before you answer or run anything, even when you think you know the steps.
+Every page has a Markdown version at its URL followed by `.md`. Read the whole page: don't cut it off with `head`, and
+if your fetch tool summarizes pages, ask it for every step, command, and caveat on the page rather than one question.
 
 | The user wants to... | Read next |
 | --- | --- |
 | Set up Infisical in this repository: install the CLI, connect the project, import `.env` files, and run the app with secrets | [Inject secrets into local development](https://infisical.com/docs/documentation/guides/local-development.md), including the paragraphs marked **For agents** |
-| Read, create, or change their secrets through you, without the CLI | [Infisical MCP server](https://infisical.com/docs/documentation/platform/mcp-server.md), including the paragraphs marked **For agents** |
-| Give a container, a CI/CD pipeline, a Kubernetes cluster, or application code access to secrets | The [Secrets Management index](https://infisical.com/docs/_llms/products/secrets-management.txt), then the page for the user's platform or language |
+| Connect their AI client, such as Claude Code or Cursor, to their secrets, or read and change secrets through you without the CLI | [Infisical MCP server](https://infisical.com/docs/documentation/platform/mcp-server.md), including the paragraphs marked **For agents** |
+| Give a Docker container or Docker Compose service access to secrets | [Docker](https://infisical.com/docs/integrations/platforms/docker.md) |
+| Give a GitHub Actions workflow access to secrets | [GitHub Actions](https://infisical.com/docs/integrations/cicd/githubactions.md) |
+| Give a GitLab CI pipeline access to secrets | [GitLab](https://infisical.com/docs/integrations/cicd/gitlab.md) |
+| Give a Kubernetes cluster access to secrets | [Kubernetes operator](https://infisical.com/docs/integrations/platforms/kubernetes/overview.md) |
+| Give a script, cron job, or service on a server access to secrets | [Universal Auth](https://infisical.com/docs/documentation/platform/identities/universal-auth.md), including the section on using the identity with the CLI |
+| Give another platform, pipeline, or application code access to secrets | The [Secrets Management index](https://infisical.com/docs/_llms/products/secrets-management.txt), then the page for the user's platform or language |
 | Give a workload its own credentials for Infisical | [Machine identities](https://infisical.com/docs/documentation/platform/identities/machine-identities.md) |
 | Read secrets in Terraform or OpenTofu | [Terraform](https://infisical.com/docs/integrations/frameworks/terraform.md) |
 | Push secrets to another service, such as AWS, Vercel, or GitHub | [Secret Syncs](https://infisical.com/docs/integrations/secret-syncs/overview.md) |
@@ -110,7 +116,7 @@ which one fits the request, before you pick a page.
 | "sync" | Secret Syncs push secrets. PKI Syncs push certificates. |
 | "rotation" | Secret Rotation writes new values into secrets. App Connection credential rotation refreshes the credential Infisical stores for the connection. PAM account rotation is a third feature. |
 | "Helm chart" | The Kubernetes operator's chart syncs secrets into a cluster. The standalone chart deploys Infisical itself. |
-| "MCP" | The Infisical MCP server acts on the user's secrets. The documentation MCP server only searches the documentation. Agent Vault gives agents access to other MCP servers. |
+| "MCP" | The Infisical MCP server acts on the user's secrets. The documentation MCP server only searches the documentation. Agent Vault gives agents access to other MCP servers. This skill is neither: it only points you to the documentation, and doesn't give you MCP tools. |
 
 ## Rules for every task
 
