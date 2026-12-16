@@ -1,12 +1,7 @@
 name: "Docker Hub login (read-only)"
 description: >-
-  Logs in to Docker Hub with the read-only key so pulls count against our account rather than
-  the shared GitHub runner IP, which Docker Hub rate limits (429s, or "incorrect username or
-  password"). Pass only DOCKER_READ_ONLY_KEY, never DOCKERHUB_TOKEN: the token is left in
-  Docker's config while the job runs PR code, and DOCKERHUB_TOKEN can push our release images.
-  Skips the login when the key is empty (fork PRs, and callers through workflow_call that pass
-  no secrets), so those jobs pull anonymously as before. Run it before the job's first pull,
-  including docker/setup-buildx-action, which pulls BuildKit.
+  Logs in to Docker Hub so pulls avoid the anonymous rate limit. Use only the read-only key,
+  never DOCKERHUB_TOKEN, which can push our release images. Skips the login when the key is empty.
 
 inputs:
   username:
