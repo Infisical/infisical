@@ -26,7 +26,12 @@ const base = {
 
 const oauthService = (
   status: AgentVaultOauthStatus,
-  overrides: { variable?: { id: string; key: string }; lastError?: string | null } = {}
+  overrides: {
+    variable?: { id: string; key: string };
+    // A variable the caller can't read: the source stays, the variable is left out.
+    hiddenVariable?: boolean;
+    lastError?: string | null;
+  } = {}
 ) =>
   ({
     ...base,
@@ -37,7 +42,7 @@ const oauthService = (
     allowedTools: null,
     credential: {
       type: AgentVaultCredentialType.OAuth,
-      source: overrides.variable ? "variable" : "service",
+      source: overrides.variable || overrides.hiddenVariable ? "variable" : "service",
       memberProvidedFields: [],
       status,
       issuer: "https://mcp.linear.app",
@@ -110,6 +115,15 @@ describe("orgConnectionReasonOf", () => {
     });
     expect(orgConnectionReasonOf(service, orgConnectionOf(service))).toBe(
       "Uses the LINEAR_OAUTH variable. Authorize it again on the Variables page."
+    );
+  });
+
+  it("sends someone who can't read the variable to whoever can authorize it", () => {
+    const service = oauthService(AgentVaultOauthStatus.NeedsReauthorization, {
+      hiddenVariable: true
+    });
+    expect(orgConnectionReasonOf(service, orgConnectionOf(service))).toBe(
+      "Uses an OAuth variable that needs authorizing again. Ask someone who can manage variables to authorize it."
     );
   });
 

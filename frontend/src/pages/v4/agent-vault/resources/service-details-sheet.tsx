@@ -204,86 +204,83 @@ export const ServiceDetailsSheet = ({
     <Sheet open={Boolean(service)} onOpenChange={onOpenChange}>
       <SheetContent size="xl">
         {service && (
-          <>
-            <SheetAside
-              mainLabel="Access"
-              media={
-                <ServiceIcon hostPattern={hostPatternOf(service)} serviceType={service.type} />
-              }
-              title={service.name}
-              description={service.description ?? undefined}
-              badges={<Badge tone="outline">{SERVICE_TYPE_LABELS[service.type]}</Badge>}
-            >
-              <ServiceSummary service={service} />
-              {canEdit && (
-                <Stack className={css.asideBottom}>
-                  <Button variant="outline" icon="pencil" onClick={() => onEdit(service)}>
-                    Edit service
-                  </Button>
-                </Stack>
-              )}
-            </SheetAside>
-            <SheetHeader
-              tabs={
-                <Tabs
-                  value={activeTab}
-                  onChange={(next) => setChosenTab(next as ServiceDetailsTab)}
-                >
-                  <TabsList aria-label="Service sections">
-                    {tabs.map((value) => (
-                      <TabsTrigger
-                        key={value}
-                        value={value}
-                        id={`${tabsId}-${value}`}
-                        aria-controls={panel.id}
-                      >
-                        {labels[value].label}
-                        {labels[value].count !== undefined && (
-                          <Count tone="neutral">{labels[value].count}</Count>
-                        )}
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                </Tabs>
-              }
-            />
-            <SheetBody {...panel}>
-              {activeTab === ServiceDetailsTab.DirectAccess ? (
-                <Stack gap={16}>
-                  <SmallText muted>
-                    Users, groups and machine identities who can use this service without an access
-                    bundle.{" "}
-                    <DocumentationLink
-                      href={AgentVaultDocs.serviceDirectGrants}
-                      subject="direct grants"
-                    />
-                  </SmallText>
-                  <ManageAccessPanel
-                    key={service.id}
-                    projectId={projectId}
-                    target={{
-                      type: AgentVaultGrantTargetType.Service,
-                      id: service.id,
-                      name: service.name
-                    }}
-                  />
-                </Stack>
-              ) : (
-                <ServiceBundlesPanel
-                  key={service.id}
-                  orgId={orgId}
-                  projectId={projectId}
-                  service={service}
-                  canEdit={canEditBundles}
-                />
-              )}
-            </SheetBody>
-            {(activeTab === ServiceDetailsTab.DirectAccess || canEditBundles) && (
-              <SheetFooter>
-                <Meta mono={false}>Changes save automatically</Meta>
-              </SheetFooter>
+          <SheetAside
+            mainLabel="Access"
+            media={<ServiceIcon hostPattern={hostPatternOf(service)} serviceType={service.type} />}
+            title={service.name}
+            description={service.description ?? undefined}
+            badges={<Badge tone="outline">{SERVICE_TYPE_LABELS[service.type]}</Badge>}
+          >
+            <ServiceSummary service={service} />
+            {canEdit && (
+              <Stack className={css.asideBottom}>
+                <Button variant="outline" icon="pencil" onClick={() => onEdit(service)}>
+                  Edit service
+                </Button>
+              </Stack>
             )}
-          </>
+          </SheetAside>
+        )}
+        {service && (
+          <SheetHeader
+            tabs={
+              <Tabs value={activeTab} onChange={(next) => setChosenTab(next as ServiceDetailsTab)}>
+                <TabsList aria-label="Service sections">
+                  {tabs.map((value) => (
+                    <TabsTrigger
+                      key={value}
+                      value={value}
+                      id={`${tabsId}-${value}`}
+                      aria-controls={panel.id}
+                    >
+                      {labels[value].label}
+                      {labels[value].count !== undefined && (
+                        <Count tone="neutral">{labels[value].count}</Count>
+                      )}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            }
+          />
+        )}
+        {service && (
+          <SheetBody {...panel}>
+            {activeTab === ServiceDetailsTab.DirectAccess ? (
+              <Stack gap={16}>
+                <SmallText muted>
+                  Users, groups and machine identities who can use this service without an access
+                  bundle.{" "}
+                  <DocumentationLink
+                    href={AgentVaultDocs.serviceDirectGrants}
+                    subject="direct grants"
+                  />
+                </SmallText>
+                <ManageAccessPanel
+                  key={service.id}
+                  projectId={projectId}
+                  target={{
+                    type: AgentVaultGrantTargetType.Service,
+                    id: service.id,
+                    name: service.name
+                  }}
+                />
+              </Stack>
+            ) : (
+              <ServiceBundlesPanel
+                key={service.id}
+                orgId={orgId}
+                projectId={projectId}
+                service={service}
+                canEdit={canEditBundles}
+              />
+            )}
+          </SheetBody>
+        )}
+        {service && (activeTab === ServiceDetailsTab.DirectAccess || canEditBundles) && (
+          <SheetFooter>
+            <Meta mono={false}>Changes save automatically</Meta>
+          </SheetFooter>
         )}
       </SheetContent>
     </Sheet>

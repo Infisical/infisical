@@ -117,10 +117,16 @@ export const orgConnectionReasonOf = (service: TAgentVaultService, connection: O
   const { credential } = service;
   if (connection === OrgConnection.Connected || credential.type !== AgentVaultCredentialType.OAuth)
     return undefined;
-  if (credential.variable)
+  if (credential.source === "variable") {
+    // The API leaves the variable out for whoever can't read variables, who can't authorize it either.
+    if (!credential.variable)
+      return connection === OrgConnection.NotConnected
+        ? "Uses an OAuth variable that isn't authorized yet. Ask someone who can manage variables to authorize it."
+        : "Uses an OAuth variable that needs authorizing again. Ask someone who can manage variables to authorize it.";
     return connection === OrgConnection.NotConnected
       ? `Uses the ${credential.variable.key} variable, which isn't authorized yet. Authorize it on the Variables page.`
       : `Uses the ${credential.variable.key} variable. Authorize it again on the Variables page.`;
+  }
   if (connection === OrgConnection.NotConnected)
     return "No one has signed in for the organization yet. Edit the service to sign in.";
   if (connection === OrgConnection.MissingScopes)

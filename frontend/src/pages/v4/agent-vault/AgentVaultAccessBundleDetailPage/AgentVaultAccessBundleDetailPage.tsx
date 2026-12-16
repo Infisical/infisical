@@ -504,6 +504,7 @@ const AccessBundleDetail = ({
                 }
                 onEdit={(service) => setSheet({ service })}
                 onSetUp={setSettingUp}
+                showsSetupBadge
               />
             </Card>
             {canReadSkills && (

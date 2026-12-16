@@ -32,6 +32,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
+import { PersonalValuesDialog } from "../resources/personal-values-dialog";
 import { ServiceDetailsSheet, ServiceDetailsTab } from "../resources/service-details-sheet";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServicesTable } from "../resources/services-table";
@@ -60,6 +61,7 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
   const [perPage, setPerPage] = usePageSize(TABLE, 20);
   const [sheet, setSheet] = useState<{ service?: TAgentVaultService }>();
   const [opened, setOpened] = useState<{ id: string; tab?: ServiceDetailsTab }>();
+  const [settingUp, setSettingUp] = useState<TAgentVaultService>();
   useAgentVaultCreateIntent(() => setSheet({}), canManageServices);
   const mcpEndpoints = useAgentVaultMcpEndpoints(projectId);
 
@@ -175,6 +177,9 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
             ) : undefined
           }
           onEdit={(service) => setSheet({ service })}
+          // Their own Services page lists only what they were granted, so services an admin reaches through their
+          // role alone are set up from here.
+          onSetUp={setSettingUp}
           onOpen={(service) => setOpened({ id: service.id })}
           onManageAccess={
             canManageGrants
@@ -205,6 +210,11 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
           setSheet({ service });
         }}
         onOpenChange={(open) => !open && setOpened(undefined)}
+      />
+      <PersonalValuesDialog
+        projectId={projectId}
+        service={settingUp && (services.find(({ id }) => id === settingUp.id) ?? settingUp)}
+        onOpenChange={(open) => !open && setSettingUp(undefined)}
       />
     </TooltipProvider>
   );

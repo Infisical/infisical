@@ -231,6 +231,7 @@ export const ServicesTable = ({
   pagination,
   onEdit,
   onSetUp,
+  showsSetupBadge = false,
   marksAppAvailability = false,
   onManageAccess,
   onOpen
@@ -245,9 +246,11 @@ export const ServicesTable = ({
   empty: ReactNode;
   pagination?: ReactNode;
   onEdit: (service: TAgentVaultService) => void;
-  // Set where the caller sets up their own values from this table. The all-services view leaves it out, since an admin
-  // does that from their own Services page.
+  // Lets the caller set up their own values for a service from its row menu.
   onSetUp?: (service: TAgentVaultService) => void;
+  // Also shows the caller's own setup on each row. The all-services view leaves it off, so an admin's setup doesn't
+  // read as a problem with the service; their own Services page shows it.
+  showsSetupBadge?: boolean;
   /** Set once an MCP gateway has connected, so the MCP services apps can't use through it say so. */
   marksAppAvailability?: boolean;
   // Set for whoever can grant a service on its own. Never on a bundle's page, which manages the bundle's grants.
@@ -265,7 +268,7 @@ export const ServicesTable = ({
   const renderNameBadges = (service: TListedService) => (
     <>
       <OAuthAttention service={service} />
-      {onSetUp && <SetupBadge service={service} onSetUp={onSetUp} />}
+      {onSetUp && showsSetupBadge && <SetupBadge service={service} onSetUp={onSetUp} />}
       {marksAppAvailability && <AppAvailabilityBadge service={service} />}
     </>
   );
