@@ -306,3 +306,15 @@ export const templateV2RoleProblem = (
   }
   return undefined;
 };
+
+// The project template picker lists v1 templates by name and v2 templates by this value. v1 names are slugs, which
+// can't contain the colon, so the two never collide.
+const TEMPLATE_V2_OPTION_PREFIX = "v2:";
+
+export const templateV2OptionValue = (templateId: string) =>
+  `${TEMPLATE_V2_OPTION_PREFIX}${templateId}`;
+
+export const parseProjectTemplateOption = (value: string) =>
+  value.startsWith(TEMPLATE_V2_OPTION_PREFIX)
+    ? { templateV2Id: value.slice(TEMPLATE_V2_OPTION_PREFIX.length) }
+    : { template: value };

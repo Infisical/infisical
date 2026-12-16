@@ -181,12 +181,20 @@ export const useCreateWorkspace = () => {
   const queryClient = useQueryClient();
 
   return useMutation<{ data: { project: Project } }, object, CreateWorkspaceDTO>({
-    mutationFn: async ({ projectName, projectDescription, kmsKeyId, template, type }) =>
+    mutationFn: async ({
+      projectName,
+      projectDescription,
+      kmsKeyId,
+      template,
+      templateV2Id,
+      type
+    }) =>
       createWorkspace({
         projectName,
         projectDescription,
         kmsKeyId,
         template,
+        templateV2Id,
         type
       }),
     onSuccess: () => {

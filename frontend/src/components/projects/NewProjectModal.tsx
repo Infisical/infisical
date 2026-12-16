@@ -51,11 +51,13 @@ import {
   getProjectTitle,
   hasProjectTemplates
 } from "@app/helpers/project";
+import { parseProjectTemplateOption, templateV2OptionValue } from "@app/helpers/projectTemplateV2";
 import { usePopUp } from "@app/hooks";
 import { useCreateWorkspace, useGetExternalKmsList, useGetUserProjects } from "@app/hooks/api";
 import { INTERNAL_KMS_KEY_ID } from "@app/hooks/api/kms/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { InfisicalProjectTemplate, useListProjectTemplates } from "@app/hooks/api/projectTemplates";
+import { useListProjectTemplatesV2 } from "@app/hooks/api/projectTemplatesV2";
 
 const formSchema = z.object({
   name: z.string().trim().min(1, "Required").max(64, "Too long, maximum length is 64 characters"),
@@ -121,6 +123,11 @@ const NewProjectForm = ({ onOpenChange, projectType: fixedProjectType }: NewProj
     select: (template) => template.filter((el) => el.type === selectedProjectType)
   });
 
+  const { data: projectTemplatesV2 } = useListProjectTemplatesV2(
+    { type: selectedProjectType },
+    { enabled: Boolean(canReadProjectTemplates && subscription?.projectTemplates) }
+  );
+
   const { data: externalKmsList } = useGetExternalKmsList(currentOrg.id, {
     enabled: canReadKms
   });
@@ -162,7 +169,7 @@ const NewProjectForm = ({ onOpenChange, projectType: fixedProjectType }: NewProj
       projectName: name,
       projectDescription: description,
       kmsKeyId: kmsKeyId !== INTERNAL_KMS_KEY_ID ? kmsKeyId : undefined,
-      template: hasProjectTemplates(type) ? template : undefined,
+      ...(hasProjectTemplates(type) ? parseProjectTemplateOption(template) : {}),
       type
     });
     await refetchWorkspaces();
@@ -276,6 +283,14 @@ const NewProjectForm = ({ onOpenChange, projectType: fixedProjectType }: NewProj
                                         {template}
                                       </SelectItem>
                                     ))}
+                                {projectTemplatesV2?.projectTemplates.map((template) => (
+                                  <SelectItem
+                                    key={template.id}
+                                    value={templateV2OptionValue(template.id)}
+                                  >
+                                    {template.name} (v2)
+                                  </SelectItem>
+                                ))}
                               </SelectContent>
                             </Select>
                           </Field>
