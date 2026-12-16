@@ -437,7 +437,12 @@ export const DiscoveryJobForm = ({
           <>
             <span className="text-xs text-muted">{footerStatus}</span>
             <div className="flex items-center gap-3">
-              <Button type="button" variant="outline" onClick={handleBack} isDisabled={isPending}>
+              <Button
+                type="button"
+                variant={stepIndex === 0 ? "ghost" : "outline"}
+                onClick={handleBack}
+                isDisabled={isPending}
+              >
                 {stepIndex === 0 ? "Cancel" : "Back"}
               </Button>
               <Button
