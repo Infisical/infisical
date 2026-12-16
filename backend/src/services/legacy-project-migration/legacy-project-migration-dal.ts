@@ -1,6 +1,7 @@
 import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
+import { createIndexConcurrently, withMigrationConnection } from "@app/db/migrations/utils/concurrent-index";
 import {
   ProjectType,
   ProjectVersion,
@@ -23,6 +24,19 @@ import { TLegacyProjectMigrationCandidate, TLegacyRowStamps } from "./legacy-pro
 export type TLegacyProjectMigrationDALFactory = ReturnType<typeof legacyProjectMigrationDALFactory>;
 
 const LEGACY_PROJECT_VERSIONS = [ProjectVersion.V1, ProjectVersion.V2];
+
+// The upgrade reads a project's secret versions and tags by these columns, several times per project and once while
+// it holds the project's locks. Without an index each read is a sequential scan of the whole table. They are built
+// before upgrades start, by the server's job or the upgrade script, rather than by a migration every instance runs.
+const LEGACY_READ_INDEXES = [
+  { table: TableName.SecretVersion, column: "folderId", name: "idx_secret_versions_folder_id" },
+  { table: TableName.JnSecretTag, column: "secretsId", name: "idx_secret_tag_junction_secrets_id" },
+  {
+    table: TableName.SecretVersionTag,
+    column: "secret_versionsId",
+    name: "idx_secret_version_tag_junction_secret_versions_id"
+  }
+];
 
 export type TServerHeldMemberKey = {
   userId: string;
@@ -72,12 +86,17 @@ export const legacyProjectMigrationDALFactory = (db: TDbClient) => {
 
   // Includes folders of environments waiting out their deletion grace period, since restoring one brings its
   // secrets back.
-  const findProjectFolders = async (projectId: string, tx?: Knex): Promise<TSecretFolders[]> => {
+  // Includes the folders of environments pending deletion, which a restore brings back.
+  const findProjectFolders = async (
+    projectId: string,
+    tx?: Knex
+  ): Promise<(TSecretFolders & { environmentDeleteAfter?: Date | null })[]> => {
     try {
       return await (tx || db)(TableName.SecretFolder)
         .join(TableName.Environment, `${TableName.SecretFolder}.envId`, `${TableName.Environment}.id`)
         .where(`${TableName.Environment}.projectId`, projectId)
         .select(selectAllTableCols(TableName.SecretFolder))
+        .select(db.ref("deleteAfter").withSchema(TableName.Environment).as("environmentDeleteAfter"))
         .orderBy(`${TableName.SecretFolder}.id`);
     } catch (error) {
       throw new DatabaseError({ error, name: "FindLegacyProjectFolders" });
@@ -219,6 +238,38 @@ export const legacyProjectMigrationDALFactory = (db: TDbClient) => {
     }
   };
 
+  // An interrupted concurrent build leaves an invalid index under the same name, which counts as missing.
+  const findMissingReadIndexes = async (): Promise<string[]> => {
+    try {
+      const valid = await db("pg_class")
+        .join("pg_index", "pg_index.indexrelid", "pg_class.oid")
+        .whereIn(
+          "pg_class.relname",
+          LEGACY_READ_INDEXES.map(({ name }) => name)
+        )
+        .where("pg_index.indisvalid", true)
+        .select<{ relname: string }[]>("pg_class.relname");
+      const validNames = new Set(valid.map(({ relname }) => relname));
+      return LEGACY_READ_INDEXES.filter(({ name }) => !validNames.has(name)).map(({ name }) => name);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindMissingLegacyReadIndexes" });
+    }
+  };
+
+  const buildReadIndexes = async (names: string[]) => {
+    const indexes = LEGACY_READ_INDEXES.filter(({ name }) => names.includes(name));
+    try {
+      await withMigrationConnection(db, async (raw) => {
+        for (const { table, column, name } of indexes) {
+          // eslint-disable-next-line no-await-in-loop
+          await createIndexConcurrently(raw, name, `ON "${table}" ("${column}")`);
+        }
+      });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "BuildLegacyReadIndexes" });
+    }
+  };
+
   // Every copy of the project key whose holder's private key the server stored at login and whose sender's public
   // key still exists, newest first. Holders need not be direct members: a group grants its users a copy too, and any
   // copy opens the same key (each is checked against a secret before use).
@@ -346,6 +397,8 @@ export const legacyProjectMigrationDALFactory = (db: TDbClient) => {
     lockLegacySecrets,
     findLegacyRowStamps,
     countV3Rows,
+    findMissingReadIndexes,
+    buildReadIndexes,
     findServerHeldMemberKeys,
     findUpgradedSecrets,
     findUpgradedSecretVersions,

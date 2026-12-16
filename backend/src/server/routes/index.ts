@@ -3360,6 +3360,7 @@ export const registerRoutes = async (
     secretTagDAL,
     secretVersionTagV2BridgeDAL,
     integrationAuthDAL,
+    folderCommitService,
     kmsDataKeyService
   });
   const legacyProjectMigrationQueue = legacyProjectMigrationQueueFactory({

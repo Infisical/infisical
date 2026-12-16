@@ -357,6 +357,7 @@ describe("legacy project migration fns", () => {
 
     test("should leave out a cross-project reference that names no secret", () => {
       // Setup
+      // eslint-disable-next-line no-template-curly-in-string -- secret references, not interpolation
       const value = "${@other.dev} ${@other.dev.app.KEY} ${dev.KEY}";
 
       // Action

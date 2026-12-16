@@ -8,7 +8,7 @@ export enum LegacyProjectKeySource {
 
 export type TMigrateLegacyProjectDTO = {
   projectId: string;
-  // Runs every step, then rolls the transaction back.
+  // Runs every step but the history commit, making any missing KMS keys, in one transaction it then rolls back.
   dryRun: boolean;
   // The most secrets plus secret versions to copy; a bigger project is refused before any of it is read. Defaults to
   // DEFAULT_MAX_PROJECT_ROWS.

@@ -25,7 +25,7 @@
 // project finishes, so a run that is killed keeps what it did. At the end, or when the run stops early, it writes a
 // summary with every outcome to legacy-project-migration-<timestamp>.json. Ctrl-C stops the run after the project in
 // progress; a second Ctrl-C stops it at once and rolls that project back. The reports name rows and fields, never
-// secret values.
+// secret values. It exits with 1 when a project failed or failed the check, or the run stopped early.
 
 import "dotenv/config";
 
@@ -35,15 +35,24 @@ import path from "node:path";
 import promptSync from "prompt-sync";
 
 import { initDbConnection } from "@app/db";
-import { createIndexConcurrently, withMigrationConnection } from "@app/db/migrations/utils/concurrent-index";
-import { TableName } from "@app/db/schemas";
 import { startStandaloneKmsCore } from "@app/domains/domains";
 import { InstanceConfigCoreModule } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { getDatabaseCredentials, initEnvConfig } from "@app/lib/config/env";
 import { initLogger } from "@app/lib/logger";
+import { folderCheckpointResourcesDALFactory } from "@app/services/folder-checkpoint-resources/folder-checkpoint-resources-dal";
+import { folderCheckpointDALFactory } from "@app/services/folder-checkpoint/folder-checkpoint-dal";
+import { folderCommitChangesDALFactory } from "@app/services/folder-commit-changes/folder-commit-changes-dal";
+import { folderCommitDALFactory } from "@app/services/folder-commit/folder-commit-dal";
+import { folderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
+import { folderTreeCheckpointResourcesDALFactory } from "@app/services/folder-tree-checkpoint-resources/folder-tree-checkpoint-resources-dal";
+import { folderTreeCheckpointDALFactory } from "@app/services/folder-tree-checkpoint/folder-tree-checkpoint-dal";
+import { identityDALFactory } from "@app/services/identity/identity-dal";
 import { integrationAuthDALFactory } from "@app/services/integration-auth/integration-auth-dal";
-import { legacyProjectMigrationDALFactory } from "@app/services/legacy-project-migration/legacy-project-migration-dal";
+import {
+  legacyProjectMigrationDALFactory,
+  TLegacyProjectMigrationDALFactory
+} from "@app/services/legacy-project-migration/legacy-project-migration-dal";
 import { DEFAULT_MAX_PROJECT_ROWS } from "@app/services/legacy-project-migration/legacy-project-migration-fns";
 import { legacyProjectMigrationServiceFactory } from "@app/services/legacy-project-migration/legacy-project-migration-service";
 import {
@@ -53,26 +62,16 @@ import {
 } from "@app/services/legacy-project-migration/legacy-project-migration-types";
 import { projectBotDALFactory } from "@app/services/project-bot/project-bot-dal";
 import { projectDALFactory } from "@app/services/project/project-dal";
+import { resourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import { secretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
+import { secretFolderVersionDALFactory } from "@app/services/secret-folder/secret-folder-version-dal";
 import { secretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
 import { secretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import { secretVersionV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-version-dal";
 import { secretVersionV2TagBridgeDALFactory } from "@app/services/secret-v2-bridge/secret-version-tag-dal";
+import { userDALFactory } from "@app/services/user/user-dal";
 
 const BATCH_SIZE = 50;
-
-// The upgrade reads a project's secret versions and tags by these columns, several times per project and once while
-// it holds the project's locks. Without an index each read is a sequential scan of the whole table. No migration
-// adds them, so they are built here.
-const LEGACY_READ_INDEXES = [
-  { table: TableName.SecretVersion, column: "folderId", name: "idx_secret_versions_folder_id" },
-  { table: TableName.JnSecretTag, column: "secretsId", name: "idx_secret_tag_junction_secrets_id" },
-  {
-    table: TableName.SecretVersionTag,
-    column: "secret_versionsId",
-    name: "idx_secret_version_tag_junction_secret_versions_id"
-  }
-];
 
 type TErrorSummary = { name: string; message: string; cause?: string };
 
@@ -155,31 +154,22 @@ const confirmTarget = (dbConnectionUri: string, dryRun: boolean, confirmedDataba
 };
 
 // A dry run may point at a live instance and must change nothing there, so it only reports what is missing.
-const ensureLegacyReadIndexes = async (db: ReturnType<typeof initDbConnection>, dryRun: boolean) => {
-  const existing = await db("pg_indexes")
-    .whereIn(
-      "indexname",
-      LEGACY_READ_INDEXES.map(({ name }) => name)
-    )
-    .select<{ indexname: string }[]>("indexname");
-  const existingNames = new Set(existing.map(({ indexname }) => indexname));
-  const missing = LEGACY_READ_INDEXES.filter(({ name }) => !existingNames.has(name));
+const ensureLegacyReadIndexes = async (
+  legacyProjectMigrationDAL: TLegacyProjectMigrationDALFactory,
+  dryRun: boolean
+) => {
+  const missing = await legacyProjectMigrationDAL.findMissingReadIndexes();
   if (!missing.length) return;
 
   if (dryRun) {
     console.log(
-      `Missing indexes: ${missing.map(({ name }) => name).join(", ")}. Every project will scan those tables in full, so this run will be slow. An upgrade run builds them.`
+      `Missing indexes: ${missing.join(", ")}. Every project will scan those tables in full, so this run will be slow. An upgrade run builds them.`
     );
     return;
   }
 
-  await withMigrationConnection(db, async (raw) => {
-    for (const { table, column, name } of missing) {
-      console.log(`Building index ${name}...`);
-      // eslint-disable-next-line no-await-in-loop
-      await createIndexConcurrently(raw, name, `ON "${table}" ("${column}")`);
-    }
-  });
+  console.log(`Building indexes ${missing.join(", ")}...`);
+  await legacyProjectMigrationDAL.buildReadIndexes(missing);
 };
 
 const main = async () => {
@@ -190,25 +180,54 @@ const main = async () => {
   confirmTarget(dbConnectionUri, dryRun, confirmedDatabase);
 
   const db = initDbConnection({ dbConnectionUri, dbRootCert, pool: { min: 0, max: 5 } });
+  let exitCode = 0;
   try {
-    await ensureLegacyReadIndexes(db, dryRun);
+    const legacyProjectMigrationDAL = legacyProjectMigrationDALFactory(db);
+    await ensureLegacyReadIndexes(legacyProjectMigrationDAL, dryRun);
 
     const envConfig = await initEnvConfig(() => InstanceConfigCoreModule.readFipsSetting(db), logger);
     const { kmsDataKeyService } = await startStandaloneKmsCore({ db, envConfig, withRotationState: true });
 
     // Only cache invalidation reads the key store, and the service's call to it is replaced below.
     const secretV2BridgeDAL = secretV2BridgeDALFactory({ db, keyStore: {} as TKeyStoreFactory });
-    const legacyProjectMigrationDAL = legacyProjectMigrationDALFactory(db);
+    const projectDAL = projectDALFactory(db);
+    const folderDAL = secretFolderDALFactory(db);
+    const secretVersionV2BridgeDAL = secretVersionV2BridgeDALFactory(db);
+    const secretTagDAL = secretTagDALFactory(db);
+    // The upgrade only records commits and checkpoints. Permission checks, events, the license and the tree
+    // checkpoint queue are used by reads, rollbacks and the server, none of which run here.
+    const folderCommitService = folderCommitServiceFactory({
+      folderCommitDAL: folderCommitDALFactory(db),
+      folderCommitChangesDAL: folderCommitChangesDALFactory(db),
+      folderCheckpointDAL: folderCheckpointDALFactory(db),
+      folderCheckpointResourcesDAL: folderCheckpointResourcesDALFactory(db),
+      folderTreeCheckpointDAL: folderTreeCheckpointDALFactory(db),
+      folderTreeCheckpointResourcesDAL: folderTreeCheckpointResourcesDALFactory(db),
+      userDAL: userDALFactory(db),
+      identityDAL: identityDALFactory(db),
+      folderDAL,
+      folderVersionDAL: secretFolderVersionDALFactory(db),
+      secretVersionV2BridgeDAL,
+      secretV2BridgeDAL,
+      projectDAL,
+      secretTagDAL,
+      resourceMetadataDAL: resourceMetadataDALFactory(db),
+      kmsDataKeyService,
+      secretsPermissionService: {} as never,
+      eventEmitter: {} as never,
+      licenseService: {} as never
+    });
     const legacyProjectMigrationService = legacyProjectMigrationServiceFactory({
       legacyProjectMigrationDAL,
-      projectDAL: projectDALFactory(db),
+      projectDAL,
       projectBotDAL: projectBotDALFactory(db),
-      folderDAL: secretFolderDALFactory(db),
+      folderDAL,
       secretV2BridgeDAL: { ...secretV2BridgeDAL, invalidateSecretCacheByProjectId: async () => {} },
-      secretVersionV2BridgeDAL: secretVersionV2BridgeDALFactory(db),
-      secretTagDAL: secretTagDALFactory(db),
+      secretVersionV2BridgeDAL,
+      secretTagDAL,
       secretVersionTagV2BridgeDAL: secretVersionV2TagBridgeDALFactory(db),
       integrationAuthDAL: integrationAuthDALFactory(db),
+      folderCommitService,
       kmsDataKeyService
     });
 
@@ -328,6 +347,7 @@ const main = async () => {
         outcomes
       };
       fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
+      if (stoppedEarly || failed.length || failedCheck.length) exitCode = 1;
 
       console.log("");
       if (stoppedEarly) console.log(`STOPPED EARLY: ${stoppedEarly.message}`);
@@ -338,10 +358,11 @@ const main = async () => {
   } finally {
     await db.destroy();
   }
+  return exitCode;
 };
 
 main()
-  .then(() => process.exit(0))
+  .then((exitCode) => process.exit(exitCode))
   .catch((err) => {
     console.error(err);
     process.exit(1);

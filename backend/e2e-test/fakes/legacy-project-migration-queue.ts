@@ -44,5 +44,8 @@ export const legacyProjectMigrationJob = {
     handle().legacyProjectMigrationService.verifyMigratedProject(...args),
   findAutoMigrationCandidates: (
     ...args: Parameters<TDeps["legacyProjectMigrationDAL"]["findAutoMigrationCandidates"]>
-  ) => handle().legacyProjectMigrationDAL.findAutoMigrationCandidates(...args)
+  ) => handle().legacyProjectMigrationDAL.findAutoMigrationCandidates(...args),
+  findMissingReadIndexes: () => handle().legacyProjectMigrationDAL.findMissingReadIndexes(),
+  buildReadIndexes: (...args: Parameters<TDeps["legacyProjectMigrationDAL"]["buildReadIndexes"]>) =>
+    handle().legacyProjectMigrationDAL.buildReadIndexes(...args)
 };

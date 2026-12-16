@@ -20,7 +20,10 @@ const SWEEP_BATCH_SIZE = 50;
 const SWEEP_RUN_TTL_SECONDS = 60 * 60;
 
 type TLegacyProjectMigrationQueueFactoryDep = {
-  legacyProjectMigrationDAL: Pick<TLegacyProjectMigrationDALFactory, "findAutoMigrationCandidates">;
+  legacyProjectMigrationDAL: Pick<
+    TLegacyProjectMigrationDALFactory,
+    "findAutoMigrationCandidates" | "findMissingReadIndexes" | "buildReadIndexes"
+  >;
   legacyProjectMigrationService: Pick<TLegacyProjectMigrationServiceFactory, "migrateProject">;
   queueService: Pick<TQueueServiceFactory, "queue" | "start">;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry" | "setItemWithExpiryNX" | "getItem" | "deleteItem">;
@@ -73,6 +76,17 @@ export const legacyProjectMigrationQueueFactory = ({
       return;
     }
     await keyStore.setItemWithExpiry(KeyStorePrefixes.LegacyProjectMigrationSweepRun, SWEEP_RUN_TTL_SECONDS, runId);
+
+    if (phase === LegacyProjectMigrationSweepPhase.NoSecrets && !afterId) {
+      const missingIndexes = await legacyProjectMigrationDAL.findMissingReadIndexes();
+      if (missingIndexes.length) {
+        logger.info(
+          `LegacyProjectMigration: building indexes before the sweep [runId=${runId}] [indexes=${missingIndexes.join(",")}]`
+        );
+        await legacyProjectMigrationDAL.buildReadIndexes(missingIndexes);
+        await keyStore.setItemWithExpiry(KeyStorePrefixes.LegacyProjectMigrationSweepRun, SWEEP_RUN_TTL_SECONDS, runId);
+      }
+    }
 
     const candidates = await legacyProjectMigrationDAL.findAutoMigrationCandidates({
       hasSecrets: phase === LegacyProjectMigrationSweepPhase.WithSecrets,

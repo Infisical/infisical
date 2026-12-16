@@ -182,9 +182,14 @@ describe("Legacy project migration", () => {
     expect((await readSecrets(legacy.projectId)).API_KEY.secretValue).toBe("abc");
   });
 
-  test("a dry run checks the whole move and leaves the project as it was", async () => {
+  test("a dry run checks the whole move and leaves the project as it was, without a KMS key or history", async () => {
     const legacy = await newLegacyProject("bot");
     await legacy.addSecret({ key: "API_KEY", values: ["v1", "v2", "v3"] });
+    const readKmsKey = async () => {
+      const project = await testDb(TableName.Project).where({ id: legacy.projectId }).first();
+      return [project?.kmsSecretManagerKeyId ?? null, project?.kmsSecretManagerEncryptedDataKey ?? null];
+    };
+    expect(await readKmsKey()).toEqual([null, null]);
 
     const result = await migration().migrateProject({ projectId: legacy.projectId, dryRun: true });
 
@@ -194,6 +199,83 @@ describe("Legacy project migration", () => {
       secrets: 0,
       versions: 0
     });
+    expect(await readKmsKey()).toEqual([null, null]);
+    expect(await testDb(TableName.FolderCommit).where({ folderId: legacy.folderId })).toHaveLength(0);
+  });
+
+  test("records the upgrade in point-in-time history, so a checkpoint from before it doesn't hide the secrets", async () => {
+    const legacy = await newLegacyProject("bot");
+    await legacy.addSecret({ key: "API_KEY", values: ["v1", "v2"] });
+    await legacy.addSecret({ key: "DB_URL", values: ["postgres://db"] });
+    await legacy.addVersionOfDeletedSecret({ key: "OLD_TOKEN", value: "gone" });
+    // A folder change before the upgrade leaves a checkpoint that lists none of the legacy secrets.
+    const folder = await testDb(TableName.SecretFolder).where({ id: legacy.folderId }).first();
+    if (!folder) throw new Error("The legacy project's folder is missing");
+    const [earlierCommit] = await testDb(TableName.FolderCommit)
+      .insert({
+        folderId: legacy.folderId,
+        envId: folder.envId,
+        actorType: "platform",
+        actorMetadata: {},
+        message: "Folder created"
+      })
+      .returning("*");
+    await testDb(TableName.FolderCheckpoint).insert({ folderCommitId: earlierCommit.id });
+
+    await migration().migrateProject({ projectId: legacy.projectId, dryRun: false });
+
+    const latestCheckpoint = await testDb(TableName.FolderCheckpoint)
+      .join(TableName.FolderCommit, `${TableName.FolderCheckpoint}.folderCommitId`, `${TableName.FolderCommit}.id`)
+      .where(`${TableName.FolderCommit}.folderId`, legacy.folderId)
+      .orderBy(`${TableName.FolderCheckpoint}.createdAt`, "desc")
+      .select(`${TableName.FolderCheckpoint}.id`, `${TableName.FolderCommit}.message`)
+      .first();
+    if (!latestCheckpoint) throw new Error("The folder has no checkpoint");
+    expect(latestCheckpoint.message).toBe("Upgraded from a legacy end-to-end encrypted project");
+    const listedVersions = await testDb(TableName.FolderCheckpointResources)
+      .join(
+        TableName.SecretVersionV2,
+        `${TableName.FolderCheckpointResources}.secretVersionId`,
+        `${TableName.SecretVersionV2}.id`
+      )
+      .where(`${TableName.FolderCheckpointResources}.folderCheckpointId`, latestCheckpoint.id)
+      .select(`${TableName.SecretVersionV2}.key`, `${TableName.SecretVersionV2}.version`)
+      .orderBy(`${TableName.SecretVersionV2}.key`);
+    expect(listedVersions).toEqual([
+      { key: "API_KEY", version: 2 },
+      { key: "DB_URL", version: 1 }
+    ]);
+  });
+
+  test("upgrades the secrets of an environment pending deletion, so a restore brings them back", async () => {
+    const legacy = await newLegacyProject("bot");
+    const removedFolderId = await legacy.addEnvironment("old");
+    await legacy.addSecret({ key: "IN_REMOVED_ENV", values: ["kept"], folderId: removedFolderId });
+    await legacy.addSecret({ key: "API_KEY", values: ["abc"] });
+    const removedFolder = await testDb(TableName.SecretFolder).where({ id: removedFolderId }).first();
+    if (!removedFolder) throw new Error("The environment's folder is missing");
+    await testDb(TableName.Environment)
+      .where({ id: removedFolder.envId })
+      .update({ deleteAfter: new Date(Date.now() + 7 * 24 * 3600 * 1000) });
+
+    const result = await migration().migrateProject({ projectId: legacy.projectId, dryRun: false });
+
+    expect(result).toMatchObject({ secrets: 2 });
+    expect((await readProject(legacy.projectId, removedFolderId)).secrets).toBe(1);
+  });
+
+  test("builds the indexes the upgrade reads through when they are missing", async () => {
+    const names = [
+      "idx_secret_versions_folder_id",
+      "idx_secret_tag_junction_secrets_id",
+      "idx_secret_version_tag_junction_secret_versions_id"
+    ];
+    await Promise.all(names.map((name) => testDb.raw(`DROP INDEX IF EXISTS "${name}"`)));
+    expect(await migration().findMissingReadIndexes()).toEqual(names);
+
+    await migration().buildReadIndexes(names);
+
+    expect(await migration().findMissingReadIndexes()).toEqual([]);
   });
 
   test("a project only a member's password opens is refused", async () => {

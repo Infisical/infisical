@@ -3,6 +3,7 @@ import { Knex } from "knex";
 import {
   ProjectType,
   ProjectVersion,
+  SecretType,
   TIntegrationAuths,
   TIntegrationAuthsInsert,
   TProjects,
@@ -12,9 +13,11 @@ import {
   TSecretVersionsV2Insert
 } from "@app/db/schemas";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ConflictError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
+import { CommitType, TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
 import { TIntegrationAuthDALFactory } from "../integration-auth/integration-auth-dal";
 import { TProjectBotDALFactory } from "../project-bot/project-bot-dal";
 import { TProjectDALFactory } from "../project/project-dal";
@@ -85,12 +88,20 @@ type TLegacyProjectMigrationServiceFactoryDep = {
   secretTagDAL: Pick<TSecretTagDALFactory, "saveTagsToSecretV2">;
   secretVersionTagV2BridgeDAL: Pick<TSecretVersionV2TagDALFactory, "batchInsert">;
   integrationAuthDAL: Pick<TIntegrationAuthDALFactory, "upsert">;
+  folderCommitService: Pick<
+    TFolderCommitServiceFactory,
+    "createCommit" | "createFolderCheckpoint" | "getLatestCheckpoint"
+  >;
   kmsDataKeyService: TKmsDataKeyService;
 };
 
 export type TLegacyProjectMigrationServiceFactory = ReturnType<typeof legacyProjectMigrationServiceFactory>;
 
-class DryRunRollback extends Error {}
+class DryRunRollback extends Error {
+  constructor(readonly result: TLegacyProjectMigrationResult) {
+    super("Dry run rolled back");
+  }
+}
 
 const canDecrypt = (sample: TLegacyCiphertext, projectKey: string) => {
   try {
@@ -111,6 +122,7 @@ export const legacyProjectMigrationServiceFactory = ({
   secretTagDAL,
   secretVersionTagV2BridgeDAL,
   integrationAuthDAL,
+  folderCommitService,
   kmsDataKeyService
 }: TLegacyProjectMigrationServiceFactoryDep) => {
   // Tries every key the server can open by itself and keeps the first that decrypts the sample: a bot or a member key
@@ -310,6 +322,59 @@ export const legacyProjectMigrationServiceFactory = ({
     };
   };
 
+  // Point-in-time history rebuilds a folder's state from its latest checkpoint before a commit. A legacy folder can
+  // already hold one, taken by a folder change before the upgrade, and it lists none of the legacy secrets. Every
+  // state rebuilt from it would leave out the upgraded secrets nobody has changed since, and a rollback to such a
+  // state deletes them. So each folder gets a commit adding its upgraded secrets, with a checkpoint at it, picking the
+  // same versions the checkpoint does: the newest shared version of each secret in the folder.
+  // A folder whose environment is pending deletion can't take a commit, so it is skipped. If the environment is
+  // restored, the folder's first commit takes a checkpoint of what the upgrade wrote, unless it already had one.
+  const $recordUpgradeInHistory = async (rows: TV3Rows, folderIdsPendingDeletion: Set<string>, tx: Knex) => {
+    const secretIds = new Set(rows.secrets.map(({ id }) => id));
+    const newestByFolder = new Map<string, Map<string, TV3Rows["versions"][number]>>();
+    rows.versions
+      .filter(
+        (version) =>
+          version.type === SecretType.Shared &&
+          !version.userId &&
+          version.secretId &&
+          secretIds.has(version.secretId) &&
+          !folderIdsPendingDeletion.has(version.folderId)
+      )
+      .forEach((version) => {
+        const bySecret = newestByFolder.get(version.folderId) ?? new Map<string, TV3Rows["versions"][number]>();
+        const newest = bySecret.get(version.secretId);
+        if (!newest || (version.version ?? 0) > (newest.version ?? 0)) bySecret.set(version.secretId, version);
+        newestByFolder.set(version.folderId, bySecret);
+      });
+
+    for (const [folderId, bySecret] of newestByFolder) {
+      // eslint-disable-next-line no-await-in-loop
+      const commit = await folderCommitService.createCommit(
+        {
+          actor: { type: ActorType.PLATFORM, metadata: {} },
+          message: "Upgraded from a legacy end-to-end encrypted project",
+          folderId,
+          changes: [...bySecret.values()].map(({ id }) => ({ type: CommitType.ADD, secretVersionId: id })),
+          omitIgnoreFilter: true
+        },
+        tx
+      );
+      if (!commit) {
+        throw new InternalServerError({
+          message: `Couldn't record the upgrade of folder '${folderId}' in its history`
+        });
+      }
+      // createCommit takes a checkpoint only when the folder has none or enough commits passed since the last one.
+      // eslint-disable-next-line no-await-in-loop
+      const checkpoint = await folderCommitService.getLatestCheckpoint(folderId, tx);
+      if (checkpoint?.folderCommitId !== commit.id) {
+        // eslint-disable-next-line no-await-in-loop
+        await folderCommitService.createFolderCheckpoint({ folderId, folderCommitId: commit.id, force: true, tx });
+      }
+    }
+  };
+
   const migrateProject = async ({
     projectId,
     dryRun,
@@ -363,48 +428,50 @@ export const legacyProjectMigrationServiceFactory = ({
     $assertSecretKeysFit(project, decrypted);
 
     const secretsMissingCurrentVersion = findSecretsMissingCurrentVersion(secrets, versions);
-    const ciphers = await prepareSecretWriteCiphers({ kmsDataKeyService, projectId, orgId: project.orgId });
-    const {
-      secrets: secretRows,
-      references,
-      versions: versionRows,
-      integrationAuths: integrationAuthRows
-    } = await $encryptForV3(decrypted, ciphers, new Set(secretsMissingCurrentVersion.map(({ id }) => id)));
 
-    const migratedVersionIds = new Set(versionRows.map(({ id }) => id));
-    const secretTagRows = secretTags.map((tag) => ({ secrets_v2Id: tag.secretsId, secret_tagsId: tag.secret_tagsId }));
-    const versionTagRows = [
-      ...versionTags
-        .filter((tag) => migratedVersionIds.has(tag.secret_versionsId))
-        .map((tag) => ({ secret_versions_v2Id: tag.secret_versionsId, secret_tagsId: tag.secret_tagsId })),
-      ...secretsMissingCurrentVersion.flatMap((secret) =>
-        secretTags
-          .filter((tag) => tag.secretsId === secret.id)
-          .map((tag) => ({
-            secret_versions_v2Id: currentVersionRowId(secret.id, secret.version),
-            secret_tagsId: tag.secret_tagsId
-          }))
-      )
-    ];
+    const $buildRows = async (ciphers: TSecretWriteCiphers) => {
+      const v3Rows = await $encryptForV3(decrypted, ciphers, new Set(secretsMissingCurrentVersion.map(({ id }) => id)));
+      const migratedVersionIds = new Set(v3Rows.versions.map(({ id }) => id));
+      return {
+        ...v3Rows,
+        secretTags: secretTags.map((tag) => ({ secrets_v2Id: tag.secretsId, secret_tagsId: tag.secret_tagsId })),
+        versionTags: [
+          ...versionTags
+            .filter((tag) => migratedVersionIds.has(tag.secret_versionsId))
+            .map((tag) => ({ secret_versions_v2Id: tag.secret_versionsId, secret_tagsId: tag.secret_tagsId })),
+          ...secretsMissingCurrentVersion.flatMap((secret) =>
+            secretTags
+              .filter((tag) => tag.secretsId === secret.id)
+              .map((tag) => ({
+                secret_versions_v2Id: currentVersionRowId(secret.id, secret.version),
+                secret_tagsId: tag.secret_tagsId
+              }))
+          )
+        ]
+      };
+    };
+    type TRows = Awaited<ReturnType<typeof $buildRows>>;
 
-    const result: TLegacyProjectMigrationResult = {
+    const $toResult = (rows: TRows): TLegacyProjectMigrationResult => ({
       projectId,
       orgId: project.orgId,
       fromVersion: project.version,
       dryRun,
       keySource,
-      secrets: secretRows.length,
-      secretVersions: versionRows.length,
+      secrets: rows.secrets.length,
+      secretVersions: rows.versions.length,
       addedCurrentVersions: secretsMissingCurrentVersion.length,
-      droppedSecretVersions: versions.length - (versionRows.length - secretsMissingCurrentVersion.length),
-      integrationAuths: integrationAuthRows.length,
-      skippedIntegrationAuths: legacyIntegrationAuths.length - integrationAuthRows.length
-    };
+      droppedSecretVersions: versions.length - (rows.versions.length - secretsMissingCurrentVersion.length),
+      integrationAuths: rows.integrationAuths.length,
+      skippedIntegrationAuths: legacyIntegrationAuths.length - rows.integrationAuths.length
+    });
 
-    const $writeInTransaction = async (tx: Knex) => {
+    const $limitTransaction = async (tx: Knex) => {
       await tx.raw(`SET LOCAL lock_timeout = ${LOCK_TIMEOUT_MS}`);
       await tx.raw(`SET LOCAL statement_timeout = ${STATEMENT_TIMEOUT_MS}`);
+    };
 
+    const $writeInTransaction = async (tx: Knex, rows: TRows) => {
       const locked = await legacyProjectMigrationDAL.lockProject(projectId, tx);
       if (!locked || locked.deleteAfter) {
         throw new NotFoundError({ message: `Project with ID '${projectId}' not found` });
@@ -436,13 +503,13 @@ export const legacyProjectMigrationServiceFactory = ({
         });
       }
 
-      if (secretRows.length) await secretV2BridgeDAL.batchInsert(secretRows, tx);
-      if (versionRows.length) await secretVersionV2BridgeDAL.batchInsert(versionRows, tx);
-      if (secretTagRows.length) await secretTagDAL.saveTagsToSecretV2(secretTagRows, tx);
-      if (versionTagRows.length) await secretVersionTagV2BridgeDAL.batchInsert(versionTagRows, tx);
-      await secretV2BridgeDAL.upsertSecretReferences(references, tx);
-      if (integrationAuthRows.length) {
-        await integrationAuthDAL.upsert(integrationAuthRows, "id", tx, [
+      if (rows.secrets.length) await secretV2BridgeDAL.batchInsert(rows.secrets, tx);
+      if (rows.versions.length) await secretVersionV2BridgeDAL.batchInsert(rows.versions, tx);
+      if (rows.secretTags.length) await secretTagDAL.saveTagsToSecretV2(rows.secretTags, tx);
+      if (rows.versionTags.length) await secretVersionTagV2BridgeDAL.batchInsert(rows.versionTags, tx);
+      await secretV2BridgeDAL.upsertSecretReferences(rows.references, tx);
+      if (rows.integrationAuths.length) {
+        await integrationAuthDAL.upsert(rows.integrationAuths, "id", tx, [
           "encryptedAccess",
           "encryptedAccessId",
           "encryptedRefresh",
@@ -451,9 +518,9 @@ export const legacyProjectMigrationServiceFactory = ({
       }
 
       const written = await legacyProjectMigrationDAL.countV3Rows(folderIds, tx);
-      if (written.secrets !== secretRows.length || written.versions !== versionRows.length) {
+      if (written.secrets !== rows.secrets.length || written.versions !== rows.versions.length) {
         throw new InternalServerError({
-          message: `Project '${project.name}' couldn't be upgraded: expected ${secretRows.length} secrets and ${versionRows.length} versions after the copy, found ${written.secrets} and ${written.versions}. Contact support.`
+          message: `Project '${project.name}' couldn't be upgraded: expected ${rows.secrets.length} secrets and ${rows.versions.length} versions after the copy, found ${written.secrets} and ${written.versions}. Contact support.`
         });
       }
 
@@ -463,21 +530,45 @@ export const legacyProjectMigrationServiceFactory = ({
         { version: ProjectVersion.V3, upgradeStatus: null, secretBlindIndexEnabled: true },
         tx
       );
-
-      if (dryRun) throw new DryRunRollback();
     };
 
-    try {
-      await projectDAL.transaction($writeInTransaction);
-    } catch (error) {
-      if (error instanceof DryRunRollback) return result;
-      throw error;
+    if (dryRun) {
+      // The keys a project or org doesn't have yet are made on first use. A dry run makes them inside the transaction
+      // it rolls back, so it leaves nothing behind; key calls joined to a transaction never fill the key cache. It
+      // skips the history commit, which queues a tree checkpoint outside the transaction.
+      try {
+        await projectDAL.transaction(async (tx) => {
+          await $limitTransaction(tx);
+          const rows = await $buildRows(
+            await prepareSecretWriteCiphers({ kmsDataKeyService, projectId, orgId: project.orgId, tx })
+          );
+          await $writeInTransaction(tx, rows);
+          throw new DryRunRollback($toResult(rows));
+        });
+      } catch (error) {
+        if (error instanceof DryRunRollback) return error.result;
+        throw error;
+      }
+      throw new InternalServerError({ message: `The dry run of project '${project.name}' didn't roll back` });
     }
+
+    const rows = await $buildRows(
+      await prepareSecretWriteCiphers({ kmsDataKeyService, projectId, orgId: project.orgId })
+    );
+    await projectDAL.transaction(async (tx) => {
+      await $limitTransaction(tx);
+      await $writeInTransaction(tx, rows);
+      await $recordUpgradeInHistory(
+        rows,
+        new Set(folders.filter(({ environmentDeleteAfter }) => environmentDeleteAfter).map(({ id }) => id)),
+        tx
+      );
+    });
 
     await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId).catch((error) => {
       logger.error(error, `LegacyProjectMigration: failed to clear the secret cache [projectId=${projectId}]`);
     });
-    return result;
+    return $toResult(rows);
   };
 
   // Decrypts every upgraded secret, secret version and integration credential through the project's KMS key, the way
