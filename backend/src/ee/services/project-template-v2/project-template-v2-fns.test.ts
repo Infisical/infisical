@@ -1,0 +1,213 @@
+import { resolveProjectTemplateV2Document } from "./project-template-v2-fns";
+import { TProjectTemplateV2Definition, TProjectTemplateV2DocumentInput } from "./project-template-v2-types";
+
+const ENV_ID = "6f1d1d36-5b8f-4a43-9a4e-2f3a8f6d1a01";
+const ROLE_ID = "6f1d1d36-5b8f-4a43-9a4e-2f3a8f6d1a02";
+const USER_ITEM_ID = "6f1d1d36-5b8f-4a43-9a4e-2f3a8f6d1a03";
+const UNKNOWN_ID = "6f1d1d36-5b8f-4a43-9a4e-2f3a8f6d1aff";
+
+const document = (
+  overrides: Partial<TProjectTemplateV2DocumentInput["accessControl"]> & {
+    environments?: TProjectTemplateV2DocumentInput["environments"];
+  } = {}
+): TProjectTemplateV2DocumentInput => ({
+  environments: overrides.environments ?? {
+    strict: true,
+    items: [{ name: "Development", slug: "dev", position: 1 }]
+  },
+  accessControl: {
+    roles: overrides.roles ?? { strict: false, items: [] },
+    users: overrides.users ?? { strict: false, items: [] },
+    groups: overrides.groups ?? { strict: false, items: [] },
+    identities: overrides.identities ?? { strict: false, items: [] }
+  }
+});
+
+const previous: TProjectTemplateV2Definition = {
+  environments: { strict: true, items: [{ id: ENV_ID, name: "Development", slug: "dev", position: 1 }] },
+  roles: { strict: false, items: [{ id: ROLE_ID, name: "Deployer", slug: "deployer", permissions: [] }] },
+  users: { strict: false, items: [{ id: USER_ITEM_ID, userId: "user-1", roles: ["deployer"] }] },
+  groups: { strict: false, items: [] },
+  identities: { strict: false, items: [] }
+};
+
+const resolve = (input: TProjectTemplateV2DocumentInput, options: { previous?: TProjectTemplateV2Definition } = {}) => {
+  let nextId = 0;
+  return resolveProjectTemplateV2Document({
+    document: input,
+    previous: options.previous,
+    allowsEnvironments: true,
+    builtInRoleSlugs: ["admin", "member", "viewer", "no-access"],
+    orgUserIdsByUsername: new Map([["ada@example.com", "user-1"]]),
+    orgGroupIdsBySlug: new Map([["platform", "group-1"]]),
+    orgIdentityIds: new Set(["identity-1"]),
+    generateId: () => {
+      nextId += 1;
+      return `generated-${nextId}`;
+    }
+  });
+};
+
+describe("resolveProjectTemplateV2Document", () => {
+  test("gives new items an id and keeps the id of existing ones", () => {
+    const { problems, definition } = resolve(
+      document({
+        environments: {
+          strict: true,
+          items: [
+            { id: ENV_ID, name: "Dev", slug: "dev", position: 1 },
+            { name: "Production", slug: "prod", position: 2 }
+          ]
+        }
+      }),
+      { previous }
+    );
+
+    expect(problems).toEqual([]);
+    expect(definition.environments.items.map((env) => env.id)).toEqual([ENV_ID, "generated-1"]);
+  });
+
+  test("refuses an id that isn't in the same section of the template", () => {
+    const { problems } = resolve(
+      document({
+        environments: { strict: true, items: [{ id: ROLE_ID, name: "Dev", slug: "dev", position: 1 }] },
+        roles: { strict: false, items: [{ id: UNKNOWN_ID, name: "Deployer", slug: "deployer", permissions: [] }] }
+      }),
+      { previous }
+    );
+
+    expect(problems).toEqual([
+      `Environment ID "${ROLE_ID}" does not belong to this template.`,
+      `Role ID "${UNKNOWN_ID}" does not belong to this template.`
+    ]);
+  });
+
+  test("returns every problem in the document at once", () => {
+    const { problems } = resolve(
+      document({
+        environments: {
+          strict: true,
+          items: [
+            { name: "Dev", slug: "dev", position: 1 },
+            { name: "Dev", slug: "dev", position: 3 }
+          ]
+        },
+        roles: { strict: false, items: [{ name: "Admin", slug: "admin", permissions: [] }] },
+        users: { strict: false, items: [{ username: "eve@example.com", roles: ["deployer"] }] },
+        groups: { strict: false, items: [{ slug: "missing", roles: ["viewer"] }] },
+        identities: { strict: false, items: [{ roles: ["viewer"] }] }
+      })
+    );
+
+    expect(problems).toEqual([
+      'Environment slug "dev" is used more than once.',
+      'Environment name "Dev" is used more than once.',
+      "Environment positions must be sequential, starting from 1.",
+      'Role slug "admin" is reserved for a built-in role.',
+      'Role name "Admin" is reserved for a built-in role.',
+      'User "eve@example.com" is not a member of this organization.',
+      'User "eve@example.com" has role "deployer", which is neither a built-in role nor a role in this template.',
+      'Group "missing" does not exist in this organization.',
+      "Each machine identity needs either an identityId or an identityName."
+    ]);
+  });
+
+  test("lets members hold built-in roles and the template's own roles", () => {
+    const { problems, definition } = resolve(
+      document({
+        roles: { strict: false, items: [{ name: "Deployer", slug: "deployer", permissions: [] }] },
+        users: { strict: true, items: [{ username: "Ada@Example.com", roles: ["admin", "deployer"] }] },
+        groups: { strict: false, items: [{ slug: "platform", roles: ["viewer"] }] }
+      })
+    );
+
+    expect(problems).toEqual([]);
+    expect(definition.users).toEqual({
+      strict: true,
+      items: [{ id: "generated-3", userId: "user-1", roles: ["admin", "deployer"] }]
+    });
+    expect(definition.groups.items).toEqual([{ id: "generated-4", groupId: "group-1", roles: ["viewer"] }]);
+  });
+
+  test("stores only the identity id for an existing identity and only the name for a new one", () => {
+    const { problems, definition } = resolve(
+      document({
+        identities: {
+          strict: false,
+          items: [
+            { identityId: "identity-1", identityName: "ignored", roles: ["viewer"] },
+            { identityName: "ci-bot", roles: ["member"] }
+          ]
+        }
+      })
+    );
+
+    expect(problems).toEqual([]);
+    expect(definition.identities.items).toEqual([
+      { id: "generated-2", identityId: "identity-1", identityName: null, roles: ["viewer"] },
+      { id: "generated-3", identityId: null, identityName: "ci-bot", roles: ["member"] }
+    ]);
+  });
+
+  test("refuses a slug change on a role a member holds", () => {
+    const { problems } = resolve(
+      document({
+        roles: { strict: false, items: [{ id: ROLE_ID, name: "Deployer", slug: "deploy", permissions: [] }] },
+        users: { strict: false, items: [{ id: USER_ITEM_ID, username: "ada@example.com", roles: ["deploy"] }] }
+      }),
+      { previous }
+    );
+
+    expect(problems).toEqual([
+      'Role "deployer" can\'t change its slug to "deploy" while users, groups or machine identities hold it.'
+    ]);
+  });
+
+  test("allows removing a role together with the members holding it", () => {
+    const { problems, definition } = resolve(document(), { previous });
+
+    expect(problems).toEqual([]);
+    expect(definition.roles.items).toEqual([]);
+    expect(definition.users.items).toEqual([]);
+  });
+
+  test("refuses environments on a project type whose templates don't carry them", () => {
+    const { problems } = resolveProjectTemplateV2Document({
+      document: document(),
+      allowsEnvironments: false,
+      builtInRoleSlugs: ["admin"],
+      orgUserIdsByUsername: new Map(),
+      orgGroupIdsBySlug: new Map(),
+      orgIdentityIds: new Set()
+    });
+
+    expect(problems).toEqual(["Environments can only be set on Secrets Management project templates."]);
+  });
+
+  test("refuses unescaped template expressions in role permissions", () => {
+    const { problems } = resolve(
+      document({
+        roles: {
+          strict: false,
+          items: [
+            {
+              name: "Deployer",
+              slug: "deployer",
+              permissions: [
+                {
+                  subject: "secrets",
+                  action: ["read"],
+                  conditions: { secretPath: { $eq: "{{{identity.metadata.path}}}" } }
+                } as never
+              ]
+            }
+          ]
+        }
+      })
+    );
+
+    expect(problems).toEqual([
+      'Role "deployer" has permission conditions with an unsupported template expression. Only escaped {{identity.*}} expressions are allowed.'
+    ]);
+  });
+});

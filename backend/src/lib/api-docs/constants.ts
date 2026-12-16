@@ -3455,6 +3455,53 @@ export const ProjectTemplates = {
   }
 };
 
+export const ProjectTemplatesV2 = {
+  LIST: {
+    offset: "The number of project templates to skip.",
+    limit: "The maximum number of project templates to return.",
+    search: "Only return project templates whose name contains this text.",
+    type: "Only return project templates of this project type."
+  },
+  GET: {
+    templateId: "The ID of the project template to retrieve."
+  },
+  DOCUMENT: {
+    name: "The name of the project template. Must be slug-friendly.",
+    description: "An optional description of the project template.",
+    type: "The project type that projects created from this template have. It can't be changed later.",
+    revision:
+      "The revision of the project template your changes are based on. If the template has been saved since, the request is refused with a 409 so no one's changes are overwritten.",
+    strict:
+      "When true, linked projects must have exactly the items in this section. When false, linked projects can also have their own.",
+    itemId:
+      "The permanent ID of an existing item. Leave it out for a new item. Items left out of the request are removed from the template.",
+    environments: "The environments every linked project has. Only Secrets Management templates can have environments.",
+    environmentName: "The name of the environment.",
+    environmentSlug: "The slug of the environment.",
+    environmentPosition: "The position of the environment, starting from 1.",
+    accessControl: "The roles and members every linked project has.",
+    roles: "The custom roles every linked project has.",
+    roleName: "The name of the role.",
+    roleSlug: "The slug of the role.",
+    rolePermissions: "The permissions the role grants.",
+    users: "The users added to every linked project.",
+    username: "The username of a user in the organization.",
+    groups: "The groups added to every linked project.",
+    groupSlug: "The slug of a group in the organization.",
+    identities: "The machine identities added to every linked project.",
+    identityId: "The ID of an existing machine identity in the organization.",
+    identityName:
+      "The name of a new machine identity to create in each linked project. Ignored when identityId is set.",
+    memberRoles: "The slugs of the roles the member holds: built-in roles or roles defined in this template."
+  },
+  UPDATE: {
+    templateId: "The ID of the project template to update."
+  },
+  DELETE: {
+    templateId: "The ID of the project template to delete."
+  }
+};
+
 const describeCaOfType = (type: CaType) =>
   type === CaType.INTERNAL
     ? "an internal certificate authority"

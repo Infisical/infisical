@@ -187,6 +187,8 @@ import { pkiScepServiceFactory } from "@app/ee/services/pki-scep/pki-scep-servic
 import { scepTransactionDALFactory } from "@app/ee/services/pki-scep/pki-scep-transaction-dal";
 import { projectEventsServiceFactory } from "@app/ee/services/project-events/project-events-service";
 import { projectEventsSSEServiceFactory } from "@app/ee/services/project-events/project-events-sse-service";
+import { projectTemplateV2DALFactory } from "@app/ee/services/project-template-v2/project-template-v2-dal";
+import { projectTemplateV2ServiceFactory } from "@app/ee/services/project-template-v2/project-template-v2-service";
 import { proxiedServiceCredentialDALFactory } from "@app/ee/services/proxied-service/proxied-service-credential-dal";
 import { proxiedServiceDALFactory } from "@app/ee/services/proxied-service/proxied-service-dal";
 import { proxiedServiceServiceFactory } from "@app/ee/services/proxied-service/proxied-service-service";
@@ -764,6 +766,7 @@ export const registerRoutes = async (
   const gitHubAppDAL = gitHubAppDALFactory(db);
   const honeyTokenConfigDAL = honeyTokenConfigDALFactory(db);
   const honeyTokenDAL = honeyTokenDALFactory(db);
+  const projectTemplateV2DAL = projectTemplateV2DALFactory(db);
   const honeyTokenEventDAL = honeyTokenEventDALFactory(db);
 
   const proxiedServiceDAL = proxiedServiceDALFactory(db);
@@ -3187,6 +3190,15 @@ export const registerRoutes = async (
     appConnectionService
   });
 
+  const projectTemplateV2Service = projectTemplateV2ServiceFactory({
+    licenseService,
+    orgPermissionService,
+    projectTemplateV2DAL,
+    groupDAL,
+    identityDAL,
+    userDAL
+  });
+
   const honeyTokenService = honeyTokenServiceFactory({
     secretsPermissionService,
     eventEmitter,
@@ -5013,6 +5025,7 @@ export const registerRoutes = async (
     gitHubApp: gitHubAppService,
     honeyTokenConfig: honeyTokenConfigService,
     honeyToken: honeyTokenService,
+    projectTemplateV2: projectTemplateV2Service,
     proxiedService: proxiedServiceService,
     agentProxyCa: agentProxyCaService,
     folderCommit: folderCommitService,

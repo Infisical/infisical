@@ -1,0 +1,214 @@
+import { vi } from "vitest";
+
+import { ProjectType, TProjectTemplatesV2 } from "@app/db/schemas";
+import { DatabaseErrorCode } from "@app/lib/error-codes";
+import { BadRequestError, ConflictError, DatabaseError, NotFoundError } from "@app/lib/errors";
+
+import { projectTemplateV2ServiceFactory } from "./project-template-v2-service";
+import { TProjectTemplateV2Definition, TProjectTemplateV2DocumentInput } from "./project-template-v2-types";
+
+vi.mock("@app/lib/resource-limits", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@app/lib/resource-limits")>();
+  return { ...original, getResourceLimits: async () => original.NO_RESOURCE_LIMITS };
+});
+
+const TEMPLATE_ID = "0b6f4f39-2a4b-4a59-9d0e-6a2f6f1c0001";
+const ENV_ID = "0b6f4f39-2a4b-4a59-9d0e-6a2f6f1c0002";
+
+const actor = { org: { id: "org-1", rootOrgId: "org-1" }, principal: { type: "user", id: "user-1" } } as never;
+
+const definition: TProjectTemplateV2Definition = {
+  environments: { strict: true, items: [{ id: ENV_ID, name: "Development", slug: "dev", position: 1 }] },
+  roles: { strict: false, items: [] },
+  users: { strict: false, items: [] },
+  groups: { strict: false, items: [] },
+  identities: { strict: false, items: [] }
+};
+
+const storedTemplate = (overrides: Partial<TProjectTemplatesV2> = {}): TProjectTemplatesV2 => ({
+  id: TEMPLATE_ID,
+  orgId: "org-1",
+  name: "backend-service",
+  description: null,
+  type: ProjectType.SecretManager,
+  revision: 3,
+  definition,
+  lastAppliedRevision: null,
+  lastAppliedAt: null,
+  lastAppliedByActorType: null,
+  lastAppliedByActorId: null,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+  ...overrides
+});
+
+const documentFor = (environmentName: string): TProjectTemplateV2DocumentInput => ({
+  environments: { strict: true, items: [{ id: ENV_ID, name: environmentName, slug: "dev", position: 1 }] },
+  accessControl: {
+    roles: { strict: false, items: [] },
+    users: { strict: false, items: [] },
+    groups: { strict: false, items: [] },
+    identities: { strict: false, items: [] }
+  }
+});
+
+const NEW_DOCUMENT: TProjectTemplateV2DocumentInput = {
+  ...documentFor("Development"),
+  environments: { strict: true, items: [{ name: "Development", slug: "dev", position: 1 }] }
+};
+
+const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) => {
+  const getPlan = vi.fn(async () => ({ has: () => hasFeature, exceeds: () => false, limit: () => null }));
+  const assert = vi.fn();
+  const dal = {
+    findOne: vi.fn(async (filter: { id?: string; orgId: string; name?: string }) => {
+      if (filter.orgId !== template.orgId) return undefined;
+      if (filter.id && filter.id !== template.id) return undefined;
+      if (filter.name && filter.name !== template.name) return undefined;
+      return template;
+    }),
+    updateIfRevision: vi.fn(
+      async (
+        { revision }: { revision: number },
+        data: Partial<TProjectTemplatesV2>
+      ): Promise<TProjectTemplatesV2 | undefined> =>
+        revision === template.revision
+          ? { ...template, ...data, definition: JSON.parse(data.definition as string), revision: revision + 1 }
+          : undefined
+    ),
+    create: vi.fn(),
+    deleteById: vi.fn(async () => template),
+    transaction: async <T>(fn: (tx: object) => Promise<T>) => fn({}),
+    countByTypeInOrgTree: vi.fn(async () => 0),
+    findOrgUsersByUsernames: vi.fn(async () => [])
+  };
+
+  const service = projectTemplateV2ServiceFactory({
+    licenseService: { getPlan },
+    orgPermissionService: { getOrgPermission: async () => ({ assert }) },
+    projectTemplateV2DAL: dal,
+    groupDAL: { find: async () => [] },
+    identityDAL: { find: async () => [] },
+    userDAL: { find: async () => [] }
+  } as never);
+
+  return { service, dal, getPlan, assert };
+};
+
+describe("project template v2 service", () => {
+  test("refuses an update based on an older revision without writing", async () => {
+    const { service, dal } = buildService();
+
+    const result = service.updateTemplate({
+      actor,
+      templateId: TEMPLATE_ID,
+      revision: 2,
+      name: "backend-service",
+      document: documentFor("Dev")
+    });
+
+    await expect(result).rejects.toThrow(ConflictError);
+    expect(dal.updateIfRevision).not.toHaveBeenCalled();
+  });
+
+  test("refuses an update when another save lands between the read and the write", async () => {
+    const { service, dal } = buildService();
+    dal.updateIfRevision.mockResolvedValueOnce(undefined);
+
+    const result = service.updateTemplate({
+      actor,
+      templateId: TEMPLATE_ID,
+      revision: 3,
+      name: "backend-service",
+      document: documentFor("Dev")
+    });
+
+    await expect(result).rejects.toThrow(ConflictError);
+  });
+
+  test("saves a changed template at the next revision, keeping item ids", async () => {
+    const { service } = buildService();
+
+    const projectTemplate = await service.updateTemplate({
+      actor,
+      templateId: TEMPLATE_ID,
+      revision: 3,
+      name: "backend-service",
+      document: documentFor("Dev")
+    });
+
+    expect(projectTemplate.revision).toBe(4);
+    expect(projectTemplate.environments.items).toEqual([{ id: ENV_ID, name: "Dev", slug: "dev", position: 1 }]);
+  });
+
+  test("leaves the revision alone when a save changes nothing", async () => {
+    const { service, dal } = buildService();
+
+    const projectTemplate = await service.updateTemplate({
+      actor,
+      templateId: TEMPLATE_ID,
+      revision: 3,
+      name: "backend-service",
+      document: documentFor("Development")
+    });
+
+    expect(projectTemplate.revision).toBe(3);
+    expect(dal.updateIfRevision).not.toHaveBeenCalled();
+  });
+
+  test("reports a template from another org as not found", async () => {
+    const { service } = buildService({ template: storedTemplate({ orgId: "org-2" }) });
+
+    await expect(service.getTemplateById({ actor, templateId: TEMPLATE_ID })).rejects.toThrow(NotFoundError);
+  });
+
+  test("turns a name taken by a concurrent create into a readable error", async () => {
+    const { service, dal } = buildService();
+    dal.findOne.mockResolvedValueOnce(undefined);
+    dal.create.mockRejectedValueOnce(
+      new DatabaseError({ error: { code: DatabaseErrorCode.UniqueViolation }, name: "Create" })
+    );
+
+    const result = service.createTemplate({
+      actor,
+      name: "backend-service",
+      type: ProjectType.SecretManager,
+      document: NEW_DOCUMENT
+    });
+
+    await expect(result).rejects.toThrow('A project template with the name "backend-service" already exists.');
+  });
+
+  test("refuses create and update without the plan feature, but still reads and deletes", async () => {
+    const { service, getPlan } = buildService({ hasFeature: false });
+
+    await expect(
+      service.updateTemplate({
+        actor,
+        templateId: TEMPLATE_ID,
+        revision: 3,
+        name: "backend-service",
+        document: documentFor("Dev")
+      })
+    ).rejects.toThrow(BadRequestError);
+    getPlan.mockClear();
+
+    await service.getTemplateById({ actor, templateId: TEMPLATE_ID });
+    await service.deleteTemplate({ actor, templateId: TEMPLATE_ID });
+
+    expect(getPlan).not.toHaveBeenCalled();
+  });
+
+  test("refuses a project type that doesn't support templates", async () => {
+    const { service } = buildService();
+
+    const result = service.createTemplate({
+      actor,
+      name: "certs",
+      type: ProjectType.CertificateManager,
+      document: NEW_DOCUMENT
+    });
+
+    await expect(result).rejects.toThrow("Certificate Manager project templates are not supported");
+  });
+});

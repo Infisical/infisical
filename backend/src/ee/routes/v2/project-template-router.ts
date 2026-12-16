@@ -1,0 +1,413 @@
+import { z } from "zod";
+
+import { ProjectType } from "@app/db/schemas";
+import { ProjectPermissionV2Schema } from "@app/domains/platform/projects/ce/module";
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { EMPTY_PROJECT_TEMPLATE_V2_DOCUMENT } from "@app/ee/services/project-template-v2/project-template-v2-fns";
+import { TProjectTemplateV2View } from "@app/ee/services/project-template-v2/project-template-v2-types";
+import { ApiDocsTags, ProjectTemplatesV2 } from "@app/lib/api-docs";
+import { AuthMode } from "@app/lib/auth/actor-types";
+import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { auditSafeText, slugSchema } from "@app/server/lib/schemas";
+import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
+
+const MAX_SECTION_ITEMS = 500;
+const { DOCUMENT } = ProjectTemplatesV2;
+
+const sectionSchema = <T extends z.ZodTypeAny>(item: T, description: string) =>
+  z
+    .object({
+      strict: z.boolean().describe(DOCUMENT.strict),
+      items: item.array().max(MAX_SECTION_ITEMS)
+    })
+    .describe(description);
+
+const itemIdSchema = z.string().uuid().describe(DOCUMENT.itemId);
+const memberRolesSchema = z.string().trim().min(1).max(64).array().min(1).max(20).describe(DOCUMENT.memberRoles);
+
+const environmentFields = {
+  name: z.string().trim().min(1).max(64).describe(DOCUMENT.environmentName),
+  slug: slugSchema({ field: "Environment slug" }).describe(DOCUMENT.environmentSlug),
+  position: z.number().int().min(1).describe(DOCUMENT.environmentPosition)
+};
+
+const roleFields = {
+  name: z.string().trim().min(1).max(64).describe(DOCUMENT.roleName),
+  slug: slugSchema({ field: "Role slug" }).describe(DOCUMENT.roleSlug),
+  permissions: ProjectPermissionV2Schema.array().max(200).describe(DOCUMENT.rolePermissions)
+};
+
+const userFields = {
+  username: z.string().trim().min(1).max(255).describe(DOCUMENT.username),
+  roles: memberRolesSchema
+};
+
+const groupFields = {
+  slug: z.string().trim().min(1).max(255).describe(DOCUMENT.groupSlug),
+  roles: memberRolesSchema
+};
+
+const identityFields = {
+  identityId: z.string().uuid().optional().describe(DOCUMENT.identityId),
+  identityName: auditSafeText(z.string().trim().min(1).max(255)).optional().describe(DOCUMENT.identityName),
+  roles: memberRolesSchema
+};
+
+// Items sent on create can't carry an id yet, so the create schema leaves it out and zod strips any that is sent.
+const documentSchema = (withItemIds: boolean) => {
+  const withId = <T extends z.ZodRawShape>(fields: T) =>
+    withItemIds ? z.object({ ...fields, id: itemIdSchema.optional() }) : z.object(fields);
+
+  return {
+    environments: sectionSchema(withId(environmentFields), DOCUMENT.environments),
+    accessControl: z
+      .object({
+        roles: sectionSchema(withId(roleFields), DOCUMENT.roles),
+        users: sectionSchema(withId(userFields), DOCUMENT.users),
+        groups: sectionSchema(withId(groupFields), DOCUMENT.groups),
+        identities: sectionSchema(withId(identityFields), DOCUMENT.identities)
+      })
+      .describe(DOCUMENT.accessControl)
+  };
+};
+
+const CreateDocumentSchema = documentSchema(false);
+const UpdateDocumentSchema = documentSchema(true);
+
+const nameSchema = slugSchema({ field: "Name" }).describe(DOCUMENT.name);
+const descriptionSchema = z.string().trim().max(255).nullish().describe(DOCUMENT.description);
+
+const ProjectTemplateV2Schema = z.object({
+  id: z.string().uuid(),
+  orgId: z.string().uuid(),
+  name: z.string(),
+  description: z.string().nullable(),
+  type: z.nativeEnum(ProjectType),
+  revision: z.number(),
+  lastAppliedRevision: z.number().nullable(),
+  lastAppliedAt: z.date().nullable(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+  environments: z.object({
+    strict: z.boolean(),
+    items: z.object({ id: z.string().uuid(), name: z.string(), slug: z.string(), position: z.number() }).array()
+  }),
+  accessControl: z.object({
+    roles: z.object({
+      strict: z.boolean(),
+      items: z
+        .object({
+          id: z.string().uuid(),
+          name: z.string(),
+          slug: z.string(),
+          permissions: ProjectPermissionV2Schema.array()
+        })
+        .array()
+    }),
+    users: z.object({
+      strict: z.boolean(),
+      items: z
+        .object({
+          id: z.string().uuid(),
+          userId: z.string().uuid(),
+          username: z.string().nullable(),
+          roles: z.string().array()
+        })
+        .array()
+    }),
+    groups: z.object({
+      strict: z.boolean(),
+      items: z
+        .object({
+          id: z.string().uuid(),
+          groupId: z.string().uuid(),
+          slug: z.string().nullable(),
+          name: z.string().nullable(),
+          roles: z.string().array()
+        })
+        .array()
+    }),
+    identities: z.object({
+      strict: z.boolean(),
+      items: z
+        .object({
+          id: z.string().uuid(),
+          identityId: z.string().uuid().nullable(),
+          identityName: z.string().nullable(),
+          roles: z.string().array()
+        })
+        .array()
+    })
+  })
+});
+
+const ProjectTemplateV2SummarySchema = ProjectTemplateV2Schema.pick({
+  id: true,
+  orgId: true,
+  name: true,
+  description: true,
+  type: true,
+  revision: true,
+  lastAppliedRevision: true,
+  lastAppliedAt: true,
+  createdAt: true,
+  updatedAt: true
+}).extend({ linkedProjectCount: z.number() });
+
+const toAuditTemplate = (template: TProjectTemplateV2View) => ({
+  templateId: template.id,
+  templateName: template.name,
+  type: template.type,
+  description: template.description,
+  revision: template.revision,
+  environments: template.environments,
+  roles: template.accessControl.roles,
+  users: template.accessControl.users,
+  groups: {
+    strict: template.accessControl.groups.strict,
+    items: template.accessControl.groups.items.map(({ id, groupId, slug, roles }) => ({ id, groupId, slug, roles }))
+  },
+  identities: template.accessControl.identities
+});
+
+export const registerProjectTemplateV2Router = async (server: FastifyZodProvider) => {
+  server.route({
+    method: "GET",
+    url: "/",
+    config: {
+      rateLimit: readLimit
+    },
+    schema: {
+      hide: false,
+      operationId: "listProjectTemplatesV2",
+      tags: [ApiDocsTags.ProjectTemplates],
+      description: "List the project templates in the organization, without their environments, roles or members.",
+      querystring: z.object({
+        offset: z.coerce.number().int().min(0).default(0).describe(ProjectTemplatesV2.LIST.offset),
+        limit: z.coerce.number().int().min(1).max(100).default(100).describe(ProjectTemplatesV2.LIST.limit),
+        search: z.string().trim().max(64).optional().describe(ProjectTemplatesV2.LIST.search),
+        type: z.nativeEnum(ProjectType).optional().describe(ProjectTemplatesV2.LIST.type)
+      }),
+      response: {
+        200: z.object({
+          projectTemplates: ProjectTemplateV2SummarySchema.array(),
+          totalCount: z.number()
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    handler: async (req) => {
+      const { templates, totalCount } = await server.services.projectTemplateV2.listTemplates({
+        actor: req.actor,
+        ...req.query
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        orgId: req.actor.orgId,
+        event: {
+          type: EventType.GET_PROJECT_TEMPLATES_V2,
+          metadata: {
+            count: templates.length,
+            templateIds: templates.map((template) => template.id)
+          }
+        }
+      });
+
+      return { projectTemplates: templates, totalCount };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/:templateId",
+    config: {
+      rateLimit: readLimit
+    },
+    schema: {
+      hide: false,
+      operationId: "getProjectTemplateV2",
+      tags: [ApiDocsTags.ProjectTemplates],
+      description: "Get a project template with its environments, roles and members.",
+      params: z.object({
+        templateId: z.string().uuid().describe(ProjectTemplatesV2.GET.templateId)
+      }),
+      response: {
+        200: z.object({
+          projectTemplate: ProjectTemplateV2Schema
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    handler: async (req) => {
+      const projectTemplate = await server.services.projectTemplateV2.getTemplateById({
+        actor: req.actor,
+        templateId: req.params.templateId
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        orgId: req.actor.orgId,
+        event: {
+          type: EventType.GET_PROJECT_TEMPLATE_V2,
+          metadata: { templateId: projectTemplate.id, templateName: projectTemplate.name }
+        }
+      });
+
+      return { projectTemplate };
+    }
+  });
+
+  server.route({
+    method: "POST",
+    url: "/",
+    config: {
+      rateLimit: writeLimit
+    },
+    schema: {
+      hide: false,
+      operationId: "createProjectTemplateV2",
+      tags: [ApiDocsTags.ProjectTemplates],
+      description:
+        "Create a project template. A section left out has strict set to false and no items. Projects created from the template stay linked to it.",
+      body: z.object({
+        name: nameSchema,
+        description: descriptionSchema,
+        type: z.nativeEnum(ProjectType).describe(DOCUMENT.type),
+        environments: CreateDocumentSchema.environments.optional(),
+        accessControl: CreateDocumentSchema.accessControl.partial().optional().describe(DOCUMENT.accessControl)
+      }),
+      response: {
+        201: z.object({
+          projectTemplate: ProjectTemplateV2Schema
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req, res) => {
+      const { name, description, type, environments, accessControl } = req.body;
+      const empty = EMPTY_PROJECT_TEMPLATE_V2_DOCUMENT;
+
+      const projectTemplate = await server.services.projectTemplateV2.createTemplate({
+        actor: req.actor,
+        name,
+        description,
+        type,
+        document: {
+          environments: environments ?? empty.environments,
+          accessControl: {
+            roles: accessControl?.roles ?? empty.accessControl.roles,
+            users: accessControl?.users ?? empty.accessControl.users,
+            groups: accessControl?.groups ?? empty.accessControl.groups,
+            identities: accessControl?.identities ?? empty.accessControl.identities
+          }
+        }
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        orgId: req.actor.orgId,
+        event: {
+          type: EventType.CREATE_PROJECT_TEMPLATE_V2,
+          metadata: toAuditTemplate(projectTemplate)
+        }
+      });
+
+      return res.status(201).send({ projectTemplate });
+    }
+  });
+
+  server.route({
+    method: "PUT",
+    url: "/:templateId",
+    config: {
+      rateLimit: writeLimit
+    },
+    schema: {
+      hide: false,
+      operationId: "updateProjectTemplateV2",
+      tags: [ApiDocsTags.ProjectTemplates],
+      description:
+        "Replace a project template with the document sent. Every section is required. Changes reach linked projects only when the template is applied.",
+      params: z.object({
+        templateId: z.string().uuid().describe(ProjectTemplatesV2.UPDATE.templateId)
+      }),
+      body: z.object({
+        revision: z.number().int().min(1).describe(DOCUMENT.revision),
+        name: nameSchema,
+        description: descriptionSchema,
+        ...UpdateDocumentSchema
+      }),
+      response: {
+        200: z.object({
+          projectTemplate: ProjectTemplateV2Schema
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req) => {
+      const { revision, name, description, environments, accessControl } = req.body;
+
+      const projectTemplate = await server.services.projectTemplateV2.updateTemplate({
+        actor: req.actor,
+        templateId: req.params.templateId,
+        revision,
+        name,
+        description,
+        document: { environments, accessControl }
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        orgId: req.actor.orgId,
+        event: {
+          type: EventType.UPDATE_PROJECT_TEMPLATE_V2,
+          metadata: toAuditTemplate(projectTemplate)
+        }
+      });
+
+      return { projectTemplate };
+    }
+  });
+
+  server.route({
+    method: "DELETE",
+    url: "/:templateId",
+    config: {
+      rateLimit: writeLimit
+    },
+    schema: {
+      hide: false,
+      operationId: "deleteProjectTemplateV2",
+      tags: [ApiDocsTags.ProjectTemplates],
+      description:
+        "Delete a project template. Linked projects are unlinked and keep everything the template created in them.",
+      params: z.object({
+        templateId: z.string().uuid().describe(ProjectTemplatesV2.DELETE.templateId)
+      }),
+      response: {
+        200: z.object({
+          projectTemplate: ProjectTemplateV2Schema
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req) => {
+      const projectTemplate = await server.services.projectTemplateV2.deleteTemplate({
+        actor: req.actor,
+        templateId: req.params.templateId
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        orgId: req.actor.orgId,
+        event: {
+          type: EventType.DELETE_PROJECT_TEMPLATE_V2,
+          metadata: { templateId: projectTemplate.id, templateName: projectTemplate.name }
+        }
+      });
+
+      return { projectTemplate };
+    }
+  });
+};

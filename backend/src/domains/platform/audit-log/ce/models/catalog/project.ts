@@ -335,6 +335,40 @@ export interface DeleteProjectTemplateEvent {
   };
 }
 
+export interface GetProjectTemplatesV2Event {
+  type: EventType.GET_PROJECT_TEMPLATES_V2;
+  metadata: {
+    count: number;
+    templateIds: string[];
+  };
+}
+
+export interface GetProjectTemplateV2Event {
+  type: EventType.GET_PROJECT_TEMPLATE_V2;
+  metadata: {
+    templateId: string;
+    templateName: string;
+  };
+}
+
+export interface CreateProjectTemplateV2Event {
+  type: EventType.CREATE_PROJECT_TEMPLATE_V2;
+  metadata: TAuditLogProjectTemplateV2;
+}
+
+export interface UpdateProjectTemplateV2Event {
+  type: EventType.UPDATE_PROJECT_TEMPLATE_V2;
+  metadata: TAuditLogProjectTemplateV2;
+}
+
+export interface DeleteProjectTemplateV2Event {
+  type: EventType.DELETE_PROJECT_TEMPLATE_V2;
+  metadata: {
+    templateId: string;
+    templateName: string;
+  };
+}
+
 export interface GetProjectPitCommitsEvent {
   type: EventType.GET_PROJECT_PIT_COMMITS;
   metadata: {
@@ -752,6 +786,33 @@ export type TAuditLogProjectTemplate = {
   projectManagedIdentities?: { name: string; roles: string[] }[] | null;
 };
 
+type TAuditLogProjectTemplateV2Section<T> = { strict: boolean; items: T[] };
+
+// The template as saved, so an admin can see who changed which item. Members carry both their id and the name
+// they had at the time, since the user, group or identity can later be renamed or deleted.
+export type TAuditLogProjectTemplateV2 = {
+  templateId: string;
+  templateName: string;
+  type: ProjectType;
+  description: string | null;
+  revision: number;
+  environments: TAuditLogProjectTemplateV2Section<{ id: string; name: string; slug: string; position: number }>;
+  roles: TAuditLogProjectTemplateV2Section<{
+    id: string;
+    name: string;
+    slug: string;
+    permissions: Record<string, unknown>[];
+  }>;
+  users: TAuditLogProjectTemplateV2Section<{ id: string; userId: string; username: string | null; roles: string[] }>;
+  groups: TAuditLogProjectTemplateV2Section<{ id: string; groupId: string; slug: string | null; roles: string[] }>;
+  identities: TAuditLogProjectTemplateV2Section<{
+    id: string;
+    identityId: string | null;
+    identityName: string | null;
+    roles: string[];
+  }>;
+};
+
 export type TProjectAuditLogEvent =
   | CreateEnvironmentEvent
   | GetEnvironmentEvent
@@ -787,6 +848,11 @@ export type TProjectAuditLogEvent =
   | CreateProjectTemplateEvent
   | UpdateProjectTemplateEvent
   | DeleteProjectTemplateEvent
+  | GetProjectTemplatesV2Event
+  | GetProjectTemplateV2Event
+  | CreateProjectTemplateV2Event
+  | UpdateProjectTemplateV2Event
+  | DeleteProjectTemplateV2Event
   | GetProjectPitCommitsEvent
   | GetProjectPitCommitAuthorsEvent
   | GetProjectPitCommitChangesEvent
