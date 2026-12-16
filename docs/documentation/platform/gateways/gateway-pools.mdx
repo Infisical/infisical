@@ -22,6 +22,16 @@ Gateway Pools spread work across your gateway infrastructure and keep it availab
 
 A gateway is considered healthy if it has sent a successful heartbeat within its TTL window.
 
+## Permissions
+
+By default, only organization admins can manage gateway pools. Organization members can list pools and attach them to resources. To let another role manage pools, give its [organization role](/documentation/platform/access-controls/role-based-access-controls) these actions on the **Gateway Pools** policy:
+
+- **Create Gateway Pools** to create pools
+- **Edit Gateway Pools** to rename pools and add or remove their gateways
+- **Delete Gateway Pools** to delete pools
+
+A role that only has **Create Gateway Pools** can create a pool but can't add gateways to it.
+
 ## Creating a Gateway pool
 
 1. Go to **Settings**, select **Networking**, then open the **Gateways** tab.
@@ -76,6 +86,7 @@ While the setting is on:
 - Infisical rejects any request that attaches an individual gateway to a resource, including requests made through the API
 - Resources that already use an individual gateway keep working, and you can edit their other settings without changing the gateway
 - Resources that connect without a gateway aren't affected
+- A gateway that a member deploys can't be used until someone who can edit gateway pools adds it to a pool
 
 Turning the setting off doesn't change any resource.
 

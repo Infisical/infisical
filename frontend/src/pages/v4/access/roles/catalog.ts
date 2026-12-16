@@ -464,7 +464,8 @@ export const ORG_SUBJECTS: PermissionSubject[] = [
       },
       {
         value: "edit-gateway-pools",
-        label: "Edit gateway pools"
+        label: "Edit gateway pools",
+        description: "Includes adding and removing gateways"
       },
       {
         value: "delete-gateway-pools",

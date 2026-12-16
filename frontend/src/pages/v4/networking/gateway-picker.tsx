@@ -149,6 +149,8 @@ export const GatewayPicker = ({
   const gateways = unlistedSelected ? [unlistedSelected, ...listed] : listed;
 
   const setUpAction = useGatewaySetUpAction(isPoolRequired);
+  const emptyText = isPoolRequired ? "No gateway pools yet" : "No gateways yet";
+  const askAdminText = `Ask your organization admin to ${isPoolRequired ? "create one" : "set one up"}.`;
 
   let selected = required ? "" : "internet";
   if (value.gatewayPoolId) selected = `pool:${value.gatewayPoolId}`;
@@ -163,7 +165,7 @@ export const GatewayPicker = ({
       disabled={disabled || gatewaysPending || (loadPools && poolsPending)}
       placeholder="Select gateway"
       searchPlaceholder="Search gateways"
-      emptyText={isPoolRequired ? "No gateway pools yet" : "No gateways yet"}
+      emptyText={setUpAction ? emptyText : `${emptyText}. ${askAdminText}`}
       footer={setUpAction}
       options={[
         ...(required ? [] : [{ value: "internet", label: noGatewayLabel }]),

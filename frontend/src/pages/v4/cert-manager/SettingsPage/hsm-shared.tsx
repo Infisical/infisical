@@ -5,10 +5,15 @@ import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { Link } from "@tanstack/react-router";
 import { z } from "zod";
 
+import {
+  OrgGatewayPoolPermissionActions,
+  OrgPermissionSubjects
+} from "@app/context/OrgPermissionContext/types";
 import type { TGatewayV2 } from "@app/hooks/api/gateways-v2/types";
 import type { THsmConnector } from "@app/hooks/api/hsmConnectors/types";
 import { slugSchema } from "@app/lib/schemas";
 
+import { useOrgPermission } from "../../access/permissions";
 import { errorMessage } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import type { HsmPlan } from "../../data/cert-manager-settings/contract-hsm";
@@ -134,25 +139,33 @@ export const HsmRoutePicker = ({
 
 export const NoHsmRouteNotice = ({ orgId, plan }: { orgId: string; plan: HsmPlan }) => {
   const go = useGo();
+  const { permission } = useOrgPermission();
+  const canCreatePool = permission.can(
+    OrgGatewayPoolPermissionActions.CreateGatewayPools,
+    OrgPermissionSubjects.GatewayPool
+  );
   if (plan.requireGatewayPools)
     return (
       <Alert
         tone="info"
         title="No gateway pools exist yet"
         actions={
-          <Button variant="link" asChild>
-            <Link
-              {...go.link(
-                orgHref(orgId, "/networking?selectedTab=gateways&gatewayView=gateway-pools")
-              )}
-            >
-              Create a pool in Networking
-            </Link>
-          </Button>
+          canCreatePool && (
+            <Button variant="link" asChild>
+              <Link
+                {...go.link(
+                  orgHref(orgId, "/networking?selectedTab=gateways&gatewayView=gateway-pools")
+                )}
+              >
+                Create a pool in Networking
+              </Link>
+            </Button>
+          )
         }
       >
         Your organization requires HSM connectors to use a gateway pool. Add gateways with PKCS#11
         support to a pool, then come back to select it.
+        {!canCreatePool && " Ask your organization admin to create one."}
       </Alert>
     );
   return (

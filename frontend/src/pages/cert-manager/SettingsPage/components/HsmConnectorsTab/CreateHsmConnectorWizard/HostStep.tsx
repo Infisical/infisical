@@ -12,7 +12,11 @@ import {
   FieldLabel
 } from "@app/components/v3";
 import { GatewayPicker } from "@app/components/v3/platform/GatewayPicker/GatewayPicker";
-import { useOrganization, useSubscription } from "@app/context";
+import { useOrganization, useOrgPermission, useSubscription } from "@app/context";
+import {
+  OrgGatewayPoolPermissionActions,
+  OrgPermissionSubjects
+} from "@app/context/OrgPermissionContext/types";
 import { gatewayPoolsQueryKeys } from "@app/hooks/api/gateway-pools/queries";
 import { TGatewayV2 } from "@app/hooks/api/gateways-v2/types";
 import { gatewaysQueryKeys } from "@app/hooks/api/gateways/queries";
@@ -50,6 +54,11 @@ export const HostStep = ({ form }: Props) => {
   const { orgId } = useParams({ strict: false });
   const { currentOrg } = useOrganization();
   const { subscription } = useSubscription();
+  const { permission } = useOrgPermission();
+  const canCreatePool = permission.can(
+    OrgGatewayPoolPermissionActions.CreateGatewayPools,
+    OrgPermissionSubjects.GatewayPool
+  );
   const isPoolRequired = Boolean(currentOrg?.requireGatewayPools);
   const showPools = Boolean(subscription?.gatewayPool) || isPoolRequired;
 
@@ -110,15 +119,21 @@ export const HostStep = ({ form }: Props) => {
                 <p className="text-muted">
                   Your organization requires HSM Connectors to connect through a gateway pool. Add
                   Gateways with PKCS#11 support to a pool, then come back to select it.{" "}
-                  <Link
-                    to="/organizations/$orgId/networking"
-                    params={{ orgId: orgId ?? "" }}
-                    search={{ selectedTab: "gateways", gatewayView: "gateway-pools" }}
-                    className="text-project hover:underline"
-                  >
-                    Create a pool in Networking
-                  </Link>
-                  .
+                  {canCreatePool ? (
+                    <>
+                      <Link
+                        to="/organizations/$orgId/networking"
+                        params={{ orgId: orgId ?? "" }}
+                        search={{ selectedTab: "gateways", gatewayView: "gateway-pools" }}
+                        className="text-project hover:underline"
+                      >
+                        Create a pool in Networking
+                      </Link>
+                      .
+                    </>
+                  ) : (
+                    "Ask your organization admin to create one."
+                  )}
                 </p>
               </div>
             ) : (
