@@ -78,6 +78,7 @@ followed by `.md`.
 | Read, create, or change their secrets through you, without the CLI | [Infisical MCP server](https://infisical.com/docs/documentation/platform/mcp-server.md), including the paragraphs marked **For agents** |
 | Give a container, a CI/CD pipeline, a Kubernetes cluster, or application code access to secrets | The [Secrets Management index](https://infisical.com/docs/_llms/products/secrets-management.txt), then the page for the user's platform or language |
 | Give a workload its own credentials for Infisical | [Machine identities](https://infisical.com/docs/documentation/platform/identities/machine-identities.md) |
+| Read secrets in Terraform or OpenTofu | [Terraform](https://infisical.com/docs/integrations/frameworks/terraform.md) |
 | Push secrets to another service, such as AWS, Vercel, or GitHub | [Secret Syncs](https://infisical.com/docs/integrations/secret-syncs/overview.md) |
 | Get a new short-lived credential for each request | [Dynamic secrets](https://infisical.com/docs/documentation/platform/dynamic-secrets/overview.md) |
 | Change an existing credential on a schedule | [Secret Rotation](https://infisical.com/docs/documentation/platform/secret-rotation/overview.md) |
@@ -90,6 +91,7 @@ followed by `.md`.
 | Define roles, permissions, approvals, or audit log streams | [Access control](https://infisical.com/docs/documentation/platform/access-controls/overview.md) |
 | Let Infisical reach a system that isn't exposed to the internet | [Gateways](https://infisical.com/docs/documentation/platform/gateways/overview.md) |
 | Run Infisical on their own infrastructure | [Self-hosting](https://infisical.com/docs/self-hosting/overview.md) |
+| Know which features a self-hosted instance includes for free, or get a license, including the free Homelab license | [Self-hosted licenses](https://infisical.com/docs/self-hosting/ee.md) |
 | Call the Infisical API | [API reference](https://infisical.com/docs/api-reference/overview/introduction.md) |
 | Anything else | Search the documentation at `https://infisical.com/docs/.well-known/search?q=<query>`, or read the index of every page in [`llms.txt`](https://infisical.com/docs/llms.txt) |
 
@@ -119,5 +121,8 @@ which one fits the request, before you pick a page.
   - A `.env` file: `sed -n 's/^\(export \)\{0,1\}\([A-Za-z_][A-Za-z0-9_]*\)=.*/\2/p' <file>`
   - An Infisical environment: `infisical secrets-manager secrets get --env=<environment-slug> -o json | node -e 'for (const s of JSON.parse(require("fs").readFileSync(0, "utf8")) || []) console.log(s.secretKey)'`
 - **Credentials:** Never create credentials for the user, and give each workload a machine identity instead of a user login, a service token, or an API key
+- **Environment variables:** Never print environment variables with their values, such as with `env` or `printenv`. To see which are set, print only the names: `env | cut -d= -f1`
+- **Credential files:** If the user keeps a credential in a file, such as a machine identity's client secret on a server, tell them to make it readable only by the user that runs the job (`chmod 600`, owned by that user)
+- **CLI login:** If the task needs the CLI and `infisical login status --json` shows no session, log in yourself with step 2 of [Set up a repository](#set-up-a-repository) before you hand anything back to the user
 - **Instance:** Use Infisical Cloud in the US (`https://app.infisical.com`) unless the user, the repository (such as `.infisical.yaml` or an `INFISICAL_DOMAIN` variable), or the CLI's existing session names another instance, such as Infisical Cloud in the EU (`https://eu.infisical.com`) or a self-hosted URL. Tell the user which instance you're using in one sentence, so they can correct you, but don't wait for an answer
 - **Destructive changes:** Confirm with the user before you change anything in production or delete anything
