@@ -18,9 +18,15 @@ const captureSave = async (
   updatedRows: object[] = []
 ) => {
   const db = knex({ client: "pg" });
-  vi.spyOn(db.client, "acquireConnection").mockResolvedValue({});
-  vi.spyOn(db.client, "releaseConnection").mockResolvedValue(undefined);
-  const query = vi.spyOn(db.client, "query").mockImplementation(async (_connection, statement) => ({
+  // knex types `client` as any, which vitest 5 spies as returning void, so give the mocked methods their real shape.
+  const client = db.client as {
+    acquireConnection: () => Promise<unknown>;
+    releaseConnection: (connection: unknown) => Promise<unknown>;
+    query: (connection: unknown, statement: unknown) => Promise<unknown>;
+  };
+  vi.spyOn(client, "acquireConnection").mockResolvedValue({});
+  vi.spyOn(client, "releaseConnection").mockResolvedValue(undefined);
+  const query = vi.spyOn(client, "query").mockImplementation(async (_connection, statement) => ({
     ...(statement as object),
     response: { rows: updatedRows, rowCount: updatedRows.length, command: "UPDATE" }
   }));
