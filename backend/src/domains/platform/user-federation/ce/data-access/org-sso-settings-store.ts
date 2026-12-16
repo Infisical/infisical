@@ -15,6 +15,7 @@ type TSsoColumns = Pick<
   | "googleSsoAuthLastUsed"
   | "bypassOrgAuthEnabled"
   | "ssoMfaTrust"
+  | "trustSsoEmails"
 >;
 
 const SSO_COLUMNS = [
@@ -24,7 +25,8 @@ const SSO_COLUMNS = [
   "googleSsoAuthEnforced",
   "googleSsoAuthLastUsed",
   "bypassOrgAuthEnabled",
-  "ssoMfaTrust"
+  "ssoMfaTrust",
+  "trustSsoEmails"
 ] as const;
 
 const toSettings = (row: TSsoColumns) =>
@@ -35,7 +37,8 @@ const toSettings = (row: TSsoColumns) =>
     googleSsoAuthEnforced: row.googleSsoAuthEnforced,
     googleSsoAuthLastUsed: row.googleSsoAuthLastUsed ?? null,
     bypassOrgAuthEnabled: row.bypassOrgAuthEnabled,
-    ssoMfaTrust: row.ssoMfaTrust as SsoMfaTrust
+    ssoMfaTrust: row.ssoMfaTrust as SsoMfaTrust,
+    trustSsoEmails: row.trustSsoEmails
   });
 
 // The org row's other columns belong to Organizations and other domains; this store reads and writes only these.
@@ -68,12 +71,13 @@ export class OrgSsoSettingsStore implements TOrgSsoSettingsStore {
   }
 
   async saveSignInSettings(settings: OrgSsoSettings): Promise<OrgSsoSettings | null> {
-    const { authEnforced, googleSsoAuthEnforced, bypassOrgAuthEnabled, ssoMfaTrust } = settings.toJSON();
+    const { authEnforced, googleSsoAuthEnforced, bypassOrgAuthEnabled, ssoMfaTrust, trustSsoEmails } =
+      settings.toJSON();
     try {
       const [row] = (await this.connection
         .writer()(TableName.Organization)
         .where({ id: settings.orgId })
-        .update({ authEnforced, googleSsoAuthEnforced, bypassOrgAuthEnabled, ssoMfaTrust })
+        .update({ authEnforced, googleSsoAuthEnforced, bypassOrgAuthEnabled, ssoMfaTrust, trustSsoEmails })
         .returning([...SSO_COLUMNS])) as TSsoColumns[];
       return row ? toSettings(row) : null;
     } catch (error) {

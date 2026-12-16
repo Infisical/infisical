@@ -118,7 +118,8 @@ const projectIconClassNames: Record<ProjectType, string> = {
   [ProjectType.KMS]: "text-product-kms",
   [ProjectType.SecretScanning]: "text-product-ss",
   [ProjectType.PAM]: "text-product-pam",
-  [ProjectType.AgentVault]: "text-product-av"
+  [ProjectType.AgentVault]: "text-product-av",
+  [ProjectType.InfraManager]: "text-product-iac"
 };
 
 const NavigationCommandMenu = ({
@@ -742,7 +743,8 @@ const getProjectLandingItem = ({
       [ProjectType.KMS]: { label: "Overview", icon: KeyIcon },
       [ProjectType.SecretScanning]: { label: "Data Sources", icon: DatabaseIcon },
       [ProjectType.PAM]: { label: "Accounts", icon: FolderOpenIcon },
-      [ProjectType.AgentVault]: { label: "Sessions", icon: IdCardIcon }
+      [ProjectType.AgentVault]: { label: "Sessions", icon: IdCardIcon },
+      [ProjectType.InfraManager]: { label: "Overview", icon: LayoutDashboardIcon }
     };
 
   return {

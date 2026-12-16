@@ -9,7 +9,7 @@ import {
   TrashIcon
 } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
@@ -134,8 +134,8 @@ const Page = () => {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem
-                    onClick={() => {
-                      navigator.clipboard.writeText(data.id);
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(data.id))) return;
                       createNotification({
                         text: "Copied ID to clipboard",
                         type: "info"
@@ -146,8 +146,8 @@ const Page = () => {
                     Copy ID
                   </DropdownMenuItem>
                   <DropdownMenuItem
-                    onClick={() => {
-                      navigator.clipboard.writeText(data.slug);
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(data.slug))) return;
                       createNotification({
                         text: "Copied slug to clipboard",
                         type: "info"

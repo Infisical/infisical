@@ -13,6 +13,7 @@ import { TooltipProvider, TooltipText } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 import { ArrowRightIcon } from "lucide-react";
 
+import { PageTitle } from "@app/components/PageTitle";
 import type { TOrgProductStats } from "@app/hooks/api/organization/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
@@ -20,7 +21,8 @@ import { useV4Adapter, useV4Mode } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { orgHref, v4Path } from "../../links";
 import { productHome, productOf, products, projectBase } from "../../shell/navigation";
-import { useBlockedProducts } from "../../shell/product-access";
+import { isPreviewProduct, PreviewBadge } from "../../shell/preview-badge";
+import { useBlockedProducts, useHiddenProducts } from "../../shell/product-access";
 
 import styles from "./ProjectsPage.module.css";
 
@@ -98,6 +100,8 @@ export const ProjectsPage = () => {
   const { organization, projects } = useV4Session();
   const { data: stats } = useV4Adapter("org").useProductStats(organization.id);
   const blocked = useBlockedProducts(orgId);
+  const hidden = useHiddenProducts();
+  const shownProducts = products.filter((product) => !hidden.has(product.type));
   const demoProject =
     useV4Mode() === "demo"
       ? projects.find((project) => project.type === ProjectType.SecretManager)
@@ -105,6 +109,7 @@ export const ProjectsPage = () => {
   return (
     <TooltipProvider>
       <Stack gap={32}>
+        <PageTitle title="Projects" />
         <PageHeader
           title={`${organization.isSubOrganization ? "Sub-organization" : "Organization"} overview`}
         />
@@ -123,7 +128,7 @@ export const ProjectsPage = () => {
           </Item>
         )}
         <Grid columns={2} gap={32}>
-          {products.map((product) => {
+          {shownProducts.map((product) => {
             const link = {
               to: v4Path("/organizations/$orgId/$"),
               params: { orgId, _splat: productHome(product).slice(1) }
@@ -139,9 +144,12 @@ export const ProjectsPage = () => {
                 title={
                   <Stack gap={12} className={styles.productTitle}>
                     <Icon name={product.icon} size={40} motion="draw" />
-                    <CardLink disabled={blocked.has(product.type)} link={link}>
-                      {product.label}
-                    </CardLink>
+                    <Inline gap={8} align="center">
+                      <CardLink disabled={blocked.has(product.type)} link={link}>
+                        {product.label}
+                      </CardLink>
+                      {isPreviewProduct(product.type) && <PreviewBadge type={product.type} />}
+                    </Inline>
                   </Stack>
                 }
                 footer={

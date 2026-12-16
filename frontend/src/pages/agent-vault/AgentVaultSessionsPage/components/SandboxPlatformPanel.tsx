@@ -3,6 +3,7 @@ import { IconType } from "react-icons";
 import { SiGnubash, SiGo, SiPython, SiTypescript } from "react-icons/si";
 import { CheckIcon, CopyIcon } from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import { Button, CodeBlock, Tabs, TabsList, TabsTrigger } from "@app/components/v3";
 import { useTimedReset } from "@app/hooks";
 
@@ -131,8 +132,8 @@ export const CopyPromptButton = ({ prompt }: { prompt: string }) => {
   return (
     <Button
       variant="av"
-      onClick={() => {
-        navigator.clipboard.writeText(prompt);
+      onClick={async () => {
+        if (!(await copyToClipboardOrNotify(prompt))) return;
         setCopied("copied");
       }}
     >

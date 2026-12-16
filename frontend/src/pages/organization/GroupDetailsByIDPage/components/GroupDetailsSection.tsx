@@ -1,6 +1,7 @@
 import { format } from "date-fns";
 import { CheckIcon, ClipboardListIcon, PencilIcon } from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import { OrgPermissionCan } from "@app/components/permissions";
 import {
   Badge,
@@ -86,8 +87,8 @@ export const GroupDetailsSection = ({ groupId, handlePopUpOpen, canEditGroup = t
               <Tooltip hoverable delayDuration={50}>
                 <TooltipTrigger asChild>
                   <IconButton
-                    onClick={() => {
-                      navigator.clipboard.writeText(data.group.id);
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(data.group.id))) return;
                       setCopyTextId("Copied");
                     }}
                     variant="ghost"
@@ -107,8 +108,8 @@ export const GroupDetailsSection = ({ groupId, handlePopUpOpen, canEditGroup = t
               <Tooltip hoverable delayDuration={50}>
                 <TooltipTrigger asChild>
                   <IconButton
-                    onClick={() => {
-                      navigator.clipboard.writeText(data.group.slug);
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(data.group.slug))) return;
                       setCopyTextSlug("Copied");
                     }}
                     variant="ghost"

@@ -9,7 +9,7 @@ import {
   isPqcAlgorithm
 } from "@app/lib/crypto/pqc";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { matchesNormalizedPattern, matchesSanRuleValue } from "@app/services/certificate-policy/certificate-policy-fns";
+import { matchesSanRuleValue } from "@app/services/certificate-policy/certificate-policy-fns";
 import { TSubjectRule } from "@app/services/certificate-policy/certificate-policy-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
@@ -334,13 +334,7 @@ export const buildSubjectAlternativeNamesFromTemplate = (
     const matchesAny = (ruleValues?: string[]) =>
       Boolean(
         ruleValues?.some((ruleValue) =>
-          matchesSanRuleValue({
-            sanType: san.type,
-            sanValue: san.value,
-            ruleValue,
-            commonName: request.commonName,
-            matchesPattern: (value, pattern) => matchesNormalizedPattern(value.toLowerCase(), pattern.toLowerCase())
-          })
+          matchesSanRuleValue({ sanType: san.type, sanValue: san.value, ruleValue, commonName: request.commonName })
         )
       );
 

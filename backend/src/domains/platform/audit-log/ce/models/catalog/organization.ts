@@ -350,6 +350,7 @@ export interface OrgSsoSettingsUpdateEvent {
     googleSsoAuthEnforced?: boolean;
     bypassOrgAuthEnabled?: boolean;
     ssoMfaTrust?: string;
+    trustSsoEmails?: boolean;
   };
 }
 
@@ -368,6 +369,8 @@ export type TAuditLogOidcConfigFields = {
   jwtSignatureAlgorithm: string;
   mfaClaimName: string;
   mfaAmrValues?: string[] | null;
+  groupsClaimName: string;
+  additionalScopes?: string[] | null;
 };
 
 export interface CreateOidcConfigEvent {

@@ -48,12 +48,22 @@ const Page = () => {
   const isSecretManager = currentProject.type === ProjectType.SecretManager;
   const isCertManager = currentProject.type === ProjectType.CertificateManager;
   const projectsHidden = hidesProjects(currentProject.type);
+  const isInfraManager = currentProject.type === ProjectType.InfraManager;
   const hasTabs = isCertManager || isSecretManager;
+
+  let accessDescription =
+    "Manage fine-grained access for users, groups, roles, and machine identities within your project resources.";
+  if (projectsHidden)
+    accessDescription = "Manage access for users, groups, and machine identities.";
+  if (isInfraManager) {
+    accessDescription =
+      "Manage fine-grained access for users, groups, and roles within your project resources.";
+  }
 
   const renderTabContent = () => {
     switch (selectedTab) {
       case ProjectAccessControlTabs.Identities:
-        return <IdentityTab />;
+        return isInfraManager ? <MembersTab /> : <IdentityTab />;
       case ProjectAccessControlTabs.Groups:
         return <GroupsTab />;
       case ProjectAccessControlTabs.ServiceTokens:
@@ -72,11 +82,7 @@ const Page = () => {
         <PageHeader
           scope={currentProject.type}
           title={projectsHidden ? "Access Control" : "Project Access Control"}
-          description={
-            projectsHidden
-              ? "Manage access for users, groups, and machine identities."
-              : "Manage fine-grained access for users, groups, roles, and machine identities within your project resources."
-          }
+          description={accessDescription}
         >
           <LookingForOrgPageLink page="accessControl" />
         </PageHeader>
@@ -84,9 +90,11 @@ const Page = () => {
           <Tabs value={selectedTab} onValueChange={updateSelectedTab}>
             <TabsList variant={scopeVariant} aria-label="Project access control sections">
               <TabsTrigger value={ProjectAccessControlTabs.Member}>Users</TabsTrigger>
-              <TabsTrigger value={ProjectAccessControlTabs.Identities}>
-                Machine Identities
-              </TabsTrigger>
+              {!isInfraManager && (
+                <TabsTrigger value={ProjectAccessControlTabs.Identities}>
+                  Machine Identities
+                </TabsTrigger>
+              )}
               <TabsTrigger value={ProjectAccessControlTabs.Groups}>Groups</TabsTrigger>
               {isSecretManager && (
                 <TabsTrigger value={ProjectAccessControlTabs.ServiceTokens}>
@@ -100,9 +108,11 @@ const Page = () => {
             <TabsContent value={ProjectAccessControlTabs.Member}>
               <MembersTab />
             </TabsContent>
-            <TabsContent value={ProjectAccessControlTabs.Identities}>
-              <IdentityTab />
-            </TabsContent>
+            {!isInfraManager && (
+              <TabsContent value={ProjectAccessControlTabs.Identities}>
+                <IdentityTab />
+              </TabsContent>
+            )}
             <TabsContent value={ProjectAccessControlTabs.Groups}>
               <GroupsTab />
             </TabsContent>

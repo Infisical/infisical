@@ -4,12 +4,17 @@ import { TApprovalRequestGrants } from "@app/db/schemas";
 import { ApplicationApprovalPolicyPermissionActions } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import {
+  ChatPostFailure,
+  SlackDirectMessageReadiness,
+  TChatDeliveryService,
+  TWorkflowIntegrationService,
+  WorkflowIntegrationProvider
+} from "@app/domains/platform/workflow-integrations/ce/module";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { createSlackAppClient } from "@app/services/alert/channels/alert-channel-slack-app-fns";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import {
   ApprovalPolicyScope,
@@ -22,20 +27,8 @@ import {
 } from "@app/services/approval-policy/approval-policy-service";
 import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { TPamAccessPolicyInputs } from "@app/services/approval-policy/pam-access/pam-access-policy-types";
-import {
-  isSlackAuthError,
-  lookUpSlackUserIdByEmail
-} from "@app/services/approval-policy/slack-direct-message/approval-slack-dm-fns";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
-import { TSlackIntegrationDALFactory } from "@app/services/slack/slack-integration-dal";
-import { hasSlackDirectMessageScopes, SlackDirectMessageReadiness } from "@app/services/slack/slack-scopes";
-import { TSlackServiceFactory } from "@app/services/slack/slack-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
-import { TWorkflowIntegrationDALFactory } from "@app/services/workflow-integration/workflow-integration-dal";
-import {
-  WorkflowIntegration,
-  WorkflowIntegrationStatus
-} from "@app/services/workflow-integration/workflow-integration-types";
 
 import { TPamAccountDALFactory } from "../pam-account/pam-account-dal";
 import { TPamFolderDALFactory } from "../pam-folder/pam-folder-dal";
@@ -83,9 +76,9 @@ type TPamAccessRequestServiceFactoryDep = {
   identityDAL: Pick<TIdentityDALFactory, "findById">;
   pamFolderNotificationConfigDAL: Pick<
     TPamFolderNotificationConfigDALFactory,
-    "findByFolderIdWithIntegration" | "delete" | "insertMany" | "transaction"
+    "findByFolderId" | "delete" | "insertMany" | "transaction"
   >;
-  workflowIntegrationDAL: Pick<TWorkflowIntegrationDALFactory, "find">;
+  workflowIntegrationService: Pick<TWorkflowIntegrationService, "listInOrg" | "findInOrg">;
   approvalPolicyService: Pick<
     TApprovalPolicyServiceFactory,
     | "create"
@@ -110,9 +103,7 @@ type TPamAccessRequestServiceFactoryDep = {
     | "setScopeConfiguration"
   >;
   pamAccessApprovalResource: TPamAccessApprovalResource;
-  slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findByIdWithWorkflowIntegrationDetails">;
-  kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
-  slackService: Pick<TSlackServiceFactory, "isDirectMessagingConfigured">;
+  chatDeliveryService: Pick<TChatDeliveryService, "slackDirectMessageReadiness" | "findSlackUserByEmail">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
 };
 
@@ -141,12 +132,10 @@ export const pamAccessRequestServiceFactory = ({
   userDAL,
   identityDAL,
   pamFolderNotificationConfigDAL,
-  workflowIntegrationDAL,
+  workflowIntegrationService,
   approvalPolicyService,
   pamAccessApprovalResource,
-  slackIntegrationDAL,
-  kmsDataKeyService,
-  slackService,
+  chatDeliveryService,
   userGroupMembershipDAL
 }: TPamAccessRequestServiceFactoryDep) => {
   const toSubjectActor = ({ actorId, actor }: TAccessRequestActor) => ({ id: actorId, type: actor });
@@ -165,16 +154,27 @@ export const pamAccessRequestServiceFactory = ({
     return { name: fullName || user.username || user.email || actorId, email: user.email ?? "" };
   };
 
-  const getNotificationConfigs = async (folderId: string) => {
-    const configs = await pamFolderNotificationConfigDAL.findByFolderIdWithIntegration(folderId);
-    return configs.map((config) => ({
-      id: config.id,
-      workflowIntegrationId: config.workflowIntegrationId,
-      integration: config.integration,
-      integrationSlug: config.slug,
-      channels: parseNotificationChannels(config.channels),
-      events: parseNotificationEvents(config.events)
-    }));
+  const getNotificationConfigs = async (folderId: string, orgId: string) => {
+    const configs = await pamFolderNotificationConfigDAL.findByFolderId(folderId);
+    const integrations = await workflowIntegrationService.listInOrg({
+      orgId,
+      ids: [...new Set(configs.map((config) => config.workflowIntegrationId))]
+    });
+    const integrationById = new Map(integrations.map((integration) => [integration.id, integration]));
+    return configs.flatMap((config) => {
+      const integration = integrationById.get(config.workflowIntegrationId);
+      if (!integration) return [];
+      return [
+        {
+          id: config.id,
+          workflowIntegrationId: config.workflowIntegrationId,
+          integration: integration.provider,
+          integrationSlug: integration.slug,
+          channels: parseNotificationChannels(config.channels),
+          events: parseNotificationEvents(config.events)
+        }
+      ];
+    });
   };
 
   // Guards cross-project IDOR and checks the actor may manage the configuration
@@ -212,7 +212,7 @@ export const pamAccessRequestServiceFactory = ({
 
     return {
       steps: steps.map((step) => ({ approvers: step.approvers })),
-      notificationConfigs: await getNotificationConfigs(folderId),
+      notificationConfigs: await getNotificationConfigs(folderId, actor.org.id),
       breakGlassUsers: bypassers,
       autoApproval,
       emailApproversOnRequest: folder.emailApproversOnRequest,
@@ -220,9 +220,11 @@ export const pamAccessRequestServiceFactory = ({
         workflowIntegrationId: folder.slackApproversWorkflowIntegrationId ?? null,
         integrationSlug: folder.slackApproversWorkflowIntegrationId
           ? ((
-              await slackIntegrationDAL.findByIdWithWorkflowIntegrationDetails(
-                folder.slackApproversWorkflowIntegrationId
-              )
+              await workflowIntegrationService.findInOrg({
+                orgId: actor.org.id,
+                id: folder.slackApproversWorkflowIntegrationId,
+                provider: WorkflowIntegrationProvider.Slack
+              })
             )?.slug ?? null)
           : null,
         allowDecisions: folder.slackApproversAllowDecisions
@@ -231,13 +233,12 @@ export const pamAccessRequestServiceFactory = ({
   };
 
   const $findSlackIntegrationInOrg = async (workflowIntegrationId: string, orgId: string) => {
-    const slackIntegration = await slackIntegrationDAL.findByIdWithWorkflowIntegrationDetails(workflowIntegrationId);
-    if (
-      !slackIntegration ||
-      slackIntegration.orgId !== orgId ||
-      slackIntegration.integration !== WorkflowIntegration.SLACK ||
-      slackIntegration.status !== WorkflowIntegrationStatus.INSTALLED
-    ) {
+    const slackIntegration = await workflowIntegrationService.findInOrg({
+      orgId,
+      id: workflowIntegrationId,
+      provider: WorkflowIntegrationProvider.Slack
+    });
+    if (!slackIntegration?.isInstalled()) {
       throw new BadRequestError({ message: "Slack integration not found in your organization" });
     }
     return slackIntegration;
@@ -255,7 +256,7 @@ export const pamAccessRequestServiceFactory = ({
     // Only folder members can be approvers, which also keeps lookups inside this organization.
     await pamAccessApprovalResource.verifyPolicyActors?.({ projectId, scopeId: folderId, approvers, bypassers: [] });
 
-    const slackIntegration = await $findSlackIntegrationInOrg(workflowIntegrationId, actor.org.id);
+    await $findSlackIntegrationInOrg(workflowIntegrationId, actor.org.id);
     const noMatches = (readiness: SlackDirectMessageReadiness) => ({
       readiness,
       approvers: approvers.map((approver) => ({
@@ -265,20 +266,13 @@ export const pamAccessRequestServiceFactory = ({
         checked: false
       }))
     });
-    if (!hasSlackDirectMessageScopes(slackIntegration.botScopes)) {
-      return noMatches(
-        (await slackService.isDirectMessagingConfigured())
-          ? SlackDirectMessageReadiness.NeedsReconnect
-          : SlackDirectMessageReadiness.InstanceNotConfigured
-      );
+    const readiness = await chatDeliveryService.slackDirectMessageReadiness({
+      orgId: actor.org.id,
+      integrationId: workflowIntegrationId
+    });
+    if (readiness !== SlackDirectMessageReadiness.Ready) {
+      return noMatches(readiness ?? SlackDirectMessageReadiness.NeedsReconnect);
     }
-
-    const client = await createSlackAppClient(
-      { slackIntegrationDAL, kmsDataKeyService },
-      actor.org.id,
-      workflowIntegrationId
-    );
-    if (!client) return noMatches(SlackDirectMessageReadiness.NeedsReconnect);
 
     const userIdsByApprover = await Promise.all(
       approvers.map(async (approver) =>
@@ -299,13 +293,20 @@ export const pamAccessRequestServiceFactory = ({
         slackUserIdByUserId.set(userId, null);
         continue;
       }
-      try {
-        // eslint-disable-next-line no-await-in-loop -- one lookup at a time keeps us under Slack's per-workspace rate limit
-        slackUserIdByUserId.set(userId, await lookUpSlackUserIdByEmail(client, email));
-      } catch (err) {
-        if (isSlackAuthError(err)) return noMatches(SlackDirectMessageReadiness.NeedsReconnect);
+      // eslint-disable-next-line no-await-in-loop -- one lookup at a time keeps us under Slack's per-workspace rate limit
+      const found = await chatDeliveryService.findSlackUserByEmail({
+        orgId: actor.org.id,
+        integrationId: workflowIntegrationId,
+        email
+      });
+      if (found.status === "integration-missing") return noMatches(SlackDirectMessageReadiness.NeedsReconnect);
+      if (found.status === "refused") {
+        if (found.refusal.failure === ChatPostFailure.AuthRejected) {
+          return noMatches(SlackDirectMessageReadiness.NeedsReconnect);
+        }
         break;
       }
+      slackUserIdByUserId.set(userId, found.status === "found" ? found.slackUserId : null);
     }
 
     return {
@@ -381,15 +382,15 @@ export const pamAccessRequestServiceFactory = ({
     if (notificationConfigs !== undefined) {
       if (notificationConfigs.length > 0) {
         const integrationIds = [...new Set(notificationConfigs.map((c) => c.workflowIntegrationId))];
-        const integrations = await workflowIntegrationDAL.find({ $in: { id: integrationIds } });
+        const integrations = await workflowIntegrationService.listInOrg({ orgId: actor.org.id, ids: integrationIds });
         const integrationById = new Map(integrations.map((i) => [i.id, i]));
 
         for (const config of notificationConfigs) {
           const integration = integrationById.get(config.workflowIntegrationId);
-          if (!integration || integration.orgId !== actor.org.id) {
+          if (!integration) {
             throw new BadRequestError({ message: "Workflow integration not found in your organization" });
           }
-          if (integration.integration !== WorkflowIntegration.SLACK) {
+          if (!integration.isProvider(WorkflowIntegrationProvider.Slack)) {
             throw new BadRequestError({
               message: "Only Slack workflow integrations are supported for PAM notifications"
             });
@@ -399,7 +400,7 @@ export const pamAccessRequestServiceFactory = ({
 
       // Legacy Slack configs can only be removed, so every config sent back must match a stored one.
       const unmatchedKeyById = new Map<string, string>(
-        (await pamFolderNotificationConfigDAL.findByFolderIdWithIntegration(folderId)).map((row) => [
+        (await pamFolderNotificationConfigDAL.findByFolderId(folderId)).map((row) => [
           row.id,
           toNotificationConfigKey({
             workflowIntegrationId: row.workflowIntegrationId,

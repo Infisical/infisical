@@ -154,6 +154,7 @@ export const registerGatewayV2Router = async (
               windowsCertificateScan: z.boolean().optional(),
               adcsKerberos: z.boolean().optional(),
               kubernetesCertificateScan: z.boolean().optional(),
+              iacRuns: z.boolean().optional(),
               supported_account_types: z.array(z.string().trim().max(64)).max(64).optional()
             })
             .optional()
@@ -345,6 +346,12 @@ export const registerGatewayV2Router = async (
               id: z.string(),
               name: z.string(),
               type: z.string()
+            })
+          ),
+          iacProjects: z.array(
+            z.object({
+              id: z.string(),
+              name: z.string()
             })
           )
         })

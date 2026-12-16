@@ -1,3 +1,5 @@
+import { copyToClipboardOrNotify } from "@app/components/notifications";
+
 export type ExportFormat = "csv" | "json";
 
 const FORMULA_PREFIXES = new Set(["=", "+", "-", "@"]);
@@ -71,5 +73,5 @@ export async function copyData(
   format: ExportFormat
 ): Promise<void> {
   if (rows.length === 0) return;
-  await navigator.clipboard.writeText(serialize(rows, columns, format));
+  await copyToClipboardOrNotify(serialize(rows, columns, format));
 }

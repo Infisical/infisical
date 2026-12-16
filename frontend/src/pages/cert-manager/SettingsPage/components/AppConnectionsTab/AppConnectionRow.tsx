@@ -14,7 +14,7 @@ import {
   Trash2Icon
 } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Badge,
@@ -66,9 +66,9 @@ export const AppConnectionRow = ({
 
   const [isIdCopied, setIsIdCopied] = useToggle(false);
 
-  const handleCopyId = useCallback(() => {
+  const handleCopyId = useCallback(async () => {
+    if (!(await copyToClipboardOrNotify(id))) return;
     setIsIdCopied.on();
-    navigator.clipboard.writeText(id);
     createNotification({ text: "Connection ID copied to clipboard", type: "info" });
     setTimeout(() => setIsIdCopied.off(), 2000);
   }, [id, setIsIdCopied]);

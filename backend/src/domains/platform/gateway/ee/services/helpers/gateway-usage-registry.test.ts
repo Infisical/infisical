@@ -78,7 +78,7 @@ describe("GatewayUsageRegistry.seal", () => {
     const seal = () => registry.seal();
 
     // Assert
-    expect(seal).toThrow("Gateway usage providers are missing for: pamAccounts, pamAccountTemplates");
+    expect(seal).toThrow("Gateway usage providers are missing for: pamAccounts, pamAccountTemplates, iacProjects");
   });
 
   test("should refuse a pool kind without the pool methods", () => {
@@ -144,7 +144,8 @@ describe("GatewayUsageRegistry reads", () => {
       kubernetesAuths: [],
       pkiDiscoveryConfigs: [],
       pamAccounts: [{ id: "pam-1" }, { id: "pam-2" }],
-      pamAccountTemplates: []
+      pamAccountTemplates: [],
+      iacProjects: []
     });
   });
 
@@ -182,8 +183,24 @@ describe("GatewayUsageRegistry reads", () => {
       kubernetesAuths: [{ id: "k8s-1" }],
       pkiDiscoveryConfigs: [],
       appConnections: [],
-      dynamicSecrets: []
+      dynamicSecrets: [],
+      iacProjects: []
     });
+  });
+
+  test("should read one pool kind from its provider alone", async () => {
+    // Setup
+    const registry = new GatewayUsageRegistry();
+    registerAll(registry, {
+      [GatewayUsageKind.IacProjects]: { byPool: { "pool-1": [{ id: "project-1" }] } },
+      [GatewayUsageKind.AppConnections]: { byPool: { "pool-1": [{ id: "conn-1" }] } }
+    });
+
+    // Action
+    const projects = await registry.listKindForPool(GatewayUsageKind.IacProjects, "pool-1");
+
+    // Assert
+    expect(projects).toEqual([{ id: "project-1" }]);
   });
 
   test("should sum gateway counts across providers with one call per provider", async () => {
