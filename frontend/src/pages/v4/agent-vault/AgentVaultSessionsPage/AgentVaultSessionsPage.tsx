@@ -140,60 +140,52 @@ const useAppliedMetadataFilter = (filters: FilterBarFilter[]) => {
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/sessions");
 const TABLE = "agentVaultSessionsTable";
 
-// An app acts for the user who signed it in, so it leads and the user is who it acts for.
-const AppIdentity = ({
-  session,
-  app
-}: {
-  session: TAgentVaultSession;
-  app: NonNullable<TAgentVaultSession["client"]>;
-}) => (
-  <Stack gap={0} style={{ minWidth: 0 }}>
-    <Inline gap={8} align="center" wrap={false} style={{ minWidth: 0 }}>
-      <McpAppMedia app={app} />
-      <span className="truncate" title={mcpAppLabel(app)}>
-        {app.name}
-      </span>
-      {isSelfReportedMcpApp(app) && <SelfReportedBadge />}
-    </Inline>
+const identityMedia = (session: TAgentVaultSession) => {
+  const app = appOf(session);
+  if (app) return <McpAppMedia app={app} />;
+  return (
+    <Icon name={session.actor.type === AgentVaultMemberType.MachineIdentity ? "machine" : "user"} />
+  );
+};
+
+const identityName = (session: TAgentVaultSession) => {
+  const app = appOf(session);
+  if (app) return <span title={mcpAppLabel(app)}>{app.name}</span>;
+  return (
     <Tooltip content={describeActor(session.actor)}>
-      <Meta mono={false} tabIndex={0}>
+      <span>{displayName(session.actor)}</span>
+    </Tooltip>
+  );
+};
+
+const identityBadges = (session: TAgentVaultSession) => {
+  const app = appOf(session);
+  return app && isSelfReportedMcpApp(app) ? <SelfReportedBadge /> : null;
+};
+
+// An app acts for the user who signed it in, so it leads and the user is who it acts for.
+const identityBehalf = (session: TAgentVaultSession) => {
+  const app = appOf(session);
+  if (app) {
+    return (
+      <Tooltip content={describeActor(session.actor)}>
         {/* The host leads the line so a narrow column never hides what tells a lookalike apart. */}
-        <span className="block truncate">
+        <Meta mono={false} tabIndex={0}>
           {isSelfReportedMcpApp(app)
             ? `${app.host}, on behalf of ${displayName(session.actor)}`
             : `On behalf of ${displayName(session.actor)}`}
-        </span>
-      </Meta>
-    </Tooltip>
-  </Stack>
-);
-
-const ActorIdentity = ({ session }: { session: TAgentVaultSession }) => (
-  <Stack gap={0} style={{ minWidth: 0 }}>
-    <Inline gap={8} align="center" wrap={false} style={{ minWidth: 0 }}>
-      <Icon
-        className="shrink-0"
-        name={session.actor.type === AgentVaultMemberType.MachineIdentity ? "machine" : "user"}
-      />
-      <Tooltip content={describeActor(session.actor)}>
-        <span className="truncate">{displayName(session.actor)}</span>
-      </Tooltip>
-    </Inline>
-    {session.onBehalfOf && (
-      <Tooltip content={describeActor(session.onBehalfOf)}>
-        <Meta mono={false} tabIndex={0}>
-          <span className="block truncate">On behalf of {displayName(session.onBehalfOf)}</span>
         </Meta>
       </Tooltip>
-    )}
-  </Stack>
-);
-
-const Identity = ({ session }: { session: TAgentVaultSession }) => {
-  const app = appOf(session);
-  if (app) return <AppIdentity session={session} app={app} />;
-  return <ActorIdentity session={session} />;
+    );
+  }
+  if (!session.onBehalfOf) return undefined;
+  return (
+    <Tooltip content={describeActor(session.onBehalfOf)}>
+      <Meta mono={false} tabIndex={0}>
+        On behalf of {displayName(session.onBehalfOf)}
+      </Meta>
+    </Tooltip>
+  );
 };
 
 type TAccessItem =
@@ -554,7 +546,10 @@ const sessionColumns = ({
       const app = appOf(row);
       return app ? mcpAppLabel(app) : displayName(row.actor);
     },
-    render: (row) => <Identity session={row} />
+    media: identityMedia,
+    render: identityName,
+    badges: identityBadges,
+    secondary: identityBehalf
   },
   {
     id: "access",
