@@ -271,8 +271,6 @@ export const identitySpiffeAuthServiceFactory = ({
       throw new BadRequestError({ message: "Remote SPIFFE auth has no bundle endpoint URL configured" });
     }
 
-    await blockLocalAndPrivateIpAddresses(config.bundleEndpointUrl);
-
     let caCert: string | undefined;
     if (config.encryptedBundleEndpointCaCert) {
       caCert = orgDataKeyDecryptor({ cipherTextBlob: config.encryptedBundleEndpointCaCert }).toString();
@@ -282,6 +280,7 @@ export const identitySpiffeAuthServiceFactory = ({
     try {
       bundleJson = await fetchRemoteBundleJwks(config.bundleEndpointUrl, caCert);
     } catch (error) {
+      if (error instanceof BadRequestError) throw error;
       const msg = error instanceof Error ? error.message : "Unknown error";
       throw new BadRequestError({ message: `Failed to fetch SPIFFE trust bundle from remote endpoint: ${msg}` });
     }
