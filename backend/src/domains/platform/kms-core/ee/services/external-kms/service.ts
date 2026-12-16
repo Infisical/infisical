@@ -43,7 +43,7 @@ export class ExternalKmsService implements TExternalKmsService {
   ) {}
 
   async create({ orgId, name, description, provider, countCap }: TCreateExternalKmsInput) {
-    // Before validateNew, because validating AWS inputs without a key ID creates a key in the customer's account.
+    // Must run before validateNew: with no key ID it creates a KMS key in the customer's AWS account.
     if (countCap) {
       countCap.assertWithin(
         await this.stores.kmsKeyStore.countExternalInOrgTree(countCap.rootOrgId, { readFrom: ReadFrom.Primary })

@@ -5,7 +5,7 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { Privilege, TNewPrivilege, TPrivilegeChanges } from "../../models/privilege";
 import { TAccessControlStores, TActorPrivilegeScope, TPrivilegeApprovalStatus, TPrivilegeStore } from "../dependencies";
 
-// Checked with the number of privileges the actor already holds in the project, folder grants left out.
+// Folder grants don't count toward it.
 export type TPrivilegeCountCap = { assertWithin: (used: number) => void };
 
 export type TPrivilegeService = {

@@ -121,7 +121,7 @@ export class MicrosoftTeamsIntegrationService implements TMicrosoftTeamsIntegrat
   }: TCompleteMicrosoftTeamsIntegrationInput): Promise<WorkflowIntegration> {
     await assertOrgSettingsPermission(this.orgPermissionService, actor, OrgPermissionActions.Create);
     const limits = await this.licenseService.getResourceLimits(actor.org.id);
-    // Refused before the consent check and the bot install too, so a refused integration touches nothing in the tenant.
+    // Check before consent and the bot install so a refusal never touches the tenant.
     await assertWorkflowIntegrationWithinLimit(limits, this.workflowIntegrationStore, actor.org.id, {
       readFrom: ReadFrom.Primary
     });

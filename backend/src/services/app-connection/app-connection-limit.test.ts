@@ -19,7 +19,7 @@ vi.mock("@app/lib/config/env", () => ({
   getConfig: () => config
 }));
 
-// Validation runs right after the cap, so reaching it means the cap let the create through.
+// Validation runs right after the cap check, so hitting it means the cap let the create through.
 const validationReached = vi.hoisted(() => new Error("validation reached"));
 
 vi.mock("./app-connection-fns", async (importOriginal) => {

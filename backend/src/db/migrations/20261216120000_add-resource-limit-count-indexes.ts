@@ -3,8 +3,8 @@ import { Knex } from "knex";
 import { TableName } from "../schemas";
 import { createIndexConcurrently, withMigrationConnection } from "./utils/concurrent-index";
 
-// The plan resource caps count these rows on create. Each table only had a unique index that leads with
-// another column, so the count scanned the whole table.
+// Plan caps count these rows on every create, and the only indexes here led with another column, so each
+// count was a full table scan.
 const INDEXES = [
   {
     table: TableName.Role,

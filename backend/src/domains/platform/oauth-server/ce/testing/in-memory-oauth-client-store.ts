@@ -23,7 +23,7 @@ export class InMemoryOauthClientStore implements TOauthClientStore {
 
   private readonly rootOrgOf = new Map<string, string>();
 
-  // Places an org under a root org; an org never placed is its own root.
+  // An org never placed is its own root.
   placeOrg(orgId: string, rootOrgId: string): void {
     this.rootOrgOf.set(orgId, rootOrgId);
   }

@@ -100,8 +100,7 @@ const PLAN_LIMITS: Record<ResourceLimit, PlanLimit> = {
   [ResourceLimit.AlertsPerScope]: PlanLimit.PlatformAlertsPerScope
 };
 
-// The caps that keep one tenant from filling the database. They come from the org's plan on Infisical Cloud only;
-// a self-hosted instance gets `none()`.
+// Caps so one tenant can't fill the DB. Plan-driven on Cloud only, self-hosted gets none().
 export class ResourceLimits {
   private constructor(private readonly plan: Plan | null) {}
 
@@ -113,19 +112,17 @@ export class ResourceLimits {
     return new ResourceLimits(plan);
   }
 
-  // Null when nothing caps it: callers skip the count query then.
+  // Null means uncapped, so callers can skip the count query.
   max(limit: ResourceLimit): number | null {
     return this.plan ? this.plan.limit(PLAN_LIMITS[limit]) : null;
   }
 
-  // The cap `used + adding` goes past, or null when it stays within it.
   exceededCap(limit: ResourceLimit, used: number, adding = 1): number | null {
     const cap = this.max(limit);
     return cap !== null && used + adding > cap ? cap : null;
   }
 
-  // `describe` receives the cap and returns the whole message, so each call site can name the resource and the way
-  // out in its own words.
+  // `describe` builds the whole message so each call site can name the resource and the way out.
   assertWithin({
     limit,
     used,

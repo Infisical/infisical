@@ -17,7 +17,7 @@ export type TResolveRolesInput = {
   ignoreUnresolvedRoles?: boolean;
 };
 
-// Checked with the number of custom roles the cap counts: the org tree's org roles, or the project's roles.
+// `used` is the org tree's org roles, or the project's roles.
 export type TRoleCountCap = {
   counting: { rootOrgId: string } | { projectId: string };
   assertWithin: (used: number) => void;

@@ -65,7 +65,7 @@ export type TAlertWritePlan =
       limitedPerResource: boolean;
       // Read before the transaction so refusing a create over the limit doesn't take a second connection.
       resourceName: string | null;
-      // The plan's alerts-per-scope cap, resolved before the transaction; none() for alerts the platform creates.
+      // Resolve before the tx. Platform-created alerts pass none().
       limits: ResourceLimits;
     }
   | {

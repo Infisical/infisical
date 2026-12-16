@@ -142,8 +142,8 @@ export const identityAccessTokenDALFactory = (db: TDbClient) => {
     );
   };
 
-  // Leaves out tokens that ran out of uses or TTL, by the same rules as removeExpiredTokens, so a token that no
-  // longer works does not hold a slot until the daily prune.
+  // Skips used-up and expired tokens (same rules as removeExpiredTokens) so dead ones don't hold a slot until the
+  // daily prune.
   const countActiveByIdentityAndAuthMethod = async (
     { identityId, authMethod }: { identityId: string; authMethod: string },
     tx?: Knex

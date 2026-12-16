@@ -204,7 +204,7 @@ export const appConnectionDALFactory = (db: TDbClient) => {
     return parseInt(String(result?.count || "0"), 10);
   };
 
-  // Org-scoped and project-scoped connections of the root org and all its sub-orgs.
+  // Org- and project-scoped connections both count.
   const countInOrgTree = async (rootOrgId: string, tx?: Knex) => {
     const knex = tx || db.replicaNode();
     const result = await knex(TableName.AppConnection)

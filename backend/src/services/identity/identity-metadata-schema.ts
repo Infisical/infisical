@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Request bodies only: responses are validated too, and identities written before these bounds can hold more.
+// Requests only. Responses get validated too, and older identities can have more than this.
 export const IdentityMetadataInputSchema = z
   .object({
     key: z.string().trim().min(1, "Metadata key cannot be empty").max(255),

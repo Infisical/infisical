@@ -9,7 +9,7 @@ const sameName = (a: TRelayRecord, b: TRelayRecord) => Boolean(a.orgId) && a.org
 export class InMemoryRelayStore implements TRelayStore {
   private rows: TRelayRecord[] = [];
 
-  // Sub-org id -> root org id; an org not listed is a root org. Postgres reads this from organizations.
+  // sub-org id -> root org id; anything missing is a root
   private readonly rootOrgIds = new Map<string, string>();
 
   seedSubOrganization(id: string, rootOrgId: string): void {

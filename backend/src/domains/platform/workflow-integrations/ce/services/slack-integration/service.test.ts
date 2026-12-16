@@ -277,7 +277,7 @@ describe("SlackIntegrationService workflow integrations per org cap", () => {
   const CAP_MESSAGE =
     "Your organization and its sub-organizations already have the maximum of 2 Slack and Microsoft Teams integrations. Delete integrations you no longer use before adding another.";
 
-  // A Slack integration in the org and a Teams one in its sub-org, under a cap of 2.
+  // Slack in the org + Teams in a sub-org, cap of 2.
   const atCap = async () => {
     const h = await build();
     const actor = await h.member();

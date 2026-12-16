@@ -4,7 +4,7 @@ import { TIncidentContactStore } from "../services/dependencies";
 export class InMemoryIncidentContactStore implements TIncidentContactStore {
   private readonly rows = new Map<string, TIncidentContactRecord>();
 
-  // Sub-org id to its root org id, for counting contacts in an org tree.
+  // sub-org id -> root org id
   readonly rootOrgIds = new Map<string, string>();
 
   async listByOrg(orgId: string): Promise<IncidentContact[]> {

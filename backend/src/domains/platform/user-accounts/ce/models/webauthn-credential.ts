@@ -12,7 +12,7 @@ export type TWebAuthnCredentialRecord = {
   createdAt: Date;
 };
 
-// A passkey belongs to a user, not an org, so no plan applies: the same cap holds on every instance.
+// Passkeys belong to users, not orgs, so no plan applies. Same cap on every instance.
 export const MAX_PASSKEYS_PER_USER = 20;
 
 export class WebAuthnCredential {

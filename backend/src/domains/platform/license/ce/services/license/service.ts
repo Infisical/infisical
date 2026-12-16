@@ -30,8 +30,7 @@ export type TLicenseService = {
   // Whether LICENSE_KEY or LICENSE_KEY_OFFLINE holds an offline key, whether or not it verifies.
   hasOfflineLicenseKey(): boolean;
   getPlan(orgId: string): Promise<Plan>;
-  // The org's resource caps on Infisical Cloud, none on self-hosted. A plan cache miss calls the License Server, so
-  // resolve them before opening a transaction.
+  // Cloud only (none() on self-hosted). A cache miss hits the License Server, so call this before opening a tx.
   getResourceLimits(orgId: string): Promise<ResourceLimits>;
   refreshPlan(orgId: string, opts?: TRefreshPlanOptions): Promise<void>;
   // Cloud only. Safe to repeat; throws so the caller can retry.

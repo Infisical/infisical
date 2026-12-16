@@ -101,7 +101,7 @@ export class SlackIntegrationService implements TSlackIntegrationService {
     description?: string;
   }): Promise<string> {
     await assertOrgSettingsPermission(this.orgPermissionService, actor, OrgPermissionActions.Create);
-    // Refused here too, so the admin is not sent through Slack's consent for an install that would be refused.
+    // Check here too so admins don't go through Slack consent just to get refused.
     await assertWorkflowIntegrationWithinLimit(
       await this.licenseService.getResourceLimits(actor.org.id),
       this.workflowIntegrationStore,

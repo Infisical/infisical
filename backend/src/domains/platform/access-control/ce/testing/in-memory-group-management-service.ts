@@ -24,7 +24,7 @@ const customRoleIdsOf = ({ slug, customRoleId }: TGroupRoleInput) =>
 export class InMemoryGroupManagementService implements TGroupManagementService {
   private readonly membershipStore: InMemoryMembershipStore;
 
-  // Sub-org id to its root org id, for counting groups in an org tree.
+  // sub-org id -> root org id
   readonly rootOrgIds = new Map<string, string>();
 
   constructor(private readonly grantStore: InMemoryGrantStore) {

@@ -56,7 +56,6 @@ export type TKmsKeyStore = {
   // Customer keys of a project (not reserved, with internal material): one page plus the total.
   listProjectKeys(query: TKmsKeyPageQuery, options?: TReadOptions): Promise<{ keys: KmsKey[]; totalCount: number }>;
   countProjectKeysInOrg(orgId: string, projectType: ProjectType, options?: TReadOptions): Promise<number>;
-  // External keys across the root org and all its sub-orgs.
   countExternalInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number>;
   insert(key: KmsKey): Promise<void>;
   // Writes kms_keys attributes, internal_kms material and version, and external_kms inputs.
@@ -185,8 +184,7 @@ export type TCreateExternalKmsInput = {
   description?: string;
   // { type, inputs }: validated by the enterprise edition, which knows the providers.
   provider: { type: string; inputs: unknown };
-  // The caller's cap (KMS Core never calls License): given the org tree's external key count inside the insert's
-  // transaction, it throws to refuse the key.
+  // Caller's cap, since KMS Core never talks to License. Throws to refuse the key.
   countCap?: { rootOrgId: string; assertWithin(used: number): void };
 };
 

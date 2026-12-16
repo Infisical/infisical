@@ -36,7 +36,7 @@ export const formatCommaSeparatedPolicyValues = (value: string) => {
 
 export const MAX_POLICY_CLAIM_ENTRIES = 50;
 
-// jsonb columns have no width, so the request is the only bound on these maps.
+// jsonb has no width, so the request schema is the only bound here.
 export const policyClaimsRecordSchema = z
   .record(z.string().max(255), z.string().max(1024))
   .refine((data) => Object.keys(data).length <= MAX_POLICY_CLAIM_ENTRIES, {

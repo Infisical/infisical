@@ -78,7 +78,7 @@ export type TOrganizationsService = {
   findSubOrganization(input: { rootOrgId: string; id: string }): Promise<TSubOrganization | null>;
   findSubOrganizationBySlug(input: { parentOrgId: string; slug: string }): Promise<TSubOrganization | null>;
   listSubOrganizations(query: TSubOrgListQuery): Promise<{ subOrgs: TSubOrganization[]; totalCount: number }>;
-  // Read on the primary, for a resource cap.
+  // Reads the primary since it backs a cap.
   countSubOrganizations(rootOrgId: string): Promise<number>;
   // Name and slug in one statement. Null when it doesn't exist.
   renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<Organization | null>;

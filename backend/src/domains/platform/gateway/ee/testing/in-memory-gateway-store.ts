@@ -106,7 +106,7 @@ export class InMemoryGatewayStore implements TGatewayStore {
     return this.all().filter((row) => this.rootOrgOf(row.orgId) === rootOrgId).length;
   }
 
-  // For the pool store, which counts pools across an org tree the way Postgres joins organizations.
+  // The pool store uses this to count pools per org tree.
   rootOrgOf(orgId: string): string {
     return this.rootOrgIds.get(orgId) ?? orgId;
   }

@@ -316,7 +316,6 @@ describe("ExternalKmsService.update", () => {
 });
 
 describe("ExternalKmsService.create with the caller's limit", () => {
-  // Refuses once the count reaches `max`, as the caller's resource limit does.
   const capAt = (rootOrgId: string, max: number) => {
     const counts: number[] = [];
     return {

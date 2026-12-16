@@ -12,7 +12,6 @@ import { WorkflowIntegrationProvider } from "../../models/enums";
 import { WorkflowIntegration } from "../../models/workflow-integration";
 import { TWorkflowIntegrationsStores, TWorkflowIntegrationStore } from "../dependencies";
 
-// Slack and Teams installs share one cap across the org tree.
 export const assertWorkflowIntegrationWithinLimit = async (
   limits: ResourceLimits,
   workflowIntegrationStore: Pick<TWorkflowIntegrationStore, "countInOrgTreeOf">,

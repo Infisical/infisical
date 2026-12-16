@@ -163,7 +163,6 @@ export type TAlertingDeps = (
   groupMemberService: TGroupMemberService;
   projectsService: TProjectsService;
   emailDomainService: TAlertEmailDomainLookup;
-  // The alerts-per-scope cap on Infisical Cloud.
   licenseService: Pick<TLicenseService, "getResourceLimits">;
   // Tests pass fakes; the server uses the real clients.
   webhookClient?: TWebhookClient;

@@ -1,8 +1,8 @@
 import { OrgMembershipRole, TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
 
-// The size bounds live in the route schemas, which service tests never reach. Each refusal is paired with a request
-// at the limit that gets past validation, so a 422 here cannot come from some other malformed field.
+// The bounds live in route schemas, which service tests never hit. Every 422 has an at-limit twin that passes,
+// so the 422 can't be coming from some other bad field.
 
 const ORG_ID = seedData1.organization.id;
 const PROJECT_SLUG = seedData1.projectV3.slug;

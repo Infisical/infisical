@@ -73,7 +73,6 @@ export type TScimTokenStore = {
   // Null for an id that isn't a UUID, since token ids come from the caller.
   findById(id: string, options?: TReadOptions): Promise<ScimToken | null>;
   listByOrgId(orgId: string, options?: TReadOptions): Promise<ScimToken[]>;
-  // Across the root org and all its sub-orgs.
   countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number>;
   // Expiring within a week and not yet notified, by id.
   listExpiring(page: { limit: number; offset: number }, options?: TReadOptions): Promise<ScimToken[]>;

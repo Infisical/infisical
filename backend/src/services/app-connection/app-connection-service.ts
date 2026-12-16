@@ -680,8 +680,7 @@ export const appConnectionServiceFactory = ({
       }
     }
 
-    // Before validation: platform-managed credentials create a credential at the provider that a refusal inside the
-    // create transaction would leave behind.
+    // Before validation: platform-managed creds create something at the provider, and a refusal later would orphan it.
     const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
     if (resourceLimits.max(ResourceLimit.AppConnectionsPerOrg) !== null) {
       resourceLimits.assertWithin({
