@@ -346,9 +346,11 @@ const ManageResourceAccessSheet = ({
     <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent size="md">
         <SheetHeader>
-          <SheetTitle>Manage access</SheetTitle>
+          <SheetTitle>{canManage ? "Manage access" : "Access"}</SheetTitle>
           <SheetDescription>
-            {`Manage roles for ${resourceName}. All Certificate Manager members have Read access by default.`}
+            {canManage
+              ? `Manage roles for ${resourceName}. All Certificate Manager members have Read access by default.`
+              : `Members with Admin or Operator roles for ${resourceName}. All Certificate Manager members have Read access by default.`}
           </SheetDescription>
         </SheetHeader>
         <SheetBody>
@@ -697,6 +699,8 @@ export const PkiResourceAccessCard = ({
     }
   };
 
+  const canManage = summary.callerCapabilities.canManageAccess;
+
   return (
     <>
       <Card
@@ -704,14 +708,15 @@ export const PkiResourceAccessCard = ({
         title="Access"
         action={
           <Button variant="outline" size="sm" icon="users" onClick={() => setOpen(true)}>
-            Manage access
+            {canManage ? "Manage access" : "View access"}
           </Button>
         }
       >
         <Stack gap={12}>
           <SmallText muted>
-            Use Manage access to assign Admin or Operator roles. All Certificate Manager members can
-            view this {RESOURCE_LABEL[resourceType]}.
+            {canManage
+              ? `Use Manage access to assign Admin or Operator roles. All Certificate Manager members can view this ${RESOURCE_LABEL[resourceType]}.`
+              : `All Certificate Manager members can view this ${RESOURCE_LABEL[resourceType]}. Admins can assign Admin or Operator roles.`}
           </SmallText>
           {summary.callerCapabilities.isImplicitAdmin && user?.id && (
             <Inline>
