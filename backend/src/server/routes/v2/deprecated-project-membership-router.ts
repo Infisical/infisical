@@ -36,7 +36,7 @@ export const registerDeprecatedProjectMembershipRouter = async (
           .email()
           .max(255)
           .array()
-          .max(100)
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.INVITE_MEMBER.emails)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Email must be lowercase"),
@@ -44,7 +44,7 @@ export const registerDeprecatedProjectMembershipRouter = async (
           .string()
           .max(255)
           .array()
-          .max(100)
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.INVITE_MEMBER.usernames)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Username must be lowercase"),
@@ -129,7 +129,7 @@ export const registerDeprecatedProjectMembershipRouter = async (
           .email()
           .max(255)
           .array()
-          .max(100)
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.REMOVE_MEMBER.emails)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Email must be lowercase"),
@@ -137,7 +137,7 @@ export const registerDeprecatedProjectMembershipRouter = async (
           .string()
           .max(255)
           .array()
-          .max(100)
+          .max(1000)
           .default([])
           .describe(PROJECT_USERS.REMOVE_MEMBER.usernames)
           .refine((val) => val.every((el) => el === el.toLowerCase()), "Username must be lowercase")

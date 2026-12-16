@@ -46,7 +46,7 @@ const CreateBaseSchema = z.object({
       ipAddress: z.string().trim().max(64)
     })
     .array()
-    .max(100)
+    .max(1000)
     .min(1)
     .default([{ ipAddress: "0.0.0.0/0" }, { ipAddress: "::/0" }])
     .describe(JWT_AUTH.ATTACH.accessTokenTrustedIps),
@@ -72,7 +72,7 @@ const UpdateBaseSchema = z
         ipAddress: z.string().trim().max(64)
       })
       .array()
-      .max(100)
+      .max(1000)
       .min(1)
       .default([{ ipAddress: "0.0.0.0/0" }, { ipAddress: "::/0" }])
       .describe(JWT_AUTH.UPDATE.accessTokenTrustedIps),

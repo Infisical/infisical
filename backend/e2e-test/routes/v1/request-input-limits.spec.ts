@@ -80,10 +80,10 @@ describe("Request input limits", () => {
     });
   });
 
-  test("should accept 100 client secret trusted IPs on Universal Auth and refuse 101", async () => {
+  test("should accept 1000 client secret trusted IPs on Universal Auth and refuse 1001", async () => {
     // Setup
-    const refusedIdentity = await newIdentity("limits-ua-101");
-    const acceptedIdentity = await newIdentity("limits-ua-100");
+    const refusedIdentity = await newIdentity("limits-ua-1001");
+    const acceptedIdentity = await newIdentity("limits-ua-1000");
     const trustedIps = (count: number) =>
       Array.from({ length: count }, (_, i) => ({ ipAddress: `10.0.${Math.floor(i / 250)}.${(i % 250) + 1}` }));
     const attach = (identityId: string, count: number) =>
@@ -95,8 +95,8 @@ describe("Request input limits", () => {
       });
 
     // Action
-    const refused = await attach(refusedIdentity, 101);
-    const accepted = await attach(acceptedIdentity, 100);
+    const refused = await attach(refusedIdentity, 1001);
+    const accepted = await attach(acceptedIdentity, 1000);
 
     // Assert
     expect(refused.statusCode).toBe(422);
@@ -123,6 +123,27 @@ describe("Request input limits", () => {
     // Assert
     expect(refused.statusCode).toBe(422);
     expect(atLimit.statusCode).not.toBe(422);
+  });
+
+  test("should accept a bound claim listing many repos and refuse one past 8192 characters", async () => {
+    // Setup
+    const identityId = await newIdentity("limits-jwt-claim-value");
+    const repos = Array.from({ length: 150 }, (_, i) => `repo:acme-corp/service-${i}:ref:refs/heads/main`).join(",");
+    const attach = (sub: string) =>
+      testServer.inject({
+        method: "POST",
+        url: `/api/v1/auth/jwt-auth/identities/${identityId}`,
+        headers: adminHeaders(),
+        body: { configurationType: "static", publicKeys: ["not-a-key"], boundClaims: { sub } }
+      });
+
+    // Action
+    const refused = await attach("x".repeat(8193));
+    const manyRepos = await attach(repos);
+
+    // Assert
+    expect(refused.statusCode).toBe(422);
+    expect(manyRepos.statusCode).not.toBe(422);
   });
 
   test("should refuse more than 500 permission rules on an additional privilege, in either input form", async () => {

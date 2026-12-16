@@ -58,7 +58,7 @@ export const registerTokenAuthRouter = async (
               ipAddress: z.string().trim().max(64)
             })
             .array()
-            .max(100)
+            .max(1000)
             .min(1)
             .default([{ ipAddress: "0.0.0.0/0" }, { ipAddress: "::/0" }])
             .describe(TOKEN_AUTH.ATTACH.accessTokenTrustedIps),
@@ -147,7 +147,7 @@ export const registerTokenAuthRouter = async (
               ipAddress: z.string().trim().max(64)
             })
             .array()
-            .max(100)
+            .max(1000)
             .min(1)
             .optional()
             .describe(TOKEN_AUTH.UPDATE.accessTokenTrustedIps),

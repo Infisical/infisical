@@ -142,7 +142,7 @@ export const registerOciAuthRouter = async (server: FastifyZodProvider, deps: TM
             })
             .array()
             .min(1)
-            .max(100)
+            .max(1000)
             .default([{ ipAddress: "0.0.0.0/0" }, { ipAddress: "::/0" }])
             .describe(OCI_AUTH.ATTACH.accessTokenTrustedIps),
           accessTokenTTL: z
@@ -225,7 +225,7 @@ export const registerOciAuthRouter = async (server: FastifyZodProvider, deps: TM
             })
             .array()
             .min(1)
-            .max(100)
+            .max(1000)
             .optional()
             .describe(OCI_AUTH.UPDATE.accessTokenTrustedIps),
           accessTokenTTL: z.number().int().min(0).max(315360000).optional().describe(OCI_AUTH.UPDATE.accessTokenTTL),
