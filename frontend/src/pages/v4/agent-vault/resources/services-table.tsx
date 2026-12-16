@@ -346,17 +346,17 @@ export const ServicesTable = ({
 
   const columns = isBundle ? bundleColumns : allColumns;
 
-  const editAction = { label: "Edit service", icon: "pencil", onSelect: onEdit } as const;
-  // The name's row button has no glyph, so the expand icon that says a row opens its details sits here instead.
-  const openAction =
-    onOpen && ({ label: "View details", icon: "expand", onSelect: onOpen } as const);
-  let inlineActions: DataTableRowActions<TListedService>["inline"];
-  if (openAction) inlineActions = canManage ? [openAction, editAction] : [openAction];
-  else if (canManage) inlineActions = [editAction];
-
   const rowActions: DataTableRowActions<TListedService> = {
     menuLabel: "Service options",
-    inline: inlineActions,
+    inline: canManage
+      ? [
+          {
+            label: "Edit service",
+            icon: "pencil",
+            onSelect: onEdit
+          }
+        ]
+      : undefined,
     menuDisabledReason: (service) =>
       canManage || (onSetUp && service.personalValues) || manageAccess
         ? undefined

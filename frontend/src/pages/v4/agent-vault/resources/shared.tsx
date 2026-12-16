@@ -116,27 +116,19 @@ export const ServiceNameCell = ({
   service: TAgentVaultService;
   onOpen?: () => void;
 }) => {
-  const name = (
-    <span title={service.description ?? service.name} className={css.name}>
-      {service.name}
-    </span>
-  );
-  return (
+  const line = (
     <Inline gap={8} align="center" wrap={false}>
-      {onOpen ? (
-        // Kept to the name's width, so the host after it gets the rest of the cell. No expand glyph, which would sit
-        // between the name and the host: a caller that opens rows shows it as a row action instead.
-        <RowButton style={{ flex: "0 1 auto" }} glyph={false} onClick={onOpen}>
-          {name}
-        </RowButton>
-      ) : (
-        name
-      )}
+      <span title={service.description ?? service.name} className={css.name}>
+        {service.name}
+      </span>
       <Meta mono truncate title={targetOf(service)} className={css.inlineTarget}>
         {serviceTargetText(service)}
       </Meta>
     </Inline>
   );
+  if (!onOpen) return line;
+  // The button holds the host too, so its expand glyph follows the host rather than sitting between it and the name.
+  return <RowButton onClick={onOpen}>{line}</RowButton>;
 };
 
 export const AppAvailabilityBadge = ({ service }: { service: TAgentVaultService }) => {
