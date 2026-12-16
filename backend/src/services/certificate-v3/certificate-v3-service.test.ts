@@ -2745,9 +2745,9 @@ describe("CertificateV3Service", () => {
         altNames: "device.example.com"
       } as any);
       vi.mocked(mockCertificateDAL.hasRenewalAwaitingApproval).mockResolvedValue(false);
-      vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation(
-        async (callback: (tx: any) => Promise<unknown>) => callback({})
-      );
+      vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation((async (
+        callback: (tx: any) => Promise<unknown>
+      ) => callback({})) as never);
       mockApprovalPolicyService.matchPolicy.mockResolvedValue({ id: "approval-policy-1", isActive: true } as any);
 
       await service
@@ -2847,9 +2847,9 @@ describe("CertificateV3Service", () => {
           isValid: true,
           errors: []
         } as any);
-        vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation(
-          async (callback: (tx: any) => Promise<unknown>) => callback({})
-        );
+        vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation((async (
+          callback: (tx: any) => Promise<unknown>
+        ) => callback({})) as never);
         vi.mocked(mockApprovalPolicyDAL.findByProjectId).mockResolvedValue([]);
 
         await service
@@ -3023,9 +3023,9 @@ describe("CertificateV3Service", () => {
           isValid: true,
           errors: []
         } as any);
-        vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation(
-          async (callback: (tx: any) => Promise<unknown>) => callback({})
-        );
+        vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation((async (
+          callback: (tx: any) => Promise<unknown>
+        ) => callback({})) as never);
       };
 
       it("rejects CA issuance for an external CA other than AWS Private CA", async () => {
@@ -3113,7 +3113,9 @@ describe("CertificateV3Service", () => {
             events.push("notify");
           })
         } as never);
-        const runTransaction = vi.mocked(mockCertificateRequestDAL.transaction).getMockImplementation()!;
+        const runTransaction = vi.mocked(mockCertificateRequestDAL.transaction).getMockImplementation()! as unknown as (
+          callback: never
+        ) => Promise<unknown>;
         vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation((async (callback: never) => {
           const result: unknown = await runTransaction(callback);
           events.push("commit");
@@ -3185,9 +3187,9 @@ describe("CertificateV3Service", () => {
           isValid: true,
           errors: []
         } as any);
-        vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation(
-          async (callback: (tx: any) => Promise<unknown>) => callback({})
-        );
+        vi.mocked(mockCertificateRequestDAL.transaction).mockImplementation((async (
+          callback: (tx: any) => Promise<unknown>
+        ) => callback({})) as never);
 
         return service.orderCertificate({
           profileId,
