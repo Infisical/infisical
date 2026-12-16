@@ -321,6 +321,36 @@ func TestIacStack(t *testing.T) {
 		require.NotContains(t, proj.stackNames(t), "empty")
 	})
 
+	t.Run("should refuse deleting a stack that holds runs to a member who may edit settings but not apply runs", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newIacProject(t, tn)
+		proj.project.NewRole(t, "settings-editor", fixture.Permission{Subject: "iac-settings", Action: []string{"read", "edit"}})
+		proj.project.NewRole(t, "run-applier", fixture.Permission{Subject: "iac-runs", Action: []string{"apply"}})
+		editor := proj.project.NewUser(t, fixture.WithRoles("settings-editor"))
+		applier := proj.project.NewUser(t, fixture.WithRoles("settings-editor", "run-applier"))
+		prod := proj.on(proj.newStack(t, map[string]any{"name": "prod"}))
+		runID := prod.mustStartRun(t, tn.Admin, "speculative")
+		canceled, err := tn.Admin.API.CancelIacRunWithResponse(t.Context(), proj.project.ID, prod.stackID, runID)
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, canceled.StatusCode(), "canceling the run: %s", apierr.Body(canceled.Body))
+
+		// Action
+		refused, err := editor.API.DeleteIacStackWithResponse(t.Context(), proj.project.ID, prod.stackID)
+		require.NoError(t, err)
+		runsAfterRefusal := prod.runCount(t)
+		deleted, err := applier.API.DeleteIacStackWithResponse(t.Context(), proj.project.ID, prod.stackID)
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusForbidden, refused.StatusCode(), "deleting: %s", apierr.Body(refused.Body))
+		require.Equal(t, 1, runsAfterRefusal)
+		require.Equalf(t, http.StatusOK, deleted.StatusCode(), "deleting with the apply permission: %s", apierr.Body(deleted.Body))
+		require.Equal(t, []string{"default"}, proj.stackNames(t))
+	})
+
 	t.Run("should refuse a stack addressed through a project it does not belong to", func(t *testing.T) {
 		t.Parallel()
 

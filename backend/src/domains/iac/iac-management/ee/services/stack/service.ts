@@ -187,6 +187,11 @@ export class IacStackService implements TIacStackService {
       if (currentState) {
         permission.assert({ action: ProjectPermissionIacStateActions.Import, subject: ProjectPermissionSub.IacState });
       }
+      // Deleting the stack deletes its runs with their logs and plans, so it needs the most a run asks for.
+      const { totalCount: runCount } = await stores.runStore.list({ projectId, stackId, limit: 1, offset: 0 });
+      if (runCount > 0) {
+        permission.assert({ action: ProjectPermissionIacRunActions.Apply, subject: ProjectPermissionSub.IacRuns });
+      }
       await stores.stackStore.delete(stack);
       return { stack, deletedStateVersion: currentState?.version ?? null };
     });
