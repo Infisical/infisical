@@ -491,7 +491,8 @@ export type TIdentityLoginService = {
   // The scope a token for the identity gets: the sub-organization organizationSlug names, which the identity must
   // reach, else its own org. Token Auth's token create resolves its scope here too.
   resolveScope(input: { identity: Identity; organizationSlug?: string }): Promise<TTokenScope>;
-  // Stamps the identity's last login, at most once per debounce window.
+  // Stamps the identity's last login, at most once per debounce window. Never throws, so callers may run it after a
+  // credential write has committed; a failure is only logged.
   recordLogin(input: { identity: Identity; authMethod: IdentityAuthMethod }): Promise<void>;
 };
 

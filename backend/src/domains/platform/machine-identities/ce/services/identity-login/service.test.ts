@@ -14,6 +14,9 @@ import { FakeAccessTokenService } from "../../testing/fake-access-token-service"
 import { InMemoryIdentityStore } from "../../testing/in-memory-identity-store";
 import { IdentityLoginService } from "./service";
 
+const { logWarn } = vi.hoisted(() => ({ logWarn: vi.fn() }));
+vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: logWarn, error: vi.fn(), debug: vi.fn() } }));
+
 vi.mock("@app/lib/telemetry/metrics", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/lib/telemetry/metrics")>()),
   recordAuthAttemptMetric: vi.fn(),
@@ -59,11 +62,12 @@ const build = () => {
     recordIdentityLogin: vi.fn(async () => {})
   };
   const accessTokenService = new FakeAccessTokenService();
+  const lastLoginDebounceCache = new LastLoginDebounceCache(new InMemoryKeyStore());
   const service = new IdentityLoginService({
     identityStore,
     organizationsService,
     membershipService,
-    lastLoginDebounceCache: new LastLoginDebounceCache(new InMemoryKeyStore()),
+    lastLoginDebounceCache,
     accessTokenService,
     config: { isTelemetryEnabled: false }
   });
@@ -72,7 +76,7 @@ const build = () => {
     await identityStore.insert(identity);
     return identity;
   };
-  return { service, membershipService, accessTokenService, seedIdentity };
+  return { service, membershipService, accessTokenService, lastLoginDebounceCache, seedIdentity };
 };
 
 const login = (
@@ -223,6 +227,60 @@ describe("IdentityLoginService.login", () => {
     expect(onAuthorized).toHaveBeenCalledTimes(1);
     expect(issuedWhenAuthorized).toBe(0);
     expect(accessTokenService.issued).toHaveLength(1);
+  });
+
+  test("should still issue the token when the last login write fails after onAuthorized committed", async () => {
+    // Setup
+    const { service, membershipService, accessTokenService, seedIdentity } = build();
+    const identity = await seedIdentity();
+    membershipService.recordIdentityLogin.mockRejectedValueOnce(new Error("connection terminated"));
+    const onAuthorized = vi.fn(async () => {});
+
+    // Action
+    const issued = await login(service, identity.id, { verify: async () => ({ onAuthorized }) });
+
+    // Assert
+    expect(issued.identity.id).toBe(identity.id);
+    expect(onAuthorized).toHaveBeenCalledTimes(1);
+    expect(membershipService.recordIdentityLogin).toHaveBeenCalledTimes(1);
+    expect(accessTokenService.issued).toHaveLength(1);
+    expect(recordAuthAttemptMetric).toHaveBeenLastCalledWith(
+      expect.objectContaining({ result: AuthAttemptAuthResult.SUCCESS })
+    );
+  });
+
+  test("should still issue the token when the last login debounce claim fails", async () => {
+    // Setup
+    const { service, membershipService, accessTokenService, lastLoginDebounceCache, seedIdentity } = build();
+    const identity = await seedIdentity();
+    vi.spyOn(lastLoginDebounceCache, "claim").mockRejectedValueOnce(new Error("redis unavailable"));
+
+    // Action
+    const issued = await login(service, identity.id);
+
+    // Assert
+    expect(issued.identity.id).toBe(identity.id);
+    expect(membershipService.recordIdentityLogin).not.toHaveBeenCalled();
+    expect(accessTokenService.issued).toHaveLength(1);
+  });
+});
+
+describe("IdentityLoginService.recordLogin", () => {
+  test("should resolve when the last login write fails, so a committed Token Auth token is still returned", async () => {
+    // Setup
+    const { service, membershipService, seedIdentity } = build();
+    const identity = await seedIdentity();
+    membershipService.recordIdentityLogin.mockRejectedValueOnce(new Error("connection terminated"));
+
+    // Action
+    const recorded = service.recordLogin({ identity, authMethod: IdentityAuthMethod.TOKEN_AUTH });
+
+    // Assert
+    await expect(recorded).resolves.toBeUndefined();
+    expect(membershipService.recordIdentityLogin).toHaveBeenCalledWith(
+      expect.objectContaining({ identityId: identity.id, authMethod: IdentityAuthMethod.TOKEN_AUTH })
+    );
+    expect(logWarn).toHaveBeenCalledWith(expect.any(Error), expect.stringContaining(identity.id));
   });
 });
 

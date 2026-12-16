@@ -3,6 +3,7 @@ import { Actor } from "@app/domains/lib/actor-context";
 import { AuthenticationRefusedError, EntityNotFoundError } from "@app/domains/lib/errors";
 import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
+import { logger } from "@app/lib/logger";
 import {
   AuthAttemptAuthMethod,
   AuthAttemptAuthResult,
@@ -110,14 +111,20 @@ export class IdentityLoginService implements TIdentityLoginService {
     return this.resolveLoginScope({ identity, org, organizationSlug });
   }
 
+  // Never throws: it runs after a login's credential writes (a client secret's use, a Token Auth token) have
+  // committed, so failing here would refuse a login whose side effects already happened.
   async recordLogin({ identity, authMethod }: { identity: Identity; authMethod: IdentityAuthMethod }): Promise<void> {
-    if (!(await this.deps.lastLoginDebounceCache.claim(identity.id))) return;
-    await this.deps.membershipService.recordIdentityLogin({
-      identityId: identity.id,
-      orgId: identity.orgId,
-      projectId: identity.projectId,
-      authMethod
-    });
+    try {
+      if (!(await this.deps.lastLoginDebounceCache.claim(identity.id))) return;
+      await this.deps.membershipService.recordIdentityLogin({
+        identityId: identity.id,
+        orgId: identity.orgId,
+        projectId: identity.projectId,
+        authMethod
+      });
+    } catch (error) {
+      logger.warn(error, `Failed to record identity last login [identityId=${identity.id}] [authMethod=${authMethod}]`);
+    }
   }
 
   private async findOrg(orgId: string): Promise<TLoginOrg | null> {
