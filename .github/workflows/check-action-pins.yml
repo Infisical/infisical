@@ -1,0 +1,32 @@
+name: "Check GitHub Action pins"
+
+on:
+    pull_request:
+        types: [opened, synchronize]
+        paths:
+            - ".github/workflows/**"
+            - ".github/actions/**"
+            - ".pinact.yaml"
+
+permissions:
+    contents: read
+
+jobs:
+    pinact:
+        name: Actions pinned, verified and at least 7 days old
+        runs-on: ubuntu-latest
+        steps:
+            - name: ☁️ Checkout source
+              uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+              with:
+                  persist-credentials: false
+            # Validate only: .pinact.yaml sets the file list and the 7-day min_age.
+            # verify resolves each "# vX.Y.Z" comment and fails if it is not the
+            # tag of the pinned SHA, so a forged comment cannot hide a commit.
+            - name: Check pins
+              uses: suzuki-shunsuke/pinact-action@b1a1f46bb10f2908950d95f626ca8cc109e2cf7d # v3.1.0
+              with:
+                  fix: "false"
+                  verify: "true"
+                  verify_min_age: "true"
+                  config: .pinact.yaml

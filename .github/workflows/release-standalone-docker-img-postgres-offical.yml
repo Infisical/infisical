@@ -38,7 +38,7 @@ jobs:
               id: extract_version
               run: echo "::set-output name=version::${GITHUB_REF_NAME}"
             - name: ☁️ Checkout source
-              uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4 Nov 14, 2025
+              uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
               with:
                   fetch-depth: 0
             - name: 📦 Install dependencies to test all dependencies
@@ -69,7 +69,7 @@ jobs:
 
             - name: 📦 Build backend and push to Docker Hub
               id: build
-              uses: depot/build-push-action@5f3b3c2e5a00f0093de47f657aeaefcedff27d18 # Main / v1, Mar 10, 2026
+              uses: depot/build-push-action@5f3b3c2e5a00f0093de47f657aeaefcedff27d18 # v1.17.0
               with:
                   project: 64mmf0n610
                   token: ${{ secrets.DEPOT_PROJECT_TOKEN }}
@@ -99,7 +99,7 @@ jobs:
             - name: Configure AWS credentials for ECR Public
               if: env.ECR_PUBLIC_PUBLISH_ROLE_ARN != ''
               continue-on-error: true
-              uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+              uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
               with:
                   audience: sts.amazonaws.com
                   aws-region: us-east-1 # ECR Public auth is only available in us-east-1
@@ -124,7 +124,7 @@ jobs:
                     "docker.io/infisical/infisical:${IMAGE_VERSION}"
             - name: Snyk to check Docker image for vulnerabilities
               continue-on-error: true 
-              uses: snyk/actions/docker@9cf6ca713d71123d2d229cc3d7f145b96ea3c518 # master @ 2026-05-05
+              uses: snyk/actions/docker@9adf32b1121593767fc3c057af55b55db032dc04 # v1.0.0
               env:
                 SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
               with:
@@ -159,7 +159,7 @@ jobs:
               id: extract_version
               run: echo "::set-output name=version::${GITHUB_REF_NAME}"
             - name: ☁️ Checkout source
-              uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4 Nov 14, 2025
+              uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
               with:
                   fetch-depth: 0
             - name: 📦 Install dependencies to test all dependencies
@@ -190,7 +190,7 @@ jobs:
 
             - name: 📦 Build backend and export to Docker
               id: build_fips
-              uses: depot/build-push-action@5f3b3c2e5a00f0093de47f657aeaefcedff27d18 # Main / v1, Mar 10, 2026
+              uses: depot/build-push-action@5f3b3c2e5a00f0093de47f657aeaefcedff27d18 # v1.17.0
               with:
                   project: 64mmf0n610
                   token: ${{ secrets.DEPOT_PROJECT_TOKEN }}
@@ -212,7 +212,7 @@ jobs:
                       contentful_environment=${{ vars.CONTENTFUL_ENVIRONMENT }}
             - name: Snyk to check Docker image for vulnerabilities
               continue-on-error: true
-              uses: snyk/actions/docker@9cf6ca713d71123d2d229cc3d7f145b96ea3c518 # master @ 2026-05-05
+              uses: snyk/actions/docker@9adf32b1121593767fc3c057af55b55db032dc04 # v1.0.0
               env:
                 SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
               with:
