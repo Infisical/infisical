@@ -1,16 +1,11 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
+import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { Alert } from "@infisical/cipher/ui/alert";
+import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
-import { Button } from "@infisical/cipher/ui/button";
 import { Combobox } from "@infisical/cipher/ui/combobox";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from "@infisical/cipher/ui/dialog";
 import { Field } from "@infisical/cipher/ui/field";
+import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
@@ -64,8 +59,7 @@ function CommentBody({
       )}
       <Field label="Comment">
         <Textarea
-          autoFocus
-          className={styles.textarea}
+          rows={3}
           value={draft}
           placeholder="Add a comment..."
           onChange={(event) => onDraftChange(event.target.value)}
@@ -167,7 +161,7 @@ export function KeyAnnotateDialog({
 }) {
   const [chosen, setChosen] = useState(() => eligibleTargets(targets));
   const [tags, setTags] = useState<string[]>([]);
-  const [saving, setSaving] = useState(false);
+  const completed = useRef(false);
   const chosenSet = new Set(chosen);
   const tagSet = new Set(tags);
   const selected = targets.flatMap((target) =>
@@ -200,20 +194,21 @@ export function KeyAnnotateDialog({
 
   const noun = kind === "comment" ? "comment" : "tags";
   const save = async () => {
-    setSaving(true);
-    let outcomes: TargetOutcome[];
-    try {
-      outcomes = await onUpdateTargets(updates);
-    } finally {
-      setSaving(false);
-    }
+    const submitted = comment;
+    const outcomes = await onUpdateTargets(updates);
     reportOutcomes(outcomes, labelOf, {
       done: `Updated the ${noun} on ${name}`,
       failed: `Couldn't update the ${noun} on ${name}`
     });
     const failed = outcomes.filter((outcome) => outcome.status === "failed");
-    if (failed.length) setChosen(failed.map((outcome) => outcome.environment));
-    else onClose();
+    if (failed.length) {
+      setChosen(failed.map((outcome) => outcome.environment));
+      if (kind === "comment") setCommentDraft(submitted);
+      return false;
+    }
+    completed.current = true;
+    onClose();
+    return true;
   };
 
   const details: Record<string, ReactNode> = {};
@@ -239,64 +234,68 @@ export function KeyAnnotateDialog({
   const where = affected === 1 ? "1 environment" : `${affected} environments`;
   let saveLabel = affected > 1 ? `Save in ${where}` : `Save ${noun}`;
   if (kind === "comment" && !comment && affected) saveLabel = `Clear comment in ${where}`;
+  const initialComment = comments.size === 1 ? [...comments][0] : "";
+  const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
+    isDirty:
+      kind === "comment"
+        ? commentDraft !== undefined && commentDraft !== initialComment
+        : tags.length > 0,
+    onDiscard: onClose
+  });
   return (
-    <Dialog
-      open
-      onOpenChange={(next) => {
-        if (!next && !saving) onClose();
-      }}
-    >
-      <DialogContent className={styles.dialog}>
-        <DialogHeader>
-          <DialogTitle>{kind === "comment" ? `Comment on ${name}` : `Tag ${name}`}</DialogTitle>
-        </DialogHeader>
-        <form
-          id="key-annotate"
-          noValidate
-          className={styles.body}
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!saveBlock) save();
-          }}
-        >
-          <KeyEnvironmentTargets
-            name={name}
-            projectId={projectId}
-            path={path}
-            targets={targets}
-            value={chosen}
-            onChange={setChosen}
-            detailLabel={kind === "comment" ? "Current comment" : "Current tags"}
-            details={details}
-          />
-          {kind === "comment" ? (
-            <CommentBody selected={selected} draft={comment} onDraftChange={setCommentDraft} />
-          ) : (
-            <TagFields
-              tags={tags}
-              replace={replace}
-              removals={removals}
-              tagOptions={tagOptions}
-              canCreateTags={canCreateTags}
-              labelOf={labelOf}
-              onTagsChange={setTags}
-              onReplaceChange={setReplace}
-            />
-          )}
-        </form>
-        <DialogFooter>
-          <Button
-            variant="ghost"
-            disabledReason={saving ? "Wait for the save to finish" : undefined}
-            onClick={onClose}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" form="key-annotate" loading={saving} disabledReason={saveBlock}>
-            {saveLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <>
+      <MultiStep
+        variant="dialog"
+        completeVariant="accent"
+        open
+        onOpenChange={(open) => {
+          if (open) return;
+          if (completed.current) onClose();
+          else requestDiscard();
+        }}
+        title={kind === "comment" ? `Comment on ${name}` : `Tag ${name}`}
+        completeLabel={saveLabel}
+        onComplete={save}
+        steps={[
+          {
+            title: kind === "comment" ? "Comment" : "Tags",
+            disabledReason: saveBlock,
+            content: (
+              <div className={styles.body}>
+                <KeyEnvironmentTargets
+                  name={name}
+                  projectId={projectId}
+                  path={path}
+                  targets={targets}
+                  value={chosen}
+                  onChange={setChosen}
+                  detailLabel={kind === "comment" ? "Current comment" : "Current tags"}
+                  details={details}
+                />
+                {kind === "comment" ? (
+                  <CommentBody
+                    selected={selected}
+                    draft={comment}
+                    onDraftChange={setCommentDraft}
+                  />
+                ) : (
+                  <TagFields
+                    tags={tags}
+                    replace={replace}
+                    removals={removals}
+                    tagOptions={tagOptions}
+                    canCreateTags={canCreateTags}
+                    labelOf={labelOf}
+                    onTagsChange={setTags}
+                    onReplaceChange={setReplace}
+                  />
+                )}
+              </div>
+            )
+          }
+        ]}
+      />
+      <DiscardChangesAlertDialog {...discardDialogProps} />
+    </>
   );
 }
