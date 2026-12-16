@@ -57,6 +57,7 @@ export const InfraStacksPage = () => {
   const setupSteps = getInfraSetupSteps(infraProject)?.filter(
     ({ step }) => step !== InfraSetupStep.FirstRun
   );
+  const setupPending = Boolean(setupSteps?.some((step) => !step.isComplete));
 
   return (
     <div className="mx-auto mb-6 flex w-full max-w-8xl flex-col gap-5">
@@ -68,14 +69,18 @@ export const InfraStacksPage = () => {
         description={currentProject.description || INFRA_STACK_COPY.listDescription}
       >
         {canEdit && (
-          <Button variant="project" onClick={() => setIsCreating(true)}>
+          // While setup is unfinished its next step is the page's one primary action.
+          <Button
+            variant={setupPending ? "outline" : "project"}
+            onClick={() => setIsCreating(true)}
+          >
             <PlusIcon />
             Create Stack
           </Button>
         )}
       </PageHeader>
       <InfraLoadError message={loadError} />
-      {setupSteps?.some((step) => !step.isComplete) && <InfraSetupChecklist steps={setupSteps} />}
+      {setupPending && setupSteps && <InfraSetupChecklist steps={setupSteps} />}
 
       <Card>
         {isPending && (

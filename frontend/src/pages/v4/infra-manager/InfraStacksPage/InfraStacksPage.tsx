@@ -147,9 +147,11 @@ export const InfraStacksPage = () => {
   const setupSteps = getInfraSetupSteps(infraProject)?.filter(
     ({ step }) => step !== InfraSetupStep.FirstRun
   );
+  const setupPending = Boolean(setupSteps?.some((step) => !step.isComplete));
+  // While setup is unfinished its next step is the page's one primary action.
   const createButton = (
     <Button
-      variant="accent"
+      variant={setupPending ? "outline" : "accent"}
       icon="plus"
       disabledReason={createBlocker}
       onClick={() => setCreating(true)}
@@ -224,7 +226,7 @@ export const InfraStacksPage = () => {
           actions={stacks.length > 0 ? createButton : undefined}
         />
         <InfraLoadError message={loadError} />
-        {setupSteps?.some((step) => !step.isComplete) && (
+        {setupPending && setupSteps && (
           <SetupChecklist
             orgId={orgId}
             projectId={projectId}
