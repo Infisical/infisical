@@ -32,7 +32,7 @@ You can create a machine identity either in an organization or in a project. Bot
         In your project, go to **Access Control** > **Machine Identities** and create an identity with a name and a [role](/documentation/platform/access-controls/role-based-access-controls). You can pick a role that Infisical includes, such as **Viewer** for read-only access, or a custom role.
       </Step>
       <Step>
-        Set up the [auth method](#authentication-methods) that matches where your workload runs, such as AWS Auth for a workload on AWS.
+        Set up the [auth method](#authentication-methods) that matches where your workload runs: AWS, GCP, Azure, or Kubernetes Auth for a workload on that platform, [OIDC Auth](/documentation/platform/identities/oidc-auth/general) for a CI/CD pipeline such as GitHub Actions or GitLab CI, and [Universal Auth](/documentation/platform/identities/universal-auth) for a server or VM with no cloud identity.
 
         <Note>
           Infisical adds [Universal Auth](/documentation/platform/identities/universal-auth#guide) to each new identity. To log in with Universal Auth, create a client secret. If you use a different auth method, you can remove Universal Auth from the identity.
@@ -42,7 +42,7 @@ You can create a machine identity either in an organization or in a project. Bot
         From your workload, log in with the auth method to get a short-lived access token.
       </Step>
       <Step>
-        Send the access token with each request to the Infisical API.
+        Use the access token with the [CLI](/cli/usage), an [SDK](/sdks/overview), or the [API](/api-reference/overview/introduction). With the CLI, pass `--projectId` and `--env` to each command, because the CLI doesn't read `.infisical.yaml` when you log in as a machine identity. For a scheduled job on a server, follow the [complete example with Universal Auth](/documentation/platform/identities/universal-auth#use-the-identity-with-the-cli).
       </Step>
     </Steps>
   </Tab>
@@ -52,7 +52,7 @@ You can create a machine identity either in an organization or in a project. Bot
         In your organization, go to **Access Control** > **Machine Identities** and create an identity with a name and a [role](/documentation/platform/access-controls/role-based-access-controls). You can pick a role that Infisical includes, such as **Member**, or a custom role.
       </Step>
       <Step>
-        Set up the [auth method](#authentication-methods) that matches where your workload runs, such as AWS Auth for a workload on AWS.
+        Set up the [auth method](#authentication-methods) that matches where your workload runs: AWS, GCP, Azure, or Kubernetes Auth for a workload on that platform, [OIDC Auth](/documentation/platform/identities/oidc-auth/general) for a CI/CD pipeline such as GitHub Actions or GitLab CI, and [Universal Auth](/documentation/platform/identities/universal-auth) for a server or VM with no cloud identity.
 
         <Note>
           Infisical adds [Universal Auth](/documentation/platform/identities/universal-auth#guide) to each new identity. To log in with Universal Auth, create a client secret. If you use a different auth method, you can remove Universal Auth from the identity.
@@ -65,7 +65,7 @@ You can create a machine identity either in an organization or in a project. Bot
         From your workload, log in with the auth method to get a short-lived access token.
       </Step>
       <Step>
-        Send the access token with each request to the Infisical API.
+        Use the access token with the [CLI](/cli/usage), an [SDK](/sdks/overview), or the [API](/api-reference/overview/introduction). With the CLI, pass `--projectId` and `--env` to each command, because the CLI doesn't read `.infisical.yaml` when you log in as a machine identity. For a scheduled job on a server, follow the [complete example with Universal Auth](/documentation/platform/identities/universal-auth#use-the-identity-with-the-cli).
       </Step>
     </Steps>
   </Tab>
