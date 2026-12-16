@@ -1,18 +1,14 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
+import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from "@infisical/cipher/ui/dialog";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
@@ -50,77 +46,77 @@ const CreateStackDialog = ({
   const go = useGo();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [submitted, setSubmitted] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const nameError = getInfraStackNameError(name.trim());
+  const completed = useRef(false);
+  const close = () => onOpenChange(false);
+  const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
+    isDirty: Boolean(name.trim() || description.trim()),
+    onDiscard: close
+  });
+
+  const create = async () => {
+    let stackId = "";
+    const isCreated = await attempt(
+      actions
+        .createStack(projectId, { name: name.trim(), description: description.trim() })
+        .then((stack) => {
+          stackId = stack.id;
+        }),
+      `Stack ${name.trim()} created`,
+      "Couldn't create the stack"
+    );
+    if (!isCreated) return false;
+    completed.current = true;
+    close();
+    go(stackHref(orgId, projectId, stackId, "/overview"));
+    return true;
+  };
 
   return (
-    <Dialog open onOpenChange={(open) => !creating && onOpenChange(open)}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Create stack</DialogTitle>
-        </DialogHeader>
-        <form
-          id="infra-create-stack"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            setSubmitted(true);
-            if (creating || nameError) return;
-            setCreating(true);
-            let stackId = "";
-            const isCreated = await attempt(
-              actions
-                .createStack(projectId, { name: name.trim(), description: description.trim() })
-                .then((stack) => {
-                  stackId = stack.id;
-                }),
-              `Stack ${name.trim()} created`,
-              "Couldn't create the stack"
-            );
-            setCreating(false);
-            if (!isCreated) return;
-            onOpenChange(false);
-            go(stackHref(orgId, projectId, stackId, "/overview"));
-          }}
-        >
-          <Stack gap={16}>
-            <Field
-              label="Name"
-              description={INFRA_STACK_COPY.nameHint}
-              error={submitted ? nameError : undefined}
-            >
-              <Input
-                autoFocus
-                value={name}
-                maxLength={64}
-                placeholder="prod"
-                invalid={submitted && Boolean(nameError)}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </Field>
-            <Field label="Description" optional>
-              <Input
-                value={description}
-                maxLength={512}
-                onChange={(event) => setDescription(event.target.value)}
-              />
-            </Field>
-          </Stack>
-        </form>
-        <DialogFooter>
-          <Button
-            variant="ghost"
-            disabledReason={creating ? "The stack is being created." : undefined}
-            onClick={() => onOpenChange(false)}
-          >
-            Cancel
-          </Button>
-          <Button variant="accent" type="submit" form="infra-create-stack" loading={creating}>
-            Create stack
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <>
+      <MultiStep
+        variant="dialog"
+        completeVariant="accent"
+        open
+        onOpenChange={(open) => {
+          if (open) return;
+          if (completed.current) close();
+          else requestDiscard();
+        }}
+        title="Create stack"
+        completeLabel="Create stack"
+        onComplete={create}
+        steps={[
+          {
+            title: "Details",
+            validate: () => {
+              const nameError = getInfraStackNameError(name.trim());
+              return nameError ? { fields: { name: nameError } } : true;
+            },
+            content: (
+              <Stack gap={16}>
+                <Field label="Name" name="name" description={INFRA_STACK_COPY.nameHint}>
+                  <Input
+                    autoFocus
+                    value={name}
+                    maxLength={64}
+                    placeholder="prod"
+                    onChange={(event) => setName(event.target.value)}
+                  />
+                </Field>
+                <Field label="Description" optional>
+                  <Input
+                    value={description}
+                    maxLength={512}
+                    onChange={(event) => setDescription(event.target.value)}
+                  />
+                </Field>
+              </Stack>
+            )
+          }
+        ]}
+      />
+      <DiscardChangesAlertDialog {...discardDialogProps} />
+    </>
   );
 };
 

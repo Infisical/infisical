@@ -10,6 +10,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DiscardChangesAlertDialog,
   Field,
   FieldContent,
   FieldDescription,
@@ -18,6 +19,7 @@ import {
   Input
 } from "@app/components/v3";
 import { useOrganization, useProject } from "@app/context";
+import { useDiscardChangesGuard } from "@app/hooks";
 import { INFRA_STACK_COPY, infraManagerActions } from "@app/hooks/api/infraManager";
 
 import { runInfraAction } from "../components/runInfraAction";
@@ -33,7 +35,7 @@ export const CreateStackDialog = ({ isOpen, onOpenChange }: Props) => {
     control,
     handleSubmit,
     reset,
-    formState: { isSubmitting }
+    formState: { isSubmitting, isDirty }
   } = useForm<TStackDetailsForm>({
     resolver: zodResolver(stackDetailsSchema),
     defaultValues: { name: "", description: "" }
@@ -43,6 +45,8 @@ export const CreateStackDialog = ({ isOpen, onOpenChange }: Props) => {
     reset();
     onOpenChange(false);
   };
+  const { confirmDiscard, isDiscardDialogOpen, requestDiscard, setIsDiscardDialogOpen } =
+    useDiscardChangesGuard({ isDirty, onDiscard: close });
 
   const onSubmit = async ({ name, description }: TStackDetailsForm) => {
     let stackId = "";
@@ -62,64 +66,78 @@ export const CreateStackDialog = ({ isOpen, onOpenChange }: Props) => {
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => (open ? onOpenChange(true) : close())}>
-      <DialogContent className="max-w-lg" isPending={isSubmitting}>
-        <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
-          <DialogHeader>
-            <DialogTitle>Create Stack</DialogTitle>
-            <DialogDescription>
-              A stack starts with no state. Next you choose its folder, branch and engine.
-            </DialogDescription>
-          </DialogHeader>
-          <Controller
-            control={control}
-            name="name"
-            render={({ field, fieldState }) => (
-              <Field>
-                <FieldLabel htmlFor="infra-stack-name">Name</FieldLabel>
-                <FieldContent>
-                  <Input
-                    {...field}
-                    id="infra-stack-name"
-                    placeholder="staging"
-                    autoComplete="off"
-                    spellCheck={false}
-                    isError={Boolean(fieldState.error)}
-                  />
-                  <FieldDescription>{INFRA_STACK_COPY.nameHint}</FieldDescription>
-                  <FieldError>{fieldState.error?.message}</FieldError>
-                </FieldContent>
-              </Field>
-            )}
-          />
-          <Controller
-            control={control}
-            name="description"
-            render={({ field, fieldState }) => (
-              <Field>
-                <FieldLabel htmlFor="infra-stack-description">Description (optional)</FieldLabel>
-                <FieldContent>
-                  <Input
-                    {...field}
-                    id="infra-stack-description"
-                    autoComplete="off"
-                    isError={Boolean(fieldState.error)}
-                  />
-                  <FieldError>{fieldState.error?.message}</FieldError>
-                </FieldContent>
-              </Field>
-            )}
-          />
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={close} isDisabled={isSubmitting}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="project" isPending={isSubmitting}>
-              Create Stack
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog open={isOpen} onOpenChange={(open) => (open ? onOpenChange(true) : requestDiscard())}>
+        <DialogContent className="max-w-lg" isPending={isSubmitting}>
+          <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
+            <DialogHeader>
+              <DialogTitle>Create Stack</DialogTitle>
+              <DialogDescription>
+                A stack starts with no state. Next you choose its folder, branch and engine.
+              </DialogDescription>
+            </DialogHeader>
+            <Controller
+              control={control}
+              name="name"
+              render={({ field, fieldState }) => (
+                <Field>
+                  <FieldLabel htmlFor="infra-stack-name">Name</FieldLabel>
+                  <FieldContent>
+                    <Input
+                      {...field}
+                      id="infra-stack-name"
+                      placeholder="staging"
+                      autoComplete="off"
+                      spellCheck={false}
+                      isError={Boolean(fieldState.error)}
+                    />
+                    <FieldDescription>{INFRA_STACK_COPY.nameHint}</FieldDescription>
+                    <FieldError>{fieldState.error?.message}</FieldError>
+                  </FieldContent>
+                </Field>
+              )}
+            />
+            <Controller
+              control={control}
+              name="description"
+              render={({ field, fieldState }) => (
+                <Field>
+                  <FieldLabel htmlFor="infra-stack-description">Description (optional)</FieldLabel>
+                  <FieldContent>
+                    <Input
+                      {...field}
+                      id="infra-stack-description"
+                      autoComplete="off"
+                      isError={Boolean(fieldState.error)}
+                    />
+                    <FieldError>{fieldState.error?.message}</FieldError>
+                  </FieldContent>
+                </Field>
+              )}
+            />
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={requestDiscard}
+                isDisabled={isSubmitting}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" variant="project" isPending={isSubmitting}>
+                Create Stack
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <DiscardChangesAlertDialog
+        open={isDiscardDialogOpen}
+        onOpenChange={setIsDiscardDialogOpen}
+        onDiscard={confirmDiscard}
+        title="Discard Stack?"
+        description="The name and description you entered will be lost."
+      />
+    </>
   );
 };

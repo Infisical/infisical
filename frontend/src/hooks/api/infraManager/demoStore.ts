@@ -41,7 +41,14 @@ type DemoStack = {
   createdAt: string;
   data: TInfraStackSeed;
 };
-type DemoProject = { stacks: DemoStack[]; variables: TInfraVariable[] };
+type DemoShared = Pick<TInfraSettings, "executor" | "vcs">;
+// `shared` is absent from projects stored before it existed, whose stacks all carry the same copy.
+type DemoProject = { stacks: DemoStack[]; variables: TInfraVariable[]; shared?: DemoShared };
+
+const sharedOf = (project: DemoProject): DemoShared => {
+  const source = project.shared ?? project.stacks[0]?.data.settings;
+  return { executor: source?.executor ?? null, vcs: source?.vcs ?? null };
+};
 type InfraProjects = Record<string, DemoProject>;
 
 const load = (): InfraProjects => {
@@ -285,7 +292,6 @@ export const demoInfraManagerActions = {
     if (project.stacks.some((stack) => stack.name === name)) {
       throw new Error(`This project already has a stack named '${name}'`);
     }
-    const shared = project.stacks[0]?.data.settings;
     const blank = seedInfraProject(projectId, true);
     const stack: DemoStack = {
       id: id("stack"),
@@ -296,8 +302,7 @@ export const demoInfraManagerActions = {
         ...blank,
         settings: {
           ...blank.settings,
-          executor: shared?.executor ?? null,
-          vcs: shared?.vcs ?? null
+          ...sharedOf(project)
         }
       }
     };
@@ -453,6 +458,7 @@ export const demoInfraManagerActions = {
     };
     updateProject(projectId, (project) => ({
       ...project,
+      shared: { ...sharedOf(project), ...shared },
       stacks: project.stacks.map((stack) => ({
         ...stack,
         data: {
@@ -507,7 +513,6 @@ export const useDemoInfraProject = (projectId: string, stackId: string | null): 
       };
     }
     const blank = seedInfraProject(projectId, true);
-    const shared = project.stacks[0]?.data.settings;
     return {
       ...blank,
       stackId,
@@ -518,8 +523,7 @@ export const useDemoInfraProject = (projectId: string, stackId: string | null): 
       loadError: stackId ? "This stack doesn't exist. It may have been deleted." : undefined,
       settings: {
         ...blank.settings,
-        executor: shared?.executor ?? null,
-        vcs: shared?.vcs ?? null
+        ...sharedOf(project)
       }
     };
   }, [project, projectId, stackId]);
