@@ -62,7 +62,7 @@ import {
   TRANSPORT_LABELS,
   UNCHANGED_SECRET
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
-import { AgentVaultHooksUpgradeIntent } from "@app/components/license/UpgradeGate";
+import { AgentVaultHooksUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
 import {
   ProjectPermissionAgentVaultHookActions,
   ProjectPermissionSub
