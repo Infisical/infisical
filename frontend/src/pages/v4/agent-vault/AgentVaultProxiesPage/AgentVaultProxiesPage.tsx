@@ -708,6 +708,7 @@ const Proxies = ({ projectId }: { projectId: string }) => {
       <Stack gap={24}>
         <PageHeader
           title="Proxies"
+          description="Manage the proxies that your agents' requests go through."
           badges={<DocumentationLink href={AgentVaultDocs.proxies} subject="proxies" />}
           actions={
             canCreateProxies ? (

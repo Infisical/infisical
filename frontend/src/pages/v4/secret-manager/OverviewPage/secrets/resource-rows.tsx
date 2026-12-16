@@ -44,6 +44,7 @@ import {
   ProjectPermissionSecretRotationActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { followRowLink } from "@app/helpers/rowLink";
 import type { SecretRotation } from "@app/hooks/api/secretRotationsV2";
 import { providerMedia } from "@app/pages/v4/components/provider-label";
 
@@ -810,6 +811,8 @@ function FolderRowView({
         data-recent={ctx.recent.includes(rowKey) || undefined}
         data-pending={ctx.pending?.[first.id]}
         className={styles.row}
+        onClick={followRowLink}
+        onAuxClick={followRowLink}
       >
         <SelectCell
           kind="folder"
