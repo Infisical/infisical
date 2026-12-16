@@ -263,7 +263,7 @@ export const HerokuConnectionForm = ({ appConnection, onSubmit: formSubmit, proj
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             onClick={onCancel}
             isDisabled={isSubmitting || isRedirecting}
           >

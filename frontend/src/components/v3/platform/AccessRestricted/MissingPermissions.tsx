@@ -2,6 +2,7 @@ import { Check, Copy } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
 import { copyToClipboard } from "@app/helpers/clipboard";
+import { formatPermissionRequest } from "@app/helpers/permissionRequest";
 import { useTimedReset } from "@app/hooks";
 
 import { IconButton } from "../../generic/IconButton";
@@ -9,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../../generic/Tooltip";
 import { cn } from "../../utils";
 import {
   missingPermissionLabel,
+  permissionRequestEntry,
   type TAccessRestrictedRequirement
 } from "./permissionRequirements";
 
@@ -22,7 +24,7 @@ export const MissingPermissions = ({ missing, className }: Props) => {
   const labels = missing.map(missingPermissionLabel);
   if (!labels.length) return null;
   const noun = labels.length > 1 ? "permissions" : "permission";
-  const value = labels.map((label) => `${label.action} on ${label.subject}`).join("\n");
+  const value = formatPermissionRequest(missing.map(permissionRequestEntry));
   return (
     <div
       className={cn(
@@ -46,12 +48,12 @@ export const MissingPermissions = ({ missing, className }: Props) => {
           <IconButton
             variant="ghost"
             size="xs"
-            aria-label={`Copy ${noun}`}
+            aria-label="Copy request"
             onClick={async (event) => {
               try {
                 await copyToClipboard(value, event.currentTarget);
                 setCopied(true);
-                createNotification({ type: "success", text: `Missing ${noun} copied` });
+                createNotification({ type: "success", text: "Request copied" });
               } catch {
                 createNotification({ type: "error", text: "Couldn't copy to clipboard" });
               }
@@ -60,7 +62,7 @@ export const MissingPermissions = ({ missing, className }: Props) => {
             {copied ? <Check /> : <Copy />}
           </IconButton>
         </TooltipTrigger>
-        <TooltipContent>{`Copy ${noun}`}</TooltipContent>
+        <TooltipContent>Copy request</TooltipContent>
       </Tooltip>
     </div>
   );

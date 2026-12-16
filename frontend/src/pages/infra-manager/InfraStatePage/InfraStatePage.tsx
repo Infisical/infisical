@@ -136,7 +136,7 @@ const LockDialog = ({
             )}
           />
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={close}>
+            <Button type="button" variant="ghost" onClick={close}>
               Cancel
             </Button>
             <Button type="submit" variant="project">

@@ -510,7 +510,7 @@ export const ShareSecretsSheet = ({
 
         <SheetFooter>
           <SheetClose asChild>
-            <Button variant="outline">Cancel</Button>
+            <Button variant="ghost">Cancel</Button>
           </SheetClose>
           <Button
             variant="project"

@@ -326,6 +326,8 @@ export const outcomeDescription = (record: TAgentVaultSessionLogRecord) => {
     return record.hook.reason
       ? `The hook refused this request: ${record.hook.reason}`
       : "The hook refused this request.";
+  if (record.withheld)
+    return `${record.host} answered, but Agent Vault withheld the reply because it couldn't mask it.`;
   const answer = `Agent Vault returned ${httpStatusLabel(record.status)}`;
   return record.decision === AgentVaultSessionLogDecision.Blocked
     ? `${answer} without sending this request to ${record.host}.`

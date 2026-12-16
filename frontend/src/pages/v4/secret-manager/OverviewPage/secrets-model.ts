@@ -6,6 +6,7 @@ export type ResourceApplyOptions = {
   quiet?: boolean;
   failureTitle?: string;
   onSecretApplied?: (secret: Secret) => void;
+  onApplied?: (outcome: { approvalOnly: boolean }) => void;
 };
 
 export type ResourceKind =

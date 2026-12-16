@@ -152,7 +152,7 @@ const CreateTemplateSheet = ({
             </form>
           </SheetBody>
           <SheetFooter>
-            <Button variant="outline" onClick={guard.requestDiscard}>
+            <Button variant="ghost" onClick={guard.requestDiscard}>
               Cancel
             </Button>
             <Button

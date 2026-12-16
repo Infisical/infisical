@@ -113,7 +113,7 @@ export const SetKeystorePasswordDialog = ({
           <DialogFooter className="mt-6">
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               onClick={() => onOpenChange(false)}
               isDisabled={updateInstallation.isPending}
             >

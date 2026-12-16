@@ -102,7 +102,7 @@ const AddDialog = ({
         </Field>
         <DialogFooter>
           <Button
-            variant="outline"
+            variant="ghost"
             disabledReason={pending ? `Wait for the ${plural} to be added` : undefined}
             onClick={() => onOpenChange(false)}
           >
