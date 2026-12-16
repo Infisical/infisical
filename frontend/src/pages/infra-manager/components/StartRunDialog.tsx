@@ -22,7 +22,7 @@ import {
   SelectTrigger,
   SelectValue
 } from "@app/components/v3";
-import { useOrganization, useProject, useUser } from "@app/context";
+import { useOrganization, useUser } from "@app/context";
 import {
   INFRA_RUN_KIND_DESCRIPTIONS,
   INFRA_RUN_KIND_LABELS,
@@ -31,6 +31,7 @@ import {
 } from "@app/hooks/api/infraManager";
 
 import { runInfraAction } from "./runInfraAction";
+import { useInfraStackRef } from "./useInfraScope";
 
 const schema = z.object({
   message: z.string().trim().max(255),
@@ -41,7 +42,8 @@ type TForm = z.infer<typeof schema>;
 type Props = { isOpen: boolean; onOpenChange: (isOpen: boolean) => void };
 
 export const StartRunDialog = ({ isOpen, onOpenChange }: Props) => {
-  const { projectId } = useProject();
+  const stack = useInfraStackRef();
+  const { projectId, stackId } = stack;
   const { currentOrg } = useOrganization();
   const { user } = useUser();
   const navigate = useNavigate();
@@ -67,6 +69,7 @@ export const StartRunDialog = ({ isOpen, onOpenChange }: Props) => {
       infraManagerActions
         .startRun({
           projectId,
+          stackId,
           message: message || `${INFRA_RUN_KIND_LABELS[kind]} from the dashboard`,
           kind,
           createdBy: user.email ?? user.username
@@ -81,8 +84,8 @@ export const StartRunDialog = ({ isOpen, onOpenChange }: Props) => {
     reset();
     onOpenChange(false);
     navigate({
-      to: "/organizations/$orgId/projects/infra-management/$projectId/runs/$runId",
-      params: { orgId: currentOrg.id, projectId, runId: run.id }
+      to: "/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/runs/$runId",
+      params: { orgId: currentOrg.id, projectId, stackId, runId: run.id }
     });
   };
 
@@ -93,7 +96,8 @@ export const StartRunDialog = ({ isOpen, onOpenChange }: Props) => {
           <DialogHeader>
             <DialogTitle>Start Run</DialogTitle>
             <DialogDescription>
-              Runs the latest commit on the tracked branch with this project&apos;s variables.
+              Runs the latest commit on the tracked branch with the project&apos;s and this
+              stack&apos;s variables.
             </DialogDescription>
           </DialogHeader>
           <Controller

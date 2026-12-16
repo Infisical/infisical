@@ -58,12 +58,15 @@ import {
   attempt,
   BADGE_TONE,
   ChangeSummary,
-  infraHref,
+  stackHref,
+  useStackHeader,
   RunKindBadge,
   RunStatusBadge
 } from "../resources/shared";
 
-const route = v4Path("/organizations/$orgId/projects/infra-management/$projectId/runs/$runId");
+const route = v4Path(
+  "/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/runs/$runId"
+);
 
 const attributeLine = ({
   key,
@@ -131,15 +134,17 @@ const PlanChanges = ({ run }: { run: TInfraRun }) => {
 };
 
 export const InfraRunDetailPage = () => {
-  const { orgId, projectId, runId } = useParams({ from: route });
+  const { orgId, projectId, stackId, runId } = useParams({ from: route });
+  const stack = { projectId, stackId };
+  const stackHeader = useStackHeader("runs");
   const { useInfraProject, actions } = useV4Adapter("infraManager");
-  const { runs, isPending, loadError } = useInfraProject(projectId, runId);
+  const { runs, isPending, loadError } = useInfraProject(projectId, stackId, runId);
   const go = useGo();
   const run = runs.find((entry) => entry.id === runId);
   // A section the reader opened or closed stays that way; the rest follow the run.
   const [toggled, setToggled] = useState<Partial<Record<TInfraRunSectionId, boolean>>>({});
   const [confirming, setConfirming] = useState(false);
-  const runsHref = infraHref(orgId, projectId, "/runs");
+  const runsHref = stackHref(orgId, projectId, stackId, "/runs");
 
   if (!run && isPending)
     return (
@@ -177,7 +182,7 @@ export const InfraRunDetailPage = () => {
   const isDestroy = run.kind === InfraRunKind.Destroy;
   const needsConfirmation = run.status === InfraRunStatus.NeedsConfirmation;
   const confirm = () => {
-    attempt(actions.confirmRun(projectId, run.id), "Apply started", "Couldn't confirm the run");
+    attempt(actions.confirmRun(stack, run.id), "Apply started", "Couldn't confirm the run");
   };
 
   const links = run.links ?? {};
@@ -211,7 +216,7 @@ export const InfraRunDetailPage = () => {
       <Stack gap={24}>
         <PageHeader
           title={title}
-          breadcrumb={[{ label: "Runs", link: go.link(runsHref) }]}
+          breadcrumb={[...stackHeader.breadcrumb, { label: "Runs", link: go.link(runsHref) }]}
           badges={
             <>
               <RunStatusBadge run={run} />
@@ -226,7 +231,7 @@ export const InfraRunDetailPage = () => {
                     variant="outline"
                     onClick={() => {
                       attempt(
-                        actions.discardRun(projectId, run.id),
+                        actions.discardRun(stack, run.id),
                         "Plan discarded",
                         "Couldn't discard the plan"
                       );
@@ -250,13 +255,13 @@ export const InfraRunDetailPage = () => {
                   onClick={async () => {
                     let retryId = "";
                     const isStarted = await attempt(
-                      actions.retryRun(projectId, run.id).then((retry) => {
+                      actions.retryRun(stack, run.id).then((retry) => {
                         retryId = retry.id;
                       }),
                       "Run started",
                       "Couldn't retry the run"
                     );
-                    if (isStarted) go(infraHref(orgId, projectId, `/runs/${retryId}`));
+                    if (isStarted) go(stackHref(orgId, projectId, stackId, `/runs/${retryId}`));
                   }}
                 >
                   Retry run
@@ -268,7 +273,7 @@ export const InfraRunDetailPage = () => {
                   icon="x"
                   onClick={() => {
                     attempt(
-                      actions.cancelRun(projectId, run.id),
+                      actions.cancelRun(stack, run.id),
                       "Run canceled",
                       "Couldn't cancel the run"
                     );

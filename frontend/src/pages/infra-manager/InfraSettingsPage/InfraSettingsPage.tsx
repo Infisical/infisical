@@ -10,7 +10,6 @@ import { ProjectGeneralTab } from "@app/pages/project/SettingsPage/components/Pr
 
 import { InfraLoadError } from "../components/InfraLoadError";
 import { ExecutionSection } from "./components/ExecutionSection";
-import { RunBehaviorSection } from "./components/RunBehaviorSection";
 import { VersionControlSection } from "./components/VersionControlSection";
 
 export const InfraSettingsPage = () => {
@@ -19,7 +18,7 @@ export const InfraSettingsPage = () => {
     from: "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/settings"
   });
   const createdConnection = connectionId ? { id: connectionId, name: connectionName ?? "" } : null;
-  const { isPending, settingsLoadError: loadError } = useInfraProject(projectId);
+  const { isPending, settingsLoadError: loadError } = useInfraProject(projectId, null);
   // The forms read their initial values once, so they mount only after the settings have loaded.
   const formKey = `${projectId}-${isPending}`;
 
@@ -30,7 +29,7 @@ export const InfraSettingsPage = () => {
         scope={ProjectType.InfraManager}
         icon={SettingsIcon}
         title="Settings"
-        description="How this project runs and where its configuration comes from."
+        description="The gateway and repository every stack in this project uses."
       />
       <Tabs defaultValue={selectedTab ?? (createdConnection ? "version-control" : "execution")}>
         <TabsList>
@@ -46,10 +45,7 @@ export const InfraSettingsPage = () => {
           {loadError ? (
             <InfraLoadError message={loadError} />
           ) : (
-            <div className="flex flex-col gap-6">
-              <VersionControlSection key={formKey} createdConnection={createdConnection} />
-              <RunBehaviorSection key={`run-${formKey}`} />
-            </div>
+            <VersionControlSection key={formKey} createdConnection={createdConnection} />
           )}
         </TabsContent>
         <TabsContent value="general">

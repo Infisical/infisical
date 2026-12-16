@@ -19,14 +19,13 @@ export const InfraSettingsPage = () => {
         {
           key: "tab-execution",
           name: "Execution",
-          description: "The gateway and engine this project's runs use.",
+          description: "The gateway that runs every stack in this project.",
           Body: ExecutionSettings
         },
         {
           key: "tab-version-control",
           name: "Version control",
-          description:
-            "The repository that holds this project's configuration, and what its runs do.",
+          description: "The repository every stack in this project reads its configuration from.",
           Body: VersionControlSettings
         },
         { key: "tab-project-general", name: "General", Body: ProjectGeneralSettings }

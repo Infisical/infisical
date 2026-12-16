@@ -29,14 +29,17 @@ import { useGo, v4Path } from "../../links";
 import { InfraLoadError } from "../resources/load-error";
 import { RunsTable } from "../resources/runs-table";
 import { SetupChecklist } from "../resources/setup-checklist";
-import { infraHref } from "../resources/shared";
+import { infraHref, stackHref, useStackHeader } from "../resources/shared";
 import { StartRunDialog } from "../resources/start-run-dialog";
 
-const route = v4Path("/organizations/$orgId/projects/infra-management/$projectId/overview");
+const route = v4Path(
+  "/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/overview"
+);
 
 export const InfraOverviewPage = () => {
-  const { orgId, projectId } = useParams({ from: route });
-  const infraProject = useV4Adapter("infraManager").useInfraProject(projectId);
+  const { orgId, projectId, stackId } = useParams({ from: route });
+  const stackHeader = useStackHeader("overview");
+  const infraProject = useV4Adapter("infraManager").useInfraProject(projectId, stackId);
   const go = useGo();
   const [starting, setStarting] = useState(false);
   const { runs, resources, variables, settings } = infraProject;
@@ -57,8 +60,9 @@ export const InfraOverviewPage = () => {
       <PageTitle title="Overview" />
       <Stack gap={24}>
         <PageHeader
+          {...stackHeader}
           title="Overview"
-          description="The current state of this project's infrastructure and its most recent runs."
+          description="The current state of this stack's infrastructure and its most recent runs."
           actions={
             hasChecklistStartRun ? undefined : (
               <Button
@@ -94,13 +98,13 @@ export const InfraOverviewPage = () => {
             flush
             action={
               <Button variant="accent" size="sm" asChild>
-                <Link {...go.link(infraHref(orgId, projectId, `/runs/${awaiting[0].id}`))}>
+                <Link {...go.link(stackHref(orgId, projectId, stackId, `/runs/${awaiting[0].id}`))}>
                   Review plan
                 </Link>
               </Button>
             }
           >
-            <RunsTable orgId={orgId} projectId={projectId} runs={awaiting} />
+            <RunsTable orgId={orgId} projectId={projectId} stackId={stackId} runs={awaiting} />
           </Card>
         )}
         {!isUnused && (
@@ -109,7 +113,7 @@ export const InfraOverviewPage = () => {
               label="Resources"
               value={infraProject.resourceCount ?? resources.length}
               icon="layers"
-              link={go.link(infraHref(orgId, projectId, "/state"))}
+              link={go.link(stackHref(orgId, projectId, stackId, "/state"))}
             />
             <StatCard
               label="Last applied"
@@ -118,7 +122,7 @@ export const InfraOverviewPage = () => {
               icon="history"
               link={
                 lastApplied
-                  ? go.link(infraHref(orgId, projectId, `/runs/${lastApplied.id}`))
+                  ? go.link(stackHref(orgId, projectId, stackId, `/runs/${lastApplied.id}`))
                   : undefined
               }
             />
@@ -127,14 +131,14 @@ export const InfraOverviewPage = () => {
               value={runs.length}
               note={`${applied.length} applied`}
               icon="list-checks"
-              link={go.link(infraHref(orgId, projectId, "/runs"))}
+              link={go.link(stackHref(orgId, projectId, stackId, "/runs"))}
             />
             <StatCard
               label="Variables"
               value={variables.length}
               note={`${variables.filter((variable) => variable.sensitive).length} sensitive`}
               icon="braces"
-              link={go.link(infraHref(orgId, projectId, "/variables"))}
+              link={go.link(stackHref(orgId, projectId, stackId, "/variables"))}
             />
           </StatGroup>
         )}
@@ -168,8 +172,8 @@ export const InfraOverviewPage = () => {
                     />
                   ],
                   ["Repository", vcs.repository],
-                  ["Branch", vcs.branch],
-                  ["Runs on", INFRA_TRIGGER_MODE_DISPLAY[vcs.triggerMode].label],
+                  ["Branch", settings.branch || vcs.branch],
+                  ["Runs on", INFRA_TRIGGER_MODE_DISPLAY[settings.triggerMode].label],
                   ["Speculative plans", vcs.speculativePlansEnabled ? "On pull requests" : "Off"]
                 ]}
               />
@@ -186,9 +190,7 @@ export const InfraOverviewPage = () => {
             title="Execution"
             action={
               <Button variant="outline" size="sm" asChild>
-                <Link
-                  {...go.link(infraHref(orgId, projectId, "/settings?selectedTab=tab-execution"))}
-                >
+                <Link {...go.link(stackHref(orgId, projectId, stackId, "/settings"))}>
                   Configure
                 </Link>
               </Button>
@@ -218,20 +220,21 @@ export const InfraOverviewPage = () => {
             flush
             action={
               <Button variant="outline" size="sm" asChild>
-                <Link {...go.link(infraHref(orgId, projectId, "/runs"))}>View all</Link>
+                <Link {...go.link(stackHref(orgId, projectId, stackId, "/runs"))}>View all</Link>
               </Button>
             }
           >
             <RunsTable
               orgId={orgId}
               projectId={projectId}
+              stackId={stackId}
               runs={runs.slice(0, 5)}
               empty={
                 <EmptyState
                   size="sm"
                   icon="list-checks"
                   title="No runs yet"
-                  description="Start a run to plan this project's infrastructure."
+                  description="Start a run to plan this stack's infrastructure."
                 />
               }
             />
@@ -239,7 +242,12 @@ export const InfraOverviewPage = () => {
         )}
       </Stack>
       {starting && (
-        <StartRunDialog orgId={orgId} projectId={projectId} onOpenChange={setStarting} />
+        <StartRunDialog
+          orgId={orgId}
+          projectId={projectId}
+          stackId={stackId}
+          onOpenChange={setStarting}
+        />
       )}
     </TooltipProvider>
   );

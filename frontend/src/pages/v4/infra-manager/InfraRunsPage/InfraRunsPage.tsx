@@ -23,9 +23,12 @@ import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { InfraLoadError } from "../resources/load-error";
 import { RunsTable } from "../resources/runs-table";
+import { useStackHeader } from "../resources/shared";
 import { StartRunDialog } from "../resources/start-run-dialog";
 
-const route = v4Path("/organizations/$orgId/projects/infra-management/$projectId/runs/");
+const route = v4Path(
+  "/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/runs/"
+);
 
 const VIEWS: { value: string; label: string; match: (run: TInfraRun) => boolean }[] = [
   { value: "all", label: "All", match: () => true },
@@ -46,9 +49,10 @@ const VIEWS: { value: string; label: string; match: (run: TInfraRun) => boolean 
 ];
 
 export const InfraRunsPage = () => {
-  const { orgId, projectId } = useParams({ from: route });
+  const { orgId, projectId, stackId } = useParams({ from: route });
+  const stackHeader = useStackHeader("runs");
   const { runs, settings, isPending, loadError, hasMoreRuns, isLoadingMoreRuns, loadMoreRuns } =
-    useV4Adapter("infraManager").useInfraProject(projectId);
+    useV4Adapter("infraManager").useInfraProject(projectId, stackId);
   const startRunBlocker = isPending ? null : getInfraStartRunSetupBlocker(settings);
   const [view, setView] = useState("all");
   const [search, setSearch] = useState("");
@@ -100,8 +104,9 @@ export const InfraRunsPage = () => {
       <PageTitle title="Runs" />
       <Stack gap={24}>
         <PageHeader
+          {...stackHeader}
           title="Runs"
-          description="Plans and applies for this project, including speculative plans from pull requests."
+          description="Plans and applies for this stack, including speculative plans from pull requests."
           actions={
             <Button
               variant="accent"
@@ -140,7 +145,13 @@ export const InfraRunsPage = () => {
             />
           }
         />
-        <RunsTable orgId={orgId} projectId={projectId} runs={visible} empty={empty} />
+        <RunsTable
+          orgId={orgId}
+          projectId={projectId}
+          stackId={stackId}
+          runs={visible}
+          empty={empty}
+        />
         {hasMoreRuns && (
           <Button variant="outline" loading={isLoadingMoreRuns} onClick={loadMoreRuns}>
             Load older runs
@@ -148,7 +159,12 @@ export const InfraRunsPage = () => {
         )}
       </Stack>
       {starting && (
-        <StartRunDialog orgId={orgId} projectId={projectId} onOpenChange={setStarting} />
+        <StartRunDialog
+          orgId={orgId}
+          projectId={projectId}
+          stackId={stackId}
+          onOpenChange={setStarting}
+        />
       )}
     </TooltipProvider>
   );

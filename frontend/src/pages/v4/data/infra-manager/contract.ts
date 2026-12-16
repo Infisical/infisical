@@ -5,8 +5,15 @@ import type { TInfraManagerActions, TInfraProject } from "@app/hooks/api/infraMa
 import type { V4QueryResult } from "../contract";
 
 export type InfraManagerAdapter = {
-  /** Pass `detailRunId` to load that run's plan and logs into `runs`. */
-  useInfraProject: (projectId: string, detailRunId?: string) => TInfraProject;
+  /**
+   * A null `stackId` reads the project itself: its stacks, variables and shared settings.
+   * Pass `detailRunId` to load that run's plan and logs into `runs`.
+   */
+  useInfraProject: (
+    projectId: string,
+    stackId: string | null,
+    detailRunId?: string
+  ) => TInfraProject;
   actions: TInfraManagerActions;
   /** Includes the connections the project owns along with the organization's. */
   useAvailableConnections: (

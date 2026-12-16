@@ -342,12 +342,20 @@ const kmsRoutes = route("/organizations/$orgId/projects/kms/$projectId", [
 
 const infraManagerRoutes = route("/organizations/$orgId/projects/infra-management/$projectId", [
   layout("infra-manager-layout", "infra-manager/layout.tsx", [
-    route("/overview", "infra-manager/InfraOverviewPage/route.tsx"),
-    route("/runs", [
-      index("infra-manager/InfraRunsPage/route.tsx"),
-      route("/$runId", "infra-manager/InfraRunDetailPage/route.tsx")
+    route("/overview", "infra-manager/InfraStacksPage/route-overview.tsx"),
+    route("/stacks", [
+      index("infra-manager/InfraStacksPage/route.tsx"),
+      route("/$stackId", [
+        route("/overview", "infra-manager/InfraOverviewPage/route.tsx"),
+        route("/runs", [
+          index("infra-manager/InfraRunsPage/route.tsx"),
+          route("/$runId", "infra-manager/InfraRunDetailPage/route.tsx")
+        ]),
+        route("/state", "infra-manager/InfraStatePage/route.tsx"),
+        route("/variables", "infra-manager/InfraVariablesPage/route-stack.tsx"),
+        route("/settings", "infra-manager/InfraStackSettingsPage/route.tsx")
+      ])
     ]),
-    route("/state", "infra-manager/InfraStatePage/route.tsx"),
     route("/variables", "infra-manager/InfraVariablesPage/route.tsx"),
     route("/settings", "infra-manager/InfraSettingsPage/route.tsx"),
     route("/audit-logs", "project/AuditLogsPage/route-infra-manager.tsx"),

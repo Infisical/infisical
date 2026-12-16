@@ -11,6 +11,7 @@ import {
 } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
+import { Card } from "@infisical/cipher/ui/card";
 import {
   DataTable,
   type DataTableColumn,
@@ -23,7 +24,6 @@ import { Stack } from "@infisical/cipher/ui/layout";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Meta } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
-import { useParams } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
@@ -32,18 +32,17 @@ import {
 } from "@app/context/ProjectPermissionContext/types";
 import {
   formatInfraRelativeTime,
+  INFRA_STACK_COPY,
   InfraVariableCategory,
+  type TInfraInheritedVariable,
   type TInfraVariable
 } from "@app/hooks/api/infraManager";
 
 import { useProjectPermission } from "../../access/permissions";
 import { useV4Adapter } from "../../data/adapters";
-import { v4Path } from "../../links";
 import { InfraLoadError } from "../resources/load-error";
-import { attempt } from "../resources/shared";
+import { attempt, useInfraScope, useStackHeader } from "../resources/shared";
 import { VariableSheet } from "../resources/variable-sheet";
-
-const route = v4Path("/organizations/$orgId/projects/infra-management/$projectId/variables");
 
 const ENVIRONMENT_RESTRICTED =
   "Your role can't change environment variables. They can change what a run executes.";
@@ -58,10 +57,18 @@ const variableBadges = (variable: TInfraVariable) => (
   </>
 );
 
+const inheritedBadges = (variable: TInfraVariable) => (
+  <>
+    {(variable as TInfraInheritedVariable).isOverridden && <Badge tone="warn">Overridden</Badge>}
+    {variableBadges(variable)}
+  </>
+);
+
 export const InfraVariablesPage = () => {
-  const { projectId } = useParams({ from: route });
+  const { projectId, stackId } = useInfraScope();
+  const scope = { projectId, stackId };
   const { useInfraProject, actions } = useV4Adapter("infraManager");
-  const { variables, loadError } = useInfraProject(projectId);
+  const { variables, inheritedVariables, loadError } = useInfraProject(projectId, stackId);
   const { permission } = useProjectPermission(projectId);
   const canManageEnvironment = permission.can(
     ProjectPermissionIacVariableActions.ManageEnvironment,
@@ -71,6 +78,7 @@ export const InfraVariablesPage = () => {
     variable.category === InfraVariableCategory.Environment && !canManageEnvironment
       ? ENVIRONMENT_RESTRICTED
       : undefined;
+  const stackHeader = useStackHeader("variables");
   const [variableSheet, setVariableSheet] = useState<{ variable?: TInfraVariable }>();
   const [deleting, setDeleting] = useState<TInfraVariable>();
 
@@ -140,8 +148,13 @@ export const InfraVariablesPage = () => {
       <PageTitle title="Variables" />
       <Stack gap={24}>
         <PageHeader
-          title="Variables"
-          description="Inputs and secrets every run in this project receives."
+          {...(stackId ? stackHeader : {})}
+          title={stackId ? "Stack variables" : "Project variables"}
+          description={
+            stackId
+              ? INFRA_STACK_COPY.stackVariablesDescription
+              : INFRA_STACK_COPY.projectVariablesDescription
+          }
           actions={
             <Button variant="accent" icon="plus" onClick={() => setVariableSheet({})}>
               Add variable
@@ -170,10 +183,28 @@ export const InfraVariablesPage = () => {
             />
           }
         />
+        {inheritedVariables.length > 0 && (
+          <Card title="From the project" description={INFRA_STACK_COPY.inheritedDescription} flush>
+            <DataTable
+              label="Project variables"
+              rows={inheritedVariables}
+              columns={[
+                {
+                  ...variableColumns[0],
+                  badges: inheritedBadges
+                },
+                ...variableColumns.slice(1)
+              ]}
+              getRowId={(variable) => variable.id}
+              rowLabel={(variable) => variable.key}
+              stackBelow={720}
+            />
+          </Card>
+        )}
       </Stack>
       {variableSheet && (
         <VariableSheet
-          projectId={projectId}
+          scope={scope}
           variable={variableSheet.variable}
           canManageEnvironment={canManageEnvironment}
           takenKeys={variables
@@ -200,7 +231,7 @@ export const InfraVariablesPage = () => {
               onClick={() => {
                 if (!deleting) return;
                 attempt(
-                  actions.deleteVariable(projectId, deleting.id),
+                  actions.deleteVariable(scope, deleting.id),
                   `${deleting.key} deleted`,
                   `Couldn't delete ${deleting.key}`
                 );

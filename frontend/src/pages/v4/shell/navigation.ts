@@ -376,10 +376,8 @@ export const projectSections = (base: string): readonly ShellNavSection[] => [
 export const infraSections = (base: string): readonly ShellNavSection[] => [
   {
     items: [
-      { id: "overview", label: "Overview", icon: "layout-grid", path: `${base}/overview` },
-      { id: "runs", label: "Runs", icon: "list-checks", path: `${base}/runs` },
-      { id: "state", label: "State", icon: "layers", path: `${base}/state` },
-      { id: "variables", label: "Variables", icon: "braces", path: `${base}/variables` }
+      { id: "stacks", label: "Stacks", icon: "layers", path: `${base}/stacks` },
+      { id: "variables", label: "Project variables", icon: "braces", path: `${base}/variables` }
     ]
   },
   {

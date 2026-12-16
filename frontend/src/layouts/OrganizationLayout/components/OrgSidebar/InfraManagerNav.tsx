@@ -1,4 +1,4 @@
-import { Database, LayoutDashboard, ListChecks, Settings, Shield, Variable } from "lucide-react";
+import { Layers, Settings, Shield, Variable } from "lucide-react";
 
 import { ProjectNavList } from "./ProjectNavLink";
 import { INFRA_MANAGER_ACCESS_CONTROL_SUBMENU } from "./submenus";
@@ -10,10 +10,8 @@ export const InfraManagerNav = ({
   onSubmenuOpen: (submenu: Submenu) => void;
 }) => {
   const items: NavItem[] = [
-    { label: "Overview", icon: LayoutDashboard, pathSuffix: "overview" },
-    { label: "Runs", icon: ListChecks, pathSuffix: "runs" },
-    { label: "State", icon: Database, pathSuffix: "state" },
-    { label: "Variables", icon: Variable, pathSuffix: "variables" },
+    { label: "Stacks", icon: Layers, pathSuffix: "stacks" },
+    { label: "Project Variables", icon: Variable, pathSuffix: "variables" },
     {
       label: "Access Control",
       icon: Shield,
@@ -21,7 +19,7 @@ export const InfraManagerNav = ({
       activeMatch: /\/groups\/|\/members\/|\/roles\//,
       submenu: INFRA_MANAGER_ACCESS_CONTROL_SUBMENU
     },
-    { label: "Settings", icon: Settings, pathSuffix: "settings" }
+    { label: "Project Settings", icon: Settings, pathSuffix: "settings" }
   ];
   return <ProjectNavList items={items} onSubmenuOpen={onSubmenuOpen} />;
 };
