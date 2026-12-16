@@ -46,13 +46,13 @@ export const DeleteStackSection = () => {
         description={INFRA_STACK_COPY.deleteDescription}
         confirmKey={name}
         onConfirm={async () => {
-          setIsOpen(false);
           const isDeleted = await runInfraAction(
             infraManagerActions.deleteStack(ref),
             `Stack ${name} deleted`,
             "Couldn't delete the stack"
           );
           if (isDeleted) {
+            setIsOpen(false);
             navigate({
               to: "/organizations/$orgId/projects/infra-management/$projectId/stacks",
               params: { orgId: currentOrg.id, projectId: ref.projectId }

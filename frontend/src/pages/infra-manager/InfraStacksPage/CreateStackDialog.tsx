@@ -66,7 +66,7 @@ export const CreateStackDialog = ({ isOpen, onOpenChange }: Props) => {
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => (open ? onOpenChange(true) : close())}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg" isPending={isSubmitting}>
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
           <DialogHeader>
             <DialogTitle>Create Stack</DialogTitle>

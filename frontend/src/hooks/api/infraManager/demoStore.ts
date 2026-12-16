@@ -1,5 +1,6 @@
 import { useMemo, useSyncExternalStore } from "react";
 
+import { isInfraRunActive } from "./display";
 import {
   buildApplyLog,
   buildPlanLog,
@@ -311,11 +312,17 @@ export const demoInfraManagerActions = {
       ...project,
       stacks: project.stacks.map((stack) => (stack.id === stackId ? { ...stack, ...patch } : stack))
     })),
-  deleteStack: ({ projectId, stackId }: TInfraStackRef) =>
+  deleteStack: ({ projectId, stackId }: TInfraStackRef) => {
+    if (stackOf({ projectId, stackId }).data.runs.some(isInfraRunActive)) {
+      throw new Error(
+        "The stack has runs that have not finished. Wait for them, or cancel them, before deleting the stack."
+      );
+    }
     updateProject(projectId, (project) => ({
       ...project,
       stacks: project.stacks.filter((stack) => stack.id !== stackId)
-    })),
+    }));
+  },
   startRun: ({ projectId, stackId, message, kind, createdBy }: TStartInfraRunDTO) => {
     const ref = { projectId, stackId };
     const { settings } = stackOf(ref).data;

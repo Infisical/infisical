@@ -39,9 +39,12 @@ export type TIacStateService = {
   getVersion(input: TVersionInput): Promise<TIacStateSummary>;
   getRawState(input: TVersionInput): Promise<{ version: IacStateVersion; state: Buffer }>;
   // Makes an uploaded state file the stack's current state, as a new version. Earlier versions are kept.
-  importState(
-    input: TProjectInput & { state: Buffer }
-  ): Promise<{ version: IacStateVersion; replacedStateVersionId: string | null; replacedVersion: number | null }>;
+  importState(input: TProjectInput & { state: Buffer }): Promise<{
+    version: IacStateVersion;
+    stackName: string;
+    replacedStateVersionId: string | null;
+    replacedVersion: number | null;
+  }>;
 };
 
 export class IacStateService implements TIacStateService {
@@ -116,7 +119,12 @@ export class IacStateService implements TIacStateService {
       stack.recordImportedState({ userId, stateVersionId: version.id });
       await stores.stateVersionStore.insert(version, { state: encryptedState, summary: encryptedSummary });
       await stores.stackStore.save(stack);
-      return { version, replacedStateVersionId: currentId, replacedVersion: current?.version ?? null };
+      return {
+        version,
+        stackName: stack.name,
+        replacedStateVersionId: currentId,
+        replacedVersion: current?.version ?? null
+      };
     });
   }
 

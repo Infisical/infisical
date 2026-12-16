@@ -860,11 +860,17 @@ const runAction = async (stack: TInfraStackRef, runId: string, action: string) =
 
 export const infraManagerActions: TInfraManagerActions = {
   createStack: async (projectId, { name, description }) => {
-    const { data } = await apiRequest.post<{ stack: { id: string } }>(
+    const { data } = await apiRequest.post<{ stack: TApiStack }>(
       `${projectBase(projectId)}/stacks`,
       { name, description }
     );
     await refresh(projectId);
+    // The list is read from a replica, which may not have the new stack yet. Its page must not report it missing.
+    queryClient.setQueryData<TApiStack[]>(infraManagerKeys.stacks(projectId), (stacks) =>
+      stacks && !stacks.some(({ id }) => id === data.stack.id)
+        ? [...stacks, { ...data.stack, latestRun: null }]
+        : stacks
+    );
     return { id: data.stack.id };
   },
   updateStack: async (stack, patch) => {

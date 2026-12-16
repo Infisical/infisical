@@ -51,7 +51,8 @@ export type TIacStackService = {
   createStack(input: TProjectInput & Pick<TStackAttributes, "name"> & Partial<TStackAttributes>): Promise<IacStack>;
   updateStack(input: TStackInput & Partial<TStackAttributes>): Promise<IacStack>;
   // Deletes the stack's state, runs and variables with it. Nothing the stack manages is destroyed.
-  deleteStack(input: TStackInput): Promise<IacStack>;
+  // `deletedStateVersion` is the version number of the state deleted with the stack, null when it had none.
+  deleteStack(input: TStackInput): Promise<{ stack: IacStack; deletedStateVersion: number | null }>;
   lock(input: TStackInput & { reason: string }): Promise<IacStack>;
   unlock(input: TStackInput): Promise<IacStack>;
   // `endedRun` is the run that held the lock and was ended with it.
@@ -141,7 +142,7 @@ export class IacStackService implements TIacStackService {
     });
   }
 
-  async deleteStack({ actor, projectId, stackId }: TStackInput): Promise<IacStack> {
+  async deleteStack({ actor, projectId, stackId }: TStackInput) {
     const permission = await this.permissionService.getIacPermission({ actor, projectId });
     permission.assert({
       action: ProjectPermissionIacSettingsActions.Edit,
@@ -169,8 +170,11 @@ export class IacStackService implements TIacStackService {
         )
       );
       needed.forEach((action) => permission.assert({ action, subject: ProjectPermissionSub.IacVariables }));
+      const currentState = stack.currentStateVersionId
+        ? await stores.stateVersionStore.findById({ projectId, stackId }, stack.currentStateVersionId)
+        : null;
       await stores.stackStore.delete(stack);
-      return stack;
+      return { stack, deletedStateVersion: currentState?.version ?? null };
     });
   }
 

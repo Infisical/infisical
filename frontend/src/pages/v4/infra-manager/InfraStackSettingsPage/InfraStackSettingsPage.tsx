@@ -114,14 +114,17 @@ const DeleteStackCard = () => {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              onClick={async () => {
-                setOpen(false);
+              onClick={async (event) => {
+                // Stays open until the delete is done, so a refusal is read with the dialog still there.
+                event.preventDefault();
                 const isDeleted = await attempt(
                   actions.deleteStack(ref),
                   `Stack ${name} deleted`,
                   "Couldn't delete the stack"
                 );
-                if (isDeleted) go(infraHref(orgId, projectId, "/stacks"));
+                if (!isDeleted) return;
+                setOpen(false);
+                go(infraHref(orgId, projectId, "/stacks"));
               }}
             >
               Delete

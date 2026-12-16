@@ -240,13 +240,21 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
     },
     onRequest: AUTH,
     handler: async (req) => {
-      const stack = await services.iacStackService.deleteStack({ actor: req.actor, ...req.params });
+      const { stack, deletedStateVersion } = await services.iacStackService.deleteStack({
+        actor: req.actor,
+        ...req.params
+      });
       const record = serializeStack(stack);
       await services.auditLogRecorderService.record(req.actor, {
         projectId: req.params.projectId,
         event: {
           type: EventType.IAC_STACK_DELETE,
-          metadata: { stackId: record.id, name: record.name, currentStateVersionId: record.currentStateVersionId }
+          metadata: {
+            stackId: record.id,
+            name: record.name,
+            currentStateVersionId: record.currentStateVersionId,
+            currentStateVersion: deletedStateVersion
+          }
         }
       });
       return { stack: record };
@@ -665,11 +673,12 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
       },
       onRequest: AUTH,
       handler: async (req) => {
-        const { version, replacedStateVersionId, replacedVersion } = await services.iacStateService.importState({
-          actor: req.actor,
-          ...req.params,
-          state: req.body
-        });
+        const { version, stackName, replacedStateVersionId, replacedVersion } =
+          await services.iacStateService.importState({
+            actor: req.actor,
+            ...req.params,
+            state: req.body
+          });
         const stateVersion = serializeStateVersion(version);
         await services.auditLogRecorderService.record(req.actor, {
           projectId: req.params.projectId,
@@ -677,6 +686,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
             type: EventType.IAC_STATE_IMPORT,
             metadata: {
               stackId: req.params.stackId,
+              stackName,
               stateVersionId: stateVersion.id,
               version: stateVersion.version,
               replacedStateVersionId,

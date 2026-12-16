@@ -153,12 +153,27 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
                 : getPullRequestChangedPaths(connection, event.number);
             return changedPaths;
           };
+          // Every stack of a project asks about the same branch or pull request, so the provider answers once.
+          let branchHead: ReturnType<typeof getBranchHead> | undefined;
+          let pullRequestHead: ReturnType<typeof getPullRequestHead> | undefined;
+          const ask: Pick<
+            Parameters<TIacVcsConnectionService["receiveWebhook"]>[0],
+            "getBranchHead" | "getPullRequestHead"
+          > = {
+            getBranchHead: (...args) => {
+              branchHead ??= getBranchHead(...args);
+              return branchHead;
+            },
+            getPullRequestHead: (...args) => {
+              pullRequestHead ??= getPullRequestHead(...args);
+              return pullRequestHead;
+            }
+          };
           for (const stack of stacks) {
             try {
               // eslint-disable-next-line no-await-in-loop -- as above
               const queued = await this.startRunFor(connection, stack, event, {
-                getBranchHead,
-                getPullRequestHead,
+                ...ask,
                 getChangedPaths
               });
               if (queued?.run) started.push(queued.run);

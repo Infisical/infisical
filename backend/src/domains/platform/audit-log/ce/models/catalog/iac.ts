@@ -4,6 +4,7 @@ export interface IacStateImportEvent {
   type: EventType.IAC_STATE_IMPORT;
   metadata: {
     stackId: string;
+    stackName: string;
     stateVersionId: string;
     version: number;
     // Null when the stack had no state before the import.
@@ -23,6 +24,7 @@ export interface IacStackDeleteEvent {
     name: string;
     // The state deleted with the stack. Null when it had none.
     currentStateVersionId: string | null;
+    currentStateVersion: number | null;
   };
 }
 
