@@ -85,12 +85,12 @@ describe("MCP tools", () => {
     expect(undescribed).toEqual([]);
   });
 
-  test("every secrets tool name starts with secrets.", async () => {
+  test("every secrets tool name starts with secrets-management.", async () => {
     const { tools } = await callMcp<{ tools: { name: string }[] }>(
       [OauthScope.SecretsDescribe, OauthScope.SecretsRead, OauthScope.SecretsWrite],
       "tools/list"
     );
-    expect(tools.filter(({ name }) => !name.startsWith("secrets."))).toEqual([]);
+    expect(tools.filter(({ name }) => !name.startsWith("secrets-management."))).toEqual([]);
   });
 
   test("the instructions only name tools the connection lists", async () => {
@@ -108,9 +108,11 @@ describe("MCP tools", () => {
 
   // The service needs only describe access to manage a personal secret, which these connections are granted.
   test.each(
-    ["secrets.create-secret", "secrets.update-secret", "secrets.delete-secret"].flatMap((tool) =>
-      [OauthScope.SecretsDescribe, OauthScope.SecretsRead].map((scope) => [tool, scope])
-    )
+    [
+      "secrets-management.create-secret",
+      "secrets-management.update-secret",
+      "secrets-management.delete-secret"
+    ].flatMap((tool) => [OauthScope.SecretsDescribe, OauthScope.SecretsRead].map((scope) => [tool, scope]))
   )("%s refuses a personal secret on a %s connection", async (tool, scope) => {
     const result = await callMcp<TToolResult>([scope as OauthScope], "tools/call", {
       name: tool,
@@ -139,13 +141,13 @@ describe("MCP tools", () => {
     },
     { secretPath: "/", recursive: false, folders: [{ id: "c", name: "app" }], paths: ["/app"] }
   ])(
-    "secrets.list-folders returns each folder's full path (recursive: $recursive)",
+    "secrets-management.list-folders returns each folder's full path (recursive: $recursive)",
     async ({ secretPath, recursive, folders, paths }) => {
       const result = await callMcp<TToolResult>(
         [OauthScope.SecretsDescribe],
         "tools/call",
         {
-          name: "secrets.list-folders",
+          name: "secrets-management.list-folders",
           arguments: { projectId: "project-id", environmentSlug: "dev", secretPath, recursive }
         },
         { folder: { getFolders: vi.fn().mockResolvedValue(folders) } }
@@ -157,7 +159,7 @@ describe("MCP tools", () => {
   );
 
   // The service returns the user's own personal values unmasked even when values weren't requested.
-  test("secrets.list-secrets shows no values on a secrets:describe connection, even personal ones", async () => {
+  test("secrets-management.list-secrets shows no values on a secrets:describe connection, even personal ones", async () => {
     const personalSecret = {
       id: "secret-id",
       secretKey: "DB_PASSWORD",
@@ -177,7 +179,7 @@ describe("MCP tools", () => {
       [OauthScope.SecretsDescribe],
       "tools/call",
       {
-        name: "secrets.list-secrets",
+        name: "secrets-management.list-secrets",
         arguments: { projectId: "project-id", environmentSlug: "dev", includePersonalOverrides: true }
       },
       { secret: { getSecretsRaw } }
@@ -204,7 +206,7 @@ describe("MCP tools", () => {
     version: 1
   };
 
-  test("secrets.list-secrets checks the organization's read budget inside the read slot and charges every secret returned", async () => {
+  test("secrets-management.list-secrets checks the organization's read budget inside the read slot and charges every secret returned", async () => {
     const steps: string[] = [];
     const secretsOrgBudget = {
       check: vi.fn(async () => {
@@ -225,7 +227,7 @@ describe("MCP tools", () => {
     const result = await callMcp<TToolResult>(
       [OauthScope.SecretsDescribe],
       "tools/call",
-      { name: "secrets.list-secrets", arguments: { projectId: "project-id", environmentSlug: "dev" } },
+      { name: "secrets-management.list-secrets", arguments: { projectId: "project-id", environmentSlug: "dev" } },
       { secret: { getSecretsRaw } },
       { secretsOrgBudget }
     );
@@ -235,7 +237,7 @@ describe("MCP tools", () => {
     expect(secretsOrgBudget.charge).toHaveBeenCalledWith(3);
   });
 
-  test("secrets.list-secrets reports a read the instance has no room for as a retryable tool error", async () => {
+  test("secrets-management.list-secrets reports a read the instance has no room for as a retryable tool error", async () => {
     const secretsOrgBudget = { check: vi.fn(), charge: vi.fn() };
     const getSecretsRaw = vi.fn(async ({ secretReadSlot }: { secretReadSlot: TConcurrencySlot }) =>
       secretReadSlot(async () => ({ secrets: [describedSecret], imports: [] }))
@@ -244,7 +246,7 @@ describe("MCP tools", () => {
     const result = await callMcp<TToolResult>(
       [OauthScope.SecretsDescribe],
       "tools/call",
-      { name: "secrets.list-secrets", arguments: { projectId: "project-id", environmentSlug: "dev" } },
+      { name: "secrets-management.list-secrets", arguments: { projectId: "project-id", environmentSlug: "dev" } },
       { secret: { getSecretsRaw } },
       {
         secretsOrgBudget,
@@ -259,7 +261,7 @@ describe("MCP tools", () => {
     expect(secretsOrgBudget.charge).not.toHaveBeenCalled();
   });
 
-  test("secrets.get-secret charges the organization's read budget for the imported secrets its search loads", async () => {
+  test("secrets-management.get-secret charges the organization's read budget for the imported secrets its search loads", async () => {
     const secretsOrgBudget = { check: vi.fn(), charge: vi.fn() };
     const getSecretByNameRaw = vi.fn(async ({ secretReadSlot }: { secretReadSlot: TConcurrencySlot }) => {
       await secretReadSlot(async (reportSize) => reportSize(40));
@@ -270,7 +272,7 @@ describe("MCP tools", () => {
       [OauthScope.SecretsDescribe],
       "tools/call",
       {
-        name: "secrets.get-secret",
+        name: "secrets-management.get-secret",
         arguments: { projectId: "project-id", environmentSlug: "dev", secretName: "DB_PASSWORD" }
       },
       { secret: { getSecretByNameRaw } },
@@ -282,7 +284,7 @@ describe("MCP tools", () => {
     expect(secretsOrgBudget.charge).toHaveBeenCalledWith(40);
   });
 
-  test("secrets.update-environment changes the environment its slug names", async () => {
+  test("secrets-management.update-environment changes the environment its slug names", async () => {
     const updateEnvironment = vi.fn().mockResolvedValue({
       old: { name: "Dev", slug: "dev", position: 1 },
       environment: { id: "env-id", name: "Development", slug: "development", position: 1 }
@@ -292,7 +294,7 @@ describe("MCP tools", () => {
       [OauthScope.SecretsWrite],
       "tools/call",
       {
-        name: "secrets.update-environment",
+        name: "secrets-management.update-environment",
         arguments: {
           projectId: "project-id",
           environmentSlug: "dev",
@@ -310,13 +312,13 @@ describe("MCP tools", () => {
   });
 
   // A soft-deleted environment can be restored, so an agent's mistake can be undone.
-  test("secrets.delete-environment never deletes permanently", async () => {
+  test("secrets-management.delete-environment never deletes permanently", async () => {
     const deleteEnvironment = vi.fn().mockResolvedValue({ id: "env-id", name: "Dev", slug: "dev" });
 
     const result = await callMcp<TToolResult>(
       [OauthScope.SecretsWrite],
       "tools/call",
-      { name: "secrets.delete-environment", arguments: { projectId: "project-id", environmentSlug: "dev" } },
+      { name: "secrets-management.delete-environment", arguments: { projectId: "project-id", environmentSlug: "dev" } },
       { projectEnv: { getEnvironmentBySlug: vi.fn().mockResolvedValue({ id: "env-id" }), deleteEnvironment } }
     );
 
@@ -325,7 +327,7 @@ describe("MCP tools", () => {
     expect((deleteEnvironment.mock.calls[0][0] as { hardDelete?: boolean }).hardDelete).toBeFalsy();
   });
 
-  test("secrets.create-secret-import imports the source into the folder it names", async () => {
+  test("secrets-management.create-secret-import imports the source into the folder it names", async () => {
     const createImport = vi.fn().mockResolvedValue({
       id: "import-id",
       folderId: "folder-id",
@@ -339,7 +341,7 @@ describe("MCP tools", () => {
       [OauthScope.SecretsWrite],
       "tools/call",
       {
-        name: "secrets.create-secret-import",
+        name: "secrets-management.create-secret-import",
         arguments: {
           projectId: "project-id",
           environmentSlug: "dev",
@@ -368,7 +370,7 @@ describe("MCP tools", () => {
     });
   });
 
-  test("secrets.list-secret-imports hides the reserved import a replication keeps", async () => {
+  test("secrets-management.list-secret-imports hides the reserved import a replication keeps", async () => {
     const secretImport = (id: string, isReplication: boolean, isReserved: boolean) => ({
       id,
       folderId: "folder-id",
@@ -386,7 +388,7 @@ describe("MCP tools", () => {
       [OauthScope.SecretsDescribe],
       "tools/call",
       {
-        name: "secrets.list-secret-imports",
+        name: "secrets-management.list-secret-imports",
         arguments: { projectId: "project-id", environmentSlug: "dev", secretPath: "/app" }
       },
       { secretImport: { getImports } }
@@ -414,7 +416,7 @@ describe("dynamic secret tools", () => {
   };
   const getProject = () => vi.fn().mockResolvedValue({ id: "project-id", slug: "project-slug" });
 
-  test("secrets.list-dynamic-secrets returns their settings and status without their stored inputs or the provider's error text, and records the list", async () => {
+  test("secrets-management.list-dynamic-secrets returns their settings and status without their stored inputs or the provider's error text, and records the list", async () => {
     const createAuditLog = vi.fn();
     const listDynamicSecretsByEnv = vi.fn().mockResolvedValue({
       dynamicSecrets: [
@@ -434,7 +436,7 @@ describe("dynamic secret tools", () => {
     const result = await callMcp<TToolResult>(
       [OauthScope.SecretsDescribe],
       "tools/call",
-      { name: "secrets.list-dynamic-secrets", arguments: location },
+      { name: "secrets-management.list-dynamic-secrets", arguments: location },
       { dynamicSecret: { listDynamicSecretsByEnv }, auditLog: { recordPermissionDenied: vi.fn(), createAuditLog } }
     );
 
@@ -466,14 +468,14 @@ describe("dynamic secret tools", () => {
     );
   });
 
-  test("secrets.create-dynamic-secret checks the provider's inputs before creating anything", async () => {
+  test("secrets-management.create-dynamic-secret checks the provider's inputs before creating anything", async () => {
     const create = vi.fn();
 
     const result = await callMcp<TToolResult>(
       [OauthScope.SecretsWrite],
       "tools/call",
       {
-        name: "secrets.create-dynamic-secret",
+        name: "secrets-management.create-dynamic-secret",
         arguments: {
           ...location,
           dynamicSecretName: "postgres-readonly",
@@ -489,14 +491,14 @@ describe("dynamic secret tools", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  test("secrets.create-dynamic-secret refuses a username template with an unknown variable before creating anything", async () => {
+  test("secrets-management.create-dynamic-secret refuses a username template with an unknown variable before creating anything", async () => {
     const create = vi.fn();
 
     const result = await callMcp<TToolResult>(
       [OauthScope.SecretsWrite],
       "tools/call",
       {
-        name: "secrets.create-dynamic-secret",
+        name: "secrets-management.create-dynamic-secret",
         arguments: {
           ...location,
           dynamicSecretName: "github-totp",
@@ -515,14 +517,14 @@ describe("dynamic secret tools", () => {
 
   test.each([
     [
-      "secrets.create-dynamic-secret",
+      "secrets-management.create-dynamic-secret",
       {
         dynamicSecretName: "github-totp",
         defaultTTL: "1h",
         provider: { type: "totp", inputs: { configType: "manual", secret: "JBSWY3DP" } }
       }
     ],
-    ["secrets.update-dynamic-secret", { dynamicSecretName: "postgres-readonly" }]
+    ["secrets-management.update-dynamic-secret", { dynamicSecretName: "postgres-readonly" }]
   ])("%s refuses more than 50 metadata entries before writing anything", async (tool, args) => {
     const create = vi.fn();
     const updateByName = vi.fn();
@@ -548,7 +550,7 @@ describe("dynamic secret tools", () => {
   });
 
   // The service checks the metadata against the role, so a role that allows creating only with certain metadata needs it.
-  test("secrets.create-dynamic-secret creates it in the project the ID names, with its metadata and username template", async () => {
+  test("secrets-management.create-dynamic-secret creates it in the project the ID names, with its metadata and username template", async () => {
     const create = vi.fn().mockResolvedValue({
       ...dynamicSecret,
       type: "totp",
@@ -563,7 +565,7 @@ describe("dynamic secret tools", () => {
       [OauthScope.SecretsWrite],
       "tools/call",
       {
-        name: "secrets.create-dynamic-secret",
+        name: "secrets-management.create-dynamic-secret",
         arguments: {
           ...location,
           dynamicSecretName: "github-totp",
@@ -591,7 +593,7 @@ describe("dynamic secret tools", () => {
     );
   });
 
-  test("secrets.update-dynamic-secret replaces the metadata and removes the username template when asked", async () => {
+  test("secrets-management.update-dynamic-secret replaces the metadata and removes the username template when asked", async () => {
     const updateByName = vi.fn().mockResolvedValue({
       dynamicSecret: { ...dynamicSecret, usernameTemplate: null },
       updatedFields: ["metadata", "usernameTemplate"],
@@ -604,7 +606,7 @@ describe("dynamic secret tools", () => {
       [OauthScope.SecretsWrite],
       "tools/call",
       {
-        name: "secrets.update-dynamic-secret",
+        name: "secrets-management.update-dynamic-secret",
         arguments: {
           ...location,
           dynamicSecretName: "postgres-readonly",
@@ -629,19 +631,19 @@ describe("dynamic secret tools", () => {
   test.each(
     [
       [
-        "secrets.create-dynamic-secret",
+        "secrets-management.create-dynamic-secret",
         {
           dynamicSecretName: "totp",
           defaultTTL: "1h",
           provider: { type: "totp", inputs: { configType: "manual", secret: "JBSWY3DP" } }
         }
       ],
-      ["secrets.update-dynamic-secret", { dynamicSecretName: "postgres-readonly" }],
-      ["secrets.delete-dynamic-secret", { dynamicSecretName: "postgres-readonly" }],
-      ["secrets.create-dynamic-secret-lease", { dynamicSecretName: "postgres-readonly" }],
-      ["secrets.list-dynamic-secret-leases", { dynamicSecretName: "postgres-readonly" }],
-      ["secrets.renew-dynamic-secret-lease", { leaseId: "7c56d1ce-a650-4371-98a3-e87cc6373f9e" }],
-      ["secrets.revoke-dynamic-secret-lease", { leaseId: "7c56d1ce-a650-4371-98a3-e87cc6373f9e" }]
+      ["secrets-management.update-dynamic-secret", { dynamicSecretName: "postgres-readonly" }],
+      ["secrets-management.delete-dynamic-secret", { dynamicSecretName: "postgres-readonly" }],
+      ["secrets-management.create-dynamic-secret-lease", { dynamicSecretName: "postgres-readonly" }],
+      ["secrets-management.list-dynamic-secret-leases", { dynamicSecretName: "postgres-readonly" }],
+      ["secrets-management.renew-dynamic-secret-lease", { leaseId: "7c56d1ce-a650-4371-98a3-e87cc6373f9e" }],
+      ["secrets-management.revoke-dynamic-secret-lease", { leaseId: "7c56d1ce-a650-4371-98a3-e87cc6373f9e" }]
     ].flatMap(([tool, args]) =>
       [OauthScope.SecretsDescribe, OauthScope.SecretsRead].map((scope) => [tool, scope, args] as const)
     )
@@ -667,7 +669,7 @@ describe("dynamic secret tools", () => {
     await callMcp<TToolResult>(
       [OauthScope.SecretsDescribe],
       "tools/call",
-      { name: "secrets.list-dynamic-secrets", arguments: { ...location, secretPath: "//db/" } },
+      { name: "secrets-management.list-dynamic-secrets", arguments: { ...location, secretPath: "//db/" } },
       { dynamicSecret: { listDynamicSecretsByEnv }, auditLog: { recordPermissionDenied: vi.fn(), createAuditLog } }
     );
 
@@ -676,7 +678,7 @@ describe("dynamic secret tools", () => {
     expect(auditLog.event.metadata).toMatchObject({ secretPath: "/db" });
   });
 
-  test("secrets.create-dynamic-secret-lease returns the new credential with the lease, and records the lease", async () => {
+  test("secrets-management.create-dynamic-secret-lease returns the new credential with the lease, and records the lease", async () => {
     const createAuditLog = vi.fn();
     const expireAt = new Date("2026-06-01T01:00:00Z");
     const create = vi.fn().mockResolvedValue({
@@ -704,7 +706,7 @@ describe("dynamic secret tools", () => {
       [OauthScope.SecretsWrite],
       "tools/call",
       {
-        name: "secrets.create-dynamic-secret-lease",
+        name: "secrets-management.create-dynamic-secret-lease",
         arguments: { ...location, dynamicSecretName: "postgres-readonly", ttl: "30m" }
       },
       {
@@ -733,7 +735,7 @@ describe("dynamic secret tools", () => {
     expect(auditLog.event.metadata).toMatchObject({ leaseId: "lease-id", dynamicSecretId: "dynamic-secret-id" });
   });
 
-  test("secrets.create-dynamic-secret-lease records the project the lease was created in if the slug moved to another project", async () => {
+  test("secrets-management.create-dynamic-secret-lease records the project the lease was created in if the slug moved to another project", async () => {
     const createAuditLog = vi.fn();
     const create = vi.fn().mockResolvedValue({
       lease: { id: "lease-id", externalEntityId: "infisical-user-abc", expireAt: createdAt, createdAt },
@@ -748,7 +750,7 @@ describe("dynamic secret tools", () => {
       [OauthScope.SecretsWrite],
       "tools/call",
       {
-        name: "secrets.create-dynamic-secret-lease",
+        name: "secrets-management.create-dynamic-secret-lease",
         arguments: { ...location, dynamicSecretName: "postgres-readonly" }
       },
       {
@@ -763,31 +765,34 @@ describe("dynamic secret tools", () => {
     expect(auditLog.event.metadata).toMatchObject({ projectId: "other-project-id" });
   });
 
-  test.each(["30", "forever", "11y"])("secrets.create-dynamic-secret-lease refuses the TTL %s", async (ttl) => {
-    const create = vi.fn();
+  test.each(["30", "forever", "11y"])(
+    "secrets-management.create-dynamic-secret-lease refuses the TTL %s",
+    async (ttl) => {
+      const create = vi.fn();
 
-    const result = await callMcp<TToolResult>(
-      [OauthScope.SecretsWrite],
-      "tools/call",
-      {
-        name: "secrets.create-dynamic-secret-lease",
-        arguments: { ...location, dynamicSecretName: "postgres-readonly", ttl }
-      },
-      { projectManagement: { getProject: getProject() }, dynamicSecretLease: { create } }
-    );
+      const result = await callMcp<TToolResult>(
+        [OauthScope.SecretsWrite],
+        "tools/call",
+        {
+          name: "secrets-management.create-dynamic-secret-lease",
+          arguments: { ...location, dynamicSecretName: "postgres-readonly", ttl }
+        },
+        { projectManagement: { getProject: getProject() }, dynamicSecretLease: { create } }
+      );
 
-    expect(result.isError).toBe(true);
-    expect(result.content[0].text).toContain("Use a duration from 1m to 10y");
-    expect(create).not.toHaveBeenCalled();
-  });
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain("Use a duration from 1m to 10y");
+      expect(create).not.toHaveBeenCalled();
+    }
+  );
 });
 
-describe("secrets.list-stale-secrets", () => {
+describe("secrets-management.list-stale-secrets", () => {
   const callListStaleSecrets = (getSummary: ReturnType<typeof vi.fn>, createAuditLog = vi.fn()) =>
     callMcp<TToolResult>(
       [OauthScope.SecretsDescribe],
       "tools/call",
-      { name: "secrets.list-stale-secrets", arguments: { projectId: "project-id" } },
+      { name: "secrets-management.list-stale-secrets", arguments: { projectId: "project-id" } },
       {
         insights: { getSummary },
         auditLog: { recordPermissionDenied: vi.fn(), createAuditLog }
@@ -837,7 +842,7 @@ describe("secrets.list-stale-secrets", () => {
   });
 });
 
-describe("secrets.list-audit-logs", () => {
+describe("secrets-management.list-audit-logs", () => {
   const callListAuditLogs = (
     args: Record<string, unknown>,
     {
@@ -853,7 +858,7 @@ describe("secrets.list-audit-logs", () => {
     callMcp<TToolResult>(
       [OauthScope.SecretsDescribe],
       "tools/call",
-      { name: "secrets.list-audit-logs", arguments: { projectId: "project-id", ...args } },
+      { name: "secrets-management.list-audit-logs", arguments: { projectId: "project-id", ...args } },
       {
         projectManagement: { getProject: vi.fn().mockResolvedValue({ id: "project-id", type: projectType }) },
         auditLog: { recordPermissionDenied: vi.fn(), createAuditLog, listAuditLogs }
@@ -992,7 +997,7 @@ describe("insight tools", () => {
 
   test.each([
     {
-      name: "secrets.list-rotations-and-reminders",
+      name: "secrets-management.list-rotations-and-reminders",
       args: project,
       service: "insights.getSummary",
       resolved: { upcomingRotations: [], failedRotations: [], upcomingReminders: [], overdueReminders: [] },
@@ -1000,7 +1005,7 @@ describe("insight tools", () => {
       event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_SUMMARY, metadata: project }
     },
     {
-      name: "secrets.get-secrets-calendar",
+      name: "secrets-management.get-secrets-calendar",
       args: { ...project, month: 12, year: 2026 },
       service: "insights.getCalendar",
       resolved: { rotations: [], reminders: [] },
@@ -1011,7 +1016,7 @@ describe("insight tools", () => {
       }
     },
     {
-      name: "secrets.get-secret-access-volume",
+      name: "secrets-management.get-secret-access-volume",
       args: project,
       service: "insights.getAccessVolume",
       resolved: { days: [] },
@@ -1019,7 +1024,7 @@ describe("insight tools", () => {
       event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_ACCESS_VOLUME, metadata: project }
     },
     {
-      name: "secrets.get-auth-method-usage",
+      name: "secrets-management.get-auth-method-usage",
       args: project,
       service: "insights.getAuthMethodDistribution",
       resolved: { methods: [] },
@@ -1027,7 +1032,7 @@ describe("insight tools", () => {
       event: { type: EventType.VIEW_INSIGHTS_AUTH_METHODS, metadata: { ...project, days: 30 } }
     },
     {
-      name: "secrets.list-duplicate-secrets",
+      name: "secrets-management.list-duplicate-secrets",
       args: project,
       service: "insights.getSecretsDuplication",
       resolved: { result: { secretBlindIndexEnabled: true, groups: [] }, remainingTTL: 10 },
@@ -1036,7 +1041,7 @@ describe("insight tools", () => {
       event: { type: EventType.VIEW_INSIGHTS_SECRETS_DUPLICATION, metadata: project }
     },
     {
-      name: "secrets.list-unused-access",
+      name: "secrets-management.list-unused-access",
       args: project,
       service: "secretReadActivity.listUnusedAccess",
       resolved: { result: { totalCount: 0, actors: [] }, remainingTTL: 10 },
@@ -1045,7 +1050,7 @@ describe("insight tools", () => {
       event: { type: EventType.VIEW_INSIGHTS_SECRETS_MANAGEMENT_UNUSED_ACCESS, metadata: project }
     },
     {
-      name: "secrets.list-unused-access-secrets",
+      name: "secrets-management.list-unused-access-secrets",
       args: { ...project, actorType: "identity", actorId },
       service: "secretReadActivity.getUnusedAccessActor",
       resolved: { result: { actor: { name: "ci" }, secrets: [] }, remainingTTL: 10 },
@@ -1057,14 +1062,14 @@ describe("insight tools", () => {
       }
     },
     {
-      name: "secrets.get-secret-read-activity",
+      name: "secrets-management.get-secret-read-activity",
       args: { ...project, environmentSlug: "prod", secretName: "DB_PASSWORD" },
       service: "secretReadActivity.getSecretReadActivity",
       resolved: { actors: [] },
       calledWith: { ...project, environment: "prod", secretPath: "/", secretName: "DB_PASSWORD" }
     },
     {
-      name: "secrets.get-project-counts",
+      name: "secrets-management.get-project-counts",
       args: project,
       service: "insights.getCounts",
       resolved: { secretCount: 3 },

@@ -43,7 +43,7 @@ const EnvironmentSlugSchema = z
   .trim()
   .min(1)
   .max(255)
-  .describe("The environment slug, from secrets.list-projects.");
+  .describe("The environment slug, from secrets-management.list-projects.");
 // BaseSecretNameSchema already bounds a key to its 500-character column.
 const SecretLookupNameSchema = BaseSecretNameSchema;
 const NewSecretNameSchema = SecretLookupNameSchema.pipe(SecretNameSchema);
@@ -84,13 +84,15 @@ const DynamicSecretNameSchema = z
   .min(1)
   .max(255)
   .toLowerCase()
-  .describe("The dynamic secret's name, from secrets.list-dynamic-secrets.");
+  .describe("The dynamic secret's name, from secrets-management.list-dynamic-secrets.");
 const NewDynamicSecretNameSchema = slugSchema({ max: 64, field: "Name" });
 const DynamicSecretLeaseIdSchema = z
   .string()
   .trim()
   .uuid()
-  .describe("The lease ID, from secrets.create-dynamic-secret-lease or secrets.list-dynamic-secret-leases.");
+  .describe(
+    "The lease ID, from secrets-management.create-dynamic-secret-lease or secrets-management.list-dynamic-secret-leases."
+  );
 // The bounds the REST routes put on every dynamic secret and lease TTL. ms() returns undefined for a string it can't
 // read, which fails both comparisons, but throws on an empty one, so the length checks have to pass first.
 const TtlSchema = z
@@ -142,7 +144,7 @@ const $toSecretImportOutput = ({ id, importEnv, importPath, position, isReplicat
 });
 
 // statusDetails is left out: when deletion fails it holds the provider's raw error text, which can carry connection
-// details, and secrets.list-dynamic-secrets is open to Describe Only connections. Only the list has metadata to return: the
+// details, and secrets-management.list-dynamic-secrets is open to Describe Only connections. Only the list has metadata to return: the
 // create and update services don't load it.
 const $toDynamicSecretOutput = ({
   id,
@@ -236,7 +238,7 @@ export const registerSecretManagerTools = ({
     version
   });
 
-  // The services behind secrets.list-projects and secrets.list-folders check membership but no ability, so the scopes never narrow
+  // The services behind secrets-management.list-projects and secrets-management.list-folders check membership but no ability, so the scopes never narrow
   // them. Without this a write-only connection could list what it was not allowed to see.
   const $assertCanSeeProjectContents = () => {
     if (!canReadSecretValues && !scopes.includes(OauthScope.SecretsDescribe)) {
@@ -357,7 +359,7 @@ export const registerSecretManagerTools = ({
   };
 
   registerTool(
-    "secrets.list-projects",
+    "secrets-management.list-projects",
     {
       description: "List the Secrets Management projects you can access, with their environments.",
       inputSchema: z.object({}),
@@ -382,7 +384,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.create-project",
+    "secrets-management.create-project",
     {
       description: "Create a Secrets Management project with the default environments.",
       inputSchema: z.object({
@@ -428,7 +430,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.create-environment",
+    "secrets-management.create-environment",
     {
       description: "Create an environment in a project.",
       inputSchema: z.object({
@@ -436,7 +438,7 @@ export const registerSecretManagerTools = ({
         name: EnvironmentNameSchema.describe(ENVIRONMENTS.CREATE.name),
         slug: NewEnvironmentSlugSchema.describe(ENVIRONMENTS.CREATE.slug),
         position: PositionSchema.optional().describe(
-          `${ENVIRONMENTS.CREATE.position} secrets.list-projects lists each project's environments in position order.`
+          `${ENVIRONMENTS.CREATE.position} secrets-management.list-projects lists each project's environments in position order.`
         )
       }),
       annotations: { readOnlyHint: false, destructiveHint: false }
@@ -471,19 +473,19 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.update-environment",
+    "secrets-management.update-environment",
     {
       description:
         "Rename an environment, change its slug, or change its position. Anything that refers to the old slug, such as secret references and CLI commands, stops working.",
       inputSchema: z.object({
         projectId: ProjectIdSchema,
         environmentSlug: EnvironmentSlugSchema.describe(
-          "The slug of the environment to update, from secrets.list-projects."
+          "The slug of the environment to update, from secrets-management.list-projects."
         ),
         name: EnvironmentNameSchema.optional().describe(ENVIRONMENTS.UPDATE.name),
         newEnvironmentSlug: NewEnvironmentSlugSchema.optional().describe(ENVIRONMENTS.UPDATE.slug),
         position: PositionSchema.optional().describe(
-          `${ENVIRONMENTS.UPDATE.position} secrets.list-projects lists each project's environments in position order.`
+          `${ENVIRONMENTS.UPDATE.position} secrets-management.list-projects lists each project's environments in position order.`
         )
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
@@ -526,13 +528,13 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.delete-environment",
+    "secrets-management.delete-environment",
     {
       description: `Delete an environment with every folder and secret in it. It can be restored from the project's settings within ${SOFT_DELETE_GRACE_DAYS} days.`,
       inputSchema: z.object({
         projectId: ProjectIdSchema,
         environmentSlug: EnvironmentSlugSchema.describe(
-          "The slug of the environment to delete, from secrets.list-projects."
+          "The slug of the environment to delete, from secrets-management.list-projects."
         )
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
@@ -565,7 +567,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.list-folders",
+    "secrets-management.list-folders",
     {
       description: "List the folders in a folder.",
       inputSchema: SecretLocationSchema.extend({
@@ -598,7 +600,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.create-folder",
+    "secrets-management.create-folder",
     {
       description: "Create a folder.",
       inputSchema: SecretLocationSchema.extend({
@@ -651,7 +653,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.list-secrets",
+    "secrets-management.list-secrets",
     {
       description: canReadSecretValues
         ? "List the secrets in a folder, with their values where you have permission to read them."
@@ -748,7 +750,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.get-secret",
+    "secrets-management.get-secret",
     {
       description: canReadSecretValues
         ? "Get a secret by name, with its value if you have permission to read it."
@@ -818,7 +820,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.create-secret",
+    "secrets-management.create-secret",
     {
       description: "Create a secret.",
       inputSchema: SecretLocationSchema.extend({
@@ -853,7 +855,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.update-secret",
+    "secrets-management.update-secret",
     {
       description: "Modify an existing secret's key, value, or comment.",
       inputSchema: SecretLocationSchema.extend({
@@ -891,7 +893,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.delete-secret",
+    "secrets-management.delete-secret",
     {
       description: "Delete a secret from one environment and folder.",
       inputSchema: SecretLocationSchema.extend({
@@ -939,7 +941,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.list-secret-imports",
+    "secrets-management.list-secret-imports",
     {
       description:
         "List the secret imports in a folder. Each one brings the secrets of another folder, its source, into this folder.",
@@ -976,7 +978,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.create-secret-import",
+    "secrets-management.create-secret-import",
     {
       description: "Import the secrets of another folder, the source, into a folder.",
       inputSchema: SecretLocationSchema.extend({
@@ -1042,13 +1044,13 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.update-secret-import",
+    "secrets-management.update-secret-import",
     {
       description: "Change a secret import's source, or its position among the folder's imports.",
       inputSchema: SecretLocationSchema.extend({
         secretPath: PathSchema.describe("The folder the secret import is in."),
         secretImportId: SecretImportIdSchema.describe(
-          "The ID of the secret import to update, from secrets.list-secret-imports."
+          "The ID of the secret import to update, from secrets-management.list-secret-imports."
         ),
         sourceEnvironmentSlug: EnvironmentSlugSchema.optional().describe(SECRET_IMPORTS.UPDATE.import.environment),
         sourceSecretPath: SourcePathSchema.optional().describe(SECRET_IMPORTS.UPDATE.import.path),
@@ -1101,13 +1103,13 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.delete-secret-import",
+    "secrets-management.delete-secret-import",
     {
       description: "Delete a secret import. The source folder and its secrets are not changed.",
       inputSchema: SecretLocationSchema.extend({
         secretPath: PathSchema.describe("The folder the secret import is in."),
         secretImportId: SecretImportIdSchema.describe(
-          "The ID of the secret import to delete, from secrets.list-secret-imports."
+          "The ID of the secret import to delete, from secrets-management.list-secret-imports."
         )
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
@@ -1149,7 +1151,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.list-dynamic-secrets",
+    "secrets-management.list-dynamic-secrets",
     {
       description:
         "List the dynamic secrets in a folder, with their provider and lease TTLs. A dynamic secret creates a new short-lived credential, such as a database user, each time a lease is created from it.",
@@ -1178,7 +1180,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.create-dynamic-secret",
+    "secrets-management.create-dynamic-secret",
     {
       description:
         "Create a dynamic secret. Infisical stores the provider's admin credentials and uses them to create a new credential for each lease. Needs a plan that includes dynamic secrets.",
@@ -1264,7 +1266,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.update-dynamic-secret",
+    "secrets-management.update-dynamic-secret",
     {
       description:
         "Change a dynamic secret's name, TTLs, metadata, username template or provider settings. Only what you pass changes. Needs a plan that includes dynamic secrets.",
@@ -1280,12 +1282,12 @@ export const registerSecretManagerTools = ({
             "The longest a lease can last from when it's created, renewals included, such as 24h. null removes the limit."
           ),
         metadata: DynamicSecretMetadataSchema.optional().describe(
-          'Replaces all of the dynamic secret\'s metadata, such as [{"key": "team", "value": "platform"}]. [] removes it. secrets.list-dynamic-secrets shows the current metadata.'
+          'Replaces all of the dynamic secret\'s metadata, such as [{"key": "team", "value": "platform"}]. [] removes it. secrets-management.list-dynamic-secrets shows the current metadata.'
         ),
         usernameTemplate: DynamicSecretUsernameTemplateSchema.nullable()
           .optional()
           .describe(
-            "A new username template for leases created from now on, written as in secrets.create-dynamic-secret. null removes it, so usernames are random."
+            "A new username template for leases created from now on, written as in secrets-management.create-dynamic-secret. null removes it, so usernames are random."
           ),
         inputs: z
           .record(z.unknown())
@@ -1353,7 +1355,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.delete-dynamic-secret",
+    "secrets-management.delete-dynamic-secret",
     {
       description: `Delete a dynamic secret. Its leases are revoked first, so anything using their credentials loses access. While that runs in the background, the dynamic secret shows the status ${DynamicSecretStatus.Deleting}.`,
       inputSchema: SecretLocationSchema.extend({
@@ -1406,7 +1408,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.create-dynamic-secret-lease",
+    "secrets-management.create-dynamic-secret-lease",
     {
       description:
         "Create a lease: a new short-lived credential, such as a database user and password, from a dynamic secret. The credential is returned only this once. It's revoked when the lease expires. Needs a plan that includes dynamic secrets.",
@@ -1488,7 +1490,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.list-dynamic-secret-leases",
+    "secrets-management.list-dynamic-secret-leases",
     {
       description: "List a dynamic secret's leases, with when each expires. Their credentials aren't returned.",
       inputSchema: SecretLocationSchema.extend({ dynamicSecretName: DynamicSecretNameSchema }),
@@ -1526,7 +1528,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.renew-dynamic-secret-lease",
+    "secrets-management.renew-dynamic-secret-lease",
     {
       description:
         "Extend a lease by adding time to its current expiry. The new expiry can't go past the dynamic secret's max TTL, counted from when the lease was created. Needs a plan that includes dynamic secrets.",
@@ -1587,7 +1589,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.revoke-dynamic-secret-lease",
+    "secrets-management.revoke-dynamic-secret-lease",
     {
       description: `Revoke a lease: the provider deletes its credential, so anything using it loses access. If the provider fails to delete it, the lease stays with the status ${DynamicSecretLeaseStatus.FailedDeletion} and the reason in statusDetails.`,
       inputSchema: SecretLocationSchema.extend({
@@ -1652,7 +1654,7 @@ export const registerSecretManagerTools = ({
   // The insights service refuses an organization whose plan lacks Secret Access Insights, saying so, so these tools need
   // no plan check of their own.
   registerTool(
-    "secrets.list-stale-secrets",
+    "secrets-management.list-stale-secrets",
     {
       description: `List the secrets in a project that haven't changed in ${STALE_SECRET_THRESHOLD_DAYS} days, oldest first, so they can be rotated or removed. The list can be up to ${KeyStoreTtls.InsightsCacheInSeconds / 60} minutes old, so a secret changed in that time may still appear with its old change date; that doesn't mean the change failed. Needs a plan that includes Secret Access Insights.`,
       inputSchema: z.object({
@@ -1687,7 +1689,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.list-audit-logs",
+    "secrets-management.list-audit-logs",
     {
       description:
         "List a Secrets Management project's audit logs, newest first: who did what, when, and from where. Covers the start of yesterday (UTC) until now unless you pass dates. Every call adds a View Audit Logs entry, so to read further pages pass the endDate this call returns, or newer entries shift the pages. Needs a plan that includes audit logs.",
@@ -1777,7 +1779,7 @@ export const registerSecretManagerTools = ({
       });
       if (project.type !== ProjectType.SecretManager) {
         throw new BadRequestError({
-          message: `Project ${projectId} isn't a Secrets Management project. secrets.list-audit-logs only reads the audit logs of Secrets Management projects, which secrets.list-projects returns.`
+          message: `Project ${projectId} isn't a Secrets Management project. secrets-management.list-audit-logs only reads the audit logs of Secrets Management projects, which secrets-management.list-projects returns.`
         });
       }
 
@@ -1841,7 +1843,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.list-rotations-and-reminders",
+    "secrets-management.list-rotations-and-reminders",
     {
       description:
         "List what needs attention in a project: secret rotations and reminders due in the next 7 days or overdue, and rotations that failed. Needs a plan that includes Secret Access Insights.",
@@ -1863,7 +1865,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.get-secrets-calendar",
+    "secrets-management.get-secrets-calendar",
     {
       description:
         "List the secret rotations and reminders a project has scheduled in one calendar month. Needs a plan that includes Secret Access Insights.",
@@ -1888,7 +1890,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.get-secret-access-volume",
+    "secrets-management.get-secret-access-volume",
     {
       description:
         "Get how many times a project's secrets were read on each of the last 7 days, and by which users and machine identities. Needs a plan that includes Secret Access Insights.",
@@ -1909,7 +1911,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.get-auth-method-usage",
+    "secrets-management.get-auth-method-usage",
     {
       description:
         "Get how many times each authentication method was used to read a project's secrets. Needs a plan that includes Secret Access Insights.",
@@ -1933,7 +1935,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.list-duplicate-secrets",
+    "secrets-management.list-duplicate-secrets",
     {
       description:
         "List the groups of secrets in a project that hold the same value, so the copies can be replaced with one shared secret. Returns no groups while secretBlindIndexEnabled is false. Needs a plan that includes Secret Access Insights.",
@@ -1954,7 +1956,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.list-unused-access",
+    "secrets-management.list-unused-access",
     {
       description: `List the users and machine identities in a project that can read secrets they haven't read in the last ${SECRET_READ_ACTIVITY_WINDOW_DAYS} days, those with the most such secrets first, so their access can be reduced. Project admins are left out. The list is recomputed at most once every ${KeyStoreTtls.InsightsUnusedAccessCacheInSeconds / 3600} hours and is empty until unusedAccessFrom. Needs a plan that includes Secret Access Insights.`,
       inputSchema: z.object({
@@ -1982,15 +1984,20 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.list-unused-access-secrets",
+    "secrets-management.list-unused-access-secrets",
     {
       description: `List the secrets one user or machine identity can read but hasn't read in the last ${SECRET_READ_ACTIVITY_WINDOW_DAYS} days. Returns at most 200 secrets, and only those you can see. Needs a plan that includes Secret Access Insights.`,
       inputSchema: z.object({
         projectId: ProjectIdSchema,
         actorType: z
           .enum([ActorType.USER, ActorType.IDENTITY])
-          .describe("Whether the ID belongs to a user or a machine identity, from secrets.list-unused-access."),
-        actorId: z.string().uuid().describe("The user or machine identity ID, from secrets.list-unused-access.")
+          .describe(
+            "Whether the ID belongs to a user or a machine identity, from secrets-management.list-unused-access."
+          ),
+        actorId: z
+          .string()
+          .uuid()
+          .describe("The user or machine identity ID, from secrets-management.list-unused-access.")
       }),
       annotations: { readOnlyHint: true }
     },
@@ -2014,7 +2021,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.get-secret-read-activity",
+    "secrets-management.get-secret-read-activity",
     {
       description:
         "List the users and machine identities that can read a secret's value, with when each last read it and whether that counts as unused access. Needs a plan that includes Secret Access Insights.",
@@ -2031,7 +2038,7 @@ export const registerSecretManagerTools = ({
   );
 
   registerTool(
-    "secrets.get-project-counts",
+    "secrets-management.get-project-counts",
     {
       description:
         "Count the secrets, folders, dynamic secrets, secret rotations and honey tokens in a project. Needs a plan that includes Secret Access Insights.",

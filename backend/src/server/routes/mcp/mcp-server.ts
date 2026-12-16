@@ -12,7 +12,7 @@ const PRODUCT_TOOLS: { scopes: OauthScope[]; instructions: string; register: (ct
   {
     scopes: [OauthScope.SecretsDescribe, OauthScope.SecretsRead, OauthScope.SecretsWrite],
     instructions:
-      "Secrets Management: call secrets.list-projects first to find project IDs and environment slugs. Its access levels are Describe Only (secrets:describe, names without values), Read Only (secrets:read, adds values) and Full Access (secrets:write, adds changes).",
+      "Secrets Management: call secrets-management.list-projects first to find project IDs and environment slugs. Its access levels are Describe Only (secrets:describe, names without values), Read Only (secrets:read, adds values) and Full Access (secrets:write, adds changes).",
     register: registerSecretManagerTools
   }
 ];
