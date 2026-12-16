@@ -124,8 +124,9 @@ export const ServiceNameCell = ({
   return (
     <Inline gap={8} align="center" wrap={false}>
       {onOpen ? (
-        // Kept to the name's width, so the host after it gets the rest of the cell.
-        <RowButton style={{ flex: "0 1 auto" }} onClick={onOpen}>
+        // Kept to the name's width, so the host after it gets the rest of the cell. No expand glyph: it would sit
+        // between the name and the host.
+        <RowButton style={{ flex: "0 1 auto" }} glyph={false} onClick={onOpen}>
           {name}
         </RowButton>
       ) : (
