@@ -60,7 +60,8 @@ export const HookField = ({ serviceId }: Props) => {
     ProjectPermissionSub.AgentVaultHooks
   );
   const [isEditingHook, setIsEditingHook] = useState(false);
-  const { control, setValue, clearErrors } = useFormContext<TServiceForm>();
+  const { control, setValue, clearErrors, register, resetField, formState } =
+    useFormContext<TServiceForm>();
   const [serviceType, hookId, hookName] = useWatch({
     control,
     name: ["serviceType", "hook.hookId", "hook.hookName"]
@@ -198,9 +199,14 @@ export const HookField = ({ serviceId }: Props) => {
           isLoading={isSelectedHookPending}
           isReadOnly={!selectedHook}
           onSaved={(saved) => {
-            // The service names its hook on save, so a rename must reach the form; the hook itself is unchanged.
-            if (saved.id === hookId && saved.name !== hookName)
-              setValue("hook.hookName", saved.name);
+            if (saved.id !== hookId || saved.name === hookName) return;
+            // The service names its hook on save, so a rename must reach the form. If the service was saved with
+            // this hook, the new name replaces the saved one too, or the rename would count as an unsaved change.
+            if (formState.defaultValues?.hook?.hookId === saved.id) {
+              // resetField ignores unregistered fields, and no input registers the name.
+              register("hook.hookName");
+              resetField("hook.hookName", { defaultValue: saved.name });
+            } else setValue("hook.hookName", saved.name);
           }}
         />
       )}

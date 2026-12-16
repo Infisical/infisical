@@ -110,7 +110,7 @@ When you replace the secret, each proxy keeps signing with the old secret until 
   <Tab title="In Infisical">
     To edit the hook a service uses, open the service's actions menu on the **Services** page and select **Edit**. On the **Hook** step, select **Edit Hook**. If other services use the same hook, the step lists them, because your edit applies to them too.
 
-    To see every hook in the project, go to **Services** and select **Options** > **Manage Hooks**. The **Used By** column lists the services each hook checks. To edit or delete a hook from this list, open the hook's actions menu and select **Edit Hook** or **Delete Hook**.
+    To see every hook in the project, go to **Services** and select **Options** > **Manage Hooks**. In the new UI, go to **All resources** > **Services** instead. The **Used By** column lists the services each hook checks. To edit or delete a hook from this list, open the hook's actions menu and select **Edit Hook** or **Delete Hook**.
   </Tab>
   <Tab title="Through the API">
     To edit a hook, call the [Update hook](/api-reference/endpoints/agent-vault-hooks/update) endpoint with only the fields you want to change. If you leave out `secret`, the hook keeps its saved secret.
@@ -675,7 +675,7 @@ Don't put anything in `reason` that the session's owner or the project's admins 
   <Accordion title="The proxy doesn't ask the hook about a request">
     Check that:
 
-    - The service uses the hook (in **Services** > **Options** > **Manage Hooks**, the hook's **Used By** column lists the service)
+    - The service uses the hook (the service's **Hook** step shows the hook)
     - The hook's methods, paths, or tools on the service match the request
     - The proxy has checked in since you last changed the hook or the service (within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval))
   </Accordion>
