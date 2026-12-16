@@ -332,9 +332,8 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
       text: (ca) => ca.name,
       render: (ca) => (
         <RowButton
-          onClick={() =>
-            !block(ProjectPermissionCertificateAuthorityActions.Edit, ca.name) && setSheet({ ca })
-          }
+          disabled={Boolean(block(ProjectPermissionCertificateAuthorityActions.Edit, ca.name))}
+          onClick={() => setSheet({ ca })}
         >
           {ca.name}
         </RowButton>

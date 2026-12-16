@@ -1215,9 +1215,12 @@ export const v4Checks: readonly V4Check[] = [
       "What a row click does is signalled by Cipher alone: the chevron and pointer of RowLink, the expand glyph and default cursor of RowButton. A page stylesheet never restyles them or sets a cursor on a table row.",
     appliesTo: (file) => isPage(file) && isCss(file),
     css: [
-      /\[data-(?:row-link-chevron|row-button-glyph|row-button|row-button-host|activatable)\b[^\]]*\]/g,
-      /(?:^|[\s,>+~])tr\b[^{}]*\{[^}]*\bcursor\s*:/g
-    ]
+      /\[data-(?:row-link-chevron|row-button-glyph|row-button|row-button-host|activatable)\b[^\]]*\]/g
+    ],
+    cssBlock: (selector, body) => {
+      if (!/(?:^|[\s,>+~(])tr\b/.test(selector)) return [];
+      return [...body.matchAll(/(?:^|;|\n)\s*(cursor\s*:[^;]+)/g)].map((match) => match[1].trim());
+    }
   },
   {
     id: "pagination-outside-frame",
