@@ -31,6 +31,7 @@ agent-vault-oauth/           OAuth sign-ins for services and OAuth variables: di
 agent-vault-session-log/     storage settings, chunk ingest, playback
 agent-vault-mcp-gateway/     MCP gateway admin: list, create, update (public URL under the org lock), rotate, revoke, delete
 agent-vault-mcp-endpoint/    MCP gateways' sign-in: public URL rules, the approval page API, the OAuth resource provider
+agent-vault-allowed-apps/    which apps members may connect to a project through its MCP gateways, and revoking the rest
 agent-vault-llm-usage/       LLM token usage from chunk uploads, the list price table and the estimate
 agent-vault-project/         project resolver: projectId lookup and the temporary fallback
 ```
@@ -111,8 +112,8 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
 - **Every gate checks a CASL action, never the role.** The actions that stand in for what used to be role checks:
   `read-any`, `edit-any` and `revoke-any` on sessions (other actors' sessions and their session logs; plain `read`,
   `edit` and `revoke` reach only your own), `create-with-inline-services` on sessions, the `agent-vault-variables`
-  subject (global variables), the project's `Settings` subject (session log settings, `read` to view and `edit` to
-  change), `edit` on proxies (the proxy list carries a proxy's settings only for it), `manage-members` on access bundles
+  subject (global variables), the project's `Settings` subject (session log settings and allowed apps, `read` to view and
+  `edit` to change), `edit` on proxies (the proxy list carries a proxy's settings only for it), `manage-members` on access bundles
   (grants on bundles, services and skills, and what a delegation's subjects are missing), and `create`, `edit` and `delete` on members, groups or identities, for only the
   kinds a membership change names. Typing a global variable reference into a service or an MCP tool load also takes
   `read-value` on `agent-vault-variables`, checked before the key lookup so a missing key can't be told apart.
@@ -603,7 +604,8 @@ don't run (Claude, ChatGPT, VS Code, Codex), which sign in through Infisical's O
   `FOR SHARE`, and refuses if the gateway is gone or its URL changed. The OAuth Server calls it after committing the
   sign-in's session and before issuing a code, and revokes that session if it throws, so the two never commit together:
   the OAuth Server is a domain and does not share its transaction. Do the KMS work and every read before calling
-  `authorizeResourceConsent`.
+  `authorizeResourceConsent`, except the re-reads `recordSignIn` makes under its locks (the MCP gateway row and the
+  project's allowed apps), which have to happen in its transaction to mean anything.
 - **Status rule**: an MCP session has ended when `revokedAt` is set or `oauthTokenSessionId IS NULL`
   (`isEndedOauthSession`, inside `isOrphanedSession`). Every write guard, status filter and the late-chunk window use
   it; a new write to sessions needs the same guard. Core deleting the sign-in (password change, sign out everywhere, a
@@ -652,9 +654,30 @@ don't run (Claude, ChatGPT, VS Code, Codex), which sign in through Infisical's O
 - Root orgs only, and creating a gateway needs `SITE_URL`. The approval routes (`/mcp/authorization-requests`,
   `/mcp/authorizations`, `/mcp/authorizations/deny`) are JWT only and hidden from the API reference; the GET answers 200
   with a `refusal` once the client and redirect URI check out, so the page can always send the user back.
-- Apps are always shown as their self-reported name plus the client ID's host; `agent-vault-known-mcp-apps.ts` only adds
-  `key` (null when not recognised). The client block is `{ id, name, host, key }` everywhere: the sessions API, resolve,
-  audit events and the CLI's hook payload and session log.
+- Apps are always shown as their self-reported name plus the client ID's host; `agent-vault-known-mcp-apps.ts` adds
+  `key` (null when not recognized), which also picks the allowed-apps switch (below). The client block is
+  `{ id, name, host, key }` everywhere: the sessions API, resolve, audit events and the CLI's hook payload and session
+  log.
+- **Allowed apps** (`agent-vault-allowed-apps/`, `agent_vault_allowed_app_configs`, one row per project) decide which
+  apps members may connect. `isAppAllowed` is the one rule: no row allows everything; a recognized key present in the
+  row uses its switch; anything else (an unrecognized client ID, an OAuth application registered in the org, a key
+  recognized in a later release) follows `allowOtherApps`. The first save stores every key known then (all on unless
+  the request says otherwise) and later saves write only the keys they send, so turning off Other apps never turns off
+  an app that was listed when the project saved. Reading the row drops anything that isn't a boolean and never throws,
+  since sign-in and refresh read it.
+- A save revokes, in its own transaction, the live app sessions in the project of every client blocked under the new
+  config (not only the switches it changed, which also catches a sign-in an older pod let through), with the guards of
+  `revokeActiveByMcpGatewayId` and only the rows, like an MCP gateway delete. Locks go allowed-apps advisory lock
+  (`PgSqlLock.AgentVaultAllowedApps`, exclusive for a save, shared in `recordSignIn`), then the project's MCP gateway
+  rows (`FOR SHARE` in id order for a save, the one MCP gateway in `recordSignIn`), then session rows. Keep that order:
+  a save and an MCP gateway delete or URL change both write many session rows, and the MCP gateway lock keeps them from
+  deadlocking. The approval page refuses a blocked app after the membership check (`app-not-allowed`, naming the
+  project and app), `submitAuthorization` refuses it before the KMS work, `recordSignIn` refuses it under the lock,
+  and `checkRefresh` refuses it as a backstop. A save is project `Settings` edit plus sessions `revoke-any`, and is
+  refused in a sub-org, where apps never sign in.
+- A recognized key proves the app only when its redirect is https on the vendor's own domain (Claude, ChatGPT).
+  Claude Code, Codex and VS Code redirect to loopback on any port (RFC 8252 section 7.3, `RedirectUri.isRegisteredIn`),
+  so any local program can present their client ID. Treat those keys as the app's claim, not proof.
 
 ## Host and path grammar
 

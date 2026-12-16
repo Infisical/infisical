@@ -29,6 +29,9 @@ import {
   TAgentVaultAccessBundleSkillsInsert,
   TAgentVaultAccessBundleSkillsUpdate,
   TAgentVaultAccessBundlesUpdate,
+  TAgentVaultAllowedAppConfigs,
+  TAgentVaultAllowedAppConfigsInsert,
+  TAgentVaultAllowedAppConfigsUpdate,
   TAgentVaultDelegations,
   TAgentVaultDelegationsInsert,
   TAgentVaultDelegationSubjects,
@@ -2018,6 +2021,11 @@ declare module "knex/types/tables" {
       TAgentVaultSessionLogConfigs,
       TAgentVaultSessionLogConfigsInsert,
       TAgentVaultSessionLogConfigsUpdate
+    >;
+    [TableName.AgentVaultAllowedAppConfig]: KnexOriginal.CompositeTableType<
+      TAgentVaultAllowedAppConfigs,
+      TAgentVaultAllowedAppConfigsInsert,
+      TAgentVaultAllowedAppConfigsUpdate
     >;
     [TableName.AgentVaultSessionStats]: KnexOriginal.CompositeTableType<
       TAgentVaultSessionStats,

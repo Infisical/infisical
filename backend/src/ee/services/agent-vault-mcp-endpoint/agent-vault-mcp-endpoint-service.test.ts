@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 
+import { PgSqlLock } from "@app/keystore/keystore";
 import { AuthMethod } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 
@@ -36,13 +37,28 @@ const setup = ({
   canUseSessions = true,
   isMember = true,
   lockedProxy = undefined as Record<string, unknown> | undefined,
-  services = [] as Record<string, unknown>[]
+  services = [] as Record<string, unknown>[],
+  allowedApps = undefined as Record<string, unknown> | undefined,
+  allowedAppsInTx = undefined as Record<string, unknown> | undefined
 } = {}) => {
+  const calls: string[] = [];
+  const tx = {
+    raw: vi.fn(async (sql: string) => {
+      calls.push(sql);
+    })
+  };
   const findMcpGatewaysByPublicUrlInOrgs = vi.fn(async ({ orgIds }: { orgIds: string[] }) =>
     proxies.filter((proxy) => orgIds.includes(proxy.orgId))
   );
   const createWithId = vi.fn(async () => ({}));
-  const findMcpGatewayForShare = vi.fn(async () => lockedProxy ?? proxies[0]);
+  const findMcpGatewayForShare = vi.fn(async () => {
+    calls.push("lock gateway");
+    return lockedProxy ?? proxies[0];
+  });
+  const findByProjectId = vi.fn(async (_projectId: string, opts?: { tx?: unknown }) =>
+    opts?.tx ? (allowedAppsInTx ?? allowedApps) : allowedApps
+  );
+  const kmsWrap = vi.fn(async () => Buffer.from("wrapped"));
   const authorizeResourceConsent = vi.fn(async (dto: { recordSignIn: (args: unknown) => Promise<void> }) => {
     await dto.recordSignIn({ tokenSessionId: "ts-1", clientId: CLAUDE, clientName: "Claude" });
     return {
@@ -74,14 +90,25 @@ const setup = ({
     } as never,
     agentVaultSessionDAL: {
       createWithId,
-      transaction: async (work: (tx: string) => Promise<unknown>) => work("tx")
+      transaction: async (work: (t: unknown) => Promise<unknown>) => work(tx)
     } as never,
     agentVaultResolveDAL: { findOwnerMcpServices: async () => services } as never,
     agentVaultPersonalValueDAL: { findForResolve: async () => [] } as never,
+    agentVaultAllowedAppConfigDAL: { findByProjectId } as never,
     accessBundlePermissionService: { getAccessBundlePermission } as never,
-    kmsDataKeyService: { wrapKey: async () => Buffer.from("wrapped") } as never
+    kmsDataKeyService: { wrapKey: kmsWrap } as never
   });
-  return { service, findMcpGatewaysByPublicUrlInOrgs, createWithId, authorizeResourceConsent, findMcpGatewayForShare };
+  return {
+    service,
+    calls,
+    tx,
+    findMcpGatewaysByPublicUrlInOrgs,
+    createWithId,
+    authorizeResourceConsent,
+    findMcpGatewayForShare,
+    findByProjectId,
+    kmsWrap
+  };
 };
 
 const request = (overrides: Record<string, unknown> = {}) => ({
@@ -207,6 +234,27 @@ describe("authorization request", () => {
     expect(result.refusal?.code).toBe(AgentVaultMcpAuthorizationRefusal.NotInOrg);
   });
 
+  test("a blocked app is refused after the membership check, naming the project and the app", async () => {
+    const { service } = setup({ allowedApps: { apps: { claude: false }, allowOtherApps: true } });
+    const result = await service.getAuthorizationRequest(request());
+    expect(result.refusal).toEqual({
+      code: AgentVaultMcpAuthorizationRefusal.AppNotAllowed,
+      message: "Project Payments doesn't allow Claude. Ask a project admin if you need it."
+    });
+    expect(result).not.toHaveProperty("services");
+
+    const outsider = setup({ isMember: false, allowedApps: { apps: { claude: false }, allowOtherApps: true } });
+    expect((await outsider.service.getAuthorizationRequest(request())).refusal?.code).toBe(
+      AgentVaultMcpAuthorizationRefusal.NotAMember
+    );
+  });
+
+  test("an app no saved config mentions follows other apps", async () => {
+    const { service } = setup({ allowedApps: { apps: {}, allowOtherApps: false } });
+    const result = await service.getAuthorizationRequest(request());
+    expect(result.refusal?.code).toBe(AgentVaultMcpAuthorizationRefusal.AppNotAllowed);
+  });
+
   test("a session in a sub-org of the MCP gateway's org is asked to switch to the parent", async () => {
     const { service } = setup();
     const result = await service.getAuthorizationRequest(request({ ctx: ctxIn("sub-org", ORG_A) }));
@@ -230,13 +278,13 @@ describe("authorization", () => {
   });
 
   test("inserts an MCP session in core's transaction, after locking the MCP gateway's row", async () => {
-    const { service, createWithId, authorizeResourceConsent, findMcpGatewayForShare } = setup();
+    const { service, createWithId, authorizeResourceConsent, findMcpGatewayForShare, tx } = setup();
     const result = await service.submitAuthorization(submit());
     expect(result.callbackUrl).toContain("code=x");
     expect(authorizeResourceConsent).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "agent-vault-mcp", resourceUrl: RESOURCE, orgId: ORG_A })
     );
-    expect(findMcpGatewayForShare).toHaveBeenCalledWith(`proxy-${ORG_A}`, "tx");
+    expect(findMcpGatewayForShare).toHaveBeenCalledWith(`proxy-${ORG_A}`, tx);
     expect(createWithId).toHaveBeenCalledWith(
       expect.objectContaining({
         source: "app",
@@ -249,8 +297,35 @@ describe("authorization", () => {
         userId: "user-1",
         projectId: `project-${ORG_A}`
       }),
-      "tx"
+      tx
     );
+  });
+
+  test("records the sign-in under the project's allowed-apps lock, held shared, before locking the MCP gateway", async () => {
+    const { service, calls, tx, findByProjectId } = setup();
+    await service.submitAuthorization(submit());
+    expect(calls).toEqual(["SELECT pg_advisory_xact_lock_shared(?)", "lock gateway"]);
+    expect(tx.raw).toHaveBeenCalledWith("SELECT pg_advisory_xact_lock_shared(?)", [
+      PgSqlLock.AgentVaultAllowedApps(`project-${ORG_A}`)
+    ]);
+    expect(findByProjectId).toHaveBeenCalledWith(`project-${ORG_A}`, { tx });
+  });
+
+  test("a blocked app is refused before the KMS work and the sign-in", async () => {
+    const { service, kmsWrap, authorizeResourceConsent } = setup({
+      allowedApps: { apps: { claude: false }, allowOtherApps: true }
+    });
+    await expect(service.submitAuthorization(submit())).rejects.toThrow(
+      "Project Payments doesn't allow Claude. Ask a project admin if you need it."
+    );
+    expect(kmsWrap).not.toHaveBeenCalled();
+    expect(authorizeResourceConsent).not.toHaveBeenCalled();
+  });
+
+  test("an app blocked while the sign-in was in flight is refused under the lock", async () => {
+    const { service, createWithId } = setup({ allowedAppsInTx: { apps: { claude: false }, allowOtherApps: true } });
+    await expect(service.submitAuthorization(submit())).rejects.toThrow(BadRequestError);
+    expect(createWithId).not.toHaveBeenCalled();
   });
 
   test("refuses when the MCP gateway was deleted or its URL moved before the transaction", async () => {
