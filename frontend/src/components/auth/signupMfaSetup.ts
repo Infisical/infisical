@@ -62,6 +62,7 @@ export const useSignupMfaSetup = ({ orgId, entry, onDone, onEnableFailed }: Opti
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [isEnabling, setIsEnabling] = useState(false);
   const hasTrackedView = useRef(false);
+  const hasSkipped = useRef(false);
 
   useEffect(() => {
     if (hasTrackedView.current || !orgId) return;
@@ -84,11 +85,15 @@ export const useSignupMfaSetup = ({ orgId, entry, onDone, onEnableFailed }: Opti
   // Skipping while MFA is being turned on would leave it on after the user chose to skip.
   const skip = () => {
     if (isEnabling) return;
+    hasSkipped.current = true;
     trackResolved("skipped", "none");
     onDone();
   };
 
+  // Skip stays available while the factor is still being enrolled, so an enrollment that lands
+  // after the user skipped must not turn MFA on behind the closed prompt and lose its recovery codes.
   const enable = async ({ method, activationMfaSessionId }: TMfaEnrollResult) => {
+    if (hasSkipped.current) return;
     setIsEnabling(true);
     try {
       const result = await activateMfa({
