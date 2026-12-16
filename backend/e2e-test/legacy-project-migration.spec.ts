@@ -277,6 +277,25 @@ describe("Legacy project migration", () => {
     ]);
   });
 
+  test("commits an environment's root folder last and gives the environment its first tree checkpoint there", async () => {
+    const legacy = await newLegacyProject("bot");
+    const subfolderId = await legacy.addFolder("backend");
+    await legacy.addSecret({ key: "IN_ROOT", values: ["a"] });
+    await legacy.addSecret({ key: "IN_SUBFOLDER", values: ["b"], folderId: subfolderId });
+    const root = await testDb(TableName.SecretFolder).where({ id: legacy.folderId }).first();
+    if (!root) throw new Error("The legacy project's root folder is missing");
+
+    await migration().migrateProject({ projectId: legacy.projectId, dryRun: false });
+
+    const commits = await testDb(TableName.FolderCommit).where({ envId: root.envId }).orderBy("commitId", "asc");
+    expect(commits.map(({ folderId }) => folderId)).toEqual([subfolderId, legacy.folderId]);
+    const treeCheckpoints = await testDb(TableName.FolderTreeCheckpoint).whereIn(
+      "folderCommitId",
+      commits.map(({ id }) => id)
+    );
+    expect(treeCheckpoints.map(({ folderCommitId }) => folderCommitId)).toEqual([commits[1].id]);
+  });
+
   test("upgrades the secrets of an environment pending deletion, so a restore brings them back", async () => {
     const legacy = await newLegacyProject("bot");
     const removedFolderId = await legacy.addEnvironment("old");

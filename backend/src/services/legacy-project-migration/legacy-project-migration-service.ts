@@ -95,7 +95,7 @@ type TLegacyProjectMigrationServiceFactoryDep = {
   // checkpoints they would queue there are queued here, after the commit. The upgrade script has no queue.
   folderCommitService: Pick<
     TFolderCommitServiceFactory,
-    "createCommit" | "createFolderCheckpoint" | "getLatestCheckpoint"
+    "createCommit" | "createFolderCheckpoint" | "getLatestCheckpoint" | "createFolderTreeCheckpoint"
   >;
   folderCommitQueueService?: Pick<TFolderCommitQueueServiceFactory, "scheduleTreeCheckpoint">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -332,11 +332,18 @@ export const legacyProjectMigrationServiceFactory = ({
   // same versions the checkpoint does: the newest shared version of each secret in the folder.
   // A folder whose environment is pending deletion can't take a commit, so it is skipped. If the environment is
   // restored, the folder's first commit takes a checkpoint of what the upgrade wrote, unless it already had one.
+  // An environment's root folder is committed last, so a rollback of the whole environment to that commit restores
+  // every upgraded folder, and an environment without a tree checkpoint gets its first one at that commit, which a
+  // rollback to it needs. The tree checkpoints the commits would queue are queued by the caller after commit.
   const $recordUpgradeInHistory = async (
     rows: TV3Rows,
-    folderIdsPendingDeletion: Set<string>,
+    folders: { id: string; parentId?: string | null; environmentDeleteAfter?: Date | null }[],
     tx: Knex
   ): Promise<Set<string>> => {
+    const folderIdsPendingDeletion = new Set(
+      folders.filter(({ environmentDeleteAfter }) => environmentDeleteAfter).map(({ id }) => id)
+    );
+    const rootFolderIds = new Set(folders.filter(({ parentId }) => !parentId).map(({ id }) => id));
     const secretIds = new Set(rows.secrets.map(({ id }) => id));
     const newestByFolder = new Map<string, Map<string, TV3Rows["versions"][number]>>();
     rows.versions
@@ -356,7 +363,11 @@ export const legacyProjectMigrationServiceFactory = ({
       });
 
     const envIds = new Set<string>();
-    for (const [folderId, bySecret] of newestByFolder) {
+    const rootCommitIdByEnv = new Map<string, string>();
+    const rootsLast = [...newestByFolder].sort(
+      ([a], [b]) => Number(rootFolderIds.has(a)) - Number(rootFolderIds.has(b))
+    );
+    for (const [folderId, bySecret] of rootsLast) {
       // eslint-disable-next-line no-await-in-loop
       const commit = await folderCommitService.createCommit(
         {
@@ -381,6 +392,12 @@ export const legacyProjectMigrationServiceFactory = ({
         await folderCommitService.createFolderCheckpoint({ folderId, folderCommitId: commit.id, force: true, tx });
       }
       envIds.add(commit.envId);
+      if (rootFolderIds.has(folderId)) rootCommitIdByEnv.set(commit.envId, commit.id);
+    }
+
+    for (const [envId, rootCommitId] of rootCommitIdByEnv) {
+      // eslint-disable-next-line no-await-in-loop
+      await folderCommitService.createFolderTreeCheckpoint(envId, rootCommitId, tx);
     }
     return envIds;
   };
@@ -575,11 +592,7 @@ export const legacyProjectMigrationServiceFactory = ({
     const historyEnvIds = await projectDAL.transaction(async (tx) => {
       await $limitTransaction(tx);
       await $writeInTransaction(tx, rows);
-      return $recordUpgradeInHistory(
-        rows,
-        new Set(folders.filter(({ environmentDeleteAfter }) => environmentDeleteAfter).map(({ id }) => id)),
-        tx
-      );
+      return $recordUpgradeInHistory(rows, folders, tx);
     });
 
     // A failure here leaves the upgrade in place: the next commit in that environment queues its tree checkpoint.
