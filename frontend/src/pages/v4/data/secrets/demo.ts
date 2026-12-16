@@ -71,8 +71,6 @@ const importedGroupsAt = (
   environment: string,
   path: string
 ) => {
-  const roots = importsAt(state, projectId, environment, path);
-  const resolved = new Set(roots.map(sourceKey));
   const secretsAt = (sourceEnvironment: string, sourcePath: string): DemoImportedSecret[] =>
     state.secrets
       .filter(
@@ -87,49 +85,58 @@ const importedGroupsAt = (
         version: secret.version,
         value: secret.value ?? ""
       }));
-  const nested = (sourceEnvironment: string, sourcePath: string): DemoImportedSecret[] =>
-    importsAt(state, projectId, sourceEnvironment, sourcePath)
-      .filter((entry) => !isForeign(projectId, entry) && !entry.isReplication)
-      .filter((entry) => {
-        if (resolved.has(sourceKey(entry))) return false;
-        resolved.add(sourceKey(entry));
-        return true;
-      })
-      .flatMap((entry) => [
-        ...secretsAt(entry.importEnv.slug, entry.importPath),
-        ...nested(entry.importEnv.slug, entry.importPath)
-      ]);
-  return roots
-    .filter(
-      (entry, index) => roots.findIndex((root) => sourceKey(root) === sourceKey(entry)) === index
-    )
-    .map((entry) => {
-      let secrets: DemoImportedSecret[];
-      if (isForeign(projectId, entry))
-        secrets = foreignImportKeys(entry).map((key) => ({
-          id: `${entry.id}:${key}`,
-          key,
-          version: 1,
-          value: `fake-${key.toLowerCase().replaceAll("_", "-")}`
-        }));
-      // Demo replication is approved on creation, so the source's secrets are already replicated.
-      else if (entry.isReplication)
-        secrets = secretsAt(entry.importEnv.slug, entry.importPath).map((secret) => ({
-          ...secret,
-          id: `${entry.id}:${secret.key}`
-        }));
+  const secretsOf = (entry: DemoImport): DemoImportedSecret[] => {
+    if (isForeign(projectId, entry))
+      return foreignImportKeys(entry).map((key) => ({
+        id: `${entry.id}:${key}`,
+        key,
+        version: 1,
+        value: `fake-${key.toLowerCase().replaceAll("_", "-")}`
+      }));
+    const secrets = secretsAt(entry.importEnv.slug, entry.importPath);
+    // Demo replication is approved on creation, so the source's secrets are already replicated.
+    return entry.isReplication
+      ? secrets.map((secret) => ({ ...secret, id: `${entry.id}:${secret.key}` }))
+      : secrets;
+  };
+  // Walks imports like the backend resolver: one level at a time from a stack, so the last import's nested
+  // sources resolve first, and a source already resolved anywhere adds nothing again.
+  const groups: {
+    importId: string;
+    environment: string;
+    secretPath: string;
+    secrets: DemoImportedSecret[];
+  }[] = [];
+  const resolved = new Set<string>();
+  const stack: { imports: DemoImport[]; parent?: DemoImportedSecret[] }[] = [
+    { imports: importsAt(state, projectId, environment, path) }
+  ];
+  while (stack.length) {
+    const { imports, parent } = stack.pop()!;
+    const batch = imports.filter(
+      (entry, index) =>
+        !resolved.has(sourceKey(entry)) &&
+        imports.findIndex((other) => sourceKey(other) === sourceKey(entry)) === index
+    );
+    batch.forEach((entry) => resolved.add(sourceKey(entry)));
+    batch.forEach((entry) => {
+      const secrets = secretsOf(entry);
+      if (!isForeign(projectId, entry) && !entry.isReplication)
+        stack.push({
+          imports: importsAt(state, projectId, entry.importEnv.slug, entry.importPath),
+          parent: secrets
+        });
+      if (parent) parent.push(...secrets);
       else
-        secrets = [
-          ...secretsAt(entry.importEnv.slug, entry.importPath),
-          ...nested(entry.importEnv.slug, entry.importPath)
-        ];
-      return {
-        importId: entry.id,
-        environment: entry.importEnv.slug,
-        secretPath: entry.importPath,
-        secrets
-      };
+        groups.push({
+          importId: entry.id,
+          environment: entry.importEnv.slug,
+          secretPath: entry.importPath,
+          secrets
+        });
     });
+  }
+  return groups;
 };
 
 const overviewOf = (

@@ -1466,6 +1466,10 @@ const OverviewPageContent = () => {
           candidate.environment === entry.source.environment &&
           candidate.secretPath === entry.source.path
     );
+  const importedSecrets = (entry: Of<"import">) =>
+    (importGroupOf(entry)?.secrets ?? []).map((secret) =>
+      toImportedSecret(projectId, entry.environment, entry.path, secret, valueStore.values)
+    );
   const sourceSecrets = (entry: Of<"import">) => {
     const group = importGroupOf(entry);
     const destination = { project: projectId, environment: entry.environment, path: entry.path };
@@ -1478,17 +1482,10 @@ const OverviewPageContent = () => {
         .flatMap((candidate) => candidate.secrets.map((secret) => secret.key))
     ]);
     const seen = new Set<string>();
-    return (group?.secrets ?? []).map((secret) => {
-      const resource = toImportedSecret(
-        projectId,
-        entry.environment,
-        entry.path,
-        secret,
-        valueStore.values
-      );
-      const duplicate = seen.has(secret.key);
-      seen.add(secret.key);
-      return duplicate || shadowing.has(secret.key)
+    return importedSecrets(entry).map((resource) => {
+      const duplicate = seen.has(resource.name);
+      seen.add(resource.name);
+      return duplicate || shadowing.has(resource.name)
         ? {
             ...resource,
             value: {
@@ -1761,7 +1758,7 @@ const OverviewPageContent = () => {
         (resource): resource is Of<"import"> =>
           resource.kind === "import" && !resource.revoked && scopeMatches(resource, scope)
       )
-      .flatMap(sourceSecrets);
+      .flatMap(importedSecrets);
     const seen = new Set<string>();
     return [...local, ...inherited].filter((secret) => {
       if (seen.has(secret.name) || secret.value.status === "unreadable") return false;
