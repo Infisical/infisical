@@ -924,15 +924,16 @@ const tagAround = (text: string, index: number) => {
   return text.slice(open, jsxTagEnd(text, props));
 };
 
-/** The spans of the arrays typed as DataTableColumn, so a render in a form step or a menu is left alone. */
+/** The spans of the statements typed as DataTableColumn arrays, so a render in a form step or a menu is left alone. */
 const columnArrays = (text: string) =>
-  [...text.matchAll(/DataTableColumn<[^=;]*?\[\]\s*(?:=>|=)\s*\(?\s*\[/g)].map((match) => {
+  [...text.matchAll(/DataTableColumn<[^;]*?\[\]/g)].map((match) => {
     const start = (match.index ?? 0) + match[0].length;
     let depth = 0;
     let end = start;
-    while (end < text.length && (depth > 0 || text[end] !== "]")) {
-      if (text[end] === "[") depth += 1;
-      else if (text[end] === "]") depth -= 1;
+    while (end < text.length && (depth > 0 || text[end] !== ";")) {
+      if ("([{".includes(text[end])) depth += 1;
+      else if (")]}".includes(text[end])) depth -= 1;
+      if (depth < 0) break;
       end += 1;
     }
     return { start, end };
