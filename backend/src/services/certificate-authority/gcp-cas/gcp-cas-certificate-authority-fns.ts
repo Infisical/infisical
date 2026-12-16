@@ -717,7 +717,7 @@ export const GcpCasCertificateAuthorityFns = ({
 
   const validateConnectionForProject = async (appConnectionId: string, projectId: string, actor: TActorContext) => {
     const appConnection = await appConnectionDAL.findById(appConnectionId);
-    if (!appConnection || appConnection.orgId !== actor.orgId) {
+    if (!appConnection || appConnection.orgId !== actor.org.id) {
       throw caAppConnectionNotFoundError(appConnectionId, AppConnection.GCP);
     }
 

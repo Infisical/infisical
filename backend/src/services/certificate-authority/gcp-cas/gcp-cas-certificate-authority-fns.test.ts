@@ -444,7 +444,7 @@ const storedCa = (
 });
 
 const ORG_ID = "org-1";
-const actor = { orgId: ORG_ID } as Parameters<
+const actor = { org: { id: ORG_ID } } as unknown as Parameters<
   ReturnType<typeof GcpCasCertificateAuthorityFns>["createCertificateAuthority"]
 >[0]["actor"];
 
