@@ -3,11 +3,12 @@ import { webcrypto } from "node:crypto";
 import * as x509 from "@peculiar/x509";
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { getPqcCrypto, initializePqcSupport } from "@app/lib/crypto/pqc";
 import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
-import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
+import { BadRequestError } from "@app/lib/errors";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
 import { CaStatus, InternalCaType } from "../certificate-authority-enums";
@@ -1034,7 +1035,7 @@ describe("composite key algorithm guards", () => {
           notAfter: "2030-01-01",
           actor: { org: { id: "org-1" }, principal: { type: "user", id: "u1" } } as never
         })
-      ).rejects.toThrow(ForbiddenRequestError);
+      ).rejects.toThrow(PermissionDeniedError);
 
       await expect(
         service.generateIntermediateCaCertificate({

@@ -335,7 +335,8 @@ export const pkiResourceAccessServiceFactory = ({
       const orgAccess = await membershipService.findEffectiveOrgMembership(
         {
           actor: principalActor,
-          orgId: actor.org.id
+          orgId: actor.org.id,
+          anyStatus: true
         },
         { readFrom: ReadFrom.Primary }
       );

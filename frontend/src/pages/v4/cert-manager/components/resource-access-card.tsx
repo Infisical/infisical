@@ -600,13 +600,46 @@ export const PkiResourceAccessSheetModal = ({
   resourceId: string;
   resourceName: string;
 }) => {
-  const { data: summary } = useV4Adapter("pkiPolicies").useResourceAccess({
+  const {
+    data: summary,
+    isPending,
+    error
+  } = useV4Adapter("pkiPolicies").useResourceAccess({
     resourceType,
     resourceId,
     enabled: open && Boolean(resourceId)
   });
 
-  if (!summary) return null;
+  if (!summary) {
+    return (
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent size="md">
+          <SheetHeader>
+            <SheetTitle>Manage access</SheetTitle>
+            <SheetDescription>{`Manage roles for ${resourceName}.`}</SheetDescription>
+          </SheetHeader>
+          <SheetBody>
+            {isPending ? (
+              <SmallText muted>Loading access roles...</SmallText>
+            ) : (
+              <EmptyState
+                size="sm"
+                icon="users"
+                title="Could not load access roles"
+                description={error instanceof Error ? error.message : "Try again in a moment."}
+              />
+            )}
+          </SheetBody>
+          <SheetFooter>
+            <Separator />
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Close
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+    );
+  }
 
   return (
     <ManageResourceAccessSheet

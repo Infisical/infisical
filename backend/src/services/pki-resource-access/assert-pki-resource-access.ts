@@ -7,8 +7,8 @@ import {
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
-import { ForbiddenRequestError } from "@app/lib/errors";
 
 export const assertPkiResourceAccess = async ({
   pkiResourcePermissionService,
@@ -38,7 +38,11 @@ export const assertPkiResourceAccess = async ({
       action === PkiResourcePermissionActions.Read ? undefined : { readFrom: ReadFrom.Primary }
     );
     if (deniedMessage && !resourcePermission.can({ action, subject })) {
-      throw new ForbiddenRequestError({ message: deniedMessage });
+      const err = new PermissionDeniedError({
+        denial: { action, subject, matchedRules: [] }
+      });
+      err.message = deniedMessage;
+      throw err;
     }
     resourcePermission.assert({ action, subject });
     return;
