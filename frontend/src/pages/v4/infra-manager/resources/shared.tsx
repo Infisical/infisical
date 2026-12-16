@@ -12,8 +12,7 @@ import {
 } from "@app/hooks/api/infraManager";
 
 import { failed, saved } from "../../access/toast";
-import { useV4Adapter } from "../../data/adapters";
-import { orgHref, useGo } from "../../links";
+import { orgHref } from "../../links";
 
 export const infraHref = (orgId: string, projectId: string, path = "") =>
   orgHref(orgId, `/projects/infra-management/${projectId}${path}`);
@@ -35,22 +34,6 @@ export const useInfraScope = () => {
 export const useInfraStack = () => {
   const { orgId, projectId, stackId } = useInfraScope();
   return { orgId, projectId, stackId: stackId ?? "", stack: { projectId, stackId: stackId ?? "" } };
-};
-
-// What every page of a stack passes to its PageHeader: which stack it is. The sidebar lists its other pages.
-export const useStackHeader = () => {
-  const { orgId, projectId, stackId } = useInfraStack();
-  const { stack } = useV4Adapter("infraManager").useInfraProject(projectId, stackId);
-  const go = useGo();
-  return {
-    breadcrumb: [
-      { label: "Stacks", link: go.link(infraHref(orgId, projectId, "/stacks")) },
-      {
-        label: stack?.name ?? "Stack",
-        link: go.link(stackHref(orgId, projectId, stackId, "/overview"))
-      }
-    ]
-  };
 };
 
 export const BADGE_TONE: Record<InfraTone, BadgeTone> = {

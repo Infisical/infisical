@@ -60,7 +60,7 @@ import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { useGo, v4Path } from "../../links";
 import { InfraLoadError } from "../resources/load-error";
-import { attempt, stackHref, useStackHeader } from "../resources/shared";
+import { attempt, stackHref } from "../resources/shared";
 
 const route = v4Path(
   "/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/state"
@@ -122,7 +122,6 @@ const versionBadges = (currentId?: string) => (version: TInfraStateVersion) =>
 export const InfraStatePage = () => {
   const { orgId, projectId, stackId } = useParams({ from: route });
   const stack = { projectId, stackId };
-  const stackHeader = useStackHeader();
   const go = useGo();
   const { useInfraProject, actions } = useV4Adapter("infraManager");
   const infraProject = useInfraProject(projectId, stackId);
@@ -279,7 +278,6 @@ export const InfraStatePage = () => {
       <PageTitle title="State" />
       <Stack gap={24}>
         <PageHeader
-          {...stackHeader}
           title="State"
           description="The resources this stack manages, its outputs, and every stored state version."
           actions={

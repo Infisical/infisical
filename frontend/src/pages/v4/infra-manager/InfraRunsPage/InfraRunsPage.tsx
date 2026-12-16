@@ -23,7 +23,6 @@ import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { InfraLoadError } from "../resources/load-error";
 import { RunsTable } from "../resources/runs-table";
-import { useStackHeader } from "../resources/shared";
 import { StartRunDialog } from "../resources/start-run-dialog";
 
 const route = v4Path(
@@ -50,7 +49,6 @@ const VIEWS: { value: string; label: string; match: (run: TInfraRun) => boolean 
 
 export const InfraRunsPage = () => {
   const { orgId, projectId, stackId } = useParams({ from: route });
-  const stackHeader = useStackHeader();
   const { runs, settings, isPending, loadError, hasMoreRuns, isLoadingMoreRuns, loadMoreRuns } =
     useV4Adapter("infraManager").useInfraProject(projectId, stackId);
   const startRunBlocker = isPending ? null : getInfraStartRunSetupBlocker(settings);
@@ -104,7 +102,6 @@ export const InfraRunsPage = () => {
       <PageTitle title="Runs" />
       <Stack gap={24}>
         <PageHeader
-          {...stackHeader}
           title="Runs"
           description="Plans and applies for this stack, including speculative plans from pull requests."
           actions={

@@ -42,7 +42,7 @@ import { useProjectPermission } from "../../access/permissions";
 import { useV4Adapter } from "../../data/adapters";
 import { useGo } from "../../links";
 import { InfraLoadError } from "../resources/load-error";
-import { attempt, infraHref, useInfraScope, useStackHeader } from "../resources/shared";
+import { attempt, infraHref, useInfraScope } from "../resources/shared";
 import { VariableSheet } from "../resources/variable-sheet";
 
 const ENVIRONMENT_RESTRICTED =
@@ -81,7 +81,6 @@ export const InfraVariablesPage = ({ embedded = false }: { embedded?: boolean })
     variable.category === InfraVariableCategory.Environment && !canManageEnvironment
       ? ENVIRONMENT_RESTRICTED
       : undefined;
-  const stackHeader = useStackHeader();
   const [variableSheet, setVariableSheet] = useState<{ variable?: TInfraVariable }>();
   const [deleting, setDeleting] = useState<TInfraVariable>();
 
@@ -158,7 +157,6 @@ export const InfraVariablesPage = ({ embedded = false }: { embedded?: boolean })
           </div>
         ) : (
           <PageHeader
-            {...stackHeader}
             title="Variables"
             description={INFRA_STACK_COPY.stackVariablesDescription}
             actions={

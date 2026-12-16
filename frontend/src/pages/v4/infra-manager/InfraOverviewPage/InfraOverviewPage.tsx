@@ -29,7 +29,7 @@ import { useGo, v4Path } from "../../links";
 import { InfraLoadError } from "../resources/load-error";
 import { RunsTable } from "../resources/runs-table";
 import { SetupChecklist } from "../resources/setup-checklist";
-import { infraHref, stackHref, useStackHeader } from "../resources/shared";
+import { infraHref, stackHref } from "../resources/shared";
 import { StartRunDialog } from "../resources/start-run-dialog";
 
 const route = v4Path(
@@ -38,7 +38,6 @@ const route = v4Path(
 
 export const InfraOverviewPage = () => {
   const { orgId, projectId, stackId } = useParams({ from: route });
-  const stackHeader = useStackHeader();
   const infraProject = useV4Adapter("infraManager").useInfraProject(projectId, stackId);
   const go = useGo();
   const [starting, setStarting] = useState(false);
@@ -60,7 +59,6 @@ export const InfraOverviewPage = () => {
       <PageTitle title="Overview" />
       <Stack gap={24}>
         <PageHeader
-          {...stackHeader}
           title="Overview"
           description="The current state of this stack's infrastructure and its most recent runs."
           actions={

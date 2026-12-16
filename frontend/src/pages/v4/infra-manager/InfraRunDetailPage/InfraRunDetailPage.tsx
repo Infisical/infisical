@@ -59,7 +59,6 @@ import {
   BADGE_TONE,
   ChangeSummary,
   stackHref,
-  useStackHeader,
   RunKindBadge,
   RunStatusBadge
 } from "../resources/shared";
@@ -136,7 +135,6 @@ const PlanChanges = ({ run }: { run: TInfraRun }) => {
 export const InfraRunDetailPage = () => {
   const { orgId, projectId, stackId, runId } = useParams({ from: route });
   const stack = { projectId, stackId };
-  const stackHeader = useStackHeader();
   const { useInfraProject, actions } = useV4Adapter("infraManager");
   const { runs, isPending, loadError } = useInfraProject(projectId, stackId, runId);
   const go = useGo();
@@ -216,7 +214,7 @@ export const InfraRunDetailPage = () => {
       <Stack gap={24}>
         <PageHeader
           title={title}
-          breadcrumb={[...stackHeader.breadcrumb, { label: "Runs", link: go.link(runsHref) }]}
+          breadcrumb={[{ label: "Runs", link: go.link(runsHref) }]}
           badges={
             <>
               <RunStatusBadge run={run} />

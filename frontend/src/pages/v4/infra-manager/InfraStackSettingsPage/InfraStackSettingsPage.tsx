@@ -30,7 +30,7 @@ import {
   StackSourceSettingsForm
 } from "../InfraSettingsPage/version-control";
 import { InfraLoadError } from "../resources/load-error";
-import { attempt, infraHref, useInfraStack, useStackHeader } from "../resources/shared";
+import { attempt, infraHref, useInfraStack } from "../resources/shared";
 
 const StackDetailsForm = () => {
   const { projectId, stackId, stack: ref } = useInfraStack();
@@ -135,7 +135,6 @@ const DeleteStackCard = () => {
 
 export const InfraStackSettingsPage = () => {
   const { projectId, stackId } = useInfraStack();
-  const stackHeader = useStackHeader();
   const { isPending, settingsLoadError: loadError } = useV4Adapter("infraManager").useInfraProject(
     projectId,
     stackId
@@ -161,7 +160,6 @@ export const InfraStackSettingsPage = () => {
       <PageTitle title="Stack settings" />
       <Stack gap={24}>
         <PageHeader
-          {...stackHeader}
           title="Settings"
           description="This stack's folder, branch, engine and run behavior. The gateway and repository are set on the project."
         />
