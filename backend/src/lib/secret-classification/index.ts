@@ -2,11 +2,12 @@ import RE2 from "re2";
 
 import { BETTERLEAKS_RULES } from "./betterleaks-rules";
 import { INFISICAL_RULES } from "./infisical-rules";
+import { TSecretClassificationRule } from "./secret-classification-types";
 
 const MAX_VALUE_LENGTH = 10_000;
 const TEST_KEY_PREFIXES = ["sk_test_", "rk_test_"];
 
-let compiledRules: { id: string; keywords: string[]; entropy?: number; pattern: RE2 }[] | undefined;
+let compiledRules: (Omit<TSecretClassificationRule, "regex"> & { pattern: RE2 })[] | undefined;
 
 const getRules = () => {
   compiledRules ??= [...INFISICAL_RULES, ...BETTERLEAKS_RULES].map(({ regex, ...rule }) => ({
@@ -40,7 +41,10 @@ export const classifySecretValue = (rawValue: string): string | null => {
   for (const rule of getRules()) {
     if (rule.keywords.some((keyword) => lowerCaseValue.includes(keyword))) {
       const match = rule.pattern.exec(value);
-      if (match?.[0] === value && (rule.entropy === undefined || shannonEntropy(match[1] ?? value) > rule.entropy)) {
+      if (
+        match?.[0] === value &&
+        (rule.entropy === undefined || shannonEntropy(match[rule.secretGroup ?? 1] ?? value) > rule.entropy)
+      ) {
         return rule.id;
       }
     }

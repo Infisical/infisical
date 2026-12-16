@@ -2112,10 +2112,10 @@ export const secretV2BridgeServiceFactory = ({
     }
     if (!secret) throw new NotFoundError({ message: `Secret with name '${secretName}' not found` });
 
-    let secretValue = secret.encryptedValue
+    const storedSecretValue = secret.encryptedValue
       ? secretManagerDecryptor({ cipherTextBlob: secret.encryptedValue }).toString()
       : "";
-    void secretClassificationQueue.record([{ id: secret.id, value: secretValue }], { clearUnmatched: false });
+    let secretValue = storedSecretValue;
     if (shouldExpandSecretReferences && secretValue && viewSecretValue) {
       // eslint-disable-next-line
       const expandedSecretValue = await expandSecretReferences({
@@ -2150,6 +2150,12 @@ export const secretV2BridgeServiceFactory = ({
       }
 
       secretValueHidden = false;
+      // An older version carries the live secret's id, and its value says nothing about the current one.
+      if (version === undefined) {
+        void secretClassificationQueue.record([{ id: secret.id, value: storedSecretValue }], {
+          clearUnmatched: false
+        });
+      }
     }
 
     reportReferencesOf(environment, path, secret.key);
@@ -2906,9 +2912,9 @@ export const secretV2BridgeServiceFactory = ({
             tx
           });
 
-          bulkInsertedSecrets.forEach((el, i) =>
-            writtenValues.push({ id: el.id, value: secretsToCreate[i]?.secretValue })
-          );
+          // The inserted rows come back in the database's order, not the input's.
+          const createdValueByKey = new Map(secretsToCreate.map((el) => [el.secretKey, el.secretValue]));
+          bulkInsertedSecrets.forEach((el) => writtenValues.push({ id: el.id, value: createdValueByKey.get(el.key) }));
           updatedSecrets.push(
             ...bulkInsertedSecrets.map((el, i) => ({
               ...el,

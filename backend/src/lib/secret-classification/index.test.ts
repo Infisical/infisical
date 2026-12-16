@@ -39,6 +39,10 @@ describe("classifySecretValue", () => {
     [fake("abc8", "Q~", "x7Kp2mQ9vLr4TzBn8WcDf3GhJ5sYu1AeRt"), "azure-ad-client-secret"],
     [fake("fw", "_x7Kp2mQ9vLr4TzBn8WcDf3Gh"), "fireworks-api-key"],
     [GCP_SERVICE_ACCOUNT, "gcp-service-account"],
+    [
+      fake("Endpoint=https://aaa.azconfig.io;Id=aaaa;", "Secret=", "x7Kp2mQ9vLr4TzBn8WcDf3GhJ5sYu1AeRt0Zq6Mv"),
+      "azure-app-configuration-connection-string"
+    ],
     ["postgres://app:s3cr3t@db.internal:5432/app", "postgres-connection-string"],
     ["jdbc:postgresql://db.internal:5432/app?user=app&password=s3cr3t", "postgres-connection-string"],
     ["mysql://app:s3cr3t@db.internal:3306/app", "mysql-connection-string"],

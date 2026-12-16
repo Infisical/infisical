@@ -104,6 +104,7 @@ export const BETTERLEAKS_RULES: TSecretClassificationRule[] = [
     regex:
       "(?i)Endpoint=(?P<azure_appconfig_endpoint>https://[a-z0-9-]+\\.azconfig\\.io);Id=(?P<azure_appconfig_id>[^;\\s'\"]{4,80});Secret=([A-Za-z0-9+/]{36,100}={0,2})",
     keywords: ["azconfig.io", "endpoint=", "secret="],
+    secretGroup: 3,
     entropy: 3.5
   },
   {
