@@ -26,19 +26,18 @@ import styles from "./key-scope.module.css";
 
 export type KeyAnnotation = "comment" | "tags";
 
-const sameTags = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((tag) => b.includes(tag));
+const sameTags = (a: readonly string[], b: readonly string[]) => {
+  const other = new Set(b);
+  return a.length === b.length && a.every((tag) => other.has(tag));
+};
 
 function TagList({ tags, removed = [] }: { tags: readonly string[]; removed?: readonly string[] }) {
+  const gone = new Set(removed);
   if (!tags.length) return <span className={styles.muted}>No tags</span>;
   return (
     <span className={styles.tags}>
       {tags.map((tag) => (
-        <Badge
-          key={tag}
-          tone="outline"
-          className={removed.includes(tag) ? styles.removed : undefined}
-        >
+        <Badge key={tag} tone="outline" className={gone.has(tag) ? styles.removed : undefined}>
           {tag}
         </Badge>
       ))}
@@ -59,8 +58,8 @@ function CommentBody({
   return (
     <>
       {differs && (
-        <Alert tone="warn" title="Comments differ across these environments">
-          Saving replaces each existing comment with this one.
+        <Alert tone="warn">
+          Comments differ across these environments. Saving replaces each one.
         </Alert>
       )}
       <Field label="Comment">
@@ -68,12 +67,77 @@ function CommentBody({
           autoFocus
           className={styles.textarea}
           value={draft}
-          placeholder={
-            differs ? "Write a comment for every selected environment" : "Add a comment..."
-          }
+          placeholder="Add a comment..."
           onChange={(event) => onDraftChange(event.target.value)}
         />
       </Field>
+    </>
+  );
+}
+
+function TagFields({
+  tags,
+  replace,
+  removals,
+  tagOptions,
+  canCreateTags,
+  labelOf,
+  onTagsChange,
+  onReplaceChange
+}: {
+  tags: string[];
+  replace: boolean;
+  removals: { secret: Secret; removed: string[] }[];
+  tagOptions: string[];
+  canCreateTags: boolean;
+  labelOf: (environment: string) => string;
+  onTagsChange: (tags: string[]) => void;
+  onReplaceChange: (replace: boolean) => void;
+}) {
+  const [created, setCreated] = useState<string[]>([]);
+  const [error, setError] = useState<string>();
+  const createTag = (query: string) => {
+    const parsed = slugSchema().safeParse(query.trim());
+    if (!parsed.success) {
+      setError("Tag must be slug-friendly");
+      return;
+    }
+    setError(undefined);
+    setCreated((current) => [...new Set([...current, parsed.data])]);
+    onTagsChange([...new Set([...tags, parsed.data])]);
+  };
+  return (
+    <>
+      <Field label="Tags" error={error}>
+        <Combobox
+          multiple
+          label="Tags"
+          options={[...new Set([...tagOptions, ...created])]
+            .sort()
+            .map((tag) => ({ value: tag, label: tag }))}
+          value={tags}
+          placeholder="Select or create tags..."
+          noMatchText="No tags match search"
+          invalid={Boolean(error)}
+          onValueChange={(value) => {
+            onTagsChange(value);
+            setError(undefined);
+          }}
+          onCreate={canCreateTags ? createTag : undefined}
+        />
+      </Field>
+      <Switch checked={replace} onCheckedChange={onReplaceChange} label="Replace existing tags" />
+      {replace && removals.length > 0 && tags.length > 0 && (
+        <Alert tone="warn" title="Replacing removes existing tags">
+          <ul className={styles.changes}>
+            {removals.map(({ secret, removed }) => (
+              <li key={secret.environment}>
+                {`${removed.join(", ")} from ${labelOf(secret.environment)}`}
+              </li>
+            ))}
+          </ul>
+        </Alert>
+      )}
     </>
   );
 }
@@ -102,19 +166,17 @@ export function KeyAnnotateDialog({
   onClose: () => void;
 }) {
   const [chosen, setChosen] = useState(() => eligibleTargets(targets));
+  const [tags, setTags] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const chosenSet = new Set(chosen);
+  const tagSet = new Set(tags);
   const selected = targets.flatMap((target) =>
-    target.secret && !target.block && chosen.includes(target.environment.value)
-      ? [target.secret]
-      : []
+    target.secret && !target.block && chosenSet.has(target.environment.value) ? [target.secret] : []
   );
   const comments = new Set(selected.map((secret) => secret.comment));
   const [commentDraft, setCommentDraft] = useState<string>();
   const comment = commentDraft ?? (comments.size === 1 ? [...comments][0] : "");
-  const [tags, setTags] = useState<string[]>([]);
-  const [created, setCreated] = useState<string[]>([]);
   const [replace, setReplace] = useState(false);
-  const [tagError, setTagError] = useState<string>();
 
   const nextTags = (secret: Secret) => (replace ? tags : [...new Set([...secret.tags, ...tags])]);
   const updates: TargetUpdate[] =
@@ -127,7 +189,7 @@ export function KeyAnnotateDialog({
           .map((secret) => ({ secret, patch: { tags: nextTags(secret) } }));
   const removals = replace
     ? selected
-        .map((secret) => ({ secret, removed: secret.tags.filter((tag) => !tags.includes(tag)) }))
+        .map((secret) => ({ secret, removed: secret.tags.filter((tag) => !tagSet.has(tag)) }))
         .filter((entry) => entry.removed.length)
     : [];
 
@@ -139,8 +201,12 @@ export function KeyAnnotateDialog({
   const noun = kind === "comment" ? "comment" : "tags";
   const save = async () => {
     setSaving(true);
-    const outcomes = await onUpdateTargets(updates);
-    setSaving(false);
+    let outcomes: TargetOutcome[];
+    try {
+      outcomes = await onUpdateTargets(updates);
+    } finally {
+      setSaving(false);
+    }
     reportOutcomes(outcomes, labelOf, {
       done: `Updated the ${noun} on ${name}`,
       failed: `Couldn't update the ${noun} on ${name}`
@@ -148,17 +214,6 @@ export function KeyAnnotateDialog({
     const failed = outcomes.filter((outcome) => outcome.status === "failed");
     if (failed.length) setChosen(failed.map((outcome) => outcome.environment));
     else onClose();
-  };
-
-  const createTag = (query: string) => {
-    const parsed = slugSchema().safeParse(query.trim());
-    if (!parsed.success) {
-      setTagError("Tag must be slug-friendly");
-      return;
-    }
-    setTagError(undefined);
-    setCreated((current) => [...new Set([...current, parsed.data])]);
-    setTags((current) => [...new Set([...current, parsed.data])]);
   };
 
   const details: Record<string, ReactNode> = {};
@@ -173,14 +228,17 @@ export function KeyAnnotateDialog({
         <TagList
           tags={secret.tags}
           removed={
-            chosen.includes(secret.environment) && replace
-              ? secret.tags.filter((tag) => !tags.includes(tag))
+            chosenSet.has(secret.environment) && replace
+              ? secret.tags.filter((tag) => !tagSet.has(tag))
               : []
           }
         />
       );
   });
   const affected = updates.length;
+  const where = affected === 1 ? "1 environment" : `${affected} environments`;
+  let saveLabel = affected > 1 ? `Save in ${where}` : `Save ${noun}`;
+  if (kind === "comment" && !comment && affected) saveLabel = `Clear comment in ${where}`;
   return (
     <Dialog
       open
@@ -214,42 +272,16 @@ export function KeyAnnotateDialog({
           {kind === "comment" ? (
             <CommentBody selected={selected} draft={comment} onDraftChange={setCommentDraft} />
           ) : (
-            <>
-              <Field label="Tags" error={tagError}>
-                <Combobox
-                  multiple
-                  label="Tags"
-                  options={[...new Set([...tagOptions, ...created])]
-                    .sort()
-                    .map((tag) => ({ value: tag, label: tag }))}
-                  value={tags}
-                  placeholder="Select or create tags..."
-                  noMatchText="No tags match search"
-                  invalid={Boolean(tagError)}
-                  onValueChange={(value) => {
-                    setTags(value);
-                    setTagError(undefined);
-                  }}
-                  onCreate={canCreateTags ? createTag : undefined}
-                />
-              </Field>
-              <Switch
-                checked={replace}
-                onCheckedChange={setReplace}
-                label="Replace existing tags"
-              />
-              {removals.length > 0 && tags.length > 0 && (
-                <Alert tone="warn" title="Replacing removes existing tags">
-                  <ul className={styles.changes}>
-                    {removals.map(({ secret, removed }) => (
-                      <li key={secret.environment}>
-                        {`${removed.join(", ")} from ${labelOf(secret.environment)}`}
-                      </li>
-                    ))}
-                  </ul>
-                </Alert>
-              )}
-            </>
+            <TagFields
+              tags={tags}
+              replace={replace}
+              removals={removals}
+              tagOptions={tagOptions}
+              canCreateTags={canCreateTags}
+              labelOf={labelOf}
+              onTagsChange={setTags}
+              onReplaceChange={setReplace}
+            />
           )}
         </form>
         <DialogFooter>
@@ -261,7 +293,7 @@ export function KeyAnnotateDialog({
             Cancel
           </Button>
           <Button type="submit" form="key-annotate" loading={saving} disabledReason={saveBlock}>
-            {affected > 1 ? `Save in ${affected} environments` : `Save ${noun}`}
+            {saveLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

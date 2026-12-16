@@ -10,6 +10,7 @@ import {
   TableRow
 } from "@infisical/cipher/ui/table";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
+import { ClockIcon } from "lucide-react";
 
 import { useV4Adapter } from "../../../../data/adapters";
 import { eligibleTargets, type KeyTarget } from "./targets";
@@ -36,9 +37,10 @@ function ReviewBadge({
     <Badge
       tone="soft"
       size="sm"
+      icon={ClockIcon}
       reason="A change policy covers this folder, so the change may open a change request instead of applying."
     >
-      Needs review
+      <span className={styles.reviewLabel}>Needs review</span>
     </Badge>
   );
 }

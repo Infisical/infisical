@@ -1,7 +1,8 @@
 import { toast } from "../../../../access/toast";
 import type { TargetOutcome } from "../row-actions/types";
 
-const list = (labels: string[]) => new Intl.ListFormat("en").format(labels);
+const listFormat = new Intl.ListFormat("en");
+const list = (labels: string[]) => listFormat.format(labels);
 
 export const reportOutcomes = (
   outcomes: readonly TargetOutcome[],

@@ -36,23 +36,27 @@ const blockOf = (
     return action === "delete"
       ? "Cannot delete rotated secret"
       : "Rotated secrets are managed by their secret rotation";
-  const scope = permissionScope(secret);
   if (action === "delete")
     return ctx.blockFor?.(
       ProjectPermissionSub.Secrets,
       ProjectPermissionSecretActions.Delete,
-      scope,
+      permissionScope(secret),
       "delete this secret"
     );
   if (
     action === "tags" &&
-    ctx.blockFor?.(ProjectPermissionSub.Tags, ProjectPermissionActions.Read, scope, "view tags")
+    ctx.blockFor?.(
+      ProjectPermissionSub.Tags,
+      ProjectPermissionActions.Read,
+      permissionScope(secret),
+      "view tags"
+    )
   )
     return "You need permission to view tags";
   return ctx.blockFor?.(
     ProjectPermissionSub.Secrets,
     ProjectPermissionSecretActions.Edit,
-    scope,
+    permissionScope(secret),
     "edit this secret"
   );
 };
