@@ -25,7 +25,8 @@ and bumps its own `tokenVersion`; Resource Auth only holds the auth-method confi
   gateway or pool belongs to the org and opens the tunnel. Resource Auth refuses a proxied config when none is passed.
   Gateway also owns the self-proxy and cycle checks.
 - **Declared exception:** the auth-method view of a legacy identity-bound gateway or relay reads `identities.name`
-  (`LegacyIdentityNameStore`) until Machine Identities is a domain.
+  (`LegacyIdentityNameStore`). It stays a direct read: Resource Auth is built before Machine Identities (through
+  Gateway, Machine Identities builds on it), so it can't take Machine Identities' `identityService`.
 - Messages, status codes and reason codes are frozen: they reach agents, audit logs and the UI.
 - **Clients keep the legacy error kinds**, not `ExternalSystemError`: an unreachable STS or Kubernetes API server is
   still the legacy 401 at login or 400 at config time, because those status codes reach agents and are frozen.

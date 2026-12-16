@@ -1,6 +1,7 @@
 import { ProjectType } from "@app/db/schemas";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TStoreLocks } from "@app/domains/lib/transactions";
+import type { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 
 import { ProjectTemplate, TProjectTemplateMembers } from "../models/project-template";
 
@@ -35,7 +36,7 @@ export type TProjectTemplateStore = {
   findOrgIdentities(input: { orgId: string; identityIds: string[] }, options?: TReadOptions): Promise<{ id: string }[]>;
 };
 
-// Declared reads of tables no domain owns yet (users, identities).
+// Declared read of users, which User Accounts doesn't expose yet.
 export type TProjectPrivilegeLookupStore = {
   findUser(
     userId: string,
@@ -47,8 +48,9 @@ export type TProjectPrivilegeLookupStore = {
     lastName: string | null;
     superAdmin: boolean;
   } | null>;
-  findIdentity(identityId: string, options?: TReadOptions): Promise<{ name: string } | null>;
 };
+
+export type TPrivilegeIdentityReader = Pick<TIdentityService, "findById">;
 
 export type TProjectManagementEeStores = {
   projectTemplateStore: TProjectTemplateStore;

@@ -22,6 +22,9 @@ export type TUsageMeteringService = {
   getUsageBreakdown(meter: Meter, orgId: string | null): Promise<TUsageBreakdown | null>;
   // Never throws: the metered write already happened.
   emit(orgId: string, meter: Meter): void;
+  // Recounts every meter a module registered, for a platform write that can move counts it doesn't own (deleting an
+  // identity removes its project memberships too). Never throws.
+  emitAll(orgId: string): void;
   recordMeteringEvents(orgId: string, events: TMeteringEventInput[]): void;
   // Call after the member change commits. Logs failures instead of throwing since the change is already in.
   syncSeats(orgId: string): Promise<void>;
@@ -49,6 +52,10 @@ export class UsageMeteringService implements TUsageMeteringService {
 
   emit(orgId: string, meter: Meter): void {
     this.usageQueue.emit(orgId, meter);
+  }
+
+  emitAll(orgId: string): void {
+    this.usageQueue.emitAll(orgId);
   }
 
   recordMeteringEvents(orgId: string, events: TMeteringEventInput[]): void {

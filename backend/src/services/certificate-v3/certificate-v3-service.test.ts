@@ -430,8 +430,11 @@ describe("CertificateV3Service", () => {
       userDAL: {
         findById: vi.fn().mockResolvedValue({ id: "user-123" })
       },
-      identityDAL: {
-        findById: vi.fn().mockResolvedValue({ id: "identity-123", name: "test-identity" })
+      machineIdentityService: {
+        findById: vi.fn().mockResolvedValue({
+          name: "test-identity",
+          toJSON: () => ({ id: "identity-123", name: "test-identity" })
+        })
       },
       approvalPolicyService: mockApprovalPolicyService,
       resourceMetadataDAL: mockResourceMetadataDAL,
