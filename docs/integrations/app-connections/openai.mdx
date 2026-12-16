@@ -4,7 +4,10 @@ sidebarTitle: "OpenAI"
 description: "Learn how to configure an OpenAI connection for Infisical."
 ---
 
-Infisical supports connecting to OpenAI using an **Admin API Key**. This connection is used to create and rotate OpenAI project service accounts via [Secret Rotation](/documentation/platform/secret-rotation/openai-service-account).
+Infisical supports connecting to OpenAI using an **Admin API Key**. Infisical uses this connection to:
+
+- Create and rotate OpenAI project service accounts with [Secret Rotation](/documentation/platform/secret-rotation/openai-service-account)
+- Create decoy OpenAI API keys for [honey tokens](/documentation/platform/honey-tokens/openai), which need a connection created at the organization level
 
 ## Prerequisites
 

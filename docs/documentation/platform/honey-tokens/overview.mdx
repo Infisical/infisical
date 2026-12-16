@@ -1,14 +1,17 @@
 ---
 title: "Honey tokens"
 sidebarTitle: "Overview"
-description: "Detect unauthorized access to your secrets by planting decoy AWS credentials monitored by Infisical."
+description: "Detect unauthorized access to your secrets by planting decoy AWS and OpenAI credentials that Infisical monitors."
 ---
 
 Honey tokens are decoy credentials that act as tripwires. When an attacker gains access to your secrets and attempts to use a honey token, Infisical detects the activity and immediately alerts you and your team.
 
 Each honey token is planted alongside your real secrets so it appears genuine. Any attempt to use these credentials triggers an alert, which notifies the people and channels you [choose for that honey token](/documentation/platform/honey-tokens/usage#get-alerted-when-a-honey-token-is-triggered).
 
-At this time, we only support [AWS IAM](/documentation/platform/honey-tokens/usage) credentials as honey tokens, but we're planning to support more providers in the near future.
+Infisical supports two kinds of honey tokens:
+
+- [AWS IAM access keys](/documentation/platform/honey-tokens/usage), which alert on every AWS API call made with them
+- [OpenAI API keys](/documentation/platform/honey-tokens/openai), which alert the first time anyone uses them
 
 <Tip>
   Visual learner? Watch an [introduction to honey tokens in Infisical](https://www.youtube.com/watch?v=ifgwwuQ_C30).
@@ -25,6 +28,9 @@ On Infisical Cloud, you can create honey tokens right away, with no setup. If yo
   <Card title="Your own AWS account" icon="cloud" href="/documentation/platform/honey-tokens/own-aws-account">
     Keep honey token decoy credentials in an AWS account that your organization owns.
   </Card>
+  <Card title="OpenAI" icon="key" href="/documentation/platform/honey-tokens/openai">
+    Plant decoy OpenAI API keys in your projects.
+  </Card>
 </CardGroup>
 
 ## Permissions
@@ -34,7 +40,7 @@ These project permissions control who can create and manage honey tokens. Connec
 | Action | Description | Admin | Member | Viewer |
 | --- | --- | --- | --- | --- |
 | **Read** | View honey tokens, their status, and trigger events | Yes | Yes | Yes |
-| **Read Credentials** | View the actual decoy credential values (e.g., AWS access keys) | Yes | No | No |
+| **Read Credentials** | View the actual decoy credential values, such as AWS access keys or OpenAI API keys | Yes | No | No |
 | **Create** | Create new honey tokens and plant decoy secrets | Yes | No | No |
 | **Edit** | Update honey token name, description, or secret mappings | Yes | No | No |
 | **Reset** | Reset a triggered honey token back to active status | Yes | No | No |
