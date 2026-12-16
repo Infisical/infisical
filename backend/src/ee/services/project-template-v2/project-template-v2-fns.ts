@@ -23,6 +23,15 @@ export const EMPTY_PROJECT_TEMPLATE_V2_DOCUMENT: TProjectTemplateV2DocumentInput
   }
 };
 
+export const DEFAULT_PROJECT_TEMPLATE_V2_ENVIRONMENTS: TProjectTemplateV2DocumentInput["environments"] = {
+  strict: false,
+  items: [
+    { name: "Development", slug: "dev", position: 1 },
+    { name: "Staging", slug: "staging", position: 2 },
+    { name: "Production", slug: "prod", position: 3 }
+  ]
+};
+
 type TResolveProjectTemplateV2DocumentArgs = {
   document: TProjectTemplateV2DocumentInput;
   // The stored definition on update; undefined on create.
@@ -91,6 +100,20 @@ export const resolveProjectTemplateV2Document = ({
     return section.items.map((item) => ({ ...item, id: item.id ?? generateId() }));
   };
 
+  const strictSections = [
+    { label: "environments", section: environments },
+    { label: "roles", section: roles },
+    { label: "users", section: users },
+    { label: "groups", section: groups },
+    { label: "identities", section: identities }
+  ].filter(({ section }) => section.strict);
+  // Nothing enforces strict sections until applying templates to linked projects ships, so refuse it rather than store
+  // a setting that does nothing.
+  if (strictSections.length) {
+    problems.push(
+      `Strict mode isn't available yet. Set "strict" to false on ${strictSections.map(({ label }) => label).join(", ")}.`
+    );
+  }
   if (!allowsEnvironments && environments.items.length) {
     problems.push("Environments can only be set on Secrets Management project templates.");
   }

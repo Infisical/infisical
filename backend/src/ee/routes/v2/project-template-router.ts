@@ -3,7 +3,10 @@ import { z } from "zod";
 import { ProjectType } from "@app/db/schemas";
 import { ProjectPermissionV2Schema } from "@app/domains/platform/projects/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
-import { EMPTY_PROJECT_TEMPLATE_V2_DOCUMENT } from "@app/ee/services/project-template-v2/project-template-v2-fns";
+import {
+  DEFAULT_PROJECT_TEMPLATE_V2_ENVIRONMENTS,
+  EMPTY_PROJECT_TEMPLATE_V2_DOCUMENT
+} from "@app/ee/services/project-template-v2/project-template-v2-fns";
 import { TProjectTemplateV2View } from "@app/ee/services/project-template-v2/project-template-v2-types";
 import { ApiDocsTags, ProjectTemplatesV2 } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
@@ -269,7 +272,7 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
       operationId: "createProjectTemplateV2",
       tags: [ApiDocsTags.ProjectTemplates],
       description:
-        "Create a project template. A section left out has strict set to false and no items. Projects created from the template stay linked to it.",
+        "Create a project template. A section left out has strict set to false and no items, except environments on a Secrets Management template, which default to Development, Staging and Production. Projects created from the template stay linked to it.",
       body: z.object({
         name: nameSchema,
         description: descriptionSchema,
@@ -294,7 +297,9 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
         description,
         type,
         document: {
-          environments: environments ?? empty.environments,
+          environments:
+            environments ??
+            (type === ProjectType.SecretManager ? DEFAULT_PROJECT_TEMPLATE_V2_ENVIRONMENTS : empty.environments),
           accessControl: {
             roles: accessControl?.roles ?? empty.accessControl.roles,
             users: accessControl?.users ?? empty.accessControl.users,

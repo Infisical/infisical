@@ -3472,7 +3472,7 @@ export const ProjectTemplatesV2 = {
     revision:
       "The revision of the project template your changes are based on. If the template has been saved since, the request is refused with a 409 so no one's changes are overwritten.",
     strict:
-      "When true, linked projects must have exactly the items in this section. When false, linked projects can also have their own.",
+      "Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.",
     itemId:
       "The permanent ID of an existing item. Leave it out for a new item. Items left out of the request are removed from the template.",
     environments: "The environments every linked project has. Only Secrets Management templates can have environments.",

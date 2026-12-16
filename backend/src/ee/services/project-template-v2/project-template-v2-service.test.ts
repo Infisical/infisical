@@ -18,7 +18,7 @@ const ENV_ID = "0b6f4f39-2a4b-4a59-9d0e-6a2f6f1c0002";
 const actor = { org: { id: "org-1", rootOrgId: "org-1" }, principal: { type: "user", id: "user-1" } } as never;
 
 const definition: TProjectTemplateV2Definition = {
-  environments: { strict: true, items: [{ id: ENV_ID, name: "Development", slug: "dev", position: 1 }] },
+  environments: { strict: false, items: [{ id: ENV_ID, name: "Development", slug: "dev", position: 1 }] },
   roles: { strict: false, items: [] },
   users: { strict: false, items: [] },
   groups: { strict: false, items: [] },
@@ -43,7 +43,7 @@ const storedTemplate = (overrides: Partial<TProjectTemplatesV2> = {}): TProjectT
 });
 
 const documentFor = (environmentName: string): TProjectTemplateV2DocumentInput => ({
-  environments: { strict: true, items: [{ id: ENV_ID, name: environmentName, slug: "dev", position: 1 }] },
+  environments: { strict: false, items: [{ id: ENV_ID, name: environmentName, slug: "dev", position: 1 }] },
   accessControl: {
     roles: { strict: false, items: [] },
     users: { strict: false, items: [] },
@@ -54,7 +54,7 @@ const documentFor = (environmentName: string): TProjectTemplateV2DocumentInput =
 
 const NEW_DOCUMENT: TProjectTemplateV2DocumentInput = {
   ...documentFor("Development"),
-  environments: { strict: true, items: [{ name: "Development", slug: "dev", position: 1 }] }
+  environments: { strict: false, items: [{ name: "Development", slug: "dev", position: 1 }] }
 };
 
 const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) => {

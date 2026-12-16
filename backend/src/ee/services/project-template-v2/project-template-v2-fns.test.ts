@@ -12,7 +12,7 @@ const document = (
   } = {}
 ): TProjectTemplateV2DocumentInput => ({
   environments: overrides.environments ?? {
-    strict: true,
+    strict: false,
     items: [{ name: "Development", slug: "dev", position: 1 }]
   },
   accessControl: {
@@ -24,7 +24,7 @@ const document = (
 });
 
 const previous: TProjectTemplateV2Definition = {
-  environments: { strict: true, items: [{ id: ENV_ID, name: "Development", slug: "dev", position: 1 }] },
+  environments: { strict: false, items: [{ id: ENV_ID, name: "Development", slug: "dev", position: 1 }] },
   roles: { strict: false, items: [{ id: ROLE_ID, name: "Deployer", slug: "deployer", permissions: [] }] },
   users: { strict: false, items: [{ id: USER_ITEM_ID, userId: "user-1", roles: ["deployer"] }] },
   groups: { strict: false, items: [] },
@@ -53,7 +53,7 @@ describe("resolveProjectTemplateV2Document", () => {
     const { problems, definition } = resolve(
       document({
         environments: {
-          strict: true,
+          strict: false,
           items: [
             { id: ENV_ID, name: "Dev", slug: "dev", position: 1 },
             { name: "Production", slug: "prod", position: 2 }
@@ -70,7 +70,7 @@ describe("resolveProjectTemplateV2Document", () => {
   test("refuses an id that isn't in the same section of the template", () => {
     const { problems } = resolve(
       document({
-        environments: { strict: true, items: [{ id: ROLE_ID, name: "Dev", slug: "dev", position: 1 }] },
+        environments: { strict: false, items: [{ id: ROLE_ID, name: "Dev", slug: "dev", position: 1 }] },
         roles: { strict: false, items: [{ id: UNKNOWN_ID, name: "Deployer", slug: "deployer", permissions: [] }] }
       }),
       { previous }
@@ -86,7 +86,7 @@ describe("resolveProjectTemplateV2Document", () => {
     const { problems } = resolve(
       document({
         environments: {
-          strict: true,
+          strict: false,
           items: [
             { name: "Dev", slug: "dev", position: 1 },
             { name: "Dev", slug: "dev", position: 3 }
@@ -116,14 +116,14 @@ describe("resolveProjectTemplateV2Document", () => {
     const { problems, definition } = resolve(
       document({
         roles: { strict: false, items: [{ name: "Deployer", slug: "deployer", permissions: [] }] },
-        users: { strict: true, items: [{ username: "Ada@Example.com", roles: ["admin", "deployer"] }] },
+        users: { strict: false, items: [{ username: "Ada@Example.com", roles: ["admin", "deployer"] }] },
         groups: { strict: false, items: [{ slug: "platform", roles: ["viewer"] }] }
       })
     );
 
     expect(problems).toEqual([]);
     expect(definition.users).toEqual({
-      strict: true,
+      strict: false,
       items: [{ id: "generated-3", userId: "user-1", roles: ["admin", "deployer"] }]
     });
     expect(definition.groups.items).toEqual([{ id: "generated-4", groupId: "group-1", roles: ["viewer"] }]);
@@ -169,6 +169,17 @@ describe("resolveProjectTemplateV2Document", () => {
     expect(problems).toEqual([]);
     expect(definition.roles.items).toEqual([]);
     expect(definition.users.items).toEqual([]);
+  });
+
+  test("refuses strict sections until strict mode is available", () => {
+    const { problems } = resolve(
+      document({
+        environments: { strict: true, items: [] },
+        groups: { strict: true, items: [] }
+      })
+    );
+
+    expect(problems).toEqual(['Strict mode isn\'t available yet. Set "strict" to false on environments, groups.']);
   });
 
   test("refuses environments on a project type whose templates don't carry them", () => {
