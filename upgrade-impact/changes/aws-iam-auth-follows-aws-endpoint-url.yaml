@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: AWS IAM Auth verification follows AWS_ENDPOINT_URL_STS and AWS_ENDPOINT_URL
+description: An instance that sets AWS_ENDPOINT_URL_STS or AWS_ENDPOINT_URL now sends the sts:GetCallerIdentity request that verifies an AWS Auth login to that endpoint. The previous version always sent it to sts.<region>.amazonaws.com, whatever those variables said. Instances that set neither variable are not affected.
+action: If the instance sets either variable, check that the endpoint answers sts:GetCallerIdentity; the request arrives with the Host header sts.<region>.amazonaws.com that the client signed. To keep sending every AWS request to the AWS endpoints, set AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true, which the AWS SDK clients in Infisical follow too.
