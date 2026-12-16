@@ -529,7 +529,7 @@ Check gateway logs for detailed error information:
   ```
 - **Local installation:** Logs appear in the terminal where you started the gateway
 
-To collect the logs for Infisical support, run [`infisical gateway diagnostics`](/cli/reference#gateway-diagnostics) on the gateway's host while the gateway runs. It writes a zip file with the gateway's recent logs, the doctor results and host details, with tokens, keys and passwords removed. Before you send the zip, review `MANIFEST.txt` in it, which describes each file. If the gateway keeps stopping, the zip has no logs, so attach the `journalctl` output as well.
+To collect the logs for Infisical support, run [`infisical gateway diagnostics`](/cli/reference#gateway-diagnostics) on the gateway's host. It writes a zip file with the gateway's recent logs, the doctor results and host details, with tokens, keys and passwords removed. The logs come from a small file the gateway keeps in `/var/log/infisical` or `~/.infisical/logs`, so the zip has them even when the gateway keeps stopping. In Kubernetes, that file is lost when the container restarts unless the folder is on a volume, so attach `kubectl logs --previous` output as well.
 </Accordion>
 
 <Accordion title="What happens if my enrollment token expires?">
