@@ -1,7 +1,5 @@
 import { analytics, type V4SwitchSource } from "@app/lib/analytics";
 
-import { isInfisicalCloud } from "./platform";
-
 const PREFERENCE_KEY = "v4-app";
 
 const PREVIEW_HOST = /^pr-\d+\.preview\.infisical\.com$/;
@@ -57,41 +55,9 @@ export const readV4Flags = (): V4Flags => {
 export const isDefaultedToV4 = () =>
   readPreference() === undefined && !isPreviewDeploy() && readV4Flags().defaultCohort;
 
-const INTERNAL_USER_KEY = "v4-internal-user";
-const INTERNAL_EMAIL = /^[^@\s]+@infisical\.com$/i;
-
-// Route guards read this synchronously, so the session guard records it each time it loads the user.
-export const setV4InternalUser = (user?: {
-  email?: string | null;
-  isEmailVerified?: boolean | null;
-}) => {
-  const isInternal =
-    (isInfisicalCloud() || canPreviewV4States()) &&
-    user?.isEmailVerified === true &&
-    INTERNAL_EMAIL.test(user.email ?? "");
-  try {
-    if (isInternal) window.localStorage.setItem(INTERNAL_USER_KEY, "true");
-    else window.localStorage.removeItem(INTERNAL_USER_KEY);
-  } catch {
-    // Without storage nobody is enforced.
-  }
-};
-
-// Infisical staff in the default-to-v4 cohort use v4 whatever they chose before. Turning the
-// cohort flag off for them ends it, and everyone else keeps the choice they saved.
-export const isV4Enforced = () => {
-  if (!readV4Flags().defaultCohort) return false;
-  try {
-    return window.localStorage.getItem(INTERNAL_USER_KEY) === "true";
-  } catch {
-    return false;
-  }
-};
-
 // v3 is the default: v4 renders for someone who turned it on in this browser, or who never chose
 // and is in the default-to-v4 cohort. Preview deploys start in v4 so a pull request can be reviewed there.
 export const isV4AppEnabled = () =>
-  isV4Enforced() ||
   (readPreference() ?? (isPreviewDeploy() || readV4Flags().defaultCohort ? "on" : "off")) === "on";
 
 export const setV4Preference = (

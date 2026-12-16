@@ -32,7 +32,6 @@ export type User = {
   updatedAt: Date;
   username: string;
   email?: string | null;
-  isEmailVerified?: boolean | null;
   superAdmin: boolean;
   firstName?: string | null;
   lastName?: string | null;
