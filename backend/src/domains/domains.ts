@@ -265,7 +265,7 @@ export {
   registerRelayV1Router,
   registerRelayV2Router
 } from "./platform/gateway/ee/module";
-export type { TResourceLoginTelemetry } from "./platform/gateway/ee/module";
+export type { TCliReleaseReader, TResourceLoginTelemetry } from "./platform/gateway/ee/module";
 // Machine Identities' EE router, for the same reason as Organizations'.
 export { registerIdentityTemplateRouter } from "./platform/machine-identities/ee/module";
 
