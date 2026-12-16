@@ -36,6 +36,15 @@ const ok = <T>(data: T) => ({ data, isPending: false, error: null });
 
 const demoResourceGrants = createFixtureStore<Record<string, TPkiResourceAccessGrant[]>>({});
 const grantStoreKey = (resourceType: string, resourceId: string) => `${resourceType}:${resourceId}`;
+const defaultDemoGrant = (): TPkiResourceAccessGrant => ({
+  id: "demo-admin-1",
+  actorType: PkiResourceMemberKind.User,
+  actorId: "demo-user-1",
+  role: PkiResourceRole.Admin,
+  details: { name: "Alex Admin", email: "alex@acme.internal", username: "alex" },
+  createdAt: daysAgo(30),
+  updatedAt: daysAgo(30)
+});
 
 const policies = createFixtureStore<TCertificatePolicy[]>([
   {
@@ -335,17 +344,7 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
   useResourceAccess: ({ resourceType, resourceId }) => {
     const all = demoResourceGrants.use();
     const key = grantStoreKey(resourceType, resourceId);
-    const grants: TPkiResourceAccessGrant[] = all[key] ?? [
-      {
-        id: "demo-admin-1",
-        actorType: PkiResourceMemberKind.User,
-        actorId: "demo-user-1",
-        role: PkiResourceRole.Admin,
-        details: { name: "Alex Admin", email: "alex@acme.internal", username: "alex" },
-        createdAt: daysAgo(30),
-        updatedAt: daysAgo(30)
-      }
-    ];
+    const grants: TPkiResourceAccessGrant[] = all[key] ?? [defaultDemoGrant()];
     return ok({
       adminCount: grants.filter((g: TPkiResourceAccessGrant) => g.role === PkiResourceRole.Admin)
         .length,
@@ -386,33 +385,42 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
       updatedAt: now
     };
     const key = grantStoreKey(dto.resourceType, dto.resourceId);
-    demoResourceGrants.update((all) => ({ ...all, [key]: [...(all[key] ?? []), grant] }));
+    demoResourceGrants.update((all) => {
+      const current = all[key] ?? [defaultDemoGrant()];
+      return { ...all, [key]: [...current, grant] };
+    });
     return grant;
   }),
   useUpdateResourceAccess: fixtureMutation((dto) => {
     const key = grantStoreKey(dto.resourceType, dto.resourceId);
     let updated: TPkiResourceAccessGrant | undefined;
-    demoResourceGrants.update((all) => ({
-      ...all,
-      [key]: (all[key] ?? []).map((g) => {
-        if (g.id !== dto.membershipId) return g;
-        updated = {
-          ...g,
-          role: dto.role,
-          updatedAt: new Date().toISOString()
-        };
-        return updated;
-      })
-    }));
+    demoResourceGrants.update((all) => {
+      const current = all[key] ?? [defaultDemoGrant()];
+      return {
+        ...all,
+        [key]: current.map((g) => {
+          if (g.id !== dto.membershipId) return g;
+          updated = {
+            ...g,
+            role: dto.role,
+            updatedAt: new Date().toISOString()
+          };
+          return updated;
+        })
+      };
+    });
     if (!updated) throw new Error("Access grant not found");
     return updated;
   }),
   useRevokeResourceAccess: fixtureMutation((dto) => {
     const key = grantStoreKey(dto.resourceType, dto.resourceId);
-    demoResourceGrants.update((all) => ({
-      ...all,
-      [key]: (all[key] ?? []).filter((g) => g.id !== dto.membershipId)
-    }));
+    demoResourceGrants.update((all) => {
+      const current = all[key] ?? [defaultDemoGrant()];
+      return {
+        ...all,
+        [key]: current.filter((g) => g.id !== dto.membershipId)
+      };
+    });
     return { membershipId: dto.membershipId };
   })
 };

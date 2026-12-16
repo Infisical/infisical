@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
+import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
+import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
@@ -201,7 +203,10 @@ const ManageResourceAccessSheet = ({
   const grantMutation = pkiAdapter.useGrantResourceAccess();
   const updateMutation = pkiAdapter.useUpdateResourceAccess();
   const revokeMutation = pkiAdapter.useRevokeResourceAccess();
+  const isMutating =
+    grantMutation.isPending || updateMutation.isPending || revokeMutation.isPending;
 
+  const tabsId = useId();
   const [tab, setTab] = useState<PkiResourceMemberKind>(PkiResourceMemberKind.User);
   const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
@@ -332,30 +337,42 @@ const ManageResourceAccessSheet = ({
     (g) => g.actorType === PkiResourceMemberKind.Group
   ).length;
 
+  const resetAndClose = () => {
+    setAdding(false);
+    setSelectedActorId("");
+    setSearch("");
+    setNewRole(PkiResourceRole.Operator);
+    onOpenChange(false);
+  };
+
+  const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
+    isDirty: adding && Boolean(selectedActorId),
+    onDiscard: resetAndClose
+  });
+
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
-      setAdding(false);
-      setSelectedActorId("");
-      setSearch("");
-      setNewRole(PkiResourceRole.Operator);
+      if (isMutating) return;
+      requestDiscard();
+      return;
     }
     onOpenChange(nextOpen);
   };
 
   return (
-    <Sheet open={open} onOpenChange={handleOpenChange}>
-      <SheetContent size="md">
-        <SheetHeader>
-          <SheetTitle>{canManage ? "Manage access" : "Access"}</SheetTitle>
-          <SheetDescription>
-            {canManage
-              ? `Manage roles for ${resourceName}. All Certificate Manager members have Read access by default.`
-              : `Members with Admin or Operator roles for ${resourceName}. All Certificate Manager members have Read access by default.`}
-          </SheetDescription>
-        </SheetHeader>
-        <SheetBody>
-          <Stack gap={16}>
-            <Inline justify="between" align="center" gap={8}>
+    <>
+      <Sheet open={open} onOpenChange={handleOpenChange}>
+        <SheetContent size="md" pending={isMutating}>
+          <SheetHeader
+            actions={
+              canManage &&
+              !adding && (
+                <Button variant="primary" size="sm" icon="plus" onClick={() => setAdding(true)}>
+                  Add member
+                </Button>
+              )
+            }
+            tabs={
               <Tabs
                 value={tab}
                 onValueChange={(next) => {
@@ -363,179 +380,211 @@ const ManageResourceAccessSheet = ({
                   setSelectedActorId("");
                 }}
               >
-                <TabsList>
-                  <TabsTrigger value={PkiResourceMemberKind.User}>Users ({userCount})</TabsTrigger>
-                  <TabsTrigger value={PkiResourceMemberKind.Identity}>
+                <TabsList aria-label="Member type">
+                  <TabsTrigger
+                    value={PkiResourceMemberKind.User}
+                    id={`${tabsId}-${PkiResourceMemberKind.User}`}
+                    aria-controls={`${tabsId}-panel`}
+                  >
+                    Users ({userCount})
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value={PkiResourceMemberKind.Identity}
+                    id={`${tabsId}-${PkiResourceMemberKind.Identity}`}
+                    aria-controls={`${tabsId}-panel`}
+                  >
                     Identities ({identityCount})
                   </TabsTrigger>
-                  <TabsTrigger value={PkiResourceMemberKind.Group}>
+                  <TabsTrigger
+                    value={PkiResourceMemberKind.Group}
+                    id={`${tabsId}-${PkiResourceMemberKind.Group}`}
+                    aria-controls={`${tabsId}-panel`}
+                  >
                     Groups ({groupCount})
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
-              {canManage && !adding && (
-                <Button variant="primary" size="sm" icon="plus" onClick={() => setAdding(true)}>
-                  Add member
-                </Button>
+            }
+          >
+            <SheetTitle>{canManage ? "Manage access" : "Access"}</SheetTitle>
+            <SheetDescription>
+              {canManage
+                ? `Manage roles for ${resourceName}. All Certificate Manager members have Read access by default.`
+                : `Members with Admin or Operator roles for ${resourceName}. All Certificate Manager members have Read access by default.`}
+            </SheetDescription>
+          </SheetHeader>
+          <SheetBody role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${tab}`}>
+            <Stack gap={16}>
+              {adding && canManage && (
+                <Card variant="framed" title={`Add ${actorSingularLabel(tab)}`}>
+                  <Stack gap={16}>
+                    <Field label={actorFieldLabel(tab)}>
+                      <Combobox
+                        label={actorSingularLabel(tab)}
+                        placeholder={`Select a ${actorSingularLabel(tab)}...`}
+                        loading={
+                          (tab === PkiResourceMemberKind.User && usersLoading) ||
+                          (tab === PkiResourceMemberKind.Identity &&
+                            identityCandidates.isPending) ||
+                          (tab === PkiResourceMemberKind.Group && groupsLoading)
+                        }
+                        options={candidateOptions}
+                        value={selectedActorId}
+                        onChange={setSelectedActorId}
+                      />
+                    </Field>
+                    <Field label="Role">
+                      <RadioGroup
+                        aria-label="Role"
+                        value={newRole}
+                        onValueChange={(next) => setNewRole(next as PkiResourceRole)}
+                      >
+                        {roleOptions.map((option) => (
+                          <RadioGroupCard
+                            key={option.value}
+                            value={option.value}
+                            title={option.label}
+                            description={option.description}
+                          />
+                        ))}
+                      </RadioGroup>
+                    </Field>
+                    <Inline justify="end" gap={8}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setAdding(false);
+                          setSelectedActorId("");
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        loading={grantMutation.isPending}
+                        disabledReason={
+                          !selectedActorId
+                            ? `Select a ${actorSingularLabel(tab)} first.`
+                            : undefined
+                        }
+                        onClick={handleGrant}
+                      >
+                        Save
+                      </Button>
+                    </Inline>
+                  </Stack>
+                </Card>
               )}
-            </Inline>
 
-            {adding && canManage && (
-              <Card variant="framed" title={`Add ${actorSingularLabel(tab)}`}>
-                <Stack gap={16}>
-                  <Field label={actorFieldLabel(tab)}>
-                    <Combobox
-                      label={actorSingularLabel(tab)}
-                      placeholder={`Select a ${actorSingularLabel(tab)}...`}
-                      loading={
-                        (tab === PkiResourceMemberKind.User && usersLoading) ||
-                        (tab === PkiResourceMemberKind.Identity && identityCandidates.isPending) ||
-                        (tab === PkiResourceMemberKind.Group && groupsLoading)
-                      }
-                      options={candidateOptions}
-                      value={selectedActorId}
-                      onChange={setSelectedActorId}
-                    />
-                  </Field>
-                  <Field label="Role">
-                    <RadioGroup
-                      aria-label="Role"
-                      value={newRole}
-                      onValueChange={(next) => setNewRole(next as PkiResourceRole)}
-                    >
-                      {roleOptions.map((option) => (
-                        <RadioGroupCard
-                          key={option.value}
-                          value={option.value}
-                          title={option.label}
-                          description={option.description}
-                        />
-                      ))}
-                    </RadioGroup>
-                  </Field>
-                  <Inline justify="end" gap={8}>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setAdding(false);
-                        setSelectedActorId("");
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      loading={grantMutation.isPending}
-                      disabledReason={
-                        !selectedActorId ? `Select a ${actorSingularLabel(tab)} first.` : undefined
-                      }
-                      onClick={handleGrant}
-                    >
-                      Save
-                    </Button>
-                  </Inline>
-                </Stack>
-              </Card>
-            )}
-
-            <Input
-              aria-label="Search members"
-              placeholder={`Search ${actorPluralLabel(tab)}...`}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-
-            {filteredGrants.length === 0 ? (
-              <EmptyState
-                size="sm"
-                icon="users"
-                title={
-                  search.trim()
-                    ? `No matching ${actorPluralLabel(tab)}`
-                    : `No ${actorPluralLabel(tab)} assigned`
-                }
-                description="All Certificate Manager members still have Read access by default."
+              <Input
+                aria-label="Search members"
+                placeholder={`Search ${actorPluralLabel(tab)}...`}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
               />
-            ) : (
-              <List label="Resource access members">
-                {filteredGrants.map((grant) => {
-                  const isSoleAdmin =
-                    grant.role === PkiResourceRole.Admin && summary.adminCount <= 1;
-                  const soleReason = isSoleAdmin
-                    ? `At least one Admin must remain on this ${RESOURCE_LABEL[resourceType]}.`
-                    : undefined;
-                  return (
-                    <ListRow
-                      key={grant.id}
-                      value={grant.id}
-                      label={grantTitle(grant)}
-                      media={<Icon name={actorIconName(grant.actorType)} />}
-                      title={grantTitle(grant)}
-                      description={grantDescription(grant)}
-                      badge={
-                        <Badge
-                          size="sm"
-                          tone={grant.role === PkiResourceRole.Admin ? "info" : "outline"}
-                        >
-                          {grant.role === PkiResourceRole.Admin ? "Admin" : "Operator"}
-                        </Badge>
-                      }
-                      actions={
-                        canManage ? (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon-row" icon="more" iconOnly>
-                                {`Manage access for ${grantTitle(grant)}`}
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              {grant.role !== PkiResourceRole.Operator && (
+
+              {filteredGrants.length === 0 ? (
+                <EmptyState
+                  size="sm"
+                  icon="users"
+                  title={
+                    search.trim()
+                      ? `No matching ${actorPluralLabel(tab)}`
+                      : `No ${actorPluralLabel(tab)} assigned`
+                  }
+                  description="All Certificate Manager members still have Read access by default."
+                />
+              ) : (
+                <List label="Resource access members">
+                  {filteredGrants.map((grant) => {
+                    const isSoleAdmin =
+                      grant.role === PkiResourceRole.Admin && summary.adminCount <= 1;
+                    const soleReason = isSoleAdmin
+                      ? `At least one Admin must remain on this ${RESOURCE_LABEL[resourceType]}.`
+                      : undefined;
+                    return (
+                      <ListRow
+                        key={grant.id}
+                        value={grant.id}
+                        label={grantTitle(grant)}
+                        media={<Icon name={actorIconName(grant.actorType)} />}
+                        title={grantTitle(grant)}
+                        description={grantDescription(grant)}
+                        badge={
+                          <Badge
+                            size="sm"
+                            tone={grant.role === PkiResourceRole.Admin ? "info" : "outline"}
+                          >
+                            {grant.role === PkiResourceRole.Admin ? "Admin" : "Operator"}
+                          </Badge>
+                        }
+                        actions={
+                          canManage ? (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon-row" icon="more" iconOnly>
+                                  {`Manage access for ${grantTitle(grant)}`}
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                {grant.role !== PkiResourceRole.Operator && (
+                                  <DropdownMenuItem
+                                    disabledReason={soleReason}
+                                    onSelect={() =>
+                                      handleRoleChange(grant, PkiResourceRole.Operator)
+                                    }
+                                  >
+                                    <Icon name="pencil" />
+                                    Switch to Operator
+                                  </DropdownMenuItem>
+                                )}
+                                {grant.role !== PkiResourceRole.Admin && (
+                                  <DropdownMenuItem
+                                    onSelect={() => handleRoleChange(grant, PkiResourceRole.Admin)}
+                                  >
+                                    <Icon name="shield" />
+                                    Switch to Admin
+                                  </DropdownMenuItem>
+                                )}
+                                <DropdownMenuSeparator />
                                 <DropdownMenuItem
+                                  variant="destructive"
                                   disabledReason={soleReason}
-                                  onSelect={() => handleRoleChange(grant, PkiResourceRole.Operator)}
+                                  onSelect={() => handleRemove(grant)}
                                 >
-                                  <Icon name="pencil" />
-                                  Switch to Operator
+                                  <Icon name="trash" />
+                                  Remove
                                 </DropdownMenuItem>
-                              )}
-                              {grant.role !== PkiResourceRole.Admin && (
-                                <DropdownMenuItem
-                                  onSelect={() => handleRoleChange(grant, PkiResourceRole.Admin)}
-                                >
-                                  <Icon name="shield" />
-                                  Switch to Admin
-                                </DropdownMenuItem>
-                              )}
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                variant="destructive"
-                                disabledReason={soleReason}
-                                onSelect={() => handleRemove(grant)}
-                              >
-                                <Icon name="trash" />
-                                Remove
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        ) : undefined
-                      }
-                    />
-                  );
-                })}
-              </List>
-            )}
-          </Stack>
-        </SheetBody>
-        <SheetFooter>
-          <Separator />
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Close
-          </Button>
-        </SheetFooter>
-      </SheetContent>
-    </Sheet>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          ) : undefined
+                        }
+                      />
+                    );
+                  })}
+                </List>
+              )}
+            </Stack>
+          </SheetBody>
+          <SheetFooter>
+            <Separator />
+            <Button
+              variant="outline"
+              disabledReason={isMutating ? "Wait for the save to finish" : undefined}
+              onClick={requestDiscard}
+            >
+              Close
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
+      <DiscardChangesAlertDialog
+        {...discardDialogProps}
+        description="Your unsaved member selection will be lost."
+      />
+    </>
   );
 };
 
