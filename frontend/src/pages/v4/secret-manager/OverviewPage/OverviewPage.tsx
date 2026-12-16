@@ -60,7 +60,7 @@ import {
 } from "@infisical/cipher/ui/table";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { replaceEqualDeep } from "@tanstack/react-query";
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
 import {
   ChevronsDownUpIcon,
@@ -335,6 +335,7 @@ function EnvironmentPager(props: EnvironmentScrollProps) {
 const OverviewPageContent = () => {
   const { orgId, projectId } = useParams({ from: ROUTE });
   const search = useSearch({ from: ROUTE });
+  const router = useRouter();
   const routerNavigate = useNavigate({ from: ROUTE });
   const adapter = useV4Adapter("secrets");
   const projectName = useProjectName(projectId);
@@ -3314,7 +3315,19 @@ const OverviewPageContent = () => {
                     }}
                     resources={resources}
                     initial={flow.initial}
-                    onCreate={insert}
+                    onCreate={async (created, feedback) => {
+                      const { location } = router.state;
+                      const saved = await insert(created, feedback);
+                      const folder = created[0];
+                      if (
+                        saved &&
+                        flow.kind === "folder" &&
+                        folder?.kind === "folder" &&
+                        router.state.location === location
+                      ) {
+                        await navigate(childPath(folder.path, folder.name));
+                      }
+                    }}
                     onUploadSecrets={() => setImportRequest({ step: "upload" })}
                     onError={(feedback) => toast({ tone: "bad", ...feedback })}
                     onNotice={(feedback) => toast({ tone: "neutral", ...feedback })}

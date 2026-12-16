@@ -1946,6 +1946,19 @@ const OverviewPageContent = () => {
     });
   };
 
+  const enterFolder = (path: string) => {
+    setSearchFilter("");
+    return navigate({
+      search: (prev) => ({
+        ...prev,
+        secretPath: `${secretPath === "/" ? "" : secretPath}/${path}`
+      })
+    }).then(() => {
+      setFilter(DEFAULT_FILTER_STATE);
+      setSearchFilter("");
+    });
+  };
+
   const handleFolderCreate = async (folderName: string, description: string | null) => {
     const flow = {
       action: "create" as const,
@@ -1953,6 +1966,7 @@ const OverviewPageContent = () => {
       source: "form" as const
     };
     const attempt = overviewTelemetry.startFlow(flow);
+    const { location } = router.state;
     const promises = visibleEnvs
       .map((env) => {
         const environment = env.slug;
@@ -1998,6 +2012,9 @@ const OverviewPageContent = () => {
         type: "success",
         text: "Successfully created folder"
       });
+      if (router.state.location === location && responseCount === promises.length) {
+        await enterFolder(folderName);
+      }
     } else {
       createNotification({
         type: "error",
@@ -3565,16 +3582,7 @@ const OverviewPageContent = () => {
       resourceType: "folder"
     });
 
-    setSearchFilter("");
-    navigate({
-      search: (prev) => ({
-        ...prev,
-        secretPath: `${routerSearch.secretPath === "/" ? "" : routerSearch.secretPath}/${path}`
-      })
-    }).then(() => {
-      setFilter(DEFAULT_FILTER_STATE);
-      setSearchFilter("");
-    });
+    enterFolder(path);
   };
 
   const handleClearTags = useCallback(() => {
