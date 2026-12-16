@@ -127,7 +127,7 @@ const overlayOf = (secret: Secret): KindOverlay | undefined => {
 };
 export type SecretRowHandlers = {
   onCreateIn: (environment: string, key: string) => void;
-  onDelete: (secret: Secret) => void;
+  onDeleteTargets: (secrets: Secret[]) => void;
   onUpdate: SecretUpdate;
   onCopySecret: (secret: Secret) => void;
   copySecretBlock?: string;
@@ -1077,7 +1077,7 @@ function SecretActionsRow({
           variant="destructive"
           disabledReason={deleteBlock}
 
-          onSelect={() => handlers.onDelete(secret)}
+          onSelect={() => handlers.onDeleteTargets([secret])}
         >
           <Icon name="trash" />
           Delete secret
