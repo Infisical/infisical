@@ -28,6 +28,7 @@ on:
       - "backend/**"
       - ".github/workflows/check-api-for-breaking-changes.yml"
       - ".github/actions/generate-openapi-spec/**"
+      - ".github/actions/docker-hub-login/**"
       - "build-versions.env"
 
 concurrency:
@@ -57,6 +58,12 @@ jobs:
         name: Install `docker compose` for local simulations
         with:
           version: "2.14.2"
+
+      - name: 🐋 Log in to Docker Hub
+        uses: ./.github/actions/docker-hub-login
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKER_READ_ONLY_KEY }}
 
       - name: Set up buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
