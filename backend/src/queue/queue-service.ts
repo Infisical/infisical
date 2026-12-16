@@ -48,6 +48,7 @@ import {
 } from "@app/lib/telemetry/metrics";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { TZeroSslDcvRecord } from "@app/services/certificate-authority/zerossl/zerossl-certificate-authority-types";
+import type { TAltNameEntry } from "@app/services/certificate-common/certificate-constants";
 import {
   ExternalPlatforms,
   TVaultImportSideEffectsJobPayload
@@ -534,7 +535,7 @@ export type TQueueJobTypes = {
       profileId: string;
       caId: string;
       commonName?: string;
-      altNames?: Array<{ type: string; value: string }>;
+      altNames?: TAltNameEntry[];
       ttl?: string;
       signatureAlgorithm: string;
       keyAlgorithm: string;

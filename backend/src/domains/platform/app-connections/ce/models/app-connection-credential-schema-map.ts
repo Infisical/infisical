@@ -40,6 +40,7 @@ import { ValidateF5BigIpConnectionCredentialsSchema } from "./providers/f5-big-i
 import { ValidateFireworksConnectionCredentialsSchema } from "./providers/fireworks/fireworks-connection-schemas";
 import { ValidateFlyioConnectionCredentialsSchema } from "./providers/flyio/flyio-connection-schemas";
 import { ValidateGcpConnectionCredentialsSchema } from "./providers/gcp/gcp-connection-schemas";
+import { ValidateGitHubIacConnectionCredentialsSchema } from "./providers/github-iac/github-iac-connection-schemas";
 import { ValidateGitHubRadarConnectionCredentialsSchema } from "./providers/github-radar/github-radar-connection-schemas";
 import { ValidateGitHubConnectionCredentialsSchema } from "./providers/github/github-connection-schemas";
 import { ValidateGitLabConnectionCredentialsSchema } from "./providers/gitlab/gitlab-connection-schemas";
@@ -114,6 +115,7 @@ export const VALIDATE_APP_CONNECTION_CREDENTIALS_SCHEMA_MAP: Record<
   [AppConnectionProvider.AWS]: ValidateAwsConnectionCredentialsSchema,
   [AppConnectionProvider.GitHub]: ValidateGitHubConnectionCredentialsSchema,
   [AppConnectionProvider.GitHubRadar]: ValidateGitHubRadarConnectionCredentialsSchema,
+  [AppConnectionProvider.GitHubIac]: ValidateGitHubIacConnectionCredentialsSchema,
   [AppConnectionProvider.GCP]: ValidateGcpConnectionCredentialsSchema,
   [AppConnectionProvider.AzureKeyVault]: ValidateAzureKeyVaultConnectionCredentialsSchema,
   [AppConnectionProvider.AzureAppConfiguration]: ValidateAzureAppConfigurationConnectionCredentialsSchema,

@@ -67,6 +67,7 @@ const buildAppConnectionRouteContext = ({
     [AppConnectionProvider.OnePass]: "OnePassword",
     [AppConnectionProvider.GitHub]: "GitHub",
     [AppConnectionProvider.GitHubRadar]: "GitHubRadar",
+    [AppConnectionProvider.GitHubIac]: "GitHubIac",
     [AppConnectionProvider.GitLab]: "GitLab",
     [AppConnectionProvider.MsSql]: "MsSql",
     [AppConnectionProvider.MySql]: "MySql",

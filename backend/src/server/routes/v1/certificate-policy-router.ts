@@ -130,7 +130,19 @@ const policySanSchema = z
     {
       message: "SAN must have at least one allowed, required, or denied value"
     }
-  );
+  )
+  .superRefine((data, ctx) => {
+    if (data.type !== CertSubjectAlternativeNameType.IP_ADDRESS) return;
+    const cidrValue = [...(data.allowed ?? []), ...(data.required ?? []), ...(data.denied ?? [])].find((value) =>
+      value.includes("/")
+    );
+    if (cidrValue) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `IP address rules don't support CIDR notation ('${cidrValue}'). Use an address or a wildcard pattern such as '10.0.0.*'.`
+      });
+    }
+  });
 
 const policyValiditySchema = z.object({
   max: z

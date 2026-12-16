@@ -41,6 +41,7 @@ import { ExternalInfisicalLookups } from "./external-infisical/lookups";
 import { FireworksLookups } from "./fireworks/lookups";
 import { FlyioLookups } from "./flyio/lookups";
 import { GcpLookups } from "./gcp/lookups";
+import { GitHubIacLookups } from "./github-iac/lookups";
 import { GitHubRadarLookups } from "./github-radar/lookups";
 import { GitHubLookups } from "./github/lookups";
 import { GitLabLookups } from "./gitlab/lookups";
@@ -120,6 +121,7 @@ export const buildProviderLookups = ({
       instanceConfigService
     }),
     githubRadar: new GitHubRadarLookups(connect, instanceConfigService),
+    githubIac: new GitHubIacLookups(connect, instanceConfigService),
     gcp: new GcpLookups(connect, {
       connectionAccessService,
       oidcIssuerService,

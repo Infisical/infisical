@@ -1,3 +1,4 @@
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
@@ -7,7 +8,34 @@ import { projectKeys } from "@app/hooks/api";
 import { fetchProjectById } from "@app/hooks/api/projects/queries";
 import { useImplicitProduct } from "@app/hooks/useImplicitProduct";
 
+// Counts mounted PageTitles so PageTitleFallback can step aside without a second <title>.
+let mountedTitles = 0;
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+const hasMountedTitle = () => mountedTitles > 0;
+const changeMountedTitles = (delta: number) => {
+  mountedTitles += delta;
+  listeners.forEach((listener) => listener());
+};
+
+// Mount once around a tree whose screens should never show the raw URL as the tab title. It
+// renders the static "Infisical" title only while no PageTitle is mounted, and the layout effect
+// below removes it before paint when a page mounts its own.
+export const PageTitleFallback = () => {
+  const hasTitle = useSyncExternalStore(subscribe, hasMountedTitle);
+  return hasTitle ? null : <title>Infisical</title>;
+};
+
 export const PageTitle = ({ title }: { title: string }) => {
+  useLayoutEffect(() => {
+    changeMountedTitles(1);
+    return () => changeMountedTitles(-1);
+  }, []);
   const { t, ready } = useTranslation(undefined, { useSuspense: false });
   // Read from the router state rather than useParams, which throws in the router's pending
   // component because it renders outside any route match.

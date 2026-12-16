@@ -40,6 +40,7 @@ import { F5BigIpConnectionMethod } from "./providers/f5-big-ip/f5-big-ip-connect
 import { FireworksConnectionMethod } from "./providers/fireworks/fireworks-connection-enums";
 import { FlyioConnectionMethod } from "./providers/flyio/flyio-connection-enums";
 import { GcpConnectionMethod } from "./providers/gcp/gcp-connection-enums";
+import { GitHubIacConnectionMethod } from "./providers/github-iac/github-iac-connection-enums";
 import { GitHubRadarConnectionMethod } from "./providers/github-radar/github-radar-connection-enums";
 import { GitHubConnectionMethod } from "./providers/github/github-connection-enums";
 import { GitLabConnectionMethod } from "./providers/gitlab/gitlab-connection-enums";
@@ -113,6 +114,7 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"], app
   switch (method) {
     case GitHubConnectionMethod.App:
     case GitHubRadarConnectionMethod.App:
+    case GitHubIacConnectionMethod.App:
       return "GitHub App";
     case GitHubConnectionMethod.Pat:
     case OnaConnectionMethod.PersonalAccessToken:

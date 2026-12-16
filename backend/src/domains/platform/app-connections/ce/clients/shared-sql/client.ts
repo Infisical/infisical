@@ -6,6 +6,7 @@ import { connectInSequence } from "tedious/lib/connector.js";
 
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import {
+  GATEWAY_PROXY_HOST,
   GatewayProxyProtocol,
   getMissingGatewayMessage,
   TGatewayConnectionService,
@@ -303,7 +304,7 @@ export class SqlClient {
           connection: {
             database: credentials.database,
             port: proxyPort,
-            host: "localhost",
+            host: app === AppConnectionProvider.Postgres ? GATEWAY_PROXY_HOST : "localhost",
             user: credentials.username,
             password: credentials.password,
             connectionTimeoutMillis: EXTERNAL_REQUEST_TIMEOUT,

@@ -17,7 +17,7 @@ import {
   Trash2Icon
 } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import {
   AlertDialog,
@@ -140,7 +140,7 @@ export const SignerDetailPage = () => {
     );
 
   const onCopyId = async () => {
-    await navigator.clipboard.writeText(signer.id);
+    if (!(await copyToClipboardOrNotify(signer.id))) return;
     createNotification({ type: "success", text: "Signer ID copied" });
   };
 

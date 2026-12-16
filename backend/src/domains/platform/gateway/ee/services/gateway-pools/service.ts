@@ -13,7 +13,11 @@ import {
   TResourceRef
 } from "@app/domains/platform/resource-auth/ce/module";
 
-import { TGatewayPoolConnectedResources, TGatewayPoolRecord } from "../../../ce/services/dependencies";
+import {
+  GatewayUsageKind,
+  TGatewayPoolConnectedResources,
+  TGatewayPoolRecord
+} from "../../../ce/services/dependencies";
 import { GatewayPool } from "../../models/gateway-pool";
 import { TGatewayPoolStore, TGatewayStore, TGatewayUsageReader } from "../dependencies";
 import { assertGatewayPoolsOnPlan } from "../helpers/assert-gateway-pools-on-plan";
@@ -123,6 +127,13 @@ export class GatewayPoolService implements TGatewayPoolService {
       const names = await this.describeReviewers(actor.org.id, reviewers);
       throw new RuleViolationError({
         message: `Gateway pool '${existingPool.name}' reviews Kubernetes tokens for ${names.join(", ")}. Point them at a different reviewer before deleting this pool.`
+      });
+    }
+
+    const iacProjects = await this.gatewayUsageReader.listKindForPool(GatewayUsageKind.IacProjects, poolId);
+    if (iacProjects.length) {
+      throw new RuleViolationError({
+        message: `Gateway pool '${existingPool.name}' runs infrastructure for project(s) ${iacProjects.map((project) => `'${project.name}'`).join(", ")}. Choose a different gateway or pool in those projects' Infrastructure Management settings before deleting this pool.`
       });
     }
 

@@ -1,6 +1,7 @@
 import { Check, Copy, Eye, EyeOff } from "lucide-react";
 
 import { Button, IconButton } from "@app/components/v3";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { useTimedReset, useToggle } from "@app/hooks";
 import { TAccessSharedSecretResponse } from "@app/hooks/api/secretSharing";
 
@@ -77,7 +78,7 @@ export const SecretContainer = ({ secret, brandingTheme }: Props) => {
         isFullWidth
         onClick={async () => {
           try {
-            await navigator.clipboard.writeText(secret.secretValue);
+            await copyToClipboard(secret.secretValue);
             setCopyTextSecret("Copied");
           } catch {
             setHasCopyFailed.on();

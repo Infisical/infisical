@@ -10,7 +10,7 @@ import {
   Trash2Icon
 } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import {
   AccessRestrictedDialog,
@@ -103,9 +103,9 @@ export const ApplicationDetailsByIDPage = () => {
   );
   const selectedTab = search.selectedTab || "certificates";
 
-  const handleCopyId = () => {
+  const handleCopyId = async () => {
     if (!application) return;
-    navigator.clipboard.writeText(application.id);
+    if (!(await copyToClipboardOrNotify(application.id))) return;
     setIsIdCopied.on();
     createNotification({ type: "info", text: "Application ID copied to clipboard" });
     setTimeout(() => setIsIdCopied.off(), 2000);

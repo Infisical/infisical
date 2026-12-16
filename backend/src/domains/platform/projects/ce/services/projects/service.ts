@@ -41,7 +41,7 @@ export type TProjectsService = {
   // Live projects of the org by name, any type, member or not.
   listOrgProjects(orgId: string, page: { search?: string; limit?: number; offset?: number }): Promise<TOrgProjectPage>;
   // No access check: the caller picks the ids the actor may see.
-  listProjectsByIds(input: { projectIds: string[]; orgIds: string[] }): Promise<Project[]>;
+  listProjectsByIds(input: { projectIds: string[]; orgIds: string[] }, options?: TReadOptions): Promise<Project[]>;
   searchProjects(input: TProjectSearch): Promise<{ projects: TProjectSearchHit[]; totalCount: number }>;
   // Deletion state. A write is a no-op returning null when the row isn't in the expected state, so concurrent writers
   // can't both win. Project Management owns the rules.
@@ -106,8 +106,8 @@ export class ProjectsService implements TProjectsService {
     return this.projectStore.listOrgProjects(orgId, page);
   }
 
-  listProjectsByIds(input: { projectIds: string[]; orgIds: string[] }): Promise<Project[]> {
-    return this.projectStore.listByIds(input);
+  listProjectsByIds(input: { projectIds: string[]; orgIds: string[] }, options?: TReadOptions): Promise<Project[]> {
+    return this.projectStore.listByIds(input, options);
   }
 
   searchProjects(input: TProjectSearch): Promise<{ projects: TProjectSearchHit[]; totalCount: number }> {

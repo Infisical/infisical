@@ -9,7 +9,7 @@ import { CERT_MANAGER_CONNECTION_PROVIDERS } from "@app/domains/certificates/cer
 import { TDomains } from "@app/domains/domains";
 import { KMS_CONNECTION_PROVIDERS } from "@app/domains/kms/kms/ce/module";
 import { PAM_CONNECTION_PROVIDERS } from "@app/domains/pam/pam/ce/module";
-import { ProductConnectionCatalog } from "@app/domains/platform/app-connections/ce/module";
+import { AppConnectionProvider, ProductConnectionCatalog } from "@app/domains/platform/app-connections/ce/module";
 import { secretAccessApprovalPolicyDALFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-dal";
 import { secretAccessApprovalPolicyServiceFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-service";
 import { secretAccessApprovalRequestDALFactory } from "@app/ee/services/access-approval-request/access-approval-request-dal";
@@ -120,6 +120,7 @@ import { honeyTokenCleanupServiceFactory } from "@app/ee/services/honey-token/ho
 import { honeyTokenDALFactory } from "@app/ee/services/honey-token/honey-token-dal";
 import { honeyTokenEventDALFactory } from "@app/ee/services/honey-token/honey-token-event-dal";
 import { honeyTokenServiceFactory } from "@app/ee/services/honey-token/honey-token-service";
+import { iacIntegrationsServiceFactory } from "@app/ee/services/iac-management/iac-integrations-service";
 import { identityAuthTemplateDALFactory } from "@app/ee/services/identity-auth-template/identity-auth-template-dal";
 import { identityAuthTemplateServiceFactory } from "@app/ee/services/identity-auth-template/identity-auth-template-service";
 import { insightsDALFactory } from "@app/ee/services/insights/insights-dal";
@@ -231,7 +232,7 @@ import { keyValueStoreDALFactory } from "@app/keystore/key-value-store-dal";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { OauthProductResource } from "@app/lib/auth/oauth";
 import { formatSmtpOAuthConfig, getConfig, TEnvConfig } from "@app/lib/config/env";
-import { TCronJobFactory } from "@app/lib/cron/cron-job";
+import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { TLocalRefreshHandle } from "@app/lib/cron/local-refresh";
 import { legacyEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
@@ -1928,8 +1929,28 @@ export const registerRoutes = async (
       [ProjectType.CertificateManager]: CERT_MANAGER_CONNECTION_PROVIDERS,
       [ProjectType.KMS]: KMS_CONNECTION_PROVIDERS,
       [ProjectType.PAM]: PAM_CONNECTION_PROVIDERS,
-      [ProjectType.AgentVault]: AGENT_VAULT_CONNECTION_PROVIDERS
+      [ProjectType.AgentVault]: AGENT_VAULT_CONNECTION_PROVIDERS,
+      [ProjectType.IacManagement]: [AppConnectionProvider.GitHubIac]
     })
+  });
+
+  const iacIntegrationsService = iacIntegrationsServiceFactory({
+    iacProjectSettingsService: domains.iacManagement.iacProjectSettingsService,
+    iacRunService: domains.iacManagement.iacRunService,
+    iacVcsConnectionService: domains.iacManagement.iacVcsConnectionService,
+    iacExecutorService: domains.iacManagement.iacExecutorService,
+    orgPermissionService,
+    gatewayReadService,
+    gatewayAttachService,
+    connectionAccessService,
+    instanceConfigService
+  });
+  cronJob.register({
+    name: CronJobName.IacLeaseExpiry,
+    pattern: "* * * * *",
+    runHashTtlS: 60 * 60,
+    enabled: !envConfig.isSecondaryInstance,
+    handler: () => iacIntegrationsService.expireLeases()
   });
 
   const aiService = aiServiceFactory({
@@ -4945,6 +4966,7 @@ export const registerRoutes = async (
     externalKms: externalKmsService,
     cmek: cmekService,
     projectAccessNotifier,
+    iacIntegrations: iacIntegrationsService,
     migration: migrationService,
     hsmConnector: hsmConnectorService,
     secretSync: secretSyncService,

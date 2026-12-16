@@ -66,6 +66,7 @@ import { TFireworksConnectionConfig } from "../models/providers/fireworks/firewo
 import { TFlyioConnectionConfig } from "../models/providers/flyio/flyio-connection-types";
 import { GcpConnectionMethod } from "../models/providers/gcp/gcp-connection-enums";
 import { TGcpConnectionConfig } from "../models/providers/gcp/gcp-connection-types";
+import { TGitHubIacConnectionConfig } from "../models/providers/github-iac/github-iac-connection-types";
 import { TGitHubRadarConnectionConfig } from "../models/providers/github-radar/github-radar-connection-types";
 import { TGitHubConnectionConfig } from "../models/providers/github/github-connection-types";
 import { TGitLabConnectionConfig } from "../models/providers/gitlab/gitlab-connection-types";
@@ -173,6 +174,7 @@ import { F5BigIpClient, f5BigIpConnectionOption } from "./f5-big-ip/client";
 import { FireworksClient, fireworksConnectionOption } from "./fireworks/client";
 import { FlyioClient, flyioConnectionOption } from "./flyio/client";
 import { GcpClient, gcpConnectionFederatedCredential, gcpConnectionOption } from "./gcp/client";
+import { GitHubIacClient, gitHubIacConnectionOption } from "./github-iac/client";
 import { GitHubRadarClient, gitHubRadarConnectionOption } from "./github-radar/client";
 import { GitHubClient, gitHubConnectionOption } from "./github/client";
 import { GitLabClient, gitLabConnectionOption } from "./gitlab/client";
@@ -272,6 +274,7 @@ const listAppConnectionOptions = async (
     INF_APP_CONNECTION_GITHUB_OAUTH_CLIENT_ID,
     INF_APP_CONNECTION_GITHUB_APP_SLUG,
     INF_APP_CONNECTION_GITHUB_RADAR_APP_SLUG,
+    INF_APP_CONNECTION_GITHUB_IAC_APP_SLUG,
     INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID,
     INF_APP_CONNECTION_AZURE_APP_CONFIGURATION_CLIENT_ID,
     INF_APP_CONNECTION_AZURE_DEVOPS_CLIENT_ID,
@@ -286,6 +289,7 @@ const listAppConnectionOptions = async (
     awsConnectionOption({ INF_APP_CONNECTION_AWS_ACCESS_KEY_ID }),
     gitHubConnectionOption({ INF_APP_CONNECTION_GITHUB_OAUTH_CLIENT_ID, INF_APP_CONNECTION_GITHUB_APP_SLUG }),
     gitHubRadarConnectionOption({ INF_APP_CONNECTION_GITHUB_RADAR_APP_SLUG }),
+    gitHubIacConnectionOption({ INF_APP_CONNECTION_GITHUB_IAC_APP_SLUG }),
     gcpConnectionOption(),
     azureKeyVaultConnectionOption({ INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID }),
     azureAppConfigurationConnectionOption({ INF_APP_CONNECTION_AZURE_APP_CONFIGURATION_CLIENT_ID }),
@@ -428,6 +432,11 @@ const validateAppConnectionCredentials = async (
     [AppConnectionProvider.GitHubRadar]: ((config: TAppConnectionConfig) =>
       GitHubRadarClient.validateCredentials(
         config as TGitHubRadarConnectionConfig,
+        deps.instanceConfigService
+      )) as TAppConnectionCredentialsValidator,
+    [AppConnectionProvider.GitHubIac]: ((config: TAppConnectionConfig) =>
+      GitHubIacClient.validateCredentials(
+        config as TGitHubIacConnectionConfig,
         deps.instanceConfigService
       )) as TAppConnectionCredentialsValidator,
     [AppConnectionProvider.GCP]: ((config: TAppConnectionConfig) =>

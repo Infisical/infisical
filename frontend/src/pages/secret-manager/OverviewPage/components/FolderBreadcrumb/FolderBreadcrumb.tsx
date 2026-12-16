@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
   IconButton
 } from "@app/components/v3";
+import { copyToClipboard } from "@app/helpers/clipboard";
 
 import { useOverviewTelemetry } from "../../OverviewTelemetry";
 
@@ -217,7 +218,7 @@ export function FolderBreadcrumb({ secretPath = "" }: Props) {
     };
     const attempt = telemetry.startFlow(flow);
     try {
-      await navigator.clipboard.writeText(fullPath);
+      await copyToClipboard(fullPath);
       attempt.flow({ ...flow, phase: "clipboard-written" });
       createNotification({ type: "success", text: "Folder path copied to clipboard" });
     } catch {

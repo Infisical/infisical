@@ -18,6 +18,7 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { causeOf, isBadRequestError } from "@app/lib/errors/guards";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
+import type { TAltNameEntry } from "@app/services/certificate-common/certificate-constants";
 import {
   GoDaddyExternalMetadataSchema,
   TGoDaddyExternalMetadata
@@ -34,7 +35,7 @@ import { CertKeyAlgorithm, CertStatus, CrlReason } from "@app/services/certifica
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import { caNotFoundError, duplicateCaNameError, externalCaNotSavedError } from "../certificate-authority-errors";
-import { createDistinguishedName } from "../certificate-authority-fns";
+import { createDistinguishedName, getOrderCommonName } from "../certificate-authority-fns";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import { createGoDaddyApiClient } from "./godaddy-api-client";
 import { GoDaddyCertificateStatus, GoDaddyProductType } from "./godaddy-certificate-authority-enums";
@@ -44,7 +45,7 @@ import {
   TGoDaddyCertificateRequestMetadata,
   TUpdateGoDaddyCertificateAuthorityDTO
 } from "./godaddy-certificate-authority-types";
-import { isGoDaddyCoveredSan, validateGoDaddyIssuanceInputs } from "./godaddy-certificate-authority-validators";
+import { validateGoDaddyIssuanceInputs } from "./godaddy-certificate-authority-validators";
 
 type TGoDaddyCertificateAuthorityFnsDeps = {
   connectionAccessService: Pick<
@@ -384,7 +385,7 @@ export const GoDaddyCertificateAuthorityFns = ({
   }: {
     caId: string;
     commonName: string;
-    altNames?: string[];
+    altNames?: TAltNameEntry[];
     signatureAlgorithm?: string;
     keyAlgorithm?: CertKeyAlgorithm;
     csr?: string;
@@ -405,11 +406,9 @@ export const GoDaddyCertificateAuthorityFns = ({
       throw new BadRequestError({ message: `GoDaddy CA is disabled [caId=${caId}]` });
     }
 
-    validateGoDaddyIssuanceInputs({ keyAlgorithm });
-
     const { productType } = godaddyCa.configuration;
 
-    const effectiveCommonName = commonName?.trim() || altNames.find((value) => value.trim().length > 0)?.trim() || "";
+    const effectiveCommonName = getOrderCommonName(commonName, altNames);
     if (!effectiveCommonName) {
       throw new BadRequestError({
         message: `GoDaddy requires a common name or at least one DNS SAN [caId=${caId}]`
@@ -419,13 +418,7 @@ export const GoDaddyCertificateAuthorityFns = ({
     // GoDaddy DV products cover the common name and its `www.` host (GoDaddy adds the www SAN itself);
     // any other domain isn't supported. Callers validate this earlier — guard here too so we never
     // silently issue against an unexpected domain.
-    const extraSans = altNames.filter((value) => !isGoDaddyCoveredSan(value, effectiveCommonName));
-    if (extraSans.length > 0) {
-      throw new BadRequestError({
-        message:
-          "GoDaddy DV certificates cover only the common name and its www subdomain; additional domains aren't supported"
-      });
-    }
+    validateGoDaddyIssuanceInputs({ keyAlgorithm, altNames, commonName: effectiveCommonName });
 
     let csrPem = csr?.trim();
     let privateKeyPem = "";

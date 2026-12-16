@@ -1,5 +1,6 @@
 import { ClipboardCheck, Copy } from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import {
   ButtonGroup,
   Dialog,
@@ -48,8 +49,8 @@ export const IdentityTokenAuthTokenModal = ({ popUp, handlePopUpToggle }: Props)
             <IconButton
               variant="outline"
               aria-label="Copy to clipboard"
-              onClick={() => {
-                navigator.clipboard.writeText(popUpData.accessToken);
+              onClick={async () => {
+                if (!(await copyToClipboardOrNotify(popUpData.accessToken))) return;
                 setCopyTextAccessToken("Copied");
               }}
             >
