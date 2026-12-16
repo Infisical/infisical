@@ -1,0 +1,10 @@
+# GitHub Actions native egress firewall (technical preview). Applies only to jobs on
+# `runs-on: ubuntu-24.04-firewall` that grant `contents: read`.
+#
+# Rollout: `log` records every outbound request; build `allow` from the run artifacts,
+# then move to `audit` (review WOULDBLOCK entries) before `enforce`.
+#
+# The policy is read from the ref the run comes from, so on pull_request runs the PR
+# itself controls this file. Enforcement only binds runs from reviewed refs (push to main).
+mode: log
+allow: []
