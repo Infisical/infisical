@@ -40,6 +40,7 @@ const oauthService = (
     serverUrl: "https://mcp.linear.app/mcp",
     transport: AgentVaultMcpTransport.StreamableHttp,
     allowedTools: null,
+    responseMasking: null,
     credential: {
       type: AgentVaultCredentialType.OAuth,
       source: overrides.variable || overrides.hiddenVariable ? "variable" : "service",
@@ -65,6 +66,7 @@ const httpService = (
     hostPattern: "api.github.com,uploads.github.com",
     allowedMethods: null,
     allowedPathPrefixes: null,
+    responseMasking: null,
     credential,
     customHeaders: [],
     substitutions: []

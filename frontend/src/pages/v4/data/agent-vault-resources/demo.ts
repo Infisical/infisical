@@ -198,6 +198,7 @@ const memberOauthMcp = (
     serverUrl: `https://${host}/mcp`,
     transport: AgentVaultMcpTransport.StreamableHttp,
     hostPattern: `${host}:443`,
+    responseMasking: null,
     allowedTools,
     credential: {
       type: AgentVaultCredentialType.OAuth,
@@ -602,6 +603,7 @@ const seedServices: TAgentVaultService[] = [
     type: AgentVaultServiceType.Mcp,
     serverUrl: "https://mcp.atlassian.com/v1/sse",
     transport: AgentVaultMcpTransport.StreamableHttp,
+    responseMasking: null,
     hostPattern: "mcp.atlassian.com:443",
     allowedTools: null,
     credential: {
