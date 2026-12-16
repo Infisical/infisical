@@ -883,7 +883,8 @@ const environmentLabel = (slug: string) =>
 const sourceLabelOf = (entry: Of<"import">) =>
   `${environmentLabel(entry.source.environment)} ${entry.source.path}`;
 
-const secretCount = (count: number) => `${count} ${count === 1 ? "secret" : "secrets"}`;
+const secretCount = (count: number) =>
+  `${count.toLocaleString()} ${count === 1 ? "secret" : "secrets"}`;
 
 const replicationOf = (entry: Of<"import">, count?: number, single = false) => {
   const from = count === undefined ? "" : ` ${secretCount(count)} from ${sourceLabelOf(entry)}.`;
@@ -976,9 +977,18 @@ function ImportEnvCell({ entry, source }: { entry?: Of<"import">; source: Import
           {status.label}
         </StatusText>
       ) : (
-        <StatusText size="sm" loading={status.count === undefined} reason={status.reason}>
-          {status.count ?? ""}
-        </StatusText>
+        <div className={styles.importCount}>
+          <StatusText size="sm" loading={status.count === undefined} reason={status.reason}>
+            {status.count === undefined ? (
+              ""
+            ) : (
+              <>
+                <span className={styles.importCountWide}>{secretCount(status.count)}</span>
+                <span className={styles.importCountNarrow}>{status.count.toLocaleString()}</span>
+              </>
+            )}
+          </StatusText>
+        </div>
       )}
     </TableCell>
   );
