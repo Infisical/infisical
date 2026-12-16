@@ -55,7 +55,8 @@ export async function up(knex: Knex): Promise<void> {
   }
 
   // Everything a project had becomes its "default" stack, so its state, lock, runs and repository settings carry on
-  // unchanged. A project nobody configured gets one too, with the defaults it would have read.
+  // unchanged. A project with runs, state or a repository but no saved settings gets one with the defaults it would
+  // have read; a project with none of those starts with no stack.
   if (await knex.schema.hasColumn(TableName.IacProjectSettings, "engine")) {
     await knex.raw(
       `
@@ -73,9 +74,22 @@ export async function up(knex: Knex): Promise<void> {
     SELECT p."id", ?, '{}'::text[], 'opentofu', '1.10.6'
     FROM ?? p
     WHERE p."type" = ?
+      AND (
+        EXISTS (SELECT 1 FROM ?? r WHERE r."projectId" = p."id")
+        OR EXISTS (SELECT 1 FROM ?? v WHERE v."projectId" = p."id")
+        OR EXISTS (SELECT 1 FROM ?? c WHERE c."projectId" = p."id")
+      )
     ON CONFLICT ("projectId", "name") DO NOTHING
     `,
-    [TableName.IacStack, DEFAULT_STACK_NAME, TableName.Project, IAC_PROJECT_TYPE]
+    [
+      TableName.IacStack,
+      DEFAULT_STACK_NAME,
+      TableName.Project,
+      IAC_PROJECT_TYPE,
+      TableName.IacRun,
+      TableName.IacStateVersion,
+      TableName.IacVcsConnection
+    ]
   );
 
   if (await knex.schema.hasColumn(TableName.IacVcsConnection, "triggerPaths")) {
