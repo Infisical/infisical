@@ -59,7 +59,11 @@ const PkiResourceCallerCapabilitiesSchema = z.object({
 
 const ResourceParamsSchema = z.object({
   resourceType: PkiManagedResourceTypeSchema.describe("The PKI resource type."),
-  resourceId: z.string().uuid().describe("The ID of the PKI resource.")
+  resourceId: z
+    .string()
+    .uuid()
+    .transform((v) => v.toLowerCase())
+    .describe("The ID of the PKI resource.")
 });
 
 const MembershipParamsSchema = ResourceParamsSchema.extend({

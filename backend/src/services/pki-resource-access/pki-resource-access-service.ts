@@ -302,10 +302,15 @@ export const pkiResourceAccessServiceFactory = ({
     actorId,
     role
   }: TGrantPkiResourceAccessDTO) => {
-    const resource = await $assertResourceExistsInProject({ resourceType, resourceId, projectId });
+    const normalizedResourceId = resourceId.toLowerCase();
+    const resource = await $assertResourceExistsInProject({
+      resourceType,
+      resourceId: normalizedResourceId,
+      projectId
+    });
 
     const permission = await pkiResourcePermissionService.getResourcePermission(
-      { actor, projectId, resourceType, resourceId },
+      { actor, projectId, resourceType, resourceId: normalizedResourceId },
       { readFrom: ReadFrom.Primary }
     );
     permission.assert({
@@ -320,7 +325,7 @@ export const pkiResourceAccessServiceFactory = ({
       orgId: actor.org.id,
       projectId,
       resourceType,
-      resourceId
+      resourceId: normalizedResourceId
     } as const;
 
     // Verify target is an active member of both this organization and the Certificate Manager product

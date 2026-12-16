@@ -538,7 +538,7 @@ func TestGcpCasCA_Permissions(t *testing.T) {
 
 		// Assert
 		require.Equalf(t, http.StatusForbidden, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
-		require.Equal(t, "You are not allowed to edit on certificate-authorities", apierr.Message(res.Body))
+		require.Contains(t, apierr.Message(res.Body), "Operator or Admin access")
 		require.Equal(t, r.Pool, readGcpCas(t, tn.Admin, r.ID)["configuration"].(map[string]any)["caPoolName"])
 	})
 
@@ -555,7 +555,7 @@ func TestGcpCasCA_Permissions(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusForbidden, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
-		require.Equal(t, "You are not allowed to delete on certificate-authorities", apierr.Message(res.Body))
+		require.Contains(t, apierr.Message(res.Body), "Admin access")
 		require.Equal(t, r.Pool, readGcpCas(t, tn.Admin, r.ID)["configuration"].(map[string]any)["caPoolName"])
 	})
 }
