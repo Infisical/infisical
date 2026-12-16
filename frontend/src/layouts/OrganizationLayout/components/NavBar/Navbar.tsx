@@ -405,10 +405,10 @@ export const Navbar = () => {
                     />
                     <CommandList>
                       <CommandEmpty>No organizations found.</CommandEmpty>
-                      {/* Current Organization */}
-                      <CommandGroup heading="Current Organization">
+                      <CommandGroup>
                         <CommandItem
                           value={rootOrg.id}
+                          aria-current={!isSubOrganization}
                           keywords={[rootOrg.name]}
                           onSelect={() => {
                             setIsOrgSelectOpen(false);
@@ -471,6 +471,7 @@ export const Navbar = () => {
                               <CommandItem
                                 key={subOrg.id}
                                 value={subOrg.id}
+                                aria-current={currentOrg?.id === subOrg.id}
                                 keywords={[subOrg.name]}
                                 onSelect={() => {
                                   setIsOrgSelectOpen(false);
