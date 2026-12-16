@@ -1,6 +1,7 @@
 package sessions_test
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -379,6 +380,39 @@ func TestPamAccountAccess_Refusals(t *testing.T) {
 		// Assert
 		pam.RequireStatus(t, http.StatusBadRequest, res)
 		require.Equal(t, "Gateway has no configured connection transport", apierr.Message(res.Body))
+	})
+
+	t.Run("should leave no session behind when access is refused because the gateway has no relay", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		pam.NewConnectedGateway(t, tn)
+		acct := pam.NewPostgresAccount(t, tn, newRelaylessGateway(t, tn))
+
+		// Action
+		res := access(t, tn.Admin.API, map[string]any{"path": acct.Path()})
+
+		// Assert
+		pam.RequireRefused(t, http.StatusBadRequest, "Gateway has no configured connection transport", res)
+		require.Empty(t, listSessionIDs(t, tn.Admin.API, nil))
+	})
+
+	t.Run("should refuse with 400 naming the gateway when the organization has never connected one", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		gw := newRelaylessGateway(t, tn)
+		acct := pam.NewPostgresAccount(t, tn, gw)
+
+		// Action
+		res := access(t, tn.Admin.API, map[string]any{"path": acct.Path()})
+
+		// Assert
+		pam.RequireRefused(t, http.StatusBadRequest,
+			fmt.Sprintf("Gateway '%s' has never connected to Infisical. Start the gateway and try again.", gw.Name), res)
+		require.Empty(t, listSessionIDs(t, tn.Admin.API, nil))
 	})
 }
 

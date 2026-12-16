@@ -397,9 +397,10 @@ export const pamSessionChunkServiceFactory = ({
     return { ok: true as const, projectId: session.projectId, accountId: session.accountId, storageBackend: backend };
   };
 
-  const getSessionPlayback = async (sessionId: string, actor: TActorContext) => {
+  const getSessionPlayback = async (sessionId: string, projectId: string, actor: TActorContext) => {
     const session = await pamSessionDAL.findById(sessionId);
-    if (!session) throw new NotFoundError({ message: `Session ${sessionId} not found` });
+    if (!session || session.projectId !== projectId)
+      throw new NotFoundError({ message: `Session ${sessionId} not found` });
 
     await checkSessionViewAccess(session, actor);
 
@@ -483,9 +484,10 @@ export const pamSessionChunkServiceFactory = ({
     };
   };
 
-  const getChunkCiphertext = async (sessionId: string, chunkIndex: number, actor: TActorContext) => {
+  const getChunkCiphertext = async (sessionId: string, chunkIndex: number, projectId: string, actor: TActorContext) => {
     const session = await pamSessionDAL.findById(sessionId);
-    if (!session) throw new NotFoundError({ message: `Session ${sessionId} not found` });
+    if (!session || session.projectId !== projectId)
+      throw new NotFoundError({ message: `Session ${sessionId} not found` });
 
     await checkSessionViewAccess(session, actor);
 

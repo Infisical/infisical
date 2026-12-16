@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: PAM SSH CA routes accept only SSH accounts
+description: The PAM ssh-ca, ssh-ca-public-key and ssh-ca-setup routes return a 400 for an account that is not an SSH account. The previous version created a new SSH certificate authority on every call for such an account.
+action: No action required. Scripts that called these routes for non-SSH accounts get a 400 and can stop calling them.

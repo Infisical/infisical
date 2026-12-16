@@ -974,6 +974,13 @@ export const pamMembershipServiceFactory = ({
     return listResourceMembers(projectId, ResourceType.PamFolder, folderId);
   };
 
+  const checkFolderExists = async (projectId: string, folderId: string) => {
+    const folder = await pamFolderDAL.findById(folderId);
+    if (!folder || folder.projectId !== projectId) {
+      throw new NotFoundError({ message: `Folder with ID '${folderId}' not found` });
+    }
+  };
+
   const addFolderMember = async ({
     projectId,
     folderId,
@@ -981,12 +988,8 @@ export const pamMembershipServiceFactory = ({
     expiry,
     ...dto
   }: TAddPamFolderMemberDTO & TActorInput) => {
+    await checkFolderExists(projectId, folderId);
     await checkManageMembers(projectId, { type: ResourceType.PamFolder, id: folderId }, dto.actor);
-
-    const folder = await pamFolderDAL.findById(folderId);
-    if (!folder || folder.projectId !== projectId) {
-      throw new NotFoundError({ message: `Folder with ID '${folderId}' not found` });
-    }
 
     return addResourceMember(projectId, ResourceType.PamFolder, folderId, "folderId", role, expiry, dto);
   };
@@ -997,11 +1000,13 @@ export const pamMembershipServiceFactory = ({
     role,
     ...dto
   }: TUpdatePamFolderMemberDTO & TActorInput) => {
+    await checkFolderExists(projectId, folderId);
     await checkManageMembers(projectId, { type: ResourceType.PamFolder, id: folderId }, dto.actor);
     return updateResourceMemberRole(projectId, ResourceType.PamFolder, folderId, "folderId", role, dto);
   };
 
   const removeFolderMember = async ({ projectId, folderId, ...dto }: TRemovePamFolderMemberDTO & TActorInput) => {
+    await checkFolderExists(projectId, folderId);
     await checkManageMembers(projectId, { type: ResourceType.PamFolder, id: folderId }, dto.actor);
 
     if (dto.userId && dto.userId === dto.actor.principal.id) {

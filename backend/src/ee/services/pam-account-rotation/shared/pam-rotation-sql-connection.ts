@@ -4,6 +4,7 @@ import type { TGatewayConnectionService, TGatewayRoutingService } from "@app/dom
 import { executeWithPotentialGateway } from "@app/services/app-connection/shared/sql";
 import { TSqlConnectionConfig } from "@app/services/app-connection/shared/sql/sql-connection-types";
 
+import { getPamPlatformConnectionDetails } from "../../pam/pam-gateway-fns";
 import { PAM_ROTATION_APP_MAP, TSqlRotatableType } from "../pam-rotation-fns";
 
 // Must stay well under the per-account rotation lock TTL so a hung query can't let the lock expire mid-rotation.
@@ -56,5 +57,12 @@ export const withPamSqlClient = async <T>(
     gatewayPoolId
   } as TSqlConnectionConfig;
 
-  return executeWithPotentialGateway(config, gatewayConnectionService, operation, gatewayRoutingService);
+  const pamGatewayConnectionService = {
+    getPlatformConnectionDetailsByGatewayId: (
+      details: Parameters<TGatewayConnectionService["getPlatformConnectionDetailsByGatewayId"]>[0]
+    ) => getPamPlatformConnectionDetails(gatewayConnectionService, details),
+    withProxy: gatewayConnectionService.withProxy.bind(gatewayConnectionService)
+  };
+
+  return executeWithPotentialGateway(config, pamGatewayConnectionService, operation, gatewayRoutingService);
 };

@@ -1,13 +1,33 @@
+import { RuleViolationError } from "@app/domains/lib/errors";
 import {
+  GatewayConfigNotFoundError,
   GatewayProxyProtocol,
   TestConnectionResponse,
   TGatewayConnectionService,
+  TGetPlatformConnectionDetailsInput,
   TSqlRpcResponse
 } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
 type TGatewayDep = Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent">;
+
+export const PAM_GATEWAY_UNREACHABLE_MESSAGE = "The gateway could not be reached";
+
+// An org that never connected a gateway gets an internal lookup error naming the org; say what the user sees instead.
+export const getPamPlatformConnectionDetails = async (
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,
+  input: TGetPlatformConnectionDetailsInput
+) => {
+  try {
+    return await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId(input);
+  } catch (err) {
+    if (err instanceof GatewayConfigNotFoundError) {
+      throw new RuleViolationError({ message: PAM_GATEWAY_UNREACHABLE_MESSAGE, cause: err });
+    }
+    throw err;
+  }
+};
 
 // runs a connection test against the target via the gateway's test-connection handler
 export const testConnectionWithGateway = async (
@@ -23,7 +43,7 @@ export const testConnectionWithGateway = async (
   const [host] = await verifyHostInputValidity({ host: targetHost, isGateway: true, isDynamicSecret: false });
 
   try {
-    const platform = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
+    const platform = await getPamPlatformConnectionDetails(gatewayConnectionService, {
       gatewayId,
       targetHost: host,
       targetPort,
@@ -72,7 +92,7 @@ export const rotateSqlCredentialWithGateway = async (
 ): Promise<TSqlRpcResponse> => {
   const [host] = await verifyHostInputValidity({ host: targetHost, isGateway: true, isDynamicSecret: false });
 
-  const platform = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
+  const platform = await getPamPlatformConnectionDetails(gatewayConnectionService, {
     gatewayId,
     targetHost: host,
     targetPort
