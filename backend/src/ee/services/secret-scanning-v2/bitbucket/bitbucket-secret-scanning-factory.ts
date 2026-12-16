@@ -25,7 +25,7 @@ import {
 import { scanContentAndGetFindings } from "@app/ee/services/secret-scanning/secret-scanning-queue/secret-scanning-fns";
 import { SecretMatch } from "@app/ee/services/secret-scanning/secret-scanning-queue/secret-scanning-queue-types";
 import { getConfig } from "@app/lib/config/env";
-import { request } from "@app/lib/config/request";
+import { DEFAULT_MAX_RESPONSE_BYTES, isResponseTooLargeError, request } from "@app/lib/config/request";
 import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { BasicRepositoryRegex } from "@app/lib/regex";
@@ -278,19 +278,31 @@ export const BitbucketSecretScanningFactory = () => {
           if ((file.status === "added" || file.status === "modified") && file.new?.path) {
             const filePath = file.new.path;
 
-            // eslint-disable-next-line no-await-in-loop
-            const { data: patch } = await request.get<string>(
-              `https://api.bitbucket.org/2.0/repositories/${encodeURIComponent(repository.full_name)}/diff/${commit.hash}`,
-              {
-                params: {
-                  path: filePath
-                },
-                headers: {
-                  Authorization: authHeader
-                },
-                responseType: "text"
-              }
-            );
+            let patch: string;
+            try {
+              // eslint-disable-next-line no-await-in-loop
+              ({ data: patch } = await request.get<string>(
+                `https://api.bitbucket.org/2.0/repositories/${encodeURIComponent(repository.full_name)}/diff/${commit.hash}`,
+                {
+                  params: {
+                    path: filePath
+                  },
+                  headers: {
+                    Authorization: authHeader
+                  },
+                  responseType: "text"
+                }
+              ));
+            } catch (error) {
+              // One oversized file must not fail the scan and drop the findings of every other file in the push.
+              if (!isResponseTooLargeError(error)) throw error;
+
+              logger.warn(
+                `secretScanningV2DiffScan: Bitbucket - file diff over ${DEFAULT_MAX_RESPONSE_BYTES / 1024 / 1024} MB, skipping [repository=${repository.full_name}] [commit=${commit.hash}] [file=${filePath}]`
+              );
+              // eslint-disable-next-line no-continue
+              continue;
+            }
 
             // eslint-disable-next-line no-continue
             if (!patch) continue;
