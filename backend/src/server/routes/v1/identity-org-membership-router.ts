@@ -23,19 +23,20 @@ export const registerIdentityOrgMembershipRemovalRouter = async (server: Fastify
     config: {
       rateLimit: writeLimit
     },
-    onRequest: verifyAuth([AuthMode.JWT]),
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     schema: {
-      hide: true,
+      hide: false,
       operationId: "deleteOrganizationIdentityMembership",
       tags: [ApiDocsTags.OrgIdentityMembership],
-      description: "Delete org identity membership",
+      description:
+        "Remove a linked machine identity from the organization the token is scoped to. Its access to the organization's projects is revoked.",
       security: [
         {
           bearerAuth: []
         }
       ],
       params: z.object({
-        identityId: z.string().trim().describe(ORG_IDENTITY_MEMBERSHIP.DELETE_IDENTITY_MEMBERSHIP.identityId)
+        identityId: z.string().uuid().describe(ORG_IDENTITY_MEMBERSHIP.DELETE_IDENTITY_MEMBERSHIP.identityId)
       }),
       response: {
         200: z.object({

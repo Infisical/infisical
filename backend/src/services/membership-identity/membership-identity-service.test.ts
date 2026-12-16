@@ -93,7 +93,8 @@ const createService = ({
     authorizeIdentityRemoval: vi.fn(async ({ assertIdentity }: TAuthorizeArgs) => {
       await assertIdentity();
       return { membershipId: MEMBERSHIP_ID };
-    })
+    }),
+    assertCanManageIdentity: vi.fn().mockResolvedValue(undefined)
   };
 
   const projectMembershipWrites = {
@@ -167,7 +168,8 @@ const createService = ({
     createAuditLog,
     membershipWrites,
     deleteOwnedOrgIdentity,
-    usageMeteringService
+    usageMeteringService,
+    assertCanManageIdentity: orgIdentityMembershipService.assertCanManageIdentity
   };
 };
 
@@ -422,5 +424,50 @@ describe("deleteIdentity", () => {
     await expect(service.deleteIdentity(buildDeleteIdentityDto())).rejects.toThrow(
       `Failed to find identity with id ${IDENTITY_ID}`
     );
+  });
+
+  test("should check link-identity before unlinking a parent org's identity, and unlink nothing when refused", async () => {
+    // Setup
+    const { service, orgDAL, assertCanManageIdentity } = createService();
+    assertCanManageIdentity.mockRejectedValueOnce(
+      new Error("You are not allowed to link-identity on sub-organization")
+    );
+    const dto = buildDeleteIdentityDto();
+
+    // Action
+    const result = service.deleteIdentity(dto);
+
+    // Assert
+    await expect(result).rejects.toThrow("You are not allowed to link-identity on sub-organization");
+    expect(assertCanManageIdentity).toHaveBeenCalledWith({ actor: dto.actor, identityOrgId: ROOT_ORG_ID });
+    expect(orgDAL.transaction).not.toHaveBeenCalled();
+  });
+
+  test("should not check link-identity when deleting an identity the actor's org owns", async () => {
+    // Setup
+    const { service, assertCanManageIdentity } = createService({ identity: restoreIdentity(SUB_ORG_ID) });
+
+    // Action
+    await service.deleteIdentity(buildDeleteIdentityDto());
+
+    // Assert
+    expect(assertCanManageIdentity).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteMembership of a machine identity that doesn't exist", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  test("should answer not found and remove nothing", async () => {
+    // Setup
+    const { service, orgDAL, membershipWrites } = createService({ identity: null });
+
+    // Action
+    const result = service.deleteMembership(buildDto());
+
+    // Assert
+    await expect(result).rejects.toThrow(`Machine identity with ID '${IDENTITY_ID}' not found`);
+    expect(orgDAL.transaction).not.toHaveBeenCalled();
+    expect(membershipWrites.removeMembers).not.toHaveBeenCalled();
   });
 });

@@ -113,6 +113,7 @@ export const buildIdentityServices = ({
   const accessTokenService = buildAccessTokenService(stores);
   const bumpRevocationVersion = vi.spyOn(accessTokenService, "bumpRevocationVersion");
   const organizationsService = new FakeOrganizationsService();
+  const orgIdentityMembershipService = { assertCanManageIdentity: vi.fn().mockResolvedValue(undefined) };
   const lockoutCache = { listLockedAuthMethods: vi.fn().mockResolvedValue([]) };
   const listingStore = {
     findIdentityWithAuthMethods: vi.fn<TIdentityListingStore["findIdentityWithAuthMethods"]>(async (identityId) => {
@@ -191,6 +192,7 @@ export const buildIdentityServices = ({
     licenseService,
     usageMeteringService,
     organizationsService,
+    orgIdentityMembershipService,
     accessTokenService
   });
 
@@ -272,6 +274,7 @@ export const buildIdentityServices = ({
     usageMeteringService,
     licenseService,
     organizationsService,
+    orgIdentityMembershipService,
     projectsService,
     listingStore,
     accessTokenService,

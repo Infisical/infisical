@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
 import type { SidebarSection } from "@infisical/cipher/ui/sidebar";
 import type { LinkOptions } from "@tanstack/react-router";
 
@@ -14,6 +14,7 @@ import {
   type ShellNavItem,
   type ShellNavSection
 } from "./navigation";
+import { isPreviewProduct, PreviewBadge } from "./preview-badge";
 
 export type V4ShellLevel = {
   id: string;
@@ -101,6 +102,9 @@ const withProducts = (
         icon: product.icon,
         hue: product.hue,
         iconMotion: "draw",
+        badge: isPreviewProduct(product.type)
+          ? createElement(PreviewBadge, { type: product.type, collapse: true })
+          : undefined,
         ...(product.children
           ? {
               children: product.children.map((page) => ({

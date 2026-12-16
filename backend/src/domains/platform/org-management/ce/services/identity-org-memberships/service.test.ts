@@ -23,7 +23,10 @@ import { IdentityOrgMembershipService } from "./service";
 const member = [{ role: OrgMembershipRole.Member, isTemporary: false }];
 
 // A root org and a sub-org the acting user administers. Identities live in memory; the listing reads are stubs.
-const arrange = async ({ actorRole = OrgMembershipRole.Admin }: { actorRole?: string } = {}) => {
+const arrange = async ({
+  actorRole = OrgMembershipRole.Admin,
+  rootRole = actorRole
+}: { actorRole?: string; rootRole?: string } = {}) => {
   const accessControl = buildAccessControl();
   const { organizationStore, orgIdentityMembershipService, orgPermissionService } = buildOrganizations({
     ...accessControl,
@@ -38,7 +41,7 @@ const arrange = async ({ actorRole = OrgMembershipRole.Admin }: { actorRole?: st
     scope: AccessScope.Organization,
     orgId: root.id,
     actor: { userId: actorId },
-    roles: [{ role: actorRole }]
+    roles: [{ role: rootRole }]
   });
   await accessControl.seed.membership({
     scope: AccessScope.Organization,
@@ -156,7 +159,7 @@ describe("IdentityOrgMembershipService.createMembership", () => {
 
     // Assert
     await expect(result).rejects.toThrow(
-      new EntityNotFoundError({ message: `Identity with ID '${identityId}' not found` })
+      new EntityNotFoundError({ message: `Machine identity with ID '${identityId}' not found` })
     );
   });
 
@@ -242,6 +245,45 @@ describe("IdentityOrgMembershipService.updateMembership", () => {
     // Assert
     expect(accessTokenService.orgMembershipMarkers.has(`${identity.id}:${subOrg.id}`)).toBe(false);
     expect(accessTokenService.bumpedVersions).toEqual([identity.id]);
+  });
+
+  test("should answer an identity that doesn't exist as not found", async () => {
+    // Setup
+    const { service, inSubOrg } = await arrange();
+    const identityId = randomUUID();
+
+    // Action
+    const result = service.updateMembership({ actor: inSubOrg(), identityId, roles: member });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new EntityNotFoundError({ message: `Machine identity with ID '${identityId}' not found` })
+    );
+  });
+
+  test("should refuse to change a linked identity without link-identity on the root org, changing nothing", async () => {
+    // Setup
+    const { service, seed, root, subOrg, addIdentity, memberOf, inSubOrg } = await arrange({
+      rootRole: OrgMembershipRole.Member
+    });
+    const identity = await addIdentity({ orgId: root.id });
+    await seed.membership({
+      scope: AccessScope.Organization,
+      orgId: subOrg.id,
+      actor: { identityId: identity.id },
+      roles: [{ role: OrgMembershipRole.Member }]
+    });
+
+    // Action
+    const result = service.updateMembership({
+      actor: inSubOrg(),
+      identityId: identity.id,
+      roles: [{ role: OrgMembershipRole.Admin, isTemporary: false }]
+    });
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
+    expect((await memberOf(subOrg.id, identity.id))?.boundedRoleSlugs()).toEqual([OrgMembershipRole.Member]);
   });
 
   test("should refuse an identity a project owns", async () => {

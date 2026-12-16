@@ -60,6 +60,23 @@ You can turn on enforcement only after someone has logged in through the active 
   Before enforcing SSO, make sure a break-glass organization admin already has a password and SSO bypass access. After enforcement is enabled, the signup block prevents creating new password accounts for the domain.
 </Warning>
 
+## Skip email verification
+
+On a self-hosted instance, an organization admin can turn on **Skip email verification** under **SSO & Provisioning** > **SSO**, next to the SSO enforcement settings. Members who sign in through SAML or OIDC for the first time then aren't sent a verification code, so these sign-ins don't need the instance's [SMTP](/self-hosting/configuration/envars#email-service) configuration.
+
+The setting works within these limits:
+
+- Only addresses on your organization's [verified email domains](/documentation/platform/email-domain) can sign in, whether the setting is on or off
+- For OIDC, a member whose identity provider marks the address as unverified still gets a verification code
+- Name and email changes from your identity provider aren't synced (that still requires [SSO enforcement](#sso-enforcement))
+- Infisical Cloud doesn't offer the setting
+- Enabling an OIDC configuration requires working SMTP unless the setting is on
+- Turning the setting off while OIDC is active requires working SMTP (SAML never checks SMTP)
+
+<Warning>
+  Turn this on only if your identity provider verifies every email address it sends. If users can set their own email address at the identity provider, someone could take over another member's account on the same domain.
+</Warning>
+
 ## SSO break glass
 
 In the event your SSO provider experiences downtime, and you need to access Infisical, Organization Admins can utilize the Admin Login Portal to bypass SSO enforcement.
@@ -81,6 +98,8 @@ This portal is accessible at `/login/admin` (e.g., https://app.infisical.com/log
         verification step upon their first login.
 
         To skip this step, [enforce SSO](#sso-enforcement) for your organization. Enforcement requires a [verified email domain](/documentation/platform/email-domain), so the domain and your identity provider are already authoritative for that email.
+
+        On a self-hosted instance, you can also turn on [Skip email verification](#skip-email-verification).
     </Accordion>
     <Accordion title="What happens when a member's email address changes in my identity provider?">
         With SSO enforcement on, the next login updates that member's Infisical email address and name to match your identity provider. The account, its memberships, and its access are unchanged, and audit log entries written from then on carry the new address. Entries written earlier keep the address that was current when they were recorded.

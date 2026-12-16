@@ -24,6 +24,8 @@ import { TAgentVaultDelegationServiceFactory } from "@app/ee/services/agent-vaul
 import { TAgentVaultFreeUsageNoticeServiceFactory } from "@app/ee/services/agent-vault-free-usage-notice/agent-vault-free-usage-notice-service";
 import { TAgentVaultGrantServiceFactory } from "@app/ee/services/agent-vault-grant/agent-vault-grant-service";
 import { TAgentVaultHookServiceFactory } from "@app/ee/services/agent-vault-hook/agent-vault-hook-service";
+import { TAgentVaultMcpEndpointServiceFactory } from "@app/ee/services/agent-vault-mcp-endpoint/agent-vault-mcp-endpoint-service";
+import { TAgentVaultMcpGatewayServiceFactory } from "@app/ee/services/agent-vault-mcp-gateway/agent-vault-mcp-gateway-service";
 import { TAgentVaultMembershipServiceFactory } from "@app/ee/services/agent-vault-member/agent-vault-membership-service";
 import { TAgentVaultOauthServiceFactory } from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-service";
 import { TAgentVaultPersonalValueServiceFactory } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-service";
@@ -50,6 +52,7 @@ import { TExternalKmsServiceFactory } from "@app/ee/services/external-kms/extern
 import { TGroupServiceFactory } from "@app/ee/services/group/group-service";
 import { THoneyTokenConfigServiceFactory } from "@app/ee/services/honey-token-config/honey-token-config-service";
 import { THoneyTokenServiceFactory } from "@app/ee/services/honey-token/honey-token-service";
+import { TIacIntegrationsService } from "@app/ee/services/iac-management/iac-integrations-service";
 import { TInsightsServiceFactory } from "@app/ee/services/insights/insights-service";
 import { TKmipServerAuthServiceFactory } from "@app/ee/services/kmip-server/kmip-server-auth-service";
 import { TKmipServerServiceFactory } from "@app/ee/services/kmip-server/kmip-server-service";
@@ -363,6 +366,8 @@ declare module "fastify" {
     agentVaultVariable: TAgentVaultVariableServiceFactory;
     agentVaultPersonalValue: TAgentVaultPersonalValueServiceFactory;
     agentVaultProxy: TAgentVaultProxyServiceFactory;
+    agentVaultMcpEndpoint: TAgentVaultMcpEndpointServiceFactory;
+    agentVaultMcpGateway: TAgentVaultMcpGatewayServiceFactory;
     agentVaultAccessService: TAgentVaultAccessService;
     projectManagement: TProjectManagementService;
     agentVaultUsageService: TAgentVaultUsageService;
@@ -406,6 +411,7 @@ declare module "fastify" {
     secretSharing: TSecretSharingServiceFactory;
     externalKms: TExternalKmsServiceFactory;
     projectAccessNotifier: TProjectAccessNotifier;
+    iacIntegrations: TIacIntegrationsService;
     cmek: TCmekServiceFactory;
     migration: TExternalMigrationServiceFactory;
     appConnection: TAppConnectionServiceFactory;

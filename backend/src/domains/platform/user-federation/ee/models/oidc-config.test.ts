@@ -55,7 +55,8 @@ describe("OidcConfig", () => {
   test.each([
     ["a new client secret", {}, true],
     ["a new issuer", { issuer: "https://other.example.com" }, false],
-    ["another allowed domain", { allowedEmailDomains: "example.com, other.com" }, false]
+    ["another allowed domain", { allowedEmailDomains: "example.com, other.com" }, false],
+    ["a new scope to request", { additionalScopes: ["groups"] }, false]
   ])("should reset the last use and lift enforcement for %s", (_case, patch, secretsChanged) => {
     // Setup
     const config = usedConfig();
@@ -67,5 +68,58 @@ describe("OidcConfig", () => {
     expect(result).toEqual({ connectionChanged: true, enforcementMustBeDisabled: true });
     expect(config.hasBeenUsed).toBe(false);
     expect(config.isLastUsedReset).toBe(true);
+  });
+
+  test("should request the base scopes plus the admin's, trimmed and without duplicates", () => {
+    // Action
+    const plain = OidcConfig.create({ orgId: "org-1", ...oidcSettings() });
+    const extended = OidcConfig.create({
+      orgId: "org-1",
+      ...oidcSettings({ additionalScopes: [" groups ", "openid", "groups", "offline_access"] })
+    });
+
+    // Assert
+    expect(plain.scope).toBe("profile email openid");
+    expect(extended.scope).toBe("profile email openid groups offline_access");
+    expect(extended.toJSON().additionalScopes).toEqual(["groups", "offline_access"]);
+    expect(plain.toJSON()).toMatchObject({
+      groupsClaimName: "groups",
+      additionalScopes: null
+    });
+  });
+
+  test("should keep the last use when the groups claim or the order of the scopes change", () => {
+    // Setup
+    const config = usedConfig({ additionalScopes: ["groups", "offline_access"] });
+
+    // Action
+    const result = config.reconfigure(
+      {
+        groupsClaimName: "memberof",
+        additionalScopes: ["offline_access", "groups", "email"]
+      },
+      { secretsChanged: false }
+    );
+
+    // Assert
+    expect(result).toEqual({ connectionChanged: false, enforcementMustBeDisabled: false });
+    expect(config.hasBeenUsed).toBe(true);
+    expect(config.groupsClaim).toBe("memberof");
+  });
+
+  test("should send verification codes only while active and the org doesn't trust its IdP's emails", () => {
+    // Setup
+    const active = OidcConfig.create({ orgId: "org-1", ...oidcSettings() });
+    const inactive = OidcConfig.create({ orgId: "org-1", ...oidcSettings({ isActive: false }) });
+
+    // Action
+    const results = [
+      active.sendsVerificationCodes(false),
+      active.sendsVerificationCodes(true),
+      inactive.sendsVerificationCodes(false)
+    ];
+
+    // Assert
+    expect(results).toEqual([true, false, false]);
   });
 });

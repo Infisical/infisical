@@ -83,7 +83,7 @@ export const buildOrganizations = ({
       )
     : undefined;
   const orgIdentityMembershipService = membershipService
-    ? new OrgIdentityMembershipService(orgPermissionService, licenseService, membershipService)
+    ? new OrgIdentityMembershipService(orgPermissionService, actorContextService, licenseService, membershipService)
     : undefined;
   const orgGroupMembershipService =
     membershipService && groupService

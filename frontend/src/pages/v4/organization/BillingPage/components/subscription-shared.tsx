@@ -171,22 +171,3 @@ export const trialPlanName = (prod: BillingCatalogProduct, ent: BillingEntitleme
       prod.plans.find((plan) => plan.tier === ent.trialPlan)?.name ??
       tierLabel(ent.trialPlan))
     : null;
-
-export const Stacked = ({
-  primary,
-  secondary,
-  tone
-}: {
-  primary: ReactNode;
-  secondary?: ReactNode;
-  tone?: "warn";
-}) => (
-  <span className={styles.stacked}>
-    <span className={styles.numeric}>{primary}</span>
-    {secondary && (
-      <span className={`${styles.secondary} ${styles.numeric}`} data-tone={tone}>
-        {secondary}
-      </span>
-    )}
-  </span>
-);

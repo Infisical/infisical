@@ -16,6 +16,7 @@ import {
   OrgPermissionIdentityActions,
   OrgPermissionSubjects,
   TOrganizationsService,
+  TOrgIdentityMembershipService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 
@@ -70,6 +71,7 @@ export type TIdentityServiceDeps = {
   licenseService: Pick<TLicenseService, "getPlan" | "getSeatCountScope" | "getSeatUsage">;
   usageMeteringService: Pick<TUsageMeteringService, "syncSeats" | "emit">;
   organizationsService: Pick<TOrganizationsService, "within" | "findRootOrganization">;
+  orgIdentityMembershipService: Pick<TOrgIdentityMembershipService, "assertCanManageIdentity">;
   accessTokenService: Pick<TAccessTokenService, "within">;
 };
 
@@ -240,6 +242,9 @@ export class IdentityService implements TIdentityService {
 
     await this.deps.lifecycle.assertMayModify(actor, identityId);
     const identity = await this.requireIdentity(identityId, { readFrom: ReadFrom.Primary });
+    // Only a role change touches a linked identity's membership in the actor's sub-org.
+    if (role)
+      await this.deps.orgIdentityMembershipService.assertCanManageIdentity({ actor, identityOrgId: identity.orgId });
     identity.assertNotProjectManaged();
     if (name) identity.assertCanBeRenamedTo(name);
 

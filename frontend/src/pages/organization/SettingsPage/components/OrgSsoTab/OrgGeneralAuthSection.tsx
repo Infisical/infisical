@@ -40,6 +40,7 @@ import { useLogoutUser, useUpdateOrgSsoSettings } from "@app/hooks/api";
 import { usePopUp } from "@app/hooks/usePopUp";
 
 import { SsoMfaTrustField } from "./SsoMfaTrustField";
+import { TrustSsoEmailsField } from "./TrustSsoEmailsField";
 
 enum EnforceAuthType {
   SAML = "saml",
@@ -442,6 +443,7 @@ export const OrgGeneralAuthSection = ({
             </div>
 
             <SsoMfaTrustField />
+            <TrustSsoEmailsField />
           </FieldGroup>
         </CardContent>
       </Card>

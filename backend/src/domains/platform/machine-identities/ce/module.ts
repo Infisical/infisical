@@ -20,6 +20,7 @@ import { TLicenseService, TUsageMeteringService } from "@app/domains/platform/li
 import {
   TActorContextService,
   TOrganizationsService,
+  TOrgIdentityMembershipService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
@@ -240,6 +241,7 @@ export type TMachineIdentitiesDeps = {
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   organizationsService: TOrganizationsService;
+  orgIdentityMembershipService: Pick<TOrgIdentityMembershipService, "assertCanManageIdentity">;
   alertLifecycleService: TAlertLifecycleService;
   roleService: TRoleService;
   projectsService: TProjectsService;
@@ -374,6 +376,7 @@ export class MachineIdentitiesModule {
       licenseService: deps.licenseService,
       usageMeteringService: deps.usageMeteringService,
       organizationsService: deps.organizationsService,
+      orgIdentityMembershipService: deps.orgIdentityMembershipService,
       accessTokenService: this.accessTokenService
     });
     this.projectIdentityService = new ProjectIdentityService({

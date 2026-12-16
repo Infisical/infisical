@@ -15,7 +15,9 @@ consumer uses to tunnel through a gateway. It is EE: `ce/` holds only the types,
   `GatewayUsageKind`) before `start()`. The registry is sealed by `start()`, which refuses to run with a kind missing,
   a pool kind (`POOL_USAGE_KINDS`) without pool methods, or another kind with them. Delete guards and the "connected
   resources" views read only through it. PAM is not a pool kind: add it to `POOL_USAGE_KINDS` only together with
-  the pool response keys, which are frozen.
+  the pool response keys, which are frozen. The gateway delete refuses by name while app connections use it (they have
+  no foreign key), and both deletes do while Infrastructure Management projects run on it (their foreign key is
+  `ON DELETE SET NULL`, which would silently leave the project with nowhere to run).
 - **Certificate authorities.** The org gateway CA (`OrgGatewayCaService`), the instance relay CA (root key,
   `InstanceRelayCaStore`) and the org relay CAs (org data key, `OrgRelayCaStore`) are created on first use under the
   frozen locks, taken instance then org. KMS calls run before the transaction, never inside it.

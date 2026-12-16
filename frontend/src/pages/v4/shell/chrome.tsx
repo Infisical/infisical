@@ -182,6 +182,7 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
   const markSeen = org.useMarkAnnouncementSeen();
   const { data: currentOrg } = org.useOrganization(orgId);
   const [announcementsOpen, setAnnouncementsOpen] = useState(false);
+  const [announcementIndex, setAnnouncementIndex] = useState(0);
   const [serverAdminsOpen, setServerAdminsOpen] = useState(false);
   const version = useVersion();
   const feedback = useFeedback();
@@ -191,7 +192,10 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
     (item) => item.id === announcementData?.lastSeenAnnouncementId
   );
   const unread = seenIndex === -1 ? announcementList.length : seenIndex;
-  const openAnnouncements = () => setAnnouncementsOpen(true);
+  const openAnnouncements = () => {
+    setAnnouncementIndex(0);
+    setAnnouncementsOpen(true);
+  };
   const onAnnouncementsOpenChange = (open: boolean) => {
     setAnnouncementsOpen(open);
     if (!open && latest && latest.id !== announcementData?.lastSeenAnnouncementId)
@@ -314,6 +318,8 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
         {latest && (
           <Announcements
             items={announcementList.map(toAnnouncement)}
+            index={announcementIndex}
+            onIndexChange={setAnnouncementIndex}
             open={announcementsOpen}
             onOpenChange={onAnnouncementsOpenChange}
           />

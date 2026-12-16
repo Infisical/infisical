@@ -86,11 +86,12 @@ const forOrg = vi.fn(async () => ({
 }));
 const at = vi.fn(() => ({ forOrg }));
 
-const PROXY = { id: PROXY_ID, name: "proxy-one", projectId: PROJECT_ID, orgId: "org-1" };
+const PROXY = { id: PROXY_ID, type: "proxy", name: "proxy-one", projectId: PROJECT_ID, orgId: "org-1" };
 
 const liveSession = () => ({
   id: SESSION_ID,
   projectId: PROJECT_ID,
+  source: "token",
   userId: "user-1",
   identityId: null,
   expiresAt: null,
@@ -325,6 +326,27 @@ describe("createChunkUploadUrl: who is allowed to write", () => {
     const { service, findSession } = build({ session: undefined });
     await expect(record(service)).rejects.toMatchObject({ message: "Session not found" });
     expect(findSession).toHaveBeenCalledWith({ id: SESSION_ID, projectId: PROJECT_ID });
+  });
+
+  test.each([
+    { why: "an MCP gateway into an agent's session", proxyType: "mcp-gateway", source: "token" },
+    { why: "a proxy into an app's session", proxyType: "proxy", source: "app" }
+  ])("$why is the same 404 as a foreign session", async ({ proxyType, source }) => {
+    const { service, streamAdd } = build({
+      proxy: { ...PROXY, type: proxyType },
+      session: { ...liveSession(), source }
+    });
+    await expect(record(service)).rejects.toMatchObject({ message: "Session not found" });
+    expect(presignPut).not.toHaveBeenCalled();
+    expect(streamAdd).not.toHaveBeenCalled();
+  });
+
+  test("an MCP gateway uploads into an app's session", async () => {
+    const { service } = build({
+      proxy: { ...PROXY, type: "mcp-gateway" },
+      session: { ...liveSession(), source: "app" }
+    });
+    await expect(record(service)).resolves.toHaveProperty("uploadUrl");
   });
 });
 

@@ -5,6 +5,7 @@ import { CheckIcon, CopyIcon } from "lucide-react";
 import { createNotification } from "@app/components/notifications";
 import { IconButton, Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
 import { useProject } from "@app/context";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { useTimedReset } from "@app/hooks";
 import { fetchSecretValue } from "@app/hooks/api/dashboard/queries";
 
@@ -58,7 +59,7 @@ export const QuickSearchSecretCopyButton = ({
         return;
       }
       try {
-        await navigator.clipboard.writeText(value);
+        await copyToClipboard(value);
       } catch {
         createNotification({
           type: "error",

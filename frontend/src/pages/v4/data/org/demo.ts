@@ -34,6 +34,7 @@ const organization = createFixtureStore<Organization>({
   defaultMembershipRole: "member",
   enforceMfa: false,
   ssoMfaTrust: SsoMfaTrust.None,
+  trustSsoEmails: false,
   shouldUseNewPrivilegeSystem: true,
   userRole: "admin",
   userJoinedAt: createdAt,
@@ -397,7 +398,8 @@ export const orgDemo: OrgAdapter = {
       authEnforced: next.authEnforced,
       googleSsoAuthEnforced: next.googleSsoAuthEnforced,
       bypassOrgAuthEnabled: next.bypassOrgAuthEnabled,
-      ssoMfaTrust: next.ssoMfaTrust
+      ssoMfaTrust: next.ssoMfaTrust,
+      trustSsoEmails: next.trustSsoEmails
     };
   }),
   useRoles: () => ({ data: roles, isPending: false, error: null }),

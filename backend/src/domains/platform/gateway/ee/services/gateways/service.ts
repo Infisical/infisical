@@ -73,10 +73,13 @@ export type TGatewayCapabilities = {
   clickhouseNativeProtocol?: boolean;
   azureBlobRecording?: boolean;
   outputMasking?: boolean;
+  columnMasking?: boolean;
+  maxRowsReturned?: boolean;
   certificateScan?: boolean;
   windowsCertificateScan?: boolean;
   adcsKerberos?: boolean;
   kubernetesCertificateScan?: boolean;
+  iacRuns?: boolean;
   supported_account_types?: string[];
 };
 
@@ -293,6 +296,13 @@ export class GatewayService implements TGatewayService {
     if (appConnections.length) {
       throw new RuleViolationError({
         message: `Gateway '${gateway.name}' is used by app connection(s) ${appConnections.map((connection) => `'${connection.name}'`).join(", ")}. Remove the gateway from those connections, or select a different gateway on them, before deleting it.`
+      });
+    }
+
+    const iacProjects = await this.gatewayUsageReader.listKindForGateway(GatewayUsageKind.IacProjects, gateway.id);
+    if (iacProjects.length) {
+      throw new RuleViolationError({
+        message: `Gateway '${gateway.name}' runs infrastructure for project(s) ${iacProjects.map((project) => `'${project.name}'`).join(", ")}. Choose a different gateway or pool in those projects' Infrastructure Management settings before deleting it.`
       });
     }
 

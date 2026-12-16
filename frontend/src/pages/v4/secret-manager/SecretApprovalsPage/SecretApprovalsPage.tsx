@@ -4,6 +4,7 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import { PolicyType } from "@app/hooks/api/policies/enums";
 
 import { useV4Adapter } from "../../data/adapters";
@@ -18,7 +19,7 @@ import { TabSection } from "./tabs";
 
 const ROUTE = v4Path("/organizations/$orgId/projects/secret-management/$projectId/approval");
 
-export const SecretApprovalsPage = () => {
+const SecretApprovalsPageContent = () => {
   const { orgId, projectId } = useParams({ from: ROUTE });
   const { selectedTab, requestId, focus } = useSearch({ from: ROUTE });
   const navigate = useNavigate({ from: ROUTE });
@@ -130,3 +131,10 @@ export const SecretApprovalsPage = () => {
     </Stack>
   );
 };
+
+export const SecretApprovalsPage = () => (
+  <>
+    <PageTitle title="Secret approvals" />
+    <SecretApprovalsPageContent />
+  </>
+);

@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ClipboardCheck, Copy } from "lucide-react";
 import { z } from "zod";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import {
   Button,
   ButtonGroup,
@@ -162,8 +162,8 @@ export const IdentityTokenModal = ({ popUp, handlePopUpToggle }: Props) => {
               <IconButton
                 variant="outline"
                 aria-label="Copy to clipboard"
-                onClick={() => {
-                  navigator.clipboard.writeText(token);
+                onClick={async () => {
+                  if (!(await copyToClipboardOrNotify(token))) return;
                   setCopyTextToken("Copied");
                 }}
               >

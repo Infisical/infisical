@@ -8,7 +8,7 @@ import {
   TrashIcon
 } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { OrgPermissionCan } from "@app/components/permissions";
 import {
   Alert,
@@ -105,8 +105,8 @@ export const GatewayPageHeader = ({ gateway, orgId }: { gateway: TGatewayV2; org
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem
-              onClick={() => {
-                navigator.clipboard.writeText(gateway.id);
+              onClick={async () => {
+                if (!(await copyToClipboardOrNotify(gateway.id))) return;
                 createNotification({ type: "info", text: "Gateway ID copied to clipboard" });
               }}
             >

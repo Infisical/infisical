@@ -2,6 +2,7 @@ import type { ClickHouseClient } from "@clickhouse/client";
 import type { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
+import { ProjectType } from "@app/db/schemas";
 import { KeyStoreTtls } from "@app/keystore/keystore";
 import { getOriginalConfig, TEnvConfig } from "@app/lib/config/env";
 import { startLocalRefresh } from "@app/lib/cron/local-refresh";
@@ -10,6 +11,7 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { AgentVaultEeModule, AgentVaultProjectRoles } from "./agent-vault/agent-vault/ee/module";
 import { CertManagerModule } from "./certificates/cert-manager/ce/module";
 import { CodeSigningModule } from "./certificates/code-signing/ce/module";
+import { iacBuiltInRoles, IacManagementEeModule, iacProjectRoles } from "./iac/iac-management/ee/module";
 import { KmsModule, kmsProjectRoles } from "./kms/kms/ce/module";
 import { TDomainCron, TDomainQueue } from "./lib/jobs";
 import { TDomainKeyStore } from "./lib/key-store";
@@ -203,6 +205,25 @@ export type {
   TProjectTemplateService
 } from "./platform/project-management/ee/module";
 
+export {
+  IAC_JOB_TOKEN_HEADER,
+  IacRun,
+  IacRunKind,
+  IacRunStatus,
+  IacRunTrigger,
+  IacVcsConnection,
+  registerIacExecutorRouter,
+  registerIacRouter,
+  registerIacWebhookRouter
+} from "./iac/iac-management/ee/module";
+export type {
+  TIacExecutorService,
+  TIacIntegrations,
+  TIacRouterServices,
+  TIacRunService,
+  TIacVcsConnectionService,
+  TIacProjectSettingsService
+} from "./iac/iac-management/ee/module";
 // Billing is EE only, with no ce/module, so routes/index.ts reaches its routers here.
 export { registerBillingRouter } from "./platform/billing/ee/router/billing-router";
 export { registerOrgPlanRouter } from "./platform/billing/ee/router/org-plan-router";
@@ -445,6 +466,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     organizationsService,
     orgUserMembershipService: organizations.orgUserMembershipService,
     membershipService: accessControl.membershipService,
+    smtpHealth: deps.mailer,
     isCloud: deps.envConfig.isCloud
   });
   // User Federation EE syncs SSO group memberships through it.
@@ -479,6 +501,7 @@ export const createDomains = async (deps: TDomainDeps) => {
   });
   userFederation.register({ ssoMethodDirectory: userFederationEe.ssoMethodService });
   userAccounts.register({ googleSsoLogins: userFederation.orgSsoSettingsService });
+  ProjectProductPolicy.useRoleRules(ProjectType.IacManagement, iacBuiltInRoles);
   const projects = new ProjectsModule({
     db: deps.db,
     keyStore: deps.keyStore,
@@ -486,7 +509,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     roleService: accessControl.roleService,
     groupService: accessControl.groupService,
     orgPermissionService: organizations.orgPermissionService,
-    projectRoles: [new PamProjectRoles(), new AgentVaultProjectRoles(), kmsProjectRoles],
+    projectRoles: [new PamProjectRoles(), new AgentVaultProjectRoles(), kmsProjectRoles, iacProjectRoles],
     cacheMarkerTtlSeconds: deps.envConfig.isTestMode ? 0 : undefined,
     onProjectAccess: deps.onProjectAccess
   });
@@ -543,6 +566,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     licenseService: license.licenseService,
     usageMeteringService: license.usageMeteringService,
     organizationsService,
+    orgIdentityMembershipService: organizations.orgIdentityMembershipService,
     alertLifecycleService: alerting.alertLifecycleService,
     roleService: accessControl.roleService,
     projectsService,
@@ -619,6 +643,13 @@ export const createDomains = async (deps: TDomainDeps) => {
     projectPermissionService,
     actorGrantsService: accessControl.actorGrantsService
   });
+  const iacManagement = new IacManagementEeModule({
+    db: deps.db,
+    projectPermissionService,
+    projectsService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService
+  });
+  gatewayEe.registerUsageProvider(iacManagement.gatewayUsageProvider);
 
   // Built after the products so it may depend on them. No product depends on it.
   const projectManagement = new ProjectManagementModule({
@@ -727,7 +758,8 @@ export const createDomains = async (deps: TDomainDeps) => {
       mcpServerUrl: deps.envConfig.MCP_SERVER_URL,
       accessTokenLifetime: deps.envConfig.JWT_AUTH_LIFETIME,
       refreshTokenLifetime: deps.envConfig.JWT_REFRESH_LIFETIME,
-      saltRounds: deps.envConfig.SALT_ROUNDS
+      saltRounds: deps.envConfig.SALT_ROUNDS,
+      authSecret: deps.envConfig.AUTH_SECRET
     }
   });
 
@@ -797,7 +829,8 @@ export const createDomains = async (deps: TDomainDeps) => {
     resourceAuthEe,
     gatewayEe,
     machineIdentities,
-    machineIdentitiesEe
+    machineIdentitiesEe,
+    iacManagement
   };
 };
 

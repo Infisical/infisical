@@ -1,6 +1,8 @@
 import { EventType } from "../event-type";
 import type { TAuditLogObjectStorageType } from "./shared";
 
+export type TAgentVaultSessionClientAudit = { id: string; name: string; host: string | null; key: string | null };
+
 export interface AgentVaultProxyRegisterEvent {
   type: EventType.AGENT_VAULT_PROXY_REGISTER;
   metadata: {
@@ -61,6 +63,57 @@ export interface AgentVaultProxyDeleteEvent {
   metadata: {
     proxyId: string;
     name: string;
+  };
+}
+
+export interface AgentVaultMcpGatewayCreateEvent {
+  type: EventType.AGENT_VAULT_MCP_GATEWAY_CREATE;
+  metadata: {
+    mcpGatewayId: string;
+    name: string;
+    description: string | null;
+    publicUrl: string;
+  };
+}
+
+// Only the fields the request changed, besides the ID and the name, which is the one the MCP gateway has after it.
+export interface AgentVaultMcpGatewayUpdateEvent {
+  type: EventType.AGENT_VAULT_MCP_GATEWAY_UPDATE;
+  metadata: {
+    mcpGatewayId: string;
+    name: string;
+    description?: string | null;
+    // As stored, the canonical spelling of what was sent.
+    publicUrl?: string;
+    pollInterval?: number;
+    // Only when the public URL changed, which disconnects every app connected through the MCP gateway.
+    disconnectedAppSessionCount?: number;
+  };
+}
+
+export interface AgentVaultMcpGatewayTokenRotateEvent {
+  type: EventType.AGENT_VAULT_MCP_GATEWAY_TOKEN_ROTATE;
+  metadata: {
+    mcpGatewayId: string;
+    name: string;
+  };
+}
+
+export interface AgentVaultMcpGatewayRevokeEvent {
+  type: EventType.AGENT_VAULT_MCP_GATEWAY_REVOKE;
+  metadata: {
+    mcpGatewayId: string;
+    name: string;
+  };
+}
+
+export interface AgentVaultMcpGatewayDeleteEvent {
+  type: EventType.AGENT_VAULT_MCP_GATEWAY_DELETE;
+  metadata: {
+    mcpGatewayId: string;
+    name: string;
+    // Apps connected through the MCP gateway, all disconnected by the delete.
+    disconnectedAppSessionCount: number;
   };
 }
 
@@ -721,6 +774,16 @@ export interface AgentVaultSessionMintEvent {
     onBehalfOfUserId?: string;
     onBehalfOfUserName?: string;
     onBehalfOfUserEmail?: string;
+    // How the session was created: "token" when minted, "app" when an app signed in through an MCP gateway.
+    // Absent on events recorded before app sessions existed, which were all minted.
+    source?: string;
+    // The app an "app" session was signed in from. host is the client ID's host, null for an OAuth application
+    // registered in the organization; key is the app Infisical recognises the client ID as ("claude", "chatgpt"), null
+    // when it recognises none.
+    client?: TAgentVaultSessionClientAudit;
+    // The MCP gateway the app signed in to, and its public address.
+    mcpGatewayName?: string;
+    publicUrl?: string;
   };
 }
 
@@ -734,6 +797,10 @@ export interface AgentVaultSessionUpdateEvent {
     metadata?: Record<string, string>;
     sessionOwner: string;
     accessBundleName: string | null;
+    // "token" or "app", as on the mint event. Absent on events recorded before app sessions existed.
+    source?: string;
+    // The app an "app" session was signed in from, as on the mint event.
+    client?: TAgentVaultSessionClientAudit;
     // Set when the machine identity in sessionOwner started the session on this user's behalf.
     onBehalfOfUserId?: string;
     onBehalfOfUserName?: string;
@@ -750,6 +817,10 @@ export interface AgentVaultSessionRevokeEvent {
     accessBundleName: string | null;
     // Set when the session was ended with its own token rather than by a signed-in user or identity.
     revokedWithToken?: boolean;
+    // "token" or "app", as on the mint event. Absent on events recorded before app sessions existed.
+    source?: string;
+    // The app an "app" session was signed in from, as on the mint event.
+    client?: TAgentVaultSessionClientAudit;
     // Set when the machine identity in sessionOwner started the session on this user's behalf.
     onBehalfOfUserId?: string;
     onBehalfOfUserName?: string;
@@ -833,6 +904,11 @@ export type TAgentVaultAuditLogEvent =
   | AgentVaultProxyUpdateEvent
   | AgentVaultProxyRevokeEvent
   | AgentVaultProxyDeleteEvent
+  | AgentVaultMcpGatewayCreateEvent
+  | AgentVaultMcpGatewayUpdateEvent
+  | AgentVaultMcpGatewayTokenRotateEvent
+  | AgentVaultMcpGatewayRevokeEvent
+  | AgentVaultMcpGatewayDeleteEvent
   | AgentVaultSessionLogSettingsUpdateEvent
   | AgentVaultAccessBundleCreateEvent
   | AgentVaultAccessBundleUpdateEvent

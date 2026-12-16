@@ -7,6 +7,7 @@ import {
   OrgGatewayPoolPermissionActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
+import type { TGatewayV2 } from "@app/hooks/api/gateways-v2/types";
 import { isGatewayHealthy } from "@app/hooks/api/gateways-v2/utils";
 
 import { useOrgId, useOrgPermission } from "../access/permissions";
@@ -109,7 +110,8 @@ export const GatewayPicker = ({
   excludeGatewayId,
   allowIndividualGateways,
   required,
-  noGatewayLabel = "Internet gateway"
+  noGatewayLabel = "Internet gateway",
+  filterGateway
 }: {
   value: GatewayPickerValue;
   onChange: (value: GatewayPickerValue) => void;
@@ -122,6 +124,8 @@ export const GatewayPicker = ({
   /** Leaves out the internet option, for apps that can only be reached through a gateway. */
   required?: boolean;
   noGatewayLabel?: string;
+  /** Limits individual gateways to those that can serve the caller. The selected one always stays listed. */
+  filterGateway?: (gateway: TGatewayV2) => boolean;
 }) => {
   const orgId = useOrgId();
   const networking = useV4Adapter("networking");
@@ -135,7 +139,9 @@ export const GatewayPicker = ({
   const loadPools = showPools || Boolean(value.gatewayPoolId);
   const { data: pools, isPending: poolsPending } = networking.usePools({ enabled: loadPools });
 
-  const listed = (connected ?? []).filter((gateway) => gateway.id !== excludeGatewayId);
+  const listed = (connected ?? []).filter(
+    (gateway) => gateway.id !== excludeGatewayId && (!filterGateway || filterGateway(gateway))
+  );
   const unlistedSelected =
     value.gatewayId && !listed.some((gateway) => gateway.id === value.gatewayId)
       ? allGateways?.find((gateway) => gateway.id === value.gatewayId)

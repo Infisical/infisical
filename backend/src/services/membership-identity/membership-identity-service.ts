@@ -50,7 +50,10 @@ export type TDeleteIdentityDTO = {
 
 type TMembershipIdentityServiceFactoryDep = {
   membershipService: Pick<TMembershipService, "within" | "getMemberById">;
-  orgIdentityMembershipService: Pick<TOrgIdentityMembershipService, "authorizeIdentityRemoval">;
+  orgIdentityMembershipService: Pick<
+    TOrgIdentityMembershipService,
+    "authorizeIdentityRemoval" | "assertCanManageIdentity"
+  >;
   projectMembershipService: Pick<TProjectMembershipService, "authorizeRemoval" | "within">;
   orgDAL: Pick<TOrgDALFactory, "findById" | "transaction">;
   machineIdentityService: Pick<TIdentityService, "deleteOwnedOrgIdentity" | "findById" | "findIdentityMembership">;
@@ -93,7 +96,7 @@ export const membershipIdentityServiceFactory = ({
     const identity = await requestMemoize(requestMemoKeys.identityFindById(identityId), async () =>
       (await machineIdentityService.findById(identityId))?.toJSON()
     );
-    if (!identity) throw new NotFoundError({ message: `Identity with ID '${identityId}' not found` });
+    if (!identity) throw new NotFoundError({ message: `Machine identity with ID '${identityId}' not found` });
     return identity;
   };
 
@@ -183,6 +186,10 @@ export const membershipIdentityServiceFactory = ({
       throw new BadRequestError({ message: `Identity is managed by project` });
     }
 
+    await orgIdentityMembershipService.assertCanManageIdentity({
+      actor,
+      identityOrgId: identityOrgMembership.identity.orgId
+    });
     await removeIdentityFromOrg({ identityId: id, orgId: actor.org.id });
 
     usageMeteringService.emit(identityOrgMembership.scopeOrgId, Meter.Identities);

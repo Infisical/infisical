@@ -3,7 +3,7 @@ import { subject } from "@casl/ability";
 import { faCheck, faCopy, faPencil } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Button,
@@ -163,8 +163,8 @@ export const PkiSubscriberDetailsSection = ({ subscriberName, handlePopUpOpen }:
                       aria-label="copy icon"
                       variant="ghost"
                       className="group relative ml-2"
-                      onClick={() => {
-                        navigator.clipboard.writeText(pkiSubscriber.id);
+                      onClick={async () => {
+                        if (!(await copyToClipboardOrNotify(pkiSubscriber.id))) return;
                         setCopyTextId("Copied");
                       }}
                     >

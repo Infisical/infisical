@@ -116,6 +116,7 @@ export class IdentityOrgMembershipService implements TIdentityOrgMembershipServi
       identityId,
       roles,
       isActive,
+      findIdentityOrgId: async () => (await this.identityService.findById(identityId))?.orgId,
       assertIdentity: async () => {
         const identity = await this.requireIdentity(identityId);
         if (identity.isProjectManaged()) {
@@ -197,7 +198,7 @@ export class IdentityOrgMembershipService implements TIdentityOrgMembershipServi
 
   private async requireIdentity(identityId: string) {
     const identity = await this.identityService.findById(identityId);
-    if (!identity) throw new EntityNotFoundError({ message: `Identity with ID '${identityId}' not found` });
+    if (!identity) throw new EntityNotFoundError({ message: `Machine identity with ID '${identityId}' not found` });
     return identity;
   }
 }

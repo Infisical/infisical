@@ -8,6 +8,7 @@ import { Input } from "@infisical/cipher/ui/input";
 import { Inline, InlineItem, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { StatusText } from "@infisical/cipher/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
@@ -185,9 +186,9 @@ export const AccessRequests = ({
       width: 160,
       text: (request) => environmentName(request.environmentName),
       render: (request) => (
-        <Button variant="link" underline="hover" onClick={() => onOpenRequest(request.id)}>
+        <RowButton onClick={() => onOpenRequest(request.id)}>
           {environmentName(request.environmentName)}
-        </Button>
+        </RowButton>
       )
     },
     {
@@ -417,7 +418,6 @@ export const AccessRequests = ({
         }
         sort={sort}
         onSortChange={setSort}
-        onRowActivate={(request) => onOpenRequest(request.id)}
         empty={
           isFiltered ? (
             <NoResultsState filters={filters.length > 0} onClear={clearFilters} />

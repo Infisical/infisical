@@ -23,6 +23,7 @@ import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
 import { Link } from "@tanstack/react-router";
 import { UnlinkIcon } from "lucide-react";
 
+import { mcpAppUnavailableReason } from "@app/components/agent-vault/mcpAppAvailability";
 import {
   displayHostPattern,
   hostPatternOf,
@@ -163,6 +164,20 @@ const OAuthAttention = ({ service }: { service: TAgentVaultService }) => {
   );
 };
 
+const AppAvailabilityBadge = ({ service }: { service: TAgentVaultService }) => {
+  const reason = mcpAppUnavailableReason(service);
+  if (!reason) return null;
+  return (
+    <Badge tone="soft" reason={`${reason} Apps connected through an MCP gateway can't use it yet.`}>
+      Not available to apps
+    </Badge>
+  );
+};
+
+const serviceMedia = (service: TListedService) => (
+  <ServiceIcon hostPattern={hostPatternOf(service)} serviceType={service.type} />
+);
+
 export const ServicesTable = ({
   orgId,
   projectId,
@@ -176,6 +191,7 @@ export const ServicesTable = ({
   pagination,
   onEdit,
   onSetUp,
+  marksAppAvailability = false,
   onManageAccess,
   fromAllView = false
 }: {
@@ -191,6 +207,8 @@ export const ServicesTable = ({
   pagination?: ReactNode;
   onEdit: (service: TAgentVaultService) => void;
   onSetUp: (service: TAgentVaultService) => void;
+  /** Set once an MCP gateway has connected, so the MCP services apps can't use through it say so. */
+  marksAppAvailability?: boolean;
   // Set for whoever can grant a service on its own. Never on a bundle's page, which manages the bundle's grants.
   onManageAccess?: (service: TListedService) => void;
   fromAllView?: boolean;
@@ -206,6 +224,7 @@ export const ServicesTable = ({
     <>
       <OAuthAttention service={service} />
       <SetupBadge service={service} onSetUp={onSetUp} />
+      {marksAppAvailability && <AppAvailabilityBadge service={service} />}
     </>
   );
 
@@ -218,15 +237,13 @@ export const ServicesTable = ({
       grow: true,
       minWidth: 240,
       text: (service) => service.name,
+      media: serviceMedia,
       render: (service) => (
-        <Inline gap={8} align="center" wrap={false}>
-          <ServiceIcon hostPattern={hostPatternOf(service)} serviceType={service.type} />
-          <span title={service.name} className={css.name}>
-            {service.name}
-          </span>
-        </Inline>
+        <span title={service.name} className={css.name}>
+          {service.name}
+        </span>
       ),
-      secondary: (service) => descriptionLine(service.description, css.afterServiceIcon),
+      secondary: (service) => descriptionLine(service.description),
       badges: renderNameBadges
     },
     {

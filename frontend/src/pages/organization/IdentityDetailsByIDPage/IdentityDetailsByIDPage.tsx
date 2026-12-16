@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ChevronLeftIcon, EllipsisIcon } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import { OrgPermissionCan } from "@app/components/permissions";
 import {
@@ -123,8 +123,8 @@ const Page = () => {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem
-                  onClick={() => {
-                    navigator.clipboard.writeText(data.identity.id);
+                  onClick={async () => {
+                    if (!(await copyToClipboardOrNotify(data.identity.id))) return;
                     createNotification({
                       text: "Machine identity ID copied to clipboard",
                       type: "info"

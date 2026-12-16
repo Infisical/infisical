@@ -283,6 +283,9 @@ export const projectServiceFactory = ({
     type = ProjectType.SecretManager,
     hasDeleteProtection
   }: TCreateProjectDTO) => {
+    if (type === ProjectType.IacManagement && !getConfig().INTERNAL_INFRA_MANAGEMENT_ENABLED) {
+      throw new BadRequestError({ message: "Infrastructure Management is not available on this instance." });
+    }
     const productPolicy = ProjectProductPolicy.forType(type);
     productPolicy.assertCanCreate({ usesTemplate: template !== InfisicalProjectTemplate.Default });
 

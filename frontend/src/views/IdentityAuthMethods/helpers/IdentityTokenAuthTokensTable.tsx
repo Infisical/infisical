@@ -3,7 +3,7 @@ import { subject } from "@casl/ability";
 import { format } from "date-fns";
 import { BanIcon, CopyIcon, EllipsisIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { VariablePermissionCan } from "@app/components/permissions";
 import {
   AlertDialog,
@@ -191,8 +191,8 @@ export const IdentityTokenAuthTokensTable = ({ identityId }: Props) => {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem
-                            onClick={() => {
-                              navigator.clipboard.writeText(id);
+                            onClick={async () => {
+                              if (!(await copyToClipboardOrNotify(id))) return;
                               createNotification({
                                 text: "Copied token ID to clipboard",
                                 type: "success"

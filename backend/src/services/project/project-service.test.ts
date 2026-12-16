@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
   AccessScope,
@@ -24,7 +24,7 @@ import { CertStatus } from "@app/services/certificate/certificate-types";
 import { projectServiceFactory } from "./project-service";
 import { ProjectFilterType, TListProjectCertsDTO } from "./project-types";
 
-const config = { isCloud: false };
+const config: { isCloud: boolean; INTERNAL_INFRA_MANAGEMENT_ENABLED?: boolean } = { isCloud: false };
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => config
@@ -288,6 +288,55 @@ describe("org-scoped product projects", () => {
     ).rejects.toThrow("Agent Vault projects don't use project templates");
 
     expect(projectDAL.transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("internal Infrastructure Management product", () => {
+  const createIacProject = (service: ReturnType<typeof setup>["service"]) =>
+    service.createProject({
+      actor: { principal: { type: ActorType.USER, id: "user" }, org: { id: "root" } } as TActorContext,
+      projectName: "Platform",
+      type: ProjectType.IacManagement
+    });
+
+  afterEach(() => {
+    delete config.INTERNAL_INFRA_MANAGEMENT_ENABLED;
+  });
+
+  test("refuses an Infrastructure Management project while the internal flag is off", async () => {
+    config.INTERNAL_INFRA_MANAGEMENT_ENABLED = false;
+    const { service, orgDAL, projectDAL } = setup();
+
+    await expect(createIacProject(service)).rejects.toThrow(
+      "Infrastructure Management is not available on this instance."
+    );
+
+    expect(orgDAL.findOne).not.toHaveBeenCalled();
+    expect(projectDAL.transaction).not.toHaveBeenCalled();
+  });
+
+  test("lets an Infrastructure Management project past the gate once the internal flag is on", async () => {
+    config.INTERNAL_INFRA_MANAGEMENT_ENABLED = true;
+    const { service, orgDAL } = setup();
+
+    await createIacProject(service).catch(() => undefined);
+
+    expect(orgDAL.findOne).toHaveBeenCalled();
+  });
+
+  test("keeps every other product unaffected by the flag", async () => {
+    config.INTERNAL_INFRA_MANAGEMENT_ENABLED = false;
+    const { service, orgDAL } = setup();
+
+    await service
+      .createProject({
+        actor: { principal: { type: ActorType.USER, id: "user" }, org: { id: "root" } } as TActorContext,
+        projectName: "Apollo",
+        type: ProjectType.SecretManager
+      })
+      .catch(() => undefined);
+
+    expect(orgDAL.findOne).toHaveBeenCalled();
   });
 });
 

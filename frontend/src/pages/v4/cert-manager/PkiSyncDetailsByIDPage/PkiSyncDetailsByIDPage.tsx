@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
@@ -15,6 +15,7 @@ import { DataList, type DataListItem } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Meta } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams, useSearch } from "@tanstack/react-router";
@@ -81,7 +82,7 @@ const actorName = (actor: Actor) => {
   return actor.type === ActorType.PLATFORM ? "Platform" : actor.type;
 };
 
-const logColumns: DataTableColumn<AuditLog>[] = [
+const logColumns = (onOpen: (log: AuditLog) => void): DataTableColumn<AuditLog>[] => [
   {
     id: "time",
     header: "Time",
@@ -94,7 +95,11 @@ const logColumns: DataTableColumn<AuditLog>[] = [
     primary: true,
     grow: true,
     text: (log) => eventToNameMap[log.event.type] ?? log.event.type,
-    render: (log) => eventToNameMap[log.event.type] ?? log.event.type
+    render: (log) => (
+      <RowButton onClick={() => onOpen(log)}>
+        {eventToNameMap[log.event.type] ?? log.event.type}
+      </RowButton>
+    )
   },
   {
     id: "actor",
@@ -117,6 +122,7 @@ const LogsCard = ({ sync }: { sync: TPkiSync }) => {
   const { data: plan } = useV4Adapter("auditLogs").usePlan(organization.id);
   const days = Math.min(plan?.auditLogsRetentionDays ?? (plan ? Infinity : 30), MAX_LOG_DAYS);
   const [opened, setOpened] = useState<AuditLog | null>(null);
+  const columns = useMemo(() => logColumns(setOpened), []);
   const [range] = useState(() => {
     const endDate = new Date();
     return { endDate, startDate: new Date(endDate.getTime() - days * 24 * 3600 * 1000) };
@@ -163,11 +169,10 @@ const LogsCard = ({ sync }: { sync: TPkiSync }) => {
             : undefined
         }
         rows={rows}
-        columns={logColumns}
+        columns={columns}
         loading={logs.isPending && !logs.error}
         loadingRows={3}
         getRowId={(log) => log.id}
-        onRowActivate={setOpened}
         rowLabel={(log) => `${log.event.type} at ${formatDateTime(log.createdAt)}`}
         empty={
           logs.error ? (

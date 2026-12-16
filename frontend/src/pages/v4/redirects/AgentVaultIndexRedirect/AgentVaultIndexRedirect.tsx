@@ -21,19 +21,14 @@ export const AgentVaultIndexRedirect = () => {
     from: "/v4/organizations/$orgId/projects/agent-vault/$projectId/"
   });
   const { permission } = useProjectPermission(projectId);
-  const { isPermissionLoaded, canSetUp, isLoaded, isFailed, isVisible, nextStep, newestBundle } =
-    useAgentVaultSetupProgress(orgId, projectId);
+  const progress = useAgentVaultSetupProgress(orgId, projectId);
+  const { isPermissionLoaded, canSetUp, isLoaded, isFailed, isVisible, nextStep } = progress;
 
   if (!isPermissionLoaded || (canSetUp && !isLoaded && !isFailed))
     return <Loader size="page" label="Loading Agent Vault" />;
 
   if (isVisible && nextStep)
-    return (
-      <Navigate
-        replace
-        {...agentVaultSetupStepLink(nextStep, orgId, projectId, newestBundle?.id)}
-      />
-    );
+    return <Navigate replace {...agentVaultSetupStepLink(nextStep, orgId, projectId, progress)} />;
   if (
     permission.can(
       ProjectPermissionAgentVaultSessionActions.ReadAny,

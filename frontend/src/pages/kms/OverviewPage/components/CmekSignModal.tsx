@@ -5,7 +5,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import {
   Button,
   Dialog,
@@ -95,9 +95,8 @@ const SignForm = ({ cmek, cmekSign, onDirtyChange }: FormProps) => {
     return () => onDirtyChange(false);
   }, [isDirty, onDirtyChange, signature]);
 
-  const handleCopyToClipboard = () => {
-    navigator.clipboard.writeText(signature ?? "");
-
+  const handleCopyToClipboard = async () => {
+    if (!(await copyToClipboardOrNotify(signature ?? ""))) return;
     setCopySignature("Copied to Clipboard");
   };
 

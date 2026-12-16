@@ -1,0 +1,316 @@
+import {
+  InfraChangeAction,
+  InfraCredentialProvider,
+  InfraRunKind,
+  InfraRunStatus,
+  InfraRunTrigger,
+  InfraTriggerMode,
+  InfraVariableCategory,
+  InfraVcsProvider,
+  TInfraProject,
+  TInfraRun,
+  TInfraSettings
+} from "./types";
+
+// Why the changes shown for a run are not the whole plan, or null when they are.
+export const getInfraPlanOmissionNotice = (
+  run: Pick<TInfraRun, "planOmissions">
+): string | null => {
+  const { changes = 0, values = false } = run.planOmissions ?? {};
+  if (!changes && !values) return null;
+  const parts = [
+    changes
+      ? `${changes.toLocaleString("en-US")} more resource ${changes === 1 ? "change is" : "changes are"} not listed.`
+      : "",
+    values ? "Some changes are listed without their values." : ""
+  ].filter(Boolean);
+  return `${parts.join(" ")} The plan is too large to show in full, and confirming applies all of it. Review the plan log for the rest.`;
+};
+
+// Shown when a state holds more resources than its summary lists, or null when every resource is listed.
+export const getInfraResourceListNotice = (
+  project: Pick<TInfraProject, "resources" | "resourceCount">
+): string | null =>
+  project.resourceCount !== undefined && project.resourceCount > project.resources.length
+    ? `Showing ${project.resources.length.toLocaleString("en-US")} of ${project.resourceCount.toLocaleString("en-US")} resources. The state is too large to list every resource here; download it to see the rest.`
+    : null;
+
+// Matches the server's limit on a state file.
+export const INFRA_STATE_MAX_BYTES = 64 * 1024 * 1024;
+
+export const INFRA_STATE_IMPORT_COPY = {
+  action: "Import state",
+  tooLarge: "The file is larger than the 64 MB limit for a state file.",
+  overwriteTitle: "Replace the current state?",
+  overwriteDescription: (fileName: string) =>
+    `${fileName} becomes the current state, and the next run plans against it. The state you have now stays in the version history. If the file doesn't match your real infrastructure, the next apply can create duplicates or destroy resources.`,
+  success: "State imported",
+  failure: "Couldn't import state"
+};
+
+export type InfraTone = "success" | "info" | "warning" | "danger" | "neutral";
+
+export const INFRA_RUN_STATUS_DISPLAY: Record<InfraRunStatus, { label: string; tone: InfraTone }> =
+  {
+    [InfraRunStatus.Pending]: { label: "Pending", tone: "neutral" },
+    [InfraRunStatus.Planning]: { label: "Planning", tone: "info" },
+    [InfraRunStatus.NeedsConfirmation]: { label: "Needs Confirmation", tone: "warning" },
+    [InfraRunStatus.Applying]: { label: "Applying", tone: "info" },
+    [InfraRunStatus.Applied]: { label: "Applied", tone: "success" },
+    [InfraRunStatus.PlannedAndFinished]: { label: "Planned", tone: "success" },
+    [InfraRunStatus.Errored]: { label: "Errored", tone: "danger" },
+    [InfraRunStatus.Discarded]: { label: "Discarded", tone: "neutral" },
+    [InfraRunStatus.Canceled]: { label: "Canceled", tone: "neutral" }
+  };
+
+export const INFRA_RUN_KIND_LABELS: Record<InfraRunKind, string> = {
+  [InfraRunKind.PlanAndApply]: "Plan and apply",
+  [InfraRunKind.Speculative]: "Speculative plan",
+  [InfraRunKind.Destroy]: "Destroy"
+};
+
+export const INFRA_RUN_KIND_DESCRIPTIONS: Record<InfraRunKind, string> = {
+  [InfraRunKind.PlanAndApply]: "Plans the changes, then applies them once confirmed.",
+  [InfraRunKind.Speculative]: "Plans the changes without applying them or locking state.",
+  [InfraRunKind.Destroy]: "Plans the removal of every resource this project manages."
+};
+
+export const INFRA_RUN_TRIGGER_LABELS: Record<InfraRunTrigger, string> = {
+  [InfraRunTrigger.VcsPush]: "Push",
+  [InfraRunTrigger.PullRequest]: "Pull request",
+  [InfraRunTrigger.Manual]: "Manual",
+  [InfraRunTrigger.Api]: "API"
+};
+
+export const INFRA_CHANGE_ACTION_DISPLAY: Record<
+  InfraChangeAction,
+  { label: string; symbol: string; tone: InfraTone }
+> = {
+  [InfraChangeAction.Create]: { label: "Create", symbol: "+", tone: "success" },
+  [InfraChangeAction.Update]: { label: "Update", symbol: "~", tone: "warning" },
+  [InfraChangeAction.Delete]: { label: "Destroy", symbol: "-", tone: "danger" },
+  [InfraChangeAction.Replace]: { label: "Replace", symbol: "-/+", tone: "danger" }
+};
+
+export const INFRA_VCS_PROVIDER_LABELS: Record<InfraVcsProvider, string> = {
+  [InfraVcsProvider.GitHub]: "GitHub"
+};
+
+export const INFRA_CREDENTIAL_PROVIDER_DISPLAY: Record<
+  InfraCredentialProvider,
+  { label: string; principalLabel: string; principalPlaceholder: string }
+> = {
+  [InfraCredentialProvider.Aws]: {
+    label: "AWS",
+    principalLabel: "Role ARN",
+    principalPlaceholder: "arn:aws:iam::123456789012:role/terraform-deployer"
+  },
+  [InfraCredentialProvider.Gcp]: {
+    label: "GCP",
+    principalLabel: "Service Account Email",
+    principalPlaceholder: "terraform@my-project.iam.gserviceaccount.com"
+  },
+  [InfraCredentialProvider.Azure]: {
+    label: "Azure",
+    principalLabel: "Client ID",
+    principalPlaceholder: "00000000-0000-0000-0000-000000000000"
+  }
+};
+
+export const INFRA_TRIGGER_MODE_DISPLAY: Record<
+  InfraTriggerMode,
+  { label: string; description: string }
+> = {
+  [InfraTriggerMode.Always]: {
+    label: "Any change",
+    description: "Every push to the branch starts a run."
+  },
+  [InfraTriggerMode.Paths]: {
+    label: "Changes in watched paths",
+    description: "A push starts a run only when it changes a file matching one of these patterns."
+  }
+};
+
+export const isInfraRunRetryable = (run: Pick<TInfraRun, "status">) =>
+  [InfraRunStatus.Errored, InfraRunStatus.Discarded, InfraRunStatus.Canceled].includes(run.status);
+
+export type TInfraRunSectionId = "plan" | "changes" | "apply";
+
+export type TInfraRunSection = {
+  id: TInfraRunSectionId;
+  title: string;
+  status: string;
+  tone: InfraTone;
+  isRunning: boolean;
+  isOpen: boolean;
+};
+
+// The run page reads top to bottom in the order a run happens. Each section opens when the run reaches it.
+export const getInfraRunSections = (
+  run: Pick<TInfraRun, "status" | "applyLog" | "changeCounts">
+): TInfraRunSection[] => {
+  const { status } = run;
+  const reachedApply = Boolean(run.applyLog);
+  // A run can fail or be canceled after its plan finished without ever applying, e.g. when its lock is force-unlocked.
+  const hasPlan =
+    ![InfraRunStatus.Pending, InfraRunStatus.Planning].includes(status) &&
+    (reachedApply ||
+      Boolean(run.changeCounts) ||
+      ![InfraRunStatus.Errored, InfraRunStatus.Canceled].includes(status));
+
+  const plan: TInfraRunSection = {
+    id: "plan",
+    title: "Plan",
+    status: "Finished",
+    tone: "success",
+    isRunning: false,
+    isOpen: false
+  };
+  if (status === InfraRunStatus.Pending)
+    Object.assign(plan, { status: "Waiting for a gateway", tone: "neutral", isOpen: true });
+  else if (status === InfraRunStatus.Planning)
+    Object.assign(plan, { status: "Running", tone: "info", isRunning: true, isOpen: true });
+  else if (!hasPlan)
+    Object.assign(plan, {
+      status: status === InfraRunStatus.Canceled ? "Canceled" : "Failed",
+      tone: status === InfraRunStatus.Canceled ? "neutral" : "danger",
+      isOpen: true
+    });
+
+  const sections = [plan];
+  if (!hasPlan) return sections;
+
+  let changesStatus = "Planned";
+  if (status === InfraRunStatus.NeedsConfirmation) changesStatus = "Needs confirmation";
+  else if (status === InfraRunStatus.Discarded) changesStatus = "Discarded";
+
+  sections.push({
+    id: "changes",
+    title: "Changes",
+    status: changesStatus,
+    tone: status === InfraRunStatus.NeedsConfirmation ? "warning" : "neutral",
+    isRunning: false,
+    isOpen: !reachedApply && status !== InfraRunStatus.Applying
+  });
+
+  if (status === InfraRunStatus.Applying || reachedApply) {
+    const apply: TInfraRunSection = {
+      id: "apply",
+      title: "Apply",
+      status: "Finished",
+      tone: "success",
+      isRunning: false,
+      isOpen: true
+    };
+    if (status === InfraRunStatus.Applying)
+      Object.assign(apply, { status: "Running", tone: "info", isRunning: true });
+    else if (status === InfraRunStatus.Errored)
+      Object.assign(apply, { status: "Failed", tone: "danger" });
+    else if (status === InfraRunStatus.Canceled)
+      Object.assign(apply, { status: "Canceled", tone: "neutral" });
+    sections.push(apply);
+  }
+  return sections;
+};
+
+export const isInfraRunActive = (run: Pick<TInfraRun, "status">) =>
+  [InfraRunStatus.Pending, InfraRunStatus.Planning, InfraRunStatus.Applying].includes(run.status);
+
+export const formatInfraRelativeTime = (iso: string | null) => {
+  if (!iso) return "Never";
+  const seconds = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (seconds < 60) return "Just now";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours}h ago`;
+  return `${Math.round(hours / 24)}d ago`;
+};
+
+export const formatInfraBytes = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${(bytes / 1024).toFixed(1)} KB`
+    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
+export const formatInfraDuration = (seconds: number) => {
+  if (!seconds) return "-";
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+};
+
+// The server's rules for a working directory, checked before a save that also changes the repository so the two
+// are never half-applied.
+export const getInfraWorkingDirectoryError = (value: string) => {
+  const directory = value.trim().replace(/^\/+|\/+$/g, "");
+  if (directory.length > 512) return "Working directory cannot be longer than 512 characters";
+  if (directory.split("/").includes("..")) return "Working directory cannot contain '..'";
+  return undefined;
+};
+
+// Terraform variable names may contain hyphens; environment variable names may not.
+export const infraVariableKeyError = (category: InfraVariableCategory, key: string) => {
+  if (category === InfraVariableCategory.Terraform)
+    return /^[A-Za-z_][A-Za-z0-9_-]*$/.test(key)
+      ? undefined
+      : "Use letters, numbers, underscores and hyphens, starting with a letter or underscore.";
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)
+    ? undefined
+    : "Use letters, numbers and underscores, starting with a letter or underscore.";
+};
+
+export const INFRA_UNMARK_SENSITIVE_ERROR =
+  "Enter a new value to make this variable non-sensitive. The stored value stays hidden.";
+
+export enum InfraSetupStep {
+  Repository = "repository",
+  Executor = "executor",
+  FirstRun = "first-run"
+}
+
+export type TInfraSetupStep = {
+  step: InfraSetupStep;
+  title: string;
+  description: string;
+  isComplete: boolean;
+};
+
+export const getInfraStartRunSetupBlocker = (
+  settings: Pick<TInfraSettings, "vcs" | "executor">
+) => {
+  if (!settings.vcs) return "Connect a repository in Settings first.";
+  if (!settings.executor) return "Choose a gateway to run on in Settings first.";
+  return null;
+};
+
+/** The steps a new project needs before it can run, or null once they are done or while they cannot be known. */
+export const getInfraSetupSteps = ({
+  settings,
+  runs,
+  isPending,
+  loadError,
+  settingsLoadError
+}: Pick<TInfraProject, "settings" | "runs" | "isPending" | "loadError" | "settingsLoadError">):
+  | TInfraSetupStep[]
+  | null => {
+  if (isPending || loadError || settingsLoadError) return null;
+  const steps = [
+    {
+      step: InfraSetupStep.Repository,
+      title: "Connect a repository",
+      description: "Runs plan and apply the configuration in a GitHub repository.",
+      isComplete: Boolean(settings.vcs)
+    },
+    {
+      step: InfraSetupStep.Executor,
+      title: "Choose a gateway",
+      description: "Runs execute on a gateway deployed in your network.",
+      isComplete: Boolean(settings.executor)
+    },
+    {
+      step: InfraSetupStep.FirstRun,
+      title: "Start your first run",
+      description: "A run plans your configuration and, once confirmed, applies it.",
+      isComplete: runs.length > 0
+    }
+  ];
+  return steps.every((step) => step.isComplete) ? null : steps;
+};

@@ -205,6 +205,51 @@ describe("IdentityService.createOrgIdentityMembership", () => {
 });
 
 describe("IdentityService.updateOrgIdentityMembership", () => {
+  test("should check link-identity before changing a linked identity's role, and change nothing when refused", async () => {
+    // Setup
+    const services = buildIdentityServices();
+    const identity = await services.seedIdentity({ orgId: PARENT_ORG_ID });
+    services.orgIdentityMembershipService.assertCanManageIdentity.mockRejectedValueOnce(
+      new Error("You are not allowed to link-identity on sub-organization")
+    );
+    const actor = buildActor();
+
+    // Action
+    const result = services.identityService.updateOrgIdentityMembership({
+      actor,
+      identityId: identity.id,
+      role: OrgMembershipRole.Member
+    });
+
+    // Assert
+    await expect(result).rejects.toThrow("You are not allowed to link-identity on sub-organization");
+    expect(services.orgIdentityMembershipService.assertCanManageIdentity).toHaveBeenCalledWith({
+      actor,
+      identityOrgId: PARENT_ORG_ID
+    });
+    const membership = await services.membershipService.getMember(
+      { scope: AccessScope.Organization, orgId: ORG_ID },
+      Actor.identity(identity.id)
+    );
+    expect(membership?.boundedRoleSlugs()).not.toContain(OrgMembershipRole.Member);
+  });
+
+  test("should not check link-identity when the update changes no role", async () => {
+    // Setup
+    const services = buildIdentityServices();
+    const identity = await services.seedIdentity({ orgId: PARENT_ORG_ID });
+
+    // Action
+    await services.identityService.updateOrgIdentityMembership({
+      actor: buildActor(),
+      identityId: identity.id,
+      hasDeleteProtection: true
+    });
+
+    // Assert
+    expect(services.orgIdentityMembershipService.assertCanManageIdentity).not.toHaveBeenCalled();
+  });
+
   test("an unchanged name is let through even if it predates the log-safe rule", async () => {
     const services = buildIdentityServices();
     const identity = await services.seedIdentity({ name: LEGACY_NAME });

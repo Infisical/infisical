@@ -26,6 +26,8 @@ import { Textarea } from "@infisical/cipher/ui/textarea";
 import { useParams } from "@tanstack/react-router";
 import { format } from "date-fns";
 
+import { cleanOutputMasking, parseOutputMasking } from "@app/helpers/pamColumnMasking";
+import { hasPolicyNumberError } from "@app/helpers/pamPolicies";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   accountTypeRequiresRecording,
@@ -51,6 +53,7 @@ import {
   BooleanPolicyEditor,
   CommandBlockingEditor,
   DurationPolicyEditor,
+  MaxRowsReturnedEditor,
   OutputMaskingPolicyEditor,
   type PolicyEditorProps
 } from "./policy-editors";
@@ -65,7 +68,8 @@ const POLICY_EDITORS: Partial<
   [PamPolicyType.RequireReason]: BooleanPolicyEditor,
   [PamPolicyType.MaxSessionDuration]: DurationPolicyEditor,
   [PamPolicyType.CommandBlocking]: CommandBlockingEditor,
-  [PamPolicyType.OutputMasking]: OutputMaskingPolicyEditor
+  [PamPolicyType.OutputMasking]: OutputMaskingPolicyEditor,
+  [PamPolicyType.MaxRowsReturned]: MaxRowsReturnedEditor
 };
 
 const APPROVAL_DEPENDENT_POLICIES = [
@@ -95,10 +99,7 @@ const stable = (value: unknown) =>
   );
 const same = (a: unknown, b: unknown) => stable(a) === stable(b);
 
-const isEmptyMasking = (value: unknown) => {
-  const { presets, patterns } = (value ?? {}) as { presets?: unknown[]; patterns?: string };
-  return !presets?.length && !patterns?.trim();
-};
+const isEmptyMasking = (value: unknown) => cleanOutputMasking(parseOutputMasking(value)) === null;
 
 const cleanPolicies = (policies: Policies) => {
   const out: Policies = {};
@@ -669,6 +670,8 @@ const GeneralTab = ({
   const { save, pending } = useTemplateSave(template);
   const stored = generalOf(template);
   const [draft, setDraftState] = useState<GeneralDraft | null>(null);
+  // Policy editors keep a half-typed entry and its error in their own state, so discarding remounts them.
+  const [discards, setDiscards] = useState(0);
   const draftRef = useRef(draft);
   const values = draft ?? stored;
   const changed = changedParts(values, stored);
@@ -688,7 +691,9 @@ const GeneralTab = ({
   const recordingProblems =
     showGatewaySettings && changed.recording ? recordingErrors(values.recording) : {};
   const hasErrors =
-    Object.keys(requirementProblems).length > 0 || Object.values(recordingProblems).some(Boolean);
+    Object.keys(requirementProblems).length > 0 ||
+    Object.values(recordingProblems).some(Boolean) ||
+    (changed.policies && hasPolicyNumberError(values.policies));
 
   const submit = async () => {
     if (hasErrors) return;
@@ -726,6 +731,7 @@ const GeneralTab = ({
       <SheetBody {...panel}>
         <Stack gap={16}>
           <PoliciesCard
+            key={discards}
             template={template}
             meta={meta}
             policies={values.policies}
@@ -782,7 +788,10 @@ const GeneralTab = ({
         dirty={dirty}
         pending={pending}
         disabledReason={hasErrors ? "Fix the highlighted fields first" : undefined}
-        onDiscard={() => setDraft(null)}
+        onDiscard={() => {
+          setDraft(null);
+          setDiscards((count) => count + 1);
+        }}
         onSave={submit}
       />
     </>

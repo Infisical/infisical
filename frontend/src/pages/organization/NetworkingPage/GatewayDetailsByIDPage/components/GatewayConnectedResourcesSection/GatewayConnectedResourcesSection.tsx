@@ -39,7 +39,8 @@ const totalCountOf = (r: TGatewayConnectedResources | undefined) =>
       r.kubernetesAuths.length +
       r.pkiDiscoveryConfigs.length +
       (r.pamAccounts?.length ?? 0) +
-      (r.pamAccountTemplates?.length ?? 0)
+      (r.pamAccountTemplates?.length ?? 0) +
+      r.iacProjects.length
     : 0;
 
 const ResourceRow = ({
@@ -214,6 +215,28 @@ export const GatewayConnectedResourcesSection = ({ gatewayId }: Props) => {
                         to="/organizations/$orgId/pam/templates"
                         params={{ orgId: currentOrg.id }}
                         search={{ templateId: t.id }}
+                      />
+                    ))}
+                  </ItemGroup>
+                </AccordionContent>
+              </AccordionItem>
+            )}
+
+            {(resources?.iacProjects.length ?? 0) > 0 && (
+              <AccordionItem value="iac-projects">
+                <AccordionTrigger>
+                  <span className="flex-1">Infrastructure Management Projects</span>
+                  <Badge variant="neutral">{resources?.iacProjects.length}</Badge>
+                </AccordionTrigger>
+                <AccordionContent className="group-data-[variant=default]/accordion:p-3">
+                  <ItemGroup>
+                    {resources?.iacProjects.map((p) => (
+                      <ResourceRow
+                        key={p.id}
+                        name={p.name}
+                        subtitle="Runs infrastructure on this gateway"
+                        to="/organizations/$orgId/projects/infra-management/$projectId/settings"
+                        params={{ orgId: currentOrg.id, projectId: p.id }}
                       />
                     ))}
                   </ItemGroup>
