@@ -83,10 +83,7 @@ type TCertificatePolicyServiceFactoryDep = {
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
   pkiResourcePermissionService?: TPkiResourcePermissionService;
-  pkiResourceAccessService?: Pick<
-    TPkiResourceAccessService,
-    "grantCreatorFullAccess" | "deleteAllResourceGrants"
-  >;
+  pkiResourceAccessService?: Pick<TPkiResourceAccessService, "grantCreatorFullAccess" | "deleteAllResourceGrants">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
 };
 
