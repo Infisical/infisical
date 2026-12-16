@@ -38,6 +38,7 @@ import { Loader } from "@infisical/cipher/ui/loader";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { SecretInput } from "@infisical/cipher/ui/secret-input";
 import {
   Sheet,
@@ -464,9 +465,9 @@ export const ManageHooksDialog = ({
       text: (hook) => hook.name,
       secondary: (hook) => descriptionLine(hook.description),
       render: (hook) => (
-        <Button variant="link" underline="hover" title={hook.name} onClick={() => setOpened(hook)}>
+        <RowButton title={hook.name} onClick={() => setOpened(hook)}>
           {hook.name}
-        </Button>
+        </RowButton>
       )
     },
     {
@@ -565,7 +566,6 @@ export const ManageHooksDialog = ({
                 getRowId={(hook) => hook.id}
                 rowLabel={(hook) => hook.name}
                 rowActions={rowActions}
-                onRowActivate={setOpened}
                 focusedRowId={opened?.id}
                 stackBelow={640}
                 empty={empty}

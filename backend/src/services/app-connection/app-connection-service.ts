@@ -13,6 +13,7 @@ import {
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TUniversalAuthService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermission,
   OrgPermissionAppConnectionActions,
@@ -57,7 +58,6 @@ import {
 import { TExternalCertificateAuthorityDALFactory } from "@app/services/certificate-authority/external-certificate-authority-dal";
 import { TCertificateRequestDALFactory } from "@app/services/certificate-request/certificate-request-dal";
 import { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
-import { TIdentityUaDALFactory } from "@app/services/identity-ua/identity-ua-dal";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
@@ -276,7 +276,7 @@ export type TAppConnectionServiceFactoryDep = {
   >;
   projectDAL: Pick<TProjectDALFactory, "findProjectById">;
   appConnectionCredentialRotationService: TAppConnectionCredentialRotationServiceFactory;
-  identityUaDAL: Pick<TIdentityUaDALFactory, "findOne">;
+  universalAuthService: Pick<TUniversalAuthService, "clientIdExists">;
   gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne" | "upsertConnectionLink">;
   externalCertificateAuthorityDAL: Pick<
     TExternalCertificateAuthorityDALFactory,
@@ -417,7 +417,7 @@ export const appConnectionServiceFactory = ({
   gatewayAttachService,
   projectDAL,
   appConnectionCredentialRotationService,
-  identityUaDAL,
+  universalAuthService,
   gitHubAppDAL,
   externalCertificateAuthorityDAL,
   certificateRequestDAL,
@@ -694,7 +694,7 @@ export const appConnectionServiceFactory = ({
         gatewayConnectionService,
         gatewayReadService,
         {
-          identityUaDAL,
+          universalAuthService,
           gitHubAppDAL,
           kmsDataKeyService,
           instanceConfigService,
@@ -1050,7 +1050,7 @@ export const appConnectionServiceFactory = ({
           gatewayConnectionService,
           gatewayReadService,
           {
-            identityUaDAL,
+            universalAuthService,
             gitHubAppDAL,
             kmsDataKeyService,
             instanceConfigService,

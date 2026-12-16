@@ -12,6 +12,7 @@ export const CERTIFICATE_AUTHORITIES_TYPE_MAP: Record<CaType, string> = {
   [CaType.AWS_ACM_PUBLIC_CA]: "AWS ACM Public CA",
   [CaType.VENAFI_TPP]: "Venafi Trust Protection Platform",
   [CaType.GODADDY]: "GoDaddy",
+  [CaType.GCP_CAS]: "Google Cloud CA Service",
   [CaType.ZEROSSL]: "ZeroSSL"
 };
 
@@ -57,7 +58,12 @@ export const CERTIFICATE_AUTHORITIES_CAPABILITIES_MAP: Record<CaType, CaCapabili
     CaCapability.REVOKE_CERTIFICATES,
     CaCapability.RENEW_CERTIFICATES
   ],
-  [CaType.GODADDY]: [CaCapability.ISSUE_CERTIFICATES, CaCapability.REVOKE_CERTIFICATES, CaCapability.RENEW_CERTIFICATES]
+  [CaType.GODADDY]: [
+    CaCapability.ISSUE_CERTIFICATES,
+    CaCapability.REVOKE_CERTIFICATES,
+    CaCapability.RENEW_CERTIFICATES
+  ],
+  [CaType.GCP_CAS]: [CaCapability.ISSUE_CERTIFICATES, CaCapability.REVOKE_CERTIFICATES, CaCapability.RENEW_CERTIFICATES]
 };
 
 /**
@@ -75,6 +81,7 @@ const CA_ISSUES_FROM_CSR: Record<CaType, boolean> = {
   [CaType.AWS_ACM_PUBLIC_CA]: false,
   [CaType.VENAFI_TPP]: true,
   [CaType.GODADDY]: true,
+  [CaType.GCP_CAS]: true,
   [CaType.ZEROSSL]: true
 };
 
@@ -90,6 +97,7 @@ const CA_SIGNS_CSR_AS_SENT: Record<CaType, boolean> = {
   [CaType.AWS_ACM_PUBLIC_CA]: false,
   [CaType.VENAFI_TPP]: true,
   [CaType.GODADDY]: false,
+  [CaType.GCP_CAS]: false,
   [CaType.ZEROSSL]: false
 };
 
@@ -108,6 +116,7 @@ const CA_GENERATES_CSR_WITH_SANS: Record<CaType, boolean> = {
   [CaType.AWS_ACM_PUBLIC_CA]: false,
   [CaType.VENAFI_TPP]: true,
   [CaType.GODADDY]: false,
+  [CaType.GCP_CAS]: false,
   [CaType.ZEROSSL]: true
 };
 
@@ -124,6 +133,7 @@ const CA_ALLOWS_ORDER_WITHOUT_TTL: Record<CaType, boolean> = {
   [CaType.AWS_ACM_PUBLIC_CA]: false,
   [CaType.VENAFI_TPP]: false,
   [CaType.GODADDY]: false,
+  [CaType.GCP_CAS]: false,
   [CaType.ZEROSSL]: false
 };
 
@@ -140,6 +150,7 @@ const CA_ISSUANCE_REQUIRES_QUEUED_TTL: Record<CaType, boolean> = {
   [CaType.AWS_ACM_PUBLIC_CA]: false,
   [CaType.VENAFI_TPP]: true,
   [CaType.GODADDY]: true,
+  [CaType.GCP_CAS]: true,
   [CaType.ZEROSSL]: true
 };
 
@@ -156,6 +167,7 @@ const CA_REQUIRES_API_ENROLLMENT: Record<CaType, boolean> = {
   [CaType.AWS_ACM_PUBLIC_CA]: true,
   [CaType.VENAFI_TPP]: false,
   [CaType.GODADDY]: false,
+  [CaType.GCP_CAS]: false,
   [CaType.ZEROSSL]: true
 };
 
@@ -183,6 +195,7 @@ export const CERTIFICATE_AUTHORITIES_EXTERNAL_ISSUANCE_MAP: Record<CaType, boole
   [CaType.AWS_ACM_PUBLIC_CA]: true,
   [CaType.VENAFI_TPP]: true,
   [CaType.GODADDY]: true,
+  [CaType.GCP_CAS]: true,
   [CaType.ZEROSSL]: true
 };
 

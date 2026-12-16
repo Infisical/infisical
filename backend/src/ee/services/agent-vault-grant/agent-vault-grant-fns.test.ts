@@ -156,7 +156,7 @@ describe("assertActorsInProject", () => {
       identityGroupMembershipDAL: { find: vi.fn(async () => []) },
       userDAL: { find: vi.fn(async () => []) },
       groupDAL: { find: vi.fn(async () => []) },
-      identityDAL: { find: vi.fn(async () => []) }
+      machineIdentityService: { findByIds: vi.fn(async () => []) }
     } as unknown as Parameters<typeof agentVaultGrantFnsFactory>[0]);
     return { fns, membershipDAL };
   };
