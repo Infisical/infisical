@@ -107,6 +107,42 @@ func TestIacStack(t *testing.T) {
 		require.Equal(t, map[string]string{"region": "eu-west-1", "team": "platform", "replicas": "3"}, overridden)
 	})
 
+	t.Run("should pass a stack variable's edited value to its runs and the project's value once it is deleted", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newIacProject(t, tn)
+		prod := proj.on(proj.newStack(t, map[string]any{"name": "prod"}))
+		proj.setVariable(t, nil, "region", "us-east-1")
+		proj.setVariable(t, &prod.stackID, "region", "eu-west-1")
+		listed, err := tn.Admin.API.ListIacStackVariablesWithResponse(t.Context(), proj.project.ID, prod.stackID)
+		require.NoError(t, err)
+		require.NotNilf(t, listed.JSON200, "listing stack variables returned %d: %s", listed.StatusCode(), apierr.Body(listed.Body))
+		require.Len(t, listed.JSON200.Variables, 1, "a stack lists only its own variables")
+		variableID := uuid.MustParse(listed.JSON200.Variables[0].Id)
+
+		// Action
+		updated, err := tn.Admin.API.UpdateIacStackVariableWithBodyWithResponse(t.Context(), proj.project.ID, prod.stackID, variableID,
+			"application/json", fixturepam.JSONBody(t, map[string]any{"value": "ap-south-1"}))
+		require.NoError(t, err)
+		prod.mustStartRun(t, tn.Admin, "speculative")
+		edited := prod.claim(t).variables(t)
+		crossed, err := tn.Admin.API.DeleteIacStackVariableWithResponse(t.Context(), proj.project.ID, proj.stackID, variableID)
+		require.NoError(t, err)
+		deleted, err := tn.Admin.API.DeleteIacStackVariableWithResponse(t.Context(), proj.project.ID, prod.stackID, variableID)
+		require.NoError(t, err)
+		prod.mustStartRun(t, tn.Admin, "speculative")
+		inherited := prod.claim(t).variables(t)
+
+		// Assert
+		require.Equalf(t, http.StatusOK, updated.StatusCode(), "updating a stack variable: %s", apierr.Body(updated.Body))
+		require.Equal(t, map[string]string{"region": "ap-south-1"}, edited)
+		require.Equal(t, http.StatusNotFound, crossed.StatusCode(), "a variable was deleted through another stack's path")
+		require.Equalf(t, http.StatusOK, deleted.StatusCode(), "deleting a stack variable: %s", apierr.Body(deleted.Body))
+		require.Equal(t, map[string]string{"region": "us-east-1"}, inherited)
+	})
+
 	t.Run("should lock one stack and leave the project's other stacks free to run", func(t *testing.T) {
 		t.Parallel()
 
