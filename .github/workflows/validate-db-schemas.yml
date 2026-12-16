@@ -36,6 +36,12 @@ jobs:
                   cache: "npm"
                   cache-dependency-path: backend/package-lock.json
 
+            - name: 🐋 Log in to Docker Hub
+              uses: ./.github/actions/docker-hub-login
+              with:
+                username: ${{ secrets.DOCKERHUB_USERNAME }}
+                password: ${{ secrets.DOCKER_READ_ONLY_KEY }}
+
             - name: Start PostgreSQL and Redis
               run: touch .env && docker compose -f docker-compose.dev.yml up -d db redis
             - name: Install dependencies
