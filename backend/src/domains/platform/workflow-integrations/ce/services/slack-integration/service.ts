@@ -243,9 +243,15 @@ export class SlackIntegrationService implements TSlackIntegrationService {
       description: metadata.description,
       installation
     });
-    // No cap check here: Slack already installed the app, so refusing would strand it. getInstallUrl checked before
-    // consent, and a race lands one over the cap, like the other count caps.
-    await this.transactionRunner.run(({ stores }) => stores.workflowIntegrationStore.create(integration));
+    // Slack already installed the app, so allow one over the cap to keep an install that raced in during consent.
+    // Install URLs reserve nothing, so without this check every URL minted under the cap would still be redeemable.
+    const limits = await this.licenseService.getResourceLimits(metadata.orgId);
+    await this.transactionRunner.run(async ({ stores }) => {
+      await assertWorkflowIntegrationWithinLimit(limits, stores.workflowIntegrationStore, metadata.orgId, {
+        allowOneOver: true
+      });
+      await stores.workflowIntegrationStore.create(integration);
+    });
   }
 
   private async installUrl(metadata: string): Promise<string> {

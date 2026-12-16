@@ -332,6 +332,24 @@ describe("SlackIntegrationService workflow integrations per org cap", () => {
     ]);
   });
 
+  test("should not store an install past one over the cap, so install URLs minted under the cap can't pile up", async () => {
+    // Setup
+    const { h, subOrgId } = await atCap();
+    h.slackClient.nextInstall = { metadata: JSON.stringify({ slug: "first", orgId: subOrgId }) };
+    await runCallback(h);
+    h.slackClient.nextInstall = { metadata: JSON.stringify({ slug: "second", orgId: subOrgId }) };
+
+    // Action
+    const outcome = await runCallback(h);
+
+    // Assert
+    expect(outcome.url).toBe(SITE_URL);
+    expect((await h.memory.workflowIntegrationStore.listByOrg(subOrgId)).map(({ slug }) => slug).sort()).toEqual([
+      "first",
+      "teams"
+    ]);
+  });
+
   test("should still reinstall an existing integration at the cap", async () => {
     // Setup
     const { h, actor } = await atCap();

@@ -16,12 +16,13 @@ export const assertWorkflowIntegrationWithinLimit = async (
   limits: ResourceLimits,
   workflowIntegrationStore: Pick<TWorkflowIntegrationStore, "countInOrgTreeOf">,
   orgId: string,
-  options?: TReadOptions
+  { allowOneOver = false, ...readOptions }: TReadOptions & { allowOneOver?: boolean } = {}
 ) => {
   if (limits.max(ResourceLimit.WorkflowIntegrationsPerOrg) === null) return;
   limits.assertWithin({
     limit: ResourceLimit.WorkflowIntegrationsPerOrg,
-    used: await workflowIntegrationStore.countInOrgTreeOf(orgId, options),
+    used: await workflowIntegrationStore.countInOrgTreeOf(orgId, readOptions),
+    adding: allowOneOver ? 0 : 1,
     describe: (max) =>
       `Your organization and its sub-organizations already have the maximum of ${max} Slack and Microsoft Teams integrations. Delete integrations you no longer use before adding another.`
   });
