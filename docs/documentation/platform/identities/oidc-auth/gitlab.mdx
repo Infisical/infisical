@@ -84,7 +84,7 @@ In the following steps, we explore how to create and use identities to access th
 
         Here's some more guidance on each field:
         - **OIDC Discovery URL**: The URL used to retrieve the OpenID Connect configuration, including the public key that verifies the provided JWT, from the identity provider: `https://gitlab.com` for GitLab SaaS (GitLab.com), or your instance's domain for self-hosted GitLab
-        - **Issuer**: The unique identifier of the identity provider issuing the JWT, used to verify the iss (issuer) claim so only tokens from a trusted provider are accepted (also the domain of the GitLab instance)
+        - **Issuer**: The unique identifier of the identity provider issuing the JWT, used to verify the iss (issuer) claim so only tokens from a trusted provider are accepted: `https://gitlab.com` for GitLab.com, or your instance's URL for self-hosted GitLab, the same value as the discovery URL
         - **CA Certificate**: The PEM-encoded CA cert for establishing secure communication with the Identity Provider endpoints (can be left blank for GitLab.com)
         - **Subject**: The expected principal that is the subject of the JWT, which for GitLab pipelines uniquely identifies the pipeline and its context in the format `project_path:{group}/{project}:ref_type:{type}:ref:{branch_name}` (e.g., `project_path:example-group/example-project:ref_type:branch:ref:main`)
         - **Claims**: Additional information or attributes that should be present in the JWT for it to be valid (see GitLab's [documentation](https://docs.gitlab.com/ee/ci/secrets/id_token_authentication.html#token-payload) for the supported claims)

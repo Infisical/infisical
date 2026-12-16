@@ -1,6 +1,6 @@
 ---
 title: "Additional privileges"
-description: "Grant specific, scoped privileges to users and machine identities on top of their roles, on every plan."
+description: "Grant specific, scoped privileges to users and machine identities on top of their roles, in projects created before folder-level access replaced them."
 ---
 
 Infisical's [role-based access controls](./role-based-access-controls) let you define predefined permission sets for [users](/documentation/platform/identities/user-identities) and [machine identities](/documentation/platform/identities/machine-identities). Sometimes one user or machine identity needs access that their roles don't give, and creating a new role for them would be too much.
@@ -11,7 +11,9 @@ Infisical's [role-based access controls](./role-based-access-controls) let you d
 - Provide temporary, time-bound access for a particular task or incident.
 - Layer extra permissions on top of existing roles without affecting other members who share those roles.
 
-You can add additional privileges on every Infisical plan, including the free plan and self-hosted instances without a license. Unlike [custom roles](./role-based-access-controls), they don't need a paid plan.
+<Warning>
+  [Folder-level access](/documentation/platform/access-controls/folder-rbac) replaced additional privileges in August 2026. Only projects created before then can still add additional privileges, on any plan. In a newer project, the member page shows **Additional Privileges Were Replaced by Folder-Level Access** instead, and the API refuses to create one. To give a member narrower access in a newer project, use a [custom role](./role-based-access-controls#creating-custom-roles) or folder-level access, which both need a paid plan or a [license](/self-hosting/ee).
+</Warning>
 
 <Info>
   If you find yourself assigning the same additional privileges repeatedly, consider creating a [custom role](./role-based-access-controls) instead.
@@ -130,7 +132,7 @@ Additional privileges can be configured through the Infisical Dashboard or the A
 
 ## Limit a member to one environment
 
-An additional privilege only adds permissions to the member's roles. To give someone access to one environment and nothing else, give them the **No Access** project role and grant that environment through an additional privilege. For example, to let a contractor read and change secrets in `dev` but not in `staging` or `prod`:
+In a project created before August 2026, an additional privilege only adds permissions to the member's roles. To give someone access to one environment and nothing else, give them the **No Access** project role and grant that environment through an additional privilege. In a newer project, create a [custom role](./role-based-access-controls#creating-custom-roles) with the same policy and condition instead. For example, to let a contractor read and change secrets in `dev` but not in `staging` or `prod`:
 
 <Steps>
   <Step>

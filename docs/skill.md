@@ -1,6 +1,6 @@
 ---
 name: infisical
-description: "Work with Infisical as an AI agent: set up the tools you need, find the documentation page for the user's request, and handle the user's secrets safely. Use for any task that involves Infisical, including secrets, machine identities, the infisical CLI, SDKs, Docker, CI/CD, Kubernetes, Terraform, secret syncs, secret rotation, dynamic secrets, App Connections, certificates, KMS, PAM, Agent Vault, secret scanning, SSO, gateways, and self-hosting Infisical."
+description: "Work with Infisical as an AI agent: set up the tools you need, find the documentation page for the user's request, and handle the user's secrets safely. Use for any task that involves Infisical, including secrets, machine identities, the infisical CLI, SDKs, Docker, CI/CD, Kubernetes, Terraform, secret syncs, secret rotation, dynamic secrets, App Connections, certificates, KMS, PAM, Agent Vault, secret scanning, SSO, gateways, self-hosting Infisical, and questions about plans, pricing, licenses, and which features are free."
 ---
 
 # Infisical
@@ -22,8 +22,9 @@ the CLI. Don't hold up the task for them: continue with the CLI and the document
    from the documentation MCP server, which searches the documentation:
    - If you loaded this skill from the Infisical plugin, the plugin added both servers. If the Infisical MCP server's tools are missing, ask the user to sign in to it (in Claude Code, the user runs `/mcp`, selects the server, and selects **Authenticate**)
    - Otherwise, offer to add both servers, with the steps for your client in [Build with AI tools](https://infisical.com/docs/documentation/getting-started/set-up-with-ai.md)
-3. **Plugin:** If you read this skill from `https://infisical.com/docs/skill.md` instead of loading it from an
-   installed plugin, ask the user whether to install the Infisical plugin, with the steps for your client in
+3. **Plugin:** If you loaded this skill with a Skill tool or from a skills folder, it's already installed, so don't
+   suggest installing the skill or the plugin again. If you read this skill from `https://infisical.com/docs/skill.md`
+   instead, ask the user whether to install the Infisical plugin, with the steps for your client in
    [Build with AI tools](https://infisical.com/docs/documentation/getting-started/set-up-with-ai.md). The plugin gives
    future sessions this skill and both MCP servers. Most clients load a new plugin or MCP server only in a new
    session, so the plugin won't help with the current task.
@@ -131,4 +132,5 @@ which one fits the request, before you pick a page.
 - **Credential files:** If the user keeps a credential in a file, such as a machine identity's client secret on a server, tell them to make it readable only by the user that runs the job (`chmod 600`, owned by that user)
 - **CLI login:** If the task needs the CLI and `infisical login status --json` shows no session, log in yourself with step 2 of [Set up a repository](#set-up-a-repository) before you hand anything back to the user
 - **Instance:** Use Infisical Cloud in the US (`https://app.infisical.com`) unless the user, the repository (such as `.infisical.yaml` or an `INFISICAL_DOMAIN` variable), or the CLI's existing session names another instance, such as Infisical Cloud in the EU (`https://eu.infisical.com`) or a self-hosted URL. Tell the user which instance you're using in one sentence, so they can correct you, but don't wait for an answer
-- **Destructive changes:** Confirm with the user before you change anything in production or delete anything
+- **Destructive changes:** Confirm with the user before you change anything in production or delete anything. Before you set up anything that deletes or overwrites data outside Infisical, such as a secret sync's first run, tell the user in plain words what it removes and how to prevent it
+- **Finish the work:** When the user asks you to set something up, write the files and commands yourself, such as a wrapper script, a pipeline file, or a Compose file, instead of linking to a page for them to follow. Send the user to a page only for steps they have to do themselves, such as in the Infisical UI
