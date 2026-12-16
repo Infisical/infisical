@@ -1318,6 +1318,61 @@ Stop and remove the KMIP server's systemd service. Run the command as root on Li
 </CLICommand>
 
 <CLICommand
+  id="kubernetes"
+  command="kubernetes"
+>
+
+Find problems in how your Kubernetes clusters use Infisical through the [Infisical Kubernetes Operator](/integrations/platforms/kubernetes/overview), [External Secrets Operator](https://external-secrets.io/latest/provider/infisical/) with its Infisical provider, and cert-manager with [Infisical PKI issuers](/documentation/platform/pki/guides/applications/k8s-cert-manager-issuer). The `kubernetes` commands use your kubeconfig the way `kubectl` does and don't need an Infisical login. `k8s` is an alias, so `infisical k8s xray` works wherever `infisical kubernetes xray` does.
+
+</CLICommand>
+
+<CLICommand
+  id="kubernetes-xray"
+  command="kubernetes xray"
+  usage="[namespace] [flags]"
+  args={[
+    { name: "namespace", usage: "[namespace]", description: "The namespace to map. Without it, the command lists the namespaces that have Infisical resources, with the number of failing and pending resources in each." },
+  ]}
+  flags={[
+    { name: "--fail-on", value: "<string>", type: "string", description: "Exit with `2` if the command finds a problem of this severity or higher: `warning` or `critical`. Without it, problems don't change the exit code." },
+    { name: "--kube-context", value: "<string>", type: "string", description: "The kubeconfig context to use. Defaults to the current context." },
+    { name: "--kubeconfig", value: "<string>", type: "string", description: "The kubeconfig file to use. Defaults to `KUBECONFIG`, then `~/.kube/config`." },
+    { name: "--output", short: "-o", value: "<string>", type: "string", description: "The output format: `flow` for a left-to-right chart, `tree` for an indented tree that fits a narrow terminal, `json`, `yaml`, `mermaid`, or `svg`. Defaults to `flow`." },
+    { name: "--secret-metadata", type: "bool", description: "Compare each pod's start time with the last change to each Secret the pod reads, to find pods that still run old values. The CLI lists only the metadata of the namespace's Secrets, never their data. Your kubeconfig user needs permission to list Secrets in the namespace." },
+  ]}
+  examples={[
+    { title: "List the namespaces that use Infisical", code: "infisical kubernetes xray" },
+    { title: "Map a namespace", code: "infisical kubernetes xray payments" },
+    { title: "Map a namespace as a tree and find pods that still run old Secret values", code: "infisical kubernetes xray payments -o tree --secret-metadata" },
+    { title: "Map a namespace in another cluster", code: "infisical kubernetes xray payments --kube-context prod-eks" },
+    { title: "Fail a CI job on critical problems", code: "infisical kubernetes xray payments -o json --fail-on critical" },
+    { title: "Save the chart as an SVG image", code: "infisical kubernetes xray payments -o svg > payments.svg" },
+  ]}
+>
+
+Map how secrets and certificates from Infisical reach the workloads in a namespace and find problems with them. The chart starts at each Infisical resource in the namespace. If a resource depends on one in another namespace or at cluster scope, such as an InfisicalConnection or a ClusterSecretStore, the chart starts there instead. The chart then shows the Secret that each resource writes and the Deployments, StatefulSets, DaemonSets, and Ingresses that use the Secret.
+
+The command reports these problems:
+
+- Infisical resources that are failing, are waiting for their controller, or haven't synced for more than three refresh intervals
+- Secrets and ConfigMaps that a pod needs but that don't exist or are missing a key
+- Workloads that read a Secret from Infisical into environment variables but don't restart when the Secret changes (the problem names the annotation to add)
+- Pods that still run old values of a Secret, with `--secret-metadata`
+- Secrets written from Infisical that nothing in the namespace uses
+
+The command only lists resources. It never reads the contents of a Secret or ConfigMap: from each pod, it keeps only the names of the Secrets and ConfigMaps the pod uses. Your kubeconfig user needs permission to list:
+
+- The Infisical Kubernetes Operator, External Secrets Operator, and cert-manager resources, in every namespace or only in the namespace you map
+- Pods, Deployments, StatefulSets, DaemonSets, Ingresses, and events in the namespace
+- Secrets in the namespace, only with `--secret-metadata`
+
+If the command can't run a check, such as when your user can't list a resource, it prints a note after the chart. With `-o json` or `-o yaml`, the notes are in the `notes` field.
+
+The command exits with `1` if it can't read the cluster. It exits with `2` if you pass `--fail-on` and it finds a problem of that severity or higher.
+
+</CLICommand>
+
+<CLICommand
   id="login"
   command="login"
   usage="[flags]"
