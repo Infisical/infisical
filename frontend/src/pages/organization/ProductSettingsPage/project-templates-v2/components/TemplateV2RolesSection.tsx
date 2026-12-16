@@ -20,6 +20,7 @@ import {
   newDraftKey,
   platformTemplateRoles,
   TProjectTemplateV2Draft,
+  templateV2RoleProblem,
   templateV2RoleUsage
 } from "@app/helpers/projectTemplateV2";
 import { ProjectType } from "@app/hooks/api/projects/types";
@@ -52,16 +53,13 @@ export const TemplateV2RolesSection = ({ draft, projectType, onChange, isEditabl
     const usage = role ? templateV2RoleUsage(draft, role.slug) : [];
 
     const handleSubmit = (input: TProjectTemplateRoleInput) => {
-      const taken = [...platformRoles, ...section.items.filter((item) => item.key !== role?.key)];
-      if (taken.some(({ slug }) => slug === input.slug)) {
-        createNotification({
-          text: `A role with slug "${input.slug}" already exists`,
-          type: "error"
-        });
-        return;
-      }
-      if (taken.some(({ name }) => name.toLowerCase() === input.name.trim().toLowerCase())) {
-        createNotification({ text: `A role named "${input.name}" already exists`, type: "error" });
+      const problem = templateV2RoleProblem(projectType, draft, {
+        key: role?.key,
+        name: input.name,
+        slug: input.slug
+      });
+      if (problem) {
+        createNotification({ text: problem.message, type: "error" });
         return;
       }
 

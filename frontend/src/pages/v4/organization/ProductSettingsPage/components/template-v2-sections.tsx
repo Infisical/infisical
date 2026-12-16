@@ -17,12 +17,13 @@ import {
   newDraftKey,
   platformTemplateRoles,
   type TProjectTemplateV2Draft,
+  templateV2EnvironmentErrors,
+  templateV2RoleProblem,
   type TTemplateV2DraftEnvironment,
   templateV2RoleOptions,
   templateV2RoleUsage
 } from "@app/helpers/projectTemplateV2";
 import type { ProjectType } from "@app/hooks/api/projects/types";
-import { ProjectMembershipRole } from "@app/hooks/api/roles/types";
 import { slugSchema } from "@app/lib/schemas";
 
 import { useOrgId } from "../../../access/permissions";
@@ -60,24 +61,6 @@ const SectionCard = ({
   </SettingsCard>
 );
 
-export const environmentErrors = (
-  environments: TTemplateV2DraftEnvironment[],
-  row: TTemplateV2DraftEnvironment
-) => {
-  const duplicate = (field: "name" | "slug") =>
-    environments.some(
-      (other) =>
-        other.key !== row.key &&
-        other[field].trim().toLowerCase() === row[field].trim().toLowerCase()
-    );
-  let name: string | undefined;
-  if (!row.name.trim()) name = "Name is required";
-  else if (duplicate("name")) name = "Another environment has this name";
-  let slug = slugSchema({ min: 1, max: 64 }).safeParse(row.slug).error?.issues[0]?.message;
-  if (!slug && duplicate("slug")) slug = "Another environment has this slug";
-  return { name, slug };
-};
-
 export const TemplateV2EnvironmentsCard = ({
   showErrors,
   ...props
@@ -106,7 +89,7 @@ export const TemplateV2EnvironmentsCard = ({
           placeholder="Name"
           data-1p-ignore
           disabledReason={canEdit ? undefined : RESTRICTED}
-          error={showErrors ? environmentErrors(rows, row).name : undefined}
+          error={showErrors ? templateV2EnvironmentErrors(rows, row).name : undefined}
           value={row.name}
           onChange={(event) =>
             change(row.key, {
@@ -131,7 +114,7 @@ export const TemplateV2EnvironmentsCard = ({
           placeholder="slug"
           data-1p-ignore
           disabledReason={(!canEdit && RESTRICTED) || (row.id ? SLUG_FIXED : undefined)}
-          error={showErrors ? environmentErrors(rows, row).slug : undefined}
+          error={showErrors ? templateV2EnvironmentErrors(rows, row).slug : undefined}
           value={row.slug}
           onChange={(event) => {
             setTouchedSlugs(new Set(touchedSlugs).add(row.key));
@@ -197,8 +180,6 @@ export const TemplateV2EnvironmentsCard = ({
 
 type RoleRow = { key: string; name: string; slug: string; platform: boolean };
 
-const RESERVED_ROLE_SLUGS = new Set<string>(Object.values(ProjectMembershipRole));
-
 const AddRoleDialog = ({
   draft,
   projectType,
@@ -213,21 +194,21 @@ const AddRoleDialog = ({
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
-  const taken = new Set([
-    ...RESERVED_ROLE_SLUGS,
-    ...platformTemplateRoles(projectType).map((role) => role.slug),
-    ...draft.roles.items.map((role) => role.slug)
-  ]);
   return (
     <AddDialog
       title="Add role"
       submitLabel="Add role"
       dirty={Boolean(name || slug)}
       validate={() => {
-        const parsed = slugSchema({ min: 1, max: 64 }).safeParse(slug);
-        let slugError = parsed.error?.issues[0]?.message;
-        if (!slugError && taken.has(slug)) slugError = "A role with this slug already exists";
-        return { fields: { name: name.trim() ? undefined : "Name is required", slug: slugError } };
+        let nameError = name.trim() ? undefined : "Name is required";
+        let slugError = slugSchema({ min: 1, max: 64 }).safeParse(slug).error?.issues[0]?.message;
+        const problem =
+          !nameError && !slugError
+            ? templateV2RoleProblem(projectType, draft, { name, slug })
+            : undefined;
+        if (problem?.field === "name") nameError = problem.message;
+        if (problem?.field === "slug") slugError = problem.message;
+        return { fields: { name: nameError, slug: slugError } };
       }}
       onOpenChange={onOpenChange}
       onSubmit={async () => onAdd({ name: name.trim(), slug })}

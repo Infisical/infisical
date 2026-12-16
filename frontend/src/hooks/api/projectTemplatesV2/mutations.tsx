@@ -31,11 +31,10 @@ export const useCreateProjectTemplateV2 = () => {
 export const useUpdateProjectTemplateV2 = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ templateId, revision, ...body }: TUpdateProjectTemplateV2DTO) => {
+    mutationFn: async ({ templateId, ...body }: TUpdateProjectTemplateV2DTO) => {
       const { data } = await apiRequest.put<TProjectTemplateV2Response>(
         `/api/v2/project-templates/${templateId}`,
-        body,
-        { params: { revision } }
+        body
       );
 
       return data.projectTemplate;

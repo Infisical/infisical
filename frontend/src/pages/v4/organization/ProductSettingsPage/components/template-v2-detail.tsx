@@ -31,6 +31,8 @@ import {
   isTemplateV2ConflictError,
   newDraftKey,
   type TProjectTemplateV2Draft,
+  templateV2EnvironmentErrors,
+  templateV2RoleProblem,
   templateV2RoleUsage,
   templateV2ToDraft
 } from "@app/helpers/projectTemplateV2";
@@ -51,7 +53,6 @@ import { productOf } from "../../../shell/navigation";
 import { PageLoader } from "../../../shell/project-gate";
 import { TemplateV2DetailsDialog } from "./template-v2-details-dialog";
 import {
-  environmentErrors,
   type SectionProps,
   TemplateV2EnvironmentsCard,
   TemplateV2GroupsCard,
@@ -106,9 +107,6 @@ const TemplateV2RoleEditor = ({
     );
   const setRoles = (items: TProjectTemplateV2Draft["roles"]["items"]) =>
     onChange({ ...draft, roles: { ...draft.roles, items } });
-  const otherSlugs = draft.roles.items
-    .filter((item) => item.key !== role.key)
-    .map((item) => item.slug);
   const editorRole: TProjectRole = {
     id: role.key,
     name: role.name,
@@ -148,15 +146,9 @@ const TemplateV2RoleEditor = ({
         });
       }}
       update={async ({ name, slug }) => {
-        if (otherSlugs.includes(slug)) {
-          failed(`Another role in this template uses the slug "${slug}"`);
-          return false;
-        }
-        const usage = templateV2RoleUsage(draft, role.slug);
-        if (role.id && slug !== role.slug && usage.length) {
-          failed(
-            `Can't change the slug of "${role.name}" while it's assigned to ${usage.join(", ")}`
-          );
+        const problem = templateV2RoleProblem(template.type, draft, { key: role.key, name, slug });
+        if (problem) {
+          failed(problem.message);
           return false;
         }
         setRoles(
@@ -165,8 +157,9 @@ const TemplateV2RoleEditor = ({
         return true;
       }}
       duplicate={async ({ name, slug }) => {
-        if (draft.roles.items.some((item) => item.slug === slug)) {
-          failed(`Another role in this template uses the slug "${slug}"`);
+        const problem = templateV2RoleProblem(template.type, draft, { name, slug });
+        if (problem) {
+          failed(problem.message);
           return false;
         }
         const key = newDraftKey();
@@ -235,7 +228,7 @@ const TemplateV2Editor = ({
     if (
       withEnvironments &&
       draft.environments.items.some((row) => {
-        const errors = environmentErrors(draft.environments.items, row);
+        const errors = templateV2EnvironmentErrors(draft.environments.items, row);
         return errors.name || errors.slug;
       })
     ) {
@@ -254,6 +247,11 @@ const TemplateV2Editor = ({
       reset(next);
       setConflict(false);
       saved(`Project template "${next.name}" saved`);
+      // A role added in this session gets its saved id as its key, so follow it there.
+      const openRole = role && draft.roles.items.find((item) => item.key === role);
+      const savedRole =
+        openRole && next.accessControl.roles.items.find((item) => item.slug === openRole.slug);
+      if (savedRole && savedRole.id !== role) go(roleLink(links.template, savedRole.id));
     } catch (error) {
       if (isTemplateV2ConflictError(error)) {
         setConflict(true);

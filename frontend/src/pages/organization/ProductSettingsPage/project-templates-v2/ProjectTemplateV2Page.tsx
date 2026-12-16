@@ -27,6 +27,7 @@ import {
   countTemplateV2Changes,
   draftToTemplateV2Document,
   isTemplateV2ConflictError,
+  templateV2EnvironmentErrors,
   platformTemplateRoles,
   templateV2ToDraft,
   TProjectTemplateV2Draft,
@@ -42,10 +43,7 @@ import {
   useUpdateProjectTemplateV2
 } from "@app/hooks/api/projectTemplatesV2";
 
-import {
-  environmentErrors,
-  TemplateV2EnvironmentsSection
-} from "./components/TemplateV2EnvironmentsSection";
+import { TemplateV2EnvironmentsSection } from "./components/TemplateV2EnvironmentsSection";
 import { TemplateV2IdentitiesSection } from "./components/TemplateV2IdentitiesSection";
 import {
   TemplateV2GroupsSection,
@@ -63,7 +61,9 @@ type EditorProps = {
 const findBlockingProblem = (draft: TProjectTemplateV2Draft, withEnvironments: boolean) => {
   if (
     withEnvironments &&
-    draft.environments.items.some((env) => Object.values(environmentErrors(env)).some(Boolean))
+    draft.environments.items.some((env) =>
+      Object.values(templateV2EnvironmentErrors(draft.environments.items, env)).some(Boolean)
+    )
   )
     return "Fix the environment names and slugs first";
   const members = [...draft.users.items, ...draft.groups.items, ...draft.identities.items];

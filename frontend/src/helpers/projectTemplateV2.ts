@@ -7,6 +7,7 @@ import type {
   TProjectTemplateV2Section
 } from "@app/hooks/api/projectTemplatesV2/types";
 import { ProjectMembershipRole, type TProjectPermission } from "@app/hooks/api/roles/types";
+import { slugSchema } from "@app/lib/schemas";
 
 // Mirrors the built-in roles the backend lists for each project type.
 export const platformTemplateRoles = (type: ProjectType): { slug: string; name: string }[] => [
@@ -246,4 +247,62 @@ export const templateV2RoleUsage = (draft: TProjectTemplateV2Draft, slug: string
       if (n === 1) return `1 ${noun}`;
       return noun === "machine identity" ? `${n} machine identities` : `${n} ${noun}s`;
     });
+};
+
+export const templateV2EnvironmentErrors = (
+  environments: TTemplateV2DraftEnvironment[],
+  row: TTemplateV2DraftEnvironment
+) => {
+  const duplicate = (field: "name" | "slug") =>
+    environments.some(
+      (other) =>
+        other.key !== row.key &&
+        other[field].trim().toLowerCase() === row[field].trim().toLowerCase()
+    );
+  let name: string | undefined;
+  if (!row.name.trim()) name = "Name is required";
+  else if (duplicate("name")) name = "Another environment has this name";
+  let slug = slugSchema({ min: 1, max: 64 }).safeParse(row.slug).error?.issues[0]?.message;
+  if (!slug && duplicate("slug")) slug = "Another environment has this slug";
+  return { name, slug };
+};
+
+// Mirrors the backend's reserved role names and slugs, which hold even where no built-in role uses them.
+const RESERVED_ROLE_NAMES = ["custom", "admin", "viewer", "member", "no access"];
+
+// Returns why the role can't be saved into the draft as given, or undefined. `key` is the role being edited; leave it
+// out for a new role.
+export const templateV2RoleProblem = (
+  type: ProjectType,
+  draft: TProjectTemplateV2Draft,
+  { key, name, slug }: { key?: string; name: string; slug: string }
+): { field: "name" | "slug"; message: string } | undefined => {
+  const role = key ? draft.roles.items.find((item) => item.key === key) : undefined;
+  const others = draft.roles.items.filter((item) => item.key !== key);
+  const platform = platformTemplateRoles(type);
+  const normalizedName = name.trim().toLowerCase();
+
+  if (
+    platform.some((item) => item.slug === slug) ||
+    (Object.values(ProjectMembershipRole) as string[]).includes(slug)
+  )
+    return { field: "slug", message: `"${slug}" is the slug of a built-in role` };
+  if (others.some((item) => item.slug === slug))
+    return { field: "slug", message: `Another role in this template uses the slug "${slug}"` };
+  if (
+    RESERVED_ROLE_NAMES.includes(normalizedName) ||
+    platform.some((item) => item.name.toLowerCase() === normalizedName)
+  )
+    return { field: "name", message: `"${name.trim()}" is the name of a built-in role` };
+  if (others.some((item) => item.name.trim().toLowerCase() === normalizedName))
+    return { field: "name", message: `Another role in this template is named "${name.trim()}"` };
+  if (role && role.slug !== slug) {
+    const usage = templateV2RoleUsage(draft, role.slug);
+    if (usage.length)
+      return {
+        field: "slug",
+        message: `Can't change the slug of "${role.name}" while it's assigned to ${usage.join(", ")}`
+      };
+  }
+  return undefined;
 };

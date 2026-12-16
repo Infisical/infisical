@@ -17,10 +17,10 @@ import {
 } from "@app/components/v3";
 import {
   newDraftKey,
+  templateV2EnvironmentErrors,
   TProjectTemplateV2Draft,
   TTemplateV2DraftEnvironment
 } from "@app/helpers/projectTemplateV2";
-import { slugSchema } from "@app/lib/schemas";
 
 import { TemplateV2SectionCard } from "./TemplateV2SectionCard";
 
@@ -34,11 +34,6 @@ type Props = {
   // Errors show once the user leaves a field or tries to save, never on a row they just added.
   showErrors: boolean;
 };
-
-export const environmentErrors = ({ name, slug }: TTemplateV2DraftEnvironment) => ({
-  name: name.trim() ? undefined : "Name is required",
-  slug: slugSchema({ min: 1, max: 64 }).safeParse(slug).error?.issues[0]?.message
-});
 
 export const TemplateV2EnvironmentsSection = ({
   section,
@@ -101,7 +96,7 @@ export const TemplateV2EnvironmentsSection = ({
         </TableHeader>
         <TableBody>
           {items.map((item, pos) => {
-            const errors = environmentErrors(item);
+            const errors = templateV2EnvironmentErrors(items, item);
             const isSaved = Boolean(item.id);
             return (
               <TableRow key={item.key} className="hover:bg-transparent">
