@@ -19,7 +19,7 @@ import { RowButton } from "@infisical/cipher/ui/row-link";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 
-import { AgentVaultHooksUpgradeIntent } from "@app/components/license/UpgradeGate";
+import { AgentVaultHooksUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
 import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionAgentVaultHookActions,
