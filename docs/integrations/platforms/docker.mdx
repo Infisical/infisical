@@ -107,6 +107,10 @@ Choose how Docker should receive your application secrets:
       Pin the [Infisical CLI version](https://github.com/Infisical/cli/releases) in production images to keep builds reproducible.
     </Tip>
 
+    <Warning>
+      If your Dockerfile copies the whole directory, such as with `COPY . .`, it also copies any `.env` files into the image. Add `.env` and `.env.*` to a `.dockerignore` file next to the Dockerfile, and delete the old `.env` files once the container gets its secrets from Infisical.
+    </Warning>
+
     Next, wrap your application's start command with [`infisical secrets-manager run`](/cli/reference#secrets-manager-run). Replace `<project-id>` with the project ID you copied earlier:
 
     <CodeGroup>
