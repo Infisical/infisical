@@ -298,7 +298,6 @@ const (
 	TriggerAdminCronJobParamsJobNameProjectEnvHardDelete                          TriggerAdminCronJobParamsJobName = "project-env-hard-delete"
 	TriggerAdminCronJobParamsJobNameProjectHardDelete                             TriggerAdminCronJobParamsJobName = "project-hard-delete"
 	TriggerAdminCronJobParamsJobNameScepIntuneRevocationSync                      TriggerAdminCronJobParamsJobName = "scep-intune-revocation-sync"
-	TriggerAdminCronJobParamsJobNameSecretClassificationFlush                     TriggerAdminCronJobParamsJobName = "secret-classification-flush"
 	TriggerAdminCronJobParamsJobNameSecretReadActivityFlush                       TriggerAdminCronJobParamsJobName = "secret-read-activity-flush"
 	TriggerAdminCronJobParamsJobNameSecretReadActivityPrune                       TriggerAdminCronJobParamsJobName = "secret-read-activity-prune"
 	TriggerAdminCronJobParamsJobNameSecretRotationV2QueueRotations                TriggerAdminCronJobParamsJobName = "secret-rotation-v2-queue-rotations"
@@ -14948,43 +14947,6 @@ const (
 // Defines values for UpdateIdentityAuthTemplate200JSONResponseBody2AuthMethod.
 const (
 	UpdateIdentityAuthTemplate200JSONResponseBody2AuthMethodOidc UpdateIdentityAuthTemplate200JSONResponseBody2AuthMethod = "oidc"
-)
-
-// Defines values for GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation.
-const (
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationAuth0ClientSecret                GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "auth0-client-secret"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationAwsIamUserSecret                 GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "aws-iam-user-secret"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationAzureClientSecret                GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "azure-client-secret"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationClickhouseCredentials            GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "clickhouse-credentials"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationCloudflareApiToken               GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "cloudflare-api-token"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationCloudflareR2AccessKey            GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "cloudflare-r2-access-key"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationConvexAccessKey                  GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "convex-access-key"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationDatabricksServicePrincipalSecret GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "databricks-service-principal-secret"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationDatadogApiKey                    GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "datadog-api-key"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationDatadogApplicationKeySecret      GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "datadog-application-key-secret"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationDbtServiceToken                  GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "dbt-service-token"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationFireworksApiKey                  GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "fireworks-api-key"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationGcpServiceAccountKey             GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "gcp-service-account-key"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationGitlabGroupAccessToken           GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "gitlab-group-access-token"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationGitlabServiceAccountToken        GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "gitlab-service-account-token"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationHpIloLocalAccount                GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "hp-ilo-local-account"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationLdapPassword                     GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "ldap-password"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationLitellmApiKey                    GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "litellm-api-key"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationMongodbCredentials               GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "mongodb-credentials"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationMssqlCredentials                 GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "mssql-credentials"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationMysqlCredentials                 GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "mysql-credentials"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationOktaClientSecret                 GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "okta-client-secret"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationOpenRouterApiKey                 GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "open-router-api-key"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationOpenaiServiceAccount             GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "openai-service-account"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationOracledbCredentials              GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "oracledb-credentials"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationPostgresCredentials              GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "postgres-credentials"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationRedisCredentials                 GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "redis-credentials"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationSalesforceOauthCredentials       GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "salesforce-oauth-credentials"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationSnowflakeUserKeyPair             GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "snowflake-user-key-pair"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationStripeApiKey                     GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "stripe-api-key"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationSupabaseApiKey                   GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "supabase-api-key"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationUnixLinuxLocalAccount            GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "unix-linux-local-account"
-	GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotationWindowsLocalAccount              GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation = "windows-local-account"
 )
 
 // Defines values for ListKmipClientsParamsOrderBy.
@@ -52906,9 +52868,6 @@ type SearchOrgInsightsSecretsByValueJSONBody struct {
 	SecretValue string `json:"secretValue"`
 }
 
-// GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation defines parameters for GetSecretTypes.
-type GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation string
-
 // GetInsightsSummaryParams defines parameters for GetInsightsSummary.
 type GetInsightsSummaryParams struct {
 	StaleSecretsOffset *float32 `form:"staleSecretsOffset,omitempty" json:"staleSecretsOffset,omitempty"`
@@ -53987,9 +53946,6 @@ type UpdateOrganizationJSONBody struct {
 	RequireGatewayPools   *bool `json:"requireGatewayPools,omitempty"`
 	ScannerProductEnabled *bool `json:"scannerProductEnabled,omitempty"`
 	ScimEnabled           *bool `json:"scimEnabled,omitempty"`
-
-	// SecretClassificationEnabled Detect the type of credential each secret holds from its value. Only the type is stored. Disabling it deletes the types stored for the organization
-	SecretClassificationEnabled *bool `json:"secretClassificationEnabled,omitempty"`
 
 	// SecretShareBrandConfig Custom branding configuration for secret sharing pages
 	SecretShareBrandConfig *struct {
@@ -110408,7 +110364,6 @@ type ListAdminOrganizationsResponse struct {
 			RootOrgId                   *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled       *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                 *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig      interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled       *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled  *bool               `json:"shareSecretsProductEnabled,omitempty"`
@@ -110473,7 +110428,6 @@ type DeleteAdminOrganizationResponse struct {
 			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled           *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`
@@ -130594,34 +130548,6 @@ func (c *ClientWithResponses) GetSecretsSummaryWithResponse(ctx context.Context,
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
-// GetSecretTypesResponse is the answer to GetSecretTypes.
-type GetSecretTypesResponse struct {
-	Response
-	JSON200 *struct {
-		// SecretTypes One entry per type of credential detected among the organization's secrets, most common first. Empty when secret classification is off for the organization.
-		SecretTypes []struct {
-			// Count The number of secrets of this type across every secret management project in the organization. Personal secret overrides and secrets a secret rotation already manages are not counted.
-			Count int `json:"count"`
-
-			// StaleCount How many of those secrets have not changed in the last 90 days.
-			StaleCount int `json:"staleCount"`
-
-			// SuggestedRotation The secret rotation that can manage secrets of this type, or null when there is none.
-			SuggestedRotation *GetSecretTypes200JSONResponseBodySecretTypesSuggestedRotation `json:"suggestedRotation"`
-
-			// Type The type of credential, detected from the secret's value, for example stripe-access-token or postgres-connection-string.
-			Type string `json:"type"`
-		} `json:"secretTypes"`
-	}
-}
-
-// GetSecretTypesWithResponse calls GET /api/v1/insights/secrets/types.
-func (c *ClientWithResponses) GetSecretTypesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetSecretTypesResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/insights/secrets/types")
-	res := new(GetSecretTypesResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
 // GetStaticSecretsUsageResponse is the answer to GetStaticSecretsUsage.
 type GetStaticSecretsUsageResponse struct {
 	Response
@@ -132078,7 +132004,6 @@ type ListOrganizationsResponse struct {
 			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled           *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`
@@ -132201,7 +132126,6 @@ type ListAccessibleOrganizationsWithSubOrgsResponse struct {
 			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled           *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`
@@ -132903,7 +132827,6 @@ type GetOrganizationByIdResponse struct {
 			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled           *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`
@@ -132957,7 +132880,6 @@ type UpdateOrganizationResponse struct {
 			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled           *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`
@@ -148921,7 +148843,6 @@ type CreateOrganizationResponse struct {
 			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled           *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`
@@ -148979,7 +148900,6 @@ type UpgradePrivilegeSystemResponse struct {
 			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled           *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`
@@ -149079,7 +148999,6 @@ type DeleteOrganizationResponse struct {
 			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled           *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`
@@ -151491,7 +151410,6 @@ type ListUserOrganizationsResponse struct {
 			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled           *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`

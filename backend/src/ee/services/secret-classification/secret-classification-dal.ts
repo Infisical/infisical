@@ -1,5 +1,5 @@
 import { TDbClient } from "@app/db";
-import { ProjectType, TableName } from "@app/db/schemas";
+import { TableName } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
 
@@ -76,46 +76,5 @@ export const secretClassificationDALFactory = (db: TDbClient) => {
     }
   };
 
-  // Secrets a rotation already manages are left out: nothing about them needs attention.
-  const countByTypeForOrg = async (orgId: string, staleBefore: Date) => {
-    try {
-      const rows = await db
-        .replicaNode()(TableName.SecretClassification)
-        .join(TableName.SecretV2, `${TableName.SecretClassification}.secretId`, `${TableName.SecretV2}.id`)
-        .join(TableName.SecretFolder, `${TableName.SecretV2}.folderId`, `${TableName.SecretFolder}.id`)
-        .join(TableName.Environment, `${TableName.SecretFolder}.envId`, `${TableName.Environment}.id`)
-        .join(TableName.Project, `${TableName.Environment}.projectId`, `${TableName.Project}.id`)
-        .where(`${TableName.Project}.orgId`, orgId)
-        .where(`${TableName.Project}.type`, ProjectType.SecretManager)
-        .whereNull(`${TableName.Project}.deleteAfter`)
-        .whereNull(`${TableName.Environment}.deleteAfter`)
-        .whereNull(`${TableName.SecretV2}.userId`)
-        .whereNotExists((query) => {
-          void query
-            .from(TableName.SecretRotationV2SecretMapping)
-            .whereRaw("?? = ??", [`${TableName.SecretRotationV2SecretMapping}.secretId`, `${TableName.SecretV2}.id`])
-            .select(db.raw("1"));
-        })
-        .groupBy(`${TableName.SecretClassification}.type`)
-        .select(
-          db.ref("type").withSchema(TableName.SecretClassification),
-          db.raw("count(*)::int as ??", ["count"]),
-          db.raw("(count(*) filter (where ?? < ?))::int as ??", [
-            `${TableName.SecretV2}.updatedAt`,
-            staleBefore,
-            "staleCount"
-          ])
-        )
-        .orderBy([
-          { column: "count", order: "desc" },
-          { column: "type", order: "asc" }
-        ]);
-
-      return rows as unknown as { type: string; count: number; staleCount: number }[];
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Count secret classifications by type" });
-    }
-  };
-
-  return { upsertTypes, deleteBySecretIds, deleteByOrgId, countByTypeForOrg };
+  return { upsertTypes, deleteBySecretIds, deleteByOrgId };
 };

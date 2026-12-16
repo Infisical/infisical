@@ -3376,8 +3376,7 @@ export const registerRoutes = async (
     orgDAL,
     identityOrgMembershipDAL,
     dynamicSecretLeaseDAL,
-    insightsDAL,
-    secretClassificationDAL
+    insightsDAL
   });
 
   const auditReportDAL = auditReportDALFactory(db);

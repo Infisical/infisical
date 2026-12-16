@@ -35,13 +35,6 @@ var orgInsights = map[string]func(context.Context, *api.ClientWithResponses) (in
 		}
 		return res.StatusCode(), nil
 	},
-	"secret types": func(ctx context.Context, c *api.ClientWithResponses) (int, error) {
-		res, err := c.GetSecretTypesWithResponse(ctx)
-		if err != nil {
-			return 0, err
-		}
-		return res.StatusCode(), nil
-	},
 	"search by value": func(ctx context.Context, c *api.ClientWithResponses) (int, error) {
 		res, err := c.SearchOrgInsightsSecretsByValueWithResponse(ctx,
 			api.SearchOrgInsightsSecretsByValueJSONRequestBody{SecretValue: "anything"})

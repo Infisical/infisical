@@ -141,9 +141,6 @@ const buildService = (catalog: TSecretsProjectWarning[]) => {
     dynamicSecretLeaseDAL: {
       countLeasesForOrg: unreachable("dynamicSecretLeaseDAL.countLeasesForOrg")
     },
-    secretClassificationDAL: {
-      countByTypeForOrg: unreachable("secretClassificationDAL.countByTypeForOrg")
-    },
     insightsDAL: {
       findSecretCreationsByWeekForOrg: unreachable("insightsDAL.findSecretCreationsByWeekForOrg"),
       countSecretCreationsForOrg: unreachable("insightsDAL.countSecretCreationsForOrg"),
@@ -279,9 +276,6 @@ describe("project access insights audit log store", () => {
       },
       dynamicSecretLeaseDAL: {
         countLeasesForOrg: unreachable("dynamicSecretLeaseDAL.countLeasesForOrg")
-      },
-      secretClassificationDAL: {
-        countByTypeForOrg: unreachable("secretClassificationDAL.countByTypeForOrg")
       },
       insightsDAL: {
         findSecretCreationsByWeekForOrg: unreachable("insightsDAL.findSecretCreationsByWeekForOrg"),

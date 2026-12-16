@@ -8,7 +8,6 @@ import {
   SecretsProjectsSchema,
   SecretsProjectWarningSchema,
   SecretsSummarySchema,
-  SecretTypesSchema,
   StaticSecretsUsageSchema
 } from "./insights-schemas";
 
@@ -64,7 +63,6 @@ export type TSecretsProjectWarnings = z.infer<typeof SecretsProjectsSchema>;
 export type TOrgAccessVolume = z.infer<typeof OrgSecretsAccessVolumeSchema>;
 export type TOrgAuthMethodDistribution = z.infer<typeof OrgAuthMethodDistributionSchema>;
 export type TStaticSecretsUsage = z.infer<typeof StaticSecretsUsageSchema>;
-export type TSecretTypes = z.infer<typeof SecretTypesSchema>;
 
 export type TAccessVolumeActor = {
   name: string;
