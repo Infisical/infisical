@@ -205,9 +205,21 @@ export const resolveProjectTemplateV2Document = ({
   const identityItems = assignIds("Machine identity", identities, previous?.identities);
 
   const previousRoleSlugsById = new Map(previous?.roles.items.map((role) => [role.id, role.slug]) ?? []);
+  // Members in the stored template count too, so moving them to the new slug in the same request doesn't get around it.
+  const previouslyHeldRoleSlugs = new Set(
+    [
+      ...(previous?.users.items ?? []),
+      ...(previous?.groups.items ?? []),
+      ...(previous?.identities.items ?? [])
+    ].flatMap((member) => member.roles)
+  );
   roleItems.forEach((role) => {
     const previousSlug = previousRoleSlugsById.get(role.id);
-    if (previousSlug && previousSlug !== role.slug && heldRoleSlugs.has(role.slug))
+    if (
+      previousSlug &&
+      previousSlug !== role.slug &&
+      (heldRoleSlugs.has(previousSlug) || previouslyHeldRoleSlugs.has(previousSlug))
+    )
       problems.push(
         `Role "${previousSlug}" can't change its slug to "${role.slug}" while users, groups or machine identities hold it.`
       );

@@ -337,10 +337,8 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
       params: z.object({
         templateId: z.string().uuid().describe(ProjectTemplatesV2.UPDATE.templateId)
       }),
-      querystring: z.object({
-        revision: z.coerce.number().int().min(1).describe(DOCUMENT.revision)
-      }),
       body: z.object({
+        revision: z.number().int().min(1).describe(DOCUMENT.revision),
         name: nameSchema,
         description: descriptionSchema,
         ...UpdateDocumentSchema
@@ -353,12 +351,12 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const { name, description, environments, accessControl } = req.body;
+      const { revision, name, description, environments, accessControl } = req.body;
 
       const projectTemplate = await server.services.projectTemplateV2.updateTemplate({
         actor: req.actor,
         templateId: req.params.templateId,
-        revision: req.query.revision,
+        revision,
         name,
         description,
         document: { environments, accessControl }

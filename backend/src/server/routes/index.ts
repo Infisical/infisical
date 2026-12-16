@@ -3195,8 +3195,7 @@ export const registerRoutes = async (
     orgPermissionService,
     projectTemplateV2DAL,
     groupDAL,
-    identityDAL,
-    userDAL
+    identityDAL
   });
 
   const honeyTokenService = honeyTokenServiceFactory({

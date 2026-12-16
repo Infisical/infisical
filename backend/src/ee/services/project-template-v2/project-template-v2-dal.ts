@@ -66,14 +66,36 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
 
       return {
         templates: (
-          rows as (Omit<TProjectTemplatesV2, "definition" | "lastAppliedByActorType" | "lastAppliedByActorId"> & {
+          rows as unknown as (Omit<
+            TProjectTemplatesV2,
+            "definition" | "lastAppliedByActorType" | "lastAppliedByActorId"
+          > & {
             linkedProjectCount: string | number;
           })[]
-        ).map((row) => ({ ...row, linkedProjectCount: Number(row.linkedProjectCount) })),
+        ).map((row) => ({
+          ...row,
+          type: row.type as ProjectType,
+          description: row.description ?? null,
+          lastAppliedRevision: row.lastAppliedRevision ?? null,
+          lastAppliedAt: row.lastAppliedAt ?? null,
+          linkedProjectCount: Number(row.linkedProjectCount)
+        })),
         totalCount: Number(countResult?.count ?? 0)
       };
     } catch (error) {
       throw new DatabaseError({ error, name: "Find project templates v2 by org" });
+    }
+  };
+
+  // Reads the primary: a save is checked against the revision and items this returns, so a lagging replica would refuse
+  // a save that follows another one right away.
+  const findByIdInOrg = async (id: string, orgId: string) => {
+    try {
+      return (await db.primaryNode()(TableName.ProjectTemplateV2).where({ id, orgId }).first()) as
+        | TProjectTemplatesV2
+        | undefined;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find project template v2 by id" });
     }
   };
 
@@ -112,24 +134,39 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     }
   };
 
-  // Any membership status, ghost users excluded, usernames matched case-insensitively.
+  // Any membership status, ghost users excluded.
+  const orgUsersQuery = (orgId: string) =>
+    db
+      .replicaNode()(TableName.Membership)
+      .where(`${TableName.Membership}.scopeOrgId`, orgId)
+      .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+      .whereNotNull(`${TableName.Membership}.actorUserId`)
+      .join(TableName.Users, `${TableName.Membership}.actorUserId`, `${TableName.Users}.id`)
+      .where(`${TableName.Users}.isGhost`, false)
+      .select(db.ref("id").withSchema(TableName.Users).as("userId"), `${TableName.Users}.username`);
+
+  // Usernames are matched case-insensitively.
   const findOrgUsersByUsernames = async (orgId: string, usernames: string[]) => {
     if (!usernames.length) return [];
     try {
-      return (await db
-        .replicaNode()(TableName.Membership)
-        .where(`${TableName.Membership}.scopeOrgId`, orgId)
-        .where(`${TableName.Membership}.scope`, AccessScope.Organization)
-        .whereNotNull(`${TableName.Membership}.actorUserId`)
-        .join(TableName.Users, `${TableName.Membership}.actorUserId`, `${TableName.Users}.id`)
-        .where(`${TableName.Users}.isGhost`, false)
-        .whereRaw(`lower(??) = any(?)`, [`${TableName.Users}.username`, usernames.map((name) => name.toLowerCase())])
-        .select(db.ref("id").withSchema(TableName.Users).as("userId"), `${TableName.Users}.username`)) as {
+      return (await orgUsersQuery(orgId).whereRaw(`lower(??) = any(?)`, [
+        `${TableName.Users}.username`,
+        usernames.map((name) => name.toLowerCase())
+      ])) as { userId: string; username: string }[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find organization users by usernames" });
+    }
+  };
+
+  const findOrgUsersByIds = async (orgId: string, userIds: string[]) => {
+    if (!userIds.length) return [];
+    try {
+      return (await orgUsersQuery(orgId).whereIn(`${TableName.Users}.id`, userIds)) as {
         userId: string;
         username: string;
       }[];
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find organization users by usernames" });
+      throw new DatabaseError({ error, name: "Find organization users by ids" });
     }
   };
 
@@ -138,6 +175,8 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     findByOrgPaginated,
     updateIfRevision,
     countByTypeInOrgTree,
-    findOrgUsersByUsernames
+    findOrgUsersByUsernames,
+    findOrgUsersByIds,
+    findByIdInOrg
   };
 };

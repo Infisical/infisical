@@ -61,6 +61,10 @@ const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) =
   const getPlan = vi.fn(async () => ({ has: () => hasFeature, exceeds: () => false, limit: () => null }));
   const assert = vi.fn();
   const dal = {
+    findByIdInOrg: vi.fn(async (id: string, orgId: string) =>
+      id === template.id && orgId === template.orgId ? template : undefined
+    ),
+    findOrgUsersByIds: vi.fn(async () => []),
     findOne: vi.fn(async (filter: { id?: string; orgId: string; name?: string }) => {
       if (filter.orgId !== template.orgId) return undefined;
       if (filter.id && filter.id !== template.id) return undefined;
@@ -88,8 +92,7 @@ const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) =
     orgPermissionService: { getOrgPermission: async () => ({ assert }) },
     projectTemplateV2DAL: dal,
     groupDAL: { find: async () => [] },
-    identityDAL: { find: async () => [] },
-    userDAL: { find: async () => [] }
+    identityDAL: { find: async () => [] }
   } as never);
 
   return { service, dal, getPlan, assert };
@@ -160,6 +163,28 @@ describe("project template v2 service", () => {
     const { service } = buildService({ template: storedTemplate({ orgId: "org-2" }) });
 
     await expect(service.getTemplateById({ actor, templateId: TEMPLATE_ID })).rejects.toThrow(NotFoundError);
+  });
+
+  test("returns no username for a user who left the organization", async () => {
+    const { service, dal } = buildService({
+      template: storedTemplate({
+        definition: {
+          ...definition,
+          users: {
+            strict: false,
+            items: [
+              { id: "item-1", userId: "user-1", roles: ["member"] },
+              { id: "item-2", userId: "user-gone", roles: ["member"] }
+            ]
+          }
+        }
+      })
+    });
+    dal.findOrgUsersByIds.mockResolvedValueOnce([{ userId: "user-1", username: "ada@example.com" }] as never);
+
+    const template = await service.getTemplateById({ actor, templateId: TEMPLATE_ID });
+
+    expect(template.accessControl.users.items.map((user) => user.username)).toEqual(["ada@example.com", null]);
   });
 
   test("turns a name taken by a concurrent create into a readable error", async () => {

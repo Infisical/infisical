@@ -149,7 +149,33 @@ describe("resolveProjectTemplateV2Document", () => {
     ]);
   });
 
-  test("refuses a slug change on a role a member holds", () => {
+  test("refuses a slug change on a role a member still holds by its old slug", () => {
+    const { problems } = resolve(
+      document({
+        roles: { strict: false, items: [{ id: ROLE_ID, name: "Deployer", slug: "deploy", permissions: [] }] },
+        users: { strict: false, items: [{ id: USER_ITEM_ID, username: "ada@example.com", roles: ["deployer"] }] }
+      }),
+      { previous }
+    );
+
+    expect(problems).toContain(
+      'Role "deployer" can\'t change its slug to "deploy" while users, groups or machine identities hold it.'
+    );
+  });
+
+  test("allows a slug change on a role no one holds", () => {
+    const { problems } = resolve(
+      document({
+        roles: { strict: false, items: [{ id: ROLE_ID, name: "Deployer", slug: "deploy", permissions: [] }] },
+        users: { strict: false, items: [{ username: "ada@example.com", roles: ["viewer"] }] }
+      }),
+      { previous: { ...previous, users: { strict: false, items: [] } } }
+    );
+
+    expect(problems).toEqual([]);
+  });
+
+  test("refuses a slug change on a role a member holds even when the member moves to the new slug", () => {
     const { problems } = resolve(
       document({
         roles: { strict: false, items: [{ id: ROLE_ID, name: "Deployer", slug: "deploy", permissions: [] }] },

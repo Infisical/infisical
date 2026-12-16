@@ -14,7 +14,6 @@ import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
-import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TGroupDALFactory } from "../group/group-dal";
 import { TProjectTemplateV2DALFactory } from "./project-template-v2-dal";
@@ -36,7 +35,6 @@ type TProjectTemplateV2ServiceFactoryDep = {
   projectTemplateV2DAL: TProjectTemplateV2DALFactory;
   groupDAL: Pick<TGroupDALFactory, "find">;
   identityDAL: Pick<TIdentityDALFactory, "find">;
-  userDAL: Pick<TUserDALFactory, "find">;
 };
 
 export type TProjectTemplateV2ServiceFactory = ReturnType<typeof projectTemplateV2ServiceFactory>;
@@ -46,8 +44,7 @@ export const projectTemplateV2ServiceFactory = ({
   orgPermissionService,
   projectTemplateV2DAL,
   groupDAL,
-  identityDAL,
-  userDAL
+  identityDAL
 }: TProjectTemplateV2ServiceFactoryDep) => {
   const $getPlanAllowingTemplates = async (actor: TActorContext, verb: "create" | "update") => {
     const plan = await licenseService.getPlan(actor.org.id);
@@ -60,7 +57,7 @@ export const projectTemplateV2ServiceFactory = ({
 
   // A template in another org is reported as not found, so its id can't be confirmed to exist.
   const $getOrgTemplate = async (actor: TActorContext, templateId: string) => {
-    const template = await projectTemplateV2DAL.findOne({ id: templateId, orgId: actor.org.id });
+    const template = await projectTemplateV2DAL.findByIdInOrg(templateId, actor.org.id);
     if (!template) throw new NotFoundError({ message: `Could not find project template with ID "${templateId}"` });
     return template;
   };
@@ -122,11 +119,11 @@ export const projectTemplateV2ServiceFactory = ({
     );
 
     const [users, groups, identities] = await Promise.all([
-      userIds.length ? userDAL.find({ $in: { id: userIds } }) : Promise.resolve([]),
+      projectTemplateV2DAL.findOrgUsersByIds(template.orgId, userIds),
       groupIds.length ? groupDAL.find({ orgId: template.orgId, $in: { id: groupIds } }) : Promise.resolve([]),
       identityIds.length ? identityDAL.find({ orgId: template.orgId, $in: { id: identityIds } }) : Promise.resolve([])
     ]);
-    const usernamesById = new Map(users.map((user) => [user.id, user.username]));
+    const usernamesById = new Map(users.map((user) => [user.userId, user.username]));
     const groupsById = new Map(groups.map((group) => [group.id, group]));
     const identityNamesById = new Map(identities.map((identity) => [identity.id, identity.name]));
 
