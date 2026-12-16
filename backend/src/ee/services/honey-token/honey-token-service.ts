@@ -20,6 +20,7 @@ import { OrderByDirection } from "@app/lib/types";
 import { TQueueServiceFactory } from "@app/queue";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
+import { getOpenAIErrorMessage } from "@app/services/app-connection/openai";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { findProjectAdminUserIds } from "@app/services/membership/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
@@ -66,8 +67,7 @@ import {
   THoneyTokenTriggerSignal
 } from "./honey-token-service-types";
 import { getHoneyTokenConfig, THoneyTokenEventsInput, THoneyTokenWebhookPayload } from "./honey-token-types";
-import { getOpenAIErrorMessage, listOpenAIProjectsWithArchived } from "./openai/honey-token-openai-fns";
-import { getOpenAIHoneyTokenAdminApiKey } from "./openai/honey-token-openai-shared-fns";
+import { getOpenAIHoneyTokenClient } from "./openai/honey-token-openai-shared-fns";
 
 const TRIGGER_NOTIFICATION_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
@@ -1359,7 +1359,7 @@ export const honeyTokenServiceFactory = ({
 
     try {
       const openAIProjects = new Map(
-        (await listOpenAIProjectsWithArchived(getOpenAIHoneyTokenAdminApiKey(appConnection))).map((project) => [
+        (await getOpenAIHoneyTokenClient(appConnection).listProjects({ includeArchived: true })).map((project) => [
           project.id,
           project
         ])

@@ -7,9 +7,11 @@ import { honeyTokenServiceFactory } from "./honey-token-service";
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
 const listOpenAIProjectsWithArchived = vi.fn();
-vi.mock("./openai/honey-token-openai-fns", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./openai/honey-token-openai-fns")>()),
-  listOpenAIProjectsWithArchived: (...args: unknown[]) => listOpenAIProjectsWithArchived(...args) as unknown
+vi.mock("./openai/honey-token-openai-shared-fns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./openai/honey-token-openai-shared-fns")>()),
+  getOpenAIHoneyTokenClient: () => ({
+    listProjects: (...args: unknown[]) => listOpenAIProjectsWithArchived(...args) as unknown
+  })
 }));
 
 const CONNECTION_ID = "6f1c4a52-1f0e-4d8a-9a43-2b1d3c4e5f60";

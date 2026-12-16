@@ -5,14 +5,14 @@ import { TAppConnectionDALFactory } from "@app/services/app-connection/app-conne
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
 import { TAppConnection } from "@app/services/app-connection/app-connection-types";
-
 import {
+  createOpenAIAdminClient,
   getOpenAIErrorMessage,
   getOpenAIErrorStatus,
-  getOpenAIProject,
   isOpenAIAuthError,
-  isOpenAIProjectArchivedError
-} from "./honey-token-openai-fns";
+  isOpenAIProjectArchivedError,
+  TOpenAIAdminClient
+} from "@app/services/app-connection/openai";
 
 const LOCKDOWN_ATTEMPTS = 5;
 
@@ -30,11 +30,11 @@ export const queueOpenAIHoneyTokenProjectLockdown = (
     removeOnFail: true
   });
 
-export const getOpenAIHoneyTokenAdminApiKey = (appConnection: TAppConnection) => {
+export const getOpenAIHoneyTokenClient = (appConnection: TAppConnection) => {
   if (appConnection.app !== AppConnection.OpenAI) {
     throw new BadRequestError({ message: "OpenAI honey tokens need an OpenAI app connection" });
   }
-  return appConnection.credentials.apiKey;
+  return createOpenAIAdminClient(appConnection);
 };
 
 export const loadOpenAIHoneyTokenConnection = async ({
@@ -57,10 +57,10 @@ export type TOpenAIHoneyTokenProjectCheck = { healthy: true } | { healthy: false
 // and spend the only signal it can ever give. Problems an admin has to fix come back as unhealthy; anything else
 // (a network error, an OpenAI outage) is thrown so the caller retries.
 export const checkOpenAIHoneyTokenProject = async ({
-  adminApiKey,
+  client,
   projectId
 }: {
-  adminApiKey: string;
+  client: TOpenAIAdminClient;
   projectId: string;
 }): Promise<TOpenAIHoneyTokenProjectCheck> => {
   const archived = {
@@ -70,7 +70,7 @@ export const checkOpenAIHoneyTokenProject = async ({
   };
 
   try {
-    const project = await getOpenAIProject(adminApiKey, projectId);
+    const project = await client.getProject(projectId);
     if (project.status === "archived" || project.archived_at) return archived;
     return { healthy: true };
   } catch (error) {

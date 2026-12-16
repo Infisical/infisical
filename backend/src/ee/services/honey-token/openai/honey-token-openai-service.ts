@@ -3,19 +3,20 @@ import { z } from "zod";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import {
+  getOpenAIErrorMessage,
+  isOpenAIProjectArchivedError,
+  TOpenAIAdminClient
+} from "@app/services/app-connection/openai";
 
 import { HoneyTokenManagedBy } from "../honey-token-enums";
 import { THoneyTokenProviderHooks, THoneyTokenProviderHooksDep } from "../honey-token-service-types";
 import {
   createOpenAIHoneyTokenServiceAccount,
-  createOpenAIProject,
   deleteOpenAIHoneyTokenServiceAccount,
-  findOpenAIProjectKeysNotFromHoneyTokens,
-  getOpenAIErrorMessage,
-  isOpenAIProjectArchivedError,
-  listOpenAIProjectApiKeys
+  findOpenAIProjectKeysNotFromHoneyTokens
 } from "./honey-token-openai-fns";
-import { getOpenAIHoneyTokenAdminApiKey, queueOpenAIHoneyTokenProjectLockdown } from "./honey-token-openai-shared-fns";
+import { getOpenAIHoneyTokenClient, queueOpenAIHoneyTokenProjectLockdown } from "./honey-token-openai-shared-fns";
 import {
   OpenAIHoneyTokenCreateConfigSchema,
   OpenAIHoneyTokenDecryptedCredentialsSchema,
@@ -31,10 +32,10 @@ const parseCredentials = (value: unknown) => {
 };
 
 // Locking a project down stops every key in it, so it only ever happens to a project nothing else uses.
-const $assertProjectHoldsOnlyHoneyTokenKeys = async (adminApiKey: string, projectId: string) => {
+const $assertProjectHoldsOnlyHoneyTokenKeys = async (client: TOpenAIAdminClient, projectId: string) => {
   let apiKeys;
   try {
-    apiKeys = await listOpenAIProjectApiKeys(adminApiKey, projectId);
+    apiKeys = await client.listApiKeys(projectId);
   } catch (error) {
     throw new BadRequestError({
       message: isOpenAIProjectArchivedError(error)
@@ -93,12 +94,14 @@ export const honeyTokenOpenAIProviderHooksFactory = ({
       throw new BadRequestError({ message: "OpenAI honey tokens need an organization-level OpenAI connection" });
     }
     const { connectionId, openaiProjectId, newOpenAIProjectName } = PendingConfigSchema.parse(pendingConfig);
-    const adminApiKey = getOpenAIHoneyTokenAdminApiKey(target.appConnection);
+    const client = getOpenAIHoneyTokenClient(target.appConnection);
 
     let projectId: string;
     if (newOpenAIProjectName) {
       try {
-        projectId = (await createOpenAIProject(adminApiKey, newOpenAIProjectName)).id;
+        const project = await client.createProject(newOpenAIProjectName);
+        if (!project.id) throw new Error("OpenAI returned a project without an ID");
+        projectId = project.id;
       } catch (error) {
         throw new BadRequestError({
           message: `Failed to create the OpenAI project with the selected connection: ${getOpenAIErrorMessage(error)}`
@@ -106,12 +109,12 @@ export const honeyTokenOpenAIProviderHooksFactory = ({
       }
     } else {
       projectId = openaiProjectId as string;
-      await $assertProjectHoldsOnlyHoneyTokenKeys(adminApiKey, projectId);
+      await $assertProjectHoldsOnlyHoneyTokenKeys(client, projectId);
     }
 
     // A project created above stays in OpenAI if this fails, since OpenAI projects can only be archived; it holds
     // no key, so it is harmless.
-    const credentials = await createOpenAIHoneyTokenServiceAccount(adminApiKey, projectId);
+    const credentials = await createOpenAIHoneyTokenServiceAccount(client, projectId);
 
     // Throwing now would leave the new key behind with no row to find it by; the next poll locks the project down.
     await queueOpenAIHoneyTokenProjectLockdown(queueService, {
@@ -136,7 +139,7 @@ export const honeyTokenOpenAIProviderHooksFactory = ({
 
     const { serviceAccountId } = parseCredentials(credentials);
     await deleteOpenAIHoneyTokenServiceAccount(
-      getOpenAIHoneyTokenAdminApiKey(target.appConnection),
+      getOpenAIHoneyTokenClient(target.appConnection),
       config.openaiProjectId,
       serviceAccountId
     );

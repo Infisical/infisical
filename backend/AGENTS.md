@@ -1239,8 +1239,9 @@ project with active tokens, which reads each key's `last_used_at` (set by any re
 records problems, including a failed poll, in `lastCheckError`. Triggered tokens are not polled, since a key reports
 only its first use, so their project is no longer locked down again either. Never call OpenAI with a decoy key, even
 to test the lockdown, since that spends its only signal; check the project through the admin API
-(`checkOpenAIHoneyTokenProject`). Only `OpenAIRequestError` may leave `honey-token-openai-fns.ts`, because an Axios
-error carries the admin key in its request headers and loggers print errors whole. The connection has no foreign key
+(`checkOpenAIHoneyTokenProject`). Call OpenAI's admin API through `createOpenAIAdminClient`
+(`services/app-connection/openai/openai-admin-client.ts`), which turns every Axios error into an
+`OpenAIRequestError`; an Axios error carries the admin key in its request headers and loggers print errors whole. The connection has no foreign key
 from the token, so `deleteAppConnection` refuses to delete one an unrevoked token uses (`countHoneyTokenUsage`).
 Revoke through the token's own `connectionId` and `openaiProjectId`, treating a 404 or `project_archived` as already
 revoked, or revocation and cleanup fail on every retry.

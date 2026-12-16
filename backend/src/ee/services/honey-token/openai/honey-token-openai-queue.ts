@@ -4,20 +4,15 @@ import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
+import { getOpenAIErrorMessage, OpenAIRequestError } from "@app/services/app-connection/openai";
 
 import type { THoneyTokenDALFactory } from "../honey-token-dal";
 import { HoneyTokenManagedBy } from "../honey-token-enums";
 import type { THoneyTokenServiceFactory } from "../honey-token-service";
-import {
-  getOpenAIErrorMessage,
-  getOpenAIProjectApiKey,
-  listOpenAIProjectApiKeys,
-  lockDownOpenAIProject,
-  OpenAIRequestError
-} from "./honey-token-openai-fns";
+import { getOpenAIProjectApiKey, lockDownOpenAIProject } from "./honey-token-openai-fns";
 import {
   checkOpenAIHoneyTokenProject,
-  getOpenAIHoneyTokenAdminApiKey,
+  getOpenAIHoneyTokenClient,
   loadOpenAIHoneyTokenConnection
 } from "./honey-token-openai-shared-fns";
 
@@ -75,9 +70,9 @@ export const honeyTokenOpenAIQueueFactory = ({
       );
       return;
     }
-    const adminApiKey = getOpenAIHoneyTokenAdminApiKey(appConnection);
+    const client = getOpenAIHoneyTokenClient(appConnection);
 
-    const check = await checkOpenAIHoneyTokenProject({ adminApiKey, projectId });
+    const check = await checkOpenAIHoneyTokenProject({ client, projectId });
     if (!check.healthy) {
       if (check.archived) {
         await honeyTokenDAL.markUnavailable(honeyTokenIds, check.reason);
@@ -89,23 +84,21 @@ export const honeyTokenOpenAIQueueFactory = ({
 
     // Puts back to 0 any rate limit that is not, which covers models OpenAI adds later and limits someone raised in
     // the OpenAI dashboard.
-    const { notUpdatable } = await lockDownOpenAIProject(adminApiKey, projectId);
+    const { notUpdatable } = await lockDownOpenAIProject(client, projectId);
     if (notUpdatable.length) {
       logger.info(
         `honey-token-openai: rate limits OpenAI does not allow changing were left as they are [projectId=${projectId}] [models=${notUpdatable.join(",")}]`
       );
     }
 
-    const keyById = new Map(
-      (await listOpenAIProjectApiKeys(adminApiKey, projectId)).map((apiKey) => [apiKey.id, apiKey])
-    );
+    const keyById = new Map((await client.listApiKeys(projectId)).map((apiKey) => [apiKey.id, apiKey]));
 
     const goneHoneyTokenIds: string[] = [];
     for (const honeyToken of honeyTokens) {
       const keyId = honeyToken.tokenIdentifier as string;
       // The list can miss a key created moments ago, so a missing key is confirmed before its token is given up.
       // eslint-disable-next-line no-await-in-loop
-      const apiKey = keyById.get(keyId) ?? (await getOpenAIProjectApiKey(adminApiKey, projectId, keyId));
+      const apiKey = keyById.get(keyId) ?? (await getOpenAIProjectApiKey(client, projectId, keyId));
 
       if (!apiKey) {
         goneHoneyTokenIds.push(honeyToken.id);
@@ -191,7 +184,7 @@ export const honeyTokenOpenAIQueueFactory = ({
     }
 
     const { updatedCount, notUpdatable } = await lockDownOpenAIProject(
-      getOpenAIHoneyTokenAdminApiKey(appConnection),
+      getOpenAIHoneyTokenClient(appConnection),
       projectId
     );
     logger.info(

@@ -2,9 +2,9 @@ import { AxiosError } from "axios";
 import { vi } from "vitest";
 
 import { QueueJobs, QueueName } from "@app/queue";
+import { OpenAIRequestError } from "@app/services/app-connection/openai";
 
 import { HoneyTokenManagedBy, HoneyTokenStatus, HoneyTokenType } from "../honey-token-enums";
-import { OpenAIRequestError } from "./honey-token-openai-fns";
 import { honeyTokenOpenAIQueueFactory } from "./honey-token-openai-queue";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
@@ -15,15 +15,16 @@ const getOpenAIProjectApiKey = vi.fn();
 const lockDownOpenAIProject = vi.fn();
 vi.mock("./honey-token-openai-fns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./honey-token-openai-fns")>()),
-  listOpenAIProjectApiKeys: (...args: unknown[]) => listOpenAIProjectApiKeys(...args) as unknown,
   getOpenAIProjectApiKey: (...args: unknown[]) => getOpenAIProjectApiKey(...args) as unknown,
   lockDownOpenAIProject: (...args: unknown[]) => lockDownOpenAIProject(...args) as unknown
 }));
 
 const checkOpenAIHoneyTokenProject = vi.fn();
 const loadOpenAIHoneyTokenConnection = vi.fn();
+const client = { listApiKeys: (...args: unknown[]) => listOpenAIProjectApiKeys(...args) as unknown };
 vi.mock("./honey-token-openai-shared-fns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./honey-token-openai-shared-fns")>()),
+  getOpenAIHoneyTokenClient: () => client,
   checkOpenAIHoneyTokenProject: (...args: unknown[]) => checkOpenAIHoneyTokenProject(...args) as unknown,
   loadOpenAIHoneyTokenConnection: (...args: unknown[]) => loadOpenAIHoneyTokenConnection(...args) as unknown
 }));
@@ -134,7 +135,7 @@ describe("OpenAI honey token poll", () => {
       }
     });
     expect(harness.setLastCheckError).toHaveBeenCalledWith(["tok-a"], null);
-    expect(lockDownOpenAIProject).toHaveBeenCalledWith("sk-admin-test", PROJECT_ID);
+    expect(lockDownOpenAIProject).toHaveBeenCalledWith(client, PROJECT_ID);
   });
 
   test("leaves unused keys alone", async () => {
@@ -264,7 +265,7 @@ describe("OpenAI honey token project lockdown", () => {
 
     await harness.lockDown();
 
-    expect(lockDownOpenAIProject).toHaveBeenCalledWith("sk-admin-test", PROJECT_ID);
+    expect(lockDownOpenAIProject).toHaveBeenCalledWith(client, PROJECT_ID);
     expect(listOpenAIProjectApiKeys).not.toHaveBeenCalled();
   });
 

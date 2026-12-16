@@ -2,9 +2,9 @@ import { AxiosError, AxiosHeaders } from "axios";
 import { vi } from "vitest";
 
 import { QueueJobs, QueueName } from "@app/queue";
+import { OpenAIRequestError } from "@app/services/app-connection/openai";
 
 import { HoneyTokenManagedBy } from "../honey-token-enums";
-import { OpenAIRequestError } from "./honey-token-openai-fns";
 import { honeyTokenOpenAIProviderHooksFactory } from "./honey-token-openai-service";
 import { OpenAIHoneyTokenCreateConfigSchema } from "./honey-token-openai-types";
 
@@ -15,9 +15,16 @@ const createOpenAIHoneyTokenServiceAccount = vi.fn();
 const createOpenAIProject = vi.fn();
 vi.mock("./honey-token-openai-fns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./honey-token-openai-fns")>()),
-  createOpenAIProject: (...args: unknown[]) => createOpenAIProject(...args) as unknown,
-  listOpenAIProjectApiKeys: (...args: unknown[]) => listOpenAIProjectApiKeys(...args) as unknown,
   createOpenAIHoneyTokenServiceAccount: (...args: unknown[]) => createOpenAIHoneyTokenServiceAccount(...args) as unknown
+}));
+
+const client = {
+  createProject: (...args: unknown[]) => createOpenAIProject(...args) as unknown,
+  listApiKeys: (...args: unknown[]) => listOpenAIProjectApiKeys(...args) as unknown
+};
+vi.mock("./honey-token-openai-shared-fns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./honey-token-openai-shared-fns")>()),
+  getOpenAIHoneyTokenClient: () => client
 }));
 
 const CONNECTION_ID = "6f1c4a52-1f0e-4d8a-9a43-2b1d3c4e5f60";
@@ -117,9 +124,9 @@ describe("OpenAI honey token create", () => {
       tokenIdentifier: "key_decoy",
       providerConfig: { connectionId: CONNECTION_ID, openaiProjectId: "proj_new" }
     });
-    expect(createOpenAIProject).toHaveBeenCalledWith("sk-admin-test", "Honey Tokens");
+    expect(createOpenAIProject).toHaveBeenCalledWith("Honey Tokens");
     expect(listOpenAIProjectApiKeys).not.toHaveBeenCalled();
-    expect(createOpenAIHoneyTokenServiceAccount).toHaveBeenCalledWith("sk-admin-test", "proj_new");
+    expect(createOpenAIHoneyTokenServiceAccount).toHaveBeenCalledWith(client, "proj_new");
   });
 
   test("refuses a project that holds keys honey tokens did not create, before changing it", async () => {
@@ -153,7 +160,7 @@ describe("OpenAI honey token create", () => {
       tokenIdentifier: "key_decoy",
       providerConfig: { connectionId: CONNECTION_ID, openaiProjectId: PROJECT_ID }
     });
-    expect(createOpenAIHoneyTokenServiceAccount).toHaveBeenCalledWith("sk-admin-test", PROJECT_ID);
+    expect(createOpenAIHoneyTokenServiceAccount).toHaveBeenCalledWith(client, PROJECT_ID);
     expect(queue).toHaveBeenCalledWith(
       QueueName.HoneyTokenOpenAI,
       QueueJobs.HoneyTokenOpenAILockdown,
