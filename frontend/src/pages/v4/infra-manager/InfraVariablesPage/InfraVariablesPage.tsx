@@ -20,7 +20,7 @@ import {
 import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { Stack } from "@infisical/cipher/ui/layout";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Meta } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
@@ -145,25 +145,24 @@ export const InfraVariablesPage = ({ embedded = false }: { embedded?: boolean })
     )
   };
 
+  // With no variables the empty state carries the only "Add variable".
+  const addVariable = (
+    <Button variant="accent" icon="plus" onClick={() => setVariableSheet({})}>
+      Add variable
+    </Button>
+  );
+
   return (
     <TooltipProvider>
       {!embedded && <PageTitle title="Variables" />}
       <Stack gap={24}>
         {embedded ? (
-          <div>
-            <Button variant="accent" icon="plus" onClick={() => setVariableSheet({})}>
-              Add variable
-            </Button>
-          </div>
+          variables.length > 0 && <Inline justify="end">{addVariable}</Inline>
         ) : (
           <PageHeader
             title="Variables"
             description={INFRA_STACK_COPY.stackVariablesDescription}
-            actions={
-              <Button variant="accent" icon="plus" onClick={() => setVariableSheet({})}>
-                Add variable
-              </Button>
-            }
+            actions={variables.length > 0 ? addVariable : undefined}
           />
         )}
         <InfraLoadError message={loadError} />
