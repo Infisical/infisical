@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -59,6 +59,7 @@ import { useValueLoader } from "../../bridge/values";
 import { type LoadedValues, valueKey } from "../../bridge/view-model";
 import { readableValue, type Resource, type Secret } from "../../secrets-model";
 import { childPath, folderExists } from "../flows/shared";
+import { countBucket, type FlowSession, useOverviewAnalytics } from "../overview-analytics";
 import { useManagedBlock } from "../row-actions/permissions";
 import type { OverlayHostProps } from "../row-actions/types";
 import { CopySecretsProperties } from "./copy-secrets-properties";
@@ -231,6 +232,17 @@ function CopySecretsSession({
   onCompleted
 }: Props & { invocation: CopySecretsInvocation }) {
   const { project } = scope;
+  const overviewAnalytics = useOverviewAnalytics();
+  const copySession = useRef<FlowSession>(undefined);
+  useEffect(() => {
+    copySession.current = overviewAnalytics.open({
+      action: "copy",
+      resourceType: "mixed",
+      source: invocation.origin === "toolbar" ? "menu" : invocation.origin,
+      destination: "environment"
+    });
+    return () => copySession.current?.cancel();
+  }, []);
   const blockFor = useManagedBlock(project);
   const loader = useValueLoader();
   const environments = scope.environments.map(({ value, label }) => ({
@@ -433,6 +445,9 @@ function CopySecretsSession({
   }) => {
     const skippedIds = new Set(skippedSecretIds);
     const copiedSecretIds = selectedIds.filter((id) => !skippedIds.has(id));
+    const finish = copySession.current?.submit({
+      countBucket: countBucket(copiedSecretIds.length + selectedFolderPaths.length)
+    });
     const copyRequestGroups = requestGroups
       .map((group) => ({
         ...group,
@@ -452,6 +467,7 @@ function CopySecretsSession({
       (source) => valueOfSource(source, loadedValues) === undefined
     );
     if (unavailable) {
+      finish?.("failed");
       onToast("bad", {
         title: `Could not read ${unavailable.name}`,
         description: "Nothing was copied."
@@ -474,7 +490,8 @@ function CopySecretsSession({
       if (result.changed)
         onApply((current) => run(current).next, {
           title: "Some items were copied before the copy stopped"
-        });
+        }).then((saved) => finish?.(saved ? "partial-response" : "failed"));
+      else finish?.("failed");
       onToast("bad", { title: result.error, description: "No further items were copied." });
       return;
     }
@@ -497,8 +514,11 @@ function CopySecretsSession({
     if (result.changed)
       onApply((current) => run(current).next, {
         title: notificationText
-      });
-    else onToast("neutral", { title: notificationText });
+      }).then((saved) => finish?.(saved ? "response-received" : "failed"));
+    else {
+      finish?.("empty", { countBucket: "0" });
+      onToast("neutral", { title: notificationText });
+    }
     onCompleted?.();
     onClose();
   };
