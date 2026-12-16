@@ -256,6 +256,31 @@ func TestIacStack(t *testing.T) {
 		require.Equalf(t, http.StatusForbidden, refusedOpen.StatusCode(), "reading: %s", apierr.Body(refusedOpen.Body))
 	})
 
+	t.Run("should refuse deleting a stack that holds state to a member who may edit settings but not import state", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newIacProject(t, tn)
+		proj.project.NewRole(t, "settings-editor", fixture.Permission{Subject: "iac-settings", Action: []string{"read", "edit"}})
+		editor := proj.project.NewUser(t, fixture.WithRoles("settings-editor"))
+		empty := proj.newStack(t, map[string]any{"name": "empty"})
+		imported := proj.importState(t, tn.Admin, stateDocument(t, 1))
+		require.NotNilf(t, imported.JSON200, "importing state returned %d: %s", imported.StatusCode(), apierr.Body(imported.Body))
+
+		// Action
+		refused, err := editor.API.DeleteIacStackWithResponse(t.Context(), proj.project.ID, proj.stackID)
+		require.NoError(t, err)
+		deleted, err := editor.API.DeleteIacStackWithResponse(t.Context(), proj.project.ID, empty)
+
+		// Assert
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusForbidden, refused.StatusCode(), "deleting: %s", apierr.Body(refused.Body))
+		require.Equalf(t, http.StatusOK, deleted.StatusCode(), "deleting the empty stack: %s", apierr.Body(deleted.Body))
+		require.Equal(t, 1, proj.stateVersions(t))
+		require.NotContains(t, proj.stackNames(t), "empty")
+	})
+
 	t.Run("should refuse a stack addressed through a project it does not belong to", func(t *testing.T) {
 		t.Parallel()
 

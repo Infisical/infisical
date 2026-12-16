@@ -172,6 +172,10 @@ export class IacStackService implements TIacStackService {
       const currentState = stack.currentStateVersionId
         ? await stores.stateVersionStore.findById({ projectId, stackId }, stack.currentStateVersionId)
         : null;
+      // Deleting the stack deletes its state, so it needs what replacing that state would.
+      if (currentState) {
+        permission.assert({ action: ProjectPermissionIacStateActions.Import, subject: ProjectPermissionSub.IacState });
+      }
       await stores.stackStore.delete(stack);
       return { stack, deletedStateVersion: currentState?.version ?? null };
     });
