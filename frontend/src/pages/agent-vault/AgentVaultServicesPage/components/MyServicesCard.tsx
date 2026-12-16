@@ -16,7 +16,7 @@ import {
 } from "@app/components/agent-vault/mcpAppAvailability";
 import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import {
-  MISSING_SCOPES_REASON,
+  missingScopesReasonOf,
   reconnectReasonOf,
   ServiceConnection,
   serviceConnectionOf,
@@ -121,17 +121,21 @@ const ConnectionCell = ({
     );
   if (connection === ServiceConnection.MissingScopes)
     return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Badge variant="warning" asChild>
-            <button type="button" onClick={() => onConnect(service)}>
+      <div className="flex items-center gap-2">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Badge variant="warning">
               <TriangleAlertIcon />
               Missing Scopes
-            </button>
-          </Badge>
-        </TooltipTrigger>
-        <TooltipContent className="max-w-xs">{MISSING_SCOPES_REASON}</TooltipContent>
-      </Tooltip>
+            </Badge>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-xs">{missingScopesReasonOf(service)}</TooltipContent>
+        </Tooltip>
+        <Button variant="outline" size="xs" onClick={() => onConnect(service)}>
+          <LinkIcon />
+          Reconnect
+        </Button>
+      </div>
     );
   if (connection === ServiceConnection.NeedsReconnect)
     return (
@@ -280,7 +284,7 @@ export const MyServicesCard = ({
                 Service
               </TableHead>
               <TableHead>Status</TableHead>
-              <TableHead>Signed In As</TableHead>
+              <TableHead>Credential</TableHead>
               <TableHead variant="action" />
             </TableRow>
           </TableHeader>

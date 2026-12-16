@@ -5493,6 +5493,11 @@ export const AGENT_VAULT = {
     directGrantUsers: "The number of users granted the service on its own.",
     directGrantGroups: "The number of groups granted the service on its own.",
     directGrantMachineIdentities: "The number of machine identities granted the service on its own.",
+    access:
+      "How many users, groups and machine identities can use the service, granted it directly or through an access bundle that holds it. Each counts once, and a group counts as one. Included only when you can manage members.",
+    accessUsers: "The number of users who can use the service.",
+    accessGroups: "The number of groups that can use the service.",
+    accessMachineIdentities: "The number of machine identities that can use the service.",
     accessBundleId: "The ID of the access bundle.",
     accessBundleName: "The name of the access bundle.",
     createAccessBundleIds:

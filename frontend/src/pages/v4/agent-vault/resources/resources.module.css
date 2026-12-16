@@ -20,7 +20,7 @@
   white-space: nowrap;
 }
 
-/* A cell value that needs nothing from the reader, such as "Your organization" beside "You", so it recedes. */
+/* A cell value that needs nothing from the reader, such as "Admin-managed" beside "Your own", so it recedes. */
 .mutedText {
   color: var(--cipher-muted);
 }

@@ -1137,6 +1137,14 @@ const projectService = (state: State, service: TAgentVaultService): TAgentVaultP
   const grants = grantMembersOf(state, { type: AgentVaultGrantTargetType.Service, id: service.id });
   const countOf = (type: AgentVaultMemberType) =>
     grants.filter((granted) => granted.type === type).length;
+  const holders = [
+    ...grants,
+    ...state.bundles
+      .filter((bundle) => bundle.serviceIds.includes(service.id))
+      .flatMap((bundle) => bundle.members)
+  ];
+  const holderCountOf = (type: AgentVaultMemberType) =>
+    new Set(holders.filter((holder) => holder.type === type).map((holder) => holder.id)).size;
   return {
     ...service,
     accessBundles: bundlesOf(state, service.id),
@@ -1148,6 +1156,11 @@ const projectService = (state: State, service: TAgentVaultService): TAgentVaultP
       users: countOf(AgentVaultMemberType.User),
       groups: countOf(AgentVaultMemberType.Group),
       machineIdentities: countOf(AgentVaultMemberType.MachineIdentity)
+    },
+    access: {
+      users: holderCountOf(AgentVaultMemberType.User),
+      groups: holderCountOf(AgentVaultMemberType.Group),
+      machineIdentities: holderCountOf(AgentVaultMemberType.MachineIdentity)
     }
   };
 };

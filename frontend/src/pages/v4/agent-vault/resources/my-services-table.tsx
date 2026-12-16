@@ -14,7 +14,7 @@ import { StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
 
 import {
-  MISSING_SCOPES_REASON,
+  missingScopesReasonOf,
   reconnectReasonOf,
   ServiceConnection,
   serviceConnectionOf,
@@ -85,19 +85,22 @@ const ConnectionCell = ({
     );
   if (connection === ServiceConnection.MissingScopes)
     return (
-      <Tooltip content={MISSING_SCOPES_REASON}>
-        <Badge tone="warn" icon="alert" asChild>
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onConnect(service);
-            }}
-          >
-            Missing scopes
-          </button>
+      <Inline gap={8} align="center" wrap={false}>
+        <Badge tone="warn" icon="alert" reason={missingScopesReasonOf(service)}>
+          Missing scopes
         </Badge>
-      </Tooltip>
+        <Button
+          variant="outline"
+          size="xs"
+          icon="link"
+          onClick={(event) => {
+            event.stopPropagation();
+            onConnect(service);
+          }}
+        >
+          Reconnect
+        </Button>
+      </Inline>
     );
   if (connection === ServiceConnection.NeedsReconnect)
     return (
@@ -182,14 +185,14 @@ export const MyServicesTable = ({
     {
       id: "status",
       header: "Status",
-      width: 168,
+      width: 248,
       render: (service) => (
         <ConnectionCell service={service} signIn={signIn} onConnect={onConnect} />
       )
     },
     {
       id: "signedInAs",
-      header: "Signed in as",
+      header: "Credential",
       width: 168,
       render: (service) => {
         const { label, reason, shared } = signedInAsOf(service);

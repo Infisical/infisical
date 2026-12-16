@@ -270,6 +270,60 @@ export const agentVaultServiceDALFactory = (db: TDbClient) => {
     }
   };
 
+  /**
+   * Everyone who can use each service, by service: the distinct users, groups and machine identities with an active
+   * grant on the service itself or on an access bundle that holds it. A group counts once, not as its members. A
+   * service no one can use is left out of the map.
+   */
+  const countAccessForServices = async (
+    projectId: string,
+    serviceIds: string[],
+    tx?: Knex
+  ): Promise<Map<string, TAgentVaultServiceGrantCounts>> => {
+    const byService = new Map<string, TAgentVaultServiceGrantCounts>();
+    if (!serviceIds.length) return byService;
+    try {
+      const { rows } = (await (tx || db.replicaNode()).raw(
+        `SELECT "serviceId",
+                COUNT(DISTINCT "actorUserId")::int AS "users",
+                COUNT(DISTINCT "actorGroupId")::int AS "groups",
+                COUNT(DISTINCT "actorIdentityId")::int AS "machineIdentities"
+           FROM (
+             SELECT m."scopeResourceId"::text AS "serviceId", m."actorUserId", m."actorGroupId", m."actorIdentityId"
+               FROM ?? m
+              WHERE m."scope" = ? AND m."scopeProjectId" = ? AND m."scopeResourceType" = ? AND m."isActive" = true
+                AND m."scopeResourceId"::text = ANY(?::text[])
+             UNION ALL
+             SELECT l."serviceId"::text, m."actorUserId", m."actorGroupId", m."actorIdentityId"
+               FROM ?? m
+               JOIN ?? l ON l."accessBundleId"::text = m."scopeResourceId"::text
+              WHERE m."scope" = ? AND m."scopeProjectId" = ? AND m."scopeResourceType" = ? AND m."isActive" = true
+                AND l."serviceId"::text = ANY(?::text[])
+           ) grants
+          GROUP BY "serviceId"`,
+        [
+          TableName.Membership,
+          RESOURCE_SCOPE,
+          projectId,
+          ResourceType.AgentVaultService,
+          serviceIds,
+          TableName.Membership,
+          LINK,
+          RESOURCE_SCOPE,
+          projectId,
+          ResourceType.AgentVaultAccessBundle,
+          serviceIds
+        ]
+      )) as { rows: ({ serviceId: string } & TAgentVaultServiceGrantCounts)[] };
+      rows.forEach(({ serviceId, users, groups, machineIdentities }) =>
+        byService.set(serviceId, { users, groups, machineIdentities })
+      );
+      return byService;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count agent vault service access" });
+    }
+  };
+
   const findLink = async (
     { accessBundleId, serviceId }: { accessBundleId: string; serviceId: string },
     tx?: Knex
@@ -422,6 +476,7 @@ export const agentVaultServiceDALFactory = (db: TDbClient) => {
     findCatalogByNames,
     findBundlesForServices,
     countGrantsForServices,
+    countAccessForServices,
     findLink,
     insertLinks,
     deleteLink,

@@ -7,9 +7,9 @@ const base = "/projects/agent-vault/av-1";
 const ADMIN_ROWS = [
   "sessions",
   "all-resources",
-  "all-access-bundles",
   "all-services",
   "all-skills",
+  "all-access-bundles",
   "infrastructure",
   "global-variables",
   "hooks",

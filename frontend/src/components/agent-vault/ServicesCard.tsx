@@ -1,11 +1,13 @@
 import { ReactNode, useMemo, useState } from "react";
-import { linkOptions } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { format } from "date-fns";
 import {
+  BotIcon,
   ChevronDownIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   KeyIcon,
+  LinkIcon,
   MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
@@ -13,11 +15,11 @@ import {
   TrashIcon,
   TriangleAlertIcon,
   UnlinkIcon,
+  UserIcon,
   UsersIcon
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
-import { accessSummaryOf } from "@app/components/agent-vault/accessSummary";
 import {
   MCP_APP_UNAVAILABLE_LABEL,
   mcpAppUnavailableReason
@@ -62,7 +64,6 @@ import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
-  OverflowBadgeList,
   Pagination,
   Skeleton,
   Table,
@@ -120,49 +121,42 @@ const SORT_COMPARATORS: Record<
 type TListedService = TAgentVaultService & {
   accessBundles?: TAgentVaultBundleRef[];
   directGrants?: TAgentVaultDirectGrantCounts;
+  access?: TAgentVaultDirectGrantCounts;
 };
 
 const EmptyCell = () => <span className="text-sm text-muted">&mdash;</span>;
 
-type TAccessItem = { id: string; label: string; isBundle: boolean };
+const countLabel = (count: number, one: string, many: string) =>
+  `${count} ${count === 1 ? one : many}`;
 
-const directGrantsIcon = <UsersIcon />;
-
-const AccessCell = ({
-  service,
-  orgId,
-  projectId
-}: {
-  service: TListedService;
-  orgId: string;
-  projectId: string;
-}) => {
-  const bundles = service.accessBundles ?? [];
-  const grants = accessSummaryOf({ directGrants: service.directGrants });
-  if (!bundles.length && !grants) return <EmptyCell />;
-  // Direct grants are one more badge in the same list, so they sit next to the bundles and fold into "+N" with them.
-  const items: TAccessItem[] = [
-    ...bundles.map((bundle) => ({ id: bundle.id, label: bundle.name, isBundle: true })),
-    ...(grants ? [{ id: "direct-grants", label: grants, isBundle: false }] : [])
-  ];
+// Everyone who can use the service, whether granted directly or through a bundle.
+const AccessCell = ({ service }: { service: TListedService }) => {
+  const { users = 0, groups = 0, machineIdentities = 0 } = service.access ?? {};
+  const counts = [
+    { key: "users", Icon: UserIcon, label: countLabel(users, "User", "Users"), count: users },
+    { key: "groups", Icon: UsersIcon, label: countLabel(groups, "Group", "Groups"), count: groups },
+    {
+      key: "identities",
+      Icon: BotIcon,
+      label: countLabel(machineIdentities, "Identity", "Identities"),
+      count: machineIdentities
+    }
+  ].filter(({ count }) => count > 0);
+  if (!counts.length) return <EmptyCell />;
   return (
-    <OverflowBadgeList
-      items={items}
-      getKey={(item) => item.id}
-      getLabel={(item) => item.label}
-      getIcon={(item) => (item.isBundle ? undefined : directGrantsIcon)}
-      getTooltip={(item) =>
-        item.isBundle ? undefined : "Granted directly, without an access bundle"
-      }
-      getLinkProps={(item) =>
-        item.isBundle
-          ? linkOptions({
-              to: "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId",
-              params: { orgId, projectId, accessBundleId: item.id }
-            })
-          : undefined
-      }
-    />
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <div className="flex items-center gap-1.5">
+          {counts.map(({ key, Icon, label }) => (
+            <Badge key={key} variant="neutral">
+              <Icon />
+              {label}
+            </Badge>
+          ))}
+        </div>
+      </TooltipTrigger>
+      <TooltipContent>Directly or through an access bundle</TooltipContent>
+    </Tooltip>
   );
 };
 
@@ -262,34 +256,81 @@ const ORG_CONNECTION_BADGES = {
   }
 } as const;
 
-const OrgConnectionCell = ({ service }: { service: TAgentVaultService }) => {
+const OrgConnectionCell = ({
+  service,
+  orgId,
+  projectId,
+  canManage,
+  onEdit
+}: {
+  service: TListedService;
+  orgId: string;
+  projectId: string;
+  canManage: boolean;
+  onEdit: (service: TListedService) => void;
+}) => {
+  const navigate = useNavigate();
   const connection = orgConnectionOf(service);
   const reason = orgConnectionReasonOf(service, connection);
-  let content: ReactNode;
-  if (connection === OrgConnection.EachMember || connection === OrgConnection.Passthrough) {
-    content = (
+  const withReason = (content: ReactNode) =>
+    reason ? (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="inline-flex">{content}</span>
+        </TooltipTrigger>
+        <TooltipContent className="max-w-xs">{reason}</TooltipContent>
+      </Tooltip>
+    ) : (
+      content
+    );
+  if (connection === OrgConnection.EachMember || connection === OrgConnection.Passthrough)
+    return withReason(
       <span className="text-sm whitespace-nowrap text-muted">
         {ORG_CONNECTION_LABELS[connection]}
       </span>
     );
-  } else {
-    const { variant, Icon, label } = ORG_CONNECTION_BADGES[connection];
-    content = (
-      <Badge variant={variant}>
-        <Icon />
-        {label}
-      </Badge>
-    );
-  }
-  if (!reason) return content;
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="inline-flex">{content}</span>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-xs">{reason}</TooltipContent>
-    </Tooltip>
+  const { variant, Icon, label } = ORG_CONNECTION_BADGES[connection];
+  const badge = (
+    <Badge variant={variant}>
+      <Icon />
+      {label}
+    </Badge>
   );
+  if (connection === OrgConnection.Connected) return badge;
+
+  const { credential } = service;
+  const isVariable =
+    credential.type === AgentVaultCredentialType.OAuth && credential.source === "variable";
+  // Without the variable (hidden from whoever can't read variables) or the right to edit, there's nothing to press.
+  if (!canManage || (isVariable && !credential.variable)) return withReason(badge);
+
+  const button = (
+    <Button
+      variant="outline"
+      size="xs"
+      onClick={() => {
+        if (isVariable) {
+          navigate({
+            to: "/organizations/$orgId/projects/agent-vault/$projectId/variables",
+            params: { orgId, projectId }
+          });
+          return;
+        }
+        onEdit(service);
+      }}
+    >
+      <LinkIcon />
+      {connection === OrgConnection.NotConnected ? "Connect" : "Reconnect"}
+    </Button>
+  );
+  if (connection === OrgConnection.MissingScopes)
+    return (
+      <div className="flex items-center gap-2">
+        {withReason(badge)}
+        {button}
+      </div>
+    );
+  return withReason(button);
 };
 
 // A connection missing scopes still works for what it was granted, so it stays configured but asks to reconnect.
@@ -666,10 +707,16 @@ export const ServicesCard = ({
                   ) : (
                     <>
                       <TableCell>
-                        <OrgConnectionCell service={service} />
+                        <OrgConnectionCell
+                          service={service}
+                          orgId={currentOrg.id}
+                          projectId={projectId}
+                          canManage={canManage}
+                          onEdit={onEdit}
+                        />
                       </TableCell>
                       <TableCell>
-                        <AccessCell service={service} orgId={currentOrg.id} projectId={projectId} />
+                        <AccessCell service={service} />
                       </TableCell>
                     </>
                   )}

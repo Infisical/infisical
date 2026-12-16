@@ -10,6 +10,7 @@ import {
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
+import { Button } from "@infisical/cipher/ui/button";
 import {
   DataTable,
   type DataTableColumn,
@@ -20,9 +21,9 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, InlineItem } from "@infisical/cipher/ui/layout";
 import { Meta } from "@infisical/cipher/ui/text";
 import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import { UnlinkIcon } from "lucide-react";
 
-import { accessSummaryOf } from "@app/components/agent-vault/accessSummary";
 import {
   displayHostPattern,
   SERVICE_TYPE_LABELS
@@ -36,7 +37,8 @@ import {
 import {
   AgentVaultCredentialType,
   AgentVaultOauthStatus,
-  AgentVaultServiceType
+  AgentVaultServiceType,
+  AgentVaultVariableScope
 } from "@app/hooks/api/agentVault/enums";
 import type {
   TAgentVaultBundleRef,
@@ -46,11 +48,11 @@ import type {
 
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
+import { v4Path } from "../../links";
 import { targetOf } from "./agent-vault-utils";
 import { OAuthStatusBadge } from "./service-oauth";
 import {
   AppAvailabilityBadge,
-  BadgeList,
   DateCell,
   descriptionLine,
   ServiceNameCell,
@@ -64,27 +66,37 @@ export type TListedService = TAgentVaultService & {
   accessBundles?: TAgentVaultBundleRef[];
   isGranted?: boolean;
   directGrants?: TAgentVaultDirectGrantCounts;
+  access?: TAgentVaultDirectGrantCounts;
 };
 
 const EmptyCell = () => <span className={css.mutedText}>&mdash;</span>;
 
+const countLabel = (count: number, one: string, many: string) =>
+  `${count} ${count === 1 ? one : many}`;
+
+// Everyone who can use the service, whether granted directly or through a bundle.
 const AccessCell = ({ service }: { service: TListedService }) => {
-  const bundles = service.accessBundles ?? [];
-  const direct = accessSummaryOf({ directGrants: service.directGrants });
-  if (!bundles.length && !direct) return <EmptyCell />;
+  const { users = 0, groups = 0, machineIdentities = 0 } = service.access ?? {};
+  const counts = [
+    { key: "users", icon: "user", label: countLabel(users, "user", "users"), count: users },
+    { key: "groups", icon: "users", label: countLabel(groups, "group", "groups"), count: groups },
+    {
+      key: "identities",
+      icon: "machine",
+      label: countLabel(machineIdentities, "identity", "identities"),
+      count: machineIdentities
+    }
+  ] as const;
+  const shown = counts.filter(({ count }) => count > 0);
+  if (!shown.length) return <EmptyCell />;
   return (
-    <BadgeList
-      label={`Access bundles with ${service.name}`}
-      caption="Access bundles"
-      items={bundles.map((bundle) => ({ id: bundle.id, name: bundle.name, icon: "package" }))}
-      trailing={
-        direct && (
-          <Badge tone="soft" icon="users" reason="Granted directly, without an access bundle">
-            {direct}
-          </Badge>
-        )
-      }
-    />
+    <Inline gap={4} align="center" wrap={false}>
+      {shown.map(({ key, icon, label }) => (
+        <Badge key={key} tone="soft" icon={icon} reason="Directly or through an access bundle">
+          {label}
+        </Badge>
+      ))}
+    </Inline>
   );
 };
 
@@ -207,7 +219,19 @@ export const OrgConnectionBadge = ({
   );
 };
 
-const OrgConnectionCell = ({ service }: { service: TAgentVaultService }) => {
+const OrgConnectionCell = ({
+  service,
+  projectId,
+  canManage,
+  onEdit
+}: {
+  service: TAgentVaultService;
+  projectId: string;
+  canManage: boolean;
+  onEdit: (service: TAgentVaultService) => void;
+}) => {
+  const navigate = useNavigate();
+  const { orgId } = useParams({ strict: false });
   const connection = orgConnectionOf(service);
   const reason = orgConnectionReasonOf(service, connection);
   if (connection === OrgConnection.EachMember || connection === OrgConnection.Passthrough)
@@ -216,7 +240,47 @@ const OrgConnectionCell = ({ service }: { service: TAgentVaultService }) => {
         <span className={css.mutedText}>{ORG_CONNECTION_LABELS[connection]}</span>
       </TooltipText>
     );
-  return <OrgConnectionBadge connection={connection} reason={reason} />;
+  if (connection === OrgConnection.Connected) return <OrgConnectionBadge connection={connection} />;
+
+  const { credential } = service;
+  const isVariable =
+    credential.type === AgentVaultCredentialType.OAuth && credential.source === "variable";
+  // Without the variable (hidden from whoever can't read variables) or the right to edit, there's nothing to press.
+  if (!canManage || (isVariable && !credential.variable))
+    return <OrgConnectionBadge connection={connection} reason={reason} />;
+
+  const fix = () => {
+    if (isVariable && orgId) {
+      navigate({
+        to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/variables"),
+        params: { orgId, projectId },
+        search: { selectedTab: AgentVaultVariableScope.Global }
+      });
+      return;
+    }
+    onEdit(service);
+  };
+  const button = (
+    <Button
+      variant="outline"
+      size="xs"
+      icon="link"
+      onClick={(event) => {
+        event.stopPropagation();
+        fix();
+      }}
+    >
+      {connection === OrgConnection.NotConnected ? "Connect" : "Reconnect"}
+    </Button>
+  );
+  if (connection === OrgConnection.MissingScopes)
+    return (
+      <Inline gap={8} align="center" wrap={false}>
+        <OrgConnectionBadge connection={connection} reason={reason} />
+        {button}
+      </Inline>
+    );
+  return <Tooltip content={reason}>{button}</Tooltip>;
 };
 
 export const ServicesTable = ({
@@ -336,8 +400,15 @@ export const ServicesTable = ({
     {
       id: "connection",
       header: "Connection",
-      width: 200,
-      render: (service) => <OrgConnectionCell service={service} />
+      width: 248,
+      render: (service) => (
+        <OrgConnectionCell
+          service={service}
+          projectId={projectId}
+          canManage={canManage}
+          onEdit={onEdit}
+        />
+      )
     },
     {
       id: "access",

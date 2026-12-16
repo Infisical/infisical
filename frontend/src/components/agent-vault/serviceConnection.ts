@@ -49,28 +49,37 @@ export const reconnectReasonOf = (service: TAgentVaultService) =>
 
 export const UNAVAILABLE_REASON =
   "Its shared sign-in isn't connected. Ask an admin to reconnect it.";
-export const MISSING_SCOPES_REASON =
-  "Your sign-in is missing permissions this service now asks for. It works for the rest until you reconnect.";
+// Names the scopes the service asked for that the caller's sign-in doesn't grant, when the API reports them.
+export const missingScopesReasonOf = (service: TAgentVaultService) => {
+  const oauth = service.personalValues?.fields.find((field) => field.oauth)?.oauth;
+  const missing = oauth
+    ? oauth.requiredScopes.filter((scope) => !oauth.grantedScopes.includes(scope))
+    : [];
+  const asked = missing.length
+    ? `This service asked for ${missing.join(", ")}, which your sign-in doesn't grant.`
+    : "Your sign-in is missing permissions this service asked for.";
+  return `${asked} It still works for everything else. Reconnect to approve ${missing.length === 1 ? "it" : "them"}.`;
+};
 
 // Whose credential the proxy adds: the caller's own, the one an admin set for everyone, or none at all.
 // shared is true when an admin decides how the service signs in, so the caller has nothing to do for it.
 export const signedInAsOf = (service: TAgentVaultService) => {
   if (service.personalValues)
     return {
-      label: "You",
+      label: "Your own",
       reason: "Your sessions use your own credential for this service.",
       shared: false
     };
   if (service.credential.type === AgentVaultCredentialType.Passthrough)
     return {
-      label: "Your organization",
-      reason:
-        "An admin set this service to send requests as your agent made them, with no credential added.",
+      label: "None",
+      reason: "Requests go out as your agent made them, with no credential added.",
       shared: true
     };
   return {
-    label: "Your organization",
-    reason: "An admin set one credential that every session shares.",
+    label: "Admin-managed",
+    reason:
+      "An admin set one credential that every session shares. Ask an admin if it stops working.",
     shared: true
   };
 };
