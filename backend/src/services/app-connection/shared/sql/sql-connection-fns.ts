@@ -4,21 +4,23 @@ import net from "net";
 import oracledb from "oracledb";
 import { connectInSequence } from "tedious/lib/connector.js";
 
-import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import {
+  GATEWAY_PROXY_HOST,
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import {
   TSqlCredentialsRotationGeneratedCredentials,
   TSqlCredentialsRotationWithConnection
 } from "@app/ee/services/secret-rotation-v2/shared/sql-credentials/sql-credentials-rotation-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { lookupFromCheckedAddresses } from "@app/lib/validator";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { TAppConnectionRaw, TSqlConnection } from "@app/services/app-connection/app-connection-types";
 import { TSqlConnectionConfig } from "@app/services/app-connection/shared/sql/sql-connection-types";
@@ -210,20 +212,20 @@ export const getSqlConnectionClient = async (appConnection: Pick<TSqlConnection,
 
 export const executeWithPotentialGateway = async <T>(
   config: TSqlConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">,
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">,
   operation: (client: Knex) => Promise<T>,
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ): Promise<T> => {
   const { credentials, app, gatewayId: directGatewayId, gatewayPoolId } = config;
 
-  if (gatewayPoolId && !gatewayPoolService) {
+  if (gatewayPoolId && !gatewayRoutingService) {
     throw new BadRequestError({
-      message: "Pool-backed connections require gatewayPoolService at the call site"
+      message: "Pool-backed connections require gatewayRoutingService at the call site"
     });
   }
   const gatewayId =
-    gatewayPoolId && gatewayPoolService
-      ? await gatewayPoolService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
+    gatewayPoolId && gatewayRoutingService
+      ? await gatewayRoutingService.resolveEffectiveGatewayId({ gatewayId: directGatewayId, gatewayPoolId })
       : directGatewayId;
 
   if (gatewayId) {
@@ -232,7 +234,7 @@ export const executeWithPotentialGateway = async <T>(
       isGateway: true,
       isDynamicSecret: false
     });
-    const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost,
       targetPort: credentials.port
@@ -256,7 +258,7 @@ export const executeWithPotentialGateway = async <T>(
         connection: {
           database: credentials.database,
           port: proxyPort,
-          host: "localhost",
+          host: app === AppConnection.Postgres ? GATEWAY_PROXY_HOST : "localhost",
           user: credentials.username,
           password: credentials.password,
           connectionTimeoutMillis: EXTERNAL_REQUEST_TIMEOUT,
@@ -265,7 +267,7 @@ export const executeWithPotentialGateway = async <T>(
       });
     };
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (proxyPort) => {
         const client = createClient(proxyPort);
         try {
@@ -292,10 +294,10 @@ export const executeWithPotentialGateway = async <T>(
 
 export const validateSqlConnectionCredentials = async (
   config: TSqlConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   try {
-    await executeWithPotentialGateway(config, gatewayV2Service, async (client) => {
+    await executeWithPotentialGateway(config, gatewayConnectionService, async (client) => {
       await client.raw(getSqlConnectionVerifyQuery(config.app));
     });
     return config.credentials;
@@ -336,14 +338,14 @@ export const SQL_CONNECTION_ALTER_LOGIN_STATEMENT: Record<
 export const transferSqlConnectionCredentialsToPlatform = async (
   config: TSqlConnectionConfig,
   callback: (credentials: TSqlConnectionConfig["credentials"]) => Promise<TAppConnectionRaw>,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const { credentials, app } = config;
 
   const newPassword = alphaNumericNanoId(32);
 
   try {
-    return await executeWithPotentialGateway(config, gatewayV2Service, (client) => {
+    return await executeWithPotentialGateway(config, gatewayConnectionService, (client) => {
       return client.transaction(async (tx) => {
         const filteredUsername = getRoleUsernameForHost(credentials.username, credentials.host);
 

@@ -141,6 +141,16 @@ export class InMemoryProjectStore implements TProjectStore {
     return holder ? { deleteAfter: holder.deleteAfter ?? null } : null;
   }
 
+  async findNewestIdOfType({ orgId, type }: { orgId: string; type: ProjectType }): Promise<string | null> {
+    const newest = [...this.projects.values()]
+      .filter((project) => project.orgId === orgId && project.type === type)
+      .reduce<TStoredProject | null>(
+        (latest, project) => (!latest || project.createdAt >= latest.createdAt ? project : latest),
+        null
+      );
+    return newest?.id ?? null;
+  }
+
   async insert(project: Project): Promise<Project> {
     const record = project.toJSON();
     if ([...this.projects.values()].some((stored) => stored.orgId === record.orgId && stored.slug === record.slug)) {

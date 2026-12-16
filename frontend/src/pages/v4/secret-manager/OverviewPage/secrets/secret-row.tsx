@@ -5,6 +5,7 @@ import {
   type ReactNode,
   type Ref,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState
 } from "react";
@@ -214,6 +215,17 @@ export function SecretValue({ secret, visible }: { secret?: Secret; visible: boo
 
 type InlineSave = (value: string, onFieldError: (message: string) => void) => Promise<boolean>;
 
+function useFocusAtEnd() {
+  const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const element = field.current;
+    if (!element) return;
+    element.focus();
+    element.setSelectionRange(element.value.length, element.value.length);
+  }, []);
+  return field;
+}
+
 function InlineEditor({
   label,
   scope,
@@ -252,6 +264,7 @@ function InlineEditor({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const field = useFocusAtEnd();
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -289,7 +302,6 @@ function InlineEditor({
       .finally(() => setSaving(false));
   };
   const control = {
-    autoFocus: true,
     readOnly: saving || committing,
     className: styles.inlineInput,
     "aria-invalid": Boolean(error) || undefined,
@@ -301,6 +313,7 @@ function InlineEditor({
   return (
     <div ref={root} className={styles.inlineEdit} data-invalid={error ? "" : undefined}>
       <ReferenceEditor
+        ref={field}
         value={draft}
         scope={scope}
         multiline={multiline}
@@ -572,6 +585,7 @@ function CellEditor({
   useRequestBreadth(Boolean(multiline));
   const [draft, setDraft] = useState(initial);
   const [error, setError] = useState("");
+  const field = useFocusAtEnd();
   const attempt = useRef(0);
   const finish = async (blurred: boolean) => {
     const next = multiline ? draft : draft.trim();
@@ -615,6 +629,7 @@ function CellEditor({
     <div className={styles.inlineEdit} data-invalid={error ? "" : undefined}>
       {multiline ? (
         <ReferenceEditor
+          ref={field}
           value={draft}
           scope={scope}
           multiline
@@ -625,7 +640,6 @@ function CellEditor({
           {(control) => (
             <Textarea
               {...control}
-              autoFocus
               rows={1}
               className={styles.inlineInput}
               aria-invalid={Boolean(error) || undefined}
@@ -638,7 +652,7 @@ function CellEditor({
         </ReferenceEditor>
       ) : (
         <Input
-          autoFocus
+          ref={field}
           value={draft}
           className={styles.inlineInput}
           aria-invalid={Boolean(error) || undefined}

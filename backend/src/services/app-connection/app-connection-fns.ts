@@ -1,4 +1,9 @@
 import { ProjectType, TAppConnections } from "@app/db/schemas";
+import {
+  TGatewayConnectionService,
+  TGatewayPoolMemberFilter,
+  TGatewayReadService
+} from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService, TKmsDataKeyTransaction } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -13,8 +18,6 @@ import {
   validateOCIConnectionCredentials
 } from "@app/ee/services/app-connections/oci";
 import { getOracleDBConnectionListItem, OracleDBConnectionMethod } from "@app/ee/services/app-connections/oracledb";
-import { TGatewayPoolMemberFilter } from "@app/ee/services/gateway-pool/gateway-pool-types";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import { getSecretRotationConnectionApps } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-maps";
 import { SECRET_SCANNING_DATA_SOURCE_CONNECTION_MAP } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-maps";
@@ -204,6 +207,12 @@ import {
   TGitHubConnectionConfig,
   validateGitHubConnectionCredentials
 } from "./github";
+import {
+  getGitHubIacConnectionListItem,
+  GitHubIacConnectionMethod,
+  TGitHubIacConnectionConfig,
+  validateGitHubIacConnectionCredentials
+} from "./github-iac";
 import {
   getGitHubRadarConnectionListItem,
   GitHubRadarConnectionMethod,
@@ -401,6 +410,7 @@ import {
 } from "./windmill";
 import { getWinRMConnectionListItem, validateWinRMConnectionCredentials, WinRMConnectionMethod } from "./winrm";
 import { getZabbixConnectionListItem, validateZabbixConnectionCredentials, ZabbixConnectionMethod } from "./zabbix";
+import { getZeroSslConnectionListItem, validateZeroSslConnectionCredentials, ZeroSslConnectionMethod } from "./zerossl";
 
 export type TCipherPairSource = Pick<TKmsDataKeyTransaction, "createCipherPairWithDataKey">;
 
@@ -439,6 +449,7 @@ const PKI_APP_CONNECTIONS = [
   AppConnection.DigiCert,
   AppConnection.F5BigIp,
   AppConnection.GoDaddy,
+  AppConnection.ZeroSSL,
   AppConnection.SSH,
   AppConnection.WinRM,
   AppConnection.LDAP,
@@ -479,6 +490,8 @@ export const isAppConnectionAllowedInProject = (app: AppConnection, projectType?
       return PAM_APP_CONNECTIONS.includes(app);
     case ProjectType.AgentVault:
       return AGENT_VAULT_APP_CONNECTIONS.includes(app);
+    case ProjectType.IacManagement:
+      return app === AppConnection.GitHubIac;
     default:
       return true;
   }
@@ -497,6 +510,7 @@ export const listAppConnectionOptions = async (
     INF_APP_CONNECTION_GITHUB_OAUTH_CLIENT_ID,
     INF_APP_CONNECTION_GITHUB_APP_SLUG,
     INF_APP_CONNECTION_GITHUB_RADAR_APP_SLUG,
+    INF_APP_CONNECTION_GITHUB_IAC_APP_SLUG,
     INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID,
     INF_APP_CONNECTION_AZURE_APP_CONFIGURATION_CLIENT_ID,
     INF_APP_CONNECTION_AZURE_DEVOPS_CLIENT_ID,
@@ -511,6 +525,7 @@ export const listAppConnectionOptions = async (
     getAwsConnectionListItem({ INF_APP_CONNECTION_AWS_ACCESS_KEY_ID }),
     getGitHubConnectionListItem({ INF_APP_CONNECTION_GITHUB_OAUTH_CLIENT_ID, INF_APP_CONNECTION_GITHUB_APP_SLUG }),
     getGitHubRadarConnectionListItem({ INF_APP_CONNECTION_GITHUB_RADAR_APP_SLUG }),
+    getGitHubIacConnectionListItem({ INF_APP_CONNECTION_GITHUB_IAC_APP_SLUG }),
     getGcpConnectionListItem(),
     getAzureKeyVaultConnectionListItem({ INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID }),
     getAzureAppConfigurationConnectionListItem({ INF_APP_CONNECTION_AZURE_APP_CONFIGURATION_CLIENT_ID }),
@@ -582,6 +597,7 @@ export const listAppConnectionOptions = async (
     getOnaConnectionListItem(),
     getDigiCertConnectionListItem(),
     getGoDaddyConnectionListItem(),
+    getZeroSslConnectionListItem(),
     getTravisCIConnectionListItem(),
     getSalesforceConnectionListItem(),
     getSnowflakeConnectionListItem(),
@@ -741,7 +757,11 @@ export const decryptAppConnectionConfiguration = async ({
 
 export const validateAppConnectionCredentials = async (
   appConnection: TAppConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">,
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >,
+  gatewayReadService: Pick<TGatewayReadService, "getGatewayById">,
   deps: {
     identityUaDAL: Pick<TIdentityUaDALFactory, "findOne">;
     gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
@@ -768,6 +788,11 @@ export const validateAppConnectionCredentials = async (
     [AppConnection.GitHubRadar]: ((config: TAppConnectionConfig) =>
       validateGitHubRadarConnectionCredentials(
         config as TGitHubRadarConnectionConfig,
+        deps.instanceConfigService
+      )) as TAppConnectionCredentialsValidator,
+    [AppConnection.GitHubIac]: ((config: TAppConnectionConfig) =>
+      validateGitHubIacConnectionCredentials(
+        config as TGitHubIacConnectionConfig,
         deps.instanceConfigService
       )) as TAppConnectionCredentialsValidator,
     [AppConnection.GCP]: ((config: TAppConnectionConfig) =>
@@ -812,7 +837,7 @@ export const validateAppConnectionCredentials = async (
     [AppConnection.TerraformCloud]: validateTerraformCloudConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Auth0]: validateAuth0ConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Windmill]: validateWindmillConnectionCredentials as TAppConnectionCredentialsValidator,
-    [AppConnection.HCVault]: validateHCVaultConnectionCredentials as TAppConnectionCredentialsValidator,
+    [AppConnection.HCVault]: validateHCVaultConnectionCredentials as unknown as TAppConnectionCredentialsValidator,
     [AppConnection.LDAP]: validateLdapConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.TeamCity]: validateTeamCityConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.OCI]: validateOCIConnectionCredentials as TAppConnectionCredentialsValidator,
@@ -873,7 +898,7 @@ export const validateAppConnectionCredentials = async (
     [AppConnection.VenafiTpp]: ((config: TAppConnectionConfig) =>
       validateVenafiTppConnectionCredentials(
         config as TVenafiTppConnectionConfig,
-        gatewayV2Service
+        gatewayConnectionService
       )) as TAppConnectionCredentialsValidator,
     [AppConnection.NetScaler]: validateNetScalerConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.PaloAltoNetworks]:
@@ -892,6 +917,7 @@ export const validateAppConnectionCredentials = async (
     [AppConnection.OVH]: validateOvhConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.DigiCert]: validateDigiCertConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.GoDaddy]: validateGoDaddyConnectionCredentials as TAppConnectionCredentialsValidator,
+    [AppConnection.ZeroSSL]: validateZeroSslConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Snowflake]: validateSnowflakeConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Datadog]: validateDatadogConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.F5BigIp]: validateF5BigIpConnectionCredentials as TAppConnectionCredentialsValidator,
@@ -933,7 +959,11 @@ export const validateAppConnectionCredentials = async (
     [AppConnection.Kubernetes]: validateKubernetesConnectionCredentials as TAppConnectionCredentialsValidator
   };
 
-  return VALIDATE_APP_CONNECTION_CREDENTIALS_MAP[appConnection.app](appConnection, gatewayV2Service);
+  return VALIDATE_APP_CONNECTION_CREDENTIALS_MAP[appConnection.app](
+    appConnection,
+    gatewayConnectionService,
+    gatewayReadService
+  );
 };
 
 export const getAppConnectionMethodName = (method: TAppConnection["method"], app?: AppConnection) => {
@@ -943,6 +973,7 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"], app
   switch (method) {
     case GitHubConnectionMethod.App:
     case GitHubRadarConnectionMethod.App:
+    case GitHubIacConnectionMethod.App:
       return "GitHub App";
     case GitHubConnectionMethod.Pat:
     case OnaConnectionMethod.PersonalAccessToken:
@@ -1054,6 +1085,7 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"], app
     case DevinConnectionMethod.ApiKey:
     case DigiCertConnectionMethod.ApiKey:
     case GoDaddyConnectionMethod.ApiKey:
+    case ZeroSslConnectionMethod.ApiKey:
     case TriggerDevConnectionMethod.ApiKey:
     case DatadogConnectionMethod.ApiKey:
     case NutanixPrismCentralConnectionMethod.ApiKey:
@@ -1237,6 +1269,7 @@ export const TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM: Record<
   [AppConnection.Databricks]: platformManagedCredentialsNotSupported,
   [AppConnection.GitHub]: platformManagedCredentialsNotSupported,
   [AppConnection.GitHubRadar]: platformManagedCredentialsNotSupported,
+  [AppConnection.GitHubIac]: platformManagedCredentialsNotSupported,
   [AppConnection.GCP]: platformManagedCredentialsNotSupported,
   [AppConnection.AzureKeyVault]: platformManagedCredentialsNotSupported,
   [AppConnection.AzureAppConfiguration]: platformManagedCredentialsNotSupported,
@@ -1312,6 +1345,7 @@ export const TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM: Record<
   [AppConnection.Datadog]: platformManagedCredentialsNotSupported,
   [AppConnection.F5BigIp]: platformManagedCredentialsNotSupported,
   [AppConnection.GoDaddy]: platformManagedCredentialsNotSupported,
+  [AppConnection.ZeroSSL]: platformManagedCredentialsNotSupported,
   [AppConnection.Convex]: platformManagedCredentialsNotSupported,
   [AppConnection.Rundeck]: platformManagedCredentialsNotSupported,
   [AppConnection.Portainer]: platformManagedCredentialsNotSupported,

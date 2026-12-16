@@ -10,7 +10,7 @@ import {
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import { Actor, type TActorContext, type TPrincipalActor } from "@app/domains/lib/actor-context";
-import { PermissionDeniedError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Meter, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
@@ -26,6 +26,12 @@ import { CertificateSource } from "@app/ee/services/pki-discovery/pki-discovery-
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { crypto } from "@app/lib/crypto/cryptography";
+import {
+  doesCompositePrivateKeyMatch,
+  findCompositeCombinationForSpki,
+  importCompositePrivateKey,
+  splitCompositePublicKeySpki
+} from "@app/lib/crypto/pqc";
 import { BadRequestError, ForbiddenRequestError, NotFoundError, PermissionBoundaryError } from "@app/lib/errors";
 import { asSentence } from "@app/lib/fn/string";
 import { logger } from "@app/lib/logger";
@@ -84,6 +90,7 @@ import {
   assertCertificateQuotaForProject,
   recordNewCertificateQuotaKey
 } from "@app/services/certificate-common/certificate-quota-fns";
+import { certificateHasWildcard } from "@app/services/certificate-common/certificate-quota-key";
 import {
   CA_TYPE_LABEL,
   CertificateImportLinkageMap,
@@ -136,7 +143,11 @@ import {
   rebuildCaCrlAfterChange
 } from "../certificate-authority/certificate-authority-fns";
 import { TInternalCertificateAuthorityDALFactory } from "../certificate-authority/internal/internal-certificate-authority-dal";
-import { assertCsrMatchesCertificate } from "../certificate-common/certificate-csr-utils";
+import {
+  assertCsrMatchesCertificate,
+  extractCsrEncodedNames,
+  extractEncodedNames
+} from "../certificate-common/certificate-csr-utils";
 import { parseImportedCustomExtensions } from "../certificate-common/certificate-extension-fns";
 import { formatCaLabel } from "../certificate-common/certificate-failure-fns";
 import {
@@ -163,7 +174,9 @@ import {
   assertAcmeCertificateNotDeleted,
   assertCertificateMaterialAvailable,
   assertCertificateNotDeleted,
+  assertSignatureAlgorithmsMatch,
   CertificateThumbprintAlgorithm,
+  containsCompositeCertificate,
   extractCertificateAlgorithms,
   extractCertificateFields,
   formatFingerprint,
@@ -1332,6 +1345,7 @@ export const certificateServiceFactory = ({
       ca.externalCa?.type === CaType.AWS_ACM_PUBLIC_CA ||
       ca.externalCa?.type === CaType.DIGICERT ||
       ca.externalCa?.type === CaType.GODADDY ||
+      ca.externalCa?.type === CaType.ZEROSSL ||
       ca.externalCa?.type === CaType.ADCS ||
       ca.externalCa?.type === CaType.ACME
     ) {
@@ -1936,7 +1950,13 @@ export const certificateServiceFactory = ({
       };
     }
 
-    const message = error instanceof BadRequestError || error instanceof NotFoundError ? error.message : undefined;
+    const message =
+      error instanceof BadRequestError ||
+      error instanceof NotFoundError ||
+      error instanceof RuleViolationError ||
+      error instanceof EntityNotFoundError
+        ? error.message
+        : undefined;
     if (stage.at === ApprovedRevocationFailureStage.Ca) {
       const caLabel = formatCaLabel(stage.ca);
       if (!message) {
@@ -2276,6 +2296,8 @@ export const certificateServiceFactory = ({
       commonName: cert.commonName,
       altNames: cert.altNames?.split(",").map((s) => s.trim()),
       serialNumber: cert.serialNumber,
+      friendlyName: cert.friendlyName,
+      status: cert.status,
       metadata: certMetadata
     };
     if (
@@ -2359,6 +2381,7 @@ export const certificateServiceFactory = ({
     keyUsages: CertKeyUsage[];
     extendedKeyUsages: CertExtendedKeyUsage[];
     certificatePem: string;
+    leafCert: x509.X509Certificate;
     notBefore: Date;
     notAfter: Date;
     fields: ReturnType<typeof extractCertificateFields>;
@@ -2378,24 +2401,30 @@ export const certificateServiceFactory = ({
     async (cert: TImportedCertificateFacts) => {
       const providerMetadata = verifyWithProvider ? await verifyWithProvider(cert.certificatePem) : {};
 
-      const validation = await certificatePolicyService.validateCertificateRequest(policyId, {
-        commonName: cert.commonName || undefined,
-        organization: cert.fields.subjectOrganization ?? undefined,
-        organizationalUnit: cert.fields.subjectOrganizationalUnit ?? undefined,
-        country: cert.fields.subjectCountry ?? undefined,
-        state: cert.fields.subjectState ?? undefined,
-        locality: cert.fields.subjectLocality ?? undefined,
-        domainComponents: cert.fields.subjectDomainComponents?.split(",") ?? undefined,
-        keyUsages: parseKeyUsages(cert.keyUsages),
-        extendedKeyUsages: parseExtendedKeyUsages(cert.extendedKeyUsages),
-        subjectAlternativeNames: cert.altNames ? cert.altNames.split(",").map((san) => detectSanType(san.trim())) : [],
-        validity: { ttl: certificateSpanToTtl(cert.notBefore, cert.notAfter) },
-        keyAlgorithm: cert.algorithms.keyAlgorithm,
-        signatureAlgorithm: cert.algorithms.signatureAlgorithm,
-        ...(cert.fields.isCA && {
-          basicConstraints: { isCA: true, pathLength: cert.fields.pathLength ?? undefined }
-        })
-      });
+      const validation = await certificatePolicyService.validateCertificateRequest(
+        policyId,
+        {
+          commonName: cert.commonName || undefined,
+          organization: cert.fields.subjectOrganization ?? undefined,
+          organizationalUnit: cert.fields.subjectOrganizationalUnit ?? undefined,
+          country: cert.fields.subjectCountry ?? undefined,
+          state: cert.fields.subjectState ?? undefined,
+          locality: cert.fields.subjectLocality ?? undefined,
+          domainComponents: cert.fields.subjectDomainComponents?.split(",") ?? undefined,
+          keyUsages: parseKeyUsages(cert.keyUsages),
+          extendedKeyUsages: parseExtendedKeyUsages(cert.extendedKeyUsages),
+          subjectAlternativeNames: cert.altNames
+            ? cert.altNames.split(",").map((san) => detectSanType(san.trim()))
+            : [],
+          validity: { ttl: certificateSpanToTtl(cert.notBefore, cert.notAfter) },
+          keyAlgorithm: cert.algorithms.keyAlgorithm,
+          signatureAlgorithm: cert.algorithms.signatureAlgorithm,
+          ...(cert.fields.isCA && {
+            basicConstraints: { isCA: true, pathLength: cert.fields.pathLength ?? undefined }
+          })
+        },
+        { encodedNames: extractEncodedNames(cert.leafCert), isSubjectSigned: true }
+      );
 
       if (!validation.isValid) {
         const violations = validation.errors.map((error) => `- ${error}`).join("\n");
@@ -2723,6 +2752,7 @@ export const certificateServiceFactory = ({
     }
 
     const leafCert = new x509.X509Certificate(certificatePem);
+    assertSignatureAlgorithmsMatch([leafCert]);
     const leafIdentity = {
       serialNumber: leafCert.serialNumber,
       fingerprintSha256: formatFingerprint(
@@ -2764,6 +2794,8 @@ export const certificateServiceFactory = ({
         });
       }
 
+      assertSignatureAlgorithmsMatch(chainCerts);
+
       // Verify leaf certificate is signed by the first certificate in the chain
       const isLeafVerified = await leafCert.verify({ publicKey: chainCerts[0].publicKey }).catch(() => false);
       if (!isLeafVerified) {
@@ -2785,8 +2817,46 @@ export const certificateServiceFactory = ({
       }
     }
 
+    const leafPublicKeySpki = Buffer.from(leafCert.publicKey.rawData);
+    const compositeCombination = findCompositeCombinationForSpki(leafPublicKeySpki);
+    if (compositeCombination) {
+      try {
+        splitCompositePublicKeySpki(compositeCombination, leafPublicKeySpki);
+      } catch {
+        throw new BadRequestError({
+          message: `The certificate's ${compositeCombination.algorithm} public key is malformed. Import a certificate with a valid composite key.`
+        });
+      }
+    }
+
+    if (privateKeyPem && compositeCombination) {
+      let compositeSigners;
+      try {
+        const privateKeyBlocks = x509.PemConverter.decodeWithHeaders(privateKeyPem);
+        if (
+          privateKeyBlocks.length !== 1 ||
+          privateKeyBlocks[0].type !== "PRIVATE KEY" ||
+          privateKeyPem.replace(/\s+/g, "") !==
+            x509.PemConverter.encode(privateKeyBlocks[0].rawData, "PRIVATE KEY").replace(/\s+/g, "")
+        ) {
+          throw new Error("Expected one PRIVATE KEY block");
+        }
+        compositeSigners = importCompositePrivateKey(compositeCombination, Buffer.from(privateKeyBlocks[0].rawData));
+      } catch {
+        throw new BadRequestError({
+          message: `Invalid private key. Provide the certificate's unencrypted ${compositeCombination.algorithm} private key as one PKCS#8 PEM block (-----BEGIN PRIVATE KEY-----).`
+        });
+      }
+      if (
+        !compositeSigners ||
+        !(await doesCompositePrivateKeyMatch(compositeCombination, compositeSigners, leafPublicKeySpki))
+      ) {
+        throw new BadRequestError({ message: "Private key does not match certificate" });
+      }
+    }
+
     // Verify private key matches the certificate when one is provided
-    if (privateKeyPem) {
+    if (privateKeyPem && !compositeCombination) {
       let privateKey;
       try {
         privateKey = crypto.nativeCrypto.createPrivateKey(privateKeyPem);
@@ -2865,7 +2935,8 @@ export const certificateServiceFactory = ({
       );
       const csrValidation = await certificatePolicyService.validateCertificateRequest(
         linkage.policyId,
-        csrRenewalRequest
+        csrRenewalRequest,
+        { encodedNames: extractCsrEncodedNames(csr) }
       );
       if (!csrValidation.isValid) {
         const violations = csrValidation.errors.map((error) => `- ${error}`).join("\n");
@@ -2877,6 +2948,7 @@ export const certificateServiceFactory = ({
 
     const providerMetadata = await linkage?.verifyCertificate({
       certificatePem,
+      leafCert,
       serialNumber,
       commonName,
       altNames,
@@ -2908,10 +2980,16 @@ export const certificateServiceFactory = ({
 
     // Imported certificates count toward the quota, so import is gated like issuance. Before the
     // transaction, since this reads the plan and may run a count.
+    // A profile-linked import checks the common name it is stored with, which certificateDAL.create counts,
+    // and is a wildcard when any of its common names is.
+    const profileImportHasWildcard = linkage
+      ? certificateHasWildcard({ commonName: leafCert.subjectName.getField("CN").join(","), altNames })
+      : undefined;
     const { quotaOrgId, isNewQuotaKey, isWildcard } = await assertCertificateQuotaForProject({
       projectId,
-      commonName,
+      commonName: linkage ? (certificateFields.commonName ?? commonName) : commonName,
       altNames,
+      hasWildcard: profileImportHasWildcard,
       deps: { projectDAL, licenseService, certManagerService, keyStore }
     });
 
@@ -2970,7 +3048,8 @@ export const certificateServiceFactory = ({
             ...certificateAlgorithms,
             customExtensions: importedCustomExtensions.length ? JSON.stringify(importedCustomExtensions) : null
           },
-          tx
+          tx,
+          { hasWildcard: profileImportHasWildcard }
         );
 
         await certificateBodyDAL.create(
@@ -3241,6 +3320,13 @@ export const certificateServiceFactory = ({
 
     if (!privateKey) {
       throw new BadRequestError({ message: "Certificate private key is required for PKCS12 export" });
+    }
+
+    if (containsCompositeCertificate(certificate, certificateChain)) {
+      throw new BadRequestError({
+        message:
+          "Infisical exports certificates with a composite certificate anywhere in their chain as PEM only, and this certificate or its chain has one. Use PEM format instead."
+      });
     }
 
     const pkcs12Data = await generatePkcs12FromCertificate({

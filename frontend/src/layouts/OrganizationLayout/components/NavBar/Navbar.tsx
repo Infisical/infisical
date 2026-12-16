@@ -78,6 +78,7 @@ import {
   useUser
 } from "@app/context";
 import { OrgPermissionSubOrgActions } from "@app/context/OrgPermissionContext/types";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { isInfisicalCloud } from "@app/helpers/platform";
 import { useActiveProduct, useToggle } from "@app/hooks";
 import { subOrganizationsQuery, useGetOrganizations, useLogoutUser } from "@app/hooks/api";
@@ -152,7 +153,7 @@ export const Navbar = () => {
   const { config: serverConfig } = useServerConfig();
   const switchToNewUi = useSwitchToNewUi("account-menu");
   const switchToNewUiFromTopBar = useSwitchToNewUi("top-bar");
-  const { isProminent: isV4SwitchProminent } = useV4Rollout();
+  const { isExposed: isV4SwitchExposed } = useV4Rollout();
 
   const [showAdminsModal, setShowAdminsModal] = useState(false);
   const [showSubOrgForm, setShowSubOrgForm] = useState(false);
@@ -260,7 +261,7 @@ export const Navbar = () => {
 
   const handleCopyToken = async () => {
     try {
-      await window.navigator.clipboard.writeText(getAuthToken());
+      await copyToClipboard(getAuthToken());
       createNotification({
         type: "success",
         text: "Copied current login session token to clipboard"
@@ -550,7 +551,7 @@ export const Navbar = () => {
       </div>
 
       <VersionBadge />
-      {isV4SwitchProminent && (
+      {isV4SwitchExposed && (
         <Button
           variant="outline"
           size="xs"

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { format } from "date-fns";
 import { ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 
@@ -21,7 +21,11 @@ import {
   SheetDescription,
   SheetFooter,
   SheetHeader,
-  SheetTitle
+  SheetTitle,
+  Skeleton,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger
 } from "@app/components/v3";
 import {
   ProjectPermissionSecretScanningFindingActions,
@@ -89,6 +93,77 @@ const FoundInList = ({ resources }: { resources: TSecretScanningFinding["resourc
   );
 };
 
+const NOT_IN_LIST = "This finding isn't in the current list";
+
+const StepButton = ({
+  label,
+  shortcut,
+  blocked,
+  onClick,
+  children
+}: {
+  label: string;
+  shortcut: string;
+  blocked?: string;
+  onClick: () => void;
+  children: ReactNode;
+}) => (
+  <Tooltip>
+    <TooltipTrigger asChild>
+      <span>
+        <IconButton
+          variant="ghost"
+          size="sm"
+          aria-label={label}
+          isDisabled={Boolean(blocked)}
+          onClick={onClick}
+        >
+          {children}
+        </IconButton>
+      </span>
+    </TooltipTrigger>
+    <TooltipContent>{blocked ?? `${label} (${shortcut})`}</TooltipContent>
+  </Tooltip>
+);
+
+const FindingStepper = ({
+  position,
+  onPrevious,
+  onNext
+}: Pick<Props, "position" | "onPrevious" | "onNext">) => (
+  <div className="-ml-2 flex items-center">
+    <StepButton
+      label="Previous finding"
+      shortcut="K"
+      blocked={
+        (!position && NOT_IN_LIST) ||
+        (position?.index === 0 && "Already at the first finding") ||
+        undefined
+      }
+      onClick={onPrevious}
+    >
+      <ChevronUpIcon />
+    </StepButton>
+    <StepButton
+      label="Next finding"
+      shortcut="J"
+      blocked={
+        (!position && NOT_IN_LIST) ||
+        (position && position.index >= position.total - 1 && "Already at the last finding") ||
+        undefined
+      }
+      onClick={onNext}
+    >
+      <ChevronDownIcon />
+    </StepButton>
+    {position && (
+      <span className="ml-1 text-xs whitespace-nowrap text-muted">
+        {position.index + 1} of {position.total}
+      </span>
+    )}
+  </div>
+);
+
 export const FindingDetailSheet = ({
   finding,
   focusResourceId,
@@ -100,8 +175,35 @@ export const FindingDetailSheet = ({
   isReopening
 }: Props) => {
   // the newest location's rule description stands for the finding's
-  const { data: locationPages } = useListSecretScanningFindingLocations(finding?.id ?? "");
-  const latestLocation = locationPages?.pages[0]?.locations[0];
+  const { data: locationPages, isPending: isDescriptionPending } =
+    useListSecretScanningFindingLocations(finding?.id ?? "");
+  const description = locationPages?.pages[0]?.locations[0]?.details.description || undefined;
+  // decided once per finding, so a description that loads late or turns out empty never resizes the header
+  const [slot, setSlot] = useState<{ findingId: string; isReserved: boolean }>();
+  if (finding && slot?.findingId !== finding.id)
+    setSlot({ findingId: finding.id, isReserved: isDescriptionPending || Boolean(description) });
+  const isDescriptionReserved =
+    slot?.findingId === finding?.id ? slot?.isReserved : isDescriptionPending;
+  const isOpen = Boolean(finding);
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (
+      target?.closest(
+        'input, textarea, select, [contenteditable="true"], [role="menu"], [role="listbox"], [role="alertdialog"]'
+      )
+    )
+      return;
+    if (document.querySelectorAll('[role="dialog"]').length > 1) return;
+    if (event.key === "j") onNext();
+    if (event.key === "k") onPrevious();
+  });
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const listener = (event: KeyboardEvent) => onKeyDown(event);
+    document.addEventListener("keydown", listener);
+    return () => document.removeEventListener("keydown", listener);
+  }, [isOpen]);
   const dataSourceNames = [
     ...new Map(
       (finding?.resources ?? []).map((resource) => [resource.dataSourceId, resource.dataSourceName])
@@ -114,40 +216,23 @@ export const FindingDetailSheet = ({
         {finding && (
           <>
             <SheetHeader>
-              <div className="flex items-center gap-1 pr-8">
-                <span className="mr-auto min-w-0 truncate text-xs text-muted">
-                  {dataSourceNames.join(", ")}
-                </span>
-                {position && (
-                  <span className="mr-1 text-xs text-muted">
-                    {position.index + 1} of {position.total}
-                  </span>
-                )}
-                <IconButton
-                  variant="ghost"
-                  size="xs"
-                  aria-label="Previous finding"
-                  isDisabled={!position || position.index === 0}
-                  onClick={onPrevious}
-                >
-                  <ChevronUpIcon />
-                </IconButton>
-                <IconButton
-                  variant="ghost"
-                  size="xs"
-                  aria-label="Next finding"
-                  isDisabled={!position || position.index >= position.total - 1}
-                  onClick={onNext}
-                >
-                  <ChevronDownIcon />
-                </IconButton>
-              </div>
+              <span className="min-w-0 truncate pr-8 text-xs text-muted">
+                {dataSourceNames.join(", ")}
+              </span>
               <div className="flex flex-wrap items-center gap-2">
                 <SheetTitle>{formatSecretScanningRule(finding.rule)}</SheetTitle>
                 <FindingStatusBadge status={finding.status} />
               </div>
-              {latestLocation && (
-                <SheetDescription>{latestLocation.details.description}</SheetDescription>
+              {isDescriptionReserved && (
+                <SheetDescription asChild>
+                  <div className="flex h-5 items-center" title={description}>
+                    {isDescriptionPending ? (
+                      <Skeleton className="h-3 w-2/3" />
+                    ) : (
+                      <span className="truncate">{description}</span>
+                    )}
+                  </div>
+                </SheetDescription>
               )}
             </SheetHeader>
 
@@ -187,7 +272,8 @@ export const FindingDetailSheet = ({
             </div>
 
             <Separator />
-            <SheetFooter>
+            <SheetFooter className="items-center">
+              <FindingStepper position={position} onPrevious={onPrevious} onNext={onNext} />
               <div className="ml-auto">
                 <ProjectPermissionCan
                   I={ProjectPermissionSecretScanningFindingActions.Update}

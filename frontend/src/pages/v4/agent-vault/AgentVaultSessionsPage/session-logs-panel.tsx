@@ -18,6 +18,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { hostPatternCovers } from "@app/helpers/agentVaultHostPattern";
+import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import { canManageAgentVaultServices } from "@app/helpers/agentVaultPermissions";
 import {
   isInfisicalLogHost,
@@ -79,7 +80,8 @@ import css from "./session-logs-panel.module.css";
 const FILTER_SEARCH_STEP = 5000;
 const EMPTY_PAGE_STEP = 5;
 const UPLOAD_RECHECK_MS = 15_000;
-const ROW_HEIGHT = 48;
+// Cipher's default row height. The table is told it so the scroll math here and its virtual rows share one number.
+const ROW_HEIGHT = 40;
 const MIN_TABLE_HEIGHT = 320;
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 const WALK_AHEAD_ROWS = 30;
@@ -239,6 +241,20 @@ const upstreamOf = (record: TAgentVaultSessionLogRecord) =>
 const hostLabelOf = (record: TAgentVaultSessionLogRecord) =>
   isNativeSessionLogRecord(record) && record.service ? record.service : record.host;
 
+// How the request arrived, when not through the forward proxy. A value this frontend doesn't know yet is shown as
+// written.
+const VIA_LABELS: Record<string, string> = {
+  "mcp-gateway": "MCP gateway"
+};
+
+// A request an app made through an MCP gateway says so, and which app, on hover: every row of such a session
+// is the same, so it isn't repeated in the row itself.
+const requestOriginOf = ({ via, client }: TAgentVaultSessionLogRecord) =>
+  [
+    via ? `Through the ${VIA_LABELS[via] ?? via}` : null,
+    client ? `From ${mcpAppLabel(client)}` : null
+  ].filter((line): line is string => Boolean(line));
+
 const truncate = {
   minWidth: 0,
   overflow: "hidden",
@@ -268,8 +284,8 @@ const LOG_COLUMNS: DataTableColumn<TAgentVaultSessionLogRecord>[] = [
     primary: true,
     width: 200,
     text: (record) => hostLabelOf(record),
-    render: (record) => (
-      <Inline gap={8} align="center" wrap={false} style={{ minWidth: 0 }}>
+    render: (record) => {
+      const icon = (
         <ServiceIcon
           hostPattern={
             isSessionEndpoint(record.decision) || isInfisicalLogHost(record)
@@ -278,9 +294,23 @@ const LOG_COLUMNS: DataTableColumn<TAgentVaultSessionLogRecord>[] = [
           }
           serviceType={record.serviceType}
         />
-        <span style={truncate}>{hostLabelOf(record)}</span>
-      </Inline>
-    )
+      );
+      const origin = requestOriginOf(record);
+      return (
+        <Inline gap={8} align="center" wrap={false} style={{ minWidth: 0 }}>
+          {origin.length ? (
+            <Tooltip content={origin.join(". ")}>
+              <span role="img" aria-label={origin.join(". ")}>
+                {icon}
+              </span>
+            </Tooltip>
+          ) : (
+            icon
+          )}
+          <span style={truncate}>{hostLabelOf(record)}</span>
+        </Inline>
+      );
+    }
   },
   {
     id: "request",

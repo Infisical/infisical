@@ -1,4 +1,5 @@
 import { AGENT_VAULT_MAX_REFERENCES_PER_FIELD } from "@app/ee/services/agent-vault/agent-vault-variable-fns";
+import { AUDIT_LOG_MATCH_COUNT_CAP } from "@app/ee/services/audit-log/audit-log-count-fns";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   getSecretRotationConnectionApps,
@@ -121,6 +122,7 @@ export enum ApiDocsTags {
   AgentVaultHooks = "Agent Vault Hooks",
   AgentVaultSessions = "Agent Vault Sessions",
   AgentVaultProxies = "Agent Vault Proxies",
+  AgentVaultMcpGateways = "Agent Vault MCP Gateways",
   AgentVaultMembers = "Agent Vault Members",
   AgentVaultDelegations = "Agent Vault Delegations",
   AgentVaultSessionLogs = "Agent Vault Session Logs",
@@ -1859,6 +1861,8 @@ export const DASHBOARD = {
   }
 } as const;
 
+const AUDIT_LOG_MATCH_COUNT_CAP_LABEL = AUDIT_LOG_MATCH_COUNT_CAP.toLocaleString("en-US");
+
 export const AUDIT_LOGS = {
   EXPORT: {
     projectId:
@@ -1885,6 +1889,10 @@ export const AUDIT_LOGS = {
       "The type of actor to filter audit logs by. Must be provided when the actor parameter targets a non-user actor type (e.g. identity, kmipClient).",
     certificate:
       "Return only events about a certificate. Accepts the certificate's ID, serial number, or SHA-1 or SHA-256 thumbprint (in any case, with or without colons), or a common name, which covers every certificate that uses it. Matches every event that records the certificate's ID, serial number, common name, or certificate request, including renewals, revocations, and approvals."
+  },
+  COUNT: {
+    count: `How many audit logs match the filters. This is at most ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL}.`,
+    truncated: `Whether more than ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} audit logs match. When true, count is ${AUDIT_LOG_MATCH_COUNT_CAP_LABEL} and the exact total is higher.`
   },
   GENERATE_FILTER: {
     prompt: "The question about the audit logs, in plain English.",
@@ -2886,7 +2894,7 @@ export const CERTIFICATE_POLICIES = {
   isCA: "Whether CA certificates are allowed, required or denied. Defaults to denied.",
   maxPathLength: "The longest path length a CA certificate may request: -1 for unlimited, or 0 or more.",
   allowWildcardCertificates:
-    "Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name and DNS SANs must also use ASCII characters, so write internationalized names in their xn-- form. Defaults to true on create; on update, leaving it out keeps the current value.",
+    "Whether certificates may have a wildcard name. When false, a request whose common name or a DNS SAN contains * is refused, whatever the subject and SAN rules allow; * in other SAN types is not affected. When false, the common name must also use ASCII characters, so write an internationalized name in its xn-- form. DNS SANs in a request are converted to that form, but DNS SANs in a CSR must already use it. Defaults to true on create; on update, leaving it out keeps the current value.",
   SAN_RULE: {
     allowed: `${sanRuleValues("this type may take", "allows a SAN equal to the request's common name")} The requester sets the common name, so this allows any value the policy's common name rule allows, unless a denied value matches it.`,
     required: `${sanRuleValues("the request must include", "requires a SAN of this type equal to the request's common name")} If it lists ${RequestReference.CommonName}, a request without a common name is refused.`,
@@ -2998,7 +3006,7 @@ export const ALERTING = {
     enabled: "Whether the alert is enabled. Defaults to true.",
     projectId: "The ID of the project to create the alert in. Optional when the resource belongs to a project.",
     channels:
-      "The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `webhook`, or `pagerduty`."
+      "The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `microsoft-teams` (incoming webhook), `webhook`, or `pagerduty`."
   },
   TEST_CHANNEL: {
     resourceType: "The type of resource the alert watches.",
@@ -3217,6 +3225,10 @@ export const PKI_APPLICATIONS = {
     orderDirection: "The direction to order applications in.",
     isMember: "Set to true to only list applications you are a member of, directly or through a group.",
     isMemberField: "Whether you are a member of the application, directly or through a group."
+  },
+  ENROLLMENT_STATE: {
+    scepUnsupportedReason:
+      "A message saying why this profile can't use SCEP, for example because its certificate authority has a composite key or a composite certificate in its chain. Null when nothing about the certificate authority rules out SCEP. Whether SCEP is set up for the profile is in `scepConfigured`."
   }
 };
 
@@ -3492,12 +3504,20 @@ export const CertificateAuthorities = {
       eabHmacKey: `The External Account Binding (EAB) HMAC key for the ACME Certificate Authority. Required if the ACME provider uses EAB.`,
       dnsResolver: `An optional custom DNS resolver IP address to use for verifying DNS propagation during ACME challenges. Must be a valid IP address (e.g. 8.8.8.8). When not set, the system default DNS resolver is used.`
     },
+    DNS_ZONES: {
+      provider: `The DNS provider that hosts the zone.`,
+      appConnectionId: `The ID of the App Connection used to write domain validation records in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS).`,
+      hostedZoneId: `The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136) and UltraDNS, use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).`,
+      zoneName: `The domain name of the zone, read from the DNS provider when the zone is linked.`
+    },
+    ZEROSSL: {
+      appConnectionId: `The ID of the ZeroSSL app connection to order certificates through.`,
+      dnsZones: `Optional DNS zones (up to 20) used to automate ZeroSSL CNAME domain control validation (DCV). If any domain on an order is outside these zones, the whole order waits for manual validation in ZeroSSL. On update, leaving it out keeps the linked zones, and an empty list unlinks them all.`,
+      dnsZoneAppConnectionId: `The ID of the App Connection used to create and remove the temporary DNS CNAME validation records in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and to create and delete CNAME records in it.`
+    },
     DIGICERT: {
-      dnsZones: `The DNS zones (up to 20) whose domains are validated with DigiCert before each order, renewal and reissue. A domain DigiCert has no active validation for, for the CA's organization, is validated at the apex of the most specific linked zone that contains it: the domain is set to the persistent DNS TXT method and a persistent DNS TXT record is written at _validation-persist.<zone>, which is never removed. If validation can't finish, the order is still placed and waits for validation in CertCentral. Domains in no linked zone are not touched. Rejected unless the CA issues TLS certificates (an SSL product, not code signing, document signing, secure email or verified mark). On update, leaving it out keeps the linked zones unless the purpose changes to code signing, and an empty list unlinks them all.`,
-      dnsZoneProvider: `The DNS provider that hosts the zone.`,
       dnsZoneAppConnectionId: `The ID of the App Connection used to write the persistent DNS TXT record in the zone. It must be the App Connection type the DNS provider uses (AWS for Route 53, GCP for Google Cloud DNS) and needs permission to read the zone and its TXT records and to create TXT records. For Route 53: route53:GetHostedZone, route53:ListResourceRecordSets and route53:ChangeResourceRecordSets.`,
-      dnsZoneHostedZoneId: `The ID of the zone in the DNS provider. For Google Cloud DNS, use the managed zone resource name in the format projects/{projectId}/managedZones/{zoneName}. For DNS Server (RFC 2136), use the zone name, such as example.com. The zone ID is stored and returned as the DNS provider reports it (for Route 53, without the /hostedzone/ prefix).`,
-      dnsZoneName: `The domain name of the zone, read from the DNS provider when the zone is linked.`
+      dnsZones: `The DNS zones (up to 20) whose domains are validated with DigiCert before each order, renewal and reissue. A domain DigiCert has no active validation for, for the CA's organization, is validated at the apex of the most specific linked zone that contains it: the domain is set to the persistent DNS TXT method and a persistent DNS TXT record is written at _validation-persist.<zone>, which is never removed. If validation can't finish, the order is still placed and waits for validation in CertCentral. Domains in no linked zone are not touched. Rejected unless the CA issues TLS certificates (an SSL product, not code signing, document signing, secure email or verified mark). On update, leaving it out keeps the linked zones unless the purpose changes to code signing, and an empty list unlinks them all.`
     },
     AWS_PCA: {
       appConnectionId: `The ID of the AWS App Connection to use for authenticating with AWS Private Certificate Authority (PCA). This connection must have permissions to issue, get, and revoke certificates from the specified PCA.`,
@@ -3525,7 +3545,7 @@ export const CertificateAuthorities = {
       maxPathLength:
         "The maximum number of intermediate CAs that may follow this CA in the certificate / CA chain. A maxPathLength of -1 implies no path limit on the chain.",
       keyAlgorithm:
-        "The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign.",
+        "The key algorithm of the CA's key pair, one of the listed values, such as RSA_2048 or EC_prime256v1. An intermediate CA must use a key algorithm its parent CA can sign. An intermediate CA with a composite ML-DSA algorithm, such as MLDSA87-ECDSA-P384-SHA512, needs a composite parent CA; with an HSM key source only the ECDSA composite algorithms are available, and the Ed25519 ones are not available in FIPS mode.",
       dn: "The CA's distinguished name, built from its subject fields. Not user-supplied.",
       parentCaId:
         "The ID of the CA that signed this CA's certificate, for an intermediate CA. Not user-supplied: set when the certificate is installed.",
@@ -3545,6 +3565,8 @@ export const CertificateAuthorities = {
         "The AWS region the CA's signing key is created in. Required when keySource is 'aws-kms', and returned when reading the CA.",
       externalKeyId:
         "The identifier of the CA's signing key in its key source: the key ARN for AWS KMS, or the key label for HSM. Not user-supplied: the key is created when the CA is created.",
+      postQuantumExternalKeyId:
+        "For a composite CA in AWS KMS or an HSM, the identifier of the ML-DSA key that signs beside the classical key in externalKeyId: the key ARN for AWS KMS, or the key label for HSM. Absent for other CAs. Not user-supplied.",
       crlDistributionPointUrls:
         "Additional CRL Distribution Point URLs (HTTP/HTTPS) embedded in every certificate issued by this CA. Up to 4 URLs; the Infisical-managed CRL endpoint is included by default unless disabled.",
       disableManagedCrlDistributionPointUrl:
@@ -3671,6 +3693,9 @@ export const AppConnections = {
     GODADDY: {
       apiKey: "The GoDaddy API Key used to authenticate with the GoDaddy API.",
       apiSecret: "The GoDaddy API Secret used to authenticate with the GoDaddy API."
+    },
+    ZEROSSL: {
+      apiKey: "The ZeroSSL API Access Key used to authenticate with the ZeroSSL API."
     },
     TRAVISCI: {
       apiToken: "The API token used to authenticate with Travis CI."
@@ -4953,7 +4978,11 @@ export const OidcSSo = {
       "Whether to manage group memberships for the OIDC configuration. If enabled, users will automatically be assigned groups when they sign in, based on which groups they are a member of in the OIDC provider.",
     jwtSignatureAlgorithm: "The algorithm to use for JWT signature verification.",
     mfaClaimName: "The ID token claim that lists the authentication methods the user completed. Defaults to amr.",
-    mfaAmrValues: "Additional MFA claim values, besides 'mfa', that prove the identity provider completed MFA."
+    mfaAmrValues: "Additional MFA claim values, besides 'mfa', that prove the identity provider completed MFA.",
+    groupsClaimName:
+      "The claim that lists the groups a user belongs to, used when group memberships are managed. Defaults to groups. Read from the ID token, or from the userinfo endpoint when the ID token doesn't include it.",
+    additionalScopes:
+      "Scopes to request in addition to openid, profile and email, such as a custom scope your identity provider releases the groups claim under. At most 20. Changing them turns SSO enforcement off; it can be turned back on once someone signs in through OIDC again."
   },
   CREATE_CONFIG: {
     allowedEmailDomains:
@@ -4974,7 +5003,11 @@ export const OidcSSo = {
       "Whether to manage group memberships for the OIDC configuration. If enabled, users will automatically be assigned groups when they sign in, based on which groups they are a member of in the OIDC provider.",
     jwtSignatureAlgorithm: "The algorithm to use for JWT signature verification.",
     mfaClaimName: "The ID token claim that lists the authentication methods the user completed. Defaults to amr.",
-    mfaAmrValues: "Additional MFA claim values, besides 'mfa', that prove the identity provider completed MFA."
+    mfaAmrValues: "Additional MFA claim values, besides 'mfa', that prove the identity provider completed MFA.",
+    groupsClaimName:
+      "The claim that lists the groups a user belongs to, used when group memberships are managed. Defaults to groups. Read from the ID token, or from the userinfo endpoint when the ID token doesn't include it.",
+    additionalScopes:
+      "Scopes to request in addition to openid, profile and email, such as a custom scope your identity provider releases the groups claim under. At most 20. Changing them turns SSO enforcement off; it can be turned back on once someone signs in through OIDC again."
   }
 };
 
@@ -4987,7 +5020,9 @@ export const ORG_SSO_SETTINGS = {
   bypassOrgAuthEnabled:
     "Whether organization admins can still sign in with a password at /login/admin while SSO is enforced.",
   ssoMfaTrust:
-    "Whether MFA performed at the identity provider satisfies the organization's MFA requirement: 'none' or 'signal'. Has no effect unless MFA is enforced."
+    "Whether MFA performed at the identity provider satisfies the organization's MFA requirement: 'none' or 'signal'. Has no effect unless MFA is enforced.",
+  trustSsoEmails:
+    "Whether members signing in through SAML or OIDC for the first time skip email verification, so the instance doesn't need SMTP for them. Only addresses on the organization's verified email domains can sign in either way, and an OIDC sign-in still gets a verification code when the identity provider marks the address unverified. Turn this on only if your identity provider verifies every address it sends. Not available on Infisical Cloud."
 };
 
 export const EMAIL_DOMAINS = {
@@ -5397,7 +5432,7 @@ export const ENCRYPTION_KEY_ROTATION = {
   }
 };
 
-const AGENT_VAULT_VARIABLE_REFERENCES = `Can use up to ${AGENT_VAULT_MAX_REFERENCES_PER_FIELD} references to Agent Vault's variables, written as \`{{KEY}}\`. A reference that repeats counts each time.`;
+const AGENT_VAULT_VARIABLE_REFERENCES = `A project that already has text variables can refer to them here as \`{{KEY}}\` (up to ${AGENT_VAULT_MAX_REFERENCES_PER_FIELD} references, counting each repeat) until variables are retired.`;
 
 export const AGENT_VAULT = {
   projectId: "The ID of the Agent Vault project.",
@@ -5438,6 +5473,8 @@ export const AGENT_VAULT = {
     addSkippedServices: "The services in the request that were already in the access bundle. They're left as they are.",
     name: "The name of the service, unique in the Agent Vault project.",
     accessBundles: "The access bundles the service is in, by name. A member sees only the ones they have been granted.",
+    isGranted:
+      "Whether you hold a grant on the service itself, directly or through a group, rather than only through an access bundle. On a user's behalf, whether both the user and your machine identity hold one.",
     accessBundleId: "The ID of the access bundle.",
     accessBundleName: "The name of the access bundle.",
     createAccessBundleIds:
@@ -5449,9 +5486,9 @@ export const AGENT_VAULT = {
     requiresSetup:
       "true lists only the services that still need your personal values; false leaves them out. Leave it out to list both.",
     granted:
-      "true lists only services in access bundles granted to you, leaving out ones an admin reaches only through their role.",
+      "true lists only services granted to you, on the service itself or through an access bundle, directly or through a group, leaving out ones an admin reaches only through their role.",
     onBehalfOfUserId:
-      "List the services a session on behalf of this user could use: those in an access bundle granted to both the user and your machine identity. accessBundles then lists those shared bundles, and requiresSetup and personalValues refer to the user's personal values, which say only whether each value is set. Only a machine identity whose delegation covers the user can do this, and granted can't be combined with it. Set this or onBehalfOfUserEmail, not both.",
+      "List the services a session on behalf of this user could use: those granted to both the user and your machine identity, on the service itself or through the same access bundle. accessBundles then lists those shared bundles, isGranted says whether both hold a grant on the service itself, and requiresSetup and personalValues refer to the user's personal values, which say only whether each value is set. Only a machine identity whose delegation covers the user can do this, and granted can't be combined with it. Set this or onBehalfOfUserEmail, not both.",
     onBehalfOfUserEmail:
       "Like onBehalfOfUserId, naming the user by email address instead. Set this or onBehalfOfUserId, not both.",
     orderBy: "What to sort services by: name, type, or createdAt.",
@@ -5631,7 +5668,7 @@ export const AGENT_VAULT = {
       "Your personal variables that this value uses. Left out when a machine identity lists services on a user's behalf.",
     values:
       "The values to set, at most one per field the service leaves to its members. A field you leave out keeps its saved value, so after a field becomes member provided you only need to send that one.",
-    value: `The value. Can use up to ${AGENT_VAULT_MAX_REFERENCES_PER_FIELD} references to your personal variables, written as \`{{KEY}}\`. Never returned once saved.`,
+    value: `The value. A project that already has text variables can refer to your personal variables here as \`{{KEY}}\` (up to ${AGENT_VAULT_MAX_REFERENCES_PER_FIELD} references, counting each repeat) until variables are retired. Never returned once saved.`,
     oauth:
       "For the credential-value field of a service that leaves its OAuth sign-in to members: your connection's status, or null if you haven't connected. Null for every other field.",
     serviceOauth:
@@ -5695,7 +5732,7 @@ export const AGENT_VAULT = {
       "The value the proxy puts in place of each `{{KEY}}`. Omit to keep the stored value. On an OAuth variable only `null` is accepted, which disconnects it: its tokens and client secret are deleted until the next sign-in or import.",
     type: "`text` for a value services put in place of `{{KEY}}`, or `oauth` for a sign-in whose access token a service sends as its credential. Fixed when the variable is created.",
     createType:
-      "`text` (the default) for a value services put in place of `{{KEY}}`. `oauth` for a sign-in with an OAuth provider, which needs `oauth`. OAuth variables are always global and count toward the project's limit of 500 global variables.",
+      "`text` (the default) for a value services put in place of `{{KEY}}`, which only a project that already has text variables can create. `oauth` for a sign-in with an OAuth provider, which needs `oauth`. OAuth variables are always global and count toward the project's limit of 500 global variables.",
     typeFilter: "Return only the variables of this type.",
     createValue:
       "The value the proxy puts in place of each `{{KEY}}`. Required for a `text` variable; leave it out for an `oauth` one.",
@@ -5793,6 +5830,8 @@ export const AGENT_VAULT = {
     latestVersion: "The number of the skill's newest version.",
     accessBundles:
       "The access bundles the skill is in, ordered by name. A member sees only the bundles they have been granted.",
+    isGranted:
+      "Whether you hold a grant on the skill itself, directly or through a group, rather than only through an access bundle. On a user's behalf, whether both the user and your machine identity hold one.",
     accessBundleId: "The ID of an access bundle the skill is in.",
     accessBundleName: "The name of the access bundle.",
     createdAt: "When the skill was added.",
@@ -5823,14 +5862,14 @@ export const AGENT_VAULT = {
     search: "Match skills whose name or description contains this text.",
     nameFilter: "Return only the skill with exactly this name.",
     granted:
-      "true lists only skills in access bundles granted to you, directly or through a group, leaving out ones an admin reaches only through their role. Can't be combined with onBehalfOfUserId or onBehalfOfUserEmail.",
+      "true lists only skills granted to you, on the skill itself or through an access bundle, directly or through a group, leaving out ones an admin reaches only through their role. Can't be combined with onBehalfOfUserId or onBehalfOfUserEmail.",
     limit: "The maximum number of skills to return. Defaults to 20.",
     offset: "How many skills to skip.",
     totalCount: "How many skills match the filters, across every page.",
     sessionSkills:
       "The latest version of each skill on the session's access bundle and of each project skill the session was created with, while the session's owner can still reach them, every skill sent with the session, and the built-in infisical-agent-vault skill unless includeBuiltin is false, ordered by name. When a skill sent with the session has the same name as a skill from the project, the project's skill is returned and the sent one is left out.",
     onBehalfOfUserId:
-      "List the skills a session on behalf of this user could use: those in an access bundle granted to both the user and your machine identity. accessBundles then lists those shared bundles. Only a machine identity whose delegation covers the user can do this. Set this or onBehalfOfUserEmail, not both.",
+      "List the skills a session on behalf of this user could use: those granted to both the user and your machine identity, on the skill itself or through the same access bundle. accessBundles then lists those shared bundles, and isGranted says whether both hold a grant on the skill itself. Only a machine identity whose delegation covers the user can do this. Set this or onBehalfOfUserEmail, not both.",
     onBehalfOfUserEmail:
       "Like onBehalfOfUserId, naming the user by email address instead. Set this or onBehalfOfUserId, not both.",
     includeBuiltin:
@@ -5876,7 +5915,7 @@ export const AGENT_VAULT = {
     totalCount: "How many hooks match the filters, across every page."
   },
   MEMBER: {
-    grantedAt: "When the access bundle was granted.",
+    grantedAt: "When the grant was made.",
     userId: "The ID of the user whose Agent Vault membership this is.",
     identityId: "The ID of the machine identity whose Agent Vault membership this is.",
     groupId: "The ID of the group whose Agent Vault membership this is.",
@@ -5924,6 +5963,38 @@ export const AGENT_VAULT = {
     limit: "The maximum number of members to return.",
     offset: "How many members to skip."
   },
+  SERVICE_MEMBER: {
+    userIds: "The IDs of the users to grant the service to.",
+    machineIdentityIds: "The IDs of the machine identities to grant the service to.",
+    groupIds: "The IDs of the groups to grant the service to.",
+    revokeUserIds: "The IDs of the users to revoke the service from.",
+    revokeMachineIdentityIds: "The IDs of the machine identities to revoke the service from.",
+    revokeGroupIds: "The IDs of the groups to revoke the service from.",
+    skipped: "The requested grantees who already held a direct grant on the service and were left as they were.",
+    revokeSkipped: "The requested grantees who held no direct grant on the service, so nothing was revoked.",
+    otherAccess: "How the member can use the service apart from a direct grant of their own.",
+    otherAccessIsAdmin:
+      "Whether the member holds the admin role in the project, directly or through a group, which reaches every service.",
+    otherAccessBundles:
+      "The access bundles that hold the service and are granted to the member or to a group the member is in.",
+    otherAccessGroups: "The groups the member is in that have a direct grant on the service."
+  },
+  SKILL_MEMBER: {
+    userIds: "The IDs of the users to grant the skill to.",
+    machineIdentityIds: "The IDs of the machine identities to grant the skill to.",
+    groupIds: "The IDs of the groups to grant the skill to.",
+    revokeUserIds: "The IDs of the users to revoke the skill from.",
+    revokeMachineIdentityIds: "The IDs of the machine identities to revoke the skill from.",
+    revokeGroupIds: "The IDs of the groups to revoke the skill from.",
+    skipped: "The requested grantees who already held a direct grant on the skill and were left as they were.",
+    revokeSkipped: "The requested grantees who held no direct grant on the skill, so nothing was revoked.",
+    otherAccess: "How the member can use the skill apart from a direct grant of their own.",
+    otherAccessIsAdmin:
+      "Whether the member holds the admin role in the project, directly or through a group, which reaches every skill.",
+    otherAccessBundles:
+      "The access bundles that hold the skill and are granted to the member or to a group the member is in.",
+    otherAccessGroups: "The groups the member is in that have a direct grant on the skill."
+  },
   AVAILABLE_MEMBER: {
     actorTypeFilter: "List only users, only groups or only machine identities.",
     search: "Match candidates by name, username or email address.",
@@ -5938,6 +6009,11 @@ export const AGENT_VAULT = {
   },
   PROXY: {
     proxyId: "The ID of the proxy.",
+    type: "What the token is for: `proxy` for the forward proxy agents use, or `mcp-gateway` for an MCP gateway apps connect to.",
+    accessToken:
+      "The access token an app sent to an MCP gateway. Sent instead of a session token; send exactly one. Only an MCP gateway may send it.",
+    mcpConfig:
+      "An MCP gateway's settings: its public URL and the authorization server apps sign in at. Null for a proxy.",
     name: "The name of the proxy.",
     description: "A description of what this proxy is for.",
     orderBy: "What to sort proxies by: name or createdAt.",
@@ -5950,12 +6026,14 @@ export const AGENT_VAULT = {
     proxyToken:
       "The token the proxy starts with, on as many machines as you need. Shown once, and works until it is rotated or the proxy's access is revoked.",
     rootCa:
-      "The certificate authority Infisical keeps for this proxy: a PEM certificate and its PKCS#8 PEM private key.",
+      "The certificate authority Infisical keeps for this proxy: a PEM certificate and its PKCS#8 PEM private key. Null for an MCP gateway, which has none.",
     rootCaCertificatePem: "The certificate authority's certificate, in PEM form.",
     ca: "The certificate authority the proxy serves, with its certificate in PEM form. Agents trust it to accept the proxy's certificates.",
     rootCaPrivateKey: "The certificate authority's private key, in PKCS#8 PEM form.",
     servedCaCertificate:
       "The certificate authority the proxy serves, in PEM form, when it uses its own instead of Infisical's. Infisical records its fingerprint and returns no `rootCa`.",
+    bootstrapType:
+      "Which command the token was started with, `proxy` or `mcp-gateway`. When it doesn't match what the token belongs to, Infisical refuses with a 403 and records nothing.",
     rootCaFingerprint:
       "The SHA-256 fingerprint of the proxy's certificate authority. Pin this if you want to verify the proxy an agent connects to.",
     rootCaExpiresAt: "When the proxy's certificate authority expires.",
@@ -5970,6 +6048,26 @@ export const AGENT_VAULT = {
     pollInterval: "How often, in seconds, the proxy refreshes its sessions and settings. Between 10 and 300.",
     sessionToken: "The session an agent is running with. A selector, not a second credential.",
     createdAt: "When the proxy was registered."
+  },
+  MCP_GATEWAY: {
+    mcpGatewayId: "The ID of the MCP gateway.",
+    name: "The name of the MCP gateway. Unique among the project's MCP gateways. A proxy may have the same name.",
+    description: "A description of what this MCP gateway is for.",
+    publicUrl:
+      "The public HTTPS address apps reach the MCP gateway at, as an origin with no path, such as `https://mcp.example.com`. Unique within your organization.",
+    mcpUrl: "The MCP URL members paste into an app: the public URL followed by `/mcp`.",
+    pollInterval: "How often, in seconds, the MCP gateway refreshes its settings. Between 10 and 300.",
+    orderBy: "What to sort MCP gateways by: name or createdAt.",
+    orderDirection: "Which way to sort: asc or desc.",
+    search: "Match MCP gateways by name or description.",
+    limit: "The maximum number of MCP gateways to return.",
+    offset: "How many MCP gateways to skip.",
+    heartbeat: "When the MCP gateway last checked in, or `null` if it never has.",
+    isHealthy: "Whether the MCP gateway has checked in recently enough to be considered up.",
+    mcpGatewayToken:
+      "The token the MCP gateway starts with, on as many machines as you need. Shown once, and works until it is rotated or the MCP gateway's access is revoked.",
+    createdAt: "When the MCP gateway was created.",
+    updatedAt: "When the MCP gateway was last changed."
   },
   SESSION_LOGS: {
     chunkId: "The ID of the chunk.",
@@ -6051,6 +6149,12 @@ export const AGENT_VAULT = {
   },
 
   SESSION: {
+    source:
+      "How the session was created: `token` for a session minted with a session token, `app` for one an app signed in to through an MCP gateway.",
+    sourceFilter:
+      "Return only sessions created this way: `token`, `app`, or both separated by commas. Leave it out to return both.",
+    client:
+      "The app a session from an MCP gateway was signed in from: its client ID, the name it gives itself, the client ID's host (null for an OAuth application registered in your organization), and `key`, the app Infisical recognises it as (`claude`, `claude-code`, `chatgpt`, `codex` or `vscode`), or null when it recognises none. Null for a session minted with a token.",
     proxyCaFingerprints:
       "The SHA-256 fingerprints of the certificate authorities the Agent Vault proxies in the session's project serve, as `SHA256:AA:BB:...`.",
     sessionId: "The ID of the session.",
@@ -6182,7 +6286,7 @@ export const AGENT_VAULT = {
     status:
       "Filter by session status: `active`, `revoked` or `expired`. Separate several with commas to match any of them.",
     search:
-      "Match sessions by label, actor name, actor email, the name or email of the user a session was started on behalf of, or access bundle name.",
+      "Match sessions by label, actor name, actor email, the name or email of the user a session was started on behalf of, access bundle name, or the name or client ID of the app a session was signed in from.",
     metadataFilter:
       "Filter by metadata, as `key=value`, such as `metadata=runId=8812`. Repeat the parameter to filter by several entries; a session must match all of them. Keys and values match exactly, after trimming, and a value can't be empty. Up to 20 entries.",
     limit: "The maximum number of sessions to return.",
@@ -6267,8 +6371,24 @@ export const AGENT_VAULT = {
       "The access bundles this user can use and the machine identity can't, so the machine identity can't start sessions over them on the user's behalf. For an Agent Vault admin, this is every access bundle the machine identity can't use. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
     groupMissingAccessBundles:
       "The access bundles granted to this group, or every bundle if the group has the Admin role, that the machine identity can't use. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
+    missingServices:
+      "The services that users the delegation covers are granted directly and the machine identity can't use on their behalf, leaving out services in missingAccessBundles. A session on behalf of a user can use a service only if both are granted it the same way, on the service itself or through the same access bundle. With all-members, this is every such service an Agent Vault admin could use. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
+    userMissingServices:
+      "The services granted directly to this user that the machine identity can't use on the user's behalf, leaving out services in this user's missingAccessBundles. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
+    groupMissingServices:
+      "The services granted directly to this group, or every service if the group has the Admin role, that the machine identity can't use on its members' behalf, leaving out services in this group's missingAccessBundles. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
+    missingSkills:
+      "The skills that users the delegation covers are granted directly and the machine identity can't use on their behalf, leaving out skills in missingAccessBundles. With all-members, this is every such skill an Agent Vault admin could use. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
+    userMissingSkills:
+      "The skills granted directly to this user that the machine identity can't use on the user's behalf, leaving out skills in this user's missingAccessBundles. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
+    groupMissingSkills:
+      "The skills granted directly to this group, or every skill if the group has the Admin role, that the machine identity can't use on its members' behalf, leaving out skills in this group's missingAccessBundles. Always empty when the machine identity reads its own delegation, unless it's an Agent Vault admin.",
     accessBundleId: "The ID of the access bundle.",
     accessBundleName: "The name of the access bundle.",
+    serviceId: "The ID of the service.",
+    serviceName: "The name of the service.",
+    skillId: "The ID of the skill.",
+    skillName: "The name of the skill.",
     createdAt: "When the delegation was set up.",
     updatedAt: "When the delegation was last saved.",
     limit: "The maximum number of delegations to return.",
@@ -6474,3 +6594,245 @@ export const ORG_AI_CONFIG = {
   model: "The ID of the Anthropic model to use, such as 'claude-sonnet-4-5'. Required when connectionId is set.",
   connectionName: "The name of the App Connection."
 };
+
+export const IAC_MANAGEMENT = {
+  PROJECT: {
+    projectId: "The ID of the Infrastructure Management project."
+  },
+  PAGINATION: {
+    offset: "How many items to skip.",
+    limit: "How many items to return, at most 100."
+  },
+  SETTINGS: {
+    settings: "The project's Infrastructure Management settings.",
+    projectId: "The ID of the project the settings belong to.",
+    engine: "The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.",
+    engineVersion: "The engine version runs install, such as 1.10.6. Empty for the custom engine.",
+    customImage: "The container image runs use with the custom engine. Null for other engines.",
+    customCommand: "The shell command runs execute in the custom image. Null for other engines.",
+    workingDirectory:
+      "The directory, relative to the repository root, that holds the configuration. Empty for the root.",
+    autoApply:
+      "Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.",
+    gatewayId: "The ID of the gateway that executes runs. Null when a gateway pool or no executor is set.",
+    gatewayPoolId: "The ID of the gateway pool whose gateways execute runs. Null when a gateway or no executor is set.",
+    currentStateVersionId: "The ID of the state version runs start from. Null before the project has state."
+  },
+  UPDATE_SETTINGS: {
+    engine: "The engine runs use. Switching engine without an engineVersion selects the new engine's default version.",
+    engineVersion: "The engine version runs install, such as 1.10.6. Ignored for the custom engine.",
+    customImage:
+      "The container image to run, such as registry.example.com/team/image:tag. Required for the custom engine.",
+    customCommand: "The shell command runs execute in the custom image. Required for the custom engine.",
+    workingDirectory: "The directory, relative to the repository root, that holds the configuration.",
+    gatewayId:
+      "The ID of the gateway to execute runs. Sending gatewayId or gatewayPoolId replaces the executor, and null for both removes it.",
+    gatewayPoolId:
+      "The ID of the gateway pool to execute runs. Sending gatewayId or gatewayPoolId replaces the executor, and null for both removes it."
+  },
+  LOCK: {
+    lock: "Who holds the project's state lock, or null when the project is unlocked.",
+    kind: "`run` when a run holds the lock, or `user` when someone locked the project by hand.",
+    runId: "The ID of the run that holds the lock.",
+    userId: "The ID of the user who locked the project.",
+    reason: "Why the user locked the project.",
+    lockedAt: "When the lock was taken.",
+    lockReason: "Why you are locking the project, shown to others while it stays locked.",
+    force:
+      "Removes the lock whoever holds it, and ends a run that holds it. Without it, you can only remove a lock you took yourself."
+  },
+  VARIABLE: {
+    variableId: "The ID of the variable.",
+    variables: "The project's variables.",
+    createdVariable: "The created variable.",
+    updatedVariable: "The updated variable.",
+    deletedVariable: "The deleted variable. Its value is always null.",
+    id: "The ID of the variable.",
+    projectId: "The ID of the project the variable belongs to.",
+    key: "The variable's name, unique within its category.",
+    category:
+      "`terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.",
+    value: "The value runs receive.",
+    responseValue:
+      "The value runs receive. Null for a sensitive variable, and for callers who may change but not read variables.",
+    isSensitive: "Hides the value from API responses and masks it in run logs.",
+    isHcl: "Parses the value as HCL instead of a string.",
+    description: "A note on what the variable is for.",
+    updatedAt: "When the variable was last changed."
+  },
+  RUN: {
+    runId: "The ID of the run.",
+    runs: "The runs that match the filter, newest first.",
+    totalCount: "How many runs match the filter in total.",
+    status: "Only return runs in these statuses. Repeat the parameter to filter on more than one.",
+    run: "The run.",
+    jobs: "The run's plan and apply jobs.",
+    createKind:
+      "`plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource. Defaults to `plan-and-apply`.",
+    createMessage: "A note on the run. Defaults to the first line of the commit message.",
+    createBranch: "The branch to run from. Defaults to the branch the project tracks."
+  },
+  RUN_RESPONSE: {
+    id: "The ID of the run.",
+    projectId: "The ID of the project the run belongs to.",
+    status: "Where the run is in its lifecycle, such as `planning`, `needs-confirmation` or `applied`.",
+    kind: "`plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.",
+    trigger: "What started the run: `manual`, `vcs-push` for a push to the tracked branch, or `pull-request`.",
+    message: "A note on the run, by default the first line of the commit message.",
+    branch: "The branch the run's commit was taken from.",
+    commitSha: "The SHA of the commit the run executes.",
+    repository: "The repository the commit belongs to, as owner/name. Null when no repository was connected.",
+    vcsProvider: "The repository host, such as `github`. Null when no repository was connected.",
+    links:
+      "Links to the run's commit, branch and pull request on the repository host. Null when the run has no repository.",
+    commitLink: "A link to the run's commit, or null when it is unknown.",
+    branchLink: "A link to the run's branch, or null when it is unknown.",
+    pullRequestLink: "A link to the pull request that started the run, or null when no pull request did.",
+    pullRequestNumber: "The number of the pull request that started the run, or null when no pull request did.",
+    createdByUserId:
+      "The ID of the user who started the run. Null when a repository event or a machine identity started it.",
+    confirmedByUserId:
+      "The ID of the user who confirmed the plan. Null until someone confirms it, or when it applied automatically.",
+    autoApply: "Whether the run applies its plan without waiting for confirmation.",
+    engine: "The engine the run uses.",
+    engineVersion: "The engine version the run uses. Empty for the custom engine.",
+    workingDirectory: "The directory, relative to the repository root, the run executes in.",
+    resourcesToAdd: "How many resources the plan creates. Null until the plan finishes.",
+    resourcesToChange: "How many resources the plan changes in place. Null until the plan finishes.",
+    resourcesToDestroy: "How many resources the plan destroys. Null until the plan finishes.",
+    errorMessage: "Why the run failed, or null when it has not failed.",
+    startedAt: "When the run started planning, or null before then.",
+    finishedAt: "When the run ended, or null while it is in progress.",
+    createdAt: "When the run was queued."
+  },
+  RUN_JOB: {
+    id: "The ID of the job.",
+    type: "Whether the job plans or applies.",
+    status: "Where the job is: `queued`, `running`, `finished`, `failed` or `canceled`.",
+    gatewayId: "The ID of the gateway that claimed the job, or null before a gateway claims it.",
+    claimedAt: "When a gateway claimed the job, or null before then.",
+    cancelRequestedAt: "When the job was asked to stop, or null when it was not.",
+    finishedAt: "When the job ended, or null while it is queued or running.",
+    exitCode:
+      "The exit code the job reported, or null before it ends. -1 means the gateway could not start or track the job.",
+    errorMessage: "Why the job failed, or null when it has not failed.",
+    createdAt: "When the job was queued."
+  },
+  RUN_LOGS: {
+    cursor: "The nextCursor from the previous read. Omit it to read from the start of the log.",
+    text: "The log output after the cursor.",
+    nextCursor: "The cursor to send to read the output that follows. Null when the run has no output yet.",
+    isComplete: "Whether the run has ended and all of its output has been returned."
+  },
+  PLAN: {
+    plan: "The plan's changes, shaped like the engine's `show -json` output with sensitive values hidden. Null until the plan finishes.",
+    resourceChanges: "Each resource the plan would change, including resources that only move to a new address.",
+    resourceChangesOmitted: "How many more resource changes the plan holds than are listed in resource_changes.",
+    outputChanges: "Each output the plan would change.",
+    outputName: "The output's name.",
+    outputActions: "What the plan does to the output, such as `create`, `update` or `delete`.",
+    outputBefore: "The output's value before the change, hidden when the output is sensitive.",
+    outputAfter: "The output's value after the change, hidden when the output is sensitive.",
+    outputAfterUnknown: "Whether the new value is only known after the apply.",
+    outputSensitive: "Whether the output is sensitive."
+  },
+  STATE_VERSION: {
+    stateVersionId: "The ID of the state version.",
+    versions: "The project's state versions, newest first.",
+    totalCount: "How many state versions the project has.",
+    currentStateVersionId: "The ID of the state version runs start from, or null before the project has state.",
+    importedStateVersion: "The state version the imported file was saved as.",
+    id: "The ID of the state version.",
+    projectId: "The ID of the project the state version belongs to.",
+    version: "The version's number. Numbers count up from 1 in the order versions were saved.",
+    runId: "The ID of the run that wrote this version. Null for an imported state.",
+    createdByUserId: "The ID of the user who imported this version. Null for a version a run wrote.",
+    checksum: "The SHA-256 checksum of the state file, in hex.",
+    lineage: "The state's lineage, which the engine keeps the same across every version of one state.",
+    resourceCount: "The full count of resource instances in this state.",
+    sizeBytes: "The size of the state file in bytes.",
+    createdAt: "When the version was saved."
+  },
+  STATE_SUMMARY: {
+    currentState: "A summary of the project's current state, or null before the project has state.",
+    state: "A summary of the state version.",
+    version: "The state version this summary describes.",
+    resources:
+      "The resources in the state. A very large state lists only some of them; the version's resourceCount is the full count.",
+    address: "The resource's address, such as module.network.aws_vpc.main.",
+    type: "The resource's type, such as aws_vpc.",
+    name: "The resource's name in the configuration.",
+    provider: "The provider that manages the resource.",
+    module: "The module that holds the resource, or empty for the root module.",
+    attributes: "The resource's attributes included in the summary, which are limited to its id.",
+    outputs: "The state's outputs.",
+    outputName: "The output's name.",
+    outputType: "The output's type.",
+    outputValue: "The output's value as text, or (sensitive) for a sensitive output.",
+    outputSensitive: "Whether the output is sensitive."
+  },
+  VCS_CONNECTION: {
+    connection: "The project's repository connection, or null when no repository is connected.",
+    savedConnection: "The saved repository connection.",
+    deletedConnection: "The removed repository connection.",
+    id: "The ID of the repository connection.",
+    projectId: "The ID of the project the repository is connected to.",
+    provider: "The repository host, such as `github`.",
+    appConnectionId: "The ID of the App Connection used to reach the repository.",
+    repository: "The repository, as owner/name.",
+    branch: "The branch the project tracks. Pushes to it start runs.",
+    triggerPaths:
+      "Files or directories, such as modules/network, that a push must change to start a run. Empty means any change starts one.",
+    speculativePlansEnabled:
+      "Whether pull requests into the tracked branch start speculative plans. Pull requests from forks never do.",
+    postPlanComments: "Whether a speculative plan's result is posted as a comment on its pull request."
+  },
+  EXECUTOR: {
+    job: "The claimed job, or null when no job became available while the request waited.",
+    token: "The job token. Send it in the x-infisical-iac-job-token header on every request about this job.",
+    spec: "What the job runs.",
+    jobId: "The ID of the job.",
+    runId: "The ID of the run the job belongs to.",
+    projectId: "The ID of the project the job belongs to.",
+    type: "Whether the job plans or applies.",
+    isSpeculative: "Whether the job is a speculative plan, which reads state but never writes it.",
+    isDestroy: "Whether the job plans or applies the removal of every resource.",
+    engine: "The engine the job uses.",
+    engineVersion: "The engine version to install. Empty for the custom engine.",
+    customImage: "The container image to run with the custom engine. Null for other engines.",
+    customCommand: "The shell command to execute in the custom image. Null for other engines.",
+    workingDirectory: "The directory, relative to the repository root, to run in.",
+    leaseSeconds: "How long the job's lease lasts. A heartbeat or log upload renews it.",
+    maxDurationSeconds: "How long the job may run, counted from when the gateway claimed it.",
+    cancelRequested: "Whether the job was asked to stop. The gateway stops the run when this is true.",
+    sourceUrl: "A URL to download an archive of the run's commit.",
+    variables: "The project's variables, with their values, for the job to use.",
+    variableKey: "The variable's name.",
+    variableValue: "The variable's value.",
+    variableCategory: "`terraform` for an engine input variable, or `env` for an environment variable.",
+    variableIsSensitive: "Whether the value must be masked in the job's output.",
+    variableIsHcl: "Whether the value is HCL instead of a string.",
+    planFile: "The base64-encoded plan file the engine saved.",
+    planJson: "The base64-encoded `show -json` output for the plan.",
+    message: "A confirmation that the request succeeded.",
+    exitCode: "The job's exit code: 0 for success, or -1 when the gateway could not start or track the job.",
+    errorMessage: "Why the job failed, shown on the run.",
+    engineLockId:
+      "The ID of the engine's state lock. The other lock info fields are kept and returned to a caller that is refused.",
+    heldEngineLock: "The lock info of whoever holds the engine's state lock.",
+    writeEngineLockId: "The ID of the engine's state lock held while writing the state."
+  },
+  WEBHOOK: {
+    runIds: "The IDs of the runs the delivery started.",
+    message: "Why the delivery was refused."
+  },
+  GITHUB_CONNECTION: {
+    connectionId: "The ID of the GitHub Infrastructure Management connection.",
+    repositories: "The repositories the connection's GitHub App installation can access.",
+    repositoryId: "The repository's GitHub ID.",
+    repositoryName: "The repository's full name, as owner/name.",
+    repository: "The repository to list branches of, as owner/name.",
+    branches: "The repository's branches.",
+    branchName: "The branch's name."
+  }
+} as const;

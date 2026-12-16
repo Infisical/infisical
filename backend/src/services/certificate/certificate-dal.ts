@@ -167,12 +167,17 @@ export const certificateDALFactory = (db: TDbClient) => {
   const certificateOrm = ormify(db, TableName.Certificate);
 
   // Every certificate insert funnels through here, so no site can forget these.
-  const create = async (data: Omit<TCertificatesInsert, "quotaKey" | "hasWildcard">, tx?: Knex) =>
+  // hasWildcard is passed only for a certificate holding names the row doesn't store (more than one CN).
+  const create = async (
+    data: Omit<TCertificatesInsert, "quotaKey" | "hasWildcard">,
+    tx?: Knex,
+    { hasWildcard }: { hasWildcard?: boolean } = {}
+  ) =>
     certificateOrm.create(
       {
         ...data,
         quotaKey: buildCertificateQuotaKey({ commonName: data.commonName, altNames: data.altNames }),
-        hasWildcard: certificateHasWildcard({ commonName: data.commonName, altNames: data.altNames })
+        hasWildcard: hasWildcard ?? certificateHasWildcard({ commonName: data.commonName, altNames: data.altNames })
       },
       tx
     );

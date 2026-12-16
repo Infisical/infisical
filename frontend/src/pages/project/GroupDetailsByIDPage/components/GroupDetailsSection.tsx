@@ -1,6 +1,7 @@
 import { format } from "date-fns";
 import { CheckIcon, ClipboardListIcon } from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Card,
@@ -56,8 +57,8 @@ export const GroupDetailsSection = ({ groupMembership }: Props) => {
               <Tooltip>
                 <TooltipTrigger asChild>
                   <IconButton
-                    onClick={() => {
-                      navigator.clipboard.writeText(group.id);
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(group.id))) return;
                       setCopyTextId("Copied");
                     }}
                     variant="ghost"

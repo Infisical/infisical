@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { CheckIcon, CopyIcon, Info, TriangleAlertIcon } from "lucide-react";
 import { z } from "zod";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import {
   Alert,
   AlertDescription,
@@ -464,13 +464,12 @@ export const GcpConnectionForm = ({ appConnection, onSubmit }: Props) => {
                             variant="ghost-muted"
                             size="xs"
                             aria-label="copy"
-                            onClick={() => {
+                            onClick={async () => {
                               if (isCopied) {
                                 return;
                               }
 
-                              navigator.clipboard.writeText(expectedAccountIdSuffix);
-
+                              if (!(await copyToClipboardOrNotify(expectedAccountIdSuffix))) return;
                               createNotification({
                                 text: "Copied to clipboard",
                                 type: "info"

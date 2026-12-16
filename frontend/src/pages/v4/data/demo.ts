@@ -17,6 +17,7 @@ import { certificatesDemo } from "./certificates/demo";
 import { codeSigningDemo } from "./code-signing/demo";
 import { homeDemo } from "./home/demo";
 import { hsmConnectorsDemo } from "./hsm-connectors/demo";
+import { infraManagerDemo } from "./infra-manager/demo";
 import { integrationsDemo } from "./integrations/demo";
 import { kmipDemo } from "./kmip/demo";
 import { kmsDemo } from "./kms/demo";
@@ -46,6 +47,7 @@ import { ssoDemo } from "./sso/demo";
 export const demoAdapters: V4Adapters = {
   agentVault: agentVaultDemo,
   agentVaultSettings: agentVaultSettingsDemo,
+  infraManager: infraManagerDemo,
   kms: kmsDemo,
   kmip: kmipDemo,
   org: orgDemo,

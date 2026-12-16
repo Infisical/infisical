@@ -1,15 +1,14 @@
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
+import { RuleViolationError } from "@app/domains/lib/errors";
 import {
-  callPkcs11Endpoint,
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService,
+  GatewayProxyProtocol,
   isRetryablePkcs11RpcError,
   Pkcs11ErrorCode,
   Pkcs11RpcEndpoint
-} from "@app/lib/gateway-v2/pkcs11-rpc";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
+} from "@app/domains/platform/gateway/ce/module";
+import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
 import { HsmGatewayCapability } from "./hsm-connector-fns";
@@ -31,6 +30,12 @@ const POOL_MISSING_CAPABILITY_MESSAGES: Record<HsmGatewayCapability, TMissingCap
       "No HSM-capable gateway in the pool supports ML-DSA keys. Update the pool's gateways to the latest version.",
     unsupportedHsm:
       "None of the HSMs attached to the pool's gateways support ML-DSA keys. Check that your HSM's PKCS#11 driver supports ML-DSA."
+  },
+  [HsmGatewayCapability.MlDsaContext]: {
+    outdatedGateway:
+      "No HSM-capable gateway in the pool supports composite ML-DSA keys. Update the pool's gateways to the latest version.",
+    unsupportedHsm:
+      "None of the HSMs attached to the pool's gateways support ML-DSA signing with a context string, which composite keys need. Check that your HSM's PKCS#11 driver supports the ML-DSA context parameter."
   }
 };
 const GATEWAY_MISSING_CAPABILITY_MESSAGES: Record<HsmGatewayCapability, TMissingCapabilityMessages> = {
@@ -39,6 +44,12 @@ const GATEWAY_MISSING_CAPABILITY_MESSAGES: Record<HsmGatewayCapability, TMissing
       "The HSM Connector's gateway does not support ML-DSA keys. Update the gateway to the latest version.",
     unsupportedHsm:
       "The HSM attached to the HSM Connector's gateway does not support ML-DSA keys. Check that your HSM's PKCS#11 driver supports ML-DSA."
+  },
+  [HsmGatewayCapability.MlDsaContext]: {
+    outdatedGateway:
+      "The HSM Connector's gateway does not support composite ML-DSA keys. Update the gateway to the latest version.",
+    unsupportedHsm:
+      "The HSM attached to the HSM Connector's gateway does not support ML-DSA signing with a context string, which composite keys need. Check that your HSM's PKCS#11 driver supports the ML-DSA context parameter."
   }
 };
 
@@ -48,9 +59,12 @@ type TGatewayRouting = {
 };
 
 type THsmConnectorRoutingDeps = {
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findById">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "listHealthyGateways" | "selectGatewayFromPool">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "listHealthyGateways" | "selectGatewayFromPool">;
 };
 
 const isPkcs11Capable = (capabilities: unknown, requiredCapability?: HsmGatewayCapability): boolean => {
@@ -67,9 +81,9 @@ const pickMissingCapabilityMessage = (messages: TMissingCapabilityMessages, isOu
   isOutdated ? messages.outdatedGateway : messages.unsupportedHsm;
 
 export const hsmConnectorRoutingFactory = ({
-  gatewayV2Service,
-  gatewayV2DAL,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayReadService,
+  gatewayRoutingService
 }: THsmConnectorRoutingDeps) => {
   const pickGateway = async (
     connector: TGatewayRouting,
@@ -84,7 +98,7 @@ export const hsmConnectorRoutingFactory = ({
         });
       }
       if (requiredCapability) {
-        const gateway = await gatewayV2DAL.findById(connector.gatewayId);
+        const gateway = await gatewayReadService.findGatewayById({ gatewayId: connector.gatewayId });
         if (
           gateway &&
           isPkcs11Capable(gateway.capabilities) &&
@@ -107,7 +121,7 @@ export const hsmConnectorRoutingFactory = ({
     // Key material is not portable between HSMs, so a member without the module attached is not an
     // acceptable substitute no matter how idle it is.
     const poolId = connector.gatewayPoolId;
-    const selected = await gatewayPoolService
+    const selected = await gatewayRoutingService
       .selectGatewayFromPool({
         poolId,
         exclude: triedGatewayIds,
@@ -115,8 +129,8 @@ export const hsmConnectorRoutingFactory = ({
         unavailableMessage: NO_CAPABLE_MEMBER_MESSAGE
       })
       .catch(async (err: unknown) => {
-        if (!requiredCapability || !(err instanceof BadRequestError)) throw err;
-        const healthyGateways = await gatewayPoolService.listHealthyGateways(poolId);
+        if (!requiredCapability || !(err instanceof BadRequestError || err instanceof RuleViolationError)) throw err;
+        const healthyGateways = await gatewayRoutingService.listHealthyGateways(poolId);
         const otherPkcs11Members = healthyGateways.filter(
           (gateway) => !triedGatewayIds.has(gateway.id) && isPkcs11Capable(gateway.capabilities)
         );
@@ -159,7 +173,7 @@ export const hsmConnectorRoutingFactory = ({
       }
       triedGatewayIds.add(gatewayId);
 
-      const conn = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+      const conn = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
         gatewayId,
         targetHost: PKCS11_TARGET_HOST,
         targetPort: 0
@@ -171,9 +185,9 @@ export const hsmConnectorRoutingFactory = ({
       }
 
       try {
-        const response = await withGatewayV2Proxy(
+        const response = await gatewayConnectionService.withProxy(
           async (port) =>
-            callPkcs11Endpoint<T>({
+            gatewayConnectionService.agent.pkcs11<T>({
               port,
               endpoint: args.endpoint,
               body: {
@@ -222,7 +236,7 @@ export const hsmConnectorRoutingFactory = ({
     gatewayId: string,
     credentials: THsmConnectorCredentials
   ): Promise<THsmConnectorTestMemberResult> => {
-    const conn = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const conn = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost: PKCS11_TARGET_HOST,
       targetPort: 0
@@ -236,9 +250,11 @@ export const hsmConnectorRoutingFactory = ({
       };
     }
     try {
-      const response = await withGatewayV2Proxy(
+      const response = await gatewayConnectionService.withProxy(
         async (port) =>
-          callPkcs11Endpoint<{ slotInfo: { manufacturer: string; model: string; firmware: string } }>({
+          gatewayConnectionService.agent.pkcs11<{
+            slotInfo: { manufacturer: string; model: string; firmware: string };
+          }>({
             port,
             endpoint: "/v1/test",
             body: {
@@ -272,7 +288,7 @@ export const hsmConnectorRoutingFactory = ({
     if (args.gatewayId) {
       targets.push(args.gatewayId);
     } else if (args.gatewayPoolId) {
-      const healthy = await gatewayPoolService.listHealthyGateways(args.gatewayPoolId);
+      const healthy = await gatewayRoutingService.listHealthyGateways(args.gatewayPoolId);
       for (const g of healthy) {
         if (isPkcs11Capable(g.capabilities)) targets.push(g.id);
       }

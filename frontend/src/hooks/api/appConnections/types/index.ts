@@ -39,6 +39,7 @@ import { TFireworksConnection } from "./fireworks-connection";
 import { TFlyioConnection } from "./flyio-connection";
 import { TGcpConnection } from "./gcp-connection";
 import { TGitHubConnection } from "./github-connection";
+import { TGitHubIacConnection } from "./github-iac-connection";
 import { TGitHubRadarConnection } from "./github-radar-connection";
 import { TGitLabConnection } from "./gitlab-connection";
 import { TGoDaddyConnection } from "./godaddy-connection";
@@ -105,6 +106,7 @@ import { TVercelConnection } from "./vercel-connection";
 import { TWindmillConnection } from "./windmill-connection";
 import { TWinRMConnection } from "./winrm-connection";
 import { TZabbixConnection } from "./zabbix-connection";
+import { TZeroSslConnection } from "./zerossl-connection";
 
 export * from "./1password-connection";
 export * from "./sentinelone-connection";
@@ -143,6 +145,7 @@ export * from "./flyio-connection";
 export * from "./gcp-connection";
 export * from "./github-connection";
 export * from "./github-radar-connection";
+export * from "./github-iac-connection";
 export * from "./gitlab-connection";
 export * from "./hasura-cloud-connection";
 export * from "./hc-vault-connection";
@@ -214,6 +217,7 @@ export type TAppConnection =
   | TAwsConnection
   | TGitHubConnection
   | TGitHubRadarConnection
+  | TGitHubIacConnection
   | TGcpConnection
   | TAzureKeyVaultConnection
   | TAzureAppConfigurationConnection
@@ -284,6 +288,7 @@ export type TAppConnection =
   | TOnaConnection
   | TDigiCertConnection
   | TGoDaddyConnection
+  | TZeroSslConnection
   | TTravisCIConnection
   | TSalesforceConnection
   | TSnowflakeConnection
@@ -381,6 +386,7 @@ export type TRotateAppConnectionCredentialsDTO = {
 //   [AppConnection.AWS]: TAwsConnection;
 //   [AppConnection.GitHub]: TGitHubConnection;
 //   [AppConnection.GitHubRadar]: TGitHubRadarConnection;
+//   [AppConnection.GitHubIac]: TGitHubIacConnection;
 //   [AppConnection.GCP]: TGcpConnection;
 //   [AppConnection.AzureKeyVault]: TAzureKeyVaultConnection;
 //   [AppConnection.AzureAppConfiguration]: TAzureAppConfigurationConnection;

@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { TableName } from "@app/db/schemas";
 import { poolStoreConnection, singleStoreConnection } from "@app/domains/lib/data-access";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
@@ -64,6 +66,41 @@ describe("EmailDomainStore on Postgres", () => {
     expect(saved.toJSON().verifiedAt).toBeInstanceOf(Date);
     expect(await store.countVerifiedInOrg(org.id)).toBe(1);
     expect(await store.isOrgAuthEnforced(org.id)).toBe(true);
+  });
+
+  test("should read the SSO flags of the orgs that exist and whether any of them verified a domain", async () => {
+    // Setup
+    const store = new EmailDomainStore(poolStoreConnection(h.db, () => h.db));
+    const [scimOrg, enforcedOrg, plainOrg] = await Promise.all([
+      h.factories.organization(),
+      h.factories.organization(),
+      h.factories.organization()
+    ]);
+    await h.db(TableName.Organization).where({ id: scimOrg.id }).update({ scimEnabled: true });
+    await h.db(TableName.Organization).where({ id: enforcedOrg.id }).update({ authEnforced: true });
+    const name = `${plainOrg.id}.flags.example.com`;
+    const verified = await store.insert(EmailDomain.create({ orgId: enforcedOrg.id, domain: name }));
+    verified.startVerification();
+    verified.confirm([verified.expectedRecordValue]);
+    await store.save(verified);
+    await store.insert(EmailDomain.create({ orgId: plainOrg.id, domain: `${name}.pending` }));
+
+    // Action
+    const flags = await store.listOrgManagementFlags([scimOrg.id, enforcedOrg.id, plainOrg.id, randomUUID()]);
+
+    // Assert
+    expect(flags.sort((a, b) => a.id.localeCompare(b.id))).toEqual(
+      [
+        { id: scimOrg.id, scimEnabled: true, authEnforced: false },
+        { id: enforcedOrg.id, scimEnabled: false, authEnforced: true },
+        { id: plainOrg.id, scimEnabled: false, authEnforced: false }
+      ].sort((a, b) => a.id.localeCompare(b.id))
+    );
+    expect(await store.listOrgManagementFlags([])).toEqual([]);
+    expect(await store.isDomainVerifiedByAny({ domain: name, orgIds: [enforcedOrg.id] })).toBe(true);
+    expect(await store.isDomainVerifiedByAny({ domain: name, orgIds: [plainOrg.id] })).toBe(false);
+    expect(await store.isDomainVerifiedByAny({ domain: `${name}.pending`, orgIds: [plainOrg.id] })).toBe(false);
+    expect(await store.isDomainVerifiedByAny({ domain: name, orgIds: [] })).toBe(false);
   });
 
   test("should let only one of two orgs claiming the same domain at once through", async () => {

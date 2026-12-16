@@ -5,7 +5,7 @@ description: "Let a machine identity create sessions on behalf of users, so each
 
 A delegation lets a [machine identity](/documentation/platform/identities/machine-identities) create [sessions](/documentation/platform/agent-vault/sessions) on behalf of users in an [Agent Vault project](/documentation/platform/agent-vault/projects). If the machine identity sends a user's email or ID in `onBehalfOf`, it creates the session on behalf of that user. Otherwise, it creates the session as itself.
 
-For a session created on behalf of a user, the [proxy](/documentation/platform/agent-vault/proxies) uses the user's own [personal values](/documentation/platform/agent-vault/http-apis#member-provided-values), not the machine identity's. The session can only use the [access bundles](#access-bundles-and-personal-values) that both the user and the machine identity have access to.
+For a session created on behalf of a user, the [proxy](/documentation/platform/agent-vault/proxies) uses the user's own [personal values](/documentation/platform/agent-vault/http-apis#member-provided-values), not the machine identity's. The session can only use the access bundles, services, and skills that [both the user and the machine identity have access to](#access-bundles-and-personal-values).
 
 Use a delegation when one service starts agents for many people, such as a chat bot that runs an agent for each message, or a task runner that runs an agent for each ticket. Each agent then gets no more access than the person who asked for it.
 
@@ -29,8 +29,8 @@ sequenceDiagram
 
 - The **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership), or an admin of the project who can [set up the delegation](#set-up-a-delegation) for you
 - A machine identity that's a member of the project and can log in with [Universal Auth](/documentation/platform/identities/universal-auth)
-- A [grant](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) for the machine identity on each access bundle its sessions use
-- Users who are [members of the project](/documentation/platform/agent-vault/access-control#product-membership) and have a grant on the access bundles their agents use
+- A [grant](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) for the machine identity on each access bundle its sessions use, or a [direct grant](/documentation/platform/agent-vault/services#direct-grants) on each service and skill its sessions list
+- Users who are [members of the project](/documentation/platform/agent-vault/access-control#product-membership) and have the [same grants](#access-bundles-and-personal-values) as the machine identity on the access bundles, services, and skills their agents use
 
 ## Set up a delegation
 
@@ -121,8 +121,8 @@ curl -X POST https://app.infisical.com/api/v1/agent-vault/sessions \
 
 - In `onBehalfOf`, set either `userEmail` or `userId`, not both
 - In `accessBundle`, name a bundle that both the user and the machine identity can use
-- In `services`, list services from [a bundle that both of them can use](#access-bundles-and-personal-values)
-- In `skills`, list skills from [a bundle that both of them can use](#access-bundles-and-personal-values), or [send skills with the session](/documentation/platform/agent-vault/skills#send-skills-with-a-session)
+- In `services`, list services that [both of them can use the same way](#services-and-skills-you-list)
+- In `skills`, list skills that [both of them can use the same way](#services-and-skills-you-list), or [send skills with the session](/documentation/platform/agent-vault/skills#send-skills-with-a-session)
 - `ttl` defaults to `1h`, instead of the `7d` default for other sessions
 
 <Tip>
@@ -151,7 +151,7 @@ curl "https://app.infisical.com/api/v1/agent-vault/services?projectId=<project-i
   -H "Authorization: Bearer <access-token>"
 ```
 
-The response lists only the services in an access bundle that both the user and the machine identity can use, which are the services a session on the user's behalf can use. For each service, `personalValues` shows whether the user has set up their personal values for it. Add `requiresSetup=false` to list only the services the user has set up.
+The response lists only the services a session on the user's behalf can use: the services in an access bundle that both the user and the machine identity can use, and the services that both of them have a direct grant on. For each service, `personalValues` shows whether the user has set up their personal values for it. Add `requiresSetup=false` to list only the services the user has set up.
 
 ### Find the skills a session can use
 
@@ -162,24 +162,35 @@ curl "https://app.infisical.com/api/v1/agent-vault/skills?projectId=<project-id>
   -H "Authorization: Bearer <access-token>"
 ```
 
-The response lists only the skills in an access bundle that both the user and the machine identity can use, which are the skills a session on the user's behalf can use.
+The response lists only the skills a session on the user's behalf can use: the skills in an access bundle that both the user and the machine identity can use, and the skills that both of them have a direct grant on.
 
 ## Access bundles and personal values
 
 A session created on behalf of a user can use an access bundle only if both the user and the machine identity can use the bundle, and the session uses the user's personal values:
 
-- The user can use the access bundles granted to them, directly or through a group (if the user is an admin of the project, every bundle)
-- The machine identity can use the access bundles granted to it, directly or through a group (if the machine identity is an admin of the project, every bundle)
+- The user can use the access bundles granted to them or to a group they're in (if the user is an admin of the project, every bundle)
+- The machine identity can use the access bundles granted to it or to a group it's in (if the machine identity is an admin of the project, every bundle)
 - The proxy refuses the session's requests to a service until the user [sets up their personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values) for it
 
-Each service you list in `services`, and each skill you list in `skills`, also has to be in a bundle that both of them can use, unless both are admins of the project. Skills you send with the session don't need to be in a bundle.
+### Services and skills you list
 
-If a user or group in the delegation can use an access bundle that isn't granted to the machine identity, Infisical shows the bundle in two places:
+Each service you list in `services`, and each skill you list in `skills`, has to be granted to both the user and the machine identity in the same way:
 
-- In the machine identity's **Delegation** section, the row for the user or group shows the number of excluded bundles, and hovering over the number lists them
-- The [Get delegation](/api-reference/endpoints/agent-vault-delegations/get) endpoint returns the bundles in `missingAccessBundles` (always empty if a machine identity that isn't an admin of the project reads its own delegation)
+- Through an access bundle that both of them can use
+- Through a direct grant on the [service](/documentation/platform/agent-vault/services#direct-grants) or [skill](/documentation/platform/agent-vault/skills#direct-grants) for each of them
 
-To let the machine identity create sessions over one of them, [grant the bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) to the machine identity.
+For example, if the user gets a service through the **on-call** access bundle and the machine identity has a direct grant on it, the session can't use the service. If one of them is an admin of the project, only the other one's grants count. Skills you send with the session don't need a grant.
+
+### Excluded access
+
+If a user or group in the delegation can use an access bundle, service, or skill that a session on their behalf can't, Infisical lists it as excluded in two places:
+
+- In the machine identity's **Delegation** section, the row for the user or group shows the number of excluded items, and hovering over the number lists them (the classic UI counts only access bundles)
+- The [Get delegation](/api-reference/endpoints/agent-vault-delegations/get) endpoint returns the items in `missingAccessBundles`, `missingServices`, and `missingSkills` (always empty if a machine identity that isn't an admin of the project reads its own delegation)
+
+`missingAccessBundles` lists the access bundles granted to the user or group and not to the machine identity. `missingServices` and `missingSkills` list the services and skills that the user or group has a direct grant on, and that a session on their behalf can't use.
+
+To let the machine identity create sessions with one of them, grant the machine identity the [access bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles), or the [service](/documentation/platform/agent-vault/services#grant-a-service-directly) or [skill](/documentation/platform/agent-vault/skills#grant-a-skill-directly) directly.
 
 ## Delegation changes
 
@@ -233,8 +244,8 @@ A delegation lets a machine identity use other people's personal values, so prot
   <Accordion title="Creating the session fails with &quot;No access bundle named ... is granted to this machine identity&quot;">
     The access bundle isn't granted to the machine identity, or no access bundle has that name. [Grant the bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) to the machine identity, or name a bundle the machine identity already has.
   </Accordion>
-  <Accordion title="Creating the session fails with &quot;No access bundle in this project is granted to this machine identity&quot;">
-    The machine identity has no grant on any access bundle in the project. A session on a user's behalf needs the machine identity to have a grant on at least one access bundle, even if the session sends only inline skills. [Grant the machine identity an access bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles).
+  <Accordion title="Creating the session fails with &quot;Nothing in this project is granted to this machine identity&quot;">
+    The machine identity has no grant on any access bundle, service, or skill in the project. A session on a user's behalf needs the machine identity to have at least one grant, even if the session sends only inline skills. Grant the machine identity an [access bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles), or a [service](/documentation/platform/agent-vault/services#grant-a-service-directly) or [skill](/documentation/platform/agent-vault/skills#grant-a-skill-directly) directly.
   </Accordion>
   <Accordion title="Creating the session fails with &quot;This machine identity can't start sessions on behalf of ...&quot;">
     The delegation doesn't cover the user, or no active member of your organization has that email or ID. Check the email or ID you sent, then check the users and groups in the machine identity's delegation.
@@ -243,15 +254,15 @@ A delegation lets a machine identity use other people's personal values, so prot
     The access bundle isn't granted to the user. [Grant the bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) to the user, or name a bundle the user already has.
   </Accordion>
   <Accordion title="Creating the session fails with &quot;This machine identity can't use a service called ...&quot;">
-    No access bundle granted to the machine identity holds the service, or no service has that name. [Grant the machine identity a bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) that holds the service, or use a service from a bundle the machine identity already has.
+    The machine identity has no direct grant on the service and no access bundle that holds it, or no service has that name. Grant the machine identity the [service directly](/documentation/platform/agent-vault/services#grant-a-service-directly) or an [access bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) that holds it, or use a service the machine identity can already use.
   </Accordion>
   <Accordion title="Creating the session fails with &quot;'...' can't use a service called ...&quot;">
-    No access bundle granted to the user holds the service. [Grant the user a bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) that holds the service, or use a service from a bundle the user already has.
+    The user has no direct grant on the service and no access bundle that holds it. Grant the user the [service directly](/documentation/platform/agent-vault/services#grant-a-service-directly) or an [access bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) that holds it, or use a service the user can already use.
   </Accordion>
-  <Accordion title="Creating the session fails with &quot;The service ... isn't in an access bundle granted to both this machine identity and '...'&quot;">
-    The user and the machine identity can each use the service, but through different access bundles. A session on the user's behalf can use a service only if one bundle holds the service and is granted to both of them.
+  <Accordion title="Creating the session fails with &quot;The service ... isn't granted to both this machine identity and '...' the same way&quot;">
+    The user and the machine identity can each use the service, but [not in the same way](#services-and-skills-you-list). A session on the user's behalf can use a service only if both of them have a grant on one access bundle that holds the service, or both of them have a direct grant on the service.
 
-    To see which services the session can use, [list the services on the user's behalf](#find-the-services-a-session-can-use). To use this service, [grant one bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) that holds it to both the user and the machine identity.
+    To see which services the session can use, [list the services on the user's behalf](#find-the-services-a-session-can-use). To use this service, [grant one access bundle](/documentation/platform/agent-vault/access-bundles#manage-access-to-access-bundles) that holds it to both the user and the machine identity, or [grant the service directly](/documentation/platform/agent-vault/services#grant-a-service-directly) to both.
   </Accordion>
 </AccordionGroup>
 

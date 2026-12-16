@@ -21,6 +21,10 @@ export type TGitHubRadarConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.GitHubRadar;
   appClientSlug?: string;
 };
+export type TGitHubIacConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.GitHubIac;
+  appClientSlug?: string;
+};
 
 export type TGcpConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.GCP;
@@ -331,6 +335,10 @@ export type TGoDaddyConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.GoDaddy;
 };
 
+export type TZeroSslConnectionOption = TAppConnectionOptionBase & {
+  app: AppConnection.ZeroSSL;
+};
+
 export type TTravisCIConnectionOption = TAppConnectionOptionBase & {
   app: AppConnection.TravisCI;
 };
@@ -439,6 +447,7 @@ export type TAppConnectionOption =
   | TAwsConnectionOption
   | TGitHubConnectionOption
   | TGitHubRadarConnectionOption
+  | TGitHubIacConnectionOption
   | TGcpConnectionOption
   | TAzureAppConfigurationConnectionOption
   | TAzureKeyVaultConnectionOption
@@ -512,6 +521,7 @@ export type TAppConnectionOption =
   | TOnaConnectionOption
   | TDigiCertConnectionOption
   | TGoDaddyConnectionOption
+  | TZeroSslConnectionOption
   | TTravisCIConnectionOption
   | TSalesforceConnectionOption
   | TSnowflakeConnectionOption
@@ -546,6 +556,7 @@ export type TAppConnectionOptionMap = {
   [AppConnection.AWS]: TAwsConnectionOption;
   [AppConnection.GitHub]: TGitHubConnectionOption;
   [AppConnection.GitHubRadar]: TGitHubRadarConnectionOption;
+  [AppConnection.GitHubIac]: TGitHubIacConnectionOption;
   [AppConnection.GCP]: TGcpConnectionOption;
   [AppConnection.AzureKeyVault]: TAzureKeyVaultConnectionOption;
   [AppConnection.AzureAppConfiguration]: TAzureAppConfigurationConnectionOption;
@@ -619,6 +630,7 @@ export type TAppConnectionOptionMap = {
   [AppConnection.Ona]: TOnaConnectionOption;
   [AppConnection.DigiCert]: TDigiCertConnectionOption;
   [AppConnection.GoDaddy]: TGoDaddyConnectionOption;
+  [AppConnection.ZeroSSL]: TZeroSslConnectionOption;
   [AppConnection.TravisCI]: TTravisCIConnectionOption;
   [AppConnection.Salesforce]: TSalesforceConnectionOption;
   [AppConnection.Snowflake]: TSnowflakeConnectionOption;

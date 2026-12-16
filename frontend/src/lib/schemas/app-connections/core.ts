@@ -6,6 +6,7 @@ import { GitLabAccessTokenType } from "@app/hooks/api/appConnections/gitlab/type
 import { AwsConnectionMethod } from "@app/hooks/api/appConnections/types/aws-connection";
 import { BitbucketConnectionMethod } from "@app/hooks/api/appConnections/types/bitbucket-connection";
 import { GitHubConnectionMethod } from "@app/hooks/api/appConnections/types/github-connection";
+import { GitHubIacConnectionMethod } from "@app/hooks/api/appConnections/types/github-iac-connection";
 import { GitHubRadarConnectionMethod } from "@app/hooks/api/appConnections/types/github-radar-connection";
 import { GitLabConnectionMethod } from "@app/hooks/api/appConnections/types/gitlab-connection";
 import { PostgresConnectionMethod } from "@app/hooks/api/appConnections/types/postgres-connection";
@@ -94,6 +95,10 @@ export const gitHubConnectionFormSchema = z.discriminatedUnion("method", [
 export const gitHubRadarConnectionFormSchema = genericAppConnectionFieldsSchema.extend({
   app: z.literal(AppConnection.GitHubRadar),
   method: z.nativeEnum(GitHubRadarConnectionMethod)
+});
+export const gitHubIacConnectionFormSchema = genericAppConnectionFieldsSchema.extend({
+  app: z.literal(AppConnection.GitHubIac),
+  method: z.nativeEnum(GitHubIacConnectionMethod)
 });
 
 const postgresRootSchema = genericAppConnectionFieldsSchema.extend({

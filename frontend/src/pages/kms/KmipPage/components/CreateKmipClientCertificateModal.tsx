@@ -3,7 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleHelpIcon, CopyIcon, InfoIcon } from "lucide-react";
 import { z } from "zod";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import {
   Button,
   Field,
@@ -124,8 +124,8 @@ const KmipClientCertificateForm = ({
     }
   };
 
-  const handleCopyToClipboard = (text: string, label: string) => {
-    navigator.clipboard.writeText(text);
+  const handleCopyToClipboard = async (text: string, label: string) => {
+    if (!(await copyToClipboardOrNotify(text))) return;
     createNotification({
       text: `${label} copied to clipboard`,
       type: "success"

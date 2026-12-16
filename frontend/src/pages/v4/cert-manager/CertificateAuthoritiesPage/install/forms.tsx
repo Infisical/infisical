@@ -16,6 +16,7 @@ import { downloadTxtFile } from "@app/helpers/download";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { caTypeToNameMap } from "@app/hooks/api/ca/constants";
 import { CaSigningConfigType, CaStatus, CaType } from "@app/hooks/api/ca/enums";
+import { isCompositeAlgorithm } from "@app/hooks/api/certificates/constants";
 
 import { errorMessage, failed, saved } from "../../../access/toast";
 import { useConnectionCreateAction } from "../../../components/connection-create-action";
@@ -99,6 +100,7 @@ export const InternalInstallForm = ({
   onDone
 }: InstallFormProps) => {
   const adapter = useV4Adapter("certificateAuthorities");
+  const { data: ca } = adapter.useCa({ caId, type: CaType.INTERNAL });
   const {
     data: cas = [],
     isPending,
@@ -108,8 +110,15 @@ export const InternalInstallForm = ({
     status: CaStatus.ACTIVE
   });
   const generate = adapter.useGenerateCaCertificate();
+  const isCompositeCa = Boolean(
+    ca?.type === CaType.INTERNAL && isCompositeAlgorithm(ca.configuration.keyAlgorithm)
+  );
   const parents = cas.filter(
-    (entry) => entry.id !== caId && entry.status === CaStatus.ACTIVE && entry.maxPathLength
+    (entry) =>
+      entry.id !== caId &&
+      entry.status === CaStatus.ACTIVE &&
+      entry.maxPathLength &&
+      (!isCompositeCa || isCompositeAlgorithm(entry.keyAlgorithm))
   );
   const [parentCaId, setParentCaId] = useState("");
   const parent = parents.find((entry) => entry.id === parentCaId) ?? parents[0];
@@ -121,6 +130,10 @@ export const InternalInstallForm = ({
   const pathLength = maxPathLength ?? String(parentMax === -1 ? 3 : Math.max(parentMax - 1, 0));
   const pathChoices =
     parentMax === -1 ? PATH_LENGTH_OPTIONS : Array.from({ length: parentMax }, (_, index) => index);
+
+  const emptyParentsDescription = isCompositeCa
+    ? "A composite CA needs a composite parent CA. Create a composite root CA first."
+    : "No active CA can sign this one. Create a root CA first.";
 
   return (
     <form
@@ -158,9 +171,7 @@ export const InternalInstallForm = ({
             (loadError ? "Couldn't load the CAs that can sign this one" : undefined)
           }
           description={
-            !isPending && !loadError && parents.length === 0
-              ? "No active CA can sign this one. Create a root CA first."
-              : undefined
+            !isPending && !loadError && parents.length === 0 ? emptyParentsDescription : undefined
           }
         >
           {isPending ? (

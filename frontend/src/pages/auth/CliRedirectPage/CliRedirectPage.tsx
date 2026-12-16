@@ -4,6 +4,7 @@ import { CheckIcon, CopyIcon, EyeIcon, EyeOffIcon, KeyRoundIcon, TerminalIcon } 
 
 import { AuthPageLayout } from "@app/components/auth/AuthPageLayout";
 import { AuthPagePanel } from "@app/components/auth/AuthPagePanel";
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import {
   Button,
@@ -40,9 +41,9 @@ export const CliRedirectPage = () => {
   const cliToken = getTerminalCliToken();
   const { org_id: dashboardOrgId } = useSearch({ from: "/cli-redirect" });
 
-  const copyUrlToClipboard = () => {
+  const copyUrlToClipboard = async () => {
     if (cliToken) {
-      navigator.clipboard.writeText(cliToken);
+      if (!(await copyToClipboardOrNotify(cliToken))) return;
       setIsUrlCopied(true);
       sessionStorage.removeItem(SessionStorageKeys.CLI_TERMINAL_TOKEN);
     }

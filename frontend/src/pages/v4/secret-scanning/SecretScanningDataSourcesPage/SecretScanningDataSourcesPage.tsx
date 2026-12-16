@@ -42,6 +42,7 @@ import { useParams } from "@tanstack/react-router";
 import { formatDistanceToNowStrict } from "date-fns";
 
 import { SecretScanningUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionSecretScanningDataSourceActions,
   ProjectPermissionSub
@@ -316,23 +317,17 @@ const dataSourceColumns = (
     grow: true,
     text: (row) => row.name,
     render: (row) => (
-      <Stack gap={0} style={{ minWidth: 0 }}>
-        <RowLink
-          link={{
-            to: v4Path("/organizations/$orgId/secret-scanning/data-sources/$type/$dataSourceId"),
-            params: { orgId, type: row.type, dataSourceId: row.id }
-          }}
-          chevron={false}
-        >
-          {row.name}
-        </RowLink>
-        {row.description && (
-          <Meta mono={false} style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-            {row.description}
-          </Meta>
-        )}
-      </Stack>
-    )
+      <RowLink
+        link={{
+          to: v4Path("/organizations/$orgId/secret-scanning/data-sources/$type/$dataSourceId"),
+          params: { orgId, type: row.type, dataSourceId: row.id }
+        }}
+        chevron={false}
+      >
+        {row.name}
+      </RowLink>
+    ),
+    secondary: (row) => row.description
   },
   {
     id: "resources",
@@ -685,9 +680,16 @@ const DataSources = ({ orgId, projectId }: { orgId: string; projectId: string })
   );
 };
 
-export const SecretScanningDataSourcesPage = () => {
+const SecretScanningDataSourcesPageContent = () => {
   const { orgId } = useParams({ from: route });
   const { data: projectId } = useV4Adapter("secretScanning").useProjectId(orgId);
   if (!projectId) return <Loader size="page" label="Loading data sources" />;
   return <DataSources orgId={orgId} projectId={projectId} />;
 };
+
+export const SecretScanningDataSourcesPage = () => (
+  <>
+    <PageTitle title="Secret Scanning Data Sources" />
+    <SecretScanningDataSourcesPageContent />
+  </>
+);

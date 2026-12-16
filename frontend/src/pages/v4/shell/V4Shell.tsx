@@ -21,7 +21,6 @@ import { PageTitle } from "@app/components/PageTitle";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { AccessRestricted, labelledPermission } from "../access/ui";
-import { PreviewBadge } from "../agent-vault/preview-badge";
 import { useAgentVaultSetupSidebar } from "../agent-vault/setup-checklist/SetupChecklist";
 import {
   useCertManagerAdminAccess,
@@ -52,7 +51,8 @@ import {
   projectHome
 } from "./navigation";
 import { NotificationInbox, useNotificationInbox } from "./notifications";
-import { useBlockedProducts } from "./product-access";
+import { isPreviewProduct, PreviewBadge } from "./preview-badge";
+import { useBlockedProducts, useHiddenProducts } from "./product-access";
 import { ProjectGate, useProjectAccess } from "./project-gate";
 import { nameLabel, useProjectName } from "./resource-name";
 import { useSubOrgSwitcher } from "./sub-orgs";
@@ -231,7 +231,9 @@ export const V4Shell = ({
   const sidebarCurrent = at.current ?? (at.projectId ? at.sections[0]?.items[0] : undefined);
   const projectName = useProjectName(at.projectId ?? "");
   const agentVaultSetup = useAgentVaultSetupSidebar(orgId, { ...at, projectId: loadedProjectId });
-  const blocked = useBlockedProducts(orgId);
+  const blockedProducts = useBlockedProducts(orgId);
+  const hidden = useHiddenProducts();
+  const blocked = new Set([...blockedProducts, ...hidden]);
   const approvals = usePendingApprovals(
     at.product === ProjectType.SecretManager ? (loadedProjectId ?? "") : ""
   );
@@ -246,7 +248,7 @@ export const V4Shell = ({
     blocked,
     nested: nav?.levels,
     linkTo: (path, search) => ({ to: resolve(`${base}${path}`), search }) as LinkOptions,
-    projectCounts: { approvals: approvals.changesToReview + approvals.accessToReview },
+    projectCounts: { approvals: approvals.total },
     projectBadges: agentVaultNav.badges,
     productCounts: { requests: pendingCertRequests, "approval-requests": pendingPamRequests }
   });
@@ -296,18 +298,23 @@ export const V4Shell = ({
   };
   const productCrumb: BreadcrumbCrumb | undefined = product && {
     label: product.label,
-    badges: product.type === ProjectType.AgentVault && at.projectId ? <PreviewBadge /> : undefined,
+    badges:
+      isPreviewProduct(product.type) && at.projectId ? (
+        <PreviewBadge type={product.type} />
+      ) : undefined,
     media: <Icon name={product.icon} />,
     href: resolve(`${base}${productHome(product)}`),
     switcher: {
       label: "Switch product",
-      options: products.map((option) => ({
-        value: option.slug,
-        label: option.label,
-        group: "Products",
-        media: <Icon name={option.icon} />,
-        onSelect: () => go(`${base}${productHome(option)}`)
-      })),
+      options: products
+        .filter((option) => !hidden.has(option.type))
+        .map((option) => ({
+          value: option.slug,
+          label: option.label,
+          group: "Products",
+          media: <Icon name={option.icon} />,
+          onSelect: () => go(`${base}${productHome(option)}`)
+        })),
       value: product.slug
     }
   };

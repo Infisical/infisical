@@ -3,7 +3,7 @@ import snowflake from "snowflake-sdk";
 import { executeSnowflakeSql } from "@app/services/app-connection/snowflake";
 
 import { type OneShotOptions } from "../pam-data-explorer-session-handler";
-import { SCHEMAS_QUERY, TABLES_QUERY } from "./pam-snowflake-data-explorer-metadata";
+import { executeAllSnowflakeRows, SCHEMAS_QUERY, TABLES_QUERY } from "./pam-snowflake-data-explorer-metadata";
 import { connectThroughRelay } from "./pam-snowflake-relay-client";
 
 export const snowflakeAccountOf = (opts: OneShotOptions) => (opts.connectionDetails as { account: string }).account;
@@ -18,14 +18,22 @@ const withClient = async <T>(opts: OneShotOptions, fn: (client: snowflake.Connec
 };
 
 export const fetchSchemasOneShot = (opts: OneShotOptions): Promise<{ name: string }[]> =>
-  withClient(opts, (client) => executeSnowflakeSql<{ name: string }>(client, SCHEMAS_QUERY));
+  withClient(opts, (client) =>
+    executeAllSnowflakeRows<{ name: string }>(client, SCHEMAS_QUERY, [], '"name"', opts.maxRowsReturned)
+  );
 
 export const fetchTablesOneShot = (
   opts: OneShotOptions,
   schema: string
 ): Promise<{ name: string; tableType: string }[]> =>
   withClient(opts, (client) =>
-    executeSnowflakeSql<{ name: string; tableType: string }>(client, TABLES_QUERY, [schema])
+    executeAllSnowflakeRows<{ name: string; tableType: string }>(
+      client,
+      TABLES_QUERY,
+      [schema],
+      '"name"',
+      opts.maxRowsReturned
+    )
   );
 
 export const verifyReachabilityOneShot = (opts: OneShotOptions): Promise<void> =>

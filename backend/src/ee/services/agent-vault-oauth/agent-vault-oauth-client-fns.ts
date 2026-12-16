@@ -1,5 +1,5 @@
+import { OauthGrantType } from "@app/lib/auth/oauth";
 import { logger } from "@app/lib/logger";
-import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 
 import { describeServer } from "./agent-vault-oauth-discovery-fns";
 import { TOauthHttpClient, withTimeout } from "./agent-vault-oauth-http-fns";
