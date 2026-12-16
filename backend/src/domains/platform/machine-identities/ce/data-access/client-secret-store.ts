@@ -92,23 +92,26 @@ export class ClientSecretStore implements TClientSecretStore {
     const db = this.connection.writer();
     try {
       const expiredIds = db(TableName.IdentityUaClientSecret)
-        .where({ isClientSecretRevoked: true })
-        .orWhere((qb) => {
-          void qb
-            .where("clientSecretNumUsesLimit", ">", 0)
-            .andWhere(
-              "clientSecretNumUses",
-              ">=",
-              db.ref("clientSecretNumUsesLimit").withSchema(TableName.IdentityUaClientSecret)
-            );
-        })
-        .orWhere((qb) => {
-          void qb
-            .where("clientSecretTTL", ">", 0)
-            .andWhereRaw(
-              `"${TableName.IdentityUaClientSecret}"."createdAt" + make_interval(secs => LEAST("${TableName.IdentityUaClientSecret}"."clientSecretTTL", ?)) < NOW()`,
-              [MAX_CLIENT_SECRET_TTL_SECONDS]
-            );
+        .where((expired) => {
+          void expired
+            .where({ isClientSecretRevoked: true })
+            .orWhere((qb) => {
+              void qb
+                .where("clientSecretNumUsesLimit", ">", 0)
+                .andWhere(
+                  "clientSecretNumUses",
+                  ">=",
+                  db.ref("clientSecretNumUsesLimit").withSchema(TableName.IdentityUaClientSecret)
+                );
+            })
+            .orWhere((qb) => {
+              void qb
+                .where("clientSecretTTL", ">", 0)
+                .andWhereRaw(
+                  `"${TableName.IdentityUaClientSecret}"."createdAt" + make_interval(secs => LEAST("${TableName.IdentityUaClientSecret}"."clientSecretTTL", ?)) < NOW()`,
+                  [MAX_CLIENT_SECRET_TTL_SECONDS]
+                );
+            });
         })
         .select("id")
         .limit(limit);

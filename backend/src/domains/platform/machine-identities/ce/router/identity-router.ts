@@ -9,9 +9,8 @@ import { identityCreationLimit, readLimit, writeLimit } from "@app/server/config
 import { auditSafeText } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
+import { identityMetadataInputSchema } from "./helpers/identity-metadata-schema";
 import { TMachineIdentitiesRouterDeps } from "./types";
-
-const metadataSchema = z.object({ key: z.string().trim().min(1), value: z.string().trim().min(1) });
 
 // Mounted at /api/v1/identities. DELETE /:identityId is served by membershipIdentityService.deleteIdentity: it also
 // removes a parent org's identity from a sub-org, which runs the legacy project access revocation.
@@ -37,7 +36,7 @@ export const registerIdentityRouter = async (
         organizationId: z.string().trim().describe(IDENTITIES.CREATE.organizationId),
         role: z.string().trim().min(1).default(OrgMembershipRole.NoAccess).describe(IDENTITIES.CREATE.role),
         hasDeleteProtection: z.boolean().default(false).describe(IDENTITIES.CREATE.hasDeleteProtection),
-        metadata: metadataSchema.array().optional()
+        metadata: identityMetadataInputSchema.array().optional()
       }),
       response: {
         200: z.object({
@@ -103,7 +102,7 @@ export const registerIdentityRouter = async (
         name: z.string().trim().max(255).optional().describe(IDENTITIES.UPDATE.name),
         role: z.string().trim().min(1).optional().describe(IDENTITIES.UPDATE.role),
         hasDeleteProtection: z.boolean().optional().describe(IDENTITIES.UPDATE.hasDeleteProtection),
-        metadata: metadataSchema.array().optional()
+        metadata: identityMetadataInputSchema.array().optional()
       }),
       response: {
         200: z.object({
