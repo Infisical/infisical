@@ -13,7 +13,6 @@ export {
 export {
   useCreateCa,
   useCreateCaSigningConfig,
-  useCreateCertificate,
   useCreateCertificateV3,
   useDeleteCa,
   useDeleteCaCrossSignedCert,
@@ -39,7 +38,6 @@ export {
   useGetCaAutoRenewal,
   useGetCaCert,
   useGetCaCerts,
-  useGetCaCertTemplates,
   useGetCaCrls,
   useGetCaCrossSignedCert,
   useGetCaCsr,

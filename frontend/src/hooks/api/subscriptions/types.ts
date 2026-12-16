@@ -100,7 +100,6 @@ export type SubscriptionPlan = {
   pkiEnterpriseAlerting: boolean;
   pkiApprovals: boolean;
   pkiSyncs: boolean;
-  pkiLegacyTemplates: boolean;
   pkiCodeSigning: boolean;
   // maxCas caps every CA type, maxInternalCas caps INTERNAL only. Both enforced.
   maxCas: number | null;
