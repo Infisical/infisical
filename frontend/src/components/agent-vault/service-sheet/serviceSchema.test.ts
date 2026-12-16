@@ -18,6 +18,7 @@ import {
   buildServiceSchema,
   certificateAuthorityError,
   credentialLabel,
+  credentialOwnerLabel,
   isOAuthAuthorizationMissing,
   MAX_ALLOWED_TOOLS,
   McpToolScope,
@@ -845,6 +846,39 @@ describe("credentialLabel", () => {
     expect(credentialLabel(AgentVaultServiceType.Http, AgentVaultCredentialType.Basic)).toBe(
       "Basic Auth"
     );
+  });
+});
+
+describe("credentialOwnerLabel", () => {
+  it("names whose credential the proxy adds", () => {
+    const orgOAuth = storedOAuthService();
+    const memberBearer = {
+      ...orgOAuth,
+      credential: {
+        type: AgentVaultCredentialType.Bearer,
+        headerName: "Authorization",
+        headerPrefix: "Bearer",
+        memberProvidedFields: [AgentVaultVariableReferenceField.CredentialValue]
+      }
+    } satisfies TAgentVaultService;
+    const passthrough = {
+      id: "service-2",
+      name: "internal-billing",
+      description: null,
+      type: AgentVaultServiceType.Http,
+      hostPattern: "billing.internal",
+      allowedMethods: null,
+      allowedPathPrefixes: null,
+      credential: { type: AgentVaultCredentialType.Passthrough },
+      customHeaders: [],
+      substitutions: [],
+      createdAt: "2026-10-15T00:00:00.000Z",
+      updatedAt: "2026-10-15T00:00:00.000Z"
+    } satisfies TAgentVaultService;
+
+    expect(credentialOwnerLabel(orgOAuth)).toBe("Organization");
+    expect(credentialOwnerLabel(memberBearer)).toBe("Each member");
+    expect(credentialOwnerLabel(passthrough)).toBe("Pass-through");
   });
 });
 

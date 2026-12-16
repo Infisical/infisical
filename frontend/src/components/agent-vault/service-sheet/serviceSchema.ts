@@ -89,6 +89,11 @@ export const storedMemberFields = (
     ? (service.credential.memberProvidedFields ?? [])
     : [];
 
+export const credentialOwnerLabel = (service: TAgentVaultService) => {
+  if (service.credential.type === AgentVaultCredentialType.Passthrough) return "Pass-through";
+  return storedMemberFields(service).length > 0 ? "Each member" : "Organization";
+};
+
 export const isMemberProvidedOAuthService = (service?: TAgentVaultService | null) =>
   service?.credential.type === AgentVaultCredentialType.OAuth &&
   storedMemberFields(service).length > 0;

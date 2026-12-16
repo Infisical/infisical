@@ -25,11 +25,10 @@ import { UnlinkIcon } from "lucide-react";
 import { accessSummaryOf } from "@app/components/agent-vault/accessSummary";
 import { mcpAppUnavailableReason } from "@app/components/agent-vault/mcpAppAvailability";
 import {
-  credentialLabel,
+  credentialOwnerLabel,
   displayHostPattern,
   hostPatternOf,
-  SERVICE_TYPE_LABELS,
-  storedMemberFields
+  SERVICE_TYPE_LABELS
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import {
   AgentVaultCredentialType,
@@ -149,13 +148,6 @@ const SetupBadge = ({
     </Badge>
   );
 };
-
-const Credential = ({ service }: { service: TAgentVaultService }) => (
-  <Inline gap={6} align="center" wrap={false}>
-    <span>{credentialLabel(service.type, service.credential.type)}</span>
-    {storedMemberFields(service).length > 0 && <SmallText muted>per member</SmallText>}
-  </Inline>
-);
 
 const OAuthAttention = ({ service }: { service: TAgentVaultService }) => {
   const { credential } = service;
@@ -293,7 +285,7 @@ export const ServicesTable = ({
             id: "credential",
             header: "Credential",
             width: 180,
-            render: (service: TListedService) => <Credential service={service} />
+            render: (service: TListedService) => <span>{credentialOwnerLabel(service)}</span>
           } satisfies DataTableColumn<TListedService>,
           {
             id: "access",
