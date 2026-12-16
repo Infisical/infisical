@@ -6,6 +6,7 @@ import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
 import { hasPostgresConstraintViolation } from "@app/lib/errors/postgres";
+import { orgTreeIds } from "@app/lib/knex";
 
 import { WorkflowIntegrationProvider, WorkflowIntegrationStatus } from "../models/enums";
 import { WorkflowIntegration } from "../models/workflow-integration";
@@ -188,12 +189,8 @@ export class WorkflowIntegrationStore implements TWorkflowIntegrationStore {
   async countInOrgTreeOf(orgId: string, options?: TReadOptions): Promise<number> {
     try {
       const knex = this.connection.reader(options);
-      const rootOrgId = knex(TableName.Organization).where("id", orgId).select(knex.raw('coalesce("rootOrgId", "id")'));
       const result = await knex(TableName.WorkflowIntegrations)
-        .whereIn(
-          "orgId",
-          knex(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
-        )
+        .whereIn("orgId", orgTreeIds(knex, orgId))
         .count({ count: "id" })
         .first();
       return toCount(result?.count);

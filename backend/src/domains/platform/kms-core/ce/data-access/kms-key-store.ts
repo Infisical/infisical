@@ -4,6 +4,7 @@ import { KmsKeysSchema, ProjectType, TableName, TKmsKeys } from "@app/db/schemas
 import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
+import { orgTreeIds } from "@app/lib/knex";
 
 import { KmsKey } from "../models/kms-key";
 import { TKmsKeyFilter, TKmsKeyPageQuery, TKmsKeyStore } from "../services/dependencies";
@@ -203,10 +204,7 @@ export class KmsKeyStore implements TKmsKeyStore {
       const knex = this.connection.reader(options);
       const result = (await knex(TableName.KmsKey)
         .join(TableName.ExternalKms, `${TableName.ExternalKms}.kmsKeyId`, `${TableName.KmsKey}.id`)
-        .whereIn(
-          `${TableName.KmsKey}.orgId`,
-          knex(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
-        )
+        .whereIn(`${TableName.KmsKey}.orgId`, orgTreeIds(knex, rootOrgId))
         .count(`${TableName.KmsKey}.id as count`)
         .first()) as { count: string } | undefined;
       return toCount(result?.count);

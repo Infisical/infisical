@@ -41,7 +41,7 @@ export class ExternalKmsService implements TExternalKmsService {
     private readonly kmsDataKeyService: TKmsDataKeyService
   ) {}
 
-  async create({ orgId, name, description, provider, limit }: TCreateExternalKmsInput) {
+  async create({ orgId, name, description, provider, countCap }: TCreateExternalKmsInput) {
     const providerInput = await this.validateNew(provider as TExternalKmsInputSchema, orgId);
     const orgCipher = await this.orgCipher(orgId);
     const { cipherTextBlob } = orgCipher.encryptor({ plainText: Buffer.from(JSON.stringify(providerInput)) });
@@ -54,7 +54,7 @@ export class ExternalKmsService implements TExternalKmsService {
       providerInputsVersion: ExternalKmsProviderInputsVersion.OrgBoundExternalId
     });
     await this.transactionRunner.run(async ({ stores }) => {
-      if (limit) limit.assertWithin(await stores.kmsKeyStore.countExternalInOrgTree(limit.rootOrgId));
+      if (countCap) countCap.assertWithin(await stores.kmsKeyStore.countExternalInOrgTree(countCap.rootOrgId));
       await stores.kmsKeyStore.insert(key);
     });
     return ExternalKmsService.details(key, providerInput);

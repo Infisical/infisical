@@ -2,7 +2,7 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { TableName, TAppConnections } from "@app/db/schemas";
-import { buildFindFilter, ormify, prependTableNameToFindFilter, selectAllTableCols } from "@app/lib/knex";
+import { buildFindFilter, orgTreeIds, ormify, prependTableNameToFindFilter, selectAllTableCols } from "@app/lib/knex";
 import { transformUsageToProjects } from "@app/services/app-connection/app-connection-fns";
 
 import { TAppConnection } from "./app-connection-types";
@@ -208,10 +208,7 @@ export const appConnectionDALFactory = (db: TDbClient) => {
   const countInOrgTree = async (rootOrgId: string, tx?: Knex) => {
     const knex = tx || db.replicaNode();
     const result = await knex(TableName.AppConnection)
-      .whereIn(
-        `${TableName.AppConnection}.orgId`,
-        knex(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
-      )
+      .whereIn(`${TableName.AppConnection}.orgId`, orgTreeIds(knex, rootOrgId))
       .count("id")
       .first();
 

@@ -5,6 +5,7 @@ import { inList, TReadOptions, TStoreConnection, toCount } from "@app/domains/li
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
+import { orgTreeIds } from "@app/lib/knex";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { Relay } from "../models/relay";
@@ -109,10 +110,7 @@ export class RelayStore implements TRelayStore {
     try {
       const reader = this.connection.reader(options);
       const result = (await reader(TableName.Relay)
-        .whereIn(
-          "orgId",
-          reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
-        )
+        .whereIn("orgId", orgTreeIds(reader, rootOrgId))
         .count("id")
         .first()) as { count?: string | number } | undefined;
       return toCount(result?.count);

@@ -3,7 +3,7 @@ import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-a
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
-import { selectAllTableCols } from "@app/lib/knex";
+import { orgTreeIds, selectAllTableCols } from "@app/lib/knex";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { buildGatewayReachableSql } from "../../ce/data-access/gateway-reachability-sql";
@@ -149,10 +149,7 @@ export class GatewayPoolStore implements TGatewayPoolStore {
     try {
       const reader = this.connection.reader(options);
       const result = (await reader(TableName.GatewayPool)
-        .whereIn(
-          "orgId",
-          reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
-        )
+        .whereIn("orgId", orgTreeIds(reader, rootOrgId))
         .count("id")
         .first()) as { count?: string | number } | undefined;
       return toCount(result?.count);

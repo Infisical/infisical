@@ -3,6 +3,7 @@ import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/li
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
+import { orgTreeIds } from "@app/lib/knex";
 
 import { Role } from "../models/role";
 import { TRoleOwner, TRoleStore } from "../services/dependencies";
@@ -100,10 +101,7 @@ export class RoleStore implements TRoleStore {
     try {
       const reader = this.connection.reader(options);
       const result = await reader(TableName.Role)
-        .whereIn(
-          "orgId",
-          reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
-        )
+        .whereIn("orgId", orgTreeIds(reader, rootOrgId))
         .count({ count: "*" })
         .first();
       return toCount(result?.count);

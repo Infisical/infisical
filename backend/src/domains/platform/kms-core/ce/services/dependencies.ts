@@ -187,7 +187,7 @@ export type TCreateExternalKmsInput = {
   provider: { type: string; inputs: unknown };
   // The caller's cap (KMS Core never calls License): given the org tree's external key count inside the insert's
   // transaction, it throws to refuse the key.
-  limit?: { rootOrgId: string; assertWithin(used: number): void };
+  countCap?: { rootOrgId: string; assertWithin(used: number): void };
 };
 
 export type TUpdateExternalKmsInput = {

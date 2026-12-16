@@ -2,6 +2,7 @@ import { TableName, TOauthClients } from "@app/db/schemas";
 import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { OauthGrantType } from "@app/lib/auth/oauth";
 import { DatabaseError } from "@app/lib/errors";
+import { orgTreeIds } from "@app/lib/knex";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { OauthClient } from "../models/oauth-client";
@@ -50,10 +51,7 @@ export class OauthClientStore implements TOauthClientStore {
     try {
       const reader = this.connection.reader(options);
       const result = await reader(TableName.OauthClient)
-        .whereIn(
-          "orgId",
-          reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
-        )
+        .whereIn("orgId", orgTreeIds(reader, rootOrgId))
         .count({ count: "id" })
         .first();
       return toCount(result?.count);

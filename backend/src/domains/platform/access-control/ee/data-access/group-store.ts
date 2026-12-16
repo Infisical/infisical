@@ -5,7 +5,7 @@ import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-a
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
-import { selectAllTableCols } from "@app/lib/knex";
+import { orgTreeIds, selectAllTableCols } from "@app/lib/knex";
 
 import { Group } from "../../ce/models/group";
 import { TOrgGroup, TOrgGroupRoleEntry, TOwnGroupsQuery } from "../../ce/services/dependencies";
@@ -146,10 +146,7 @@ export class GroupStore implements TGroupStore {
     try {
       const reader = this.connection.reader(options);
       const doc = (await reader(TableName.Groups)
-        .whereIn(
-          "orgId",
-          reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
-        )
+        .whereIn("orgId", orgTreeIds(reader, rootOrgId))
         .count({ count: "*" })
         .first()) as { count?: string | number } | undefined;
       return toCount(doc?.count);

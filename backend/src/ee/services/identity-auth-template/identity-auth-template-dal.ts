@@ -4,7 +4,7 @@ import { Knex } from "knex";
 import { TDbClient } from "@app/db";
 import { TableName } from "@app/db/schemas";
 import { BadRequestError } from "@app/lib/errors";
-import { buildFindFilter, ormify } from "@app/lib/knex";
+import { buildFindFilter, orgTreeIds, ormify } from "@app/lib/knex";
 
 import { IdentityAuthTemplateMethod } from "./identity-auth-template-enums";
 
@@ -115,10 +115,7 @@ export const identityAuthTemplateDALFactory = (db: TDbClient) => {
   const countInOrgTree = async (rootOrgId: string, tx?: Knex) => {
     const reader = tx || db;
     const result = (await reader(TableName.IdentityAuthTemplate)
-      .whereIn(
-        "orgId",
-        reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
-      )
+      .whereIn("orgId", orgTreeIds(reader, rootOrgId))
       .count("id")
       .first()) as { count?: string | number } | undefined;
     return Number(result?.count ?? 0);

@@ -1,6 +1,7 @@
 import { TableName, TScimTokens } from "@app/db/schemas";
 import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
+import { orgTreeIds } from "@app/lib/knex";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
 
 import { ScimToken } from "../models/scim-token";
@@ -34,10 +35,7 @@ export class ScimTokenStore implements TScimTokenStore {
     try {
       const reader = this.connection.reader(options);
       const result = await reader(TableName.ScimToken)
-        .whereIn(
-          "orgId",
-          reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
-        )
+        .whereIn("orgId", orgTreeIds(reader, rootOrgId))
         .count({ count: "id" })
         .first();
       return toCount(result?.count);

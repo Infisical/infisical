@@ -67,7 +67,7 @@ export const externalKmsServiceFactory = ({
     }
 
     const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
-    const limit =
+    const countCap =
       resourceLimits.max(ResourceLimit.ExternalKmsPerOrg) === null
         ? undefined
         : {
@@ -81,7 +81,7 @@ export const externalKmsServiceFactory = ({
               })
           };
 
-    return typed(await externalKmsService.create({ orgId: actor.org.id, name, description, provider, limit }));
+    return typed(await externalKmsService.create({ orgId: actor.org.id, name, description, provider, countCap }));
   };
 
   const updateById = async ({ provider, description, actor, id: kmsId, name }: TUpdateExternalKmsDTO) => {
