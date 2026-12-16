@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
-import { ProjectType, TableName, TProjectTemplatesV2, TProjectTemplatesV2Update } from "@app/db/schemas";
+import { AccessScope, ProjectType, TableName, TProjectTemplatesV2, TProjectTemplatesV2Update } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn/string";
 import { ormify } from "@app/lib/knex";
@@ -165,6 +165,45 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     }
   };
 
+  // Membership in any status, direct or through a group, so a deactivated member still counts as belonging to the org.
+  const findOrgMemberActorIds = async (
+    { orgId, userIds, identityIds }: { orgId: string; userIds: string[]; identityIds: string[] },
+    tx: Knex
+  ) => {
+    const members = async (
+      ids: string[],
+      actorColumn: "actorUserId" | "actorIdentityId",
+      groupTable: TableName.UserGroupMembership | TableName.IdentityGroupMembership,
+      groupActorColumn: "userId" | "identityId"
+    ) => {
+      if (!ids.length) return new Set<string>();
+      const orgRows = () =>
+        tx(TableName.Membership)
+          .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+          .where(`${TableName.Membership}.scopeOrgId`, orgId);
+      const [direct, viaGroup] = await Promise.all([
+        orgRows()
+          .whereIn(`${TableName.Membership}.${actorColumn}`, ids)
+          .select(db.ref(actorColumn).withSchema(TableName.Membership).as("actorId")),
+        orgRows()
+          .join(groupTable, `${groupTable}.groupId`, `${TableName.Membership}.actorGroupId`)
+          .whereIn(`${groupTable}.${groupActorColumn}`, ids)
+          .select(db.ref(groupActorColumn).withSchema(groupTable).as("actorId"))
+      ]);
+      return new Set([...direct, ...viaGroup].map((row) => (row as { actorId: string }).actorId));
+    };
+
+    try {
+      const [users, identities] = await Promise.all([
+        members(userIds, "actorUserId", TableName.UserGroupMembership, "userId"),
+        members(identityIds, "actorIdentityId", TableName.IdentityGroupMembership, "identityId")
+      ]);
+      return { userIds: users, identityIds: identities };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find organization member actor ids" });
+    }
+  };
+
   return {
     ...projectTemplateV2Orm,
     findByOrgPaginated,
@@ -172,6 +211,7 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     countByTypeInOrgTree,
     findUsersByUsernames,
     findUsersByIds,
+    findOrgMemberActorIds,
     findByIdInOrg
   };
 };

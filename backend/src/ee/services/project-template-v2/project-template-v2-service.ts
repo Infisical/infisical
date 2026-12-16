@@ -69,18 +69,22 @@ export const projectTemplateV2ServiceFactory = ({
   // Org members are read from the primary: a member the save accepted must not look gone when the view is built from a
   // replica that hasn't caught up, or the editor would drop it on the next save. Users and identities count when they
   // reach the org directly or through a group, and groups when they belong to it or are linked into it from the root.
+  // Adding a member needs active access; one already in the template (`kept`) stays while it is still a member in any
+  // status, so deactivating someone doesn't drop them from the template on the next save.
   const $findOrgMembers = async ({
     orgId,
     users,
     groupIds,
     groupSlugs,
-    identityIds
+    identityIds,
+    kept
   }: {
     orgId: string;
     users: { usernames: string[] } | { userIds: string[] };
     groupIds?: string[];
     groupSlugs?: string[];
     identityIds: string[];
+    kept: { userIds: Set<string>; identityIds: Set<string> };
   }) => {
     const primary = orgDAL.primaryNode();
     const [candidateUsers, orgGroups, candidateIdentities] = await Promise.all([
@@ -92,22 +96,27 @@ export const projectTemplateV2ServiceFactory = ({
         ? machineIdentityService.findByIds(identityIds, { readFrom: ReadFrom.Primary })
         : Promise.resolve([])
     ]);
-    const withAccess = await orgDAL.findActorsWithActiveOrgAccess(
-      {
-        orgId,
-        userIds: candidateUsers.map((user) => user.userId),
-        identityIds: candidateIdentities.map((identity) => identity.id)
-      },
-      primary
-    );
+    const actors = {
+      orgId,
+      userIds: candidateUsers.map((user) => user.userId),
+      identityIds: candidateIdentities.map((identity) => identity.id)
+    };
+    const [withAccess, members] = await Promise.all([
+      orgDAL.findActorsWithActiveOrgAccess(actors, primary),
+      projectTemplateV2DAL.findOrgMemberActorIds(actors, primary)
+    ]);
+    const belongs = (id: string, active: Set<string>, keptIds: Set<string>, memberIds: Set<string>) =>
+      active.has(id) || (keptIds.has(id) && memberIds.has(id));
 
     const groupsById = new Map(orgGroups.map((group) => [group.id, group]));
     return {
-      users: candidateUsers.filter((user) => withAccess.userIds.has(user.userId)),
+      users: candidateUsers.filter((user) => belongs(user.userId, withAccess.userIds, kept.userIds, members.userIds)),
       groups: [...groupsById.values()].filter(
         (group) => groupIds?.includes(group.id) || groupSlugs?.includes(group.slug)
       ),
-      identities: candidateIdentities.filter((identity) => withAccess.identityIds.has(identity.id))
+      identities: candidateIdentities.filter((identity) =>
+        belongs(identity.id, withAccess.identityIds, kept.identityIds, members.identityIds)
+      )
     };
   };
 
@@ -133,7 +142,11 @@ export const projectTemplateV2ServiceFactory = ({
       orgId,
       users: { usernames: users.items.map((user) => user.username) },
       groupSlugs: groups.items.map((group) => group.slug),
-      identityIds
+      identityIds,
+      kept: {
+        userIds: new Set(previous?.users.items.map((user) => user.userId)),
+        identityIds: new Set(previous?.identities.items.flatMap((identity) => identity.identityId ?? []))
+      }
     });
 
     const policy = ProjectProductPolicy.forType(type);
@@ -145,7 +158,10 @@ export const projectTemplateV2ServiceFactory = ({
         (role) => role.slug
       ),
       orgUserIdsByUsername: new Map(orgUsers.map((user) => [user.username.toLowerCase(), user.userId])),
-      orgGroupIdsBySlug: new Map(orgGroups.map((group) => [group.slug, group.id])),
+      orgGroupIdsBySlug: orgGroups.reduce(
+        (bySlug, group) => bySlug.set(group.slug, [...(bySlug.get(group.slug) ?? []), group.id]),
+        new Map<string, string[]>()
+      ),
       orgIdentityIds: new Set(orgIdentities.map((identity) => identity.id))
     });
 
@@ -171,7 +187,8 @@ export const projectTemplateV2ServiceFactory = ({
       orgId: template.orgId,
       users: { userIds },
       groupIds,
-      identityIds
+      identityIds,
+      kept: { userIds: new Set(userIds), identityIds: new Set(identityIds) }
     });
     const usernamesById = new Map(users.map((user) => [user.userId, user.username]));
     const groupsById = new Map(groups.map((group) => [group.id, group]));

@@ -40,7 +40,8 @@ type TResolveProjectTemplateV2DocumentArgs = {
   builtInRoleSlugs: string[];
   // Keyed by lower-cased username.
   orgUserIdsByUsername: Map<string, string>;
-  orgGroupIdsBySlug: Map<string, string>;
+  // Every group in the org with that slug: a native group and one linked in from the root can share a slug.
+  orgGroupIdsBySlug: Map<string, string[]>;
   orgIdentityIds: Set<string>;
   generateId?: () => string;
 };
@@ -173,8 +174,21 @@ export const resolveProjectTemplateV2Document = ({
   findDuplicates(groups.items.map((group) => group.slug)).forEach((slug) =>
     problems.push(`Group "${slug}" is listed more than once.`)
   );
+  // An existing item keeps its saved group while that group still has the slug, so a shared slug never swaps it.
+  const previousGroupIdsByItemId = new Map(previous?.groups.items.map((group) => [group.id, group.groupId]) ?? []);
+  const resolveGroupId = ({ id, slug }: { id?: string; slug: string }) => {
+    const candidates = orgGroupIdsBySlug.get(slug) ?? [];
+    const savedGroupId = id ? previousGroupIdsByItemId.get(id) : undefined;
+    if (savedGroupId && candidates.includes(savedGroupId)) return savedGroupId;
+    return candidates.length === 1 ? candidates[0] : undefined;
+  };
   groups.items.forEach((group) => {
-    if (!orgGroupIdsBySlug.has(group.slug)) problems.push(`Group "${group.slug}" does not exist in this organization.`);
+    const candidates = orgGroupIdsBySlug.get(group.slug) ?? [];
+    if (!candidates.length) problems.push(`Group "${group.slug}" does not exist in this organization.`);
+    else if (!resolveGroupId(group))
+      problems.push(
+        `More than one group in this organization has the slug "${group.slug}", so it can't be added by slug. Rename one of them first.`
+      );
     checkMemberRoles(`Group "${group.slug}"`, group.roles);
   });
 
@@ -246,7 +260,7 @@ export const resolveProjectTemplateV2Document = ({
       strict: groups.strict,
       items: groupItems.map(({ id, slug, roles: groupRoles }) => ({
         id,
-        groupId: orgGroupIdsBySlug.get(slug) ?? "",
+        groupId: resolveGroupId({ id, slug }) ?? "",
         roles: groupRoles
       }))
     },

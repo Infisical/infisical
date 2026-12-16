@@ -39,7 +39,10 @@ const resolve = (input: TProjectTemplateV2DocumentInput, options: { previous?: T
     allowsEnvironments: true,
     builtInRoleSlugs: ["admin", "member", "viewer", "no-access"],
     orgUserIdsByUsername: new Map([["ada@example.com", "user-1"]]),
-    orgGroupIdsBySlug: new Map([["platform", "group-1"]]),
+    orgGroupIdsBySlug: new Map([
+      ["platform", ["group-1"]],
+      ["shared", ["group-native", "group-linked"]]
+    ]),
     orgIdentityIds: new Set(["identity-1"]),
     generateId: () => {
       nextId += 1;
@@ -197,6 +200,32 @@ describe("resolveProjectTemplateV2Document", () => {
     expect(definition.users.items).toEqual([]);
   });
 
+  test("refuses adding a group by a slug more than one group in the org has", () => {
+    const { problems } = resolve(
+      document({ groups: { strict: false, items: [{ slug: "shared", roles: ["viewer"] }] } })
+    );
+
+    expect(problems).toEqual([
+      'More than one group in this organization has the slug "shared", so it can\'t be added by slug. Rename one of them first.'
+    ]);
+  });
+
+  test("keeps an existing item's group when another group shares its slug", () => {
+    const GROUP_ITEM_ID = "6f1d1d36-5b8f-4a43-9a4e-2f3a8f6d1a04";
+    const { problems, definition } = resolve(
+      document({ groups: { strict: false, items: [{ id: GROUP_ITEM_ID, slug: "shared", roles: ["viewer"] }] } }),
+      {
+        previous: {
+          ...previous,
+          groups: { strict: false, items: [{ id: GROUP_ITEM_ID, groupId: "group-linked", roles: ["viewer"] }] }
+        }
+      }
+    );
+
+    expect(problems).toEqual([]);
+    expect(definition.groups.items[0].groupId).toBe("group-linked");
+  });
+
   test("refuses strict sections until strict mode is available", () => {
     const { problems } = resolve(
       document({
@@ -214,7 +243,7 @@ describe("resolveProjectTemplateV2Document", () => {
       allowsEnvironments: false,
       builtInRoleSlugs: ["admin"],
       orgUserIdsByUsername: new Map(),
-      orgGroupIdsBySlug: new Map(),
+      orgGroupIdsBySlug: new Map<string, string[]>(),
       orgIdentityIds: new Set()
     });
 

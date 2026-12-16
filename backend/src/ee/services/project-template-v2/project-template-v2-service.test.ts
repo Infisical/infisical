@@ -74,6 +74,7 @@ const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) =
       id === template.id && orgId === template.orgId ? template : undefined
     ),
     findUsersByIds: vi.fn(async () => [] as { userId: string; username: string }[]),
+    findOrgMemberActorIds: vi.fn(async () => ({ userIds: new Set<string>(), identityIds: new Set<string>() })),
     findOne: vi.fn(async (filter: { id?: string; orgId: string; name?: string }) => {
       if (filter.orgId !== template.orgId) return undefined;
       if (filter.id && filter.id !== template.id) return undefined;
@@ -173,6 +174,24 @@ describe("project template v2 service", () => {
     const { service } = buildService({ template: storedTemplate({ orgId: "org-2" }) });
 
     await expect(service.getTemplateById({ actor, templateId: TEMPLATE_ID })).rejects.toThrow(NotFoundError);
+  });
+
+  test("keeps a deactivated member who still belongs to the organization", async () => {
+    const { service, dal, orgDAL } = buildService({
+      template: storedTemplate({
+        definition: {
+          ...definition,
+          users: { strict: false, items: [{ id: "item-1", userId: "user-1", roles: ["member"] }] }
+        }
+      })
+    });
+    dal.findUsersByIds.mockResolvedValueOnce([{ userId: "user-1", username: "ada@example.com" }]);
+    orgDAL.findActorsWithActiveOrgAccess.mockResolvedValueOnce({ userIds: new Set(), identityIds: new Set() });
+    dal.findOrgMemberActorIds.mockResolvedValueOnce({ userIds: new Set(["user-1"]), identityIds: new Set() });
+
+    const template = await service.getTemplateById({ actor, templateId: TEMPLATE_ID });
+
+    expect(template.accessControl.users.items[0].username).toBe("ada@example.com");
   });
 
   test("returns no username for a user who left the organization", async () => {
