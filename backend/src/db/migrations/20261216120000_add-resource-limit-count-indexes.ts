@@ -25,6 +25,12 @@ const INDEXES = [
     definition: `ON "${TableName.AppConnection}" ("orgId")`
   },
   {
+    table: TableName.AppConnection,
+    column: "projectId",
+    name: "idx_app_connections_project_id",
+    definition: `ON "${TableName.AppConnection}" ("projectId") WHERE "projectId" IS NOT NULL`
+  },
+  {
     table: TableName.ScimToken,
     column: "orgId",
     name: "idx_scim_tokens_org_id",

@@ -85,6 +85,7 @@ import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { getResourceLimits, ResourceLimit, resourceLimitsForPlan } from "@app/lib/resource-limits";
 import { recordLegacyRootKeyUsageMetric } from "@app/lib/telemetry/metrics";
 import { OrgServiceActor, TActorInput } from "@app/lib/types";
+import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { TPkiSubscriberDALFactory } from "@app/services/pki-subscriber/pki-subscriber-dal";
 import { TSecretSyncDALFactory } from "@app/services/secret-sync/secret-sync-dal";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
@@ -194,6 +195,7 @@ type TProjectServiceFactoryDep = {
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "invalidateSecretCacheByProjectId">;
   honeyTokenDAL: Pick<THoneyTokenDALFactory, "countByOrgId" | "countByProjectIdIncludingDeletedEnvironments">;
   secretSyncDAL: Pick<TSecretSyncDALFactory, "countByOrgId" | "countByProjectId">;
+  appConnectionDAL: Pick<TAppConnectionDALFactory, "countInOrgTree" | "countByProjectId">;
 };
 
 export type TProjectServiceFactory = ReturnType<typeof projectServiceFactory>;
@@ -251,7 +253,8 @@ export const projectServiceFactory = ({
   dynamicSecretQueueService,
   secretV2BridgeDAL,
   honeyTokenDAL,
-  secretSyncDAL
+  secretSyncDAL,
+  appConnectionDAL
 }: TProjectServiceFactoryDep) => {
   // The (orgId, slug) unique index already refuses a taken slug; this only names the cause when the holder is
   // a project pending deletion.
@@ -436,6 +439,33 @@ export const projectServiceFactory = ({
             });
           }
         }
+      }
+
+      // Checked here rather than on save, so a template saved before a plan change is held to today's caps too.
+      if (projectTemplate) {
+        const templateRoles = projectTemplate.packedRoles;
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.ProjectRolesPerProject,
+          used: 0,
+          adding: templateRoles.length,
+          describe: (max) =>
+            `Project template '${projectTemplate.name}' has ${templateRoles.length} custom roles, more than the ${max} your plan allows in a project. Remove roles from the template or upgrade your plan.`
+        });
+        // Mirrors project create, which skips members left with no role it knows.
+        const knownRoles = new Set<string>([
+          ...Object.values(ProjectMembershipRole),
+          ...templateRoles.map((role) => role.slug)
+        ]);
+        const templateGroupCount = templateMembers.filter(
+          (member) => member.actor.type === "group" && member.roles.some((role) => knownRoles.has(role))
+        ).length;
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.GroupMembershipsPerProject,
+          used: 0,
+          adding: templateGroupCount,
+          describe: (max) =>
+            `Project template '${projectTemplate.name}' adds ${templateGroupCount} groups, more than the ${max} your plan allows in a project. Remove groups from the template or upgrade your plan.`
+        });
       }
 
       // The creator becomes the project's admin, unless the template already added it with the roles it gives.
@@ -735,6 +765,20 @@ export const projectServiceFactory = ({
               throw new BadRequestError({
                 message:
                   "Failed to restore project due to project limit reached. Upgrade plan or remove an existing project."
+              });
+            }
+          }
+
+          // A deleted project's app connections don't count toward the cap, so restoring it can exceed it.
+          if (resourceLimits.max(ResourceLimit.AppConnectionsPerOrg) !== null) {
+            const projectConnectionCount = await appConnectionDAL.countByProjectId(project.id, tx);
+            if (projectConnectionCount) {
+              resourceLimits.assertWithin({
+                limit: ResourceLimit.AppConnectionsPerOrg,
+                used: await appConnectionDAL.countInOrgTree(dto.actor.org.rootOrgId, tx),
+                adding: projectConnectionCount,
+                describe: (max) =>
+                  `Restoring this project would bring your organization and its sub-organizations past the maximum of ${max} app connections. Delete app connections you no longer use before restoring it.`
               });
             }
           }

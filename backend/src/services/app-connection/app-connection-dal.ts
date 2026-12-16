@@ -218,6 +218,11 @@ export const appConnectionDALFactory = (db: TDbClient) => {
     return parseInt(String((result as { count?: string | number } | undefined)?.count || "0"), 10);
   };
 
+  const countByProjectId = async (projectId: string, tx?: Knex) => {
+    const result = await (tx || db.replicaNode())(TableName.AppConnection).where({ projectId }).count("id").first();
+    return parseInt(String(result?.count || "0"), 10);
+  };
+
   // Device posture keeps connection IDs in JSON, so no foreign key stops a delete
   const findDevicePostureUsage = async (connectionId: string, tx?: Knex) => {
     const providers = JSON.stringify([{ connectionId }]);
@@ -250,6 +255,7 @@ export const appConnectionDALFactory = (db: TDbClient) => {
     countByGatewayId,
     findByGatewayPoolId,
     countByGatewayPoolId,
-    countInOrgTree
+    countInOrgTree,
+    countByProjectId
   };
 };

@@ -2123,7 +2123,8 @@ export const registerRoutes = async (
     dynamicSecretQueueService,
     secretV2BridgeDAL,
     honeyTokenDAL,
-    secretSyncDAL
+    secretSyncDAL,
+    appConnectionDAL
   });
 
   const projectEnvQueue = projectEnvQueueFactory({

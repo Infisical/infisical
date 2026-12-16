@@ -260,6 +260,188 @@ describe("ProjectService.createProject", () => {
   });
 });
 
+describe("project template caps", () => {
+  const setupTemplate = (template: {
+    packedRoles: { slug: string }[];
+    groups: { groupSlug: string; roles: string[] }[];
+  }) => {
+    const tx = { raw: vi.fn(), executionPromise: Promise.resolve() };
+    const createProject = vi.fn().mockResolvedValue({ id: "project", orgId: "root" });
+    const licenseService = new FakeLicenseService();
+    const service = projectServiceFactory({
+      orgDAL: { findOne: vi.fn().mockResolvedValue({ id: "root" }) },
+      projectDAL: {
+        countActiveByTypeInOrgTree: vi.fn().mockResolvedValue(0),
+        transaction: vi.fn(<T>(cb: (trx: unknown) => Promise<T>) => cb(tx))
+      },
+      orgPermissionService: { getOrgPermission: vi.fn().mockResolvedValue({ cannot: () => false }) },
+      licenseService,
+      projectTemplateService: { getTemplateByName: vi.fn().mockResolvedValue({ name: "my-template", ...template }) },
+      groupDAL: {
+        find: vi
+          .fn()
+          .mockResolvedValue(template.groups.map(({ groupSlug }) => ({ id: `group-${groupSlug}`, slug: groupSlug })))
+      },
+      userDAL: { findUserEncKeyByUserId: vi.fn().mockResolvedValue({ id: "user" }) },
+      projectManagementService: { within: () => ({ createProject }) }
+    } as unknown as Parameters<typeof projectServiceFactory>[0]);
+
+    const create = () =>
+      service.createProject({
+        actor: {
+          principal: { type: ActorType.USER, id: "user" },
+          org: { id: "root", rootOrgId: "root" }
+        } as TActorContext,
+        projectName: "Apollo",
+        type: ProjectType.SecretManager,
+        createDefaultEnvs: false,
+        template: "my-template"
+      });
+
+    return { create, createProject, licenseService };
+  };
+
+  const onCloud = async (run: () => Promise<void>) => {
+    config.isCloud = true;
+    try {
+      await run();
+    } finally {
+      config.isCloud = false;
+    }
+  };
+
+  test("should refuse a template with more custom roles than the plan allows in a project", () =>
+    onCloud(async () => {
+      // Setup
+      const { create, createProject, licenseService } = setupTemplate({
+        packedRoles: [{ slug: "deployer" }, { slug: "auditor" }],
+        groups: []
+      });
+      licenseService.setPlan("root", { platformProjectRolesPerProjectLimit: 1 });
+
+      // Action
+      const result = create();
+
+      // Assert
+      await expect(result).rejects.toThrow(
+        "Project template 'my-template' has 2 custom roles, more than the 1 your plan allows in a project. Remove roles from the template or upgrade your plan."
+      );
+      expect(createProject).not.toHaveBeenCalled();
+    }));
+
+  test("should refuse a template that adds more groups than the plan allows in a project", () =>
+    onCloud(async () => {
+      // Setup
+      const { create, createProject, licenseService } = setupTemplate({
+        packedRoles: [],
+        groups: [
+          { groupSlug: "eng", roles: [ProjectMembershipRole.Viewer] },
+          { groupSlug: "ops", roles: [ProjectMembershipRole.Member] }
+        ]
+      });
+      licenseService.setPlan("root", { platformGroupMembershipsPerProjectLimit: 1 });
+
+      // Action
+      const result = create();
+
+      // Assert
+      await expect(result).rejects.toThrow(
+        "Project template 'my-template' adds 2 groups, more than the 1 your plan allows in a project."
+      );
+      expect(createProject).not.toHaveBeenCalled();
+    }));
+
+  test("should not count a template group that project create would skip for having no known role", () =>
+    onCloud(async () => {
+      // Setup
+      const { create, createProject, licenseService } = setupTemplate({
+        packedRoles: [],
+        groups: [
+          { groupSlug: "eng", roles: [ProjectMembershipRole.Viewer] },
+          { groupSlug: "ops", roles: ["missing"] }
+        ]
+      });
+      licenseService.setPlan("root", { platformGroupMembershipsPerProjectLimit: 1 });
+
+      // Action
+      await create().catch(() => undefined);
+
+      // Assert
+      expect(createProject).toHaveBeenCalledOnce();
+    }));
+});
+
+describe("restoring a project", () => {
+  const setupRestore = () => {
+    const tx = { raw: vi.fn() };
+    const restoreProject = vi.fn().mockResolvedValue({ id: "project", orgId: "root" });
+    const appConnectionDAL = {
+      countByProjectId: vi.fn().mockResolvedValue(0),
+      countInOrgTree: vi.fn().mockResolvedValue(0)
+    };
+    const licenseService = new FakeLicenseService();
+    const deleted = {
+      id: "project",
+      orgId: "root",
+      name: "Apollo",
+      slug: "apollo",
+      type: ProjectType.SecretManager,
+      deleteAfter: new Date(Date.now() + 24 * 60 * 60 * 1000)
+    };
+    const service = projectServiceFactory({
+      projectDAL: {
+        countActiveByTypeInOrgTree: vi.fn().mockResolvedValue(0),
+        transaction: vi.fn(<T>(cb: (trx: unknown) => Promise<T>) => cb(tx))
+      },
+      licenseService,
+      keyStore: { acquireLock: vi.fn().mockResolvedValue({ release: vi.fn() }) },
+      dynamicSecretLeaseDAL: { findExpiredByProjectId: vi.fn().mockResolvedValue([]) },
+      dynamicSecretQueueService: { unsetRestoredLeaseRevocation: vi.fn() },
+      honeyTokenDAL: { countByProjectIdIncludingDeletedEnvironments: vi.fn().mockResolvedValue(0) },
+      secretSyncDAL: { countByProjectId: vi.fn().mockResolvedValue(0) },
+      appConnectionDAL,
+      projectManagementService: {
+        findDeletedProject: vi.fn().mockResolvedValue(deleted),
+        within: () => ({ restoreProject })
+      }
+    } as unknown as Parameters<typeof projectServiceFactory>[0]);
+
+    const restore = () =>
+      service.restoreProject({
+        projectId: "project",
+        actor: {
+          principal: { type: ActorType.USER, id: "user" },
+          org: { id: "root", rootOrgId: "root" }
+        } as TActorContext
+      } as Parameters<typeof service.restoreProject>[0]);
+
+    return { restore, restoreProject, appConnectionDAL, licenseService, tx };
+  };
+
+  test("should refuse a restore whose app connections would take the org past the cap", async () => {
+    config.isCloud = true;
+    try {
+      // Setup
+      const { restore, restoreProject, appConnectionDAL, licenseService, tx } = setupRestore();
+      licenseService.setPlan("root", { platformAppConnectionsPerOrgLimit: 5 });
+      appConnectionDAL.countByProjectId.mockResolvedValue(2);
+      appConnectionDAL.countInOrgTree.mockResolvedValue(4);
+
+      // Action
+      const result = restore();
+
+      // Assert
+      await expect(result).rejects.toThrow(
+        "Restoring this project would bring your organization and its sub-organizations past the maximum of 5 app connections."
+      );
+      expect(appConnectionDAL.countInOrgTree).toHaveBeenCalledWith("root", tx);
+      expect(restoreProject).not.toHaveBeenCalled();
+    } finally {
+      config.isCloud = false;
+    }
+  });
+});
+
 describe("org-scoped product projects", () => {
   test("rejects creating PAM projects directly", async () => {
     const { service, projectDAL } = setup();

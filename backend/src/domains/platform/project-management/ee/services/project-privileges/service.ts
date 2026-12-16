@@ -10,6 +10,7 @@ import {
   Privilege,
   TMembershipService,
   TPrivilegeApprovalStatus,
+  TPrivilegeCountCap,
   TPrivilegeService
 } from "@app/domains/platform/access-control/ce/module";
 import { ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -147,25 +148,13 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
       message: "Failed to create additional privileges"
     });
 
-    const limits = await this.licenseService.getResourceLimits(actor.org.id);
     const privilege = await this.privilegeService.createPrivilege({
       projectId,
       actor: target,
       name,
       rules: permissions,
       ...temporary,
-      countCap:
-        limits.max(ResourceLimit.PrivilegesPerMembership) === null
-          ? undefined
-          : {
-              assertWithin: (used) =>
-                limits.assertWithin({
-                  limit: ResourceLimit.PrivilegesPerMembership,
-                  used,
-                  describe: (max) =>
-                    `This ${target.type === ActorType.USER ? "user" : "identity"} already has the maximum of ${max} additional privileges in this project. Delete privileges they no longer need before creating another.`
-                })
-            }
+      countCap: await this.privilegeCountCap(actor, target, "creating another")
     });
     return toView(privilege);
   }
@@ -208,7 +197,8 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
         isTemporary: changes.isTemporary,
         temporaryRange: changes.temporaryRange,
         temporaryAccessStartTime: changes.temporaryAccessStartTime
-      }
+      },
+      countCap: await this.privilegeCountCap(actor, target, "extending this expired one")
     });
     return toView(privilege);
   }
@@ -356,6 +346,24 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
     const { userId, projectId } = await this.findUserPrivilege(privilegeId);
     const privilege = await this.getPrivilege({ actor, projectId, target: Actor.user(userId), privilegeId });
     return { ...privilege, userId, projectId };
+  }
+
+  private async privilegeCountCap(
+    actor: TActorContext,
+    target: TPrincipalActor,
+    action: string
+  ): Promise<TPrivilegeCountCap | undefined> {
+    const limits = await this.licenseService.getResourceLimits(actor.org.id);
+    if (limits.max(ResourceLimit.PrivilegesPerMembership) === null) return undefined;
+    return {
+      assertWithin: (used) =>
+        limits.assertWithin({
+          limit: ResourceLimit.PrivilegesPerMembership,
+          used,
+          describe: (max) =>
+            `This ${target.type === ActorType.USER ? "user" : "identity"} already has the maximum of ${max} additional privileges in this project. Delete privileges they no longer need before ${action}.`
+        })
+    };
   }
 
   private async findUserPrivilege(privilegeId: string) {
