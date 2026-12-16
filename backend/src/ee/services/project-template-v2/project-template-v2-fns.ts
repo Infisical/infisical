@@ -39,7 +39,8 @@ type TResolveProjectTemplateV2DocumentArgs = {
   allowsEnvironments: boolean;
   builtInRoleSlugs: string[];
   // Keyed by lower-cased username.
-  orgUserIdsByUsername: Map<string, string>;
+  // Org members whose username matches a sent one ignoring case. Two accounts can differ only in case.
+  orgUsers: { userId: string; username: string }[];
   // Every group in the org with that slug: a native group and one linked in from the root can share a slug.
   orgGroupIdsBySlug: Map<string, string[]>;
   orgIdentityIds: Set<string>;
@@ -76,7 +77,7 @@ export const resolveProjectTemplateV2Document = ({
   previous,
   allowsEnvironments,
   builtInRoleSlugs,
-  orgUserIdsByUsername,
+  orgUsers,
   orgGroupIdsBySlug,
   orgIdentityIds,
   generateId = randomUUID
@@ -162,14 +163,30 @@ export const resolveProjectTemplateV2Document = ({
     findDuplicates(memberRoles).forEach((slug) => problems.push(`${memberLabel} has role "${slug}" more than once.`));
   };
 
-  findDuplicates(users.items.map((user) => user.username.toLowerCase())).forEach((username) =>
-    problems.push(`User "${username}" is listed more than once.`)
-  );
+  // An existing item keeps its saved user; otherwise an exact username wins, and a case-only match must be unique.
+  const previousUserIdsByItemId = new Map(previous?.users.items.map((user) => [user.id, user.userId]) ?? []);
+  const resolveUserId = ({ id, username }: { id?: string; username: string }) => {
+    const candidates = orgUsers.filter((user) => user.username.toLowerCase() === username.toLowerCase());
+    const savedUserId = id ? previousUserIdsByItemId.get(id) : undefined;
+    if (savedUserId && candidates.some((user) => user.userId === savedUserId)) return savedUserId;
+    const exact = candidates.find((user) => user.username === username);
+    if (exact) return exact.userId;
+    return candidates.length === 1 ? candidates[0].userId : undefined;
+  };
   users.items.forEach((user) => {
-    if (!orgUserIdsByUsername.has(user.username.toLowerCase()))
-      problems.push(`User "${user.username}" is not a member of this organization.`);
+    const hasCandidate = orgUsers.some((member) => member.username.toLowerCase() === user.username.toLowerCase());
+    if (!hasCandidate) problems.push(`User "${user.username}" is not a member of this organization.`);
+    else if (!resolveUserId(user))
+      problems.push(
+        `More than one member of this organization has the username "${user.username}" in different case. Send the exact username.`
+      );
     checkMemberRoles(`User "${user.username}"`, user.roles);
   });
+  findDuplicates(users.items.flatMap((user) => resolveUserId(user) ?? [])).forEach((userId) =>
+    problems.push(
+      `User "${users.items.find((user) => resolveUserId(user) === userId)?.username}" is listed more than once.`
+    )
+  );
 
   findDuplicates(groups.items.map((group) => group.slug)).forEach((slug) =>
     problems.push(`Group "${slug}" is listed more than once.`)
@@ -252,7 +269,7 @@ export const resolveProjectTemplateV2Document = ({
       strict: users.strict,
       items: userItems.map(({ id, username, roles: userRoles }) => ({
         id,
-        userId: orgUserIdsByUsername.get(username.toLowerCase()) ?? "",
+        userId: resolveUserId({ id, username }) ?? "",
         roles: userRoles
       }))
     },

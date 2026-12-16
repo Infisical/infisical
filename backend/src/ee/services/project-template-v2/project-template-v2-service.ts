@@ -119,8 +119,10 @@ export const projectTemplateV2ServiceFactory = ({
       groups: [...groupsById.values()].filter(
         (group) => groupIds?.includes(group.id) || groupSlugs?.includes(group.slug)
       ),
-      identities: candidateIdentities.filter((identity) =>
-        belongs(identity.id, withAccess.identityIds, kept.identityIds, members.identityIds)
+      // A project's own identity belongs to that project and can't be given to others, as in project memberships.
+      identities: candidateIdentities.filter(
+        (identity) =>
+          !identity.projectId && belongs(identity.id, withAccess.identityIds, kept.identityIds, members.identityIds)
       )
     };
   };
@@ -162,7 +164,7 @@ export const projectTemplateV2ServiceFactory = ({
       builtInRoleSlugs: getPredefinedProjectRoles({ projectId: "project-template", projectType: type }).map(
         (role) => role.slug
       ),
-      orgUserIdsByUsername: new Map(orgUsers.map((user) => [user.username.toLowerCase(), user.userId])),
+      orgUsers,
       orgGroupIdsBySlug: orgGroups.reduce(
         (bySlug, group) => bySlug.set(group.slug, [...(bySlug.get(group.slug) ?? []), group.id]),
         new Map<string, string[]>()

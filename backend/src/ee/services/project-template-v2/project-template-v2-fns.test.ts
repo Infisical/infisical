@@ -38,7 +38,11 @@ const resolve = (input: TProjectTemplateV2DocumentInput, options: { previous?: T
     previous: options.previous,
     allowsEnvironments: true,
     builtInRoleSlugs: ["admin", "member", "viewer", "no-access"],
-    orgUserIdsByUsername: new Map([["ada@example.com", "user-1"]]),
+    orgUsers: [
+      { userId: "user-1", username: "ada@example.com" },
+      { userId: "user-bob-lower", username: "bob@example.com" },
+      { userId: "user-bob-upper", username: "Bob@example.com" }
+    ],
     orgGroupIdsBySlug: new Map([
       ["platform", ["group-1"]],
       ["shared", ["group-native", "group-linked"]]
@@ -200,6 +204,25 @@ describe("resolveProjectTemplateV2Document", () => {
     expect(definition.users.items).toEqual([]);
   });
 
+  test("picks the exact username when two accounts differ only in case", () => {
+    const { problems, definition } = resolve(
+      document({ users: { strict: false, items: [{ username: "Bob@example.com", roles: ["viewer"] }] } })
+    );
+
+    expect(problems).toEqual([]);
+    expect(definition.users.items[0].userId).toBe("user-bob-upper");
+  });
+
+  test("refuses a username that only matches several accounts by case", () => {
+    const { problems } = resolve(
+      document({ users: { strict: false, items: [{ username: "BOB@example.com", roles: ["viewer"] }] } })
+    );
+
+    expect(problems).toEqual([
+      'More than one member of this organization has the username "BOB@example.com" in different case. Send the exact username.'
+    ]);
+  });
+
   test("refuses adding a group by a slug more than one group in the org has", () => {
     const { problems } = resolve(
       document({ groups: { strict: false, items: [{ slug: "shared", roles: ["viewer"] }] } })
@@ -242,7 +265,7 @@ describe("resolveProjectTemplateV2Document", () => {
       document: document(),
       allowsEnvironments: false,
       builtInRoleSlugs: ["admin"],
-      orgUserIdsByUsername: new Map(),
+      orgUsers: [],
       orgGroupIdsBySlug: new Map<string, string[]>(),
       orgIdentityIds: new Set()
     });

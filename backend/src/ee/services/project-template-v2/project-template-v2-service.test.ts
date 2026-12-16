@@ -60,6 +60,9 @@ const NEW_DOCUMENT: TProjectTemplateV2DocumentInput = {
 const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) => {
   const getPlan = vi.fn(async () => ({ has: () => hasFeature, exceeds: () => false, limit: () => null }));
   const assert = vi.fn();
+  const machineIdentityService = {
+    findByIds: vi.fn(async () => [] as { id: string; name: string; orgId: string; projectId: string | null }[])
+  };
   const orgDAL = {
     primaryNode: () => ({}),
     findActorsWithActiveOrgAccess: vi.fn(
@@ -103,10 +106,10 @@ const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) =
     projectTemplateV2DAL: dal,
     groupDAL: { findByOrgId: async () => [] },
     orgDAL,
-    machineIdentityService: { findByIds: async () => [] }
+    machineIdentityService
   } as never);
 
-  return { service, dal, orgDAL, getPlan, assert };
+  return { service, dal, orgDAL, machineIdentityService, getPlan, assert };
 };
 
 describe("project template v2 service", () => {
@@ -218,6 +221,31 @@ describe("project template v2 service", () => {
     expect(template.identities).toEqual([]);
     expect(template.projectManagedIdentities).toEqual([{ id: "item-3", name: "deployer", roles: ["viewer"] }]);
     expect(assert).toHaveBeenCalledWith({ action: "read", subject: "project-templates" });
+  });
+
+  test("never hands a project's own identity to a new project", async () => {
+    const { service, machineIdentityService } = buildService({
+      template: storedTemplate({
+        definition: {
+          ...definition,
+          identities: {
+            strict: false,
+            items: [{ id: "item-1", identityId: "identity-owned", identityName: null, roles: ["viewer"] }]
+          }
+        }
+      })
+    });
+    machineIdentityService.findByIds.mockResolvedValueOnce([
+      { id: "identity-owned", name: "deployer", orgId: "org-1", projectId: "other-project" }
+    ]);
+
+    const template = await service.getTemplateForProject({
+      actor,
+      templateId: TEMPLATE_ID,
+      type: ProjectType.SecretManager
+    });
+
+    expect(template.identities).toEqual([]);
   });
 
   test("refuses a template of another project type for a new project", async () => {
