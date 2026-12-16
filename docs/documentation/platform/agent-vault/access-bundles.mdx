@@ -77,10 +77,10 @@ To set up your personal values:
 
 <Steps>
   <Step>
-    In your Agent Vault project, go to **Services** (**My resources** > **Services** in the new UI). The services that your sessions can use are under **Connected**, and the services they can't use yet are under **Not Connected**. To list only those, open the filter menu next to the search box and select **Not Connected**.
+    In your Agent Vault project, go to **My resources** > **Services** (**Services** in the classic UI). The services that your sessions can use are under **Connected**, and the services they can't use yet are under **Not connected**. To list only those, filter the table by **Status** and select **Not connected**.
 
     <Frame>
-      <img src="/images/platform/agent-vault/services-member.png" alt="The Services page for a member, with eight services under Connected, and github, linear, and orders-db under Not Connected, each with a Connect button" />
+      <img src="/images/platform/agent-vault/services-member.png" alt="The Services page for a member, with nine services under Connected, and github, linear, and orders-db under Not connected, each with a Connect button" />
     </Frame>
 
     <Note>
@@ -101,7 +101,7 @@ To set up your personal values:
 A service can show one of these instead of **Connect** or **Connected**:
 
 - **Reconnect**: the provider no longer accepts your login (select **Reconnect** and sign in again)
-- **Missing Scopes**: an agent needed scopes that your connection doesn't grant (select **Missing Scopes** and sign in again to approve them)
+- **Missing scopes**: an agent needed scopes that your connection doesn't grant (select **Missing scopes** and sign in again to approve them)
 - **Unavailable**: the service uses an account that a project [admin](/documentation/platform/agent-vault/access-control) connects for everyone, and that account isn't connected (ask an admin to reconnect it)
 
 To see why a service needs reconnecting, point to **Reconnect**. If the message says the provider refused the service's OAuth app, reconnecting won't help. Ask a project admin to update the service.
@@ -110,7 +110,7 @@ Infisical never shows your personal values to anyone else, admins included.
 
 Infisical keeps your personal values for a service while you can use the service, through an access bundle granted to you or a [direct grant](/documentation/platform/agent-vault/services#direct-grants) on the service. Infisical deletes your personal values once you can no longer use the service, such as after an admin revokes your grant or removes the service from your access bundle. Admins keep their personal values, because they can use every service.
 
-- To change your personal values, open the service's actions menu, select **Manage My Connection**, then select **Update** and enter the values you want to change (if you leave a field blank, Infisical keeps its saved value)
-- To delete your personal values, select **Remove** in the same dialog, then select **Remove** again to confirm (for an OAuth service, select **Disconnect**, then **Disconnect Account**)
+- To change your personal values, open the service's actions menu, select **Manage my connection**, then select **Update** and enter the values you want to change (if you leave a field blank, Infisical keeps its saved value)
+- To delete your personal values, select **Remove** in the same dialog, then select **Remove** again to confirm (for an OAuth service, select **Disconnect**, then **Disconnect** again)
 
 A machine identity sets up its personal values with the [Set personal values](/api-reference/endpoints/agent-vault-services/set-personal-values) endpoint. A machine identity can't connect an OAuth account. For an MCP service where each member connects their own account, have the machine identity create the session [on behalf of a user](/documentation/platform/agent-vault/sessions-on-behalf-of-users) who has connected theirs.
