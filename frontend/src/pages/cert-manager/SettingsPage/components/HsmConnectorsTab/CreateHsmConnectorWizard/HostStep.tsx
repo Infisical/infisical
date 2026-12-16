@@ -117,10 +117,10 @@ export const HostStep = ({ form }: Props) => {
               <div className="min-w-0 flex-1 space-y-2 text-sm">
                 <p className="font-medium text-foreground">No gateway pools exist yet</p>
                 <p className="text-muted">
-                  Your organization requires HSM Connectors to connect through a gateway pool. Add
-                  Gateways with PKCS#11 support to a pool, then come back to select it.{" "}
+                  Your organization requires HSM Connectors to connect through a gateway pool.{" "}
                   {canCreatePool ? (
                     <>
+                      Add Gateways with PKCS#11 support to a pool, then come back to select it.{" "}
                       <Link
                         to="/organizations/$orgId/networking"
                         params={{ orgId: orgId ?? "" }}
@@ -132,7 +132,7 @@ export const HostStep = ({ form }: Props) => {
                       .
                     </>
                   ) : (
-                    "Ask your organization admin to create one."
+                    "Ask your organization admin to create a pool with Gateways that support PKCS#11, then come back to select it."
                   )}
                 </p>
               </div>

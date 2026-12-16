@@ -18,7 +18,11 @@ import { errorMessage } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import type { HsmPlan } from "../../data/cert-manager-settings/contract-hsm";
 import { orgHref, useGo } from "../../links";
-import { gatewayRouteOptions, useGatewaySetUpAction } from "../../networking/gateway-picker";
+import {
+  gatewayRouteOptions,
+  noGatewayPoolsHint,
+  useGatewaySetUpAction
+} from "../../networking/gateway-picker";
 
 export const HSM_DOCS_URL =
   "https://infisical.com/docs/documentation/platform/pki/settings/hsm-connectors";
@@ -96,7 +100,7 @@ export const useHsmRoutes = (plan: HsmPlan, selected: string) => {
   const hasUsableRoute = plan.requireGatewayPools
     ? pools.length > 0
     : pools.length > 0 || gateways.some(isHsmCapable);
-  return { gateways, pools, isPending, hasUsableRoute };
+  return { gateways, pools, loadedPools: poolsQuery.data, isPending, hasUsableRoute };
 };
 
 export const HsmRoutePicker = ({
@@ -112,7 +116,7 @@ export const HsmRoutePicker = ({
   invalid?: boolean;
   id?: string;
 }) => {
-  const { gateways, pools, isPending } = useHsmRoutes(plan, value);
+  const { gateways, pools, loadedPools, isPending } = useHsmRoutes(plan, value);
   const setUpAction = useGatewaySetUpAction(plan.requireGatewayPools);
   return (
     <Combobox
@@ -124,7 +128,7 @@ export const HsmRoutePicker = ({
       placeholder="Select a gateway or gateway pool"
       searchPlaceholder="Search gateways"
       emptyText={plan.requireGatewayPools ? "No gateway pools yet" : "No gateways yet"}
-      footer={setUpAction}
+      footer={setUpAction ?? noGatewayPoolsHint(plan.requireGatewayPools, loadedPools)}
       options={gatewayRouteOptions({
         pools,
         gateways,
@@ -163,9 +167,10 @@ export const NoHsmRouteNotice = ({ orgId, plan }: { orgId: string; plan: HsmPlan
           )
         }
       >
-        Your organization requires HSM connectors to use a gateway pool. Add gateways with PKCS#11
-        support to a pool, then come back to select it.
-        {!canCreatePool && " Ask your organization admin to create one."}
+        Your organization requires HSM connectors to use a gateway pool.{" "}
+        {canCreatePool
+          ? "Add gateways with PKCS#11 support to a pool, then come back to select it."
+          : "Ask your organization admin to create a pool with gateways that support PKCS#11, then come back to select it."}
       </Alert>
     );
   return (

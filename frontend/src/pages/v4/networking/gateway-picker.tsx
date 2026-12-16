@@ -72,6 +72,14 @@ export const gatewayRouteOptions = ({
   ]);
 
 /** Opens Networking in a new tab, as main does, so the form the picker sits in stays open. */
+export const noGatewayPoolsHint = (
+  isPoolRequired: boolean,
+  pools: readonly unknown[] | undefined
+) =>
+  isPoolRequired && pools?.length === 0
+    ? "Ask your organization admin to create a gateway pool."
+    : undefined;
+
 export const useGatewaySetUpAction = (isPoolRequired: boolean) => {
   const orgId = useOrgId();
   const { permission } = useOrgPermission();
@@ -150,7 +158,6 @@ export const GatewayPicker = ({
 
   const setUpAction = useGatewaySetUpAction(isPoolRequired);
   const emptyText = isPoolRequired ? "No gateway pools yet" : "No gateways yet";
-  const askAdminText = `Ask your organization admin to ${isPoolRequired ? "create one" : "set one up"}.`;
 
   const options = [
     ...(required ? [] : [{ value: "internet", label: noGatewayLabel }]),
@@ -160,9 +167,6 @@ export const GatewayPicker = ({
       isBlocked: (gatewayId) => isPoolRequired && gatewayId !== value.gatewayId
     })
   ];
-  const askAdminHint = `${emptyText}. ${askAdminText}`;
-  const noPoolsHint =
-    isPoolRequired && !poolsPending && !pools?.length && options.length ? askAdminHint : undefined;
 
   let selected = required ? "" : "internet";
   if (value.gatewayPoolId) selected = `pool:${value.gatewayPoolId}`;
@@ -177,8 +181,8 @@ export const GatewayPicker = ({
       disabled={disabled || gatewaysPending || (loadPools && poolsPending)}
       placeholder="Select gateway"
       searchPlaceholder="Search gateways"
-      emptyText={setUpAction ? emptyText : askAdminHint}
-      footer={setUpAction ?? noPoolsHint}
+      emptyText={emptyText}
+      footer={setUpAction ?? noGatewayPoolsHint(isPoolRequired, pools)}
       options={options}
       onValueChange={(next) => {
         if (!next || next === selected) return;
