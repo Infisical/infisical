@@ -58,9 +58,10 @@ import {
   TableHeader,
   TableRow
 } from "@infisical/cipher/ui/table";
+import { Heading } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { replaceEqualDeep } from "@tanstack/react-query";
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
 import {
   ChevronsDownUpIcon,
@@ -71,6 +72,7 @@ import {
 } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
+import { OverviewFileDrop } from "@app/components/secrets/OverviewFileDrop";
 import {
   ProjectPermissionActions,
   ProjectPermissionDynamicSecretActions,
@@ -162,7 +164,6 @@ import {
   type ImportSecretsRequest,
   ImportSecretsSheet
 } from "./secrets/import-secrets/import-secrets-sheet";
-import { SecretDropzone } from "./secrets/import-secrets/secret-dropzone";
 import {
   ROW_ACTION_SLOTS,
   type RowContext,
@@ -335,6 +336,7 @@ function EnvironmentPager(props: EnvironmentScrollProps) {
 const OverviewPageContent = () => {
   const { orgId, projectId } = useParams({ from: ROUTE });
   const search = useSearch({ from: ROUTE });
+  const router = useRouter();
   const routerNavigate = useNavigate({ from: ROUTE });
   const adapter = useV4Adapter("secrets");
   const projectName = useProjectName(projectId);
@@ -2131,43 +2133,34 @@ const OverviewPageContent = () => {
     if (isFiltered) return <NoResultsState size="default" filters onClear={clearFilters} />;
     if (createBlock) return <EmptyState icon="key" title="This table is empty" />;
     return (
-      <SecretDropzone
-        disabledReason={writeBlock}
-        onFile={(file) => setImportRequest({ step: "upload", file })}
-      >
-        <div className={styles.dropPad}>
-          <EmptyState
-            icon="upload"
-            title="This table is empty"
-            description="Drag and drop a secrets file here"
-            actions={
-              <>
-                {gate(
-                  writeBlock,
-                  <Button
-                    variant="outline"
-                    icon="upload"
-                    disabledReason={writeBlock}
-                    onClick={() => setImportRequest({ step: "upload" })}
-                  >
-                    Upload secrets
-                  </Button>
-                )}
-                {gate(
-                  writeBlock,
-                  <Button
-                    icon="plus"
-                    disabledReason={writeBlock}
-                    onClick={() => openFlow("secret")}
-                  >
-                    Add a new secret
-                  </Button>
-                )}
-              </>
-            }
-          />
-        </div>
-      </SecretDropzone>
+      <div className={styles.dropPad}>
+        <EmptyState
+          icon="upload"
+          title="This table is empty"
+          description="Drag and drop a secrets file here"
+          actions={
+            <>
+              {gate(
+                writeBlock,
+                <Button
+                  variant="outline"
+                  icon="upload"
+                  disabledReason={writeBlock}
+                  onClick={() => setImportRequest({ step: "upload" })}
+                >
+                  Upload secrets
+                </Button>
+              )}
+              {gate(
+                writeBlock,
+                <Button icon="plus" disabledReason={writeBlock} onClick={() => openFlow("secret")}>
+                  Add a new secret
+                </Button>
+              )}
+            </>
+          }
+        />
+      </div>
     );
   })();
   const unavailableState = (() => {
@@ -2375,6 +2368,14 @@ const OverviewPageContent = () => {
     <BreadthContext value={holdBreadth}>
       <ReferenceSourceProvider value={referenceSource}>
         <div ref={root}>
+          <OverviewFileDrop
+            disabled={Boolean(writeBlock || createBlock || importRequest)}
+            onFile={(file) => setImportRequest({ step: "upload", file })}
+          >
+            <div className={styles.fileOverlay}>
+              <Heading size="page">Drop file to import secrets</Heading>
+            </div>
+          </OverviewFileDrop>
           <div>
             <div>
               <div className={styles.page}>
@@ -3314,7 +3315,19 @@ const OverviewPageContent = () => {
                     }}
                     resources={resources}
                     initial={flow.initial}
-                    onCreate={insert}
+                    onCreate={async (created, feedback) => {
+                      const { location } = router.state;
+                      const saved = await insert(created, feedback);
+                      const folder = created[0];
+                      if (
+                        saved &&
+                        flow.kind === "folder" &&
+                        folder?.kind === "folder" &&
+                        router.state.location === location
+                      ) {
+                        await navigate(childPath(folder.path, folder.name));
+                      }
+                    }}
                     onUploadSecrets={() => setImportRequest({ step: "upload" })}
                     onError={(feedback) => toast({ tone: "bad", ...feedback })}
                     onNotice={(feedback) => toast({ tone: "neutral", ...feedback })}
