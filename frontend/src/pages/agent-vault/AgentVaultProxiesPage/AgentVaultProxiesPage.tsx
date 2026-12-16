@@ -262,7 +262,7 @@ export const AgentVaultProxiesPage = () => {
         scope={ProjectType.AgentVault}
         icon={ServerIcon}
         title="Proxies"
-        description="Manage the proxies that add credentials to your agents' requests."
+        description="Manage the proxies that your agents' requests go through."
       />
 
       <Card>
