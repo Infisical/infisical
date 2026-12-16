@@ -22,6 +22,7 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { ROUTE_PATHS } from "@app/const/routes";
+import { followRowLink } from "@app/helpers/rowLink";
 import { PendingAction } from "@app/hooks/api/secretFolders/types";
 
 import { pendingActionBorderClass, pendingActionRowClass } from "../pendingActionStyles";
@@ -84,6 +85,8 @@ export const FolderTableRow = ({
   return (
     <TableRow
       linked
+      onClick={followRowLink}
+      onAuxClick={followRowLink}
       className={twMerge(
         "group hover:z-10",
         isSelected && TABLE_ROW_ACTIVE_FILTER_CLASS_NAME,
