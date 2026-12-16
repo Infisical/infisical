@@ -1938,7 +1938,10 @@ const OverviewPageContent = () => {
       node
     );
   const secretEvents = useStableHandlers<
-    Omit<SecretRowHandlers, "copySecretBlock" | "tagOptions" | "autoCapitalize" | "secretNames">
+    Omit<
+      SecretRowHandlers,
+      "copySecretBlock" | "tagOptions" | "tagFiltered" | "autoCapitalize" | "secretNames"
+    >
   >({
     secretNameTaken: (name) =>
       checkSecretKey({
@@ -1982,7 +1985,11 @@ const OverviewPageContent = () => {
       );
     },
     onUpdateTargets: async (updates) => {
-      const before = resourcesRef.current;
+      const loaded = new Set(resourcesRef.current.map((resource) => resource.id));
+      const before = [
+        ...resourcesRef.current,
+        ...updates.flatMap(({ secret }) => (loaded.has(secret.id) ? [] : [secret]))
+      ];
       const knownTags = await ensureTags(updates.flatMap(({ patch }) => patch.tags ?? [])).catch(
         (error: unknown) => error
       );
@@ -2051,6 +2058,7 @@ const OverviewPageContent = () => {
     ...secretEvents,
     copySecretBlock: pendingHere.length ? "Discard pending changes first" : undefined,
     tagOptions,
+    tagFiltered: tags.length > 0,
     autoCapitalize: Boolean(projectQuery.data?.autoCapitalization),
     secretNames: shown.flatMap((resource) =>
       resource.kind === "secret" &&

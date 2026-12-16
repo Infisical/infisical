@@ -92,6 +92,7 @@ import {
 import { environmentLabel } from "./flows/shared";
 import { KeyAnnotateDialog, type KeyAnnotation } from "./key-scope/key-annotate-dialog";
 import { keyTargets } from "./key-scope/targets";
+import { useKeyEntries } from "./key-scope/use-key-entries";
 import { annotationChange, useOverviewAnalytics } from "./overview-analytics";
 import {
   ChildSelectCell,
@@ -139,6 +140,7 @@ export type SecretRowHandlers = {
   onRefresh: () => void;
   importedFrom: (environment: string, key: string) => string | undefined;
   tagOptions: string[];
+  tagFiltered: boolean;
   autoCapitalize: boolean;
   secretNames: string[];
   secretNameTaken: (name: string) => Promise<boolean>;
@@ -1843,6 +1845,55 @@ function SingleSecretRowView({
   );
 }
 
+function KeyAnnotate({
+  kind,
+  entries,
+  ctx,
+  handlers,
+  onClose
+}: {
+  kind: KeyAnnotation;
+  entries: Secret[];
+  ctx: RowContext;
+  handlers: SecretRowHandlers;
+  onClose: () => void;
+}) {
+  const first = entries[0];
+  const scoped = useKeyEntries({
+    entries,
+    environments: ctx.columns.map((environment) => environment.value),
+    complete: !handlers.tagFiltered
+  });
+  if (!scoped) return null;
+  return (
+    <KeyAnnotateDialog
+      kind={kind}
+      name={first.name}
+      projectId={first.project}
+      path={first.path}
+      targets={keyTargets({
+        entries: scoped,
+        environments: ctx.columns,
+        action: kind,
+        ctx,
+        importedFrom: (environment) => handlers.importedFrom(environment, first.name)
+      })}
+      tagOptions={handlers.tagOptions}
+      canCreateTags={
+        !ctx.blockFor?.(
+          ProjectPermissionSub.Tags,
+          ProjectPermissionActions.Create,
+          { environment: first.environment, secretPath: first.path },
+          "create tags"
+        )
+      }
+      labelOf={environmentLabel}
+      onUpdateTargets={handlers.onUpdateTargets}
+      onClose={onClose}
+    />
+  );
+}
+
 function SecretRowView({
   rowKey,
   entries,
@@ -2200,29 +2251,11 @@ function SecretRowView({
         />
       )}
       {annotating && (
-        <KeyAnnotateDialog
+        <KeyAnnotate
           kind={annotating}
-          name={name}
-          projectId={first.project}
-          path={first.path}
-          targets={keyTargets({
-            entries,
-            environments: ctx.columns,
-            action: annotating,
-            ctx,
-            importedFrom: (environment) => handlers.importedFrom(environment, name)
-          })}
-          tagOptions={handlers.tagOptions}
-          canCreateTags={
-            !ctx.blockFor?.(
-              ProjectPermissionSub.Tags,
-              ProjectPermissionActions.Create,
-              { environment: first.environment, secretPath: first.path },
-              "create tags"
-            )
-          }
-          labelOf={environmentLabel}
-          onUpdateTargets={handlers.onUpdateTargets}
+          entries={entries}
+          ctx={ctx}
+          handlers={handlers}
           onClose={() => setAnnotating(undefined)}
         />
       )}
