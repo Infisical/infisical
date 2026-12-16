@@ -325,6 +325,8 @@ I
 (?i)balancers
 (?i)certkey
 (?i)certkeys
+(?i)homelab
+(?i)homelabs
 (?i)js
 (?i)vservers
 
