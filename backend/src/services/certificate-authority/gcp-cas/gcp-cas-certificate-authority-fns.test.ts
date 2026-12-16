@@ -443,9 +443,17 @@ const storedCa = (
   }
 });
 
+const ORG_ID = "org-1";
+const actor = { orgId: ORG_ID } as Parameters<
+  ReturnType<typeof GcpCasCertificateAuthorityFns>["createCertificateAuthority"]
+>[0]["actor"];
+
 const buildFns = (overrides: Record<string, unknown> = {}) => {
   const deps = {
-    appConnectionDAL: { findById: vi.fn().mockResolvedValue({ id: CONNECTION_ID, app: "gcp" }), update: vi.fn() },
+    appConnectionDAL: {
+      findById: vi.fn().mockResolvedValue({ id: CONNECTION_ID, app: "gcp", orgId: ORG_ID }),
+      update: vi.fn()
+    },
     appConnectionService: {
       validateAppConnectionUsageById: vi.fn().mockResolvedValue({ id: CONNECTION_ID, app: "gcp" })
     },
@@ -482,9 +490,6 @@ const buildFns = (overrides: Record<string, unknown> = {}) => {
   };
 };
 
-const actor = {} as Parameters<
-  ReturnType<typeof GcpCasCertificateAuthorityFns>["createCertificateAuthority"]
->[0]["actor"];
 
 describe("GcpCasCertificateAuthorityFns.createCertificateAuthority", () => {
   beforeEach(() => {
@@ -562,10 +567,27 @@ describe("GcpCasCertificateAuthorityFns.createCertificateAuthority", () => {
 
   it("refuses an app connection that is not a GCP connection", async () => {
     const { fns } = buildFns({
-      appConnectionDAL: { findById: vi.fn().mockResolvedValue({ id: CONNECTION_ID, app: "aws" }), update: vi.fn() }
+      appConnectionDAL: {
+        findById: vi.fn().mockResolvedValue({ id: CONNECTION_ID, app: "aws", orgId: ORG_ID }),
+        update: vi.fn()
+      }
     });
 
     await expect(create(fns)).rejects.toThrow(`App connection with ID '${CONNECTION_ID}' is not a GCP connection`);
+    expect(getMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 for another organization's non-GCP app connection without revealing its type", async () => {
+    const { fns } = buildFns({
+      appConnectionDAL: {
+        findById: vi.fn().mockResolvedValue({ id: CONNECTION_ID, app: "aws", orgId: "other-org" }),
+        update: vi.fn()
+      }
+    });
+
+    await expect(create(fns)).rejects.toThrow(
+      `App connection with ID '${CONNECTION_ID}' not found in this organization.`
+    );
     expect(getMock).not.toHaveBeenCalled();
   });
 
