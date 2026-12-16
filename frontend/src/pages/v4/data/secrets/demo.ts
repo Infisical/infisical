@@ -47,22 +47,90 @@ const foreignImportKeys = (entry: DemoImport) => {
   return [`${base}_API_KEY`, `${base}_URL`];
 };
 
-const isForeignImportAt =
-  (projectId: string, environment: string, path: string) => (entry: DemoImport) =>
-    entry.projectId === projectId &&
-    entry.environment === environment &&
-    entry.path === path &&
-    !entry.isReserved &&
-    Boolean(entry.importEnv.projectId) &&
-    entry.importEnv.projectId !== projectId;
+type DemoImportedSecret = { id: string; key: string; version: number; value: string };
 
-const isReplicationAt =
-  (projectId: string, environment: string, path: string) => (entry: DemoImport) =>
-    entry.projectId === projectId &&
-    entry.environment === environment &&
-    entry.path === path &&
-    !entry.isReserved &&
-    Boolean(entry.isReplication);
+const importsAt = (state: SecretsFixtures, projectId: string, environment: string, path: string) =>
+  state.imports
+    .filter(
+      (entry) =>
+        entry.projectId === projectId &&
+        entry.environment === environment &&
+        entry.path === path &&
+        !entry.isReserved
+    )
+    .sort((a, b) => Number(a.position) - Number(b.position));
+
+const isForeign = (projectId: string, entry: DemoImport) =>
+  Boolean(entry.importEnv.projectId) && entry.importEnv.projectId !== projectId;
+
+const sourceKey = (entry: DemoImport) => `${entry.importEnv.slug}:${entry.importPath}`;
+
+const importedGroupsAt = (
+  state: SecretsFixtures,
+  projectId: string,
+  environment: string,
+  path: string
+) => {
+  const roots = importsAt(state, projectId, environment, path);
+  const resolved = new Set(roots.map(sourceKey));
+  const secretsAt = (sourceEnvironment: string, sourcePath: string): DemoImportedSecret[] =>
+    state.secrets
+      .filter(
+        (secret) =>
+          secret.projectId === projectId &&
+          secret.env === sourceEnvironment &&
+          secret.path === sourcePath
+      )
+      .map((secret) => ({
+        id: secret.id,
+        key: secret.key,
+        version: secret.version,
+        value: secret.value ?? ""
+      }));
+  const nested = (sourceEnvironment: string, sourcePath: string): DemoImportedSecret[] =>
+    importsAt(state, projectId, sourceEnvironment, sourcePath)
+      .filter((entry) => !isForeign(projectId, entry) && !entry.isReplication)
+      .filter((entry) => {
+        if (resolved.has(sourceKey(entry))) return false;
+        resolved.add(sourceKey(entry));
+        return true;
+      })
+      .flatMap((entry) => [
+        ...secretsAt(entry.importEnv.slug, entry.importPath),
+        ...nested(entry.importEnv.slug, entry.importPath)
+      ]);
+  return roots
+    .filter(
+      (entry, index) => roots.findIndex((root) => sourceKey(root) === sourceKey(entry)) === index
+    )
+    .map((entry) => {
+      let secrets: DemoImportedSecret[];
+      if (isForeign(projectId, entry))
+        secrets = foreignImportKeys(entry).map((key) => ({
+          id: `${entry.id}:${key}`,
+          key,
+          version: 1,
+          value: `fake-${key.toLowerCase().replaceAll("_", "-")}`
+        }));
+      // Demo replication is approved on creation, so the source's secrets are already replicated.
+      else if (entry.isReplication)
+        secrets = secretsAt(entry.importEnv.slug, entry.importPath).map((secret) => ({
+          ...secret,
+          id: `${entry.id}:${secret.key}`
+        }));
+      else
+        secrets = [
+          ...secretsAt(entry.importEnv.slug, entry.importPath),
+          ...nested(entry.importEnv.slug, entry.importPath)
+        ];
+      return {
+        importId: entry.id,
+        environment: entry.importEnv.slug,
+        secretPath: entry.importPath,
+        secrets
+      };
+    });
+};
 
 const overviewOf = (
   state: SecretsFixtures,
@@ -423,40 +491,13 @@ export const secretsDemo: SecretsAdapter = {
         environment,
         {
           status: "loaded" as const,
-          groups: [
-            ...state.imports
-              .filter(isForeignImportAt(projectId, environment, path))
-              .map((entry) => ({
-                importId: entry.id,
-                environment: entry.importEnv.slug,
-                secretPath: entry.importPath,
-                secrets: foreignImportKeys(entry).map((key) => ({
-                  id: `${entry.id}:${key}`,
-                  key,
-                  secretValueHidden: false,
-                  version: 1
-                }))
-              })),
-            // Demo replication is approved on creation, so the source's secrets are already replicated.
-            ...state.imports.filter(isReplicationAt(projectId, environment, path)).map((entry) => ({
-              importId: entry.id,
-              environment: entry.importEnv.slug,
-              secretPath: entry.importPath,
-              secrets: state.secrets
-                .filter(
-                  (secret) =>
-                    secret.projectId === projectId &&
-                    secret.env === entry.importEnv.slug &&
-                    secret.path === entry.importPath
-                )
-                .map((secret) => ({
-                  id: `${entry.id}:${secret.key}`,
-                  key: secret.key,
-                  secretValueHidden: false,
-                  version: secret.version
-                }))
+          groups: importedGroupsAt(state, projectId, environment, path).map((group) => ({
+            ...group,
+            secrets: group.secrets.map(({ value: _value, ...secret }) => ({
+              ...secret,
+              secretValueHidden: false
             }))
-          ]
+          }))
         }
       ])
     );
@@ -474,28 +515,18 @@ export const secretsDemo: SecretsAdapter = {
     const scenario = useScenario();
     const state = useStore().use();
     if (options?.enabled === false) return { data: undefined, isPending: true, error: null };
-    const secret =
-      state.secrets.find(secretAt(dto.projectId, dto.environment, dto.secretPath, dto.secretKey)) ??
-      state.imports
-        .filter(isReplicationAt(dto.projectId, dto.environment, dto.secretPath))
-        .map((entry) =>
-          state.secrets.find(
-            secretAt(dto.projectId, entry.importEnv.slug, entry.importPath, dto.secretKey)
-          )
-        )
-        .find(Boolean);
+    const secret = state.secrets.find(
+      secretAt(dto.projectId, dto.environment, dto.secretPath, dto.secretKey)
+    );
     const imported =
-      !secret &&
-      state.imports
-        .filter(isForeignImportAt(dto.projectId, dto.environment, dto.secretPath))
-        .flatMap(foreignImportKeys)
-        .includes(dto.secretKey);
-    if (imported)
+      !secret && !dto.isOverride
+        ? importedGroupsAt(state, dto.projectId, dto.environment, dto.secretPath)
+            .flatMap((group) => group.secrets)
+            .find((entry) => entry.key === dto.secretKey)
+        : undefined;
+    if (imported && !(scenario === "permissions" && imported.key === "STRIPE_SECRET_KEY"))
       return {
-        data: {
-          value: `fake-${dto.secretKey.toLowerCase().replaceAll("_", "-")}`,
-          valueOverride: undefined
-        },
+        data: { value: imported.value, valueOverride: undefined },
         isPending: false,
         error: null
       };

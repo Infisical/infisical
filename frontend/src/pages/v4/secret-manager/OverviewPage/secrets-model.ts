@@ -73,7 +73,6 @@ export type Resource =
       resyncRequestedAt?: number;
       sourceMissing?: boolean;
       importedCount?: number;
-      hasNestedImports?: boolean;
     })
   | (ResourceBase & {
       kind: "dynamic";
