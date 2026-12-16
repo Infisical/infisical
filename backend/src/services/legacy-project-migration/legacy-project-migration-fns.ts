@@ -29,6 +29,11 @@ const CURRENT_VERSION_ID_NAMESPACE = "5e9620b4-9654-498d-b661-ce12b7b06599";
 // The length of secrets_v2.key and secret_versions_v2.key.
 const MAX_SECRET_KEY_LENGTH = 500;
 
+// The most secrets plus secret versions one upgrade copies. Every row is held in memory four times at once (legacy,
+// decrypted, re-encrypted, and as returned by the insert), about 3 KB for a typical value, so this keeps one upgrade
+// near 150 MB on the API pod that runs the server's job.
+export const DEFAULT_MAX_PROJECT_ROWS = 50_000;
+
 export const decryptWithLegacyProjectKey = ({ ciphertext, iv, tag }: TLegacyCiphertext, projectKey: string) =>
   crypto.encryption().symmetric().decrypt({ ciphertext, iv, tag, key: projectKey, keySize: SymmetricKeySize.Bits128 });
 
@@ -307,23 +312,30 @@ export const toComparableSecretFields = (row: {
   metadata: JSON.stringify(row.metadata ?? null)
 });
 
-// The lengths of secret_references_v2.environment, secretPath and secretKey. A reference is only an index of what a
-// value points at, so one that doesn't fit is left out rather than failing the project; the value keeps it.
+// The lengths of secret_references_v2.environment, secretPath, targetProjectSlug and secretKey. A reference is only an
+// index of what a value points at, so one that doesn't fit is left out rather than failing the project; the value
+// keeps it. The same goes for one that names no secret: getAllSecretReferences parses `${@project.env}` with no
+// secretKey, though its type says otherwise.
 const MAX_REFERENCE_ENVIRONMENT_LENGTH = 255;
 const MAX_REFERENCE_PATH_LENGTH = 255;
+const MAX_REFERENCE_PROJECT_SLUG_LENGTH = 255;
 
 export const fitsSecretReferenceColumns = ({
   environment,
   secretPath,
-  secretKey
+  secretKey,
+  targetProjectSlug
 }: {
   environment: string;
   secretPath: string;
-  secretKey: string;
+  secretKey?: string;
+  targetProjectSlug?: string;
 }) =>
+  secretKey !== undefined &&
   [...environment].length <= MAX_REFERENCE_ENVIRONMENT_LENGTH &&
   [...secretPath].length <= MAX_REFERENCE_PATH_LENGTH &&
-  [...secretKey].length <= MAX_SECRET_KEY_LENGTH;
+  [...secretKey].length <= MAX_SECRET_KEY_LENGTH &&
+  (targetProjectSlug === undefined || [...targetProjectSlug].length <= MAX_REFERENCE_PROJECT_SLUG_LENGTH);
 
 export const secretKeyCiphertext = (
   secret: Pick<TSecrets, "secretKeyCiphertext" | "secretKeyIV" | "secretKeyTag">

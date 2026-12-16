@@ -157,6 +157,21 @@ describe("Legacy project migration", () => {
     expect((await readProject(legacy.projectId, legacy.folderId)).version).toBe(ProjectVersion.V1);
   });
 
+  test("refuses a project with more secrets and versions than one upgrade copies, until the limit is raised", async () => {
+    const legacy = await newLegacyProject("bot");
+    await legacy.addSecret({ key: "API_KEY", values: ["v1", "v2"] });
+    await legacy.addSecret({ key: "DB_URL", values: ["v1", "v2"] });
+
+    await expect(
+      migration().migrateProject({ projectId: legacy.projectId, dryRun: false, maxProjectRows: 5 })
+    ).rejects.toThrow(/has 2 secrets and 4 secret versions, more than the 5 an upgrade copies at once/);
+    expect((await readProject(legacy.projectId, legacy.folderId)).version).toBe(ProjectVersion.V1);
+
+    const result = await migration().migrateProject({ projectId: legacy.projectId, dryRun: false, maxProjectRows: 6 });
+
+    expect(result).toMatchObject({ secrets: 2, secretVersions: 4 });
+  });
+
   test("upgrades a V2 project through a member's key the server stored", async () => {
     const legacy = await newLegacyProject("server-held-member", ProjectVersion.V2);
     await legacy.addSecret({ key: "API_KEY", values: ["abc"] });

@@ -102,6 +102,19 @@ export const legacyProjectMigrationDALFactory = (db: TDbClient) => {
     }
   };
 
+  const countLegacyRows = async (folderIds: string[]) => {
+    if (!folderIds.length) return { secrets: 0, versions: 0 };
+    try {
+      const [secrets, versions] = await Promise.all([
+        db(TableName.Secret).whereIn("folderId", folderIds).count("*", { as: "count" }).first(),
+        db(TableName.SecretVersion).whereIn("folderId", folderIds).count("*", { as: "count" }).first()
+      ]);
+      return { secrets: Number(secrets?.count ?? 0), versions: Number(versions?.count ?? 0) };
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountLegacySecrets" });
+    }
+  };
+
   const findLegacySecretTags = async (folderIds: string[], tx?: Knex): Promise<TSecretTagJunction[]> => {
     if (!folderIds.length) return [];
     try {
@@ -326,6 +339,7 @@ export const legacyProjectMigrationDALFactory = (db: TDbClient) => {
     findProjectFolders,
     findLegacySecrets,
     findLegacySecretVersions,
+    countLegacyRows,
     findLegacySecretTags,
     findLegacySecretVersionTags,
     findIntegrationAuths,

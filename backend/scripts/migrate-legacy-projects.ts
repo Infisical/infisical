@@ -17,8 +17,15 @@
 //
 // It asks for the database name before running. Where there's no terminal, pass --confirm-database <name> instead.
 //
-// Prints a summary and writes every project's outcome to legacy-project-migration-<timestamp>.json in the current
-// directory. The report names rows and fields, never secret values.
+// A project with more secrets plus secret versions than one upgrade copies (DEFAULT_MAX_PROJECT_ROWS, 50,000) is
+// refused before any of it is read. Upgrade it on its own with --project-id <id> --max-project-rows <n>, and give Node
+// the memory for it, about 3 KB a row and more for long values: NODE_OPTIONS=--max-old-space-size=<MB>.
+//
+// Appends each project's outcome to legacy-project-migration-<timestamp>.jsonl in the current directory as soon as the
+// project finishes, so a run that is killed keeps what it did. At the end, or when the run stops early, it writes a
+// summary with every outcome to legacy-project-migration-<timestamp>.json. Ctrl-C stops the run after the project in
+// progress; a second Ctrl-C stops it at once and rolls that project back. The reports name rows and fields, never
+// secret values.
 
 import "dotenv/config";
 
@@ -37,6 +44,7 @@ import { getDatabaseCredentials, initEnvConfig } from "@app/lib/config/env";
 import { initLogger } from "@app/lib/logger";
 import { integrationAuthDALFactory } from "@app/services/integration-auth/integration-auth-dal";
 import { legacyProjectMigrationDALFactory } from "@app/services/legacy-project-migration/legacy-project-migration-dal";
+import { DEFAULT_MAX_PROJECT_ROWS } from "@app/services/legacy-project-migration/legacy-project-migration-fns";
 import { legacyProjectMigrationServiceFactory } from "@app/services/legacy-project-migration/legacy-project-migration-service";
 import {
   TLegacyProjectMigrationCandidate,
@@ -84,6 +92,7 @@ const parseArgs = (argv: string[]) => {
   const projectIds: string[] = [];
   let dryRun = false;
   let confirmedDatabase: string | undefined;
+  let maxProjectRows = DEFAULT_MAX_PROJECT_ROWS;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--dry-run") {
@@ -97,11 +106,19 @@ const parseArgs = (argv: string[]) => {
       confirmedDatabase = argv[i + 1];
       if (!confirmedDatabase) throw new Error("--confirm-database needs the database name after it");
       i += 1;
+    } else if (arg === "--max-project-rows") {
+      maxProjectRows = Number(argv[i + 1]);
+      if (!Number.isInteger(maxProjectRows) || maxProjectRows < 1) {
+        throw new Error("--max-project-rows needs a whole number above 0 after it");
+      }
+      i += 1;
     } else {
-      throw new Error(`Unknown argument '${arg}'. Use --dry-run, --project-id <id> and --confirm-database <name>.`);
+      throw new Error(
+        `Unknown argument '${arg}'. Use --dry-run, --project-id <id>, --max-project-rows <n> and --confirm-database <name>.`
+      );
     }
   }
-  return { dryRun, projectIds, confirmedDatabase };
+  return { dryRun, projectIds, confirmedDatabase, maxProjectRows };
 };
 
 const summarizeError = (error: unknown): TErrorSummary => {
@@ -166,7 +183,7 @@ const ensureLegacyReadIndexes = async (db: ReturnType<typeof initDbConnection>, 
 };
 
 const main = async () => {
-  const { dryRun, projectIds, confirmedDatabase } = parseArgs(process.argv.slice(2));
+  const { dryRun, projectIds, confirmedDatabase, maxProjectRows } = parseArgs(process.argv.slice(2));
 
   const logger = initLogger();
   const { dbConnectionUri, dbRootCert } = getDatabaseCredentials(logger);
@@ -203,7 +220,11 @@ const main = async () => {
       };
       const projectStartedAt = Date.now();
       try {
-        outcome.result = await legacyProjectMigrationService.migrateProject({ projectId: candidate.id, dryRun });
+        outcome.result = await legacyProjectMigrationService.migrateProject({
+          projectId: candidate.id,
+          dryRun,
+          maxProjectRows
+        });
       } catch (error) {
         outcome.error = summarizeError(error);
         return outcome;
@@ -248,46 +269,72 @@ const main = async () => {
     };
 
     const startedAt = Date.now();
-    const outcomes: TProjectOutcome[] = [];
-    for await (const batch of candidateBatches()) {
-      for (const candidate of batch) {
-        // One project at a time, as the server's job runs them: each holds its folders locked while it writes.
-        // eslint-disable-next-line no-await-in-loop
-        const outcome = await runProject(candidate);
-        outcomes.push(outcome);
+    const reportName = `legacy-project-migration-${new Date(startedAt).toISOString().replace(/[:.]/g, "-")}`;
+    const progressPath = path.resolve(`${reportName}.jsonl`);
+    const reportPath = path.resolve(`${reportName}.json`);
+    console.log(`Each project's outcome is appended to ${progressPath} as it finishes.`);
 
-        let status = dryRun ? "dry run passed" : "upgraded";
-        if (outcome.error) status = `FAILED: ${outcome.error.message}`;
-        else if (outcome.verificationError) status = `upgraded, CHECK FAILED: ${outcome.verificationError.message}`;
-        else if (outcome.verification?.problems.length) {
-          status = `upgraded, CHECK FOUND ${outcome.verification.problems.length} PROBLEM(S)`;
-        }
-        console.log(`[${outcomes.length}] ${candidate.id}: ${status} (${outcome.durationMs}ms)`);
-      }
-    }
-
-    const failed = outcomes.filter((o) => o.error);
-    const failedCheck = outcomes.filter((o) => o.verificationError || o.verification?.problems.length);
-    const report = {
-      database: new URL(dbConnectionUri).pathname.replace(/^\//, ""),
-      dryRun,
-      startedAt: new Date(startedAt).toISOString(),
-      durationSeconds: Math.round((Date.now() - startedAt) / 1000),
-      projects: outcomes.length,
-      succeeded: outcomes.length - failed.length,
-      failed: failed.length,
-      failedCheck: failedCheck.length,
-      outcomes
+    let stopSignal: NodeJS.Signals | undefined;
+    const requestStop = (signal: NodeJS.Signals) => {
+      if (stopSignal) process.exit(130);
+      stopSignal = signal;
+      console.log(`${signal} received: stopping after the project in progress. Send it again to stop now.`);
     };
-    const reportPath = path.resolve(
-      `legacy-project-migration-${new Date(startedAt).toISOString().replace(/[:.]/g, "-")}.json`
-    );
-    fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
+    process.on("SIGINT", requestStop);
+    process.on("SIGTERM", requestStop);
 
-    console.log("");
-    console.log(`Projects: ${report.projects}, ${dryRun ? "passed" : "upgraded"}: ${report.succeeded}`);
-    console.log(`Failed: ${report.failed}${dryRun ? "" : `, upgraded but failed the check: ${report.failedCheck}`}`);
-    console.log(`Took ${report.durationSeconds}s. Report: ${reportPath}`);
+    const outcomes: TProjectOutcome[] = [];
+    let stoppedEarly: TErrorSummary | undefined;
+    try {
+      for await (const batch of candidateBatches()) {
+        for (const candidate of batch) {
+          if (stopSignal) {
+            stoppedEarly = { name: "Stopped", message: `Stopped by ${stopSignal} before every project was processed` };
+            break;
+          }
+          // One project at a time, as the server's job runs them: each holds its folders locked while it writes.
+          // eslint-disable-next-line no-await-in-loop
+          const outcome = await runProject(candidate);
+          outcomes.push(outcome);
+          fs.appendFileSync(progressPath, `${JSON.stringify(outcome)}\n`);
+
+          let status = dryRun ? "dry run passed" : "upgraded";
+          if (outcome.error) status = `FAILED: ${outcome.error.message}`;
+          else if (outcome.verificationError) status = `upgraded, CHECK FAILED: ${outcome.verificationError.message}`;
+          else if (outcome.verification?.problems.length) {
+            status = `upgraded, CHECK FOUND ${outcome.verification.problems.length} PROBLEM(S)`;
+          }
+          console.log(`[${outcomes.length}] ${candidate.id}: ${status} (${outcome.durationMs}ms)`);
+        }
+        if (stoppedEarly) break;
+      }
+    } catch (error) {
+      stoppedEarly = summarizeError(error);
+      throw error;
+    } finally {
+      const failed = outcomes.filter((o) => o.error);
+      const failedCheck = outcomes.filter((o) => o.verificationError || o.verification?.problems.length);
+      const report = {
+        database: new URL(dbConnectionUri).pathname.replace(/^\//, ""),
+        dryRun,
+        maxProjectRows,
+        startedAt: new Date(startedAt).toISOString(),
+        durationSeconds: Math.round((Date.now() - startedAt) / 1000),
+        stoppedEarly,
+        projects: outcomes.length,
+        succeeded: outcomes.length - failed.length,
+        failed: failed.length,
+        failedCheck: failedCheck.length,
+        outcomes
+      };
+      fs.writeFileSync(reportPath, JSON.stringify(report, null, 2));
+
+      console.log("");
+      if (stoppedEarly) console.log(`STOPPED EARLY: ${stoppedEarly.message}`);
+      console.log(`Projects: ${report.projects}, ${dryRun ? "passed" : "upgraded"}: ${report.succeeded}`);
+      console.log(`Failed: ${report.failed}${dryRun ? "" : `, upgraded but failed the check: ${report.failedCheck}`}`);
+      console.log(`Took ${report.durationSeconds}s. Report: ${reportPath}`);
+    }
   } finally {
     await db.destroy();
   }

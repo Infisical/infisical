@@ -31,6 +31,7 @@ import {
   areLegacyRowStampsEqual,
   currentVersionRowId,
   decryptLegacyIntegrationCredentials,
+  DEFAULT_MAX_PROJECT_ROWS,
   decryptLegacySecretFields,
   decryptWithLegacyProjectKey,
   findSecretKeyConflicts,
@@ -311,7 +312,8 @@ export const legacyProjectMigrationServiceFactory = ({
 
   const migrateProject = async ({
     projectId,
-    dryRun
+    dryRun,
+    maxProjectRows = DEFAULT_MAX_PROJECT_ROWS
   }: TMigrateLegacyProjectDTO): Promise<TLegacyProjectMigrationResult> => {
     const project = await legacyProjectMigrationDAL.findProject(projectId);
     if (!project || project.deleteAfter) {
@@ -326,6 +328,13 @@ export const legacyProjectMigrationServiceFactory = ({
 
     const folders = await legacyProjectMigrationDAL.findProjectFolders(projectId);
     const folderIds = folders.map(({ id }) => id);
+
+    const rowCounts = await legacyProjectMigrationDAL.countLegacyRows(folderIds);
+    if (rowCounts.secrets + rowCounts.versions > maxProjectRows) {
+      throw new BadRequestError({
+        message: `Project '${project.name}' has ${rowCounts.secrets} secrets and ${rowCounts.versions} secret versions, more than the ${maxProjectRows} an upgrade copies at once, so it wasn't upgraded. Upgrade it on its own with the upgrade script's --max-project-rows option.`
+      });
+    }
 
     const [secrets, versions, secretTags, versionTags, integrationAuths] = await Promise.all([
       legacyProjectMigrationDAL.findLegacySecrets(folderIds),

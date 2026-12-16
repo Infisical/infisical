@@ -2,6 +2,7 @@ import nodeCrypto from "node:crypto";
 
 import { TIntegrationAuths } from "@app/db/schemas";
 import { crypto, SymmetricKeySize } from "@app/lib/crypto/cryptography";
+import { getAllSecretReferences } from "@app/services/secret-v2-bridge/secret-reference-fns";
 
 import {
   areLegacyRowStampsEqual,
@@ -345,11 +346,27 @@ describe("legacy project migration fns", () => {
         fitsSecretReferenceColumns(reference),
         fitsSecretReferenceColumns({ ...reference, environment: "e".repeat(256) }),
         fitsSecretReferenceColumns({ ...reference, secretPath: `/${"p".repeat(255)}` }),
-        fitsSecretReferenceColumns({ ...reference, secretKey: "K".repeat(501) })
+        fitsSecretReferenceColumns({ ...reference, secretKey: "K".repeat(501) }),
+        fitsSecretReferenceColumns({ ...reference, targetProjectSlug: "other" }),
+        fitsSecretReferenceColumns({ ...reference, targetProjectSlug: "s".repeat(256) })
       ];
 
       // Assert
-      expect(results).toEqual([true, false, false, false]);
+      expect(results).toEqual([true, false, false, false, true, false]);
+    });
+
+    test("should leave out a cross-project reference that names no secret", () => {
+      // Setup
+      const value = "${@other.dev} ${@other.dev.app.KEY} ${dev.KEY}";
+
+      // Action
+      const kept = getAllSecretReferences(value).nestedReferences.filter(fitsSecretReferenceColumns);
+
+      // Assert
+      expect(kept).toEqual([
+        { targetProjectSlug: "other", environment: "dev", secretPath: "/app", secretKey: "KEY" },
+        { environment: "dev", secretPath: "/", secretKey: "KEY" }
+      ]);
     });
   });
 
