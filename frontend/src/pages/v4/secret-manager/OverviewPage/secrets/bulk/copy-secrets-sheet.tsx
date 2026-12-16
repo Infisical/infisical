@@ -234,14 +234,21 @@ function CopySecretsSession({
   const { project } = scope;
   const overviewAnalytics = useOverviewAnalytics();
   const copySession = useRef<FlowSession>(undefined);
+  const mounted = useRef(false);
   useEffect(() => {
-    copySession.current = overviewAnalytics.open({
+    mounted.current = true;
+    copySession.current ??= overviewAnalytics.open({
       action: "copy",
       resourceType: "mixed",
       source: invocation.origin === "toolbar" ? "menu" : invocation.origin,
       destination: "environment"
     });
-    return () => copySession.current?.cancel();
+    return () => {
+      mounted.current = false;
+      queueMicrotask(() => {
+        if (!mounted.current) copySession.current?.cancel();
+      });
+    };
   }, []);
   const blockFor = useManagedBlock(project);
   const loader = useValueLoader();
