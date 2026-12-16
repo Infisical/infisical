@@ -10,6 +10,7 @@ import {
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
+import { Button } from "@infisical/cipher/ui/button";
 import {
   DataTable,
   type DataTableColumn,
@@ -18,7 +19,7 @@ import {
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, InlineItem } from "@infisical/cipher/ui/layout";
-import { Meta, SmallText } from "@infisical/cipher/ui/text";
+import { Meta } from "@infisical/cipher/ui/text";
 import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
 import { UnlinkIcon } from "lucide-react";
 
@@ -48,9 +49,16 @@ import type {
 
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
-import { targetOf } from "./agent-vault-utils";
+import { plural, targetOf } from "./agent-vault-utils";
 import { OAuthStatusBadge } from "./service-oauth";
-import { DateCell, descriptionLine, ServiceIcon, ServiceNameCell, useFittingCount } from "./shared";
+import {
+  DateCell,
+  descriptionLine,
+  NameList,
+  ServiceIcon,
+  ServiceNameCell,
+  useFittingCount
+} from "./shared";
 
 import css from "./resources.module.css";
 
@@ -60,18 +68,51 @@ export type TListedService = TAgentVaultService & {
   directGrants?: TAgentVaultDirectGrantCounts;
 };
 
-const AccessSummary = ({ service }: { service: TListedService }) => {
-  const summary = accessSummaryOf({
-    bundles: service.accessBundles?.length,
-    directGrants: service.directGrants
-  });
-  if (summary) return <span title={summary}>{summary}</span>;
-  // Without directGrants the caller can't see grants, so an empty cell can't claim only admins have access.
-  if (!service.directGrants) return null;
+const EmptyCell = () => <span className={css.mutedText}>&mdash;</span>;
+
+const BundlesCell = ({ service }: { service: TListedService }) => {
+  const bundles = service.accessBundles ?? [];
+  if (!bundles.length) return <EmptyCell />;
   return (
-    <TooltipText content="Admins can use every service without a grant. Add it to an access bundle or grant it to members.">
-      <SmallText muted>Admins only</SmallText>
-    </TooltipText>
+    <NameList
+      label={`Access bundles with ${service.name}`}
+      caption="Access bundles"
+      shown={bundles.length}
+      wrap={false}
+      items={bundles.map((bundle) => ({
+        id: bundle.id,
+        name: bundle.name,
+        media: <Icon name="package" />
+      }))}
+    />
+  );
+};
+
+// The count opens the service's direct access, where an admin grants and revokes it.
+const DirectAccessCell = ({
+  service,
+  onManageAccess
+}: {
+  service: TListedService;
+  onManageAccess: (service: TListedService) => void;
+}) => {
+  const grants = service.directGrants;
+  const total = grants ? grants.users + grants.groups + grants.machineIdentities : 0;
+  if (!total) return <EmptyCell />;
+  return (
+    <Tooltip content={accessSummaryOf({ directGrants: grants })}>
+      <Button
+        variant="link"
+        underline="always"
+        data-row-interactive
+        onClick={(event) => {
+          event.stopPropagation();
+          onManageAccess(service);
+        }}
+      >
+        {plural(total, "member")}
+      </Button>
+    </Tooltip>
   );
 };
 
@@ -332,11 +373,23 @@ export const ServicesTable = ({
       render: (service) => <OrgConnectionCell service={service} />
     },
     {
-      id: "access",
-      header: "Access",
-      width: 200,
-      render: (service) => <AccessSummary service={service} />
-    }
+      id: "accessBundles",
+      header: "Access bundles",
+      width: 220,
+      render: (service) => <BundlesCell service={service} />
+    },
+    ...(manageAccess
+      ? [
+          {
+            id: "directAccess",
+            header: "Direct access",
+            width: 140,
+            render: (service: TListedService) => (
+              <DirectAccessCell service={service} onManageAccess={manageAccess} />
+            )
+          } satisfies DataTableColumn<TListedService>
+        ]
+      : [])
   ];
 
   const columns = isBundle ? bundleColumns : allColumns;
