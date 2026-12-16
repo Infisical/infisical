@@ -2,6 +2,7 @@ import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -18,7 +19,7 @@ export type DeleteTarget = Extract<Resource, { kind: "secret" | "folder" }>;
 export type DeleteOutcome = {
   environment: string;
   targets: DeleteTarget[];
-  status: "deleted" | "held" | "failed";
+  status: "deleted" | "held" | "partly-held" | "failed";
   message?: string;
   held?: { environment: string; path: string; requestId?: string }[];
 };
@@ -26,6 +27,7 @@ export type DeleteOutcome = {
 const STATUS_TEXT: Record<DeleteOutcome["status"], string> = {
   deleted: "Deleted",
   held: "Change request opened",
+  "partly-held": "Folders deleted, change request opened",
   failed: "Failed"
 };
 
@@ -119,15 +121,14 @@ export function DeleteDialog({
     const waiting = pending.filter((target) => target.environment === environment);
     return { environment, targets: waiting.length ? waiting : (outcome?.targets ?? []), outcome };
   });
-  const showList = !single || environments.length > 1 || outcomes.length > 0;
   return (
     <Dialog
       open={Boolean(targets)}
       onOpenChange={(open) => {
-        if (!open && !running) onClose();
+        if (!open) onClose();
       }}
     >
-      <DialogContent>
+      <DialogContent pending={running}>
         <DialogHeader>
           <DialogTitle>{failed ? "Some deletes failed" : `Delete ${subject}${scope}?`}</DialogTitle>
           <DialogDescription>
@@ -136,29 +137,23 @@ export function DeleteDialog({
               : `${pending.some((target) => target.kind === "folder") ? "Folders are deleted with everything inside them. " : ""}This cannot be undone.`}
           </DialogDescription>
         </DialogHeader>
-        {showList && (
-          <List label="Environments" variant="divided" size="sm">
-            {lines.map((line) => (
-              <EnvironmentLine
-                key={line.environment}
-                environment={line.environment}
-                targets={line.targets}
-                projectId={projectId}
-                path={path}
-                outcome={line.outcome}
-                showNames={names.length > 1}
-              />
-            ))}
-          </List>
-        )}
+        <List label="Environments" variant="divided" size="sm">
+          {lines.map((line) => (
+            <EnvironmentLine
+              key={line.environment}
+              environment={line.environment}
+              targets={line.targets}
+              projectId={projectId}
+              path={path}
+              outcome={line.outcome}
+              showNames={names.length > 1}
+            />
+          ))}
+        </List>
         <DialogFooter>
-          <Button
-            variant="outline"
-            disabledReason={running ? "Wait for the delete to finish" : undefined}
-            onClick={onClose}
-          >
-            {failed ? "Close" : "Cancel"}
-          </Button>
+          <DialogClose asChild>
+            <Button variant="outline">{failed ? "Close" : "Cancel"}</Button>
+          </DialogClose>
           <Button
             variant="destructive"
             loading={running}

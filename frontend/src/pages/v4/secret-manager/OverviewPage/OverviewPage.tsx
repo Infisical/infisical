@@ -1728,11 +1728,13 @@ const OverviewPageContent = () => {
           const before = resourcesRef.current;
           const deleted = deletedBy(group);
           try {
-            const { held } = await runApply(
+            const { written, held } = await runApply(
               before,
               before.filter((resource) => !deleted(resource))
             );
-            return { environment, targets: group, status: held.length ? "held" : "deleted", held };
+            let status: DeleteOutcome["status"] = "deleted";
+            if (held.length) status = written.length ? "partly-held" : "held";
+            return { environment, targets: group, status, held };
           } catch (error) {
             return { environment, targets: group, status: "failed", message: errorText(error) };
           }
@@ -1740,44 +1742,45 @@ const OverviewPageContent = () => {
       )
     );
     setDeleteRunning(false);
-    const failures = outcomes.filter((outcome) => outcome.status === "failed");
+    const results = [
+      ...deleteOutcomes.filter(
+        (entry) => !outcomes.some((outcome) => outcome.environment === entry.environment)
+      ),
+      ...outcomes
+    ];
+    const failures = results.filter((outcome) => outcome.status === "failed");
     if (failures.length) {
       const failedTargets = failures.flatMap((outcome) => outcome.targets);
-      setDeleteOutcomes((current) => [
-        ...current.filter(
-          (entry) => !outcomes.some((outcome) => outcome.environment === entry.environment)
-        ),
-        ...outcomes
-      ]);
+      setDeleteOutcomes(results);
       setDeleting(failedTargets);
       setSelected(failedTargets.map(selectionKey));
       return;
     }
     closeDelete();
     setSelected([]);
-    const labels = (status: DeleteOutcome["status"]) =>
-      outcomes
-        .filter((outcome) => outcome.status === status)
-        .map((outcome) => environmentLabel(outcome.environment));
-    const deletedIn = labels("deleted");
-    const heldIn = labels("held");
-    if (!deletedIn.length) {
+    const deletedTargets = results.flatMap((outcome) => {
+      if (outcome.status === "deleted") return outcome.targets;
+      if (outcome.status === "partly-held")
+        return outcome.targets.filter((target) => target.kind === "folder");
+      return [];
+    });
+    const heldIn = results
+      .filter((outcome) => outcome.status === "held" || outcome.status === "partly-held")
+      .map((outcome) => environmentLabel(outcome.environment));
+    if (!deletedTargets.length) {
       notifyChangeRequest(
-        outcomes.flatMap((outcome) => outcome.held ?? []),
+        results.flatMap((outcome) => outcome.held ?? []),
         "Change request opened"
       );
       return;
     }
-    const names = [
-      ...new Set(
-        outcomes
-          .filter((outcome) => outcome.status === "deleted")
-          .flatMap((outcome) => outcome.targets.map((target) => target.name))
-      )
+    const names = [...new Set(deletedTargets.map((target) => target.name))];
+    const deletedIn = [
+      ...new Set(deletedTargets.map((target) => environmentLabel(target.environment)))
     ];
     toast({
       tone: "ok",
-      title: `Deleted ${names.length > 3 ? `${names.length} ${targetNoun(targets, names.length)}` : formatList(names)}`,
+      title: `Deleted ${names.length > 3 ? `${names.length} ${targetNoun(deletedTargets, names.length)}` : formatList(names)}`,
       description:
         [
           single ? "" : `From ${formatList(deletedIn)}`,
