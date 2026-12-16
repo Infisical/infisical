@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/suzuki-shunsuke/pinact/main/json-schema/pinact.json
+version: 3
+files:
+  - pattern: .github/workflows/*.yml
+  - pattern: .github/workflows/*.yaml
+  - pattern: .github/actions/*/action.yml
+  - pattern: .github/actions/*/action.yaml
+
+# Supply-chain cooldown: every pinned action must be at least 7 days old,
+# matching the npm minimum release age in backend/.npmrc and frontend/.npmrc.
+min_age:
+  value: 7
+  always: true
