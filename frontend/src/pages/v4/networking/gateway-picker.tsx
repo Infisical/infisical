@@ -71,7 +71,6 @@ export const gatewayRouteOptions = ({
     })
   ]);
 
-/** Opens Networking in a new tab, as main does, so the form the picker sits in stays open. */
 export const noGatewayPoolsHint = (
   isPoolRequired: boolean,
   pools: readonly unknown[] | undefined
@@ -80,6 +79,7 @@ export const noGatewayPoolsHint = (
     ? "Ask your organization admin to create a gateway pool."
     : undefined;
 
+/** Opens Networking in a new tab, as main does, so the form the picker sits in stays open. */
 export const useGatewaySetUpAction = (isPoolRequired: boolean) => {
   const orgId = useOrgId();
   const { permission } = useOrgPermission();
