@@ -290,6 +290,12 @@ const McpAuthorize = () => {
       });
       returnTo(callbackUrl, "allow");
     } catch (error) {
+      // An admin may have turned the app off since the page loaded: the reloaded request shows why, and trying again
+      // can't help.
+      if (isAxiosError(error) && error.response?.status === 400) {
+        const reloaded = await request.refetch().catch(() => null);
+        if (reloaded?.data?.refusal) return;
+      }
       failed(`Couldn't connect ${appName}. Try again.`, error);
     }
   };
@@ -493,7 +499,8 @@ const McpAuthorize = () => {
             )}
             {services.length > 0 && (
               <Meta mono={false}>
-                Includes MCP services you get access to later. You can disconnect it in Sessions.
+                Includes MCP services you get access to later. You can disconnect it in Connected
+                apps.
               </Meta>
             )}
           </Stack>

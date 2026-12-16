@@ -120,7 +120,8 @@ export enum AgentVaultMcpAuthorizationRefusal {
   ChooseOrg = "choose-org",
   SwitchOrg = "switch-org",
   NotAMember = "not-a-member",
-  SubOrg = "sub-org"
+  SubOrg = "sub-org",
+  AppNotAllowed = "app-not-allowed"
 }
 
 /** Whether an app can use a service through an MCP gateway. */

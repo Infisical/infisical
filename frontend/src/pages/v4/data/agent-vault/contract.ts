@@ -232,7 +232,9 @@ export type AgentVaultAdapter = {
   useMcpAuthorizationRequest: (
     orgId: string,
     params: TGetAgentVaultMcpAuthorizationRequestDTO | null
-  ) => V4QueryResult<TAgentVaultMcpAuthorizationRequest> & { refetch: () => Promise<unknown> };
+  ) => V4QueryResult<TAgentVaultMcpAuthorizationRequest> & {
+    refetch: () => Promise<{ data?: TAgentVaultMcpAuthorizationRequest }>;
+  };
   useCreateMcpAuthorization: V4Mutation<
     TCreateAgentVaultMcpAuthorizationDTO,
     { callbackUrl: string }

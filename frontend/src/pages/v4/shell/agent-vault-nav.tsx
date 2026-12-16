@@ -102,6 +102,7 @@ export const useAgentVaultNav = (
             [
               ["skills", canReadSkills],
               ["sessions", canReadAnySession],
+              ["connected-apps-settings", canReadSettings && canReadAnySession],
               ["all-resources", canManageBundles || canManageServices || canManageSkills],
               ["all-access-bundles", canManageBundles],
               ["all-services", canManageServices],

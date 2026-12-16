@@ -267,6 +267,8 @@ export const agentVaultKeys = {
       ...agentVaultKeys.availableDelegationSubjects(orgId, projectId, machineIdentityId),
       params
     ] as const,
+  allowedApps: (orgId: string, projectId: string) =>
+    [...agentVaultKeys.all(orgId, projectId), "settings", "allowed-apps"] as const,
   sessionLogSettings: (orgId: string, projectId: string) =>
     [...agentVaultKeys.all(orgId, projectId), "settings", "session-logs"] as const,
   sessionLogHealth: (orgId: string, projectId: string) =>

@@ -576,6 +576,7 @@ export enum EventType {
   AGENT_VAULT_MCP_GATEWAY_REVOKE = "agent-vault-mcp-gateway-revoke",
   AGENT_VAULT_MCP_GATEWAY_DELETE = "agent-vault-mcp-gateway-delete",
   AGENT_VAULT_SESSION_LOG_SETTINGS_UPDATE = "agent-vault-session-log-settings-update",
+  AGENT_VAULT_ALLOWED_APPS_UPDATE = "agent-vault-allowed-apps-update",
   PERMISSION_DENIED = "permission-denied",
   UPDATE_AUDIT_LOG_SETTINGS = "update-audit-log-settings"
 }

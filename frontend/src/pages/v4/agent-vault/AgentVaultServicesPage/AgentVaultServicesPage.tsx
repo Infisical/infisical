@@ -35,11 +35,11 @@ import {
 } from "../AgentVaultSessionsPage/create-session-sheet";
 import { AgentVaultIntro } from "../intro";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
+import { ConnectAppButton, useAgentVaultMcpEndpoints } from "../resources/connect-app-button";
 import { ManageAccessSheet, type TManageAccessTarget } from "../resources/manage-access-sheet";
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServicesTable } from "../resources/services-table";
-import { ConnectAppButton, useAgentVaultMcpEndpoints } from "./connect-app-card";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");
 const TABLE = "agentVaultServicesTable";

@@ -2,6 +2,7 @@ import { useSearch } from "@tanstack/react-router";
 
 import {
   ProjectPermissionActions,
+  ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 
@@ -11,6 +12,7 @@ import { orgHref } from "../../links";
 import { ProjectAuditLogSettings } from "../../project/AuditLogsPage/settings";
 import { ProjectGeneralSettings } from "../../project/SettingsPage/general";
 import { ProjectSettingsLayout } from "../../project/SettingsPage/layout";
+import { AllowedAppsButton, ConnectedAppsTab } from "./connected-apps/connected-apps-tab";
 import { SessionLogsTab } from "./session-logs/session-logs";
 
 const AgentVaultGeneral = () => <ProjectGeneralSettings dangerNeedsDeletePermission />;
@@ -25,6 +27,12 @@ export const AgentVaultSettingsPage = () => {
     ProjectPermissionActions.Read,
     ProjectPermissionSub.Settings
   );
+  const canReadConnectedApps =
+    canReadSessionLogSettings &&
+    permission.can(
+      ProjectPermissionAgentVaultSessionActions.ReadAny,
+      ProjectPermissionSub.AgentVaultSessions
+    );
   return (
     <ProjectSettingsLayout
       tabs={[
@@ -35,6 +43,15 @@ export const AgentVaultSettingsPage = () => {
           description: "Record your agents' requests and choose where the logs are stored.",
           hidden: !canReadSessionLogSettings,
           Body: SessionLogsTab
+        },
+        {
+          key: "tab-connected-apps",
+          name: "Connected apps",
+          description:
+            "Choose which apps members can connect, and see and revoke every connection.",
+          hidden: !canReadConnectedApps,
+          actions: <AllowedAppsButton />,
+          Body: ConnectedAppsTab
         },
         { key: "tab-audit-logs", name: "Audit logs", Body: ProjectAuditLogSettings }
       ]}
