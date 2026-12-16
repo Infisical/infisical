@@ -218,7 +218,7 @@ export const GatewaysPanel = ({
     {
       id: "version",
       header: "CLI version",
-      width: 160,
+      width: 184,
       dropFirst: true,
       text: gatewayCliVersionText,
       render: (gateway) => <GatewayCliVersion gateway={gateway} />
