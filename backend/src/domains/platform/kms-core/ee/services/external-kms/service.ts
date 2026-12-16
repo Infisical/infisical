@@ -1,6 +1,7 @@
 import { KMSServiceException } from "@aws-sdk/client-kms";
 import { STSServiceException } from "@aws-sdk/client-sts";
 
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { RuleViolationError, ExternalSystemError, EntityNotFoundError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import {
@@ -42,6 +43,12 @@ export class ExternalKmsService implements TExternalKmsService {
   ) {}
 
   async create({ orgId, name, description, provider, countCap }: TCreateExternalKmsInput) {
+    // Before validateNew, because validating AWS inputs without a key ID creates a key in the customer's account.
+    if (countCap) {
+      countCap.assertWithin(
+        await this.stores.kmsKeyStore.countExternalInOrgTree(countCap.rootOrgId, { readFrom: ReadFrom.Primary })
+      );
+    }
     const providerInput = await this.validateNew(provider as TExternalKmsInputSchema, orgId);
     const orgCipher = await this.orgCipher(orgId);
     const { cipherTextBlob } = orgCipher.encryptor({ plainText: Buffer.from(JSON.stringify(providerInput)) });
@@ -54,7 +61,6 @@ export class ExternalKmsService implements TExternalKmsService {
       providerInputsVersion: ExternalKmsProviderInputsVersion.OrgBoundExternalId
     });
     await this.transactionRunner.run(async ({ stores }) => {
-      if (countCap) countCap.assertWithin(await stores.kmsKeyStore.countExternalInOrgTree(countCap.rootOrgId));
       await stores.kmsKeyStore.insert(key);
     });
     return ExternalKmsService.details(key, providerInput);

@@ -331,14 +331,15 @@ describe("ExternalKmsService.create with the caller's limit", () => {
     };
   };
 
-  test("should refuse past the limit, counting external keys across the org tree, and store nothing", async () => {
+  test("should refuse past the limit before reaching AWS, counting external keys across the org tree, and store nothing", async () => {
     // Setup
-    const { service, core, orgId } = setup();
+    const { service, core, orgId, fake } = setup();
     const subOrgId = crypto.randomUUID();
     core.memory.kmsKeyStore.placeOrg(subOrgId, orgId);
     await service.create({ orgId, name: "root-key", provider: awsInputs });
     await service.create({ orgId: subOrgId, name: "sub-key", provider: awsInputs });
     const { counts, countCap } = capAt(orgId, 2);
+    const awsClientsBefore = fake.awsInputs.length;
 
     // Action
     const result = service.create({ orgId, name: "third", provider: awsInputs, countCap });
@@ -346,6 +347,7 @@ describe("ExternalKmsService.create with the caller's limit", () => {
     // Assert
     await expect(result).rejects.toMatchObject({ name: "ResourceLimitExceeded" });
     expect(counts).toEqual([2]);
+    expect(fake.awsInputs).toHaveLength(awsClientsBefore);
     expect(await core.memory.kmsKeyStore.find({ orgId, name: "third" })).toEqual([]);
   });
 

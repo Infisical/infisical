@@ -142,6 +142,8 @@ export const identityAccessTokenDALFactory = (db: TDbClient) => {
     );
   };
 
+  // Leaves out tokens that ran out of uses or TTL, by the same rules as removeExpiredTokens, so a token that no
+  // longer works does not hold a slot until the daily prune.
   const countActiveByIdentityAndAuthMethod = async (
     { identityId, authMethod }: { identityId: string; authMethod: string },
     tx?: Knex
@@ -149,6 +151,23 @@ export const identityAccessTokenDALFactory = (db: TDbClient) => {
     try {
       const result = (await (tx || db)(TableName.IdentityAccessToken)
         .where({ identityId, authMethod, isAccessTokenRevoked: false })
+        .whereNot((qb) => {
+          void qb
+            .where("accessTokenNumUsesLimit", ">", 0)
+            .andWhere(
+              "accessTokenNumUses",
+              ">=",
+              db.ref("accessTokenNumUsesLimit").withSchema(TableName.IdentityAccessToken)
+            );
+        })
+        .whereNot((qb) => {
+          void qb
+            .where("accessTokenTTL", ">", 0)
+            .andWhereRaw(
+              `COALESCE("${TableName.IdentityAccessToken}"."accessTokenLastRenewedAt", "${TableName.IdentityAccessToken}"."createdAt") + make_interval(secs => LEAST("${TableName.IdentityAccessToken}"."accessTokenTTL", ?)) < NOW()`,
+              [MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS]
+            );
+        })
         .count("id")
         .first()) as { count?: string | number } | undefined;
       return Number(result?.count ?? 0);
