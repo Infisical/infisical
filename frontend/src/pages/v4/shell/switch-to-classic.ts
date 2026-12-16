@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 
-import { setV4Preference } from "@app/helpers/v4AppFlag";
+import { isV4Enforced, setV4Preference } from "@app/helpers/v4AppFlag";
+import { grantClassicPass } from "@app/helpers/v4Bridge";
 import type { V4SwitchSource } from "@app/lib/analytics";
 
 import { toast } from "../access/toast";
@@ -18,6 +19,7 @@ export const useSwitchToClassic = () => {
       });
       return;
     }
+    if (isV4Enforced()) grantClassicPass();
     navigate({ href: v3Href, replace: true });
   };
 };

@@ -26,6 +26,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import {
   SecretSharingAccessType,
   TSharedSecret,
@@ -130,7 +131,7 @@ export const RequestedSecretsRow = ({
                   isDisabled={isExpired}
                   onClick={async () => {
                     try {
-                      await navigator.clipboard.writeText(
+                      await copyToClipboard(
                         `${window.location.origin}/secret-request/secret/${row.id}`
                       );
                       createNotification({

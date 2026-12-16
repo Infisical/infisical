@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { BanIcon, CopyIcon, EllipsisIcon, TrashIcon } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { OrgPermissionCan } from "@app/components/permissions";
 import {
   Alert,
@@ -87,8 +87,8 @@ export const RelayPageHeader = ({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem
-              onClick={() => {
-                navigator.clipboard.writeText(relay.id);
+              onClick={async () => {
+                if (!(await copyToClipboardOrNotify(relay.id))) return;
                 createNotification({ type: "info", text: "Relay ID copied to clipboard" });
               }}
             >

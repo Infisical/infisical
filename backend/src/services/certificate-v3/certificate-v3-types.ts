@@ -11,11 +11,14 @@ import {
   CertKeyAlgorithm,
   CertKeyUsageType,
   CertSignatureAlgorithm,
-  CertSubjectAlternativeNameType
+  CertSubjectAlternativeNameType,
+  TAltNameEntry
 } from "../certificate-common/certificate-constants";
 import { TRequestCustomExtension } from "../certificate-common/certificate-extension-fns";
 import { TCertificateIssuanceCaller } from "../certificate-common/certificate-permission-fns";
 import { EnrollmentType } from "../certificate-profile/certificate-profile-types";
+
+export type { TAltNameEntry };
 
 export type TIssueCertificateFromProfileDTO = {
   profileId: string;
@@ -233,11 +236,6 @@ export type TUpdateCertificateDTO = {
   certificateId: string;
   metadata?: Array<{ key: string; value: string }>;
 } & TActorInput;
-
-export type TAltNameEntry = {
-  type: CertSubjectAlternativeNameType;
-  value: string;
-};
 
 export type TIssuerAddedExtension = {
   oid: string;

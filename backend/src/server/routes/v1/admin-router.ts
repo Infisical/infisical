@@ -68,6 +68,7 @@ const SanitizedSuperAdminSchema = z.object({
   paramsFolderSecretDetectionEnabled: z.boolean().optional(),
   isOfflineUsageReportsEnabled: z.boolean().optional(),
   isClickhouseAuditLogEnabled: z.boolean().optional(),
+  isInfraManagementEnabled: z.boolean().optional(),
   isInstanceSetupTokenRequired: z.boolean().optional(),
   maxSecretsPerBatchRequest: z.number().int().positive().nullable().optional(),
   defaultAuthOrgSlug: z.string().nullable(),
@@ -156,7 +157,12 @@ export const registerAdminRouter = async (
             isInstanceSetupTokenRequired,
             maxSecretsPerBatchRequest: serverEnvs.MAX_SECRETS_PER_BATCH_REQUEST ?? null,
             latestAvailableVersion,
-            ...(req.auth ? { fipsEnabled: crypto.isFipsModeEnabled() } : {})
+            ...(req.auth
+              ? {
+                  fipsEnabled: crypto.isFipsModeEnabled(),
+                  isInfraManagementEnabled: serverEnvs.INTERNAL_INFRA_MANAGEMENT_ENABLED
+                }
+              : {})
           }
         };
       }
@@ -191,6 +197,7 @@ export const registerAdminRouter = async (
           paramsFolderSecretDetectionEnabled: serverEnvs.PARAMS_FOLDER_SECRET_DETECTION_ENABLED,
           isOfflineUsageReportsEnabled: hasOfflineLicense,
           isClickhouseAuditLogEnabled,
+          isInfraManagementEnabled: serverEnvs.INTERNAL_INFRA_MANAGEMENT_ENABLED,
           isInstanceSetupTokenRequired,
           maxSecretsPerBatchRequest: serverEnvs.MAX_SECRETS_PER_BATCH_REQUEST ?? null,
           latestAvailableVersion

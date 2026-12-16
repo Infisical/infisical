@@ -14,7 +14,7 @@ import {
   Trash2Icon
 } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import {
   DeletePkiSyncModal,
   PkiSyncImportCertificatesModal,
@@ -79,17 +79,15 @@ export const PkiSyncActionTriggers = ({ pkiSync, onEdit, onDelete }: Props) => {
 
   const destinationName = PKI_SYNC_MAP[destination].name;
 
-  const handleCopyId = useCallback(() => {
+  const handleCopyId = useCallback(async () => {
+    if (!(await copyToClipboardOrNotify(pkiSync.id))) return;
     setIsIdCopied.on();
-    navigator.clipboard.writeText(pkiSync.id);
-
     createNotification({
       text: "PKI Sync ID copied to clipboard",
       type: "info"
     });
 
-    const timer = setTimeout(() => setIsIdCopied.off(), 2000);
-    return () => clearTimeout(timer);
+    setTimeout(() => setIsIdCopied.off(), 2000);
   }, [pkiSync.id, setIsIdCopied]);
 
   const handleTriggerSync = useCallback(async () => {

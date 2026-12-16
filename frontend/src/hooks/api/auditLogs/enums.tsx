@@ -491,6 +491,7 @@ export enum EventType {
   IMPORT_VAULT_SECRETS = "import-vault-secrets",
 
   // Gateway
+  IAC_STATE_IMPORT = "iac-state-import",
   GATEWAY_CREATE = "gateway-create",
   GATEWAY_UPDATE = "gateway-update",
   GATEWAY_DELETE = "gateway-delete",

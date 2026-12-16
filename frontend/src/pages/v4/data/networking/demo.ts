@@ -79,7 +79,7 @@ const gateways = createFixtureStore<TGatewayV2WithAuthMethod[]>([
     directHeartbeat: minutesAgo(1),
     heartbeatTTL: 180,
     canRevoke: true,
-    connectedResourcesCount: 6,
+    connectedResourcesCount: 7,
     authMethod: authConfig({
       method: "aws",
       allowedPrincipalArns: "arn:aws:iam::441789203316:role/infisical-gateway",
@@ -242,7 +242,8 @@ const resources: TGatewayConnectedResources = {
   pamAccounts: [
     { id: id(), name: "prod-postgres-admin", accountType: "postgres", folderName: "Databases" }
   ],
-  pamAccountTemplates: []
+  pamAccountTemplates: [],
+  iacProjects: [{ id: "network-infra", name: "Network infrastructure" }]
 };
 
 const noResources: TGatewayConnectedResources = {
@@ -251,7 +252,8 @@ const noResources: TGatewayConnectedResources = {
   kubernetesAuths: [],
   pkiDiscoveryConfigs: [],
   pamAccounts: [],
-  pamAccountTemplates: []
+  pamAccountTemplates: [],
+  iacProjects: []
 };
 
 const ok = <T>(data: T) => ({ data, isPending: false, error: null });
@@ -334,9 +336,16 @@ export const networkingDemo: NetworkingAdapter = {
             dynamicSecrets: resources.dynamicSecrets.map((secret) => ({
               ...secret,
               type: "postgres"
-            }))
+            })),
+            iacProjects: []
           }
-        : { kubernetesAuths: [], pkiDiscoveryConfigs: [], appConnections: [], dynamicSecrets: [] }
+        : {
+            kubernetesAuths: [],
+            pkiDiscoveryConfigs: [],
+            appConnections: [],
+            dynamicSecrets: [],
+            iacProjects: []
+          }
     ),
   useCreatePool: fixtureMutation(({ name }) => {
     const created = {

@@ -37,13 +37,15 @@ const UNOWNED_DOMAIN_MESSAGE =
 
 const arrange = ({
   authEnforced = false,
-  enabledLoginMethods
-}: { authEnforced?: boolean; enabledLoginMethods?: string[] } = {}) => {
+  enabledLoginMethods,
+  trustSsoEmails = false,
+  isCloud = false
+}: { authEnforced?: boolean; enabledLoginMethods?: string[]; trustSsoEmails?: boolean; isCloud?: boolean } = {}) => {
   const kms = new FakeKmsCore();
   const oidcConfigStore = new InMemoryOidcConfigStore();
   const organizations = new FakeOrganizationsService();
   const orgSsoSettingsStore = new InMemoryOrgSsoSettingsStore();
-  orgSsoSettingsStore.addOrg(ORG_ID, { authEnforced });
+  orgSsoSettingsStore.addOrg(ORG_ID, { authEnforced, trustSsoEmails });
   const usageMetering = new FakeUsageMeteringService();
   const verifiedEmailDomains = new FakeVerifiedEmailDomains().own(ORG_ID, "example.com");
   const accounts = new FakeFederatedAccountService();
@@ -70,7 +72,8 @@ const arrange = ({
       organizations,
       orgSsoSettingsStore,
       orgMemberships,
-      usageMetering
+      usageMetering,
+      { isCloud }
     ),
     organizations,
     orgPermissionService as never,
@@ -165,6 +168,18 @@ describe("OidcSignInService.buildLoginClient", () => {
     });
     expect(login.settings.allowsEmail("alice@example.com")).toBe(true);
     expect(login.settings.allowsEmail("alice@other.com")).toBe(false);
+  });
+
+  test("should hand the router the config's groups claim and scopes", async () => {
+    // Setup
+    const { service, seedConfig } = arrange();
+    await seedConfig({ groupsClaimName: "memberof", additionalScopes: ["groups"] });
+
+    // Action
+    const login = await service.buildLoginClient({ identifier: "example.com", identifierType: "domain" });
+
+    // Assert
+    expect(login.settings).toMatchObject({ groupsClaimName: "memberof", scope: "profile email openid groups" });
   });
 
   test("should not offer PKCE when the issuer does not list S256", async () => {
@@ -437,6 +452,76 @@ describe("OidcSignInService.signIn", () => {
     // Assert
     expect(accounts.resolved[0]).toMatchObject({ expectedAliasId: "alias-9" });
     expect(orgMemberships.added[0].users).toEqual([{ userId: "user-1", inviteEmail: undefined }]);
+  });
+
+  test("should send a code and leave the account unverified without enforcement or trust", async () => {
+    // Setup
+    const { service, accounts } = arrange();
+
+    // Action
+    await service.signIn(signInInput());
+
+    // Assert
+    expect(accounts.resolved[0]).toMatchObject({ mailboxTrust: false });
+    expect(accounts.signedIn[0]).toMatchObject({ markVerified: false, profileSync: undefined });
+  });
+
+  test("should verify the account without a code when the org trusts the IdP's emails, without syncing the profile", async () => {
+    // Setup
+    const { service, accounts } = arrange({ trustSsoEmails: true });
+
+    // Action
+    await service.signIn(signInInput());
+
+    // Assert
+    expect(accounts.resolved[0]).toMatchObject({ mailboxTrust: true });
+    expect(accounts.signedIn[0]).toMatchObject({ markVerified: true, profileSync: undefined });
+  });
+
+  test.each([
+    { emailVerified: true, trusted: true },
+    { emailVerified: undefined, trusted: true },
+    { emailVerified: false, trusted: false }
+  ])(
+    "should apply the org's trust only when the IdP doesn't mark the email unverified (email_verified $emailVerified)",
+    async ({ emailVerified, trusted }) => {
+      // Setup
+      const { service, accounts } = arrange({ trustSsoEmails: true });
+
+      // Action
+      await service.signIn(signInInput({ emailVerified }));
+
+      // Assert
+      expect(accounts.resolved[0]).toMatchObject({ mailboxTrust: trusted });
+      expect(accounts.signedIn[0]).toMatchObject({ markVerified: trusted });
+    }
+  );
+
+  test("should send a code on Infisical Cloud even when the org's row trusts the IdP's emails", async () => {
+    // Setup
+    const { service, accounts } = arrange({ trustSsoEmails: true, isCloud: true });
+
+    // Action
+    await service.signIn(signInInput());
+
+    // Assert
+    expect(accounts.resolved[0]).toMatchObject({ mailboxTrust: false });
+    expect(accounts.signedIn[0]).toMatchObject({ markVerified: false });
+  });
+
+  test("should verify the account and sync the profile when the org enforces SSO", async () => {
+    // Setup
+    const { service, accounts } = arrange({ authEnforced: true });
+
+    // Action
+    await service.signIn(signInInput());
+
+    // Assert
+    expect(accounts.resolved[0]).toMatchObject({ mailboxTrust: true });
+    expect(accounts.signedIn[0]).toMatchObject({
+      markVerified: true,
+      profileSync: { orgId: ORG_ID, firstName: "Alice", lastName: "Smith" }
+    });
   });
 
   test("should record the config's last use from the primary and sync seats", async () => {

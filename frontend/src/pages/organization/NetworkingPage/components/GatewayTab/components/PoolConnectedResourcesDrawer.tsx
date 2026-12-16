@@ -33,7 +33,8 @@ const getTotalResourceCount = (resources: TGatewayPoolConnectedResources | undef
     resources.kubernetesAuths.length +
     resources.pkiDiscoveryConfigs.length +
     resources.appConnections.length +
-    resources.dynamicSecrets.length
+    resources.dynamicSecrets.length +
+    resources.iacProjects.length
   );
 };
 
@@ -80,7 +81,8 @@ export const PoolConnectedResourcesDrawer = ({ isOpen, onOpenChange, poolId, poo
       resources?.kubernetesAuths.length ? "kubernetes-auth" : null,
       resources?.pkiDiscoveryConfigs.length ? "pki-discovery" : null,
       resources?.appConnections.length ? "app-connections" : null,
-      resources?.dynamicSecrets.length ? "dynamic-secrets" : null
+      resources?.dynamicSecrets.length ? "dynamic-secrets" : null,
+      resources?.iacProjects.length ? "iac-projects" : null
     ] as (string | null)[]
   ).filter(Boolean) as string[];
 
@@ -186,6 +188,27 @@ export const PoolConnectedResourcesDrawer = ({ isOpen, onOpenChange, poolId, poo
                             name={r.name}
                             subtitle={`${r.type} · ${r.environmentSlug}${r.projectName ? ` · ${r.projectName}` : ""}`}
                             isLast={idx === (resources?.dynamicSecrets.length ?? 0) - 1}
+                          />
+                        ))}
+                      </AccordionContent>
+                    </AccordionItem>
+                  )}
+
+                  {(resources?.iacProjects.length ?? 0) > 0 && (
+                    <AccordionItem value="iac-projects">
+                      <AccordionTrigger>
+                        <span className="flex-1">Infrastructure Management Projects</span>
+                        <Badge variant="neutral">{resources?.iacProjects.length}</Badge>
+                      </AccordionTrigger>
+                      <AccordionContent className="group-data-[variant=default]/accordion:p-0">
+                        {resources?.iacProjects.map((r, idx) => (
+                          <ResourceRow
+                            key={r.id}
+                            name={r.name}
+                            subtitle="Runs infrastructure on this pool"
+                            to="/organizations/$orgId/projects/infra-management/$projectId/settings"
+                            params={{ orgId: currentOrg.id, projectId: r.id }}
+                            isLast={idx === (resources?.iacProjects.length ?? 0) - 1}
                           />
                         ))}
                       </AccordionContent>

@@ -25,6 +25,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { SecretSharingAccessType, useCreateSecretRequest } from "@app/hooks/api/secretSharing";
 import { ms } from "@app/lib/fn/time";
 
@@ -99,7 +100,7 @@ export const RequestSecretForm = () => {
     reset();
 
     try {
-      await navigator.clipboard.writeText(link.toString());
+      await copyToClipboard(link.toString());
       createNotification({
         text: "Secret request link copied to clipboard.",
         type: "success"
