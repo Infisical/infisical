@@ -54,7 +54,7 @@ export const CreateStackDialog = ({ isOpen, onOpenChange }: Props) => {
       infraManagerActions.createStack(projectId, { name, description }).then((stack) => {
         stackId = stack.id;
       }),
-      undefined,
+      `Stack ${name} created`,
       "Couldn't create the stack"
     );
     if (!isCreated) return;

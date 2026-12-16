@@ -260,12 +260,18 @@ export const InfraVariablesPage = ({ embedded = false }: { embedded?: boolean })
               {inherited.map((variable) => (
                 <TableRow key={variable.id}>
                   <TableCell>
-                    <span className="flex items-center gap-2 font-mono text-sm">
-                      <span className={variable.isOverridden ? "text-muted line-through" : ""}>
-                        {variable.key}
+                    <span className="flex flex-col gap-0.5">
+                      <span className="flex items-center gap-2 font-mono text-sm">
+                        <span className={variable.isOverridden ? "text-muted line-through" : ""}>
+                          {variable.key}
+                        </span>
+                        {variable.isOverridden && <Badge variant="warning">Overridden</Badge>}
+                        {variable.hcl && <Badge variant="neutral">HCL</Badge>}
+                        {variable.sensitive && <Badge variant="neutral">Sensitive</Badge>}
                       </span>
-                      {variable.isOverridden && <Badge variant="warning">Overridden</Badge>}
-                      {variable.sensitive && <Badge variant="neutral">Sensitive</Badge>}
+                      {variable.description && (
+                        <span className="text-xs text-muted">{variable.description}</span>
+                      )}
                     </span>
                   </TableCell>
                   <TableCell>

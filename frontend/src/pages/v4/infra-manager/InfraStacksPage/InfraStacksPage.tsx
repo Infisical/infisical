@@ -96,7 +96,6 @@ const CreateStackDialog = ({
               <Stack gap={16}>
                 <Field label="Name" name="name" description={INFRA_STACK_COPY.nameHint}>
                   <Input
-                    autoFocus
                     value={name}
                     maxLength={64}
                     placeholder="prod"
