@@ -1540,6 +1540,7 @@
                   "cli/reference/gateway",
                   "cli/reference/init",
                   "cli/reference/kmip",
+                  "cli/reference/kubernetes",
                   "cli/reference/login",
                   "cli/reference/logout",
                   "cli/reference/migrate-config",
