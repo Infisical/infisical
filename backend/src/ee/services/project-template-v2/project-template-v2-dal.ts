@@ -49,12 +49,15 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
             db.ref("updatedAt").withSchema(TableName.ProjectTemplateV2),
             db
               .replicaNode()(TableName.ProjectTemplateV2ProjectLink)
+              .join(TableName.Project, `${TableName.Project}.id`, `${TableName.ProjectTemplateV2ProjectLink}.projectId`)
               .whereRaw("??.?? = ??.??", [
                 TableName.ProjectTemplateV2ProjectLink,
                 "templateId",
                 TableName.ProjectTemplateV2,
                 "id"
               ])
+              // A deleted project keeps its link until it is purged.
+              .whereNull(`${TableName.Project}.softDeletedAt`)
               .count("*")
               .as("linkedProjectCount")
           )
