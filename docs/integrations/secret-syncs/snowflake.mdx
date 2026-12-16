@@ -50,7 +50,7 @@ Infisical needs a Snowflake user with a programmatic access token, a network pol
         - **Include secrets from all subfolders**: When enabled, also syncs secrets from every folder under the secret path (secret names must be unique across those folders)
 
         <Tip>
-            If you need to sync secrets from multiple folder locations, use [secret imports](/documentation/platform/secret-reference#secret-imports).
+            The sync sends every secret at the secret path, including secrets the folder imports. To send only some secrets, [give the destination its own folder](/integrations/secret-syncs/overview#secrets-a-sync-sends).
         </Tip>
 
         ![Configure Source](/images/secret-syncs/snowflake/sync-source.png)

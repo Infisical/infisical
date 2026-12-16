@@ -4,10 +4,19 @@ sidebarTitle: "Cloudflare Workers"
 description: "Learn how to configure a Cloudflare Workers Sync for Infisical."
 ---
 
-**Prerequisites:**
+A Cloudflare Workers sync pushes secrets from an Infisical folder to a Cloudflare Worker, as Worker secrets or variables. Use it instead of setting each secret with `wrangler secret put`.
+
+## Prerequisites
 
 - Set up and add secrets to [Infisical Cloud](https://app.infisical.com)
-- Create a [Cloudflare Connection](/integrations/app-connections/cloudflare)
+- A folder in Infisical that holds only the secrets the Worker needs, because a sync sends [every secret at its source path](/integrations/secret-syncs/overview#secrets-a-sync-sends)
+- A [Cloudflare connection](/integrations/app-connections/cloudflare) that uses your Cloudflare Account ID and an API token with these [permissions](/integrations/app-connections/cloudflare#api-token-permissions):
+  - **Account** - **Workers Scripts** - **Edit**
+  - **Account** - **Account Settings** - **Read**
+
+<Warning>
+  If the Worker already has secrets that aren't in the Infisical folder, such as secrets set with `wrangler secret put`, the sync deletes them unless **Prevent secret deletion** is on. This sync can't import the Worker's secrets into Infisical, so **Overwrite** is its only initial sync behavior. To keep secrets you set outside Infisical, leave **Prevent secret deletion** on, or add them to the Infisical folder before the first sync.
+</Warning>
 
 <Tabs>
   <Tab title="Infisical UI">
@@ -24,7 +33,7 @@ description: "Learn how to configure a Cloudflare Workers Sync for Infisical."
       - **Secret Path**: The folder path to retrieve secrets from.
 
       <Tip>
-        If you need to sync secrets from multiple folder locations, check out [secret imports](/documentation/platform/secret-reference#secret-imports).
+        The sync sends every secret at the secret path, including secrets the folder imports. To send only the secrets the Worker needs, [give the Worker its own folder](/integrations/secret-syncs/overview#secrets-a-sync-sends).
       </Tip>
 
     4. Configure the **Destination** to where secrets should be deployed, then click **Next**.
@@ -38,10 +47,10 @@ description: "Learn how to configure a Cloudflare Workers Sync for Infisical."
     ![Configure Options](/images/secret-syncs/cloudflare-workers/cloudflare-workers-sync-options.png)
 
       - **Initial Sync Behavior**: Determines how Infisical should resolve the initial sync.
-        - **Overwrite Destination Secrets**: Removes any secrets at the destination endpoint not present in Infisical.
+        - **Overwrite Cloudflare Workers**: The only option for this sync, which deletes every Worker secret that isn't in the Infisical folder unless **Prevent secret deletion** is on
       - **Key Schema**: Template that determines how secret names are transformed when syncing, using `{{secretKey}}` as a placeholder for the original secret name and `{{environment}}` for the environment.
       - **Auto-Sync Enabled**: If enabled, secrets will automatically be synced from the source location when changes occur. Disable to enforce manual syncing only.
-      - **Disable Secret Deletion**: If enabled, Infisical will not remove secrets from the sync destination. Enable this option if you intend to manage some secrets manually outside of Infisical.
+      - **Prevent secret deletion**: If enabled, Infisical adds and updates Worker secrets but never deletes them (on by default); keep it on if the Worker has secrets you manage outside Infisical, such as with `wrangler secret put`
       - **Variable type**: How Cloudflare stores each synced secret
         - **Secret**: Encrypted, so you can't read the value in the Cloudflare dashboard
         - **Text**: Plain text that you can read in the Cloudflare dashboard
@@ -65,6 +74,8 @@ description: "Learn how to configure a Cloudflare Workers Sync for Infisical."
   <Tab title="API">
     To create a **Cloudflare Workers Sync**, make an API request to the [Create Cloudflare Workers Sync](/api-reference/endpoints/secret-syncs/cloudflare-workers/create) API endpoint.
 
+    Through the API, `disableSecretDeletion` is off unless you set it. The sample request sets it to `true`, so the sync doesn't delete Worker secrets that aren't in Infisical.
+
     ### Sample request
 
     ```bash Request
@@ -80,7 +91,8 @@ description: "Learn how to configure a Cloudflare Workers Sync for Infisical."
         "secretPath": "/my-secrets",
         "isEnabled": true,
         "syncOptions": {
-          "initialSyncBehavior": "overwrite-destination"
+          "initialSyncBehavior": "overwrite-destination",
+          "disableSecretDeletion": true
         },
         "destinationConfig": {
           "scriptId": "my-workers-script"
@@ -107,7 +119,8 @@ description: "Learn how to configure a Cloudflare Workers Sync for Infisical."
         "lastSyncMessage": null,
         "lastSyncedAt": "2024-05-01T12:00:00Z",
         "syncOptions": {
-          "initialSyncBehavior": "overwrite-destination"
+          "initialSyncBehavior": "overwrite-destination",
+          "disableSecretDeletion": true
         },
         "projectId": "your-project-id",
         "connection": {

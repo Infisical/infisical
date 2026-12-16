@@ -5,6 +5,10 @@ description: "Learn how to sync secrets to third-party services with Infisical."
 
 Secret Syncs enable you to sync secrets from Infisical to third-party services using [App Connections](/integrations/app-connections/overview).
 
+<Info>
+  Infisical Cloud [plans](https://infisical.com/pricing) limit the number of secret syncs. If you self-host Infisical, secret syncs are free with no limit on the number. Only syncs to OCI Vault and Chef need a [license](/self-hosting/ee).
+</Info>
+
 <Note>
     Secret Syncs replace native integrations. To move an existing native integration to a Secret Sync, see [Migrating from native integrations](/integrations/secret-syncs/native-integrations-migration).
 </Note>
@@ -78,15 +82,8 @@ via the UI or API for the third-party service you intend to sync secrets to.
     - <strong>Options:</strong> Customize how secrets should be synced, such as whether secrets should be imported from the destination on the initial sync, or whether the sync should [include all subfolders](#include-all-subfolders) beneath the source path.
 
 <Note>
-    Secret Syncs are the source of truth for connected third-party services. Any secret,
-    including associated data, not present or imported in Infisical before syncing will be
-    overwritten, and changes made directly in the connected service outside of infisical may also
-    be overwritten by future syncs.
+    Secret Syncs are the source of truth for connected third-party services. If you change a synced secret directly in the connected service, the next sync overwrites the change. Before the first sync, check [which secrets the sync sends](#secrets-a-sync-sends) and [what happens to destination secrets that aren't in Infisical](#destination-secrets-that-arent-in-infisical).
 </Note>
-
-<Info>
-    Some third-party services don't support importing secrets.
-</Info>
 
 3. <strong>Utilize Sync:</strong> Any changes to the source location will now automatically be propagated to the destination endpoint.
 
@@ -94,6 +91,34 @@ via the UI or API for the third-party service you intend to sync secrets to.
     Infisical is continuously expanding it's Secret Sync third-party service support. If the service you need isn't available,
     you can contact us at support@infisical.com to make a request.
 </Note>
+
+## Secrets a sync sends
+
+A sync sends every secret in its source environment and folder path to the destination, including the secrets that the folder [imports](/documentation/platform/secret-reference#secret-imports) from other folders. If you [include all subfolders](#include-all-subfolders), it sends the secrets in every folder beneath the path as well. A sync has no setting that picks individual secrets, so if you sync the root of `prod`, the destination gets every secret in `prod`'s root folder.
+
+To send only some secrets, give the destination its own folder:
+
+<Steps>
+    <Step>
+        Create a folder for the destination, such as `/cloudflare-worker` in the `prod` environment.
+    </Step>
+    <Step>
+        Put only the secrets the destination needs in the folder. If a secret has to stay in another folder, create a secret in the new folder whose value [references](/documentation/platform/secret-reference#secret-referencing) it, such as `${prod.ORDERS_API_KEY}`. To bring in a whole folder, add a [secret import](/documentation/platform/secret-reference#secret-imports) of that folder.
+    </Step>
+    <Step>
+        Set the new folder as the sync's **Secret Path**.
+    </Step>
+</Steps>
+
+## Destination secrets that aren't in Infisical
+
+If a destination already has secrets that aren't in the sync's source folder, such as secrets someone set by hand in the third-party service, each sync deletes them unless you keep them in one of these ways:
+
+- **Prevent secret deletion**: Infisical adds and updates secrets at the destination but never deletes them (on by default when you create a sync in Infisical; through the API, set `disableSecretDeletion` to `true`)
+- **Import from the destination**: On the first sync, Infisical imports the destination's secrets into the source folder, so they stay at the destination as synced secrets (only for destinations that support importing)
+- **Customize key names**: A [key schema](#key-schemas) makes the sync delete only destination secrets whose names match the schema
+
+If a destination doesn't support importing, its only initial sync behavior is **Overwrite**. To keep its existing secrets, leave **Prevent secret deletion** on or customize key names.
 
 ## Include all subfolders
 
