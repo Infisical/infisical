@@ -12,7 +12,7 @@ import {
 import { legacyProjectMigrationJob } from "./fakes/legacy-project-migration-queue";
 import { createIsolatedOrgAndProject } from "./testUtils/fixtures";
 import { createLegacyProject, TLegacyKeyHolder } from "./testUtils/legacy-projects";
-import { getSecretsV2 } from "./testUtils/secrets";
+import { createSecretV2, getSecretsV2 } from "./testUtils/secrets";
 import { deleteUsers } from "./testUtils/users";
 
 const migration = () => legacyProjectMigrationJob;
@@ -201,6 +201,36 @@ describe("Legacy project migration", () => {
     });
     expect(await readKmsKey()).toEqual([null, null]);
     expect(await testDb(TableName.FolderCommit).where({ folderId: legacy.folderId })).toHaveLength(0);
+  });
+
+  test("a dry run of a project that already has its KMS key uses it without writing anything", async () => {
+    // A secret written through the API gives the org's V3 project its key, which the legacy project then shares.
+    await createSecretV2({
+      workspaceId: org.projectId,
+      environmentSlug: "dev",
+      secretPath: "/",
+      key: "SEED",
+      value: "seed",
+      authToken: org.authToken
+    });
+    const v3Project = await testDb(TableName.Project).where({ id: org.projectId }).first();
+    if (!v3Project?.kmsSecretManagerKeyId) throw new Error("The V3 project has no KMS key");
+    const legacy = await newLegacyProject("bot");
+    await legacy.addSecret({ key: "API_KEY", values: ["v1", "v2"] });
+    await testDb(TableName.Project).where({ id: legacy.projectId }).update({
+      kmsSecretManagerKeyId: v3Project.kmsSecretManagerKeyId,
+      kmsSecretManagerEncryptedDataKey: v3Project.kmsSecretManagerEncryptedDataKey
+    });
+    const countKeys = async () => Number((await testDb(TableName.KmsKey).count("*", { as: "count" }))[0].count);
+    const keysBefore = await countKeys();
+
+    const result = await migration().migrateProject({ projectId: legacy.projectId, dryRun: true });
+
+    expect(result).toMatchObject({ dryRun: true, secrets: 1, secretVersions: 2 });
+    expect(await countKeys()).toBe(keysBefore);
+    const after = await testDb(TableName.Project).where({ id: legacy.projectId }).first();
+    expect(after?.kmsSecretManagerKeyId).toBe(v3Project.kmsSecretManagerKeyId);
+    expect(after?.version).toBe(ProjectVersion.V1);
   });
 
   test("records the upgrade in point-in-time history, so a checkpoint from before it doesn't hide the secrets", async () => {

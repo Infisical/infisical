@@ -8,6 +8,9 @@ import {
   TSecrets,
   TSecretVersions
 } from "@app/db/schemas";
+import { TCipherPair } from "@app/domains/platform/kms-core/ce/module";
+import { createSecretValueBlindIndexer } from "@app/lib/crypto/blind-index";
+import { symmetricCipherService, SymmetricKeyAlgorithm } from "@app/lib/crypto/cipher";
 import { crypto, SymmetricKeySize } from "@app/lib/crypto/cryptography";
 import { logger } from "@app/lib/logger";
 import { recordLegacyRootKeyUsageMetric } from "@app/lib/telemetry/metrics";
@@ -33,6 +36,18 @@ const MAX_SECRET_KEY_LENGTH = 500;
 // decrypted, re-encrypted, and as returned by the insert), about 3 KB for a typical value, so this keeps one upgrade
 // near 150 MB on the API pod that runs the server's job.
 export const DEFAULT_MAX_PROJECT_ROWS = 50_000;
+
+// A key held only in memory that encrypts and indexes values the way a data key does. A dry run uses it for a project
+// or org with no key yet, since making one writes it and, on an external KMS, calls the provider.
+export const createThrowawayCipherPair = (): TCipherPair => {
+  const key = crypto.randomBytes(32);
+  const cipher = symmetricCipherService(SymmetricKeyAlgorithm.AES_GCM_256);
+  return {
+    encryptor: ({ plainText }) => ({ cipherTextBlob: cipher.encrypt(plainText, key) }),
+    decryptor: ({ cipherTextBlob }) => cipher.decrypt(cipherTextBlob, key),
+    generateSecretBlindIndex: createSecretValueBlindIndexer(key)
+  };
+};
 
 export const decryptWithLegacyProjectKey = ({ ciphertext, iv, tag }: TLegacyCiphertext, projectKey: string) =>
   crypto.encryption().symmetric().decrypt({ ciphertext, iv, tag, key: projectKey, keySize: SymmetricKeySize.Bits128 });

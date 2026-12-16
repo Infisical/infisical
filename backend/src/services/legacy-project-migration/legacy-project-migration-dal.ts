@@ -238,6 +238,20 @@ export const legacyProjectMigrationDALFactory = (db: TDbClient) => {
     }
   };
 
+  // Whether the org already holds the KMS key and data key the key service would otherwise make on first use.
+  const hasOrganizationKmsKeys = async (orgId: string) => {
+    try {
+      const org = await db(TableName.Organization)
+        .where({ id: orgId })
+        .whereNotNull("kmsDefaultKeyId")
+        .whereNotNull("kmsEncryptedDataKey")
+        .first("id");
+      return Boolean(org);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindOrganizationKmsKeys" });
+    }
+  };
+
   // An interrupted concurrent build leaves an invalid index under the same name, which counts as missing.
   const findMissingReadIndexes = async (): Promise<string[]> => {
     try {
@@ -397,6 +411,7 @@ export const legacyProjectMigrationDALFactory = (db: TDbClient) => {
     lockLegacySecrets,
     findLegacyRowStamps,
     countV3Rows,
+    hasOrganizationKmsKeys,
     findMissingReadIndexes,
     buildReadIndexes,
     findServerHeldMemberKeys,

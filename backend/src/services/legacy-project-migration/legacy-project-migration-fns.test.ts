@@ -6,6 +6,7 @@ import { getAllSecretReferences } from "@app/services/secret-v2-bridge/secret-re
 
 import {
   areLegacyRowStampsEqual,
+  createThrowawayCipherPair,
   decryptLegacySecretFields,
   currentVersionRowId,
   findSecretKeyConflicts,
@@ -368,6 +369,29 @@ describe("legacy project migration fns", () => {
         { targetProjectSlug: "other", environment: "dev", secretPath: "/app", secretKey: "KEY" },
         { environment: "dev", secretPath: "/", secretKey: "KEY" }
       ]);
+    });
+  });
+
+  describe("createThrowawayCipherPair", () => {
+    test("should encrypt, decrypt and index values with a key of its own", async () => {
+      // Setup
+      const value = Buffer.from("postgres://user:pass@db");
+      const first = createThrowawayCipherPair();
+      const second = createThrowawayCipherPair();
+
+      // Action
+      const { cipherTextBlob } = first.encryptor({ plainText: value });
+      const indexes = await Promise.all([
+        first.generateSecretBlindIndex(value),
+        first.generateSecretBlindIndex(value),
+        second.generateSecretBlindIndex(value)
+      ]);
+
+      // Assert
+      expect(first.decryptor({ cipherTextBlob }).toString()).toBe(value.toString());
+      expect(() => second.decryptor({ cipherTextBlob })).toThrow();
+      expect(indexes[0]).toBe(indexes[1]);
+      expect(indexes[0]).not.toBe(indexes[2]);
     });
   });
 

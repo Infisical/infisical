@@ -17,12 +17,14 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ConflictError, InternalServerError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
+import { TFolderCommitQueueServiceFactory } from "../folder-commit/folder-commit-queue";
 import { CommitType, TFolderCommitServiceFactory } from "../folder-commit/folder-commit-service";
 import { TIntegrationAuthDALFactory } from "../integration-auth/integration-auth-dal";
 import { TProjectBotDALFactory } from "../project-bot/project-bot-dal";
 import { TProjectDALFactory } from "../project/project-dal";
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
 import { TSecretTagDALFactory } from "../secret-tag/secret-tag-dal";
+import { buildSecretBlindIndexer } from "../secret-v2-bridge/secret-blind-index-fns";
 import { getAllSecretReferences } from "../secret-v2-bridge/secret-reference-fns";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretWriteCiphers } from "../secret-v2-bridge/secret-v2-bridge-types";
@@ -32,6 +34,7 @@ import { prepareSecretWriteCiphers } from "../secret-v2-bridge/secret-write-ciph
 import { TLegacyProjectMigrationDALFactory } from "./legacy-project-migration-dal";
 import {
   areLegacyRowStampsEqual,
+  createThrowawayCipherPair,
   currentVersionRowId,
   decryptLegacyIntegrationCredentials,
   DEFAULT_MAX_PROJECT_ROWS,
@@ -88,20 +91,19 @@ type TLegacyProjectMigrationServiceFactoryDep = {
   secretTagDAL: Pick<TSecretTagDALFactory, "saveTagsToSecretV2">;
   secretVersionTagV2BridgeDAL: Pick<TSecretVersionV2TagDALFactory, "batchInsert">;
   integrationAuthDAL: Pick<TIntegrationAuthDALFactory, "upsert">;
+  // Built without its queue: the upgrade's history commits are written inside its transaction, so the tree
+  // checkpoints they would queue there are queued here, after the commit. The upgrade script has no queue.
   folderCommitService: Pick<
     TFolderCommitServiceFactory,
     "createCommit" | "createFolderCheckpoint" | "getLatestCheckpoint"
   >;
+  folderCommitQueueService?: Pick<TFolderCommitQueueServiceFactory, "scheduleTreeCheckpoint">;
   kmsDataKeyService: TKmsDataKeyService;
 };
 
 export type TLegacyProjectMigrationServiceFactory = ReturnType<typeof legacyProjectMigrationServiceFactory>;
 
-class DryRunRollback extends Error {
-  constructor(readonly result: TLegacyProjectMigrationResult) {
-    super("Dry run rolled back");
-  }
-}
+class DryRunRollback extends Error {}
 
 const canDecrypt = (sample: TLegacyCiphertext, projectKey: string) => {
   try {
@@ -123,6 +125,7 @@ export const legacyProjectMigrationServiceFactory = ({
   secretVersionTagV2BridgeDAL,
   integrationAuthDAL,
   folderCommitService,
+  folderCommitQueueService,
   kmsDataKeyService
 }: TLegacyProjectMigrationServiceFactoryDep) => {
   // Tries every key the server can open by itself and keeps the first that decrypts the sample: a bot or a member key
@@ -329,7 +332,11 @@ export const legacyProjectMigrationServiceFactory = ({
   // same versions the checkpoint does: the newest shared version of each secret in the folder.
   // A folder whose environment is pending deletion can't take a commit, so it is skipped. If the environment is
   // restored, the folder's first commit takes a checkpoint of what the upgrade wrote, unless it already had one.
-  const $recordUpgradeInHistory = async (rows: TV3Rows, folderIdsPendingDeletion: Set<string>, tx: Knex) => {
+  const $recordUpgradeInHistory = async (
+    rows: TV3Rows,
+    folderIdsPendingDeletion: Set<string>,
+    tx: Knex
+  ): Promise<Set<string>> => {
     const secretIds = new Set(rows.secrets.map(({ id }) => id));
     const newestByFolder = new Map<string, Map<string, TV3Rows["versions"][number]>>();
     rows.versions
@@ -348,6 +355,7 @@ export const legacyProjectMigrationServiceFactory = ({
         newestByFolder.set(version.folderId, bySecret);
       });
 
+    const envIds = new Set<string>();
     for (const [folderId, bySecret] of newestByFolder) {
       // eslint-disable-next-line no-await-in-loop
       const commit = await folderCommitService.createCommit(
@@ -372,7 +380,9 @@ export const legacyProjectMigrationServiceFactory = ({
         // eslint-disable-next-line no-await-in-loop
         await folderCommitService.createFolderCheckpoint({ folderId, folderCommitId: commit.id, force: true, tx });
       }
+      envIds.add(commit.envId);
     }
+    return envIds;
   };
 
   const migrateProject = async ({
@@ -532,39 +542,59 @@ export const legacyProjectMigrationServiceFactory = ({
       );
     };
 
+    // Encryption runs before any transaction opens. A dry run uses the real keys only when the project and org already
+    // hold them, since otherwise the key service would make and save them, calling the provider for an external KMS.
+    const $prepareCiphers = async (): Promise<TSecretWriteCiphers> => {
+      const hasKeys =
+        !dryRun ||
+        (Boolean(project.kmsSecretManagerKeyId && project.kmsSecretManagerEncryptedDataKey) &&
+          (await legacyProjectMigrationDAL.hasOrganizationKmsKeys(project.orgId)));
+      if (hasKeys) return prepareSecretWriteCiphers({ kmsDataKeyService, projectId, orgId: project.orgId });
+      const projectCipher = createThrowawayCipherPair();
+      return {
+        secretManager: projectCipher,
+        blindIndexer: buildSecretBlindIndexer(projectCipher, createThrowawayCipherPair())
+      };
+    };
+    const rows = await $buildRows(await $prepareCiphers());
+
     if (dryRun) {
-      // The keys a project or org doesn't have yet are made on first use. A dry run makes them inside the transaction
-      // it rolls back, so it leaves nothing behind; key calls joined to a transaction never fill the key cache. It
-      // skips the history commit, which queues a tree checkpoint outside the transaction.
-      try {
-        await projectDAL.transaction(async (tx) => {
+      // The history commit is left out, since it would be rolled back with the rest.
+      await projectDAL
+        .transaction(async (tx) => {
           await $limitTransaction(tx);
-          const rows = await $buildRows(
-            await prepareSecretWriteCiphers({ kmsDataKeyService, projectId, orgId: project.orgId, tx })
-          );
           await $writeInTransaction(tx, rows);
-          throw new DryRunRollback($toResult(rows));
+          throw new DryRunRollback();
+        })
+        .catch((error: unknown) => {
+          if (!(error instanceof DryRunRollback)) throw error;
         });
-      } catch (error) {
-        if (error instanceof DryRunRollback) return error.result;
-        throw error;
-      }
-      throw new InternalServerError({ message: `The dry run of project '${project.name}' didn't roll back` });
+      return $toResult(rows);
     }
 
-    const rows = await $buildRows(
-      await prepareSecretWriteCiphers({ kmsDataKeyService, projectId, orgId: project.orgId })
-    );
-    await projectDAL.transaction(async (tx) => {
+    const historyEnvIds = await projectDAL.transaction(async (tx) => {
       await $limitTransaction(tx);
       await $writeInTransaction(tx, rows);
-      await $recordUpgradeInHistory(
+      return $recordUpgradeInHistory(
         rows,
         new Set(folders.filter(({ environmentDeleteAfter }) => environmentDeleteAfter).map(({ id }) => id)),
         tx
       );
     });
 
+    // A failure here leaves the upgrade in place: the next commit in that environment queues its tree checkpoint.
+    if (folderCommitQueueService) {
+      await Promise.all(
+        [...historyEnvIds].map((envId) =>
+          folderCommitQueueService.scheduleTreeCheckpoint(envId).catch((error) => {
+            logger.error(
+              error,
+              `LegacyProjectMigration: failed to queue a tree checkpoint [projectId=${projectId}] [envId=${envId}]`
+            );
+          })
+        )
+      );
+    }
     await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId).catch((error) => {
       logger.error(error, `LegacyProjectMigration: failed to clear the secret cache [projectId=${projectId}]`);
     });

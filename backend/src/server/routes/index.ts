@@ -1318,7 +1318,7 @@ export const registerRoutes = async (
     folderCommitDAL,
     folderDAL
   });
-  const folderCommitService = folderCommitServiceFactory({
+  const folderCommitServiceDeps = {
     secretsPermissionService,
     eventEmitter,
     folderCommitDAL,
@@ -1339,7 +1339,8 @@ export const registerRoutes = async (
     secretTagDAL,
     resourceMetadataDAL,
     licenseService
-  });
+  };
+  const folderCommitService = folderCommitServiceFactory(folderCommitServiceDeps);
 
   const telemetryService = telemetryServiceFactory({
     instanceConfigService,
@@ -3360,7 +3361,8 @@ export const registerRoutes = async (
     secretTagDAL,
     secretVersionTagV2BridgeDAL,
     integrationAuthDAL,
-    folderCommitService,
+    folderCommitService: folderCommitServiceFactory({ ...folderCommitServiceDeps, folderCommitQueueService: undefined }),
+    folderCommitQueueService,
     kmsDataKeyService
   });
   const legacyProjectMigrationQueue = legacyProjectMigrationQueueFactory({
