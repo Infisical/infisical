@@ -78,6 +78,7 @@ import {
   useUser
 } from "@app/context";
 import { OrgPermissionSubOrgActions } from "@app/context/OrgPermissionContext/types";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { isInfisicalCloud } from "@app/helpers/platform";
 import { useActiveProduct, useToggle } from "@app/hooks";
 import { subOrganizationsQuery, useGetOrganizations, useLogoutUser } from "@app/hooks/api";
@@ -260,7 +261,7 @@ export const Navbar = () => {
 
   const handleCopyToken = async () => {
     try {
-      await window.navigator.clipboard.writeText(getAuthToken());
+      await copyToClipboard(getAuthToken());
       createNotification({
         type: "success",
         text: "Copied current login session token to clipboard"

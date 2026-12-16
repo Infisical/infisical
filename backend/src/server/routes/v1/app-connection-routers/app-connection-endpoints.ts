@@ -64,6 +64,7 @@ export const buildAppConnectionRouteContext = ({
     [AppConnection.OnePass]: "OnePassword",
     [AppConnection.GitHub]: "GitHub",
     [AppConnection.GitHubRadar]: "GitHubRadar",
+    [AppConnection.GitHubIac]: "GitHubIac",
     [AppConnection.GitLab]: "GitLab",
     [AppConnection.MsSql]: "MsSql",
     [AppConnection.MySql]: "MySql",

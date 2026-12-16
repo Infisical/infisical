@@ -186,7 +186,7 @@ routes emitting PAM's own audit events, so folder and account auditors still see
 keeps only what the generic API cannot express: the CLI's `folderName/accountName` create, the paginated
 folder list, the approver queue and count, the approver roster, and the folder notification configs.
 
-**Folder alerts are the `pam.folder` provider on the shared alert module**, fed by the resource's `buildEvent`.
+**Folder alerts are the `pam.folder` provider on the Alerting domain** (`pam-folder/pam-folder-alert-provider.ts`), fed by the resource's `buildEvent`.
 The older per-folder Slack configs (`pam_folder_notification_configs`) are legacy: they still post and can be
 removed, never added or edited.
 
@@ -202,8 +202,11 @@ template's `settings` column, not `policies`. Both are edited on the template de
 on (`resolveAccessControls`), `assertCanCreateRequest` rejects longer requests, and `postApprovalTxRoutine`
 clamps every grant, break glass included, to the template's current max.
 
-**Output masking fails closed**: an older gateway would silently ignore the rule, so
-`assertGatewayEnforcesOutputMasking` refuses the session unless the gateway advertises `outputMasking`. A new
+**Output masking and Max Rows Returned fail closed**: an older gateway would silently ignore the rules, so
+`assertGatewayEnforcesResultPolicies` refuses the session unless the gateway advertises every capability
+`resultPolicyGatewayOptions` requires (`outputMasking`; `columnMasking` for column rules and for any Snowflake or
+MongoDB masking; `maxRowsReturned`). Column rules match a value's source column (Postgres table OID, Snowflake
+`rowtype` table), not its name in the result, so an alias can't skip them. A new
 gateway capability must also be added to the heartbeat body schema in
 `domains/platform/gateway/ee/router/gateway-v2-router.ts`, which
 strips unknown keys, so a capability missing there is never stored and every check on it fails.

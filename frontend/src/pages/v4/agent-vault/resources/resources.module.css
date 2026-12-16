@@ -20,27 +20,10 @@
   white-space: nowrap;
 }
 
-/* Lines a table row's description up with a name that follows a ServiceIcon. */
-.afterServiceIcon {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding-inline-start: calc(var(--cipher-size-icon) + 8px);
-}
-
 .linkWrap {
   display: flex;
   flex: 0 1 auto;
   min-width: 0;
-}
-
-.variableKey {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  font-family: var(--cipher-type-mono-font-family);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .fieldRow {

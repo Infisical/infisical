@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Certificate templates and subscribers removed from the UI
+description: "The Certificate Manager pages for legacy certificate templates and subscribers are removed. Existing templates and subscribers, including template EST settings, keep working, but you can only view or change them through the API until the API is removed in a later release."
+action: "Move certificate issuance, including EST clients, to certificate profiles under Applications, following https://infisical.com/docs/documentation/platform/pki/migration. Until then, find existing records with `GET /api/v2/pki/certificate-templates?projectId=<projectId>` and `GET /api/v1/projects/<projectId>/pki-subscribers`, and manage template EST settings through `/api/v1/pki/certificate-templates/<templateId>/est-config`."

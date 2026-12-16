@@ -10,6 +10,7 @@ import {
   AgentVaultMemberType,
   AgentVaultServiceType,
   AgentVaultSessionScope,
+  AgentVaultSessionSource,
   AgentVaultSessionStatus,
   AgentVaultSubstitutionSurface
 } from "../agent-vault/agent-vault-enums";
@@ -193,6 +194,7 @@ export type TListSessionsDTO = {
   ctx: TActorContext;
   scope: AgentVaultSessionScope;
   statuses?: AgentVaultSessionStatus[];
+  sources?: AgentVaultSessionSource[];
   limit: number;
   offset: number;
   search?: string;

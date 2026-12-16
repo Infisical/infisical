@@ -12,7 +12,7 @@ import {
 // Goes to the page that owns a step and has that page open its create flow (see
 // useAgentVaultCreateIntent).
 export const useOpenAgentVaultSetupStep = (
-  progress: Pick<TAgentVaultSetupProgress, "hasProxy" | "newestBundle">
+  progress: Pick<TAgentVaultSetupProgress, "hasProxy" | "hasMcpGateway" | "newestBundle">
 ) => {
   const navigate = useNavigate();
   const matchRoute = useMatchRoute();
@@ -20,12 +20,7 @@ export const useOpenAgentVaultSetupStep = (
   const { projectId } = useProject();
 
   return (step: AgentVaultSetupStep) => {
-    const link = getAgentVaultSetupStepLink(
-      step,
-      currentOrg.id,
-      projectId,
-      progress.newestBundle?.id
-    );
+    const link = getAgentVaultSetupStepLink(step, currentOrg.id, projectId, progress);
     const opensCreate = doesAgentVaultSetupStepOpenCreate(step, progress);
     const isHere = Boolean(matchRoute(link));
     if (isHere && !opensCreate) return;

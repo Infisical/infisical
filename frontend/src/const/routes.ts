@@ -343,10 +343,6 @@ export const ROUTE_PATHS = Object.freeze({
       "/organizations/$orgId/cert-manager/hsm-connectors/$connectorId",
       "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/hsm-connectors/$connectorId"
     ),
-    SubscribersPage: setRoute(
-      "/organizations/$orgId/cert-manager/subscribers",
-      "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/subscribers"
-    ),
     CertificateAuthoritiesPage: setRoute(
       "/organizations/$orgId/cert-manager/certificate-authorities",
       "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/certificate-authorities"
@@ -358,10 +354,6 @@ export const ROUTE_PATHS = Object.freeze({
     PkiCollectionDetailsByIDPage: setRoute(
       "/organizations/$orgId/cert-manager/pki-collections/$collectionId",
       "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/pki-collections/$collectionId"
-    ),
-    PkiSubscriberDetailsByIDPage: setRoute(
-      "/organizations/$orgId/cert-manager/subscribers/$subscriberName",
-      "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/subscribers/$subscriberName"
     ),
     IntegrationsListPage: setRoute(
       "/organizations/$orgId/cert-manager/integrations",

@@ -8,7 +8,7 @@ import {
   TriangleAlertIcon
 } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { OrgPermissionCan } from "@app/components/permissions";
 import {
   Alert,
@@ -89,8 +89,8 @@ export const GatewayDetailsCard = ({ gateway }: { gateway: TGatewayV2WithAuthMet
                 <TooltipTrigger asChild>
                   <IconButton
                     aria-label="copy gateway id"
-                    onClick={() => {
-                      navigator.clipboard.writeText(gateway.id);
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(gateway.id))) return;
                       setCopyTextId("Copied");
                     }}
                     variant="ghost"

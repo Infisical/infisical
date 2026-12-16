@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { CheckIcon, ClipboardListIcon, PencilIcon, TriangleAlertIcon } from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import { OrgPermissionCan } from "@app/components/permissions";
 import {
   Alert,
@@ -75,8 +76,8 @@ export const KmipServerDetailsCard = ({ kmipServer }: Props) => {
                   <TooltipTrigger asChild>
                     <IconButton
                       aria-label="copy kmip server id"
-                      onClick={() => {
-                        navigator.clipboard.writeText(kmipServer.id);
+                      onClick={async () => {
+                        if (!(await copyToClipboardOrNotify(kmipServer.id))) return;
                         setCopyTextId("Copied");
                       }}
                       variant="ghost"

@@ -31,6 +31,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Meta } from "@infisical/cipher/ui/text";
 import slugify from "@sindresorhus/slugify";
 import { z } from "zod";
@@ -224,16 +225,14 @@ export const TagsSettings = () => {
       primary: true,
       grow: true,
       sortable: true,
-      render: (tag) => (
-        <Button
-          variant="link"
-          underline="hover"
-          disabledReason={canEdit ? undefined : RESTRICTED}
-          onClick={() => openEdit(tag)}
-        >
-          {tag.slug}
-        </Button>
-      )
+      render: (tag) =>
+        canEdit ? (
+          <RowButton onClick={() => openEdit(tag)}>{tag.slug}</RowButton>
+        ) : (
+          <Button variant="link" underline="hover" disabledReason={RESTRICTED}>
+            {tag.slug}
+          </Button>
+        )
     },
     {
       id: "color",
@@ -323,7 +322,6 @@ export const TagsSettings = () => {
               rowLabel={(tag) => tag.slug}
               sort={list.sort}
               onSortChange={list.setSort}
-              onRowActivate={canEdit ? openEdit : undefined}
               rowActions={rowActions}
               pagination={loading ? undefined : list.pagination}
             />

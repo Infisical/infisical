@@ -9,7 +9,7 @@ import {
   Trash2Icon
 } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import {
   Badge,
   Button,
@@ -95,8 +95,8 @@ export const SessionLogConnectionsSheet = ({ isOpen, onOpenChange }: Props) => {
     ProjectPermissionSub.AppConnections
   );
 
-  const copyConnectionId = (connectionId: string) => {
-    navigator.clipboard.writeText(connectionId);
+  const copyConnectionId = async (connectionId: string) => {
+    if (!(await copyToClipboardOrNotify(connectionId))) return;
     createNotification({ text: "Connection ID copied to clipboard", type: "info" });
   };
 

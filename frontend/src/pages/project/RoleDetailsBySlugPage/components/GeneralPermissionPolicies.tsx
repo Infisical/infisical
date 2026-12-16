@@ -365,6 +365,11 @@ export const GeneralPermissionPolicies = <T extends AnyPermissionSubject>({
                         )}
                       />
                     )}
+                    {!isConditional && isInverted && (
+                      <Badge variant="danger" className="mt-2">
+                        Forbid
+                      </Badge>
+                    )}
                     <div className="flex-1">
                       <ActionsMultiSelect
                         subject={subject}

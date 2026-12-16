@@ -328,7 +328,4 @@ export type TUserGroupMemberships = {
   };
 };
 
-// Whether the instance's SMTP server answers; an active OIDC config sends mail to members it provisions.
-export type TSmtpHealth = {
-  verify(): Promise<boolean>;
-};
+export type { TSmtpHealth } from "../../ce/services/dependencies";

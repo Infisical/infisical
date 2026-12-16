@@ -1,5 +1,5 @@
 import { BsMicrosoftTeams } from "react-icons/bs";
-import { AlertTriangleIcon, BellIcon, HashIcon, LinkIcon, MailIcon } from "lucide-react";
+import { AlertTriangleIcon, BellIcon, HashIcon, LinkIcon, MailIcon, SirenIcon } from "lucide-react";
 
 import { AlertChannelType } from "@app/hooks/api/alerts";
 
@@ -11,7 +11,8 @@ const CHANNEL_ICONS: Record<AlertChannelType, ChannelIcon> = {
   [AlertChannelType.Slack]: HashIcon,
   [AlertChannelType.MicrosoftTeams]: BsMicrosoftTeams,
   [AlertChannelType.Webhook]: LinkIcon,
-  [AlertChannelType.PagerDuty]: AlertTriangleIcon
+  [AlertChannelType.PagerDuty]: AlertTriangleIcon,
+  [AlertChannelType.IncidentIo]: SirenIcon
 };
 
 export const getChannelIcon = (channelType: AlertChannelType): ChannelIcon =>

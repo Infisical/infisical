@@ -7,6 +7,7 @@ import {
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService, TKmsDataKeyTransaction } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TUniversalAuthService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   ChefConnectionMethod,
   getChefConnectionListItem,
@@ -33,7 +34,6 @@ import { TVenafiTppConnectionConfig } from "@app/services/app-connection/venafi-
 import { DELEGATED_APPROVAL_CONNECTION_MAP } from "@app/services/delegated-approval/delegated-approval-maps";
 import { EXTERNAL_MIGRATION_APP_CONNECTIONS } from "@app/services/external-migration/external-migration-map";
 import { TGitHubAppDALFactory } from "@app/services/github-app/github-app-dal";
-import { TIdentityUaDALFactory } from "@app/services/identity-ua/identity-ua-dal";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { SECRET_SYNC_CONNECTION_MAP } from "@app/services/secret-sync/secret-sync-maps";
 
@@ -207,6 +207,12 @@ import {
   TGitHubConnectionConfig,
   validateGitHubConnectionCredentials
 } from "./github";
+import {
+  getGitHubIacConnectionListItem,
+  GitHubIacConnectionMethod,
+  TGitHubIacConnectionConfig,
+  validateGitHubIacConnectionCredentials
+} from "./github-iac";
 import {
   getGitHubRadarConnectionListItem,
   GitHubRadarConnectionMethod,
@@ -484,6 +490,8 @@ export const isAppConnectionAllowedInProject = (app: AppConnection, projectType?
       return PAM_APP_CONNECTIONS.includes(app);
     case ProjectType.AgentVault:
       return AGENT_VAULT_APP_CONNECTIONS.includes(app);
+    case ProjectType.IacManagement:
+      return app === AppConnection.GitHubIac;
     default:
       return true;
   }
@@ -502,6 +510,7 @@ export const listAppConnectionOptions = async (
     INF_APP_CONNECTION_GITHUB_OAUTH_CLIENT_ID,
     INF_APP_CONNECTION_GITHUB_APP_SLUG,
     INF_APP_CONNECTION_GITHUB_RADAR_APP_SLUG,
+    INF_APP_CONNECTION_GITHUB_IAC_APP_SLUG,
     INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID,
     INF_APP_CONNECTION_AZURE_APP_CONFIGURATION_CLIENT_ID,
     INF_APP_CONNECTION_AZURE_DEVOPS_CLIENT_ID,
@@ -516,6 +525,7 @@ export const listAppConnectionOptions = async (
     getAwsConnectionListItem({ INF_APP_CONNECTION_AWS_ACCESS_KEY_ID }),
     getGitHubConnectionListItem({ INF_APP_CONNECTION_GITHUB_OAUTH_CLIENT_ID, INF_APP_CONNECTION_GITHUB_APP_SLUG }),
     getGitHubRadarConnectionListItem({ INF_APP_CONNECTION_GITHUB_RADAR_APP_SLUG }),
+    getGitHubIacConnectionListItem({ INF_APP_CONNECTION_GITHUB_IAC_APP_SLUG }),
     getGcpConnectionListItem(),
     getAzureKeyVaultConnectionListItem({ INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID }),
     getAzureAppConfigurationConnectionListItem({ INF_APP_CONNECTION_AZURE_APP_CONFIGURATION_CLIENT_ID }),
@@ -753,7 +763,7 @@ export const validateAppConnectionCredentials = async (
   >,
   gatewayReadService: Pick<TGatewayReadService, "getGatewayById">,
   deps: {
-    identityUaDAL: Pick<TIdentityUaDALFactory, "findOne">;
+    universalAuthService: Pick<TUniversalAuthService, "clientIdExists">;
     gitHubAppDAL: Pick<TGitHubAppDALFactory, "findOne">;
     kmsDataKeyService: TKmsDataKeyService;
     instanceConfigService: TInstanceConfigService;
@@ -778,6 +788,11 @@ export const validateAppConnectionCredentials = async (
     [AppConnection.GitHubRadar]: ((config: TAppConnectionConfig) =>
       validateGitHubRadarConnectionCredentials(
         config as TGitHubRadarConnectionConfig,
+        deps.instanceConfigService
+      )) as TAppConnectionCredentialsValidator,
+    [AppConnection.GitHubIac]: ((config: TAppConnectionConfig) =>
+      validateGitHubIacConnectionCredentials(
+        config as TGitHubIacConnectionConfig,
         deps.instanceConfigService
       )) as TAppConnectionCredentialsValidator,
     [AppConnection.GCP]: ((config: TAppConnectionConfig) =>
@@ -895,7 +910,7 @@ export const validateAppConnectionCredentials = async (
     [AppConnection.ExternalInfisical]: ((config: TAppConnectionConfig) =>
       validateExternalInfisicalConnectionCredentials(
         config as TExternalInfisicalConnectionConfig,
-        deps.identityUaDAL
+        deps.universalAuthService
       )) as TAppConnectionCredentialsValidator,
     [AppConnection.Doppler]: validateDopplerConnectionCredentials as TAppConnectionCredentialsValidator,
     [AppConnection.Salesforce]: validateSalesforceConnectionCredentials as TAppConnectionCredentialsValidator,
@@ -958,6 +973,7 @@ export const getAppConnectionMethodName = (method: TAppConnection["method"], app
   switch (method) {
     case GitHubConnectionMethod.App:
     case GitHubRadarConnectionMethod.App:
+    case GitHubIacConnectionMethod.App:
       return "GitHub App";
     case GitHubConnectionMethod.Pat:
     case OnaConnectionMethod.PersonalAccessToken:
@@ -1253,6 +1269,7 @@ export const TRANSITION_CONNECTION_CREDENTIALS_TO_PLATFORM: Record<
   [AppConnection.Databricks]: platformManagedCredentialsNotSupported,
   [AppConnection.GitHub]: platformManagedCredentialsNotSupported,
   [AppConnection.GitHubRadar]: platformManagedCredentialsNotSupported,
+  [AppConnection.GitHubIac]: platformManagedCredentialsNotSupported,
   [AppConnection.GCP]: platformManagedCredentialsNotSupported,
   [AppConnection.AzureKeyVault]: platformManagedCredentialsNotSupported,
   [AppConnection.AzureAppConfiguration]: platformManagedCredentialsNotSupported,

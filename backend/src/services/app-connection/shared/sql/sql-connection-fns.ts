@@ -5,6 +5,7 @@ import oracledb from "oracledb";
 import { connectInSequence } from "tedious/lib/connector.js";
 
 import {
+  GATEWAY_PROXY_HOST,
   GatewayProxyProtocol,
   getMissingGatewayMessage,
   TGatewayConnectionService,
@@ -257,7 +258,7 @@ export const executeWithPotentialGateway = async <T>(
         connection: {
           database: credentials.database,
           port: proxyPort,
-          host: "localhost",
+          host: app === AppConnection.Postgres ? GATEWAY_PROXY_HOST : "localhost",
           user: credentials.username,
           password: credentials.password,
           connectionTimeoutMillis: EXTERNAL_REQUEST_TIMEOUT,

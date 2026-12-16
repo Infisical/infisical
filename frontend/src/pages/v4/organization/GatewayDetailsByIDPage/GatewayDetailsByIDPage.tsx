@@ -21,6 +21,7 @@ import { useParams } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { BanIcon, HeartPulseIcon } from "lucide-react";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgGatewayPermissionActions,
   OrgPermissionSubjects
@@ -119,7 +120,7 @@ const AuthenticationCard = ({
   );
 };
 
-export const GatewayDetailsByIDPage = () => {
+const GatewayDetailsByIDPageContent = () => {
   const scope = useOrgPageScope();
   const { gatewayId } = useParams({
     from: v4Path("/organizations/$orgId/networking/gateways/$gatewayId")
@@ -323,3 +324,10 @@ export const GatewayDetailsByIDPage = () => {
     </Stack>
   );
 };
+
+export const GatewayDetailsByIDPage = () => (
+  <>
+    <PageTitle title="Gateway" />
+    <GatewayDetailsByIDPageContent />
+  </>
+);

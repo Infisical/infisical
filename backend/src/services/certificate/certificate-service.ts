@@ -13,6 +13,7 @@ import { Actor, type TActorContext, type TPrincipalActor } from "@app/domains/li
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Meter, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectPermissionCertificateActions,
@@ -90,6 +91,7 @@ import {
   assertCertificateQuotaForProject,
   recordNewCertificateQuotaKey
 } from "@app/services/certificate-common/certificate-quota-fns";
+import { certificateHasWildcard } from "@app/services/certificate-common/certificate-quota-key";
 import {
   CA_TYPE_LABEL,
   CertificateImportLinkageMap,
@@ -109,7 +111,6 @@ import {
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TApiEnrollmentConfigDALFactory } from "@app/services/enrollment-config/api-enrollment-config-dal";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TPkiAlertV2QueueServiceFactory } from "@app/services/pki-alert-v2/pki-alert-v2-queue";
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
@@ -142,7 +143,11 @@ import {
   rebuildCaCrlAfterChange
 } from "../certificate-authority/certificate-authority-fns";
 import { TInternalCertificateAuthorityDALFactory } from "../certificate-authority/internal/internal-certificate-authority-dal";
-import { assertCsrMatchesCertificate } from "../certificate-common/certificate-csr-utils";
+import {
+  assertCsrMatchesCertificate,
+  extractCsrEncodedNames,
+  extractEncodedNames
+} from "../certificate-common/certificate-csr-utils";
 import { parseImportedCustomExtensions } from "../certificate-common/certificate-extension-fns";
 import { formatCaLabel } from "../certificate-common/certificate-failure-fns";
 import {
@@ -260,7 +265,7 @@ type TCertificateServiceFactoryDep = {
   certificateRequestDAL: Pick<TCertificateRequestDALFactory, "update" | "findRequesterOfCertificate">;
   signerDAL: Pick<TSignerDALFactory, "findOne">;
   userDAL: Pick<TUserDALFactory, "findById" | "find">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
   actorContextService: Pick<TActorContextService, "forPrincipal" | "forSession">;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findActorsWithActiveOrgAccess" | "findMembership">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
@@ -339,7 +344,7 @@ export const certificateServiceFactory = ({
   internalCertificateAuthorityDAL,
   signerDAL,
   userDAL,
-  identityDAL,
+  machineIdentityService,
   actorContextService,
   orgDAL,
   approvalPolicyService,
@@ -423,7 +428,7 @@ export const certificateServiceFactory = ({
   };
 
   const $toStoredChange = (change: TCertificateChangeAttribution | TStoredCertificateChange) =>
-    toStoredCertificateChange({ userDAL, identityDAL }, change);
+    toStoredCertificateChange({ userDAL, machineIdentityService }, change);
 
   // The audit actor for the other records a revocation reaches, matching the revocation's own audit entry: a user or
   // machine identity that revoked directly, or the platform for an approved or system revocation.
@@ -593,7 +598,11 @@ export const certificateServiceFactory = ({
       cert.deletedByActorName ??
       (cert.deletedVia
         ? null
-        : await resolveCertificateActorName({ userDAL, identityDAL }, cert.deletedByActorType, cert.deletedByActorId));
+        : await resolveCertificateActorName(
+            { userDAL, machineIdentityService },
+            cert.deletedByActorType,
+            cert.deletedByActorId
+          ));
     const renewedBy = cert.renewedByCertificateId
       ? await $findRenewal(cert.renewedByCertificateId)
       : {
@@ -749,7 +758,7 @@ export const certificateServiceFactory = ({
     }
 
     if (actor === ActorType.IDENTITY) {
-      const identity = await identityDAL.findById(actorId);
+      const identity = await machineIdentityService.findById(actorId);
       return {
         requesterUserId: null,
         machineIdentityId: actorId,
@@ -1815,7 +1824,10 @@ export const certificateServiceFactory = ({
             : "no longer has access to the organization";
         return `${requester} ${lostAccess}, ${notRun} ${askAgain}`;
       }
-      const actor = await buildMemberActorContext({ actorContextService, userDAL, identityDAL }, { target, orgId });
+      const actor = await buildMemberActorContext(
+        { actorContextService, userDAL, machineIdentityService },
+        { target, orgId }
+      );
       const canStillRequest = await canActOrRequestCertificateAction({
         actor,
         projectId: approvalRequest.projectId,
@@ -2376,6 +2388,7 @@ export const certificateServiceFactory = ({
     keyUsages: CertKeyUsage[];
     extendedKeyUsages: CertExtendedKeyUsage[];
     certificatePem: string;
+    leafCert: x509.X509Certificate;
     notBefore: Date;
     notAfter: Date;
     fields: ReturnType<typeof extractCertificateFields>;
@@ -2395,24 +2408,30 @@ export const certificateServiceFactory = ({
     async (cert: TImportedCertificateFacts) => {
       const providerMetadata = verifyWithProvider ? await verifyWithProvider(cert.certificatePem) : {};
 
-      const validation = await certificatePolicyService.validateCertificateRequest(policyId, {
-        commonName: cert.commonName || undefined,
-        organization: cert.fields.subjectOrganization ?? undefined,
-        organizationalUnit: cert.fields.subjectOrganizationalUnit ?? undefined,
-        country: cert.fields.subjectCountry ?? undefined,
-        state: cert.fields.subjectState ?? undefined,
-        locality: cert.fields.subjectLocality ?? undefined,
-        domainComponents: cert.fields.subjectDomainComponents?.split(",") ?? undefined,
-        keyUsages: parseKeyUsages(cert.keyUsages),
-        extendedKeyUsages: parseExtendedKeyUsages(cert.extendedKeyUsages),
-        subjectAlternativeNames: cert.altNames ? cert.altNames.split(",").map((san) => detectSanType(san.trim())) : [],
-        validity: { ttl: certificateSpanToTtl(cert.notBefore, cert.notAfter) },
-        keyAlgorithm: cert.algorithms.keyAlgorithm,
-        signatureAlgorithm: cert.algorithms.signatureAlgorithm,
-        ...(cert.fields.isCA && {
-          basicConstraints: { isCA: true, pathLength: cert.fields.pathLength ?? undefined }
-        })
-      });
+      const validation = await certificatePolicyService.validateCertificateRequest(
+        policyId,
+        {
+          commonName: cert.commonName || undefined,
+          organization: cert.fields.subjectOrganization ?? undefined,
+          organizationalUnit: cert.fields.subjectOrganizationalUnit ?? undefined,
+          country: cert.fields.subjectCountry ?? undefined,
+          state: cert.fields.subjectState ?? undefined,
+          locality: cert.fields.subjectLocality ?? undefined,
+          domainComponents: cert.fields.subjectDomainComponents?.split(",") ?? undefined,
+          keyUsages: parseKeyUsages(cert.keyUsages),
+          extendedKeyUsages: parseExtendedKeyUsages(cert.extendedKeyUsages),
+          subjectAlternativeNames: cert.altNames
+            ? cert.altNames.split(",").map((san) => detectSanType(san.trim()))
+            : [],
+          validity: { ttl: certificateSpanToTtl(cert.notBefore, cert.notAfter) },
+          keyAlgorithm: cert.algorithms.keyAlgorithm,
+          signatureAlgorithm: cert.algorithms.signatureAlgorithm,
+          ...(cert.fields.isCA && {
+            basicConstraints: { isCA: true, pathLength: cert.fields.pathLength ?? undefined }
+          })
+        },
+        { encodedNames: extractEncodedNames(cert.leafCert), isSubjectSigned: true }
+      );
 
       if (!validation.isValid) {
         const violations = validation.errors.map((error) => `- ${error}`).join("\n");
@@ -2923,7 +2942,8 @@ export const certificateServiceFactory = ({
       );
       const csrValidation = await certificatePolicyService.validateCertificateRequest(
         linkage.policyId,
-        csrRenewalRequest
+        csrRenewalRequest,
+        { encodedNames: extractCsrEncodedNames(csr) }
       );
       if (!csrValidation.isValid) {
         const violations = csrValidation.errors.map((error) => `- ${error}`).join("\n");
@@ -2935,6 +2955,7 @@ export const certificateServiceFactory = ({
 
     const providerMetadata = await linkage?.verifyCertificate({
       certificatePem,
+      leafCert,
       serialNumber,
       commonName,
       altNames,
@@ -2966,10 +2987,16 @@ export const certificateServiceFactory = ({
 
     // Imported certificates count toward the quota, so import is gated like issuance. Before the
     // transaction, since this reads the plan and may run a count.
+    // A profile-linked import checks the common name it is stored with, which certificateDAL.create counts,
+    // and is a wildcard when any of its common names is.
+    const profileImportHasWildcard = linkage
+      ? certificateHasWildcard({ commonName: leafCert.subjectName.getField("CN").join(","), altNames })
+      : undefined;
     const { quotaOrgId, isNewQuotaKey, isWildcard } = await assertCertificateQuotaForProject({
       projectId,
-      commonName,
+      commonName: linkage ? (certificateFields.commonName ?? commonName) : commonName,
       altNames,
+      hasWildcard: profileImportHasWildcard,
       deps: { projectDAL, licenseService, certManagerService, keyStore }
     });
 
@@ -3028,7 +3055,8 @@ export const certificateServiceFactory = ({
             ...certificateAlgorithms,
             customExtensions: importedCustomExtensions.length ? JSON.stringify(importedCustomExtensions) : null
           },
-          tx
+          tx,
+          { hasWildcard: profileImportHasWildcard }
         );
 
         await certificateBodyDAL.create(

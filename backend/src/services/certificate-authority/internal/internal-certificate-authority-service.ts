@@ -6,6 +6,7 @@ import { Knex } from "knex";
 
 import { TableName, TCertificateAuthorities, TCertificateTemplates, ProjectType } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import {
@@ -36,8 +37,6 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
-import { TCertManagerCaAlertDALFactory } from "@app/services/alert/providers/cert-manager-ca-alert-dal";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TPkiCollectionDALFactory } from "@app/services/pki-collection/pki-collection-dal";
@@ -130,6 +129,7 @@ import {
   isCaCrlAllowed,
   nextCrlNumber,
   rebuildCaCrlAfterChange,
+  retypeSubjectName,
   signatureAlgorithmToAlgCfg,
   validateImportedCertificate
 } from "../certificate-authority-fns";
@@ -158,13 +158,13 @@ import {
 } from "./internal-certificate-authority-types";
 
 type TInternalCertificateAuthorityServiceFactoryDep = {
-  certManagerCaAlertDAL: Pick<TCertManagerCaAlertDALFactory, "findAlertIdsTargetingOnlyCaForUpdate">;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsByIds">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     | "transaction"
     | "primaryNode"
     | "create"
+    | "find"
     | "findById"
     | "updateById"
     | "delete"
@@ -228,8 +228,7 @@ const assertCompositeChainHasNoClassicalAncestors = (
 };
 
 export const internalCertificateAuthorityServiceFactory = ({
-  certManagerCaAlertDAL,
-  alertService,
+  alertLifecycleService,
   certificateAuthorityDAL,
   certificateAuthorityCertDAL,
   certificateAuthorityCrossSignedCertDAL,
@@ -482,7 +481,7 @@ export const internalCertificateAuthorityServiceFactory = ({
       country,
       province,
       locality
-    });
+    }).toString();
 
     // The composed DN is persisted in a varchar(255) column, so bounding each subject attribute on its
     // own is not enough — the escaped RFC 4514 string has to fit too.
@@ -567,6 +566,7 @@ export const internalCertificateAuthorityServiceFactory = ({
 
       let rootCertMaterial: { encryptedCertificate: Buffer; encryptedCertificateChain: Buffer } | undefined;
       if (type === InternalCaType.ROOT && notAfter) {
+        // Signed from the stored DN text, as renewal and the other CA paths sign it, so they all agree.
         const cert = await caSigner.createCertificate({
           subject: dn,
           issuer: dn,
@@ -865,8 +865,7 @@ export const internalCertificateAuthorityServiceFactory = ({
       certificateAuthorityDAL,
       certificateAuthoritySecretDAL,
       caKeySourceService,
-      certManagerCaAlertDAL,
-      alertService
+      alertLifecycleService
     });
 
     return { ca: expandInternalCa(ca), keyDetails };
@@ -1144,7 +1143,7 @@ export const internalCertificateAuthorityServiceFactory = ({
         const intermediateCert = await parentSigner.createCertificate({
           serialNumber,
           subject: csrObj.subject,
-          issuer: parentCaCertObj.subject,
+          issuer: parentCaCertObj.subjectName,
           notBefore: notBeforeDate,
           notAfter: new Date(notAfter),
           publicKey: csrObj.publicKey,
@@ -1600,7 +1599,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     const intermediateCert = await signer.createCertificate({
       serialNumber,
       subject: csrObj.subject,
-      issuer: caCertObj.subject,
+      issuer: caCertObj.subjectName,
       notBefore: notBeforeDate,
       notAfter: notAfterDate,
       publicKey: csrObj.publicKey,
@@ -2314,7 +2313,10 @@ export const internalCertificateAuthorityServiceFactory = ({
 
     if (altNamesArray.length) {
       // RFC 5280 4.1.2.6: subjectAltName must be marked critical when the subject is an empty sequence
-      const altNamesExtension = new x509.SubjectAlternativeNameExtension(altNamesArray, leafDn.trim().length === 0);
+      const altNamesExtension = new x509.SubjectAlternativeNameExtension(
+        altNamesArray,
+        leafDn.toString().trim().length === 0
+      );
       extensions.push(altNamesExtension);
     }
 
@@ -2335,8 +2337,8 @@ export const internalCertificateAuthorityServiceFactory = ({
     const serialNumber = createSerialNumber();
     const leafCert = await signer.createCertificate({
       serialNumber,
-      subject: csrObj.subject,
-      issuer: caCertObj.subject,
+      subject: leafDn,
+      issuer: caCertObj.subjectName,
       notBefore: notBeforeDate,
       notAfter: notAfterDate,
       publicKey: csrObj.publicKey,
@@ -2786,9 +2788,10 @@ export const internalCertificateAuthorityServiceFactory = ({
       }
     }
 
-    const finalSubject = subjectOverride ?? csrObj.subject;
+    const finalSubject = subjectOverride ?? retypeSubjectName(csrObj.subjectName);
+    const isSubjectEmpty = finalSubject.toString().trim().length === 0;
 
-    if (finalSubject.trim().length === 0) {
+    if (isSubjectEmpty) {
       if (basicConstraintsExtension.ca) {
         throw new BadRequestError({
           message:
@@ -2805,10 +2808,7 @@ export const internalCertificateAuthorityServiceFactory = ({
 
     if (altNamesArray.length) {
       // RFC 5280 4.1.2.6: subjectAltName must be marked critical when the subject is an empty sequence.
-      const altNamesExtension = new x509.SubjectAlternativeNameExtension(
-        altNamesArray,
-        finalSubject.trim().length === 0
-      );
+      const altNamesExtension = new x509.SubjectAlternativeNameExtension(altNamesArray, isSubjectEmpty);
       extensions.push(altNamesExtension);
     }
 
@@ -2830,7 +2830,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     const leafCert = await signer.createCertificate({
       serialNumber,
       subject: finalSubject,
-      issuer: caCertObj.subject,
+      issuer: caCertObj.subjectName,
       notBefore: notBeforeDate,
       notAfter: notAfterDate,
       publicKey: csrObj.publicKey,

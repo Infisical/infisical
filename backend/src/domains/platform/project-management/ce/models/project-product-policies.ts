@@ -3,11 +3,11 @@ import { randomUUID } from "node:crypto";
 import { ProjectMembershipRole, ProjectType } from "@app/db/schemas";
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TRetainRole } from "@app/domains/platform/access-control/ce/module";
-import { genericProjectRoles } from "@app/domains/platform/projects/ce/module";
+import { genericProjectRoles, TProjectRule } from "@app/domains/platform/projects/ce/module";
 
-type TListedRoleSlug = keyof typeof genericProjectRoles;
+type TGenericRoleSlug = keyof typeof genericProjectRoles;
 
-type TListedRole = { slug: TListedRoleSlug; name: string; description: string };
+type TListedRole = { slug: ProjectMembershipRole; name: string; description: string };
 
 type TProjectProductRules = {
   label: string;
@@ -31,6 +31,8 @@ type TProjectProductRules = {
   // Memberships hold one role, admin or member. The subject opens the refusal when the last admin would go.
   adminOrMemberOnly?: { retainRefusalSubject: string };
   listedRoles?: TListedRole[];
+  // Set when the product's edition supplies its own rules for the listed roles, through useRoleRules.
+  roleRulesOf?: ProjectType;
 };
 
 const ADMIN: TListedRole = {
@@ -59,6 +61,13 @@ const STANDARD_ROLES = [ADMIN, MEMBER, VIEWER, NO_ACCESS];
 // is keyed by ProjectType, so a new type won't compile without its rules. Refusal messages are API contract.
 export class ProjectProductPolicy {
   private constructor(private readonly rules: TProjectProductRules) {}
+
+  private static readonly roleRules = new Map<ProjectType, Record<string, TProjectRule[]>>();
+
+  // An EE product's role rules can't be imported here, so domains.ts hands them over when it builds the product.
+  static useRoleRules(projectType: ProjectType, rules: Record<string, TProjectRule[]>): void {
+    ProjectProductPolicy.roleRules.set(projectType, rules);
+  }
 
   static readonly byType: Readonly<Record<ProjectType, ProjectProductPolicy>> = {
     [ProjectType.SecretManager]: new ProjectProductPolicy({
@@ -120,6 +129,34 @@ export class ProjectProductPolicy {
       listedRoles: [
         { ...ADMIN, description: "Full administrative access over this project" },
         { ...MEMBER, description: "Create sessions over the access bundles they're granted" }
+      ]
+    }),
+    [ProjectType.IacManagement]: new ProjectProductPolicy({
+      label: "Infrastructure Management",
+      templateRefusal: "Infrastructure Management projects don't use project templates",
+      templateTypeRefusal: "Infrastructure Management project templates are not supported",
+      createsDefaultEnvironments: false,
+      roleRulesOf: ProjectType.IacManagement,
+      listedRoles: [
+        {
+          ...ADMIN,
+          description:
+            "Full access: settings, access control, environment variables, raw state, state import and force-unlock"
+        },
+        {
+          slug: ProjectMembershipRole.IacOperator,
+          name: "Operator",
+          description: "Start runs, confirm applies, edit Terraform variables and lock the project"
+        },
+        {
+          slug: ProjectMembershipRole.IacPlanner,
+          name: "Planner",
+          description: "Start plans and read their results, without applying"
+        },
+        {
+          ...VIEWER,
+          description: "Read runs, variables and state summaries"
+        }
       ]
     })
   };
@@ -254,12 +291,17 @@ export class ProjectProductPolicy {
   // The built-in roles a project of this type lists, in display order. Ids are placeholders, new on every call.
   builtInRoles(projectId: string) {
     const now = new Date();
+    const { roleRulesOf } = this.rules;
+    const rulesOf = (slug: ProjectMembershipRole): TProjectRule[] =>
+      roleRulesOf
+        ? (ProjectProductPolicy.roleRules.get(roleRulesOf)?.[slug] ?? [])
+        : genericProjectRoles[slug as TGenericRoleSlug];
     return (this.rules.listedRoles ?? STANDARD_ROLES).map(({ slug, name, description }) => ({
       id: randomUUID(),
       projectId,
       name,
       slug,
-      permissions: genericProjectRoles[slug],
+      permissions: rulesOf(slug),
       description,
       createdAt: now,
       updatedAt: now

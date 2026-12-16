@@ -3,6 +3,7 @@ import { vi } from "vitest";
 
 import { OrgMembershipRole } from "@app/db/schemas";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { FakeAlertRecipientService } from "@app/domains/platform/alerting/ce/testing/fake-alert-recipient-service";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { orgAdminPermissions } from "@app/domains/platform/organizations/ce/module";
 import { ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
@@ -70,15 +71,11 @@ const createService = ({ groupOrgId }: { groupOrgId: string }) => {
     userDAL: userDAL as never,
     userGroupMembershipDAL: userGroupMembershipDAL as never,
     identityGroupMembershipDAL: identityGroupMembershipDAL as never,
-    identityDAL: {
-      find: vi.fn().mockResolvedValue([]),
-      transaction: vi.fn().mockImplementation(async (cb: (tx: unknown) => unknown) => cb({}))
-    } as never,
     membershipDAL: membershipDAL as never,
-    identityAccessTokenService: { bumpIdentityRevocationVersion: vi.fn() } as never,
+    accessTokenService: { bumpRevocationVersion: vi.fn() } as never,
     projectKeyDAL: { find: vi.fn().mockResolvedValue([]), delete: vi.fn() } as never,
     additionalPrivilegeDAL: { delete: vi.fn() } as never,
-    alertChannelRecipientDAL: { delete: vi.fn() } as never,
+    alertRecipientService: new FakeAlertRecipientService(),
     groupMemberService: groupMemberService as never
   } as never);
 
