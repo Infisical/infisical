@@ -34,7 +34,7 @@ export const shouldOfferMfaSetup = (
   !org?.enforceMfa &&
   org?.ssoMfaTrust !== SsoMfaTrust.Signal;
 
-// The MFA prompt is optional, so a failed lookup skips it rather than blocking sign-up. 
+// The MFA prompt is optional, so a failed lookup skips it rather than blocking sign-up.
 export const resolveMfaSetupOffer = async (orgId?: string) => {
   try {
     const [user, orgs] = await Promise.all([fetchUserDetails(), fetchOrganizations()]);
