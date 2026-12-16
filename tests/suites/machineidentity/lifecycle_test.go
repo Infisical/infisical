@@ -244,7 +244,7 @@ func TestMachineIdentity_OrgMembership(t *testing.T) {
 		requireWorks(t, inSub)
 
 		// Action
-		res, err := sub.Admin.API.DeleteOrganizationIdentityMembershipWithResponse(t.Context(), ua.ID.String())
+		res, err := sub.Admin.API.DeleteOrganizationIdentityMembershipWithResponse(t.Context(), ua.ID)
 
 		// Assert
 		require.NoError(t, err)

@@ -72,7 +72,7 @@ func TestSubOrganization_Membership(t *testing.T) {
 		remove func(*testing.T, *fixture.SubOrg, uuid.UUID) (int, []byte)
 	}{
 		{"its org membership", func(t *testing.T, sub *fixture.SubOrg, identityID uuid.UUID) (int, []byte) {
-			res, err := sub.Admin.API.DeleteOrganizationIdentityMembershipWithResponse(t.Context(), identityID.String())
+			res, err := sub.Admin.API.DeleteOrganizationIdentityMembershipWithResponse(t.Context(), identityID)
 			require.NoError(t, err)
 			return res.StatusCode(), res.Body
 		}},
@@ -120,7 +120,7 @@ func TestSubOrganization_Membership(t *testing.T) {
 		sub.LinkGroup(t, linked, "member")
 
 		// Action
-		res, err := sub.Admin.API.DeleteOrganizationIdentityMembershipWithResponse(t.Context(), ua.IdentityID.String())
+		res, err := sub.Admin.API.DeleteOrganizationIdentityMembershipWithResponse(t.Context(), ua.IdentityID)
 
 		// Assert
 		require.NoError(t, err)
