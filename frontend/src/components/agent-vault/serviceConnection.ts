@@ -1,5 +1,15 @@
-import { AgentVaultCredentialType, AgentVaultOauthStatus } from "@app/hooks/api/agentVault/enums";
+import {
+  displayHostPattern,
+  storedMemberFields
+} from "@app/components/agent-vault/service-sheet/serviceSchema";
+import {
+  AgentVaultCredentialType,
+  AgentVaultOauthStatus,
+  AgentVaultServiceType
+} from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultService } from "@app/hooks/api/agentVault/types";
+
+import { nativeTargetText } from "./nativeServiceMeta";
 
 export enum ServiceConnection {
   Connected = "connected",
@@ -63,6 +73,70 @@ export const signedInAsOf = (service: TAgentVaultService) => {
     reason: "An admin set one credential that every session shares.",
     shared: true
   };
+};
+
+// The credential an admin manages for everyone, by whether it works. A service whose credential each member
+// connects, or that adds none, has nothing for an admin to keep connected.
+export enum OrgConnection {
+  Connected = "connected",
+  MissingScopes = "missing-scopes",
+  NeedsReauthorization = "needs-reauthorization",
+  NotConnected = "not-connected",
+  EachMember = "each-member",
+  Passthrough = "passthrough"
+}
+
+export const ORG_CONNECTION_LABELS: Record<OrgConnection, string> = {
+  [OrgConnection.Connected]: "Connected",
+  [OrgConnection.MissingScopes]: "Missing scopes",
+  [OrgConnection.NeedsReauthorization]: "Needs reauthorization",
+  [OrgConnection.NotConnected]: "Not connected",
+  [OrgConnection.EachMember]: "Each member's own",
+  [OrgConnection.Passthrough]: "Pass-through"
+};
+
+export const orgConnectionOf = (service: TAgentVaultService): OrgConnection => {
+  const { credential } = service;
+  if (credential.type === AgentVaultCredentialType.Passthrough) return OrgConnection.Passthrough;
+  if (storedMemberFields(service).length > 0) return OrgConnection.EachMember;
+  if (credential.type !== AgentVaultCredentialType.OAuth) return OrgConnection.Connected;
+  if (credential.status === AgentVaultOauthStatus.NeedsReauthorization)
+    return OrgConnection.NeedsReauthorization;
+  if (credential.status === AgentVaultOauthStatus.NeedsAdditionalScopes)
+    return OrgConnection.MissingScopes;
+  if (credential.status === AgentVaultOauthStatus.NotConnected) return OrgConnection.NotConnected;
+  return OrgConnection.Connected;
+};
+
+// What an admin does about a connection, or what it means when there's nothing to do.
+export const orgConnectionReasonOf = (service: TAgentVaultService, connection: OrgConnection) => {
+  if (connection === OrgConnection.EachMember)
+    return "Each member connects their own credential from their Services page.";
+  if (connection === OrgConnection.Passthrough)
+    return "Requests go out as the agent made them, with no credential added.";
+  const { credential } = service;
+  if (connection === OrgConnection.Connected || credential.type !== AgentVaultCredentialType.OAuth)
+    return undefined;
+  if (credential.variable)
+    return connection === OrgConnection.NotConnected
+      ? `Uses the ${credential.variable.key} variable, which isn't authorized yet. Authorize it on the Variables page.`
+      : `Uses the ${credential.variable.key} variable. Authorize it again on the Variables page.`;
+  if (connection === OrgConnection.NotConnected)
+    return "No one has signed in for the organization yet. Edit the service to sign in.";
+  if (connection === OrgConnection.MissingScopes)
+    return "The organization's sign-in is missing permissions this service asked for. It works for the rest until someone edits the service and signs in again.";
+  return (
+    credential.lastError ??
+    "The provider no longer accepts the organization's sign-in. Edit the service to sign in again."
+  );
+};
+
+// Where a service sends requests, short enough to follow its name on the same line.
+export const serviceTargetText = (service: TAgentVaultService) => {
+  if (service.type === AgentVaultServiceType.Mcp)
+    return service.serverUrl.replace(/^https:\/\//i, "");
+  if (service.type === AgentVaultServiceType.Http) return displayHostPattern(service.hostPattern);
+  return nativeTargetText(service);
 };
 
 export const compareServiceNames = (a: TAgentVaultService, b: TAgentVaultService) =>

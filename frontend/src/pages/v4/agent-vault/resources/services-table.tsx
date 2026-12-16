@@ -25,11 +25,16 @@ import { UnlinkIcon } from "lucide-react";
 import { accessSummaryOf } from "@app/components/agent-vault/accessSummary";
 import { mcpAppUnavailableReason } from "@app/components/agent-vault/mcpAppAvailability";
 import {
-  credentialOwnerLabel,
   displayHostPattern,
   hostPatternOf,
   SERVICE_TYPE_LABELS
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
+import {
+  ORG_CONNECTION_LABELS,
+  OrgConnection,
+  orgConnectionOf,
+  orgConnectionReasonOf
+} from "@app/components/agent-vault/serviceConnection";
 import {
   AgentVaultCredentialType,
   AgentVaultOauthStatus,
@@ -45,7 +50,7 @@ import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { targetOf } from "./agent-vault-utils";
 import { OAuthStatusBadge } from "./service-oauth";
-import { DateCell, descriptionLine, ServiceIcon, useFittingCount } from "./shared";
+import { DateCell, descriptionLine, ServiceIcon, ServiceNameCell, useFittingCount } from "./shared";
 
 import css from "./resources.module.css";
 
@@ -177,6 +182,31 @@ const AppAvailabilityBadge = ({ service }: { service: TAgentVaultService }) => {
   );
 };
 
+const ORG_CONNECTION_BADGES = {
+  [OrgConnection.Connected]: { tone: "ok", icon: "check-c" },
+  [OrgConnection.MissingScopes]: { tone: "warn", icon: "alert" },
+  [OrgConnection.NeedsReauthorization]: { tone: "bad", icon: "alert-c" },
+  [OrgConnection.NotConnected]: { tone: "warn", icon: "alert-c" }
+} as const;
+
+const OrgConnectionCell = ({ service }: { service: TAgentVaultService }) => {
+  const connection = orgConnectionOf(service);
+  const reason = orgConnectionReasonOf(service, connection);
+  const label = ORG_CONNECTION_LABELS[connection];
+  if (connection === OrgConnection.EachMember || connection === OrgConnection.Passthrough)
+    return (
+      <TooltipText content={reason}>
+        <span className={css.mutedText}>{label}</span>
+      </TooltipText>
+    );
+  const { tone, icon } = ORG_CONNECTION_BADGES[connection];
+  return (
+    <Badge tone={tone} icon={icon} reason={reason}>
+      {label}
+    </Badge>
+  );
+};
+
 const serviceMedia = (service: TListedService) => (
   <ServiceIcon hostPattern={hostPatternOf(service)} serviceType={service.type} />
 );
@@ -232,7 +262,7 @@ export const ServicesTable = ({
     </>
   );
 
-  const columns: DataTableColumn<TListedService>[] = [
+  const bundleColumns: DataTableColumn<TListedService>[] = [
     {
       id: "name",
       header: "Name",
@@ -250,51 +280,57 @@ export const ServicesTable = ({
       secondary: (service) => descriptionLine(service.description),
       badges: renderNameBadges
     },
-    ...(isBundle
-      ? [
-          {
-            id: "type",
-            header: "Type",
-            sortable: true,
-            width: 112,
-            dropFirst: true,
-            render: (service: TListedService) => <span>{SERVICE_TYPE_LABELS[service.type]}</span>
-          } satisfies DataTableColumn<TListedService>
-        ]
-      : []),
+    {
+      id: "type",
+      header: "Type",
+      sortable: true,
+      width: 112,
+      dropFirst: true,
+      render: (service) => <span>{SERVICE_TYPE_LABELS[service.type]}</span>
+    },
     {
       id: "target",
       header: "Target",
-      sortable: isBundle,
+      sortable: true,
       width: 240,
       render: (service) => <Target service={service} />
     },
-    ...(isBundle
-      ? [
-          {
-            id: "createdAt",
-            header: "Created",
-            sortable: true,
-            width: 128,
-            dropFirst: true,
-            render: (service: TListedService) => <DateCell value={service.createdAt} />
-          } satisfies DataTableColumn<TListedService>
-        ]
-      : [
-          {
-            id: "credential",
-            header: "Credential",
-            width: 180,
-            render: (service: TListedService) => <span>{credentialOwnerLabel(service)}</span>
-          } satisfies DataTableColumn<TListedService>,
-          {
-            id: "access",
-            header: "Access",
-            width: 200,
-            render: (service: TListedService) => <AccessSummary service={service} />
-          } satisfies DataTableColumn<TListedService>
-        ])
+    {
+      id: "createdAt",
+      header: "Created",
+      sortable: true,
+      width: 128,
+      dropFirst: true,
+      render: (service) => <DateCell value={service.createdAt} />
+    }
   ];
+
+  const allColumns: DataTableColumn<TListedService>[] = [
+    {
+      id: "name",
+      header: "Service",
+      primary: true,
+      sortable: true,
+      grow: true,
+      minWidth: 240,
+      text: (service) => service.name,
+      render: (service) => <ServiceNameCell service={service} />
+    },
+    {
+      id: "connection",
+      header: "Connection",
+      width: 200,
+      render: (service) => <OrgConnectionCell service={service} />
+    },
+    {
+      id: "access",
+      header: "Access",
+      width: 200,
+      render: (service) => <AccessSummary service={service} />
+    }
+  ];
+
+  const columns = isBundle ? bundleColumns : allColumns;
 
   const rowActions: DataTableRowActions<TListedService> = {
     menuLabel: "Service options",

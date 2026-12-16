@@ -3,6 +3,7 @@ import { linkOptions } from "@tanstack/react-router";
 import { format } from "date-fns";
 import {
   ChevronDownIcon,
+  CircleAlertIcon,
   CircleCheckIcon,
   KeyIcon,
   MoreHorizontalIcon,
@@ -24,12 +25,18 @@ import {
 import { nativeTargetText } from "@app/components/agent-vault/nativeServiceMeta";
 import { OAuthStatusBadge } from "@app/components/agent-vault/service-sheet/OAuthStatus";
 import {
-  credentialOwnerLabel,
   displayHostPattern,
   hostPatternOf,
   isNativeService,
   SERVICE_TYPE_LABELS
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
+import {
+  ORG_CONNECTION_LABELS,
+  OrgConnection,
+  orgConnectionOf,
+  orgConnectionReasonOf,
+  serviceTargetText
+} from "@app/components/agent-vault/serviceConnection";
 import { ServiceIcon } from "@app/components/agent-vault/ServiceIconStack";
 import { createNotification } from "@app/components/notifications";
 import {
@@ -245,6 +252,55 @@ const TargetCell = ({ service }: { service: TAgentVaultService }) => {
     <span className="block max-w-72 truncate text-sm" title={target}>
       {target}
     </span>
+  );
+};
+
+const ORG_CONNECTION_BADGES = {
+  [OrgConnection.Connected]: { variant: "success", Icon: CircleCheckIcon, label: "Connected" },
+  [OrgConnection.MissingScopes]: {
+    variant: "warning",
+    Icon: TriangleAlertIcon,
+    label: "Missing Scopes"
+  },
+  [OrgConnection.NeedsReauthorization]: {
+    variant: "danger",
+    Icon: CircleAlertIcon,
+    label: "Needs Reauthorization"
+  },
+  [OrgConnection.NotConnected]: {
+    variant: "warning",
+    Icon: CircleAlertIcon,
+    label: "Not Connected"
+  }
+} as const;
+
+const OrgConnectionCell = ({ service }: { service: TAgentVaultService }) => {
+  const connection = orgConnectionOf(service);
+  const reason = orgConnectionReasonOf(service, connection);
+  let content: ReactNode;
+  if (connection === OrgConnection.EachMember || connection === OrgConnection.Passthrough) {
+    content = (
+      <span className="text-sm whitespace-nowrap text-muted">
+        {ORG_CONNECTION_LABELS[connection]}
+      </span>
+    );
+  } else {
+    const { variant, Icon, label } = ORG_CONNECTION_BADGES[connection];
+    content = (
+      <Badge variant={variant}>
+        <Icon />
+        {label}
+      </Badge>
+    );
+  }
+  if (!reason) return content;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex">{content}</span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-xs">{reason}</TooltipContent>
+    </Tooltip>
   );
 };
 
@@ -478,7 +534,7 @@ export const ServicesCard = ({
                 sortDirection={sortColumn === ServiceSortColumn.Name ? sortDirection : "none"}
                 onSortChange={(direction) => handleSort(ServiceSortColumn.Name, direction)}
               >
-                Name
+                {isBundle ? "Name" : "Service"}
                 <ChevronDownIcon className={sortIconClassName(ServiceSortColumn.Name)} />
               </TableHead>
               {isBundle && (
@@ -490,9 +546,7 @@ export const ServicesCard = ({
                   <ChevronDownIcon className={sortIconClassName(ServiceSortColumn.Type)} />
                 </TableHead>
               )}
-              {serverPaging ? (
-                <TableHead>Target</TableHead>
-              ) : (
+              {isBundle && (
                 <TableHead
                   sortDirection={sortColumn === ServiceSortColumn.Target ? sortDirection : "none"}
                   onSortChange={(direction) => handleSort(ServiceSortColumn.Target, direction)}
@@ -511,7 +565,7 @@ export const ServicesCard = ({
                 </TableHead>
               ) : (
                 <>
-                  <TableHead>Credential</TableHead>
+                  <TableHead>Connection</TableHead>
                   <TableHead>Access</TableHead>
                 </>
               )}
@@ -524,7 +578,7 @@ export const ServicesCard = ({
               Array.from({ length: 3 }).map((_, index) => (
                 // eslint-disable-next-line react/no-array-index-key
                 <TableRow key={`service-skeleton-${index}`}>
-                  {Array.from({ length: 5 }).map((__, cell) => (
+                  {Array.from({ length: isBundle ? 5 : 4 }).map((__, cell) => (
                     // eslint-disable-next-line react/no-array-index-key
                     <TableCell key={`service-skeleton-${index}-${cell}`}>
                       <Skeleton className="h-4 w-full" />
@@ -542,10 +596,22 @@ export const ServicesCard = ({
                         hostPattern={hostPatternOf(service)}
                         serviceType={service.type}
                       />
-                      <span className="truncate" title={service.name}>
+                      <span
+                        className="truncate"
+                        title={isBundle ? service.name : (service.description ?? service.name)}
+                      >
                         {service.name}
                       </span>
-                      {service.credential.type === AgentVaultCredentialType.OAuth &&
+                      {!isBundle && (
+                        <span
+                          className="min-w-0 flex-1 basis-0 truncate font-mono text-xs text-muted"
+                          title={serviceTargetText(service)}
+                        >
+                          {serviceTargetText(service)}
+                        </span>
+                      )}
+                      {isBundle &&
+                        service.credential.type === AgentVaultCredentialType.OAuth &&
                         service.credential.status &&
                         service.credential.status !== AgentVaultOauthStatus.Connected &&
                         (service.credential.variable ? (
@@ -576,7 +642,7 @@ export const ServicesCard = ({
                           </TooltipContent>
                         </Tooltip>
                       )}
-                      {service.description && (
+                      {isBundle && service.description && (
                         <span
                           className="min-w-0 flex-1 truncate text-sm text-muted"
                           title={service.description}
@@ -591,9 +657,11 @@ export const ServicesCard = ({
                       <span className="text-sm">{SERVICE_TYPE_LABELS[service.type]}</span>
                     </TableCell>
                   )}
-                  <TableCell>
-                    <TargetCell service={service} />
-                  </TableCell>
+                  {isBundle && (
+                    <TableCell>
+                      <TargetCell service={service} />
+                    </TableCell>
+                  )}
                   {isBundle ? (
                     <TableCell>
                       <Tooltip>
@@ -610,9 +678,7 @@ export const ServicesCard = ({
                   ) : (
                     <>
                       <TableCell>
-                        <span className="text-sm whitespace-nowrap">
-                          {credentialOwnerLabel(service)}
-                        </span>
+                        <OrgConnectionCell service={service} />
                       </TableCell>
                       <TableCell>
                         <AccessCell service={service} orgId={currentOrg.id} projectId={projectId} />

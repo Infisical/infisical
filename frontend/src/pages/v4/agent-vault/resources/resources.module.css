@@ -20,8 +20,8 @@
   white-space: nowrap;
 }
 
-/* "Your organization" in a member's Signed in as column: an admin's setting, so it recedes behind "You". */
-.sharedSignIn {
+/* A cell value that needs nothing from the reader, such as "Your organization" beside "You", so it recedes. */
+.mutedText {
   color: var(--cipher-muted);
 }
 /* A service's host after its name on the same line. It takes only the room the name leaves, so the name truncates last. */

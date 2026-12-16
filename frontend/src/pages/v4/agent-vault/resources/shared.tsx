@@ -14,12 +14,15 @@ import { List, ListRow } from "@infisical/cipher/ui/list";
 import { Meta, SmallText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
+import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
+import { serviceTargetText } from "@app/components/agent-vault/serviceConnection";
 import { isInfisicalDomain } from "@app/helpers/agentVaultSessionLogs";
 import { findAnyTemplateForHostPattern } from "@app/helpers/agentVaultTemplates";
 import { AgentVaultServiceType, isNativeServiceType } from "@app/hooks/api/agentVault/enums";
+import type { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 
 import { ProviderIcon } from "../../components/provider-icon";
-import { formatDay, formatMoment, NATIVE_SERVICE_META } from "./agent-vault-utils";
+import { formatDay, formatMoment, NATIVE_SERVICE_META, targetOf } from "./agent-vault-utils";
 
 import css from "./resources.module.css";
 
@@ -96,6 +99,19 @@ export const ServiceIcon = ({
   hostPattern?: string | null;
   serviceType?: AgentVaultServiceType | null;
 }) => <Glyph icon={iconOf({ hostPattern, serviceType })} />;
+
+// The description shows on hover, so the row stays one line.
+export const ServiceNameCell = ({ service }: { service: TAgentVaultService }) => (
+  <Inline gap={8} align="center" wrap={false}>
+    <ServiceIcon hostPattern={hostPatternOf(service)} serviceType={service.type} />
+    <span title={service.description ?? service.name} className={css.name}>
+      {service.name}
+    </span>
+    <Meta mono truncate title={targetOf(service)} className={css.inlineTarget}>
+      {serviceTargetText(service)}
+    </Meta>
+  </Inline>
+);
 
 export type TServiceGlyphItem = {
   key: string;

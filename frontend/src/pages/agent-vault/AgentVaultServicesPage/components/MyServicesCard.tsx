@@ -10,16 +10,13 @@ import {
   XIcon
 } from "lucide-react";
 
-import { nativeTargetText } from "@app/components/agent-vault/nativeServiceMeta";
-import {
-  displayHostPattern,
-  hostPatternOf
-} from "@app/components/agent-vault/service-sheet/serviceSchema";
+import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import {
   MISSING_SCOPES_REASON,
   reconnectReasonOf,
   ServiceConnection,
   serviceConnectionOf,
+  serviceTargetText,
   signedInAsOf,
   UNAVAILABLE_REASON
 } from "@app/components/agent-vault/serviceConnection";
@@ -57,16 +54,8 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { AgentVaultServiceType } from "@app/hooks/api/agentVault";
 import { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { AgentVaultDocsUrls } from "@app/pages/agent-vault/agent-vault-docs-urls";
-
-const targetText = (service: TAgentVaultService) => {
-  if (service.type === AgentVaultServiceType.Mcp)
-    return service.serverUrl.replace(/^https:\/\//i, "");
-  if (service.type === AgentVaultServiceType.Http) return displayHostPattern(service.hostPattern);
-  return nativeTargetText(service);
-};
 
 // The sign-in the page has open and the connection it is saving, each shown in its own service's row.
 export type TActiveSignIn = {
@@ -330,9 +319,9 @@ export const MyServicesCard = ({
                             </span>
                             <span
                               className="min-w-0 flex-1 basis-0 truncate font-mono text-xs text-muted"
-                              title={targetText(service)}
+                              title={serviceTargetText(service)}
                             >
-                              {targetText(service)}
+                              {serviceTargetText(service)}
                             </span>
                           </div>
                         </TableCell>

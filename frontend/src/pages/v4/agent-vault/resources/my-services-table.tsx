@@ -10,13 +10,9 @@ import {
 import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline } from "@infisical/cipher/ui/layout";
-import { Meta, StatusText } from "@infisical/cipher/ui/text";
+import { StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
 
-import {
-  displayHostPattern,
-  hostPatternOf
-} from "@app/components/agent-vault/service-sheet/serviceSchema";
 import {
   MISSING_SCOPES_REASON,
   reconnectReasonOf,
@@ -25,21 +21,12 @@ import {
   signedInAsOf,
   UNAVAILABLE_REASON
 } from "@app/components/agent-vault/serviceConnection";
-import { AgentVaultServiceType } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 
-import { targetOf } from "./agent-vault-utils";
 import type { TListedService } from "./services-table";
-import { ServiceIcon } from "./shared";
+import { ServiceNameCell } from "./shared";
 
 import css from "./resources.module.css";
-
-const shownTarget = (service: TAgentVaultService) => {
-  if (service.type === AgentVaultServiceType.Mcp)
-    return service.serverUrl.replace(/^https:\/\//i, "");
-  if (service.type === AgentVaultServiceType.Http) return displayHostPattern(service.hostPattern);
-  return targetOf(service);
-};
 
 // The sign-in the page has open and the connection it is saving, each shown in its own service's row.
 export type TActiveSignIn = {
@@ -183,17 +170,7 @@ export const MyServicesTable = ({
       grow: true,
       minWidth: 240,
       text: (service) => service.name,
-      render: (service) => (
-        <Inline gap={8} align="center" wrap={false}>
-          <ServiceIcon hostPattern={hostPatternOf(service)} serviceType={service.type} />
-          <span title={service.description ?? service.name} className={css.name}>
-            {service.name}
-          </span>
-          <Meta mono truncate title={targetOf(service)} className={css.inlineTarget}>
-            {shownTarget(service)}
-          </Meta>
-        </Inline>
-      )
+      render: (service) => <ServiceNameCell service={service} />
     },
     {
       id: "status",
@@ -211,7 +188,7 @@ export const MyServicesTable = ({
         const { label, reason, shared } = signedInAsOf(service);
         return (
           <TooltipText content={reason}>
-            <span className={shared ? css.sharedSignIn : undefined}>{label}</span>
+            <span className={shared ? css.mutedText : undefined}>{label}</span>
           </TooltipText>
         );
       }
