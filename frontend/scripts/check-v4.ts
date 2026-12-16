@@ -919,14 +919,31 @@ const withoutOverlays = (cell: string) => {
 const tagAround = (text: string, index: number) => {
   const open = text.lastIndexOf("<DataTable", index);
   if (open < 0) return "";
-  const close = text.indexOf("\n", text.indexOf(">\n", index));
-  return text.slice(open, close < 0 ? undefined : close);
+  const name = open + "<DataTable".length;
+  const props = text[name] === "<" ? text.indexOf(">", name) + 1 : name;
+  return text.slice(open, jsxTagEnd(text, props));
 };
+
+/** The spans of the arrays typed as DataTableColumn, so a render in a form step or a menu is left alone. */
+const columnArrays = (text: string) =>
+  [...text.matchAll(/DataTableColumn<[^=;]*?\[\]\s*(?:=>|=)\s*\(?\s*\[/g)].map((match) => {
+    const start = (match.index ?? 0) + match[0].length;
+    let depth = 0;
+    let end = start;
+    while (end < text.length && (depth > 0 || text[end] !== "]")) {
+      if (text[end] === "[") depth += 1;
+      else if (text[end] === "]") depth -= 1;
+      end += 1;
+    }
+    return { start, end };
+  });
 
 const stackedTableCells = (text: string) => {
   if (!text.includes("DataTable")) return [];
+  const arrays = columnArrays(text);
   const stacks = [...text.matchAll(/\brender:\s*/g)].flatMap((match) => {
     const start = (match.index ?? 0) + match[0].length;
+    if (!arrays.some((array) => start > array.start && start < array.end)) return [];
     const stack = withoutOverlays(expressionAt(text, start)).match(/<Stack\b|\bflex-col\b/);
     return stack ? [{ index: start + (stack.index ?? 0), text: stack[0] }] : [];
   });
