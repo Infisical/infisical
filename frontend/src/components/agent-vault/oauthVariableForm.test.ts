@@ -128,6 +128,23 @@ describe("buildOAuthVariableSettingsUpdate", () => {
     ).toEqual({ clientName: null, scopes: ["read", "write"] });
   });
 
+  it("keeps a resource set through the API when the form signs in or saves", () => {
+    const manual: TAgentVaultOauthVariable = {
+      ...stored,
+      serverUrl: null,
+      authorizationEndpoint: "https://auth.example.com/authorize",
+      tokenEndpoint: "https://auth.example.com/token",
+      clientId: "app",
+      registration: "manual",
+      resource: "https://api.example.com"
+    };
+    const form = oauthVariableFormValuesOf(manual);
+    expect(buildOAuthVariableSettings(form).resource).toBe("https://api.example.com");
+    expect(buildOAuthVariableSettingsUpdate(manual, { ...form, scopes: "read write" })).toEqual({
+      scopes: ["read", "write"]
+    });
+  });
+
   it("clears the resource when the endpoints are cleared for discovery", () => {
     const manual: TAgentVaultOauthVariable = {
       ...stored,
@@ -154,7 +171,8 @@ describe("buildOAuthVariableSettingsUpdate", () => {
           authorizationEndpoint: "https://auth.example.com/authorize",
           tokenEndpoint: "https://auth.example.com/token/v2",
           clientId: "app",
-          scopes: "read"
+          scopes: "read",
+          resource: "https://mcp.example.com/mcp"
         })
       )
     ).toEqual({ tokenEndpoint: "https://auth.example.com/token/v2" });
