@@ -152,6 +152,18 @@ export const GatewayPicker = ({
   const emptyText = isPoolRequired ? "No gateway pools yet" : "No gateways yet";
   const askAdminText = `Ask your organization admin to ${isPoolRequired ? "create one" : "set one up"}.`;
 
+  const options = [
+    ...(required ? [] : [{ value: "internet", label: noGatewayLabel }]),
+    ...gatewayRouteOptions({
+      pools: (pools ?? []).filter((pool) => showPools || pool.id === value.gatewayPoolId),
+      gateways,
+      isBlocked: (gatewayId) => isPoolRequired && gatewayId !== value.gatewayId
+    })
+  ];
+  const askAdminHint = `${emptyText}. ${askAdminText}`;
+  const noPoolsHint =
+    isPoolRequired && !poolsPending && !pools?.length && options.length ? askAdminHint : undefined;
+
   let selected = required ? "" : "internet";
   if (value.gatewayPoolId) selected = `pool:${value.gatewayPoolId}`;
   else if (value.gatewayId) selected = `gateway:${value.gatewayId}`;
@@ -165,16 +177,9 @@ export const GatewayPicker = ({
       disabled={disabled || gatewaysPending || (loadPools && poolsPending)}
       placeholder="Select gateway"
       searchPlaceholder="Search gateways"
-      emptyText={setUpAction ? emptyText : `${emptyText}. ${askAdminText}`}
-      footer={setUpAction}
-      options={[
-        ...(required ? [] : [{ value: "internet", label: noGatewayLabel }]),
-        ...gatewayRouteOptions({
-          pools: (pools ?? []).filter((pool) => showPools || pool.id === value.gatewayPoolId),
-          gateways,
-          isBlocked: (gatewayId) => isPoolRequired && gatewayId !== value.gatewayId
-        })
-      ]}
+      emptyText={setUpAction ? emptyText : askAdminHint}
+      footer={setUpAction ?? noPoolsHint}
+      options={options}
       onValueChange={(next) => {
         if (!next || next === selected) return;
         if (next === "internet") onChange({ gatewayId: null, gatewayPoolId: null });
