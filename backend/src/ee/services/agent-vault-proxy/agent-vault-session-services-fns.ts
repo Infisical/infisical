@@ -1,6 +1,7 @@
 import {
   isMemberOauthConnectionUsable,
   isMemberProvidedOauth,
+  isServiceOauthNotConnected,
   isVariableOauth,
   oauthVariableIdOf
 } from "../agent-vault-oauth/agent-vault-oauth-token-fns";
@@ -422,7 +423,8 @@ export const toBundleServiceFacts = (
 ): TSessionServiceFacts => {
   const memberFields = row.memberProvidedFields ?? [];
   const variableId = oauthVariableIdOf(row);
-  const credentialNotConnected = Boolean(variableId && !context.isOauthVariableSignedIn(variableId));
+  const credentialNotConnected =
+    Boolean(variableId && !context.isOauthVariableSignedIn(variableId)) || isServiceOauthNotConnected(row);
   const personalValuesMissing =
     credentialNotConnected || memberFields.some((field) => !context.setPersonalFields.has(field));
   const config = (row.credentialConfig ?? {}) as Record<string, string | undefined>;

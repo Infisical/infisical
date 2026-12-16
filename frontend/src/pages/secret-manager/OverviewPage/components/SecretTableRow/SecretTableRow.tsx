@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import {
   Badge,
   Button,
@@ -256,8 +257,8 @@ export const SecretTableRow = ({
     }
   }, [creatingOverrideEnvs, getSecretByKey, secretKey]);
 
-  const copyTokenToClipboard = () => {
-    navigator.clipboard.writeText(secretKey);
+  const copyTokenToClipboard = async () => {
+    if (!(await copyToClipboardOrNotify(secretKey))) return;
     setIsSecNameCopied.on();
   };
 

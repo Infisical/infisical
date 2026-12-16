@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ChevronLeftIcon, EllipsisIcon } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
@@ -147,8 +147,8 @@ const Page = () => {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem
-                  onClick={() => {
-                    navigator.clipboard.writeText(groupMembership.group.id);
+                  onClick={async () => {
+                    if (!(await copyToClipboardOrNotify(groupMembership.group.id))) return;
                     createNotification({
                       text: "Group ID copied to clipboard",
                       type: "info"

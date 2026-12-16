@@ -145,6 +145,7 @@ export class OrganizationsModule {
     );
     this.orgIdentityMembershipService = new OrgIdentityMembershipService(
       this.orgPermissionService,
+      this.actorContextService,
       licenseService,
       membershipService
     );

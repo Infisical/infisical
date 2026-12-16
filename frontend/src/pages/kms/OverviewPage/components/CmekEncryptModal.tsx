@@ -5,7 +5,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import {
   Button,
   Dialog,
@@ -77,9 +77,8 @@ const EncryptForm = ({ cmek, cmekEncrypt }: FormProps) => {
 
   const ciphertext = cmekEncrypt.data?.ciphertext;
 
-  const handleCopyToClipboard = () => {
-    navigator.clipboard.writeText(ciphertext ?? "");
-
+  const handleCopyToClipboard = async () => {
+    if (!(await copyToClipboardOrNotify(ciphertext ?? ""))) return;
     setCopyCipherText("Copied to Clipboard");
   };
 

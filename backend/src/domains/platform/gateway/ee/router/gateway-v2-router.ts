@@ -10,6 +10,7 @@ import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { GatewayTransports } from "../../ce/models/gateway-transport";
+import { getRecommendedCliVersion } from "../services/helpers/cli-release-version";
 import { TGatewayV2RouterDeps } from "./types";
 
 const SanitizedGatewayV2Schema = GatewaysV2Schema.pick({
@@ -31,7 +32,7 @@ const SanitizedGatewayV2Schema = GatewaysV2Schema.pick({
 
 export const registerGatewayV2Router = async (
   server: FastifyZodProvider,
-  { gatewayService, auditLogRecorderService }: TGatewayV2RouterDeps
+  { gatewayService, auditLogRecorderService, cliReleaseReader }: TGatewayV2RouterDeps
 ) => {
   server.route({
     method: "POST",
@@ -148,10 +149,13 @@ export const registerGatewayV2Router = async (
               clickhouseNativeProtocol: z.boolean().optional(),
               azureBlobRecording: z.boolean().optional(),
               outputMasking: z.boolean().optional(),
+              columnMasking: z.boolean().optional(),
+              maxRowsReturned: z.boolean().optional(),
               certificateScan: z.boolean().optional(),
               windowsCertificateScan: z.boolean().optional(),
               adcsKerberos: z.boolean().optional(),
               kubernetesCertificateScan: z.boolean().optional(),
+              iacRuns: z.boolean().optional(),
               supported_account_types: z.array(z.string().trim().max(64)).max(64).optional()
             })
             .optional()
@@ -183,7 +187,8 @@ export const registerGatewayV2Router = async (
       response: {
         200: SanitizedGatewayV2Schema.extend({
           identity: z.object({ name: z.string(), id: z.string() }).nullable(),
-          connectedResourcesCount: z.number()
+          connectedResourcesCount: z.number(),
+          recommendedCliVersion: z.string().nullable().describe(GATEWAYS.RESPONSE.recommendedCliVersion)
         }).array()
       }
     },
@@ -195,8 +200,13 @@ export const registerGatewayV2Router = async (
       const gateways = await gatewayService.listGateways({
         actor: req.actor
       });
+      const releases = await cliReleaseReader.getCliReleases();
+      const now = new Date();
 
-      return gateways;
+      return gateways.map((gateway) => ({
+        ...gateway,
+        recommendedCliVersion: getRecommendedCliVersion(gateway, releases, now)
+      }));
     }
   });
 
@@ -343,6 +353,12 @@ export const registerGatewayV2Router = async (
               id: z.string(),
               name: z.string(),
               type: z.string()
+            })
+          ),
+          iacProjects: z.array(
+            z.object({
+              id: z.string(),
+              name: z.string()
             })
           )
         })

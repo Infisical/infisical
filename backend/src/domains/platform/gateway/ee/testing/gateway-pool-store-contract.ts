@@ -183,6 +183,36 @@ export const describeGatewayPoolStoreContract = (name: string, setup: () => Prom
       });
     });
 
+    describe("GatewayPoolStore.listPoolIdsForGateway", () => {
+      test("should list every pool the gateway is a member of", async () => {
+        // Setup
+        const fixture = await setup();
+        const orgId = await fixture.newOrg();
+        const first = await newPool(fixture, orgId);
+        const second = await newPool(fixture, orgId);
+        await newPool(fixture, orgId);
+        const gateway = await newMember(fixture, first, null);
+        await fixture.gatewayPoolStore.addMember({ poolId: second.id, gatewayId: gateway.id });
+
+        // Action
+        const poolIds = await fixture.gatewayPoolStore.listPoolIdsForGateway(gateway.id);
+
+        // Assert
+        expect(poolIds.sort()).toEqual([first.id, second.id].sort());
+      });
+
+      test("should return nothing for a gateway in no pool or an id that is not a uuid", async () => {
+        // Setup
+        const fixture = await setup();
+        const gateway = Gateway.create({ orgId: await fixture.newOrg(), name: `gw-${suffix()}` });
+        await fixture.gatewayStore.insert(gateway);
+
+        // Action and assert
+        expect(await fixture.gatewayPoolStore.listPoolIdsForGateway(gateway.id)).toEqual([]);
+        expect(await fixture.gatewayPoolStore.listPoolIdsForGateway("not-a-uuid")).toEqual([]);
+      });
+    });
+
     describe("GatewayPoolStore.listByOrgWithDetails", () => {
       test("should list the org's pools by name with member and healthy member counts", async () => {
         // Setup

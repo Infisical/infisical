@@ -70,6 +70,7 @@ export type TAuditLogSecretScanningScanType = "historical" | "realtime";
 export type TAuditLogAppConnection =
   | "github"
   | "github-radar"
+  | "github-iac"
   | "aws"
   | "databricks"
   | "gcp"

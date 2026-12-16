@@ -1,4 +1,4 @@
-import { CSSProperties, useState } from "react";
+import { ComponentProps, CSSProperties, FC, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { CircleAlert } from "lucide-react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
@@ -101,9 +101,12 @@ const descriptions: Record<string, string> = {
   SCIM: "Provision and deprovision users from your identity provider."
 };
 
+const LoadedDialog: FC<Exclude<ComponentProps<typeof ProductUpgradeDialog>, { loading: true }>> =
+  ProductUpgradeDialog;
+
 const meta = {
   title: "License/Product Upgrade Dialog",
-  component: ProductUpgradeDialog,
+  component: LoadedDialog,
   parameters: {
     layout: "centered",
     docs: {
@@ -255,7 +258,7 @@ const meta = {
       />
     );
   }
-} satisfies Meta<typeof ProductUpgradeDialog>;
+} satisfies Meta<typeof LoadedDialog>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;

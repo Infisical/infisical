@@ -288,7 +288,9 @@ export const BitbucketSecretScanningFactory = () => {
                 headers: {
                   Authorization: authHeader
                 },
-                responseType: "text"
+                responseType: "text",
+                // A file's diff can legitimately exceed the default response cap, and failing on it drops the whole push's findings.
+                maxContentLength: -1
               }
             );
 

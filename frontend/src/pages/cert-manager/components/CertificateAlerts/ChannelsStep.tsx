@@ -36,7 +36,8 @@ const ENTERPRISE_CHANNEL_TYPES = [
   AlertChannelType.Slack,
   AlertChannelType.MicrosoftTeams,
   AlertChannelType.Webhook,
-  AlertChannelType.PagerDuty
+  AlertChannelType.PagerDuty,
+  AlertChannelType.IncidentIo
 ];
 
 export const CertificateAlertAddChannelMenu = ({

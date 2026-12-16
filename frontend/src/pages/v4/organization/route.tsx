@@ -47,7 +47,8 @@ export const Route = createFileRoute("/v4/organizations/$orgId")({
       queryClient: context.queryClient,
       orgId: params.orgId,
       pathname: location.pathname,
-      href: location.href
+      href: location.href,
+      matches
     });
     const { liveAdapters } = await import("../data/live");
     return { ...session, organizationId, v4Mode: "live" as const, adapters: liveAdapters };
