@@ -87,7 +87,15 @@ const subjectAlternativeNameSchema = z.object({
   value: z.string().max(500)
 });
 
-const CA_ORDER_STATE_METADATA_KEYS = ["venafiTpp", "awsPca", "azureAdCs", "digicert", "digicertDcv", "godaddy"];
+const CA_ORDER_STATE_METADATA_KEYS = [
+  "venafiTpp",
+  "awsPca",
+  "azureAdCs",
+  "gcpCas",
+  "digicert",
+  "digicertDcv",
+  "godaddy"
+];
 
 const holdsCaOrderState = (metadata: string) => {
   try {

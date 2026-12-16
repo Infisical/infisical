@@ -2,7 +2,7 @@ import { AsnConvert } from "@peculiar/asn1-schema";
 import { AlgorithmIdentifier, Certificate } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import { Knex } from "knex";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 import {
   ApplicationCertificatePermissionActions,
@@ -206,7 +206,7 @@ describe("certificateService.deleteCert", () => {
   });
 });
 
-type TMock = ReturnType<typeof vi.fn>;
+type TMock = Mock<(...args: never[]) => unknown>;
 
 // Revocation and deletion open, refuse and replace approval requests through the same code, so they share these rules.
 type TPermissionRules = { action: string | string[]; subject: string }[];
@@ -2229,6 +2229,44 @@ describe("certificate revocation behind an approval policy", () => {
 
       await expect(ctx.service.revokeCert(revokeRequest)).rejects.toThrow("is already revoked.");
       expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+    });
+
+    describe("from a Google Cloud CA Service CA", () => {
+      const gcpCasCa = (tier: string) => ({
+        ...externalCa,
+        name: "gcp-cas",
+        externalCa: {
+          id: "external-ca-1",
+          type: CaType.GCP_CAS,
+          configuration: { caPoolName: "projects/my-project/locations/us-central1/caPools/my-pool", tier }
+        }
+      });
+
+      it("refuses a DevOps tier pool's certificate before opening a request or calling Google", async () => {
+        const ctx = buildRevocationService({ ca: gcpCasCa("devops") });
+
+        await expect(ctx.service.revokeCert(revokeRequest)).rejects.toThrow(
+          new BadRequestError({
+            message:
+              "Certificates issued from a DevOps tier pool can't be revoked. Google Cloud CA Service supports revoking only in Enterprise tier pools."
+          })
+        );
+        expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+        expect(ctx.certificateAuthorityService.revokeCertificate).not.toHaveBeenCalled();
+        expect(ctx.storedCertificate().status).toBe(CertStatus.ACTIVE);
+      });
+
+      it("revokes an Enterprise tier pool's certificate at Google", async () => {
+        const ctx = buildRevocationService({ ca: gcpCasCa("enterprise") });
+        ctx.approvalPolicyService.matchPolicy.mockResolvedValue(null);
+
+        const result = await ctx.service.revokeCert(revokeRequest);
+
+        expect(result.status).toBe(CertificateRevocationStatus.Revoked);
+        expect(ctx.certificateAuthorityService.revokeCertificate).toHaveBeenCalledWith(
+          expect.objectContaining({ caId: "ca-1", reason: CrlReason.KEY_COMPROMISE })
+        );
+      });
     });
 
     it("refuses a certificate a code signing signer uses, even while the replica hasn't seen the signer", async () => {

@@ -1,4 +1,4 @@
-import { type ResolvedTheme } from "../ThemeProvider";
+import { type ResolvedTheme } from "@app/context/ThemeContext";
 
 type ProviderIconVariants = {
   onLight?: string;

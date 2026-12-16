@@ -431,6 +431,23 @@ describe("a bundle service's facts", () => {
     expect(described.howToUse).not.toMatch(/personal values|connect their account/);
   });
 
+  test("a service not signed in to OAuth yet is not ready, and an admin has to sign it in", () => {
+    const notSignedIn = toBundleServiceFacts(
+      row({
+        credentialType: AgentVaultCredentialType.OAuth,
+        credentialConfig: { type: AgentVaultCredentialType.OAuth, status: "not-connected", settings: {} },
+        encryptedCredential: null
+      }),
+      context()
+    );
+    expect(notSignedIn).toMatchObject({
+      personalValuesMissing: true,
+      credentialNotConnected: true,
+      credential: { type: "none" }
+    });
+    expect(describeSessionService(notSignedIn).howToUse).toMatch(/isn't connected in Agent Vault/);
+  });
+
   test("a field left to members counts only once the member has set every one of them", () => {
     const memberRow = row({
       encryptedCredential: null,

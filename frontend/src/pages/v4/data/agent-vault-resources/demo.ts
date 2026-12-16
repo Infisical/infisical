@@ -24,8 +24,11 @@ import type {
   TAgentVaultHook,
   TAgentVaultMember,
   TAgentVaultMemberProvidedField,
+  TAgentVaultOauthCredentialInput,
   TAgentVaultOauthCredentialSummary,
   TAgentVaultOauthAuthorization,
+  TAgentVaultOauthServiceSettings,
+  TAgentVaultOauthVariableSettingsInput,
   TAgentVaultProductMember,
   TAgentVaultProjectService,
   TAgentVaultMcpGateway,
@@ -269,7 +272,20 @@ const seedServices: TAgentVaultService[] = [
       requiredScopes: ["read", "write"],
       expiresAt: at(30 * DAY),
       authorizedAt: at(-21 * DAY),
-      lastError: null
+      lastError: null,
+      settings: {
+        serverUrl: null,
+        issuer: null,
+        authorizationEndpoint: null,
+        tokenEndpoint: null,
+        clientId: null,
+        registration: "dynamic",
+        tokenEndpointAuthMethod: null,
+        scopes: ["read", "write"],
+        resource: null,
+        clientName: null,
+        redirectUri: null
+      }
     },
     customHeaders: [],
     variableReferences: [],
@@ -394,6 +410,88 @@ const seedServices: TAgentVaultService[] = [
       memberProvidedFields: [AgentVaultVariableReferenceField.CredentialValue]
     },
     customHeaders: [],
+    variableReferences: [],
+    personalValues: {
+      isConfigured: false,
+      fields: [
+        {
+          field: AgentVaultVariableReferenceField.CredentialValue,
+          isSet: false,
+          updatedAt: null,
+          variableReferences: [],
+          oauth: null
+        }
+      ]
+    },
+    hook: null
+  },
+  {
+    ...base(13, "google-drive", "Read shared design docs", 1),
+    type: AgentVaultServiceType.Http,
+    hostPattern: "www.googleapis.com:443",
+    allowedMethods: [AgentVaultHttpMethod.Get],
+    allowedPathPrefixes: ["/drive/v3"],
+    credential: {
+      type: AgentVaultCredentialType.OAuth,
+      source: "service",
+      memberProvidedFields: [],
+      status: AgentVaultOauthStatus.NotConnected,
+      issuer: "https://accounts.google.com",
+      grantedScopes: [],
+      requiredScopes: [],
+      expiresAt: null,
+      authorizedAt: null,
+      lastError: null,
+      settings: {
+        serverUrl: null,
+        issuer: "https://accounts.google.com",
+        authorizationEndpoint: "https://accounts.google.com/o/oauth2/v2/auth",
+        tokenEndpoint: "https://oauth2.googleapis.com/token",
+        clientId: "1234-acme.apps.googleusercontent.com",
+        registration: "manual",
+        tokenEndpointAuthMethod: null,
+        scopes: ["https://www.googleapis.com/auth/drive.readonly"],
+        resource: null,
+        clientName: null,
+        redirectUri: null
+      }
+    },
+    customHeaders: [],
+    substitutions: [],
+    variableReferences: [],
+    hook: null
+  },
+  {
+    ...base(14, "github-api", "Open pull requests as the member who asked", 1),
+    type: AgentVaultServiceType.Http,
+    hostPattern: "api.github.com:443",
+    allowedMethods: null,
+    allowedPathPrefixes: null,
+    credential: {
+      type: AgentVaultCredentialType.OAuth,
+      source: "member",
+      memberProvidedFields: [AgentVaultVariableReferenceField.CredentialValue],
+      issuer: "https://github.com",
+      grantedScopes: [],
+      requiredScopes: [],
+      registration: "manual",
+      clientId: "Iv1.acme-agent-vault",
+      settings: {
+        serverUrl: null,
+        issuer: "https://github.com",
+        authorizationEndpoint: "https://github.com/login/oauth/authorize",
+        tokenEndpoint: "https://github.com/login/oauth/access_token",
+        clientId: "Iv1.acme-agent-vault",
+        registration: "manual",
+        tokenEndpointAuthMethod: null,
+        scopes: ["repo"],
+        resource: null,
+        clientName: null,
+        redirectUri: null
+      }
+    },
+    customHeaders: [],
+    substitutions: [],
     variableReferences: [],
     personalValues: {
       isConfigured: false,
@@ -1040,6 +1138,113 @@ export const withVariableCredentials = <T extends TDemoProject>(
   )
 });
 
+const BLANK_OAUTH_SERVICE_SETTINGS: TAgentVaultOauthServiceSettings = {
+  serverUrl: null,
+  issuer: null,
+  authorizationEndpoint: null,
+  tokenEndpoint: null,
+  clientId: null,
+  registration: "dynamic",
+  tokenEndpointAuthMethod: null,
+  scopes: [],
+  resource: null,
+  clientName: null,
+  redirectUri: null
+};
+
+// The settings each demo sign-in was started with, which a save that sends only its authorizationId keeps.
+const demoAuthorizationSettings = new Map<string, TAgentVaultOauthVariableSettingsInput>();
+
+// Demo hosts that answer a sign-in the ways a real provider can refuse to start one, so the form's notices show: a
+// server that doesn't use OAuth, one that won't register a client, and one whose sign-in endpoints can't be confirmed.
+const demoSignInNotReady = (url: string | null | undefined, hasClientId: boolean) => {
+  const host = url && URL.canParse(url) ? new URL(url).hostname : undefined;
+  if (host === "status.acme.dev")
+    return {
+      registrationRequired: true,
+      oauthAdvertised: false,
+      manualSetupRequired: false,
+      prefill: null
+    };
+  if (host === "auth.acme.dev" && !hasClientId)
+    return {
+      registrationRequired: true,
+      oauthAdvertised: true,
+      manualSetupRequired: false,
+      prefill: null
+    };
+  if (host === "sso.acme.dev")
+    return {
+      registrationRequired: false,
+      oauthAdvertised: true,
+      manualSetupRequired: true,
+      prefill: {
+        authorizationEndpoint: "https://sso.acme.dev/oauth2/authorize",
+        tokenEndpoint: "https://sso.acme.dev/oauth2/token",
+        issuer: "https://sso.acme.dev",
+        scopes: ["openid", "profile"]
+      }
+    };
+  return null;
+};
+
+// A service's own sign-in as the API reports it: the settings sent over the stored ones, connected by an
+// authorization, and disconnected by a change to a setting the sign-in depends on. Or, left to members, the settings
+// every member signs in with.
+const oauthSettingsCredentialOf = (
+  dto: TAgentVaultOauthCredentialInput,
+  stored: Partial<TAgentVaultOauthCredentialSummary> | null,
+  isMemberProvided = Boolean(dto.memberProvidedFields?.length)
+): TAgentVaultOauthCredentialSummary => {
+  const before = stored?.settings ?? BLANK_OAUTH_SERVICE_SETTINGS;
+  const sent: Record<string, unknown> = {
+    ...dto,
+    ...(dto.authorizationId ? demoAuthorizationSettings.get(dto.authorizationId) : {})
+  };
+  const settings: TAgentVaultOauthServiceSettings = { ...before };
+  (Object.keys(BLANK_OAUTH_SERVICE_SETTINGS) as (keyof TAgentVaultOauthServiceSettings)[]).forEach(
+    (field) => {
+      if (field === "registration" || sent[field] === undefined) return;
+      Object.assign(settings, { [field]: sent[field] ?? BLANK_OAUTH_SERVICE_SETTINGS[field] });
+    }
+  );
+  settings.registration = settings.clientId ? "manual" : "dynamic";
+  const provider = settings.authorizationEndpoint ?? settings.serverUrl;
+  const issuer = settings.issuer ?? (provider ? new URL(provider).origin : "");
+  if (isMemberProvided)
+    return {
+      type: AgentVaultCredentialType.OAuth,
+      source: "member",
+      memberProvidedFields: [AgentVaultVariableReferenceField.CredentialValue],
+      issuer,
+      grantedScopes: [],
+      requiredScopes: [],
+      registration: settings.registration,
+      clientId: settings.clientId,
+      settings: { ...settings, redirectUri: null }
+    };
+  const isSignInChanged = SIGN_IN_FIELDS.some(
+    (field) => (before[field] ?? null) !== (settings[field] ?? null)
+  );
+  let status = stored?.status ?? AgentVaultOauthStatus.NotConnected;
+  if (dto.authorizationId) status = AgentVaultOauthStatus.Connected;
+  else if (isSignInChanged) status = AgentVaultOauthStatus.NotConnected;
+  const isConnected = status !== AgentVaultOauthStatus.NotConnected;
+  return {
+    type: AgentVaultCredentialType.OAuth,
+    source: "service",
+    memberProvidedFields: [],
+    status,
+    issuer,
+    grantedScopes: isConnected ? (stored?.grantedScopes ?? settings.scopes) : [],
+    requiredScopes: [],
+    expiresAt: null,
+    authorizedAt: isConnected ? (stored?.authorizedAt ?? new Date().toISOString()) : null,
+    lastError: null,
+    settings
+  };
+};
+
 const httpCredentialOf = (
   state: State,
   credential: Extract<
@@ -1048,7 +1253,9 @@ const httpCredentialOf = (
   >["credential"]
 ): Extract<TAgentVaultService, { type: AgentVaultServiceType.Http }>["credential"] => {
   if (credential.type === AgentVaultCredentialType.OAuth)
-    return oauthVariableCredentialOf(state, credential.variable ?? "");
+    return credential.variable
+      ? oauthVariableCredentialOf(state, credential.variable)
+      : oauthSettingsCredentialOf(credential, null);
   if (credential.type === AgentVaultCredentialType.Bearer)
     return {
       type: credential.type,
@@ -1115,16 +1322,8 @@ const createdService = (
           };
         if (dto.credential.variable)
           return oauthVariableCredentialOf(state, dto.credential.variable);
-        return {
-          type: AgentVaultCredentialType.OAuth,
-          ...(dto.credential.memberProvidedFields?.length
-            ? { source: "member" as const }
-            : { source: "service" as const, status: AgentVaultOauthStatus.Connected }),
-          memberProvidedFields: dto.credential.memberProvidedFields ?? [],
-          issuer: url.origin,
-          grantedScopes: [],
-          requiredScopes: []
-        };
+        const credential = oauthSettingsCredentialOf(dto.credential, null);
+        return { ...credential, issuer: credential.issuer || url.origin };
       })(),
       customHeaders: (dto.customHeaders ?? []).map((header, index) => ({
         id: uuid("c3", state.counter * 10 + index),
@@ -1216,21 +1415,11 @@ const updatedCredential = (
     } as TAgentVaultService["credential"];
   if (dto.type === AgentVaultCredentialType.OAuth) {
     if (dto.variable) return oauthVariableCredentialOf(state, dto.variable);
-    const isMemberProvided = memberProvidedFields.length > 0;
-    const ownSignIn: Record<string, unknown> = stored.source === "variable" ? {} : stored;
-    return {
-      issuer: "",
-      grantedScopes: [],
-      requiredScopes: [],
-      ...ownSignIn,
-      type: dto.type,
-      source: isMemberProvided ? "member" : "service",
-      status: isMemberProvided
-        ? undefined
-        : ((ownSignIn.status as AgentVaultOauthStatus | undefined) ??
-          AgentVaultOauthStatus.Connected),
-      memberProvidedFields
-    } as TAgentVaultService["credential"];
+    return oauthSettingsCredentialOf(
+      credential as TAgentVaultOauthCredentialInput,
+      stored.source === "variable" ? null : (stored as Partial<TAgentVaultOauthCredentialSummary>),
+      memberProvidedFields.length > 0
+    );
   }
   return { type: dto.type, memberProvidedFields } as TAgentVaultService["credential"];
 };
@@ -1274,8 +1463,12 @@ const sortBy = <T>(rows: T[], compare: (a: T, b: T) => number, direction?: "asc"
 
 const DEMO_OAUTH_SCOPES = ["read", "write"];
 
-const serverUrlOfDemo = (service: TAgentVaultService) =>
-  service.type === AgentVaultServiceType.Mcp ? new URL(service.serverUrl).origin : "";
+const serverUrlOfDemo = (service: TAgentVaultService) => {
+  if (service.type === AgentVaultServiceType.Mcp) return new URL(service.serverUrl).origin;
+  return service.credential.type === AgentVaultCredentialType.OAuth
+    ? (service.credential.issuer ?? "")
+    : "";
+};
 
 const demoAuthorizations = new Map<string, TAgentVaultOauthAuthorization>();
 export const demoAuthorization = (id: string, scopes = DEMO_OAUTH_SCOPES) => {
@@ -1673,12 +1866,26 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
       };
     }
   ),
-  useCreateOauthAuthorization: fixtureMutation(() => ({
-    registrationRequired: false as const,
-    oauthAdvertised: true,
-    redirectUri: `${window.location.origin}/agent-vault/oauth/callback`,
-    authorization: { id: crypto.randomUUID(), authorizeUrl: "about:blank" }
-  })),
+  useCreateOauthAuthorization: fixtureMutation(
+    (params: { serverUrl?: string; settings?: TAgentVaultOauthVariableSettingsInput }) => {
+      const redirectUri = `${window.location.origin}/agent-vault/oauth/callback`;
+      const notReady = demoSignInNotReady(
+        params.serverUrl ?? params.settings?.serverUrl ?? params.settings?.authorizationEndpoint,
+        Boolean(params.settings?.clientId)
+      );
+      if (notReady) return { ...notReady, redirectUri, authorization: null };
+      const id = crypto.randomUUID();
+      if (params.settings) demoAuthorizationSettings.set(id, params.settings);
+      return {
+        registrationRequired: false as const,
+        manualSetupRequired: false,
+        prefill: null,
+        oauthAdvertised: true,
+        redirectUri,
+        authorization: { id, authorizeUrl: "about:blank" }
+      };
+    }
+  ),
   useOauthAuthorization: (authorizationId: string) => ({
     data: authorizationId ? demoAuthorization(authorizationId) : undefined,
     isPending: false,
