@@ -709,6 +709,19 @@ const FindingSheet = ({
   );
 };
 
+const findingMedia = (finding: TSecretScanningFinding) => {
+  const primary = finding.resources[0];
+  if (!primary) return null;
+  const source = SECRET_SCANNING_DATA_SOURCE_MAP[primary.dataSourceType];
+  return (
+    <ProviderIcon
+      icon={source.image}
+      alt={`${source.name} data source ${primary.dataSourceName}`}
+      size="sm"
+    />
+  );
+};
+
 export const FindingsTable = ({
   projectId,
   scope,
@@ -878,28 +891,15 @@ export const FindingsTable = ({
       minWidth: 240,
       maxWidth: 340,
       text: (row) => `${resourceSummary(row)} ${locationsLabel(row.locationCount)}`,
-      render: (row) => {
-        const primary = row.resources[0];
-        if (!primary) return null;
-        const source = SECRET_SCANNING_DATA_SOURCE_MAP[primary.dataSourceType];
-        return (
-          <Inline gap={12} align="center" wrap={false}>
-            <ProviderIcon
-              icon={source.image}
-              alt={`${source.name} data source ${primary.dataSourceName}`}
-              size="sm"
-            />
-            <Stack gap={0} style={{ minWidth: 0 }}>
-              <div>
-                <RowButton onClick={() => setOpened(row)}>
-                  <code>{resourceSummary(row)}</code>
-                </RowButton>
-              </div>
-              <Meta mono={false}>{locationsLabel(row.locationCount)}</Meta>
-            </Stack>
-          </Inline>
-        );
-      }
+      mono: true,
+      media: findingMedia,
+      render: (row) =>
+        row.resources[0] ? (
+          <RowButton onClick={() => setOpened(row)}>
+            <code>{resourceSummary(row)}</code>
+          </RowButton>
+        ) : null,
+      secondary: (row) => (row.resources[0] ? locationsLabel(row.locationCount) : undefined)
     },
     {
       id: "rule",

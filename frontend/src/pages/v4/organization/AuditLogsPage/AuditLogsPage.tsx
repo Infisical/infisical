@@ -76,7 +76,6 @@ import { AuditLogStreamsTab } from "./streams/streams";
 
 const PAGE_SIZE = 100;
 const EMBEDDED_PAGE_SIZE = 10;
-const rowHeight = 48;
 
 const tabs = [
   { value: "audit-logs", label: "Audit logs" },
@@ -837,7 +836,6 @@ const LogsTable = ({
       loading={isPending && !onUpgrade}
       getRowId={(row) => row.id}
       rowLabel={(row) => `${row.event.type} by ${actorName(row.actor)}`}
-      rowHeight={rowHeight}
       virtual={!actorId}
       persistentStatus={
         actorId && rows.length > 0

@@ -5,7 +5,7 @@ import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Inline } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Progress } from "@infisical/cipher/ui/progress";
@@ -31,6 +31,18 @@ import {
 
 const PAGE_SIZES = [10, 20, 50];
 const VISIBLE_PATHS = 2;
+
+const unreadMeter = (row: TUnusedAccessActor) => {
+  const percent = unusedSharePercent(row.unusedSecretCount, row.accessibleSecretCount);
+  const tone = unusedShareTone(percent);
+  return (
+    <Progress
+      value={percent}
+      tone={tone === "ok" ? "ink" : tone}
+      aria-label={`${row.name} secrets not read`}
+    />
+  );
+};
 
 export const UnusedAccessCard = ({
   orgId,
@@ -89,24 +101,18 @@ export const UnusedAccessCard = ({
         const percent = unusedSharePercent(row.unusedSecretCount, row.accessibleSecretCount);
         const tone = unusedShareTone(percent);
         return (
-          <Stack gap={4}>
-            <Inline gap={12} justify="between" wrap={false}>
-              <span>
-                {row.unusedSecretCount} of {row.accessibleSecretCount}{" "}
-                {row.accessibleSecretCount === 1 ? "secret unread" : "secrets unread"}
-              </span>
-              <StatusText tone={tone} size="sm">
-                {percent}%
-              </StatusText>
-            </Inline>
-            <Progress
-              value={percent}
-              tone={tone === "ok" ? "ink" : tone}
-              aria-label={`${row.name} secrets not read`}
-            />
-          </Stack>
+          <Inline gap={12} justify="between" wrap={false}>
+            <span>
+              {row.unusedSecretCount} of {row.accessibleSecretCount}{" "}
+              {row.accessibleSecretCount === 1 ? "secret unread" : "secrets unread"}
+            </span>
+            <StatusText tone={tone} size="sm">
+              {percent}%
+            </StatusText>
+          </Inline>
         );
-      }
+      },
+      secondary: unreadMeter
     },
     {
       id: "environments",

@@ -23,6 +23,7 @@ import { useV4ThemeChoice } from "../useV4Theme";
 import { withoutNavItems } from "./location";
 import {
   agentVaultSections,
+  infraSections,
   kmsSections,
   orgSections,
   pamSections,
@@ -37,7 +38,7 @@ import {
   scanningSections,
   type ShellNavSection
 } from "./navigation";
-import { useBlockedProducts } from "./product-access";
+import { useBlockedProducts, useHiddenProducts } from "./product-access";
 
 export const CommandPalette = ({
   orgId,
@@ -74,7 +75,9 @@ export const CommandPalette = ({
   const { data: organizationTree } = useV4Adapter("org").useOrganizationsWithSubOrgs();
   const base = orgHref(orgId);
   const project = session.projects.find((entry) => entry.id === projectId);
-  const blocked = useBlockedProducts(orgId);
+  const blockedProducts = useBlockedProducts(orgId);
+  const hiddenProducts = useHiddenProducts();
+  const blocked = new Set([...blockedProducts, ...hiddenProducts]);
   const valueSearch = useValueSearch();
   const showValueSearch = valueSearch.canSearch && !blocked.has(ProjectType.SecretManager);
   const openValueSearch = valueSearch.open;
@@ -109,6 +112,7 @@ export const CommandPalette = ({
     const projectSectionsOf = (type: ProjectType, id: string) => {
       const projectPath = projectBase(type, id);
       if (type === ProjectType.AgentVault) return agentVaultSections(projectPath);
+      if (type === ProjectType.InfraManager) return infraSections(projectPath);
       return type === ProjectType.KMS ? kmsSections(projectPath) : projectSections(projectPath);
     };
     const productPages = (product: (typeof products)[number]) => {
@@ -119,7 +123,8 @@ export const CommandPalette = ({
       if (
         product.type === ProjectType.SecretManager ||
         product.type === ProjectType.KMS ||
-        product.type === ProjectType.AgentVault
+        product.type === ProjectType.AgentVault ||
+        product.type === ProjectType.InfraManager
       )
         return productSections(product);
       return [];
@@ -129,7 +134,8 @@ export const CommandPalette = ({
       project &&
       (project.type === ProjectType.SecretManager ||
         project.type === ProjectType.KMS ||
-        project.type === ProjectType.AgentVault)
+        project.type === ProjectType.AgentVault ||
+        project.type === ProjectType.InfraManager)
     ) {
       result.push({
         label: project.name,
@@ -174,7 +180,8 @@ export const CommandPalette = ({
           (entry) =>
             entry.type === ProjectType.SecretManager ||
             entry.type === ProjectType.KMS ||
-            entry.type === ProjectType.AgentVault
+            entry.type === ProjectType.AgentVault ||
+            entry.type === ProjectType.InfraManager
         )
         .map((entry) => ({
           id: `project-entity:${entry.id}`,

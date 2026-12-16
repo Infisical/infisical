@@ -174,18 +174,8 @@ export const AlertsTab = () => {
       grow: true,
       maxWidth: 280,
       text: (alert) => alert.name,
-      render: (alert) => (
-        <Stack gap={0} style={{ minWidth: 0 }}>
-          <div>
-            <RowButton onClick={() => activate(alert)}>{alert.name}</RowButton>
-          </div>
-          {alert.description && (
-            <Meta mono={false} style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-              {alert.description}
-            </Meta>
-          )}
-        </Stack>
-      )
+      render: (alert) => <RowButton onClick={() => activate(alert)}>{alert.name}</RowButton>,
+      secondary: (alert) => alert.description
     },
     {
       id: "type",

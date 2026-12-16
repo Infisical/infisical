@@ -96,6 +96,7 @@ import type {
 } from "@app/hooks/api/secretRotationsV2/types";
 import type { SecretSync } from "@app/hooks/api/secretSyncs/enums";
 import type { TCreateSecretSyncDTO } from "@app/hooks/api/secretSyncs/types";
+import { type EnvironmentScrollProps, useEnvironmentScroll } from "@app/hooks/useEnvironmentScroll";
 import { hasSecretReadValueOrDescribePermission } from "@app/lib/fn/permission";
 import { normalizeFolderPath } from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
 
@@ -297,6 +298,39 @@ const ALL_ENVIRONMENTS: string[] = [];
 const errorText = (error: unknown) => errorMessage(error) || "Please try again.";
 const fieldErrorText = (error: unknown) =>
   isAxiosError(error) && error.response?.status === 400 ? errorMessage(error) : undefined;
+
+function EnvironmentPager(props: EnvironmentScrollProps) {
+  const page = useEnvironmentScroll(props);
+  if (!page) return null;
+  return (
+    <div className={styles.environmentPager}>
+      <span aria-live="polite">
+        <span className={styles.bandLabel}>Environments </span>
+        {page.position}
+      </span>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        icon="chev-left"
+        iconOnly
+        disabledReason={page.previous ? undefined : "Already at the start"}
+        onClick={page.previous}
+      >
+        Previous environment
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        icon="chev-right"
+        iconOnly
+        disabledReason={page.next ? undefined : "Already at the end"}
+        onClick={page.next}
+      >
+        Next environment
+      </Button>
+    </div>
+  );
+}
 
 const OverviewPageContent = () => {
   const { orgId, projectId } = useParams({ from: ROUTE });
@@ -809,9 +843,11 @@ const OverviewPageContent = () => {
         else if (!wasErrorReported(error))
           toast({
             tone: "bad",
-            title: feedback
-              ? `Could not finish: ${(typeof feedback === "function" ? feedback(() => false) : feedback).title}`
-              : "The change failed",
+            title:
+              options?.failureTitle ??
+              (feedback
+                ? `Could not finish: ${(typeof feedback === "function" ? feedback(() => false) : feedback).title}`
+                : "The change failed"),
             description: errorText(error)
           });
         return false;
@@ -1342,7 +1378,9 @@ const OverviewPageContent = () => {
       setPending((current) => current.filter((change) => pendingTarget(change).id !== id))
   });
   const [tableNarrow, setTableNarrow] = useState(false);
+  const tableRef = useRef<HTMLDivElement>(null);
   const measureTable = useCallback((node: HTMLDivElement | null) => {
+    tableRef.current = node;
     if (!node) return undefined;
     // Only the threshold is kept: the width changes on every frame while the sidebar animates.
     const observer = new ResizeObserver(([entry]) => setTableNarrow(entry.contentRect.width < 640));
@@ -1946,7 +1984,6 @@ const OverviewPageContent = () => {
   const rotationsSelected = selectedEntries.some((entry) => entry.kind === "rotation");
   const honeySelected = selectedSecrets.some((secret) => secret.honeyToken);
   const managedSelected = selectedSecrets.some((secret) => secret.managedBy || secret.honeyToken);
-  const deleteBlocked = rotationsSelected || managedSelected;
   let moveBlock: string | undefined;
   if (honeySelected) moveBlock = "Moving honey tokens is not supported";
   else if (
@@ -1964,11 +2001,24 @@ const OverviewPageContent = () => {
     new Set([...selectedSecrets, ...selectedFolders].map((entry) => entry.environment)).size > 1
   )
     bulkCopyBlock = "Select secrets from one environment to copy";
-  const clipboardBlock =
-    !selectedSecrets.length ||
-    selectedFolders.length > 0 ||
-    rotationsSelected ||
-    selectedSecrets.some((secret) => secret.value.status === "unreadable");
+  let clipboardBlock: string | undefined;
+  if (!selectedSecrets.length) clipboardBlock = "Select at least one secret to copy";
+  else if (selectedFolders.length) clipboardBlock = "Folders can't be copied to the clipboard";
+  else if (rotationsSelected) clipboardBlock = "Secret rotations can't be copied to the clipboard";
+  else if (selectedSecrets.some((secret) => secret.value.status === "unreadable"))
+    clipboardBlock = "You don't have permission to read some of the selected values";
+  let tagBlock = writeBlock;
+  if (!tagBlock && !selectedSecrets.length)
+    tagBlock = "Tags apply to secrets, and none are selected";
+  let deleteBlock = writeBlock;
+  if (!deleteBlock && rotationsSelected)
+    deleteBlock = "Secret rotations are deleted from their own row menu";
+  else if (!deleteBlock && honeySelected)
+    deleteBlock = "Honey tokens are deleted from their own row menu";
+  else if (!deleteBlock && managedSelected)
+    deleteBlock =
+      "Rotated secrets are managed by their secret rotation. Delete the rotation instead.";
+  else if (!deleteBlock && !deletable.length) deleteBlock = "Nothing selected can be deleted";
   const groupByEnvironment = <T extends Resource, V>(entries: T[], map: (entry: T) => V) =>
     entries.reduce<Record<string, V[]>>(
       (byEnvironment, entry) => ({
@@ -2509,6 +2559,7 @@ const OverviewPageContent = () => {
                             )}
                             {!single && (
                               <>
+                                <EnvironmentPager tableRef={tableRef} count={columns.length} />
                                 <Button
                                   variant="ghost"
                                   size="xs"
@@ -2863,7 +2914,7 @@ const OverviewPageContent = () => {
                     {
                       label: commitLabel(pendingHere.length),
                       icon: "check",
-                      disabled: Boolean(writeBlock),
+                      disabledReason: writeBlock,
                       onClick: () => commitChanges(pendingHere, "")
                     }
                   ]}
@@ -2878,52 +2929,75 @@ const OverviewPageContent = () => {
                     {
                       label: "Add tags",
                       icon: "plus",
-                      disabled: Boolean(writeBlock) || !selectedSecrets.length,
+                      disabledReason: tagBlock,
                       onClick: () => setTagging(selectedSecrets)
                     },
                     {
                       label: "Move",
                       icon: "folder",
-                      disabled: Boolean(writeBlock || moveBlock),
+                      disabledReason: writeBlock ?? moveBlock,
                       onClick: () => setMoving(selectedEntries)
                     },
                     {
-                      label: "Copy to clipboard",
+                      label: "Copy",
                       icon: "copy",
-                      disabled: Boolean(clipboardBlock),
-                      onClick: copySelectionToClipboard
+                      items: [
+                        {
+                          label: "Copy to clipboard",
+                          icon: "clipboard-list",
+                          disabledReason: clipboardBlock,
+                          disabledFix: selectedFolders.length
+                            ? {
+                                label: "Deselect folders",
+                                onClick: () => {
+                                  const folderKeys = new Set(selectedFolders.map(selectionKey));
+                                  setSelected((current) =>
+                                    current.filter((key) => !folderKeys.has(key))
+                                  );
+                                }
+                              }
+                            : undefined,
+                          onClick: copySelectionToClipboard
+                        },
+                        {
+                          label: "Copy to new source",
+                          icon: "folder-open",
+                          disabledReason: bulkCopyBlock,
+                          onClick: () =>
+                            setCopyInvocation({
+                              origin: "bulk",
+                              sourcePath: path,
+                              selectedSecretCount: selectedSecretNames.length,
+                              sourceEnvironmentSlug: single ? activeEnvironment : undefined,
+                              secretsByEnvironment: groupByEnvironment(
+                                selectedSecrets,
+                                (secret) => ({
+                                  id: secret.id,
+                                  name: secret.name,
+                                  path: secret.path,
+                                  isRotated: Boolean(secret.managedBy),
+                                  isHoneyToken: Boolean(secret.honeyToken)
+                                })
+                              ),
+                              folderNames: [
+                                ...new Set(selectedFolders.map((folder) => folder.name))
+                              ],
+                              foldersByEnvironment: groupByEnvironment(
+                                selectedFolders,
+                                (folder) => ({
+                                  path: childPath(path, folder.name)
+                                })
+                              )
+                            })
+                        }
+                      ]
                     },
                     {
                       label: "Delete",
                       icon: "trash",
                       danger: true,
-                      disabled: Boolean(writeBlock) || !deletable.length || deleteBlocked,
+                      disabledReason: deleteBlock,
                       onClick: () => setDeleting(deletable)
-                    }
-                  ]}
-                  moreActions={[
-                    {
-                      label: "Copy to new source",
-                      icon: "copy",
-                      disabledReason: bulkCopyBlock,
-                      onClick: () =>
-                        setCopyInvocation({
-                          origin: "bulk",
-                          sourcePath: path,
-                          selectedSecretCount: selectedSecretNames.length,
-                          sourceEnvironmentSlug: single ? activeEnvironment : undefined,
-                          secretsByEnvironment: groupByEnvironment(selectedSecrets, (secret) => ({
-                            id: secret.id,
-                            name: secret.name,
-                            path: secret.path,
-                            isRotated: Boolean(secret.managedBy),
-                            isHoneyToken: Boolean(secret.honeyToken)
-                          })),
-                          folderNames: [...new Set(selectedFolders.map((folder) => folder.name))],
-                          foldersByEnvironment: groupByEnvironment(selectedFolders, (folder) => ({
-                            path: childPath(path, folder.name)
-                          }))
-                        })
                     }
                   ]}
                 />
@@ -2996,13 +3070,7 @@ const OverviewPageContent = () => {
               onClose: () => setRowAction(undefined),
               scope: { project, path, environments: projectEnvironments, visibleEnvironments },
               resources,
-              onApply: (
-                update: (current: Resource[]) => Resource[],
-                feedback: ApplyFeedback,
-                options?: ResourceApplyOptions
-              ) => {
-                setResources(update, feedback, options);
-              },
+              onApply: setResources,
               onToast: (tone: "ok" | "bad" | "neutral", feedback: FlowFeedback) =>
                 toast({ tone, ...feedback })
             };

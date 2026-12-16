@@ -17,7 +17,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dr
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { RowButton } from "@infisical/cipher/ui/row-link";
@@ -86,6 +86,11 @@ const DeleteSourceDialog = ({
   );
 };
 
+const typeMedia = (typeMap: Map<string, { icon: string }>) => (row: TPamDiscoverySource) => {
+  const meta = typeMap.get(row.discoveryType);
+  return meta ? <ProviderIcon icon={meta.icon} alt="" size="sm" /> : null;
+};
+
 export const PamDiscoveryPage = () => {
   const pam = useV4Adapter("pam");
   const [search, setSearch] = useState("");
@@ -121,17 +126,12 @@ export const PamDiscoveryPage = () => {
       primary: true,
       grow: true,
       text: (row) => row.name,
-      render: (row) => {
-        const meta = typeMap.get(row.discoveryType);
-        return (
-          <Inline gap={8} align="center" wrap={false}>
-            {meta && <ProviderIcon icon={meta.icon} alt="" size="sm" />}
-            <RowButton title={row.name} onClick={() => sheet.openSheet(row.id)}>
-              {row.name}
-            </RowButton>
-          </Inline>
-        );
-      },
+      media: typeMedia(typeMap),
+      render: (row) => (
+        <RowButton title={row.name} onClick={() => sheet.openSheet(row.id)}>
+          {row.name}
+        </RowButton>
+      ),
       secondary: (row) => typeMap.get(row.discoveryType)?.name ?? row.discoveryType
     },
     {

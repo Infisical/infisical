@@ -119,6 +119,14 @@ const resourceRows = (orgId: string, resources?: TGatewayPoolConnectedResources)
           location: [secret.type, secret.environmentSlug, secret.projectName]
             .filter(Boolean)
             .join(", ")
+        })),
+        ...resources.iacProjects.map((project) => ({
+          id: project.id,
+          name: project.name,
+          type: "Infrastructure Management project",
+          icon: "layers" as const,
+          location: "Infrastructure Management",
+          href: orgHref(orgId, `/projects/infra-management/${project.id}/settings`)
         }))
       ]
     : [];
