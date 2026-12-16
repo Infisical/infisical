@@ -440,7 +440,9 @@ export class IacExecutorService implements TIacExecutorService {
     for (const candidate of expired) {
       // eslint-disable-next-line no-await-in-loop -- each stack is its own short transaction
       const run = await this.transactionRunner.run(async ({ stores }) => {
-        const stack = await lockStack(stores, refOf(candidate));
+        // A stack deleted since the scan took its jobs with it, which is no reason to stop the sweep.
+        const stack = await lockStackIfExists(stores, refOf(candidate));
+        if (!stack) return null;
         // The row lock orders this against a heartbeat's conditional renewal: one that lands first is seen here, and one
         // that waits finds the job no longer running.
         const job = await stores.runJobStore.findByIdForUpdate(candidate.id);

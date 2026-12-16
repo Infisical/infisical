@@ -79,7 +79,10 @@ export class IacStackService implements TIacStackService {
       canReadRuns ? this.runStore.listLatestByProjectId(projectId) : []
     ]);
     const latestRunByStackId = new Map(latestRuns.map((run) => [run.stackId, run]));
-    return stacks.map((stack) => ({ stack, latestRun: latestRunByStackId.get(stack.id) ?? null }));
+    return stacks.map((stack) => ({
+      stack: IacStackService.visibleTo(permission, stack),
+      latestRun: latestRunByStackId.get(stack.id) ?? null
+    }));
   }
 
   findStackForProject(ref: TIacStackRef): Promise<IacStack | null> {
@@ -87,13 +90,21 @@ export class IacStackService implements TIacStackService {
   }
 
   async getStack({ actor, projectId, stackId }: TStackInput): Promise<IacStack> {
-    await this.assertCanRead(actor, projectId);
+    const permission = await this.assertCanRead(actor, projectId);
     // A miss on a replica can be a stack created a moment ago, so only the primary decides there is none.
     const stack =
       (await this.stackStore.findById({ projectId, stackId })) ??
       (await this.stackStore.findById({ projectId, stackId }, { readFrom: ReadFrom.Primary }));
     if (!stack) throw new EntityNotFoundError({ message: `Stack '${stackId}' not found` });
-    return stack;
+    return IacStackService.visibleTo(permission, stack);
+  }
+
+  private static visibleTo(permission: Awaited<ReturnType<IacStackService["assertCanRead"]>>, stack: IacStack) {
+    const canReadSettings = permission.can({
+      action: ProjectPermissionIacSettingsActions.Read,
+      subject: ProjectPermissionSub.IacSettings
+    });
+    return canReadSettings ? stack : stack.withoutCustomEngine();
   }
 
   async createStack({

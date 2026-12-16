@@ -256,6 +256,46 @@ func TestIacStack(t *testing.T) {
 		require.Equalf(t, http.StatusForbidden, refusedOpen.StatusCode(), "reading: %s", apierr.Body(refusedOpen.Body))
 	})
 
+	t.Run("should show a stack's custom image and command only to a member who may read settings", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newIacProject(t, tn)
+		proj.project.NewRole(t, "variable-reader", fixture.Permission{Subject: "iac-variables", Action: []string{"read"}})
+		proj.project.NewRole(t, "settings-reader", fixture.Permission{Subject: "iac-settings", Action: []string{"read"}})
+		variableReader := proj.project.NewUser(t, fixture.WithRoles("variable-reader"))
+		settingsReader := proj.project.NewUser(t, fixture.WithRoles("settings-reader"))
+		updated, err := tn.Admin.API.UpdateIacStackWithBodyWithResponse(t.Context(), proj.project.ID, proj.stackID, "application/json",
+			fixturepam.JSONBody(t, map[string]any{
+				"engine":        "custom",
+				"customImage":   "registry.example.com/team/image:tag",
+				"customCommand": "make apply",
+			}))
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, updated.StatusCode(), "choosing the custom engine: %s", apierr.Body(updated.Body))
+
+		// Action
+		hiddenList, err := variableReader.API.ListIacStacksWithResponse(t.Context(), proj.project.ID)
+		require.NoError(t, err)
+		hidden, err := variableReader.API.GetIacStackWithResponse(t.Context(), proj.project.ID, proj.stackID)
+		require.NoError(t, err)
+		shown, err := settingsReader.API.GetIacStackWithResponse(t.Context(), proj.project.ID, proj.stackID)
+
+		// Assert
+		require.NoError(t, err)
+		require.NotNilf(t, hiddenList.JSON200, "listing stacks returned %d: %s", hiddenList.StatusCode(), apierr.Body(hiddenList.Body))
+		require.Len(t, hiddenList.JSON200.Stacks, 1)
+		require.Nil(t, hiddenList.JSON200.Stacks[0].CustomImage)
+		require.Nil(t, hiddenList.JSON200.Stacks[0].CustomCommand)
+		require.NotNilf(t, hidden.JSON200, "reading the stack returned %d: %s", hidden.StatusCode(), apierr.Body(hidden.Body))
+		require.Nil(t, hidden.JSON200.Stack.CustomImage)
+		require.Nil(t, hidden.JSON200.Stack.CustomCommand)
+		require.NotNilf(t, shown.JSON200, "reading the stack returned %d: %s", shown.StatusCode(), apierr.Body(shown.Body))
+		require.Equal(t, "registry.example.com/team/image:tag", *shown.JSON200.Stack.CustomImage)
+		require.Equal(t, "make apply", *shown.JSON200.Stack.CustomCommand)
+	})
+
 	t.Run("should refuse deleting a stack that holds state to a member who may edit settings but not import state", func(t *testing.T) {
 		t.Parallel()
 

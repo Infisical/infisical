@@ -419,6 +419,12 @@ export class IacStack {
     this.record.currentStateVersionId = input.stateVersionId;
   }
 
+  // What a reader who may not read the settings sees: a custom image and command can name private registries and
+  // carry arguments that only the settings were meant to show.
+  withoutCustomEngine(): IacStack {
+    return IacStack.restore({ ...this.toJSON(), customImage: null, customCommand: null });
+  }
+
   toJSON(): TIacStackRecord {
     return { ...this.record };
   }
