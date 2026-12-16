@@ -51,6 +51,20 @@ Infisical is available as a single Docker image. The image contains only the app
   </Step>
 </Steps>
 
+## Verify image signatures
+
+Infisical signs each release of the `infisical/infisical` and `infisical/infisical-fips` images with [Cosign](https://github.com/sigstore/cosign) from its GitHub release workflow.
+To check an image before you run it, [install Cosign](https://docs.sigstore.dev/cosign/system_config/installation/) v3 or later and run:
+
+```bash
+cosign verify infisical/infisical:<version> \
+  --certificate-identity-regexp "^https://github\.com/Infisical/infisical/\.github/workflows/release-standalone-docker-img-postgres-offical\.yml@refs/tags/" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
+```
+
+For the FIPS image, replace `infisical/infisical:<version>` with `infisical/infisical-fips:<version>`.
+If you run Infisical in an air-gapped environment, verify the image before you import it into your internal registry.
+
 ## Next steps
 
 A single container is enough to try Infisical. For production, run it on a platform that scales, load balances, and replaces failed containers:
