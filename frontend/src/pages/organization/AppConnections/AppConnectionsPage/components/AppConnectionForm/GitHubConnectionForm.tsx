@@ -616,7 +616,7 @@ export const GitHubConnectionForm = ({ appConnection, projectId, onSubmit }: Pro
           </Button>
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             onClick={onCancel}
             isDisabled={isSubmitting || isRedirecting}
           >

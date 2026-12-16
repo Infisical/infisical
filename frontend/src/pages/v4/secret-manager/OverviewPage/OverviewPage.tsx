@@ -3060,7 +3060,7 @@ const OverviewPageContent = () => {
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter>
-                <Button variant="outline" onClick={() => setDeleting(undefined)}>
+                <Button variant="ghost" onClick={() => setDeleting(undefined)}>
                   Cancel
                 </Button>
                 <Button variant="destructive" onClick={() => deleting && remove(deleting)}>
