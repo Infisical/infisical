@@ -18,7 +18,6 @@ import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
-import { countOnPrimary, getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { SecretSharingAccessType } from "@app/lib/types";
 
 import { TIdentityDALFactory } from "../identity/identity-dal";
@@ -140,31 +139,6 @@ export const secretSharingServiceFactory = ({
     }
   };
 
-  const $assertActorShareCapacity = async ({
-    orgId,
-    type,
-    userId,
-    identityId
-  }: {
-    orgId: string;
-    type: SecretSharingType;
-    userId?: string;
-    identityId?: string;
-  }) => {
-    const resourceLimits = await getResourceLimits(licenseService, orgId);
-    if (resourceLimits.max(ResourceLimit.SharedSecretsPerActor) === null) return;
-    resourceLimits.assertWithin({
-      limit: ResourceLimit.SharedSecretsPerActor,
-      used: await countOnPrimary(secretSharingDAL, (tx) =>
-        secretSharingDAL.countActiveByActor({ orgId, type, userId, identityId }, tx)
-      ),
-      describe: (max) =>
-        type === SecretSharingType.Request
-          ? `You already have the maximum of ${max} open secret requests in this organization. Delete requests you no longer need, or wait for them to expire, before creating another.`
-          : `You already have the maximum of ${max} active shared secrets in this organization. Delete shared secrets you no longer need, or wait for them to expire, before creating another.`
-    });
-  };
-
   const createSharedSecret = async ({
     actor,
     orgId,
@@ -243,13 +217,6 @@ export const secretSharingServiceFactory = ({
         message: "A password is required when sharing secrets with users outside of Infisical"
       });
     }
-
-    await $assertActorShareCapacity({
-      orgId,
-      type: SecretSharingType.Share,
-      ...(actor.principal.type === ActorType.USER && { userId: actor.principal.id }),
-      ...(actor.principal.type === ActorType.IDENTITY && { identityId: actor.principal.id })
-    });
 
     const encryptedSecret = encryptWithRoot(Buffer.from(secretValue));
 
@@ -339,8 +306,6 @@ export const secretSharingServiceFactory = ({
     const expiresAt = new Date(Date.now() + ms(expiresIn));
 
     $validateSharedSecretExpiry(expiresAt);
-
-    await $assertActorShareCapacity({ orgId, type: SecretSharingType.Request, userId: actor.principal.id });
 
     const newSecretRequest = await secretSharingDAL.create({
       type: SecretSharingType.Request,

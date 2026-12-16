@@ -4,8 +4,6 @@ import { TableName } from "../schemas";
 
 // The plan resource caps count these rows on create. Each table only had a unique index that leads with
 // another column, so the count scanned the whole table.
-const SECRET_SHARING_ORG_USER_INDEX = "idx_secret_sharing_org_id_user_id";
-const SECRET_SHARING_ORG_IDENTITY_INDEX = "idx_secret_sharing_org_id_identity_id";
 const ROLES_ORG_INDEX = "idx_roles_org_id";
 const ROLES_PROJECT_INDEX = "idx_roles_project_id";
 const APP_CONNECTIONS_ORG_INDEX = "idx_app_connections_org_id";
@@ -21,22 +19,6 @@ export async function up(knex: Knex): Promise<void> {
   try {
     await knex.raw(`SET statement_timeout = ${MIGRATION_TIMEOUT}`);
     await knex.raw(`SET lock_timeout = ${MIGRATION_LOCK_TIMEOUT}`);
-
-    if (await knex.schema.hasColumn(TableName.SecretSharing, "userId")) {
-      await knex.raw(`
-        CREATE INDEX CONCURRENTLY IF NOT EXISTS "${SECRET_SHARING_ORG_USER_INDEX}"
-        ON ${TableName.SecretSharing} ("orgId", "userId")
-        WHERE "userId" IS NOT NULL
-      `);
-    }
-
-    if (await knex.schema.hasColumn(TableName.SecretSharing, "identityId")) {
-      await knex.raw(`
-        CREATE INDEX CONCURRENTLY IF NOT EXISTS "${SECRET_SHARING_ORG_IDENTITY_INDEX}"
-        ON ${TableName.SecretSharing} ("orgId", "identityId")
-        WHERE "identityId" IS NOT NULL
-      `);
-    }
 
     if (await knex.schema.hasColumn(TableName.Role, "orgId")) {
       await knex.raw(`
@@ -67,8 +49,6 @@ export async function up(knex: Knex): Promise<void> {
 }
 
 export async function down(knex: Knex): Promise<void> {
-  await knex.raw(`DROP INDEX CONCURRENTLY IF EXISTS "${SECRET_SHARING_ORG_USER_INDEX}"`);
-  await knex.raw(`DROP INDEX CONCURRENTLY IF EXISTS "${SECRET_SHARING_ORG_IDENTITY_INDEX}"`);
   await knex.raw(`DROP INDEX CONCURRENTLY IF EXISTS "${ROLES_ORG_INDEX}"`);
   await knex.raw(`DROP INDEX CONCURRENTLY IF EXISTS "${ROLES_PROJECT_INDEX}"`);
   await knex.raw(`DROP INDEX CONCURRENTLY IF EXISTS "${APP_CONNECTIONS_ORG_INDEX}"`);

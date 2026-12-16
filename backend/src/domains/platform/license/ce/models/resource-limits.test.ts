@@ -71,7 +71,6 @@ describe("ResourceLimits", () => {
       [ResourceLimit.GatewayPoolsPerOrg, "platformGatewayPoolsPerOrgLimit"],
       [ResourceLimit.RelaysPerOrg, "platformRelaysPerOrgLimit"],
       [ResourceLimit.TrustedIpsPerProject, "platformTrustedIpsPerProjectLimit"],
-      [ResourceLimit.SharedSecretsPerActor, "platformSharedSecretsPerActorLimit"],
       [ResourceLimit.AlertsPerScope, "platformAlertsPerScopeLimit"]
     ];
     const features = { ...testFeatures() };

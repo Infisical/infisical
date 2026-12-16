@@ -245,10 +245,6 @@ const platformMappings: TFeatureMapping[] = [
     v1Field: "platformTrustedIpsPerProjectLimit"
   },
   {
-    v2Key: "platform_shared_secrets_per_actor_limit",
-    v1Field: "platformSharedSecretsPerActorLimit"
-  },
-  {
     v2Key: "platform_alerts_per_scope_limit",
     v1Field: "platformAlertsPerScopeLimit"
   }

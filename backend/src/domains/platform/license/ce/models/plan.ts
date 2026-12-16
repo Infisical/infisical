@@ -169,7 +169,6 @@ export type TPlanFeatures = {
   platformGatewayPoolsPerOrgLimit?: number | null;
   platformRelaysPerOrgLimit?: number | null;
   platformTrustedIpsPerProjectLimit?: number | null;
-  platformSharedSecretsPerActorLimit?: number | null;
   platformAlertsPerScopeLimit?: number | null;
 };
 
@@ -300,7 +299,6 @@ export enum PlanLimit {
   PlatformGatewayPoolsPerOrg = "platformGatewayPoolsPerOrgLimit",
   PlatformRelaysPerOrg = "platformRelaysPerOrgLimit",
   PlatformTrustedIpsPerProject = "platformTrustedIpsPerProjectLimit",
-  PlatformSharedSecretsPerActor = "platformSharedSecretsPerActorLimit",
   PlatformAlertsPerScope = "platformAlertsPerScopeLimit"
 }
 

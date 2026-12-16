@@ -48,7 +48,6 @@ export enum ResourceLimit {
   GatewayPoolsPerOrg = "gatewayPoolsPerOrg",
   RelaysPerOrg = "relaysPerOrg",
   TrustedIpsPerProject = "trustedIpsPerProject",
-  SharedSecretsPerActor = "sharedSecretsPerActor",
   AlertsPerScope = "alertsPerScope"
 }
 
@@ -98,7 +97,6 @@ const PLAN_LIMITS: Record<ResourceLimit, PlanLimit> = {
   [ResourceLimit.GatewayPoolsPerOrg]: PlanLimit.PlatformGatewayPoolsPerOrg,
   [ResourceLimit.RelaysPerOrg]: PlanLimit.PlatformRelaysPerOrg,
   [ResourceLimit.TrustedIpsPerProject]: PlanLimit.PlatformTrustedIpsPerProject,
-  [ResourceLimit.SharedSecretsPerActor]: PlanLimit.PlatformSharedSecretsPerActor,
   [ResourceLimit.AlertsPerScope]: PlanLimit.PlatformAlertsPerScope
 };
 
