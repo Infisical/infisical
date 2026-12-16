@@ -9,7 +9,6 @@ import Telemetry from "@app/components/utilities/telemetry/Telemetry";
 import { SessionStorageKeys } from "@app/const";
 import { ROUTE_PATHS } from "@app/const/routes";
 import { isAccountBlockedError, isOrganizationBlockedError } from "@app/helpers/blocklist";
-import { setV4InternalUser } from "@app/helpers/v4AppFlag";
 import { userKeys } from "@app/hooks/api";
 import { TServerConfig } from "@app/hooks/api/admin/types";
 import { authKeys, fetchAuthToken, selectOrganization } from "@app/hooks/api/auth/queries";
@@ -97,8 +96,6 @@ export const authenticateSession = async ({
         to: "/login"
       });
     });
-
-  setV4InternalUser(user);
 
   // A session that never passes through login or org selection would otherwise stay anonymous,
   // and PostHog drops the organization group from anonymous events.

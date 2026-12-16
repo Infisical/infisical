@@ -1,6 +1,6 @@
 import { type AnyRouter, redirect } from "@tanstack/react-router";
 
-import { canPreviewV4States, isV4AppEnabled, isV4Enforced } from "./v4AppFlag";
+import { canPreviewV4States, isV4AppEnabled } from "./v4AppFlag";
 
 export type V4Readiness = "full" | "partial" | "none";
 
@@ -22,48 +22,11 @@ const V4_PREFIX = "/v4";
 
 let bridgeRouter: AnyRouter | undefined;
 
-const pathOf = (href: string) => href.split(/[?#]/)[0].replace(/(.)\/$/, "$1");
-
-export const isV4Href = (href: string) => /^\/v4(?:[/?#]|$)/.test(href);
-
-// Someone v4 is enforced for can still open the Classic view of one page to debug it. The pass
-// covers that page for the tab, query and hash changes included, and ends on the next navigation.
-const CLASSIC_PASS_KEY = "v4-classic-pass";
-const PASS_PENDING = "pending";
-
-const readClassicPass = () => {
-  try {
-    return window.sessionStorage.getItem(CLASSIC_PASS_KEY);
-  } catch {
-    return null;
-  }
-};
-
-const writeClassicPass = (path: string | null) => {
-  try {
-    if (path === null) window.sessionStorage.removeItem(CLASSIC_PASS_KEY);
-    else window.sessionStorage.setItem(CLASSIC_PASS_KEY, path);
-  } catch {
-    // Without storage the Classic view hands back to v4 at once.
-  }
-};
-
-export const grantClassicPass = () => writeClassicPass(PASS_PENDING);
-
-export const holdsClassicPass = (pathname: string) => {
-  const pass = readClassicPass();
-  return pass === PASS_PENDING || (pass !== null && pass === pathOf(pathname));
-};
-
 export const registerV4BridgeRouter = (router: AnyRouter) => {
   bridgeRouter = router;
-  // Classic pages redirect on the way in (an index to its first tab), so the pass takes the page
-  // the navigation settled on.
-  router.subscribe("onResolved", ({ toLocation }) => {
-    if (readClassicPass() === null) return;
-    writeClassicPass(isV4Href(toLocation.pathname) ? null : pathOf(toLocation.pathname));
-  });
 };
+
+const pathOf = (href: string) => href.split(/[?#]/)[0].replace(/(.)\/$/, "$1");
 
 const matchesOf = (pathname: string): readonly BridgeMatch[] =>
   bridgeRouter ? bridgeRouter.matchRoutes(pathname, {}) : [];
@@ -74,6 +37,8 @@ export const v4Readiness = (matches: readonly BridgeMatch[]): V4Readiness => {
     return "none";
   return leaf.staticData?.readiness ?? "none";
 };
+
+export const isV4Href = (href: string) => /^\/v4(?:[/?#]|$)/.test(href);
 
 export const toV3Href = (href: string) =>
   isV4Href(href) ? href.slice(V4_PREFIX.length) || "/" : href;
@@ -155,8 +120,6 @@ export const leaveV4WhenOff = (location: {
 
 export const handoffToV4 = (location: { pathname: string; href: string }) => {
   if (!isV4AppEnabled()) return;
-  if (isV4Enforced() && holdsClassicPass(location.pathname)) return;
-  writeClassicPass(null);
   if (isV3OnlyRoute(matchesOf(pathOf(`${V4_PREFIX}${location.pathname}`)))) return;
   if (matchesOf(pathOf(location.pathname)).at(-1)?.staticData?.v3Alias) return;
   if (!hasV4Page(`${V4_PREFIX}${location.pathname}`)) return;
