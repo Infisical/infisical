@@ -11,14 +11,17 @@ import {
   ProjectPermissionIacRunActions,
   ProjectPermissionIacSettingsActions,
   ProjectPermissionIacStateActions,
+  ProjectPermissionIacVariableActions,
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
 
 import { IacRun } from "../../models/iac-run";
 import { IacStack, TIacExecutionSettings, TIacStackSource } from "../../models/iac-stack";
+import { IacVariableCategory } from "../../models/iac-variable";
 import {
   IAC_MAX_STACKS_PER_PROJECT,
   iacProjectLock,
+  iacVariablesLock,
   TIacClock,
   TIacRunStore,
   TIacStackRef,
@@ -153,6 +156,15 @@ export class IacStackService implements TIacStackService {
         throw new StateConflictError({
           message:
             "The stack has runs that have not finished. Wait for them, or cancel them, before deleting the stack."
+        });
+      }
+      // Deleting the stack deletes its variables, so it needs what deleting each of them would.
+      await stores.locks.acquire(iacVariablesLock({ projectId, stackId }));
+      const variables = await stores.variableStore.listByScope({ projectId, stackId });
+      if (variables.some((variable) => variable.category === IacVariableCategory.Environment)) {
+        permission.assert({
+          action: ProjectPermissionIacVariableActions.ManageEnvironment,
+          subject: ProjectPermissionSub.IacVariables
         });
       }
       await stores.stackStore.delete(stack);
