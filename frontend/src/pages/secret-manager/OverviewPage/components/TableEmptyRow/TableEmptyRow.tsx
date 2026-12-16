@@ -1,4 +1,4 @@
-import { CSSProperties, useEffect, useRef, useState } from "react";
+import { CSSProperties, DragEvent, useEffect, useRef, useState } from "react";
 import { ClipboardPasteIcon, PlusIcon, UploadIcon } from "lucide-react";
 
 import { ProjectPermissionCan } from "@app/components/permissions";
@@ -16,14 +16,17 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/context";
+import { useToggle } from "@app/hooks";
 
 type Props = {
   colSpan: number;
   onAddSecret: () => void;
+  onImportFile: (file: File) => void;
   onImportSecrets: (step: "upload" | "paste") => void;
 };
 
-export const TableEmptyRow = ({ colSpan, onAddSecret, onImportSecrets }: Props) => {
+export const TableEmptyRow = ({ colSpan, onAddSecret, onImportFile, onImportSecrets }: Props) => {
+  const [isDragActive, setIsDragActive] = useToggle();
   const contentRef = useRef<HTMLDivElement>(null);
   const [contentStyle, setContentStyle] = useState<CSSProperties>();
 
@@ -44,13 +47,40 @@ export const TableEmptyRow = ({ colSpan, onAddSecret, onImportSecrets }: Props) 
     return () => resizeObserver.disconnect();
   }, []);
 
+  const handleDrag = (event: DragEvent<HTMLTableCellElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (event.type === "dragenter" || event.type === "dragover") setIsDragActive.on();
+    if (event.type === "dragleave") setIsDragActive.off();
+  };
+
+  const handleDrop = (event: DragEvent<HTMLTableCellElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setIsDragActive.off();
+
+    const file = event.dataTransfer?.files[0];
+    if (file) onImportFile(file);
+  };
+
   return (
     <ProjectPermissionCan I={ProjectPermissionActions.Create} a={ProjectPermissionSub.Secrets}>
       {(isAllowed) => (
         <TableRow className="hover:bg-transparent">
-          <TableCell colSpan={colSpan} className="h-64 p-0 whitespace-normal">
+          <TableCell
+            colSpan={colSpan}
+            className="h-64 p-0 whitespace-normal"
+            onDragEnter={handleDrag}
+            onDragLeave={handleDrag}
+            onDragOver={handleDrag}
+            onDrop={isAllowed ? handleDrop : undefined}
+          >
             <div ref={contentRef} className="sticky left-0 h-full" style={contentStyle}>
-              <Empty variant="unstyled" className="h-full">
+              <Empty
+                variant="unstyled"
+                className={isAllowed && isDragActive ? "h-full bg-container-hover" : "h-full"}
+              >
                 <EmptyHeader>
                   <EmptyTitle>This table is empty.</EmptyTitle>
                   <EmptyDescription>Drag and drop a secrets file here</EmptyDescription>

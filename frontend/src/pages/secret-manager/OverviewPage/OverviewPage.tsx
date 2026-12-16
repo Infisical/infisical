@@ -79,7 +79,6 @@ import { RotateSecretRotationV2Modal } from "@app/components/secret-rotations-v2
 import { ViewSecretRotationV2GeneratedCredentialsModal } from "@app/components/secret-rotations-v2/ViewSecretRotationV2GeneratedCredentials";
 import { CreateSecretSyncModal } from "@app/components/secret-syncs";
 import { CommitHistorySheet } from "@app/components/secrets/CommitHistorySheet";
-import { OverviewFileDrop } from "@app/components/secrets/OverviewFileDrop";
 import {
   Alert,
   AlertDialog,
@@ -4168,7 +4167,7 @@ const OverviewPageContent = () => {
 
   useLayoutEffect(() => {
     const element = tableRef.current;
-    if (!element) return undefined;
+    if (!element) return;
 
     // Sizes come from the observer entry: reading layout here would force an extra full-table
     // layout on every frame of a sidebar or window resize
@@ -4178,6 +4177,7 @@ const OverviewPageContent = () => {
     resizeObserver.observe(element);
     applyColumnWidths(savedWidths);
 
+    // eslint-disable-next-line consistent-return
     return () => {
       resizeObserver.disconnect();
       if (!columnResize.current?.handle.isConnected || columnResize.current.columnKey !== columnKey)
@@ -4315,29 +4315,6 @@ const OverviewPageContent = () => {
   return withOverviewTelemetry(
     overviewTelemetry,
     <div className="mx-auto flex max-w-8xl flex-col">
-      <OverviewFileDrop
-        disabled={
-          isOverviewPending ||
-          isOverviewError ||
-          !visibleEnvs.length ||
-          popUp.importSecrets.isOpen ||
-          !canCreateSecrets
-        }
-        onFile={(file) => {
-          overviewTelemetry.flow({
-            action: "import",
-            resourceType: "mixed",
-            source: "drop",
-            phase: "input-received"
-          });
-          setImportSecretsInitialFile(file);
-          handlePopUpOpen("importSecrets");
-        }}
-      >
-        <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-background/90 p-4 text-lg font-medium text-foreground">
-          Drop file to import secrets
-        </div>
-      </OverviewFileDrop>
       <PageTitle title={t("dashboard.title")} />
       <meta property="og:title" content={String(t("dashboard.og-title"))} />
       <meta name="og:description" content={String(t("dashboard.og-description"))} />
@@ -5369,6 +5346,16 @@ const OverviewPageContent = () => {
                                 source: "empty-state"
                               });
                               setImportSecretsInitialStep(step);
+                              handlePopUpOpen("importSecrets");
+                            }}
+                            onImportFile={(file) => {
+                              overviewTelemetry.flow({
+                                action: "import",
+                                resourceType: "mixed",
+                                source: "drop",
+                                phase: "input-received"
+                              });
+                              setImportSecretsInitialFile(file);
                               handlePopUpOpen("importSecrets");
                             }}
                             onAddSecret={() => {
