@@ -94,7 +94,7 @@ import {
   ChildSelectCell,
   ChildSelectHead,
   type EnvironmentStatus,
-  ExpandCell,
+  ExpandToggle,
   PendingMenuItems,
   ROW_ACTION_SLOTS,
   type RowActionProps,
@@ -1862,16 +1862,25 @@ function SecretRowView({
           }
           onClick={() => setExpanded(!expanded)}
         >
-          <ExpandCell
-            expanded={expanded}
-            label={name}
-            onToggle={() => setExpanded(!expanded)}
+          <SelectCell
             kind="secret"
+            keys={entries.map(selectionKey)}
+            label={`${name} in every environment`}
+            ctx={ctx}
+            selectable
           />
           <TableCell pin="start" pinOffset="var(--cipher-size-row)" className={styles.nameCell}>
             <div className={styles.nameLine}>
               <span className={styles.name} title={name}>
                 {name}
+              </span>
+              <span className={styles.expandTrail}>
+                <ExpandToggle
+                  size="icon-xs"
+                  expanded={expanded}
+                  label={name}
+                  onToggle={() => setExpanded(!expanded)}
+                />
               </span>
               <RowStateBadges rowKey={rowKey} ctx={ctx} />
             </div>
