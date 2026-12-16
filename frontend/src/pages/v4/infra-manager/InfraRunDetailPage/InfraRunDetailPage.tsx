@@ -217,6 +217,7 @@ export const InfraRunDetailPage = () => {
         <PageHeader
           title={title}
           breadcrumb={[...stackHeader.breadcrumb, { label: "Runs", link: go.link(runsHref) }]}
+          tabs={stackHeader.tabs}
           badges={
             <>
               <RunStatusBadge run={run} />

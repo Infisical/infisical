@@ -117,18 +117,16 @@ export const InfraRunsPage = () => {
               Start run
             </Button>
           }
-          tabs={
-            <Tabs
-              label="Run views"
-              value={view}
-              onChange={setView}
-              tabs={VIEWS.map((entry) => ({
-                value: entry.value,
-                label: entry.label,
-                count: entry.value === "all" ? undefined : runs.filter(entry.match).length
-              }))}
-            />
-          }
+        />
+        <Tabs
+          label="Run views"
+          value={view}
+          onChange={setView}
+          tabs={VIEWS.map((entry) => ({
+            value: entry.value,
+            label: entry.label,
+            count: entry.value === "all" ? undefined : runs.filter(entry.match).length
+          }))}
         />
         <InfraLoadError message={loadError} />
         <FilterBar

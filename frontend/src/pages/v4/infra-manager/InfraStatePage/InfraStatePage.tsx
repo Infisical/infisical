@@ -307,18 +307,16 @@ export const InfraStatePage = () => {
               {lockAction}
             </>
           }
-          tabs={
-            <Tabs
-              label="State views"
-              value={tab}
-              onChange={setTab}
-              tabs={[
-                { value: "resources", label: "Resources", count: resourceCount },
-                { value: "outputs", label: "Outputs", count: outputs.length },
-                { value: "versions", label: "Versions", count: stateVersions.length }
-              ]}
-            />
-          }
+        />
+        <Tabs
+          label="State views"
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { value: "resources", label: "Resources", count: resourceCount },
+            { value: "outputs", label: "Outputs", count: outputs.length },
+            { value: "versions", label: "Versions", count: stateVersions.length }
+          ]}
         />
         <InfraLoadError message={infraProject.loadError} />
         {settings.lock && (
