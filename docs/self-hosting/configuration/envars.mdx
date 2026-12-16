@@ -465,7 +465,7 @@ Infisical uses Redis for caching and background tasks, as a standalone instance,
       The name of the Redis master set that Sentinel monitors.
     </ParamField>
     <ParamField query="REDIS_SENTINEL_ENABLE_TLS" type="bool" default="false">
-      Connects to Redis Sentinel over TLS.
+      Connects to Redis Sentinel and to the Redis nodes over TLS.
     </ParamField>
     <ParamField query="REDIS_SENTINEL_USERNAME" type="string" default="none">
       Username for Redis Sentinel.
@@ -528,6 +528,8 @@ NODE_EXTRA_CA_CERTS=/path/to/ca.crt
 ```
 
 For Redis Sentinel, set `REDIS_SENTINEL_ENABLE_TLS`, and for Redis Cluster, set `REDIS_CLUSTER_ENABLE_TLS`.
+
+If you use Redis Sentinel, Infisical gets the addresses of the Redis nodes and of the other Sentinels from Sentinel, and checks each server's certificate against that address. Sentinel returns IP addresses by default, so either include each server's IP address in its certificate, or set `sentinel resolve-hostnames yes` and `sentinel announce-hostnames yes` in your Sentinel configuration.
 
 ### Object storage (optional)
 
