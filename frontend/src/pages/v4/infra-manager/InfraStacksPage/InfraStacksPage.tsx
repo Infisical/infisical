@@ -80,7 +80,7 @@ const CreateStackDialog = ({
             setCreating(false);
             if (!isCreated) return;
             onOpenChange(false);
-            go(stackHref(orgId, projectId, stackId, "/settings"));
+            go(stackHref(orgId, projectId, stackId, "/overview"));
           }}
         >
           <Stack gap={16}>

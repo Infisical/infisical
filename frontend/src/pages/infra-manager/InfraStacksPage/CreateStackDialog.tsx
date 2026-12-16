@@ -59,7 +59,7 @@ export const CreateStackDialog = ({ isOpen, onOpenChange }: Props) => {
     if (!isCreated) return;
     close();
     navigate({
-      to: "/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/settings",
+      to: "/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/overview",
       params: { orgId: currentOrg.id, projectId, stackId }
     });
   };
