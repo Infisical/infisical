@@ -383,10 +383,12 @@ export const projectTemplateV2ServiceFactory = ({
     return view;
   };
 
-  // For project creation, which needs the plan but no template permission, as v1 templates do. Members are the ones
+  // For project creation, which needs the plan and template read access, as v1 templates do. Members are the ones
   // that still have active org access now; anyone else is skipped, as v1 skips members that left.
   const getTemplateForProject = async ({ actor, templateId, type }: TGetProjectTemplateV2ForProjectDTO) => {
     await $getPlanAllowingTemplates(actor, "use");
+    const permission = await orgPermissionService.getOrgPermission({ actor });
+    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.ProjectTemplates });
     const template = await $getOrgTemplate(actor, templateId);
     if (template.type !== type)
       throw new BadRequestError({

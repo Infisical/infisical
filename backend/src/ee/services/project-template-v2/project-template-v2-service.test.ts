@@ -177,7 +177,7 @@ describe("project template v2 service", () => {
   });
 
   test("gives a new project only the members with active access and the identities it creates", async () => {
-    const { service, dal, orgDAL } = buildService({
+    const { service, dal, orgDAL, assert } = buildService({
       template: storedTemplate({
         definition: {
           ...definition,
@@ -217,6 +217,7 @@ describe("project template v2 service", () => {
     expect(template.users.map((user) => user.userId)).toEqual(["user-1"]);
     expect(template.identities).toEqual([]);
     expect(template.projectManagedIdentities).toEqual([{ id: "item-3", name: "deployer", roles: ["viewer"] }]);
+    expect(assert).toHaveBeenCalledWith({ action: "read", subject: "project-templates" });
   });
 
   test("refuses a template of another project type for a new project", async () => {
