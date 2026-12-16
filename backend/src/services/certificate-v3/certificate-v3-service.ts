@@ -2061,7 +2061,7 @@ export const certificateV3ServiceFactory = ({
     const orderCsrHasKeyCertSign = certificateRequest.keyUsages?.includes(CertKeyUsageType.KEY_CERT_SIGN) ?? false;
     const orderWantsCaCertificate = certificateRequest.basicConstraints?.isCA || orderCsrHasKeyCertSign;
     if (orderWantsCaCertificate) {
-      if (preflightCa?.externalCa?.type !== CaType.AWS_PCA) {
+      if (preflightCa?.externalCa?.type !== CaType.AWS_PCA && preflightCa?.externalCa?.type !== CaType.GCP_CAS) {
         throw new BadRequestError({
           message: "CA certificate issuance is not supported for this external certificate authority."
         });
