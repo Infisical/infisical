@@ -13,6 +13,7 @@ import { ReadFrom } from "@app/domains/lib/data-access";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
   Membership,
+  TActorGrantsService,
   TMembershipService,
   TRetainRole,
   TRoleInput
@@ -40,6 +41,7 @@ import {
 
 type TPkiResourceAccessServiceFactoryDep = {
   membershipService: TMembershipService;
+  actorGrantsService: Pick<TActorGrantsService, "getActorGrants">;
   pkiResourcePermissionService: TPkiResourcePermissionService;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById"> & { primaryNode?: () => Knex };
   certificatePolicyDAL: Pick<TCertificatePolicyDALFactory, "findById"> & { primaryNode?: () => Knex };
@@ -131,6 +133,7 @@ const formatActorLabel = (grant: TPkiResourceAccessGrant): string => {
 
 export const pkiResourceAccessServiceFactory = ({
   membershipService,
+  actorGrantsService,
   pkiResourcePermissionService,
   certificateAuthorityDAL,
   certificatePolicyDAL,
@@ -320,7 +323,8 @@ export const pkiResourceAccessServiceFactory = ({
       resourceId
     } as const;
 
-    // Verify target belongs to this organization (including groups, which parentAccess does not validate).
+    // Verify target is an active member of both this organization and the Certificate Manager product
+    // (matching Applications so recipients are never left locked out of GET/web paths).
     if (actorType === PkiResourceMemberKind.Group) {
       const groupOrgMembership = await membershipService.getMember(
         { scope: AccessScope.Organization, orgId: actor.org.id },
@@ -330,6 +334,16 @@ export const pkiResourceAccessServiceFactory = ({
       if (!groupOrgMembership?.isActive) {
         throw new BadRequestError({
           message: "The target group does not belong to this organization, so access was not granted."
+        });
+      }
+      const groupProjectMembership = await membershipService.getMember(
+        { scope: AccessScope.Project, orgId: actor.org.id, projectId },
+        Actor.group(actorId),
+        { readFrom: ReadFrom.Primary }
+      );
+      if (!groupProjectMembership?.isActive) {
+        throw new BadRequestError({
+          message: `This group can't be added here yet. Grant them access under Access Control first, then assign them to this ${PKI_RESOURCE_LABELS[resourceType].singular}.`
         });
       }
     } else {
@@ -345,6 +359,19 @@ export const pkiResourceAccessServiceFactory = ({
       if (!orgAccess?.isActive) {
         throw new BadRequestError({
           message: "The target member is not an active member of this organization, so access was not granted."
+        });
+      }
+      const projectGrants = await actorGrantsService.getActorGrants(
+        {
+          actor: principalActor,
+          scope: { scope: AccessScope.Project, orgId: actor.org.id, projectId }
+        },
+        { readFrom: ReadFrom.Primary }
+      );
+      if (!projectGrants.memberships.some((m) => m.isActive)) {
+        const subjectLabel = actorType === PkiResourceMemberKind.User ? "user" : "machine identity";
+        throw new BadRequestError({
+          message: `This ${subjectLabel} can't be added here yet. Grant them access under Access Control first, then assign them to this ${PKI_RESOURCE_LABELS[resourceType].singular}.`
         });
       }
     }

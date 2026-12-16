@@ -1441,6 +1441,7 @@ export const registerRoutes = async (
 
   const pkiResourceAccessService = pkiResourceAccessServiceFactory({
     membershipService: domains.accessControl.membershipService,
+    actorGrantsService: domains.accessControl.actorGrantsService,
     pkiResourcePermissionService,
     certificateAuthorityDAL,
     certificatePolicyDAL,

@@ -1,6 +1,6 @@
 import { RESOURCE_SCOPE, AccessScope, OrgMembershipStatus } from "@app/db/schemas";
 import { Actor, TPrincipalActor, TPrincipalActorKind } from "@app/domains/lib/actor-context";
-import { TReadOptions } from "@app/domains/lib/data-access";
+import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
@@ -485,7 +485,7 @@ export class MembershipService implements TMembershipService {
   }: TChangeMembershipRequest): Promise<TChangeMembershipResult> {
     let resolved: TChangeMembershipInput["roles"];
     if (roles) {
-      const membership = await this.membershipStore.findById(input.membershipId);
+      const membership = await this.membershipStore.findById(input.membershipId, { readFrom: ReadFrom.Primary });
       if (!membership) {
         throw new EntityNotFoundError({ message: `Membership with ID '${input.membershipId}' not found` });
       }

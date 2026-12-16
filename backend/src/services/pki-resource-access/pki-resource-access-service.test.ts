@@ -43,6 +43,7 @@ const arrange = () => {
 
   const accessService = pkiResourceAccessServiceFactory({
     membershipService: projects.membershipService,
+    actorGrantsService: projects.actorGrantsService,
     pkiResourcePermissionService,
     certificateAuthorityDAL: {
       findById: vi.fn(
@@ -389,5 +390,40 @@ describe("pkiResourceAccessService", () => {
         role: ResourceMembershipRole.Admin
       })
     ).rejects.toBeInstanceOf(BadRequestError);
+  });
+
+  test("refuses granting access to an active org member who is not in Certificate Manager", async () => {
+    const { accessService, actorForUser, adminUserId, memberUserId, projectId, caId, orgId, projects } = arrange();
+    await projects.seed.membership({
+      scope: AccessScope.Organization,
+      orgId,
+      actor: { userId: adminUserId },
+      roles: [{ role: OrgMembershipRole.Member }]
+    });
+    await projects.seed.membership({
+      scope: AccessScope.Project,
+      orgId,
+      projectId,
+      actor: { userId: adminUserId },
+      roles: [{ role: ProjectMembershipRole.Admin }]
+    });
+    await projects.seed.membership({
+      scope: AccessScope.Organization,
+      orgId,
+      actor: { userId: memberUserId },
+      roles: [{ role: OrgMembershipRole.Member }]
+    });
+
+    await expect(
+      accessService.grantAccess({
+        actor: actorForUser(adminUserId),
+        projectId,
+        resourceType: ResourceType.CertificateAuthority,
+        resourceId: caId,
+        actorType: PkiResourceMemberKind.User,
+        actorId: memberUserId,
+        role: ResourceMembershipRole.Operator
+      })
+    ).rejects.toThrow(/Grant them access under Access Control first/);
   });
 });

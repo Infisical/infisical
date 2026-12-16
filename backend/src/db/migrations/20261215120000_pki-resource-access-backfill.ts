@@ -42,10 +42,82 @@ export async function up(knex: Knex): Promise<void> {
 
     if (!productAdmins.length) continue;
 
+    const userIds = [...new Set(productAdmins.map((a) => a.actorUserId).filter(Boolean))] as string[];
+    const identityIds = [...new Set(productAdmins.map((a) => a.actorIdentityId).filter(Boolean))] as string[];
+    const groupIds = [...new Set(productAdmins.map((a) => a.actorGroupId).filter(Boolean))] as string[];
+
+    // Check effective org-level active status so org-deactivated users/identities/groups do not receive permanent grants.
+    // eslint-disable-next-line no-await-in-loop
+    const [directUserOrgRows, directIdentityOrgRows, directGroupOrgRows, groupUserOrgRows, groupIdentityOrgRows] =
+      await Promise.all([
+        userIds.length
+          ? (knex(TableName.Membership)
+              .where({ scope: AccessScope.Organization, scopeOrgId: project.orgId })
+              .whereIn("actorUserId", userIds)
+              .select("actorUserId", "isActive") as Promise<{ actorUserId: string; isActive: boolean }[]>)
+          : Promise.resolve([]),
+        identityIds.length
+          ? (knex(TableName.Membership)
+              .where({ scope: AccessScope.Organization, scopeOrgId: project.orgId })
+              .whereIn("actorIdentityId", identityIds)
+              .select("actorIdentityId", "isActive") as Promise<{ actorIdentityId: string; isActive: boolean }[]>)
+          : Promise.resolve([]),
+        groupIds.length
+          ? (knex(TableName.Membership)
+              .where({ scope: AccessScope.Organization, scopeOrgId: project.orgId })
+              .whereIn("actorGroupId", groupIds)
+              .select("actorGroupId", "isActive") as Promise<{ actorGroupId: string; isActive: boolean }[]>)
+          : Promise.resolve([]),
+        userIds.length
+          ? (knex(TableName.Membership)
+              .join(
+                TableName.UserGroupMembership,
+                `${TableName.UserGroupMembership}.groupId`,
+                `${TableName.Membership}.actorGroupId`
+              )
+              .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+              .where(`${TableName.Membership}.scopeOrgId`, project.orgId)
+              .where(`${TableName.Membership}.isActive`, true)
+              .whereIn(`${TableName.UserGroupMembership}.userId`, userIds)
+              .distinct(`${TableName.UserGroupMembership}.userId as userId`) as Promise<{ userId: string }[]>)
+          : Promise.resolve([]),
+        identityIds.length
+          ? (knex(TableName.Membership)
+              .join(
+                TableName.IdentityGroupMembership,
+                `${TableName.IdentityGroupMembership}.groupId`,
+                `${TableName.Membership}.actorGroupId`
+              )
+              .where(`${TableName.Membership}.scope`, AccessScope.Organization)
+              .where(`${TableName.Membership}.scopeOrgId`, project.orgId)
+              .where(`${TableName.Membership}.isActive`, true)
+              .whereIn(`${TableName.IdentityGroupMembership}.identityId`, identityIds)
+              .distinct(`${TableName.IdentityGroupMembership}.identityId as identityId`) as Promise<
+              { identityId: string }[]
+            >)
+          : Promise.resolve([])
+      ]);
+
+    const directUserActive = new Map(directUserOrgRows.map((r) => [r.actorUserId, r.isActive]));
+    const directIdentityActive = new Map(directIdentityOrgRows.map((r) => [r.actorIdentityId, r.isActive]));
+    const directGroupActive = new Map(directGroupOrgRows.map((r) => [r.actorGroupId, r.isActive]));
+    const activeGroupUsers = new Set(groupUserOrgRows.map((r) => r.userId));
+    const activeGroupIdentities = new Set(groupIdentityOrgRows.map((r) => r.identityId));
+
     const admins: { actorUserId: string | null; actorIdentityId: string | null; actorGroupId: string | null }[] = [];
     const seenAdminKeys = new Set<string>();
     for (const admin of productAdmins) {
       if (!admin.actorUserId && !admin.actorIdentityId && !admin.actorGroupId) continue;
+      if (admin.actorUserId) {
+        const own = directUserActive.get(admin.actorUserId);
+        if (own === false || (own === undefined && !activeGroupUsers.has(admin.actorUserId))) continue;
+      } else if (admin.actorIdentityId) {
+        const own = directIdentityActive.get(admin.actorIdentityId);
+        if (own === false || (own === undefined && !activeGroupIdentities.has(admin.actorIdentityId))) continue;
+      } else if (admin.actorGroupId) {
+        const own = directGroupActive.get(admin.actorGroupId);
+        if (own === false) continue;
+      }
       const key = `${admin.actorUserId ?? ""}:${admin.actorIdentityId ?? ""}:${admin.actorGroupId ?? ""}`;
       if (seenAdminKeys.has(key)) continue;
       seenAdminKeys.add(key);

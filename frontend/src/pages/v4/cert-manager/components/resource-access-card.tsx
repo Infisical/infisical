@@ -30,7 +30,6 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@infisical/cipher/ui/tabs";
 import { SmallText } from "@infisical/cipher/ui/text";
 
-import { SearchIdentitiesScope } from "@app/hooks/api/identities/types";
 import {
   PkiResourceMemberKind,
   PkiResourceRole,
@@ -38,10 +37,12 @@ import {
   type TPkiResourceAccessGrant,
   type TPkiResourceAccessSummary
 } from "@app/hooks/api/pkiResourceAccess/types";
+import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
+import { useCertManagerProjectId } from "./certificate";
 
 const RESOURCE_LABEL: Record<PkiResourceType, string> = {
   [PkiResourceType.CertificateAuthority]: "certificate authority",
@@ -207,25 +208,30 @@ const ManageResourceAccessSheet = ({
   const [selectedActorId, setSelectedActorId] = useState("");
   const [newRole, setNewRole] = useState<PkiResourceRole>(PkiResourceRole.Operator);
 
+  const { projectId } = useCertManagerProjectId(orgId);
   const trimmedPickerSearch = pickerSearch.trim();
-  const { data: orgUsers = [] } = accessAdapter.useOrgUsers(orgId, { enabled: open });
-  const { data: orgIdentitiesData, isPending: identitiesLoading } =
-    accessAdapter.useSearchOrgIdentities(
+  const { data: projectUsers = [], isPending: usersLoading } = accessAdapter.useProjectUsers(
+    projectId ?? "",
+    true,
+    undefined,
+    { enabled: open && Boolean(projectId) }
+  );
+  const { data: projectIdentitiesData, isPending: identitiesLoading } =
+    accessAdapter.useProjectIdentities(
       {
-        orgId,
+        projectId: projectId ?? "",
+        projectType: ProjectType.CertificateManager,
         offset: 0,
         limit: 100,
-        scope: [SearchIdentitiesScope.OrganizationScope],
-        search: trimmedPickerSearch ? { name: { $contains: trimmedPickerSearch } } : {}
+        search: trimmedPickerSearch
       },
-      { enabled: open && tab === PkiResourceMemberKind.Identity }
+      { enabled: open && Boolean(projectId) && tab === PkiResourceMemberKind.Identity }
     );
-  const { data: orgGroupsData, isPending: groupsLoading } = accessAdapter.useOrgGroups({
-    organizationId: orgId,
-    limit: 100,
-    offset: 0,
-    search: trimmedPickerSearch
-  });
+  const { data: projectGroups = [], isPending: groupsLoading } = accessAdapter.useProjectGroups(
+    projectId ?? "",
+    ProjectType.CertificateManager,
+    { enabled: open && Boolean(projectId) && tab === PkiResourceMemberKind.Group }
+  );
 
   const canManage = summary.callerCapabilities.canManageAccess;
   const roleOptions = ROLE_OPTIONS[resourceType];
@@ -237,11 +243,8 @@ const ManageResourceAccessSheet = ({
 
   const candidateOptions = useMemo(() => {
     if (tab === PkiResourceMemberKind.User) {
-      return orgUsers
-        .filter((u) => {
-          const isActive = u.membership ? u.membership.isActive : u.groups.length > 0;
-          return isActive && u.user?.id && !existingActorIds.has(u.user.id);
-        })
+      return projectUsers
+        .filter((u) => u.user?.id && !existingActorIds.has(u.user.id))
         .map((u) => {
           const fullName = [u.user.firstName, u.user.lastName].filter(Boolean).join(" ");
           return {
@@ -252,7 +255,7 @@ const ManageResourceAccessSheet = ({
         });
     }
     if (tab === PkiResourceMemberKind.Identity) {
-      const identities = orgIdentitiesData?.identities ?? [];
+      const identities = projectIdentitiesData?.identityMemberships ?? [];
       return identities
         .filter((m) => m.identity?.id && !existingActorIds.has(m.identity.id))
         .map((m) => ({
@@ -261,15 +264,14 @@ const ManageResourceAccessSheet = ({
           description: m.identity.authMethods?.join(", ") || "Machine identity"
         }));
     }
-    const groups = orgGroupsData?.groups ?? [];
-    return groups
-      .filter((g) => g.id && !existingActorIds.has(g.id))
+    return projectGroups
+      .filter((g) => g.group?.id && !existingActorIds.has(g.group.id))
       .map((g) => ({
-        value: g.id,
-        label: g.name,
-        description: g.slug
+        value: g.group.id,
+        label: g.group.name,
+        description: g.group.slug
       }));
-  }, [tab, orgUsers, orgIdentitiesData, orgGroupsData, existingActorIds]);
+  }, [tab, projectUsers, projectIdentitiesData, projectGroups, existingActorIds]);
 
   const filteredGrants = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -392,12 +394,15 @@ const ManageResourceAccessSheet = ({
                       label={actorSingularLabel(tab)}
                       placeholder={`Select a ${actorSingularLabel(tab)}...`}
                       loading={
+                        (tab === PkiResourceMemberKind.User && usersLoading) ||
                         (tab === PkiResourceMemberKind.Identity && identitiesLoading) ||
                         (tab === PkiResourceMemberKind.Group && groupsLoading)
                       }
                       options={candidateOptions}
                       value={selectedActorId}
-                      onSearch={tab === PkiResourceMemberKind.User ? undefined : setPickerSearch}
+                      onSearch={
+                        tab === PkiResourceMemberKind.Identity ? setPickerSearch : undefined
+                      }
                       onChange={setSelectedActorId}
                     />
                   </Field>

@@ -194,6 +194,29 @@ describe("PKI-618 backfill migration — Existing customers E1-E6", { timeout: 6
       isTemporary: false
     });
 
+    // E4c: Org-deactivated Product Admin whose project membership row is still isActive = true (must be skipped)
+    const orgDeactivatedAdmin = await createUser("e4c-org-deactivated-admin");
+    createdUserIds.push(orgDeactivatedAdmin.userId);
+    const [deactivatedOrgMem] = await db(TableName.Membership)
+      .insert({
+        scope: AccessScope.Organization,
+        scopeOrgId: orgId,
+        actorUserId: orgDeactivatedAdmin.userId,
+        isActive: false
+      })
+      .returning("id");
+    await db(TableName.MembershipRole).insert({
+      membershipId: deactivatedOrgMem.id,
+      role: OrgMembershipRole.Member,
+      isTemporary: false
+    });
+    await addUserMembership({
+      userId: orgDeactivatedAdmin.userId,
+      orgId,
+      projectId,
+      role: ProjectMembershipRole.Admin
+    });
+
     // E5: Regular Product Member (must be skipped)
     const member = await createUser("e5-member");
     createdUserIds.push(member.userId);
@@ -273,9 +296,10 @@ describe("PKI-618 backfill migration — Existing customers E1-E6", { timeout: 6
       expect(grants).toContainEqual(
         expect.objectContaining({ actorGroupId: group.id, role: ResourceMembershipRole.Admin, isTemporary: false })
       );
-      // E4: Temporary & inactive admins NOT backfilled
+      // E4: Temporary, project-inactive, and org-deactivated admins NOT backfilled
       expect(grants.some((g) => g.actorUserId === tempAdmin.userId)).toBe(false);
       expect(grants.some((g) => g.actorUserId === inactiveAdmin.userId)).toBe(false);
+      expect(grants.some((g) => g.actorUserId === orgDeactivatedAdmin.userId)).toBe(false);
       // E5: Non-admin member NOT backfilled
       expect(grants.some((g) => g.actorUserId === member.userId)).toBe(false);
     }
