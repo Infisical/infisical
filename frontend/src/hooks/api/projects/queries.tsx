@@ -16,6 +16,7 @@ import { TIntegration } from "../integrations/types";
 import { TPkiAlert } from "../pkiAlerts/types";
 import { pkiApplicationKeys } from "../pkiApplications/queries";
 import { TPkiCollection } from "../pkiCollections/types";
+import { projectTemplateV2Keys } from "../projectTemplatesV2/queries";
 import { userKeys } from "../users/query-keys";
 import { TAvailableProjectUser, TWorkspaceUser } from "../users/types";
 import {
@@ -197,7 +198,9 @@ export const useCreateWorkspace = () => {
         templateV2Id,
         type
       }),
-    onSuccess: () => {
+    onSuccess: (_, { templateV2Id }) => {
+      // The template's linked project count changes.
+      if (templateV2Id) queryClient.invalidateQueries({ queryKey: projectTemplateV2Keys.all });
       queryClient.invalidateQueries({
         queryKey: projectKeys.getAllUserProjects()
       });
@@ -279,6 +282,8 @@ export const useDeleteWorkspace = () => {
       queryClient.invalidateQueries({
         queryKey: ["org-admin-projects"]
       });
+      // A deleted project stops counting toward its template's linked projects.
+      queryClient.invalidateQueries({ queryKey: projectTemplateV2Keys.all });
       queryClient.invalidateQueries({ predicate: isOrgProductStatsQuery });
     }
   });
