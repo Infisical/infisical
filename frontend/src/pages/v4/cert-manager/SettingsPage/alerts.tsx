@@ -174,19 +174,11 @@ export const AlertsTab = () => {
       maxWidth: 280,
       text: (alert) => alert.name,
       render: (alert) => (
-        <Stack gap={0} style={{ minWidth: 0 }}>
-          <div>
-            <Button variant="link" underline="hover" onClick={() => activate(alert)}>
-              {alert.name}
-            </Button>
-          </div>
-          {alert.description && (
-            <Meta mono={false} style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-              {alert.description}
-            </Meta>
-          )}
-        </Stack>
-      )
+        <Button variant="link" underline="hover" onClick={() => activate(alert)}>
+          {alert.name}
+        </Button>
+      ),
+      secondary: (alert) => alert.description
     },
     {
       id: "type",

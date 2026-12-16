@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { TDynamicSecrets } from "@app/db/schemas";
 import {
+  GATEWAY_PROXY_HOST,
   GatewayProxyProtocol,
   getMissingGatewayMessage,
   TGatewayConnectionService,
@@ -234,7 +235,9 @@ export const SqlDatabaseProvider = ({
 
     return gatewayConnectionService.withProxy(
       async (port) => {
-        await gatewayCallback("localhost", port);
+        // pg replaces the TLS server name we pass with its own host whenever that host is a name, so give it the
+        // proxy's IP and the certificate is still checked against the target's name
+        await gatewayCallback(providerInputs.client === SqlProviders.Postgres ? GATEWAY_PROXY_HOST : "localhost", port);
       },
       {
         ...gatewayV2ConnectionDetails,

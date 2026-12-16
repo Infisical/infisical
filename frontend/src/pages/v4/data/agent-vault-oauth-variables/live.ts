@@ -1,5 +1,4 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
 
 import { apiRequest } from "@app/config/request";
 import { agentVaultKeys } from "@app/hooks/api/agentVault/queries";
@@ -8,9 +7,8 @@ import type {
   TStartAgentVaultOauthVariableSignInDTO
 } from "@app/hooks/api/agentVault/types";
 
+import { useOrgId } from "../agent-vault-resources/live";
 import type { AgentVaultOauthVariablesAdapter } from "./contract";
-
-const useOrgId = () => useParams({ from: "/v4/organizations/$orgId" }).orgId;
 
 export const agentVaultOauthVariablesLive: AgentVaultOauthVariablesAdapter = {
   useStartSignIn: () =>

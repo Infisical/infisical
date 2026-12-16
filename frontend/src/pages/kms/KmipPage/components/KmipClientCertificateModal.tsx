@@ -2,6 +2,7 @@ import { useState } from "react";
 import FileSaver from "file-saver";
 import { CheckIcon, CopyIcon, DownloadIcon, EyeIcon, EyeOffIcon } from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import {
   Dialog,
   DialogContent,
@@ -58,8 +59,8 @@ const CertificateSection = ({
                 variant="ghost"
                 size="sm"
                 aria-label={`Copy ${title}`}
-                onClick={() => {
-                  navigator.clipboard.writeText(value);
+                onClick={async () => {
+                  if (!(await copyToClipboardOrNotify(value))) return;
                   setCopyLabel("Copied");
                 }}
               >

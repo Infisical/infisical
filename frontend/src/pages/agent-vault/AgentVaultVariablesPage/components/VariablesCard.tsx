@@ -62,6 +62,7 @@ import {
   useProjectPermission
 } from "@app/context";
 import { MAX_VARIABLES } from "@app/helpers/agentVaultVariables";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import {
   getUserTablePreference,
   PreferenceKey,
@@ -350,8 +351,8 @@ export const VariablesCard = ({ scope = AgentVaultVariableScope.Global }: Props)
     let request: Promise<string> | undefined;
     try {
       request = revealValue.mutateAsync(variable.id);
-      if (typeof ClipboardItem === "undefined") {
-        await navigator.clipboard.writeText(await request);
+      if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) {
+        await copyToClipboard(await request);
       } else {
         const fetched = request.then((value) => new Blob([value], { type: "text/plain" }));
         await navigator.clipboard.write([new ClipboardItem({ "text/plain": fetched })]);

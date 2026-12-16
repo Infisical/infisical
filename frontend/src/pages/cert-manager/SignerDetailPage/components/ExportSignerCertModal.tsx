@@ -1,7 +1,7 @@
 import FileSaver from "file-saver";
 import { CheckIcon, CopyIcon, DownloadIcon } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import {
   Button,
   Dialog,
@@ -37,13 +37,13 @@ export const ExportSignerCertModal = ({ isOpen, onOpenChange, signerId, signerNa
 
   const onCopySerial = async () => {
     if (!data?.serialNumber) return;
-    await navigator.clipboard.writeText(data.serialNumber);
+    if (!(await copyToClipboardOrNotify(data.serialNumber))) return;
     setCopySerialLabel("Copied");
   };
 
   const onCopyPem = async () => {
     if (!data?.certificatePem) return;
-    await navigator.clipboard.writeText(data.certificatePem);
+    if (!(await copyToClipboardOrNotify(data.certificatePem))) return;
     setCopyPemLabel("Copied");
   };
 

@@ -11,4 +11,5 @@ export { LinuxServerPkiSyncDestinationSection } from "./LinuxServerPkiSyncDestin
 export { NetScalerPkiSyncDestinationSection } from "./NetScalerPkiSyncDestinationSection";
 export { NutanixPrismCentralPkiSyncDestinationSection } from "./NutanixPrismCentralPkiSyncDestinationSection";
 export { PaloAltoNetworksPkiSyncDestinationSection } from "./PaloAltoNetworksPkiSyncDestinationSection";
+export { WindowsCertificateStorePkiSyncDestinationSection } from "./WindowsCertificateStorePkiSyncDestinationSection";
 export { WindowsServerPkiSyncDestinationSection } from "./WindowsServerPkiSyncDestinationSection";

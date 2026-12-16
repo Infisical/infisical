@@ -2,6 +2,7 @@ import {
   BookOpenText,
   Braces,
   FileText,
+  Globe,
   IdCard,
   Info,
   ListChecks,
@@ -112,7 +113,8 @@ export const AgentVaultNav = ({ onSubmenuOpen }: { onSubmenuOpen: (submenu: Subm
   ];
 
   const infrastructureItems: NavItem[] = [
-    { label: "Proxies", icon: Server, pathSuffix: "proxies" }
+    { label: "Proxies", icon: Server, pathSuffix: "proxies" },
+    { label: "MCP Gateways", icon: Globe, pathSuffix: "mcp-gateways" }
   ];
 
   let settingsAlert: NavItem["alertVariant"];

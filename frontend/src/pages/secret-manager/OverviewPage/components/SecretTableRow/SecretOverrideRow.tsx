@@ -24,6 +24,7 @@ import {
 import { HIDDEN_SECRET_VALUE } from "@app/const/secrets";
 import { useProject, useProjectPermission } from "@app/context";
 import { ProjectPermissionSecretActions } from "@app/context/ProjectPermissionContext/types";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { useGetSecretValue } from "@app/hooks/api/dashboard/queries";
 import { showSecretWriteErrors } from "@app/hooks/api/secrets/errors";
 import { SecretType } from "@app/hooks/api/types";
@@ -138,7 +139,7 @@ export const SecretOverrideRow = ({
   const handleCopyOverrideToClipboard = async () => {
     try {
       const { data } = await refetchOverrideValue();
-      await window.navigator.clipboard.writeText(data?.valueOverride ?? "");
+      await copyToClipboard(data?.valueOverride ?? "");
       createNotification({ type: "success", text: "Copied override to clipboard" });
     } catch (e) {
       console.error(e);

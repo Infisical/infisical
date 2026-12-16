@@ -15,6 +15,7 @@ const settings = (overrides: Partial<TOrgSsoSettingsRecord> = {}) =>
     googleSsoAuthLastUsed: null,
     bypassOrgAuthEnabled: false,
     ssoMfaTrust: SsoMfaTrust.None,
+    trustSsoEmails: false,
     ...overrides
   });
 
@@ -133,6 +134,36 @@ describe("OrgSsoSettings", () => {
       expect(enforceUnused).toThrow("because Google SSO has not been used yet");
       expect(usedOnce.isGoogleSsoEnforced).toBe(true);
     });
+
+    test("should turn trusting the IdP's emails on and off without touching the other settings", () => {
+      // Setup
+      const orgSettings = settings({ ssoMfaTrust: SsoMfaTrust.Signal });
+
+      // Action
+      orgSettings.changeSignInSettings({ trustSsoEmails: true }, []);
+      const afterOn = orgSettings.toJSON();
+      orgSettings.changeSignInSettings({ trustSsoEmails: false }, []);
+
+      // Assert
+      expect(afterOn).toMatchObject({ trustSsoEmails: true, ssoMfaTrust: SsoMfaTrust.Signal, authEnforced: false });
+      expect(orgSettings.toJSON().trustSsoEmails).toBe(false);
+    });
+  });
+
+  test("should trust the IdP's emails only where the instance allows it", () => {
+    // Setup
+    const trusting = settings({ trustSsoEmails: true });
+    const notTrusting = settings();
+
+    // Action
+    const results = [
+      trusting.trustsSsoEmails(true),
+      trusting.trustsSsoEmails(false),
+      notTrusting.trustsSsoEmails(true)
+    ];
+
+    // Assert
+    expect(results).toEqual([true, false, false]);
   });
 
   describe("changeScim", () => {

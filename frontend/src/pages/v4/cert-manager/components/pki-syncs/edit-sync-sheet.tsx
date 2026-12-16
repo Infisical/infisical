@@ -49,6 +49,7 @@ import { PkiSyncDraftProvider, SwitchField, usePkiSyncDraftState } from "./field
 import { PkiSyncDetailsFields } from "./options/details-fields";
 import { PkiSyncFieldMappingsFields } from "./options/field-mappings-fields";
 import { PkiSyncHealthCheckCommandFields } from "./options/health-check-command-fields";
+import { PkiSyncIisBindingsFields } from "./options/iis-bindings-fields";
 import { PkiSyncOptionsFields } from "./options/options-fields";
 import { PkiSyncPostSyncCommandFields } from "./options/post-sync-command-fields";
 import { destinationNameOf, useCanSetHealthCheckCommand, useCanSetPostSyncCommand } from "./shared";
@@ -67,6 +68,7 @@ const SECTION: Record<PkiSyncEditSection, { title: string; fields: string[] }> =
     title: "Sync options",
     fields: ["syncOptions", "credentials", "isAutoSyncEnabled"]
   },
+  iisBindings: { title: "IIS bindings", fields: ["syncOptions.iisBindings"] },
   mappings: { title: "Field mappings", fields: ["syncOptions"] },
   hostCommands: {
     title: "Commands",
@@ -118,6 +120,8 @@ const EditSectionFields = ({
           />
         </Stack>
       );
+    case "iisBindings":
+      return <PkiSyncIisBindingsFields />;
     case "mappings":
       return <PkiSyncFieldMappingsFields destination={sync.destination} />;
     case "hostCommands":
@@ -367,7 +371,7 @@ export const EditPkiSyncSheet = ({
           else guard.requestDiscard();
         }}
         media={<ProviderIcon icon={PKI_SYNC_MAP[sync.destination].image} alt="" size="sm" />}
-        title={`Edit ${SECTION[section].title.toLowerCase()}`}
+        title={`Edit ${SECTION[section].title.replace(/^[A-Z][a-z]/, (letters) => letters.toLowerCase())}`}
         badges={
           <DocumentationLink
             href={pkiSyncDocsHref(sync.destination)}

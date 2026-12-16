@@ -17,10 +17,8 @@ import { MAX_OAUTH_SCOPES } from "@app/ee/services/agent-vault-oauth/agent-vault
 import { AGENT_VAULT_SERVICE_MOVED_MESSAGE } from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-service";
 import { agentVaultPersonalValueDALFactory } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-dal";
 import { agentVaultProxyDALFactory } from "@app/ee/services/agent-vault-proxy/agent-vault-proxy-dal";
-import {
-  AGENT_VAULT_MAX_PROXIES_PER_PROJECT,
-  agentVaultProxyServiceFactory
-} from "@app/ee/services/agent-vault-proxy/agent-vault-proxy-service";
+import { AGENT_VAULT_MAX_PROXIES_PER_PROJECT } from "@app/ee/services/agent-vault-proxy/agent-vault-proxy-fns";
+import { agentVaultProxyServiceFactory } from "@app/ee/services/agent-vault-proxy/agent-vault-proxy-service";
 import { agentVaultResolveDALFactory } from "@app/ee/services/agent-vault-proxy/agent-vault-resolve-dal";
 import { agentVaultSessionLogConfigDALFactory } from "@app/ee/services/agent-vault-session-log/agent-vault-session-log-config-dal";
 import { agentVaultSessionDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-dal";
@@ -8216,7 +8214,7 @@ describe("Agent Vault V1 Router", async () => {
 
         const relabel = await bot.as("PATCH", `${sessionsUrl}/${id}`, { label: "after" });
         expect(relabel.statusCode).toBe(400);
-        expect(relabel.json().message).toContain("the user it was started on behalf of, was deleted");
+        expect(relabel.json().message).toContain("the user it was started on behalf of was deleted");
       } finally {
         await bot.cleanup();
         await deleteUsers([alice.userId]);
@@ -9484,6 +9482,9 @@ describe("Agent Vault V1 Router", async () => {
         resourceAuthMethodService: {} as never,
         resourceTokenService: {} as never,
         agentVaultOauthService: {} as never,
+        oauthResourceService: {} as never,
+        sessionService: {} as never,
+        blocklistService: {} as never,
         ...overrides
       });
 
@@ -9602,7 +9603,10 @@ describe("Agent Vault V1 Router", async () => {
         licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
         resourceAuthMethodService: {} as never,
         resourceTokenService: {} as never,
-        agentVaultOauthService: {} as never
+        agentVaultOauthService: {} as never,
+        oauthResourceService: {} as never,
+        sessionService: {} as never,
+        blocklistService: {} as never
       });
 
       const resolved = await resolver.resolveSession({
@@ -9867,7 +9871,10 @@ describe("Agent Vault V1 Router", async () => {
         licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
         resourceAuthMethodService: {} as never,
         resourceTokenService: {} as never,
-        agentVaultOauthService: {} as never
+        agentVaultOauthService: {} as never,
+        oauthResourceService: {} as never,
+        sessionService: {} as never,
+        blocklistService: {} as never
       });
       const resolve = () =>
         resolver.resolveSession({
@@ -13388,7 +13395,10 @@ describe("Agent Vault V1 Router", async () => {
           licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
           resourceAuthMethodService: {} as never,
           resourceTokenService: {} as never,
-          agentVaultOauthService: {} as never
+          agentVaultOauthService: {} as never,
+          oauthResourceService: {} as never,
+          sessionService: {} as never,
+          blocklistService: {} as never
         });
         const resolve = () =>
           resolver.resolveSession({
@@ -13493,7 +13503,10 @@ describe("Agent Vault V1 Router", async () => {
           licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
           resourceAuthMethodService: {} as never,
           resourceTokenService: {} as never,
-          agentVaultOauthService: {} as never
+          agentVaultOauthService: {} as never,
+          oauthResourceService: {} as never,
+          sessionService: {} as never,
+          blocklistService: {} as never
         });
         const resolve = () =>
           resolver.resolveSession({

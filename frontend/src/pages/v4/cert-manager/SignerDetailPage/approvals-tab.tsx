@@ -265,6 +265,11 @@ const PolicyCard = ({
   );
 };
 
+const requesterMedia =
+  (requester: (request: TSignerRequest) => { kind: string }) => (request: TSignerRequest) => (
+    <Icon name={requester(request).kind === "identity" ? "machine" : "user"} />
+  );
+
 const RequestsCard = ({
   orgId,
   signerId,
@@ -340,15 +345,10 @@ const RequestsCard = ({
       minWidth: 220,
       text: (request) => requester(request).label,
       secondary: (request) => request.justification || undefined,
-      render: (request) => {
-        const who = requester(request);
-        return (
-          <Inline gap={8} align="center" wrap={false}>
-            <Icon name={who.kind === "identity" ? "machine" : "user"} />
-            <RowLink link={go.link(href(request))}>{who.label}</RowLink>
-          </Inline>
-        );
-      }
+      media: requesterMedia(requester),
+      render: (request) => (
+        <RowLink link={go.link(href(request))}>{requester(request).label}</RowLink>
+      )
     },
     {
       id: "status",
@@ -383,14 +383,10 @@ const RequestsCard = ({
       render: (request) => {
         const expiry = expiryOf(request);
         if (!expiry) return null;
-        const body = (
-          <Stack gap={2}>
-            <span>{expiry.label}</span>
-            {expiry.usage && <Muted>{expiry.usage}</Muted>}
-          </Stack>
-        );
-        return expiry.tooltip ? <Tooltip content={expiry.tooltip}>{body}</Tooltip> : body;
-      }
+        const label = <span>{expiry.label}</span>;
+        return expiry.tooltip ? <Tooltip content={expiry.tooltip}>{label}</Tooltip> : label;
+      },
+      secondary: (request) => expiryOf(request)?.usage
     }
   ];
 

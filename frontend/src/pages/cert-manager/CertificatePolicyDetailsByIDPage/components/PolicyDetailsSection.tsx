@@ -2,6 +2,7 @@ import { subject } from "@casl/ability";
 import { format } from "date-fns";
 import { CheckIcon, ClipboardListIcon, EllipsisIcon, PencilIcon, Trash2Icon } from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Card,
@@ -96,8 +97,8 @@ export const PolicyDetailsSection = ({ policy, onEdit, onDelete }: Props) => {
                   <IconButton
                     variant="ghost"
                     size="xs"
-                    onClick={() => {
-                      navigator.clipboard.writeText(policy.id);
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(policy.id))) return;
                       setCopyTextId("Copied");
                     }}
                   >

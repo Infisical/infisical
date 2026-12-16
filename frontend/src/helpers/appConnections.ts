@@ -1,5 +1,6 @@
 import { useRouterState } from "@tanstack/react-router";
 import {
+  BlocksIcon,
   FileBadgeIcon,
   GithubIcon,
   IdCardIcon,
@@ -32,6 +33,7 @@ import {
   GcpConnectionMethod,
   GitHubConnectionMethod,
   GitHubRadarConnectionMethod,
+  GitHubIacConnectionMethod,
   GitLabConnectionMethod,
   HCVaultConnectionMethod,
   HumanitecConnectionMethod,
@@ -155,6 +157,13 @@ export const APP_CONNECTION_MAP: Record<
     icon: RadarIcon,
     category: "SECURITY",
     description: "GitHub App connection used for secret scanning."
+  },
+  [AppConnection.GitHubIac]: {
+    name: "GitHub IaC",
+    image: "GitHub.png",
+    icon: BlocksIcon,
+    category: "DEVELOPER_TOOLS",
+    description: "GitHub App connection used for Infrastructure Management."
   },
   [AppConnection.GCP]: {
     name: "GCP",
@@ -884,6 +893,7 @@ export const getAppConnectionMethodDetails = (
   switch (method) {
     case GitHubConnectionMethod.App:
     case GitHubRadarConnectionMethod.App:
+    case GitHubIacConnectionMethod.App:
       return { name: "GitHub App", icon: GithubIcon };
     case GitHubConnectionMethod.Pat:
     case OnaConnectionMethod.PersonalAccessToken:

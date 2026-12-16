@@ -52,7 +52,8 @@ const emptyResources = (): TGatewayConnectedResources => ({
   [GatewayUsageKind.KubernetesAuths]: [],
   [GatewayUsageKind.PkiDiscoveryConfigs]: [],
   [GatewayUsageKind.PamAccounts]: [],
-  [GatewayUsageKind.PamAccountTemplates]: []
+  [GatewayUsageKind.PamAccountTemplates]: [],
+  [GatewayUsageKind.IacProjects]: []
 });
 
 const stubUsageReader = () => {
@@ -67,6 +68,9 @@ const stubUsageReader = () => {
       return new Map(gatewayIds.map((id) => [id, counts.get(id) ?? 0]));
     },
     listForPool: async (): Promise<TGatewayPoolConnectedResources> => {
+      throw new Error("not used by GatewayService");
+    },
+    listKindForPool: async (): Promise<never> => {
       throw new Error("not used by GatewayService");
     },
     countForPools: async (): Promise<Map<string, number>> => {
@@ -439,6 +443,31 @@ describe("GatewayService.deleteGatewayById", () => {
     await expect(result).rejects.toThrow(
       "Gateway 'edge' is used by app connection(s) 'db'. Remove the gateway from those connections, or select a different gateway on them, before deleting it."
     );
+  });
+
+  test("should refuse while projects run infrastructure on it", async () => {
+    // Setup
+    const { gatewayService, user, addGateway, usageReader, gatewayStore } = setup();
+    const gateway = await addGateway({ name: "runner" });
+    usageReader.resources.set(gateway.id, {
+      ...emptyResources(),
+      iacProjects: [
+        { id: randomUUID(), name: "network" },
+        { id: randomUUID(), name: "databases" }
+      ]
+    });
+
+    // Action
+    const result = gatewayService.deleteGatewayById({ actor: user, id: gateway.id });
+
+    // Assert
+    await expect(result).rejects.toThrow(
+      new RuleViolationError({
+        message:
+          "Gateway 'runner' runs infrastructure for project(s) 'network', 'databases'. Choose a different gateway or pool in those projects' Infrastructure Management settings before deleting it."
+      })
+    );
+    expect(await gatewayStore.findById(gateway.id)).not.toBeNull();
   });
 
   test("should refuse a gateway other resources still reference", async () => {

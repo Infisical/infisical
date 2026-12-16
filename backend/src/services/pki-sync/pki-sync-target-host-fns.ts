@@ -69,7 +69,11 @@ export const assertTargetHostMatchesConnection = ({
     });
   }
 
-  if (destination === PkiSync.WindowsServer && !connection.gatewayId && !connection.gatewayPoolId) {
+  if (
+    (destination === PkiSync.WindowsServer || destination === PkiSync.WindowsCertificateStore) &&
+    !connection.gatewayId &&
+    !connection.gatewayPoolId
+  ) {
     throw new BadRequestError({
       message: `${destinationName} syncs reach the host over WinRM, which requires a Gateway. Assign a Gateway to the LDAP connection '${connection.name}' before using it for this sync.`
     });
