@@ -154,11 +154,13 @@ export const productHome = (product: ShellProduct) => {
 export const projectBase = (type: ProjectType, projectId: string) =>
   `/projects/${productOf(type).slug}/${projectId}`;
 
+const HOME_PAGE: Partial<Record<ProjectType, string>> = { [ProjectType.InfraManager]: "stacks" };
+
 // Agent Vault's index route picks the page, since members and admins start in different places.
 export const projectHome = (type: ProjectType, projectId: string) =>
   type === ProjectType.AgentVault
     ? projectBase(type, projectId)
-    : `${projectBase(type, projectId)}/overview`;
+    : `${projectBase(type, projectId)}/${HOME_PAGE[type] ?? "overview"}`;
 
 const access = (path: string): ShellNavItem => ({
   id: "access",

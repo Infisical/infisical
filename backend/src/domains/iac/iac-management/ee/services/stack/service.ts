@@ -161,12 +161,14 @@ export class IacStackService implements TIacStackService {
       // Deleting the stack deletes its variables, so it needs what deleting each of them would.
       await stores.locks.acquire(iacVariablesLock({ projectId, stackId }));
       const variables = await stores.variableStore.listByScope({ projectId, stackId });
-      if (variables.some((variable) => variable.category === IacVariableCategory.Environment)) {
-        permission.assert({
-          action: ProjectPermissionIacVariableActions.ManageEnvironment,
-          subject: ProjectPermissionSub.IacVariables
-        });
-      }
+      const needed = new Set(
+        variables.map((variable) =>
+          variable.category === IacVariableCategory.Environment
+            ? ProjectPermissionIacVariableActions.ManageEnvironment
+            : ProjectPermissionIacVariableActions.Delete
+        )
+      );
+      needed.forEach((action) => permission.assert({ action, subject: ProjectPermissionSub.IacVariables }));
       await stores.stackStore.delete(stack);
       return stack;
     });

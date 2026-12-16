@@ -105,7 +105,7 @@ const DeleteStackCard = () => {
         }
       />
       <AlertDialog open={open} onOpenChange={setOpen}>
-        <AlertDialogContent tone="danger">
+        <AlertDialogContent tone="danger" confirmText={name}>
           <AlertDialogHeader>
             <AlertDialogTitle>{INFRA_STACK_COPY.deleteTitle(name)}</AlertDialogTitle>
             <AlertDialogDescription>{INFRA_STACK_COPY.deleteDescription}</AlertDialogDescription>
