@@ -260,6 +260,13 @@ export const ServiceDetailsSheet = ({
               badges={<Badge tone="outline">{SERVICE_TYPE_LABELS[service.type]}</Badge>}
             >
               <ServiceSummary service={service} />
+              {canEdit && (
+                <Stack className={css.asideBottom}>
+                  <Button variant="outline" icon="pencil" onClick={() => onEdit(service)}>
+                    Edit service
+                  </Button>
+                </Stack>
+              )}
             </SheetAside>
             <SheetHeader
               tabs={
@@ -310,19 +317,9 @@ export const ServiceDetailsSheet = ({
                 <AccessBundlesPanel orgId={orgId} projectId={projectId} service={service} />
               )}
             </SheetBody>
-            {(canEdit || activeTab === ServiceDetailsTab.DirectAccess) && (
-              <SheetFooter
-                start={
-                  activeTab === ServiceDetailsTab.DirectAccess && (
-                    <Meta mono={false}>Changes save automatically</Meta>
-                  )
-                }
-              >
-                {canEdit && (
-                  <Button variant="outline" icon="pencil" onClick={() => onEdit(service)}>
-                    Edit service
-                  </Button>
-                )}
+            {activeTab === ServiceDetailsTab.DirectAccess && (
+              <SheetFooter>
+                <Meta mono={false}>Changes save automatically</Meta>
               </SheetFooter>
             )}
           </>
