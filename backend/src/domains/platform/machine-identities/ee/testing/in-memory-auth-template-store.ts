@@ -1,3 +1,5 @@
+import RE2 from "re2";
+
 import { RuleViolationError } from "@app/domains/lib/errors";
 
 import { InMemoryIdentityStore } from "../../ce/testing/in-memory-identity-store";
@@ -22,7 +24,7 @@ const likePattern = (search: string) => {
       return char.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     })
     .join("");
-  return new RegExp(`^.*${body}.*$`, "s");
+  return new RE2(`^.*${body}.*$`, "s");
 };
 
 // Reads usages from the in-memory identity store and the configs the method stores link, the way Postgres joins them.
