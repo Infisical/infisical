@@ -40,6 +40,27 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import {
+  chunkCopySecretIds,
+  getCopyDestinationFolderPaths,
+  getCopySecretConflicts,
+  getInitialCopyState,
+  getInvocationCopySelection,
+  getMissingCopyFolderCreationSteps,
+  getRelativeCopyPath,
+  groupCopySecretsRequests,
+  isCopyingToSameLocation,
+  isCopySecretSelectable,
+  joinCopyPath,
+  normalizeCopyPath
+} from "@app/helpers/copySecrets";
+import type {
+  CopySecretsAttributes,
+  CopySecretsEnvironment,
+  CopySecretsFolder,
+  CopySecretsInvocation,
+  CopySecretsSource
+} from "@app/helpers/copySecrets.types";
 import { useDebounce } from "@app/hooks";
 import {
   useGetOrCreateFolder,
@@ -55,27 +76,6 @@ import {
 } from "../../OverviewTelemetry";
 import { SecretConflictsDialog } from "../SecretConflictsDialog";
 import { type CopySecretsErrorKind, getCopySecretsErrorKind } from "./copySecrets.data";
-import type {
-  CopySecretsAttributes,
-  CopySecretsEnvironment,
-  CopySecretsFolder,
-  CopySecretsInvocation,
-  CopySecretsSource
-} from "./copySecrets.types";
-import {
-  chunkCopySecretIds,
-  getCopyDestinationFolderPaths,
-  getCopySecretConflicts,
-  getInitialCopyState,
-  getInvocationCopySelection,
-  getMissingCopyFolderCreationSteps,
-  getRelativeCopyPath,
-  groupCopySecretsRequests,
-  isCopyingToSameLocation,
-  isCopySecretSelectable,
-  joinCopyPath,
-  normalizeCopyPath
-} from "./copySecrets.utils";
 import { CopySecretsProperties } from "./CopySecretsProperties";
 import { CopySecretsSecretTree, type PreviewFilter } from "./CopySecretsSecretTree";
 import { useCopySecretsQuery } from "./useCopySecretsQuery";

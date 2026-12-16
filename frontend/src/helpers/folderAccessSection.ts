@@ -1,12 +1,7 @@
+import { TFolderAccessActor, toIdentityActor, toUserActor } from "@app/helpers/folderAccess";
+import { TFolderAccessSectionActor } from "@app/helpers/folderAccessSectionActor";
 import { TFolderAccess } from "@app/hooks/api/folderAccess";
 import { ProjectMembershipRole } from "@app/hooks/api/roles/types";
-import {
-  TFolderAccessActor,
-  toIdentityActor,
-  toUserActor
-} from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
-
-import { TFolderAccessSectionActor } from "./types";
 
 // the member and identity pages do not load project roles, so the actor carries none
 export const toFolderAccessActor = (

@@ -18,10 +18,10 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from "@app/components/v3";
+import { isRootFolderPath } from "@app/helpers/folderAccess";
 import { SecretFolderRole } from "@app/hooks/api/folderAccess";
 
 import { FOLDER_ROLE_TIER_LABELS, FOLDER_ROLE_TIERS } from "./folder-access.const";
-import { isRootFolderPath } from "./folder-access.utils";
 
 export type TRecursiveControl = {
   label: string;

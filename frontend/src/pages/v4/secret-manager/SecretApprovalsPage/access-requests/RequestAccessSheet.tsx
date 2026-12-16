@@ -35,12 +35,9 @@ import {
   ProjectPermissionSecretRotationActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { getAccessDurationLabel, parseAccessDurationMs } from "@app/helpers/accessApprovalRequest";
 import type { TAccessApprovalPolicy } from "@app/hooks/api/accessApproval/types";
 import type { Project } from "@app/hooks/api/projects/types";
-import {
-  getAccessDurationLabel,
-  parseAccessDurationMs
-} from "@app/pages/secret-manager/SecretApprovalsPage/components/AccessApprovalRequest/AccessApprovalRequest.utils";
 
 import { failed, saved } from "../../../access/toast";
 import { useV4Adapter } from "../../../data/adapters";

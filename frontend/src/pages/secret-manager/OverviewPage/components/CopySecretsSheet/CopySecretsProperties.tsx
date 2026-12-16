@@ -11,8 +11,7 @@ import {
   PopoverContent,
   PopoverTrigger
 } from "@app/components/v3";
-
-import type { CopySecretsAttributes } from "./copySecrets.types";
+import type { CopySecretsAttributes } from "@app/helpers/copySecrets.types";
 
 const properties = [
   { key: "value", label: "Secret value", description: "Copy values where you have read access." },

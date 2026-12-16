@@ -23,10 +23,9 @@ import {
   TableRow
 } from "@app/components/v3";
 import { useProject } from "@app/context";
+import { getCertValidUntilBadgeDetails } from "@app/helpers/certificateTable";
 import { getInstancePinningLink } from "@app/helpers/project";
 import { TPkiInstallationCert } from "@app/hooks/api";
-
-import { getCertValidUntilBadgeDetails } from "../../CertificatesPage/components/CertificatesTable.utils";
 
 type Props = {
   certificates: TPkiInstallationCert[];

@@ -22,6 +22,11 @@ import {
 } from "@app/components/v3";
 import { useOrganization } from "@app/context";
 import { getProjectBaseURL } from "@app/helpers/project";
+import {
+  formRolePermission2API,
+  RoleTemplates,
+  TFormSchema
+} from "@app/helpers/projectRolePermissions";
 import { AGENT_VAULT_PRODUCT_ROLE_OPTIONS, PAM_PRODUCT_ROLE_OPTIONS } from "@app/helpers/roles";
 import {
   projectIdentityMembershipQuery,
@@ -37,11 +42,6 @@ import { UNIVERSAL_AUTH_DEFAULTS, useAddIdentityUniversalAuth } from "@app/hooks
 import { pamKeys, useAddPamProductIdentityMember } from "@app/hooks/api/pam";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { ProjectMembershipRole } from "@app/hooks/api/roles/types";
-import {
-  formRolePermission2API,
-  RoleTemplates,
-  TFormSchema
-} from "@app/pages/project/RoleDetailsBySlugPage/components/ProjectRoleModifySection.utils";
 
 import { PolicyTemplateSelect } from "./PolicyTemplateSelect";
 import {

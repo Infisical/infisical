@@ -8,14 +8,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from "@app/components/v3";
-
-import { FOLDER_ROLE_TIER_LABELS } from "./folder-access.const";
 import {
   formatExpirationTime,
   formatExpiryFull,
   grantStateOf,
   TFolderAccessActor
-} from "./folder-access.utils";
+} from "@app/helpers/folderAccess";
+
+import { FOLDER_ROLE_TIER_LABELS } from "./folder-access.const";
 
 type Props = {
   actor: TFolderAccessActor | null;

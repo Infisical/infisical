@@ -20,6 +20,16 @@ import {
 import { ProjectPermissionSub, useProject } from "@app/context";
 import { ProjectPermissionSet } from "@app/context/ProjectPermissionContext";
 import { evaluatePermissionsAbility } from "@app/helpers/permissions";
+import {
+  EXCLUDED_PERMISSION_SUBS,
+  formRolePermission2API,
+  isConditionalSubjects,
+  PROJECT_PERMISSION_OBJECT,
+  projectRoleFormSchema,
+  ProjectTypePermissionSubjects,
+  rolePermission2Form,
+  TFormSchema
+} from "@app/helpers/projectRolePermissions";
 import { useScopeVariant } from "@app/hooks";
 import { useGetProjectRoleBySlug, useUpdateProjectRole } from "@app/hooks/api";
 import { ProjectType } from "@app/hooks/api/projects/types";
@@ -46,16 +56,6 @@ import { PermissionEmptyState } from "./PermissionEmptyState";
 import { PkiSubscriberPermissionConditions } from "./PkiSubscriberPermissionConditions";
 import { PkiSyncPermissionConditions } from "./PkiSyncPermissionConditions";
 import { PkiTemplatePermissionConditions } from "./PkiTemplatePermissionConditions";
-import {
-  EXCLUDED_PERMISSION_SUBS,
-  formRolePermission2API,
-  isConditionalSubjects,
-  PROJECT_PERMISSION_OBJECT,
-  projectRoleFormSchema,
-  ProjectTypePermissionSubjects,
-  rolePermission2Form,
-  TFormSchema
-} from "./ProjectRoleModifySection.utils";
 import { SecretEventPermissionConditions } from "./SecretEventPermissionConditions";
 import { SecretPermissionConditions } from "./SecretPermissionConditions";
 import { SecretRotationPermissionConditions } from "./SecretRotationPermissionConditions";

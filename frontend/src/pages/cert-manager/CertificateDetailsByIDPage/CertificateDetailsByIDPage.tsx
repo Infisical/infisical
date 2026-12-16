@@ -34,6 +34,22 @@ import {
   useProjectPermission
 } from "@app/context";
 import {
+  canRenewOnExistingKeyPair,
+  canRevokeAfterDeletion,
+  CERTIFICATE_ACTION_APPROVALS,
+  DELETED_CERTIFICATE_NO_ACTIONS,
+  getApplicationCertificateAccess,
+  getCertificateActionApproval,
+  getCertificateActionMenuState,
+  getCertificateDeletionTitle,
+  getCertificateDeletionToast,
+  getCertificateDeletionWarning,
+  getPendingRequestLink,
+  getRenewNowState,
+  isExpiringWithinOneDay,
+  isManagedCertificate
+} from "@app/helpers/certificateTable";
+import {
   useDeleteCert,
   useDownloadCertPkcs12,
   useGetCertificateById,
@@ -65,22 +81,6 @@ import { CertificateManagePkiSyncsModal } from "../CertificatesPage/components/C
 import { CertificateManageRenewalModal } from "../CertificatesPage/components/CertificateManageRenewalModal";
 import { CertificateRenewalModal } from "../CertificatesPage/components/CertificateRenewalModal";
 import { CertificateRevocationModal } from "../CertificatesPage/components/CertificateRevocationModal";
-import {
-  canRenewOnExistingKeyPair,
-  canRevokeAfterDeletion,
-  CERTIFICATE_ACTION_APPROVALS,
-  DELETED_CERTIFICATE_NO_ACTIONS,
-  getApplicationCertificateAccess,
-  getCertificateActionApproval,
-  getCertificateActionMenuState,
-  getCertificateDeletionTitle,
-  getCertificateDeletionToast,
-  getCertificateDeletionWarning,
-  getPendingRequestLink,
-  getRenewNowState,
-  isExpiringWithinOneDay,
-  isManagedCertificate
-} from "../CertificatesPage/components/CertificatesTable.utils";
 import { useCertificateHoldingSyncs } from "../CertificatesPage/components/useCertificateHoldingSyncs";
 import {
   CertificateDetailsSection,
