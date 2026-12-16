@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
-import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 
 import type {
   BillingBreakdownScopeKind,
@@ -235,11 +235,7 @@ export const SubscriptionsTable = ({
       width: 240,
       text: (row) => row.prod.name,
       media: productMedia,
-      render: ({ prod }) => (
-        <Button variant="link" underline="hover" onClick={() => setOpenId(prod.id)}>
-          {prod.name}
-        </Button>
-      ),
+      render: ({ prod }) => <RowButton onClick={() => setOpenId(prod.id)}>{prod.name}</RowButton>,
       badges: addonBadge,
       secondary: ({ prod, ent }) => {
         const planName = ent.planTier
@@ -306,7 +302,6 @@ export const SubscriptionsTable = ({
         rows={rows}
         getRowId={(row) => row.prod.id}
         rowLabel={(row) => row.prod.name}
-        onRowActivate={(row) => setOpenId(row.prod.id)}
       />
       {open && (
         <ProductDetailsSheet

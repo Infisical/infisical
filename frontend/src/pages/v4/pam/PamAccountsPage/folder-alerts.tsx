@@ -10,6 +10,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Select } from "@infisical/cipher/ui/select";
 import { SheetBody } from "@infisical/cipher/ui/sheet";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
@@ -388,7 +389,7 @@ export const FolderAlerts = ({
       grow: true,
       sortable: true,
       text: (alert) => alert.name,
-      render: (alert) => alert.name
+      render: (alert) => <RowButton onClick={() => onOpen(alert)}>{alert.name}</RowButton>
     },
     {
       id: "event",
@@ -452,7 +453,6 @@ export const FolderAlerts = ({
             loadingRows={2}
             getRowId={(alert) => alert.id}
             rowLabel={(alert) => alert.name}
-            onRowActivate={onOpen}
             rowActions={{
               inline: [{ label: "Edit", icon: "settings", onSelect: (alert) => onOpen(alert) }],
               renderMenu: (alert) => (
