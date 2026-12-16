@@ -6105,6 +6105,10 @@
       "destination": "/cli/reference"
     },
     {
+      "source": "/cli/reference-agents",
+      "destination": "/cli/reference"
+    },
+    {
       "source": "/cli/reference/sm",
       "destination": "/cli/reference#secrets-manager"
     },
