@@ -1,8 +1,9 @@
+import { ReactNode } from "react";
 import { useSearch } from "@tanstack/react-router";
 import { SettingsIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
-import { PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from "@app/components/v3";
+import { PageHeader, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "@app/components/v3";
 import { useProject } from "@app/context";
 import { useInfraProject } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
@@ -20,8 +21,12 @@ export const InfraSettingsPage = () => {
   });
   const createdConnection = connectionId ? { id: connectionId, name: connectionName ?? "" } : null;
   const { isPending, settingsLoadError: loadError } = useInfraProject(projectId, null);
-  // The forms read their initial values once, so they mount only after the settings have loaded.
-  const formKey = `${projectId}-${isPending}`;
+  // The forms read their initial values once, and one built from settings that are loading or failed to load would
+  // save defaults over the real ones.
+  const guarded = (form: ReactNode) => {
+    if (isPending) return <Skeleton className="h-48 w-full" />;
+    return loadError ? <InfraLoadError message={loadError} /> : form;
+  };
 
   return (
     <div className="mx-auto mb-6 flex w-full max-w-8xl flex-col">
@@ -39,16 +44,9 @@ export const InfraSettingsPage = () => {
           <TabsTrigger value="version-control">Version Control</TabsTrigger>
           <TabsTrigger value="shared-variables">Shared Variables</TabsTrigger>
         </TabsList>
-        {/* A form built from settings that failed to load would save defaults over the real ones. */}
-        <TabsContent value="execution">
-          {loadError ? <InfraLoadError message={loadError} /> : <ExecutionSection key={formKey} />}
-        </TabsContent>
+        <TabsContent value="execution">{guarded(<ExecutionSection key={projectId} />)}</TabsContent>
         <TabsContent value="version-control">
-          {loadError ? (
-            <InfraLoadError message={loadError} />
-          ) : (
-            <VersionControlSection key={formKey} createdConnection={createdConnection} />
-          )}
+          {guarded(<VersionControlSection key={projectId} createdConnection={createdConnection} />)}
         </TabsContent>
         <TabsContent value="shared-variables">
           <InfraVariablesPage embedded />
