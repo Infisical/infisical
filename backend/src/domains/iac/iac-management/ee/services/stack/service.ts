@@ -8,6 +8,7 @@ import {
 } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import {
+  ProjectPermissionIacRunActions,
   ProjectPermissionIacSettingsActions,
   ProjectPermissionIacStateActions,
   ProjectPermissionSub
@@ -64,10 +65,15 @@ export class IacStackService implements TIacStackService {
   ) {}
 
   async listStacks({ actor, projectId }: TProjectInput): Promise<TIacStackOverview[]> {
-    await this.assertCanRead(actor, projectId);
+    const permission = await this.permissionService.getIacPermission({ actor, projectId });
+    permission.assert({ action: ProjectPermissionIacSettingsActions.Read, subject: ProjectPermissionSub.IacSettings });
+    const canReadRuns = permission.can({
+      action: ProjectPermissionIacRunActions.Read,
+      subject: ProjectPermissionSub.IacRuns
+    });
     const [stacks, latestRuns] = await Promise.all([
       this.stackStore.listByProjectId(projectId),
-      this.runStore.listLatestByProjectId(projectId)
+      canReadRuns ? this.runStore.listLatestByProjectId(projectId) : []
     ]);
     const latestRunByStackId = new Map(latestRuns.map((run) => [run.stackId, run]));
     return stacks.map((stack) => ({ stack, latestRun: latestRunByStackId.get(stack.id) ?? null }));
