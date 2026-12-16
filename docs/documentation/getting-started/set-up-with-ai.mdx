@@ -3,7 +3,12 @@ title: "Build with AI tools"
 description: "Connect AI tools such as Claude, Cursor, and Codex to the Infisical documentation and skills."
 ---
 
-The Infisical documentation is designed to be consumed by AI tools as well as by people. If you use an AI agent such as Claude Code, Cursor, or Codex when working with Infisical, we recommend connecting it through the hosted [MCP server](#mcp-server) described below. The MCP server keeps the agent pointed at the current documentation, so answers reflect the latest version of Infisical without any files to re-upload as the docs change.
+The Infisical documentation is designed to be consumed by AI tools as well as by people. If you use an AI agent such as Claude Code, Cursor, or Codex when working with Infisical, we recommend connecting it through the hosted [documentation MCP server](#mcp-server). The MCP server keeps the agent pointed at the current documentation, so answers reflect the latest version of Infisical without any files to re-upload as the docs change.
+
+Infisical has two MCP servers, and you can connect both:
+
+- The documentation MCP server (`https://infisical.com/docs/mcp`) lets an agent search the Infisical documentation
+- The [Infisical MCP server](/documentation/platform/mcp-server) (`https://app.infisical.com/api/mcp` on Infisical Cloud US) lets an agent read and change your secrets
 
 <Visibility for="agents">
 **For agents:** To find the page for a user's request, read the [Infisical skill](https://infisical.com/docs/skill.md). To set up your tools for Infisical:
@@ -25,10 +30,6 @@ https://infisical.com/docs/mcp
 
 Authentication isn't required. Once an AI tool is connected to the server, it can search the documentation and retrieve the content of individual pages. This allows the tool to answer questions from the current documentation rather than from the data it was trained on.
 
-<Note>
-  This server only searches the documentation. To let an agent read and change your secrets, connect the [Infisical MCP server](/documentation/platform/mcp-server).
-</Note>
-
 ### Connect
 
 <Tabs>
@@ -37,16 +38,16 @@ Authentication isn't required. Once an AI tool is connected to the server, it ca
       <Step title="Open Claude's connector settings">
         Navigate to the [Connectors](https://claude.ai/settings/connectors) page in your Claude settings.
       </Step>
-      <Step title="Add the Infisical MCP server">
+      <Step title="Add the documentation MCP server">
         1. Select **Add custom connector**.
         2. Enter the following values:
-           - **Name**: `Infisical`
+           - **Name**: `infisical-docs`
            - **URL**: `https://infisical.com/docs/mcp`
         3. Select **Add**.
       </Step>
       <Step title="Use the MCP server in a chat">
         1. In a Claude chat, select the attachments button (the plus icon).
-        2. Select the Infisical MCP server.
+        2. Select the `infisical-docs` connector.
         3. Ask Claude a question about Infisical.
       </Step>
     </Steps>
@@ -55,10 +56,10 @@ Authentication isn't required. Once an AI tool is connected to the server, it ca
   </Tab>
 
   <Tab title="Claude Code">
-    Run the following command to add the Infisical MCP server to Claude Code:
+    Run the following command to add the documentation MCP server to Claude Code:
 
     ```bash
-    claude mcp add --transport http Infisical https://infisical.com/docs/mcp
+    claude mcp add --transport http infisical-docs https://infisical.com/docs/mcp
     ```
 
     Verify the connection:
@@ -77,13 +78,13 @@ Authentication isn't required. Once an AI tool is connected to the server, it ca
         2. Search for **Open MCP settings**.
         3. Select **Add custom MCP**. This opens the `mcp.json` file.
       </Step>
-      <Step title="Configure the Infisical MCP server">
+      <Step title="Configure the documentation MCP server">
         In `mcp.json`, add the following configuration:
 
         ```json
         {
           "mcpServers": {
-            "Infisical": {
+            "infisical-docs": {
               "url": "https://infisical.com/docs/mcp"
             }
           }
@@ -91,7 +92,7 @@ Authentication isn't required. Once an AI tool is connected to the server, it ca
         ```
       </Step>
       <Step title="Test the connection">
-        In Cursor's chat, ask "What tools do you have available?" Cursor lists the Infisical MCP server among the available tools.
+        In Cursor's chat, ask "What tools do you have available?" Cursor lists the `infisical-docs` server among the available tools.
       </Step>
     </Steps>
 
@@ -104,7 +105,7 @@ Authentication isn't required. Once an AI tool is connected to the server, it ca
     ```json
     {
       "servers": {
-        "Infisical": {
+        "infisical-docs": {
           "type": "http",
           "url": "https://infisical.com/docs/mcp"
         }
@@ -120,9 +121,9 @@ Authentication isn't required. Once an AI tool is connected to the server, it ca
 
 An AI tool can be connected to multiple MCP servers simultaneously. A connected server adds only its tool descriptions to the context. The server itself isn't queried until the AI tool decides one of its tools is relevant to the request.
 
-The following practices can improve results when using the Infisical MCP server:
+The following practices can improve results when using the documentation MCP server:
 
-- **Reference Infisical in the prompt.** When asking a question that should be answered from the Infisical documentation, mention Infisical explicitly (for example, "Using Infisical's CLI, how do I..."). This makes it more likely that the tool will query the Infisical MCP server.
+- **Reference Infisical in the prompt.** When asking a question that should be answered from the Infisical documentation, mention Infisical explicitly (for example, "Using Infisical's CLI, how do I..."). This makes it more likely that the tool will query the documentation MCP server.
 - **Install the skills as well.** The skills described below provide additional guidance on top of the documentation.
 - **Disconnect unused MCP servers.** If many MCP servers are connected, removing those that aren't actively in use can reduce the total context available to the tool for each request.
 
@@ -162,10 +163,10 @@ An AI tool can also read the skill without installing it, at [`https://infisical
     
     We recommend using the MCP server to interact with the documentation, which contains the most up-to-date information about how to use Infisical.
   </Accordion>
-  <Accordion title="Do I need an Infisical account to use the MCP server?">
+  <Accordion title="Do I need an Infisical account to use the documentation MCP server?">
     No. The Infisical documentation MCP server is publicly available and doesn't require authentication.
   </Accordion>
-  <Accordion title="Can I use the MCP server with any AI tool?">
-    The MCP server can be used with any AI tool that supports the Model Context Protocol over HTTP.
+  <Accordion title="Can I use the documentation MCP server with any AI tool?">
+    The documentation MCP server can be used with any AI tool that supports the Model Context Protocol over HTTP.
   </Accordion>
 </AccordionGroup>
