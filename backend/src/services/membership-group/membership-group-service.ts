@@ -7,6 +7,7 @@ import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { TAccessTokenService } from "@app/domains/platform/machine-identities/ce/module";
 import { TOrgGroupMembershipService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
@@ -23,7 +24,6 @@ import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { SearchResourceOperators } from "@app/lib/search-resource/search";
 import { ApprovalPolicyScope, ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
-import { TIdentityAccessTokenServiceFactory } from "@app/services/identity-access-token/identity-access-token-service";
 import { emitGroupLinkRemoved, toOrgMembershipActors } from "@app/services/org/org-membership-events";
 
 import { TAdditionalPrivilegeDALFactory } from "../additional-privilege/additional-privilege-dal";
@@ -67,7 +67,7 @@ type TMembershipGroupServiceFactoryDep = {
   additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find" | "filterProjectsByIdentityMembership">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find" | "filterProjectsByUserMembership">;
-  identityAccessTokenService: Pick<TIdentityAccessTokenServiceFactory, "bumpIdentityRevocationVersion">;
+  accessTokenService: Pick<TAccessTokenService, "bumpRevocationVersion">;
   eventEmitter: TEventEmitter;
   pamPermissionService: Pick<TPamPermissionService, "within">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
@@ -95,7 +95,7 @@ export const membershipGroupServiceFactory = ({
   additionalPrivilegeDAL,
   identityGroupMembershipDAL,
   userGroupMembershipDAL,
-  identityAccessTokenService,
+  accessTokenService,
   eventEmitter,
   pamPermissionService,
   pamAccountDAL,
@@ -283,7 +283,7 @@ export const membershipGroupServiceFactory = ({
 
   const bumpIdentityRevocationVersions = async (identityIds: string[]) => {
     for await (const identityId of identityIds) {
-      await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId });
+      await accessTokenService.bumpRevocationVersion(identityId);
     }
   };
 

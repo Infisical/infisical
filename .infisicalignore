@@ -252,3 +252,4 @@ backend/src/services/pki-sync/f5-big-ip/f5-big-ip-pki-sync-fns.test.ts:generic-p
 backend/src/services/pki-sync/kemp-loadmaster/kemp-loadmaster-pki-sync-fns.test.ts:generic-password:132
 tests/fakes/github/app.go:private-key:27
 backend/src/domains/iac/iac-management/ee/models/iac-plan-document.test.ts:generic-credential-uri:123
+backend/src/domains/platform/machine-identities/ce/router/ldap-auth-router.test.ts:generic-password:110

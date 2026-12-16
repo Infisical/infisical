@@ -2,7 +2,12 @@
 import { OrgMembershipRole } from "@app/db/schemas";
 
 import { Organization, TOrganizationRecord } from "../models/organization";
-import { TOrganizationSettings, TOrganizationWithSubOrgs, TOrgMfaSettings } from "../services/dependencies";
+import {
+  TOrganizationSettings,
+  TOrganizationWithSubOrgs,
+  TOrgMfaSettings,
+  TSubOrganization
+} from "../services/dependencies";
 import { TOrganizationsService } from "../services/organizations/service";
 
 // Every org is its own root and counts are zero until a test sets a root or overrides a method.
@@ -171,6 +176,14 @@ export class FakeOrganizationsService implements TOrganizationsService {
   findSubOrganization: TOrganizationsService["findSubOrganization"] = async () => null;
 
   findSubOrganizationBySlug: TOrganizationsService["findSubOrganizationBySlug"] = async () => null;
+
+  // rootOrgId -> slug -> sub-org; slugs missing from it don't exist.
+  readonly subOrgsBySlug = new Map<string, Map<string, TSubOrganization>>();
+
+  findSubOrganizationInRootBySlug: TOrganizationsService["findSubOrganizationInRootBySlug"] = async ({
+    rootOrgId,
+    slug
+  }) => this.subOrgsBySlug.get(rootOrgId)?.get(slug) ?? null;
 
   listSubOrganizations: TOrganizationsService["listSubOrganizations"] = async () => ({ subOrgs: [], totalCount: 0 });
 

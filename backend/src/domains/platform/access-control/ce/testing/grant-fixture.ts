@@ -38,6 +38,7 @@ export type TGrantSeeder = {
     // An org membership's invitation status. Unset leaves the column as the insert defaults it.
     status?: string;
     lastLoginAuthMethod?: string;
+    lastLoginTime?: Date;
     inviteEmail?: string;
     lastInvitedAt?: Date;
     createdAt?: Date;

@@ -17,6 +17,7 @@ import type {
   TWorkflowIntegrationService
 } from "@app/domains/platform/workflow-integrations/ce/module";
 
+import { IncidentIoClient } from "./clients/incident-io/client";
 import { MicrosoftTeamsWebhookClient } from "./clients/microsoft-teams-webhook/client";
 import { OtelMetricsClient } from "./clients/otel-metrics/client";
 import { PagerDutyClient } from "./clients/pagerduty/client";
@@ -49,6 +50,7 @@ import {
   TAlertingStores,
   TAlertSlackMessageStore,
   TAlertStore,
+  TIncidentIoClient,
   TPagerDutyClient,
   TResourceAlertProvider,
   TMicrosoftTeamsWebhookClient,
@@ -169,6 +171,7 @@ export type TAlertingDeps = (
   slackWebhookClient?: TSlackWebhookClient;
   microsoftTeamsWebhookClient?: TMicrosoftTeamsWebhookClient;
   pagerDutyClient?: TPagerDutyClient;
+  incidentIoClient?: TIncidentIoClient;
   now?: () => Date;
 };
 
@@ -247,6 +250,7 @@ export class AlertingModule {
         deps.webhookClient ??
         new WebhookClient(config.allowHttpWebhooks, config.allowInternalIpWebhooks, config.isCloud),
       pagerDutyClient: deps.pagerDutyClient ?? new PagerDutyClient(),
+      incidentIoClient: deps.incidentIoClient ?? new IncidentIoClient(),
       chatDeliveryService: deps.chatDeliveryService,
       workflowIntegrationService: deps.workflowIntegrationService,
       ciphers,

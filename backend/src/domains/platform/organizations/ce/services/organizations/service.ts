@@ -77,6 +77,8 @@ export type TOrganizationsService = {
   // Sub-orgs of a root. Null when it doesn't exist under that root.
   findSubOrganization(input: { rootOrgId: string; id: string }): Promise<TSubOrganization | null>;
   findSubOrganizationBySlug(input: { parentOrgId: string; slug: string }): Promise<TSubOrganization | null>;
+  // A sub-org anywhere under the root, by slug.
+  findSubOrganizationInRootBySlug(input: { rootOrgId: string; slug: string }): Promise<TSubOrganization | null>;
   listSubOrganizations(query: TSubOrgListQuery): Promise<{ subOrgs: TSubOrganization[]; totalCount: number }>;
   // Reads the primary since it backs a cap.
   countSubOrganizations(rootOrgId: string): Promise<number>;
@@ -210,6 +212,10 @@ export class OrganizationsService implements TOrganizationsService {
 
   findSubOrganizationBySlug(input: { parentOrgId: string; slug: string }) {
     return this.subOrgStore.findByParentAndSlug(input);
+  }
+
+  findSubOrganizationInRootBySlug(input: { rootOrgId: string; slug: string }) {
+    return this.subOrgStore.findInRootBySlug(input);
   }
 
   async listSubOrganizations({ accessibleTo, ...query }: TSubOrgListQuery) {

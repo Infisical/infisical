@@ -6,6 +6,8 @@ import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "
 import { ActorGrants, RuleIdentity, RuleSet } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { Identity } from "@app/domains/platform/machine-identities/ce/module";
+import { FakeIdentityService } from "@app/domains/platform/machine-identities/ce/testing/fake-identity-service";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
   Project,
@@ -110,7 +112,20 @@ const setup = ({
   });
   const lookupStore = new InMemoryProjectPrivilegeLookupStore();
   lookupStore.addUser(TARGET_ID, { username: "target", email: "target@example.com", superAdmin: false });
-  lookupStore.addIdentity(IDENTITY_ID, { name: "deployer" });
+  const identityService = new FakeIdentityService();
+  void identityService.identityStore.insert(
+    Identity.restore({
+      id: IDENTITY_ID,
+      name: "deployer",
+      orgId: ORG_ID,
+      projectId: null,
+      hasDeleteProtection: false,
+      authMethod: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      version: "1"
+    })
+  );
 
   const targetMembers = targetIsMember ? [Actor.user(TARGET_ID), Actor.identity(IDENTITY_ID)] : [];
   const actorPermission = permissionOf(actorRules, [Actor.user(ACTOR_ID)], usesNewPrivilegeSystem);
@@ -138,6 +153,7 @@ const setup = ({
     accessControl.membershipService,
     accessControl.privilegeService,
     lookupStore,
+    identityService,
     secretsPermissionService,
     licenseService
   );

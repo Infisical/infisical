@@ -1,8 +1,13 @@
+import { TActorContext } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
+import { TStoreLocks } from "@app/domains/lib/transactions";
+import { ProjectPermission } from "@app/domains/platform/projects/ce/module";
 import { SsoProvider } from "@app/lib/types";
 
 import { IncidentContact } from "../models/incident-contact";
 import { InviteQuota } from "../models/invite-quota";
+
+export type TOrgManagementStores = { locks: TStoreLocks };
 
 export type TIncidentContactStore = {
   listByOrg(orgId: string, options?: TReadOptions): Promise<IncidentContact[]>;
@@ -42,6 +47,12 @@ export type TInviteQuotaCache = {
   release(quota: InviteQuota, count: number): Promise<void>;
   // Read from the primary.
   findUsed(quota: InviteQuota): Promise<number>;
+};
+
+// Secrets Management's project permission with folder grants (secretsPermissionService), passed in by domains.ts: the
+// v2 identity search reads a project's identities only where it allows reading them.
+export type TFolderGrantPermissions = {
+  getProjectPermissionWithFolderGrants(input: { actor: TActorContext; projectId: string }): Promise<ProjectPermission>;
 };
 
 // Org Core EE's verified email domains (emailDomainService), passed in by domains.ts: an org enforcing SSO invites only

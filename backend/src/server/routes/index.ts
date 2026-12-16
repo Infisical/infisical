@@ -115,8 +115,6 @@ import { honeyTokenDALFactory } from "@app/ee/services/honey-token/honey-token-d
 import { honeyTokenEventDALFactory } from "@app/ee/services/honey-token/honey-token-event-dal";
 import { honeyTokenServiceFactory } from "@app/ee/services/honey-token/honey-token-service";
 import { iacIntegrationsServiceFactory } from "@app/ee/services/iac-management/iac-integrations-service";
-import { identityAuthTemplateDALFactory } from "@app/ee/services/identity-auth-template/identity-auth-template-dal";
-import { identityAuthTemplateServiceFactory } from "@app/ee/services/identity-auth-template/identity-auth-template-service";
 import { insightsDALFactory } from "@app/ee/services/insights/insights-dal";
 import { insightsServiceFactory } from "@app/ee/services/insights/insights-service";
 import { kmipServerAuthServiceFactory } from "@app/ee/services/kmip-server/kmip-server-auth-service";
@@ -359,47 +357,6 @@ import { groupProjectDALFactory } from "@app/services/group-project/group-projec
 import { groupProjectServiceFactory } from "@app/services/group-project/group-project-service";
 import { hsmConnectorDALFactory } from "@app/services/hsm-connector/hsm-connector-dal";
 import { hsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
-import { identityAccessTokenDALFactory } from "@app/services/identity-access-token/identity-access-token-dal";
-import { identityAccessTokenRevocationDALFactory } from "@app/services/identity-access-token/identity-access-token-revocation-dal";
-import { identityAccessTokenServiceFactory } from "@app/services/identity-access-token/identity-access-token-service";
-import { identityAliCloudAuthDALFactory } from "@app/services/identity-alicloud-auth/identity-alicloud-auth-dal";
-import { identityAliCloudAuthServiceFactory } from "@app/services/identity-alicloud-auth/identity-alicloud-auth-service";
-import { identityAwsAuthDALFactory } from "@app/services/identity-aws-auth/identity-aws-auth-dal";
-import { identityAwsAuthServiceFactory } from "@app/services/identity-aws-auth/identity-aws-auth-service";
-import { identityAzureAuthDALFactory } from "@app/services/identity-azure-auth/identity-azure-auth-dal";
-import { identityAzureAuthServiceFactory } from "@app/services/identity-azure-auth/identity-azure-auth-service";
-import { identityGcpAuthDALFactory } from "@app/services/identity-gcp-auth/identity-gcp-auth-dal";
-import { identityGcpAuthServiceFactory } from "@app/services/identity-gcp-auth/identity-gcp-auth-service";
-import { identityJwtAuthDALFactory } from "@app/services/identity-jwt-auth/identity-jwt-auth-dal";
-import { identityJwtAuthServiceFactory } from "@app/services/identity-jwt-auth/identity-jwt-auth-service";
-import { identityKubernetesAuthDALFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-dal";
-import { identityKubernetesAuthServiceFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-service";
-import { identityLdapAuthDALFactory } from "@app/services/identity-ldap-auth/identity-ldap-auth-dal";
-import { identityLdapAuthServiceFactory } from "@app/services/identity-ldap-auth/identity-ldap-auth-service";
-import { identityOciAuthDALFactory } from "@app/services/identity-oci-auth/identity-oci-auth-dal";
-import { identityOciAuthServiceFactory } from "@app/services/identity-oci-auth/identity-oci-auth-service";
-import { identityOidcAuthDALFactory } from "@app/services/identity-oidc-auth/identity-oidc-auth-dal";
-import { identityOidcAuthServiceFactory } from "@app/services/identity-oidc-auth/identity-oidc-auth-service";
-import { identityProjectDALFactory } from "@app/services/identity-project/identity-project-dal";
-import { identityProjectServiceFactory } from "@app/services/identity-project/identity-project-service";
-import { identitySpiffeAuthDALFactory } from "@app/services/identity-spiffe-auth/identity-spiffe-auth-dal";
-import { identitySpiffeAuthServiceFactory } from "@app/services/identity-spiffe-auth/identity-spiffe-auth-service";
-import { identityTlsCertAuthDALFactory } from "@app/services/identity-tls-cert-auth/identity-tls-cert-auth-dal";
-import { identityTlsCertAuthServiceFactory } from "@app/services/identity-tls-cert-auth/identity-tls-cert-auth-service";
-import { identityTokenAuthDALFactory } from "@app/services/identity-token-auth/identity-token-auth-dal";
-import { identityTokenAuthServiceFactory } from "@app/services/identity-token-auth/identity-token-auth-service";
-import { identityUaClientSecretDALFactory } from "@app/services/identity-ua/identity-ua-client-secret-dal";
-import { identityUaDALFactory } from "@app/services/identity-ua/identity-ua-dal";
-import { identityUaServiceFactory } from "@app/services/identity-ua/identity-ua-service";
-import { identityV2DALFactory } from "@app/services/identity-v2/identity-dal";
-import { identityMembershipV2DALFactory } from "@app/services/identity-v2/identity-membership-dal";
-import { identityV2ServiceFactory } from "@app/services/identity-v2/identity-service";
-import { identityCredentialAlertDALFactory } from "@app/services/identity/identity-credential-alert-dal";
-import { identityCredentialAlertProviderFactory } from "@app/services/identity/identity-credential-alert-provider";
-import { identityDALFactory } from "@app/services/identity/identity-dal";
-import { identityMetadataDALFactory } from "@app/services/identity/identity-metadata-dal";
-import { identityOrgDALFactory } from "@app/services/identity/identity-org-dal";
-import { identityServiceFactory } from "@app/services/identity/identity-service";
 import { integrationAuthDALFactory } from "@app/services/integration-auth/integration-auth-dal";
 import { integrationAuthServiceFactory } from "@app/services/integration-auth/integration-auth-service";
 import { integrationDALFactory } from "@app/services/integration/integration-dal";
@@ -410,7 +367,6 @@ import { legacyPkiDeprecationQueueFactory } from "@app/services/legacy-pki-depre
 import { memberPermissionAuditServiceFactory } from "@app/services/member-permission-audit/member-permission-audit-service";
 import { membershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { membershipGroupServiceFactory } from "@app/services/membership-group/membership-group-service";
-import { membershipIdentityDALFactory } from "@app/services/membership-identity/membership-identity-dal";
 import { membershipIdentityServiceFactory } from "@app/services/membership-identity/membership-identity-service";
 import { membershipUserDALFactory } from "@app/services/membership-user/membership-user-dal";
 import { membershipUserServiceFactory } from "@app/services/membership-user/membership-user-service";
@@ -680,31 +636,7 @@ export const registerRoutes = async (
   const webhookDAL = webhookDALFactory(db);
   const serviceTokenDAL = serviceTokenDALFactory(db);
 
-  const identityDAL = identityDALFactory(db);
-  const identityV2DAL = identityV2DALFactory(db);
-  const identityMembershipV2DAL = identityMembershipV2DALFactory(db);
-  const identityMetadataDAL = identityMetadataDALFactory(db);
-  const identityAccessTokenDAL = identityAccessTokenDALFactory(db);
-  const identityAccessTokenRevocationDAL = identityAccessTokenRevocationDALFactory(db);
-  const identityOrgMembershipDAL = identityOrgDALFactory(db);
   const identityGroupMembershipDAL = identityGroupMembershipDALFactory(db);
-  const identityProjectDAL = identityProjectDALFactory(db);
-  const identityAuthTemplateDAL = identityAuthTemplateDALFactory(db);
-
-  const identityTokenAuthDAL = identityTokenAuthDALFactory(db);
-  const identityUaDAL = identityUaDALFactory(db);
-  const identityKubernetesAuthDAL = identityKubernetesAuthDALFactory(db);
-  const identityUaClientSecretDAL = identityUaClientSecretDALFactory(db);
-  const identityAliCloudAuthDAL = identityAliCloudAuthDALFactory(db);
-  const identityTlsCertAuthDAL = identityTlsCertAuthDALFactory(db);
-  const identityAwsAuthDAL = identityAwsAuthDALFactory(db);
-  const identityGcpAuthDAL = identityGcpAuthDALFactory(db);
-  const identityOciAuthDAL = identityOciAuthDALFactory(db);
-  const identityOidcAuthDAL = identityOidcAuthDALFactory(db);
-  const identityJwtAuthDAL = identityJwtAuthDALFactory(db);
-  const identitySpiffeAuthDAL = identitySpiffeAuthDALFactory(db);
-  const identityAzureAuthDAL = identityAzureAuthDALFactory(db);
-  const identityLdapAuthDAL = identityLdapAuthDALFactory(db);
 
   const auditLogDAL = auditLogDALFactory(auditLogDb ?? db);
   const auditLogStreamDAL = auditLogStreamDALFactory(db);
@@ -776,7 +708,6 @@ export const registerRoutes = async (
 
   const membershipDAL = membershipDALFactory(db);
   const membershipUserDAL = membershipUserDALFactory(db);
-  const membershipIdentityDAL = membershipIdentityDALFactory(db);
   const membershipGroupDAL = membershipGroupDALFactory(db);
   const additionalPrivilegeDAL = additionalPrivilegeDALFactory(db);
   const folderPermissionDAL = folderPermissionDALFactory(db);
@@ -807,7 +738,7 @@ export const registerRoutes = async (
   const assumePrivilegeService = assumePrivilegeServiceFactory({
     projectPermissionService,
     actorContextService,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     userDAL
   });
 
@@ -843,13 +774,7 @@ export const registerRoutes = async (
     gatewayConnectionService
   });
 
-  const identityAccessTokenService = identityAccessTokenServiceFactory({
-    identityAccessTokenDAL,
-    identityAccessTokenRevocationDAL,
-    identityDAL,
-    orgDAL,
-    keyStore
-  });
+  const { accessTokenService } = domains.machineIdentities;
 
   const membershipGroupService = membershipGroupServiceFactory({
     projectMembershipService: domains.projectManagement.projectMembershipService,
@@ -867,7 +792,7 @@ export const registerRoutes = async (
     additionalPrivilegeDAL,
     identityGroupMembershipDAL,
     userGroupMembershipDAL,
-    identityAccessTokenService,
+    accessTokenService,
     eventEmitter,
     pamPermissionService,
     pamAccountDAL,
@@ -917,13 +842,6 @@ export const registerRoutes = async (
     projectDAL
   });
   const { alerting } = domains;
-  alerting.registerProvider(
-    identityCredentialAlertProviderFactory({
-      orgPermissionService,
-      projectPermissionService,
-      identityCredentialAlertDAL: identityCredentialAlertDALFactory(db)
-    })
-  );
   alerting.registerProvider(
     auditLogStreamAlertProviderFactory({
       orgPermissionService,
@@ -1098,19 +1016,17 @@ export const registerRoutes = async (
     orgIdentityMembershipService: domains.organizations.orgIdentityMembershipService,
     projectMembershipService: domains.projectManagement.projectMembershipService,
     membershipService: domains.accessControl.membershipService,
-    orgPermissionService,
-    secretsPermissionService,
-    identityDAL,
-    membershipIdentityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     orgDAL,
     usageMeteringService,
     applicationMembershipCleanupService,
-    projectDAL,
     keyStore,
     alertLifecycleService,
-    identityAccessTokenService,
+    accessTokenService,
     projectAccessRevokeService,
-    auditLogService
+    auditLogService,
+    orgPermissionService,
+    instanceConfigService
   });
 
   const oidcIssuerService = oidcIssuerServiceFactory({ kmsKeyService, keyStore, auditLogService });
@@ -1136,7 +1052,6 @@ export const registerRoutes = async (
   const groupService = groupServiceFactory({
     eventBusService,
     orgPermissionService,
-    identityDAL,
     membershipDAL,
     identityGroupMembershipDAL,
     userDAL,
@@ -1147,7 +1062,7 @@ export const registerRoutes = async (
     usageMeteringService,
     membershipGroupDAL,
     pamPermissionService,
-    identityAccessTokenService,
+    accessTokenService,
     alertRecipientService,
     eventEmitter,
     membershipGroupService,
@@ -1185,7 +1100,7 @@ export const registerRoutes = async (
     folderCheckpointDAL,
     folderTreeCheckpointDAL,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     folderDAL,
     folderVersionDAL,
     secretVersionV2BridgeDAL,
@@ -1349,12 +1264,10 @@ export const registerRoutes = async (
     orgUserMembershipService: domains.organizations.orgUserMembershipService,
     eventBusService,
     userDAL,
-    identityDAL,
     userAliasDAL,
     emailDomainDAL,
     emailDomainService: domains.organizationsEe.emailDomainService,
-    identityTokenAuthDAL,
-    identityAccessTokenService,
+    identityService: domains.machineIdentities.identityService,
     sessionIssuanceService,
     instanceConfigService,
     orgService,
@@ -1551,7 +1464,7 @@ export const registerRoutes = async (
     membershipDAL,
     membershipRoleDAL,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     groupDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
@@ -1565,7 +1478,7 @@ export const registerRoutes = async (
     membershipDAL,
     membershipRoleDAL,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     groupDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
@@ -1670,7 +1583,7 @@ export const registerRoutes = async (
     agentVaultOauthService,
     userDAL,
     groupDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     agentVaultDelegationDAL,
     orgDAL
   });
@@ -1689,7 +1602,7 @@ export const registerRoutes = async (
     identityGroupMembershipDAL,
     userDAL,
     groupDAL,
-    identityDAL
+    machineIdentityService: domains.machineIdentities.identityService
   });
 
   const agentVaultSessionService = agentVaultSessionServiceFactory({
@@ -1721,7 +1634,7 @@ export const registerRoutes = async (
   const agentVaultDelegationService = agentVaultDelegationServiceFactory({
     accessBundlePermissionService,
     actorContextService,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     userDAL,
     agentVaultDelegationDAL,
     agentVaultDelegationSubjectDAL,
@@ -1746,7 +1659,7 @@ export const registerRoutes = async (
     projectPermissionService,
     agentVaultMemberDAL,
     membershipDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     membershipRoleDAL,
     groupDAL,
     projectAccessRequestDAL,
@@ -1812,7 +1725,7 @@ export const registerRoutes = async (
   });
 
   const agentVaultProxyService = agentVaultProxyServiceFactory({
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     projectPermissionService,
     accessBundlePermissionService,
     actorContextService,
@@ -1884,7 +1797,6 @@ export const registerRoutes = async (
   buildGatewayUsageProviders({
     appConnectionDAL,
     dynamicSecretDAL,
-    identityKubernetesAuthDAL,
     pkiDiscoveryConfigDAL,
     pamAccountDAL,
     pamAccountTemplateDAL
@@ -1909,7 +1821,7 @@ export const registerRoutes = async (
     licenseService,
     projectDAL,
     appConnectionCredentialRotationService,
-    identityUaDAL,
+    universalAuthService: domains.machineIdentities.universalAuthService,
     gitHubAppDAL,
     externalCertificateAuthorityDAL,
     certificateRequestDAL,
@@ -2016,7 +1928,7 @@ export const registerRoutes = async (
     groupDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     usageMeteringService,
     gatewayConnectionService,
     licenseService
@@ -2101,7 +2013,7 @@ export const registerRoutes = async (
     projectEnvDAL,
     webhookDAL,
     auditLogService,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     userDAL,
     serviceTokenDAL,
     projectMembershipDAL,
@@ -2165,7 +2077,6 @@ export const registerRoutes = async (
     kmsDataKeyService,
     smtpService,
     userDAL,
-    identityDAL,
     projectMembershipDAL,
     projectDAL
   });
@@ -2200,9 +2111,8 @@ export const registerRoutes = async (
     projectTemplateService: domains.projectManagementEe.projectTemplateService,
     smtpService,
     inAppNotificationService,
-    identityDAL,
-    membershipIdentityDAL,
-    membershipRoleDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
+    membershipService: domains.accessControl.membershipService,
     membershipUserDAL,
     actorGrantsService,
     roleDAL,
@@ -2307,7 +2217,7 @@ export const registerRoutes = async (
     secretQueueService,
     secretValidationRuleService,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     secretsChatNotificationService: domains.secrets.secretsChatNotificationService,
     smtpService,
     inAppNotificationService,
@@ -2404,7 +2314,7 @@ export const registerRoutes = async (
     kmsRootKeyService,
     smtpService,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     licenseService
   });
 
@@ -2457,7 +2367,6 @@ export const registerRoutes = async (
 
   const accessTokenQueue = accessTokenQueueServiceFactory({
     keyStore,
-    identityAccessTokenDAL,
     queueService,
     serviceTokenDAL
   });
@@ -2472,226 +2381,6 @@ export const registerRoutes = async (
     smtpService,
     orgDAL,
     licenseService
-  });
-
-  const identityService = identityServiceFactory({
-    orgPermissionService,
-    instanceConfigService,
-    identityDAL,
-    identityOrgMembershipDAL,
-    identityProjectDAL,
-    licenseService,
-    usageMeteringService,
-    organizationsService,
-    identityMetadataDAL,
-    keyStore,
-    orgDAL,
-    membershipIdentityDAL,
-    membershipIdentityService,
-    orgIdentityMembershipService: domains.organizations.orgIdentityMembershipService,
-    membershipRoleDAL,
-    alertLifecycleService,
-    identityAccessTokenService
-  });
-
-  const identityV2Service = identityV2ServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    instanceConfigService,
-    membershipIdentityDAL,
-    membershipRoleDAL,
-    identityMetadataDAL,
-    licenseService,
-    usageMeteringService,
-    identityDAL: identityV2DAL,
-    identityMembershipV2DAL,
-    identityAccessTokenService,
-    keyStore,
-    projectDAL,
-    roleDAL,
-    alertLifecycleService
-  });
-
-  const identityProjectService = identityProjectServiceFactory({
-    projectPermissionService,
-    identityProjectDAL,
-    membershipIdentityDAL
-  });
-
-  const identityAuthTemplateService = identityAuthTemplateServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    identityAuthTemplateDAL,
-    identityLdapAuthDAL,
-    identityKubernetesAuthDAL,
-    identityOidcAuthDAL,
-    kmsDataKeyService,
-    licenseService,
-    auditLogService,
-    gatewayReadService,
-    gatewayAttachService
-  });
-
-  const identityTokenAuthService = identityTokenAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityTokenAuthDAL,
-    identityAccessTokenDAL,
-    licenseService,
-    orgDAL,
-    keyStore,
-    membershipIdentityDAL,
-    identityAccessTokenService
-  });
-
-  const identityUaService = identityUaServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identityUaClientSecretDAL,
-    identityUaDAL,
-    licenseService,
-    keyStore,
-    orgDAL,
-    membershipIdentityDAL,
-    identityAccessTokenService
-  });
-
-  const identityKubernetesAuthService = identityKubernetesAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identityKubernetesAuthDAL,
-    identityAuthTemplateDAL,
-    identityAccessTokenDAL,
-    licenseService,
-    orgDAL,
-    kmsDataKeyService,
-    keyStore,
-    membershipIdentityDAL,
-    identityAccessTokenService,
-    gatewayConnectionService,
-    gatewayReadService,
-    gatewayRoutingService,
-    gatewayAttachService
-  });
-  const identityGcpAuthService = identityGcpAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identityGcpAuthDAL,
-    orgDAL,
-    identityAccessTokenDAL,
-    licenseService,
-    keyStore,
-    membershipIdentityDAL,
-    identityAccessTokenService
-  });
-
-  const identityAliCloudAuthService = identityAliCloudAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identityAccessTokenDAL,
-    orgDAL,
-    identityAliCloudAuthDAL,
-    licenseService,
-    keyStore,
-    membershipIdentityDAL,
-    identityAccessTokenService
-  });
-
-  const identityTlsCertAuthService = identityTlsCertAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identityAccessTokenDAL,
-    identityTlsCertAuthDAL,
-    licenseService,
-    kmsDataKeyService,
-    keyStore,
-    membershipIdentityDAL,
-    orgDAL,
-    identityAccessTokenService
-  });
-
-  const identityAwsAuthService = identityAwsAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identityAccessTokenDAL,
-    orgDAL,
-    identityAwsAuthDAL,
-    licenseService,
-    keyStore,
-    membershipIdentityDAL,
-    identityAccessTokenService
-  });
-
-  const identityAzureAuthService = identityAzureAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identityAzureAuthDAL,
-    orgDAL,
-    identityAccessTokenDAL,
-    licenseService,
-    keyStore,
-    membershipIdentityDAL,
-    identityAccessTokenService
-  });
-
-  const identityOciAuthService = identityOciAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identityAccessTokenDAL,
-    orgDAL,
-    identityOciAuthDAL,
-    licenseService,
-    keyStore,
-    membershipIdentityDAL,
-    identityAccessTokenService
   });
 
   const pitService = pitServiceFactory({
@@ -2709,81 +2398,6 @@ export const registerRoutes = async (
     folderCommitDAL,
     secretQueueService,
     licenseService
-  });
-
-  const identityOidcAuthService = identityOidcAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identityOidcAuthDAL,
-    identityAuthTemplateDAL,
-    orgDAL,
-    identityAccessTokenDAL,
-    licenseService,
-    kmsDataKeyService,
-    keyStore,
-    membershipIdentityDAL,
-    identityAccessTokenService
-  });
-
-  const identityJwtAuthService = identityJwtAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identityJwtAuthDAL,
-    orgDAL,
-    identityAccessTokenDAL,
-    licenseService,
-    kmsDataKeyService,
-    keyStore,
-    membershipIdentityDAL,
-    identityAccessTokenService
-  });
-
-  const identitySpiffeAuthService = identitySpiffeAuthServiceFactory({
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityDAL,
-    identitySpiffeAuthDAL,
-    orgDAL,
-    identityAccessTokenDAL,
-    licenseService,
-    kmsDataKeyService,
-    keyStore,
-    membershipIdentityDAL,
-    identityAccessTokenService
-  });
-
-  const identityLdapAuthService = identityLdapAuthServiceFactory({
-    ldapClient: domains.userFederationEe.ldapClient,
-    orgPermissionService,
-    projectPermissionService,
-    secretsPermissionService,
-    actorGrantsService,
-    instanceConfigService,
-    eventEmitter,
-    identityLdapAuthDAL,
-    orgDAL,
-    kmsDataKeyService,
-    identityAccessTokenDAL,
-    licenseService,
-    identityDAL,
-    identityAuthTemplateDAL,
-    keyStore,
-    membershipIdentityDAL,
-    identityAccessTokenService
   });
 
   const convertorService = convertorServiceFactory({
@@ -2858,7 +2472,7 @@ export const registerRoutes = async (
     licenseService,
     kmsDataKeyService,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     secretValidationRuleService
   });
 
@@ -2966,7 +2580,7 @@ export const registerRoutes = async (
   const externalMigrationQueue = externalMigrationQueueFactory({
     actorContextService,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     eventEmitter,
     projectEnvService,
     projectDAL,
@@ -3339,8 +2953,8 @@ export const registerRoutes = async (
     secretImportDAL,
     secretV2BridgeDAL,
     userDAL,
-    identityDAL,
-    identityMetadataDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
+    membershipService: domains.accessControl.membershipService,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
     kmsDataKeyService,
@@ -3365,7 +2979,7 @@ export const registerRoutes = async (
     kmsDataKeyService,
     keyStore,
     orgDAL,
-    identityOrgMembershipDAL,
+    secretManagerIdentityCount: { projectsService, membershipService: domains.accessControl.membershipService },
     dynamicSecretLeaseDAL,
     insightsDAL
   });
@@ -3400,7 +3014,7 @@ export const registerRoutes = async (
     kmsDataKeyService,
     insightsDAL,
     dynamicSecretLeaseDAL,
-    identityOrgMembershipDAL
+    secretManagerIdentityCount: { projectsService, membershipService: domains.accessControl.membershipService }
   });
 
   const pkiSyncQueue = pkiSyncQueueFactory({
@@ -3643,7 +3257,8 @@ export const registerRoutes = async (
     projectPermissionService,
     projectEnvDAL,
     membershipUserDAL,
-    membershipIdentityService
+    identityOrgMembershipService: domains.orgManagement.identityOrgMembershipService,
+    identityProjectMembershipService: domains.projectManagement.identityProjectMembershipService
   });
 
   const approvalPolicyService = approvalPolicyServiceFactory({
@@ -3807,11 +3422,10 @@ export const registerRoutes = async (
     cronJob,
     secretVersionDAL,
     secretFolderVersionDAL: folderVersionDAL,
-    identityAccessTokenDAL,
-    identityAccessTokenRevocationDAL,
+    accessTokenService,
     secretSharingDAL,
     secretVersionV2DAL: secretVersionV2BridgeDAL,
-    identityUniversalAuthClientSecretDAL: identityUaClientSecretDAL,
+    universalAuthService: domains.machineIdentities.universalAuthService,
     serviceTokenService,
     invitationReminderService: domains.orgManagement.invitationReminderService,
     inAppNotificationService,
@@ -3864,7 +3478,7 @@ export const registerRoutes = async (
     internalCertificateAuthorityDAL,
     signerDAL,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     actorContextService,
     orgDAL,
     approvalPolicyService,
@@ -3913,7 +3527,7 @@ export const registerRoutes = async (
     resourceMetadataDAL,
     queueService,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     certificateProfileDAL,
     certificateAuthorityDAL,
     auditLogService,
@@ -4041,7 +3655,7 @@ export const registerRoutes = async (
     pamAccountDAL,
     pamFolderDAL,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     pamFolderNotificationConfigDAL,
     workflowIntegrationService: domains.workflowIntegrations.workflowIntegrationService,
     approvalPolicyService,
@@ -4251,7 +3865,7 @@ export const registerRoutes = async (
     approvalPolicyDAL,
     certificateRequestDAL,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     approvalPolicyService,
     resourceMetadataDAL,
     pkiAlertV2Queue,
@@ -4629,7 +4243,7 @@ export const registerRoutes = async (
     userGroupMembershipDAL,
     inAppNotificationService,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     auditLogService
   });
 
@@ -4670,7 +4284,7 @@ export const registerRoutes = async (
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     inAppNotificationService,
     smtpService,
     chatDeliveryService: domains.workflowIntegrations.chatDeliveryService,
@@ -4815,6 +4429,7 @@ export const registerRoutes = async (
   domains.gatewayEe.start();
   secretReadActivityQueue.init();
   alerting.start();
+  domains.machineIdentities.start();
   domains.events.start();
   orgAccessSweepQueue.init();
   groupExitSweepQueue.init();
@@ -4885,23 +4500,6 @@ export const registerRoutes = async (
     integrationAuth: integrationAuthService,
     webhook: webhookService,
     serviceToken: serviceTokenService,
-    identityV1: identityService,
-    identityV2: identityV2Service,
-    identityAuthTemplate: identityAuthTemplateService,
-    identityAccessToken: identityAccessTokenService,
-    identityTokenAuth: identityTokenAuthService,
-    identityUa: identityUaService,
-    identityKubernetesAuth: identityKubernetesAuthService,
-    identityGcpAuth: identityGcpAuthService,
-    identityAliCloudAuth: identityAliCloudAuthService,
-    identityAwsAuth: identityAwsAuthService,
-    identityAzureAuth: identityAzureAuthService,
-    identityOciAuth: identityOciAuthService,
-    identityTlsCertAuth: identityTlsCertAuthService,
-    identityOidcAuth: identityOidcAuthService,
-    identityJwtAuth: identityJwtAuthService,
-    identitySpiffeAuth: identitySpiffeAuthService,
-    identityLdapAuth: identityLdapAuthService,
     secretAccessApprovalPolicy: secretAccessApprovalPolicyService,
     secretAccessApprovalRequest: secretAccessApprovalRequestService,
     secretChangePolicy: secretChangePolicyService,
@@ -5030,7 +4628,6 @@ export const registerRoutes = async (
     membershipIdentity: membershipIdentityService,
     membershipGroup: membershipGroupService,
     folderPermission: folderPermissionService,
-    identityProject: identityProjectService,
     convertor: convertorService,
     pkiAlertV2: pkiAlertV2Service,
     approvalPolicy: approvalPolicyService,
@@ -5083,14 +4680,21 @@ export const registerRoutes = async (
   await server.register(injectIdentity, {
     shouldForwardWritesToPrimaryInstance,
     sessionService,
-    scimService: domains.userFederationEe.scimService
+    scimService: domains.userFederationEe.scimService,
+    accessTokenService,
+    clientCertificateHeaderKeys: domains.machineIdentities.clientCertificateHeaderKeys
   });
   await server.register(injectAssumePrivilege);
   await server.register(injectActorContext);
   await server.register(injectPamProjectId);
   await server.register(injectRateLimits);
   await server.register(secretsOrgBudget, { keyStore });
-  await server.register(identityLoginRateLimit, { keyStore, identityDAL, licenseService, organizationsService });
+  await server.register(identityLoginRateLimit, {
+    keyStore,
+    identityService: domains.machineIdentities.identityService,
+    licenseService,
+    organizationsService
+  });
   await server.register(secretReadConcurrencyLimit);
   await server.register(injectAuditLogInfo);
   await server.register(injectPermissionDeniedAuditLog);
@@ -5103,6 +4707,7 @@ export const registerRoutes = async (
 
   server.addHook("onClose", async () => {
     domains.gatewayEe.stop();
+    domains.machineIdentities.stop();
     cronJobs.forEach((job) => job.stop());
     await cronJob.stop();
     await workerHeartbeat.stop();

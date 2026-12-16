@@ -9,6 +9,7 @@ import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TOauthResourceService } from "@app/domains/platform/oauth-server/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
@@ -36,7 +37,6 @@ import {
   UnauthorizedError
 } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -203,7 +203,7 @@ type TAgentVaultProxyServiceFactoryDep = {
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   userDAL: Pick<TUserDALFactory, "findById">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
   accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAccessBundlePermission" | "intersectReach">;
   actorContextService: Pick<TActorContextService, "forPrincipal">;
@@ -270,7 +270,7 @@ export const agentVaultProxyServiceFactory = ({
   orgDAL,
   projectDAL,
   userDAL,
-  identityDAL,
+  machineIdentityService,
   projectPermissionService,
   accessBundlePermissionService,
   actorContextService,
@@ -957,7 +957,7 @@ export const agentVaultProxyServiceFactory = ({
     let reach: TAgentVaultReach;
     try {
       const userCtx = await agentVaultActorContext(
-        { actorContextService, userDAL, identityDAL },
+        { actorContextService, userDAL, machineIdentityService },
         { actor: { type: ActorType.USER, id: userId }, orgId }
       );
       const { permission, accessBundleIds, grantedServiceIds, grantedSkillIds } =
@@ -1038,7 +1038,10 @@ export const agentVaultProxyServiceFactory = ({
     let canUseInlineServices: boolean;
     let canUseInlineSkills: boolean;
     try {
-      const actorCtx = await agentVaultActorContext({ actorContextService, userDAL, identityDAL }, { actor, orgId });
+      const actorCtx = await agentVaultActorContext(
+        { actorContextService, userDAL, machineIdentityService },
+        { actor, orgId }
+      );
       const { permission, accessBundleIds, grantedServiceIds, grantedSkillIds } =
         await accessBundlePermissionService.getAccessBundlePermission({
           actor: actorCtx,
