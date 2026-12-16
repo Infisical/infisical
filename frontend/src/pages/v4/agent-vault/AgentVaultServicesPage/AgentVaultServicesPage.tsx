@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FilterBar, type FilterBarField } from "@infisical/cipher/patterns/filter-bar";
+import { FilterBar } from "@infisical/cipher/patterns/filter-bar";
 import { Button } from "@infisical/cipher/ui/button";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { EmptyState } from "@infisical/cipher/ui/empty";
@@ -9,7 +9,7 @@ import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
-import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { useParams, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
@@ -28,7 +28,6 @@ import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
-import { PersonalValuesDialog } from "../resources/personal-values-dialog";
 import { ServiceDetailsSheet, ServiceDetailsTab } from "../resources/service-details-sheet";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServicesTable } from "../resources/services-table";
@@ -37,50 +36,24 @@ import { MyServices } from "./my-services";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");
 const TABLE = "agentVaultServicesTable";
-const ORDER_BY: Record<string, "name" | "type" | "createdAt"> = {
-  name: "name",
-  type: "type",
-  createdAt: "createdAt"
-};
-const FILTER_FIELDS: FilterBarField[] = [
-  {
-    key: "setup",
-    label: "Setup",
-    type: "select",
-    options: [{ value: "requires-setup", label: "Requires setup" }]
-  }
-];
+const ORDER_BY: Record<string, "name"> = { name: "name" };
 const DEFAULT_SORT = { columnId: "name", direction: "asc" as "asc" | "desc" };
 
 // Every service in the project, for whoever manages services. Each member's own list is MyServices.
 const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const resources = useV4Adapter("agentVaultResources");
-  const navigate = useNavigate();
-  const { requiresSetup } = useSearch({ from: route });
   const { permission } = useProjectPermission(projectId);
   const canManageServices = canManageAgentVaultServices(permission);
   const canManageGrants = canManageAgentVaultGrants(permission);
-  const onlyRequiringSetup = Boolean(requiresSetup);
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
   const [sort, setSort] = useState(DEFAULT_SORT);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = usePageSize(TABLE, 20);
   const [sheet, setSheet] = useState<{ service?: TAgentVaultService }>();
-  const [settingUp, setSettingUp] = useState<TAgentVaultService>();
   const [opened, setOpened] = useState<{ id: string; tab?: ServiceDetailsTab }>();
   useAgentVaultCreateIntent(() => setSheet({}), canManageServices);
   const mcpEndpoints = useAgentVaultMcpEndpoints(projectId);
-
-  const setRequiringSetup = (next: boolean) => {
-    navigate({
-      to: route,
-      params: { orgId, projectId },
-      search: (prev) => ({ ...prev, requiresSetup: next || undefined }),
-      replace: true
-    });
-    setPage(1);
-  };
 
   const {
     data,
@@ -89,7 +62,6 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
     refetch
   } = resources.useServices(projectId, {
     search: debouncedSearch.trim() || undefined,
-    requiresSetup: onlyRequiringSetup || undefined,
     orderBy: ORDER_BY[sort.columnId] ?? "name",
     orderDirection: sort.direction,
     limit: perPage,
@@ -99,7 +71,7 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
   const totalCount = data?.totalCount ?? 0;
   useResetPageHelper({ totalCount, offset: (page - 1) * perPage, setPage });
 
-  const isFiltered = Boolean(debouncedSearch.trim()) || onlyRequiringSetup;
+  const isFiltered = Boolean(debouncedSearch.trim());
   let empty = (
     <EmptyState
       size="sm"
@@ -131,16 +103,7 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
         }
       />
     );
-  else if (isFiltered)
-    empty = (
-      <NoResultsState
-        filters={onlyRequiringSetup}
-        onClear={() => {
-          setSearch("");
-          setRequiringSetup(false);
-        }}
-      />
-    );
+  else if (isFiltered) empty = <NoResultsState onClear={() => setSearch("")} />;
 
   return (
     <TooltipProvider>
@@ -158,11 +121,7 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
         />
         <FilterBar
           label="Service filters"
-          editor="batched"
           searchValue={search}
-          fields={FILTER_FIELDS}
-          value={onlyRequiringSetup ? [{ field: "setup", values: ["requires-setup"] }] : []}
-          onChange={(next) => setRequiringSetup(next.some((filter) => filter.field === "setup"))}
           search={
             <Input
               icon="search"
@@ -208,7 +167,6 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
             ) : undefined
           }
           onEdit={(service) => setSheet({ service })}
-          onSetUp={setSettingUp}
           onOpen={(service) => setOpened({ id: service.id })}
           onManageAccess={
             canManageGrants
@@ -225,11 +183,6 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
           onOpenChange={(open) => !open && setSheet(undefined)}
         />
       )}
-      <PersonalValuesDialog
-        projectId={projectId}
-        service={settingUp && (services.find(({ id }) => id === settingUp.id) ?? settingUp)}
-        onOpenChange={(open) => !open && setSettingUp(undefined)}
-      />
       <ServiceDetailsSheet
         key={opened ? `${opened.id}:${opened.tab ?? ""}` : "closed"}
         orgId={orgId}

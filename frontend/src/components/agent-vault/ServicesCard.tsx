@@ -24,10 +24,12 @@ import {
 import { nativeTargetText } from "@app/components/agent-vault/nativeServiceMeta";
 import { OAuthStatusBadge } from "@app/components/agent-vault/service-sheet/OAuthStatus";
 import {
+  credentialLabel,
   displayHostPattern,
   hostPatternOf,
   isNativeService,
-  SERVICE_TYPE_LABELS
+  SERVICE_TYPE_LABELS,
+  storedMemberFields
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import { ServiceIcon } from "@app/components/agent-vault/ServiceIconStack";
 import { createNotification } from "@app/components/notifications";
@@ -246,6 +248,13 @@ const TargetCell = ({ service }: { service: TAgentVaultService }) => {
     </span>
   );
 };
+
+const CredentialCell = ({ service }: { service: TAgentVaultService }) => (
+  <span className="flex items-center gap-1.5 text-sm whitespace-nowrap">
+    {credentialLabel(service.type, service.credential.type)}
+    {storedMemberFields(service).length > 0 && <span className="text-muted">per member</span>}
+  </span>
+);
 
 // A connection missing scopes still works for what it was granted, so it stays configured but asks to reconnect.
 const PersonalSetupBadge = ({
@@ -480,13 +489,15 @@ export const ServicesCard = ({
                 Name
                 <ChevronDownIcon className={sortIconClassName(ServiceSortColumn.Name)} />
               </TableHead>
-              <TableHead
-                sortDirection={sortColumn === ServiceSortColumn.Type ? sortDirection : "none"}
-                onSortChange={(direction) => handleSort(ServiceSortColumn.Type, direction)}
-              >
-                Type
-                <ChevronDownIcon className={sortIconClassName(ServiceSortColumn.Type)} />
-              </TableHead>
+              {isBundle && (
+                <TableHead
+                  sortDirection={sortColumn === ServiceSortColumn.Type ? sortDirection : "none"}
+                  onSortChange={(direction) => handleSort(ServiceSortColumn.Type, direction)}
+                >
+                  Type
+                  <ChevronDownIcon className={sortIconClassName(ServiceSortColumn.Type)} />
+                </TableHead>
+              )}
               {serverPaging ? (
                 <TableHead>Target</TableHead>
               ) : (
@@ -498,14 +509,20 @@ export const ServicesCard = ({
                   <ChevronDownIcon className={sortIconClassName(ServiceSortColumn.Target)} />
                 </TableHead>
               )}
-              {!isBundle && <TableHead>Access</TableHead>}
-              <TableHead
-                sortDirection={sortColumn === ServiceSortColumn.Created ? sortDirection : "none"}
-                onSortChange={(direction) => handleSort(ServiceSortColumn.Created, direction)}
-              >
-                Created
-                <ChevronDownIcon className={sortIconClassName(ServiceSortColumn.Created)} />
-              </TableHead>
+              {isBundle ? (
+                <TableHead
+                  sortDirection={sortColumn === ServiceSortColumn.Created ? sortDirection : "none"}
+                  onSortChange={(direction) => handleSort(ServiceSortColumn.Created, direction)}
+                >
+                  Created
+                  <ChevronDownIcon className={sortIconClassName(ServiceSortColumn.Created)} />
+                </TableHead>
+              ) : (
+                <>
+                  <TableHead>Credential</TableHead>
+                  <TableHead>Access</TableHead>
+                </>
+              )}
               <TableHead className="w-0" />
               <TableHead variant="action" />
             </TableRow>
@@ -515,7 +532,7 @@ export const ServicesCard = ({
               Array.from({ length: 3 }).map((_, index) => (
                 // eslint-disable-next-line react/no-array-index-key
                 <TableRow key={`service-skeleton-${index}`}>
-                  {Array.from({ length: isBundle ? 5 : 6 }).map((__, cell) => (
+                  {Array.from({ length: 5 }).map((__, cell) => (
                     // eslint-disable-next-line react/no-array-index-key
                     <TableCell key={`service-skeleton-${index}-${cell}`}>
                       <Skeleton className="h-4 w-full" />
@@ -577,29 +594,37 @@ export const ServicesCard = ({
                       )}
                     </div>
                   </TableCell>
-                  <TableCell>
-                    <span className="text-sm">{SERVICE_TYPE_LABELS[service.type]}</span>
-                  </TableCell>
-                  <TableCell>
-                    <TargetCell service={service} />
-                  </TableCell>
-                  {!isBundle && (
+                  {isBundle && (
                     <TableCell>
-                      <AccessCell service={service} orgId={currentOrg.id} projectId={projectId} />
+                      <span className="text-sm">{SERVICE_TYPE_LABELS[service.type]}</span>
                     </TableCell>
                   )}
                   <TableCell>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span className="text-sm">
-                          {format(new Date(service.createdAt), "MMM d, yyyy")}
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {format(new Date(service.createdAt), "MMM d, yyyy h:mm a")}
-                      </TooltipContent>
-                    </Tooltip>
+                    <TargetCell service={service} />
                   </TableCell>
+                  {isBundle ? (
+                    <TableCell>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className="text-sm">
+                            {format(new Date(service.createdAt), "MMM d, yyyy")}
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {format(new Date(service.createdAt), "MMM d, yyyy h:mm a")}
+                        </TooltipContent>
+                      </Tooltip>
+                    </TableCell>
+                  ) : (
+                    <>
+                      <TableCell>
+                        <CredentialCell service={service} />
+                      </TableCell>
+                      <TableCell>
+                        <AccessCell service={service} orgId={currentOrg.id} projectId={projectId} />
+                      </TableCell>
+                    </>
+                  )}
                   <TableCell>
                     <div className="flex justify-center">
                       {service.personalValues && (
