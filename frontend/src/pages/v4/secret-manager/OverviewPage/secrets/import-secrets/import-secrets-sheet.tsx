@@ -69,6 +69,12 @@ import { kindTone } from "../../../resource-kind";
 import type { Resource, Secret } from "../../secrets-model";
 import { environmentLabel, folderExists, secretsAt } from "../flows/shared";
 import type { FlowFeedback } from "../flows/types";
+import {
+  countBucket,
+  flowOutcome,
+  type FlowSession,
+  useOverviewAnalytics
+} from "../overview-analytics";
 import { useManagedBlock } from "../row-actions/permissions";
 import type { OverlayHostProps } from "../row-actions/types";
 import {
@@ -199,9 +205,30 @@ function ImportSecretsContent({
   onApply,
   onToast,
   onClose,
-  onComplete
-}: Props & { request: ImportSecretsRequest }) {
+  onComplete,
+  closed
+}: Props & { request: ImportSecretsRequest; closed: boolean }) {
   const initialParsedSecrets = request.parsed;
+  const overviewAnalytics = useOverviewAnalytics();
+  const importSession = useRef<{ source: "paste" | "drop" | "upload"; session: FlowSession }>(
+    undefined
+  );
+  const openImportSession = (source: "paste" | "drop" | "upload") => {
+    if (importSession.current?.source === source) return;
+    importSession.current?.session.cancel();
+    importSession.current = {
+      source,
+      session: overviewAnalytics.open({ action: "import", resourceType: "mixed", source })
+    };
+  };
+  const initialSource = (() => {
+    if (request.parsed || request.step === "paste") return "paste";
+    return request.file ? "drop" : "upload";
+  })();
+  useEffect(() => {
+    if (closed) importSession.current?.session.cancel();
+    else openImportSession(initialSource);
+  }, [closed]);
   const [uploading, setUploading] = useState(false);
   const [completed, setCompleted] = useState(() => new Set<string>());
   const [parsedSecrets, setParsedSecrets] = useState<TParsedEnv | null>(null);
@@ -556,6 +583,12 @@ function ImportSecretsContent({
       return { next, counts, written };
     };
     const { counts } = plan(resources);
+    const finish = importSession.current?.session.submit({
+      countBucket: countBucket(
+        (Object.keys(activeSecrets).length + (nestedImport?.folderPaths.length ?? 0)) *
+          selectedEnvs.length
+      )
+    });
     const targetOf = (environments: string[]) =>
       environments.length === 1
         ? environmentLabel(environments[0])
@@ -575,6 +608,7 @@ function ImportSecretsContent({
     if (counts.created || counts.updated || counts.folders) {
       setUploading(true);
       const applied = new Set(completed);
+      let approvalOnly = false;
       const saved = await onApply(
         (current) => plan(current).next,
         (held) => {
@@ -598,16 +632,26 @@ function ImportSecretsContent({
         },
         {
           failureTitle: "Upload incomplete. Check the target environments before retrying.",
+          onApplied: (outcome) => {
+            ({ approvalOnly } = outcome);
+          },
           onSecretApplied: ({ environment, path, name }) => {
             applied.add(uploadKey(environment, path, name));
           }
         }
-      ).finally(() => setUploading(false));
+      )
+        .catch((error: unknown) => {
+          finish?.("failed");
+          throw error;
+        })
+        .finally(() => setUploading(false));
+      finish?.(flowOutcome(saved, approvalOnly));
       if (!saved) {
         setCompleted(applied);
         return;
       }
     } else {
+      finish?.("empty", { countBucket: "0" });
       onToast("neutral", noneUploaded(counts));
     }
     onClose();
@@ -693,7 +737,10 @@ function ImportSecretsContent({
           tabs={
             <Tabs
               value={importMethod}
-              onValueChange={(value) => setImportMethod(value as "upload" | "paste")}
+              onValueChange={(value) => {
+                setImportMethod(value as "upload" | "paste");
+                openImportSession(value === "paste" ? "paste" : "upload");
+              }}
             >
               <TabsList aria-label="Secret import method">
                 <TabsTrigger
@@ -1264,7 +1311,7 @@ export function ImportSecretsSheet(props: Props) {
         if (!open) onClose();
       }}
     >
-      {shown && <ImportSecretsContent key={session} {...props} request={shown} />}
+      {shown && <ImportSecretsContent key={session} {...props} request={shown} closed={!request} />}
     </Sheet>
   );
 }
