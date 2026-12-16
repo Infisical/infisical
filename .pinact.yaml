@@ -11,3 +11,11 @@ files:
 min_age:
   value: 7
   always: true
+
+rules:
+  # aquasecurity's org has an IP allow list that refuses authenticated API calls
+  # from Actions runners, so pinact cannot verify these in CI.
+  # Re-check them by hand when bumping.
+  - ignore: true
+    conditions:
+      - expr: ActionRepoOwner == "aquasecurity"
