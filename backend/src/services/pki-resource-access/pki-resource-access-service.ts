@@ -17,13 +17,13 @@ import {
   TRetainRole,
   TRoleInput
 } from "@app/domains/platform/access-control/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { TCertificatePolicyDALFactory } from "@app/services/certificate-policy/certificate-policy-dal";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import {
@@ -45,7 +45,7 @@ type TPkiResourceAccessServiceFactoryDep = {
   certificatePolicyDAL: Pick<TCertificatePolicyDALFactory, "findById"> & { primaryNode?: () => Knex };
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findById"> & { primaryNode?: () => Knex };
   userDAL: Pick<TUserDALFactory, "find">;
-  identityDAL: Pick<TIdentityDALFactory, "find">;
+  machineIdentityService: Pick<TIdentityService, "findByIds">;
   groupDAL: Pick<TGroupDALFactory, "find">;
 };
 
@@ -136,7 +136,7 @@ export const pkiResourceAccessServiceFactory = ({
   certificatePolicyDAL,
   certificateProfileDAL,
   userDAL,
-  identityDAL,
+  machineIdentityService,
   groupDAL
 }: TPkiResourceAccessServiceFactoryDep): TPkiResourceAccessService => {
   const $assertResourceExistsInProject = async ({
@@ -179,7 +179,9 @@ export const pkiResourceAccessServiceFactory = ({
 
     const [users, identities, groups] = await Promise.all([
       userIds.length ? userDAL.find({ $in: { id: userIds } }) : Promise.resolve([]),
-      identityIds.length ? identityDAL.find({ $in: { id: identityIds } }) : Promise.resolve([]),
+      identityIds.length
+        ? machineIdentityService.findByIds(identityIds).then((found) => found.map((i) => i.toJSON()))
+        : Promise.resolve([]),
       groupIds.length ? groupDAL.find({ $in: { id: groupIds } }) : Promise.resolve([])
     ]);
 

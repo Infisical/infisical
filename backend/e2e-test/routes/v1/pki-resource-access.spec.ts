@@ -154,7 +154,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
         role: ResourceMembershipRole.Operator
       }
     });
-    expect(grantOperatorRes.statusCode).toBe(200);
+    expect(grantOperatorRes.statusCode).toBe(201);
     const operatorGrantId = (JSON.parse(grantOperatorRes.payload) as { grant: { id: string } }).grant.id;
 
     // 5. Operator can update CA status, but cannot toggle delete protection or delete CA.
@@ -197,7 +197,7 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
       url: `/api/v1/cert-manager/resource-access/certificate-authority/${ca.id}/${operatorGrantId}`,
       headers: { authorization: `Bearer ${creatorToken}` }
     });
-    expect(removeMember.statusCode).toBe(200);
+    expect(removeMember.statusCode).toBe(204);
   });
 
   test("enforces cross-entity rules on profile create/edit and generate-intermediate with actionable errors", async () => {

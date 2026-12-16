@@ -113,7 +113,7 @@ const grantDescription = (grant: TPkiResourceAccessGrant): string | undefined =>
 
 const actorIconName = (actorType: PkiResourceMemberKind) => {
   if (actorType === PkiResourceMemberKind.User) return "user" as const;
-  if (actorType === PkiResourceMemberKind.Identity) return "key" as const;
+  if (actorType === PkiResourceMemberKind.Identity) return "machine" as const;
   return "users" as const;
 };
 
@@ -200,28 +200,32 @@ const ManageResourceAccessSheet = ({
   const updateMutation = pkiAdapter.useUpdateResourceAccess();
   const revokeMutation = pkiAdapter.useRevokeResourceAccess();
 
-  const { data: orgUsers = [] } = accessAdapter.useOrgUsers(orgId, { enabled: open });
-  const { data: orgIdentitiesData } = accessAdapter.useSearchOrgIdentities(
-    {
-      orgId,
-      offset: 0,
-      limit: 100,
-      scope: [SearchIdentitiesScope.OrganizationScope],
-      search: {}
-    },
-    { enabled: open }
-  );
-  const { data: orgGroupsData } = accessAdapter.useOrgGroups({
-    organizationId: orgId,
-    limit: 100,
-    offset: 0
-  });
-
   const [tab, setTab] = useState<PkiResourceMemberKind>(PkiResourceMemberKind.User);
   const [search, setSearch] = useState("");
+  const [pickerSearch, setPickerSearch] = useState("");
   const [adding, setAdding] = useState(false);
   const [selectedActorId, setSelectedActorId] = useState("");
   const [newRole, setNewRole] = useState<PkiResourceRole>(PkiResourceRole.Operator);
+
+  const trimmedPickerSearch = pickerSearch.trim();
+  const { data: orgUsers = [] } = accessAdapter.useOrgUsers(orgId, { enabled: open });
+  const { data: orgIdentitiesData, isPending: identitiesLoading } =
+    accessAdapter.useSearchOrgIdentities(
+      {
+        orgId,
+        offset: 0,
+        limit: 100,
+        scope: [SearchIdentitiesScope.OrganizationScope],
+        search: trimmedPickerSearch ? { name: { $contains: trimmedPickerSearch } } : {}
+      },
+      { enabled: open && tab === PkiResourceMemberKind.Identity }
+    );
+  const { data: orgGroupsData, isPending: groupsLoading } = accessAdapter.useOrgGroups({
+    organizationId: orgId,
+    limit: 100,
+    offset: 0,
+    search: trimmedPickerSearch
+  });
 
   const canManage = summary.callerCapabilities.canManageAccess;
   const roleOptions = ROLE_OPTIONS[resourceType];
@@ -337,6 +341,7 @@ const ManageResourceAccessSheet = ({
       setAdding(false);
       setSelectedActorId("");
       setSearch("");
+      setPickerSearch("");
       setNewRole(PkiResourceRole.Operator);
     }
     onOpenChange(nextOpen);
@@ -359,6 +364,7 @@ const ManageResourceAccessSheet = ({
                 onValueChange={(next) => {
                   setTab(next as PkiResourceMemberKind);
                   setSelectedActorId("");
+                  setPickerSearch("");
                 }}
               >
                 <TabsList>
@@ -385,8 +391,13 @@ const ManageResourceAccessSheet = ({
                     <Combobox
                       label={actorSingularLabel(tab)}
                       placeholder={`Select a ${actorSingularLabel(tab)}...`}
+                      loading={
+                        (tab === PkiResourceMemberKind.Identity && identitiesLoading) ||
+                        (tab === PkiResourceMemberKind.Group && groupsLoading)
+                      }
                       options={candidateOptions}
                       value={selectedActorId}
+                      onSearch={tab === PkiResourceMemberKind.User ? undefined : setPickerSearch}
                       onChange={setSelectedActorId}
                     />
                   </Field>

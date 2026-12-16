@@ -17,41 +17,44 @@ const PkiManagedResourceTypeSchema = z.enum([
 const PkiResourceRoleSchema = z.enum([ResourceMembershipRole.Admin, ResourceMembershipRole.Operator]);
 
 const PkiResourceAccessGrantSchema = z.object({
-  id: z.string().uuid(),
-  actorType: z.nativeEnum(PkiResourceMemberKind),
-  actorId: z.string().uuid(),
-  role: PkiResourceRoleSchema,
+  id: z.string().uuid().describe("The ID of the resource access membership."),
+  actorType: z.nativeEnum(PkiResourceMemberKind).describe("The grantee type: 'user', 'identity', or 'group'."),
+  actorId: z.string().uuid().describe("The ID of the user, machine identity, or group."),
+  role: PkiResourceRoleSchema.describe("The assigned resource role: 'admin' or 'operator'."),
   details: z
     .union([
       z.object({
-        name: z.string().nullable(),
-        email: z.string().nullable(),
-        username: z.string().nullable()
+        name: z.string().nullable().describe("The full name of the user."),
+        email: z.string().nullable().describe("The email address of the user."),
+        username: z.string().nullable().describe("The username of the user.")
       }),
       z.object({
-        name: z.string(),
-        authMethod: z.string().nullable()
+        name: z.string().describe("The name of the machine identity."),
+        authMethod: z.string().nullable().describe("The configured auth method of the machine identity.")
       }),
       z.object({
-        name: z.string(),
-        slug: z.string()
+        name: z.string().describe("The display name of the group."),
+        slug: z.string().describe("The slug of the group.")
       })
     ])
-    .nullable(),
-  createdAt: z.date(),
-  updatedAt: z.date()
+    .nullable()
+    .describe("Display details for the grantee."),
+  createdAt: z.date().describe("When the access grant was created."),
+  updatedAt: z.date().describe("When the access grant was last updated.")
 });
 
 const PkiResourceCallerCapabilitiesSchema = z.object({
-  canRead: z.boolean(),
-  canEdit: z.boolean(),
-  canDelete: z.boolean(),
-  canRevoke: z.boolean(),
-  canManageDeleteProtection: z.boolean(),
-  canManageAccess: z.boolean(),
-  isProjectAdmin: z.boolean(),
-  isImplicitAdmin: z.boolean(),
-  role: z.enum(["read", "operator", "admin"])
+  canRead: z.boolean().describe("Whether the caller can read this resource."),
+  canEdit: z.boolean().describe("Whether the caller can perform Operator-level edits on this resource."),
+  canDelete: z.boolean().describe("Whether the caller can delete this resource."),
+  canRevoke: z.boolean().describe("Whether the caller can revoke this CA."),
+  canManageDeleteProtection: z.boolean().describe("Whether the caller can toggle delete protection on this CA."),
+  canManageAccess: z.boolean().describe("Whether the caller can view and modify access grants on this resource."),
+  isProjectAdmin: z.boolean().describe("Whether the caller is a Certificate Manager Product Admin."),
+  isImplicitAdmin: z
+    .boolean()
+    .describe("Whether the caller is a Product Admin without a direct Admin or Operator grant on this resource."),
+  role: z.enum(["read", "operator", "admin"]).describe("The caller's effective role on this resource.")
 });
 
 const ResourceParamsSchema = z.object({
@@ -74,12 +77,14 @@ export const registerPkiResourceAccessRouter = async (server: FastifyZodProvider
       description: "List the caller's Admin/Operator roles across CAs, certificate policies, or certificate profiles.",
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       querystring: z.object({
-        resourceType: PkiManagedResourceTypeSchema
+        resourceType: PkiManagedResourceTypeSchema.describe("The PKI resource type to list roles for.")
       }),
       response: {
         200: z.object({
-          isProjectAdmin: z.boolean(),
-          rolesByResourceId: z.record(z.string(), z.enum(["admin", "operator"]))
+          isProjectAdmin: z.boolean().describe("Whether the caller is a Certificate Manager Product Admin."),
+          rolesByResourceId: z
+            .record(z.string(), z.enum(["admin", "operator"]))
+            .describe("Map of resource ID to the caller's effective role ('admin' or 'operator').")
         })
       }
     },
@@ -105,10 +110,10 @@ export const registerPkiResourceAccessRouter = async (server: FastifyZodProvider
       params: ResourceParamsSchema,
       response: {
         200: z.object({
-          adminCount: z.number().int().nonnegative(),
-          operatorCount: z.number().int().nonnegative(),
-          callerCapabilities: PkiResourceCallerCapabilitiesSchema,
-          grants: z.array(PkiResourceAccessGrantSchema)
+          adminCount: z.number().int().nonnegative().describe("Number of Admin grants on this resource."),
+          operatorCount: z.number().int().nonnegative().describe("Number of Operator grants on this resource."),
+          callerCapabilities: PkiResourceCallerCapabilitiesSchema.describe("Caller permissions on this resource."),
+          grants: z.array(PkiResourceAccessGrantSchema).describe("Direct Admin and Operator grants on this resource.")
         })
       }
     },
@@ -140,13 +145,13 @@ export const registerPkiResourceAccessRouter = async (server: FastifyZodProvider
         role: PkiResourceRoleSchema.describe("The role to grant: 'admin' or 'operator'.")
       }),
       response: {
-        200: z.object({
-          grant: PkiResourceAccessGrantSchema
+        201: z.object({
+          grant: PkiResourceAccessGrantSchema.describe("The created or updated resource access grant.")
         })
       }
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    handler: async (req) => {
+    handler: async (req, res) => {
       const { resourceType, resourceId } = req.params;
       const { grant, resourceName, actorLabel } = await server.services.pkiResourceAccess.grantAccess({
         actor: req.actor,
@@ -176,7 +181,7 @@ export const registerPkiResourceAccessRouter = async (server: FastifyZodProvider
         }
       });
 
-      return { grant };
+      return res.code(201).send({ grant });
     }
   });
 
@@ -195,7 +200,7 @@ export const registerPkiResourceAccessRouter = async (server: FastifyZodProvider
       }),
       response: {
         200: z.object({
-          grant: PkiResourceAccessGrantSchema
+          grant: PkiResourceAccessGrantSchema.describe("The updated resource access grant.")
         })
       }
     },
@@ -244,13 +249,11 @@ export const registerPkiResourceAccessRouter = async (server: FastifyZodProvider
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       params: MembershipParamsSchema,
       response: {
-        200: z.object({
-          membershipId: z.string().uuid()
-        })
+        204: z.undefined().describe("The resource access grant was removed.")
       }
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
-    handler: async (req) => {
+    handler: async (req, res) => {
       const { resourceType, resourceId, membershipId } = req.params;
       const result = await server.services.pkiResourceAccess.revokeAccess({
         actor: req.actor,
@@ -277,7 +280,7 @@ export const registerPkiResourceAccessRouter = async (server: FastifyZodProvider
         }
       });
 
-      return { membershipId: result.membershipId };
+      return res.code(204).send();
     }
   });
 };

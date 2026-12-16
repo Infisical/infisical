@@ -72,8 +72,10 @@ const arrange = () => {
         }
       ]) as never
     },
-    identityDAL: {
-      find: vi.fn(async () => [{ id: identityId, name: "terraform-bot", authMethod: "universal-auth" }]) as never
+    machineIdentityService: {
+      findByIds: vi.fn(async () => [
+        { toJSON: () => ({ id: identityId, name: "terraform-bot", authMethod: "universal-auth" }) }
+      ]) as never
     },
     groupDAL: {
       find: vi.fn(async () => [{ id: groupId, name: "PKI Team", slug: "pki-team" }]) as never

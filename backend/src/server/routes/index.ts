@@ -1446,7 +1446,7 @@ export const registerRoutes = async (
     certificatePolicyDAL,
     certificateProfileDAL,
     userDAL,
-    identityDAL,
+    machineIdentityService: domains.machineIdentities.identityService,
     groupDAL
   });
 

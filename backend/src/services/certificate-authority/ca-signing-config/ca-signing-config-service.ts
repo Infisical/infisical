@@ -1,4 +1,4 @@
-import { ProjectType, ResourceType } from "@app/db/schemas";
+import { ResourceType } from "@app/db/schemas";
 import {
   PkiResourcePermissionActions,
   TPkiResourcePermissionService

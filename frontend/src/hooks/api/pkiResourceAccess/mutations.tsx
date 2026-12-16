@@ -71,10 +71,8 @@ export const useRevokePkiResourceAccess = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ resourceType, resourceId, membershipId }: TRevokePkiResourceAccessDTO) => {
-      const { data } = await apiRequest.delete<{ membershipId: string }>(
-        `${pkiResourceAccessUrl(resourceType, resourceId)}/${membershipId}`
-      );
-      return data;
+      await apiRequest.delete(`${pkiResourceAccessUrl(resourceType, resourceId)}/${membershipId}`);
+      return { membershipId };
     },
     onSuccess: (_, { resourceType, resourceId }) => {
       invalidateResourceAccess(queryClient, resourceType, resourceId);

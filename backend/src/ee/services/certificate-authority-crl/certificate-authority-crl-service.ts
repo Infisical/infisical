@@ -1,6 +1,6 @@
 import * as x509 from "@peculiar/x509";
 
-import { ProjectType, ResourceType } from "@app/db/schemas";
+import { ResourceType } from "@app/db/schemas";
 import {
   PkiResourcePermissionActions,
   TPkiResourcePermissionService
