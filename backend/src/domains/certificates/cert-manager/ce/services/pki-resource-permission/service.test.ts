@@ -314,4 +314,19 @@ describe("PkiResourcePermissionService", () => {
       })
     ).rejects.toBeInstanceOf(RuleViolationError);
   });
+
+  test("refuses a project member whose only project role is NoAccess", async () => {
+    const { service, userActor, userId, projectId, addProjectRole } = arrange();
+    await addProjectRole({ userId }, ProjectMembershipRole.NoAccess);
+    const resourceId = randomUUID();
+
+    await expect(
+      service.getResourcePermission({
+        actor: userActor(),
+        projectId,
+        resourceType: ResourceType.CertificateAuthority,
+        resourceId
+      })
+    ).rejects.toThrow(/not a member/);
+  });
 });

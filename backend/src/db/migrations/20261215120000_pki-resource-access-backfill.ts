@@ -47,8 +47,8 @@ export async function up(knex: Knex): Promise<void> {
     const groupIds = [...new Set(productAdmins.map((a) => a.actorGroupId).filter(Boolean))] as string[];
 
     // Check effective org-level active status so org-deactivated users/identities/groups do not receive permanent grants.
-    // eslint-disable-next-line no-await-in-loop
     const [directUserOrgRows, directIdentityOrgRows, directGroupOrgRows, groupUserOrgRows, groupIdentityOrgRows] =
+      // eslint-disable-next-line no-await-in-loop
       await Promise.all([
         userIds.length
           ? (knex(TableName.Membership)
