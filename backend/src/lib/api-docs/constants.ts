@@ -1290,7 +1290,9 @@ export const PROJECTS = {
     projectName: "The name of the project to create.",
     projectDescription: "An optional description label for the project.",
     slug: "An optional slug for the project.",
-    template: "The name of the project template, if specified, to apply to this project."
+    template: "The name of the project template, if specified, to apply to this project.",
+    templateV2Id:
+      "The ID of a project template (v2) to create this project from. The project stays linked to it. Leave out template when you set this."
   },
   DELETE: {
     projectId: "The ID of the project to delete.",

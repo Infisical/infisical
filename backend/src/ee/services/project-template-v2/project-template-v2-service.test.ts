@@ -176,6 +176,57 @@ describe("project template v2 service", () => {
     await expect(service.getTemplateById({ actor, templateId: TEMPLATE_ID })).rejects.toThrow(NotFoundError);
   });
 
+  test("gives a new project only the members with active access and the identities it creates", async () => {
+    const { service, dal, orgDAL } = buildService({
+      template: storedTemplate({
+        definition: {
+          ...definition,
+          users: {
+            strict: false,
+            items: [
+              { id: "item-1", userId: "user-1", roles: ["member"] },
+              { id: "item-2", userId: "user-inactive", roles: ["member"] }
+            ]
+          },
+          identities: {
+            strict: false,
+            items: [{ id: "item-3", identityId: null, identityName: "deployer", roles: ["viewer"] }]
+          }
+        }
+      })
+    });
+    dal.findUsersByIds.mockResolvedValueOnce([
+      { userId: "user-1", username: "ada@example.com" },
+      { userId: "user-inactive", username: "inactive@example.com" }
+    ]);
+    orgDAL.findActorsWithActiveOrgAccess.mockResolvedValueOnce({
+      userIds: new Set(["user-1"]),
+      identityIds: new Set()
+    });
+    dal.findOrgMemberActorIds.mockResolvedValueOnce({
+      userIds: new Set(["user-1", "user-inactive"]),
+      identityIds: new Set()
+    });
+
+    const template = await service.getTemplateForProject({
+      actor,
+      templateId: TEMPLATE_ID,
+      type: ProjectType.SecretManager
+    });
+
+    expect(template.users.map((user) => user.userId)).toEqual(["user-1"]);
+    expect(template.identities).toEqual([]);
+    expect(template.projectManagedIdentities).toEqual([{ id: "item-3", name: "deployer", roles: ["viewer"] }]);
+  });
+
+  test("refuses a template of another project type for a new project", async () => {
+    const { service } = buildService();
+
+    await expect(
+      service.getTemplateForProject({ actor, templateId: TEMPLATE_ID, type: ProjectType.KMS })
+    ).rejects.toThrow(BadRequestError);
+  });
+
   test("keeps a deactivated member who still belongs to the organization", async () => {
     const { service, dal, orgDAL } = buildService({
       template: storedTemplate({

@@ -39,6 +39,7 @@ export type TCreateProjectDTO = {
   kmsKeyId?: string;
   createDefaultEnvs?: boolean;
   template?: string;
+  templateV2Id?: string;
   pitVersionLimit?: number;
   tx?: Knex;
   plan?: Plan;

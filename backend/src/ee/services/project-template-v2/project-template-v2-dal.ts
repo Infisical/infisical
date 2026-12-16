@@ -204,6 +204,33 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     }
   };
 
+  const createProjectLink = async (
+    {
+      templateId,
+      projectId,
+      status,
+      appliedRevision,
+      resources
+    }: {
+      templateId: string;
+      projectId: string;
+      status: string;
+      appliedRevision: number;
+      resources: { resourceType: string; resourceId: string; templateItemId: string }[];
+    },
+    tx: Knex
+  ) => {
+    try {
+      await tx(TableName.ProjectTemplateV2ProjectLink).insert({ templateId, projectId, status, appliedRevision });
+      if (resources.length)
+        await tx(TableName.ProjectTemplateV2ResourceLink).insert(
+          resources.map((resource) => ({ ...resource, templateId, projectId }))
+        );
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Create project template v2 project link" });
+    }
+  };
+
   return {
     ...projectTemplateV2Orm,
     findByOrgPaginated,
@@ -212,6 +239,7 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     findUsersByUsernames,
     findUsersByIds,
     findOrgMemberActorIds,
+    createProjectLink,
     findByIdInOrg
   };
 };

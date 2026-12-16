@@ -71,6 +71,8 @@ import {
 } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-queue";
 import { THoneyTokenCleanupServiceFactory } from "@app/ee/services/honey-token/honey-token-cleanup-service";
 import { THoneyTokenDALFactory } from "@app/ee/services/honey-token/honey-token-dal";
+import { TProjectTemplateV2ServiceFactory } from "@app/ee/services/project-template-v2/project-template-v2-service";
+import { ProjectTemplateV2ResourceType } from "@app/ee/services/project-template-v2/project-template-v2-types";
 import { KeyStorePrefixes, KeyStoreTtls, PgSqlLock, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { withCache } from "@app/lib/cache/with-cache";
@@ -180,6 +182,7 @@ type TProjectServiceFactoryDep = {
   roleDAL: Pick<TRoleDALFactory, "find" | "delete">;
   kmsKeyService: TKmsKeyService;
   projectTemplateService: Pick<TProjectTemplateService, "getTemplateByName">;
+  projectTemplateV2Service: Pick<TProjectTemplateV2ServiceFactory, "getTemplateForProject" | "linkProjectToTemplate">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   projectAccessRequestDAL: Pick<
     TProjectAccessRequestDALFactory,
@@ -237,6 +240,7 @@ export const projectServiceFactory = ({
   kmsKeyService,
   projectChatConfigService,
   projectTemplateService,
+  projectTemplateV2Service,
   smtpService,
   inAppNotificationService,
   machineIdentityService,
@@ -280,6 +284,7 @@ export const projectServiceFactory = ({
     plan: callerPlan,
     createDefaultEnvs = true,
     template = InfisicalProjectTemplate.Default,
+    templateV2Id,
     type = ProjectType.SecretManager,
     hasDeleteProtection
   }: TCreateProjectDTO) => {
@@ -287,7 +292,11 @@ export const projectServiceFactory = ({
       throw new BadRequestError({ message: "Infrastructure Management is not available on this instance." });
     }
     const productPolicy = ProjectProductPolicy.forType(type);
-    productPolicy.assertCanCreate({ usesTemplate: template !== InfisicalProjectTemplate.Default });
+    if (templateV2Id && template !== InfisicalProjectTemplate.Default)
+      throw new BadRequestError({ message: "Create a project from either a template or a v2 template, not both." });
+    productPolicy.assertCanCreate({
+      usesTemplate: template !== InfisicalProjectTemplate.Default || Boolean(templateV2Id)
+    });
 
     const organization = await orgDAL.findOne({ id: actor.org.id });
     const permission = await orgPermissionService.getOrgPermission({ actor, orgId: organization.id });
@@ -365,15 +374,16 @@ export const projectServiceFactory = ({
           projectTemplate = await projectTemplateService.getTemplateByName({ name: template, actor });
       }
 
+      const templateV2 = templateV2Id
+        ? await projectTemplateV2Service.getTemplateForProject({ actor, templateId: templateV2Id, type })
+        : null;
+
       // A template saved under a higher environment limit (before a plan change) can list more than the plan allows.
-      const templateEnvironments = projectTemplate?.environments;
-      if (
-        projectTemplate &&
-        templateEnvironments &&
-        plan.exceeds(PlanLimit.Environments, 0, templateEnvironments.length)
-      ) {
+      const templateEnvironments = projectTemplate?.environments ?? templateV2?.environments;
+      const templateName = projectTemplate?.name ?? templateV2?.name;
+      if (templateEnvironments && plan.exceeds(PlanLimit.Environments, 0, templateEnvironments.length)) {
         throw new BadRequestError({
-          message: `Project template '${projectTemplate.name}' has ${templateEnvironments.length} environments, more than the ${plan.limit(PlanLimit.Environments)} your plan allows in a project. Remove environments from the template or upgrade your plan.`
+          message: `Project template '${templateName}' has ${templateEnvironments.length} environments, more than the ${plan.limit(PlanLimit.Environments)} your plan allows in a project. Remove environments from the template or upgrade your plan.`
         });
       }
 
@@ -438,6 +448,24 @@ export const projectServiceFactory = ({
         }
       }
 
+      // v2 templates store members by id, already narrowed to the ones with active org access.
+      if (templateV2) {
+        const templateHasAdmin = templateV2.users.some((user) => user.roles.includes(ProjectMembershipRole.Admin));
+        templateV2.users.forEach((user) => {
+          if (user.userId === actor.principal.id) {
+            if (!templateHasAdmin) return;
+            creatorAddedViaTemplate = true;
+          }
+          templateMembers.push({ actor: Actor.user(user.userId), roles: user.roles });
+        });
+        templateV2.groups.forEach((group) =>
+          templateMembers.push({ actor: Actor.group(group.groupId), roles: group.roles })
+        );
+        templateV2.identities.forEach((identity) =>
+          templateMembers.push({ actor: Actor.identity(identity.identityId), roles: identity.roles })
+        );
+      }
+
       // The creator becomes the project's admin, unless the template already added it with the roles it gives.
       let creator: Actor | null = null;
       if (actor.principal.type === ActorType.USER && !creatorAddedViaTemplate) {
@@ -471,17 +499,23 @@ export const projectServiceFactory = ({
           kmsSecretManagerKeyId: kmsKeyId,
           hasDeleteProtection
         },
-        template: projectTemplate ? { roles: projectTemplate.packedRoles, members: templateMembers } : null,
+        template: projectTemplate
+          ? { roles: projectTemplate.packedRoles, members: templateMembers }
+          : templateV2 && {
+              roles: templateV2.roles.map(({ name, slug, permissions }) => ({ name, slug, permissions })),
+              members: templateMembers
+            },
         creator
       });
 
       // set default environments and root folder for provided environments
       let envs: TProjectEnvironments[] = [];
 
-      if (projectTemplate) {
-        if (projectTemplate.environments) {
+      const createdIdentityIdsByItemId = new Map<string, string>();
+      if (projectTemplate || templateV2) {
+        if (templateEnvironments?.length) {
           envs = await projectEnvDAL.insertMany(
-            projectTemplate.environments.map((env) => ({ ...env, projectId: project.id })),
+            templateEnvironments.map(({ name, slug, position }) => ({ name, slug, position, projectId: project.id })),
             tx
           );
           await folderDAL.insertMany(
@@ -491,16 +525,19 @@ export const projectServiceFactory = ({
         }
 
         // Add template (project owned) identities to the project
-        if (projectTemplate.projectManagedIdentities?.length) {
+        const projectManagedIdentities: { id?: string; name: string; roles: string[] }[] =
+          projectTemplate?.projectManagedIdentities ?? templateV2?.projectManagedIdentities ?? [];
+        if (projectManagedIdentities.length) {
           const projectRoles = await roleDAL.find({ projectId: project.id }, { tx });
           const roleSlugToId = new Map(projectRoles.map((r) => [r.slug, r.id]));
 
-          for await (const templateIdentity of projectTemplate.projectManagedIdentities) {
+          for await (const templateIdentity of projectManagedIdentities) {
             const newIdentity = await machineIdentityService.within(sealKnexTransaction(tx)).createIdentity({
               name: templateIdentity.name,
               orgId: project.orgId,
               projectId: project.id
             });
+            if (templateIdentity.id) createdIdentityIdsByItemId.set(templateIdentity.id, newIdentity.id);
 
             const memberships = membershipService.within(sealKnexTransaction(tx));
             const identityActor = Actor.identity(newIdentity.id);
@@ -531,6 +568,36 @@ export const projectServiceFactory = ({
             });
           }
         }
+        if (templateV2) {
+          const envIdsBySlug = new Map(envs.map((env) => [env.slug, env.id]));
+          const roleIdsBySlug = new Map(
+            (await roleDAL.find({ projectId: project.id }, { tx })).map((role) => [role.slug, role.id])
+          );
+          const resource = (
+            resourceType: ProjectTemplateV2ResourceType,
+            templateItemId: string,
+            resourceId?: string
+          ) => (resourceId ? [{ resourceType, resourceId, templateItemId }] : []);
+          await projectTemplateV2Service.linkProjectToTemplate(
+            {
+              templateId: templateV2.id,
+              revision: templateV2.revision,
+              projectId: project.id,
+              resources: [
+                ...templateV2.environments.flatMap((env) =>
+                  resource(ProjectTemplateV2ResourceType.Environment, env.id, envIdsBySlug.get(env.slug))
+                ),
+                ...templateV2.roles.flatMap((role) =>
+                  resource(ProjectTemplateV2ResourceType.Role, role.id, roleIdsBySlug.get(role.slug))
+                ),
+                ...[...createdIdentityIdsByItemId].flatMap(([itemId, identityId]) =>
+                  resource(ProjectTemplateV2ResourceType.Identity, itemId, identityId)
+                )
+              ]
+            },
+            tx
+          );
+        }
       } else if (createDefaultEnvs && productPolicy.createsDefaultEnvironments) {
         envs = await projectEnvDAL.insertMany(
           DEFAULT_PROJECT_ENVS.map((el, i) => ({ ...el, projectId: project.id, position: i + 1 })),
@@ -544,6 +611,7 @@ export const projectServiceFactory = ({
 
       return {
         ...project,
+        templateV2: templateV2 && { templateId: templateV2.id, templateName: templateV2.name },
         environments: envs,
         deletedEnvironments: [] as {
           id: string;

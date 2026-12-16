@@ -136,3 +136,26 @@ export type TDeleteProjectTemplateV2DTO = {
   actor: TActorContext;
   templateId: string;
 };
+
+export enum ProjectTemplateV2LinkStatus {
+  Applied = "applied"
+}
+
+export enum ProjectTemplateV2ResourceType {
+  Environment = "environment",
+  Role = "role",
+  Identity = "identity"
+}
+
+export type TGetProjectTemplateV2ForProjectDTO = {
+  actor: TActorContext;
+  templateId: string;
+  type: ProjectType;
+};
+
+export type TLinkProjectToTemplateV2DTO = {
+  templateId: string;
+  revision: number;
+  projectId: string;
+  resources: { resourceType: ProjectTemplateV2ResourceType; resourceId: string; templateItemId: string }[];
+};

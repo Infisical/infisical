@@ -1,3 +1,5 @@
+import { packRules } from "@casl/ability/extra";
+import { Knex } from "knex";
 import isEqual from "lodash.isequal";
 
 import { ProjectType, TProjectTemplatesV2 } from "@app/db/schemas";
@@ -21,9 +23,12 @@ import { TGroupDALFactory } from "../group/group-dal";
 import { TProjectTemplateV2DALFactory } from "./project-template-v2-dal";
 import { resolveProjectTemplateV2Document } from "./project-template-v2-fns";
 import {
+  ProjectTemplateV2LinkStatus,
   TCreateProjectTemplateV2DTO,
   TDeleteProjectTemplateV2DTO,
   TGetProjectTemplateV2DTO,
+  TGetProjectTemplateV2ForProjectDTO,
+  TLinkProjectToTemplateV2DTO,
   TListProjectTemplatesV2DTO,
   TProjectTemplateV2Definition,
   TProjectTemplateV2DocumentInput,
@@ -50,7 +55,7 @@ export const projectTemplateV2ServiceFactory = ({
   orgDAL,
   machineIdentityService
 }: TProjectTemplateV2ServiceFactoryDep) => {
-  const $getPlanAllowingTemplates = async (actor: TActorContext, verb: "create" | "update") => {
+  const $getPlanAllowingTemplates = async (actor: TActorContext, verb: "create" | "update" | "use") => {
     const plan = await licenseService.getPlan(actor.org.id);
     if (!plan.has(PlanFeature.ProjectTemplates))
       throw new BadRequestError({
@@ -378,7 +383,68 @@ export const projectTemplateV2ServiceFactory = ({
     return view;
   };
 
+  // For project creation, which needs the plan but no template permission, as v1 templates do. Members are the ones
+  // that still have active org access now; anyone else is skipped, as v1 skips members that left.
+  const getTemplateForProject = async ({ actor, templateId, type }: TGetProjectTemplateV2ForProjectDTO) => {
+    await $getPlanAllowingTemplates(actor, "use");
+    const template = await $getOrgTemplate(actor, templateId);
+    if (template.type !== type)
+      throw new BadRequestError({
+        message: `Project template "${template.name}" is for ${template.type} projects, not ${type} projects.`
+      });
+
+    const definition = template.definition as TProjectTemplateV2Definition;
+    const identityIds = definition.identities.items.flatMap((identity) => identity.identityId ?? []);
+    const members = await $findOrgMembers({
+      orgId: actor.org.id,
+      users: { userIds: definition.users.items.map((user) => user.userId) },
+      groupIds: definition.groups.items.map((group) => group.groupId),
+      identityIds,
+      kept: { userIds: new Set(), identityIds: new Set() }
+    });
+    const activeUserIds = new Set(members.users.map((user) => user.userId));
+    const orgGroupIds = new Set(members.groups.map((group) => group.id));
+    const activeIdentityIds = new Set(members.identities.map((identity) => identity.id));
+
+    return {
+      id: template.id,
+      name: template.name,
+      revision: template.revision,
+      environments: definition.environments.items,
+      roles: definition.roles.items.map(({ id, name, slug, permissions }) => ({
+        id,
+        name,
+        slug,
+        permissions: packRules(permissions as Parameters<typeof packRules>[0])
+      })),
+      users: definition.users.items.filter((user) => activeUserIds.has(user.userId)),
+      groups: definition.groups.items.filter((group) => orgGroupIds.has(group.groupId)),
+      identities: definition.identities.items.flatMap((identity) =>
+        identity.identityId && activeIdentityIds.has(identity.identityId)
+          ? [{ id: identity.id, identityId: identity.identityId, roles: identity.roles }]
+          : []
+      ),
+      projectManagedIdentities: definition.identities.items.flatMap((identity) =>
+        !identity.identityId && identity.identityName
+          ? [{ id: identity.id, name: identity.identityName, roles: identity.roles }]
+          : []
+      )
+    };
+  };
+
+  // Records what a project created from a template got from it, so a later apply can find each item's resource.
+  const linkProjectToTemplate = async (
+    { templateId, revision, projectId, resources }: TLinkProjectToTemplateV2DTO,
+    tx: Knex
+  ) =>
+    projectTemplateV2DAL.createProjectLink(
+      { templateId, projectId, status: ProjectTemplateV2LinkStatus.Applied, appliedRevision: revision, resources },
+      tx
+    );
+
   return {
+    getTemplateForProject,
+    linkProjectToTemplate,
     listTemplates,
     getTemplateById,
     createTemplate,

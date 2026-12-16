@@ -472,6 +472,7 @@ export interface ProjectCreateEvent {
     name: string;
     slug?: string;
     type: ProjectType;
+    templateV2?: { templateId: string; templateName: string };
   };
 }
 

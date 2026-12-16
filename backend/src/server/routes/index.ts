@@ -2083,6 +2083,15 @@ export const registerRoutes = async (
     projectDAL
   });
 
+  const projectTemplateV2Service = projectTemplateV2ServiceFactory({
+    licenseService,
+    orgPermissionService,
+    projectTemplateV2DAL,
+    groupDAL,
+    orgDAL,
+    machineIdentityService: domains.machineIdentities.identityService
+  });
+
   const projectService = projectServiceFactory({
     orgPermissionService,
     projectPermissionService,
@@ -2111,6 +2120,7 @@ export const registerRoutes = async (
     certificateTemplateDAL,
     projectChatConfigService: domains.secrets.projectChatConfigService,
     projectTemplateService: domains.projectManagementEe.projectTemplateService,
+    projectTemplateV2Service,
     smtpService,
     inAppNotificationService,
     machineIdentityService: domains.machineIdentities.identityService,
@@ -2803,15 +2813,6 @@ export const registerRoutes = async (
     licenseService,
     appConnectionDAL,
     appConnectionService
-  });
-
-  const projectTemplateV2Service = projectTemplateV2ServiceFactory({
-    licenseService,
-    orgPermissionService,
-    projectTemplateV2DAL,
-    groupDAL,
-    orgDAL,
-    machineIdentityService: domains.machineIdentities.identityService
   });
 
   const honeyTokenService = honeyTokenServiceFactory({
