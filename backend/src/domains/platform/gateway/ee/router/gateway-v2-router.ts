@@ -154,9 +154,7 @@ export const registerGatewayV2Router = async (
               kubernetesCertificateScan: z.boolean().optional(),
               supported_account_types: z.array(z.string().trim().max(64)).max(64).optional()
             })
-            .optional(),
-          // Validated in the service, which drops a status it can't read instead of failing the heartbeat.
-          status: z.unknown().optional()
+            .optional()
         })
         .nullish(),
       response: {
@@ -170,7 +168,6 @@ export const registerGatewayV2Router = async (
       await gatewayService.heartbeat({
         actor: req.actor,
         capabilities: req.body?.capabilities,
-        status: req.body?.status,
         userAgent: req.headers["user-agent"]
       });
 

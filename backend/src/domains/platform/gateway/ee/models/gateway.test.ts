@@ -38,10 +38,6 @@ describe("Gateway.create", () => {
       directHeartbeat: null,
       cliVersion: "0.40.0",
       cliVersionReportedAt: null,
-      reportedStatus: null,
-      reportedStatusAt: null,
-      probeStatus: null,
-      probeStatusAt: null,
       createdAt: now,
       updatedAt: now
     });

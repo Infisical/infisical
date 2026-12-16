@@ -50,7 +50,7 @@ Infisical connects to the gateway, so there's no relay in the path. Available on
 
 ## Health checks
 
-Gateways send a heartbeat every 3 minutes, and as soon as one of their connections comes up, each carrying a TTL that says how long the gateway should be treated as healthy. If no heartbeat arrives before the TTL expires, the gateway is marked unhealthy.
+Gateways send a heartbeat every 3 minutes, each carrying a TTL that says how long the gateway should be treated as healthy. If no heartbeat arrives before the TTL expires, the gateway is marked unhealthy.
 
 A gateway running both modes is probed on each transport separately, so it stays healthy while either one works. Its detail page shows the two transports individually, which is how you tell a relay outage from a direct listen one.
 
@@ -58,18 +58,9 @@ It also shows the Infisical CLI version the gateway last reported. Gateways on r
 
 Relays send a heartbeat every 30 minutes and are marked unhealthy after an hour without one.
 
-### Unhealthy gateway diagnosis
+### Troubleshoot an unhealthy gateway
 
-If a gateway is unhealthy, or one of its connections failed its last check, its detail page shows the failures, each with a suggested fix:
-
-- **Checked by Infisical:** the hop that failed when Infisical last checked the gateway, such as Infisical reaching the relay but the relay not reaching the gateway
-- **Reported by the gateway:** the last error on each of the gateway's own connections, such as a timeout when it connected to its relay
-
-A gateway can't report anything while it can't reach Infisical, so the page also shows when Infisical last heard from the gateway. Gateways on older Infisical CLI releases don't report their own errors. Upgrade them to see those errors on the page.
-
-If you select **Trigger Health Check** and the check fails, the error names the hop that failed when Infisical can tell.
-
-To check the connections from the gateway's host, run [`infisical gateway doctor`](/cli/reference#gateway-doctor) there. The page shows the command for the way the gateway runs, such as with `sudo` for a systemd service or through `kubectl exec` in Kubernetes. It needs no connection to Infisical, so it works when the page can't show anything recent. To send the details to Infisical support, run [`infisical gateway diagnostics`](/cli/reference#gateway-diagnostics). It writes a zip file on the host with the doctor results and the gateway's recent logs, with tokens, keys and passwords removed. It doesn't upload anything.
+To find out why a gateway is unhealthy, run [`infisical gateway doctor`](/cli/reference#gateway-doctor) on the gateway's host. It checks each connection to Infisical and to the relay and prints a suggested fix for each failure. It needs no connection to Infisical. To send the details to Infisical support, run [`infisical gateway diagnostics`](/cli/reference#gateway-diagnostics). It writes a zip file on the host with the doctor results and the gateway's recent logs, with tokens, keys and passwords removed. It doesn't upload anything.
 
 Infisical sends organization admins an in-app notification when a gateway or relay in the organization becomes unhealthy.
 

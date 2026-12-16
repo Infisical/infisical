@@ -16,7 +16,6 @@ import { useGetGatewayV2ById } from "@app/hooks/api/gateways-v2";
 import { GatewayConnectedResourcesSection } from "./components/GatewayConnectedResourcesSection/GatewayConnectedResourcesSection";
 import { GatewayDeploySection } from "./components/GatewayDeploySection/GatewayDeploySection";
 import { GatewayDetailsCard } from "./components/GatewayDetailsCard/GatewayDetailsCard";
-import { GatewayHealthDiagnosis } from "./components/GatewayHealthDiagnosis/GatewayHealthDiagnosis";
 import { GatewayPageHeader } from "./components/GatewayPageHeader/GatewayPageHeader";
 
 const Page = () => {
@@ -58,7 +57,6 @@ const Page = () => {
           <GatewayDetailsCard gateway={gateway} />
         </div>
         <div className="flex min-w-0 flex-col gap-y-8 lg:col-start-2 lg:row-start-1">
-          <GatewayHealthDiagnosis gateway={gateway} />
           <GatewayDeploySection
             gatewayId={gatewayId}
             gatewayName={gateway.name}

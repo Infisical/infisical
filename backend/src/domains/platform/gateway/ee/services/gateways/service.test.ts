@@ -741,67 +741,6 @@ describe("GatewayService.heartbeat", () => {
     expect((await context.gatewayStore.findById(gateway.id))?.heartbeatTTL).toBe(0);
   });
 
-  test("should store the gateway's reported status and a result for each probed transport", async () => {
-    // Setup
-    const context = setup();
-    const gateway = await withTransports(context, { direct: true, relay: true });
-    context.probeClient.replies.relay = async () => {
-      throw new Error(
-        "Failed to establish gateway mTLS: Client network socket disconnected before secure TLS connection was established"
-      );
-    };
-    const status = {
-      startedAt: "2026-12-14T10:00:00.123456789Z",
-      uptimeSeconds: 120,
-      os: "linux",
-      arch: "amd64",
-      deployMode: "systemd",
-      clockSkewSeconds: -3,
-      transports: {
-        relay: {
-          connected: false,
-          lastError: { kind: "tcp_timeout", message: "dial tcp 10.0.0.9:2222: i/o timeout", at: "2026-12-14T10:01:00Z" }
-        },
-        api: { connected: true, lastConnectedAt: "2026-12-14T10:01:30Z" },
-        future: { connected: true }
-      }
-    };
-
-    // Action
-    await context.gatewayService.heartbeat({ actor: context.gatewayActor(gateway.id), status });
-
-    // Assert
-    const stored = await context.gatewayStore.findById(gateway.id);
-    if (!stored) throw new Error("gateway missing");
-    const json = stored.toJSON();
-    const reported = json.reportedStatus as { deployMode: string; transports: Record<string, { connected: boolean }> };
-    expect(reported.deployMode).toBe("systemd");
-    expect(reported.transports.relay.connected).toBe(false);
-    expect(reported.transports.future).toBeUndefined();
-    expect(json.reportedStatusAt).toBeInstanceOf(Date);
-    const probes = (json.probeStatus as { transports: Record<string, unknown>[] }).transports;
-    expect(probes.find((probe) => probe.transport === "direct")).toMatchObject({ ok: true });
-    expect(probes.find((probe) => probe.transport === "relay")).toMatchObject({
-      ok: false,
-      hop: "relay_to_gateway",
-      kind: "not_connected_to_relay"
-    });
-  });
-
-  test("should keep the heartbeat working when the reported status can't be read", async () => {
-    // Setup
-    const context = setup();
-    const gateway = await withTransports(context, { direct: true, relay: false });
-
-    // Action
-    await context.gatewayService.heartbeat({ actor: context.gatewayActor(gateway.id), status: { uptimeSeconds: -1 } });
-
-    // Assert
-    const stored = (await context.gatewayStore.findById(gateway.id))?.toJSON();
-    expect(stored?.directHeartbeat).not.toBeNull();
-    expect(stored?.reportedStatus).toBeNull();
-  });
-
   test("should refuse a gateway with no configured transport", async () => {
     // Setup
     const context = setup();
@@ -824,31 +763,6 @@ describe("GatewayService.heartbeat", () => {
 
     // Assert
     await expect(result).rejects.toThrow(`Gateway for identity ${identity.principal.id} not found.`);
-  });
-});
-
-describe("GatewayService.triggerHeartbeat", () => {
-  test("should explain which hop failed when no transport answers", async () => {
-    // Setup
-    const context = setup();
-    const gateway = await context.addGateway();
-    const relay = await context.addRelay();
-    await context.gatewayStore.writeTransports({
-      id: gateway.id,
-      tokenVersion: 0,
-      transports: { relayId: relay.id, directAddress: null, heartbeat: null, directHeartbeat: null }
-    });
-    context.probeClient.replies.relay = async () => {
-      throw new Error("TLS connection error: connect ECONNREFUSED 10.0.0.9:8443");
-    };
-
-    // Action
-    const result = context.gatewayService.triggerHeartbeat({ actor: context.user, id: gateway.id });
-
-    // Assert
-    await expect(result).rejects.toThrow(
-      "Health check failed: Infisical could not reach the relay (the connection was refused)."
-    );
   });
 });
 

@@ -21498,12 +21498,6 @@ const (
 	GetGateway200JSONResponseBodyAuthMethod4MethodIdentity GetGateway200JSONResponseBodyAuthMethod4Method = "identity"
 )
 
-// Defines values for GetGateway200JSONResponseBodyProbeStatusTransportsTransport.
-const (
-	GetGateway200JSONResponseBodyProbeStatusTransportsTransportDirect GetGateway200JSONResponseBodyProbeStatusTransportsTransport = "direct"
-	GetGateway200JSONResponseBodyProbeStatusTransportsTransportRelay  GetGateway200JSONResponseBodyProbeStatusTransportsTransport = "relay"
-)
-
 // Defines values for UpdateGatewayJSONBodyAuthMethod0Method.
 const (
 	UpdateGatewayJSONBodyAuthMethod0MethodAws UpdateGatewayJSONBodyAuthMethod0Method = "aws"
@@ -63259,7 +63253,6 @@ type GatewayHeartbeatJSONBody1 struct {
 		SupportedAccountTypes             *[]string `json:"supported_account_types,omitempty"`
 		WindowsCertificateScan            *bool     `json:"windowsCertificateScan,omitempty"`
 	} `json:"capabilities,omitempty"`
-	Status interface{} `json:"status,omitempty"`
 }
 
 // ListIdentityProjectAdditionalPrivilegesParams defines parameters for ListIdentityProjectAdditionalPrivileges.
@@ -64852,9 +64845,6 @@ type GetGateway200JSONResponseBodyAuthMethod4Method string
 type GetGateway200JSONResponseBody_AuthMethod struct {
 	union json.RawMessage
 }
-
-// GetGateway200JSONResponseBodyProbeStatusTransportsTransport defines parameters for GetGateway.
-type GetGateway200JSONResponseBodyProbeStatusTransportsTransport string
 
 // UpdateGatewayJSONBody defines parameters for UpdateGateway.
 type UpdateGatewayJSONBody struct {
@@ -146859,65 +146849,8 @@ type GetGatewayResponse struct {
 		Id                   openapi_types.UUID  `json:"id"`
 		IdentityId           *openapi_types.UUID `json:"identityId,omitempty"`
 		Name                 string              `json:"name"`
-
-		// ProbeStatus The result of Infisical's last health check of the gateway, one entry per transport (relay or direct). A failed entry names the hop that broke (infisical_to_relay, relay_to_gateway or infisical_to_gateway), a failure kind and the error message.
-		ProbeStatus *struct {
-			Transports []struct {
-				At        string                                                      `json:"at"`
-				Hop       *string                                                     `json:"hop,omitempty"`
-				Kind      *string                                                     `json:"kind,omitempty"`
-				Message   *string                                                     `json:"message,omitempty"`
-				Ok        bool                                                        `json:"ok"`
-				Transport GetGateway200JSONResponseBodyProbeStatusTransportsTransport `json:"transport"`
-			} `json:"transports"`
-		} `json:"probeStatus"`
-
-		// ProbeStatusAt When Infisical last checked the gateway's health. Null when it never has.
-		ProbeStatusAt *time.Time          `json:"probeStatusAt,omitempty"`
-		RelayId       *openapi_types.UUID `json:"relayId,omitempty"`
-
-		// ReportedStatus The gateway's own view of its connections in its most recent heartbeat: for each of api (Infisical), relay and direct, whether it is connected and its last error with a failure kind. Also its uptime, operating system, deployment mode and clock skew against Infisical. Null for gateways older than the release that added it, and cleared when the gateway logs in again or is revoked.
-		ReportedStatus *struct {
-			Arch             string    `json:"arch"`
-			ClockSkewSeconds *int      `json:"clockSkewSeconds,omitempty"`
-			DeployMode       string    `json:"deployMode"`
-			Os               string    `json:"os"`
-			StartedAt        time.Time `json:"startedAt"`
-			Transports       struct {
-				Api *struct {
-					Connected       bool       `json:"connected"`
-					LastConnectedAt *time.Time `json:"lastConnectedAt,omitempty"`
-					LastError       *struct {
-						At      time.Time `json:"at"`
-						Kind    string    `json:"kind"`
-						Message string    `json:"message"`
-					} `json:"lastError,omitempty"`
-				} `json:"api,omitempty"`
-				Direct *struct {
-					Connected       bool       `json:"connected"`
-					LastConnectedAt *time.Time `json:"lastConnectedAt,omitempty"`
-					LastError       *struct {
-						At      time.Time `json:"at"`
-						Kind    string    `json:"kind"`
-						Message string    `json:"message"`
-					} `json:"lastError,omitempty"`
-				} `json:"direct,omitempty"`
-				Relay *struct {
-					Connected       bool       `json:"connected"`
-					LastConnectedAt *time.Time `json:"lastConnectedAt,omitempty"`
-					LastError       *struct {
-						At      time.Time `json:"at"`
-						Kind    string    `json:"kind"`
-						Message string    `json:"message"`
-					} `json:"lastError,omitempty"`
-				} `json:"relay,omitempty"`
-			} `json:"transports"`
-			UptimeSeconds int `json:"uptimeSeconds"`
-		} `json:"reportedStatus"`
-
-		// ReportedStatusAt When Infisical last received reportedStatus. Null when it never has.
-		ReportedStatusAt *time.Time `json:"reportedStatusAt,omitempty"`
-		UpdatedAt        time.Time  `json:"updatedAt"`
+		RelayId              *openapi_types.UUID `json:"relayId,omitempty"`
+		UpdatedAt            time.Time           `json:"updatedAt"`
 	}
 }
 

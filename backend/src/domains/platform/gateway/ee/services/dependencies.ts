@@ -16,7 +16,6 @@ import {
   TGatewayWithOrgName
 } from "../../ce/services/dependencies";
 import { Gateway } from "../models/gateway";
-import { TGatewayProbeStatus, TGatewayReportedStatus } from "../models/gateway-health";
 import { GatewayPool } from "../models/gateway-pool";
 import { InstanceRelayCa } from "../models/instance-relay-ca";
 import { OrgGatewayCa } from "../models/org-gateway-ca";
@@ -66,17 +65,10 @@ export type TGatewayStore = {
   rename(id: string, name: string): Promise<Gateway | null>;
   // False when no row matched {id, tokenVersion}.
   writeTransports(input: { id: string; tokenVersion: number; transports: TGatewayTransportWrite }): Promise<boolean>;
-  // reportedStatus is written only when the agent sent one it could read, so an older agent leaves it alone.
   saveAgentReport(
     id: string,
-    report: {
-      capabilities: unknown;
-      cliVersion: string | null;
-      cliVersionReportedAt: Date | null;
-      reportedStatus?: TGatewayReportedStatus;
-    }
+    report: { capabilities: unknown; cliVersion: string | null; cliVersionReportedAt: Date | null }
   ): Promise<void>;
-  saveProbeStatus(id: string, probeStatus: TGatewayProbeStatus, at: Date): Promise<void>;
   // Direct probes write directHeartbeat; relay probes write heartbeat. heartbeatTTL 0 marks every transport down.
   recordProbe(
     id: string,

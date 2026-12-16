@@ -15,7 +15,6 @@ import {
 } from "../../ce/data-access/gateway-reachability-sql";
 import { TGatewayWithOrgName } from "../../ce/services/dependencies";
 import { Gateway } from "../models/gateway";
-import { TGatewayProbeStatus, TGatewayReportedStatus } from "../models/gateway-health";
 import {
   TGatewayListItem,
   TGatewayOfflineClaim,
@@ -260,39 +259,17 @@ export class GatewayStore implements TGatewayStore {
 
   async saveAgentReport(
     id: string,
-    report: {
-      capabilities: unknown;
-      cliVersion: string | null;
-      cliVersionReportedAt: Date | null;
-      reportedStatus?: TGatewayReportedStatus;
-    }
+    report: { capabilities: unknown; cliVersion: string | null; cliVersionReportedAt: Date | null }
   ): Promise<void> {
     if (!isUuidV4(id)) return;
-    const columns: Partial<TGatewaysV2> = {
-      capabilities: report.capabilities,
-      cliVersion: report.cliVersion,
-      cliVersionReportedAt: report.cliVersionReportedAt
-    };
-    if (report.reportedStatus) {
-      columns.reportedStatus = JSON.stringify(report.reportedStatus);
-      columns.reportedStatusAt = new Date();
-    }
     try {
-      await this.connection.writer()(TableName.GatewayV2).where({ id }).update(columns);
+      await this.connection.writer()(TableName.GatewayV2).where({ id }).update({
+        capabilities: report.capabilities,
+        cliVersion: report.cliVersion,
+        cliVersionReportedAt: report.cliVersionReportedAt
+      });
     } catch (error) {
       throw new DatabaseError({ error, name: "SaveGatewayAgentReport" });
-    }
-  }
-
-  async saveProbeStatus(id: string, probeStatus: TGatewayProbeStatus, at: Date): Promise<void> {
-    if (!isUuidV4(id)) return;
-    try {
-      await this.connection
-        .writer()(TableName.GatewayV2)
-        .where({ id })
-        .update({ probeStatus: JSON.stringify(probeStatus), probeStatusAt: at });
-    } catch (error) {
-      throw new DatabaseError({ error, name: "SaveGatewayProbeStatus" });
     }
   }
 
@@ -321,11 +298,7 @@ export class GatewayStore implements TGatewayStore {
           tokenVersion: db.raw('"tokenVersion" + 1') as unknown as number,
           heartbeat: null,
           directHeartbeat: null,
-          heartbeatTTL: null,
-          reportedStatus: null,
-          reportedStatusAt: null,
-          probeStatus: null,
-          probeStatusAt: null
+          heartbeatTTL: null
         })
         .returning("tokenVersion")) as { tokenVersion: number }[];
       return row ? row.tokenVersion : null;
@@ -337,14 +310,7 @@ export class GatewayStore implements TGatewayStore {
   async clearTransports(id: string): Promise<void> {
     if (!isUuidV4(id)) return;
     try {
-      await this.connection.writer()(TableName.GatewayV2).where({ id }).update({
-        relayId: null,
-        directAddress: null,
-        reportedStatus: null,
-        reportedStatusAt: null,
-        probeStatus: null,
-        probeStatusAt: null
-      });
+      await this.connection.writer()(TableName.GatewayV2).where({ id }).update({ relayId: null, directAddress: null });
     } catch (error) {
       throw new DatabaseError({ error, name: "ClearGatewayTransports" });
     }

@@ -70,65 +70,7 @@ export type GatewayAuthMethodView =
 
 export type TGatewayV2WithAuthMethod = TGatewayV2 & {
   authMethod: GatewayAuthMethodView;
-  reportedStatus?: TGatewayReportedStatus | null;
-  reportedStatusAt?: string | null;
-  probeStatus?: TGatewayProbeStatus | null;
-  probeStatusAt?: string | null;
 };
-
-export enum GatewayFailureKind {
-  Dns = "dns",
-  TcpRefused = "tcp_refused",
-  TcpTimeout = "tcp_timeout",
-  TlsUntrusted = "tls_untrusted",
-  CertExpired = "cert_expired",
-  Proxy = "proxy",
-  SshAuth = "ssh_auth",
-  ClockSkew = "clock_skew",
-  ConnectionClosed = "connection_closed",
-  HttpStatus = "http_status",
-  NotConnectedToRelay = "not_connected_to_relay",
-  GatewayUnresponsive = "gateway_unresponsive",
-  NoRelayAssigned = "no_relay_assigned",
-  Unknown = "unknown"
-}
-
-export enum GatewayProbeHop {
-  InfisicalToRelay = "infisical_to_relay",
-  RelayToGateway = "relay_to_gateway",
-  InfisicalToGateway = "infisical_to_gateway"
-}
-
-export type TGatewayReportedTransport = {
-  connected: boolean;
-  lastConnectedAt?: string;
-  lastError?: { kind: string; message: string; at: string };
-};
-
-export type TGatewayReportedStatus = {
-  startedAt: string;
-  uptimeSeconds: number;
-  os: string;
-  arch: string;
-  deployMode: string;
-  clockSkewSeconds?: number;
-  transports: {
-    api?: TGatewayReportedTransport;
-    relay?: TGatewayReportedTransport;
-    direct?: TGatewayReportedTransport;
-  };
-};
-
-export type TGatewayProbeResult = {
-  transport: "relay" | "direct";
-  ok: boolean;
-  at: string;
-  hop?: GatewayProbeHop;
-  kind?: GatewayFailureKind;
-  message?: string;
-};
-
-export type TGatewayProbeStatus = { transports: TGatewayProbeResult[] };
 
 export type SettableAuthMethodInput =
   | {

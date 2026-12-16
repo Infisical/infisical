@@ -11,7 +11,6 @@ import { format, formatDistanceToNowStrict } from "date-fns";
 
 import type { TGatewayPool } from "@app/hooks/api/gateway-pools/types";
 import {
-  getGatewayHealthCheckError,
   getGatewayTransportHealth,
   getLastSeenHeartbeat,
   isGatewayHealthy
@@ -70,9 +69,8 @@ export const useGatewayHealthCheck = () => {
     try {
       await heartbeat.mutateAsync(id);
       toast({ tone: "ok", title: "Health check successful, the gateway is healthy" });
-    } catch (error) {
-      const { title, text } = getGatewayHealthCheckError(error);
-      toast({ tone: "bad", title, description: text });
+    } catch {
+      toast({ tone: "bad", title: "Health check failed, the gateway is unreachable" });
     } finally {
       setChecking((current) => {
         const next = new Set(current);

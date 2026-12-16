@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@app/config/request";
 
 import { TGatewayConnectedResources, TGatewayV2WithAuthMethod } from "./types";
-import { getGatewayDiagnosis } from "./utils";
 
 export const gatewaysV2QueryKeys = {
   allKey: () => ["gateways-v2"],
@@ -42,19 +41,6 @@ export const useGetGatewayConnectedResources = (gatewayId: string) => {
   return useQuery(gatewaysV2QueryKeys.connectedResources(gatewayId));
 };
 
-const GATEWAY_REFETCH_MS = 30_000;
-
 export const useGetGatewayV2ById = (gatewayId: string) => {
-  return useQuery({
-    ...gatewaysV2QueryKeys.byId(gatewayId),
-    // Refresh while a diagnosis is shown, or while a new gateway waits for its first connection.
-    refetchInterval: (query) => {
-      const gateway = query.state.data;
-      if (!gateway) return false;
-      const awaitingFirstConnection = !gateway.relayId && !gateway.directAddress;
-      return awaitingFirstConnection || getGatewayDiagnosis(gateway).show
-        ? GATEWAY_REFETCH_MS
-        : false;
-    }
-  });
+  return useQuery(gatewaysV2QueryKeys.byId(gatewayId));
 };
