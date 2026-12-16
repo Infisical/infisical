@@ -48,6 +48,8 @@ import {
 } from "./gitlab-secret-scanning-types";
 
 const PROJECT_HOOK_CONCURRENCY = 5;
+// GitLab returns 20 per page unless asked, and at most 100.
+const GITLAB_MAX_PAGE_SIZE = 100;
 
 type TGitLabProjectHook = { projectId: number; projectName: string; hookId: number };
 
@@ -341,8 +343,8 @@ export const GitLabSecretScanningFactory = ({
 
     const projects =
       config.scope === GitLabDataSourceScope.Account
-        ? await client.Projects.all({ membership: true, archived: false })
-        : await client.Groups.allProjects(config.groupId, { archived: false });
+        ? await client.Projects.all({ membership: true, archived: false, perPage: GITLAB_MAX_PAGE_SIZE })
+        : await client.Groups.allProjects(config.groupId, { archived: false, perPage: GITLAB_MAX_PAGE_SIZE });
 
     return projects.map(({ id, pathWithNamespace }) => ({
       name: pathWithNamespace,
