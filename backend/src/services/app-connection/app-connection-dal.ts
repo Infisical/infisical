@@ -204,15 +204,18 @@ export const appConnectionDALFactory = (db: TDbClient) => {
     return parseInt(String(result?.count || "0"), 10);
   };
 
-  // Org- and project-scoped connections both count.
+  // Org- and project-scoped connections both count. Those in a project waiting out its deletion grace period are
+  // hidden from the list, so the customer couldn't delete them to free a slot.
   const countInOrgTree = async (rootOrgId: string, tx?: Knex) => {
     const knex = tx || db.replicaNode();
     const result = await knex(TableName.AppConnection)
+      .leftJoin(TableName.Project, `${TableName.AppConnection}.projectId`, `${TableName.Project}.id`)
       .whereIn(`${TableName.AppConnection}.orgId`, orgTreeIds(knex, rootOrgId))
-      .count("id")
+      .whereNull(`${TableName.Project}.deleteAfter`)
+      .count(`${TableName.AppConnection}.id`, { as: "count" })
       .first();
 
-    return parseInt(String(result?.count || "0"), 10);
+    return parseInt(String((result as { count?: string | number } | undefined)?.count || "0"), 10);
   };
 
   // Device posture keeps connection IDs in JSON, so no foreign key stops a delete

@@ -57,7 +57,11 @@ export class InMemoryPrivilegeStore implements TPrivilegeStore {
   }
 
   async countForActor(scope: TActorPrivilegeScope) {
-    return (await this.listForActor(scope)).length;
+    const now = new Date();
+    return (await this.listForActor(scope)).filter(
+      (privilege) =>
+        !(privilege.isTemporary && privilege.temporaryAccessEndTime && privilege.temporaryAccessEndTime <= now)
+    ).length;
   }
 
   async listForActorWithApprovalStatus(scope: TActorPrivilegeScope) {

@@ -213,7 +213,8 @@ export class AlertLifecycleService implements TAlertLifecycleService {
       channels: [channel],
       limitedPerResource: Boolean(resourceId && provider.supportsMultipleAlertsPerEvent),
       resourceName: null,
-      limits: ResourceLimits.none()
+      limits: ResourceLimits.none(),
+      scopeLimitExemptResourceTypes: []
     });
   }
 

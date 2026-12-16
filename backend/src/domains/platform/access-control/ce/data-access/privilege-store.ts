@@ -88,7 +88,15 @@ export class PrivilegeStore implements TPrivilegeStore {
 
   async countForActor(scope: TActorPrivilegeScope, options?: TReadOptions): Promise<number> {
     try {
-      const result = await ofActor(this.connection.reader(options), scope).count({ count: "*" }).first();
+      // Nothing reaps expired temporary privileges (approved access requests leave one each), so skip them here.
+      const result = await ofActor(this.connection.reader(options), scope)
+        .whereNot((qb) => {
+          void qb
+            .where(`${TableName.AdditionalPrivilege}.isTemporary`, true)
+            .where(`${TableName.AdditionalPrivilege}.temporaryAccessEndTime`, "<=", new Date());
+        })
+        .count({ count: "*" })
+        .first();
       return toCount((result as { count?: string | number } | undefined)?.count);
     } catch (error) {
       throw new DatabaseError({ error, name: "CountActorPrivileges" });

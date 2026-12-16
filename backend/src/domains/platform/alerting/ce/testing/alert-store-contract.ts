@@ -450,13 +450,38 @@ export const describeAlertStoreContract = (name: string, setup: () => Promise<TA
 
         // Action
         const [inProject, inOrg] = await Promise.all([
-          harness.alertStore.countInScope({ orgId, projectId }),
-          harness.alertStore.countInScope({ orgId, projectId: null })
+          harness.alertStore.countInScope({ orgId, projectId, excludeResourceTypes: [] }),
+          harness.alertStore.countInScope({ orgId, projectId: null, excludeResourceTypes: [] })
         ]);
 
         // Assert
         expect(inProject).toBe(2);
         expect(inOrg).toBe(1);
+      });
+
+      test("should skip platform-created alerts and the excluded resource types", async () => {
+        // Setup
+        const harness = await setup();
+        const orgId = await harness.newOrgId();
+        const projectId = await harness.newProjectId(orgId);
+        await createAlertWithChannels(harness, { orgId, projectId, resourceType: "cert-manager.application" });
+        await createAlertWithChannels(harness, {
+          orgId,
+          projectId,
+          resourceType: "secret-sync",
+          createdByActorType: "platform"
+        });
+        await createAlertWithChannels(harness, { orgId, projectId, resourceType: "secret.reminder" });
+
+        // Action
+        const count = await harness.alertStore.countInScope({
+          orgId,
+          projectId,
+          excludeResourceTypes: ["secret.reminder"]
+        });
+
+        // Assert
+        expect(count).toBe(1);
       });
     });
 

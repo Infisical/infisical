@@ -222,6 +222,18 @@ describe("alert service", () => {
     expect(await storedAlerts(ctx, MULTIPLE_ALERTS_RESOURCE_TYPE)).toHaveLength(2);
   });
 
+  test("lets a provider exempt from the scope cap create past it", async () => {
+    const ctx = setup(
+      { supportsMultipleAlertsPerEvent: true, exemptFromScopeAlertLimit: true },
+      MULTIPLE_ALERTS_RESOURCE_TYPE
+    );
+    ctx.licenseService.setPlan(ORG_ID, { platformAlertsPerScopeLimit: 1 });
+    await ctx.service.createAlert(ctx.validCreate({ resourceId: "resource-1" }));
+    await ctx.service.createAlert(ctx.validCreate({ resourceId: "resource-2" }));
+
+    expect(await storedAlerts(ctx, MULTIPLE_ALERTS_RESOURCE_TYPE)).toHaveLength(2);
+  });
+
   test("does not count the scope's alerts when the plan has no cap", async () => {
     const ctx = setup();
     const countSpy = vi.spyOn(ctx.stores.alertStore, "countInScope");

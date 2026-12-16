@@ -55,6 +55,9 @@ export type TUpdateAlertInput = {
   channels?: TAlertChannelInput[];
 };
 
+const scopeLimitExemptResourceTypes = (registry: TAlertProviderRegistry) =>
+  registry.resourceTypes().filter((resourceType) => registry.require(resourceType).exemptFromScopeAlertLimit);
+
 // An alert write that passed every check, ready for applyAlertWritePlan inside a transaction.
 export type TAlertWritePlan =
   | {
@@ -67,6 +70,7 @@ export type TAlertWritePlan =
       resourceName: string | null;
       // Resolve before the tx. Platform-created alerts pass none().
       limits: ResourceLimits;
+      scopeLimitExemptResourceTypes: string[];
     }
   | {
       kind: "update";
@@ -175,7 +179,10 @@ export const planAlertCreate = async (
       channels,
       limitedPerResource: Boolean(input.resourceId && provider.supportsMultipleAlertsPerEvent),
       resourceName: null,
-      limits: await deps.licenseService.getResourceLimits(orgId)
+      limits: provider.exemptFromScopeAlertLimit
+        ? ResourceLimits.none()
+        : await deps.licenseService.getResourceLimits(orgId),
+      scopeLimitExemptResourceTypes: scopeLimitExemptResourceTypes(deps.registry)
     },
     cipher
   };
@@ -364,7 +371,11 @@ const applyCreate = async (stores: TAlertingStores, plan: Extract<TAlertWritePla
     const scopeName = alert.projectId ? "project" : "organization";
     plan.limits.assertWithin({
       limit: ResourceLimit.AlertsPerScope,
-      used: await stores.alertStore.countInScope({ orgId: alert.orgId, projectId: alert.projectId }),
+      used: await stores.alertStore.countInScope({
+        orgId: alert.orgId,
+        projectId: alert.projectId,
+        excludeResourceTypes: plan.scopeLimitExemptResourceTypes
+      }),
       describe: (max) =>
         `This ${scopeName} already has the maximum of ${max} alerts. Delete alerts you no longer use before creating another.`
     });

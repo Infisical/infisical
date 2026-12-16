@@ -142,8 +142,8 @@ export const identityAccessTokenDALFactory = (db: TDbClient) => {
     );
   };
 
-  // Skips used-up and expired tokens (same rules as removeExpiredTokens) so dead ones don't hold a slot until the
-  // daily prune.
+  // Renewal only re-signs the JWT and use counts live in Redis, so the row can't say a token is dead until its max TTL
+  // has passed. A max TTL of 0 (periodic or unbounded) renews forever and always holds a slot.
   const countActiveByIdentityAndAuthMethod = async (
     { identityId, authMethod }: { identityId: string; authMethod: string },
     tx?: Knex
@@ -153,18 +153,9 @@ export const identityAccessTokenDALFactory = (db: TDbClient) => {
         .where({ identityId, authMethod, isAccessTokenRevoked: false })
         .whereNot((qb) => {
           void qb
-            .where("accessTokenNumUsesLimit", ">", 0)
-            .andWhere(
-              "accessTokenNumUses",
-              ">=",
-              db.ref("accessTokenNumUsesLimit").withSchema(TableName.IdentityAccessToken)
-            );
-        })
-        .whereNot((qb) => {
-          void qb
-            .where("accessTokenTTL", ">", 0)
+            .where("accessTokenMaxTTL", ">", 0)
             .andWhereRaw(
-              `COALESCE("${TableName.IdentityAccessToken}"."accessTokenLastRenewedAt", "${TableName.IdentityAccessToken}"."createdAt") + make_interval(secs => LEAST("${TableName.IdentityAccessToken}"."accessTokenTTL", ?)) < NOW()`,
+              `"${TableName.IdentityAccessToken}"."createdAt" + make_interval(secs => LEAST("${TableName.IdentityAccessToken}"."accessTokenMaxTTL", ?)) < NOW()`,
               [MAX_IDENTITY_ACCESS_TOKEN_TTL_SECONDS]
             );
         })

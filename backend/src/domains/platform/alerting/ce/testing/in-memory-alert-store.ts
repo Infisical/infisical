@@ -1,4 +1,5 @@
 import { StateConflictError } from "@app/domains/lib/errors";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 
 import { Alert } from "../models/alert";
@@ -101,9 +102,14 @@ export class InMemoryAlertStore implements TAlertStore {
     ).length;
   }
 
-  async countInScope(input: { orgId: string; projectId: string | null }) {
-    return this.stored().filter((alert) => alert.orgId === input.orgId && alert.projectId === (input.projectId || null))
-      .length;
+  async countInScope(input: { orgId: string; projectId: string | null; excludeResourceTypes: string[] }) {
+    return this.stored().filter(
+      (alert) =>
+        alert.orgId === input.orgId &&
+        alert.projectId === (input.projectId || null) &&
+        alert.createdByActorType !== ActorType.PLATFORM &&
+        !input.excludeResourceTypes.includes(alert.resourceType)
+    ).length;
   }
 
   async listBySelector(selector: TAlertSelector) {
