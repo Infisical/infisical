@@ -145,7 +145,7 @@ export const RenewCaDialog = ({
             {provider ? `Renew via ${provider}` : "Renew"}
           </Button>
           <Button
-            variant="outline"
+            variant="ghost"
             disabledReason={pending ? "Wait for the renewal to finish" : undefined}
             onClick={close}
           >
@@ -250,7 +250,7 @@ export const GenerateRootCertificateDialog = ({
             Generate certificate
           </Button>
           <Button
-            variant="outline"
+            variant="ghost"
             disabledReason={
               generate.isPending ? "Wait for the certificate to be generated" : undefined
             }

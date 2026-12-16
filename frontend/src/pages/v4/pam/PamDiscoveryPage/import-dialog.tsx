@@ -221,7 +221,7 @@ const ImportForm = ({
         <SmallText muted>{footnote}</SmallText>
       </Stack>
       <DialogFooter>
-        <Button variant="outline" onClick={onClose}>
+        <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
         <Button

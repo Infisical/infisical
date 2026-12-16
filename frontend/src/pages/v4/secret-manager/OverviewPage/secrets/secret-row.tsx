@@ -92,6 +92,7 @@ import {
 import { environmentLabel } from "./flows/shared";
 import { KeyAnnotateDialog, type KeyAnnotation } from "./key-scope/key-annotate-dialog";
 import { keyTargets } from "./key-scope/targets";
+import { annotationChange, useOverviewAnalytics } from "./overview-analytics";
 import {
   ChildSelectCell,
   ChildSelectHead,
@@ -823,6 +824,61 @@ function SecretActionsRow({
   const actions = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState<Overlay[]>([]);
   if (open && !seen.includes(open)) setSeen([...seen, open]);
+  const overviewAnalytics = useOverviewAnalytics();
+  const annotationSession = useRef<{
+    type: AnnotationKind;
+    entryPoint: "name-cell-icon" | "annotate-menu";
+  }>(undefined);
+  const annotationValue = (
+    type: AnnotationKind,
+    from: Partial<Pick<Secret, AnnotationKind>> = secret
+  ) => JSON.stringify(type === "reminder" ? (from.reminder ?? null) : (from[type] ?? null));
+  const isEmptyAnnotation = (
+    type: AnnotationKind,
+    from: Partial<Pick<Secret, AnnotationKind>> = secret
+  ) => {
+    if (type === "comment") return !from.comment;
+    if (type === "reminder") return !from.reminder;
+    return !from[type]?.length;
+  };
+  const closeAnnotation = (saved?: Partial<Pick<Secret, AnnotationKind>>) => {
+    const session = annotationSession.current;
+    if (!session) return;
+    annotationSession.current = undefined;
+    const change =
+      saved &&
+      session.type in saved &&
+      annotationValue(session.type, saved) !== annotationValue(session.type)
+        ? annotationChange(isEmptyAnnotation(session.type), isEmptyAnnotation(session.type, saved))
+        : undefined;
+    let phase: "submitted" | "staged" | "canceled" = "canceled";
+    if (change) phase = ctx.single && session.type !== "reminder" ? "staged" : "submitted";
+    overviewAnalytics.annotation({
+      annotationType: session.type,
+      entryPoint: session.entryPoint,
+      phase,
+      change
+    });
+  };
+  const annotationOpen =
+    open === "comment" || open === "tags" || open === "metadata" || open === "reminder"
+      ? open
+      : undefined;
+  useEffect(() => {
+    if (annotationSession.current?.type === annotationOpen) return;
+    closeAnnotation();
+    if (!annotationOpen) return;
+    annotationSession.current = {
+      type: annotationOpen,
+      entryPoint: origin?.hasAttribute("data-annotation") ? "name-cell-icon" : "annotate-menu"
+    };
+    overviewAnalytics.annotation({
+      annotationType: annotationOpen,
+      entryPoint: annotationSession.current.entryPoint,
+      phase: "opened"
+    });
+  }, [annotationOpen]);
+  useEffect(() => () => closeAnnotation(), []);
   const loader = useValueLoader();
   const adapter = useV4Adapter("secrets");
   const createReminder = adapter.useCreateReminder(secret.id);
@@ -889,6 +945,7 @@ function SecretActionsRow({
   const overrideBlock =
     secret.override !== undefined ? "Override already exists" : describeDenied(["*"]);
   const update: SecretUpdate = (target, patch, feedback) => {
+    closeAnnotation(patch);
     const saved = handlers.onUpdate(target, patch, feedback);
     setOpen(undefined);
     return saved;
@@ -1205,6 +1262,7 @@ function SecretActionsRow({
                 if (!next) setOpen(undefined);
               }}
               onSave={(reminder, channels) => {
+                closeAnnotation({ reminder });
                 const request = reminder
                   ? createReminder.mutateAsync({
                       secretId: secret.id,

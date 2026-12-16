@@ -95,7 +95,7 @@ export const EditInstallationModal = ({ isOpen, onClose, projectId, installation
             )}
           />
           <DialogFooter className="mt-6">
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
             </Button>
             <Button

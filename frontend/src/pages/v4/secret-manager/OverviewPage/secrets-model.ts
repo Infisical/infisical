@@ -8,6 +8,7 @@ export type ResourceApplyOptions = {
   failureTitle?: string;
   onSecretApplied?: (secret: Secret) => void;
   knownTags?: readonly WsTag[];
+  onApplied?: (outcome: { approvalOnly: boolean }) => void;
 };
 
 export type ResourceKind =

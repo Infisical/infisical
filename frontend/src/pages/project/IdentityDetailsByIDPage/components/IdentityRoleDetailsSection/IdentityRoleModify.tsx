@@ -379,7 +379,7 @@ export const IdentityRoleModify = ({ identityProjectMembership, onClose }: Props
       <SheetFooter className="justify-end border-t">
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           isDisabled={roleForm.formState.isSubmitting}
           onClick={onClose}
         >

@@ -1263,7 +1263,7 @@ export const ServiceSheet = ({
               <AlertDialogDescription>{membersNotice?.description}</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel variant="outline">Cancel</AlertDialogCancel>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
               <AlertDialogAction
                 variant="danger"
                 onClick={() => {
