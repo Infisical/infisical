@@ -211,6 +211,13 @@ export type TSecretScanningFactoryListRawResources<T extends TSecretScanningData
   dataSource: T
 ) => Promise<Pick<TSecretScanningResources, "externalId" | "name">[]>;
 
+// One provider call for one resource. Returns undefined when the provider no longer has it, or the connection
+// can't see it.
+export type TSecretScanningFactoryGetResourceName<T extends TSecretScanningDataSourceWithConnection> = (
+  dataSource: T,
+  externalId: string
+) => Promise<string | undefined>;
+
 export type TSecretScanningFactoryGetDiffScanResourcePayload<
   P extends TQueueSecretScanningResourceDiffScan["payload"]
 > = (payload: P) => Pick<TSecretScanningResources, "externalId" | "name">;
@@ -340,6 +347,7 @@ export type TSecretScanningFactory<
   E extends TQueueSecretScanningDataSourceEvent["event"] = TQueueSecretScanningDataSourceEvent["event"]
 > = (params: TSecretScanningFactoryParams) => {
   listRawResources: TSecretScanningFactoryListRawResources<T>;
+  getResourceName: TSecretScanningFactoryGetResourceName<T>;
   getFullScanPath: TSecretScanningFactoryGetFullScanPath<T>;
   initialize: TSecretScanningFactoryInitialize<I, T["connection"] | undefined, C>;
   postInitialization: TSecretScanningFactoryPostInitialization<I, T["connection"] | undefined, C>;

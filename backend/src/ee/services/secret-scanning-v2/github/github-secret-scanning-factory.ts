@@ -15,6 +15,7 @@ import {
   TSecretScanningFactoryGetRealtimeScanReport,
   TSecretScanningFactoryGetDiffScanResourcePayload,
   TSecretScanningFactoryGetFullScanPath,
+  TSecretScanningFactoryGetResourceName,
   TSecretScanningFactoryGetScanReport,
   TSecretScanningFactoryInitialize,
   TSecretScanningFactoryListRawResources,
@@ -26,7 +27,11 @@ import {
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-types";
 import { BadRequestError } from "@app/lib/errors";
 import { BasicRepositoryRegex } from "@app/lib/regex";
-import { listGitHubRadarRepositories, TGitHubRadarConnection } from "@app/services/app-connection/github-radar";
+import {
+  getGitHubRadarClient,
+  listGitHubRadarRepositories,
+  TGitHubRadarConnection
+} from "@app/services/app-connection/github-radar";
 
 import {
   createPullRequestScanReport,
@@ -96,6 +101,22 @@ export const GitHubSecretScanningFactory = ({ instanceConfigService }: TSecretSc
       name: full_name,
       externalId: id.toString()
     }));
+  };
+
+  const getResourceName: TSecretScanningFactoryGetResourceName<TGitHubDataSourceWithConnection> = async (
+    { connection },
+    externalId
+  ) => {
+    const client = await getGitHubRadarClient(connection, instanceConfigService);
+
+    try {
+      // GitHub serves a repository by its ID on this route, which its REST reference doesn't list.
+      const response = await client.request("GET /repositories/{repository_id}", { repository_id: externalId });
+      return (response.data as { full_name: string }).full_name;
+    } catch (error) {
+      if ((error as { status?: number }).status === 404) return undefined;
+      throw error;
+    }
   };
 
   const getFullScanPath: TSecretScanningFactoryGetFullScanPath<TGitHubDataSourceWithConnection> = async ({
@@ -224,6 +245,7 @@ export const GitHubSecretScanningFactory = ({ instanceConfigService }: TSecretSc
     initialize,
     postInitialization,
     listRawResources,
+    getResourceName,
     getFullScanPath,
     getDiffScanResourcePayload,
     getDiffScanFindingsPayload,

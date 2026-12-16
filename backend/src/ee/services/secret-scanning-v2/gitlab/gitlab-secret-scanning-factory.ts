@@ -16,6 +16,7 @@ import {
   TSecretScanningFactoryGetDiffScanFindingsPayload,
   TSecretScanningFactoryGetDiffScanResourcePayload,
   TSecretScanningFactoryGetFullScanPath,
+  TSecretScanningFactoryGetResourceName,
   TSecretScanningFactoryInitialize,
   TSecretScanningFactoryListRawResources,
   TSecretScanningFactoryParams,
@@ -349,6 +350,25 @@ export const GitLabSecretScanningFactory = ({
     }));
   };
 
+  const getResourceName: TSecretScanningFactoryGetResourceName<TGitLabDataSourceWithConnection> = async (
+    { connection },
+    externalId
+  ) => {
+    const client = await getGitLabConnectionClient(
+      connection,
+      appConnectionDAL,
+      kmsDataKeyService,
+      instanceConfigService
+    );
+
+    try {
+      return (await client.Projects.show(externalId)).pathWithNamespace;
+    } catch (error) {
+      if (error instanceof GitbeakerRequestError && error.cause?.response.status === 404) return undefined;
+      throw error;
+    }
+  };
+
   const getFullScanPath: TSecretScanningFactoryGetFullScanPath<TGitLabDataSourceWithConnection> = async ({
     dataSource,
     resourceName,
@@ -513,6 +533,7 @@ export const GitLabSecretScanningFactory = ({
 
   return {
     listRawResources,
+    getResourceName,
     getFullScanPath,
     initialize,
     postInitialization,

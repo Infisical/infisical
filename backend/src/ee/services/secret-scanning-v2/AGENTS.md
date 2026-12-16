@@ -5,6 +5,10 @@ Read before changing scan triggers, `secret-scanning-v2-queue.ts`, findings, or 
 - A scan's `trigger` (`SecretScanningScanTrigger`) records what started it, separate from `type` (`historical` /
   `realtime`). `metadata` (jsonb) holds trigger-specific data, is parsed by trigger, and is never returned raw by
   the API.
+- Queueing a full scan never calls the provider. `queueDataSourceFullScan` runs in the request and reads only the
+  data source's own resources, because listing everything a connection can access (`listRawResources`) outlasts the
+  request timeout on a large account. The scan job asks the provider for its one resource (`getResourceName`): it
+  saves a rename there, and fails the scan when the provider no longer has the resource.
 - `secret-scanning-v2-queue.ts` stays provider-agnostic. Provider behavior goes behind optional hooks on the data
   source factory (`getRealtimeScanReport` / `getScanReport` for reporting a scan back, `processEvent` for webhook
   events beyond pushes), never behind a provider check in the queue.

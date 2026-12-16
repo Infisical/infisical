@@ -1115,9 +1115,13 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
 
   // Locks the data source's resources until the transaction ends, so concurrent scan requests check for in-flight
   // scans one at a time. Ordered so two lockers take the rows in the same order and can't deadlock.
-  const findResourcesByDataSourceIdForUpdate = async (dataSourceId: string, tx: Knex) => {
+  const findResourcesByDataSourceIdForUpdate = async (
+    dataSourceId: string,
+    externalId: string | undefined,
+    tx: Knex
+  ) => {
     try {
-      return await tx(TableName.SecretScanningResource).where({ dataSourceId }).orderBy("id").forUpdate();
+      return await tx(TableName.SecretScanningResource).where({ dataSourceId, externalId }).orderBy("id").forUpdate();
     } catch (error) {
       throw new DatabaseError({ error, name: "Find For Update - Secret Scanning Resource" });
     }
