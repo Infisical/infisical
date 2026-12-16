@@ -99,6 +99,7 @@ import type {
 import type { SecretSync } from "@app/hooks/api/secretSyncs/enums";
 import type { TCreateSecretSyncDTO } from "@app/hooks/api/secretSyncs/types";
 import { type EnvironmentScrollProps, useEnvironmentScroll } from "@app/hooks/useEnvironmentScroll";
+import { groupBy } from "@app/lib/fn/array";
 import { hasSecretReadValueOrDescribePermission } from "@app/lib/fn/permission";
 import { normalizeFolderPath } from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
 
@@ -1908,6 +1909,30 @@ const OverviewPageContent = () => {
         feedback,
         undefined,
         onFieldError
+      );
+    },
+    onUpdateTargets: async (updates) => {
+      const before = resourcesRef.current;
+      const knownTags = await ensureTags(updates.flatMap(({ patch }) => patch.tags ?? [])).catch(
+        (error: unknown) => error
+      );
+      return Promise.all(
+        Object.values(groupBy(updates, ({ secret }) => secret.environment)).map(async (group) => {
+          const { environment } = group[0].secret;
+          if (!Array.isArray(knownTags))
+            return { environment, status: "failed" as const, error: errorText(knownTags) };
+          const patches = new Map(group.map(({ secret, patch }) => [secret.id, patch]));
+          const after = before.map((resource): Resource => {
+            const patch = patches.get(resource.id);
+            return patch && resource.kind === "secret" ? { ...resource, ...patch } : resource;
+          });
+          try {
+            const { held } = await runApply(before, after, { quiet: true, knownTags });
+            return { environment, status: held.length ? ("held" as const) : ("written" as const) };
+          } catch (error) {
+            return { environment, status: "failed" as const, error: errorText(error) };
+          }
+        })
       );
     },
     onNavigate: (environment, nextPath, key) => {

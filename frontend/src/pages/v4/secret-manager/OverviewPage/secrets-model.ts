@@ -1,11 +1,13 @@
 import type { TChannelForm } from "@app/hooks/api/alerts/types";
 import type { HoneyTokenManagedBy, HoneyTokenType } from "@app/hooks/api/honeyTokens/enums";
+import type { WsTag } from "@app/hooks/api/tags/types";
 
 export type ResourceApplyOptions = {
   shouldOverwrite?: boolean;
   quiet?: boolean;
   failureTitle?: string;
   onSecretApplied?: (secret: Secret) => void;
+  knownTags?: readonly WsTag[];
 };
 
 export type ResourceKind =

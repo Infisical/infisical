@@ -22,6 +22,14 @@ export type SecretUpdate = (
   onFieldError?: (message: string) => void
 ) => Promise<boolean>;
 
+export type TargetUpdate = { secret: Secret; patch: Pick<SecretPatch, "comment" | "tags"> };
+
+export type TargetOutcome = {
+  environment: string;
+  status: "written" | "held" | "failed";
+  error?: string;
+};
+
 type Of<K extends Resource["kind"]> = Extract<Resource, { kind: K }>;
 
 export type RowAction =
