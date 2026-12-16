@@ -3,13 +3,15 @@ title: "Additional privileges"
 description: "Grant specific, scoped privileges to users and machine identities on top of their predefined roles."
 ---
 
-Infisical's [role-based access controls](./role-based-access-controls) let you define predefined permission sets for [users](/documentation/platform/identities/user-identities) and [machine identities](/documentation/platform/identities/machine-identities). However, there are cases where a specific user or machine identity needs access beyond what their assigned roles provide — without creating an entirely new role.
+Infisical's [role-based access controls](./role-based-access-controls) let you define predefined permission sets for [users](/documentation/platform/identities/user-identities) and [machine identities](/documentation/platform/identities/machine-identities). Sometimes one user or machine identity needs access that their roles don't give, and creating a new role for them would be too much.
 
 **Additional Privileges** let you grant scoped, fine-grained permissions to individual users or machine identities within a project. Use them when you need to:
 
 - Grant access to a specific secret path that the member's current role doesn't cover.
 - Provide temporary, time-bound access for a particular task or incident.
 - Layer extra permissions on top of existing roles without affecting other members who share those roles.
+
+You can add additional privileges on every Infisical plan, including the free plan and self-hosted instances without a license. Unlike [custom roles](./role-based-access-controls), they don't need a paid plan.
 
 <Info>
   If you find yourself assigning the same additional privileges repeatedly, consider creating a [custom role](./role-based-access-controls) instead.
@@ -28,12 +30,12 @@ Additional privileges can be configured through the Infisical Dashboard or the A
         ![Select a member](/images/platform/access-controls/additional-privileges/access-control-select-user.png)
       </Step>
       <Step title="Add additional privileges">
-        In the member detail view, click the **Add Additional Privileges** button. This opens a configuration panel for the new privilege.
+        In the member detail view, select **Add Additional Privileges**. This opens a configuration panel for the new privilege.
 
         ![Add Additional Privileges button](/images/platform/access-controls/additional-privileges/user-details-add-additional-privileges-button.png)
       </Step>
       <Step title="Add policies">
-        Click the **Add Policies** button to open the policy selector dropdown.
+        Select **Add Policies** to open the policy selector dropdown.
 
         ![Add Policies button](/images/platform/access-controls/additional-privileges/additional-privilege-add-policies-button.png)
       </Step>
@@ -45,14 +47,14 @@ Additional privileges can be configured through the Infisical Dashboard or the A
       <Step title="Configure the privilege">
         Fill in the privilege details and configure each policy you selected:
 
-        - **Privilege Name** — A slug-friendly identifier for the privilege.
-        - **Duration** — How long the privilege remains active. Defaults to **Permanent**. Set a limited duration for [temporary access](/documentation/platform/access-controls/temporary-access) grants.
-        - **Policies** — The specific permission policies (e.g., read/write access to certain secret paths) included in this privilege.
+        - **Privilege Name**: A slug-friendly identifier for the privilege.
+        - **Duration**: How long the privilege remains active. Defaults to **Permanent**. Set a limited duration for [temporary access](/documentation/platform/access-controls/temporary-access) grants.
+        - **Policies**: The specific permission policies (e.g., read/write access to certain secret paths) included in this privilege.
 
         ![Configure policies](/images/platform/access-controls/additional-privileges/additional-privilege-configure-policies.png)
       </Step>
       <Step title="Save the privilege">
-        Click **Save** to apply the additional privilege. It takes effect immediately.
+        Select **Save** to apply the additional privilege. It takes effect immediately.
 
         ![Save button](/images/platform/access-controls/additional-privileges/additional-privilege-save-button.png)
       </Step>
@@ -125,3 +127,44 @@ Additional privileges can be configured through the Infisical Dashboard or the A
     For the full list of request parameters, supported subjects, actions, and condition operators, see the [API reference](/api-reference/endpoints/identity-specific-privilege/v2/create).
   </Tab>
 </Tabs>
+
+## Limit a member to one environment
+
+An additional privilege only adds permissions to the member's roles. To give someone access to one environment and nothing else, give them the **No Access** project role and grant that environment through an additional privilege. For example, to let a contractor read and change secrets in `dev` but not in `staging` or `prod`:
+
+<Steps>
+  <Step>
+    In your project, go to **Access Control** > **Users**. Add the user with **Add Members**, or select a user who is already a member, and set their role to **No Access**. For a machine identity, use the **Machine Identities** tab instead.
+  </Step>
+  <Step>
+    Select the user, then select **Add Additional Privileges**.
+  </Step>
+  <Step>
+    Select **Add Policies**, then select **Secrets**.
+  </Step>
+  <Step>
+    In the rule, leave **Allow** selected and select the actions the member needs. For read and write access, select **Describe Secret**, **Read Value**, **Create**, **Modify**, and **Remove**.
+  </Step>
+  <Step>
+    Select **Add Condition**, then set the condition to **Environment Slug**, **Equal**, and `dev`.
+  </Step>
+  <Step>
+    Select **Save**.
+  </Step>
+</Steps>
+
+The member can now read and change secrets in `dev` only. If the member has another project role, such as **Member**, that role still grants access to the other environments. Check that **No Access** is the member's only project role.
+
+Through the API, the same privilege for a machine identity uses these permissions:
+
+```json
+[
+  {
+    "subject": "secrets",
+    "action": ["describeSecret", "readValue", "create", "edit", "delete"],
+    "conditions": {
+      "environment": { "$eq": "dev" }
+    }
+  }
+]
+```
