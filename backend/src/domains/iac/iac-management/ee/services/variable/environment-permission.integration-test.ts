@@ -43,7 +43,12 @@ describe("IaC environment variable permission", () => {
       variableId: created.variable.id,
       value: "eu-west-1"
     });
-    await iac.iacVariableService.deleteVariable({ actor: operator, projectId, stackId: null, variableId: created.variable.id });
+    await iac.iacVariableService.deleteVariable({
+      actor: operator,
+      projectId,
+      stackId: null,
+      variableId: created.variable.id
+    });
 
     // Assert
     expect(updated.value).toBe("eu-west-1");
@@ -70,7 +75,13 @@ describe("IaC environment variable permission", () => {
     const variableId = await adminCreates("AWS_REGION", IacVariableCategory.Environment);
 
     // Action
-    const edit = iac.iacVariableService.updateVariable({ actor: operator, projectId, stackId: null, variableId, value: "x" });
+    const edit = iac.iacVariableService.updateVariable({
+      actor: operator,
+      projectId,
+      stackId: null,
+      variableId,
+      value: "x"
+    });
     await expect(edit).rejects.toBeInstanceOf(PermissionDeniedError);
     const remove = iac.iacVariableService.deleteVariable({ actor: operator, projectId, stackId: null, variableId });
 

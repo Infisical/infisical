@@ -68,7 +68,7 @@ export class IacRunJob {
   static create(input: {
     runId: string;
     projectId: string;
-  stackId: string;
+    stackId: string;
     type: IacRunJobType;
     isSpeculative: boolean;
     now: Date;

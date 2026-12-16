@@ -22,8 +22,7 @@ export const iacStackLock = (stackId: string) => `iac-stack:${stackId}`;
 // transaction that needs both takes this one before a stack's.
 export const iacProjectLock = (projectId: string) => `iac-project:${projectId}`;
 // Separate from the stack lock, so saving a variable never waits on a run.
-export const iacVariablesLock = ({ projectId, stackId }: TIacVariableScope) =>
-  `iac-variables:${stackId ?? projectId}`;
+export const iacVariablesLock = ({ projectId, stackId }: TIacVariableScope) => `iac-variables:${stackId ?? projectId}`;
 
 export type TIacExecutorAssignment = { projectId: string; orgId: string; executorId: string };
 

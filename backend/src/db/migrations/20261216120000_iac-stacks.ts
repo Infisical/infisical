@@ -178,10 +178,9 @@ export async function down(knex: Knex): Promise<void> {
       DEFAULT_STACK_NAME
     ]
   );
-  await knex.raw(
-    `UPDATE ?? SET "engine" = 'opentofu', "engineVersion" = '1.10.6' WHERE "engine" IS NULL`,
-    [TableName.IacProjectSettings]
-  );
+  await knex.raw(`UPDATE ?? SET "engine" = 'opentofu', "engineVersion" = '1.10.6' WHERE "engine" IS NULL`, [
+    TableName.IacProjectSettings
+  ]);
   await knex.schema.alterTable(TableName.IacProjectSettings, (t) => {
     t.string("engine", 32).notNullable().alter();
     t.string("engineVersion", 32).notNullable().alter();

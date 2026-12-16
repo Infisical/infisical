@@ -87,7 +87,7 @@ export class IacRun {
 
   static create(input: {
     projectId: string;
-  stackId: string;
+    stackId: string;
     kind: IacRunKind;
     trigger: IacRunTrigger;
     message: string;

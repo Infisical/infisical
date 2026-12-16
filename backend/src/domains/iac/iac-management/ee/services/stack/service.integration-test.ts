@@ -54,14 +54,11 @@ describe("IaC stacks", () => {
     await expect(attempt()).rejects.toThrow("This project already has a stack named 'prod'");
   });
 
-  test.each(["", "has space", "-leading", "a/b", "x".repeat(65)])(
-    "should refuse the stack name '%s'",
-    async (name) => {
-      const { createStack } = await setup();
+  test.each(["", "has space", "-leading", "a/b", "x".repeat(65)])("should refuse the stack name '%s'", async (name) => {
+    const { createStack } = await setup();
 
-      await expect(createStack(name)).rejects.toThrow("is not a valid stack name");
-    }
-  );
+    await expect(createStack(name)).rejects.toThrow("is not a valid stack name");
+  });
 
   test("should run two stacks of a project at once, each holding its own lock and state", async () => {
     // Setup
@@ -79,13 +76,17 @@ describe("IaC stacks", () => {
     expect(await lockHolderOf(stackId)).toBe(runOfDefault.id);
     expect(await lockHolderOf(prod.id)).toBe(runOfProd.id);
     await iac.iacStackService.forceUnlock({ actor: admin, projectId, stackId: prod.id });
-    await iac.iacStateService.importState({ actor: admin, projectId, stackId: prod.id, state: iacState(1, ["bucket"]) });
+    await iac.iacStateService.importState({
+      actor: admin,
+      projectId,
+      stackId: prod.id,
+      state: iacState(1, ["bucket"])
+    });
 
     // Assert: ending the run of one stack and writing its state leaves the other's lock and state alone.
     expect(await lockHolderOf(stackId)).toBe(runOfDefault.id);
     const versionsOf = async (id: string) =>
-      (await iac.iacStateService.listVersions({ actor: admin, projectId, stackId: id, limit: 10, offset: 0 }))
-        .versions;
+      (await iac.iacStateService.listVersions({ actor: admin, projectId, stackId: id, limit: 10, offset: 0 })).versions;
     expect(await versionsOf(prod.id)).toHaveLength(1);
     expect(await versionsOf(stackId)).toHaveLength(0);
     const defaultStack = await iac.iacStackService.getStack({ actor: admin, projectId, stackId });
@@ -132,27 +133,29 @@ describe("IaC stacks", () => {
       () => iac.iacRunService.listRuns({ ...asOther, limit: 10, offset: 0 }),
       () => iac.iacRunService.getRun({ ...asOther, runId: run.id }),
       () => iac.iacRunService.cancelRun({ ...asOther, runId: run.id }),
-      () => iac.iacRunService.startRun({
-        ...asOther,
-        kind: IacRunKind.PlanAndApply,
-        message: "run",
-        branch: "main",
-        commitSha: "a".repeat(40)
-      }),
+      () =>
+        iac.iacRunService.startRun({
+          ...asOther,
+          kind: IacRunKind.PlanAndApply,
+          message: "run",
+          branch: "main",
+          commitSha: "a".repeat(40)
+        }),
       () => iac.iacStateService.listVersions({ ...asOther, limit: 10, offset: 0 }),
       () => iac.iacStateService.importState({ ...asOther, state: iacState(1) }),
       () => iac.iacVariableService.listVariables(asOther),
       () => iac.iacVariableService.updateVariable({ ...asOther, variableId: variable.variable.id, value: "x" }),
       () => iac.iacVariableService.deleteVariable({ ...asOther, variableId: variable.variable.id }),
-      () => iac.iacVariableService.createVariable({
-        ...asOther,
-        key: "k",
-        category: IacVariableCategory.Terraform,
-        value: "v",
-        isSensitive: false,
-        isHcl: false,
-        description: ""
-      })
+      () =>
+        iac.iacVariableService.createVariable({
+          ...asOther,
+          key: "k",
+          category: IacVariableCategory.Terraform,
+          value: "v",
+          isSensitive: false,
+          isHcl: false,
+          description: ""
+        })
     ];
 
     // Assert

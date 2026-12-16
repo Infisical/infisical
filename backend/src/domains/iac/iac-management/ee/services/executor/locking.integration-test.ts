@@ -325,7 +325,7 @@ describe("IaC stack locking", () => {
   });
   test("should renew a job's lease while another transaction holds the project lock", async () => {
     // Setup
-    const { iac, projectId, stackId, start, claim } = await setup();
+    const { iac, stackId, start, claim } = await setup();
     await start();
     const plan = await claim();
 

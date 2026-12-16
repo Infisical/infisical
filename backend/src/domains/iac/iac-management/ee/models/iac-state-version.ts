@@ -22,7 +22,7 @@ export class IacStateVersion {
   // `previousVersion` is read under the stack's lock, which is what keeps versions gapless and in write order.
   static create(input: {
     projectId: string;
-  stackId: string;
+    stackId: string;
     previousVersion: number;
     runId: string | null;
     createdByUserId: string | null;

@@ -1,8 +1,8 @@
 import { EntityNotFoundError } from "@app/domains/lib/errors";
 
 import { IacProjectSettings } from "../../models/iac-project-settings";
-import { IacStack } from "../../models/iac-stack";
 import { IacRun } from "../../models/iac-run";
+import { IacStack } from "../../models/iac-stack";
 import { iacProjectLock, iacStackLock, TIacStackRef, TIacStores } from "../dependencies";
 
 // Takes the stack's lock, then reads the stack. Reading first would let another transaction change the lock holder

@@ -25,7 +25,13 @@ describe("IaC variable limits", () => {
         description: ""
       });
     const resize = (variableId: string, sizeBytes: number) =>
-      iac.iacVariableService.updateVariable({ actor: admin, projectId, stackId: null, variableId, value: "x".repeat(sizeBytes) });
+      iac.iacVariableService.updateVariable({
+        actor: admin,
+        projectId,
+        stackId: null,
+        variableId,
+        value: "x".repeat(sizeBytes)
+      });
     return { create, resize };
   };
 

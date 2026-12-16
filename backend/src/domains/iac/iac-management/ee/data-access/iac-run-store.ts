@@ -137,11 +137,7 @@ export class IacRunStore implements TIacRunStore {
         .reader(options)(TableName.IacRun)
         .where({ projectId })
         .distinctOn("stackId")
-        .orderBy([
-          { column: "stackId" },
-          { column: "createdAt", order: "desc" },
-          { column: "id", order: "desc" }
-        ])
+        .orderBy([{ column: "stackId" }, { column: "createdAt", order: "desc" }, { column: "id", order: "desc" }])
         .select<TRunRow[]>(...COLUMNS);
       return rows.map(toModel);
     } catch (error) {

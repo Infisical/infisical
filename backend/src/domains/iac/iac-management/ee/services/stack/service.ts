@@ -151,7 +151,8 @@ export class IacStackService implements TIacStackService {
       // A run waiting for a gateway holds no lock yet, and a pull request plan never does.
       if ((await stores.runStore.countActive({ stackId })) > 0) {
         throw new StateConflictError({
-          message: "The stack has runs that have not finished. Wait for them, or cancel them, before deleting the stack."
+          message:
+            "The stack has runs that have not finished. Wait for them, or cancel them, before deleting the stack."
         });
       }
       await stores.stackStore.delete(stack);

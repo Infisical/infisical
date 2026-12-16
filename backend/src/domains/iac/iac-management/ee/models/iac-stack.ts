@@ -434,10 +434,7 @@ export class IacStack {
     });
   }
 
-  private setLock(
-    holder: Pick<TIacStackRecord, "lockedByRunId" | "lockedByUserId" | "lockReason">,
-    now: Date
-  ): void {
+  private setLock(holder: Pick<TIacStackRecord, "lockedByRunId" | "lockedByUserId" | "lockReason">, now: Date): void {
     this.record = { ...this.record, ...holder, lockId: randomUUID(), lockedAt: now, engineLock: null };
   }
 

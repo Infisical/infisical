@@ -152,7 +152,7 @@ describe("IaC repository events", () => {
 
   test("should refuse a viewer who changes the repository connection and keep it as it was", async () => {
     // Setup
-    const { iac, projectId, stackId, admin, member } = await setup();
+    const { iac, projectId, admin, member } = await setup();
     const viewer = await member(ProjectMembershipRole.Viewer);
     const before = await iac.iacVcsConnectionService.findConnection({ actor: admin, projectId });
 

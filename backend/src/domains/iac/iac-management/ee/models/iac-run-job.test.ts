@@ -7,7 +7,14 @@ const claimedAt = new Date("2026-12-15T00:00:00Z");
 const at = (ms: number) => new Date(claimedAt.getTime() + ms);
 
 const claimed = (type: IacRunJobType, isSpeculative = false) => {
-  const job = IacRunJob.create({ runId: "run", projectId: "project", stackId: "stack", type, isSpeculative, now: claimedAt });
+  const job = IacRunJob.create({
+    runId: "run",
+    projectId: "project",
+    stackId: "stack",
+    type,
+    isSpeculative,
+    now: claimedAt
+  });
   job.claim("gateway", claimedAt);
   return job;
 };

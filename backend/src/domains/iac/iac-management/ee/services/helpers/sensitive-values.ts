@@ -2,8 +2,8 @@ import { TReadOptions } from "@app/domains/lib/data-access";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 
 import { sensitiveStringsOf } from "../../models/helpers/sensitive-strings";
-import { TIacStackRef, TIacVariableStore } from "../dependencies";
 import { IacVariable } from "../../models/iac-variable";
+import { TIacStackRef, TIacVariableStore } from "../dependencies";
 import { decryptManyWithProjectKey } from "./project-cipher";
 
 // What a run of the stack receives: the project's variables, each replaced by the stack's own variable of the same

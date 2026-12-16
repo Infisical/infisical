@@ -46,10 +46,7 @@ export class IacStackStore implements TIacStackStore {
 
   async findById({ projectId, stackId }: TIacStackRef, options?: TReadOptions): Promise<IacStack | null> {
     try {
-      const row = await this.connection
-        .reader(options)(TableName.IacStack)
-        .where({ projectId, id: stackId })
-        .first();
+      const row = await this.connection.reader(options)(TableName.IacStack).where({ projectId, id: stackId }).first();
       return row ? toModel(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "IacStack: findById" });
