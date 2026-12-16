@@ -349,7 +349,6 @@ const CopySecretsSession = ({
     destinationSecrets: destinationQuery.data ?? [],
     requestGroups
   });
-  const hasDestinationConflicts = !isDestinationLoading && conflictingSecrets.length > 0;
   const disabledReason = (() => {
     if (!sourceEnvironmentSlug || !destinationEnvironmentSlug)
       return "Choose source and destination environments";
@@ -804,13 +803,6 @@ const CopySecretsSession = ({
                         />
                       </Field>
                     </div>
-                    {hasDestinationConflicts && (
-                      <p className="text-xs text-muted" aria-live="polite">
-                        {shouldOverwrite
-                          ? "Existing destination keys will be overwritten."
-                          : "Choose whether to overwrite or skip conflicting keys when you copy."}
-                      </p>
-                    )}
                   </div>
                   <div className="min-h-0 min-w-0 flex-1">{destinationContent}</div>
                 </section>

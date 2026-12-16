@@ -400,7 +400,6 @@ function CopySecretsSession({
     destinationSecrets,
     requestGroups
   });
-  const hasDestinationConflicts = conflictingSecrets.length > 0;
   const disabledReason = (() => {
     if (!sourceEnvironmentSlug || !destinationEnvironmentSlug)
       return "Choose source and destination environments";
@@ -643,13 +642,6 @@ function CopySecretsSession({
                       onChange={(event) => setDestinationPath(event.target.value)}
                     />
                   </div>
-                  {hasDestinationConflicts && (
-                    <SmallText muted aria-live="polite">
-                      {shouldOverwrite
-                        ? "Existing destination keys will be overwritten."
-                        : "Choose whether to overwrite or skip conflicting keys when you copy."}
-                    </SmallText>
-                  )}
                 </div>
                 <div className={styles.sideContent}>
                   {destinationEnvironmentSlug ? (
