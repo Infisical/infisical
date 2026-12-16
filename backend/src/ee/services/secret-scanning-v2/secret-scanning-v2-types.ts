@@ -211,11 +211,13 @@ export type TSecretScanningFactoryListRawResources<T extends TSecretScanningData
   dataSource: T
 ) => Promise<Pick<TSecretScanningResources, "externalId" | "name">[]>;
 
-// One provider call for one resource. Returns undefined when the provider no longer has it, or the connection
-// can't see it.
+// One provider call for one resource. Returns undefined when the provider no longer has it or the connection can't
+// see it. With `applyListFilters`, also when `listRawResources` would not return it (GitLab: archived, or outside
+// the data source's group or the user's memberships).
 export type TSecretScanningFactoryGetResourceName<T extends TSecretScanningDataSourceWithConnection> = (
   dataSource: T,
-  externalId: string
+  externalId: string,
+  applyListFilters: boolean
 ) => Promise<string | undefined>;
 
 export type TSecretScanningFactoryGetDiffScanResourcePayload<

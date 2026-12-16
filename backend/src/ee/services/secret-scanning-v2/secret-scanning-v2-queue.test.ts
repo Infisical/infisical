@@ -38,7 +38,11 @@ vi.mock("@app/lib/logger", () => ({
 
 type TResource = { id: string; externalId: string; name: string };
 
-const buildQueue = (resources: TResource[], inFlightScans: { resourceId: string }[] = []) => {
+const buildQueue = (
+  resources: TResource[],
+  inFlightScans: { resourceId: string }[] = [],
+  trigger = SecretScanningScanTrigger.Manual
+) => {
   const handlers: Record<string, (job: unknown) => Promise<void>> = {};
 
   const secretScanningV2DAL = {
@@ -53,7 +57,7 @@ const buildQueue = (resources: TResource[], inFlightScans: { resourceId: string 
     scans: {
       find: vi.fn(async () => inFlightScans),
       insertMany: vi.fn(async (rows: { resourceId: string }[]) => rows.map((row) => ({ ...row, id: "scan-1" }))),
-      findById: vi.fn(async () => ({ id: "scan-1" })),
+      findById: vi.fn(async () => ({ id: "scan-1", trigger })),
       update: vi.fn(async () => [{ id: "scan-1" }])
     }
   };
@@ -138,18 +142,35 @@ describe("full scan job", () => {
 
     await expect(runFullScan()).rejects.toThrow("stop after the clone call");
 
-    expect(provider.getResourceName).toHaveBeenCalledWith(expect.objectContaining({ id: "ds-1" }), "1");
+    expect(provider.getResourceName).toHaveBeenCalledWith(expect.objectContaining({ id: "ds-1" }), "1", true);
     expect(secretScanningV2DAL.resources.updateById).toHaveBeenCalledWith("resource-1", { name: "group/new" });
     expect(provider.getFullScanPath).toHaveBeenCalledWith(expect.objectContaining({ resourceName: "group/new" }));
   });
 
-  test("fails the scan with a readable message when the provider no longer has the resource", async () => {
-    const { runFullScan } = buildQueue([{ id: "resource-1", externalId: "1", name: "group/gone" }]);
+  test("does not apply the provider list's filters to the first scan of a resource a push added", async () => {
+    const { runFullScan } = buildQueue(
+      [{ id: "resource-1", externalId: "1", name: "group/subgroup/one" }],
+      [],
+      SecretScanningScanTrigger.Push
+    );
+    provider.getResourceName.mockResolvedValue("group/subgroup/one");
+    provider.getFullScanPath.mockRejectedValue(new Error("stop after the clone call"));
+
+    await expect(runFullScan()).rejects.toThrow("stop after the clone call");
+
+    expect(provider.getResourceName).toHaveBeenCalledWith(expect.objectContaining({ id: "ds-1" }), "1", false);
+  });
+
+  test("skips a resource the provider does not list, without a clone, a retry or an alert", async () => {
+    const { runFullScan } = buildQueue([{ id: "resource-1", externalId: "1", name: "group/archived" }]);
     provider.getResourceName.mockResolvedValue(undefined);
 
-    await expect(runFullScan()).rejects.toThrow("This resource could not be found");
+    await runFullScan();
 
     expect(provider.getFullScanPath).not.toHaveBeenCalled();
-    expect(vi.mocked(failScan).mock.calls[0][1].statusMessage).toContain("This resource could not be found");
+    expect(failScan).toHaveBeenCalledTimes(1);
+    const [, closed] = vi.mocked(failScan).mock.calls[0];
+    expect(closed.statusMessage).toContain("This resource was skipped");
+    expect(closed.alertDataSource).toBeUndefined();
   });
 });

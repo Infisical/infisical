@@ -1121,7 +1121,11 @@ export const secretScanningV2DALFactory = (db: TDbClient) => {
     tx: Knex
   ) => {
     try {
-      return await tx(TableName.SecretScanningResource).where({ dataSourceId, externalId }).orderBy("id").forUpdate();
+      // Knex refuses an undefined value in a where object, so the filter is left out for a scan of every resource.
+      return await tx(TableName.SecretScanningResource)
+        .where({ dataSourceId, ...(externalId && { externalId }) })
+        .orderBy("id")
+        .forUpdate();
     } catch (error) {
       throw new DatabaseError({ error, name: "Find For Update - Secret Scanning Resource" });
     }

@@ -351,8 +351,9 @@ export const GitLabSecretScanningFactory = ({
   };
 
   const getResourceName: TSecretScanningFactoryGetResourceName<TGitLabDataSourceWithConnection> = async (
-    { connection },
-    externalId
+    { connection, config },
+    externalId,
+    applyListFilters
   ) => {
     const client = await getGitLabConnectionClient(
       connection,
@@ -362,7 +363,34 @@ export const GitLabSecretScanningFactory = ({
     );
 
     try {
-      return (await client.Projects.show(externalId)).pathWithNamespace;
+      // The call listRawResources makes, narrowed to this one project (both ID bounds are exclusive), so the same
+      // filters decide: the user is a member, and the project isn't archived.
+      if (applyListFilters && config.scope === GitLabDataSourceScope.Account) {
+        const id = Number(externalId);
+        const projects = await client.Projects.all({
+          membership: true,
+          archived: false,
+          idAfter: id - 1,
+          idBefore: id + 1
+        });
+
+        return projects.find((project) => project.id === id)?.pathWithNamespace;
+      }
+
+      const project = await client.Projects.show(externalId);
+
+      // A group's project list can't be narrowed by ID before GitLab 19.7, so its rule is applied to the project:
+      // not archived, and in the group itself or shared with it. Subgroups are left out, as that list leaves them.
+      if (applyListFilters && config.scope === GitLabDataSourceScope.Group) {
+        // gitbeaker's Camelize type breaks on arrays; at run time the entries are camelized like the rest.
+        const sharedWithGroups = (project.sharedWithGroups ?? []) as unknown as { groupId: number }[];
+        const isInGroup =
+          project.namespace.id === config.groupId || sharedWithGroups.some((group) => group.groupId === config.groupId);
+
+        if (project.archived || !isInGroup) return undefined;
+      }
+
+      return project.pathWithNamespace;
     } catch (error) {
       if (error instanceof GitbeakerRequestError && error.cause?.response.status === 404) return undefined;
       throw error;
