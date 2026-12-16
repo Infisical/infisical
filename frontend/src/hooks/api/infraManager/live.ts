@@ -451,6 +451,20 @@ export const useInfraAvailableConnections = (app: AppConnection, projectId: stri
   return isProjectUnreadable ? orgOnly : withProject;
 };
 
+const stacksQueryOptions = (projectId: string) => ({
+  queryKey: infraManagerKeys.stacks(projectId),
+  queryFn: async () =>
+    (await apiRequest.get<{ stacks: TApiStack[] }>(`${projectBase(projectId)}/stacks`)).data.stacks
+});
+
+// For the navigation around a stack's pages, which needs its name and nothing else.
+export const useInfraStackName = (projectId: string, stackId: string | null) =>
+  useQuery({
+    ...stacksQueryOptions(projectId),
+    enabled: Boolean(projectId && stackId),
+    select: (stacks) => stacks.find(({ id }) => id === stackId)?.name
+  }).data;
+
 export const useInfraProject = (
   projectId: string,
   stackId: string | null,
@@ -485,10 +499,7 @@ export const useInfraProject = (
   const latestRunMark = apiRuns[0] ? `${apiRuns[0].id}:${apiRuns[0].status}` : "";
 
   const stacksQuery = useQuery({
-    queryKey: infraManagerKeys.stacks(projectId),
-    queryFn: async () =>
-      (await apiRequest.get<{ stacks: TApiStack[] }>(`${projectBase(projectId)}/stacks`)).data
-        .stacks,
+    ...stacksQueryOptions(projectId),
     refetchInterval: (query) =>
       hasActiveRun ||
       query.state.data?.some(({ latestRun }) => latestRun && isInfraRunActive(latestRun))

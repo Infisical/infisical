@@ -38,7 +38,7 @@ const route = v4Path(
 
 export const InfraOverviewPage = () => {
   const { orgId, projectId, stackId } = useParams({ from: route });
-  const stackHeader = useStackHeader("overview");
+  const stackHeader = useStackHeader();
   const infraProject = useV4Adapter("infraManager").useInfraProject(projectId, stackId);
   const go = useGo();
   const [starting, setStarting] = useState(false);

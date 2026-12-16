@@ -135,7 +135,7 @@ const DeleteStackCard = () => {
 
 export const InfraStackSettingsPage = () => {
   const { projectId, stackId } = useInfraStack();
-  const stackHeader = useStackHeader("settings");
+  const stackHeader = useStackHeader();
   const { isPending, settingsLoadError: loadError } = useV4Adapter("infraManager").useInfraProject(
     projectId,
     stackId

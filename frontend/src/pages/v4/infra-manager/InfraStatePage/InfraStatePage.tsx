@@ -122,7 +122,7 @@ const versionBadges = (currentId?: string) => (version: TInfraStateVersion) =>
 export const InfraStatePage = () => {
   const { orgId, projectId, stackId } = useParams({ from: route });
   const stack = { projectId, stackId };
-  const stackHeader = useStackHeader("state");
+  const stackHeader = useStackHeader();
   const go = useGo();
   const { useInfraProject, actions } = useV4Adapter("infraManager");
   const infraProject = useInfraProject(projectId, stackId);
@@ -307,16 +307,18 @@ export const InfraStatePage = () => {
               {lockAction}
             </>
           }
-        />
-        <Tabs
-          label="State views"
-          value={tab}
-          onChange={setTab}
-          tabs={[
-            { value: "resources", label: "Resources", count: resourceCount },
-            { value: "outputs", label: "Outputs", count: outputs.length },
-            { value: "versions", label: "Versions", count: stateVersions.length }
-          ]}
+          tabs={
+            <Tabs
+              label="State views"
+              value={tab}
+              onChange={setTab}
+              tabs={[
+                { value: "resources", label: "Resources", count: resourceCount },
+                { value: "outputs", label: "Outputs", count: outputs.length },
+                { value: "versions", label: "Versions", count: stateVersions.length }
+              ]}
+            />
+          }
         />
         <InfraLoadError message={infraProject.loadError} />
         {settings.lock && (

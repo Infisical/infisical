@@ -1,11 +1,15 @@
-import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { InfraVariablesPage } from "./InfraVariablesPage";
-
+// Shared variables used to have their own page. They are a settings tab now.
 export const Route = createFileRoute(
   "/v4/organizations/$orgId/projects/infra-management/$projectId/variables"
 )({
   staticData: { readiness: "full" },
-  component: InfraVariablesPage,
-  errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: "/v4/organizations/$orgId/projects/infra-management/$projectId/settings",
+      params,
+      search: { selectedTab: "tab-shared-variables" }
+    });
+  }
 });

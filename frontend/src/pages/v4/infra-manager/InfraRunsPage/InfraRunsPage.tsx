@@ -50,7 +50,7 @@ const VIEWS: { value: string; label: string; match: (run: TInfraRun) => boolean 
 
 export const InfraRunsPage = () => {
   const { orgId, projectId, stackId } = useParams({ from: route });
-  const stackHeader = useStackHeader("runs");
+  const stackHeader = useStackHeader();
   const { runs, settings, isPending, loadError, hasMoreRuns, isLoadingMoreRuns, loadMoreRuns } =
     useV4Adapter("infraManager").useInfraProject(projectId, stackId);
   const startRunBlocker = isPending ? null : getInfraStartRunSetupBlocker(settings);
@@ -117,16 +117,18 @@ export const InfraRunsPage = () => {
               Start run
             </Button>
           }
-        />
-        <Tabs
-          label="Run views"
-          value={view}
-          onChange={setView}
-          tabs={VIEWS.map((entry) => ({
-            value: entry.value,
-            label: entry.label,
-            count: entry.value === "all" ? undefined : runs.filter(entry.match).length
-          }))}
+          tabs={
+            <Tabs
+              label="Run views"
+              value={view}
+              onChange={setView}
+              tabs={VIEWS.map((entry) => ({
+                value: entry.value,
+                label: entry.label,
+                count: entry.value === "all" ? undefined : runs.filter(entry.match).length
+              }))}
+            />
+          }
         />
         <InfraLoadError message={loadError} />
         <FilterBar

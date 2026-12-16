@@ -40,8 +40,9 @@ import {
 
 import { useProjectPermission } from "../../access/permissions";
 import { useV4Adapter } from "../../data/adapters";
+import { useGo } from "../../links";
 import { InfraLoadError } from "../resources/load-error";
-import { attempt, useInfraScope, useStackHeader } from "../resources/shared";
+import { attempt, infraHref, useInfraScope, useStackHeader } from "../resources/shared";
 import { VariableSheet } from "../resources/variable-sheet";
 
 const ENVIRONMENT_RESTRICTED =
@@ -64,8 +65,10 @@ const inheritedBadges = (variable: TInfraVariable) => (
   </>
 );
 
-export const InfraVariablesPage = () => {
-  const { projectId, stackId } = useInfraScope();
+// `embedded` renders the project's shared variables inside the settings page, which has its own header.
+export const InfraVariablesPage = ({ embedded = false }: { embedded?: boolean }) => {
+  const { orgId, projectId, stackId } = useInfraScope();
+  const go = useGo();
   const scope = { projectId, stackId };
   const { useInfraProject, actions } = useV4Adapter("infraManager");
   const { variables, inheritedVariables, loadError } = useInfraProject(projectId, stackId);
@@ -78,7 +81,7 @@ export const InfraVariablesPage = () => {
     variable.category === InfraVariableCategory.Environment && !canManageEnvironment
       ? ENVIRONMENT_RESTRICTED
       : undefined;
-  const stackHeader = useStackHeader("variables");
+  const stackHeader = useStackHeader();
   const [variableSheet, setVariableSheet] = useState<{ variable?: TInfraVariable }>();
   const [deleting, setDeleting] = useState<TInfraVariable>();
 
@@ -145,22 +148,26 @@ export const InfraVariablesPage = () => {
 
   return (
     <TooltipProvider>
-      <PageTitle title="Variables" />
+      {!embedded && <PageTitle title="Variables" />}
       <Stack gap={24}>
-        <PageHeader
-          {...(stackId ? stackHeader : {})}
-          title={stackId ? "Stack variables" : "Project variables"}
-          description={
-            stackId
-              ? INFRA_STACK_COPY.stackVariablesDescription
-              : INFRA_STACK_COPY.projectVariablesDescription
-          }
-          actions={
+        {embedded ? (
+          <div>
             <Button variant="accent" icon="plus" onClick={() => setVariableSheet({})}>
               Add variable
             </Button>
-          }
-        />
+          </div>
+        ) : (
+          <PageHeader
+            {...stackHeader}
+            title="Variables"
+            description={INFRA_STACK_COPY.stackVariablesDescription}
+            actions={
+              <Button variant="accent" icon="plus" onClick={() => setVariableSheet({})}>
+                Add variable
+              </Button>
+            }
+          />
+        )}
         <InfraLoadError message={loadError} />
         <DataTable
           label="Variables"
@@ -184,9 +191,23 @@ export const InfraVariablesPage = () => {
           }
         />
         {inheritedVariables.length > 0 && (
-          <Card title="From the project" description={INFRA_STACK_COPY.inheritedDescription} flush>
+          <Card
+            title="Shared variables"
+            description={INFRA_STACK_COPY.inheritedDescription}
+            action={
+              <Button
+                variant="outline"
+                onClick={() =>
+                  go(infraHref(orgId, projectId, "/settings?selectedTab=tab-shared-variables"))
+                }
+              >
+                Manage
+              </Button>
+            }
+            flush
+          >
             <DataTable
-              label="Project variables"
+              label="Shared variables"
               rows={inheritedVariables}
               columns={[
                 {

@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { InfraSettingsPage } from "./InfraSettingsPage";
 
-const SETTINGS_TABS = ["execution", "version-control", "general"] as const;
+const SETTINGS_TABS = ["execution", "version-control", "shared-variables", "general"] as const;
 
 export const Route = createFileRoute(
   "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/settings"

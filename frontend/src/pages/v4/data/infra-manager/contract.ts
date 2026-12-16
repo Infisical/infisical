@@ -14,6 +14,8 @@ export type InfraManagerAdapter = {
     stackId: string | null,
     detailRunId?: string
   ) => TInfraProject;
+  /** The name of a stack, for the navigation around its pages. Reads nothing when `stackId` is null. */
+  useStackName: (projectId: string, stackId: string | null) => string | undefined;
   actions: TInfraManagerActions;
   /** Includes the connections the project owns along with the organization's. */
   useAvailableConnections: (

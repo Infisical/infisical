@@ -1,12 +1,14 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { InfraVariablesPage } from "./InfraVariablesPage";
-
+// Shared variables used to have their own page. They are a settings tab now.
 export const Route = createFileRoute(
   "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/variables"
 )({
-  component: InfraVariablesPage,
-  beforeLoad: ({ context }) => {
-    return { breadcrumbs: [...context.breadcrumbs, { label: "Variables" }] };
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: "/organizations/$orgId/projects/infra-management/$projectId/settings",
+      params,
+      search: { selectedTab: "shared-variables" }
+    });
   }
 });

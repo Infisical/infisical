@@ -9,6 +9,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import { ProjectGeneralTab } from "@app/pages/project/SettingsPage/components/ProjectGeneralTab";
 
 import { InfraLoadError } from "../components/InfraLoadError";
+import { InfraVariablesPage } from "../InfraVariablesPage/InfraVariablesPage";
 import { ExecutionSection } from "./components/ExecutionSection";
 import { VersionControlSection } from "./components/VersionControlSection";
 
@@ -29,12 +30,13 @@ export const InfraSettingsPage = () => {
         scope={ProjectType.InfraManager}
         icon={SettingsIcon}
         title="Settings"
-        description="The gateway and repository every stack in this project uses."
+        description="The gateway, repository and shared variables every stack in this project uses."
       />
       <Tabs defaultValue={selectedTab ?? (createdConnection ? "version-control" : "execution")}>
         <TabsList>
           <TabsTrigger value="execution">Execution</TabsTrigger>
           <TabsTrigger value="version-control">Version Control</TabsTrigger>
+          <TabsTrigger value="shared-variables">Shared Variables</TabsTrigger>
           <TabsTrigger value="general">General</TabsTrigger>
         </TabsList>
         {/* A form built from settings that failed to load would save defaults over the real ones. */}
@@ -47,6 +49,9 @@ export const InfraSettingsPage = () => {
           ) : (
             <VersionControlSection key={formKey} createdConnection={createdConnection} />
           )}
+        </TabsContent>
+        <TabsContent value="shared-variables">
+          <InfraVariablesPage embedded />
         </TabsContent>
         <TabsContent value="general">
           <ProjectGeneralTab />

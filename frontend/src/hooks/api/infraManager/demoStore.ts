@@ -468,6 +468,11 @@ const toStack = ({ id: stackId, name, description, createdAt, data }: DemoStack)
   createdAt
 });
 
+export const useDemoInfraStackName = (projectId: string, stackId: string | null) =>
+  useSyncExternalStore(subscribe, () =>
+    stackId ? ensure(projectId).stacks.find((stack) => stack.id === stackId)?.name : undefined
+  );
+
 export const useDemoInfraProject = (projectId: string, stackId: string | null): TInfraProject => {
   const project = useSyncExternalStore(subscribe, () => ensure(projectId));
   return useMemo(() => {

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { MoreHorizontalIcon, PencilIcon, PlusIcon, TrashIcon, VariableIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
@@ -33,7 +34,7 @@ import {
   TabsList,
   TabsTrigger
 } from "@app/components/v3";
-import { ProjectPermissionSub, useProjectPermission } from "@app/context";
+import { ProjectPermissionSub, useOrganization, useProjectPermission } from "@app/context";
 import { ProjectPermissionIacVariableActions } from "@app/context/ProjectPermissionContext/types";
 import {
   formatInfraRelativeTime,
@@ -95,9 +96,11 @@ const RowActions = ({
   </DropdownMenu>
 );
 
-export const InfraVariablesPage = () => {
+// `embedded` renders the project's shared variables inside the settings page, which has its own header.
+export const InfraVariablesPage = ({ embedded = false }: { embedded?: boolean }) => {
   const scope = useInfraScope();
   const { projectId, stackId } = scope;
+  const { currentOrg } = useOrganization();
   const { permission } = useProjectPermission();
   const canManageEnvironment = permission.can(
     ProjectPermissionIacVariableActions.ManageEnvironment,
@@ -116,19 +119,23 @@ export const InfraVariablesPage = () => {
     category === InfraVariableCategory.Environment && !canManageEnvironment;
 
   return (
-    <div className="mx-auto mb-6 flex w-full max-w-8xl flex-col gap-5">
-      <PageTitle title="Variables" />
-      {stackId && <StackNav />}
-      <PageHeader
-        scope={ProjectType.InfraManager}
-        icon={VariableIcon}
-        title={stackId ? "Stack Variables" : "Project Variables"}
-        description={
-          stackId
-            ? INFRA_STACK_COPY.stackVariablesDescription
-            : INFRA_STACK_COPY.projectVariablesDescription
-        }
-      />
+    <div
+      className={
+        embedded ? "flex flex-col gap-5" : "mx-auto mb-6 flex w-full max-w-8xl flex-col gap-5"
+      }
+    >
+      {!embedded && (
+        <>
+          <PageTitle title="Variables" />
+          <StackNav />
+          <PageHeader
+            scope={ProjectType.InfraManager}
+            icon={VariableIcon}
+            title="Variables"
+            description={INFRA_STACK_COPY.stackVariablesDescription}
+          />
+        </>
+      )}
       <InfraLoadError message={loadError} />
 
       <Card>
@@ -227,8 +234,19 @@ export const InfraVariablesPage = () => {
       {inherited.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>From the Project</CardTitle>
+            <CardTitle>Shared Variables</CardTitle>
             <CardDescription>{INFRA_STACK_COPY.inheritedDescription}</CardDescription>
+            <CardAction>
+              <Button variant="outline" asChild>
+                <Link
+                  to="/organizations/$orgId/projects/infra-management/$projectId/settings"
+                  params={{ orgId: currentOrg.id, projectId }}
+                  search={{ selectedTab: "shared-variables" }}
+                >
+                  Manage
+                </Link>
+              </Button>
+            </CardAction>
           </CardHeader>
           <Table>
             <TableHeader>

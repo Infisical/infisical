@@ -337,8 +337,8 @@ export const INFRA_STACK_COPY = {
   projectVariablesDescription:
     "Shared by every stack in this project. A stack variable with the same key replaces the project's value in that stack's runs.",
   stackVariablesDescription:
-    "Passed to this stack's runs, along with the project's variables. A variable here replaces a project variable with the same key.",
-  inheritedDescription: "Set on the project and passed to this stack's runs.",
+    "Passed to this stack's runs, along with the project's shared variables. A variable here replaces a shared variable with the same key.",
+  inheritedDescription: "Set in the project's settings and passed to this stack's runs.",
   branchHint: (projectBranch: string) =>
     projectBranch
       ? `Leave empty to follow the project's branch (${projectBranch}).`

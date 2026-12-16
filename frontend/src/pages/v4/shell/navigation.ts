@@ -13,7 +13,8 @@ export type ShellLevel =
   | "scanning"
   | "pam"
   | "agent-vault"
-  | "infra";
+  | "infra"
+  | "infra-stack";
 
 export type ShellNavItem = {
   id: string;
@@ -377,10 +378,7 @@ export const projectSections = (base: string): readonly ShellNavSection[] => [
 
 export const infraSections = (base: string): readonly ShellNavSection[] => [
   {
-    items: [
-      { id: "stacks", label: "Stacks", icon: "layers", path: `${base}/stacks` },
-      { id: "variables", label: "Project variables", icon: "braces", path: `${base}/variables` }
-    ]
+    items: [{ id: "stacks", label: "Stacks", icon: "layers", path: `${base}/stacks` }]
   },
   {
     label: "Administration",
@@ -389,8 +387,21 @@ export const infraSections = (base: string): readonly ShellNavSection[] => [
       settings(base, (tab) => [
         tab("execution", "Execution", "server", "tab-execution"),
         tab("version-control", "Version control", "git", "tab-version-control"),
+        tab("shared-variables", "Shared variables", "braces", "tab-shared-variables"),
         tab("general", "General", "settings", "tab-project-general")
       ])
+    ]
+  }
+];
+
+export const infraStackSections = (base: string): readonly ShellNavSection[] => [
+  {
+    items: [
+      { id: "overview", label: "Overview", icon: "layout-grid", path: `${base}/overview` },
+      { id: "runs", label: "Runs", icon: "activity", path: `${base}/runs` },
+      { id: "state", label: "State", icon: "archive", path: `${base}/state` },
+      { id: "variables", label: "Variables", icon: "braces", path: `${base}/variables` },
+      { id: "settings", label: "Settings", icon: "settings", path: `${base}/settings` }
     ]
   }
 ];
