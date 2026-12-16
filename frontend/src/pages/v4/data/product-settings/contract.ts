@@ -12,6 +12,14 @@ import type {
   TProjectTemplate,
   TUpdateProjectTemplateDTO
 } from "@app/hooks/api/projectTemplates";
+import type {
+  TCreateProjectTemplateV2DTO,
+  TDeleteProjectTemplateV2DTO,
+  TListProjectTemplatesV2DTO,
+  TListProjectTemplatesV2Response,
+  TProjectTemplateV2,
+  TUpdateProjectTemplateV2DTO
+} from "@app/hooks/api/projectTemplatesV2";
 import type { SubscriptionPlan } from "@app/hooks/api/subscriptions/types";
 import type { OrgUser } from "@app/hooks/api/users/types";
 
@@ -43,6 +51,19 @@ export type ProductSettingsAdapter = {
   useCreateProjectTemplate: V4Mutation<TCreateProjectTemplateDTO, TProjectTemplate>;
   useUpdateProjectTemplate: V4Mutation<TUpdateProjectTemplateDTO, TProjectTemplate>;
   useDeleteProjectTemplate: V4Mutation<TDeleteProjectTemplateDTO>;
+  useProjectTemplatesV2: (
+    params: TListProjectTemplatesV2DTO,
+    options?: { enabled?: boolean }
+  ) => V4QueryResult<TListProjectTemplatesV2Response>;
+  useProjectTemplateV2: (
+    templateId: string,
+    options?: { enabled?: boolean }
+  ) => V4QueryResult<TProjectTemplateV2> & {
+    refetch: () => Promise<{ data?: TProjectTemplateV2 }>;
+  };
+  useCreateProjectTemplateV2: V4Mutation<TCreateProjectTemplateV2DTO, TProjectTemplateV2>;
+  useUpdateProjectTemplateV2: V4Mutation<TUpdateProjectTemplateV2DTO, TProjectTemplateV2>;
+  useDeleteProjectTemplateV2: V4Mutation<TDeleteProjectTemplateV2DTO, TProjectTemplateV2>;
   useHoneyTokenConfig: (type: HoneyTokenType) => V4QueryResult<THoneyTokenConfig | null>;
   useUpsertHoneyTokenConfig: V4Mutation<TUpsertHoneyTokenConfigDTO>;
   useTestHoneyTokenConnection: V4Mutation<HoneyTokenType, HoneyTokenConnectionTest>;

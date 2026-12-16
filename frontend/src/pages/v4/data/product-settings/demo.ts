@@ -1,3 +1,5 @@
+import { AxiosError } from "axios";
+
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   HoneyTokenConfigStatus,
@@ -6,6 +8,11 @@ import {
 } from "@app/hooks/api/honeyToken";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import type { TProjectTemplate } from "@app/hooks/api/projectTemplates";
+import type {
+  TProjectTemplateV2,
+  TProjectTemplateV2Document,
+  TProjectTemplateV2Summary
+} from "@app/hooks/api/projectTemplatesV2";
 import type { TProjectPermission } from "@app/hooks/api/roles/types";
 
 import { createFixtureStore, fixtureMutation } from "../fixture-store";
@@ -265,6 +272,228 @@ const orgIdentities: TemplateOrgIdentity[] = [
   ["identity-backstage", "backstage-catalog"]
 ].map(([id, name]) => ({ identity: { id, name } }));
 
+// Shaped like the server's 400 and 409, so the editor shows the same message and conflict state as live.
+const refused = (status: 400 | 409, message: string) =>
+  new AxiosError(message, "ERR_BAD_REQUEST", undefined, undefined, {
+    status,
+    statusText: status === 409 ? "Conflict" : "Bad Request",
+    headers: {},
+    config: { headers: {} as never },
+    data: { message }
+  });
+
+type TemplateV2Fixture = TProjectTemplateV2 & { linkedProjectCount: number };
+
+const section = <T>(items: T[], strict = false) => ({ strict, items });
+
+const templatesV2 = createFixtureStore<TemplateV2Fixture[]>([
+  {
+    id: "template-v2-production-services",
+    orgId: "demo-org",
+    name: "production-services",
+    description: "Customer-facing services that deploy to production.",
+    type: ProjectType.SecretManager,
+    revision: 4,
+    lastAppliedRevision: 4,
+    lastAppliedAt: at(2),
+    createdAt: at(90),
+    updatedAt: at(2),
+    linkedProjectCount: 6,
+    environments: section([
+      { id: "env-v2-dev", name: "Development", slug: "dev", position: 1 },
+      { id: "env-v2-staging", name: "Staging", slug: "staging", position: 2 },
+      { id: "env-v2-prod", name: "Production", slug: "prod", position: 3 }
+    ]),
+    accessControl: {
+      roles: section([
+        {
+          id: "role-v2-on-call",
+          name: "On-call",
+          slug: "on-call",
+          permissions: [
+            allow("secrets", "describeSecret", "readValue", "edit"),
+            allow("secret-rollback", "read", "create")
+          ]
+        },
+        {
+          id: "role-v2-deployer",
+          name: "Deployer",
+          slug: "deployer",
+          permissions: [
+            allow("secret-syncs", "read", "sync-secrets"),
+            allow("environments", "read")
+          ]
+        }
+      ]),
+      users: section([
+        {
+          id: "user-v2-maya",
+          userId: "user-maya",
+          username: "maya.patel@acme.dev",
+          roles: ["admin"]
+        },
+        {
+          id: "user-v2-lena",
+          userId: "user-lena",
+          username: "lena.okafor@acme.dev",
+          roles: ["on-call"]
+        },
+        { id: "user-v2-gone", userId: "user-departed", username: null, roles: ["member"] }
+      ]),
+      groups: section(
+        [
+          {
+            id: "group-v2-platform",
+            groupId: "group-platform-engineering",
+            slug: "platform-engineering",
+            name: "Platform Engineering",
+            roles: ["member"]
+          }
+        ],
+        true
+      ),
+      identities: section([
+        {
+          id: "identity-v2-gha",
+          identityId: "identity-github-actions",
+          identityName: "github-actions-ci",
+          roles: ["deployer"]
+        },
+        { id: "identity-v2-runtime", identityId: null, identityName: "runtime", roles: ["viewer"] }
+      ])
+    }
+  },
+  {
+    id: "template-v2-mobile-apps",
+    orgId: "demo-org",
+    name: "mobile-apps",
+    description: "Someone else edits this one while you do: your first save conflicts.",
+    type: ProjectType.SecretManager,
+    revision: 2,
+    lastAppliedRevision: null,
+    lastAppliedAt: null,
+    createdAt: at(20),
+    updatedAt: at(5),
+    linkedProjectCount: 0,
+    environments: section(
+      [
+        { id: "env-v2-mobile-dev", name: "Development", slug: "dev", position: 1 },
+        { id: "env-v2-mobile-prod", name: "Production", slug: "prod", position: 2 }
+      ],
+      true
+    ),
+    accessControl: {
+      roles: section([]),
+      users: section([
+        { id: "user-v2-sam", userId: "user-sam", username: "sam.cho@acme.dev", roles: ["member"] }
+      ]),
+      groups: section([]),
+      identities: section([])
+    }
+  },
+  {
+    id: "template-v2-kms-signing",
+    orgId: "demo-org",
+    name: "signing-keys",
+    description: "Keys for signing release artifacts.",
+    type: ProjectType.KMS,
+    revision: 1,
+    lastAppliedRevision: null,
+    lastAppliedAt: null,
+    createdAt: at(8),
+    updatedAt: at(8),
+    linkedProjectCount: 0,
+    environments: section([]),
+    accessControl: {
+      roles: section([]),
+      users: section([
+        {
+          id: "user-v2-kms-maya",
+          userId: "user-maya",
+          username: "maya.patel@acme.dev",
+          roles: ["cryptographic-operator"]
+        }
+      ]),
+      groups: section([]),
+      identities: section([])
+    }
+  }
+]);
+
+const conflictPending = new Set(["template-v2-mobile-apps"]);
+
+const summaryOf = ({
+  environments: _environments,
+  accessControl: _accessControl,
+  ...summary
+}: TemplateV2Fixture): TProjectTemplateV2Summary => summary;
+
+const viewOf = ({ linkedProjectCount: _count, ...view }: TemplateV2Fixture): TProjectTemplateV2 =>
+  view;
+
+const resolveDocument = (
+  document: Partial<TProjectTemplateV2Document>
+): Pick<TProjectTemplateV2, "environments" | "accessControl"> => {
+  const id = (existing?: string) => existing ?? crypto.randomUUID();
+  const access = document.accessControl;
+  return {
+    environments: section(
+      (document.environments?.items ?? []).map((env) => ({ ...env, id: id(env.id) })),
+      document.environments?.strict
+    ),
+    accessControl: {
+      roles: section(
+        (access?.roles.items ?? []).map((role) => ({ ...role, id: id(role.id) })),
+        access?.roles.strict
+      ),
+      users: section(
+        (access?.users.items ?? []).map((user) => {
+          const known = orgUsers.find((item) => item.user.username === user.username.toLowerCase());
+          if (!known) throw refused(400, `User "${user.username}" is not in this organization.`);
+          return {
+            id: id(user.id),
+            userId: known.id,
+            username: known.user.username,
+            roles: user.roles
+          };
+        }),
+        access?.users.strict
+      ),
+      groups: section(
+        (access?.groups.items ?? []).map((group) => {
+          const known = orgGroups.find((item) => item.slug === group.slug);
+          if (!known) throw refused(400, `Group "${group.slug}" is not in this organization.`);
+          return {
+            id: id(group.id),
+            groupId: known.id,
+            slug: known.slug,
+            name: known.name,
+            roles: group.roles
+          };
+        }),
+        access?.groups.strict
+      ),
+      identities: section(
+        (access?.identities.items ?? []).map((identity) => {
+          const known = orgIdentities.find((item) => item.identity.id === identity.identityId);
+          return {
+            id: id(identity.id),
+            identityId: known?.identity.id ?? null,
+            identityName: known?.identity.name ?? identity.identityName ?? null,
+            roles: identity.roles
+          };
+        }),
+        access?.identities.strict
+      )
+    }
+  };
+};
+
+const assertTemplateV2NameFree = (name: string, exceptId?: string) => {
+  if (templatesV2.get().some((item) => item.name === name && item.id !== exceptId))
+    throw refused(400, `A project template named "${name}" already exists.`);
+};
+
 const awsConnections = [
   ["connection-aws-security", "aws-security-account"],
   ["connection-aws-prod", "aws-production"],
@@ -323,6 +552,95 @@ export const productSettingsDemo: ProductSettingsAdapter = {
   useDeleteProjectTemplate: fixtureMutation(({ templateId }) => {
     templates.update((current) => current.filter((item) => item.id !== templateId));
     return {};
+  }),
+  useProjectTemplatesV2: ({ type, search }) => {
+    const needle = search?.toLowerCase();
+    const rows = templatesV2
+      .use()
+      .filter((item) => (!type || item.type === type) && (!needle || item.name.includes(needle)))
+      .map(summaryOf);
+    return ok({ projectTemplates: rows, totalCount: rows.length });
+  },
+  useProjectTemplateV2: (templateId) => {
+    const found = templatesV2.use().find((item) => item.id === templateId);
+    return {
+      ...ok(found ? viewOf(found) : undefined),
+      refetch: async () => {
+        const fresh = templatesV2.get().find((item) => item.id === templateId);
+        return { data: fresh ? viewOf(fresh) : undefined };
+      }
+    };
+  },
+  useCreateProjectTemplateV2: fixtureMutation(({ name, description, type, ...document }) => {
+    assertTemplateV2NameFree(name);
+    const created: TemplateV2Fixture = {
+      id: `template-v2-${crypto.randomUUID()}`,
+      orgId: "demo-org",
+      name,
+      description: description ?? null,
+      type,
+      revision: 1,
+      lastAppliedRevision: null,
+      lastAppliedAt: null,
+      createdAt: at(0),
+      updatedAt: at(0),
+      linkedProjectCount: 0,
+      ...resolveDocument({
+        ...document,
+        environments:
+          document.environments ??
+          (type === ProjectType.SecretManager
+            ? {
+                strict: false,
+                items: [
+                  { name: "Development", slug: "dev", position: 1 },
+                  { name: "Staging", slug: "staging", position: 2 },
+                  { name: "Production", slug: "prod", position: 3 }
+                ]
+              }
+            : undefined)
+      })
+    };
+    templatesV2.update((current) => [...current, created]);
+    return viewOf(created);
+  }),
+  useUpdateProjectTemplateV2: fixtureMutation(
+    ({ templateId, revision, name, description, ...document }) => {
+      const current = templatesV2.get().find((item) => item.id === templateId);
+      if (!current) throw refused(400, "Project template not found.");
+      if (conflictPending.delete(templateId)) {
+        templatesV2.update((list) =>
+          list.map((item) =>
+            item.id === templateId
+              ? { ...item, revision: item.revision + 1, updatedAt: at(0) }
+              : item
+          )
+        );
+      }
+      const latest = templatesV2.get().find((item) => item.id === templateId) ?? current;
+      if (latest.revision !== revision)
+        throw refused(
+          409,
+          `Project template "${latest.name}" was changed by someone else after you loaded it. Reload it to get the latest version, then make your changes again.`
+        );
+      assertTemplateV2NameFree(name, templateId);
+      const updated: TemplateV2Fixture = {
+        ...latest,
+        name,
+        description: description ?? null,
+        revision: latest.revision + 1,
+        updatedAt: at(0),
+        ...resolveDocument(document)
+      };
+      templatesV2.update((list) => list.map((item) => (item.id === templateId ? updated : item)));
+      return viewOf(updated);
+    }
+  ),
+  useDeleteProjectTemplateV2: fixtureMutation(({ templateId }) => {
+    const current = templatesV2.get().find((item) => item.id === templateId);
+    if (!current) throw refused(400, "Project template not found.");
+    templatesV2.update((list) => list.filter((item) => item.id !== templateId));
+    return viewOf(current);
   }),
   useHoneyTokenConfig: () => ok(honeyToken.use()),
   useUpsertHoneyTokenConfig: fixtureMutation(({ connectionId, config }) => {

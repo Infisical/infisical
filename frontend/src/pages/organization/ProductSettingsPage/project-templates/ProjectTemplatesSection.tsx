@@ -4,6 +4,7 @@ import { LayoutTemplate, PlusIcon } from "lucide-react";
 import { ProjectTemplatesUpgradeIntent, UpgradeGate } from "@app/components/license/UpgradeGate";
 import { OrgPermissionCan } from "@app/components/permissions";
 import {
+  Badge,
   Button,
   Card,
   CardAction,
@@ -40,12 +41,11 @@ export const ProjectTemplatesSection = ({ projectType, getTemplateLink }: Props)
         <CardHeader>
           <CardTitle>
             <LayoutTemplate className="size-4 text-accent" />
-            Project Templates
+            Legacy Templates
+            <Badge variant="neutral">v1</Badge>
           </CardTitle>
           <CardDescription>
-            Create and configure templates with predefined roles
-            {projectType === ProjectType.SecretManager && " and environments"} to streamline project
-            setup.
+            Applied once when a project is created. Changes don&apos;t reach existing projects.
           </CardDescription>
           <CardAction>
             <OrgPermissionCan

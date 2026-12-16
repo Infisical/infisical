@@ -29,7 +29,10 @@ import { usePopUp } from "@app/hooks";
 import { TProjectTemplate, useUpdateProjectTemplate } from "@app/hooks/api/projectTemplates";
 import { TProjectRole } from "@app/hooks/api/roles/types";
 
-import { ProjectTemplateEditRoleForm } from "./ProjectTemplateEditRoleForm";
+import {
+  ProjectTemplateEditRoleForm,
+  TProjectTemplateRoleInput
+} from "./ProjectTemplateEditRoleForm";
 
 type Props = {
   projectTemplate: TProjectTemplate;
@@ -90,6 +93,24 @@ export const ProjectTemplateRolesSection = ({ projectTemplate, isInfisicalTempla
     handlePopUpClose("removeRole");
   };
 
+  const handleSaveRole = async (role: TProjectTemplateRoleInput) => {
+    const previousSlug = (popUp?.editRole?.data as TProjectRole | undefined)?.slug;
+    await updateProjectTemplate.mutateAsync({
+      templateId: projectTemplate.id,
+      roles: [
+        ...projectTemplate.roles.filter(
+          (r) => r.slug !== previousSlug && isCustomProjectRole(r.slug) // filter out default roles as well
+        ),
+        role
+      ]
+    });
+    handlePopUpClose("editRole");
+    createNotification({
+      text: "Template roles successfully updated",
+      type: "success"
+    });
+  };
+
   const editRole = popUp?.editRole?.data as TProjectRole;
   const roleToDelete = popUp?.removeRole?.data as TProjectRole;
 
@@ -98,7 +119,8 @@ export const ProjectTemplateRolesSection = ({ projectTemplate, isInfisicalTempla
       {popUp?.editRole.isOpen ? (
         <ProjectTemplateEditRoleForm
           onGoBack={() => handlePopUpClose("editRole")}
-          projectTemplate={projectTemplate}
+          onSubmit={handleSaveRole}
+          projectType={projectTemplate.type}
           role={editRole}
           isDisabled={
             permission.cannot(OrgPermissionActions.Edit, OrgPermissionSubjects.ProjectTemplates) ||

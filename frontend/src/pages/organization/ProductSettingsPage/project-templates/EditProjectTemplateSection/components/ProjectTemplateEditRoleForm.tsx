@@ -5,11 +5,19 @@ import slugify from "@sindresorhus/slugify";
 import { ChevronLeftIcon, SaveIcon } from "lucide-react";
 import { z } from "zod";
 
-import { createNotification } from "@app/components/notifications";
-import { Accordion, Button, Card, Field, FieldError, FieldLabel, Input } from "@app/components/v3";
+import {
+  Accordion,
+  Button,
+  Card,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  Input
+} from "@app/components/v3";
 import { ProjectPermissionSub } from "@app/context";
-import { isCustomProjectRole } from "@app/helpers/roles";
-import { TProjectTemplate, useUpdateProjectTemplate } from "@app/hooks/api/projectTemplates";
+import { ProjectType } from "@app/hooks/api/projects/types";
+import { TProjectPermission } from "@app/hooks/api/roles/types";
 import { slugSchema } from "@app/lib/schemas";
 import { AddPoliciesButton } from "@app/pages/project/RoleDetailsBySlugPage/components/AddPoliciesButton";
 import {
@@ -27,11 +35,19 @@ import {
 } from "@app/pages/project/RoleDetailsBySlugPage/components/ProjectRoleModifySection.utils";
 import { renderConditionalComponents } from "@app/pages/project/RoleDetailsBySlugPage/components/RolePermissionsSection";
 
+export type TProjectTemplateRoleInput = {
+  name: string;
+  slug: string;
+  permissions: TProjectPermission[];
+};
+
 type Props = {
-  projectTemplate: TProjectTemplate;
-  role?: TProjectTemplate["roles"][number];
+  projectType: ProjectType;
+  role?: TProjectTemplateRoleInput;
   onGoBack: () => void;
+  onSubmit: (role: TProjectTemplateRoleInput) => Promise<void> | void;
   isDisabled?: boolean;
+  slugLockedReason?: string;
 };
 
 const formSchema = z.object({
@@ -44,9 +60,11 @@ type TFormSchema = z.infer<typeof formSchema>;
 
 export const ProjectTemplateEditRoleForm = ({
   onGoBack,
-  projectTemplate,
+  onSubmit: submitRole,
+  projectType,
   role,
-  isDisabled
+  isDisabled,
+  slugLockedReason
 }: Props) => {
   const [openPolicies, setOpenPolicies] = useState<string[]>([]);
 
@@ -74,8 +92,6 @@ export const ProjectTemplateEditRoleForm = ({
     }
   }, [role, reset]);
 
-  const updateProjectTemplate = useUpdateProjectTemplate();
-
   const permissions = useWatch({ control, name: "permissions" });
 
   const hasPermissions = useMemo(
@@ -84,23 +100,7 @@ export const ProjectTemplateEditRoleForm = ({
   );
 
   const onSubmit = async (form: TFormSchema) => {
-    await updateProjectTemplate.mutateAsync({
-      templateId: projectTemplate.id,
-      roles: [
-        ...projectTemplate.roles.filter(
-          (r) => r.slug !== role?.slug && isCustomProjectRole(r.slug) // filter out default roles as well
-        ),
-        {
-          ...form,
-          permissions: formRolePermission2API(form.permissions)
-        }
-      ]
-    });
-    onGoBack();
-    createNotification({
-      text: "Template roles successfully updated",
-      type: "success"
-    });
+    await submitRole({ ...form, permissions: formRolePermission2API(form.permissions) });
   };
 
   const handleFormSubmit = handleSubmit(onSubmit, (formErrors) => {
@@ -147,7 +147,7 @@ export const ProjectTemplateEditRoleForm = ({
                   Save
                 </Button>
                 <div className="ml-2 border-l border-border pl-4">
-                  <AddPoliciesButton isDisabled={isDisabled} projectType={projectTemplate.type} />
+                  <AddPoliciesButton isDisabled={isDisabled} projectType={projectType} />
                 </div>
               </div>
             )}
@@ -191,7 +191,12 @@ export const ProjectTemplateEditRoleForm = ({
                   render={({ field, fieldState: { error } }) => (
                     <Field className="mb-0 flex-1">
                       <FieldLabel>Slug</FieldLabel>
-                      <Input {...field} placeholder="Role slug..." />
+                      <Input
+                        {...field}
+                        disabled={Boolean(slugLockedReason)}
+                        placeholder="Role slug..."
+                      />
+                      {slugLockedReason && <FieldDescription>{slugLockedReason}</FieldDescription>}
                       {error?.message && <FieldError>{error.message}</FieldError>}
                     </Field>
                   )}

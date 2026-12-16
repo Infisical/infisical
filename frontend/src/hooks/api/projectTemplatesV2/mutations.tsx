@@ -1,0 +1,65 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+
+import { apiRequest } from "@app/config/request";
+
+import { projectTemplateV2Keys } from "./queries";
+import {
+  TCreateProjectTemplateV2DTO,
+  TDeleteProjectTemplateV2DTO,
+  TProjectTemplateV2Response,
+  TUpdateProjectTemplateV2DTO
+} from "./types";
+
+export const useCreateProjectTemplateV2 = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: TCreateProjectTemplateV2DTO) => {
+      const { data } = await apiRequest.post<TProjectTemplateV2Response>(
+        "/api/v2/project-templates",
+        payload
+      );
+
+      return data.projectTemplate;
+    },
+    onSuccess: (template) => {
+      queryClient.setQueryData(projectTemplateV2Keys.byId(template.id), template);
+      return queryClient.invalidateQueries({ queryKey: [...projectTemplateV2Keys.all, "list"] });
+    }
+  });
+};
+
+export const useUpdateProjectTemplateV2 = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ templateId, revision, ...body }: TUpdateProjectTemplateV2DTO) => {
+      const { data } = await apiRequest.put<TProjectTemplateV2Response>(
+        `/api/v2/project-templates/${templateId}`,
+        body,
+        { params: { revision } }
+      );
+
+      return data.projectTemplate;
+    },
+    onSuccess: (template) => {
+      queryClient.setQueryData(projectTemplateV2Keys.byId(template.id), template);
+      return queryClient.invalidateQueries({ queryKey: [...projectTemplateV2Keys.all, "list"] });
+    }
+  });
+};
+
+export const useDeleteProjectTemplateV2 = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ templateId }: TDeleteProjectTemplateV2DTO) => {
+      const { data } = await apiRequest.delete<TProjectTemplateV2Response>(
+        `/api/v2/project-templates/${templateId}`
+      );
+
+      return data.projectTemplate;
+    },
+    onSuccess: (_, { templateId }) => {
+      queryClient.removeQueries({ queryKey: projectTemplateV2Keys.byId(templateId) });
+      return queryClient.invalidateQueries({ queryKey: [...projectTemplateV2Keys.all, "list"] });
+    }
+  });
+};

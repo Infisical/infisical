@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { Controller, useFieldArray, useFormContext, useWatch } from "react-hook-form";
-import { useIsFetching, useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useParams } from "@tanstack/react-router";
 import { AlertTriangleIcon, InfoIcon, PlusIcon, RefreshCwIcon, TrashIcon } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
@@ -26,13 +27,14 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { useProject } from "@app/context";
 import {
   ConditionalProjectPermissionSubject,
   PermissionConditionOperators
 } from "@app/context/ProjectPermissionContext/types";
 import { projectKeys } from "@app/hooks/api";
+import { fetchProjectById } from "@app/hooks/api/projects/queries";
 import { useGetWsTags } from "@app/hooks/api/tags";
+import { useImplicitProjectId } from "@app/hooks/useImplicitProjectId";
 
 import {
   getConditionOperatorHelperInfo,
@@ -110,7 +112,16 @@ export const ConditionsFields = ({
   actionConditionsMap,
   actionLabelsMap
 }: ConditionsFieldsProps) => {
-  const { currentProject, projectId } = useProject();
+  // Project template roles have no project, so environment and tag references go unchecked there.
+  const params = useParams({ strict: false });
+  const implicitProjectId = useImplicitProjectId();
+  const projectId = params.projectId ?? implicitProjectId ?? "";
+  const { data: currentProject } = useQuery({
+    queryKey: projectKeys.getProjectById(projectId),
+    queryFn: () => fetchProjectById(projectId),
+    enabled: Boolean(projectId),
+    staleTime: Infinity
+  });
   const queryClient = useQueryClient();
   const isProjectRefreshing =
     useIsFetching({ queryKey: projectKeys.getProjectById(projectId) }) > 0;
@@ -134,9 +145,9 @@ export const ConditionsFields = ({
   const conditionValues = watchedConditions as
     | Array<{ lhs: string; rhs: string; operator: string }>
     | undefined;
-  const hasReferenceConditions = conditionValues?.some(
-    ({ lhs }) => lhs === "environment" || lhs === "secretTags"
-  );
+  const hasReferenceConditions =
+    Boolean(projectId) &&
+    conditionValues?.some(({ lhs }) => lhs === "environment" || lhs === "secretTags");
   const hasTagCondition = conditionValues?.some(({ lhs }) => lhs === "secretTags");
   const {
     data: projectTags,
@@ -376,7 +387,7 @@ export const ConditionsFields = ({
             const isReferenceRefreshing = condition.lhs === "environment" && isProjectRefreshing;
             const knownSlugs =
               condition.lhs === "environment"
-                ? currentProject.environments?.map(({ slug }) => slug)
+                ? currentProject?.environments?.map(({ slug }) => slug)
                 : projectTags?.map(({ slug }) => slug);
             const unknownSlugs =
               isReferenceCondition &&

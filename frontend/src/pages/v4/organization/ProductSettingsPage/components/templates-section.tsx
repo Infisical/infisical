@@ -162,8 +162,8 @@ export const ProjectTemplatesSection = ({
     <>
       <SettingsCard
         flush
-        title="Project templates"
-        description="Projects created from a template start with its roles, members and machine identities."
+        title="Legacy templates"
+        description="Applied once when a project is created. Changes don't reach existing projects."
         action={
           <Inline gap={8} wrap={false}>
             <ListToolbar
@@ -184,7 +184,7 @@ export const ProjectTemplatesSection = ({
       >
         {loading || list.filtered.length > 0 ? (
           <DataTable
-            label="Project templates"
+            label="Legacy templates"
             rows={list.pageRows}
             columns={columns}
             loading={loading}

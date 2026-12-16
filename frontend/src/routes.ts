@@ -446,6 +446,10 @@ const organizationRoutes = route("/organizations/$orgId", [
     route(
       "/project-templates/$templateId",
       "organization/ProductSettingsPage/SecretsManagement/project-templates/route.tsx"
+    ),
+    route(
+      "/project-templates-v2/$templateId",
+      "organization/ProductSettingsPage/SecretsManagement/project-templates-v2/route.tsx"
     )
   ]),
   route(
@@ -461,6 +465,10 @@ const organizationRoutes = route("/organizations/$orgId", [
     route(
       "/project-templates/$templateId",
       "organization/ProductSettingsPage/ProjectTemplates/project-templates/route.tsx"
+    ),
+    route(
+      "/project-templates-v2/$templateId",
+      "organization/ProductSettingsPage/ProjectTemplates/project-templates-v2/route.tsx"
     )
   ]),
   route("/access-management", "organization/AccessManagementPage/route.tsx"),

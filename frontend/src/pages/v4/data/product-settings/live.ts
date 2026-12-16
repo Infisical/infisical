@@ -12,6 +12,13 @@ import {
   useListProjectTemplates,
   useUpdateProjectTemplate
 } from "@app/hooks/api/projectTemplates";
+import {
+  useCreateProjectTemplateV2,
+  useDeleteProjectTemplateV2,
+  useGetProjectTemplateV2ById,
+  useListProjectTemplatesV2,
+  useUpdateProjectTemplateV2
+} from "@app/hooks/api/projectTemplatesV2";
 import { useGetOrgSubscription } from "@app/hooks/api/subscriptions/queries";
 import { useGetOrgUsers } from "@app/hooks/api/users/queries";
 
@@ -23,6 +30,11 @@ export const productSettingsLive: ProductSettingsAdapter = {
   useCreateProjectTemplate,
   useUpdateProjectTemplate,
   useDeleteProjectTemplate,
+  useProjectTemplatesV2: useListProjectTemplatesV2,
+  useProjectTemplateV2: useGetProjectTemplateV2ById,
+  useCreateProjectTemplateV2,
+  useUpdateProjectTemplateV2,
+  useDeleteProjectTemplateV2,
   useHoneyTokenConfig: (type) => useGetHoneyTokenConfig(type, { retry: false }),
   useUpsertHoneyTokenConfig,
   useTestHoneyTokenConnection,

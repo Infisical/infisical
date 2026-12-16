@@ -174,7 +174,7 @@ const AssignmentsCard = ({
   );
 };
 
-const AddDialog = ({
+export const AddDialog = ({
   title,
   submitLabel,
   children,
@@ -216,7 +216,7 @@ const AddDialog = ({
   );
 };
 
-const RolesField = ({
+export const RolesField = ({
   options,
   value,
   onChange
@@ -425,7 +425,7 @@ type Identities = {
   projectManagedIdentities: TProjectTemplateProjectManagedIdentity[];
 };
 
-const AddIdentityDialog = ({
+export const AddIdentityDialog = ({
   roleOptions,
   takenIds,
   onAdd,

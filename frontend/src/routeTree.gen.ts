@@ -277,6 +277,7 @@ import { Route as projectAccessControlPageRouteCertManagerImport } from './pages
 import { Route as redirectsSecretScanningIndexRedirectImport } from './pages/redirects/secret-scanning-index-redirect'
 import { Route as certManagerDashboardPageRouteIndexImport } from './pages/cert-manager/DashboardPage/route-index'
 import { Route as v4OrganizationProductSettingsPageSecretManagementProjectTemplateDetailsPageRouteImport } from './pages/v4/organization/ProductSettingsPage/secret-management/ProjectTemplateDetailsPage/route'
+import { Route as v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteImport } from './pages/v4/organization/ProductSettingsPage/secret-management/ProjectTemplateV2DetailsPage/route'
 import { Route as v4SecretManagerSecretDashboardPageRouteImport } from './pages/v4/secret-manager/SecretDashboardPage/route'
 import { Route as v4ProjectRoleDetailsBySlugPageRouteImport } from './pages/v4/project/RoleDetailsBySlugPage/route'
 import { Route as v4ProjectMemberDetailsByIDPageRouteImport } from './pages/v4/project/MemberDetailsByIDPage/route'
@@ -285,6 +286,7 @@ import { Route as v4SecretManagerIntegrationDetailsByIDPageRouteImport } from '.
 import { Route as v4ProjectIdentityDetailsByIDPageRouteImport } from './pages/v4/project/IdentityDetailsByIDPage/route'
 import { Route as v4ProjectGroupDetailsByIDPageRouteImport } from './pages/v4/project/GroupDetailsByIDPage/route'
 import { Route as v4OrganizationProductSettingsPageProjectTemplateDetailsPageRouteImport } from './pages/v4/organization/ProductSettingsPage/ProjectTemplateDetailsPage/route'
+import { Route as v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteImport } from './pages/v4/organization/ProductSettingsPage/ProjectTemplateV2DetailsPage/route'
 import { Route as v4ProjectRoleDetailsBySlugPageKmsRouteImport } from './pages/v4/project/RoleDetailsBySlugPage/kms/route'
 import { Route as v4ProjectMemberDetailsByIDPageKmsRouteImport } from './pages/v4/project/MemberDetailsByIDPage/kms/route'
 import { Route as v4ProjectIdentityDetailsByIDPageKmsRouteImport } from './pages/v4/project/IdentityDetailsByIDPage/kms/route'
@@ -391,11 +393,13 @@ import { Route as v4SecretManagerSecretSyncDetailsByIDPageRouteImport } from './
 import { Route as v4SecretManagerIntegrationOauthCallbackPageRouteImport } from './pages/v4/secret-manager/IntegrationOauthCallbackPage/route'
 import { Route as secretScanningSecretScanningDataSourceByIdPageRouteImport } from './pages/secret-scanning/SecretScanningDataSourceByIdPage/route'
 import { Route as organizationProductSettingsPageSecretsManagementProjectTemplatesRouteImport } from './pages/organization/ProductSettingsPage/SecretsManagement/project-templates/route'
+import { Route as organizationProductSettingsPageSecretsManagementProjectTemplatesV2RouteImport } from './pages/organization/ProductSettingsPage/SecretsManagement/project-templates-v2/route'
 import { Route as secretManagerSettingsPageRouteImport } from './pages/secret-manager/SettingsPage/route'
 import { Route as secretManagerOverviewPageRouteImport } from './pages/secret-manager/OverviewPage/route'
 import { Route as secretManagerInsightsPageRouteImport } from './pages/secret-manager/InsightsPage/route'
 import { Route as secretManagerSecretApprovalsPageRouteImport } from './pages/secret-manager/SecretApprovalsPage/route'
 import { Route as organizationProductSettingsPageProjectTemplatesProjectTemplatesRouteImport } from './pages/organization/ProductSettingsPage/ProjectTemplates/project-templates/route'
+import { Route as organizationProductSettingsPageProjectTemplatesProjectTemplatesV2RouteImport } from './pages/organization/ProductSettingsPage/ProjectTemplates/project-templates-v2/route'
 import { Route as kmsSettingsPageRouteImport } from './pages/kms/SettingsPage/route'
 import { Route as kmsOverviewPageRouteImport } from './pages/kms/OverviewPage/route'
 import { Route as kmsKmipPageRouteImport } from './pages/kms/KmipPage/route'
@@ -2801,6 +2805,15 @@ const v4OrganizationProductSettingsPageSecretManagementProjectTemplateDetailsPag
     } as any,
   )
 
+const v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteRoute =
+  v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteImport.update(
+    {
+      id: '/secret-management/product-settings/project-templates-v2/$templateId',
+      path: '/secret-management/product-settings/project-templates-v2/$templateId',
+      getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+    } as any,
+  )
+
 const v4SecretManagerSecretDashboardPageRouteRoute =
   v4SecretManagerSecretDashboardPageRouteImport.update({
     id: '/secret-management/$projectId/secrets/$envSlug',
@@ -2855,6 +2868,15 @@ const v4OrganizationProductSettingsPageProjectTemplateDetailsPageRouteRoute =
     {
       id: '/product-settings/$type/project-templates/$templateId',
       path: '/product-settings/$type/project-templates/$templateId',
+      getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
+    } as any,
+  )
+
+const v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteRoute =
+  v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteImport.update(
+    {
+      id: '/product-settings/$type/project-templates-v2/$templateId',
+      path: '/product-settings/$type/project-templates-v2/$templateId',
       getParentRoute: () => V4OrganizationsOrgIdProjectsRoute,
     } as any,
   )
@@ -3665,6 +3687,16 @@ const organizationProductSettingsPageSecretsManagementProjectTemplatesRouteRoute
     } as any,
   )
 
+const organizationProductSettingsPageSecretsManagementProjectTemplatesV2RouteRoute =
+  organizationProductSettingsPageSecretsManagementProjectTemplatesV2RouteImport.update(
+    {
+      id: '/project-templates-v2/$templateId',
+      path: '/project-templates-v2/$templateId',
+      getParentRoute: () =>
+        AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsSecretManagementProductSettingsRoute,
+    } as any,
+  )
+
 const secretManagerSettingsPageRouteRoute =
   secretManagerSettingsPageRouteImport.update({
     id: '/settings',
@@ -3698,6 +3730,16 @@ const organizationProductSettingsPageProjectTemplatesProjectTemplatesRouteRoute 
     {
       id: '/project-templates/$templateId',
       path: '/project-templates/$templateId',
+      getParentRoute: () =>
+        AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsProductSettingsTypeRoute,
+    } as any,
+  )
+
+const organizationProductSettingsPageProjectTemplatesProjectTemplatesV2RouteRoute =
+  organizationProductSettingsPageProjectTemplatesProjectTemplatesV2RouteImport.update(
+    {
+      id: '/project-templates-v2/$templateId',
+      path: '/project-templates-v2/$templateId',
       getParentRoute: () =>
         AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsProductSettingsTypeRoute,
     } as any,
@@ -6758,6 +6800,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof v4ProjectRoleDetailsBySlugPageKmsRouteImport
       parentRoute: typeof V4OrganizationsOrgIdProjectsImport
     }
+    '/v4/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId': {
+      id: '/v4/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId'
+      path: '/product-settings/$type/project-templates-v2/$templateId'
+      fullPath: '/v4/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId'
+      preLoaderRoute: typeof v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
     '/v4/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId': {
       id: '/v4/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId'
       path: '/product-settings/$type/project-templates/$templateId'
@@ -6812,6 +6861,13 @@ declare module '@tanstack/react-router' {
       path: '/secret-management/$projectId/secrets/$envSlug'
       fullPath: '/v4/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug'
       preLoaderRoute: typeof v4SecretManagerSecretDashboardPageRouteImport
+      parentRoute: typeof V4OrganizationsOrgIdProjectsImport
+    }
+    '/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId': {
+      id: '/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId'
+      path: '/secret-management/product-settings/project-templates-v2/$templateId'
+      fullPath: '/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId'
+      preLoaderRoute: typeof v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteImport
       parentRoute: typeof V4OrganizationsOrgIdProjectsImport
     }
     '/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId': {
@@ -7542,6 +7598,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof kmsSettingsPageRouteImport
       parentRoute: typeof kmsLayoutImport
     }
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId': {
+      id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId'
+      path: '/project-templates-v2/$templateId'
+      fullPath: '/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId'
+      preLoaderRoute: typeof organizationProductSettingsPageProjectTemplatesProjectTemplatesV2RouteImport
+      parentRoute: typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsProductSettingsTypeImport
+    }
     '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId': {
       id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId'
       path: '/project-templates/$templateId'
@@ -7576,6 +7639,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/organizations/$orgId/projects/secret-management/$projectId/settings'
       preLoaderRoute: typeof secretManagerSettingsPageRouteImport
       parentRoute: typeof secretManagerLayoutImport
+    }
+    '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId': {
+      id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId'
+      path: '/project-templates-v2/$templateId'
+      fullPath: '/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId'
+      preLoaderRoute: typeof organizationProductSettingsPageSecretsManagementProjectTemplatesV2RouteImport
+      parentRoute: typeof AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsSecretManagementProductSettingsImport
     }
     '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId': {
       id: '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId'
@@ -8623,6 +8693,7 @@ interface V4OrganizationsOrgIdProjectsRouteChildren {
   v4ProjectIdentityDetailsByIDPageKmsRouteRoute: typeof v4ProjectIdentityDetailsByIDPageKmsRouteRoute
   v4ProjectMemberDetailsByIDPageKmsRouteRoute: typeof v4ProjectMemberDetailsByIDPageKmsRouteRoute
   v4ProjectRoleDetailsBySlugPageKmsRouteRoute: typeof v4ProjectRoleDetailsBySlugPageKmsRouteRoute
+  v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteRoute: typeof v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteRoute
   v4OrganizationProductSettingsPageProjectTemplateDetailsPageRouteRoute: typeof v4OrganizationProductSettingsPageProjectTemplateDetailsPageRouteRoute
   v4ProjectGroupDetailsByIDPageRouteRoute: typeof v4ProjectGroupDetailsByIDPageRouteRoute
   v4ProjectIdentityDetailsByIDPageRouteRoute: typeof v4ProjectIdentityDetailsByIDPageRouteRoute
@@ -8631,6 +8702,7 @@ interface V4OrganizationsOrgIdProjectsRouteChildren {
   v4ProjectMemberDetailsByIDPageRouteRoute: typeof v4ProjectMemberDetailsByIDPageRouteRoute
   v4ProjectRoleDetailsBySlugPageRouteRoute: typeof v4ProjectRoleDetailsBySlugPageRouteRoute
   v4SecretManagerSecretDashboardPageRouteRoute: typeof v4SecretManagerSecretDashboardPageRouteRoute
+  v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteRoute: typeof v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteRoute
   v4OrganizationProductSettingsPageSecretManagementProjectTemplateDetailsPageRouteRoute: typeof v4OrganizationProductSettingsPageSecretManagementProjectTemplateDetailsPageRouteRoute
   v4SecretManagerLegacyIntegrationRedirectAuthorizeRouteRoute: typeof v4SecretManagerLegacyIntegrationRedirectAuthorizeRouteRoute
   v4SecretManagerLegacyIntegrationRedirectCreateRouteRoute: typeof v4SecretManagerLegacyIntegrationRedirectCreateRouteRoute
@@ -8749,6 +8821,8 @@ const V4OrganizationsOrgIdProjectsRouteChildren: V4OrganizationsOrgIdProjectsRou
       v4ProjectMemberDetailsByIDPageKmsRouteRoute,
     v4ProjectRoleDetailsBySlugPageKmsRouteRoute:
       v4ProjectRoleDetailsBySlugPageKmsRouteRoute,
+    v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteRoute:
+      v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteRoute,
     v4OrganizationProductSettingsPageProjectTemplateDetailsPageRouteRoute:
       v4OrganizationProductSettingsPageProjectTemplateDetailsPageRouteRoute,
     v4ProjectGroupDetailsByIDPageRouteRoute:
@@ -8765,6 +8839,8 @@ const V4OrganizationsOrgIdProjectsRouteChildren: V4OrganizationsOrgIdProjectsRou
       v4ProjectRoleDetailsBySlugPageRouteRoute,
     v4SecretManagerSecretDashboardPageRouteRoute:
       v4SecretManagerSecretDashboardPageRouteRoute,
+    v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteRoute:
+      v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteRoute,
     v4OrganizationProductSettingsPageSecretManagementProjectTemplateDetailsPageRouteRoute:
       v4OrganizationProductSettingsPageSecretManagementProjectTemplateDetailsPageRouteRoute,
     v4SecretManagerLegacyIntegrationRedirectAuthorizeRouteRoute:
@@ -9344,6 +9420,7 @@ const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsKmsKmipServ
 
 interface AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsProductSettingsTypeRouteChildren {
   organizationProductSettingsPageProjectTemplatesRouteRoute: typeof organizationProductSettingsPageProjectTemplatesRouteRoute
+  organizationProductSettingsPageProjectTemplatesProjectTemplatesV2RouteRoute: typeof organizationProductSettingsPageProjectTemplatesProjectTemplatesV2RouteRoute
   organizationProductSettingsPageProjectTemplatesProjectTemplatesRouteRoute: typeof organizationProductSettingsPageProjectTemplatesProjectTemplatesRouteRoute
 }
 
@@ -9351,6 +9428,8 @@ const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsProductSett
   {
     organizationProductSettingsPageProjectTemplatesRouteRoute:
       organizationProductSettingsPageProjectTemplatesRouteRoute,
+    organizationProductSettingsPageProjectTemplatesProjectTemplatesV2RouteRoute:
+      organizationProductSettingsPageProjectTemplatesProjectTemplatesV2RouteRoute,
     organizationProductSettingsPageProjectTemplatesProjectTemplatesRouteRoute:
       organizationProductSettingsPageProjectTemplatesProjectTemplatesRouteRoute,
   }
@@ -9667,6 +9746,7 @@ const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsSecretManag
 
 interface AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsSecretManagementProductSettingsRouteChildren {
   organizationProductSettingsPageSecretsManagementRouteRoute: typeof organizationProductSettingsPageSecretsManagementRouteRoute
+  organizationProductSettingsPageSecretsManagementProjectTemplatesV2RouteRoute: typeof organizationProductSettingsPageSecretsManagementProjectTemplatesV2RouteRoute
   organizationProductSettingsPageSecretsManagementProjectTemplatesRouteRoute: typeof organizationProductSettingsPageSecretsManagementProjectTemplatesRouteRoute
 }
 
@@ -9674,6 +9754,8 @@ const AuthenticateInjectOrgDetailsOrgLayoutOrganizationsOrgIdProjectsSecretManag
   {
     organizationProductSettingsPageSecretsManagementRouteRoute:
       organizationProductSettingsPageSecretsManagementRouteRoute,
+    organizationProductSettingsPageSecretsManagementProjectTemplatesV2RouteRoute:
+      organizationProductSettingsPageSecretsManagementProjectTemplatesV2RouteRoute,
     organizationProductSettingsPageSecretsManagementProjectTemplatesRouteRoute:
       organizationProductSettingsPageSecretsManagementProjectTemplatesRouteRoute,
   }
@@ -10847,6 +10929,7 @@ export interface FileRoutesByFullPath {
   '/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageKmsRouteRoute
+  '/v4/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId': typeof v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteRoute
   '/v4/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId': typeof v4OrganizationProductSettingsPageProjectTemplateDetailsPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/$projectId/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageRouteRoute
@@ -10855,6 +10938,7 @@ export interface FileRoutesByFullPath {
   '/v4/organizations/$orgId/projects/secret-management/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug': typeof v4SecretManagerSecretDashboardPageRouteRoute
+  '/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId': typeof v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId': typeof v4OrganizationProductSettingsPageSecretManagementProjectTemplateDetailsPageRouteRoute
   '/organizations/$orgId/cert-manager/': typeof certManagerDashboardPageRouteIndexRoute
   '/organizations/$orgId/secret-scanning/': typeof redirectsSecretScanningIndexRedirectRoute
@@ -10955,11 +11039,13 @@ export interface FileRoutesByFullPath {
   '/organizations/$orgId/projects/kms/$projectId/kmip': typeof kmsKmipPageRouteRoute
   '/organizations/$orgId/projects/kms/$projectId/overview': typeof kmsOverviewPageRouteRoute
   '/organizations/$orgId/projects/kms/$projectId/settings': typeof kmsSettingsPageRouteRoute
+  '/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId': typeof organizationProductSettingsPageProjectTemplatesProjectTemplatesV2RouteRoute
   '/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId': typeof organizationProductSettingsPageProjectTemplatesProjectTemplatesRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/approval': typeof secretManagerSecretApprovalsPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/insights': typeof secretManagerInsightsPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/overview': typeof secretManagerOverviewPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/settings': typeof secretManagerSettingsPageRouteRoute
+  '/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId': typeof organizationProductSettingsPageSecretsManagementProjectTemplatesV2RouteRoute
   '/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId': typeof organizationProductSettingsPageSecretsManagementProjectTemplatesRouteRoute
   '/organizations/$orgId/secret-scanning/data-sources/$type/$dataSourceId': typeof secretScanningSecretScanningDataSourceByIdPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/$projectId/integrations/$provider/oauth2/callback': typeof v4SecretManagerIntegrationOauthCallbackPageRouteRoute
@@ -11363,6 +11449,7 @@ export interface FileRoutesByTo {
   '/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageKmsRouteRoute
+  '/v4/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId': typeof v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteRoute
   '/v4/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId': typeof v4OrganizationProductSettingsPageProjectTemplateDetailsPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/$projectId/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageRouteRoute
@@ -11371,6 +11458,7 @@ export interface FileRoutesByTo {
   '/v4/organizations/$orgId/projects/secret-management/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug': typeof v4SecretManagerSecretDashboardPageRouteRoute
+  '/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId': typeof v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId': typeof v4OrganizationProductSettingsPageSecretManagementProjectTemplateDetailsPageRouteRoute
   '/organizations/$orgId/cert-manager/access-management': typeof projectAccessControlPageRouteCertManagerRoute
   '/organizations/$orgId/cert-manager/app-connections': typeof projectAppConnectionsPageRouteCertManagerRoute
@@ -11452,11 +11540,13 @@ export interface FileRoutesByTo {
   '/organizations/$orgId/projects/kms/$projectId/kmip': typeof kmsKmipPageRouteRoute
   '/organizations/$orgId/projects/kms/$projectId/overview': typeof kmsOverviewPageRouteRoute
   '/organizations/$orgId/projects/kms/$projectId/settings': typeof kmsSettingsPageRouteRoute
+  '/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId': typeof organizationProductSettingsPageProjectTemplatesProjectTemplatesV2RouteRoute
   '/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId': typeof organizationProductSettingsPageProjectTemplatesProjectTemplatesRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/approval': typeof secretManagerSecretApprovalsPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/insights': typeof secretManagerInsightsPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/overview': typeof secretManagerOverviewPageRouteRoute
   '/organizations/$orgId/projects/secret-management/$projectId/settings': typeof secretManagerSettingsPageRouteRoute
+  '/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId': typeof organizationProductSettingsPageSecretsManagementProjectTemplatesV2RouteRoute
   '/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId': typeof organizationProductSettingsPageSecretsManagementProjectTemplatesRouteRoute
   '/organizations/$orgId/secret-scanning/data-sources/$type/$dataSourceId': typeof secretScanningSecretScanningDataSourceByIdPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/$projectId/integrations/$provider/oauth2/callback': typeof v4SecretManagerIntegrationOauthCallbackPageRouteRoute
@@ -11880,6 +11970,7 @@ export interface FileRoutesById {
   '/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageKmsRouteRoute
   '/v4/organizations/$orgId/projects/kms/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageKmsRouteRoute
+  '/v4/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId': typeof v4OrganizationProductSettingsPageProjectTemplateV2DetailsPageRouteRoute
   '/v4/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId': typeof v4OrganizationProductSettingsPageProjectTemplateDetailsPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/$projectId/groups/$groupId': typeof v4ProjectGroupDetailsByIDPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/$projectId/identities/$identityId': typeof v4ProjectIdentityDetailsByIDPageRouteRoute
@@ -11888,6 +11979,7 @@ export interface FileRoutesById {
   '/v4/organizations/$orgId/projects/secret-management/$projectId/members/$membershipId': typeof v4ProjectMemberDetailsByIDPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/$projectId/roles/$roleSlug': typeof v4ProjectRoleDetailsBySlugPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug': typeof v4SecretManagerSecretDashboardPageRouteRoute
+  '/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId': typeof v4OrganizationProductSettingsPageSecretManagementProjectTemplateV2DetailsPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId': typeof v4OrganizationProductSettingsPageSecretManagementProjectTemplateDetailsPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/': typeof certManagerDashboardPageRouteIndexRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/secret-scanning/_secret-scanning-layout/': typeof redirectsSecretScanningIndexRedirectRoute
@@ -11992,11 +12084,13 @@ export interface FileRoutesById {
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/kmip': typeof kmsKmipPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/overview': typeof kmsOverviewPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/settings': typeof kmsSettingsPageRouteRoute
+  '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId': typeof organizationProductSettingsPageProjectTemplatesProjectTemplatesV2RouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId': typeof organizationProductSettingsPageProjectTemplatesProjectTemplatesRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/approval': typeof secretManagerSecretApprovalsPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/insights': typeof secretManagerInsightsPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/overview': typeof secretManagerOverviewPageRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/settings': typeof secretManagerSettingsPageRouteRoute
+  '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId': typeof organizationProductSettingsPageSecretsManagementProjectTemplatesV2RouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId': typeof organizationProductSettingsPageSecretsManagementProjectTemplatesRouteRoute
   '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/secret-scanning/_secret-scanning-layout/data-sources/$type/$dataSourceId': typeof secretScanningSecretScanningDataSourceByIdPageRouteRoute
   '/v4/organizations/$orgId/projects/secret-management/$projectId/integrations/$provider/oauth2/callback': typeof v4SecretManagerIntegrationOauthCallbackPageRouteRoute
@@ -12414,6 +12508,7 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/members/$membershipId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/roles/$roleSlug'
+    | '/v4/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId'
     | '/v4/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId'
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/groups/$groupId'
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/identities/$identityId'
@@ -12422,6 +12517,7 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/members/$membershipId'
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/roles/$roleSlug'
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug'
+    | '/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId'
     | '/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId'
     | '/organizations/$orgId/cert-manager/'
     | '/organizations/$orgId/secret-scanning/'
@@ -12522,11 +12618,13 @@ export interface FileRouteTypes {
     | '/organizations/$orgId/projects/kms/$projectId/kmip'
     | '/organizations/$orgId/projects/kms/$projectId/overview'
     | '/organizations/$orgId/projects/kms/$projectId/settings'
+    | '/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId'
     | '/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId'
     | '/organizations/$orgId/projects/secret-management/$projectId/approval'
     | '/organizations/$orgId/projects/secret-management/$projectId/insights'
     | '/organizations/$orgId/projects/secret-management/$projectId/overview'
     | '/organizations/$orgId/projects/secret-management/$projectId/settings'
+    | '/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId'
     | '/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId'
     | '/organizations/$orgId/secret-scanning/data-sources/$type/$dataSourceId'
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/integrations/$provider/oauth2/callback'
@@ -12929,6 +13027,7 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/members/$membershipId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/roles/$roleSlug'
+    | '/v4/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId'
     | '/v4/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId'
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/groups/$groupId'
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/identities/$identityId'
@@ -12937,6 +13036,7 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/members/$membershipId'
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/roles/$roleSlug'
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug'
+    | '/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId'
     | '/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId'
     | '/organizations/$orgId/cert-manager/access-management'
     | '/organizations/$orgId/cert-manager/app-connections'
@@ -13018,11 +13118,13 @@ export interface FileRouteTypes {
     | '/organizations/$orgId/projects/kms/$projectId/kmip'
     | '/organizations/$orgId/projects/kms/$projectId/overview'
     | '/organizations/$orgId/projects/kms/$projectId/settings'
+    | '/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId'
     | '/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId'
     | '/organizations/$orgId/projects/secret-management/$projectId/approval'
     | '/organizations/$orgId/projects/secret-management/$projectId/insights'
     | '/organizations/$orgId/projects/secret-management/$projectId/overview'
     | '/organizations/$orgId/projects/secret-management/$projectId/settings'
+    | '/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId'
     | '/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId'
     | '/organizations/$orgId/secret-scanning/data-sources/$type/$dataSourceId'
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/integrations/$provider/oauth2/callback'
@@ -13444,6 +13546,7 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/members/$membershipId'
     | '/v4/organizations/$orgId/projects/kms/$projectId/roles/$roleSlug'
+    | '/v4/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId'
     | '/v4/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId'
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/groups/$groupId'
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/identities/$identityId'
@@ -13452,6 +13555,7 @@ export interface FileRouteTypes {
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/members/$membershipId'
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/roles/$roleSlug'
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug'
+    | '/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId'
     | '/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/cert-manager/_cert-manager-layout/'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/secret-scanning/_secret-scanning-layout/'
@@ -13556,11 +13660,13 @@ export interface FileRouteTypes {
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/kmip'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/overview'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout/settings'
+    | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/approval'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/insights'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/overview'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/settings'
+    | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId'
     | '/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/secret-scanning/_secret-scanning-layout/data-sources/$type/$dataSourceId'
     | '/v4/organizations/$orgId/projects/secret-management/$projectId/integrations/$provider/oauth2/callback'
@@ -14404,6 +14510,7 @@ export const routeTree = rootRoute
         "/v4/organizations/$orgId/projects/kms/$projectId/identities/$identityId",
         "/v4/organizations/$orgId/projects/kms/$projectId/members/$membershipId",
         "/v4/organizations/$orgId/projects/kms/$projectId/roles/$roleSlug",
+        "/v4/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId",
         "/v4/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId",
         "/v4/organizations/$orgId/projects/secret-management/$projectId/groups/$groupId",
         "/v4/organizations/$orgId/projects/secret-management/$projectId/identities/$identityId",
@@ -14412,6 +14519,7 @@ export const routeTree = rootRoute
         "/v4/organizations/$orgId/projects/secret-management/$projectId/members/$membershipId",
         "/v4/organizations/$orgId/projects/secret-management/$projectId/roles/$roleSlug",
         "/v4/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug",
+        "/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId",
         "/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId",
         "/v4/organizations/$orgId/projects/secret-management/$projectId/integrations/$provider/authorize",
         "/v4/organizations/$orgId/projects/secret-management/$projectId/integrations/$provider/create",
@@ -15376,6 +15484,10 @@ export const routeTree = rootRoute
       "filePath": "v4/project/RoleDetailsBySlugPage/kms/route.tsx",
       "parent": "/v4/organizations/$orgId/projects"
     },
+    "/v4/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId": {
+      "filePath": "v4/organization/ProductSettingsPage/ProjectTemplateV2DetailsPage/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
     "/v4/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId": {
       "filePath": "v4/organization/ProductSettingsPage/ProjectTemplateDetailsPage/route.tsx",
       "parent": "/v4/organizations/$orgId/projects"
@@ -15406,6 +15518,10 @@ export const routeTree = rootRoute
     },
     "/v4/organizations/$orgId/projects/secret-management/$projectId/secrets/$envSlug": {
       "filePath": "v4/secret-manager/SecretDashboardPage/route.tsx",
+      "parent": "/v4/organizations/$orgId/projects"
+    },
+    "/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId": {
+      "filePath": "v4/organization/ProductSettingsPage/secret-management/ProjectTemplateV2DetailsPage/route.tsx",
       "parent": "/v4/organizations/$orgId/projects"
     },
     "/v4/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId": {
@@ -15562,6 +15678,7 @@ export const routeTree = rootRoute
       "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects",
       "children": [
         "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/product-settings/$type/",
+        "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId",
         "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId"
       ]
     },
@@ -15577,6 +15694,7 @@ export const routeTree = rootRoute
       "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects",
       "children": [
         "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/product-settings/",
+        "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId",
         "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId"
       ]
     },
@@ -15960,6 +16078,10 @@ export const routeTree = rootRoute
       "filePath": "kms/SettingsPage/route.tsx",
       "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/kms/$projectId/_kms-layout"
     },
+    "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/product-settings/$type/project-templates-v2/$templateId": {
+      "filePath": "organization/ProductSettingsPage/ProjectTemplates/project-templates-v2/route.tsx",
+      "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/product-settings/$type"
+    },
     "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId": {
       "filePath": "organization/ProductSettingsPage/ProjectTemplates/project-templates/route.tsx",
       "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/product-settings/$type"
@@ -15979,6 +16101,10 @@ export const routeTree = rootRoute
     "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout/settings": {
       "filePath": "secret-manager/SettingsPage/route.tsx",
       "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/$projectId/_secret-manager-layout"
+    },
+    "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/product-settings/project-templates-v2/$templateId": {
+      "filePath": "organization/ProductSettingsPage/SecretsManagement/project-templates-v2/route.tsx",
+      "parent": "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/product-settings"
     },
     "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/secret-management/product-settings/project-templates/$templateId": {
       "filePath": "organization/ProductSettingsPage/SecretsManagement/project-templates/route.tsx",
