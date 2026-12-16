@@ -101,6 +101,11 @@ export class InMemoryAlertStore implements TAlertStore {
     ).length;
   }
 
+  async countInScope(input: { orgId: string; projectId: string | null }) {
+    return this.stored().filter((alert) => alert.orgId === input.orgId && alert.projectId === (input.projectId || null))
+      .length;
+  }
+
   async listBySelector(selector: TAlertSelector) {
     if ("ids" in selector) return this.list((alert) => selector.ids.includes(alert.id));
     return this.list(

@@ -314,3 +314,65 @@ describe("ExternalKmsService.update", () => {
     expect(stored?.externalRef()?.encryptedProviderInputs).toEqual(Buffer.from("written-meanwhile"));
   });
 });
+
+describe("ExternalKmsService.create with the caller's limit", () => {
+  // Refuses once the count reaches `max`, as the caller's resource limit does.
+  const capAt = (rootOrgId: string, max: number) => {
+    const counts: number[] = [];
+    return {
+      counts,
+      limit: {
+        rootOrgId,
+        assertWithin: (used: number) => {
+          counts.push(used);
+          if (used + 1 > max) throw new RuleViolationError({ name: "ResourceLimitExceeded", message: "at cap" });
+        }
+      }
+    };
+  };
+
+  test("should refuse past the limit, counting external keys across the org tree, and store nothing", async () => {
+    // Setup
+    const { service, core, orgId } = setup();
+    const subOrgId = crypto.randomUUID();
+    core.memory.kmsKeyStore.placeOrg(subOrgId, orgId);
+    await service.create({ orgId, name: "root-key", provider: awsInputs });
+    await service.create({ orgId: subOrgId, name: "sub-key", provider: awsInputs });
+    const { counts, limit } = capAt(orgId, 2);
+
+    // Action
+    const result = service.create({ orgId, name: "third", provider: awsInputs, limit });
+
+    // Assert
+    await expect(result).rejects.toMatchObject({ name: "ResourceLimitExceeded" });
+    expect(counts).toEqual([2]);
+    expect(await core.memory.kmsKeyStore.find({ orgId, name: "third" })).toEqual([]);
+  });
+
+  test("should store a key up to the limit, not counting other orgs' keys", async () => {
+    // Setup
+    const { service, core, orgId } = setup();
+    await service.create({ orgId, name: "first", provider: awsInputs });
+    await service.create({ orgId: crypto.randomUUID(), name: "elsewhere", provider: awsInputs });
+    const { counts, limit } = capAt(orgId, 2);
+
+    // Action
+    await service.create({ orgId, name: "second", provider: awsInputs, limit });
+
+    // Assert
+    expect(counts).toEqual([1]);
+    expect(await core.memory.kmsKeyStore.find({ orgId, isExternal: true })).toHaveLength(2);
+  });
+
+  test("should not count without a limit", async () => {
+    // Setup
+    const { service, core, orgId } = setup();
+    const count = vi.spyOn(core.memory.kmsKeyStore, "countExternalInOrgTree");
+
+    // Action
+    await service.create({ orgId, name: "key", provider: awsInputs });
+
+    // Assert
+    expect(count).not.toHaveBeenCalled();
+  });
+});

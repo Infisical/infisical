@@ -22,6 +22,7 @@ import { withKubernetesHostScheme } from "@app/lib/credential-checks/kubernetes"
 import { BadRequestError, ConflictError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
 import { sanitizeUrlForLog } from "@app/lib/logger";
+import { countOnPrimary, getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { TActorInput } from "@app/lib/types";
 import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator";
 import { TIdentityKubernetesAuthDALFactory } from "@app/services/identity-kubernetes-auth/identity-kubernetes-auth-dal";
@@ -360,6 +361,18 @@ export const identityAuthTemplateServiceFactory = ({
     if (authMethod === IdentityAuthTemplateMethod.LDAP) {
       // attach blocks private LDAP URLs but trusts a template's, so vet it here
       await $validateTemplateHost((templateFields as TLdapTemplateFields).url, "LDAP URL");
+    }
+
+    const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
+    if (resourceLimits.max(ResourceLimit.IdentityAuthTemplatesPerOrg) !== null) {
+      resourceLimits.assertWithin({
+        limit: ResourceLimit.IdentityAuthTemplatesPerOrg,
+        used: await countOnPrimary(identityAuthTemplateDAL, (tx) =>
+          identityAuthTemplateDAL.countInOrgTree(actor.org.rootOrgId, tx)
+        ),
+        describe: (max) =>
+          `Your organization and its sub-organizations already have the maximum of ${max} machine identity auth templates. Delete templates you no longer use before creating another.`
+      });
     }
 
     const { encryptor } = await kmsDataKeyService.createCipherPairWithDataKey({

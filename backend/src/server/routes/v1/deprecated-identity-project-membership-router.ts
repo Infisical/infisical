@@ -47,14 +47,14 @@ export const registerDeprecatedIdentityProjectMembershipRouter = async (server: 
           .array(
             z.union([
               z.object({
-                role: z.string().describe(PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.role),
+                role: z.string().max(255).describe(PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.role),
                 isTemporary: z
                   .literal(false)
                   .default(false)
                   .describe(PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.role)
               }),
               z.object({
-                role: z.string().describe(PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.role),
+                role: z.string().max(255).describe(PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.role),
                 isTemporary: z.literal(true).describe(PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.role),
                 temporaryMode: z
                   .nativeEnum(TemporaryPermissionMode)
@@ -70,6 +70,7 @@ export const registerDeprecatedIdentityProjectMembershipRouter = async (server: 
               })
             ])
           )
+          .max(50)
           .describe(PROJECT_IDENTITIES.CREATE_IDENTITY_MEMBERSHIP.roles.description)
           .optional()
       }),
@@ -127,14 +128,14 @@ export const registerDeprecatedIdentityProjectMembershipRouter = async (server: 
           .array(
             z.union([
               z.object({
-                role: z.string().describe(PROJECT_IDENTITIES.UPDATE_IDENTITY_MEMBERSHIP.roles.role),
+                role: z.string().max(255).describe(PROJECT_IDENTITIES.UPDATE_IDENTITY_MEMBERSHIP.roles.role),
                 isTemporary: z
                   .literal(false)
                   .default(false)
                   .describe(PROJECT_IDENTITIES.UPDATE_IDENTITY_MEMBERSHIP.roles.isTemporary)
               }),
               z.object({
-                role: z.string().describe(PROJECT_IDENTITIES.UPDATE_IDENTITY_MEMBERSHIP.roles.role),
+                role: z.string().max(255).describe(PROJECT_IDENTITIES.UPDATE_IDENTITY_MEMBERSHIP.roles.role),
                 isTemporary: z.literal(true).describe(PROJECT_IDENTITIES.UPDATE_IDENTITY_MEMBERSHIP.roles.isTemporary),
                 temporaryMode: z
                   .nativeEnum(TemporaryPermissionMode)
@@ -150,6 +151,7 @@ export const registerDeprecatedIdentityProjectMembershipRouter = async (server: 
               })
             ])
           )
+          .max(50)
           .min(1)
           .describe(PROJECT_IDENTITIES.UPDATE_IDENTITY_MEMBERSHIP.roles.description)
       }),

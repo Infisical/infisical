@@ -75,6 +75,8 @@ export type TAlertStore = {
     resourceType: string;
     resourceId: string;
   }): Promise<number>;
+  // Every alert in the org, or in the project when projectId is set: the alerts-per-scope cap.
+  countInScope(input: { orgId: string; projectId: string | null }): Promise<number>;
   listBySelector(selector: TAlertSelector, options?: TReadOptions): Promise<Alert[]>;
   // Locked in id order for the rest of the transaction, so the caller can decide from each condition which to delete.
   listByResourceTypeForUpdate(input: { resourceType: string; projectId: string }): Promise<Alert[]>;

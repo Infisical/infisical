@@ -60,6 +60,22 @@ export class EmailDomainStore implements TEmailDomainStore {
     }
   }
 
+  async countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const reader = this.connection.reader(options);
+      const result = (await reader(TableName.EmailDomains)
+        .whereIn(
+          "orgId",
+          reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
+        )
+        .count({ count: "*" })
+        .first()) as { count?: string | number } | undefined;
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountEmailDomainsInOrgTree" });
+    }
+  }
+
   async isOrgAuthEnforced(orgId: string, options?: TReadOptions): Promise<boolean> {
     try {
       const row = (await this.connection

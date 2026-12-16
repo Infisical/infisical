@@ -1,10 +1,12 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { OrgPermissionActions, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 
 import { WorkflowIntegrationProvider } from "../../models/enums";
@@ -20,6 +22,7 @@ import {
 } from "../dependencies";
 import {
   assertOrgSettingsPermission,
+  assertWorkflowIntegrationWithinLimit,
   findIntegrationOfProvider,
   renameIntegration
 } from "../helpers/integration-settings";
@@ -84,6 +87,7 @@ export class SlackIntegrationService implements TSlackIntegrationService {
     private readonly kmsDataKeyService: TKmsDataKeyService,
     private readonly instanceConfigService: TInstanceConfigService,
     private readonly slackClient: TSlackClient,
+    private readonly licenseService: Pick<TLicenseService, "getResourceLimits">,
     private readonly config: TSlackIntegrationConfig
   ) {}
 
@@ -97,6 +101,13 @@ export class SlackIntegrationService implements TSlackIntegrationService {
     description?: string;
   }): Promise<string> {
     await assertOrgSettingsPermission(this.orgPermissionService, actor, OrgPermissionActions.Create);
+    // Refused here too, so the admin is not sent through Slack's consent for an install that would be refused.
+    await assertWorkflowIntegrationWithinLimit(
+      await this.licenseService.getResourceLimits(actor.org.id),
+      this.workflowIntegrationStore,
+      actor.org.id,
+      { readFrom: ReadFrom.Primary }
+    );
     return this.installUrl(JSON.stringify({ slug, description, orgId: actor.org.id }));
   }
 
@@ -232,7 +243,11 @@ export class SlackIntegrationService implements TSlackIntegrationService {
       description: metadata.description,
       installation
     });
-    await this.transactionRunner.run(({ stores }) => stores.workflowIntegrationStore.create(integration));
+    const limits = await this.licenseService.getResourceLimits(metadata.orgId);
+    await this.transactionRunner.run(async ({ stores }) => {
+      await assertWorkflowIntegrationWithinLimit(limits, stores.workflowIntegrationStore, metadata.orgId);
+      await stores.workflowIntegrationStore.create(integration);
+    });
   }
 
   private async installUrl(metadata: string): Promise<string> {

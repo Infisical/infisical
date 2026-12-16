@@ -144,6 +144,23 @@ export class GatewayPoolStore implements TGatewayPoolStore {
     }
   }
 
+  async countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number> {
+    if (!isUuidV4(rootOrgId)) return 0;
+    try {
+      const reader = this.connection.reader(options);
+      const result = (await reader(TableName.GatewayPool)
+        .whereIn(
+          "orgId",
+          reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
+        )
+        .count("id")
+        .first()) as { count?: string | number } | undefined;
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountGatewayPoolsInOrgTree" });
+    }
+  }
+
   async rename(id: string, name: string): Promise<GatewayPool | null> {
     if (!isUuidV4(id)) return null;
     try {

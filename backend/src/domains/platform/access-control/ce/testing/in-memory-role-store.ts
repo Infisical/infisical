@@ -45,6 +45,19 @@ export class InMemoryRoleStore implements TRoleStore {
       .sort((a, b) => a.slug.localeCompare(b.slug));
   }
 
+  // Sub-org id to its root org id, for counting roles in an org tree.
+  readonly rootOrgIds = new Map<string, string>();
+
+  async countOrgRolesInOrgTree(rootOrgId: string) {
+    return [...this.rows.values()].filter(
+      (row) => row.orgId && (this.rootOrgIds.get(row.orgId) ?? row.orgId) === rootOrgId
+    ).length;
+  }
+
+  async countProjectRoles(projectId: string) {
+    return [...this.rows.values()].filter((row) => row.projectId === projectId).length;
+  }
+
   async countAssignments(roleId: string) {
     return [...this.grantStore.rows.membershipRoles.values()].filter((row) => row.customRoleId === roleId).length;
   }

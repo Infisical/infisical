@@ -16,6 +16,8 @@ export type TOauthClientStore = {
   // Another org's client reads as missing.
   findByIdInOrg(id: string, orgId: string, options?: TReadOptions): Promise<OauthClient | null>;
   listByOrgId(orgId: string, options?: TReadOptions): Promise<OauthClient[]>;
+  // Across the root org and all its sub-orgs.
+  countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number>;
   insert(client: OauthClient): Promise<OauthClient>;
   // name, description, grantTypes, redirectUris, requirePkce, accessTokenTTL and the two token exchange fields.
   saveConfiguration(client: OauthClient): Promise<OauthClient | null>;

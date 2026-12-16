@@ -34,6 +34,7 @@ import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
+import { countOnPrimary, getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { DiscriminativePick } from "@app/lib/types";
 import {
   addAppConnectionFederatedCredential,
@@ -677,6 +678,18 @@ export const appConnectionServiceFactory = ({
       if (gitHubAppId) {
         await checkGitHubAppScopeAccess(gitHubAppId, actor.org.id, orgPermission);
       }
+    }
+
+    // Before validation: platform-managed credentials create a credential at the provider that a refusal inside the
+    // create transaction would leave behind.
+    const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
+    if (resourceLimits.max(ResourceLimit.AppConnectionsPerOrg) !== null) {
+      resourceLimits.assertWithin({
+        limit: ResourceLimit.AppConnectionsPerOrg,
+        used: await countOnPrimary(appConnectionDAL, (tx) => appConnectionDAL.countInOrgTree(actor.org.rootOrgId, tx)),
+        describe: (max) =>
+          `Your organization and its sub-organizations already have the maximum of ${max} app connections. Delete app connections you no longer use before creating another.`
+      });
     }
 
     const runValidation = (validationGatewayId: string | null | undefined) =>

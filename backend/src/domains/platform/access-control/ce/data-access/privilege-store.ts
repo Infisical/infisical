@@ -2,7 +2,7 @@ import { Knex } from "knex";
 
 import { AccessScope, RESOURCE_SCOPE, TableName, TAdditionalPrivileges } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
-import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
@@ -83,6 +83,15 @@ export class PrivilegeStore implements TPrivilegeStore {
       return rows.map((row) => Privilege.restore(row));
     } catch (error) {
       throw new DatabaseError({ error, name: "ListActorPrivileges" });
+    }
+  }
+
+  async countForActor(scope: TActorPrivilegeScope, options?: TReadOptions): Promise<number> {
+    try {
+      const result = await ofActor(this.connection.reader(options), scope).count({ count: "*" }).first();
+      return toCount((result as { count?: string | number } | undefined)?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountActorPrivileges" });
     }
   }
 

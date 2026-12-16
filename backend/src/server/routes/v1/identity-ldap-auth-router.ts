@@ -320,9 +320,10 @@ export const registerIdentityLdapAuthRouter = async (
             ldapCaCertificate: z.string().trim().optional().describe(LDAP_AUTH.ATTACH.ldapCaCertificate),
             accessTokenTrustedIps: z
               .object({
-                ipAddress: z.string().trim()
+                ipAddress: z.string().trim().max(64)
               })
               .array()
+              .max(100)
               .min(1)
               .default([{ ipAddress: "0.0.0.0/0" }, { ipAddress: "::/0" }])
               .describe(LDAP_AUTH.ATTACH.accessTokenTrustedIps),
@@ -384,9 +385,10 @@ export const registerIdentityLdapAuthRouter = async (
             ldapCaCertificate: z.string().trim().optional().describe(LDAP_AUTH.ATTACH.ldapCaCertificate),
             accessTokenTrustedIps: z
               .object({
-                ipAddress: z.string().trim()
+                ipAddress: z.string().trim().max(64)
               })
               .array()
+              .max(100)
               .min(1)
               .default([{ ipAddress: "0.0.0.0/0" }, { ipAddress: "::/0" }])
               .describe(LDAP_AUTH.ATTACH.accessTokenTrustedIps),
@@ -525,9 +527,10 @@ export const registerIdentityLdapAuthRouter = async (
           allowedFields: AllowedFieldsSchema.array().optional().describe(LDAP_AUTH.UPDATE.allowedFields),
           accessTokenTrustedIps: z
             .object({
-              ipAddress: z.string().trim()
+              ipAddress: z.string().trim().max(64)
             })
             .array()
+            .max(100)
             .min(1)
             .optional()
             .describe(LDAP_AUTH.UPDATE.accessTokenTrustedIps),

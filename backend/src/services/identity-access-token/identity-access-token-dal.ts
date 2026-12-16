@@ -142,5 +142,20 @@ export const identityAccessTokenDALFactory = (db: TDbClient) => {
     );
   };
 
-  return { ...identityAccessTokenOrm, findOne, removeExpiredTokens };
+  const countActiveByIdentityAndAuthMethod = async (
+    { identityId, authMethod }: { identityId: string; authMethod: string },
+    tx?: Knex
+  ) => {
+    try {
+      const result = (await (tx || db)(TableName.IdentityAccessToken)
+        .where({ identityId, authMethod, isAccessTokenRevoked: false })
+        .count("id")
+        .first()) as { count?: string | number } | undefined;
+      return Number(result?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountActiveIdentityAccessTokens" });
+    }
+  };
+
+  return { ...identityAccessTokenOrm, findOne, removeExpiredTokens, countActiveByIdentityAndAuthMethod };
 };

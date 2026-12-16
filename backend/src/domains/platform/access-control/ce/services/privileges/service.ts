@@ -5,8 +5,11 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { Privilege, TNewPrivilege, TPrivilegeChanges } from "../../models/privilege";
 import { TAccessControlStores, TActorPrivilegeScope, TPrivilegeApprovalStatus, TPrivilegeStore } from "../dependencies";
 
+// Checked with the number of privileges the actor already holds in the project, folder grants left out.
+export type TPrivilegeCountCap = { assertWithin: (used: number) => void };
+
 export type TPrivilegeService = {
-  createPrivilege(input: TNewPrivilege): Promise<Privilege>;
+  createPrivilege(input: TNewPrivilege & { countCap?: TPrivilegeCountCap }): Promise<Privilege>;
   changePrivilege(
     input: TActorPrivilegeScope & { privilegeId: string; changes: TPrivilegeChanges }
   ): Promise<Privilege>;
@@ -34,7 +37,15 @@ export class PrivilegeService implements TPrivilegeService {
     private readonly transactionRunner: TTransactionRunner<TAccessControlStores>
   ) {}
 
-  async createPrivilege(input: TNewPrivilege): Promise<Privilege> {
+  async createPrivilege({ countCap, ...input }: TNewPrivilege & { countCap?: TPrivilegeCountCap }): Promise<Privilege> {
+    if (countCap) {
+      countCap.assertWithin(
+        await this.privilegeStore.countForActor(
+          { projectId: input.projectId, actor: input.actor },
+          { readFrom: ReadFrom.Primary }
+        )
+      );
+    }
     const taken = await this.privilegeStore.findForActor({
       projectId: input.projectId,
       actor: input.actor,

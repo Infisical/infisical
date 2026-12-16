@@ -18,6 +18,8 @@ export type TGroupStore = {
   // starts at the first.
   listOwnedByOrg(query: TOwnGroupsQuery & { offset: number; limit: number }, options?: TReadOptions): Promise<Group[]>;
   countOwnedByOrg(query: TOwnGroupsQuery, options?: TReadOptions): Promise<number>;
+  // Groups owned by the root org and every sub-org under it.
+  countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number>;
   findOwnedByOrg(input: { orgId: string; groupId: string }, options?: TReadOptions): Promise<Group | null>;
   // The name is matched exactly, case included.
   findOwnedByOrgByName(input: { orgId: string; name: string }, options?: TReadOptions): Promise<Group | null>;

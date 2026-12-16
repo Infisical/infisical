@@ -21,6 +21,17 @@ export class InMemoryOauthClientStore implements TOauthClientStore {
     return this.rows.filter((row) => row.orgId === orgId).map((row) => OauthClient.restore(row));
   }
 
+  private readonly rootOrgOf = new Map<string, string>();
+
+  // Places an org under a root org; an org never placed is its own root.
+  placeOrg(orgId: string, rootOrgId: string): void {
+    this.rootOrgOf.set(orgId, rootOrgId);
+  }
+
+  async countInOrgTree(rootOrgId: string): Promise<number> {
+    return this.rows.filter((row) => (this.rootOrgOf.get(row.orgId) ?? row.orgId) === rootOrgId).length;
+  }
+
   async insert(client: OauthClient): Promise<OauthClient> {
     this.rows.push(client.toJSON());
     return OauthClient.restore(client.toJSON());

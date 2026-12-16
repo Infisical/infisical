@@ -96,6 +96,35 @@ export class RoleStore implements TRoleStore {
     }
   }
 
+  async countOrgRolesInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const reader = this.connection.reader(options);
+      const result = await reader(TableName.Role)
+        .whereIn(
+          "orgId",
+          reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
+        )
+        .count({ count: "*" })
+        .first();
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountOrgRolesInOrgTree" });
+    }
+  }
+
+  async countProjectRoles(projectId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const result = await this.connection
+        .reader(options)(TableName.Role)
+        .where({ projectId })
+        .count({ count: "*" })
+        .first();
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountProjectRoles" });
+    }
+  }
+
   async insert(role: Role): Promise<Role> {
     try {
       const record = role.toJSON();

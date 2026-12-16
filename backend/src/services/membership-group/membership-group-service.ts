@@ -6,7 +6,7 @@ import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
 import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
 import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
-import { Meter, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { Meter, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TOrgGroupMembershipService } from "@app/domains/platform/organizations/ce/module";
 import { ProjectMemberKind, TProjectMembershipService } from "@app/domains/platform/project-management/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
@@ -20,6 +20,7 @@ import { terminatePamSessionsLosingGroupAccess } from "@app/ee/services/pam-sess
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { SearchResourceOperators } from "@app/lib/search-resource/search";
 import { ApprovalPolicyScope, ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { TIdentityAccessTokenServiceFactory } from "@app/services/identity-access-token/identity-access-token-service";
@@ -74,6 +75,7 @@ type TMembershipGroupServiceFactoryDep = {
   userDAL: Pick<TUserDALFactory, "findById">;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   eventBusService: Pick<TEventBusService, "publish">;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export type TMembershipGroupServiceFactory = ReturnType<typeof membershipGroupServiceFactory>;
@@ -100,7 +102,8 @@ export const membershipGroupServiceFactory = ({
   pamSessionDAL,
   userDAL,
   gatewayConnectionService,
-  eventBusService
+  eventBusService,
+  licenseService
 }: TMembershipGroupServiceFactoryDep) => {
   const projectFactory = newProjectMembershipGroupFactory({ secretsPermissionService });
 
@@ -138,12 +141,21 @@ export const membershipGroupServiceFactory = ({
       }
     });
 
-    const [added] = await membershipGroupDAL.transaction((tx) =>
-      projectMembershipService.within(sealKnexTransaction(tx)).addMembers({
+    const resourceLimits = await getResourceLimits(licenseService, dto.actor.org.id);
+    const [added] = await membershipGroupDAL.transaction(async (tx) => {
+      if (resourceLimits.max(ResourceLimit.GroupMembershipsPerProject) !== null) {
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.GroupMembershipsPerProject,
+          used: await membershipGroupDAL.countProjectGroups(projectId, tx),
+          describe: (max) =>
+            `This project already has the maximum of ${max} groups. Remove groups that no longer need access before adding another.`
+        });
+      }
+      return projectMembershipService.within(sealKnexTransaction(tx)).addMembers({
         addition,
         ifAlreadyMember: "refuse"
-      })
-    );
+      });
+    });
     const { roles: _roles, ...membership } = added.toJSON();
 
     // Assigning a group to a project brings the group's users + identities into it, changing the meters.

@@ -81,5 +81,17 @@ export const identityUaClientSecretDALFactory = (db: TDbClient) => {
     logger.info(`daily-resource-cleanup: remove expired universal auth client secret completed`);
   };
 
-  return { ...uaClientSecretOrm, incrementUsage, removeExpiredClientSecrets };
+  const countActiveByIdentityUaId = async (identityUAId: string, tx?: Knex) => {
+    try {
+      const result = (await (tx || db)(TableName.IdentityUaClientSecret)
+        .where({ identityUAId, isClientSecretRevoked: false })
+        .count("id")
+        .first()) as { count?: string | number } | undefined;
+      return Number(result?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountActiveByIdentityUaId" });
+    }
+  };
+
+  return { ...uaClientSecretOrm, incrementUsage, removeExpiredClientSecrets, countActiveByIdentityUaId };
 };

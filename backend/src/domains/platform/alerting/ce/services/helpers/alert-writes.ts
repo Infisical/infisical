@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+import { ResourceLimit, ResourceLimits, TLicenseService } from "@app/domains/platform/license/ce/module";
 
 import { Alert } from "../../models/alert";
 import { AlertChannel } from "../../models/alert-channel";
@@ -64,6 +65,8 @@ export type TAlertWritePlan =
       limitedPerResource: boolean;
       // Read before the transaction so refusing a create over the limit doesn't take a second connection.
       resourceName: string | null;
+      // The plan's alerts-per-scope cap, resolved before the transaction; none() for alerts the platform creates.
+      limits: ResourceLimits;
     }
   | {
       kind: "update";
@@ -85,6 +88,7 @@ export type TAlertWriteDeps = {
   ciphers: TAlertChannelCiphers;
   alertStore: TAlertStore;
   alertChannelService: TAlertChannelService;
+  licenseService: Pick<TLicenseService, "getResourceLimits">;
 };
 
 export const alertNotFound = (alertId: string) =>
@@ -170,7 +174,8 @@ export const planAlertCreate = async (
       alert,
       channels,
       limitedPerResource: Boolean(input.resourceId && provider.supportsMultipleAlertsPerEvent),
-      resourceName: null
+      resourceName: null,
+      limits: await deps.licenseService.getResourceLimits(orgId)
     },
     cipher
   };
@@ -353,6 +358,16 @@ const applyCreate = async (stores: TAlertingStores, plan: Extract<TAlertWritePla
         message: `${plan.resourceName ? `'${plan.resourceName}'` : "This resource"} can have at most ${MAX_ALERTS_PER_RESOURCE} alerts. Delete one before adding another.`
       });
     }
+  }
+
+  if (plan.limits.max(ResourceLimit.AlertsPerScope) !== null) {
+    const scopeName = alert.projectId ? "project" : "organization";
+    plan.limits.assertWithin({
+      limit: ResourceLimit.AlertsPerScope,
+      used: await stores.alertStore.countInScope({ orgId: alert.orgId, projectId: alert.projectId }),
+      describe: (max) =>
+        `This ${scopeName} already has the maximum of ${max} alerts. Delete alerts you no longer use before creating another.`
+    });
   }
 
   let created: Alert;

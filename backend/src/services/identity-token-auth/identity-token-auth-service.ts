@@ -10,6 +10,7 @@ import { extractIPDetails, isValidIpOrCidr, TIp } from "@app/lib/ip";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import {
   emitIdentityAuthMethodChanged,
   IdentityAuthMethodChange
@@ -45,7 +46,14 @@ type TIdentityTokenAuthServiceFactoryDep = {
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiryNX">;
   identityAccessTokenDAL: Pick<
     TIdentityAccessTokenDALFactory,
-    "create" | "find" | "update" | "findById" | "findOne" | "updateById" | "delete"
+    | "create"
+    | "find"
+    | "update"
+    | "findById"
+    | "findOne"
+    | "updateById"
+    | "delete"
+    | "countActiveByIdentityAndAuthMethod"
   >;
   identityAccessTokenService: Pick<
     TIdentityAccessTokenServiceFactory,
@@ -464,7 +472,20 @@ export const identityTokenAuthServiceFactory = ({
     // issuance time — its tokens are admin-managed and listed in the UI, so
     // we hand the helper a transaction so the row insert and the
     // membership-update happen atomically.
+    const resourceLimits = await getResourceLimits(licenseService, identityMembershipOrg.scopeOrgId);
+
     const { accessToken, identityAccessToken } = await identityTokenAuthDAL.transaction(async (tx) => {
+      if (resourceLimits.max(ResourceLimit.TokenAuthTokensPerIdentity) !== null) {
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.TokenAuthTokensPerIdentity,
+          used: await identityAccessTokenDAL.countActiveByIdentityAndAuthMethod(
+            { identityId: identity.id, authMethod: IdentityAuthMethod.TOKEN_AUTH },
+            tx
+          ),
+          describe: (max) =>
+            `Machine identity '${identity.name}' already has the maximum of ${max} tokens. Revoke tokens you no longer use before creating another.`
+        });
+      }
       if (shouldRecordLastLogin) {
         await recordIdentityLastLogin(membershipIdentityDAL, identity, IdentityAuthMethod.TOKEN_AUTH, tx);
       }

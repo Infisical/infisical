@@ -198,6 +198,23 @@ export class KmsKeyStore implements TKmsKeyStore {
     }
   }
 
+  async countExternalInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const knex = this.connection.reader(options);
+      const result = (await knex(TableName.KmsKey)
+        .join(TableName.ExternalKms, `${TableName.ExternalKms}.kmsKeyId`, `${TableName.KmsKey}.id`)
+        .whereIn(
+          `${TableName.KmsKey}.orgId`,
+          knex(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
+        )
+        .count(`${TableName.KmsKey}.id as count`)
+        .first()) as { count: string } | undefined;
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count external KMS keys in org tree" });
+    }
+  }
+
   async insert(key: KmsKey): Promise<void> {
     try {
       const record = key.toJSON();

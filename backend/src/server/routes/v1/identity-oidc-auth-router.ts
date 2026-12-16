@@ -179,16 +179,17 @@ export const registerIdentityOidcAuthRouter = async (server: FastifyZodProvider)
           // reject them; the service defaults them on the custom path
           oidcDiscoveryUrl: z.string().url().min(1).optional().describe(OIDC_AUTH.ATTACH.oidcDiscoveryUrl),
           caCert: z.string().trim().optional().describe(OIDC_AUTH.ATTACH.caCert),
-          boundIssuer: z.string().min(1).optional().describe(OIDC_AUTH.ATTACH.boundIssuer),
+          boundIssuer: z.string().min(1).max(255).optional().describe(OIDC_AUTH.ATTACH.boundIssuer),
           boundAudiences: validateOidcAuthAudiencesFieldOptional.describe(OIDC_AUTH.ATTACH.boundAudiences),
           boundClaims: validateOidcBoundClaimsField.describe(OIDC_AUTH.ATTACH.boundClaims),
           claimMetadataMapping: validateOidcBoundClaimsField.describe(OIDC_AUTH.ATTACH.claimMetadataMapping).optional(),
-          boundSubject: z.string().optional().default("").describe(OIDC_AUTH.ATTACH.boundSubject),
+          boundSubject: z.string().max(255).optional().default("").describe(OIDC_AUTH.ATTACH.boundSubject),
           accessTokenTrustedIps: z
             .object({
-              ipAddress: z.string().trim()
+              ipAddress: z.string().trim().max(64)
             })
             .array()
+            .max(100)
             .min(1)
             .default([{ ipAddress: "0.0.0.0/0" }, { ipAddress: "::/0" }])
             .describe(OIDC_AUTH.ATTACH.accessTokenTrustedIps),
@@ -329,16 +330,17 @@ export const registerIdentityOidcAuthRouter = async (server: FastifyZodProvider)
         .object({
           oidcDiscoveryUrl: z.string().url().min(1).describe(OIDC_AUTH.UPDATE.oidcDiscoveryUrl),
           caCert: z.string().trim().default("").describe(OIDC_AUTH.UPDATE.caCert),
-          boundIssuer: z.string().min(1).describe(OIDC_AUTH.UPDATE.boundIssuer),
+          boundIssuer: z.string().min(1).max(255).describe(OIDC_AUTH.UPDATE.boundIssuer),
           boundAudiences: validateOidcAuthAudiencesField.describe(OIDC_AUTH.UPDATE.boundAudiences),
           boundClaims: validateOidcBoundClaimsField.describe(OIDC_AUTH.UPDATE.boundClaims),
           claimMetadataMapping: validateOidcBoundClaimsField.describe(OIDC_AUTH.UPDATE.claimMetadataMapping).optional(),
-          boundSubject: z.string().optional().default("").describe(OIDC_AUTH.UPDATE.boundSubject),
+          boundSubject: z.string().max(255).optional().default("").describe(OIDC_AUTH.UPDATE.boundSubject),
           accessTokenTrustedIps: z
             .object({
-              ipAddress: z.string().trim()
+              ipAddress: z.string().trim().max(64)
             })
             .array()
+            .max(100)
             .min(1)
             .default([{ ipAddress: "0.0.0.0/0" }, { ipAddress: "::/0" }])
             .describe(OIDC_AUTH.UPDATE.accessTokenTrustedIps),

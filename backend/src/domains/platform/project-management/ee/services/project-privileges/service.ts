@@ -12,6 +12,7 @@ import {
   TPrivilegeApprovalStatus,
   TPrivilegeService
 } from "@app/domains/platform/access-control/ce/module";
+import { ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
   ProjectPermissionIdentityActions,
@@ -113,7 +114,8 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
     private readonly privilegeService: TPrivilegeService,
     private readonly projectPrivilegeLookupStore: TProjectPrivilegeLookupStore,
     // Folder grants count in the privilege boundary, for the actor and the target alike.
-    private readonly secretsPermissionService: TSecretsPermissionService
+    private readonly secretsPermissionService: TSecretsPermissionService,
+    private readonly licenseService: TLicenseService
   ) {}
 
   async createPrivilege({
@@ -144,12 +146,25 @@ export class ProjectPrivilegeService implements TProjectPrivilegeService {
       message: "Failed to create additional privileges"
     });
 
+    const limits = await this.licenseService.getResourceLimits(actor.org.id);
     const privilege = await this.privilegeService.createPrivilege({
       projectId,
       actor: target,
       name,
       rules: permissions,
-      ...temporary
+      ...temporary,
+      countCap:
+        limits.max(ResourceLimit.PrivilegesPerMembership) === null
+          ? undefined
+          : {
+              assertWithin: (used) =>
+                limits.assertWithin({
+                  limit: ResourceLimit.PrivilegesPerMembership,
+                  used,
+                  describe: (max) =>
+                    `This ${target.type === ActorType.USER ? "user" : "identity"} already has the maximum of ${max} additional privileges in this project. Delete privileges they no longer need before creating another.`
+                })
+            }
     });
     return toView(privilege);
   }

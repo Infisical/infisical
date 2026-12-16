@@ -18,6 +18,7 @@ import { identityCreationLimit, readLimit, writeLimit } from "@app/server/config
 import { auditSafeText } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
+import { IdentityMetadataInputSchema } from "@app/services/identity/identity-metadata-schema";
 import { OrgIdentityOrderBy } from "@app/services/identity/identity-types";
 import { isSuperAdmin } from "@app/services/super-admin/super-admin-fns";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
@@ -57,10 +58,7 @@ export const registerIdentityRouter = async (server: FastifyZodProvider) => {
         organizationId: z.string().trim().describe(IDENTITIES.CREATE.organizationId),
         role: z.string().trim().min(1).default(OrgMembershipRole.NoAccess).describe(IDENTITIES.CREATE.role),
         hasDeleteProtection: z.boolean().default(false).describe(IDENTITIES.CREATE.hasDeleteProtection),
-        metadata: z
-          .object({ key: z.string().trim().min(1), value: z.string().trim().min(1) })
-          .array()
-          .optional()
+        metadata: IdentityMetadataInputSchema.optional()
       }),
       response: {
         200: z.object({
@@ -132,10 +130,7 @@ export const registerIdentityRouter = async (server: FastifyZodProvider) => {
         name: z.string().trim().max(255).optional().describe(IDENTITIES.UPDATE.name),
         role: z.string().trim().min(1).optional().describe(IDENTITIES.UPDATE.role),
         hasDeleteProtection: z.boolean().optional().describe(IDENTITIES.UPDATE.hasDeleteProtection),
-        metadata: z
-          .object({ key: z.string().trim().min(1), value: z.string().trim().min(1) })
-          .array()
-          .optional()
+        metadata: IdentityMetadataInputSchema.optional()
       }),
       response: {
         200: z.object({

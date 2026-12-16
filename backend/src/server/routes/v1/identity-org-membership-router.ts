@@ -42,14 +42,14 @@ export const registerIdentityOrgMembershipRouter = async (server: FastifyZodProv
           .array(
             z.union([
               z.object({
-                role: z.string().describe(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.roles.role),
+                role: z.string().max(255).describe(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.roles.role),
                 isTemporary: z
                   .literal(false)
                   .default(false)
                   .describe(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.roles.isTemporary)
               }),
               z.object({
-                role: z.string().describe(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.roles.role),
+                role: z.string().max(255).describe(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.roles.role),
                 isTemporary: z
                   .literal(true)
                   .describe(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.roles.isTemporary),
@@ -67,6 +67,7 @@ export const registerIdentityOrgMembershipRouter = async (server: FastifyZodProv
               })
             ])
           )
+          .max(50)
           .describe(ORG_IDENTITY_MEMBERSHIP.CREATE_IDENTITY_MEMBERSHIP.roles.description)
           .min(1)
       }),
@@ -132,14 +133,14 @@ export const registerIdentityOrgMembershipRouter = async (server: FastifyZodProv
           .array(
             z.union([
               z.object({
-                role: z.string().describe(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.roles.role),
+                role: z.string().max(255).describe(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.roles.role),
                 isTemporary: z
                   .literal(false)
                   .default(false)
                   .describe(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.roles.isTemporary)
               }),
               z.object({
-                role: z.string().describe(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.roles.role),
+                role: z.string().max(255).describe(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.roles.role),
                 isTemporary: z
                   .literal(true)
                   .describe(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.roles.isTemporary),
@@ -157,6 +158,7 @@ export const registerIdentityOrgMembershipRouter = async (server: FastifyZodProv
               })
             ])
           )
+          .max(50)
           .min(1)
           .describe(ORG_IDENTITY_MEMBERSHIP.UPDATE_IDENTITY_MEMBERSHIP.roles.description)
       }),

@@ -1,23 +1,24 @@
 import { z } from "zod";
 
-import { formatCommaSeparatedPolicyValues } from "@app/services/identity/identity-auth-policy-values";
+import {
+  formatCommaSeparatedPolicyValues,
+  policyClaimsRecordSchema
+} from "@app/services/identity/identity-auth-policy-values";
 
 export const formatOidcAudiences = formatCommaSeparatedPolicyValues;
 
-export const validateOidcAuthAudiencesField = z.string().trim().default("").transform(formatOidcAudiences);
+export const validateOidcAuthAudiencesField = z.string().trim().max(255).default("").transform(formatOidcAudiences);
 
 // no default so a template attach can tell "caller supplied audiences" apart from
 // "field omitted"; the service defaults the custom path to ""
-export const validateOidcAuthAudiencesFieldOptional = z.string().trim().transform(formatOidcAudiences).optional();
+export const validateOidcAuthAudiencesFieldOptional = z
+  .string()
+  .trim()
+  .max(255)
+  .transform(formatOidcAudiences)
+  .optional();
 
-export const validateOidcBoundClaimsField = z.record(z.string()).transform((data) => {
-  const formattedClaims: Record<string, string> = {};
-  Object.keys(data).forEach((key) => {
-    formattedClaims[key] = formatCommaSeparatedPolicyValues(data[key]);
-  });
-
-  return formattedClaims;
-});
+export const validateOidcBoundClaimsField = policyClaimsRecordSchema;
 
 // fields the linked auth template owns on an identity's OIDC auth; both the attach
 // and update routes reject them so the two endpoints cannot drift apart

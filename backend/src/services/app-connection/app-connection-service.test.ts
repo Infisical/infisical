@@ -18,6 +18,8 @@ import { AppConnection } from "./app-connection-enums";
 import { appConnectionServiceFactory } from "./app-connection-service";
 import { KubernetesConnectionMethod } from "./kubernetes";
 
+vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ isCloud: false }) }));
+
 const validationOverride = vi.hoisted(() => ({ result: undefined as unknown }));
 
 vi.mock("./app-connection-fns", async (importOriginal) => {

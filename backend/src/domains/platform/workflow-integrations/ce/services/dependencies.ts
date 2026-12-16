@@ -21,6 +21,8 @@ export type TWorkflowIntegrationStore = {
   // Oldest first.
   listByOrg(orgId: string, filter?: TWorkflowIntegrationFilter, options?: TReadOptions): Promise<WorkflowIntegration[]>;
   listByIds(ids: string[], options?: TReadOptions): Promise<WorkflowIntegration[]>;
+  // Slack and Teams together, pending or installed, across the org's root org and all the root's sub-orgs.
+  countInOrgTreeOf(orgId: string, options?: TReadOptions): Promise<number>;
   // Every Teams integration for the tenant, oldest first: several orgs may connect the same tenant.
   listMicrosoftTeamsByTenantId(tenantId: string, options?: TReadOptions): Promise<WorkflowIntegration[]>;
   // Writes the workflow_integrations row and the provider's row under the same id.

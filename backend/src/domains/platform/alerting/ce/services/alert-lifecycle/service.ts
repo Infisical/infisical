@@ -1,6 +1,7 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
+import { ResourceLimits, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { Alert } from "../../models/alert";
@@ -95,9 +96,10 @@ export class AlertLifecycleService implements TAlertLifecycleService {
     private readonly registry: TAlertProviderRegistry,
     private readonly ciphers: TAlertChannelCiphers,
     private readonly alertChannelService: TAlertChannelService,
-    private readonly alertRecipientService: Pick<TAlertRecipientService, "filterInScope">
+    private readonly alertRecipientService: Pick<TAlertRecipientService, "filterInScope">,
+    licenseService: Pick<TLicenseService, "getResourceLimits">
   ) {
-    this.writeDeps = { registry, ciphers, alertStore, alertChannelService };
+    this.writeDeps = { registry, ciphers, alertStore, alertChannelService, licenseService };
   }
 
   // Creates or updates the alert, with every check the alert API runs. Nothing is written here.
@@ -210,7 +212,8 @@ export class AlertLifecycleService implements TAlertLifecycleService {
       alert,
       channels: [channel],
       limitedPerResource: Boolean(resourceId && provider.supportsMultipleAlertsPerEvent),
-      resourceName: null
+      resourceName: null,
+      limits: ResourceLimits.none()
     });
   }
 

@@ -1,5 +1,5 @@
 import { TableName } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
 import { IncidentContact, TIncidentContactRecord } from "../models/incident-contact";
@@ -27,6 +27,22 @@ export class IncidentContactStore implements TIncidentContactStore {
       return row ? IncidentContact.restore(row) : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Incident contact find one" });
+    }
+  }
+
+  async countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const reader = this.connection.reader(options);
+      const row = (await reader(TableName.IncidentContact)
+        .whereIn(
+          "orgId",
+          reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
+        )
+        .count({ count: "*" })
+        .first()) as { count?: string | number } | undefined;
+      return toCount(row?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Incident contact count" });
     }
   }
 

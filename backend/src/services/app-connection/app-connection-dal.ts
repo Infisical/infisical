@@ -204,6 +204,20 @@ export const appConnectionDALFactory = (db: TDbClient) => {
     return parseInt(String(result?.count || "0"), 10);
   };
 
+  // Org-scoped and project-scoped connections of the root org and all its sub-orgs.
+  const countInOrgTree = async (rootOrgId: string, tx?: Knex) => {
+    const knex = tx || db.replicaNode();
+    const result = await knex(TableName.AppConnection)
+      .whereIn(
+        `${TableName.AppConnection}.orgId`,
+        knex(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
+      )
+      .count("id")
+      .first();
+
+    return parseInt(String(result?.count || "0"), 10);
+  };
+
   // Device posture keeps connection IDs in JSON, so no foreign key stops a delete
   const findDevicePostureUsage = async (connectionId: string, tx?: Knex) => {
     const providers = JSON.stringify([{ connectionId }]);
@@ -235,6 +249,7 @@ export const appConnectionDALFactory = (db: TDbClient) => {
     findByGatewayId,
     countByGatewayId,
     findByGatewayPoolId,
-    countByGatewayPoolId
+    countByGatewayPoolId,
+    countInOrgTree
   };
 };

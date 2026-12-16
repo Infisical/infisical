@@ -873,7 +873,8 @@ export const registerRoutes = async (
     pamAccountDAL,
     pamSessionDAL,
     userDAL,
-    gatewayConnectionService
+    gatewayConnectionService,
+    licenseService
   });
 
   const folderPermissionService = folderPermissionServiceFactory({

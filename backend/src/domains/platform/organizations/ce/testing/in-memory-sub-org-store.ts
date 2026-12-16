@@ -28,6 +28,10 @@ export class InMemorySubOrgStore implements TSubOrgStore {
     return row ?? null;
   }
 
+  async countInRoot(rootOrgId: string) {
+    return this.rows().filter((row) => row.rootOrgId === rootOrgId).length;
+  }
+
   async list({ rootOrgId, orgIds, search, limit = 25, offset = 0 }: TSubOrgStoreListQuery) {
     const all = this.rows()
       .filter((row) => row.rootOrgId === rootOrgId)

@@ -148,9 +148,10 @@ export const registerIdentityGcpAuthRouter = async (server: FastifyZodProvider) 
           allowedZones: validateGcpAuthField.describe(GCP_AUTH.ATTACH.allowedZones),
           accessTokenTrustedIps: z
             .object({
-              ipAddress: z.string().trim()
+              ipAddress: z.string().trim().max(64)
             })
             .array()
+            .max(100)
             .min(1)
             .default([{ ipAddress: "0.0.0.0/0" }, { ipAddress: "::/0" }])
             .describe(GCP_AUTH.ATTACH.accessTokenTrustedIps),
@@ -254,9 +255,10 @@ export const registerIdentityGcpAuthRouter = async (server: FastifyZodProvider) 
           allowedZones: validateGcpAuthField.optional().describe(GCP_AUTH.UPDATE.allowedZones),
           accessTokenTrustedIps: z
             .object({
-              ipAddress: z.string().trim()
+              ipAddress: z.string().trim().max(64)
             })
             .array()
+            .max(100)
             .min(1)
             .optional()
             .describe(GCP_AUTH.UPDATE.accessTokenTrustedIps),

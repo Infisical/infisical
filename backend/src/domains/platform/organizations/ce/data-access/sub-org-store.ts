@@ -40,6 +40,19 @@ export class SubOrgStore implements TSubOrgStore {
     }
   }
 
+  async countInRoot(rootOrgId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const row = (await this.connection
+        .reader(options)(TableName.Organization)
+        .where({ rootOrgId })
+        .count({ count: "*" })
+        .first()) as { count?: string | number } | undefined;
+      return toCount(row?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountSubOrgs" });
+    }
+  }
+
   async list(
     {
       rootOrgId,

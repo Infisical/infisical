@@ -159,6 +159,98 @@ const platformMappings: TFeatureMapping[] = [
   {
     v2Key: "secrets_rate_limit",
     v1Field: "rateLimits.secretsLimit"
+  },
+  {
+    v2Key: "platform_sub_orgs_per_org_limit",
+    v1Field: "platformSubOrgsPerOrgLimit"
+  },
+  {
+    v2Key: "platform_universal_auth_client_secrets_per_identity_limit",
+    v1Field: "platformUniversalAuthClientSecretsPerIdentityLimit"
+  },
+  {
+    v2Key: "platform_token_auth_tokens_per_identity_limit",
+    v1Field: "platformTokenAuthTokensPerIdentityLimit"
+  },
+  {
+    v2Key: "platform_groups_per_org_limit",
+    v1Field: "platformGroupsPerOrgLimit"
+  },
+  {
+    v2Key: "platform_org_roles_per_org_limit",
+    v1Field: "platformOrgRolesPerOrgLimit"
+  },
+  {
+    v2Key: "platform_project_roles_per_project_limit",
+    v1Field: "platformProjectRolesPerProjectLimit"
+  },
+  {
+    v2Key: "platform_privileges_per_membership_limit",
+    v1Field: "platformPrivilegesPerMembershipLimit"
+  },
+  {
+    v2Key: "platform_group_memberships_per_project_limit",
+    v1Field: "platformGroupMembershipsPerProjectLimit"
+  },
+  {
+    v2Key: "platform_scim_tokens_per_org_limit",
+    v1Field: "platformScimTokensPerOrgLimit"
+  },
+  {
+    v2Key: "platform_ldap_group_maps_per_config_limit",
+    v1Field: "platformLdapGroupMapsPerConfigLimit"
+  },
+  {
+    v2Key: "platform_email_domains_per_org_limit",
+    v1Field: "platformEmailDomainsPerOrgLimit"
+  },
+  {
+    v2Key: "platform_oauth_clients_per_org_limit",
+    v1Field: "platformOauthClientsPerOrgLimit"
+  },
+  {
+    v2Key: "platform_workflow_integrations_per_org_limit",
+    v1Field: "platformWorkflowIntegrationsPerOrgLimit"
+  },
+  {
+    v2Key: "platform_incident_contacts_per_org_limit",
+    v1Field: "platformIncidentContactsPerOrgLimit"
+  },
+  {
+    v2Key: "platform_identity_auth_templates_per_org_limit",
+    v1Field: "platformIdentityAuthTemplatesPerOrgLimit"
+  },
+  {
+    v2Key: "platform_external_kms_per_org_limit",
+    v1Field: "platformExternalKmsPerOrgLimit"
+  },
+  {
+    v2Key: "platform_app_connections_per_org_limit",
+    v1Field: "platformAppConnectionsPerOrgLimit"
+  },
+  {
+    v2Key: "platform_gateways_per_org_limit",
+    v1Field: "platformGatewaysPerOrgLimit"
+  },
+  {
+    v2Key: "platform_gateway_pools_per_org_limit",
+    v1Field: "platformGatewayPoolsPerOrgLimit"
+  },
+  {
+    v2Key: "platform_relays_per_org_limit",
+    v1Field: "platformRelaysPerOrgLimit"
+  },
+  {
+    v2Key: "platform_trusted_ips_per_project_limit",
+    v1Field: "platformTrustedIpsPerProjectLimit"
+  },
+  {
+    v2Key: "platform_shared_secrets_per_actor_limit",
+    v1Field: "platformSharedSecretsPerActorLimit"
+  },
+  {
+    v2Key: "platform_alerts_per_scope_limit",
+    v1Field: "platformAlertsPerScopeLimit"
   }
 ];
 

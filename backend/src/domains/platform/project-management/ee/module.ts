@@ -41,7 +41,6 @@ export type TProjectManagementEeDeps = {
   privilegeService: TPrivilegeService;
   // Folder grants, for GET /projects/:projectId/permissions only.
   secretsPermissionService: TSecretsPermissionService;
-  isCloud: boolean;
 };
 
 export class ProjectManagementEeModule {
@@ -64,8 +63,7 @@ export class ProjectManagementEeModule {
     actorContextService,
     membershipService,
     privilegeService,
-    secretsPermissionService,
-    isCloud
+    secretsPermissionService
   }: TProjectManagementEeDeps) {
     const projectPrivilegeLookupStore = new ProjectPrivilegeLookupStore(poolStoreConnection(db));
     this.projectPrivilegeService = new ProjectPrivilegeService(
@@ -75,7 +73,8 @@ export class ProjectManagementEeModule {
       membershipService,
       privilegeService,
       projectPrivilegeLookupStore,
-      secretsPermissionService
+      secretsPermissionService,
+      licenseService
     );
     this.projectPermissionsService = new ProjectPermissionsService(
       secretsPermissionService,
@@ -94,8 +93,7 @@ export class ProjectManagementEeModule {
       new TransactionRunner<TProjectManagementEeStores>(db, (trx, locks) => ({
         projectTemplateStore: new ProjectTemplateStore(singleStoreConnection(trx)),
         locks
-      })),
-      isCloud
+      }))
     );
   }
 }

@@ -84,9 +84,10 @@ const CommonCreateFields = z.object({
   trustBundleDistribution: TrustBundleDistributionSchema,
   accessTokenTrustedIps: z
     .object({
-      ipAddress: z.string().trim()
+      ipAddress: z.string().trim().max(64)
     })
     .array()
+    .max(100)
     .min(1)
     .default([{ ipAddress: "0.0.0.0/0" }, { ipAddress: "::/0" }])
     .describe(SPIFFE_AUTH.ATTACH.accessTokenTrustedIps),

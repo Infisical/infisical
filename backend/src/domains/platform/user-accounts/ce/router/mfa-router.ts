@@ -311,7 +311,7 @@ export const registerUserMfaRouter = async (server: FastifyZodProvider, deps: TM
       operationId: "verifyWebAuthnRegistration",
       body: z.object({
         registrationResponse: RegistrationResponseSchema,
-        name: z.string().optional()
+        name: z.string().max(255).optional()
       }),
       response: {
         200: z.object({
@@ -408,7 +408,7 @@ export const registerUserMfaRouter = async (server: FastifyZodProvider, deps: TM
         id: z.string()
       }),
       body: z.object({
-        name: z.string().optional()
+        name: z.string().max(255).optional()
       }),
       response: {
         200: z.object({
@@ -534,7 +534,7 @@ export const registerUserMfaV2Router = async (server: FastifyZodProvider, deps: 
         z.object({
           method: z.literal(MfaMethod.WEBAUTHN),
           registrationResponse: RegistrationResponseSchema,
-          name: z.string().optional()
+          name: z.string().max(255).optional()
         })
       ]),
       response: {

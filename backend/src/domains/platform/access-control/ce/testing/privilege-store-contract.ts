@@ -85,6 +85,7 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
 
       // Assert
       expect(listed.map((privilege) => privilege.id)).toEqual([own.id]);
+      expect(await store.countForActor({ projectId, actor: identity })).toBe(1);
       expect(hidden).toBeNull();
       expect(named?.id).toBe(folderGrantId);
       expect((await store.findById(folderGrantId))?.folderId).not.toBeNull();

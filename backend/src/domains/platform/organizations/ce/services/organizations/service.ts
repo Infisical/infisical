@@ -78,6 +78,8 @@ export type TOrganizationsService = {
   findSubOrganization(input: { rootOrgId: string; id: string }): Promise<TSubOrganization | null>;
   findSubOrganizationBySlug(input: { parentOrgId: string; slug: string }): Promise<TSubOrganization | null>;
   listSubOrganizations(query: TSubOrgListQuery): Promise<{ subOrgs: TSubOrganization[]; totalCount: number }>;
+  // Read on the primary, for a resource cap.
+  countSubOrganizations(rootOrgId: string): Promise<number>;
   // Name and slug in one statement. Null when it doesn't exist.
   renameSubOrganization(id: string, changes: { name?: string; slug?: string }): Promise<Organization | null>;
   // The actor's org (root or sub-org), as the API returns it. orgId only picks the permission.
@@ -218,6 +220,10 @@ export class OrganizationsService implements TOrganizationsService {
         : Actor.identity(accessibleTo.actorId);
     const memberships = await this.membershipService.listOrgMembershipsReaching(actor);
     return this.subOrgStore.list({ ...query, orgIds: [...new Set(memberships.map(({ orgId }) => orgId))] });
+  }
+
+  countSubOrganizations(rootOrgId: string) {
+    return this.subOrgStore.countInRoot(rootOrgId, { readFrom: ReadFrom.Primary });
   }
 
   renameSubOrganization(id: string, changes: { name?: string; slug?: string }) {

@@ -35,6 +35,17 @@ export class InMemoryEmailDomainStore implements TEmailDomainStore {
     return this.all().filter((domain) => domain.orgId === orgId && domain.status === EmailDomainStatus.Verified).length;
   }
 
+  private readonly rootOrgOf = new Map<string, string>();
+
+  // Places an org under a root org; an org never placed is its own root.
+  placeOrg(orgId: string, rootOrgId: string): void {
+    this.rootOrgOf.set(orgId, rootOrgId);
+  }
+
+  async countInOrgTree(rootOrgId: string) {
+    return this.all().filter((domain) => (this.rootOrgOf.get(domain.orgId) ?? domain.orgId) === rootOrgId).length;
+  }
+
   async isOrgAuthEnforced(orgId: string) {
     return this.authEnforcedOrgs.has(orgId);
   }

@@ -22,6 +22,7 @@ import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import {
   AuthAttemptAuthMethod,
   AuthAttemptAuthResult,
@@ -834,7 +835,17 @@ export const identityUaServiceFactory = ({
     const identityUaAuth = await identityUaDAL.findOne({ identityId: identityMembershipOrg.identity.id });
     if (!identityUaAuth) throw new NotFoundError({ message: `Failed to find identity with ID ${identityId}` });
 
+    const resourceLimits = await getResourceLimits(licenseService, identityMembershipOrg.scopeOrgId);
+
     const identityUaClientSecret = await identityUaDAL.transaction(async (tx) => {
+      if (resourceLimits.max(ResourceLimit.UniversalAuthClientSecretsPerIdentity) !== null) {
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.UniversalAuthClientSecretsPerIdentity,
+          used: await identityUaClientSecretDAL.countActiveByIdentityUaId(identityUaAuth.id, tx),
+          describe: (max) =>
+            `Machine identity '${identityMembershipOrg.identity.name}' already has the maximum of ${max} client secrets. Revoke client secrets you no longer use before creating another.`
+        });
+      }
       const doc = await identityUaClientSecretDAL.create(
         {
           identityUAId: identityUaAuth.id,

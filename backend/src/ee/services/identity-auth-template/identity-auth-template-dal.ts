@@ -112,8 +112,21 @@ export const identityAuthTemplateDALFactory = (db: TDbClient) => {
 
   const primaryNode = () => db.primaryNode();
 
+  const countInOrgTree = async (rootOrgId: string, tx?: Knex) => {
+    const reader = tx || db;
+    const result = (await reader(TableName.IdentityAuthTemplate)
+      .whereIn(
+        "orgId",
+        reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
+      )
+      .count("id")
+      .first()) as { count?: string | number } | undefined;
+    return Number(result?.count ?? 0);
+  };
+
   return {
     ...identityAuthTemplateOrm,
+    countInOrgTree,
     findByOrgId,
     findByAuthMethod,
     findTemplateUsages,

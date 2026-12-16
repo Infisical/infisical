@@ -142,6 +142,22 @@ export class GroupStore implements TGroupStore {
     }
   }
 
+  async countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const reader = this.connection.reader(options);
+      const doc = (await reader(TableName.Groups)
+        .whereIn(
+          "orgId",
+          reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
+        )
+        .count({ count: "*" })
+        .first()) as { count?: string | number } | undefined;
+      return toCount(doc?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountGroupsInOrgTree" });
+    }
+  }
+
   async findOwnedByOrg(
     { orgId, groupId }: { orgId: string; groupId: string },
     options?: TReadOptions

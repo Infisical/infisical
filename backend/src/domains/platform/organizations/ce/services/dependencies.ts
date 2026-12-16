@@ -181,4 +181,5 @@ export type TSubOrgStore = {
     query: TSubOrgStoreListQuery,
     options?: TReadOptions
   ): Promise<{ subOrgs: TSubOrganization[]; totalCount: number }>;
+  countInRoot(rootOrgId: string, options?: TReadOptions): Promise<number>;
 };

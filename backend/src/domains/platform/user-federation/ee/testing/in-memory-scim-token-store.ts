@@ -22,6 +22,17 @@ export class InMemoryScimTokenStore implements TScimTokenStore {
     return this.rows.filter((row) => row.orgId === orgId).map((row) => ScimToken.restore(row));
   }
 
+  private readonly rootOrgOf = new Map<string, string>();
+
+  // Places an org under a root org; an org never placed is its own root.
+  placeOrg(orgId: string, rootOrgId: string): void {
+    this.rootOrgOf.set(orgId, rootOrgId);
+  }
+
+  async countInOrgTree(rootOrgId: string): Promise<number> {
+    return this.rows.filter((row) => (this.rootOrgOf.get(row.orgId) ?? row.orgId) === rootOrgId).length;
+  }
+
   async listExpiring({ limit, offset }: { limit: number; offset: number }): Promise<ScimToken[]> {
     const now = this.now();
     return this.rows

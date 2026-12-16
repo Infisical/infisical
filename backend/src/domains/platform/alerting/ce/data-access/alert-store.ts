@@ -247,6 +247,19 @@ export class AlertStore implements TAlertStore {
     }
   }
 
+  async countInScope(input: { orgId: string; projectId: string | null }): Promise<number> {
+    try {
+      const query = this.connection.writer()(A).where(`${A}.orgId`, input.orgId);
+      if (input.projectId) void query.where(`${A}.projectId`, input.projectId);
+      else void query.whereNull(`${A}.projectId`);
+
+      const result = (await query.count("* as count").first()) as { count?: string | number } | undefined;
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count alerts in scope" });
+    }
+  }
+
   async listBySelector(selector: TAlertSelector, options?: TReadOptions): Promise<Alert[]> {
     if ("ids" in selector ? !selector.ids.length : !selector.resourceIds.length) return [];
     try {

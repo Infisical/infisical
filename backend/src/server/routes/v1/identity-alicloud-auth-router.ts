@@ -183,9 +183,10 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
           allowedArns: validateArns.describe(ALICLOUD_AUTH.ATTACH.allowedArns),
           accessTokenTrustedIps: z
             .object({
-              ipAddress: z.string().trim()
+              ipAddress: z.string().trim().max(64)
             })
             .array()
+            .max(100)
             .min(1)
             .default([{ ipAddress: "0.0.0.0/0" }, { ipAddress: "::/0" }])
             .describe(ALICLOUD_AUTH.ATTACH.accessTokenTrustedIps),
@@ -288,9 +289,10 @@ export const registerIdentityAliCloudAuthRouter = async (server: FastifyZodProvi
           allowedArns: validateArns.describe(ALICLOUD_AUTH.UPDATE.allowedArns),
           accessTokenTrustedIps: z
             .object({
-              ipAddress: z.string().trim()
+              ipAddress: z.string().trim().max(64)
             })
             .array()
+            .max(100)
             .min(1)
             .optional()
             .describe(ALICLOUD_AUTH.UPDATE.accessTokenTrustedIps),

@@ -61,6 +61,7 @@ export const buildAccessControl = () => {
       };
     }
   );
+  const roleStore = new InMemoryRoleStore(grantStore);
   return {
     membershipStore,
     grantStore,
@@ -69,7 +70,8 @@ export const buildAccessControl = () => {
       new ActorGrantsCache(new InMemoryKeyStore(), 0),
       inMemoryGrantTransactions(grantStore)
     ),
-    roleService: new RoleService(grantStore, new InMemoryRoleStore(grantStore)),
+    roleStore,
+    roleService: new RoleService(grantStore, roleStore),
     groupService: new GroupService(grantStore, membershipStore),
     groupMemberService: new GroupMemberService(
       new InMemoryGroupMemberStore(grantStore),

@@ -1,7 +1,7 @@
 import { Knex } from "knex";
 
 import { TableName, TRelays } from "@app/db/schemas";
-import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { inList, TReadOptions, TStoreConnection, toCount } from "@app/domains/lib/data-access";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { DatabaseError } from "@app/lib/errors";
@@ -101,6 +101,23 @@ export class RelayStore implements TRelayStore {
         throw new RuleViolationError({ message: `A relay named "${relay.name}" already exists`, cause: error });
       }
       throw new DatabaseError({ error, name: "InsertRelay" });
+    }
+  }
+
+  async countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number> {
+    if (!isUuidV4(rootOrgId)) return 0;
+    try {
+      const reader = this.connection.reader(options);
+      const result = (await reader(TableName.Relay)
+        .whereIn(
+          "orgId",
+          reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
+        )
+        .count("id")
+        .first()) as { count?: string | number } | undefined;
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountRelaysInOrgTree" });
     }
   }
 

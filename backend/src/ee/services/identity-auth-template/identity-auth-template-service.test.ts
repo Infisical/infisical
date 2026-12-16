@@ -1,5 +1,5 @@
 import { MongoAbility, RawRuleOf } from "@casl/ability";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
@@ -19,9 +19,11 @@ import { IdentityKubernetesAuthTokenReviewMode } from "@app/services/identity-ku
 import { IdentityAuthTemplateMethod } from "./identity-auth-template-enums";
 import { identityAuthTemplateServiceFactory } from "./identity-auth-template-service";
 
+const config = { isDevelopmentMode: false, ALLOW_INTERNAL_IP_CONNECTIONS: false, isCloud: false };
+
 vi.mock("@app/lib/config/env", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  getConfig: () => ({ isDevelopmentMode: false, ALLOW_INTERNAL_IP_CONNECTIONS: false })
+  getConfig: () => config
 }));
 
 // every other host in the suite is a literal IP, which skips resolution entirely, so a
@@ -44,7 +46,7 @@ beforeEach(() => {
 const ORG_ID = "org-id";
 const ACTOR = {
   principal: { type: ActorType.USER, id: "actor-id" },
-  org: { id: ORG_ID, shouldUseNewPrivilegeSystem: true }
+  org: { id: ORG_ID, rootOrgId: ORG_ID, shouldUseNewPrivilegeSystem: true }
 } as unknown as TActorContext;
 const TEMPLATE_ID = "template-id";
 const GATEWAY_V2_ID = "gateway-v2-id";
@@ -70,7 +72,9 @@ const createService = ({
   liveGatewayV2Ids = [GATEWAY_V2_ID],
   orgRules = ADMIN_RULES,
   projectRules = ADMIN_RULES,
-  linkedIdentities = [{ identityId: "identity-id", identityName: "identity", identityProjectId: null }]
+  linkedIdentities = [{ identityId: "identity-id", identityName: "identity", identityProjectId: null }],
+  templateCap = null,
+  templatesInOrgTree = 0
 }: {
   authMethod?: IdentityAuthTemplateMethod;
   blobFields?: Record<string, unknown>;
@@ -79,6 +83,8 @@ const createService = ({
   orgRules?: RawRuleOf<MongoAbility>[];
   projectRules?: RawRuleOf<MongoAbility>[];
   linkedIdentities?: { identityId: string; identityName: string; identityProjectId: string | null }[];
+  templateCap?: number | null;
+  templatesInOrgTree?: number;
 } = {}) => {
   const identityKubernetesAuthDAL = {
     updateByTemplateId: vi.fn().mockResolvedValue([{ identityId: "identity-id" }])
@@ -110,6 +116,7 @@ const createService = ({
     })),
     delete: vi.fn().mockResolvedValue([templateRow]),
     create: vi.fn().mockImplementation((data: Record<string, unknown>) => ({ ...templateRow, ...data })),
+    countInOrgTree: vi.fn().mockResolvedValue(templatesInOrgTree),
     transaction: vi.fn().mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb({}))
   };
 
@@ -153,7 +160,8 @@ const createService = ({
     licenseService: new FakeLicenseService().setPlan(ORG_ID, {
       machineIdentityAuthTemplates: true,
       gateway: true,
-      gatewayPool: true
+      gatewayPool: true,
+      platformIdentityAuthTemplatesPerOrgLimit: templateCap
     }),
     auditLogService: { createAuditLog: auditLogCreate }
   } as unknown as Parameters<typeof identityAuthTemplateServiceFactory>[0]);
@@ -804,5 +812,47 @@ describe("identityAuthTemplateServiceFactory propagation serialization", () => {
       { templateId: null },
       expect.anything()
     );
+  });
+});
+
+describe("identityAuthTemplateServiceFactory resource limit", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    config.isCloud = true;
+  });
+  afterEach(() => {
+    config.isCloud = false;
+  });
+
+  const createLdapTemplate = (service: ReturnType<typeof createService>["service"]) =>
+    service.createTemplate({
+      name: "ldap-template",
+      authMethod: IdentityAuthTemplateMethod.LDAP,
+      templateFields: LDAP_BLOB_FIELDS,
+      actor: ACTOR
+    } as unknown as Parameters<typeof service.createTemplate>[0]);
+
+  it("refuses a template once the org tree holds the cap", async () => {
+    const { service, identityAuthTemplateDAL } = createLdapService({ templateCap: 2, templatesInOrgTree: 2 });
+
+    await expect(createLdapTemplate(service)).rejects.toThrow(
+      "Your organization and its sub-organizations already have the maximum of 2 machine identity auth templates."
+    );
+    expect(identityAuthTemplateDAL.countInOrgTree).toHaveBeenCalledWith(ORG_ID, expect.anything());
+    expect(identityAuthTemplateDAL.create).not.toHaveBeenCalled();
+  });
+
+  it("allows a template that lands on the cap", async () => {
+    const { service, identityAuthTemplateDAL } = createLdapService({ templateCap: 2, templatesInOrgTree: 1 });
+
+    await expect(createLdapTemplate(service)).resolves.toBeDefined();
+    expect(identityAuthTemplateDAL.create).toHaveBeenCalled();
+  });
+
+  it("does not count when the plan has no cap", async () => {
+    const { service, identityAuthTemplateDAL } = createLdapService({ templateCap: null, templatesInOrgTree: 500 });
+
+    await expect(createLdapTemplate(service)).resolves.toBeDefined();
+    expect(identityAuthTemplateDAL.countInOrgTree).not.toHaveBeenCalled();
   });
 });

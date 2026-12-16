@@ -102,8 +102,13 @@ export class InMemoryGatewayStore implements TGatewayStore {
       .map((row) => Gateway.restore(row));
   }
 
-  async countByOrg(orgId: string): Promise<number> {
-    return this.all().filter((row) => row.orgId === orgId).length;
+  async countInOrgTree(rootOrgId: string): Promise<number> {
+    return this.all().filter((row) => this.rootOrgOf(row.orgId) === rootOrgId).length;
+  }
+
+  // For the pool store, which counts pools across an org tree the way Postgres joins organizations.
+  rootOrgOf(orgId: string): string {
+    return this.rootOrgIds.get(orgId) ?? orgId;
   }
 
   async insert(gateway: Gateway): Promise<void> {

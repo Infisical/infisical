@@ -44,6 +44,20 @@ export const describeSubOrgStoreContract = (name: string, setup: () => Promise<T
       return { ...fixture, rootOrgId, subOrg };
     };
 
+    test("should count the sub-orgs of the root only", async () => {
+      // Setup
+      const { subOrgStore, newRootOrg, rootOrgId, subOrg } = await arrange();
+      await subOrg("Alpha");
+      await subOrg("Beta");
+      await subOrg("Echo", await newRootOrg());
+
+      // Action
+      const count = await subOrgStore.countInRoot(rootOrgId);
+
+      // Assert
+      expect(count).toBe(2);
+    });
+
     test("should list only the given sub-orgs of the root, counting before it pages", async () => {
       // Setup
       const { subOrgStore, newRootOrg, rootOrgId, subOrg } = await arrange();

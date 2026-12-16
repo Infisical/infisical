@@ -152,17 +152,20 @@ export class GatewayStore implements TGatewayStore {
     }
   }
 
-  async countByOrg(orgId: string, options?: TReadOptions): Promise<number> {
-    if (!isUuidV4(orgId)) return 0;
+  async countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number> {
+    if (!isUuidV4(rootOrgId)) return 0;
     try {
-      const result = (await this.connection
-        .reader(options)(TableName.GatewayV2)
-        .where({ orgId })
+      const reader = this.connection.reader(options);
+      const result = (await reader(TableName.GatewayV2)
+        .whereIn(
+          "orgId",
+          reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
+        )
         .count("id")
         .first()) as { count?: string | number } | undefined;
       return toCount(result?.count);
     } catch (error) {
-      throw new DatabaseError({ error, name: "CountGatewaysByOrg" });
+      throw new DatabaseError({ error, name: "CountGatewaysInOrgTree" });
     }
   }
 

@@ -122,7 +122,8 @@ export class OrgManagementModule {
     const connection = poolStoreConnection(db);
     this.incidentContactsService = new IncidentContactsService(
       orgPermissionService,
-      new IncidentContactStore(connection)
+      new IncidentContactStore(connection),
+      licenseService
     );
     this.orgRoleService = new OrgRoleService(
       orgPermissionService,

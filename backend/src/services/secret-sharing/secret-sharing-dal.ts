@@ -86,6 +86,36 @@ export const secretSharingDALFactory = (db: TDbClient) => {
     }
   };
 
+  // A consumed share is soft deleted (its secret cleared) and an expired one stays until the daily prune, so
+  // neither counts.
+  const countActiveByActor = async (
+    {
+      orgId,
+      type,
+      userId,
+      identityId
+    }: { orgId: string; type: SecretSharingType; userId?: string; identityId?: string },
+    tx?: Knex
+  ) => {
+    try {
+      const query = (tx || db)(TableName.SecretSharing).where({ orgId, type }).where("expiresAt", ">", new Date());
+      if (userId) void query.where({ userId });
+      else if (identityId) void query.where({ identityId });
+      else return 0;
+      if (type === SecretSharingType.Share) {
+        void query.where((qb) => {
+          void qb.whereNotNull("encryptedSecret").orWhere((inner) => {
+            void inner.whereNotNull("encryptedValue").whereNot("encryptedValue", "");
+          });
+        });
+      }
+      const result = (await query.count("id").first()) as { count?: string | number } | undefined;
+      return Number(result?.count ?? 0);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountActiveSharedSecretsByActor" });
+    }
+  };
+
   const pruneExpiredSharedSecrets = async (tx?: Knex) => {
     logger.info(`daily-resource-cleanup: pruning expired shared secret started`);
     try {
@@ -149,6 +179,7 @@ export const secretSharingDALFactory = (db: TDbClient) => {
     pruneExpiredSharedSecrets,
     pruneExpiredSecretRequests,
     softDeleteById,
+    countActiveByActor,
     getSecretRequestById
   };
 };

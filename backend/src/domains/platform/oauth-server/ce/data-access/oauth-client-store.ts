@@ -1,5 +1,5 @@
 import { TableName, TOauthClients } from "@app/db/schemas";
-import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import { toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { OauthGrantType } from "@app/lib/auth/oauth";
 import { DatabaseError } from "@app/lib/errors";
 import { isUuidV4 } from "@app/lib/validator/validate-uuid";
@@ -43,6 +43,22 @@ export class OauthClientStore implements TOauthClientStore {
       return rows.map(toClient);
     } catch (error) {
       throw new DatabaseError({ error, name: "ListOauthClients" });
+    }
+  }
+
+  async countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number> {
+    try {
+      const reader = this.connection.reader(options);
+      const result = await reader(TableName.OauthClient)
+        .whereIn(
+          "orgId",
+          reader(TableName.Organization).where("id", rootOrgId).orWhere("rootOrgId", rootOrgId).select("id")
+        )
+        .count({ count: "id" })
+        .first();
+      return toCount(result?.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "CountOauthClientsInOrgTree" });
     }
   }
 

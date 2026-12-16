@@ -4,6 +4,7 @@ import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors
 import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { OrgPermissionActions, TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { logger } from "@app/lib/logger";
 
@@ -22,6 +23,7 @@ import {
 } from "../dependencies";
 import {
   assertOrgSettingsPermission,
+  assertWorkflowIntegrationWithinLimit,
   findIntegrationOfProvider,
   renameIntegration
 } from "../helpers/integration-settings";
@@ -97,6 +99,7 @@ export class MicrosoftTeamsIntegrationService implements TMicrosoftTeamsIntegrat
     private readonly instanceConfigService: TInstanceConfigService,
     private readonly microsoftTeamsClient: TMicrosoftTeamsClient,
     private readonly microsoftTeamsBot: TMicrosoftTeamsBot,
+    private readonly licenseService: Pick<TLicenseService, "getResourceLimits">,
     private readonly now: () => Date
   ) {}
 
@@ -117,6 +120,11 @@ export class MicrosoftTeamsIntegrationService implements TMicrosoftTeamsIntegrat
     redirectUri
   }: TCompleteMicrosoftTeamsIntegrationInput): Promise<WorkflowIntegration> {
     await assertOrgSettingsPermission(this.orgPermissionService, actor, OrgPermissionActions.Create);
+    const limits = await this.licenseService.getResourceLimits(actor.org.id);
+    // Refused before the consent check and the bot install too, so a refused integration touches nothing in the tenant.
+    await assertWorkflowIntegrationWithinLimit(limits, this.workflowIntegrationStore, actor.org.id, {
+      readFrom: ReadFrom.Primary
+    });
 
     const credentials = await configuredMicrosoftTeamsCredentials(this.instanceConfigService);
     const refusal = consentRefusal(
@@ -127,7 +135,10 @@ export class MicrosoftTeamsIntegrationService implements TMicrosoftTeamsIntegrat
 
     const integration = WorkflowIntegration.createMicrosoftTeams({ orgId: actor.org.id, slug, description, tenantId });
     await this.installBot(integration, credentials);
-    await this.transactionRunner.run(({ stores }) => stores.workflowIntegrationStore.create(integration));
+    await this.transactionRunner.run(async ({ stores }) => {
+      await assertWorkflowIntegrationWithinLimit(limits, stores.workflowIntegrationStore, actor.org.id);
+      await stores.workflowIntegrationStore.create(integration);
+    });
     return integration;
   }
 
