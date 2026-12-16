@@ -175,7 +175,7 @@ const STORED_TYPES = [
     allowedMethods: ["GET"],
     allowedPathPrefixes: ["/v1"],
     credential: { type: AgentVaultCredentialType.Passthrough },
-    fields: ["hostPattern", "allowedMethods", "allowedPathPrefixes"],
+    fields: ["hostPattern", "allowedMethods", "allowedPathPrefixes", "responseMasking"],
     bundleFields: ["customHeaders", "substitutions"],
     inlineFields: ["customHeaders", "substitutions"]
   },
@@ -186,7 +186,7 @@ const STORED_TYPES = [
     allowedMethods: null,
     allowedPathPrefixes: null,
     credential: BEARER,
-    fields: ["serverUrl", "transport", "hostPattern", "allowedTools"],
+    fields: ["serverUrl", "transport", "hostPattern", "allowedTools", "responseMasking"],
     bundleFields: ["customHeaders"],
     inlineFields: ["customHeaders"]
   },

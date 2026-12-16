@@ -666,7 +666,7 @@ export const OidcConfigDialog = ({
                     {isExistingConfig ? "Update configuration" : "Configure OIDC"}
                   </Button>
                   <SheetClose asChild>
-                    <Button type="button" variant="outline">
+                    <Button type="button" variant="ghost">
                       Cancel
                     </Button>
                   </SheetClose>

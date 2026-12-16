@@ -116,7 +116,7 @@ const CreateBackupDialog = ({
         </DialogHeader>
         <DialogFooter>
           <Button
-            variant="outline"
+            variant="ghost"
             disabledReason={pending ? "Wait for the backup to generate" : undefined}
             onClick={() => onOpenChange(false)}
           >
@@ -201,7 +201,7 @@ const LoadBackupDialog = ({
         </Field>
         <DialogFooter>
           <Button
-            variant="outline"
+            variant="ghost"
             disabledReason={pending ? "Wait for the backup to load" : undefined}
             onClick={() => handleOpenChange(false)}
           >

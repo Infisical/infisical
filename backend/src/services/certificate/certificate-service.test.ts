@@ -2,7 +2,7 @@ import { AsnConvert } from "@peculiar/asn1-schema";
 import { AlgorithmIdentifier, Certificate } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import { Knex } from "knex";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 import {
   ApplicationCertificatePermissionActions,
@@ -206,7 +206,7 @@ describe("certificateService.deleteCert", () => {
   });
 });
 
-type TMock = ReturnType<typeof vi.fn>;
+type TMock = Mock<(...args: never[]) => unknown>;
 
 // Revocation and deletion open, refuse and replace approval requests through the same code, so they share these rules.
 type TPermissionRules = { action: string | string[]; subject: string }[];

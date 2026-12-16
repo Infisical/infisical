@@ -26,7 +26,7 @@ export const AgentVaultHooksPage = () => {
         scope={ProjectType.AgentVault}
         icon={WebhookIcon}
         title="Hooks"
-        description="Let a server of yours allow or refuse what a session's agent sends."
+        description="Let your own server allow or refuse requests from an agent."
       />
       {canRead ? (
         <HooksCard />

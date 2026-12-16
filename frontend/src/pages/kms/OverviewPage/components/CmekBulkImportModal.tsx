@@ -438,7 +438,7 @@ export const CmekBulkImportModal = ({ isOpen, onOpenChange, projectId }: Props) 
 
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">Cancel</Button>
+              <Button variant="ghost">Cancel</Button>
             </DialogClose>
           </DialogFooter>
         </div>

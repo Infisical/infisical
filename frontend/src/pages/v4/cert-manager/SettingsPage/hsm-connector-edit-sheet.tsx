@@ -226,7 +226,7 @@ const EditForm = ({
               Save changes
             </Button>
             <Button
-              variant="outline"
+              variant="ghost"
               onClick={requestDiscard}
               disabledReason={pending ? "Wait for the save to finish" : undefined}
             >

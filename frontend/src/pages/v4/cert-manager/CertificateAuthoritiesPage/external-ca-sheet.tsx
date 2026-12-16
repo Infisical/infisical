@@ -1665,7 +1665,7 @@ const ExternalCaFooterActions = ({
       {editing ? "Update" : "Create"}
     </Button>
     <Button
-      variant="outline"
+      variant="ghost"
       disabledReason={
         pending ? `Wait for the CA to be ${editing ? "updated" : "created"}` : undefined
       }
