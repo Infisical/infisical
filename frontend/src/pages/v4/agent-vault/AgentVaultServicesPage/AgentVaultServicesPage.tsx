@@ -13,6 +13,10 @@ import { useParams, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
+  ProjectPermissionAgentVaultAccessBundleActions,
+  ProjectPermissionSub
+} from "@app/context/ProjectPermissionContext/types";
+import {
   canManageAgentVaultGrants,
   canManageAgentVaultServices
 } from "@app/helpers/agentVaultPermissions";
@@ -45,6 +49,10 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
   const { permission } = useProjectPermission(projectId);
   const canManageServices = canManageAgentVaultServices(permission);
   const canManageGrants = canManageAgentVaultGrants(permission);
+  const canEditBundles = permission.can(
+    ProjectPermissionAgentVaultAccessBundleActions.Edit,
+    ProjectPermissionSub.AgentVaultAccessBundles
+  );
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
   const [sort, setSort] = useState(DEFAULT_SORT);
@@ -191,6 +199,7 @@ const AllServices = ({ orgId, projectId }: { orgId: string; projectId: string })
         tab={opened?.tab}
         canEdit={canManageServices}
         canManageGrants={canManageGrants}
+        canEditBundles={canEditBundles}
         onEdit={(service) => {
           setOpened(undefined);
           setSheet({ service });

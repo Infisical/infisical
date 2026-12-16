@@ -2,9 +2,8 @@ import { type ReactNode, useId, useState } from "react";
 import { Badge, Count } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
-import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Stack } from "@infisical/cipher/ui/layout";
-import { type DataListItem, DataList, List, ListRow } from "@infisical/cipher/ui/list";
+import { type DataListItem, DataList } from "@infisical/cipher/ui/list";
 import {
   Sheet,
   SheetAside,
@@ -30,7 +29,6 @@ import {
   orgConnectionOf,
   orgConnectionReasonOf
 } from "@app/components/agent-vault/serviceConnection";
-import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
 import {
   AgentVaultCredentialType,
   AgentVaultGrantTargetType,
@@ -38,17 +36,13 @@ import {
 } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultNativeTls, TAgentVaultService } from "@app/hooks/api/agentVault/types";
 
-import { v4Path } from "../../links";
 import { AgentVaultDocs, formatDay, targetOf } from "./agent-vault-utils";
 import { ManageAccessPanel } from "./manage-access-sheet";
+import { ServiceBundlesPanel } from "./service-bundles-panel";
 import { OrgConnectionBadge, type TListedService } from "./services-table";
 import { ServiceIcon } from "./shared";
 
 import css from "./resources.module.css";
-
-const bundleRoute = v4Path(
-  "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
-);
 
 export enum ServiceDetailsTab {
   DirectAccess = "direct-access",
@@ -160,48 +154,6 @@ const ServiceSummary = ({ service }: { service: TListedService }) => (
   <DataList variant="props" items={detailsOf(service)} />
 );
 
-const AccessBundlesPanel = ({
-  orgId,
-  projectId,
-  service
-}: {
-  orgId: string;
-  projectId: string;
-  service: TListedService;
-}) => {
-  const bundles = service.accessBundles ?? [];
-  if (!bundles.length)
-    return (
-      <EmptyState
-        size="sm"
-        media="bare"
-        icon="package"
-        title="Not in any access bundle"
-        description="Add this service to an access bundle from the bundle's page, so sessions on that bundle can use it."
-      />
-    );
-  return (
-    <Stack gap={8}>
-      <SmallText muted>Sessions on these access bundles can use this service.</SmallText>
-      <List label={`Access bundles with ${service.name}`} variant="divided">
-        {bundles.map((bundle) => (
-          <ListRow
-            key={bundle.id}
-            value={bundle.id}
-            label={bundle.name}
-            title={bundle.name}
-            link={{
-              to: bundleRoute,
-              params: { orgId, projectId, accessBundleId: bundle.id },
-              search: allResourcesSearch
-            }}
-          />
-        ))}
-      </List>
-    </Stack>
-  );
-};
-
 // A service's details beside the members granted it and the access bundles it is in, so an admin decides who can use
 // it in one place.
 export const ServiceDetailsSheet = ({
@@ -211,6 +163,7 @@ export const ServiceDetailsSheet = ({
   tab: initialTab,
   canEdit,
   canManageGrants,
+  canEditBundles,
   onEdit,
   onOpenChange
 }: {
@@ -220,6 +173,8 @@ export const ServiceDetailsSheet = ({
   tab?: ServiceDetailsTab;
   canEdit: boolean;
   canManageGrants: boolean;
+  // Adds the service to an access bundle or removes it from one, from the Access bundles tab.
+  canEditBundles: boolean;
   onEdit: (service: TAgentVaultService) => void;
   onOpenChange: (open: boolean) => void;
 }) => {
@@ -314,10 +269,16 @@ export const ServiceDetailsSheet = ({
                   />
                 </Stack>
               ) : (
-                <AccessBundlesPanel orgId={orgId} projectId={projectId} service={service} />
+                <ServiceBundlesPanel
+                  key={service.id}
+                  orgId={orgId}
+                  projectId={projectId}
+                  service={service}
+                  canEdit={canEditBundles}
+                />
               )}
             </SheetBody>
-            {activeTab === ServiceDetailsTab.DirectAccess && (
+            {(activeTab === ServiceDetailsTab.DirectAccess || canEditBundles) && (
               <SheetFooter>
                 <Meta mono={false}>Changes save automatically</Meta>
               </SheetFooter>
