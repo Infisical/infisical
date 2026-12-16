@@ -6,8 +6,8 @@ import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import { IacEngine } from "../models/iac-project-settings";
 import { IacRunKind, IacRunStatus } from "../models/iac-run";
+import { IacEngine } from "../models/iac-stack";
 import { IAC_STATE_MAX_BYTES } from "../models/iac-state-document";
 import { IacVariableCategory } from "../models/iac-variable";
 import {
@@ -18,6 +18,8 @@ import {
   IacVariableSchema,
   IacVcsConnectionSchema,
   IacSettingsSchema,
+  IacStackOverviewSchema,
+  IacStackSchema,
   IacStateLockSchema,
   serializeLock,
   serializeRun,
@@ -25,7 +27,8 @@ import {
   serializeStateVersion,
   serializeVariable,
   serializeVcsConnection,
-  serializeSettings
+  serializeSettings,
+  serializeStack
 } from "./schemas";
 import { TIacRouterServices } from "./types";
 
@@ -34,13 +37,13 @@ const AUTH = verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]);
 const ProjectParams = z.object({
   projectId: z.string().trim().min(1).max(64).describe(IAC_MANAGEMENT.PROJECT.projectId)
 });
-const RunParams = ProjectParams.extend({ runId: z.string().uuid().describe(IAC_MANAGEMENT.RUN.runId) });
-const VariableParams = ProjectParams.extend({
-  variableId: z.string().uuid().describe(IAC_MANAGEMENT.VARIABLE.variableId)
-});
-const StateVersionParams = ProjectParams.extend({
+const StackParams = ProjectParams.extend({ stackId: z.string().uuid().describe(IAC_MANAGEMENT.STACK.stackId) });
+const RunParams = StackParams.extend({ runId: z.string().uuid().describe(IAC_MANAGEMENT.RUN.runId) });
+const StateVersionParams = StackParams.extend({
   stateVersionId: z.string().uuid().describe(IAC_MANAGEMENT.STATE_VERSION.stateVersionId)
 });
+
+const VariableId = z.string().uuid().describe(IAC_MANAGEMENT.VARIABLE.variableId);
 
 const Pagination = z.object({
   offset: z.coerce.number().int().min(0).max(100_000).default(0).describe(IAC_MANAGEMENT.PAGINATION.offset),
@@ -58,6 +61,39 @@ const VariableBody = z.object({
   isSensitive: z.boolean().default(false).describe(IAC_MANAGEMENT.VARIABLE.isSensitive),
   isHcl: z.boolean().default(false).describe(IAC_MANAGEMENT.VARIABLE.isHcl),
   description: z.string().trim().max(512).default("").describe(IAC_MANAGEMENT.VARIABLE.description)
+});
+
+const StackName = z.string().trim().min(1).max(64).describe(IAC_MANAGEMENT.STACK.name);
+
+const StackBody = z.object({
+  description: z.string().trim().max(512).optional().describe(IAC_MANAGEMENT.STACK.description),
+  engine: z.nativeEnum(IacEngine).optional().describe(IAC_MANAGEMENT.UPDATE_STACK.engine),
+  engineVersion: z.string().trim().max(32).optional().describe(IAC_MANAGEMENT.UPDATE_STACK.engineVersion),
+  customImage: z.string().trim().max(512).nullable().optional().describe(IAC_MANAGEMENT.UPDATE_STACK.customImage),
+  customCommand: z.string().trim().max(2048).nullable().optional().describe(IAC_MANAGEMENT.UPDATE_STACK.customCommand),
+  workingDirectory: z.string().trim().max(1024).optional().describe(IAC_MANAGEMENT.UPDATE_STACK.workingDirectory),
+  autoApply: z.boolean().optional().describe(IAC_MANAGEMENT.STACK.autoApply),
+  branch: z.string().trim().max(255).nullable().optional().describe(IAC_MANAGEMENT.UPDATE_STACK.branch),
+  triggerPaths: z
+    .string()
+    .trim()
+    .min(1)
+    .max(1024)
+    .array()
+    .max(50)
+    .optional()
+    .describe(IAC_MANAGEMENT.STACK.triggerPaths)
+});
+
+const defined = <T extends Record<string, unknown>>(value: T) => {
+  const entries = Object.entries(value).filter(([, field]) => field !== undefined);
+  return entries.length ? (Object.fromEntries(entries) as Partial<T>) : undefined;
+};
+
+const toStackAttributes = ({ description, branch, triggerPaths, ...settings }: z.infer<typeof StackBody>) => ({
+  description,
+  settings: defined(settings),
+  source: defined({ branch, triggerPaths })
 });
 
 export const registerIacRouter = async (server: FastifyZodProvider, services: TIacRouterServices) => {
@@ -87,197 +123,301 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
     schema: {
       operationId: "updateIacSettings",
       params: ProjectParams,
+      // Set one and null the other to switch executor.
       body: z
         .object({
-          engine: z.nativeEnum(IacEngine).optional().describe(IAC_MANAGEMENT.UPDATE_SETTINGS.engine),
-          engineVersion: z.string().trim().max(32).optional().describe(IAC_MANAGEMENT.UPDATE_SETTINGS.engineVersion),
-          customImage: z
-            .string()
-            .trim()
-            .max(512)
-            .nullable()
-            .optional()
-            .describe(IAC_MANAGEMENT.UPDATE_SETTINGS.customImage),
-          customCommand: z
-            .string()
-            .trim()
-            .max(2048)
-            .nullable()
-            .optional()
-            .describe(IAC_MANAGEMENT.UPDATE_SETTINGS.customCommand),
-          workingDirectory: z
-            .string()
-            .trim()
-            .max(1024)
-            .optional()
-            .describe(IAC_MANAGEMENT.UPDATE_SETTINGS.workingDirectory),
-          autoApply: z.boolean().optional().describe(IAC_MANAGEMENT.SETTINGS.autoApply),
-          // Set one and null the other to switch executor.
           gatewayId: z.string().uuid().nullable().optional().describe(IAC_MANAGEMENT.UPDATE_SETTINGS.gatewayId),
           gatewayPoolId: z.string().uuid().nullable().optional().describe(IAC_MANAGEMENT.UPDATE_SETTINGS.gatewayPoolId)
         })
         .refine((body) => !(body.gatewayId && body.gatewayPoolId), {
           message: "Choose either a gateway or a gateway pool, not both"
+        })
+        .refine((body) => body.gatewayId !== undefined || body.gatewayPoolId !== undefined, {
+          message: "Send gatewayId or gatewayPoolId"
         }),
       response: { 200: z.object({ settings: IacSettingsSchema.describe(IAC_MANAGEMENT.SETTINGS.settings) }) }
     },
     onRequest: AUTH,
     handler: async (req) => {
-      const { gatewayId, gatewayPoolId, ...settings } = req.body;
-      const hasExecutor = gatewayId !== undefined || gatewayPoolId !== undefined;
-      const projectSettings = await services.iacIntegrations.updateProjectSettings({
+      const projectSettings = await services.iacIntegrations.setExecutor({
         actor: req.actor,
         projectId: req.params.projectId,
-        settings: Object.values(settings).some((value) => value !== undefined) ? settings : undefined,
-        executor: hasExecutor ? { gatewayId: gatewayId ?? null, gatewayPoolId: gatewayPoolId ?? null } : undefined
+        executor: { gatewayId: req.body.gatewayId ?? null, gatewayPoolId: req.body.gatewayPoolId ?? null }
       });
       return { settings: serializeSettings(projectSettings) };
     }
   });
 
   server.route({
-    method: "POST",
-    url: "/:projectId/state/lock",
-    config: { rateLimit: writeLimit },
+    method: "GET",
+    url: "/:projectId/stacks",
+    config: { rateLimit: readLimit },
     schema: {
-      operationId: "lockIacState",
+      operationId: "listIacStacks",
       params: ProjectParams,
-      body: z.object({ reason: z.string().trim().max(512).default("").describe(IAC_MANAGEMENT.LOCK.lockReason) }),
-      response: { 200: z.object({ lock: IacStateLockSchema }) }
+      response: { 200: z.object({ stacks: IacStackOverviewSchema.array().describe(IAC_MANAGEMENT.STACK.stacks) }) }
     },
     onRequest: AUTH,
     handler: async (req) => {
-      const projectSettings = await services.iacProjectSettingsService.lock({
-        actor: req.actor,
-        projectId: req.params.projectId,
-        reason: req.body.reason
-      });
-      return { lock: serializeLock(projectSettings) };
+      const stacks = await services.iacStackService.listStacks({ actor: req.actor, projectId: req.params.projectId });
+      return {
+        stacks: stacks.map(({ stack, latestRun }) => ({
+          ...serializeStack(stack),
+          latestRun: latestRun ? serializeRun(latestRun) : null
+        }))
+      };
     }
   });
 
   server.route({
     method: "POST",
-    url: "/:projectId/state/unlock",
+    url: "/:projectId/stacks",
     config: { rateLimit: writeLimit },
     schema: {
-      operationId: "unlockIacState",
+      operationId: "createIacStack",
       params: ProjectParams,
-      body: z.object({ force: z.boolean().default(false).describe(IAC_MANAGEMENT.LOCK.force) }),
-      response: { 200: z.object({ lock: IacStateLockSchema }) }
+      body: StackBody.extend({ name: StackName }),
+      response: { 200: z.object({ stack: IacStackSchema.describe(IAC_MANAGEMENT.STACK.createdStack) }) }
     },
     onRequest: AUTH,
     handler: async (req) => {
-      const input = { actor: req.actor, projectId: req.params.projectId };
-      if (!req.body.force) {
-        return { lock: serializeLock(await services.iacProjectSettingsService.unlock(input)) };
-      }
-      const { projectSettings, endedRun } = await services.iacProjectSettingsService.forceUnlock(input);
-      if (endedRun) await services.iacIntegrations.reportRun(endedRun);
-      return { lock: serializeLock(projectSettings) };
+      const stack = await services.iacStackService.createStack({
+        actor: req.actor,
+        projectId: req.params.projectId,
+        ...toStackAttributes(req.body),
+        name: req.body.name
+      });
+      return { stack: serializeStack(stack) };
     }
   });
 
   server.route({
     method: "GET",
-    url: "/:projectId/variables",
+    url: "/:projectId/stacks/:stackId",
     config: { rateLimit: readLimit },
     schema: {
-      operationId: "listIacVariables",
-      params: ProjectParams,
-      response: { 200: z.object({ variables: IacVariableSchema.array().describe(IAC_MANAGEMENT.VARIABLE.variables) }) }
+      operationId: "getIacStack",
+      params: StackParams,
+      response: { 200: z.object({ stack: IacStackSchema.describe(IAC_MANAGEMENT.STACK.stack) }) }
     },
     onRequest: AUTH,
     handler: async (req) => {
-      const variables = await services.iacVariableService.listVariables({
-        actor: req.actor,
-        projectId: req.params.projectId
-      });
-      return { variables: variables.map(serializeVariable) };
-    }
-  });
-
-  server.route({
-    method: "POST",
-    url: "/:projectId/variables",
-    config: { rateLimit: writeLimit },
-    schema: {
-      operationId: "createIacVariable",
-      params: ProjectParams,
-      body: VariableBody,
-      response: { 200: z.object({ variable: IacVariableSchema.describe(IAC_MANAGEMENT.VARIABLE.createdVariable) }) }
-    },
-    onRequest: AUTH,
-    handler: async (req) => {
-      const variable = await services.iacVariableService.createVariable({
-        actor: req.actor,
-        projectId: req.params.projectId,
-        ...req.body
-      });
-      return { variable: serializeVariable(variable) };
+      const stack = await services.iacStackService.getStack({ actor: req.actor, ...req.params });
+      return { stack: serializeStack(stack) };
     }
   });
 
   server.route({
     method: "PATCH",
-    url: "/:projectId/variables/:variableId",
+    url: "/:projectId/stacks/:stackId",
     config: { rateLimit: writeLimit },
     schema: {
-      operationId: "updateIacVariable",
-      params: VariableParams,
-      body: z.object({
-        key: z.string().trim().min(1).max(255).optional().describe(IAC_MANAGEMENT.VARIABLE.key),
-        category: z.nativeEnum(IacVariableCategory).optional().describe(IAC_MANAGEMENT.VARIABLE.category),
-        value: z
-          .string()
-          .max(256 * 1024)
-          .optional()
-          .describe(IAC_MANAGEMENT.VARIABLE.value),
-        isSensitive: z.boolean().optional().describe(IAC_MANAGEMENT.VARIABLE.isSensitive),
-        isHcl: z.boolean().optional().describe(IAC_MANAGEMENT.VARIABLE.isHcl),
-        description: z.string().trim().max(512).optional().describe(IAC_MANAGEMENT.VARIABLE.description)
-      }),
-      response: { 200: z.object({ variable: IacVariableSchema.describe(IAC_MANAGEMENT.VARIABLE.updatedVariable) }) }
+      operationId: "updateIacStack",
+      params: StackParams,
+      body: StackBody.extend({ name: StackName.optional() }),
+      response: { 200: z.object({ stack: IacStackSchema.describe(IAC_MANAGEMENT.STACK.updatedStack) }) }
     },
     onRequest: AUTH,
     handler: async (req) => {
-      const variable = await services.iacVariableService.updateVariable({
+      const stack = await services.iacStackService.updateStack({
         actor: req.actor,
-        projectId: req.params.projectId,
-        variableId: req.params.variableId,
-        ...req.body
+        ...req.params,
+        ...toStackAttributes(req.body),
+        name: req.body.name
       });
-      return { variable: serializeVariable(variable) };
+      return { stack: serializeStack(stack) };
     }
   });
 
   server.route({
     method: "DELETE",
-    url: "/:projectId/variables/:variableId",
+    url: "/:projectId/stacks/:stackId",
     config: { rateLimit: writeLimit },
     schema: {
-      operationId: "deleteIacVariable",
-      params: VariableParams,
-      response: { 200: z.object({ variable: IacVariableSchema.describe(IAC_MANAGEMENT.VARIABLE.deletedVariable) }) }
+      operationId: "deleteIacStack",
+      params: StackParams,
+      response: { 200: z.object({ stack: IacStackSchema.describe(IAC_MANAGEMENT.STACK.deletedStack) }) }
     },
     onRequest: AUTH,
     handler: async (req) => {
-      const variable = await services.iacVariableService.deleteVariable({
-        actor: req.actor,
+      const stack = await services.iacStackService.deleteStack({ actor: req.actor, ...req.params });
+      const record = serializeStack(stack);
+      await services.auditLogRecorderService.record(req.actor, {
         projectId: req.params.projectId,
-        variableId: req.params.variableId
+        event: {
+          type: EventType.IAC_STACK_DELETE,
+          metadata: { stackId: record.id, name: record.name, currentStateVersionId: record.currentStateVersionId }
+        }
       });
-      return { variable: serializeVariable({ variable, value: null }) };
+      return { stack: record };
     }
   });
 
   server.route({
+    method: "POST",
+    url: "/:projectId/stacks/:stackId/state/lock",
+    config: { rateLimit: writeLimit },
+    schema: {
+      operationId: "lockIacState",
+      params: StackParams,
+      body: z.object({ reason: z.string().trim().max(512).default("").describe(IAC_MANAGEMENT.LOCK.lockReason) }),
+      response: { 200: z.object({ lock: IacStateLockSchema }) }
+    },
+    onRequest: AUTH,
+    handler: async (req) => {
+      const stack = await services.iacStackService.lock({ actor: req.actor, ...req.params, reason: req.body.reason });
+      return { lock: serializeLock(stack) };
+    }
+  });
+
+  server.route({
+    method: "POST",
+    url: "/:projectId/stacks/:stackId/state/unlock",
+    config: { rateLimit: writeLimit },
+    schema: {
+      operationId: "unlockIacState",
+      params: StackParams,
+      body: z.object({ force: z.boolean().default(false).describe(IAC_MANAGEMENT.LOCK.force) }),
+      response: { 200: z.object({ lock: IacStateLockSchema }) }
+    },
+    onRequest: AUTH,
+    handler: async (req) => {
+      const input = { actor: req.actor, ...req.params };
+      if (!req.body.force) {
+        return { lock: serializeLock(await services.iacStackService.unlock(input)) };
+      }
+      const { stack, endedRun } = await services.iacStackService.forceUnlock(input);
+      if (endedRun) await services.iacIntegrations.reportRun(endedRun);
+      return { lock: serializeLock(stack) };
+    }
+  });
+
+  // A project's own variables and each stack's are the same resource at two addresses.
+  const variableScopes = [
+    {
+      name: "",
+      url: "/:projectId",
+      params: ProjectParams,
+      variableParams: ProjectParams.extend({ variableId: VariableId }),
+      listDescription: IAC_MANAGEMENT.VARIABLE.variables
+    },
+    {
+      name: "Stack",
+      url: "/:projectId/stacks/:stackId",
+      params: StackParams,
+      variableParams: StackParams.extend({ variableId: VariableId }),
+      listDescription: IAC_MANAGEMENT.VARIABLE.stackVariables
+    }
+  ].map((scope) => ({
+    ...scope,
+    of: (params: { projectId: string; stackId?: string }) => ({
+      projectId: params.projectId,
+      stackId: params.stackId ?? null
+    })
+  }));
+
+  variableScopes.forEach((scope) => {
+    server.route({
+      method: "GET",
+      url: `${scope.url}/variables`,
+      config: { rateLimit: readLimit },
+      schema: {
+        operationId: `listIac${scope.name}Variables`,
+        params: scope.params,
+        response: { 200: z.object({ variables: IacVariableSchema.array().describe(scope.listDescription) }) }
+      },
+      onRequest: AUTH,
+      handler: async (req) => {
+        const variables = await services.iacVariableService.listVariables({
+          actor: req.actor,
+          ...scope.of(req.params)
+        });
+        return { variables: variables.map(serializeVariable) };
+      }
+    });
+
+    server.route({
+      method: "POST",
+      url: `${scope.url}/variables`,
+      config: { rateLimit: writeLimit },
+      schema: {
+        operationId: `createIac${scope.name}Variable`,
+        params: scope.params,
+        body: VariableBody,
+        response: { 200: z.object({ variable: IacVariableSchema.describe(IAC_MANAGEMENT.VARIABLE.createdVariable) }) }
+      },
+      onRequest: AUTH,
+      handler: async (req) => {
+        const variable = await services.iacVariableService.createVariable({
+          actor: req.actor,
+          ...scope.of(req.params),
+          ...req.body
+        });
+        return { variable: serializeVariable(variable) };
+      }
+    });
+
+    server.route({
+      method: "PATCH",
+      url: `${scope.url}/variables/:variableId`,
+      config: { rateLimit: writeLimit },
+      schema: {
+        operationId: `updateIac${scope.name}Variable`,
+        params: scope.variableParams,
+        body: z.object({
+          key: z.string().trim().min(1).max(255).optional().describe(IAC_MANAGEMENT.VARIABLE.key),
+          category: z.nativeEnum(IacVariableCategory).optional().describe(IAC_MANAGEMENT.VARIABLE.category),
+          value: z
+            .string()
+            .max(256 * 1024)
+            .optional()
+            .describe(IAC_MANAGEMENT.VARIABLE.value),
+          isSensitive: z.boolean().optional().describe(IAC_MANAGEMENT.VARIABLE.isSensitive),
+          isHcl: z.boolean().optional().describe(IAC_MANAGEMENT.VARIABLE.isHcl),
+          description: z.string().trim().max(512).optional().describe(IAC_MANAGEMENT.VARIABLE.description)
+        }),
+        response: { 200: z.object({ variable: IacVariableSchema.describe(IAC_MANAGEMENT.VARIABLE.updatedVariable) }) }
+      },
+      onRequest: AUTH,
+      handler: async (req) => {
+        const variable = await services.iacVariableService.updateVariable({
+          actor: req.actor,
+          ...scope.of(req.params),
+          variableId: req.params.variableId,
+          ...req.body
+        });
+        return { variable: serializeVariable(variable) };
+      }
+    });
+
+    server.route({
+      method: "DELETE",
+      url: `${scope.url}/variables/:variableId`,
+      config: { rateLimit: writeLimit },
+      schema: {
+        operationId: `deleteIac${scope.name}Variable`,
+        params: scope.variableParams,
+        response: { 200: z.object({ variable: IacVariableSchema.describe(IAC_MANAGEMENT.VARIABLE.deletedVariable) }) }
+      },
+      onRequest: AUTH,
+      handler: async (req) => {
+        const variable = await services.iacVariableService.deleteVariable({
+          actor: req.actor,
+          ...scope.of(req.params),
+          variableId: req.params.variableId
+        });
+        return { variable: serializeVariable({ variable, value: null }) };
+      }
+    });
+  });
+
+  server.route({
     method: "GET",
-    url: "/:projectId/runs",
+    url: "/:projectId/stacks/:stackId/runs",
     config: { rateLimit: readLimit },
     schema: {
       operationId: "listIacRuns",
-      params: ProjectParams,
+      params: StackParams,
       querystring: Pagination.extend({
         // A single ?status=x arrives as a string.
         status: z
@@ -298,7 +438,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
     handler: async (req) => {
       const { runs, totalCount } = await services.iacRunService.listRuns({
         actor: req.actor,
-        projectId: req.params.projectId,
+        ...req.params,
         statuses: req.query.status,
         limit: req.query.limit,
         offset: req.query.offset
@@ -309,11 +449,11 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
 
   server.route({
     method: "POST",
-    url: "/:projectId/runs",
+    url: "/:projectId/stacks/:stackId/runs",
     config: { rateLimit: writeLimit },
     schema: {
       operationId: "createIacRun",
-      params: ProjectParams,
+      params: StackParams,
       body: z.object({
         kind: z.nativeEnum(IacRunKind).default(IacRunKind.PlanAndApply).describe(IAC_MANAGEMENT.RUN.createKind),
         message: z.string().trim().max(512).optional().describe(IAC_MANAGEMENT.RUN.createMessage),
@@ -325,7 +465,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
     handler: async (req) => {
       const run = await services.iacIntegrations.startRun({
         actor: req.actor,
-        projectId: req.params.projectId,
+        ...req.params,
         ...req.body
       });
       return { run: serializeRun(run) };
@@ -334,7 +474,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
 
   server.route({
     method: "GET",
-    url: "/:projectId/runs/:runId",
+    url: "/:projectId/stacks/:stackId/runs/:runId",
     config: { rateLimit: readLimit },
     schema: {
       operationId: "getIacRun",
@@ -356,7 +496,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
   (["confirm", "discard", "cancel", "retry"] as const).forEach((action) => {
     server.route({
       method: "POST",
-      url: `/:projectId/runs/:runId/${action}`,
+      url: `/:projectId/stacks/:stackId/runs/:runId/${action}`,
       config: { rateLimit: writeLimit },
       schema: {
         operationId: `${action}IacRun`,
@@ -379,7 +519,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
 
   server.route({
     method: "GET",
-    url: "/:projectId/runs/:runId/logs",
+    url: "/:projectId/stacks/:stackId/runs/:runId/logs",
     config: { rateLimit: readLimit },
     schema: {
       operationId: "getIacRunLogs",
@@ -406,7 +546,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
 
   server.route({
     method: "GET",
-    url: "/:projectId/runs/:runId/plan",
+    url: "/:projectId/stacks/:stackId/runs/:runId/plan",
     config: { rateLimit: readLimit },
     schema: {
       operationId: "getIacRunPlan",
@@ -452,29 +592,29 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
 
   server.route({
     method: "GET",
-    url: "/:projectId/state",
+    url: "/:projectId/stacks/:stackId/state",
     config: { rateLimit: readLimit },
     schema: {
       operationId: "getIacState",
-      params: ProjectParams,
+      params: StackParams,
       response: {
         200: z.object({ state: IacStateSummarySchema.nullable().describe(IAC_MANAGEMENT.STATE_SUMMARY.currentState) })
       }
     },
     onRequest: AUTH,
     handler: async (req) => {
-      const state = await services.iacStateService.getCurrent({ actor: req.actor, projectId: req.params.projectId });
+      const state = await services.iacStateService.getCurrent({ actor: req.actor, ...req.params });
       return { state: state ? { ...state, version: serializeStateVersion(state.version) } : null };
     }
   });
 
   server.route({
     method: "GET",
-    url: "/:projectId/state-versions",
+    url: "/:projectId/stacks/:stackId/state-versions",
     config: { rateLimit: readLimit },
     schema: {
       operationId: "listIacStateVersions",
-      params: ProjectParams,
+      params: StackParams,
       querystring: Pagination,
       response: {
         200: z.object({
@@ -488,7 +628,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
     handler: async (req) => {
       const { versions, ...rest } = await services.iacStateService.listVersions({
         actor: req.actor,
-        projectId: req.params.projectId,
+        ...req.params,
         ...req.query
       });
       return { versions: versions.map(serializeStateVersion), ...rest };
@@ -508,14 +648,14 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
 
     scope.route({
       method: "POST",
-      url: "/:projectId/state-versions",
+      url: "/:projectId/stacks/:stackId/state-versions",
       bodyLimit: IAC_STATE_MAX_BYTES,
       config: { rateLimit: writeLimit },
       schema: {
         operationId: "importIacState",
         description:
-          "Make an existing Terraform or OpenTofu state file the project's current state. Send the file itself as the request body. It is saved as a new state version; earlier versions are kept.",
-        params: ProjectParams,
+          "Make an existing Terraform or OpenTofu state file the stack's current state. Send the file itself as the request body. It is saved as a new state version; earlier versions are kept.",
+        params: StackParams,
         body: z.instanceof(Buffer),
         response: {
           200: z.object({
@@ -527,7 +667,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
       handler: async (req) => {
         const { version, replacedStateVersionId, replacedVersion } = await services.iacStateService.importState({
           actor: req.actor,
-          projectId: req.params.projectId,
+          ...req.params,
           state: req.body
         });
         const stateVersion = serializeStateVersion(version);
@@ -536,6 +676,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
           event: {
             type: EventType.IAC_STATE_IMPORT,
             metadata: {
+              stackId: req.params.stackId,
               stateVersionId: stateVersion.id,
               version: stateVersion.version,
               replacedStateVersionId,
@@ -554,7 +695,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
 
   server.route({
     method: "GET",
-    url: "/:projectId/state-versions/:stateVersionId",
+    url: "/:projectId/stacks/:stackId/state-versions/:stateVersionId",
     config: { rateLimit: readLimit },
     schema: {
       operationId: "getIacStateVersion",
@@ -570,7 +711,7 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
 
   server.route({
     method: "GET",
-    url: "/:projectId/state-versions/:stateVersionId/raw",
+    url: "/:projectId/stacks/:stackId/state-versions/:stateVersionId/raw",
     config: { rateLimit: readLimit },
     schema: {
       operationId: "downloadIacStateVersion",
@@ -620,15 +761,6 @@ export const registerIacRouter = async (server: FastifyZodProvider, services: TI
         appConnectionId: z.string().uuid().describe(IAC_MANAGEMENT.VCS_CONNECTION.appConnectionId),
         repository: z.string().trim().min(3).max(255).describe(IAC_MANAGEMENT.VCS_CONNECTION.repository),
         branch: z.string().trim().min(1).max(255).describe(IAC_MANAGEMENT.VCS_CONNECTION.branch),
-        triggerPaths: z
-          .string()
-          .trim()
-          .min(1)
-          .max(1024)
-          .array()
-          .max(50)
-          .default([])
-          .describe(IAC_MANAGEMENT.VCS_CONNECTION.triggerPaths),
         speculativePlansEnabled: z
           .boolean()
           .default(true)

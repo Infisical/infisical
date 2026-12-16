@@ -16,6 +16,8 @@ export const IAC_VARIABLE_MAX_VALUE_BYTES = 256 * 1024;
 export type TIacVariableRecord = {
   id: string;
   projectId: string;
+  // Null for a project variable, which every stack of the project inherits unless it sets its own.
+  stackId: string | null;
   key: string;
   category: IacVariableCategory;
   encryptedValue: Buffer;
@@ -57,9 +59,18 @@ const validate = (attributes: TIacVariableAttributes): TIacVariableAttributes =>
 export class IacVariable {
   private constructor(private record: TIacVariableRecord) {}
 
-  static create(input: TIacVariableAttributes & { projectId: string; encryptedValue: Buffer; now: Date }): IacVariable {
-    const { projectId, encryptedValue, now, ...attributes } = input;
-    return new IacVariable({ id: randomUUID(), projectId, encryptedValue, updatedAt: now, ...validate(attributes) });
+  static create(
+    input: TIacVariableAttributes & { projectId: string; stackId: string | null; encryptedValue: Buffer; now: Date }
+  ): IacVariable {
+    const { projectId, stackId, encryptedValue, now, ...attributes } = input;
+    return new IacVariable({
+      id: randomUUID(),
+      projectId,
+      stackId,
+      encryptedValue,
+      updatedAt: now,
+      ...validate(attributes)
+    });
   }
 
   static restore(record: TIacVariableRecord): IacVariable {
@@ -72,6 +83,15 @@ export class IacVariable {
 
   get projectId() {
     return this.record.projectId;
+  }
+
+  get stackId() {
+    return this.record.stackId;
+  }
+
+  // A stack's variable replaces the project's variable of the same category and key.
+  overrides(other: IacVariable): boolean {
+    return this.record.category === other.record.category && this.record.key === other.record.key;
   }
 
   get key() {

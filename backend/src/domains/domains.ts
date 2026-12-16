@@ -211,6 +211,7 @@ export type {
   TIacIntegrations,
   TIacRouterServices,
   TIacRunService,
+  TIacStackService,
   TIacVcsConnectionService,
   TIacProjectSettingsService
 } from "./iac/iac-management/ee/module";

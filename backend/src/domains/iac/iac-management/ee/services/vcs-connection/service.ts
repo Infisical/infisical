@@ -7,11 +7,12 @@ import { TTransactionRunner } from "@app/domains/lib/transactions";
 import { ProjectPermissionIacSettingsActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 
 import { IacRun, IacRunKind, IacRunTrigger } from "../../models/iac-run";
+import { IacStack } from "../../models/iac-stack";
 import { IacVcsConnection, TIacVcsEvent } from "../../models/iac-vcs-connection";
 import {
   IAC_MAX_PROJECTS_PER_REPOSITORY,
   iacProjectLock,
-  TIacRunStore,
+  TIacStackStore,
   TIacStores,
   TIacVcsConnectionStore
 } from "../dependencies";
@@ -24,7 +25,6 @@ type TVcsSettings = {
   appConnectionId: string;
   repository: string;
   branch: string;
-  triggerPaths: string[];
   speculativePlansEnabled: boolean;
   postPlanComments: boolean;
 };
@@ -39,7 +39,7 @@ export type TIacVcsConnectionService = {
   // Without a permission check, for the caller that fetches source and reports run outcomes.
   findConnectionForProject(projectId: string): Promise<IacVcsConnection | null>;
   // Checks the signature against the GitHub App's webhook secret, then starts the run the event calls for in every
-  // project that tracks the repository through the installation the event came from. `superseded` holds the older
+  // stack that watches the change, in every project tracking the repository through the installation it came from. `superseded` holds the older
   // pull request runs those new runs canceled, whose outcome the repository has not been told yet.
   receiveWebhook(input: {
     webhookSecret: string;
@@ -54,13 +54,15 @@ export type TIacVcsConnectionService = {
     getBranchHead: (connection: IacVcsConnection, branch: string) => Promise<{ commitSha: string; message: string }>;
     // The commit at a pull request's head now, asked of the provider.
     getPullRequestHead: (connection: IacVcsConnection, pullRequestNumber: number) => Promise<string>;
+    // The files a pull request changes, asked of the provider. Null when there are too many to list.
+    getPullRequestChangedPaths: (connection: IacVcsConnection, pullRequestNumber: number) => Promise<string[] | null>;
   }): Promise<TIacWebhookRuns>;
 };
 
 export class IacVcsConnectionService implements TIacVcsConnectionService {
   constructor(
     private readonly vcsConnectionStore: TIacVcsConnectionStore,
-    private readonly runStore: TIacRunStore,
+    private readonly stackStore: TIacStackStore,
     private readonly transactionRunner: TTransactionRunner<TIacStores>,
     private readonly permissionService: TIacPermissionService,
     private readonly runService: TIacRunService
@@ -118,7 +120,8 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
     toEvent,
     usesInstallation,
     getBranchHead,
-    getPullRequestHead
+    getPullRequestHead,
+    getPullRequestChangedPaths
   }: Parameters<TIacVcsConnectionService["receiveWebhook"]>[0]): Promise<TIacWebhookRuns> {
     const refusal = new AuthenticationRefusedError({ message: "Invalid webhook signature" });
     if (!webhookSecret || !signature) throw refusal;
@@ -137,15 +140,36 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
     const failures: unknown[] = [];
     for (const connection of connections) {
       try {
-        // eslint-disable-next-line no-await-in-loop -- each project asks the provider and takes its own project lock
-        const queued = (await usesInstallation(connection, event.installationId))
-          ? // eslint-disable-next-line no-await-in-loop -- as above
-            await this.startRunFor(connection, event, { getBranchHead, getPullRequestHead })
-          : null;
-        if (queued?.run) started.push(queued.run);
-        if (queued) superseded.push(...queued.superseded);
+        // eslint-disable-next-line no-await-in-loop -- each project asks the provider and each stack takes its own lock
+        if (await usesInstallation(connection, event.installationId)) {
+          // eslint-disable-next-line no-await-in-loop -- as above
+          const stacks = await this.stackStore.listByProjectId(connection.projectId, { readFrom: ReadFrom.Primary });
+          // Asked once per project, and only when a stack that would plan the pull request watches paths.
+          let changedPaths: Promise<string[] | null> | undefined;
+          const getChangedPaths = () => {
+            changedPaths ??=
+              event.kind === "push"
+                ? Promise.resolve(event.changedPaths)
+                : getPullRequestChangedPaths(connection, event.number);
+            return changedPaths;
+          };
+          for (const stack of stacks) {
+            try {
+              // eslint-disable-next-line no-await-in-loop -- as above
+              const queued = await this.startRunFor(connection, stack, event, {
+                getBranchHead,
+                getPullRequestHead,
+                getChangedPaths
+              });
+              if (queued?.run) started.push(queued.run);
+              if (queued) superseded.push(...queued.superseded);
+            } catch (error) {
+              // One stack's failure must not keep the event from the others that watch the change.
+              failures.push(error);
+            }
+          }
+        }
       } catch (error) {
-        // One project's failure must not keep the event from the others that track the repository.
         failures.push(error);
       }
     }
@@ -155,21 +179,27 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
 
   private async startRunFor(
     connection: IacVcsConnection,
+    stack: IacStack,
     event: TIacVcsEvent,
     {
       getBranchHead,
-      getPullRequestHead
-    }: Pick<Parameters<TIacVcsConnectionService["receiveWebhook"]>[0], "getBranchHead" | "getPullRequestHead">
+      getPullRequestHead,
+      getChangedPaths
+    }: Pick<Parameters<TIacVcsConnectionService["receiveWebhook"]>[0], "getBranchHead" | "getPullRequestHead"> & {
+      getChangedPaths: () => Promise<string[] | null>;
+    }
   ): Promise<{ run: IacRun | null; superseded: IacRun[] } | null> {
+    const branch = stack.trackedBranch(connection.branch);
+    const target = { projectId: stack.projectId, stackId: stack.id };
     if (event.kind === "push") {
-      if (!connection.matchesPush(event)) return null;
+      if (event.branch !== branch || !stack.watches(await getChangedPaths())) return null;
       // Deliveries can arrive out of order or be redelivered. Applying an older commit after a newer one would
       // roll the infrastructure back, so the run is for the branch's current head. That head contains the pushed
       // change, which a later push that touches no watched path would otherwise leave unplanned.
       const head = await getBranchHead(connection, event.branch);
       const message = head.commitSha === event.commitSha ? event.message : head.message;
       return this.queueOnce({
-        projectId: connection.projectId,
+        ...target,
         kind: IacRunKind.PlanAndApply,
         trigger: IacRunTrigger.VcsPush,
         message: message.split("\n")[0].slice(0, 512),
@@ -177,12 +207,14 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
         commitSha: head.commitSha
       });
     }
-    if (!connection.matchesPullRequest(event)) return null;
+    if (!connection.plansPullRequest(event) || event.baseBranch !== branch) return null;
+    // A stack that watches every path plans without the provider being asked what the pull request changes.
+    if (!stack.watchesEverything && !stack.watches(await getChangedPaths())) return null;
     // A late or redelivered event for an older commit would cancel the plan of the head and plan a commit nobody can
     // merge any more. The event for the head plans it, so an older one is dropped.
     if ((await getPullRequestHead(connection, event.number)) !== event.headSha) return null;
     return this.queueOnce({
-      projectId: connection.projectId,
+      ...target,
       kind: IacRunKind.Speculative,
       trigger: IacRunTrigger.PullRequest,
       message: event.title.slice(0, 512),
@@ -194,6 +226,7 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
 
   private async queueOnce(input: {
     projectId: string;
+    stackId: string;
     kind: IacRunKind;
     trigger: IacRunTrigger;
     message: string;

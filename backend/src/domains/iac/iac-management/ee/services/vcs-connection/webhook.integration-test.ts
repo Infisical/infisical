@@ -18,7 +18,7 @@ describe("IaC repository events", () => {
 
   const connect = async (iac: Awaited<ReturnType<typeof buildIacManagement>>, installationId: string) => {
     const project = await createIacProject(h.db, h.factories, iac);
-    const { projectId, admin, org } = project;
+    const { projectId, stackId, admin, org } = project;
     const [appConnection] = await h
       .db(TableName.AppConnection)
       .insert({
@@ -35,13 +35,18 @@ describe("IaC repository events", () => {
       appConnectionId: appConnection.id,
       repository: "acme/infra",
       branch: "main",
-      triggerPaths: ["envs/dev"],
       speculativePlansEnabled: true,
       postPlanComments: true
     });
+    await iac.iacStackService.updateStack({
+      actor: admin,
+      projectId,
+      stackId,
+      source: { triggerPaths: ["envs/dev"] }
+    });
     installations.set(appConnection.id, installationId);
     const runs = async () =>
-      (await iac.iacRunService.listRuns({ actor: admin, projectId, limit: 100, offset: 0 })).runs;
+      (await iac.iacRunService.listRuns({ actor: admin, projectId, stackId, limit: 100, offset: 0 })).runs;
     return { ...project, runs };
   };
 
@@ -59,8 +64,11 @@ describe("IaC repository events", () => {
         secret = WEBHOOK_SECRET,
         head = HEAD,
         configuredSecret = WEBHOOK_SECRET,
-        pullRequestHead
-      }: Partial<Record<"secret" | "head" | "configuredSecret" | "pullRequestHead", string>> = {}
+        pullRequestHead,
+        pullRequestFiles = ["envs/dev/main.tf"]
+      }: Partial<Record<"secret" | "head" | "configuredSecret" | "pullRequestHead", string>> & {
+        pullRequestFiles?: string[] | null;
+      } = {}
     ) => {
       const rawBody = Buffer.from(
         JSON.stringify({ installation: { id: Number(installationId) }, ...(payload as object) })
@@ -74,7 +82,8 @@ describe("IaC repository events", () => {
         getBranchHead: async () => ({ commitSha: head, message: "head of the branch" }),
         // The event's own commit unless a test says the pull request has moved on since.
         getPullRequestHead: async () =>
-          pullRequestHead ?? (payload as { pull_request: { head: { sha: string } } }).pull_request.head.sha
+          pullRequestHead ?? (payload as { pull_request: { head: { sha: string } } }).pull_request.head.sha,
+        getPullRequestChangedPaths: async () => pullRequestFiles
       });
     };
     const deliver = async (...args: Parameters<typeof deliverAll>) => (await deliverAll(...args)).started[0] ?? null;
@@ -143,7 +152,7 @@ describe("IaC repository events", () => {
 
   test("should refuse a viewer who changes the repository connection and keep it as it was", async () => {
     // Setup
-    const { iac, projectId, admin, member } = await setup();
+    const { iac, projectId, stackId, admin, member } = await setup();
     const viewer = await member(ProjectMembershipRole.Viewer);
     const before = await iac.iacVcsConnectionService.findConnection({ actor: admin, projectId });
 
@@ -224,9 +233,80 @@ describe("IaC repository events", () => {
     expect(started).toHaveLength(1);
   });
 
+  test("should start a push's run only on the stacks that track its branch and watch a path it changed", async () => {
+    // Setup
+    const { iac, admin, projectId, stackId, deliverAll } = await setup();
+    const stackOf = async (name: string, source: { branch?: string; triggerPaths?: string[] }) =>
+      (await iac.iacStackService.createStack({ actor: admin, projectId, name, source })).id;
+    const prod = await stackOf("prod", { triggerPaths: ["envs/prod", "modules"] });
+    const everything = await stackOf("everything", {});
+    await stackOf("release", { branch: "release", triggerPaths: ["envs/prod"] });
+    await stackOf("staging", { triggerPaths: ["envs/staging"] });
+
+    // Action
+    const { started } = await deliverAll("push", push(HEAD, ["envs/prod/main.tf"]));
+    const shared = await deliverAll("push", push(sha(9), ["modules/network/vpc.tf", "envs/dev/main.tf"]), {
+      head: sha(9)
+    });
+
+    // Assert
+    expect(started.map((run) => run.stackId).sort()).toEqual([prod, everything].sort());
+    expect(shared.started.map((run) => run.stackId).sort()).toEqual([stackId, prod, everything].sort());
+  });
+
+  test("should plan a pull request only on the stacks that watch a path it changes", async () => {
+    // Setup
+    const { iac, admin, projectId, stackId, deliverAll } = await setup();
+    const prod = await iac.iacStackService.createStack({
+      actor: admin,
+      projectId,
+      name: "prod",
+      source: { triggerPaths: ["envs/prod"] }
+    });
+
+    // Action
+    const ofProd = await deliverAll("pull_request", pullRequest(1, sha(1)), {
+      pullRequestFiles: ["envs/prod/main.tf"]
+    });
+    const ofNeither = await deliverAll("pull_request", pullRequest(2, sha(2)), { pullRequestFiles: ["README.md"] });
+    // GitHub could not list every file, so every stack plans rather than one being missed.
+    const unknown = await deliverAll("pull_request", pullRequest(3, sha(3)), { pullRequestFiles: null });
+
+    // Assert
+    expect(ofProd.started.map((run) => run.stackId)).toEqual([prod.id]);
+    expect(ofNeither.started).toHaveLength(0);
+    expect(unknown.started.map((run) => run.stackId).sort()).toEqual([stackId, prod.id].sort());
+  });
+
+  test("should replace a pull request's older plan on its own stack and leave the other stack's plan", async () => {
+    // Setup
+    const { iac, admin, projectId, stackId, deliverAll } = await setup();
+    const prod = await iac.iacStackService.createStack({
+      actor: admin,
+      projectId,
+      name: "prod",
+      source: { triggerPaths: ["envs/prod"] }
+    });
+    const first = await deliverAll("pull_request", pullRequest(7, sha(1)), {
+      pullRequestFiles: ["envs/prod/main.tf", "envs/dev/main.tf"]
+    });
+    expect(first.started).toHaveLength(2);
+
+    // Action: the newer commit no longer touches the default stack's path.
+    const second = await deliverAll("pull_request", pullRequest(7, sha(2)), {
+      pullRequestFiles: ["envs/prod/main.tf"]
+    });
+
+    // Assert
+    expect(second.started.map((run) => run.stackId)).toEqual([prod.id]);
+    expect(second.superseded.map((run) => run.stackId)).toEqual([prod.id]);
+    const ofDefault = await iac.iacRunService.listRuns({ actor: admin, projectId, stackId, limit: 10, offset: 0 });
+    expect(ofDefault.runs.map((run) => run.toJSON().status)).toEqual([IacRunStatus.Pending]);
+  });
+
   test("should count pull request plans apart, so open pull requests never fill the queue other runs need", async () => {
     // Setup
-    const { iac, projectId, admin, deliver, runs } = await setup();
+    const { iac, projectId, stackId, admin, deliver, runs } = await setup();
     for (let number = 1; number <= 25; number += 1) {
       // eslint-disable-next-line no-await-in-loop -- each delivery counts the runs the previous ones queued
       await deliver("pull_request", pullRequest(number, sha(number)));
@@ -240,6 +320,7 @@ describe("IaC repository events", () => {
       await iac.iacRunService.startRun({
         actor: admin,
         projectId,
+        stackId,
         kind: IacRunKind.PlanAndApply,
         message: "run",
         branch: "main",
@@ -249,7 +330,7 @@ describe("IaC repository events", () => {
 
     // Assert
     await expect(refused).rejects.toThrow(
-      "The project already has 25 unfinished pull request plans. Cancel some or wait for them to finish."
+      "The stack already has 25 unfinished pull request plans. Cancel some or wait for them to finish."
     );
     expect(await runs()).toHaveLength(75);
   });

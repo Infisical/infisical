@@ -828,6 +828,7 @@ import {
   TIacStateVersionsInsert,
   TIacStateVersionsUpdate
 } from "@app/db/schemas/iac-state-versions";
+import { TIacStacks, TIacStacksInsert, TIacStacksUpdate } from "@app/db/schemas/iac-stacks";
 import { TIacVariables, TIacVariablesInsert, TIacVariablesUpdate } from "@app/db/schemas/iac-variables";
 import {
   TIacVcsConnections,
@@ -2259,6 +2260,7 @@ declare module "knex/types/tables" {
       TIacVcsConnectionsInsert,
       TIacVcsConnectionsUpdate
     >;
+    [TableName.IacStack]: KnexOriginal.CompositeTableType<TIacStacks, TIacStacksInsert, TIacStacksUpdate>;
     [TableName.IacVariable]: KnexOriginal.CompositeTableType<TIacVariables, TIacVariablesInsert, TIacVariablesUpdate>;
     [TableName.IacRun]: KnexOriginal.CompositeTableType<TIacRuns, TIacRunsInsert, TIacRunsUpdate>;
     [TableName.IacRunJob]: KnexOriginal.CompositeTableType<TIacRunJobs, TIacRunJobsInsert, TIacRunJobsUpdate>;

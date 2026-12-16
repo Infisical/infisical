@@ -3,9 +3,10 @@ import { EventType } from "../event-type";
 export interface IacStateImportEvent {
   type: EventType.IAC_STATE_IMPORT;
   metadata: {
+    stackId: string;
     stateVersionId: string;
     version: number;
-    // Null when the project had no state before the import.
+    // Null when the stack had no state before the import.
     replacedStateVersionId: string | null;
     replacedVersion: number | null;
     lineage: string;
@@ -15,4 +16,14 @@ export interface IacStateImportEvent {
   };
 }
 
-export type TIacAuditLogEvent = IacStateImportEvent;
+export interface IacStackDeleteEvent {
+  type: EventType.IAC_STACK_DELETE;
+  metadata: {
+    stackId: string;
+    name: string;
+    // The state deleted with the stack. Null when it had none.
+    currentStateVersionId: string | null;
+  };
+}
+
+export type TIacAuditLogEvent = IacStateImportEvent | IacStackDeleteEvent;
