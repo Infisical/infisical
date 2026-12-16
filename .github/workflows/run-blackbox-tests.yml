@@ -9,6 +9,7 @@ on:
       - "tests/**"
       - "build-versions.env"
       - ".github/workflows/run-blackbox-tests.yml"
+      - ".github/actions/docker-hub-login/**"
 
 concurrency:
   group: run-blackbox-tests-${{ github.event.pull_request.number || github.ref }}

@@ -10,6 +10,7 @@ on:
       - "backend/.oxlintrc.json"
       - "build-versions.env"
       - ".github/workflows/run-backend-tests.yml"
+      - ".github/actions/docker-hub-login/**"
   workflow_call:
 
 concurrency:

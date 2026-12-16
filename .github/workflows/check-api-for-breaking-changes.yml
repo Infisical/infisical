@@ -28,6 +28,7 @@ on:
       - "backend/**"
       - ".github/workflows/check-api-for-breaking-changes.yml"
       - ".github/actions/generate-openapi-spec/**"
+      - ".github/actions/docker-hub-login/**"
       - "build-versions.env"
 
 concurrency:

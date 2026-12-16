@@ -5,6 +5,7 @@ on:
         types: [opened, synchronize]
         paths:
             - "backend/**"
+            - ".github/actions/docker-hub-login/**"
 
     workflow_call:
 
