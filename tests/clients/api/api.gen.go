@@ -279,6 +279,7 @@ const (
 	TriggerAdminCronJobParamsJobNameHealthAlert                                   TriggerAdminCronJobParamsJobName = "health-alert"
 	TriggerAdminCronJobParamsJobNameInstanceUpdateCheck                           TriggerAdminCronJobParamsJobName = "instance-update-check"
 	TriggerAdminCronJobParamsJobNameKmsRootKeyCleanup                             TriggerAdminCronJobParamsJobName = "kms-root-key-cleanup"
+	TriggerAdminCronJobParamsJobNameLegacyProjectMigration                        TriggerAdminCronJobParamsJobName = "legacy-project-migration"
 	TriggerAdminCronJobParamsJobNameLicenseUsageFlush                             TriggerAdminCronJobParamsJobName = "license-usage-flush"
 	TriggerAdminCronJobParamsJobNameMonthlyLegacyPkiDeprecationNotice             TriggerAdminCronJobParamsJobName = "monthly-legacy-pki-deprecation-notice"
 	TriggerAdminCronJobParamsJobNameMonthlyNativeIntegrationDeprecationNotice     TriggerAdminCronJobParamsJobName = "monthly-native-integration-deprecation-notice"

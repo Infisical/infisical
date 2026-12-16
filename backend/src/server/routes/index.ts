@@ -3361,7 +3361,10 @@ export const registerRoutes = async (
     secretTagDAL,
     secretVersionTagV2BridgeDAL,
     integrationAuthDAL,
-    folderCommitService: folderCommitServiceFactory({ ...folderCommitServiceDeps, folderCommitQueueService: undefined }),
+    folderCommitService: folderCommitServiceFactory({
+      ...folderCommitServiceDeps,
+      folderCommitQueueService: undefined
+    }),
     folderCommitQueueService,
     kmsDataKeyService
   });
