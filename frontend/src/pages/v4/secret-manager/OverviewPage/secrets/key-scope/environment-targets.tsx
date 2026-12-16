@@ -76,7 +76,7 @@ export function KeyEnvironmentTargets({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead selection>
+            <TableHead selection pin="start">
               {eligible.length ? (
                 <Checkbox
                   aria-label={allLabel}
@@ -114,7 +114,7 @@ export function KeyEnvironmentTargets({
               );
               return (
                 <TableRow key={environment.value} data-blocked={block ? "" : undefined}>
-                  <TableCell selection>
+                  <TableCell selection pin="start">
                     {block ? (
                       <Tooltip content={block}>
                         <span className={styles.checkSlot}>{checkbox}</span>

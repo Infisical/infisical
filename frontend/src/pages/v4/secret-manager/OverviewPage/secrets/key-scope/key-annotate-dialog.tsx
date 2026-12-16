@@ -269,7 +269,7 @@ export function KeyAnnotateDialog({
                   targets={targets}
                   value={chosen}
                   onChange={setChosen}
-                  detailLabel={kind === "comment" ? "Current comment" : "Current tags"}
+                  detailLabel="Current"
                   details={details}
                 />
                 {kind === "comment" ? (
