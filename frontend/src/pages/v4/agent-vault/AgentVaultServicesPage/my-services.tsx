@@ -278,6 +278,7 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
             }}
             grouped={statusFilter === undefined}
             canManage={canManageServices}
+            marksAppAvailability={mcpEndpoints.endpoints.length > 0}
             loading={isLoading}
             empty={empty}
             persistentStatus={

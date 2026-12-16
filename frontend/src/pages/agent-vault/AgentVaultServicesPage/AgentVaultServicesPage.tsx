@@ -187,6 +187,7 @@ const MyServices = () => {
         }}
         onConnect={connect}
         onManageConnection={setServiceToSetUp}
+        marksAppAvailability={mcpEndpoints.endpoints.length > 0}
       />
 
       <PersonalValuesDialog

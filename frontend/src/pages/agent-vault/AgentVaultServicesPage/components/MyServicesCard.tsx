@@ -10,6 +10,10 @@ import {
   XIcon
 } from "lucide-react";
 
+import {
+  MCP_APP_UNAVAILABLE_LABEL,
+  mcpAppUnavailableReason
+} from "@app/components/agent-vault/mcpAppAvailability";
 import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import {
   MISSING_SCOPES_REASON,
@@ -173,6 +177,8 @@ type Props = {
   onConnect: (service: TAgentVaultService) => void;
   // The caller's saved connection, to see or remove it.
   onManageConnection: (service: TAgentVaultService) => void;
+  // Set once an MCP gateway has connected, so the MCP services apps can't use through it say so.
+  marksAppAvailability?: boolean;
 };
 
 // The services granted to the caller, grouped by whether their sessions can use them yet.
@@ -189,7 +195,8 @@ export const MyServicesCard = ({
   footnote,
   signIn,
   onConnect,
-  onManageConnection
+  onManageConnection,
+  marksAppAvailability = false
 }: Props) => {
   const groups: TGroup[] = [
     { id: "connected", label: "Connected", ...connected },
@@ -317,6 +324,19 @@ export const MyServicesCard = ({
                             <span className="truncate" title={service.description ?? service.name}>
                               {service.name}
                             </span>
+                            {marksAppAvailability && mcpAppUnavailableReason(service) && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <span className="shrink-0">
+                                    <Badge variant="neutral">{MCP_APP_UNAVAILABLE_LABEL}</Badge>
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent className="max-w-xs">
+                                  {mcpAppUnavailableReason(service)} Apps connected through an MCP
+                                  gateway can&apos;t use it yet.
+                                </TooltipContent>
+                              </Tooltip>
+                            )}
                             <span
                               className="min-w-0 flex-1 basis-0 truncate font-mono text-xs text-muted"
                               title={serviceTargetText(service)}

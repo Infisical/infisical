@@ -24,7 +24,7 @@ import {
 import type { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 
 import type { TListedService } from "./services-table";
-import { ServiceNameCell } from "./shared";
+import { AppAvailabilityBadge, ServiceNameCell, serviceMedia } from "./shared";
 
 import css from "./resources.module.css";
 
@@ -143,7 +143,8 @@ export const MyServicesTable = ({
   onEdit,
   onConnect,
   onManageConnection,
-  onManageAccess
+  onManageAccess,
+  marksAppAvailability = false
 }: {
   // A count is left out when the page can't give an exact one.
   connected: { rows: readonly TListedService[]; count?: number };
@@ -161,6 +162,8 @@ export const MyServicesTable = ({
   // The caller's saved connection, to see or remove it.
   onManageConnection: (service: TAgentVaultService) => void;
   onManageAccess?: (service: TListedService) => void;
+  /** Set once an MCP gateway has connected, so the MCP services apps can't use through it say so. */
+  marksAppAvailability?: boolean;
 }) => {
   const columns: DataTableColumn<TListedService>[] = [
     {
@@ -170,7 +173,11 @@ export const MyServicesTable = ({
       grow: true,
       minWidth: 240,
       text: (service) => service.name,
-      render: (service) => <ServiceNameCell service={service} />
+      media: serviceMedia,
+      render: (service) => <ServiceNameCell service={service} />,
+      badges: marksAppAvailability
+        ? (service) => <AppAvailabilityBadge service={service} />
+        : undefined
     },
     {
       id: "status",

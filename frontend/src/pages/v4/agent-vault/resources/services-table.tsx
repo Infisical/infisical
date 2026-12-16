@@ -23,10 +23,8 @@ import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
 import { UnlinkIcon } from "lucide-react";
 
 import { accessSummaryOf } from "@app/components/agent-vault/accessSummary";
-import { mcpAppUnavailableReason } from "@app/components/agent-vault/mcpAppAvailability";
 import {
   displayHostPattern,
-  hostPatternOf,
   SERVICE_TYPE_LABELS
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import {
@@ -51,11 +49,12 @@ import { useV4Adapter } from "../../data/adapters";
 import { targetOf } from "./agent-vault-utils";
 import { OAuthStatusBadge } from "./service-oauth";
 import {
+  AppAvailabilityBadge,
   BadgeList,
   DateCell,
   descriptionLine,
-  ServiceIcon,
   ServiceNameCell,
+  serviceMedia,
   useFittingCount
 } from "./shared";
 
@@ -186,16 +185,6 @@ const OAuthAttention = ({ service }: { service: TAgentVaultService }) => {
   );
 };
 
-const AppAvailabilityBadge = ({ service }: { service: TAgentVaultService }) => {
-  const reason = mcpAppUnavailableReason(service);
-  if (!reason) return null;
-  return (
-    <Badge tone="soft" reason={`${reason} Apps connected through an MCP gateway can't use it yet.`}>
-      Not available to apps
-    </Badge>
-  );
-};
-
 const ORG_CONNECTION_BADGES = {
   [OrgConnection.Connected]: { tone: "ok", icon: "check-c" },
   [OrgConnection.MissingScopes]: { tone: "warn", icon: "alert" },
@@ -229,10 +218,6 @@ const OrgConnectionCell = ({ service }: { service: TAgentVaultService }) => {
     );
   return <OrgConnectionBadge connection={connection} reason={reason} />;
 };
-
-const serviceMedia = (service: TListedService) => (
-  <ServiceIcon hostPattern={hostPatternOf(service)} serviceType={service.type} />
-);
 
 export const ServicesTable = ({
   projectId,
@@ -337,7 +322,13 @@ export const ServicesTable = ({
       grow: true,
       minWidth: 240,
       text: (service) => service.name,
-      render: (service) => <ServiceNameCell service={service} />
+      media: serviceMedia,
+      render: (service) => (
+        <ServiceNameCell service={service} onOpen={onOpen && (() => onOpen(service))} />
+      ),
+      badges: marksAppAvailability
+        ? (service) => <AppAvailabilityBadge service={service} />
+        : undefined
     },
     {
       id: "connection",
@@ -409,7 +400,6 @@ export const ServicesTable = ({
         getRowId={(service) => service.id}
         rowLabel={(service) => service.name}
         rowActions={rowActions}
-        onRowActivate={onOpen}
         sort={sort}
         onSortChange={onSortChange}
         empty={empty}

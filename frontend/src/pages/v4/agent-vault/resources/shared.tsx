@@ -12,9 +12,11 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@infisical/cipher
 import { Icon, type IconSource } from "@infisical/cipher/ui/icon";
 import { Inline, InlineItem, Stack } from "@infisical/cipher/ui/layout";
 import { List, ListRow } from "@infisical/cipher/ui/list";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Meta, SmallText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
+import { mcpAppUnavailableReason } from "@app/components/agent-vault/mcpAppAvailability";
 import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import { serviceTargetText } from "@app/components/agent-vault/serviceConnection";
 import { isInfisicalDomain } from "@app/helpers/agentVaultSessionLogs";
@@ -101,18 +103,50 @@ export const ServiceIcon = ({
   serviceType?: AgentVaultServiceType | null;
 }) => <Glyph icon={iconOf({ hostPattern, serviceType })} />;
 
-// The description shows on hover, so the row stays one line.
-export const ServiceNameCell = ({ service }: { service: TAgentVaultService }) => (
-  <Inline gap={8} align="center" wrap={false}>
-    <ServiceIcon hostPattern={hostPatternOf(service)} serviceType={service.type} />
+// A service row's icon, for a table column's media slot.
+export const serviceMedia = (service: TAgentVaultService) => (
+  <ServiceIcon hostPattern={hostPatternOf(service)} serviceType={service.type} />
+);
+
+// The description shows on hover, so the row stays one line. With onOpen, the name is the row's button.
+export const ServiceNameCell = ({
+  service,
+  onOpen
+}: {
+  service: TAgentVaultService;
+  onOpen?: () => void;
+}) => {
+  const name = (
     <span title={service.description ?? service.name} className={css.name}>
       {service.name}
     </span>
-    <Meta mono truncate title={targetOf(service)} className={css.inlineTarget}>
-      {serviceTargetText(service)}
-    </Meta>
-  </Inline>
-);
+  );
+  return (
+    <Inline gap={8} align="center" wrap={false}>
+      {onOpen ? (
+        // Kept to the name's width, so the host after it gets the rest of the cell.
+        <RowButton style={{ flex: "0 1 auto" }} onClick={onOpen}>
+          {name}
+        </RowButton>
+      ) : (
+        name
+      )}
+      <Meta mono truncate title={targetOf(service)} className={css.inlineTarget}>
+        {serviceTargetText(service)}
+      </Meta>
+    </Inline>
+  );
+};
+
+export const AppAvailabilityBadge = ({ service }: { service: TAgentVaultService }) => {
+  const reason = mcpAppUnavailableReason(service);
+  if (!reason) return null;
+  return (
+    <Badge tone="soft" reason={`${reason} Apps connected through an MCP gateway can't use it yet.`}>
+      Not available to apps
+    </Badge>
+  );
+};
 
 export type TServiceGlyphItem = {
   key: string;
