@@ -1398,10 +1398,32 @@ describe("a service's own OAuth sign-in", () => {
     });
     await move(manual.service);
     expect(writtenColumns(manual.agentVaultServiceDAL).encryptedCredential).not.toBeNull();
+
+    // A sign-in, or another credential, saved between the first read and the lock is never written over.
+    const atA = "https://mcp-a.example.com/mcp";
+    const signedIn = buildService({
+      firstRead: mcpWithSecret(atA),
+      locked: {
+        ...mcpWithSecret(atA),
+        credentialConfig: { ...(connectedRow().credentialConfig as object), serverUrl: atA }
+      }
+    });
+    await expect(move(signedIn.service)).rejects.toThrow("changed by another save");
+    expect(signedIn.agentVaultServiceDAL.updateById).not.toHaveBeenCalled();
+    const replaced = buildService({
+      firstRead: mcpWithSecret(atA),
+      locked: {
+        ...mcpWithSecret(atA),
+        credentialType: AgentVaultCredentialType.Bearer,
+        credentialConfig: { type: AgentVaultCredentialType.Bearer }
+      }
+    });
+    await expect(move(replaced.service)).rejects.toThrow("changed by another save");
+    expect(replaced.agentVaultServiceDAL.updateById).not.toHaveBeenCalled();
   });
 
   test("turning on member sign-in keeps the service's own client secret while the client stays the same", async () => {
-    const switchToMembers = (extra: Record<string, unknown> = {}) => {
+    const switchToMembers = (extra: Record<string, unknown> = {}, issuer = "https://accounts.example.com") => {
       const built = buildService({ firstRead: connectedRow(), locked: connectedRow() });
       Object.assign(built.agentVaultOauthService, {
         prepareMemberOauth: vi.fn(
@@ -1409,7 +1431,7 @@ describe("a service's own OAuth sign-in", () => {
             config: {
               type: AgentVaultCredentialType.OAuth,
               serverUrl: null,
-              issuer: null,
+              issuer,
               registration: "manual",
               clientId: settings.clientId,
               settings
@@ -1433,6 +1455,16 @@ describe("a service's own OAuth sign-in", () => {
     const moved = switchToMembers({ tokenEndpoint: "https://other.example.com/token" });
     await expect(moved.save).rejects.toThrow("won't be sent there");
     expect(moved.built.agentVaultServiceDAL.updateById).not.toHaveBeenCalled();
+
+    // The same settings can lead to another issuer once the provider names a new one; the secret never follows.
+    const reissued = switchToMembers({}, "https://other-issuer.example.com");
+    await expect(reissued.save).rejects.toThrow("won't be sent there");
+    expect(reissued.built.agentVaultServiceDAL.updateById).not.toHaveBeenCalled();
+    const reentered = switchToMembers({ clientSecret: "re-entered" }, "https://other-issuer.example.com");
+    await reentered.save;
+    expect(sealedJson(writtenColumns(reentered.built.agentVaultServiceDAL).encryptedCredential)).toEqual({
+      clientSecret: "re-entered"
+    });
   });
 
   test("a member-provided service never keeps its client secret for a new token endpoint", async () => {

@@ -1990,12 +1990,17 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
               ) as { clientSecret?: string }
             ).clientSecret
           : undefined;
+      // Unchanged settings can still lead to another issuer once the provider names a new one.
+      const ownIssuer = isServiceOauthNotConnected(service)
+        ? null
+        : (service.credentialConfig as TAgentVaultOauthServiceConfig).issuer;
       if (
         ownClientSecret &&
-        isServiceOauthClientChanged(
+        (isServiceOauthClientChanged(
           { settings: ownSettings!, service },
           { settings: memberOauth.config.settings!, service: memberTarget }
-        )
+        ) ||
+          (ownIssuer !== null && ownIssuer !== memberOauth.config.issuer))
       ) {
         throw new BadRequestError({ message: MEMBER_OAUTH_SECRET_MOVED_MESSAGE });
       }
@@ -2197,7 +2202,8 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       }
       if (memberOauth) lockedCredentialConfig = effectiveCredentialConfig;
 
-      if (credential) {
+      // A server move can write an own sign-in the request never sent, prepared from the first read like a sent one.
+      if (credential || ownOauthCredential) {
         // The credential was merged against the first read, whose type decided how the request reads. Writing
         // over a newer one would set a half this request left out back to an older value.
         const secretChanged =
@@ -2213,7 +2219,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         // An SSH key save that writes no secret took its config from the first read, whose `hasCertificate` may no
         // longer describe the secret a concurrent save sealed. A removal of a certificate this request never saw
         // can't be applied to it.
-        if (credential.type === AgentVaultCredentialType.SshKey && writtenSecret === undefined) {
+        if (credential?.type === AgentVaultCredentialType.SshKey && writtenSecret === undefined) {
           const sshKeyChanged =
             storedHasCertificate(locked) !== storedHasCertificate(service) ||
             !locked.encryptedCredential?.equals(service.encryptedCredential!);
@@ -2223,7 +2229,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           lockedCredentialConfig = locked.credentialConfig as TAgentVaultCredentialConfig;
           lockedCredentialUpdate = { ...credentialUpdate, credentialConfig: lockedCredentialConfig };
         }
-        if (oauth && credential.type === AgentVaultCredentialType.OAuth) {
+        if (oauth && credential?.type === AgentVaultCredentialType.OAuth) {
           // The claim checked the server URL of the first read; these tokens must never reach another host.
           const requiredScopes = checkOauthClaimUnderLock({
             authorizedServerUrl: oauth.claim.record.serverUrl,
