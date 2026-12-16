@@ -2810,7 +2810,7 @@ export const registerRoutes = async (
     orgPermissionService,
     projectTemplateV2DAL,
     groupDAL,
-    identityDAL
+    machineIdentityService: domains.machineIdentities.identityService
   });
 
   const honeyTokenService = honeyTokenServiceFactory({

@@ -92,7 +92,7 @@ const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) =
     orgPermissionService: { getOrgPermission: async () => ({ assert }) },
     projectTemplateV2DAL: dal,
     groupDAL: { find: async () => [] },
-    identityDAL: { find: async () => [] }
+    machineIdentityService: { findByIds: async () => [] }
   } as never);
 
   return { service, dal, getPlan, assert };

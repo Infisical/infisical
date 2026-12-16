@@ -3,6 +3,7 @@ import isEqual from "lodash.isequal";
 import { ProjectType, TProjectTemplatesV2 } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermissionActions,
   OrgPermissionSubjects,
@@ -13,7 +14,6 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 
 import { TGroupDALFactory } from "../group/group-dal";
 import { TProjectTemplateV2DALFactory } from "./project-template-v2-dal";
@@ -34,7 +34,7 @@ type TProjectTemplateV2ServiceFactoryDep = {
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
   projectTemplateV2DAL: TProjectTemplateV2DALFactory;
   groupDAL: Pick<TGroupDALFactory, "find">;
-  identityDAL: Pick<TIdentityDALFactory, "find">;
+  machineIdentityService: Pick<TIdentityService, "findByIds">;
 };
 
 export type TProjectTemplateV2ServiceFactory = ReturnType<typeof projectTemplateV2ServiceFactory>;
@@ -44,7 +44,7 @@ export const projectTemplateV2ServiceFactory = ({
   orgPermissionService,
   projectTemplateV2DAL,
   groupDAL,
-  identityDAL
+  machineIdentityService
 }: TProjectTemplateV2ServiceFactoryDep) => {
   const $getPlanAllowingTemplates = async (actor: TActorContext, verb: "create" | "update") => {
     const plan = await licenseService.getPlan(actor.org.id);
@@ -61,6 +61,12 @@ export const projectTemplateV2ServiceFactory = ({
     if (!template) throw new NotFoundError({ message: `Could not find project template with ID "${templateId}"` });
     return template;
   };
+
+  // Identities are looked up by id across the instance, so the org is checked here.
+  const $findOrgIdentities = async (orgId: string, identityIds: string[]) =>
+    identityIds.length
+      ? (await machineIdentityService.findByIds(identityIds)).filter((identity) => identity.orgId === orgId)
+      : [];
 
   const $resolveDocument = async ({
     orgId,
@@ -84,7 +90,7 @@ export const projectTemplateV2ServiceFactory = ({
       groups.items.length
         ? groupDAL.find({ orgId, $in: { slug: groups.items.map((group) => group.slug) } })
         : Promise.resolve([]),
-      identityIds.length ? identityDAL.find({ orgId, $in: { id: identityIds } }) : Promise.resolve([])
+      $findOrgIdentities(orgId, identityIds)
     ]);
 
     const policy = ProjectProductPolicy.forType(type);
@@ -121,7 +127,7 @@ export const projectTemplateV2ServiceFactory = ({
     const [users, groups, identities] = await Promise.all([
       projectTemplateV2DAL.findOrgUsersByIds(template.orgId, userIds),
       groupIds.length ? groupDAL.find({ orgId: template.orgId, $in: { id: groupIds } }) : Promise.resolve([]),
-      identityIds.length ? identityDAL.find({ orgId: template.orgId, $in: { id: identityIds } }) : Promise.resolve([])
+      $findOrgIdentities(template.orgId, identityIds)
     ]);
     const usernamesById = new Map(users.map((user) => [user.userId, user.username]));
     const groupsById = new Map(groups.map((group) => [group.id, group]));
