@@ -524,43 +524,6 @@ const braceEnd = (text: string, open: number) => {
   return text.length;
 };
 
-const definitionOf = (text: string, name: string) => {
-  const start = text.search(new RegExp(`(?:const|let|function)\\s+${name}\\b`));
-  if (start < 0) return "";
-  let depth = 0;
-  for (let index = start; index < text.length; index += 1) {
-    const char = text[index];
-    if (char === '"' || char === "'" || char === "`") {
-      let end = index + 1;
-      while (end < text.length && text[end] !== char) end += text[end] === "\\" ? 2 : 1;
-      index = end;
-    } else if (char === "{" || char === "(" || char === "[") depth += 1;
-    else if (char === "}" || char === ")" || char === "]") {
-      depth -= 1;
-      if (depth === 0 && /^\s*(?:;|\n)/.test(text.slice(index + 1, index + 3)))
-        return text.slice(start, index + 1);
-    } else if (char === ";" && depth === 0) return text.slice(start, index);
-  }
-  return text.slice(start);
-};
-
-const navigationCall =
-  /\b(?:navigate|go)\s*\(|\brouter\.(?:navigate|push|history)\b|\bhistory\.push\s*\(|\bwindow\.location\b/;
-
-/** onRowActivate handlers that navigate, inline or through a function defined in the same file. */
-export const navigatingRowActivations = (text: string) =>
-  [...text.matchAll(/\bonRowActivate=\{/g)].flatMap((match) => {
-    const open = (match.index ?? 0) + match[0].length - 1;
-    const value = text.slice(open + 1, braceEnd(text, open));
-    const called = [...value.matchAll(/(?:^\s*|\b)([A-Za-z_$][\w$]*)\s*(?:\(|$)/g)].map(
-      (call) => call[1]
-    );
-    const bodies = [value, ...called.map((name) => definitionOf(text, name))];
-    return bodies.some((body) => navigationCall.test(body))
-      ? [{ index: match.index ?? 0, text: `onRowActivate={${value.trim().split("\n")[0]}}` }]
-      : [];
-  });
-
 const compactVariant = /\svariant=(?:"compact"|\{\s*["'`]compact["'`]\s*\})/;
 
 /** A Pagination rendered right after a DataTable instead of in its pagination slot, or a slot Pagination that is not compact. */
@@ -1238,12 +1201,29 @@ export const v4Checks: readonly V4Check[] = [
     ]
   },
   {
-    id: "row-activate-navigates",
-    rule: "row-navigation-link",
+    id: "row-activate",
+    rule: "row-button",
     message:
-      "A row that navigates puts RowLink in its primary cell. onRowActivate is for opening a sheet or dialog in place; navigating from it loses new tab, copy link and the named link screen readers meet.",
+      "A row that opens a sheet or dialog puts RowButton (ui/row-link) in its primary cell and drops onRowActivate: the button names the action for the keyboard and screen readers, covers the row, keeps the default cursor and shows the expand glyph on hover and focus. A row that opens a page uses RowLink.",
     appliesTo: isComposition,
-    source: navigatingRowActivations
+    markup: [/\bonRowActivate=\{/g]
+  },
+  {
+    id: "row-affordance-override",
+    rule: "row-affordance-from-cipher",
+    message:
+      "What a row click does is signalled by Cipher alone: the chevron and pointer of RowLink, the expand glyph and default cursor of RowButton. A page stylesheet never restyles them or sets a cursor on a table row.",
+    appliesTo: (file) => isPage(file) && isCss(file),
+    cssBlock: (selector, body) => {
+      if (
+        /\[data-(?:row-link-chevron|row-button-glyph|row-button|row-button-host|activatable)\b/.test(
+          selector
+        )
+      )
+        return [selector.trim()];
+      if (!/(?:^|[\s,>+~(])tr\b/.test(selector)) return [];
+      return [...body.matchAll(/(?:^|;|\n)\s*(cursor\s*:[^;]+)/g)].map((match) => match[1].trim());
+    }
   },
   {
     id: "pagination-outside-frame",

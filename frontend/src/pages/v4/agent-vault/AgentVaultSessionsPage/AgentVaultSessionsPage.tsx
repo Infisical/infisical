@@ -23,6 +23,7 @@ import { List, ListRow } from "@infisical/cipher/ui/list";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Meta, SmallText, StatusText } from "@infisical/cipher/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
@@ -522,9 +523,7 @@ const sessionColumns = ({
     width: 224,
     text: (row) => row.label ?? "",
     render: (row) => (
-      <Button
-        variant="link"
-        underline="hover"
+      <RowButton
         onClick={() => onOpen(row.id)}
         title={row.label ?? undefined}
         style={{ maxWidth: "100%" }}
@@ -534,7 +533,7 @@ const sessionColumns = ({
         ) : (
           <Meta mono={false}>No label</Meta>
         )}
-      </Button>
+      </RowButton>
     )
   },
   {
@@ -741,8 +740,6 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
             return row.label ?? (app ? mcpAppLabel(app) : displayName(row.actor));
           }}
           rowActions={rowActions}
-          // v4-check-ignore row-activate-navigates -- opens the session sheet in place; the search param only keeps it addressable
-          onRowActivate={(row) => setSessionId(row.id)}
           empty={
             <SessionsEmpty
               orgId={orgId}

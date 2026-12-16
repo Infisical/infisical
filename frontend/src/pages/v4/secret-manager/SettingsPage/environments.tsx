@@ -31,6 +31,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import slugify from "@sindresorhus/slugify";
@@ -532,7 +533,11 @@ export const EnvironmentsSettings = () => {
       primary: true,
       grow: true,
       minWidth: 160,
-      render: (environment) => environment.name
+      render: (environment) => (
+        <RowButton disabled={Boolean(editBlocked)} onClick={() => openEdit(environment)}>
+          {environment.name}
+        </RowButton>
+      )
     },
     {
       id: "slug",
@@ -613,7 +618,6 @@ export const EnvironmentsSettings = () => {
               loadingRows={3}
               getRowId={(environment) => environment.id}
               rowLabel={(environment) => environment.name}
-              onRowActivate={editBlocked ? undefined : openEdit}
               rowActions={activeActions}
               reorder={canEdit ? { onReorder: reorder, isRowDisabled: () => busy } : undefined}
             />

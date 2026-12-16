@@ -28,7 +28,12 @@ import {
 } from "@app/ee/services/pam-session-recording/pam-recording-backends";
 import { PamAccountType } from "@app/ee/services/pam/pam-enums";
 import { enforceMfa } from "@app/ee/services/pam/pam-mfa";
-import { outputMaskingGatewayOptions, resolveAccessControls } from "@app/ee/services/pam/pam-policies";
+import {
+  assertGatewayEnforcesResultPolicies,
+  resolveAccessControls,
+  resolveMaxRowsReturned,
+  resultPolicyGatewayOptions
+} from "@app/ee/services/pam/pam-policies";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
@@ -289,6 +294,7 @@ export const pamWebAccessServiceFactory = ({
 
     const directGatewayId = account.gatewayId ?? account.templateGatewayId;
     if (directGatewayId) {
+      await assertGatewayEnforcesResultPolicies(gatewayReadService, directGatewayId, account);
       await assertGatewaySupportsRecording(gatewayReadService, directGatewayId, account);
     }
 
@@ -606,7 +612,7 @@ export const pamWebAccessServiceFactory = ({
       const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
         gatewayId: account.gatewayId ?? account.templateGatewayId,
         gatewayPoolId: account.gatewayPoolId ?? account.templateGatewayPoolId,
-        ...combineGatewayOptions(outputMaskingGatewayOptions(account), recordingGatewayOptions(account))
+        ...combineGatewayOptions(resultPolicyGatewayOptions(account), recordingGatewayOptions(account))
       });
       if (!effectiveGatewayId) {
         throw new BadRequestError({ message: "Gateway not configured for this account" });
@@ -672,7 +678,7 @@ export const pamWebAccessServiceFactory = ({
         {
           gatewayId: account.gatewayId ?? account.templateGatewayId,
           poolId: account.gatewayPoolId ?? account.templateGatewayPoolId,
-          ...combineGatewayOptions(outputMaskingGatewayOptions(account), recordingGatewayOptions(account))
+          ...combineGatewayOptions(resultPolicyGatewayOptions(account), recordingGatewayOptions(account))
         },
         async (gatewayId) => {
           const attemptGatewayDetails = await gatewayConnectionService.getPAMConnectionDetails({
@@ -739,6 +745,7 @@ export const pamWebAccessServiceFactory = ({
         socket,
         relayPort: proxyServer.port,
         resourceName: account.name,
+        maxRowsReturned: resolveMaxRowsReturned(account.templatePolicies),
         sessionId: session.id,
         sendMessage: boundSendMessage,
         sendSessionEnd: boundSendSessionEnd,

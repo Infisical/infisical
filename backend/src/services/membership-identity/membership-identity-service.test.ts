@@ -5,6 +5,7 @@ import { AccessScope, ProjectType } from "@app/db/schemas";
 import { ActorPermission, Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
 import { FakeUsageMeteringService } from "@app/domains/platform/license/ce/testing/fake-usage-metering-service";
+import { NotFoundError } from "@app/lib/errors";
 
 import { membershipIdentityServiceFactory } from "./membership-identity-service";
 import {
@@ -44,8 +45,14 @@ const txWith = (fields: Record<string, unknown> = {}) =>
 const createService = ({
   existingMembership = { id: MEMBERSHIP_ID, actorIdentityId: IDENTITY_ID },
   projectType,
-  tx = txWith()
-}: { existingMembership?: Record<string, unknown> | null; projectType?: ProjectType; tx?: Knex } = {}) => {
+  tx = txWith(),
+  missingIdentity = false
+}: {
+  existingMembership?: Record<string, unknown> | null;
+  projectType?: ProjectType;
+  tx?: Knex;
+  missingIdentity?: boolean;
+} = {}) => {
   const bumpIdentityRevocationVersion = vi.fn().mockResolvedValue(undefined);
   const insertOrgMembershipRevocationMarker = vi.fn().mockResolvedValue(undefined);
   const removeOrgMembershipRevocationMarkers = vi.fn().mockResolvedValue(undefined);
@@ -162,7 +169,7 @@ const createService = ({
       }))
     } as never,
     identityDAL: {
-      findById: vi.fn().mockResolvedValue({ orgId: ROOT_ORG_ID, projectId: null })
+      findById: vi.fn().mockResolvedValue(missingIdentity ? undefined : { orgId: ROOT_ORG_ID, projectId: null })
     } as never,
     usageMeteringService: new FakeUsageMeteringService(),
     applicationMembershipCleanupService: { cleanupActorApplicationMemberships: vi.fn() } as never,
@@ -530,5 +537,55 @@ describe("updateMembership org revocation restore", () => {
     expect(removeOrgMembershipRevocationMarkers).toHaveBeenCalledTimes(1);
     expect(insertOrgMembershipRevocationMarker).not.toHaveBeenCalled();
     expect(bumpIdentityRevocationVersion).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("deleteMembership of a machine identity that doesn't exist", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  test("should answer not found and remove nothing", async () => {
+    // Setup
+    const { service, membershipIdentityDAL } = createService({ missingIdentity: true });
+
+    // Action
+    const result = service.deleteMembership(buildDto());
+
+    // Assert
+    await expect(result).rejects.toThrow(`Machine identity with ID '${IDENTITY_ID}' not found`);
+    expect(membershipIdentityDAL.transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("createMembership of a machine identity that doesn't exist", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  test("should answer not found and link nothing", async () => {
+    // Setup
+    const { service, membershipIdentityDAL } = createService({ missingIdentity: true, existingMembership: null });
+
+    // Action
+    const result = service.createMembership(buildCreateDto());
+
+    // Assert
+    await expect(result).rejects.toThrow(NotFoundError);
+    await expect(result).rejects.toThrow(`Machine identity with ID '${IDENTITY_ID}' not found`);
+    expect(membershipIdentityDAL.transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("updateMembership of a machine identity that doesn't exist", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  test("should answer not found and change nothing", async () => {
+    // Setup
+    const { service, membershipIdentityDAL } = createService({ missingIdentity: true });
+
+    // Action
+    const result = service.updateMembership(buildUpdateDto());
+
+    // Assert
+    await expect(result).rejects.toThrow(NotFoundError);
+    await expect(result).rejects.toThrow(`Machine identity with ID '${IDENTITY_ID}' not found`);
+    expect(membershipIdentityDAL.transaction).not.toHaveBeenCalled();
   });
 });

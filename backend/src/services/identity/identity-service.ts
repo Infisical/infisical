@@ -15,6 +15,7 @@ import {
   OrgPermissionIdentityActions,
   OrgPermissionSubjects,
   TOrganizationsService,
+  TOrgIdentityMembershipService,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
@@ -52,6 +53,7 @@ type TIdentityServiceFactoryDep = {
   identityOrgMembershipDAL: TIdentityOrgDALFactory;
   membershipIdentityDAL: TMembershipIdentityDALFactory;
   membershipIdentityService: Pick<TMembershipIdentityServiceFactory, "removeIdentityFromOrg">;
+  orgIdentityMembershipService: Pick<TOrgIdentityMembershipService, "assertCanManageIdentity">;
   membershipRoleDAL: TMembershipRoleDALFactory;
   identityProjectDAL: Pick<TIdentityProjectDALFactory, "findByIdentityId">;
   orgPermissionService: TOrgPermissionService;
@@ -84,6 +86,7 @@ export const identityServiceFactory = ({
   orgDAL,
   membershipIdentityDAL,
   membershipIdentityService,
+  orgIdentityMembershipService,
   membershipRoleDAL,
   alertLifecycleService,
   identityAccessTokenService
@@ -243,6 +246,9 @@ export const identityServiceFactory = ({
     await validateIdentityUpdateForSuperAdminPrivileges(instanceConfigService, id, isActorSuperAdmin);
 
     const identityDetails = await requestMemoize(requestMemoKeys.identityFindById(id), () => identityDAL.findById(id));
+    // Only a role change touches the identity's membership in a sub-org it was linked into.
+    if (role)
+      await orgIdentityMembershipService.assertCanManageIdentity({ actor, identityOrgId: identityDetails.orgId });
 
     if (identityDetails.projectId) {
       throw new BadRequestError({ message: `Identity is managed by project` });
@@ -374,6 +380,10 @@ export const identityServiceFactory = ({
       return { ...deletedIdentity, orgId: identityOrgMembership.scopeOrgId };
     }
 
+    await orgIdentityMembershipService.assertCanManageIdentity({
+      actor,
+      identityOrgId: identityOrgMembership.identity.orgId
+    });
     await membershipIdentityService.removeIdentityFromOrg({ identityId: id, orgId: actor.org.id });
 
     const deletedIdentity = await requestMemoize(requestMemoKeys.identityFindById(id), () => identityDAL.findById(id));

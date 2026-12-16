@@ -9,6 +9,7 @@ import { Inline } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Progress } from "@infisical/cipher/ui/progress";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
@@ -77,7 +78,7 @@ export const UnusedAccessCard = ({
       wrap: true,
       minWidth: 180,
       text: (row) => row.name,
-      render: (row) => row.name
+      render: (row) => <RowButton onClick={() => setSelected(row)}>{row.name}</RowButton>
     },
     {
       id: "type",
@@ -228,7 +229,6 @@ export const UnusedAccessCard = ({
         loadingRows={5}
         getRowId={(row) => `${row.actorType}-${row.actorId}`}
         rowLabel={(row) => row.name}
-        onRowActivate={setSelected}
         empty={empty}
         pagination={
           totalCount > PAGE_SIZES[0] ? (

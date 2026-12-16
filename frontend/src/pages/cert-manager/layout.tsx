@@ -6,11 +6,8 @@ import {
   setTabCertManagerProjectId
 } from "@app/helpers/certManagerActiveProject";
 import { projectKeys } from "@app/hooks/api";
-import {
-  certManagerInstanceKeys,
-  fetchCertManagerInstanceState
-} from "@app/hooks/api/certManagerInstance";
-import { fetchProjectById, fetchUserWorkspaces } from "@app/hooks/api/projects/queries";
+import { fetchCertManagerInstanceAndMemberships } from "@app/hooks/api/certManagerInstance";
+import { fetchProjectById } from "@app/hooks/api/projects/queries";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { fetchUserProjectPermissions, roleQueryKeys } from "@app/hooks/api/roles/queries";
 import { PkiManagerLayout } from "@app/layouts/PkiManagerLayout";
@@ -29,24 +26,15 @@ export const Route = createFileRoute(
   // children still receive breadcrumbs to extend.
   context: () => ({ breadcrumbs: [] }),
   beforeLoad: async ({ params, context, location }) => {
-    const [instance, memberProjects] = await Promise.all([
-      context.queryClient.ensureQueryData({
-        queryKey: certManagerInstanceKeys.state(params.orgId),
-        queryFn: fetchCertManagerInstanceState
-      }),
-      // fetchQuery rather than ensureQueryData: joining a project invalidates this list, and a stale
-      // copy would ignore the instance the user just joined.
-      context.queryClient.fetchQuery({
-        queryKey: projectKeys.getAllUserProjects(),
-        queryFn: () => fetchUserWorkspaces(),
-        staleTime: 60_000
-      })
-    ]);
+    const { instance, memberProjectIds } = await fetchCertManagerInstanceAndMemberships(
+      context.queryClient,
+      params.orgId
+    );
 
     const projectId = resolveCertManagerProjectId({
       orgId: params.orgId,
       activeProjectId: instance.activeProjectId,
-      memberProjectIds: memberProjects.map((p) => p.id)
+      memberProjectIds
     });
 
     if (!projectId) {

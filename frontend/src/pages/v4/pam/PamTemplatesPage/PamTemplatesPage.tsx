@@ -27,6 +27,7 @@ import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import {
   Sheet,
   SheetBody,
@@ -343,14 +344,9 @@ export const PamTemplatesPage = () => {
       text: (row) => row.name,
       media: typeMedia(typeMap),
       render: (row) => (
-        <Button
-          variant="link"
-          underline="hover"
-          title={row.name}
-          onClick={() => sheet.openSheet(row.id)}
-        >
+        <RowButton title={row.name} onClick={() => sheet.openSheet(row.id)}>
           {row.name}
-        </Button>
+        </RowButton>
       ),
       secondary: (row) => row.description ?? typeMap.get(row.type)?.name ?? row.type
     },
@@ -417,8 +413,6 @@ export const PamTemplatesPage = () => {
           loading={isPending}
           getRowId={(row) => row.id}
           rowLabel={(row) => row.name}
-          // v4-check-ignore row-activate-navigates -- opens the template sheet in place; the search param only keeps it addressable
-          onRowActivate={(row) => sheet.openSheet(row.id)}
           rowActions={{
             menuLabel: "Template options",
             renderMenu: (row) => (

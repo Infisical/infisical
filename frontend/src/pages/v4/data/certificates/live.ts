@@ -42,7 +42,6 @@ import {
   fetchCertManagerInstanceState
 } from "@app/hooks/api/certManagerInstance";
 import { useListPkiInstallations } from "@app/hooks/api/pkiDiscovery/queries";
-import { pkiSubscriberKeys } from "@app/hooks/api/pkiSubscriber/queries";
 import { projectKeys } from "@app/hooks/api/projects";
 import { useListWorkspaceCertificates } from "@app/hooks/api/projects/queries";
 import { useGetUserProjectPermissions } from "@app/hooks/api/roles/queries";
@@ -102,7 +101,6 @@ const useRevokeCertificate = () => {
         [
           certKeys.getCertificateById(dto.id),
           certificateProfileKeys.lists(),
-          pkiSubscriberKeys.allPkiSubscriberCertificates(),
           projectKeys.allProjectCertificates(),
           ["cert-dashboard-stats"]
         ].forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
