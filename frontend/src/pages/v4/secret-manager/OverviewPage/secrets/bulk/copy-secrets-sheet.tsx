@@ -59,7 +59,12 @@ import { useValueLoader } from "../../bridge/values";
 import { type LoadedValues, valueKey } from "../../bridge/view-model";
 import { readableValue, type Resource, type Secret } from "../../secrets-model";
 import { childPath, folderExists } from "../flows/shared";
-import { countBucket, type FlowSession, useOverviewAnalytics } from "../overview-analytics";
+import {
+  countBucket,
+  flowOutcome,
+  type FlowSession,
+  useOverviewAnalytics
+} from "../overview-analytics";
 import { useManagedBlock } from "../row-actions/permissions";
 import type { OverlayHostProps } from "../row-actions/types";
 import { CopySecretsProperties } from "./copy-secrets-properties";
@@ -518,11 +523,18 @@ function CopySecretsSession({
     if (skippedCount > 0 && copiedSecretIds.length > 0) {
       notificationText += `; ${skippedCount} ${skippedCount === 1 ? "conflict" : "conflicts"} skipped`;
     }
-    if (result.changed)
-      onApply((current) => run(current).next, {
-        title: notificationText
-      }).then((saved) => finish?.(saved ? "response-received" : "failed"));
-    else {
+    if (result.changed) {
+      let approvalOnly = false;
+      onApply(
+        (current) => run(current).next,
+        { title: notificationText },
+        {
+          onApplied: (outcome) => {
+            ({ approvalOnly } = outcome);
+          }
+        }
+      ).then((saved) => finish?.(flowOutcome(saved, approvalOnly)));
+    } else {
       finish?.("empty", { countBucket: "0" });
       onToast("neutral", { title: notificationText });
     }

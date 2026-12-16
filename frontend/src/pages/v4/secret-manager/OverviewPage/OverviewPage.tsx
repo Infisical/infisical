@@ -166,6 +166,7 @@ import {
 } from "./secrets/import-secrets/import-secrets-sheet";
 import {
   countBucket,
+  flowOutcome,
   type FlowSession,
   OverviewAnalyticsProvider,
   useOverviewAnalyticsScope
@@ -813,6 +814,7 @@ const OverviewPageContent = () => {
     const after = update([...before]);
     return runApply(before, after, { ...options, quiet: Boolean(onFieldError) }).then(
       ({ written, held }) => {
+        options?.onApplied?.({ approvalOnly: held.length > 0 && !written.length });
         if (!feedback) return true;
         if (held.length && !written.length) {
           notifyChangeRequest(held, "Change request opened");
@@ -1596,7 +1598,8 @@ const OverviewPageContent = () => {
   const insert = (
     created: NewResource[],
     feedback: FlowFeedback,
-    onFieldError?: (message: string) => void
+    onFieldError?: (message: string) => void,
+    options?: ResourceApplyOptions
   ) => {
     const timestamp = new Date().toISOString();
     const saved = setResources(
@@ -1613,7 +1616,7 @@ const OverviewPageContent = () => {
         )
       ],
       feedback,
-      undefined,
+      options,
       onFieldError
     );
     setRecent([
@@ -1644,7 +1647,8 @@ const OverviewPageContent = () => {
     value: string,
     targets: string[],
     annotations: QuickAddAnnotations,
-    onFieldError: (message: string) => void
+    onFieldError: (message: string) => void,
+    options?: ResourceApplyOptions
   ) =>
     insert(
       targets.map((environment) => ({
@@ -1658,7 +1662,8 @@ const OverviewPageContent = () => {
         ...annotations
       })),
       { title: `Created ${name}`, share: true },
-      onFieldError
+      onFieldError,
+      options
     );
   const folderTargets = (folder: Of<"folder">) =>
     resources.filter(
@@ -2879,15 +2884,21 @@ const OverviewPageContent = () => {
                                   { action: "create", resourceType: "secret", source: "quick-add" },
                                   { countBucket: "1" }
                                 );
+                                let approvalOnly = false;
                                 return create(
                                   key,
                                   value,
                                   visibleEnvironments.map((environment) => environment.value),
                                   annotations,
-                                  onFieldError
+                                  onFieldError,
+                                  {
+                                    onApplied: (outcome) => {
+                                      ({ approvalOnly } = outcome);
+                                    }
+                                  }
                                 ).then(
                                   (saved) => {
-                                    finish(saved ? "response-received" : "failed");
+                                    finish(flowOutcome(saved, approvalOnly));
                                     return saved;
                                   },
                                   (error: unknown) => {
@@ -3528,10 +3539,15 @@ const OverviewPageContent = () => {
                         )
                       });
                       let saved = false;
+                      let approvalOnly = false;
                       try {
-                        saved = await insert(created, feedback);
+                        saved = await insert(created, feedback, undefined, {
+                          onApplied: (outcome) => {
+                            ({ approvalOnly } = outcome);
+                          }
+                        });
                       } finally {
-                        finish?.(saved ? "response-received" : "failed");
+                        finish?.(flowOutcome(saved, approvalOnly));
                       }
                       const folder = created[0];
                       if (

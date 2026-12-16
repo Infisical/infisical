@@ -34,6 +34,11 @@ export const countBucket = (count: number): OverviewCountBucket => {
   return "101+";
 };
 
+export const flowOutcome = (saved: boolean, approvalOnly: boolean): FlowPhase => {
+  if (!saved) return "failed";
+  return approvalOnly ? "approval-requested" : "response-received";
+};
+
 export const annotationChange = (
   wasEmpty: boolean,
   isEmpty: boolean

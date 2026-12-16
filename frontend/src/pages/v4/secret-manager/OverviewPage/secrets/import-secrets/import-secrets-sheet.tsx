@@ -69,7 +69,12 @@ import { kindTone } from "../../../resource-kind";
 import type { Resource, Secret } from "../../secrets-model";
 import { environmentLabel, folderExists, secretsAt } from "../flows/shared";
 import type { FlowFeedback } from "../flows/types";
-import { countBucket, type FlowSession, useOverviewAnalytics } from "../overview-analytics";
+import {
+  countBucket,
+  flowOutcome,
+  type FlowSession,
+  useOverviewAnalytics
+} from "../overview-analytics";
 import { useManagedBlock } from "../row-actions/permissions";
 import type { OverlayHostProps } from "../row-actions/types";
 import {
@@ -603,6 +608,7 @@ function ImportSecretsContent({
     if (counts.created || counts.updated || counts.folders) {
       setUploading(true);
       const applied = new Set(completed);
+      let approvalOnly = false;
       const saved = await onApply(
         (current) => plan(current).next,
         (held) => {
@@ -626,6 +632,9 @@ function ImportSecretsContent({
         },
         {
           failureTitle: "Upload incomplete. Check the target environments before retrying.",
+          onApplied: (outcome) => {
+            ({ approvalOnly } = outcome);
+          },
           onSecretApplied: ({ environment, path, name }) => {
             applied.add(uploadKey(environment, path, name));
           }
@@ -636,7 +645,7 @@ function ImportSecretsContent({
           throw error;
         })
         .finally(() => setUploading(false));
-      finish?.(saved ? "response-received" : "failed");
+      finish?.(flowOutcome(saved, approvalOnly));
       if (!saved) {
         setCompleted(applied);
         return;
