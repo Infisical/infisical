@@ -34,7 +34,8 @@ import {
   buildOrgInsightsGateStubs,
   insightsActor,
   passThroughKeyStore,
-  projectScopedInsightsDepStubs
+  projectScopedInsightsDepStubs,
+  usageInsightsDepStubs
 } from "./testUtils/insights";
 
 declare const testDb: Knex;
@@ -118,6 +119,7 @@ const insightsService = insightsServiceFactory({
   identityOrgMembershipDAL: identityOrgDALFactory(testDb),
   dynamicSecretLeaseDAL: dynamicSecretLeaseDALFactory(testDb),
   insightsDAL: insightsDALFactory(testDb),
+  secretClassificationDAL: usageInsightsDepStubs.secretClassificationDAL,
   keyStore: passThroughKeyStore
 });
 

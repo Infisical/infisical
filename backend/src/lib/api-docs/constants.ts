@@ -1207,6 +1207,15 @@ export const INSIGHTS = {
       "The number of static secrets created across every secret management project in the organization during this week. Each week is counted on its own, so this is not a running total. Personal secret overrides are not counted, and neither are secrets in projects or environments that have been deleted. Because deleted secrets leave no record, a week counts only the secrets created then that still exist today, so earlier weeks understate what was created at the time and drift lower as those secrets are deleted.",
     isPartial:
       "Whether the week is still in progress. True for the last entry only, which covers Monday through now rather than a full week, so its count is not comparable to the weeks before it."
+  },
+  GET_SECRET_TYPES: {
+    secretTypes:
+      "One entry per type of credential detected among the organization's secrets, most common first. Empty when secret classification is off for the organization.",
+    type: "The type of credential, detected from the secret's value, for example stripe-access-token or postgres-connection-string.",
+    count:
+      "The number of secrets of this type across every secret management project in the organization. Personal secret overrides and secrets a secret rotation already manages are not counted.",
+    staleCount: "How many of those secrets have not changed in the last 90 days.",
+    suggestedRotation: "The secret rotation that can manage secrets of this type, or null when there is none."
   }
 } as const;
 

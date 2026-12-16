@@ -442,6 +442,7 @@ output-options:
     - getSecretReminder
     - getSecretTagById
     - getSecretTagBySlug
+    - getSecretTypes
     - getSecretVersionValue
     - getSecretsProjects
     - getSecretsSummary

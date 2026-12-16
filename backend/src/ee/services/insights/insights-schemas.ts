@@ -5,6 +5,7 @@ import {
   SecretReadNotJudgedReason,
   SecretReadStatus
 } from "@app/ee/services/secret-read-activity/secret-read-activity-types";
+import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import { INSIGHTS } from "@app/lib/api-docs";
 import { ActorType } from "@app/lib/auth/actor-types";
 
@@ -62,6 +63,16 @@ export const StaticSecretsUsageSchema = z.object({
     .array()
     .describe(INSIGHTS.GET_STATIC_SECRETS_USAGE.weeks)
 });
+
+export const SecretTypesSchema = z
+  .object({
+    type: z.string().describe(INSIGHTS.GET_SECRET_TYPES.type),
+    count: z.number().int().describe(INSIGHTS.GET_SECRET_TYPES.count),
+    staleCount: z.number().int().describe(INSIGHTS.GET_SECRET_TYPES.staleCount),
+    suggestedRotation: z.nativeEnum(SecretRotation).nullable().describe(INSIGHTS.GET_SECRET_TYPES.suggestedRotation)
+  })
+  .array()
+  .describe(INSIGHTS.GET_SECRET_TYPES.secretTypes);
 
 export const SecretsProjectsSchema = z.object({
   projects: SecretsProjectWarningSchema.array(),

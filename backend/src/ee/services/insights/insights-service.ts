@@ -19,6 +19,7 @@ import { TAuditLogDALFactory } from "@app/ee/services/audit-log/audit-log-dal";
 import { TDynamicSecretLeaseDALFactory } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-dal";
 import { TDynamicSecretDALFactory } from "@app/ee/services/dynamic-secret/dynamic-secret-dal";
 import { THoneyTokenDALFactory } from "@app/ee/services/honey-token/honey-token-dal";
+import { TSecretClassificationDALFactory } from "@app/ee/services/secret-classification/secret-classification-dal";
 import { TSecretRotationV2DALFactory } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-dal";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -45,6 +46,7 @@ import {
   collapseAccessVolumeDays,
   resolveUserDisplayNames,
   reviveDates,
+  SECRET_TYPE_ROTATION_MAP,
   STALE_SECRET_THRESHOLD_DAYS,
   toUtcDateString,
   VALUE_EVENT_TYPES
@@ -64,6 +66,7 @@ import {
   TSearchOrgSecretsByValueDTO,
   TSecretsProjectWarnings,
   TSecretsUsageInsights,
+  TSecretTypes,
   TStaticSecretsUsage
 } from "./insights-types";
 
@@ -108,6 +111,7 @@ export type TInsightsServiceFactoryDep = {
     TInsightsDALFactory,
     "findProjectWarningsForOrg" | "findSecretCreationsByWeekForOrg" | "countSecretCreationsForOrg"
   >;
+  secretClassificationDAL: Pick<TSecretClassificationDALFactory, "countByTypeForOrg">;
 };
 
 export type TInsightsServiceFactory = ReturnType<typeof insightsServiceFactory>;
@@ -167,7 +171,8 @@ export const insightsServiceFactory = ({
   orgDAL,
   identityOrgMembershipDAL,
   dynamicSecretLeaseDAL,
-  insightsDAL
+  insightsDAL,
+  secretClassificationDAL
 }: TInsightsServiceFactoryDep) => {
   // Gate for every org-wide aggregate: an org-level insights permission plus the insights entitlement.
   const assertOrgInsightsRead = async (
@@ -940,6 +945,23 @@ export const insightsServiceFactory = ({
     };
   };
 
+  const getOrgSecretTypes = async (dto: TOrgInsightsDTO): Promise<TSecretTypes> => {
+    await assertOrgInsightsRead(dto);
+
+    return withCache({
+      keyStore,
+      key: KeyStorePrefixes.InsightsCache(dto.orgId, "secret-types"),
+      ttlSeconds: KeyStoreTtls.InsightsCacheInSeconds,
+      fetcher: async () => {
+        const staleBefore = new Date();
+        staleBefore.setDate(staleBefore.getDate() - STALE_SECRET_THRESHOLD_DAYS);
+
+        const counts = await secretClassificationDAL.countByTypeForOrg(dto.orgId, staleBefore);
+        return counts.map((row) => ({ ...row, suggestedRotation: SECRET_TYPE_ROTATION_MAP[row.type] ?? null }));
+      }
+    });
+  };
+
   return {
     getCalendar,
     getAccessVolume,
@@ -953,6 +975,7 @@ export const insightsServiceFactory = ({
     getCounts,
     getSecretsUsageInsights,
     getSecretsProjects,
-    getStaticSecretsUsage
+    getStaticSecretsUsage,
+    getOrgSecretTypes
   };
 };

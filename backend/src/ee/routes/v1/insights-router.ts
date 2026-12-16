@@ -20,6 +20,7 @@ import {
   SecretReadActivitySchema,
   SecretsProjectsSchema,
   SecretsSummarySchema,
+  SecretTypesSchema,
   StaticSecretsUsageSchema,
   UnusedAccessActorSchema,
   UnusedAccessSchema
@@ -265,6 +266,34 @@ export const registerInsightsRouter = async (server: FastifyZodProvider) => {
       });
 
       return { staticSecretUsage };
+    }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/secrets/types",
+    config: {
+      rateLimit: readLimit
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
+    schema: {
+      operationId: "getSecretTypes",
+      description:
+        "Get how many of the requesting organization's secrets hold each type of credential, how many of them are stale, and the secret rotation that can manage each type.",
+      security: [{ bearerAuth: [] }],
+      response: {
+        200: z.object({
+          secretTypes: SecretTypesSchema
+        })
+      }
+    },
+    handler: async (req) => {
+      const secretTypes = await server.services.insights.getOrgSecretTypes({
+        actor: req.actor,
+        orgId: req.actor.orgId
+      });
+
+      return { secretTypes };
     }
   });
 

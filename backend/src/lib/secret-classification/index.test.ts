@@ -1,0 +1,66 @@
+import RE2 from "re2";
+import { describe, expect, test } from "vitest";
+
+import { BETTERLEAKS_RULES } from "./betterleaks-rules";
+import { classifySecretValue } from "./index";
+import { INFISICAL_RULES } from "./infisical-rules";
+
+const GCP_SERVICE_ACCOUNT = JSON.stringify({
+  type: "service_account",
+  project_id: "acme",
+  private_key: [
+    "-----BEGIN",
+    "PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END",
+    "PRIVATE KEY-----\n"
+  ].join(" "),
+  client_email: "svc@acme.iam.gserviceaccount.com",
+  auth_provider_x509_cert_url: "https://www.googleapis.com/oauth2/v1/certs"
+});
+
+// Assembled at runtime so the source holds no literal that a secret scanner reads as a live credential.
+const fake = (...parts: string[]) => parts.join("");
+const STRIPE_KEY = fake("sk_", "live_", "4eC39HqLyjWDarjtT1zdp7dc");
+
+describe("classifySecretValue", () => {
+  test("should compile every rule", () => {
+    [...INFISICAL_RULES, ...BETTERLEAKS_RULES].forEach((rule) => {
+      expect(() => new RE2(rule.regex), rule.id).not.toThrow();
+      expect(rule.keywords.length, rule.id).toBeGreaterThan(0);
+    });
+  });
+
+  test.each([
+    [STRIPE_KEY, "stripe-access-token"],
+    [fake("AKIA", "Q3EGRIPB7XWH2LMN"), "aws-access-token"],
+    [fake("glpat", "-x7Kp2mQ9vLr4TzBn8WcD"), "gitlab-pat"],
+    [fake("sk-or", "-v1-", "a1b2c3d4e5f60718".repeat(4)), "openrouter-api-key"],
+    [fake("da", "pi", "a1b2c3d4e5f60718".repeat(2)), "databricks-api-token"],
+    [fake("sb_", "secret_", "x7Kp2mQ9vLr4TzBn8WcDf3GhJ5sYu1A"), "supabase-project-api-key"],
+    [fake("abc8", "Q~", "x7Kp2mQ9vLr4TzBn8WcDf3GhJ5sYu1AeRt"), "azure-ad-client-secret"],
+    [fake("fw", "_x7Kp2mQ9vLr4TzBn8WcDf3Gh"), "fireworks-api-key"],
+    [GCP_SERVICE_ACCOUNT, "gcp-service-account"],
+    ["postgres://app:s3cr3t@db.internal:5432/app", "postgres-connection-string"],
+    ["jdbc:postgresql://db.internal:5432/app?user=app&password=s3cr3t", "postgres-connection-string"],
+    ["mysql://app:s3cr3t@db.internal:3306/app", "mysql-connection-string"],
+    ["jdbc:sqlserver://db.internal:1433;user=app;password=s3cr3t", "mssql-connection-string"],
+    ["jdbc:oracle:thin:app/s3cr3t@db.internal:1521:ORCL", "oracle-connection-string"],
+    [fake("mongodb+srv://app:", "x7Kp2mQ9vLr4TzBn", "@cluster0.mongodb.net/app"), "mongodb-connection-string"],
+    ["rediss://:s3cr3t@cache.internal:6379", "redis-connection-string"],
+    ["clickhouse://app:s3cr3t@ch.internal:9000/app", "clickhouse-connection-string"],
+    [`  ${STRIPE_KEY}\n`, "stripe-access-token"]
+  ])("should classify %s as %s", (value, type) => {
+    expect(classifySecretValue(value)).toBe(type);
+  });
+
+  test.each([
+    ["an empty value", ""],
+    ["a plain password", "correct horse battery staple"],
+    ["a test key", fake("sk_", "test_", "4eC39HqLyjWDarjtT1zdp7dc")],
+    ["a credential inside a larger value", JSON.stringify({ stripe: STRIPE_KEY })],
+    ["a connection string without a password", "postgres://db.internal:5432/app"],
+    ["a placeholder with no entropy", fake("AKIA", "A".repeat(16))],
+    ["a value over the size limit", fake("sk_", "live_", "a1B2".repeat(3000))]
+  ])("should not classify %s", (_name, value) => {
+    expect(classifySecretValue(value)).toBeNull();
+  });
+});

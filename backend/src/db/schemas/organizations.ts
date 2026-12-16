@@ -51,7 +51,8 @@ export const OrganizationsSchema = z.object({
   aiModel: z.string().nullable().optional(),
   allowedMfaMethods: z.string().array().nullable().optional(),
   mcpEnabled: z.boolean().default(true),
-  trustSsoEmails: z.boolean().default(false)
+  trustSsoEmails: z.boolean().default(false),
+  secretClassificationEnabled: z.boolean().nullable().optional()
 });
 
 export type TOrganizations = z.infer<typeof OrganizationsSchema>;

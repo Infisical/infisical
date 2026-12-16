@@ -1,4 +1,5 @@
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TAccessVolumeActor, TAccessVolumeDay } from "./insights-types";
@@ -7,6 +8,27 @@ const ACCESS_VOLUME_DAYS = 7;
 const STATIC_SECRET_USAGE_WEEKS = 12;
 
 export const STALE_SECRET_THRESHOLD_DAYS = 90;
+
+// Keyed by the types `classifySecretValue` returns. A type with no entry has no rotation to suggest.
+export const SECRET_TYPE_ROTATION_MAP: Partial<Record<string, SecretRotation>> = {
+  "postgres-connection-string": SecretRotation.PostgresCredentials,
+  "mysql-connection-string": SecretRotation.MySqlCredentials,
+  "mssql-connection-string": SecretRotation.MsSqlCredentials,
+  "oracle-connection-string": SecretRotation.OracleDBCredentials,
+  "mongodb-connection-string": SecretRotation.MongoDBCredentials,
+  "redis-connection-string": SecretRotation.RedisCredentials,
+  "clickhouse-connection-string": SecretRotation.ClickHouseCredentials,
+  "stripe-access-token": SecretRotation.StripeApiKey,
+  "aws-access-token": SecretRotation.AwsIamUserSecret,
+  "openai-api-key": SecretRotation.OpenAIServiceAccount,
+  "openrouter-api-key": SecretRotation.OpenRouterApiKey,
+  "gitlab-pat": SecretRotation.GitLabServiceAccountToken,
+  "supabase-project-api-key": SecretRotation.SupabaseApiKey,
+  "databricks-api-token": SecretRotation.DatabricksServicePrincipalSecret,
+  "fireworks-api-key": SecretRotation.FireworksApiKey,
+  "azure-ad-client-secret": SecretRotation.AzureClientSecret,
+  "gcp-service-account": SecretRotation.GcpServiceAccountKey
+};
 
 export const VALUE_EVENT_TYPES = [
   EventType.GET_SECRETS,

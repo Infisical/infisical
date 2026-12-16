@@ -26,6 +26,7 @@ import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { bootstrapPamProject } from "@app/ee/services/pam-project/pam-project-bootstrap";
 import { terminatePamSessionsForUsers } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
+import { TSecretClassificationDALFactory } from "@app/ee/services/secret-classification/secret-classification-dal";
 import { bootstrapSecretScanningProject } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-project-bootstrap";
 import { ActorType, AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -88,6 +89,7 @@ type TOrgServiceFactoryDep = {
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   eventBusService: Pick<TEventBusService, "publish">;
   certificatePolicyDAL: Pick<TCertificatePolicyDALFactory, "create">;
+  secretClassificationDAL: Pick<TSecretClassificationDALFactory, "deleteByOrgId">;
 };
 
 export type TOrgServiceFactory = ReturnType<typeof orgServiceFactory>;
@@ -117,7 +119,8 @@ export const orgServiceFactory = ({
   certificatePolicyDAL,
   pamSessionDAL,
   gatewayConnectionService,
-  eventBusService
+  eventBusService,
+  secretClassificationDAL
 }: TOrgServiceFactoryDep) => {
   /*
    * Get all organization an identity is part of
@@ -260,6 +263,7 @@ export const orgServiceFactory = ({
       allowCrossProjectSecretSharing,
       requireGatewayPools,
       mcpEnabled,
+      secretClassificationEnabled,
       secretShareBrandConfig
     }
   }: TUpdateOrgDTO) => {
@@ -376,9 +380,12 @@ export const orgServiceFactory = ({
       allowCrossProjectSecretSharing,
       requireGatewayPools,
       mcpEnabled,
+      secretClassificationEnabled,
       secretShareBrandConfig
     });
     if (!org) throw new NotFoundError({ message: `Organization with ID '${orgId}' not found` });
+
+    if (secretClassificationEnabled === false) await secretClassificationDAL.deleteByOrgId(orgId);
 
     if (allowCrossProjectSecretSharing !== undefined) {
       const projectIds = await projectDAL.findOrgProjectIds(orgId);

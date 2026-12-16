@@ -100,6 +100,10 @@ export default defineConfig({
         find: /^@app\/services\/certificate-v3\/certificate-v3-queue$/,
         replacement: path.resolve(__dirname, "./e2e-test/fakes/certificate-v3-queue")
       },
+      {
+        find: /^@app\/ee\/services\/secret-classification\/secret-classification-queue$/,
+        replacement: path.resolve(__dirname, "./e2e-test/fakes/secret-classification-queue")
+      },
       // Records the secret events so specs can read them, and lets a spec deliver pending events on demand. Only
       // domains.ts imports this specifier.
       {
