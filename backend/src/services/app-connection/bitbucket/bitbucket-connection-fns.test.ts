@@ -2,11 +2,13 @@ import { AxiosError, AxiosResponse } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // `vi.mock` factories are hoisted above imports, so the spies they reference must come from `vi.hoisted`.
-const { requestMock } = vi.hoisted(() => ({
-  requestMock: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }
+const { requestMock, loggerMock } = vi.hoisted(() => ({
+  requestMock: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+  loggerMock: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
 }));
 
 vi.mock("@app/lib/config/request", () => ({ request: requestMock }));
+vi.mock("@app/lib/logger", () => ({ logger: loggerMock }));
 
 /* eslint-disable import/first */
 import { BadRequestError } from "@app/lib/errors";
@@ -63,6 +65,31 @@ describe("listBitbucketWorkspaces", () => {
     requestMock.get.mockRejectedValue(axiosErrorWithStatus(429));
 
     await expect(listBitbucketWorkspaces(appConnection)).rejects.toThrow(BadRequestError);
+  });
+
+  it("warns when pagination stops at the page cap with more pages available", async () => {
+    const fullPage = Array.from({ length: 100 }, (_, i) => ({ workspace: { slug: `ws-${i}` } }));
+    for (let p = 1; p <= 10; p += 1) {
+      requestMock.get.mockResolvedValueOnce(
+        page(fullPage, `https://api.bitbucket.org/2.0/user/workspaces?page=${p + 1}`)
+      );
+    }
+
+    const workspaces = await listBitbucketWorkspaces(appConnection);
+
+    expect(requestMock.get).toHaveBeenCalledTimes(10);
+    expect(workspaces).toHaveLength(1000);
+    expect(loggerMock.warn).toHaveBeenCalledWith(expect.stringContaining("truncated after 10 pages"));
+  });
+
+  it("does not warn when pagination completes within the page cap", async () => {
+    requestMock.get
+      .mockResolvedValueOnce(page([{ workspace: { slug: "acme" } }], "https://api.bitbucket.org/2.0/user/workspaces?page=2"))
+      .mockResolvedValueOnce(page([{ workspace: { slug: "beta" } }]));
+
+    await listBitbucketWorkspaces(appConnection);
+
+    expect(loggerMock.warn).not.toHaveBeenCalled();
   });
 });
 

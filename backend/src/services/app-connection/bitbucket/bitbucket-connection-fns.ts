@@ -2,6 +2,7 @@ import { AxiosError, HttpStatusCode } from "axios";
 
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
+import { logger } from "@app/lib/logger";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
@@ -113,6 +114,8 @@ const paginateBitbucketRequest = async <T>(url: string, headers: Record<string, 
   } catch (error) {
     ensureBitbucketRateLimitNotExceeded(error);
   }
+
+  if (nextUrl) logger.warn(`Bitbucket listing truncated after ${BITBUCKET_MAX_PAGES} pages`);
 
   return allItems;
 };
