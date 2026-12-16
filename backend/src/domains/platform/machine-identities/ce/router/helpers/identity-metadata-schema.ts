@@ -1,11 +1,20 @@
 import { z } from "zod";
 
-// Matched to the identity_metadata column widths. Responses keep unbounded strings so stored values still read back.
-export const identityMetadataInputSchema = z.object({
-  key: z.string().trim().min(1, "Metadata key cannot be empty").max(255, "Metadata key cannot exceed 255 characters"),
-  value: z
+// Postgres varchar limits count characters, while zod's .max() counts UTF-16 units, so a value of emoji that the
+// column holds would fail .max(). Count code points instead, matched to the identity_metadata column widths.
+const boundedText = (field: "key" | "value", maxCharacters: number) =>
+  z
     .string()
     .trim()
-    .min(1, "Metadata value cannot be empty")
-    .max(1020, "Metadata value cannot exceed 1020 characters")
+    .min(1, `Metadata ${field} cannot be empty`)
+    .refine((text) => Array.from(text).length <= maxCharacters, {
+      message: `Metadata ${field} cannot exceed ${maxCharacters} characters`
+    });
+
+export const identityMetadataInputSchema = z.object({
+  key: boundedText("key", 255),
+  value: boundedText("value", 1020)
 });
+
+// Unbounded, so metadata stored before the input limits, or that the column holds, always reads back.
+export const identityMetadataResponseSchema = z.object({ key: z.string(), value: z.string() });

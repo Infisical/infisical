@@ -8,7 +8,7 @@ import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { auditSafeText } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-import { identityMetadataInputSchema } from "./helpers/identity-metadata-schema";
+import { identityMetadataInputSchema, identityMetadataResponseSchema } from "./helpers/identity-metadata-schema";
 import { TMachineIdentitiesRouterDeps } from "./types";
 
 const sanitizedIdentitySchema = IdentitiesSchema.pick({
@@ -21,7 +21,7 @@ const sanitizedIdentitySchema = IdentitiesSchema.pick({
   hasDeleteProtection: true
 }).extend({
   authMethods: z.array(z.string()).optional(),
-  metadata: z.array(identityMetadataInputSchema).optional()
+  metadata: z.array(identityMetadataResponseSchema).optional()
 });
 
 // Mounted at /api/v1/organization: identities the actor's org owns.
