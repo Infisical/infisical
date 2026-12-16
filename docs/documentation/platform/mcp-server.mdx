@@ -123,16 +123,16 @@ On the **Authorize Application** page, choose one of these access levels:
 
 | Access level | What the agent can do | Tools |
 | --- | --- | --- |
-| **Describe Only** | See projects, environments, folders, secret imports, secret names, [dynamic secrets](/documentation/platform/dynamic-secrets/overview), insights, and audit logs, without secret values | `secrets-list-projects`, `secrets-list-folders`, `secrets-list-secrets`, `secrets-get-secret`, `secrets-list-secret-imports`, `secrets-list-dynamic-secrets`, the insight tools (`secrets-list-stale-secrets`, `secrets-list-rotations-and-reminders`, `secrets-get-secrets-calendar`, `secrets-get-secret-access-volume`, `secrets-get-auth-method-usage`, `secrets-list-duplicate-secrets`, `secrets-list-unused-access`, `secrets-list-unused-access-secrets`, `secrets-get-secret-read-activity`, `secrets-get-project-counts`), and `secrets-list-audit-logs` |
+| **Describe Only** | See projects, environments, folders, secret imports, secret names, [dynamic secrets](/documentation/platform/dynamic-secrets/overview), insights, and audit logs, without secret values | `secrets.list-projects`, `secrets.list-folders`, `secrets.list-secrets`, `secrets.get-secret`, `secrets.list-secret-imports`, `secrets.list-dynamic-secrets`, the insight tools (`secrets.list-stale-secrets`, `secrets.list-rotations-and-reminders`, `secrets.get-secrets-calendar`, `secrets.get-secret-access-volume`, `secrets.get-auth-method-usage`, `secrets.list-duplicate-secrets`, `secrets.list-unused-access`, `secrets.list-unused-access-secrets`, `secrets.get-secret-read-activity`, `secrets.get-project-counts`), and `secrets.list-audit-logs` |
 | **Read Only** | Everything in Describe Only, plus read secret values | The same tools, with secret values |
-| **Full Access** | Everything in Read Only, plus create projects and folders; create, change, and delete secrets, environments, secret imports, and dynamic secrets; and create, renew, and revoke dynamic secret leases | Also `secrets-create-project`, `secrets-create-environment`, `secrets-update-environment`, `secrets-delete-environment`, `secrets-create-folder`, `secrets-create-secret`, `secrets-update-secret`, `secrets-delete-secret`, `secrets-create-secret-import`, `secrets-update-secret-import`, `secrets-delete-secret-import`, `secrets-create-dynamic-secret`, `secrets-update-dynamic-secret`, `secrets-delete-dynamic-secret`, `secrets-create-dynamic-secret-lease`, `secrets-list-dynamic-secret-leases`, `secrets-renew-dynamic-secret-lease`, `secrets-revoke-dynamic-secret-lease` |
+| **Full Access** | Everything in Read Only, plus create projects and folders; create, change, and delete secrets, environments, secret imports, and dynamic secrets; and create, renew, and revoke dynamic secret leases | Also `secrets.create-project`, `secrets.create-environment`, `secrets.update-environment`, `secrets.delete-environment`, `secrets.create-folder`, `secrets.create-secret`, `secrets.update-secret`, `secrets.delete-secret`, `secrets.create-secret-import`, `secrets.update-secret-import`, `secrets.delete-secret-import`, `secrets.create-dynamic-secret`, `secrets.update-dynamic-secret`, `secrets.delete-dynamic-secret`, `secrets.create-dynamic-secret-lease`, `secrets.list-dynamic-secret-leases`, `secrets.renew-dynamic-secret-lease`, `secrets.revoke-dynamic-secret-lease` |
 
 Some of these tools also need a feature on your plan and a permission in your role:
 
 | Tools | What they return | Your plan needs | Your role needs |
 | --- | --- | --- | --- |
-| The insight tools | What a project's [insights](/documentation/platform/insights#open-project-insights) page shows. For example, `secrets-list-stale-secrets` lists the [stale secrets](/documentation/platform/insights#stale-secrets), the secrets that haven't changed in more than 90 days | [Secret insights](/documentation/platform/insights) | The **Read** action on **Insights** |
-| `secrets-list-audit-logs` | A Secrets Management project's [audit logs](/documentation/platform/audit-logs) | Audit logs | The **Read** action on **Audit Logs** |
+| The insight tools | What a project's [insights](/documentation/platform/insights#open-project-insights) page shows. For example, `secrets.list-stale-secrets` lists the [stale secrets](/documentation/platform/insights#stale-secrets), the secrets that haven't changed in more than 90 days | [Secret insights](/documentation/platform/insights) | The **Read** action on **Insights** |
+| `secrets.list-audit-logs` | A Secrets Management project's [audit logs](/documentation/platform/audit-logs) | Audit logs | The **Read** action on **Audit Logs** |
 
 To create or change a dynamic secret, or to create or renew a lease, your plan has to include dynamic secrets. Your role needs these actions on **Dynamic Secrets**:
 
@@ -222,7 +222,7 @@ When an admin revokes a connection, Infisical records a **Revoke MCP Connection*
     Infisical identifies a client during sign-in through its [OAuth client ID metadata document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/). If your client only supports dynamic client registration, it can't connect.
   </Accordion>
   <Accordion title="Why did the tool names change?">
-    Every tool name starts with its product, such as `secrets-list-secrets` instead of `list-secrets`, so an agent can tell which product a tool belongs to. Update any client setting, prompt, or skill that names a tool by its old name.
+    Every tool name starts with its product, such as `secrets.list-secrets` instead of `list-secrets`, so an agent can tell which product a tool belongs to. Update any client setting, prompt, or skill that names a tool by its old name.
   </Accordion>
   <Accordion title="Do tool calls count against rate limits?">
     On Infisical Cloud, tool calls count against your plan's Secret [rate limit](/api-reference/overview/rate-limits#limits-on-infisical-cloud), per user instead of per IP address.

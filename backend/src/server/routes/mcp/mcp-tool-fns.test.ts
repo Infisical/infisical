@@ -52,7 +52,7 @@ const callTool = async ({
     mcpAccessService: { assertOrgMcpAccess },
     sessionService: { markSessionUsed }
   });
-  registerTool("secrets-create-project", { description: "", inputSchema: z.object({}), annotations: {} }, run);
+  registerTool("secrets.create-project", { description: "", inputSchema: z.object({}), annotations: {} }, run);
 
   const result = await handler!({ projectId: "project-id" });
   return { result, recordPermissionDenied };
@@ -82,7 +82,7 @@ describe("MCP tool refusals", () => {
       expect.objectContaining({
         orgId: "org-id",
         projectId: "project-id",
-        metadata: { errorName: "ForbiddenError", route: "MCP tool secrets-create-project", method: "POST" }
+        metadata: { errorName: "ForbiddenError", route: "MCP tool secrets.create-project", method: "POST" }
       })
     );
   });
@@ -94,7 +94,7 @@ describe("MCP tool refusals", () => {
     expect(denial.metadata).toMatchObject({
       permissionAction: "create",
       permissionSubject: "secrets",
-      route: "MCP tool secrets-create-project"
+      route: "MCP tool secrets.create-project"
     });
   });
 

@@ -60,7 +60,7 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   Secrets (`secretsEnvironmentService`, a constructor dependency), and roles, read only for the page's projects. Get
   checks access with Projects Core's `getProjectAccess`, or Secrets' permission for a service token, whose access is
   its scopes. The deprecated `/api/v1/workspace` and `/api/v2/workspace/:slug` reads and the MCP
-  `secrets-list-projects` tool reach it through `server.services.projectManagement`.
+  `secrets.list-projects` tool reach it through `server.services.projectManagement`.
 - **Routers:** `ce/router/project-router.ts` serves the project reads and `GET /api/v1/projects/deleted`;
   `org-admin-project-router.ts` serves `/api/v1/organization-admin/projects*`. Deps are typed beside them; audit logs go
   through the Audit Log domain's `auditLogRecorderService`, called directly in each route on `req.actor`.
