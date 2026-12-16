@@ -2,9 +2,7 @@ name: Release standalone docker image
 on:
     push:
         tags:
-            - "v0.*.*"
-            - "v0.*.*-nightly-*"
-            - "v0.*.*-nightly-*.*"
+            - "v[0-9]+.[0-9]+.[0-9]+"
 
 env:
     # Pinned separately from the action, which carries its own older default.
@@ -12,8 +10,27 @@ env:
     TRIVY_CLI_VERSION: v0.74.0
 
 jobs:
+    validate-tag:
+        name: Validate release tag
+        runs-on: ubuntu-latest
+        permissions: {}
+        outputs:
+            version: ${{ steps.tag.outputs.version }}
+        steps:
+            - name: Check the tag is a release version
+              id: tag
+              env:
+                  TAG_NAME: ${{ github.ref_name }}
+              run: |
+                  if [[ ! "$TAG_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                    echo "::error::Tag is not a release version (vX.Y.Z). Refusing to release it."
+                    exit 1
+                  fi
+                  echo "version=$TAG_NAME" >> "$GITHUB_OUTPUT"
+
     infisical-tests:
         name: Run tests before deployment
+        needs: [validate-tag]
         # https://docs.github.com/en/actions/using-workflows/reusing-workflows#overview
         uses: ./.github/workflows/run-backend-tests.yml
 
@@ -27,7 +44,7 @@ jobs:
     infisical-standalone:
         name: Build infisical standalone image postgres
         runs-on: ubuntu-latest
-        needs: [freeze-check]
+        needs: [validate-tag, freeze-check]
         permissions:
             id-token: write # OIDC, to assume the ECR Public publish role
             contents: read
@@ -36,9 +53,6 @@ jobs:
             # not configured, decoupling them from the Docker Hub release.
             ECR_PUBLIC_PUBLISH_ROLE_ARN: ${{ secrets.ECR_PUBLIC_PUBLISH_ROLE_ARN }}
         steps:
-            - name: Extract version from tag
-              id: extract_version
-              run: echo "::set-output name=version::${GITHUB_REF_NAME}"
             - name: ☁️ Checkout source
               uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4 Nov 14, 2025
               with:
@@ -80,13 +94,13 @@ jobs:
                   tags: |
                       infisical/infisical:latest
                       infisical/infisical:${{ steps.commit.outputs.short }}
-                      infisical/infisical:${{ steps.extract_version.outputs.version }}
+                      infisical/infisical:${{ needs.validate-tag.outputs.version }}
                   platforms: linux/amd64,linux/arm64
                   file: Dockerfile.standalone-infisical
                   build-args: |
                       INFISICAL_CLI_VERSION=${{ env.INFISICAL_CLI_VERSION }}
                       POSTHOG_API_KEY=${{ secrets.PUBLIC_POSTHOG_API_KEY }}
-                      INFISICAL_PLATFORM_VERSION=${{ steps.extract_version.outputs.version }}
+                      INFISICAL_PLATFORM_VERSION=${{ needs.validate-tag.outputs.version }}
                       DD_GIT_REPOSITORY_URL=${{ github.server_url }}/${{ github.repository }}
                       DD_GIT_COMMIT_SHA=${{ github.sha }}
                   secrets: |
@@ -116,7 +130,7 @@ jobs:
               env:
                   # Passed via env (not interpolated into the script) so a crafted
                   # tag name can't inject shell commands.
-                  IMAGE_VERSION: ${{ steps.extract_version.outputs.version }}
+                  IMAGE_VERSION: ${{ needs.validate-tag.outputs.version }}
                   IMAGE_SHORT_SHA: ${{ steps.commit.outputs.short }}
               run: |
                   docker buildx imagetools create \
@@ -130,7 +144,7 @@ jobs:
               env:
                 SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
               with:
-                image: infisical/infisical:${{ steps.extract_version.outputs.version }}
+                image: infisical/infisical:${{ needs.validate-tag.outputs.version }}
                 command: monitor
                 args: --file=Dockerfile.standalone-infisical --project-name="infisical-core-docker-image"
             # Reports into the run's artifacts, never through the job status: the
@@ -142,7 +156,7 @@ jobs:
               with:
                   image: infisical/infisical
                   digest: ${{ steps.build.outputs.digest }}
-                  artifact-name: trivy-infisical-core-${{ steps.extract_version.outputs.version }}
+                  artifact-name: trivy-infisical-core-${{ needs.validate-tag.outputs.version }}
                   trivy-version: ${{ env.TRIVY_CLI_VERSION }}
             # Any failure inside the action, whether the scan, the upload or the summary,
             # surfaces as this step's outcome, so a broken scan cannot read as a clean one.
@@ -153,13 +167,10 @@ jobs:
     infisical-fips-standalone:
         name: Build infisical standalone image postgres
         runs-on: ubuntu-latest
-        needs: [freeze-check]
+        needs: [validate-tag, freeze-check]
         permissions:
             contents: read
         steps:
-            - name: Extract version from tag
-              id: extract_version
-              run: echo "::set-output name=version::${GITHUB_REF_NAME}"
             - name: ☁️ Checkout source
               uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4 Nov 14, 2025
               with:
@@ -201,13 +212,13 @@ jobs:
                   tags: |
                       infisical/infisical-fips:latest
                       infisical/infisical-fips:${{ steps.commit.outputs.short }}
-                      infisical/infisical-fips:${{ steps.extract_version.outputs.version }}
+                      infisical/infisical-fips:${{ needs.validate-tag.outputs.version }}
                   platforms: linux/amd64,linux/arm64
                   file: Dockerfile.fips.standalone-infisical
                   build-args: |
                       INFISICAL_CLI_VERSION=${{ env.INFISICAL_CLI_VERSION }}
                       POSTHOG_API_KEY=${{ secrets.PUBLIC_POSTHOG_API_KEY }}
-                      INFISICAL_PLATFORM_VERSION=${{ steps.extract_version.outputs.version }}
+                      INFISICAL_PLATFORM_VERSION=${{ needs.validate-tag.outputs.version }}
                   secrets: |
                       contentful_space_id=${{ secrets.CONTENTFUL_SPACE_ID }}
                       contentful_delivery_token=${{ secrets.CONTENTFUL_DELIVERY_TOKEN }}
@@ -218,7 +229,7 @@ jobs:
               env:
                 SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
               with:
-                image: infisical/infisical-fips:${{ steps.extract_version.outputs.version }}
+                image: infisical/infisical-fips:${{ needs.validate-tag.outputs.version }}
                 command: monitor
                 args: --file=Dockerfile.fips.standalone-infisical --project-name="infisical-fips-docker-image"
             # Reports into the run's artifacts, never through the job status: the
@@ -230,7 +241,7 @@ jobs:
               with:
                   image: infisical/infisical-fips
                   digest: ${{ steps.build_fips.outputs.digest }}
-                  artifact-name: trivy-infisical-fips-${{ steps.extract_version.outputs.version }}
+                  artifact-name: trivy-infisical-fips-${{ needs.validate-tag.outputs.version }}
                   trivy-version: ${{ env.TRIVY_CLI_VERSION }}
             # Any failure inside the action, whether the scan, the upload or the summary,
             # surfaces as this step's outcome, so a broken scan cannot read as a clean one.
@@ -239,11 +250,10 @@ jobs:
               run: echo "::warning::Trivy did not report on infisical/infisical-fips for this release. No report does not mean no findings."
     trigger-binary-release:
       runs-on: ubuntu-latest
-      needs: [freeze-check]
+      needs: [validate-tag, freeze-check]
       steps:
         - name: Create tag if it doesn't exist
           run: |
-            TAG_NAME="${{ github.ref_name }}"
             echo "Checking for tag: $TAG_NAME"
 
             EXACT_MATCH=$(gh api repos/Infisical/infisical-omnibus/git/refs/tags/$TAG_NAME 2>/dev/null | jq -r 'if type == "array" then .[].ref else .ref end' | grep -x "refs/tags/$TAG_NAME" || true)
@@ -264,14 +274,15 @@ jobs:
             fi
           env:
             GH_TOKEN: ${{ secrets.OMNIBUS_RELEASE_TOKEN }}
+            TAG_NAME: ${{ needs.validate-tag.outputs.version }}
 
     release-pr:
         name: Open upgrade impact and Helm chart PR
-        needs: [infisical-standalone, infisical-fips-standalone, trigger-binary-release]
+        needs: [validate-tag, infisical-standalone, infisical-fips-standalone, trigger-binary-release]
         permissions:
             contents: write
             pull-requests: write
         uses: ./.github/workflows/bump-helm-infisical-core-app-version.yml
         with:
-            tag: ${{ github.ref_name }}
+            tag: ${{ needs.validate-tag.outputs.version }}
         secrets: inherit
