@@ -12,25 +12,31 @@ export function OverviewFileDrop({ disabled, onFile, children }: Props) {
 
   useEffect(() => {
     const reset = () => setActive(false);
-    const handleDrag = (event: DragEvent) => {
+    const fileTransfer = (event: DragEvent) => {
       const transfer = event.dataTransfer;
-      if (!transfer?.types.includes("Files")) return;
       if (
+        !transfer?.types.includes("Files") ||
         event.defaultPrevented ||
         document.querySelector('[role="dialog"], [role="alertdialog"]')
-      ) {
-        reset();
-        return;
-      }
+      )
+        return undefined;
       event.preventDefault();
-      transfer.dropEffect = disabled ? "none" : "copy";
-      if (event.type === "drop") {
-        reset();
-        const file = transfer.files[0];
-        if (!disabled && file) accept(file);
-      } else {
-        setActive(!disabled);
+      if (disabled) {
+        transfer.dropEffect = "none";
+        return undefined;
       }
+      return transfer;
+    };
+    const handleEnter = (event: DragEvent) => setActive(Boolean(fileTransfer(event)));
+    const handleOver = (event: DragEvent) => {
+      const transfer = fileTransfer(event);
+      if (transfer) transfer.dropEffect = "copy";
+      setActive(Boolean(transfer));
+    };
+    const handleDrop = (event: DragEvent) => {
+      reset();
+      const file = fileTransfer(event)?.files[0];
+      if (file) accept(file);
     };
     const leave = (event: DragEvent) => {
       if (!event.relatedTarget) reset();
@@ -40,9 +46,9 @@ export function OverviewFileDrop({ disabled, onFile, children }: Props) {
     };
     const controller = new AbortController();
     const { signal } = controller;
-    window.addEventListener("dragenter", handleDrag, { signal });
-    window.addEventListener("dragover", handleDrag, { signal });
-    window.addEventListener("drop", handleDrag, { signal });
+    window.addEventListener("dragenter", handleEnter, { signal });
+    window.addEventListener("dragover", handleOver, { signal });
+    window.addEventListener("drop", handleDrop, { signal });
     window.addEventListener("dragleave", leave, { signal });
     window.addEventListener("dragend", reset, { signal });
     window.addEventListener("blur", reset, { signal });
