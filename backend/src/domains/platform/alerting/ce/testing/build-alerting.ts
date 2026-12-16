@@ -10,6 +10,7 @@ import { FakeWorkflowIntegrationService } from "@app/domains/platform/workflow-i
 
 import { AlertingModule, TAlertingConfig } from "../module";
 import { buildUserDirectory, projectsAwaitingDeletion } from "./alert-services-fixture";
+import { FakeIncidentIoClient } from "./fake-incident-io-client";
 import { FakeMicrosoftTeamsWebhookClient } from "./fake-microsoft-teams-webhook-client";
 import { FakePagerDutyClient } from "./fake-pagerduty-client";
 import { FakeSlackWebhookClient } from "./fake-slack-webhook-client";
@@ -35,6 +36,7 @@ export const buildAlerting = ({ config = {}, now }: { config?: Partial<TAlerting
   const slackWebhookClient = new FakeSlackWebhookClient();
   const microsoftTeamsWebhookClient = new FakeMicrosoftTeamsWebhookClient();
   const pagerDutyClient = new FakePagerDutyClient();
+  const incidentIoClient = new FakeIncidentIoClient();
   const chatDeliveryService = new FakeChatDeliveryService();
 
   const module = new AlertingModule({
@@ -72,6 +74,7 @@ export const buildAlerting = ({ config = {}, now }: { config?: Partial<TAlerting
     slackWebhookClient,
     microsoftTeamsWebhookClient,
     pagerDutyClient,
+    incidentIoClient,
     now
   });
 
@@ -90,6 +93,7 @@ export const buildAlerting = ({ config = {}, now }: { config?: Partial<TAlerting
     slackWebhookClient,
     microsoftTeamsWebhookClient,
     pagerDutyClient,
+    incidentIoClient,
     chatDeliveryService
   };
 };
