@@ -8,6 +8,7 @@ export const registerGatewayV3Routers = async (server: FastifyZodProvider, domai
     actorContextService,
     telemetry,
     loginTelemetry,
+    cliReleaseReader,
     gatewayService,
     gatewayLoginService
   } = buildGatewayRouterDeps(server, domains);
@@ -18,6 +19,7 @@ export const registerGatewayV3Routers = async (server: FastifyZodProvider, domai
     actorContextService,
     telemetry,
     loginTelemetry,
+    cliReleaseReader,
     gatewayService,
     gatewayLoginService
   });

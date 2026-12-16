@@ -7428,6 +7428,7 @@ const (
 	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeAwsPca         GetPkiApplicationEnrollment200JSONResponseBodyCaType = "aws-pca"
 	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeAzureAdCs      GetPkiApplicationEnrollment200JSONResponseBodyCaType = "azure-ad-cs"
 	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeDigicert       GetPkiApplicationEnrollment200JSONResponseBodyCaType = "digicert"
+	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeGcpCas         GetPkiApplicationEnrollment200JSONResponseBodyCaType = "gcp-cas"
 	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeGodaddy        GetPkiApplicationEnrollment200JSONResponseBodyCaType = "godaddy"
 	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeInternal       GetPkiApplicationEnrollment200JSONResponseBodyCaType = "internal"
 	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeVenafiTpp      GetPkiApplicationEnrollment200JSONResponseBodyCaType = "venafi-tpp"
@@ -7770,6 +7771,24 @@ const (
 // Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Type.
 const (
 	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9TypeVenafiTpp ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Type = "venafi-tpp"
+)
+
+// Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10ConfigurationTier.
+const (
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10ConfigurationTierDevops     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10ConfigurationTier = "devops"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10ConfigurationTierEnterprise ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10ConfigurationTier = "enterprise"
+)
+
+// Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Status.
+const (
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10StatusActive             ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Status = "active"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10StatusDisabled           ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Status = "disabled"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10StatusPendingCertificate ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Status = "pending-certificate"
+)
+
+// Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Type.
+const (
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10TypeGcpCas ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Type = "gcp-cas"
 )
 
 // Defines values for CreateAcmeCertificateAuthorityV1JSONBodyConfigurationDnsProviderConfigProvider.
@@ -8432,6 +8451,110 @@ const (
 // Defines values for UpdateDigicertCertificateAuthorityV1200JSONResponseBodyType.
 const (
 	UpdateDigicertCertificateAuthorityV1200JSONResponseBodyTypeDigicert UpdateDigicertCertificateAuthorityV1200JSONResponseBodyType = "digicert"
+)
+
+// Defines values for ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyConfigurationTier.
+const (
+	ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyConfigurationTierDevops     ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyConfigurationTier = "devops"
+	ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyConfigurationTierEnterprise ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyConfigurationTier = "enterprise"
+)
+
+// Defines values for ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatus.
+const (
+	ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatusActive             ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatus = "active"
+	ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatusDisabled           ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatus = "disabled"
+	ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatusPendingCertificate ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatus = "pending-certificate"
+)
+
+// Defines values for ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyType.
+const (
+	ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyTypeGcpCas ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyType = "gcp-cas"
+)
+
+// Defines values for CreateGcpCasCertificateAuthorityV1JSONBodyStatus.
+const (
+	CreateGcpCasCertificateAuthorityV1JSONBodyStatusActive             CreateGcpCasCertificateAuthorityV1JSONBodyStatus = "active"
+	CreateGcpCasCertificateAuthorityV1JSONBodyStatusDisabled           CreateGcpCasCertificateAuthorityV1JSONBodyStatus = "disabled"
+	CreateGcpCasCertificateAuthorityV1JSONBodyStatusPendingCertificate CreateGcpCasCertificateAuthorityV1JSONBodyStatus = "pending-certificate"
+)
+
+// Defines values for CreateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier.
+const (
+	CreateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTierDevops     CreateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier = "devops"
+	CreateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTierEnterprise CreateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier = "enterprise"
+)
+
+// Defines values for CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus.
+const (
+	CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatusActive             CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "active"
+	CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatusDisabled           CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "disabled"
+	CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatusPendingCertificate CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "pending-certificate"
+)
+
+// Defines values for CreateGcpCasCertificateAuthorityV1200JSONResponseBodyType.
+const (
+	CreateGcpCasCertificateAuthorityV1200JSONResponseBodyTypeGcpCas CreateGcpCasCertificateAuthorityV1200JSONResponseBodyType = "gcp-cas"
+)
+
+// Defines values for DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier.
+const (
+	DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTierDevops     DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier = "devops"
+	DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTierEnterprise DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier = "enterprise"
+)
+
+// Defines values for DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatus.
+const (
+	DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatusActive             DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "active"
+	DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatusDisabled           DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "disabled"
+	DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatusPendingCertificate DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "pending-certificate"
+)
+
+// Defines values for DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyType.
+const (
+	DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyTypeGcpCas DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyType = "gcp-cas"
+)
+
+// Defines values for GetGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier.
+const (
+	GetGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTierDevops     GetGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier = "devops"
+	GetGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTierEnterprise GetGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier = "enterprise"
+)
+
+// Defines values for GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatus.
+const (
+	GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatusActive             GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "active"
+	GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatusDisabled           GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "disabled"
+	GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatusPendingCertificate GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "pending-certificate"
+)
+
+// Defines values for GetGcpCasCertificateAuthorityV1200JSONResponseBodyType.
+const (
+	GetGcpCasCertificateAuthorityV1200JSONResponseBodyTypeGcpCas GetGcpCasCertificateAuthorityV1200JSONResponseBodyType = "gcp-cas"
+)
+
+// Defines values for UpdateGcpCasCertificateAuthorityV1JSONBodyStatus.
+const (
+	UpdateGcpCasCertificateAuthorityV1JSONBodyStatusActive             UpdateGcpCasCertificateAuthorityV1JSONBodyStatus = "active"
+	UpdateGcpCasCertificateAuthorityV1JSONBodyStatusDisabled           UpdateGcpCasCertificateAuthorityV1JSONBodyStatus = "disabled"
+	UpdateGcpCasCertificateAuthorityV1JSONBodyStatusPendingCertificate UpdateGcpCasCertificateAuthorityV1JSONBodyStatus = "pending-certificate"
+)
+
+// Defines values for UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier.
+const (
+	UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTierDevops     UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier = "devops"
+	UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTierEnterprise UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier = "enterprise"
+)
+
+// Defines values for UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus.
+const (
+	UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatusActive             UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "active"
+	UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatusDisabled           UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "disabled"
+	UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatusPendingCertificate UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "pending-certificate"
+)
+
+// Defines values for UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyType.
+const (
+	UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyTypeGcpCas UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyType = "gcp-cas"
 )
 
 // Defines values for CreateGodaddyCertificateAuthorityV1JSONBodyConfigurationProductType.
@@ -11218,17 +11341,22 @@ const (
 
 // Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type.
 const (
-	GetCertificate200JSONResponseBodyCertificateExternalMetadata3TypeZerossl GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type = "zerossl"
+	GetCertificate200JSONResponseBodyCertificateExternalMetadata3TypeGcpCas GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type = "gcp-cas"
 )
 
-// Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0.
+// Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata4Type.
 const (
-	GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0N90 GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 = 90
+	GetCertificate200JSONResponseBodyCertificateExternalMetadata4TypeZerossl GetCertificate200JSONResponseBodyCertificateExternalMetadata4Type = "zerossl"
 )
 
-// Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1.
+// Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0.
 const (
-	GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1N200 GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 = 200
+	GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0N90 GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0 = 90
+)
+
+// Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1.
+const (
+	GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1N200 GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1 = 200
 )
 
 // Defines values for GetCertificate200JSONResponseBodyCertificateRenewedByActorType.
@@ -11744,6 +11872,7 @@ const (
 	GetSignerById200JSONResponseBodyCaTypeAwsPca         GetSignerById200JSONResponseBodyCaType = "aws-pca"
 	GetSignerById200JSONResponseBodyCaTypeAzureAdCs      GetSignerById200JSONResponseBodyCaType = "azure-ad-cs"
 	GetSignerById200JSONResponseBodyCaTypeDigicert       GetSignerById200JSONResponseBodyCaType = "digicert"
+	GetSignerById200JSONResponseBodyCaTypeGcpCas         GetSignerById200JSONResponseBodyCaType = "gcp-cas"
 	GetSignerById200JSONResponseBodyCaTypeGodaddy        GetSignerById200JSONResponseBodyCaType = "godaddy"
 	GetSignerById200JSONResponseBodyCaTypeInternal       GetSignerById200JSONResponseBodyCaType = "internal"
 	GetSignerById200JSONResponseBodyCaTypeVenafiTpp      GetSignerById200JSONResponseBodyCaType = "venafi-tpp"
@@ -11765,6 +11894,7 @@ const (
 	GetSignerById200JSONResponseBodyCertificateAuthorityTypeAwsPca         GetSignerById200JSONResponseBodyCertificateAuthorityType = "aws-pca"
 	GetSignerById200JSONResponseBodyCertificateAuthorityTypeAzureAdCs      GetSignerById200JSONResponseBodyCertificateAuthorityType = "azure-ad-cs"
 	GetSignerById200JSONResponseBodyCertificateAuthorityTypeDigicert       GetSignerById200JSONResponseBodyCertificateAuthorityType = "digicert"
+	GetSignerById200JSONResponseBodyCertificateAuthorityTypeGcpCas         GetSignerById200JSONResponseBodyCertificateAuthorityType = "gcp-cas"
 	GetSignerById200JSONResponseBodyCertificateAuthorityTypeGodaddy        GetSignerById200JSONResponseBodyCertificateAuthorityType = "godaddy"
 	GetSignerById200JSONResponseBodyCertificateAuthorityTypeInternal       GetSignerById200JSONResponseBodyCertificateAuthorityType = "internal"
 	GetSignerById200JSONResponseBodyCertificateAuthorityTypeVenafiTpp      GetSignerById200JSONResponseBodyCertificateAuthorityType = "venafi-tpp"
@@ -42775,6 +42905,36 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 // ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Type defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Type string
 
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10 defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10 struct {
+	Configuration struct {
+		// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
+		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+		// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
+		CaPoolName string `json:"caPoolName"`
+
+		// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a DevOps tier pool can't be revoked.
+		Tier ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10ConfigurationTier `json:"tier"`
+	} `json:"configuration"`
+	EnableDirectIssuance *bool                                                                                `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                                `json:"hasDeleteProtection,omitempty"`
+	Id                   openapi_types.UUID                                                                   `json:"id"`
+	Name                 string                                                                               `json:"name"`
+	ProjectId            string                                                                               `json:"projectId"`
+	Status               ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Status `json:"status"`
+	Type                 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Type   `json:"type"`
+}
+
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10ConfigurationTier defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10ConfigurationTier string
+
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Status defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Status string
+
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Type defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Type string
+
 // ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item struct {
 	union json.RawMessage
@@ -43231,6 +43391,105 @@ type UpdateDigicertCertificateAuthorityV1200JSONResponseBodyStatus string
 
 // UpdateDigicertCertificateAuthorityV1200JSONResponseBodyType defines parameters for UpdateDigicertCertificateAuthorityV1.
 type UpdateDigicertCertificateAuthorityV1200JSONResponseBodyType string
+
+// ListGcpCasCertificateAuthoritiesV1Params defines parameters for ListGcpCasCertificateAuthoritiesV1.
+type ListGcpCasCertificateAuthoritiesV1Params struct {
+	ProjectId *openapi_types.UUID `form:"projectId,omitempty" json:"projectId,omitempty"`
+}
+
+// ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyConfigurationTier defines parameters for ListGcpCasCertificateAuthoritiesV1.
+type ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyConfigurationTier string
+
+// ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatus defines parameters for ListGcpCasCertificateAuthoritiesV1.
+type ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatus string
+
+// ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyType defines parameters for ListGcpCasCertificateAuthoritiesV1.
+type ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyType string
+
+// CreateGcpCasCertificateAuthorityV1JSONBody defines parameters for CreateGcpCasCertificateAuthorityV1.
+type CreateGcpCasCertificateAuthorityV1JSONBody struct {
+	// Configuration Settings for a certificate authority of type Google Cloud CA Service.
+	Configuration struct {
+		// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
+		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+		// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
+		CaPoolName string `json:"caPoolName"`
+	} `json:"configuration"`
+
+	// HasDeleteProtection Prevents deletion of the certificate authority when enabled. Defaults to false.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
+
+	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
+	Name      string              `json:"name"`
+	ProjectId *openapi_types.UUID `json:"projectId,omitempty"`
+
+	// Status The status of the certificate authority: active to issue certificates, or disabled.
+	Status CreateGcpCasCertificateAuthorityV1JSONBodyStatus `json:"status"`
+}
+
+// CreateGcpCasCertificateAuthorityV1JSONBodyStatus defines parameters for CreateGcpCasCertificateAuthorityV1.
+type CreateGcpCasCertificateAuthorityV1JSONBodyStatus string
+
+// CreateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier defines parameters for CreateGcpCasCertificateAuthorityV1.
+type CreateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier string
+
+// CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus defines parameters for CreateGcpCasCertificateAuthorityV1.
+type CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus string
+
+// CreateGcpCasCertificateAuthorityV1200JSONResponseBodyType defines parameters for CreateGcpCasCertificateAuthorityV1.
+type CreateGcpCasCertificateAuthorityV1200JSONResponseBodyType string
+
+// DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier defines parameters for DeleteGcpCasCertificateAuthorityV1.
+type DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier string
+
+// DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatus defines parameters for DeleteGcpCasCertificateAuthorityV1.
+type DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatus string
+
+// DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyType defines parameters for DeleteGcpCasCertificateAuthorityV1.
+type DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyType string
+
+// GetGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier defines parameters for GetGcpCasCertificateAuthorityV1.
+type GetGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier string
+
+// GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatus defines parameters for GetGcpCasCertificateAuthorityV1.
+type GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatus string
+
+// GetGcpCasCertificateAuthorityV1200JSONResponseBodyType defines parameters for GetGcpCasCertificateAuthorityV1.
+type GetGcpCasCertificateAuthorityV1200JSONResponseBodyType string
+
+// UpdateGcpCasCertificateAuthorityV1JSONBody defines parameters for UpdateGcpCasCertificateAuthorityV1.
+type UpdateGcpCasCertificateAuthorityV1JSONBody struct {
+	// Configuration Settings to change on a certificate authority of type Google Cloud CA Service. Send the full configuration object.
+	Configuration *struct {
+		// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
+		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+		// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
+		CaPoolName string `json:"caPoolName"`
+	} `json:"configuration,omitempty"`
+
+	// HasDeleteProtection Enable or disable delete protection for the certificate authority.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
+
+	// Name The updated name of the certificate authority. A slug of lowercase letters, numbers and hyphens, unique in the organization.
+	Name *string `json:"name,omitempty"`
+
+	// Status The updated status of the certificate authority: active to issue certificates, or disabled to stop issuing.
+	Status *UpdateGcpCasCertificateAuthorityV1JSONBodyStatus `json:"status,omitempty"`
+}
+
+// UpdateGcpCasCertificateAuthorityV1JSONBodyStatus defines parameters for UpdateGcpCasCertificateAuthorityV1.
+type UpdateGcpCasCertificateAuthorityV1JSONBodyStatus string
+
+// UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier defines parameters for UpdateGcpCasCertificateAuthorityV1.
+type UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier string
+
+// UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus defines parameters for UpdateGcpCasCertificateAuthorityV1.
+type UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus string
+
+// UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyType defines parameters for UpdateGcpCasCertificateAuthorityV1.
+type UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyType string
 
 // CreateGodaddyCertificateAuthorityV1JSONBody defines parameters for CreateGodaddyCertificateAuthorityV1.
 type CreateGodaddyCertificateAuthorityV1JSONBody struct {
@@ -44634,6 +44893,9 @@ type ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfig
 // ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9 defines parameters for ListCertificateProfiles.
 type ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9 = map[string]interface{}
 
+// ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10 defines parameters for ListCertificateProfiles.
+type ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10 = map[string]interface{}
+
 // ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs defines parameters for ListCertificateProfiles.
 type ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs struct {
 	union json.RawMessage
@@ -44810,6 +45072,9 @@ type CreateCertificateProfileJSONBodyExternalConfigs8 = map[string]interface{}
 // CreateCertificateProfileJSONBodyExternalConfigs9 defines parameters for CreateCertificateProfile.
 type CreateCertificateProfileJSONBodyExternalConfigs9 = map[string]interface{}
 
+// CreateCertificateProfileJSONBodyExternalConfigs10 defines parameters for CreateCertificateProfile.
+type CreateCertificateProfileJSONBodyExternalConfigs10 = map[string]interface{}
+
 // CreateCertificateProfileJSONBody_ExternalConfigs defines parameters for CreateCertificateProfile.
 type CreateCertificateProfileJSONBody_ExternalConfigs struct {
 	union json.RawMessage
@@ -44872,6 +45137,9 @@ type CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfig
 // CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for CreateCertificateProfile.
 type CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
 
+// CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 defines parameters for CreateCertificateProfile.
+type CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 = map[string]interface{}
+
 // CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for CreateCertificateProfile.
 type CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
 	union json.RawMessage
@@ -44927,6 +45195,9 @@ type GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalCon
 
 // GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for GetCertificateProfileBySlug.
 type GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
+
+// GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10 defines parameters for GetCertificateProfileBySlug.
+type GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10 = map[string]interface{}
 
 // GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for GetCertificateProfileBySlug.
 type GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
@@ -44984,6 +45255,9 @@ type DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfig
 // DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for DeleteCertificateProfile.
 type DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
 
+// DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 defines parameters for DeleteCertificateProfile.
+type DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 = map[string]interface{}
+
 // DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for DeleteCertificateProfile.
 type DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
 	union json.RawMessage
@@ -45039,6 +45313,9 @@ type GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 
 
 // GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for GetCertificateProfile.
 type GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
+
+// GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 defines parameters for GetCertificateProfile.
+type GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 = map[string]interface{}
 
 // GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for GetCertificateProfile.
 type GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
@@ -45209,6 +45486,9 @@ type UpdateCertificateProfileJSONBodyExternalConfigs8 = map[string]interface{}
 // UpdateCertificateProfileJSONBodyExternalConfigs9 defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfileJSONBodyExternalConfigs9 = map[string]interface{}
 
+// UpdateCertificateProfileJSONBodyExternalConfigs10 defines parameters for UpdateCertificateProfile.
+type UpdateCertificateProfileJSONBodyExternalConfigs10 = map[string]interface{}
+
 // UpdateCertificateProfileJSONBody_ExternalConfigs defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfileJSONBody_ExternalConfigs struct {
 	union json.RawMessage
@@ -45270,6 +45550,9 @@ type UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfig
 
 // UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
+
+// UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 defines parameters for UpdateCertificateProfile.
+type UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 = map[string]interface{}
 
 // UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
@@ -45680,22 +45963,31 @@ type GetCertificate200JSONResponseBodyCertificateExternalMetadata2Type string
 
 // GetCertificate200JSONResponseBodyCertificateExternalMetadata3 defines parameters for GetCertificate.
 type GetCertificate200JSONResponseBodyCertificateExternalMetadata3 struct {
-	CertificateId string                                                                        `json:"certificateId"`
-	Type          GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type             `json:"type"`
-	ValidityDays  GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays `json:"validityDays"`
+	CertificateName string                                                            `json:"certificateName"`
+	Type            GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type `json:"type"`
 }
 
 // GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type defines parameters for GetCertificate.
 type GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type string
 
-// GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 defines parameters for GetCertificate.
-type GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 float32
+// GetCertificate200JSONResponseBodyCertificateExternalMetadata4 defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateExternalMetadata4 struct {
+	CertificateId string                                                                        `json:"certificateId"`
+	Type          GetCertificate200JSONResponseBodyCertificateExternalMetadata4Type             `json:"type"`
+	ValidityDays  GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays `json:"validityDays"`
+}
 
-// GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 defines parameters for GetCertificate.
-type GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 float32
+// GetCertificate200JSONResponseBodyCertificateExternalMetadata4Type defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateExternalMetadata4Type string
 
-// GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays defines parameters for GetCertificate.
-type GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays struct {
+// GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0 defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0 float32
+
+// GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1 defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1 float32
+
+// GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays struct {
 	union json.RawMessage
 }
 
@@ -67790,6 +68082,12 @@ type CreateDigicertCertificateAuthorityV1JSONRequestBody CreateDigicertCertifica
 // UpdateDigicertCertificateAuthorityV1JSONRequestBody defines body for UpdateDigicertCertificateAuthorityV1 for application/json ContentType.
 type UpdateDigicertCertificateAuthorityV1JSONRequestBody UpdateDigicertCertificateAuthorityV1JSONBody
 
+// CreateGcpCasCertificateAuthorityV1JSONRequestBody defines body for CreateGcpCasCertificateAuthorityV1 for application/json ContentType.
+type CreateGcpCasCertificateAuthorityV1JSONRequestBody CreateGcpCasCertificateAuthorityV1JSONBody
+
+// UpdateGcpCasCertificateAuthorityV1JSONRequestBody defines body for UpdateGcpCasCertificateAuthorityV1 for application/json ContentType.
+type UpdateGcpCasCertificateAuthorityV1JSONRequestBody UpdateGcpCasCertificateAuthorityV1JSONBody
+
 // CreateGodaddyCertificateAuthorityV1JSONRequestBody defines body for CreateGodaddyCertificateAuthorityV1 for application/json ContentType.
 type CreateGodaddyCertificateAuthorityV1JSONRequestBody CreateGodaddyCertificateAuthorityV1JSONBody
 
@@ -87900,6 +88198,32 @@ func (t *ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAutho
 	return err
 }
 
+// AsListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10 returns the union data inside the ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item as a ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10
+func (t ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item) AsListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10() (ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10, error) {
+	var body ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10 overwrites any union data inside the ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item as the provided ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10
+func (t *ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item) FromListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10(v ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10 performs a merge with any union data inside the ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item, using the provided ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10
+func (t *ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item) MergeListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10(v ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -89080,6 +89404,32 @@ func (t *ListCertificateProfiles200JSONResponseBody_CertificateProfiles_External
 	return err
 }
 
+// AsListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10 returns the union data inside the ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs as a ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10
+func (t ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs) AsListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10() (ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10, error) {
+	var body ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10 overwrites any union data inside the ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs as the provided ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10
+func (t *ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs) FromListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10(v ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10 performs a merge with any union data inside the ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs, using the provided ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10
+func (t *ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs) MergeListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10(v ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -89340,6 +89690,32 @@ func (t *CreateCertificateProfileJSONBody_ExternalConfigs) FromCreateCertificate
 
 // MergeCreateCertificateProfileJSONBodyExternalConfigs9 performs a merge with any union data inside the CreateCertificateProfileJSONBody_ExternalConfigs, using the provided CreateCertificateProfileJSONBodyExternalConfigs9
 func (t *CreateCertificateProfileJSONBody_ExternalConfigs) MergeCreateCertificateProfileJSONBodyExternalConfigs9(v CreateCertificateProfileJSONBodyExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateCertificateProfileJSONBodyExternalConfigs10 returns the union data inside the CreateCertificateProfileJSONBody_ExternalConfigs as a CreateCertificateProfileJSONBodyExternalConfigs10
+func (t CreateCertificateProfileJSONBody_ExternalConfigs) AsCreateCertificateProfileJSONBodyExternalConfigs10() (CreateCertificateProfileJSONBodyExternalConfigs10, error) {
+	var body CreateCertificateProfileJSONBodyExternalConfigs10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateCertificateProfileJSONBodyExternalConfigs10 overwrites any union data inside the CreateCertificateProfileJSONBody_ExternalConfigs as the provided CreateCertificateProfileJSONBodyExternalConfigs10
+func (t *CreateCertificateProfileJSONBody_ExternalConfigs) FromCreateCertificateProfileJSONBodyExternalConfigs10(v CreateCertificateProfileJSONBodyExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateCertificateProfileJSONBodyExternalConfigs10 performs a merge with any union data inside the CreateCertificateProfileJSONBody_ExternalConfigs, using the provided CreateCertificateProfileJSONBodyExternalConfigs10
+func (t *CreateCertificateProfileJSONBody_ExternalConfigs) MergeCreateCertificateProfileJSONBodyExternalConfigs10(v CreateCertificateProfileJSONBodyExternalConfigs10) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -89620,6 +89996,32 @@ func (t *CreateCertificateProfile200JSONResponseBody_CertificateProfile_External
 	return err
 }
 
+// AsCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 returns the union data inside the CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as a CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) AsCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10() (CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10, error) {
+	var body CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 overwrites any union data inside the CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) FromCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10(v CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 performs a merge with any union data inside the CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10(v CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -89880,6 +90282,32 @@ func (t *GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_Exter
 
 // MergeGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9 performs a merge with any union data inside the GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9
 func (t *GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9(v GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10 returns the union data inside the GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs as a GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs) AsGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10() (GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10, error) {
+	var body GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10 overwrites any union data inside the GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs) FromGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10(v GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10 performs a merge with any union data inside the GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10(v GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -90160,6 +90588,32 @@ func (t *DeleteCertificateProfile200JSONResponseBody_CertificateProfile_External
 	return err
 }
 
+// AsDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 returns the union data inside the DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as a DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) AsDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10() (DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10, error) {
+	var body DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 overwrites any union data inside the DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) FromDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10(v DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 performs a merge with any union data inside the DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10(v DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -90420,6 +90874,32 @@ func (t *GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalCon
 
 // MergeGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 performs a merge with any union data inside the GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
 func (t *GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9(v GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 returns the union data inside the GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as a GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) AsGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10() (GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10, error) {
+	var body GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 overwrites any union data inside the GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) FromGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10(v GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 performs a merge with any union data inside the GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10(v GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -90700,6 +91180,32 @@ func (t *UpdateCertificateProfileJSONBody_ExternalConfigs) MergeUpdateCertificat
 	return err
 }
 
+// AsUpdateCertificateProfileJSONBodyExternalConfigs10 returns the union data inside the UpdateCertificateProfileJSONBody_ExternalConfigs as a UpdateCertificateProfileJSONBodyExternalConfigs10
+func (t UpdateCertificateProfileJSONBody_ExternalConfigs) AsUpdateCertificateProfileJSONBodyExternalConfigs10() (UpdateCertificateProfileJSONBodyExternalConfigs10, error) {
+	var body UpdateCertificateProfileJSONBodyExternalConfigs10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateCertificateProfileJSONBodyExternalConfigs10 overwrites any union data inside the UpdateCertificateProfileJSONBody_ExternalConfigs as the provided UpdateCertificateProfileJSONBodyExternalConfigs10
+func (t *UpdateCertificateProfileJSONBody_ExternalConfigs) FromUpdateCertificateProfileJSONBodyExternalConfigs10(v UpdateCertificateProfileJSONBodyExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateCertificateProfileJSONBodyExternalConfigs10 performs a merge with any union data inside the UpdateCertificateProfileJSONBody_ExternalConfigs, using the provided UpdateCertificateProfileJSONBodyExternalConfigs10
+func (t *UpdateCertificateProfileJSONBody_ExternalConfigs) MergeUpdateCertificateProfileJSONBodyExternalConfigs10(v UpdateCertificateProfileJSONBodyExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t UpdateCertificateProfileJSONBody_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -90970,6 +91476,32 @@ func (t *UpdateCertificateProfile200JSONResponseBody_CertificateProfile_External
 	return err
 }
 
+// AsUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 returns the union data inside the UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as a UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) AsUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10() (UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10, error) {
+	var body UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 overwrites any union data inside the UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) FromUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10(v UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 performs a merge with any union data inside the UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10(v UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -91078,22 +91610,22 @@ func (t *ImportCertificateJSONBody_ExternalMetadata) UnmarshalJSON(b []byte) err
 	return err
 }
 
-// AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 returns the union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays as a GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0
-func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0() (GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0, error) {
-	var body GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0
+// AsGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0 returns the union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays as a GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0
+func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays) AsGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0() (GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0, error) {
+	var body GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 overwrites any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays as the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0
-func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0) error {
+// FromGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0 overwrites any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays as the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays) FromGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0(v GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0
-func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0) error {
+// MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0(v GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -91104,22 +91636,22 @@ func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_Validi
 	return err
 }
 
-// AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 returns the union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays as a GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1
-func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1() (GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1, error) {
-	var body GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1
+// AsGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1 returns the union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays as a GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1
+func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays) AsGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1() (GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1, error) {
+	var body GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 overwrites any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays as the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1
-func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1) error {
+// FromGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1 overwrites any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays as the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays) FromGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1(v GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1
-func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1) error {
+// MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1(v GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -91130,12 +91662,12 @@ func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_Validi
 	return err
 }
 
-func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) MarshalJSON() ([]byte, error) {
+func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
 }
 
-func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) UnmarshalJSON(b []byte) error {
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -91234,6 +91766,32 @@ func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) FromGet
 
 // MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3
 func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetCertificate200JSONResponseBodyCertificateExternalMetadata4 returns the union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata as a GetCertificate200JSONResponseBodyCertificateExternalMetadata4
+func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) AsGetCertificate200JSONResponseBodyCertificateExternalMetadata4() (GetCertificate200JSONResponseBodyCertificateExternalMetadata4, error) {
+	var body GetCertificate200JSONResponseBodyCertificateExternalMetadata4
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetCertificate200JSONResponseBodyCertificateExternalMetadata4 overwrites any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata as the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata4
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) FromGetCertificate200JSONResponseBodyCertificateExternalMetadata4(v GetCertificate200JSONResponseBodyCertificateExternalMetadata4) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata4 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata4
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata4(v GetCertificate200JSONResponseBodyCertificateExternalMetadata4) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -119282,6 +119840,179 @@ func (c *ClientWithResponses) UpdateDigicertCertificateAuthorityV1WithBodyWithRe
 	req.pathParam("id", id)
 	req.setBody(contentType, body)
 	res := new(UpdateDigicertCertificateAuthorityV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListGcpCasCertificateAuthoritiesV1Response is the answer to ListGcpCasCertificateAuthoritiesV1.
+type ListGcpCasCertificateAuthoritiesV1Response struct {
+	Response
+	JSON200 *[]struct {
+		Configuration struct {
+			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
+			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
+			CaPoolName string `json:"caPoolName"`
+
+			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a DevOps tier pool can't be revoked.
+			Tier ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyConfigurationTier `json:"tier"`
+		} `json:"configuration"`
+		EnableDirectIssuance *bool                                                       `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                       `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID                                          `json:"id"`
+		Name                 string                                                      `json:"name"`
+		ProjectId            string                                                      `json:"projectId"`
+		Status               ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatus `json:"status"`
+		Type                 ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyType   `json:"type"`
+	}
+}
+
+// ListGcpCasCertificateAuthoritiesV1WithResponse calls GET /api/v1/cert-manager/ca/gcp-cas.
+func (c *ClientWithResponses) ListGcpCasCertificateAuthoritiesV1WithResponse(ctx context.Context, params *ListGcpCasCertificateAuthoritiesV1Params, reqEditors ...RequestEditorFn) (*ListGcpCasCertificateAuthoritiesV1Response, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/cert-manager/ca/gcp-cas")
+	if params != nil {
+		req.queryParam("projectId", params.ProjectId)
+	}
+	res := new(ListGcpCasCertificateAuthoritiesV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateGcpCasCertificateAuthorityV1Response is the answer to CreateGcpCasCertificateAuthorityV1.
+type CreateGcpCasCertificateAuthorityV1Response struct {
+	Response
+	JSON200 *struct {
+		Configuration struct {
+			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
+			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
+			CaPoolName string `json:"caPoolName"`
+
+			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a DevOps tier pool can't be revoked.
+			Tier CreateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier `json:"tier"`
+		} `json:"configuration"`
+		EnableDirectIssuance *bool                                                       `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                       `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID                                          `json:"id"`
+		Name                 string                                                      `json:"name"`
+		ProjectId            string                                                      `json:"projectId"`
+		Status               CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus `json:"status"`
+		Type                 CreateGcpCasCertificateAuthorityV1200JSONResponseBodyType   `json:"type"`
+	}
+}
+
+// CreateGcpCasCertificateAuthorityV1WithResponse calls POST /api/v1/cert-manager/ca/gcp-cas with a typed body.
+func (c *ClientWithResponses) CreateGcpCasCertificateAuthorityV1WithResponse(ctx context.Context, body CreateGcpCasCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGcpCasCertificateAuthorityV1Response, error) {
+	return c.CreateGcpCasCertificateAuthorityV1WithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateGcpCasCertificateAuthorityV1WithBodyWithResponse calls POST /api/v1/cert-manager/ca/gcp-cas.
+func (c *ClientWithResponses) CreateGcpCasCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateGcpCasCertificateAuthorityV1Response, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/cert-manager/ca/gcp-cas")
+	req.setBody(contentType, body)
+	res := new(CreateGcpCasCertificateAuthorityV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteGcpCasCertificateAuthorityV1Response is the answer to DeleteGcpCasCertificateAuthorityV1.
+type DeleteGcpCasCertificateAuthorityV1Response struct {
+	Response
+	JSON200 *struct {
+		Configuration struct {
+			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
+			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
+			CaPoolName string `json:"caPoolName"`
+
+			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a DevOps tier pool can't be revoked.
+			Tier DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier `json:"tier"`
+		} `json:"configuration"`
+		EnableDirectIssuance *bool                                                       `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                       `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID                                          `json:"id"`
+		Name                 string                                                      `json:"name"`
+		ProjectId            string                                                      `json:"projectId"`
+		Status               DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatus `json:"status"`
+		Type                 DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyType   `json:"type"`
+	}
+}
+
+// DeleteGcpCasCertificateAuthorityV1WithResponse calls DELETE /api/v1/cert-manager/ca/gcp-cas/{id}.
+func (c *ClientWithResponses) DeleteGcpCasCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteGcpCasCertificateAuthorityV1Response, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/cert-manager/ca/gcp-cas/{id}")
+	req.pathParam("id", id)
+	res := new(DeleteGcpCasCertificateAuthorityV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetGcpCasCertificateAuthorityV1Response is the answer to GetGcpCasCertificateAuthorityV1.
+type GetGcpCasCertificateAuthorityV1Response struct {
+	Response
+	JSON200 *struct {
+		Configuration struct {
+			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
+			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
+			CaPoolName string `json:"caPoolName"`
+
+			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a DevOps tier pool can't be revoked.
+			Tier GetGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier `json:"tier"`
+		} `json:"configuration"`
+		EnableDirectIssuance *bool                                                    `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                    `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID                                       `json:"id"`
+		Name                 string                                                   `json:"name"`
+		ProjectId            string                                                   `json:"projectId"`
+		Status               GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatus `json:"status"`
+		Type                 GetGcpCasCertificateAuthorityV1200JSONResponseBodyType   `json:"type"`
+	}
+}
+
+// GetGcpCasCertificateAuthorityV1WithResponse calls GET /api/v1/cert-manager/ca/gcp-cas/{id}.
+func (c *ClientWithResponses) GetGcpCasCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetGcpCasCertificateAuthorityV1Response, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/cert-manager/ca/gcp-cas/{id}")
+	req.pathParam("id", id)
+	res := new(GetGcpCasCertificateAuthorityV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateGcpCasCertificateAuthorityV1Response is the answer to UpdateGcpCasCertificateAuthorityV1.
+type UpdateGcpCasCertificateAuthorityV1Response struct {
+	Response
+	JSON200 *struct {
+		Configuration struct {
+			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
+			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
+			CaPoolName string `json:"caPoolName"`
+
+			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a DevOps tier pool can't be revoked.
+			Tier UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier `json:"tier"`
+		} `json:"configuration"`
+		EnableDirectIssuance *bool                                                       `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                       `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID                                          `json:"id"`
+		Name                 string                                                      `json:"name"`
+		ProjectId            string                                                      `json:"projectId"`
+		Status               UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus `json:"status"`
+		Type                 UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyType   `json:"type"`
+	}
+}
+
+// UpdateGcpCasCertificateAuthorityV1WithResponse calls PATCH /api/v1/cert-manager/ca/gcp-cas/{id} with a typed body.
+func (c *ClientWithResponses) UpdateGcpCasCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, body UpdateGcpCasCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateGcpCasCertificateAuthorityV1Response, error) {
+	return c.UpdateGcpCasCertificateAuthorityV1WithBodyWithResponse(ctx, id, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateGcpCasCertificateAuthorityV1WithBodyWithResponse calls PATCH /api/v1/cert-manager/ca/gcp-cas/{id}.
+func (c *ClientWithResponses) UpdateGcpCasCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateGcpCasCertificateAuthorityV1Response, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/cert-manager/ca/gcp-cas/{id}")
+	req.pathParam("id", id)
+	req.setBody(contentType, body)
+	res := new(UpdateGcpCasCertificateAuthorityV1Response)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -148647,8 +149378,11 @@ type ListGatewaysResponse struct {
 		} `json:"identity"`
 		IdentityId *openapi_types.UUID `json:"identityId,omitempty"`
 		Name       string              `json:"name"`
-		RelayId    *openapi_types.UUID `json:"relayId,omitempty"`
-		UpdatedAt  time.Time           `json:"updatedAt"`
+
+		// RecommendedCliVersion Newest Infisical CLI release, such as 0.46.0, when Infisical recommends updating the gateway to it: as soon as a newer minor or major version or a newer release marked urgent is out, or once a newer patch release has been out for 30 days. Null when no update is recommended, the gateway runs a build from source, or Infisical's update check is off or hasn't read the CLI releases from GitHub in the last 7 days.
+		RecommendedCliVersion *string             `json:"recommendedCliVersion"`
+		RelayId               *openapi_types.UUID `json:"relayId,omitempty"`
+		UpdatedAt             time.Time           `json:"updatedAt"`
 	}
 }
 
@@ -151954,8 +152688,11 @@ type GetGatewayResponse struct {
 		Id                   openapi_types.UUID  `json:"id"`
 		IdentityId           *openapi_types.UUID `json:"identityId,omitempty"`
 		Name                 string              `json:"name"`
-		RelayId              *openapi_types.UUID `json:"relayId,omitempty"`
-		UpdatedAt            time.Time           `json:"updatedAt"`
+
+		// RecommendedCliVersion Newest Infisical CLI release, such as 0.46.0, when Infisical recommends updating the gateway to it: as soon as a newer minor or major version or a newer release marked urgent is out, or once a newer patch release has been out for 30 days. Null when no update is recommended, the gateway runs a build from source, or Infisical's update check is off or hasn't read the CLI releases from GitHub in the last 7 days.
+		RecommendedCliVersion *string             `json:"recommendedCliVersion"`
+		RelayId               *openapi_types.UUID `json:"relayId,omitempty"`
+		UpdatedAt             time.Time           `json:"updatedAt"`
 	}
 }
 

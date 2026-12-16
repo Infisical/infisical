@@ -1,7 +1,11 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 
 import { TAgentVaultServiceHookInput, TAgentVaultServiceHookView } from "../agent-vault-hook/agent-vault-hook-fns";
-import { AgentVaultOauthRegistration } from "../agent-vault-oauth/agent-vault-oauth-types";
+import {
+  AgentVaultOauthClientAuthMethod,
+  AgentVaultOauthRegistration,
+  TAgentVaultOauthServiceSettings
+} from "../agent-vault-oauth/agent-vault-oauth-types";
 import { TOnBehalfOfUser } from "../agent-vault-session/agent-vault-session-types";
 import {
   AgentVaultCredentialType,
@@ -40,15 +44,31 @@ export type TAgentVaultCredentialInput =
   | { type: AgentVaultCredentialType.Passthrough }
   | {
       type: AgentVaultCredentialType.OAuth;
-      // The admin's own sign-in. Absent when the sign-in is left to each member or comes from an OAuth variable.
+      // A sign-in the caller finished in the dashboard, whose tokens and settings the service keeps.
       authorizationId?: string;
       // The key of the global OAuth variable whose sign-in the service sends.
       variable?: string;
       memberProvidedFields?: TAgentVaultBearerMemberField[];
-      // The client every member signs in with, only when the sign-in is left to them.
-      clientId?: string;
+      // Your own OAuth app: the one the service signs in with, or when the sign-in is left to members, the one every
+      // member signs in with. Null on an update goes back to registering a client at each sign-in.
+      clientId?: string | null;
       clientSecret?: string;
       registration?: AgentVaultOauthRegistration.Dynamic;
+      // The settings of the service's own sign-in, as an OAuth variable takes them. On an update, null clears one and
+      // an omitted one keeps what is stored.
+      serverUrl?: string | null;
+      issuer?: string | null;
+      authorizationEndpoint?: string | null;
+      tokenEndpoint?: string | null;
+      tokenEndpointAuthMethod?: AgentVaultOauthClientAuthMethod | null;
+      scopes?: string[];
+      resource?: string | null;
+      clientName?: string | null;
+      redirectUri?: string | null;
+      // Tokens the caller already holds, stored as sent, for a provider set up by hand.
+      accessToken?: string;
+      refreshToken?: string;
+      expiresAt?: string;
     }
   | {
       type: AgentVaultCredentialType.SshKey;
@@ -73,11 +93,14 @@ export type TAgentVaultOauthCredentialSummary = {
   variable?: { id: string; key: string };
   // Absent when each member signs in: there is no shared connection to describe, and each member reads their own.
   status?: AgentVaultOauthStatus;
-  // Absent for an OAuth variable that hasn't been signed in to yet.
+  // Absent until the service or its OAuth variable is signed in to.
   issuer?: string;
   // Only when each member signs in.
   registration?: AgentVaultOauthRegistration;
   clientId?: string | null;
+  // The settings of the service's own sign-in, for those who can edit services. Absent on an MCP service connected
+  // before settings were kept, and on every other source.
+  settings?: TAgentVaultOauthServiceSettings;
   grantedScopes: string[];
   requiredScopes: string[];
   // Left out for members: they describe the admin's sign-in, not the service's setup.
