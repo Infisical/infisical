@@ -159,7 +159,7 @@ const setup = ({
     ...structuredClone({ ...row, encryptedValue: null }),
     encryptedValue: row.encryptedValue ? Buffer.from(row.encryptedValue) : null
   });
-  const permissions = { canEditVariables, canReadVariables, isProjectMember: true };
+  const permissions = { canEditVariables, canReadVariables, canEditBundles, isProjectMember: true };
   // Rebuilt per call since a test can take a variable permission away after setup.
   const permissionOf = () =>
     Permission.fromRules({
@@ -184,7 +184,7 @@ const setup = ({
           action: ProjectPermissionAgentVaultAccessBundleActions.Read,
           subject: ProjectPermissionSub.AgentVaultAccessBundles
         },
-        ...(canEditBundles
+        ...(permissions.canEditBundles
           ? [
               {
                 action: ProjectPermissionAgentVaultAccessBundleActions.Edit,
@@ -3765,7 +3765,7 @@ describe("a saved service's own sign-in", () => {
     });
   });
 
-  test("a reconnect at another issuer keeps no saved client secret, so the next one can't send it there", async () => {
+  test("a reconnect at another issuer asks for the client secret again instead of signing in without it", async () => {
     const env = setup();
     env.rows.set(SERVICE_ID, {
       ...notConnectedService({ redirectUri: API_REDIRECT_URI, clientId: "my-app" }),
@@ -3780,18 +3780,70 @@ describe("a saved service's own sign-in", () => {
       issuer: "https://previous-issuer.example.com"
     };
 
-    const { authorization } = await startServiceSignIn(env);
-    expect(
-      openBytes<{ clientSecret?: string }>(
-        Buffer.from(storedAuthorization(env, authorization!.id).sealedPending, "base64")
-      ).clientSecret
-    ).toBeUndefined();
-    await completeServiceSignIn(env, stateOf(authorization!.authorizeUrl));
+    await expect(startServiceSignIn(env)).rejects.toMatchObject({
+      message:
+        "The provider now signs in through a different issuer, so the saved client secret wasn't sent. Enter it again to continue.",
+      details: { field: "clientSecret" }
+    });
 
+    const { authorization } = await env.service.startServiceAuthorization({
+      projectId: PROJECT_ID,
+      ctx: identityCtx,
+      serviceId: SERVICE_ID,
+      clientSecret: "re-entered-secret"
+    });
+    await completeServiceSignIn(env, stateOf(authorization!.authorizeUrl));
     expect(env.rows.get(SERVICE_ID)!.credentialConfig).toMatchObject({ issuer: "https://mcp.linear.app" });
-    expect(
-      openBytes<TAgentVaultOauthSecret>(env.rows.get(SERVICE_ID)!.encryptedCredential!).clientSecret
-    ).toBeUndefined();
+    expect(openBytes<TAgentVaultOauthSecret>(env.rows.get(SERVICE_ID)!.encryptedCredential!).clientSecret).toBe(
+      "re-entered-secret"
+    );
+  });
+
+  test("an MCP service set up by hand asks for its server as the resource, as the MCP spec does", async () => {
+    const env = setup();
+    env.rows.set(
+      SERVICE_ID,
+      notConnectedService({
+        redirectUri: API_REDIRECT_URI,
+        clientId: "my-app",
+        authorizationEndpoint: "https://auth.example.com/authorize",
+        tokenEndpoint: "https://auth.example.com/token",
+        scopes: ["read"]
+      })
+    );
+    const { authorization } = await startServiceSignIn(env);
+    expect(new URL(authorization!.authorizeUrl).searchParams.get("resource")).toBe(SERVER_URL);
+  });
+
+  test("a sign-in started for another service can't connect this one", async () => {
+    const env = setup();
+    const OTHER_ID = "99999999-9999-4999-8999-999999999999";
+    env.rows.set(SERVICE_ID, notConnectedService({ redirectUri: API_REDIRECT_URI }));
+    env.rows.set(OTHER_ID, { ...notConnectedService({ redirectUri: API_REDIRECT_URI }), id: OTHER_ID, name: "other" });
+    const { authorization } = await env.service.startServiceAuthorization({
+      projectId: PROJECT_ID,
+      ctx: identityCtx,
+      serviceId: OTHER_ID
+    });
+
+    await expect(completeServiceSignIn(env, stateOf(authorization!.authorizeUrl))).rejects.toThrow(
+      "This sign-in was started for a different service. Send it to the service it was started for."
+    );
+    expect(env.tokenRequests).toHaveLength(0);
+    expect(env.rows.get(SERVICE_ID)!.credentialConfig).toMatchObject({ status: AgentVaultOauthStatus.NotConnected });
+  });
+
+  test("a sign-in can't be completed by an identity that has since lost the right to edit services", async () => {
+    const env = setup();
+    env.rows.set(SERVICE_ID, notConnectedService({ redirectUri: API_REDIRECT_URI }));
+    const { authorization } = await startServiceSignIn(env);
+    env.permissions.canEditBundles = false;
+
+    await expect(completeServiceSignIn(env, stateOf(authorization!.authorizeUrl))).rejects.toThrow(
+      "You can no longer edit services in this project, so this sign-in wasn't saved."
+    );
+    expect(env.rows.get(SERVICE_ID)!.credentialConfig).toMatchObject({ status: AgentVaultOauthStatus.NotConnected });
+    expect(env.rows.get(SERVICE_ID)!.encryptedCredential).toBeNull();
   });
 
   test("a client secret sent with the sign-in is the one it keeps", async () => {

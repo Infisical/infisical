@@ -90,7 +90,7 @@ import { useDebounce } from "@app/hooks/useDebounce";
 import { ProviderLabel } from "@app/pages/v4/components/provider-label";
 
 import { useOrgId, useProjectPermission } from "../../access/permissions";
-import { failed, readableFailure, saved } from "../../access/toast";
+import { failed, readableFailure, saved, toast } from "../../access/toast";
 import { useMultiStepClose } from "../../components/use-multi-step-close";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
@@ -1446,6 +1446,11 @@ export const ServiceSheet = ({
         navigable={!isCreate}
         step={step}
         onStepChange={stepClose.step((next) => {
+          // Leaving the Credential step unmounts it, which drops a sign-in still open.
+          if (signingInReason) {
+            toast({ title: signingInReason });
+            return;
+          }
           if (hasTemplateStep && next === 0) {
             if (JSON.stringify(form) !== JSON.stringify(pickedForm)) {
               setLeavingTemplate(true);

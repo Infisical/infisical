@@ -6,8 +6,12 @@ import {
   oauthServiceSignInFingerprintOf,
   TOauthService
 } from "../agent-vault-oauth/agent-vault-oauth-service-settings-fns";
-import { TAgentVaultOauthMemberConfig } from "../agent-vault-oauth/agent-vault-oauth-types";
+import {
+  AgentVaultOauthRegistration,
+  TAgentVaultOauthMemberConfig
+} from "../agent-vault-oauth/agent-vault-oauth-types";
 import { sameMemberProvidedFields } from "../agent-vault-personal-value/agent-vault-personal-value-fns";
+import { toOauthVariableSettings } from "../agent-vault-variable/agent-vault-oauth-variable-fns";
 import {
   AgentVaultBearerConfigSchema,
   TAgentVaultCredentialConfig
@@ -392,6 +396,12 @@ export const memberOauthChangeOf = ({
   target: TOauthService;
   storedTarget: TOauthService;
 }) => {
+  // An MCP service saved before settings were kept discovers its provider with the client it holds.
+  const storedSettings =
+    stored?.settings ??
+    (stored?.registration === AgentVaultOauthRegistration.Manual
+      ? toOauthVariableSettings({ clientId: stored.clientId ?? undefined })
+      : undefined);
   const sameClient =
     stored !== undefined &&
     next.registration === stored.registration &&
@@ -399,17 +409,17 @@ export const memberOauthChangeOf = ({
     next.issuer === stored.issuer &&
     !(
       next.settings &&
-      stored.settings &&
+      storedSettings &&
       isServiceOauthClientChanged(
-        { settings: stored.settings, service: storedTarget },
+        { settings: storedSettings, service: storedTarget },
         { settings: next.settings, service: target }
       )
     );
   const settingsChanged = Boolean(
     next.settings &&
-    stored?.settings &&
+    storedSettings &&
     oauthServiceSignInFingerprintOf(next.settings, target) !==
-      oauthServiceSignInFingerprintOf(stored.settings, storedTarget)
+      oauthServiceSignInFingerprintOf(storedSettings, storedTarget)
   );
   return {
     sameClient,

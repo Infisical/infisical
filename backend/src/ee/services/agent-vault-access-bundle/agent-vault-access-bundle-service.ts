@@ -765,6 +765,8 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     await agentVaultServiceVariableReferenceDAL.insertMany(rows, tx);
   };
 
+  const MEMBER_OAUTH_SECRET_MOVED_MESSAGE =
+    "The sign-in now goes to a different OAuth issuer or token endpoint, so the stored client secret won't be sent there. Enter the client secret again, or the client ID and secret of an OAuth app registered with the new provider.";
   const CREDENTIAL_CHANGED_DURING_SAVE_MESSAGE =
     "This service's credential was changed by another save while this one was in progress. Reload the service and save again.";
 
@@ -1930,6 +1932,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
 
     let memberOauth: Awaited<ReturnType<typeof agentVaultOauthService.prepareMemberOauth>> | null = null;
     let oauthMembersRebound = false;
+    let memberCarriesOwnSecret = false;
     if (endsMemberOauth && (credential?.type === AgentVaultCredentialType.OAuth || serverUrlChanged)) {
       const oauthCredential = credential?.type === AgentVaultCredentialType.OAuth ? credential : undefined;
       memberOauth = await agentVaultOauthService.prepareMemberOauth(
@@ -1954,30 +1957,60 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       });
       // A stored secret only goes where it went before: never to another issuer or token endpoint. A public client
       // sends none, so its stored one just goes.
-      if (
-        storedMemberOauth &&
-        !sameClient &&
+      const sendsStoredSecret =
         !memberOauth.clientSecret &&
         memberOauth.config.registration === AgentVaultOauthRegistration.Manual &&
         memberOauth.config.settings?.tokenEndpointAuthMethod !== AgentVaultOauthClientAuthMethod.None &&
-        memberOauth.config.clientId === storedMemberOauth.clientId &&
-        service.encryptedCredential
+        Boolean(service.encryptedCredential);
+      if (
+        storedMemberOauth &&
+        !sameClient &&
+        sendsStoredSecret &&
+        memberOauth.config.clientId === storedMemberOauth.clientId
       ) {
-        throw new BadRequestError({
-          message:
-            "The sign-in now goes to a different OAuth issuer or token endpoint, so the stored client secret won't be sent there. Enter the client secret again, or the client ID and secret of an OAuth app registered with the new provider."
-        });
+        throw new BadRequestError({ message: MEMBER_OAUTH_SECRET_MOVED_MESSAGE });
+      }
+      // A switch from the service's own sign-in keeps its client's secret for the members' sign-ins.
+      const ownSettings =
+        !storedMemberOauth && isOwnServiceOauth(service)
+          ? serviceOauthSettingsOf(
+              service.credentialConfig as TAgentVaultOauthServiceConfig | TAgentVaultOauthServiceNotConnectedConfig
+            )
+          : null;
+      const ownClientSecret =
+        ownSettings &&
+        sendsStoredSecret &&
+        memberOauth.config.settings &&
+        memberOauth.config.clientId === ownSettings.clientId
+          ? (
+              JSON.parse(
+                (await getProjectCipher(rest.projectId))
+                  .decryptor({ cipherTextBlob: service.encryptedCredential! })
+                  .toString("utf-8")
+              ) as { clientSecret?: string }
+            ).clientSecret
+          : undefined;
+      if (
+        ownClientSecret &&
+        isServiceOauthClientChanged(
+          { settings: ownSettings!, service },
+          { settings: memberOauth.config.settings!, service: memberTarget }
+        )
+      ) {
+        throw new BadRequestError({ message: MEMBER_OAUTH_SECRET_MOVED_MESSAGE });
       }
       oauthMembersRebound = membersRebound;
 
       // The admin-entered client's secret is kept unless one was sent or the client changed. Anything else the row
       // sealed (a shared sign-in's tokens, a bearer token) goes.
       let encryptedCredential: Buffer | null | undefined = null;
-      if (memberOauth.clientSecret) {
+      const memberClientSecret = memberOauth.clientSecret ?? ownClientSecret;
+      if (memberClientSecret) {
         const { encryptor } = await getProjectCipher(rest.projectId);
         encryptedCredential = encryptor({
-          plainText: Buffer.from(JSON.stringify({ clientSecret: memberOauth.clientSecret }))
+          plainText: Buffer.from(JSON.stringify({ clientSecret: memberClientSecret }))
         }).cipherTextBlob;
+        memberCarriesOwnSecret = !memberOauth.clientSecret;
       } else if (sameClient && memberOauth.config.registration === AgentVaultOauthRegistration.Manual) {
         encryptedCredential = undefined;
       }
@@ -2044,15 +2077,21 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       encryptedValue: seal(storedSubstitutionValues[index])
     }));
 
-    const ownOauth =
-      credential?.type === AgentVaultCredentialType.OAuth && staysOwnOauth && !oauthAuthorizationId
-        ? await prepareOwnOauth({
-            credential,
-            target: { type: serviceType.type, config: serviceConfig ?? service.config },
-            stored: service,
-            projectId: rest.projectId
-          })
-        : null;
+    let ownOauthCredential: Extract<TAgentVaultCredentialUpdate, { type: AgentVaultCredentialType.OAuth }> | undefined;
+    if (credential?.type === AgentVaultCredentialType.OAuth && staysOwnOauth && !oauthAuthorizationId) {
+      ownOauthCredential = credential;
+    } else if (!credential && serverUrlChanged && isOwnServiceOauth(service) && isServiceOauthNotConnected(service)) {
+      // A secret kept for the provider found from the old server must not go to the one the new server points at.
+      ownOauthCredential = { type: AgentVaultCredentialType.OAuth };
+    }
+    const ownOauth = ownOauthCredential
+      ? await prepareOwnOauth({
+          credential: ownOauthCredential,
+          target: { type: serviceType.type, config: serviceConfig ?? service.config },
+          stored: service,
+          projectId: rest.projectId
+        })
+      : null;
     if (ownOauth) {
       credentialUpdate = {
         credentialType: AgentVaultCredentialType.OAuth,
@@ -2150,6 +2189,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       // A service switched to member sign-in has no stored member config to compare, but its sign-in was still
       // prepared for the first read's server.
       if (memberOauth && memberOauth.config.serverUrl !== getServiceServerUrl(lockedServiceConfig ?? locked.config)) {
+        throw new ConflictError({ message: CREDENTIAL_CHANGED_DURING_SAVE_MESSAGE });
+      }
+      // The own client's secret was read off the first read, so a secret saved or refreshed since must not be replaced.
+      if (memberCarriesOwnSecret && !locked.encryptedCredential?.equals(service.encryptedCredential!)) {
         throw new ConflictError({ message: CREDENTIAL_CHANGED_DURING_SAVE_MESSAGE });
       }
       if (memberOauth) lockedCredentialConfig = effectiveCredentialConfig;

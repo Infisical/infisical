@@ -1033,8 +1033,8 @@ variable (see [OAuth variables](#oauth-variables)), or leave the sign-in to memb
   fails. Scopes carry over only at the same issuer.
 - **Refresh writes the row, which no other credential does, so it races admin edits.** A refresh is a
   compare-and-swap on `encryptedCredential` and a jsonb merge of only the token keys, so an admin who reauthorized
-  meanwhile keeps the newer tokens. An admin edit that keeps the tokens never writes `credentialConfig`, so it
-  can't write back token fields a refresh changed. A scope report (`missing-scopes`, its own route because it never
+  meanwhile keeps the newer tokens. An admin edit that keeps the tokens writes `credentialConfig` from the row read under the lock, so a
+  refresh that landed first is kept. A scope report (`missing-scopes`, its own route because it never
   refreshes) changes only the config, so it passes that compare; the refresh's UPDATE keeps `needs-additional-scopes` in SQL rather than in the WHERE, since
   losing the write would drop a rotated refresh token. For the same reason two scope reports can't be told apart by
   the compare, so the report unions `requiredScopes` in its UPDATE (`addRequiredScopes`), never from what it read.

@@ -531,14 +531,15 @@ export const McpToolsFields = ({
           {isAuthorizationExpired && (
             <Alert
               tone="warn"
-              title="The authorization expired"
+              title="Authorize again to reload the tools"
               actions={
                 <Button type="button" variant="outline" size="xs" onClick={onGoToCredential}>
                   Go to Credential step
                 </Button>
               }
             >
-              Authorize again on the Credential step to reload the tools. Your selection is kept.
+              The sign-in on the Credential step expired or didn&apos;t finish. Your selection is
+              kept.
             </Alert>
           )}
         </Stack>

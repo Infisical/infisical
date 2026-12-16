@@ -32,6 +32,18 @@ export const serverMessage = (error: unknown) => {
   return typeof message === "string" ? message : null;
 };
 
+// The API asks for a missing client secret in terms of its request fields. A form asks in its own words.
+export const signInStartMessage = (error: unknown) => {
+  if (
+    axios.isAxiosError<{ details?: { field?: unknown; required?: unknown } }>(error) &&
+    error.response?.data?.details?.field === "clientSecret" &&
+    error.response.data.details.required === true
+  ) {
+    return "Enter your OAuth app's client secret, then authorize again.";
+  }
+  return serverMessage(error);
+};
+
 export const useOAuthAuthorize = ({
   onAuthorized,
   onFailed
@@ -143,7 +155,7 @@ export const useOAuthAuthorize = ({
         })
         .catch((error: unknown) => {
           if (attemptRef.current !== attempt) return;
-          fail(serverMessage(error) ?? "Couldn't start the sign-in.");
+          fail(signInStartMessage(error) ?? "Couldn't start the sign-in.");
         });
     },
     [fail, stop]

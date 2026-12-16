@@ -324,7 +324,7 @@ const assertAuthorizationFitsService = (
 };
 
 export const OAUTH_SERVER_URL_NEEDS_AUTHORIZATION_MESSAGE =
-  "This service uses OAuth, so its server URL can only be changed by reauthorizing it in the Infisical UI.";
+  "This service is signed in to OAuth at its current server, so its server URL can only change along with a new sign-in. Reauthorize it, or send tokens for the new server.";
 
 const AGENT_VAULT_REAUTHORIZED_DURING_SAVE_MESSAGE =
   "This service was reauthorized by another save while this one was in progress, and that newer connection was kept. Reload the service, then authorize again if you still want to replace it.";
@@ -605,11 +605,24 @@ export const agentVaultOauthServiceFactory = ({
     // A reconnect keeps the secret stored with the tokens it replaces, or with the settings before any sign-in. A change
     // of client, or of where its token endpoint is or is found, deletes that secret, so a stored one belongs to the
     // current client. It is still only sent to the issuer it was used with.
-    const clientSecret =
-      requestedClientSecret ??
-      (settings.clientId && encryptedValue && (!connection || connection.issuer === provider.issuer)
+    const storedClientSecret =
+      settings.clientId && encryptedValue && !requestedClientSecret
         ? (await open<{ clientSecret?: string }>(projectId, encryptedValue)).clientSecret
-        : undefined);
+        : undefined;
+    // Signing in without it would fail only after the person has logged in at the provider.
+    if (
+      storedClientSecret &&
+      connection &&
+      connection.issuer !== provider.issuer &&
+      settings.tokenEndpointAuthMethod !== AgentVaultOauthClientAuthMethod.None
+    ) {
+      throw new BadRequestError({
+        message:
+          "The provider now signs in through a different issuer, so the saved client secret wasn't sent. Enter it again to continue.",
+        details: { field: "clientSecret" }
+      });
+    }
+    const clientSecret = requestedClientSecret ?? storedClientSecret;
 
     const scopes = settings.scopes.length ? settings.scopes : provider.scopes;
     // A discovered server that lists no scopes gets a sign-in without a scope parameter, as a service's own does.
@@ -636,7 +649,7 @@ export const agentVaultOauthServiceFactory = ({
       if (method && method !== AgentVaultOauthClientAuthMethod.None && !clientSecret) {
         throw new BadRequestError({
           message: `The ${noun}'s 'tokenEndpointAuthMethod' is '${method}', which needs your OAuth app's client secret. Send 'clientSecret' to start the sign-in.`,
-          details: { field: "clientSecret" }
+          details: { field: "clientSecret", required: true }
         });
       }
       // Dropped silently, the provider would answer with "invalid client", which reads like a wrong secret.
@@ -1326,12 +1339,6 @@ export const agentVaultOauthServiceFactory = ({
     });
   };
 
-  /**
-   * Writes an authorized sign-in started for a saved service into it. The caller must still be allowed to edit
-   * services, and the service must still sign in itself with the provider, client and server the sign-in started with
-   * (checked on the locked row), or the tokens could belong to one an edit has since replaced. Nothing here calls the
-   * provider.
-   */
   // The settings are unchanged since the sign-in started, so the saved secret belongs to the same client, and its tokens
   // don't depend on which of the client's secrets exchanged the code.
   const withSavedClientSecret = (
@@ -1349,6 +1356,12 @@ export const agentVaultOauthServiceFactory = ({
     };
   };
 
+  /**
+   * Writes an authorized sign-in started for a saved service into it. The caller must still be allowed to edit
+   * services, and the service must still sign in itself with the provider, client and server the sign-in started with
+   * (checked on the locked row), or the tokens could belong to one an edit has since replaced. Nothing here calls the
+   * provider.
+   */
   const writeServiceSignIn = async (
     record: TAgentVaultOauthAuthorization,
     ctx: TCompleteAuthorizationDTO["ctx"]

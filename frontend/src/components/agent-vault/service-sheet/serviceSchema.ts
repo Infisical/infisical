@@ -629,9 +629,9 @@ export const OAUTH_SIGN_IN_FAILED_REJECTION =
 
 /**
  * A sign-in for the service itself that expired, was refused, or didn't finish while its saved login could stand in
- * for it. Saving
- * then would keep the old account without saying so, so the admin authorizes again or keeps the current login. A
- * service with no login yet just stays not connected.
+ * for it. Saving then would keep the old account without saying so, so the admin authorizes again or keeps the current
+ * login. A service with no login yet just stays not connected, and so does one whose sign-in settings changed, since
+ * saving those signs it out anyway.
  */
 export const isOAuthAuthorizationRejected = (
   form: Pick<
@@ -643,6 +643,7 @@ export const isOAuthAuthorizationRejected = (
     | "memberProvidedFields"
     | "oauthAuthorizationId"
     | "oauthAuthorizationRejection"
+    | "oauthSettings"
   >,
   service: TAgentVaultService | null | undefined
 ) => {
@@ -658,7 +659,11 @@ export const isOAuthAuthorizationRejected = (
     service,
     form.serviceType === AgentVaultServiceType.Mcp ? form.serverUrl : ""
   );
-  return Boolean(stored && stored.status !== AgentVaultOauthStatus.NotConnected);
+  return Boolean(
+    stored &&
+    stored.status !== AgentVaultOauthStatus.NotConnected &&
+    !(stored.settings && isOAuthVariableSignInChanged(stored.settings, form.oauthSettings))
+  );
 };
 
 /** The settings an HTTP or MCP service signs itself in with, as saved. */

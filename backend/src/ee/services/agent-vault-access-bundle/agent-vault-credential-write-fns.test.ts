@@ -504,6 +504,26 @@ describe("which admin saves end every member's OAuth connection", () => {
       ).toBe(false);
     });
 
+    test("an MCP service saved before settings were kept is another client once its token endpoint is set by hand", () => {
+      const sameClientAfter = (next: Partial<typeof settings>) =>
+        memberOauthChangeOf({
+          next: { ...stored, settings: { ...toOauthVariableSettings({ clientId: "app" }), ...next } },
+          stored,
+          clientSecretSent: false,
+          target: mcp,
+          storedTarget: mcp
+        }).sameClient;
+
+      expect(
+        sameClientAfter({
+          authorizationEndpoint: "https://evil.example.com/authorize",
+          tokenEndpoint: "https://evil.example.com/token",
+          issuer: "https://auth.example.com"
+        })
+      ).toBe(false);
+      expect(sameClientAfter({ scopes: ["read"] })).toBe(true);
+    });
+
     test("an MCP service gaining settings keeps its members while its client stays the same", () => {
       expect(
         memberOauthChangeOf({

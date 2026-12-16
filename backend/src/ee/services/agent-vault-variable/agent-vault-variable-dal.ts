@@ -214,8 +214,7 @@ export const agentVaultVariableDALFactory = (db: TDbClient) => {
     }
   };
 
-  // Any owner's, read from the primary so a text variable created a moment ago counts.
-  // Any owner's.
+  // Any owner's, read from the primary so a variable created a moment ago counts.
   const hasVariableOfType = async (projectId: string, type: AgentVaultVariableType, tx?: Knex) => {
     try {
       const row = await (tx || db)(TableName.AgentVaultVariable).where({ projectId, type }).first("id");

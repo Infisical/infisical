@@ -295,6 +295,9 @@ export const ServiceOAuthFields = ({ projectId, service, onSignInChange }: Props
         head: (
           <Status icon={<CircleXIcon />} tone="danger" title="Couldn't Authorize">
             {state.message}
+            {stored && isStoredConnected && isSignInChanged && (
+              <> The sign-in settings changed, so saving signs the service out.</>
+            )}
           </Status>
         ),
         details:
@@ -312,9 +315,16 @@ export const ServiceOAuthFields = ({ projectId, service, onSignInChange }: Props
       };
     }
     if (isWaiting) {
+      // The saved login keeps working until the new one replaces it.
       return {
         head: (
-          <Status title={OAUTH_STATUS_LABELS[AgentVaultOauthStatus.NotConnected]}>
+          <Status
+            title={
+              OAUTH_STATUS_LABELS[
+                stored && isStoredConnected ? stored.status : AgentVaultOauthStatus.NotConnected
+              ]
+            }
+          >
             Continue in the window that opened.
           </Status>
         )
@@ -325,6 +335,15 @@ export const ServiceOAuthFields = ({ projectId, service, onSignInChange }: Props
         head: (
           <Status icon={<TriangleAlertIcon />} tone="warning" title="Authorize Again">
             The server URL changed, so authorize the server again. Its sign-in is for the old URL.
+          </Status>
+        )
+      };
+    }
+    if (isAppRedirect && !isStoredConnected) {
+      return {
+        head: (
+          <Status title={OAUTH_STATUS_LABELS[AgentVaultOauthStatus.NotConnected]}>
+            Sign in from your app. Its redirect URI finishes the sign-in there.
           </Status>
         )
       };
@@ -561,13 +580,14 @@ export const ServiceOAuthFields = ({ projectId, service, onSignInChange }: Props
                   </div>
                 </div>
                 <FieldError>{errors.oauthAuthorizationId?.message}</FieldError>
-                {rejection && isStoredConnected && !isWaiting && (
+                {rejection && isStoredConnected && !isSignInChanged && !isWaiting && (
                   <div>
                     <Button
                       type="button"
                       variant="link"
                       size="sm"
                       onClick={() => {
+                        cancel();
                         setValue("oauthAuthorizationRejection", "");
                         clearErrors("oauthAuthorizationId");
                       }}

@@ -538,7 +538,7 @@ export const eventToNameMap: { [K in EventType]: string } = {
   [EventType.AGENT_VAULT_VARIABLE_DELETE]: "Delete variable",
   [EventType.AGENT_VAULT_VARIABLE_VALUE_VIEW]: "View variable value",
   [EventType.AGENT_VAULT_OAUTH_VARIABLE_CONNECT]: "Connect OAuth variable",
-  [EventType.AGENT_VAULT_SERVICE_OAUTH_CONNECT]: "Sign in service to OAuth",
+  [EventType.AGENT_VAULT_SERVICE_OAUTH_CONNECT]: "Connect service OAuth",
   [EventType.AGENT_VAULT_PERSONAL_VALUES_SET]: "Set personal values",
   [EventType.AGENT_VAULT_PERSONAL_VALUES_DELETE]: "Remove personal values",
   [EventType.AGENT_VAULT_SKILL_CREATE]: "Create skill",

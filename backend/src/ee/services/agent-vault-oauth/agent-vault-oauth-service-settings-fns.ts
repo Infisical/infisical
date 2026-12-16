@@ -52,10 +52,12 @@ export const serviceOauthSettingsOf = (
 export const signInSettingsForService = (
   settings: TAgentVaultOauthServiceSettings,
   service: TOauthService
-): TAgentVaultOauthServiceSettings =>
-  service.type === AgentVaultServiceType.Mcp && !isManualOauthVariable(settings)
-    ? { ...settings, serverUrl: getServiceServerUrl(service.config) }
-    : settings;
+): TAgentVaultOauthServiceSettings => {
+  if (service.type !== AgentVaultServiceType.Mcp) return settings;
+  if (!isManualOauthVariable(settings)) return { ...settings, serverUrl: getServiceServerUrl(service.config) };
+  // The MCP spec asks for the server as the token's resource (RFC 8707). A provider that refuses it is retried without.
+  return { ...settings, resource: settings.resource ?? getServiceServerUrl(service.config) ?? null };
+};
 
 // The first rule the settings break for this service, with the credential field it names, or null.
 export const describeServiceOauthSettingsProblem = (

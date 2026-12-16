@@ -19,6 +19,7 @@ import {
   defaultOAuthRedirectUri,
   hostOf,
   isMemberProvidedOAuthService,
+  isOAuthAuthorizationMissing,
   isMemberSwitchBackToSaved,
   newOAuthAuthorizationId,
   OAUTH_OWN_APP_REQUIRED_ERROR,
@@ -116,6 +117,7 @@ export const ServiceOAuthSignIn = ({
     storedSettings && isOAuthVariableSignInChanged(storedSettings, settings)
   );
   const isNewlyAuthorized = Boolean(newOAuthAuthorizationId(form));
+  const isServerUrlChanged = isOAuthAuthorizationMissing(form, service);
 
   const setSettings = (values: Partial<TOAuthVariableFormValues>) => {
     patch({ oauthSettings: { ...settings, ...values } });
@@ -132,6 +134,7 @@ export const ServiceOAuthSignIn = ({
     state,
     isWaiting,
     redirectUri: startRedirectUri,
+    isOAuthAdvertised,
     authorizeWithSettings,
     cancel
   } = useOAuthAuthorize({
@@ -231,7 +234,14 @@ export const ServiceOAuthSignIn = ({
 
   const status = ((): { title: string; tone?: TTone; detail: ReactNode } => {
     if (state.status === "failed")
-      return { title: "Couldn't authorize", tone: "bad", detail: state.message };
+      return {
+        title: "Couldn't authorize",
+        tone: "bad",
+        detail:
+          stored && isStoredConnected && isSignInChanged
+            ? `${state.message} The sign-in settings changed, so saving signs the service out.`
+            : state.message
+      };
     if (isNewlyAuthorized)
       return {
         title: isStoredConnected ? "Reauthorized" : "Authorized",
@@ -239,9 +249,20 @@ export const ServiceOAuthSignIn = ({
         detail: <SmallText muted>Scopes: {scopeText(form.oauthScopes)}</SmallText>
       };
     if (isWaiting)
+      // The saved login keeps working until the new one replaces it.
       return {
-        title: OAUTH_STATUS_TEXT[AgentVaultOauthStatus.NotConnected],
+        title:
+          OAUTH_STATUS_TEXT[
+            stored && isStoredConnected ? stored.status : AgentVaultOauthStatus.NotConnected
+          ],
         detail: "Continue in the window that opened."
+      };
+    if (isServerUrlChanged)
+      return {
+        title: "Authorize again",
+        tone: "warn",
+        detail:
+          "The server URL changed, so authorize the server again. Its sign-in is for the old URL."
       };
     if (isAppRedirect && !isStoredConnected)
       return {
@@ -390,10 +411,17 @@ export const ServiceOAuthSignIn = ({
       {!isMemberProvided && (
         <Field label="Authorization" error={err("oauthAuthorizationId")}>
           <Stack gap={12}>
-            {notice === "registration" && !isWaiting && (
+            {notice === "registration" && !isWaiting && isOAuthAdvertised && (
               <Alert tone="warn" title={`${host} needs your own OAuth app`}>
                 It doesn&apos;t let Infisical register a client. Enter your OAuth app&apos;s client
                 ID and secret, then authorize again.
+              </Alert>
+            )}
+            {notice === "registration" && !isWaiting && !isOAuthAdvertised && (
+              <Alert tone="warn" title={`${host} doesn't look like it uses OAuth`}>
+                It answered, but sent no OAuth challenge and serves no OAuth metadata. Check the
+                server URL. If the server does use OAuth, enter your OAuth app&apos;s client ID and
+                secret, then authorize again.
               </Alert>
             )}
             {notice === "manual" && !isWaiting && (
@@ -417,21 +445,25 @@ export const ServiceOAuthSignIn = ({
               description={status.detail}
               actions={authorizeAction}
             />
-            {form.oauthAuthorizationRejection && isStoredConnected && !isWaiting && (
-              <div>
-                <Button
-                  type="button"
-                  variant="link"
-                  size="sm"
-                  onClick={() => {
-                    patch({ oauthAuthorizationRejection: "" });
-                    setErrors((current) => ({ ...current, oauthAuthorizationId: undefined }));
-                  }}
-                >
-                  Keep current login
-                </Button>
-              </div>
-            )}
+            {form.oauthAuthorizationRejection &&
+              isStoredConnected &&
+              !isSignInChanged &&
+              !isWaiting && (
+                <div>
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    onClick={() => {
+                      cancel();
+                      patch({ oauthAuthorizationRejection: "" });
+                      setErrors((current) => ({ ...current, oauthAuthorizationId: undefined }));
+                    }}
+                  >
+                    Keep current login
+                  </Button>
+                </div>
+              )}
           </Stack>
         </Field>
       )}

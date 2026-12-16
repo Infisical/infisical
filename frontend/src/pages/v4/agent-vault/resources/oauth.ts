@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
 
+import { signInStartMessage } from "@app/components/agent-vault/service-sheet/useOAuthAuthorize";
 import { AgentVaultOauthAuthorizationStatus } from "@app/hooks/api/agentVault/enums";
 import { isTerminalOauthAuthorizationError } from "@app/hooks/api/agentVault/queries";
 import type {
@@ -135,7 +136,7 @@ export const useOAuthAuthorize = ({
         })
         .catch((error: unknown) => {
           if (attemptRef.current !== attempt) return;
-          fail(serverMessage(error) ?? "Couldn't start the sign-in.");
+          fail(signInStartMessage(error) ?? "Couldn't start the sign-in.");
         });
     },
     [fail, stop]

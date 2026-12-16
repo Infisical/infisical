@@ -3469,7 +3469,7 @@ describe("Agent Vault V1 Router", async () => {
 
       // Sign-ins that fall back to Infisical's own callback need SITE_URL, which the e2e environment leaves unset, so
       // these name a redirect URI or stop before the link is built. The unit tests cover the callback fallback.
-      test("a service's own sign-in starts through the API with no body and finishes at its redirect URI", async () => {
+      test("a service's own sign-in starts through the API with no body, links to its redirect URI, and refuses an unknown or denied completion", async () => {
         const redirectUri = "https://app.example.com/oauth/callback";
         const { res } = await createOauthService("own-oauth-api", { type: "oauth", ...oauthSettings, redirectUri });
         expect(res.statusCode, res.payload).toBe(200);

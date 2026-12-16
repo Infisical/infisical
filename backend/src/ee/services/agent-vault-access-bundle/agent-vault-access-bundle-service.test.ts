@@ -1363,6 +1363,78 @@ describe("a service's own OAuth sign-in", () => {
     });
   });
 
+  test("moving an MCP service that isn't signed in drops a client secret kept for the old server's provider", async () => {
+    const discovered = settingsOf({ authorizationEndpoint: null, tokenEndpoint: null });
+    const mcpWithSecret = (serverUrl: string, settings = discovered): TAgentVaultServices => ({
+      ...plainService(),
+      name: "linear",
+      type: AgentVaultServiceType.Mcp,
+      hostPattern: new URL(serverUrl).host,
+      config: { serverUrl, transport: AgentVaultMcpTransport.StreamableHttp },
+      credentialType: AgentVaultCredentialType.OAuth,
+      credentialConfig: { type: AgentVaultCredentialType.OAuth, status: "not-connected", settings },
+      encryptedCredential: Buffer.from(`sealed:${JSON.stringify({ clientSecret: "admin-secret" })}`)
+    });
+    const move = (service: ReturnType<typeof buildService>["service"]) =>
+      service.updateService({
+        projectId: PROJECT_ID,
+        ctx,
+        serviceId: SERVICE_ID,
+        type: AgentVaultServiceType.Mcp,
+        serverUrl: "https://mcp-b.example.com/mcp"
+      } as never);
+
+    const moved = buildService({
+      firstRead: mcpWithSecret("https://mcp-a.example.com/mcp"),
+      locked: mcpWithSecret("https://mcp-a.example.com/mcp")
+    });
+    await move(moved.service);
+    expect(writtenColumns(moved.agentVaultServiceDAL).encryptedCredential).toBeNull();
+
+    // A provider set up by hand gets the secret at the same token endpoint wherever the server moves.
+    const manual = buildService({
+      firstRead: mcpWithSecret("https://mcp-a.example.com/mcp", settingsOf()),
+      locked: mcpWithSecret("https://mcp-a.example.com/mcp", settingsOf())
+    });
+    await move(manual.service);
+    expect(writtenColumns(manual.agentVaultServiceDAL).encryptedCredential).not.toBeNull();
+  });
+
+  test("turning on member sign-in keeps the service's own client secret while the client stays the same", async () => {
+    const switchToMembers = (extra: Record<string, unknown> = {}) => {
+      const built = buildService({ firstRead: connectedRow(), locked: connectedRow() });
+      Object.assign(built.agentVaultOauthService, {
+        prepareMemberOauth: vi.fn(
+          async ({ settings, clientSecret }: { settings: Record<string, unknown>; clientSecret?: string }) => ({
+            config: {
+              type: AgentVaultCredentialType.OAuth,
+              serverUrl: null,
+              issuer: null,
+              registration: "manual",
+              clientId: settings.clientId,
+              settings
+            },
+            clientSecret
+          })
+        )
+      });
+      return {
+        built,
+        save: updateHttpOauth(built.service, { memberProvidedFields: ["credential-value"], ...extra })
+      };
+    };
+
+    const kept = switchToMembers();
+    await kept.save;
+    expect(sealedJson(writtenColumns(kept.built.agentVaultServiceDAL).encryptedCredential)).toEqual({
+      clientSecret: "stored-secret"
+    });
+
+    const moved = switchToMembers({ tokenEndpoint: "https://other.example.com/token" });
+    await expect(moved.save).rejects.toThrow("won't be sent there");
+    expect(moved.built.agentVaultServiceDAL.updateById).not.toHaveBeenCalled();
+  });
+
   test("a member-provided service never keeps its client secret for a new token endpoint", async () => {
     const memberRow: TAgentVaultServices = {
       ...httpOauthRow(

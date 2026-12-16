@@ -269,7 +269,20 @@ const seedServices: TAgentVaultService[] = [
       requiredScopes: ["read", "write"],
       expiresAt: at(30 * DAY),
       authorizedAt: at(-21 * DAY),
-      lastError: null
+      lastError: null,
+      settings: {
+        serverUrl: null,
+        issuer: null,
+        authorizationEndpoint: null,
+        tokenEndpoint: null,
+        clientId: null,
+        registration: "dynamic",
+        tokenEndpointAuthMethod: null,
+        scopes: ["read", "write"],
+        resource: null,
+        clientName: null,
+        redirectUri: null
+      }
     },
     customHeaders: [],
     variableReferences: [],
@@ -342,6 +355,88 @@ const seedServices: TAgentVaultService[] = [
       requiredScopes: []
     },
     customHeaders: [],
+    variableReferences: [],
+    personalValues: {
+      isConfigured: false,
+      fields: [
+        {
+          field: AgentVaultVariableReferenceField.CredentialValue,
+          isSet: false,
+          updatedAt: null,
+          variableReferences: [],
+          oauth: null
+        }
+      ]
+    },
+    hook: null
+  },
+  {
+    ...base(11, "google-drive", "Read shared design docs", 1),
+    type: AgentVaultServiceType.Http,
+    hostPattern: "www.googleapis.com:443",
+    allowedMethods: [AgentVaultHttpMethod.Get],
+    allowedPathPrefixes: ["/drive/v3"],
+    credential: {
+      type: AgentVaultCredentialType.OAuth,
+      source: "service",
+      memberProvidedFields: [],
+      status: AgentVaultOauthStatus.NotConnected,
+      issuer: "https://accounts.google.com",
+      grantedScopes: [],
+      requiredScopes: [],
+      expiresAt: null,
+      authorizedAt: null,
+      lastError: null,
+      settings: {
+        serverUrl: null,
+        issuer: "https://accounts.google.com",
+        authorizationEndpoint: "https://accounts.google.com/o/oauth2/v2/auth",
+        tokenEndpoint: "https://oauth2.googleapis.com/token",
+        clientId: "1234-acme.apps.googleusercontent.com",
+        registration: "manual",
+        tokenEndpointAuthMethod: null,
+        scopes: ["https://www.googleapis.com/auth/drive.readonly"],
+        resource: null,
+        clientName: null,
+        redirectUri: null
+      }
+    },
+    customHeaders: [],
+    substitutions: [],
+    variableReferences: [],
+    hook: null
+  },
+  {
+    ...base(12, "github-api", "Open pull requests as the member who asked", 1),
+    type: AgentVaultServiceType.Http,
+    hostPattern: "api.github.com:443",
+    allowedMethods: null,
+    allowedPathPrefixes: null,
+    credential: {
+      type: AgentVaultCredentialType.OAuth,
+      source: "member",
+      memberProvidedFields: [AgentVaultVariableReferenceField.CredentialValue],
+      issuer: "https://github.com",
+      grantedScopes: [],
+      requiredScopes: [],
+      registration: "manual",
+      clientId: "Iv1.acme-agent-vault",
+      settings: {
+        serverUrl: null,
+        issuer: "https://github.com",
+        authorizationEndpoint: "https://github.com/login/oauth/authorize",
+        tokenEndpoint: "https://github.com/login/oauth/access_token",
+        clientId: "Iv1.acme-agent-vault",
+        registration: "manual",
+        tokenEndpointAuthMethod: null,
+        scopes: ["repo"],
+        resource: null,
+        clientName: null,
+        redirectUri: null
+      }
+    },
+    customHeaders: [],
+    substitutions: [],
     variableReferences: [],
     personalValues: {
       isConfigured: false,
@@ -937,6 +1032,39 @@ const BLANK_OAUTH_SERVICE_SETTINGS: TAgentVaultOauthServiceSettings = {
 
 // The settings each demo sign-in was started with, which a save that sends only its authorizationId keeps.
 const demoAuthorizationSettings = new Map<string, TAgentVaultOauthVariableSettingsInput>();
+
+// Demo hosts that answer a sign-in the ways a real provider can refuse to start one, so the form's notices show: a
+// server that doesn't use OAuth, one that won't register a client, and one whose sign-in endpoints can't be confirmed.
+const demoSignInNotReady = (url: string | null | undefined, hasClientId: boolean) => {
+  const host = url && URL.canParse(url) ? new URL(url).hostname : undefined;
+  if (host === "status.acme.dev")
+    return {
+      registrationRequired: true,
+      oauthAdvertised: false,
+      manualSetupRequired: false,
+      prefill: null
+    };
+  if (host === "auth.acme.dev" && !hasClientId)
+    return {
+      registrationRequired: true,
+      oauthAdvertised: true,
+      manualSetupRequired: false,
+      prefill: null
+    };
+  if (host === "sso.acme.dev")
+    return {
+      registrationRequired: false,
+      oauthAdvertised: true,
+      manualSetupRequired: true,
+      prefill: {
+        authorizationEndpoint: "https://sso.acme.dev/oauth2/authorize",
+        tokenEndpoint: "https://sso.acme.dev/oauth2/token",
+        issuer: "https://sso.acme.dev",
+        scopes: ["openid", "profile"]
+      }
+    };
+  return null;
+};
 
 // A service's own sign-in as the API reports it: the settings sent over the stored ones, connected by an
 // authorization, and disconnected by a change to a setting the sign-in depends on. Or, left to members, the settings
@@ -1611,13 +1739,21 @@ export const agentVaultResourcesDemo: AgentVaultResourcesAdapter = {
     }
   ),
   useCreateOauthAuthorization: fixtureMutation(
-    (params: { settings?: TAgentVaultOauthVariableSettingsInput }) => {
+    (params: { serverUrl?: string; settings?: TAgentVaultOauthVariableSettingsInput }) => {
+      const redirectUri = `${window.location.origin}/agent-vault/oauth/callback`;
+      const notReady = demoSignInNotReady(
+        params.serverUrl ?? params.settings?.serverUrl ?? params.settings?.authorizationEndpoint,
+        Boolean(params.settings?.clientId)
+      );
+      if (notReady) return { ...notReady, redirectUri, authorization: null };
       const id = crypto.randomUUID();
       if (params.settings) demoAuthorizationSettings.set(id, params.settings);
       return {
         registrationRequired: false as const,
+        manualSetupRequired: false,
+        prefill: null,
         oauthAdvertised: true,
-        redirectUri: `${window.location.origin}/agent-vault/oauth/callback`,
+        redirectUri,
         authorization: { id, authorizeUrl: "about:blank" }
       };
     }

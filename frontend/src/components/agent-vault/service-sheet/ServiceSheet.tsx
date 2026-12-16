@@ -1033,7 +1033,8 @@ export const ServiceSheet = ({
       oauthUsesVariable,
       memberProvidedFields,
       oauthAuthorizationId,
-      oauthAuthorizationRejection
+      oauthAuthorizationRejection,
+      oauthSettings
     },
     service
   );
