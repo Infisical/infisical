@@ -349,7 +349,7 @@ export const CertificateManagementModal = ({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
           <Button variant="project" onClick={handleSaveCertificates}>

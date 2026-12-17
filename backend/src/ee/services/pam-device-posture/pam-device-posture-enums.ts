@@ -1,4 +1,4 @@
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 
 export enum PamDevicePostureProvider {
   SentinelOne = "sentinelone"
@@ -47,8 +47,8 @@ export const PAM_DEVICE_POSTURE_PROVIDER_NAMES: Record<PamDevicePostureProvider,
   [PamDevicePostureProvider.SentinelOne]: "SentinelOne"
 };
 
-export const PAM_DEVICE_POSTURE_PROVIDER_APPS: Record<PamDevicePostureProvider, AppConnection> = {
-  [PamDevicePostureProvider.SentinelOne]: AppConnection.SentinelOne
+export const PAM_DEVICE_POSTURE_PROVIDER_APPS: Record<PamDevicePostureProvider, AppConnectionProvider> = {
+  [PamDevicePostureProvider.SentinelOne]: AppConnectionProvider.SentinelOne
 };
 
 export const PAM_DEVICE_POSTURE_CHECK_LABELS: Record<PamDevicePostureCheck, string> = {

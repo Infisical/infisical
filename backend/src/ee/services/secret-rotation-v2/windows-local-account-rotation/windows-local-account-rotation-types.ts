@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TSmbConnection } from "@app/services/app-connection/smb";
+import { TSmbConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateWindowsLocalAccountRotationSchema,

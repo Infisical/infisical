@@ -6,9 +6,14 @@ import { GitLabSecretScanningFactory } from "./gitlab-secret-scanning-factory";
 const show = vi.fn();
 const all = vi.fn();
 
-vi.mock("@app/services/app-connection/gitlab/gitlab-connection-fns", () => ({
-  getGitLabConnectionClient: vi.fn(async () => ({ Projects: { show, all } })),
-  getGitLabInstanceUrl: vi.fn()
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  GitLabClient: class {
+    // eslint-disable-next-line class-methods-use-this
+    createSdkClient() {
+      return { Projects: { show, all } };
+    }
+  }
 }));
 
 const GROUP_ID = 7;

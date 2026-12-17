@@ -4,6 +4,14 @@ import { z } from "zod";
 
 import { TPkiDiscoveryConfigs } from "@app/db/schemas";
 import {
+  AppConnectionProvider,
+  kubernetesClusterTarget,
+  KUBERNETES_DEFAULT_API_PORT,
+  KUBERNETES_IN_CLUSTER_API_HOST,
+  KubernetesConnectionMethod,
+  TKubernetesServiceAccountTokenCredentials
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   GatewayProxyProtocol,
   KubernetesScanAuthMethod,
   KubernetesScanFailureKind,
@@ -14,14 +22,6 @@ import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import {
-  getKubernetesClusterTarget,
-  KUBERNETES_DEFAULT_API_PORT,
-  KUBERNETES_IN_CLUSTER_API_HOST,
-  KubernetesConnectionMethod,
-  TKubernetesServiceAccountTokenCredentials
-} from "@app/services/app-connection/kubernetes";
 
 import { computeLocationFingerprint } from "./pki-discovery-fns";
 import {
@@ -125,7 +125,7 @@ type TScannedCluster = TResolvedCluster & { clusterId: string };
 const KUBERNETES_SCAN_TYPE: THostScanType = {
   discoveryType: PkiDiscoveryType.Kubernetes,
   label: "Kubernetes",
-  app: AppConnection.Kubernetes,
+  app: AppConnectionProvider.Kubernetes,
   capability: HostScanCapability.KubernetesCertificateScan
 };
 
@@ -157,7 +157,7 @@ export const resolveKubernetesCluster = async (
   }
 
   const credentials = resolved.credentials as TKubernetesServiceAccountTokenCredentials;
-  const target = getKubernetesClusterTarget(credentials.url);
+  const target = kubernetesClusterTarget(credentials.url);
   const [targetHost] = await verifyHostInputValidity({ host: target.host, isGateway: true, isDynamicSecret: false });
   return {
     ...base,
@@ -564,7 +564,7 @@ const scanKubernetesConnection = async (
   const issues: string[] = [];
   try {
     const cluster = await resolveKubernetesCluster(connection, run.orgId, deps);
-    const listing = await withConnectionScanSlot(cluster.connectionId, AppConnection.Kubernetes, deps, () =>
+    const listing = await withConnectionScanSlot(cluster.connectionId, AppConnectionProvider.Kubernetes, deps, () =>
       runKubernetesCertificateScan(cluster, run.targetConfig.namespaces, deps)
     );
     if (!isWithinRequestedNamespaces(listing, run.targetConfig.namespaces)) {

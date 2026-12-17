@@ -10,6 +10,7 @@ import { PamAccountType, type TPamAccount } from "@app/hooks/api/pam";
 import { errorMessage } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import type { TWebAccessChannel } from "../../data/pam/web-access/contract";
+import { useGatedWebAccess } from "./access-gate";
 import {
   accessErrorCode,
   MFA_FAILED,
@@ -29,7 +30,7 @@ export const TerminalSession = ({
   reason?: string;
   mfaSessionId?: string;
 }) => {
-  const webAccess = useV4Adapter("pam").useWebAccess();
+  const webAccess = useGatedWebAccess();
   const runMfa = useV4Adapter("pamAccess").useMfaChallenge();
   const isSSH = account.accountType === PamAccountType.SSH;
   const [status, setStatus] = useState<TerminalStatus>("connecting");

@@ -10,8 +10,8 @@ import {
   TSecretScanningScans
 } from "@app/db/schemas";
 import { TAlertChannelInput } from "@app/domains/platform/alerting/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import {
   TBitbucketDataSource,
@@ -53,7 +53,6 @@ import {
   GitRepositoryScanFindingDetailsSchema,
   SecretScanningFindingLocationSchema
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 
 export type TSecretScanningDataSource = TGitHubDataSource | TBitbucketDataSource | TGitLabDataSource;
 
@@ -336,8 +335,7 @@ export type TSecretScanningFactoryUpdateWebhook<
 >;
 
 export type TSecretScanningFactoryParams = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "updateById">;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   instanceConfigService: TInstanceConfigService;
 };
 

@@ -7,6 +7,7 @@ import {
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TConnectionAccessService, AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -43,11 +44,9 @@ import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { TActorInput } from "@app/lib/types";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 import { TCertRequestPolicy } from "@app/services/approval-policy/cert-request/cert-request-policy-types";
@@ -176,8 +175,10 @@ type TPkiApplicationEnrollmentServiceFactoryDep = {
     | "findKeytabByApplicationAndProfile"
     | "primaryNode"
   >;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "connectForProject" | "findById" | "reveal" | "saveRefreshedCredentials"
+  >;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   licenseService: TLicenseService;
@@ -208,8 +209,7 @@ export const pkiApplicationEnrollmentServiceFactory = ({
   acmeEnrollmentConfigDAL,
   scepEnrollmentConfigDAL,
   microsoftAutoenrollmentEnrollmentConfigDAL,
-  appConnectionService,
-  appConnectionDAL,
+  connectionAccessService,
   gatewayConnectionService,
   gatewayRoutingService,
   licenseService,
@@ -434,7 +434,7 @@ export const pkiApplicationEnrollmentServiceFactory = ({
                 },
                 certificatePolicyDAL
               ).catch((error: unknown) => {
-                if (error instanceof BadRequestError) return null;
+                if (isBadRequestError(error)) return null;
                 throw error;
               }),
               channelBinding: await readChannelBindingStatus(keyStore)
@@ -745,8 +745,8 @@ export const pkiApplicationEnrollmentServiceFactory = ({
           message: "A Microsoft Intune connection is required for Microsoft Intune SCEP validation."
         });
       }
-      const connection = await appConnectionService.validateAppConnectionUsageById(
-        AppConnection.MicrosoftIntune,
+      const connection = await connectionAccessService.connectForProject(
+        AppConnectionProvider.MicrosoftIntune,
         { connectionId: config.validationConnectionId, projectId },
         actor
       );
@@ -1001,10 +1001,10 @@ export const pkiApplicationEnrollmentServiceFactory = ({
               projectId,
               actor
             },
-            { appConnectionService }
+            { connectionAccessService }
           )
         : null;
-    const connection = ldapConnection ?? (await appConnectionDAL.findById(connectionId));
+    const connection = ldapConnection ?? (await connectionAccessService.findById(connectionId));
     if (!connection) {
       throw new NotFoundError({ message: `LDAP connection with ID '${connectionId}' not found.` });
     }

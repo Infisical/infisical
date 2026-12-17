@@ -19,7 +19,7 @@ import { RowButton } from "@infisical/cipher/ui/row-link";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 
-import { AgentVaultHooksUpgradeIntent } from "@app/components/license/UpgradeGate";
+import { AgentVaultHooksUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
 import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionAgentVaultHookActions,
@@ -193,6 +193,7 @@ const Hooks = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
       <Stack gap={24}>
         <PageHeader
           title="Hooks"
+          description="Let your own server allow or refuse requests from an agent."
           badges={<DocumentationLink href={AgentVaultDocs.hooks} subject="hooks" />}
           actions={
             canCreate ? (

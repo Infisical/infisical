@@ -117,6 +117,17 @@ export interface AgentVaultMcpGatewayDeleteEvent {
   };
 }
 
+export interface AgentVaultAllowedAppsUpdateEvent {
+  type: EventType.AGENT_VAULT_ALLOWED_APPS_UPDATE;
+  metadata: {
+    // Only the switches the save flipped: recognized apps by key, and the switch for every other app.
+    apps?: Partial<Record<string, boolean>>;
+    allowOtherApps?: boolean;
+    // App connections the save disconnected, including any left from a sign-in it didn't flip a switch for.
+    disconnectedAppSessionCount: number;
+  };
+}
+
 export interface AgentVaultSessionLogSettingsUpdateEvent {
   type: EventType.AGENT_VAULT_SESSION_LOG_SETTINGS_UPDATE;
   metadata: {
@@ -174,6 +185,13 @@ export type TAgentVaultServiceHookAudit = {
   tools?: string[];
 };
 
+// Recorded whole: none of it is secret, and an admin reviewing the log needs to see what stopped being masked.
+export type TAgentVaultResponseMaskingAudit = {
+  presets: string[];
+  patterns: string[];
+  jsonKeys: string[];
+};
+
 export interface AgentVaultServiceCreateEvent {
   type: EventType.AGENT_VAULT_SERVICE_CREATE;
   metadata: {
@@ -213,6 +231,8 @@ export interface AgentVaultServiceCreateEvent {
     allowedMethods?: string[] | null;
     allowedPathPrefixes?: string[] | null;
     allowedTools?: string[] | null;
+    // HTTP and MCP services only. Null when the service masks nothing.
+    responseMasking?: TAgentVaultResponseMaskingAudit | null;
     // The fields each member sets for themselves, such as credential-value or credential-username.
     memberProvidedFields?: string[];
     // Names and placeholders only. A sealed value must never reach an audit row.
@@ -273,6 +293,8 @@ export interface AgentVaultServiceUpdateEvent {
     allowedMethods?: string[] | null;
     allowedPathPrefixes?: string[] | null;
     allowedTools?: string[] | null;
+    // The masking after the update, present when the update set or cleared it.
+    responseMasking?: TAgentVaultResponseMaskingAudit | null;
     // The fields each member sets for themselves after the update, present when it touched the credential.
     memberProvidedFields?: string[];
     customHeaderNames?: string[];
@@ -781,6 +803,8 @@ export interface AgentVaultSessionMintEvent {
           allowedPathPrefixes: string[] | null;
           // Absent for every type but MCP. Null when the agent can call every tool.
           allowedTools?: string[] | null;
+          // Absent for database and SSH services. Null when the service masks nothing.
+          responseMasking?: TAgentVaultResponseMaskingAudit | null;
           customHeaderNames: string[];
           substitutionPlaceholders: string[];
           // The saved hook the service was sent with and what it checks of the service.
@@ -929,6 +953,7 @@ export type TAgentVaultAuditLogEvent =
   | AgentVaultMcpGatewayRevokeEvent
   | AgentVaultMcpGatewayDeleteEvent
   | AgentVaultSessionLogSettingsUpdateEvent
+  | AgentVaultAllowedAppsUpdateEvent
   | AgentVaultAccessBundleCreateEvent
   | AgentVaultAccessBundleUpdateEvent
   | AgentVaultAccessBundleDeleteEvent

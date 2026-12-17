@@ -7,6 +7,7 @@ import {
   CertSubjectAttributeType,
   isIssuerGeneratedExtensionOid
 } from "@app/helpers/certificateConstants";
+import type { RenewalFormData } from "@app/helpers/certificateRenewalForm";
 import {
   filterUsages,
   formatSubjectAltNames,
@@ -27,7 +28,6 @@ import {
   TRenewCertificateAttributes
 } from "@app/hooks/api/certificates/types";
 import type { TemplateConstraints } from "@app/hooks/useCertificatePolicy";
-import type { RenewalFormData } from "@app/pages/cert-manager/CertificatesPage/components/CertificateRenewalModal";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 

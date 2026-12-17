@@ -222,7 +222,7 @@ export const useDeleteAgentVaultAccessBundle = (projectId: string) => {
         queryKey: agentVaultKeys.variables(currentOrg.id, projectId)
       });
       queryClient.invalidateQueries({ queryKey: agentVaultKeys.skills(currentOrg.id, projectId) });
-      // The services it held list it, and the sidebar's setup count covers it.
+      // The services it held list it, in the Access column and on members' Services page.
       queryClient.invalidateQueries({
         queryKey: agentVaultKeys.services(currentOrg.id, projectId)
       });
@@ -700,6 +700,9 @@ const invalidateMembers = (
 ) => {
   queryClient.invalidateQueries({ queryKey: agentVaultKeys.members(orgId, projectId) });
   queryClient.invalidateQueries({ queryKey: agentVaultKeys.accessBundles(orgId, projectId) });
+  // A removal takes the member's service and skill grants, which the services' access counts include.
+  queryClient.invalidateQueries({ queryKey: agentVaultKeys.services(orgId, projectId) });
+  queryClient.invalidateQueries({ queryKey: agentVaultKeys.skills(orgId, projectId) });
 };
 
 export const useAddAgentVaultMembers = (projectId: string) => {

@@ -431,6 +431,14 @@ const SqlDatabaseFields = ({
       const imported = getSqlDatabaseVaultImportValues(role);
       setValue("name", imported.name);
       setValue("inputs.client", imported.inputs.client);
+      if (imported.inputs.client) {
+        const resetValues = getSqlClientResetValues(imported.inputs.client);
+        setValue("inputs.creationStatement", resetValues.creationStatement);
+        setValue("inputs.renewStatement", resetValues.renewStatement);
+        setValue("inputs.revocationStatement", resetValues.revocationStatement);
+        setValue("inputs.port", resetValues.port);
+        setValue("inputs.passwordRequirements.length", resetValues.passwordLength);
+      }
 
       const importableInputKeys = [
         "host",

@@ -20,7 +20,7 @@ import (
 func (proj *iacProject) applying(t *testing.T) (uuid.UUID, job) {
 	t.Helper()
 	runID := proj.planned(t, "plan-and-apply")
-	confirmed, err := proj.tn.Admin.API.ConfirmIacRunWithResponse(t.Context(), proj.project.ID, runID)
+	confirmed, err := proj.tn.Admin.API.ConfirmIacRunWithResponse(t.Context(), proj.project.ID, proj.stackID, runID)
 	require.NoError(t, err)
 	require.Equalf(t, http.StatusOK, confirmed.StatusCode(), "confirming: %s", apierr.Body(confirmed.Body))
 	return runID, proj.claim(t)
@@ -35,11 +35,11 @@ func (proj *iacProject) applied(t *testing.T, serial int) {
 	apply.finish(t, 0)
 }
 
-func (proj *iacProject) lock(t *testing.T) *api.GetIacSettingsResponse {
+func (proj *iacProject) lock(t *testing.T) *api.GetIacStackResponse {
 	t.Helper()
-	res, err := proj.tn.Admin.API.GetIacSettingsWithResponse(t.Context(), proj.project.ID)
+	res, err := proj.tn.Admin.API.GetIacStackWithResponse(t.Context(), proj.project.ID, proj.stackID)
 	require.NoError(t, err)
-	require.NotNilf(t, res.JSON200, "reading the settings returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+	require.NotNilf(t, res.JSON200, "reading the stack returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	return res
 }
 
@@ -60,7 +60,7 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 		require.NoError(t, err)
 
 		// Action
-		canceled, err := operator.API.CancelIacRunWithResponse(t.Context(), proj.project.ID, runID)
+		canceled, err := operator.API.CancelIacRunWithResponse(t.Context(), proj.project.ID, proj.stackID, runID)
 		require.NoError(t, err)
 		after, err := plan.api.HeartbeatIacJobWithResponse(t.Context())
 		require.NoError(t, err)
@@ -73,7 +73,7 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 		require.NotNilf(t, after.JSON200, "the heartbeat returned %d: %s", after.StatusCode(), apierr.Body(after.Body))
 		require.True(t, after.JSON200.CancelRequested, "the executor was not told the run was canceled")
 		require.Equal(t, "canceled", proj.runStatus(t, runID))
-		require.Nil(t, proj.lock(t).JSON200.Settings.Lock, "a canceled run kept the project lock")
+		require.Nil(t, proj.lock(t).JSON200.Stack.Lock, "a canceled run kept the stack lock")
 	})
 
 	t.Run("should release the project and queue no apply when an operator discards the plan", func(t *testing.T) {
@@ -84,10 +84,10 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 		proj := newIacProject(t, tn)
 		operator := proj.project.NewUser(t, fixture.WithRoles(roleOperator))
 		runID := proj.planned(t, "plan-and-apply")
-		require.NotNil(t, proj.lock(t).JSON200.Settings.Lock, "a plan awaiting confirmation does not hold the project lock")
+		require.NotNil(t, proj.lock(t).JSON200.Stack.Lock, "a plan awaiting confirmation does not hold the stack lock")
 
 		// Action
-		discarded, err := operator.API.DiscardIacRunWithResponse(t.Context(), proj.project.ID, runID)
+		discarded, err := operator.API.DiscardIacRunWithResponse(t.Context(), proj.project.ID, proj.stackID, runID)
 		require.NoError(t, err)
 		claimed, err := proj.gateway.ClaimIacJobWithResponse(t.Context())
 
@@ -95,7 +95,7 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, discarded.StatusCode(), "discarding: %s", apierr.Body(discarded.Body))
 		require.Equal(t, "discarded", proj.runStatus(t, runID))
-		require.Nil(t, proj.lock(t).JSON200.Settings.Lock, "a discarded run kept the project lock")
+		require.Nil(t, proj.lock(t).JSON200.Stack.Lock, "a discarded run kept the stack lock")
 		require.NotNil(t, claimed.JSON200)
 		require.Nil(t, claimed.JSON200.Job, "an apply was queued for a discarded plan")
 	})
@@ -108,12 +108,12 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 		proj := newIacProject(t, tn)
 		operator := proj.project.NewUser(t, fixture.WithRoles(roleOperator))
 		runID := proj.planned(t, "plan-and-apply")
-		discarded, err := operator.API.DiscardIacRunWithResponse(t.Context(), proj.project.ID, runID)
+		discarded, err := operator.API.DiscardIacRunWithResponse(t.Context(), proj.project.ID, proj.stackID, runID)
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, discarded.StatusCode(), "discarding: %s", apierr.Body(discarded.Body))
 
 		// Action
-		retried, err := operator.API.RetryIacRunWithResponse(t.Context(), proj.project.ID, runID)
+		retried, err := operator.API.RetryIacRunWithResponse(t.Context(), proj.project.ID, proj.stackID, runID)
 
 		// Assert
 		require.NoError(t, err)
@@ -141,7 +141,7 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 		runID := proj.mustStartRun(t, operator, "plan-and-apply")
 
 		// Action
-		retried, err := operator.API.RetryIacRunWithResponse(t.Context(), proj.project.ID, runID)
+		retried, err := operator.API.RetryIacRunWithResponse(t.Context(), proj.project.ID, proj.stackID, runID)
 
 		// Assert
 		require.NoError(t, err)
@@ -160,7 +160,7 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 		runID := proj.planned(t, "speculative")
 
 		// Action
-		retried, err := viewer.API.RetryIacRunWithResponse(t.Context(), proj.project.ID, runID)
+		retried, err := viewer.API.RetryIacRunWithResponse(t.Context(), proj.project.ID, proj.stackID, runID)
 
 		// Assert
 		require.NoError(t, err)
@@ -182,7 +182,7 @@ func TestIacRun_CancelAndDiscard(t *testing.T) {
 		appended, err := plan.api.AppendIacJobLogsWithBodyWithResponse(t.Context(), "application/octet-stream",
 			bytes.NewReader([]byte("Plan: 1 to add, 0 to change, 0 to destroy.\n")))
 		require.NoError(t, err)
-		logs, err := viewer.API.GetIacRunLogsWithResponse(t.Context(), proj.project.ID, runID, nil)
+		logs, err := viewer.API.GetIacRunLogsWithResponse(t.Context(), proj.project.ID, proj.stackID, runID, nil)
 
 		// Assert
 		require.NoError(t, err)
@@ -262,17 +262,17 @@ func TestIacState(t *testing.T) {
 		proj := newIacProject(t, tn)
 		viewer := proj.project.NewUser(t, fixture.WithRoles(roleViewer))
 		proj.applied(t, 1)
-		versions, err := tn.Admin.API.ListIacStateVersionsWithResponse(t.Context(), proj.project.ID, nil)
+		versions, err := tn.Admin.API.ListIacStateVersionsWithResponse(t.Context(), proj.project.ID, proj.stackID, nil)
 		require.NoError(t, err)
 		require.NotNil(t, versions.JSON200)
 		versionID := uuid.MustParse(versions.JSON200.Versions[0].Id)
 
 		// Action
-		summary, err := viewer.API.GetIacStateVersionWithResponse(t.Context(), proj.project.ID, versionID)
+		summary, err := viewer.API.GetIacStateVersionWithResponse(t.Context(), proj.project.ID, proj.stackID, versionID)
 		require.NoError(t, err)
-		raw, err := viewer.API.DownloadIacStateVersionWithResponse(t.Context(), proj.project.ID, versionID)
+		raw, err := viewer.API.DownloadIacStateVersionWithResponse(t.Context(), proj.project.ID, proj.stackID, versionID)
 		require.NoError(t, err)
-		asAdmin, err := tn.Admin.API.DownloadIacStateVersionWithResponse(t.Context(), proj.project.ID, versionID)
+		asAdmin, err := tn.Admin.API.DownloadIacStateVersionWithResponse(t.Context(), proj.project.ID, proj.stackID, versionID)
 
 		// Assert
 		require.NoError(t, err)
@@ -440,11 +440,9 @@ func TestIacVcsConnection(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		proj := newIacProject(t, tn)
-		save := func(paths []string) *api.SaveIacVcsConnectionResponse {
-			res, err := tn.Admin.API.SaveIacVcsConnectionWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
-				fixturepam.JSONBody(t, map[string]any{
-					"appConnectionId": proj.appConn, "repository": proj.repo, "branch": branch, "triggerPaths": paths,
-				}))
+		save := func(paths []string) *api.UpdateIacStackResponse {
+			res, err := tn.Admin.API.UpdateIacStackWithBodyWithResponse(t.Context(), proj.project.ID, proj.stackID, "application/json",
+				fixturepam.JSONBody(t, map[string]any{"triggerPaths": paths}))
 			require.NoError(t, err)
 			return res
 		}
@@ -455,12 +453,12 @@ func TestIacVcsConnection(t *testing.T) {
 
 		// Assert
 		require.NotNilf(t, under.JSON200, "saving a directory returned %d: %s", under.StatusCode(), apierr.Body(under.Body))
-		require.Equal(t, []string{"infra/modules", "app/[locale]"}, under.JSON200.Connection.TriggerPaths)
+		require.Equal(t, []string{"infra/modules", "app/[locale]"}, under.JSON200.Stack.TriggerPaths)
 		require.Equal(t, http.StatusBadRequest, pattern.StatusCode())
 		require.Contains(t, apierr.Body(pattern.Body), "'infra/*.tf' is a pattern")
-		connection, err := tn.Admin.API.GetIacVcsConnectionWithResponse(t.Context(), proj.project.ID)
+		stack, err := tn.Admin.API.GetIacStackWithResponse(t.Context(), proj.project.ID, proj.stackID)
 		require.NoError(t, err)
-		require.NotNil(t, connection.JSON200)
-		require.Equal(t, []string{"infra/modules", "app/[locale]"}, connection.JSON200.Connection.TriggerPaths)
+		require.NotNil(t, stack.JSON200)
+		require.Equal(t, []string{"infra/modules", "app/[locale]"}, stack.JSON200.Stack.TriggerPaths)
 	})
 }

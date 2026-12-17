@@ -1,6 +1,7 @@
 import { join } from "path";
 import { ProbotOctokit } from "probot";
 
+import { GitHubRadarClient, TGitHubRadarConnection } from "@app/domains/platform/app-connections/ce/module";
 import {
   SecretScanningDataSource,
   SecretScanningScanTrigger
@@ -27,11 +28,6 @@ import {
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-types";
 import { BadRequestError } from "@app/lib/errors";
 import { BasicRepositoryRegex } from "@app/lib/regex";
-import {
-  getGitHubRadarClient,
-  listGitHubRadarRepositories,
-  TGitHubRadarConnection
-} from "@app/services/app-connection/github-radar";
 
 import {
   createPullRequestScanReport,
@@ -95,7 +91,7 @@ export const GitHubSecretScanningFactory = ({ instanceConfigService }: TSecretSc
   const listRawResources: TSecretScanningFactoryListRawResources<TGitHubDataSourceWithConnection> = async (
     dataSource
   ) => {
-    const repos = await listGitHubRadarRepositories(dataSource.connection, instanceConfigService);
+    const repos = await new GitHubRadarClient(dataSource.connection, instanceConfigService).listRepositories();
 
     return repos.map(({ id, full_name }) => ({
       name: full_name,
@@ -107,7 +103,10 @@ export const GitHubSecretScanningFactory = ({ instanceConfigService }: TSecretSc
     { connection },
     externalId
   ) => {
-    const client = await getGitHubRadarClient(connection, instanceConfigService);
+    const client = await getGitHubRadarInstallationOctokit(
+      connection.credentials.installationId,
+      instanceConfigService
+    );
 
     try {
       // GitHub serves a repository by its ID on this route, which its REST reference doesn't list.

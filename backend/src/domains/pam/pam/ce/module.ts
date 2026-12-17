@@ -5,6 +5,7 @@ import { TProjectResourcePermissionService, TProjectsService } from "@app/domain
 
 import { PamPermissionService, TPamPermissionService } from "./services/pam-permission/service";
 
+export * from "./models/pam-connection-providers";
 export * from "./models/pam-project-roles";
 export * from "./models/pam-resource-roles";
 export * from "./models/permissions/pam-roles";

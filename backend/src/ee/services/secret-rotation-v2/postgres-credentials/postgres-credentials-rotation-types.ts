@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TPostgresConnection } from "@app/services/app-connection/postgres";
+import { TPostgresConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreatePostgresCredentialsRotationSchema,

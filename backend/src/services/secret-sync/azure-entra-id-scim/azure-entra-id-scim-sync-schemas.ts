@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -78,7 +78,7 @@ export const UpdateAzureEntraIdScimSyncSchema = GenericUpdateSecretSyncFieldsSch
 export const AzureEntraIdScimSyncListItemSchema = z
   .object({
     name: z.literal("Azure Entra ID SCIM"),
-    connection: z.literal(AppConnection.AzureEntraId),
+    connection: z.literal(AppConnectionProvider.AzureEntraId),
     destination: z.literal(SecretSync.AzureEntraIdScim),
     canImportSecrets: z.literal(false),
     supportsKeySchema: z.literal(false),

@@ -27,6 +27,15 @@ import {
   useProjectPermission
 } from "@app/context";
 import {
+  findInheritedGrant,
+  isRootFolderPath,
+  normalizeFolderPath
+} from "@app/helpers/folderAccess";
+import {
+  folderAccessChangeSourceOf,
+  TFolderAccessSectionActor
+} from "@app/helpers/folderAccessSectionActor";
+import {
   TFolderAccess,
   useCreateIdentityFolderAccess,
   useCreateUserFolderAccess,
@@ -36,15 +45,9 @@ import {
 import { useGetProjectFolders } from "@app/hooks/api/secretFolders/queries";
 import { analytics, AnalyticsEvent } from "@app/lib/analytics";
 import { FOLDER_ROLE_TIER_LABELS } from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.const";
-import {
-  findInheritedGrant,
-  isRootFolderPath,
-  normalizeFolderPath
-} from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
 
 import { ActorSummary } from "./ActorSummary";
 import { FolderGrantFields, useFolderGrantDraft } from "./FolderGrantFields";
-import { folderAccessChangeSourceOf, TFolderAccessSectionActor } from "./types";
 
 type Props = {
   isOpen: boolean;

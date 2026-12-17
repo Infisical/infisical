@@ -91,7 +91,9 @@ export const pkiDiscoveryConfigDALFactory = (db: TDbClient) => {
         .andWhere((qb) => {
           void qb
             .whereNull("lastScannedAt")
-            .orWhereRaw(`"lastScannedAt" + ("scanIntervalDays" * interval '1 day') < NOW()`);
+            .orWhereRaw(
+              `("lastScannedAt" AT TIME ZONE 'UTC')::date + "scanIntervalDays" <= (NOW() AT TIME ZONE 'UTC')::date`
+            );
         });
 
       return docs as TPkiDiscoveryConfigs[];

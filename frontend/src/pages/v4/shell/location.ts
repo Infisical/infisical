@@ -4,6 +4,7 @@ import type { ProjectType } from "@app/hooks/api/projects/types";
 import {
   agentVaultSections,
   infraSections,
+  infraStackSections,
   kmsSections,
   orgSections,
   pamSections,
@@ -25,6 +26,9 @@ export type ShellLocation = {
   group?: ShellNavItem;
   product?: ProjectType;
   projectId?: string;
+  /** Set inside a stack, whose pages get a sidebar level of their own under the project's. */
+  stackId?: string;
+  projectSections?: readonly ShellNavSection[];
 };
 
 export const withoutNavItems = (
@@ -85,7 +89,6 @@ const productResources = new Set([
 ]);
 const detailOwners: [RegExp, string][] = [
   [/\/(members|identities|groups|roles)\//, "access"],
-  [/^\/projects\/infra-management\/[^/]+\/runs\//, "runs"],
   [/^\/cert-manager\/certificates\//, "inventory"],
   [/^\/cert-manager\/approvals\//, "requests"],
   [/^\/cert-manager\/ca\//, "authorities"],
@@ -102,6 +105,16 @@ const locate = (path: string, isSubOrganization: boolean): Omit<ShellLocation, "
     const projectId = project[2];
     if (project[1] === "kms")
       return { level: "kms", sections: kmsSections(base), product: type, projectId };
+    const stack = project[1] === "infra-management" && path.match(/^(.+?\/stacks\/([^/]+))\//);
+    if (stack)
+      return {
+        level: "infra-stack",
+        sections: infraStackSections(stack[1]),
+        product: type,
+        projectId,
+        stackId: stack[2],
+        projectSections: infraSections(base)
+      };
     if (project[1] === "infra-management")
       return { level: "infra", sections: infraSections(base), product: type, projectId };
     if (project[1] === "agent-vault")
@@ -143,11 +156,15 @@ export const resolveShellLocation = (
     .filter(({ row }) => path === row.path || path.startsWith(`${row.path}/`))
     .sort((a, b) => b.row.path.length - a.row.path.length)[0]?.row.path;
   const onPath = rows.filter(({ row }) => row.path === longest);
+  const owner = rows.find(
+    ({ row }) => row.id === detailOwners.find(([pattern]) => pattern.test(`${path}/`))?.[1]
+  );
+  const isTabView = onPath.every(({ row }) => row.search);
   const match =
-    onPath.find(({ row }) => row.search?.selectedTab === selectedTab) ??
-    onPath[0] ??
-    rows.find(
-      ({ row }) => row.id === detailOwners.find(([pattern]) => pattern.test(`${path}/`))?.[1]
-    );
+    (isTabView && longest !== path && owner) ||
+    onPath.find(({ row }) => row.search?.selectedTab === selectedTab) ||
+    (isTabView && owner) ||
+    onPath[0] ||
+    owner;
   return { ...at, current: match?.row, group: match?.group };
 };

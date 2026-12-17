@@ -840,7 +840,7 @@ export const ORG_PERMISSION_OBJECT: Record<string, TOrgPermissionConfig> = {
       {
         value: OrgGatewayPoolPermissionActions.EditGatewayPools,
         label: "Edit Gateway Pools",
-        description: "Update gateway pool configuration"
+        description: "Rename gateway pools and add or remove their gateways"
       },
       {
         value: OrgGatewayPoolPermissionActions.DeleteGatewayPools,

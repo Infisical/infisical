@@ -2,22 +2,18 @@
 import { AxiosError } from "axios";
 
 import { TCertificateSyncs } from "@app/db/schemas";
-import { request } from "@app/lib/config/request";
+import { CloudflareClient, TCloudflareCustomCertificate } from "@app/domains/platform/app-connections/ce/module";
 import { logger } from "@app/lib/logger";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { createConnectionQueue, RateLimitConfig } from "@app/services/connection-queue";
-import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import { TCertificateMap } from "@app/services/pki-sync/pki-sync-types";
 
 import { PkiSyncError } from "../pki-sync-errors";
 import { TPkiSyncWithCredentials } from "../pki-sync-types";
 import { CloudflareBundleMethod } from "./cloudflare-custom-certificate-pki-sync-constants";
-import {
-  CloudflareEdgeCertificate,
-  TCloudflareCustomCertificatePkiSyncConfig
-} from "./cloudflare-custom-certificate-pki-sync-types";
+import { TCloudflareCustomCertificatePkiSyncConfig } from "./cloudflare-custom-certificate-pki-sync-types";
 
 const CLOUDFLARE_RATE_LIMIT_CONFIG: RateLimitConfig = {
   MAX_CONCURRENT_REQUESTS: 5,
@@ -44,14 +40,14 @@ type TCloudflareCustomCertificatePkiSyncFactoryDeps = {
   certificateDAL: Pick<TCertificateDALFactory, "findById">;
 };
 
-const getCloudflareApiToken = (pkiSync: TPkiSyncWithCredentials) => {
+const getCloudflareClient = (pkiSync: TPkiSyncWithCredentials) => {
   const credentials = pkiSync.connection.credentials as { apiToken: string; accountId: string };
   if (!credentials?.apiToken) {
     throw new PkiSyncError({
       message: "Cloudflare API token not found in connection credentials"
     });
   }
-  return credentials.apiToken;
+  return new CloudflareClient({ credentials });
 };
 
 export const buildCloudflareCertificateBundle = ({
@@ -87,11 +83,11 @@ export const cloudflareCustomCertificatePkiSyncFactory = ({
   certificateDAL
 }: TCloudflareCustomCertificatePkiSyncFactoryDeps) => {
   const listCloudflareEdgeCertificates = async (
-    apiToken: string,
+    client: CloudflareClient,
     zoneId: string,
     syncId = "unknown"
-  ): Promise<Map<string, CloudflareEdgeCertificate>> => {
-    const certificates = new Map<string, CloudflareEdgeCertificate>();
+  ): Promise<Map<string, TCloudflareCustomCertificate>> => {
+    const certificates = new Map<string, TCloudflareCustomCertificate>();
 
     let page = 1;
     const perPage = 50;
@@ -99,32 +95,16 @@ export const cloudflareCustomCertificatePkiSyncFactory = ({
 
     while (page <= totalPages) {
       const currentPage = page;
-      const response = await withRateLimitRetry(
-        () =>
-          request.get<{
-            result: CloudflareEdgeCertificate[];
-            result_info: { page: number; per_page: number; total_pages: number; total_count: number };
-          }>(
-            `${IntegrationUrls.CLOUDFLARE_API_URL}/client/v4/zones/${encodeURIComponent(zoneId)}/custom_certificates`,
-            {
-              headers: {
-                Authorization: `Bearer ${apiToken}`,
-                "Content-Type": "application/json"
-              },
-              params: {
-                page: currentPage,
-                per_page: perPage
-              }
-            }
-          ),
+      const data = await withRateLimitRetry(
+        () => client.listCustomCertificates(zoneId, { page: currentPage, perPage }),
         { operation: "list-edge-certificates", syncId }
       );
 
-      for (const cert of response.data.result) {
+      for (const cert of data.result) {
         certificates.set(cert.id, cert);
       }
 
-      totalPages = response.data.result_info.total_pages;
+      totalPages = data.result_info.total_pages;
       page += 1;
     }
 
@@ -132,7 +112,7 @@ export const cloudflareCustomCertificatePkiSyncFactory = ({
   };
 
   const syncCertificates = async (pkiSync: TPkiSyncWithCredentials, certificateMap: TCertificateMap) => {
-    const apiToken = getCloudflareApiToken(pkiSync);
+    const client = getCloudflareClient(pkiSync);
 
     const destinationConfig = pkiSync.destinationConfig as TCloudflareCustomCertificatePkiSyncConfig;
     const { zoneId } = destinationConfig;
@@ -144,7 +124,7 @@ export const cloudflareCustomCertificatePkiSyncFactory = ({
     }
 
     const existingCloudflareIds: Set<string> = new Set();
-    const edgeCerts = await listCloudflareEdgeCertificates(apiToken, zoneId, pkiSync.id);
+    const edgeCerts = await listCloudflareEdgeCertificates(client, zoneId, pkiSync.id);
     edgeCerts.forEach((_, id) => existingCloudflareIds.add(id));
 
     const existingSyncRecords = await certificateSyncDAL.findByPkiSyncId(pkiSync.id);
@@ -268,25 +248,16 @@ export const cloudflareCustomCertificatePkiSyncFactory = ({
           let cloudflareCertId: string;
 
           if (existingCloudflareId) {
-            const patchResponse = await withRateLimitRetry(
+            const patchedCertificate = await withRateLimitRetry(
               () =>
-                request.patch<{ result: CloudflareEdgeCertificate }>(
-                  `${IntegrationUrls.CLOUDFLARE_API_URL}/client/v4/zones/${encodeURIComponent(zoneId)}/custom_certificates/${existingCloudflareId}`,
-                  {
-                    certificate: fullCertificate,
-                    private_key: privateKey,
-                    bundle_method: bundleMethod
-                  },
-                  {
-                    headers: {
-                      Authorization: `Bearer ${apiToken}`,
-                      "Content-Type": "application/json"
-                    }
-                  }
-                ),
+                client.updateCustomCertificate(zoneId, existingCloudflareId, {
+                  certificate: fullCertificate,
+                  private_key: privateKey,
+                  bundle_method: bundleMethod
+                }),
               { operation: "patch-certificate", syncId: pkiSync.id }
             );
-            cloudflareCertId = patchResponse.data.result.id;
+            cloudflareCertId = patchedCertificate.id;
 
             if (cloudflareCertId !== existingCloudflareId) {
               logger.info(
@@ -300,26 +271,17 @@ export const cloudflareCustomCertificatePkiSyncFactory = ({
               );
             }
           } else {
-            const response = await withRateLimitRetry(
+            const createdCertificate = await withRateLimitRetry(
               () =>
-                request.post<{ result: CloudflareEdgeCertificate }>(
-                  `${IntegrationUrls.CLOUDFLARE_API_URL}/client/v4/zones/${encodeURIComponent(zoneId)}/custom_certificates`,
-                  {
-                    certificate: fullCertificate,
-                    private_key: privateKey,
-                    bundle_method: bundleMethod,
-                    type: "sni_custom"
-                  },
-                  {
-                    headers: {
-                      Authorization: `Bearer ${apiToken}`,
-                      "Content-Type": "application/json"
-                    }
-                  }
-                ),
+                client.createCustomCertificate(zoneId, {
+                  certificate: fullCertificate,
+                  private_key: privateKey,
+                  bundle_method: bundleMethod,
+                  type: "sni_custom"
+                }),
               { operation: "post-certificate", syncId: pkiSync.id }
             );
-            cloudflareCertId = response.data.result.id;
+            cloudflareCertId = createdCertificate.id;
           }
 
           if (certificateId) {
@@ -381,18 +343,10 @@ export const cloudflareCustomCertificatePkiSyncFactory = ({
         certificatesToRemove,
         async (cloudflareCertId) => {
           try {
-            await withRateLimitRetry(
-              () =>
-                request.delete(
-                  `${IntegrationUrls.CLOUDFLARE_API_URL}/client/v4/zones/${encodeURIComponent(zoneId)}/custom_certificates/${cloudflareCertId}`,
-                  {
-                    headers: {
-                      Authorization: `Bearer ${apiToken}`
-                    }
-                  }
-                ),
-              { operation: "delete-certificate", syncId: pkiSync.id }
-            );
+            await withRateLimitRetry(() => client.deleteCustomCertificate(zoneId, cloudflareCertId), {
+              operation: "delete-certificate",
+              syncId: pkiSync.id
+            });
 
             return { id: cloudflareCertId, success: true };
           } catch (error) {
@@ -496,7 +450,7 @@ export const cloudflareCustomCertificatePkiSyncFactory = ({
     certificateNames: string[],
     deps?: { certificateSyncDAL?: TCertificateSyncDALFactory; certificateMap?: TCertificateMap }
   ) => {
-    const apiToken = getCloudflareApiToken(pkiSync);
+    const client = getCloudflareClient(pkiSync);
 
     const destinationConfig = pkiSync.destinationConfig as TCloudflareCustomCertificatePkiSyncConfig;
     const { zoneId } = destinationConfig;
@@ -530,18 +484,10 @@ export const cloudflareCustomCertificatePkiSyncFactory = ({
       cloudflareCertIdsToRemove,
       async (cloudflareCertId) => {
         try {
-          await withRateLimitRetry(
-            () =>
-              request.delete(
-                `${IntegrationUrls.CLOUDFLARE_API_URL}/client/v4/zones/${encodeURIComponent(zoneId)}/custom_certificates/${cloudflareCertId}`,
-                {
-                  headers: {
-                    Authorization: `Bearer ${apiToken}`
-                  }
-                }
-              ),
-            { operation: "delete-specific-certificate", syncId: pkiSync.id }
-          );
+          await withRateLimitRetry(() => client.deleteCustomCertificate(zoneId, cloudflareCertId), {
+            operation: "delete-specific-certificate",
+            syncId: pkiSync.id
+          });
 
           return { id: cloudflareCertId, success: true };
         } catch (error) {

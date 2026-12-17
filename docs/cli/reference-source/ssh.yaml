@@ -1,0 +1,172 @@
+commands:
+  - id: ssh
+    command: ssh
+    body: |-
+      <Warning>
+      Infisical SSH has been removed, so these commands no longer work. SSH access is now part of Infisical PAM: set up an [SSH account](/documentation/platform/pam/accounts/ssh), then connect to it with [infisical pam access](/cli/reference#pam-access).
+      </Warning>
+  - id: ssh-add-host
+    command: ssh add-host
+    usage: "[flags]"
+    body: |-
+      <Warning>
+      Removed along with Infisical SSH, so this command no longer works. See [infisical ssh](/cli/reference#ssh).
+      </Warning>
+    flags:
+      - name: --alias
+        value: <string>
+        type: string
+        description: A friendly name for the host, shown instead of the hostname when `infisical ssh connect` asks you to pick one.
+      - name: --configure-sshd
+        type: bool
+        description: Add `TrustedUserCAKeys`, `HostKey`, and `HostCertificate` entries to `/etc/ssh/sshd_config`. Requires `--write-user-ca-to-file` and `--write-host-cert-to-file`. The command doesn't restart `sshd`.
+      - name: --force
+        type: bool
+        description: Overwrite the user CA file, the host certificate, and existing `sshd_config` entries instead of stopping when they already exist.
+      - name: --hostname
+        value: <string>
+        type: string
+        required: true
+        description: The host's hostname.
+      - name: --projectId
+        value: <string>
+        type: string
+        required: true
+        description: The project to register the host in. Can also be set with `INFISICAL_PROJECT_ID`.
+      - name: --token
+        value: <string>
+        type: string
+        description: A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`.
+      - name: --user-ca-out-file-path
+        value: <string>
+        type: string
+        default: /etc/ssh/infisical_user_ca.pub
+        description: The file to write the user CA public key to, with `--write-user-ca-to-file`.
+      - name: --write-host-cert-to-file
+        type: bool
+        description: Have Infisical sign the host's public key and write the host certificate next to it, as `/etc/ssh/ssh_host_<type>_key-cert.pub`. The CLI uses the first host key it finds in `/etc/ssh`, checking `ed25519`, then `ecdsa`, then `rsa`.
+      - name: --write-user-ca-to-file
+        type: bool
+        description: Write the public key of the CA that signs user certificates to `--user-ca-out-file-path`, so `sshd` can trust certificates issued for this host.
+  - id: ssh-connect
+    command: ssh connect
+    usage: "[flags]"
+    body: |-
+      <Warning>
+      Removed along with Infisical SSH, so this command no longer works. To reach SSH hosts through Infisical, use [infisical pam access](/cli/reference#pam-access). See [infisical ssh](/cli/reference#ssh).
+      </Warning>
+    flags:
+      - name: --hostname
+        value: <string>
+        type: string
+        description: The host to connect to, matched exactly against its hostname. Without it, the CLI asks you to pick one of the hosts you can access.
+      - name: --login-user
+        value: <string>
+        type: string
+        description: The user to log in to the host as. It must be one of the host's login users. Without it, the CLI asks you to pick one.
+      - name: --out-file-path
+        value: <string>
+        type: string
+        description: Write the private key, public key, and certificate to files instead of connecting. Pass a directory to name them `id_ed25519`, `id_ed25519.pub`, and `id_ed25519-cert.pub`, or a path ending in `-cert.pub` to name the certificate, with the keys next to it.
+      - name: --token
+        value: <string>
+        type: string
+        description: A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`.
+      - name: --write-host-ca-to-file
+        type: bool
+        default: "true"
+        description: Add the host CA's public key to `~/.ssh/known_hosts` as a `@cert-authority` entry for the host, if it isn't there yet. Pass `--write-host-ca-to-file=false` to leave `known_hosts` unchanged.
+  - id: ssh-issue-credentials
+    command: ssh issue-credentials
+    usage: "[flags]"
+    body: |-
+      <Warning>
+      Removed along with Infisical SSH, so this command no longer works. See [infisical ssh](/cli/reference#ssh).
+      </Warning>
+    flags:
+      - name: --addToAgent
+        type: bool
+        description: Add the issued key and certificate to your SSH agent. Needs `SSH_AUTH_SOCK` to be set. Pass this, `--outFilePath`, or both.
+      - name: --certType
+        value: <string>
+        type: string
+        default: user
+        description: "The kind of certificate to issue: `user` or `host`."
+      - name: --certificateTemplateId
+        value: <string>
+        type: string
+        required: true
+        description: The ID of the SSH certificate template to issue against.
+      - name: --keyAlgorithm
+        value: <string>
+        type: string
+        default: RSA_2048
+        description: "The algorithm of the key pair to generate: `RSA_2048`, `RSA_4096`, `EC_prime256v1`, or `EC_secp384r1`."
+      - name: --keyId
+        value: <string>
+        type: string
+        description: The key ID to put in the certificate.
+      - name: --outFilePath
+        value: <string>
+        type: string
+        description: The directory to write the private key, public key, and certificate to. It's created if it doesn't exist. The files are named after the key algorithm, such as `id_rsa_2048`, `id_rsa_2048.pub`, and `id_rsa_2048-cert.pub`. Pass this, `--addToAgent`, or both.
+      - name: --principals
+        value: <string>
+        type: string
+        required: true
+        description: The principals to issue the certificate for, separated by commas.
+      - name: --token
+        value: <string>
+        type: string
+        description: A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`.
+      - name: --ttl
+        value: <string>
+        type: string
+        description: How long the certificate is valid for. Without it, the certificate template's default applies.
+  - id: ssh-sign-key
+    command: ssh sign-key
+    usage: "[flags]"
+    body: |-
+      <Warning>
+      Removed along with Infisical SSH, so this command no longer works. See [infisical ssh](/cli/reference#ssh).
+      </Warning>
+    flags:
+      - name: --certType
+        value: <string>
+        type: string
+        default: user
+        description: "The kind of certificate to issue: `user` or `host`."
+      - name: --certificateTemplateId
+        value: <string>
+        type: string
+        required: true
+        description: The ID of the SSH certificate template to sign against.
+      - name: --keyId
+        value: <string>
+        type: string
+        description: The key ID to put in the certificate.
+      - name: --outFilePath
+        value: <string>
+        type: string
+        description: The file to write the certificate to. It must end in `-cert.pub`. Required with `--publicKey`. With `--publicKeyFilePath`, it defaults to the public key's path with `.pub` replaced by `-cert.pub`.
+      - name: --principals
+        value: <string>
+        type: string
+        required: true
+        description: The principals to sign the certificate for, separated by commas.
+      - name: --publicKey
+        value: <string>
+        type: string
+        description: The public key to sign, as text. Pass this or `--publicKeyFilePath`, not both.
+      - name: --publicKeyFilePath
+        value: <string>
+        type: string
+        description: The path to the public key file to sign. It must end in `.pub`. Pass this or `--publicKey`, not both.
+      - name: --token
+        value: <string>
+        type: string
+        description: A machine identity access token to authenticate with, instead of your login. Without it, the CLI reads `INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN`, then `INFISICAL_TOKEN`.
+      - name: --ttl
+        value: <string>
+        type: string
+        description: How long the certificate is valid for. Without it, the certificate template's default applies.

@@ -4,6 +4,16 @@ import { v4 as uuidv4 } from "uuid";
 
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import {
+  AppConnectionProvider,
+  describeGoogleApiMessage,
+  GcpClient,
+  isGcpServiceDisabledError,
+  TConnectionAccessService,
+  TGcpClientDeps,
+  TGcpConnection,
+  TGoogleApiError
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
@@ -13,17 +23,6 @@ import { BadRequestError, GatewayTimeoutError, InternalServerError, NotFoundErro
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import {
-  describeGoogleApiMessage,
-  isGcpServiceDisabledError,
-  TGoogleApiError
-} from "@app/services/app-connection/gcp/gcp-connection-errors";
-import { getGcpConnectionAuthToken } from "@app/services/app-connection/gcp/gcp-connection-fns";
-import { TGcpConnection, TGcpConnectionAuthDeps } from "@app/services/app-connection/gcp/gcp-connection-types";
 import {
   CERT_EXTENDED_KEY_USAGES,
   mapLegacyExtendedKeyUsageToStandard,
@@ -54,10 +53,10 @@ import {
 } from "@app/services/certificate/certificate-types";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
+import { caAppConnectionNotFoundError } from "../certificate-authority-app-connection-errors";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import {
-  caAppConnectionNotFoundError,
   caTlsVerificationError,
   caTlsVerificationErrorCode,
   caTypeMismatchError,
@@ -667,8 +666,10 @@ export const castDbEntryToGcpCasCertificateAuthority = (
 };
 
 type TGcpCasCertificateAuthorityFnsDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "saveRefreshedCredentials" | "connectForProject"
+  >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     "create" | "transaction" | "findByIdWithAssociatedCa" | "updateById" | "findWithAssociatedCa"
@@ -683,12 +684,11 @@ type TGcpCasCertificateAuthorityFnsDeps = {
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   instanceConfigService: TInstanceConfigService;
-  oidcIssuerService: TGcpConnectionAuthDeps["oidcIssuerService"];
+  oidcIssuerService: TGcpClientDeps["oidcIssuerService"];
 };
 
 export const GcpCasCertificateAuthorityFns = ({
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   certificateAuthorityDAL,
   externalCertificateAuthorityDAL,
   certificateDAL,
@@ -699,43 +699,41 @@ export const GcpCasCertificateAuthorityFns = ({
   instanceConfigService,
   oidcIssuerService
 }: TGcpCasCertificateAuthorityFnsDeps) => {
-  const authDeps: TGcpConnectionAuthDeps = {
-    appConnectionDAL,
-    kmsDataKeyService,
+  const authDeps: TGcpClientDeps = {
+    connectionAccessService,
     oidcIssuerService,
     instanceConfigService
   };
 
   const getAccessTokenForConnection = async (appConnectionId: string) => {
-    const appConnection = await appConnectionDAL.findById(appConnectionId);
-    if (!appConnection) {
-      throw caAppConnectionNotFoundError(appConnectionId, AppConnection.GCP);
+    const connection = await connectionAccessService.reveal<TGcpConnection>(appConnectionId);
+    if (!connection) {
+      throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.GCP);
     }
-    const connection = (await decryptAppConnection(appConnection, kmsDataKeyService)) as TGcpConnection;
-    return getGcpConnectionAuthToken(connection, authDeps);
+    return new GcpClient(connection, authDeps).getAccessToken();
   };
 
   const validateConnectionForProject = async (appConnectionId: string, projectId: string, actor: TActorContext) => {
-    const appConnection = await appConnectionDAL.findById(appConnectionId);
+    const appConnection = await connectionAccessService.findById(appConnectionId);
     if (!appConnection || appConnection.orgId !== actor.org.id) {
-      throw caAppConnectionNotFoundError(appConnectionId, AppConnection.GCP);
+      throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.GCP);
     }
 
-    if (appConnection.app !== AppConnection.GCP) {
+    if (appConnection.app !== AppConnectionProvider.GCP) {
       throw new BadRequestError({
         message: `App connection with ID '${appConnectionId}' is not a GCP connection`
       });
     }
 
-    return (await appConnectionService.validateAppConnectionUsageById(
-      AppConnection.GCP,
+    return (await connectionAccessService.connectForProject(
+      AppConnectionProvider.GCP,
       { connectionId: appConnectionId, projectId },
       actor
     )) as TGcpConnection;
   };
 
   const checkCaPool = async (connection: TGcpConnection, caPoolName: string) => {
-    const accessToken = await getGcpConnectionAuthToken(connection, authDeps);
+    const accessToken = await new GcpClient(connection, authDeps).getAccessToken();
 
     let pool: TGcpCasPool;
     try {

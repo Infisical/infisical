@@ -71,7 +71,7 @@ const Content = ({ appConnection, onComplete }: ContentProps) => {
         <GenericAppConnectionsFields />
         <DialogFooter className="mt-8">
           <DialogClose asChild>
-            <Button type="button" variant="outline">
+            <Button type="button" variant="ghost">
               Cancel
             </Button>
           </DialogClose>

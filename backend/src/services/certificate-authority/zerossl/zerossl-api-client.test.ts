@@ -1,6 +1,6 @@
 import { AxiosError, AxiosHeaders } from "axios";
 
-import { ZeroSslApiError } from "@app/services/app-connection/zerossl";
+import { ZeroSslApiError } from "@app/domains/platform/app-connections/ce/module";
 import {
   CaOrderOutcomeUnknownError,
   RetryableCaError

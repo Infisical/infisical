@@ -1,11 +1,14 @@
 /* eslint-disable no-await-in-loop */
 import { GitbeakerRequestError } from "@gitbeaker/rest";
 
+import {
+  TConnectionAccessService,
+  GitLabConnectionMethod,
+  TGitLabConnection,
+  createGitLabSdkClient,
+  GitLabClient
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { GitLabConnectionMethod, TGitLabConnection } from "@app/services/app-connection/gitlab";
-import { getGitLabClient, refreshGitLabToken } from "@app/services/app-connection/gitlab/gitlab-connection-fns";
 import { TGitLabSyncWithCredentials, TGitLabVariable } from "@app/services/secret-sync/gitlab/gitlab-sync-types";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
@@ -33,15 +36,13 @@ interface TGitLabVariableCreate extends TGitLabVariablePayload {
 interface TGitLabVariableUpdate extends Omit<TGitLabVariablePayload, "key"> {}
 
 type TGitLabSyncFactoryDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "updateById">;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   instanceConfigService: TInstanceConfigService;
 };
 
 const getValidAccessToken = async (
   connection: TGitLabConnection,
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "updateById">,
-  kmsDataKeyService: TKmsDataKeyService,
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">,
   instanceConfigService: TInstanceConfigService
 ): Promise<string> => {
   if (
@@ -49,16 +50,10 @@ const getValidAccessToken = async (
     connection.credentials.refreshToken &&
     new Date(connection.credentials.expiresAt) < new Date()
   ) {
-    const { accessToken } = await refreshGitLabToken(
-      connection.credentials.refreshToken,
-      connection.id,
-      connection.orgId,
-      connection.projectId,
-      appConnectionDAL,
-      kmsDataKeyService,
-      instanceConfigService,
-      connection.credentials.instanceUrl
-    );
+    const accessToken = await new GitLabClient(connection, {
+      connectionAccessService,
+      instanceConfigService
+    }).refreshAccessToken(connection.credentials.refreshToken);
     return accessToken;
   }
   return connection.credentials.accessToken;
@@ -78,7 +73,7 @@ const getGitLabVariables = async ({
   targetEnvironment?: string;
 }): Promise<TGitLabVariable[]> => {
   try {
-    const client = await getGitLabClient(
+    const client = await createGitLabSdkClient(
       accessToken,
       connection.credentials.instanceUrl,
       connection.method === GitLabConnectionMethod.OAuth
@@ -125,7 +120,7 @@ const createGitLabVariable = async ({
   variable: TGitLabVariableCreate;
 }): Promise<void> => {
   try {
-    const client = await getGitLabClient(
+    const client = await createGitLabSdkClient(
       accessToken,
       connection.credentials.instanceUrl,
       connection.method === GitLabConnectionMethod.OAuth
@@ -195,7 +190,7 @@ const updateGitLabVariable = async ({
   targetEnvironment?: string;
 }): Promise<void> => {
   try {
-    const client = await getGitLabClient(
+    const client = await createGitLabSdkClient(
       accessToken,
       connection.credentials.instanceUrl,
       connection.method === GitLabConnectionMethod.OAuth
@@ -259,7 +254,7 @@ const deleteGitLabVariable = async ({
     return;
   }
   try {
-    const client = await getGitLabClient(
+    const client = await createGitLabSdkClient(
       accessToken,
       connection.credentials.instanceUrl,
       connection.method === GitLabConnectionMethod.OAuth
@@ -295,7 +290,7 @@ export const GitLabSyncFns = {
   syncSecrets: async (
     secretSync: TGitLabSyncWithCredentials,
     payload: TSecretSyncPayload,
-    { appConnectionDAL, kmsDataKeyService, instanceConfigService }: TGitLabSyncFactoryDeps
+    { connectionAccessService, instanceConfigService }: TGitLabSyncFactoryDeps
   ): Promise<void> => {
     const secretMap = payload.flatten();
     const { connection, environment, destinationConfig } = secretSync;
@@ -303,12 +298,7 @@ export const GitLabSyncFns = {
 
     const resourceId = scope === GitLabSyncScope.Project ? destinationConfig.projectId : destinationConfig.groupId;
 
-    const accessToken = await getValidAccessToken(
-      connection,
-      appConnectionDAL,
-      kmsDataKeyService,
-      instanceConfigService
-    );
+    const accessToken = await getValidAccessToken(connection, connectionAccessService, instanceConfigService);
 
     try {
       const currentVariables = await getGitLabVariables({
@@ -417,7 +407,7 @@ export const GitLabSyncFns = {
   removeSecrets: async (
     secretSync: TGitLabSyncWithCredentials,
     payload: TSecretSyncPayload,
-    { appConnectionDAL, kmsDataKeyService, instanceConfigService }: TGitLabSyncFactoryDeps
+    { connectionAccessService, instanceConfigService }: TGitLabSyncFactoryDeps
   ): Promise<void> => {
     const secretMap = payload.flatten();
     const { connection, destinationConfig } = secretSync;
@@ -425,12 +415,7 @@ export const GitLabSyncFns = {
 
     const resourceId = scope === GitLabSyncScope.Project ? destinationConfig.projectId : destinationConfig.groupId;
 
-    const accessToken = await getValidAccessToken(
-      connection,
-      appConnectionDAL,
-      kmsDataKeyService,
-      instanceConfigService
-    );
+    const accessToken = await getValidAccessToken(connection, connectionAccessService, instanceConfigService);
 
     const allVariables = await getGitLabVariables({
       accessToken,

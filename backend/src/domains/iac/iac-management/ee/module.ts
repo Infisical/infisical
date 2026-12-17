@@ -8,6 +8,7 @@ import { IacProjectSettingsStore } from "./data-access/iac-project-settings-stor
 import { IacRunJobStore } from "./data-access/iac-run-job-store";
 import { IacRunLogStore } from "./data-access/iac-run-log-store";
 import { IacRunStore } from "./data-access/iac-run-store";
+import { IacStackStore } from "./data-access/iac-stack-store";
 import { IacStateVersionStore } from "./data-access/iac-state-version-store";
 import { IacVariableStore } from "./data-access/iac-variable-store";
 import { IacVcsConnectionStore } from "./data-access/iac-vcs-connection-store";
@@ -17,6 +18,7 @@ import { IacGatewayUsageProvider } from "./services/gateway-usage/provider";
 import { IacPermissionService, TIacPermissionService } from "./services/permission/service";
 import { IacProjectSettingsService, TIacProjectSettingsService } from "./services/project-settings/service";
 import { IacRunService, TIacRunService } from "./services/run/service";
+import { IacStackService, TIacStackService } from "./services/stack/service";
 import { IacStateService, TIacStateService } from "./services/state/service";
 import { IacVariableService, TIacVariableService } from "./services/variable/service";
 import { IacVcsConnectionService, TIacVcsConnectionService } from "./services/vcs-connection/service";
@@ -30,7 +32,8 @@ export { IacStateVersion } from "./models/iac-state-version";
 export { IacVariable, IacVariableCategory } from "./models/iac-variable";
 export { IacVcsConnection, IacVcsProvider } from "./models/iac-vcs-connection";
 export type { TIacVcsEvent } from "./models/iac-vcs-connection";
-export { IacEngine, IacProjectSettings } from "./models/iac-project-settings";
+export { IacProjectSettings } from "./models/iac-project-settings";
+export { IacEngine, IacStack } from "./models/iac-stack";
 export {
   IAC_JOB_TOKEN_HEADER,
   registerIacExecutorRouter,
@@ -41,6 +44,7 @@ export type { TIacIntegrations, TIacRouterServices } from "./router/types";
 export type { TIacExecutorScope } from "./services/dependencies";
 export type { TIacExecutorService, TIacJobSource, TIacJobSpec } from "./services/executor/service";
 export type { TIacRunService } from "./services/run/service";
+export type { TIacStackOverview, TIacStackService } from "./services/stack/service";
 export type { TIacStateService } from "./services/state/service";
 export type { TIacVariableService, TIacVariableView } from "./services/variable/service";
 export type { TIacVcsConnectionService } from "./services/vcs-connection/service";
@@ -57,6 +61,8 @@ export class IacManagementEeModule {
   readonly iacPermissionService: TIacPermissionService;
 
   readonly iacProjectSettingsService: TIacProjectSettingsService;
+
+  readonly iacStackService: TIacStackService;
 
   readonly iacVariableService: TIacVariableService;
 
@@ -75,6 +81,7 @@ export class IacManagementEeModule {
   constructor({ db, projectPermissionService, projectsService, kmsDataKeyService }: TIacManagementDeps) {
     const pool = poolStoreConnection(db);
     const projectSettingsStore = new IacProjectSettingsStore(pool);
+    const stackStore = new IacStackStore(pool);
     const variableStore = new IacVariableStore(pool);
     const runStore = new IacRunStore(pool);
     const runJobStore = new IacRunJobStore(pool);
@@ -85,6 +92,7 @@ export class IacManagementEeModule {
       const connection = singleStoreConnection(trx);
       return {
         projectSettingsStore: new IacProjectSettingsStore(connection),
+        stackStore: new IacStackStore(connection),
         variableStore: new IacVariableStore(connection),
         runStore: new IacRunStore(connection),
         runJobStore: new IacRunJobStore(connection),
@@ -100,11 +108,18 @@ export class IacManagementEeModule {
     this.iacProjectSettingsService = new IacProjectSettingsService(
       projectSettingsStore,
       transactionRunner,
+      this.iacPermissionService
+    );
+    this.iacStackService = new IacStackService(
+      stackStore,
+      runStore,
+      transactionRunner,
       this.iacPermissionService,
       clock
     );
     this.iacVariableService = new IacVariableService(
       variableStore,
+      stackStore,
       transactionRunner,
       this.iacPermissionService,
       kmsDataKeyService,
@@ -114,13 +129,14 @@ export class IacManagementEeModule {
       runStore,
       runJobStore,
       runLogStore,
+      stackStore,
       transactionRunner,
       this.iacPermissionService,
       kmsDataKeyService,
       clock
     );
     this.iacStateService = new IacStateService(
-      projectSettingsStore,
+      stackStore,
       stateVersionStore,
       variableStore,
       transactionRunner,
@@ -129,7 +145,7 @@ export class IacManagementEeModule {
       clock
     );
     this.iacExecutorService = new IacExecutorService(
-      projectSettingsStore,
+      stackStore,
       runStore,
       runJobStore,
       variableStore,
@@ -141,7 +157,7 @@ export class IacManagementEeModule {
     this.gatewayUsageProvider = new IacGatewayUsageProvider(projectSettingsStore, projectsService);
     this.iacVcsConnectionService = new IacVcsConnectionService(
       vcsConnectionStore,
-      runStore,
+      stackStore,
       transactionRunner,
       this.iacPermissionService,
       this.iacRunService

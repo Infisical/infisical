@@ -2,11 +2,15 @@ import { useListAvailableAppConnections } from "@app/hooks/api/appConnections/qu
 import { useListAwsHoneyTokenDeploymentOptions } from "@app/hooks/api/honeyToken/queries";
 import {
   useCreateHoneyToken,
+  useDeleteHoneyToken,
   useResetHoneyToken,
   useRevokeHoneyToken,
   useUpdateHoneyToken
 } from "@app/hooks/api/honeyTokens/mutations";
-import { useGetHoneyTokenCredentials } from "@app/hooks/api/honeyTokens/queries";
+import {
+  useGetHoneyTokenCredentials,
+  useGetHoneyTokenEvents
+} from "@app/hooks/api/honeyTokens/queries";
 import {
   useDeleteProxiedService,
   useUpdateProxiedService
@@ -15,6 +19,7 @@ import {
   useCheckSecretRotationV2Credentials,
   useCreateSecretRotationV2,
   useDeleteSecretRotationV2,
+  useMoveSecretRotation,
   useReconcileLocalAccountRotation,
   useRotateSecretRotationV2,
   useUpdateSecretRotationV2
@@ -33,6 +38,7 @@ import {
   useCheckRecursiveConflicts,
   useGetSecretSync,
   useListSecretSyncs,
+  useListSecretSyncsCoveringMove,
   useSecretSyncOptions
 } from "@app/hooks/api/secretSyncs/queries";
 
@@ -61,6 +67,7 @@ export const secretsManagedLive: SecretsManagedAdapter = {
   useUpdateSecretRotation: useUpdateSecretRotationV2,
   useRotateSecretRotation: useRotateSecretRotationV2,
   useDeleteSecretRotation: useDeleteSecretRotationV2,
+  useMoveSecretRotation,
   useReconcileSecretRotation: useReconcileLocalAccountRotation,
   useCheckSecretRotationCredentials: useCheckSecretRotationV2Credentials,
   useHoneyTokenCredentials: useGetHoneyTokenCredentials,
@@ -69,12 +76,15 @@ export const secretsManagedLive: SecretsManagedAdapter = {
   useUpdateHoneyToken,
   useResetHoneyToken,
   useRevokeHoneyToken,
+  useDeleteHoneyToken,
+  useHoneyTokenEvents: useGetHoneyTokenEvents,
   useUpdateProxiedService,
   useDeleteProxiedService,
   useSecretSyncs: (projectId, options) =>
     useListSecretSyncs(projectId, { refetchInterval: options?.refetchInterval }),
   useSecretSync: (destination, syncId) =>
     useGetSecretSync(destination, syncId, { refetchInterval: 30_000 }),
+  useSecretSyncsCoveringMove: useListSecretSyncsCoveringMove,
   useSecretSyncOptions: () => useSecretSyncOptions(),
   useSecretSyncRecursiveConflicts: (dto, options) =>
     useCheckRecursiveConflicts(

@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // `vi.mock` factories are hoisted above imports, so the spy they reference must come from `vi.hoisted`.
 const { requestMock } = vi.hoisted(() => ({ requestMock: vi.fn() }));
 
-vi.mock("@app/lib/config/request", () => ({
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
   request: { request: (...args: unknown[]) => (requestMock as any)(...args) },
   isRetryableRequestError: vi.fn(() => false)
 }));

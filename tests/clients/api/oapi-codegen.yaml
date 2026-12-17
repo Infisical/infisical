@@ -588,12 +588,21 @@ output-options:
     - listGitHubIacBranches
     - getIacSettings
     - updateIacSettings
+    - listIacStacks
+    - createIacStack
+    - getIacStack
+    - updateIacStack
+    - deleteIacStack
     - lockIacState
     - unlockIacState
     - listIacVariables
     - createIacVariable
     - updateIacVariable
     - deleteIacVariable
+    - listIacStackVariables
+    - createIacStackVariable
+    - updateIacStackVariable
+    - deleteIacStackVariable
     - listIacRuns
     - createIacRun
     - getIacRun

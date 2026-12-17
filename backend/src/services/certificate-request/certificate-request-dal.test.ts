@@ -18,9 +18,15 @@ const captureSave = async (
   updatedRows: object[] = []
 ) => {
   const db = knex({ client: "pg" });
-  vi.spyOn(db.client, "acquireConnection").mockResolvedValue({});
-  vi.spyOn(db.client, "releaseConnection").mockResolvedValue(undefined);
-  const query = vi.spyOn(db.client, "query").mockImplementation(async (_connection, statement) => ({
+  // knex types `client` as any, which vitest 5 spies as returning void, so give the mocked methods their real shape.
+  const client = db.client as {
+    acquireConnection: () => Promise<unknown>;
+    releaseConnection: (connection: unknown) => Promise<unknown>;
+    query: (connection: unknown, statement: unknown) => Promise<unknown>;
+  };
+  vi.spyOn(client, "acquireConnection").mockResolvedValue({});
+  vi.spyOn(client, "releaseConnection").mockResolvedValue(undefined);
+  const query = vi.spyOn(client, "query").mockImplementation(async (_connection, statement) => ({
     ...(statement as object),
     response: { rows: updatedRows, rowCount: updatedRows.length, command: "UPDATE" }
   }));
@@ -37,7 +43,7 @@ describe("certificateRequestDAL.saveExternalCaResumeState", () => {
     const { statement } = await captureSave({});
 
     expect(statement.sql).toBe(
-      `update "certificate_requests" set "metadata" = (${STORED_METADATA} || ?::jsonb)::text where "id" = ? and "status" = ? returning *`
+      `update "certificate_requests" set "metadata" = (${STORED_METADATA} || ?::jsonb)::text where "certificate_requests"."id" = ? and "status" = ? returning *`
     );
     expect(statement.bindings).toEqual([
       JSON.stringify({ gcpCas: { sentToPool: "projects/p/locations/l/caPools/pool" } }),
@@ -50,7 +56,7 @@ describe("certificateRequestDAL.saveExternalCaResumeState", () => {
     const { statement } = await captureSave({ onlyIfMetadataPath: { path: "gcpCas.claimedBy", is: null } });
 
     expect(statement.sql).toBe(
-      `update "certificate_requests" set "metadata" = (${STORED_METADATA} || ?::jsonb)::text where "id" = ? and "status" = ? and (${STORED_METADATA} #>> string_to_array(?, '.')) IS NULL returning *`
+      `update "certificate_requests" set "metadata" = (${STORED_METADATA} || ?::jsonb)::text where "certificate_requests"."id" = ? and "status" = ? and (${STORED_METADATA} #>> string_to_array(?, '.')) IS NULL returning *`
     );
     expect(statement.bindings).toEqual([
       JSON.stringify({ gcpCas: { sentToPool: "projects/p/locations/l/caPools/pool" } }),
@@ -64,7 +70,7 @@ describe("certificateRequestDAL.saveExternalCaResumeState", () => {
     const { statement } = await captureSave({ onlyIfMetadataPath: { path: "gcpCas.claimedBy", is: RUN_ID } });
 
     expect(statement.sql).toBe(
-      `update "certificate_requests" set "metadata" = (${STORED_METADATA} || ?::jsonb)::text where "id" = ? and "status" = ? and (${STORED_METADATA} #>> string_to_array(?, '.')) = ? returning *`
+      `update "certificate_requests" set "metadata" = (${STORED_METADATA} || ?::jsonb)::text where "certificate_requests"."id" = ? and "status" = ? and (${STORED_METADATA} #>> string_to_array(?, '.')) = ? returning *`
     );
     expect(statement.bindings).toEqual([
       JSON.stringify({ gcpCas: { sentToPool: "projects/p/locations/l/caPools/pool" } }),

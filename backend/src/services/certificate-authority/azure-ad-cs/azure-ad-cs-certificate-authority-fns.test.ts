@@ -18,14 +18,19 @@ vi.mock("@app/lib/crypto/cryptography", async () => ({
   crypto: { isFipsModeEnabled: () => false, nativeCrypto: await import("node:crypto") }
 }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/services/app-connection/azure-adcs/azure-adcs-connection-fns", () => ({
-  getAzureADCSConnectionCredentials: vi.fn().mockResolvedValue({
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
+  revealAzureAdcsCredentials: vi.fn().mockResolvedValue({
     username: "CORP\\svc-pki",
     password: "example-password",
     adcsUrl: "https://ca01.corp.example.com",
     sslRejectUnauthorized: true
   }),
-  createAdcsHttpClient: vi.fn(() => ({ post, get: vi.fn() }))
+  AzureAdcsClient: class {
+    post = post;
+
+    get = vi.fn();
+  }
 }));
 
 const buildFns = () =>

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import { SECRET_SYNC_NAME_MAP } from "@app/services/secret-sync/secret-sync-maps";
 import {
@@ -46,7 +46,7 @@ export const UpdateCloud66SyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const Cloud66SyncListItemSchema = z
   .object({
     name: z.literal("Cloud 66"),
-    connection: z.literal(AppConnection.Cloud66),
+    connection: z.literal(AppConnectionProvider.Cloud66),
     destination: z.literal(SecretSync.Cloud66),
     canImportSecrets: z.literal(true),
     canRemoveSecretsOnDeletion: z.literal(true)
