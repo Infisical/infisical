@@ -80,7 +80,7 @@ via the UI or API for the third-party service you intend to sync secrets to.
     - <strong>Options:</strong> Customize how secrets should be synced, such as whether secrets should be imported from the destination on the initial sync, or whether the sync should [include all subfolders](#include-all-subfolders) beneath the source path.
 
 <Note>
-    Secret Syncs are the source of truth for connected third-party services. If you change a synced secret directly in the connected service, the next sync overwrites the change. Before the first sync, check [which secrets the sync sends](#secrets-a-sync-sends) and [what happens to destination secrets that aren't in Infisical](#destination-secrets-that-arent-in-infisical).
+    Secret Syncs are the source of truth for connected third-party services. If you change a synced secret directly in the connected service, a later sync can overwrite the change, such as when the secret changes in Infisical. On the first sync, the **Initial Sync Behavior** option decides whether destination values are imported or overwritten. Before the first sync, check [which secrets the sync sends](#secrets-a-sync-sends) and [what happens to destination secrets that aren't in Infisical](#destination-secrets-that-arent-in-infisical).
 </Note>
 
 3. <strong>Utilize Sync:</strong> Any changes to the source location will now automatically be propagated to the destination endpoint.
