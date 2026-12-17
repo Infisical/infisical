@@ -8,9 +8,9 @@ import { Stack } from "@infisical/cipher/ui/layout";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { SmallText, Text } from "@infisical/cipher/ui/text";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import { addSeconds, format, formatISO } from "date-fns";
+import { format } from "date-fns";
 
-import { SessionStorageKeys } from "@app/const";
+import { storeLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import type { TAccessSharedSecretResponse } from "@app/hooks/api/secretSharing/types";
 
 import { toast } from "../../../access/toast";
@@ -163,13 +163,7 @@ export const ViewSharedSecretPage = () => {
   useEffect(() => {
     if (!activeError) return;
     if (isUnauthorized) {
-      sessionStorage.setItem(
-        SessionStorageKeys.ORG_LOGIN_SUCCESS_REDIRECT_URL,
-        JSON.stringify({
-          expiry: formatISO(addSeconds(new Date(), 60)),
-          data: window.location.href
-        })
-      );
+      storeLoginRedirectUrl();
       toast({ tone: "neutral", title: "Sign in to view this shared secret" });
       navigate({ href: resolveV4Href(v4Path("/login"), "live") });
       return;

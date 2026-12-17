@@ -61,7 +61,9 @@ export const selectOrganization = async (data: SelectOrganizationParams) => {
   return res;
 };
 
-export const useSelectOrganization = () => {
+export const useSelectOrganization = ({
+  deferLoginRedirect = false
+}: { deferLoginRedirect?: boolean } = {}) => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (details: SelectOrganizationParams) => {
@@ -77,9 +79,10 @@ export const useSelectOrganization = () => {
         await queryClient.refetchQueries({ queryKey: adminQueryKeys.serverConfig() });
       }
 
-      // Check for a stored redirect URL from before login (e.g., deep links)
-      if (data.token && !data.isMfaEnabled) {
-        const redirectUrl = consumeLoginRedirectUrl();
+      // Other callers retain their existing behavior. The login picker decides its
+      // own navigation after MFA, recovery setup, and explicit redirect checks.
+      if (!deferLoginRedirect && !details.userAgent && data.token && !data.isMfaEnabled) {
+        const redirectUrl = consumeLoginRedirectUrl(details.organizationId);
         if (redirectUrl) {
           window.location.assign(redirectUrl);
         }

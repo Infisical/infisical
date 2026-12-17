@@ -14,7 +14,7 @@ import Telemetry from "@app/components/utilities/telemetry/Telemetry";
 import { SessionStorageKeys } from "@app/const";
 import { isAccountBlockedError } from "@app/helpers/blocklist";
 import { isInfisicalCloud } from "@app/helpers/platform";
-import { consumeLoginRedirectUrl } from "@app/helpers/sessionStorage";
+import { consumeLoginRedirectUrl, peekLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import { adminQueryKeys } from "@app/hooks/api/admin/queries";
 import { TServerConfig } from "@app/hooks/api/admin/types";
 import {
@@ -102,6 +102,15 @@ export const restrictLoginSignup = async ({
 
   const orgId = data.subOrganizationId || data.organizationId;
   if (orgId) {
+    // An SSO callback can arrive with an already scoped session. Let the normal
+    // auto-selection flow complete the continuation instead of dropping it here.
+    if (isOnSelectOrg && peekLoginRedirectUrl()) {
+      throw redirect({
+        to: "/login/select-organization",
+        search: { ...SelectOrganizationPageQueryParams.parse(location.search), org_id: orgId }
+      });
+    }
+
     // A signed-in visitor from a pricing-page trial button lands on their organization's billing page
     // with that product's upgrade dialog open on the plan they picked.
     const trialIntent =
@@ -283,10 +292,10 @@ export const autoSelectOrganization = async ({
       }
 
       // Check for a stored redirect URL from before login (e.g., deep links like /pam/access)
-      const loginRedirectUrl = consumeLoginRedirectUrl();
+      const loginRedirectUrl = consumeLoginRedirectUrl(targetOrgId);
       if (loginRedirectUrl) {
-        window.location.assign(loginRedirectUrl);
-        return { autoSelectErrorMessage: undefined };
+        localStorage.setItem("orgData.id", targetOrgId);
+        throw redirect({ href: loginRedirectUrl, reloadDocument: true });
       }
 
       throw redirect({
