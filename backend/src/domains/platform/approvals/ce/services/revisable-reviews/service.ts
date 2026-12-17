@@ -95,8 +95,9 @@ export class ApprovalRevisableReviewService implements TApprovalRevisableReviewS
           const request = await stores.approvalRequestStore.findByIdForUpdate(requestId);
           if (!request) throw new EntityNotFoundError({ message: "Request not found" });
           const recorded = request.review(userId, decision, comment, this.context.now());
-          await stores.approvalRequestStore.save(request);
-          return recorded;
+          const saved = await stores.approvalRequestStore.save(request);
+          const stored = saved.steps.flatMap((step) => step.approvals).find((approval) => approval.id === recorded.id);
+          return stored ?? recorded;
         }),
       merge: (requestId) => change(requestId, (request) => request.merge()),
       close: (requestId) => change(requestId, (request) => request.close()),

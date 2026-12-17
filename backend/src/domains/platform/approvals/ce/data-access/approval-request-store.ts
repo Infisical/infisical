@@ -13,7 +13,12 @@ import { DatabaseError } from "@app/lib/errors";
 
 import { ApprovalRequest, TApprovalRequestRecord, TRequestPayloadEnvelope } from "../models/approval-request";
 import { Approver, TApproverRecord } from "../models/approver";
-import { ApprovalRequestApprovalDecision, ApprovalRequestStatus, ApprovalRequestStepStatus } from "../models/enums";
+import {
+  ApprovalRequestApprovalDecision,
+  ApprovalRequestStatus,
+  ApprovalRequestStepStatus,
+  ApprovalReviewMode
+} from "../models/enums";
 import { TRequestStepRecord } from "../models/request-step";
 import { TApprovalRequestStore, TLinkedRecord, TRequesterFilter, TRequestFilter } from "../services/dependencies";
 
@@ -316,16 +321,27 @@ export class ApprovalRequestStore implements TApprovalRequestStore {
     try {
       const knex = this.connection.writer();
       const record = request.toJSON();
-      updated = await knex(Q)
-        .where({ id: record.id, status: request.persistedStatus as string })
-        .update({
-          status: record.status,
-          currentStep: record.currentStep,
-          ...(request.hasAutoApprovalChanged && {
-            autoApprovedAt: record.autoApprovedAt,
-            autoApprovalEvidence: record.autoApprovalEvidence ? JSON.stringify(record.autoApprovalEvidence) : null
-          })
-        } as Partial<TApprovalRequestsInsert>);
+      // A revisable review only writes its decision. Touching the row would bump updatedAt, which secret change
+      // requests show and their reviews never changed.
+      const reviewOnly = request.reviewMode === ApprovalReviewMode.Revisable && !request.rowChanged;
+      updated = reviewOnly
+        ? Number(
+            Boolean(
+              await knex(Q)
+                .where({ id: record.id, status: request.persistedStatus as string })
+                .first("id")
+            )
+          )
+        : await knex(Q)
+            .where({ id: record.id, status: request.persistedStatus as string })
+            .update({
+              status: record.status,
+              currentStep: record.currentStep,
+              ...(request.hasAutoApprovalChanged && {
+                autoApprovedAt: record.autoApprovedAt,
+                autoApprovalEvidence: record.autoApprovalEvidence ? JSON.stringify(record.autoApprovalEvidence) : null
+              })
+            } as Partial<TApprovalRequestsInsert>);
       if (updated && request.hasReplacedSteps) {
         // Eligible approvers and decisions cascade with the steps.
         await knex(S).where({ requestId: record.id }).delete();

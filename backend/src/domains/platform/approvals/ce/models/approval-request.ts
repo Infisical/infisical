@@ -92,6 +92,9 @@ export class ApprovalRequest {
   // Set when the auto-approval outcome changes after the request was opened, so the store writes it.
   private autoApprovalTouched = false;
 
+  // The step the store read, set by restore.
+  private persistedStepNumber: number | null = null;
+
   static open(input: TOpenApprovalRequestInput, now: Date = new Date()): ApprovalRequest {
     return ApprovalRequest.build(input, ApprovalRequestStatus.Pending, null, now);
   }
@@ -166,7 +169,7 @@ export class ApprovalRequest {
   }
 
   static restore(record: TApprovalRequestRecord): ApprovalRequest {
-    return new ApprovalRequest(
+    const request = new ApprovalRequest(
       record.id,
       record.projectId,
       record.organizationId,
@@ -187,6 +190,8 @@ export class ApprovalRequest {
       record.updatedAt,
       record.steps.map((step) => RequestStep.restore(step))
     );
+    request.persistedStepNumber = record.currentStep;
+    return request;
   }
 
   get status(): ApprovalRequestStatus {
@@ -232,6 +237,11 @@ export class ApprovalRequest {
 
   get hasAutoApprovalChanged(): boolean {
     return this.autoApprovalTouched;
+  }
+
+  // Whether a save has anything to write on the request row itself, beyond its steps and decisions.
+  get rowChanged(): boolean {
+    return this.statusChanged || this.stepNumber !== this.persistedStepNumber || this.autoApprovalTouched;
   }
 
   get isNew(): boolean {
