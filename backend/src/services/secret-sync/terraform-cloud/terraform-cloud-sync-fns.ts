@@ -36,6 +36,7 @@ const getTerraformCloudVariables = async (
     url = `${IntegrationUrls.TERRAFORM_CLOUD_API_URL}/api/v2/varsets/${destinationConfig.variableSetId}/relationships/vars`;
     source = "varset";
   } else {
+    ss;
     url = `${IntegrationUrls.TERRAFORM_CLOUD_API_URL}/api/v2/workspaces/${destinationConfig.workspaceId}/vars`;
     source = "workspace";
   }
