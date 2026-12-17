@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
@@ -20,9 +20,9 @@ import { Text } from "@infisical/cipher/ui/text";
 
 import {
   isTemplateV2ConflictError,
-  TEMPLATE_V2_APPLY_START_WINDOW_MS,
   TemplateV2SyncStatus,
-  templateV2SyncStatus
+  templateV2SyncStatus,
+  TTemplateV2ApplyWatch
 } from "@app/helpers/projectTemplateV2";
 import type {
   TProjectTemplateV2,
@@ -78,20 +78,6 @@ export const SyncSummaryBadges = ({
       {badges}
     </Inline>
   );
-};
-
-// Ends the window in which a just-started apply shows its projects as applying, and polls while it is open.
-export const useApplyWindow = () => {
-  const [applyRequestedAt, setApplyRequestedAt] = useState<number | null>(null);
-  useEffect(() => {
-    if (!applyRequestedAt) return undefined;
-    const timer = setTimeout(
-      () => setApplyRequestedAt(null),
-      TEMPLATE_V2_APPLY_START_WINDOW_MS - (Date.now() - applyRequestedAt)
-    );
-    return () => clearTimeout(timer);
-  }, [applyRequestedAt]);
-  return { applyRequestedAt, markApplyRequested: () => setApplyRequestedAt(Date.now()) };
 };
 
 const STATUS_LABEL: Record<TemplateV2SyncStatus, string> = {
@@ -156,11 +142,11 @@ const STATUS_ORDER: TemplateV2SyncStatus[] = [
 export const withSyncStatus = (
   projects: TProjectTemplateV2LinkedProject[],
   revision: number,
-  applyRequestedAt: number | null
+  applyWatch: TTemplateV2ApplyWatch
 ): StatusRow[] =>
   projects.map((project) => ({
     ...project,
-    syncStatus: templateV2SyncStatus(project, revision, applyRequestedAt)
+    syncStatus: templateV2SyncStatus(project, revision, applyWatch)
   }));
 
 export const TemplateV2LinkedProjectsTable = ({
@@ -371,31 +357,40 @@ const PreviewRow = ({ project }: { project: TProjectTemplateV2ApplyPreviewProjec
 export const TemplateV2ReviewApplyDialog = ({
   template,
   onOpenChange,
+  captureApplyWatch,
   onApplied,
   onReload
 }: {
   template: TProjectTemplateV2;
   onOpenChange: (open: boolean) => void;
-  onApplied: () => void;
+  // Called before the request, which refreshes the linked projects; onApplied gets what it captured.
+  captureApplyWatch: () => TTemplateV2ApplyWatch;
+  onApplied: (applyWatch: TTemplateV2ApplyWatch) => void;
   onReload: () => Promise<void>;
 }) => {
   const productSettings = useV4Adapter("productSettings");
   const apply = productSettings.useApplyProjectTemplateV2();
   const [conflict, setConflict] = useState(false);
   const [reloading, setReloading] = useState(false);
-  const { data: preview, isPending } = productSettings.useProjectTemplateV2ApplyPreview(
+  const {
+    data: preview,
+    isPending,
+    error: previewError
+  } = productSettings.useProjectTemplateV2ApplyPreview(
     { templateId: template.id, revision: template.revision },
     { enabled: !conflict }
   );
+  const isConflict = conflict || isTemplateV2ConflictError(previewError);
   const projects = preview?.projects ?? [];
   const changing = projects.filter((project) => project.hasChanges);
   const unchanged = projects.filter((project) => !project.hasChanges);
   const failing = projects.filter((project) => project.problems.length > 0).length;
 
   const submit = async () => {
+    const applyWatch = captureApplyWatch();
     try {
       await apply.mutateAsync({ templateId: template.id, revision: template.revision });
-      onApplied();
+      onApplied(applyWatch);
       onOpenChange(false);
     } catch (error) {
       if (isTemplateV2ConflictError(error)) {
@@ -417,7 +412,7 @@ export const TemplateV2ReviewApplyDialog = ({
   };
 
   let body;
-  if (conflict)
+  if (isConflict)
     body = (
       <Alert
         tone="warn"
@@ -429,6 +424,12 @@ export const TemplateV2ReviewApplyDialog = ({
         }
       >
         {`Project template "${template.name}" was changed after you opened this review. Reload it, review the changes, then apply again.`}
+      </Alert>
+    );
+  else if (previewError)
+    body = (
+      <Alert tone="danger" title="Couldn't load the review">
+        Close this and try again. Nothing has been applied.
       </Alert>
     );
   else if (isPending) body = <Skeleton lines={4} />;
@@ -461,7 +462,7 @@ export const TemplateV2ReviewApplyDialog = ({
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent pending={apply.isPending} style={{ maxWidth: 720 }}>
+      <DialogContent pending={apply.isPending} size="lg">
         <DialogHeader>
           <DialogTitle>Review and apply</DialogTitle>
           <DialogDescription>
@@ -478,7 +479,8 @@ export const TemplateV2ReviewApplyDialog = ({
             icon="check"
             loading={apply.isPending}
             disabledReason={
-              (conflict && "Reload the template first") ||
+              (isConflict && "Reload the template first") ||
+              (previewError && "Couldn't load the review") ||
               (isPending && "Loading what will change") ||
               (!projects.length && "No linked projects") ||
               undefined

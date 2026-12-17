@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useBlocker } from "@tanstack/react-router";
 import { formatDistanceToNow } from "date-fns";
 import { ChevronLeft, Pencil, Trash2 } from "lucide-react";
@@ -40,7 +40,6 @@ import {
   isTemplateV2ConflictError,
   templateV2EnvironmentErrors,
   platformTemplateRoles,
-  TEMPLATE_V2_APPLY_START_WINDOW_MS,
   TemplateV2SyncStatus,
   templateV2SyncStatus,
   templateV2ToDraft,
@@ -48,7 +47,7 @@ import {
   TSectionUpdate,
   TTemplateV2SectionKey
 } from "@app/helpers/projectTemplateV2";
-import { usePopUp } from "@app/hooks";
+import { usePopUp, useTemplateV2ApplyWatch } from "@app/hooks";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import {
   TProjectTemplateV2,
@@ -94,38 +93,6 @@ const findBlockingProblem = (draft: TProjectTemplateV2Draft, withEnvironments: b
   return undefined;
 };
 
-// When this page last started an apply, overall and per retried project. Statuses read it to show those projects as
-// applying until the background run picks them up, and it re-renders the page once that window ends.
-const useApplyRequests = () => {
-  const [requests, setRequests] = useState<{
-    all: number | null;
-    byProject: Record<string, number>;
-  }>({ all: null, byProject: {} });
-  const [, setWindowEnded] = useState(0);
-  const latest = Math.max(requests.all ?? 0, ...Object.values(requests.byProject));
-
-  useEffect(() => {
-    if (!latest) return undefined;
-    const timer = setTimeout(
-      () => setWindowEnded((tick) => tick + 1),
-      latest + TEMPLATE_V2_APPLY_START_WINDOW_MS - Date.now()
-    );
-    return () => clearTimeout(timer);
-  }, [latest]);
-
-  return {
-    requestedAtFor: (projectId: string) =>
-      Math.max(requests.all ?? 0, requests.byProject[projectId] ?? 0) || null,
-    isWithinStartWindow: Boolean(latest) && Date.now() - latest < TEMPLATE_V2_APPLY_START_WINDOW_MS,
-    markAll: () => setRequests((prev) => ({ ...prev, all: Date.now() })),
-    markProject: (projectId: string) =>
-      setRequests((prev) => ({
-        ...prev,
-        byProject: { ...prev.byProject, [projectId]: Date.now() }
-      }))
-  };
-};
-
 const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) => {
   const { permission } = useOrgPermission();
   const { subscription } = useSubscription();
@@ -139,11 +106,11 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
   const updateTemplate = useUpdateProjectTemplateV2();
   const deleteTemplate = useDeleteProjectTemplateV2();
   const applyTemplate = useApplyProjectTemplateV2();
-  const applyRequests = useApplyRequests();
+  const applyWatch = useTemplateV2ApplyWatch();
   const { data: linkedProjectsData, isPending: isLoadingLinkedProjects } =
     useListProjectTemplateV2LinkedProjects(
       { templateId: template.id },
-      { keepPolling: applyRequests.isWithinStartWindow }
+      { applyWatch: applyWatch.watch }
     );
   const { popUp, handlePopUpOpen, handlePopUpToggle, handlePopUpClose } = usePopUp([
     "editDetails",
@@ -182,11 +149,7 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
   const applyDisabledReason = changeCount > 0 ? "Save your changes before applying" : undefined;
   const linkedProjects = (linkedProjectsData?.projects ?? []).map((project) => ({
     ...project,
-    syncStatus: templateV2SyncStatus(
-      project,
-      template.revision,
-      applyRequests.requestedAtFor(project.projectId)
-    )
+    syncStatus: templateV2SyncStatus(project, template.revision, applyWatch.watch)
   }));
   const behindCount = linkedProjects.filter(
     (project) => project.syncStatus === TemplateV2SyncStatus.Behind
@@ -250,9 +213,10 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
   };
 
   const handleApply = async () => {
+    const watched = applyWatch.capture(linkedProjectsData?.projects ?? []);
     try {
       await applyTemplate.mutateAsync({ templateId: template.id, revision: template.revision });
-      applyRequests.markAll();
+      applyWatch.start(watched);
       handlePopUpClose("reviewApply");
       createNotification({
         text: `Applying "${template.name}" to its linked projects`,
@@ -265,13 +229,14 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
 
   const handleRetry = async (projectId: string) => {
     setRetryingProjectId(projectId);
+    const watched = applyWatch.capture(linkedProjectsData?.projects ?? [], projectId);
     try {
       await applyTemplate.mutateAsync({
         templateId: template.id,
         revision: template.revision,
         projectId
       });
-      applyRequests.markProject(projectId);
+      applyWatch.start(watched);
     } catch (error) {
       if (isTemplateV2ConflictError(error)) setHasApplyConflict(true);
     } finally {

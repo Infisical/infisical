@@ -328,22 +328,50 @@ export enum TemplateV2SyncStatus {
   Failed = "failed"
 }
 
-// How long a just-started apply shows its projects as applying before the background run has queued them.
-export const TEMPLATE_V2_APPLY_START_WINDOW_MS = 15_000;
+// How long this page keeps watching a project it started applying. The background run retries with backoff, so this
+// covers a few attempts; after it the page shows whatever the project last reported.
+export const TEMPLATE_V2_APPLY_WATCH_MS = 5 * 60_000;
 
-// One status per linked project. applyRequestedAt is when this page started an apply: a project not updated since
-// then hasn't been queued yet, so it shows as applying rather than with its previous result.
+// Each project this page started applying, with its row as of that moment. Compared by updatedAt rather than by
+// clock, so a server clock that differs from the browser's doesn't matter.
+export type TTemplateV2ApplyWatch = Record<string, { updatedAt: string; startedAt: number }>;
+
+type TWatchedProject = Pick<TProjectTemplateV2LinkedProject, "projectId" | "status" | "updatedAt">;
+
+// True while the background run hasn't picked the project up since this page started applying it.
+const isAwaitingApply = (project: TWatchedProject, watch?: TTemplateV2ApplyWatch) => {
+  const watched = watch?.[project.projectId];
+  if (!watched) return false;
+  return (
+    Date.now() - watched.startedAt < TEMPLATE_V2_APPLY_WATCH_MS &&
+    project.updatedAt === watched.updatedAt
+  );
+};
+
+export const templateV2ApplyWatchFor = (projects: TWatchedProject[]): TTemplateV2ApplyWatch =>
+  Object.fromEntries(
+    projects.map((project) => [
+      project.projectId,
+      { updatedAt: project.updatedAt, startedAt: Date.now() }
+    ])
+  );
+
+// Keep reading statuses while a watched project is queued or hasn't been picked up yet.
+export const isTemplateV2ApplyInFlight = (
+  projects: TWatchedProject[],
+  watch: TTemplateV2ApplyWatch
+) =>
+  projects.some(
+    (project) =>
+      project.status === ProjectTemplateV2LinkStatus.Pending || isAwaitingApply(project, watch)
+  );
+
 export const templateV2SyncStatus = (
-  project: Pick<TProjectTemplateV2LinkedProject, "status" | "appliedRevision" | "updatedAt">,
+  project: TWatchedProject & Pick<TProjectTemplateV2LinkedProject, "appliedRevision">,
   revision: number,
-  applyRequestedAt?: number | null
+  watch?: TTemplateV2ApplyWatch
 ): TemplateV2SyncStatus => {
-  if (project.status === ProjectTemplateV2LinkStatus.Pending) return TemplateV2SyncStatus.Applying;
-  if (
-    applyRequestedAt &&
-    Date.now() - applyRequestedAt < TEMPLATE_V2_APPLY_START_WINDOW_MS &&
-    new Date(project.updatedAt).getTime() < applyRequestedAt
-  )
+  if (project.status === ProjectTemplateV2LinkStatus.Pending || isAwaitingApply(project, watch))
     return TemplateV2SyncStatus.Applying;
   if (
     project.status === ProjectTemplateV2LinkStatus.Failed ||

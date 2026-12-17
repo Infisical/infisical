@@ -12,6 +12,7 @@ import {
   EmptyTitle,
   PageLoader,
   Sheet,
+  SheetClose,
   SheetContent,
   SheetDescription,
   SheetFooter,
@@ -167,7 +168,7 @@ export const TemplateV2ApplySheet = ({
 
   return (
     <Sheet open={isOpen} onOpenChange={onOpenChange}>
-      <SheetContent size="form" className="gap-0">
+      <SheetContent size="form" className="gap-0" isPending={isApplying}>
         <SheetHeader>
           <SheetTitle>Review and Apply {templateName}</SheetTitle>
           <SheetDescription>
@@ -178,9 +179,9 @@ export const TemplateV2ApplySheet = ({
         </SheetHeader>
         <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">{body}</div>
         <SheetFooter className="justify-end border-t">
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
+          <SheetClose asChild>
+            <Button variant="ghost">Cancel</Button>
+          </SheetClose>
           <Button
             variant="project"
             isPending={isApplying}

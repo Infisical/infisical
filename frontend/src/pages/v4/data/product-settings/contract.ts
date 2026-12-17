@@ -1,3 +1,4 @@
+import type { TTemplateV2ApplyWatch } from "@app/helpers/projectTemplateV2";
 import type { TAppConnection } from "@app/hooks/api/appConnections/types";
 import type { TGroupOrgMembership } from "@app/hooks/api/groups/types";
 import type {
@@ -69,10 +70,10 @@ export type ProductSettingsAdapter = {
   useCreateProjectTemplateV2: V4Mutation<TCreateProjectTemplateV2DTO, TProjectTemplateV2>;
   useUpdateProjectTemplateV2: V4Mutation<TUpdateProjectTemplateV2DTO, TProjectTemplateV2>;
   useDeleteProjectTemplateV2: V4Mutation<TDeleteProjectTemplateV2DTO, TProjectTemplateV2>;
-  // keepPolling re-reads statuses while an apply that just started hasn't queued its projects yet.
+  // applyWatch keeps re-reading statuses until the projects this page started applying report back.
   useProjectTemplateV2LinkedProjects: (
     params: { templateId: string; search?: string },
-    options?: { enabled?: boolean; keepPolling?: boolean }
+    options?: { enabled?: boolean; applyWatch?: TTemplateV2ApplyWatch }
   ) => V4QueryResult<TListProjectTemplateV2LinkedProjectsResponse>;
   useProjectTemplateV2ApplyPreview: (
     dto: TPreviewProjectTemplateV2ApplyDTO,

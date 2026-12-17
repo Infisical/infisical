@@ -159,14 +159,10 @@ const EditIdentityDialog = ({
           }}
         >
           <Stack gap={16}>
-            <Field
-              label="Name"
-              description={nameLockedReason}
-              error={submitted && !name.trim() ? "Required" : undefined}
-            >
+            <Field label="Name" error={submitted && !name.trim() ? "Required" : undefined}>
               <Input
                 autoFocus={!nameLockedReason}
-                disabled={Boolean(nameLockedReason)}
+                disabledReason={nameLockedReason}
                 placeholder="Machine 1"
                 autoComplete="off"
                 name="project-identity-name"

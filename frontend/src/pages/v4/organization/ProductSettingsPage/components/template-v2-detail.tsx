@@ -47,6 +47,7 @@ import type {
   TProjectTemplateV2LinkedProject
 } from "@app/hooks/api/projectTemplatesV2";
 import type { TProjectRole } from "@app/hooks/api/roles/types";
+import { useTemplateV2ApplyWatch } from "@app/hooks/useTemplateV2ApplyWatch";
 import { ProjectTypePermissionSubjects } from "@app/pages/project/RoleDetailsBySlugPage/components/ProjectRoleModifySection.utils";
 
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
@@ -64,7 +65,6 @@ import {
   TemplateV2FailuresPanel,
   TemplateV2LinkedProjectsTable,
   TemplateV2ReviewApplyDialog,
-  useApplyWindow,
   withSyncStatus
 } from "./template-v2-apply";
 import { TemplateV2DetailsDialog } from "./template-v2-details-dialog";
@@ -243,13 +243,13 @@ const TemplateV2Editor = ({
   const changes = countTemplateV2Changes(savedDraft, draft);
   const withEnvironments = base.type === ProjectType.SecretManager;
   const apply = productSettings.useApplyProjectTemplateV2();
-  const { applyRequestedAt, markApplyRequested } = useApplyWindow();
+  const applyWatch = useTemplateV2ApplyWatch();
   const { data: linkedData, isPending: linkedPending } =
     productSettings.useProjectTemplateV2LinkedProjects(
       { templateId: base.id },
-      { keepPolling: Boolean(applyRequestedAt) }
+      { applyWatch: applyWatch.watch }
     );
-  const statusRows = withSyncStatus(linkedData?.projects ?? [], base.revision, applyRequestedAt);
+  const statusRows = withSyncStatus(linkedData?.projects ?? [], base.revision, applyWatch.watch);
   const linkedCount = linkedData?.totalCount ?? 0;
   const behindCount = statusRows.filter(
     (row) => row.syncStatus === TemplateV2SyncStatus.Behind
@@ -279,13 +279,14 @@ const TemplateV2Editor = ({
     pendingProjectId: retrying,
     onRetry: async (project: TProjectTemplateV2LinkedProject) => {
       setRetrying(project.projectId);
+      const watched = applyWatch.capture(linkedData?.projects ?? [], project.projectId);
       try {
         await apply.mutateAsync({
           templateId: base.id,
           revision: base.revision,
           projectId: project.projectId
         });
-        markApplyRequested();
+        applyWatch.start(watched);
         saved(`Applying the template to "${project.projectName}" again`);
       } catch (error) {
         if (isTemplateV2ConflictError(error)) {
@@ -532,8 +533,9 @@ const TemplateV2Editor = ({
         <TemplateV2ReviewApplyDialog
           template={base}
           onOpenChange={setReviewing}
-          onApplied={() => {
-            markApplyRequested();
+          captureApplyWatch={() => applyWatch.capture(linkedData?.projects ?? [])}
+          onApplied={(watched) => {
+            applyWatch.start(watched);
             setTab(TemplateTab.Projects);
             saved(`Applying "${base.name}" to its linked projects`);
           }}

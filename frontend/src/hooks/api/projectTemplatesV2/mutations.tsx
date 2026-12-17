@@ -60,7 +60,13 @@ export const useDeleteProjectTemplateV2 = () => {
     },
     onSuccess: (_, { templateId }) => {
       queryClient.removeQueries({ queryKey: projectTemplateV2Keys.byId(templateId) });
-      return queryClient.invalidateQueries({ queryKey: [...projectTemplateV2Keys.all, "list"] });
+      // Deleting a template releases everything it managed in its projects.
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: [...projectTemplateV2Keys.all, "list"] }),
+        queryClient.invalidateQueries({
+          queryKey: [...projectTemplateV2Keys.all, "managed-resources"]
+        })
+      ]);
     }
   });
 };
@@ -80,7 +86,10 @@ export const useApplyProjectTemplateV2 = () => {
     onSuccess: (_, { templateId }) =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: projectTemplateV2Keys.byId(templateId) }),
-        queryClient.invalidateQueries({ queryKey: [...projectTemplateV2Keys.all, "list"] })
+        queryClient.invalidateQueries({ queryKey: [...projectTemplateV2Keys.all, "list"] }),
+        queryClient.invalidateQueries({
+          queryKey: [...projectTemplateV2Keys.all, "managed-resources"]
+        })
       ])
   });
 };

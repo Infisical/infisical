@@ -1,9 +1,9 @@
 import { useQuery, UseQueryOptions } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
+import { isTemplateV2ApplyInFlight, TTemplateV2ApplyWatch } from "@app/helpers/projectTemplateV2";
 
 import {
-  ProjectTemplateV2LinkStatus,
   TListProjectTemplatesV2DTO,
   TListProjectTemplatesV2Response,
   TListProjectTemplateV2LinkedProjectsResponse,
@@ -123,21 +123,18 @@ const fetchAllLinkedProjects = async (templateId: string, search?: string) => {
   return { projects, totalCount };
 };
 
-// Polls while any project is still applying, so statuses settle without a reload. keepPolling covers the moment right
-// after an apply starts, before the background run has queued the projects.
+// Polls while a project is queued, or while one this page started applying hasn't been picked up yet (applyWatch), so
+// statuses settle without a reload even when the background run takes a while to start.
 export const useListProjectTemplateV2LinkedProjects = (
   { templateId, search }: { templateId: string; search?: string },
-  { enabled, keepPolling = false }: { enabled?: boolean; keepPolling?: boolean } = {}
+  { enabled, applyWatch = {} }: { enabled?: boolean; applyWatch?: TTemplateV2ApplyWatch } = {}
 ) => {
   return useQuery({
     queryKey: projectTemplateV2Keys.linkedProjects(templateId, search),
     queryFn: () => fetchAllLinkedProjects(templateId, search),
     enabled,
     refetchInterval: (query) =>
-      keepPolling ||
-      query.state.data?.projects.some(
-        (project) => project.status === ProjectTemplateV2LinkStatus.Pending
-      )
+      isTemplateV2ApplyInFlight(query.state.data?.projects ?? [], applyWatch)
         ? PROJECT_TEMPLATE_V2_APPLY_POLL_MS
         : false
   });
