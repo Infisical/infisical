@@ -57,11 +57,17 @@ import {
   TrustedIpsField
 } from "./fields";
 import { ipTagError, splitList } from "./lists";
+import { VaultKubernetesImport, type VaultImportScope } from "./vault-kubernetes-import";
 
 import css from "./identity-auth.module.css";
 
 export type FieldErrors = Record<string, string>;
-export type MethodContext<C> = { isUpdate: boolean; config?: C; maxTtl: number };
+export type MethodContext<C> = {
+  isUpdate: boolean;
+  config?: C;
+  maxTtl: number;
+  scope?: VaultImportScope;
+};
 type FieldsProps<D, C> = {
   draft: D;
   set: (patch: Partial<D>) => void;
@@ -729,6 +735,38 @@ const kubernetes = define<IdentityKubernetesAuth, KubernetesDraft>({
       Boolean(ctx.config?.hasTokenReviewerJwt || ctx.config?.isTokenReviewerJwtTemplateSourced);
     return (
       <>
+        {!ctx.isUpdate && (
+          <VaultKubernetesImport
+            scope={ctx.scope}
+            onImport={(role, ipAllowlisting) => {
+              const patch: Partial<KubernetesDraft> = {
+                templateId: "",
+                kubernetesHost: role.config.kubernetes_host
+              };
+              if (role.bound_service_account_names?.length > 0)
+                patch.allowedNames = role.bound_service_account_names;
+              if (role.bound_service_account_namespaces?.length > 0)
+                patch.allowedNamespaces = role.bound_service_account_namespaces;
+              if (role.token_ttl !== undefined) {
+                const ttl = splitSeconds(String(role.token_ttl), "d");
+                patch.accessTokenTTL = ttl.amount;
+                patch.accessTokenTTLUnit = ttl.unit;
+              }
+              if (role.token_max_ttl !== undefined) {
+                const maxTtl = splitSeconds(String(role.token_max_ttl), "d");
+                patch.accessTokenMaxTTL = maxTtl.amount;
+                patch.accessTokenMaxTTLUnit = maxTtl.unit;
+              }
+              if (role.token_num_uses !== undefined)
+                patch.accessTokenNumUsesLimit = String(role.token_num_uses);
+              if (role.audience) patch.allowedAudience = role.audience;
+              if (role.config.kubernetes_ca_cert) patch.caCert = role.config.kubernetes_ca_cert;
+              if (ipAllowlisting && role.token_bound_cidrs?.length)
+                patch.accessTokenTrustedIps = role.token_bound_cidrs;
+              set(patch);
+            }}
+          />
+        )}
         <Group legend="Configuration">
           <TemplateField
             authMethod={MachineIdentityAuthMethod.KUBERNETES}

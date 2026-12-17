@@ -5,6 +5,8 @@ import { useRouterState } from "@tanstack/react-router";
 import type { OrgPermissionSet } from "@app/context/OrgPermissionContext/types";
 import type { ProjectPermissionSet } from "@app/context/ProjectPermissionContext/types";
 import { MAX_IDENTITY_ACCESS_TOKEN_TTL_FALLBACK } from "@app/helpers/identityAuthSchemas";
+import { AppConnection } from "@app/hooks/api/appConnections/enums";
+import type { TAppConnection } from "@app/hooks/api/appConnections/types";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { GroupMemberType, type TGroupMembership } from "@app/hooks/api/groups/types";
 import { IdentityAuthMethod } from "@app/hooks/api/identities/enums";
@@ -45,6 +47,7 @@ import {
   DEMO_ROOT_ORG_USERS,
   DEMO_SELF_USER_ID,
   DEMO_VAULT_CONNECTIONS,
+  DEMO_VAULT_KUBERNETES_AUTH,
   DEMO_VAULT_NAMESPACES,
   defaultAliCloudAuth,
   defaultAwsAuth,
@@ -2477,6 +2480,35 @@ export const accessDemo: AccessAdapter = {
     data:
       enabled !== false && connectionId && namespace
         ? DEMO_VAULT_NAMESPACES[namespace]?.mounts
+        : undefined,
+    isPending: false,
+    error: null
+  }),
+  useAppConnections: () => {
+    const scenario = useAccessScenario();
+    if (scenario === "loading") return { data: undefined, isPending: true, error: null };
+    return {
+      data: DEMO_VAULT_CONNECTIONS.map((connection) => ({
+        ...connection,
+        app: AppConnection.HCVault,
+        projectId: null
+      })) as unknown as TAppConnection[],
+      isPending: false,
+      error: null
+    };
+  },
+  useVaultAuthMounts: (enabled, namespace, _authType, connectionId) => ({
+    data:
+      enabled !== false && connectionId && namespace
+        ? DEMO_VAULT_KUBERNETES_AUTH[namespace]?.mounts
+        : undefined,
+    isPending: false,
+    error: null
+  }),
+  useVaultKubernetesAuthRoles: (enabled, namespace, mountPath, connectionId) => ({
+    data:
+      enabled !== false && connectionId && namespace && mountPath
+        ? (DEMO_VAULT_KUBERNETES_AUTH[namespace]?.roles[mountPath] ?? [])
         : undefined,
     isPending: false,
     error: null

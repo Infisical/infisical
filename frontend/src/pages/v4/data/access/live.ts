@@ -4,7 +4,10 @@ import { useParams } from "@tanstack/react-router";
 import { apiRequest } from "@app/config/request";
 import { MAX_IDENTITY_ACCESS_TOKEN_TTL_FALLBACK } from "@app/helpers/identityAuthSchemas";
 import { useRevokeAccessRequest } from "@app/hooks/api/accessApproval/mutation";
-import { useListAvailableAppConnections } from "@app/hooks/api/appConnections/queries";
+import {
+  useListAppConnections,
+  useListAvailableAppConnections
+} from "@app/hooks/api/appConnections/queries";
 import { useAssumeProjectPrivileges } from "@app/hooks/api/assumePrivileges/mutations";
 import {
   useAddIdentityToGroup,
@@ -109,6 +112,8 @@ import {
   useListIdentityProjectPrivileges
 } from "@app/hooks/api/identityProjectAdditionalPrivilege/queries";
 import {
+  useGetVaultAuthMounts,
+  useGetVaultKubernetesAuthRoles,
   useGetVaultMounts,
   useGetVaultNamespaces,
   useGetVaultPolicies
@@ -480,5 +485,8 @@ export const accessLive: AccessAdapter = {
   useAvailableAppConnections: useListAvailableAppConnections,
   useVaultNamespaces: useGetVaultNamespaces,
   useVaultPolicies: useGetVaultPolicies,
-  useVaultMounts: useGetVaultMounts
+  useVaultMounts: useGetVaultMounts,
+  useAppConnections: useListAppConnections,
+  useVaultAuthMounts: useGetVaultAuthMounts,
+  useVaultKubernetesAuthRoles: useGetVaultKubernetesAuthRoles
 };
