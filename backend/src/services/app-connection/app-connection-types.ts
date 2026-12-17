@@ -184,6 +184,12 @@ import {
   TValidateDbtConnectionCredentialsSchema
 } from "./dbt";
 import {
+  TDenoDeployConnection,
+  TDenoDeployConnectionConfig,
+  TDenoDeployConnectionInput,
+  TValidateDenoDeployConnectionCredentialsSchema
+} from "./deno-deploy";
+import {
   TDevinConnection,
   TDevinConnectionConfig,
   TDevinConnectionInput,
@@ -732,6 +738,7 @@ export type TAppConnection = { id: string; configuration?: TAppConnectionConfigu
   | TPowerDnsConnection
   | TSpaceliftConnection
   | TDaytonaConnection
+  | TDenoDeployConnection
   | TStripeConnection
   | TKeeperConnection
   | TRedfishConnection
@@ -850,6 +857,7 @@ export type TAppConnectionInput = { id: string } & (
   | TPowerDnsConnectionInput
   | TSpaceliftConnectionInput
   | TDaytonaConnectionInput
+  | TDenoDeployConnectionInput
   | TStripeConnectionInput
   | TKeeperConnectionInput
   | TRedfishConnectionInput
@@ -1002,6 +1010,7 @@ export type TAppConnectionConfig =
   | TPowerDnsConnectionConfig
   | TSpaceliftConnectionConfig
   | TDaytonaConnectionConfig
+  | TDenoDeployConnectionConfig
   | TStripeConnectionConfig
   | TKeeperConnectionConfig
   | TRedfishConnectionConfig
@@ -1111,6 +1120,7 @@ export type TValidateAppConnectionCredentialsSchema =
   | TValidatePowerDnsConnectionCredentialsSchema
   | TValidateSpaceliftConnectionCredentialsSchema
   | TValidateDaytonaConnectionCredentialsSchema
+  | TValidateDenoDeployConnectionCredentialsSchema
   | TValidateStripeConnectionCredentialsSchema
   | TValidateKeeperConnectionCredentialsSchema
   | TValidateRedfishConnectionCredentialsSchema
