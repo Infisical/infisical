@@ -28,8 +28,10 @@ export class PrivilegeGrantsDeletedConsumer implements TEventConsumer<TPayload> 
 
   constructor(private readonly lifecycle: Pick<TApprovalLifecycleService, "revokeGrantsOfDeletedPrivileges">) {}
 
+  private readonly eventType = PrivilegeGrantsDeletedEvent.type;
+
   subscribesTo(eventType: string): boolean {
-    return eventType === PrivilegeGrantsDeletedEvent.type;
+    return eventType === this.eventType;
   }
 
   handle(events: TEvent[]): Promise<TEventConsumerResult[]> {

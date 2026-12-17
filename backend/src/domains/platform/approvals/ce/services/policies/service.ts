@@ -55,7 +55,7 @@ export type TScopeConfiguration = {
 };
 
 export type TApprovalPolicyTransaction = {
-  createScopePolicy(input: TCreateApprovalPolicyInput): Promise<{ id: string }>;
+  createScopePolicy(input: TCreateApprovalPolicyInput): Promise<TApprovalPolicyView>;
   // Takes a share lock that a policy update waits out, for a request checked against the policy as it stands.
   lockForShare(policyId: string): Promise<TApprovalPolicyView | null>;
   // Takes the row lock an update holds; false when the policy is gone.
