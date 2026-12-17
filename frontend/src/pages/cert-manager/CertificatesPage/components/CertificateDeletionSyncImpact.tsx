@@ -14,10 +14,9 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import { isRemovedFromSyncDestination } from "@app/helpers/certificateTable";
 import { PKI_SYNC_MAP } from "@app/helpers/pkiSyncs";
 import { TPkiSync } from "@app/hooks/api/pkiSyncs/types";
-
-import { isRemovedFromSyncDestination } from "./CertificatesTable.utils";
 
 type Props = {
   holdingSyncs: TPkiSync[];

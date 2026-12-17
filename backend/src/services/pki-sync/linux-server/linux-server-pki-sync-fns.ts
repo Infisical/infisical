@@ -6,24 +6,22 @@ import RE2 from "re2";
 import { Client, SFTPWrapper } from "ssh2";
 
 import {
+  AppConnectionProvider,
+  LdapClient,
+  LdapTargetConfigurationError,
+  toLdapConnectionConfig,
+  SshConnectionMethod,
+  SshClient,
+  TSshConnectionOptions,
+  TSshConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TGatewayConnectionService,
   TGatewayReadService,
   TGatewayRoutingService
 } from "@app/domains/platform/gateway/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { logger } from "@app/lib/logger";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import {
-  LdapTargetConfigurationError,
-  resolveLdapBackedHostCredentials
-} from "@app/services/app-connection/ldap/ldap-directory-fns";
-import { SshConnectionMethod } from "@app/services/app-connection/ssh/ssh-connection-enums";
-import {
-  executeSshCommand,
-  TSshConnectionOptions,
-  withSshConnection
-} from "@app/services/app-connection/ssh/ssh-connection-fns";
-import { TSshConnectionConfig } from "@app/services/app-connection/ssh/ssh-connection-types";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { TSyncMetadata } from "@app/services/certificate-sync/certificate-sync-schemas";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -115,22 +113,20 @@ const buildLdapBackedSshConfig = async (
     });
   }
 
-  const credentials = await resolveLdapBackedHostCredentials(
-    { connection, host },
-    {
-      gatewayConnectionService: gatewayServices.gatewayConnectionService,
-      gatewayRoutingService: gatewayServices.gatewayRoutingService,
-      keyStore: gatewayServices.keyStore
-    }
-  ).catch((err: unknown) => {
-    if (err instanceof LdapTargetConfigurationError) {
-      throw new PkiSyncError({ shouldRetry: false, message: err.message });
-    }
-    throw err;
-  });
+  const credentials = await new LdapClient(toLdapConnectionConfig(connection), {
+    gatewayConnectionService: gatewayServices.gatewayConnectionService,
+    gatewayRoutingService: gatewayServices.gatewayRoutingService
+  })
+    .resolveHostCredentials({ host, connectionName: connection.name }, gatewayServices.keyStore)
+    .catch((err: unknown) => {
+      if (err instanceof LdapTargetConfigurationError) {
+        throw new PkiSyncError({ shouldRetry: false, message: err.message });
+      }
+      throw err;
+    });
 
   return {
-    app: AppConnection.SSH,
+    app: AppConnectionProvider.SSH,
     method: SshConnectionMethod.Password,
     credentials: { ...credentials, port: port ?? DEFAULT_SSH_PORT },
     gatewayId: connection.gatewayId,
@@ -149,9 +145,9 @@ const buildSshConfig = async (
 ): Promise<TSshConnectionConfig> => {
   const { connection } = pkiSync;
 
-  if (connection.app === AppConnection.LDAP) return buildLdapBackedSshConfig(pkiSync, gatewayServices);
+  if (connection.app === AppConnectionProvider.LDAP) return buildLdapBackedSshConfig(pkiSync, gatewayServices);
 
-  if (connection.app !== AppConnection.SSH) {
+  if (connection.app !== AppConnectionProvider.SSH) {
     throw new PkiSyncError({
       shouldRetry: false,
       message: `A ${connection.app} connection cannot deliver to a Linux Server sync.`
@@ -168,7 +164,7 @@ const buildSshConfig = async (
   }
 
   return {
-    app: AppConnection.SSH,
+    app: AppConnectionProvider.SSH,
     method,
     credentials: connection.credentials as TSshConnectionConfig["credentials"],
     gatewayId: connection.gatewayId,
@@ -359,9 +355,7 @@ const executeLinuxServerHostCommand = (
   gatewayServices: Pick<TLinuxServerPkiSyncFactoryDeps, "gatewayConnectionService" | "gatewayRoutingService">,
   pinOptions?: TSshConnectionOptions
 ) =>
-  executeSshCommand(
-    sshConfig,
-    gatewayServices,
+  new SshClient(sshConfig, gatewayServices).executeCommand(
     {
       command: renderHostCommandContext(plan.command, plan.context, toPosixShellLiteral),
       timeoutMs: HOST_COMMAND_TIMEOUT_MS[kind]
@@ -489,128 +483,118 @@ export const linuxServerPkiSyncFactory = ({
       return buildHealthCheckFailureSyncResult(certificateMap, healthCheck);
     }
 
-    await withSshConnection(
-      sshConfig,
-      { gatewayConnectionService, gatewayRoutingService },
-      async (client) => {
-        const sftp = await openSftp(client);
-        await removeStaleTempFiles(sftp, config.destinationPath);
+    await new SshClient(sshConfig, { gatewayConnectionService, gatewayRoutingService }).execute(async (client) => {
+      const sftp = await openSftp(client);
+      await removeStaleTempFiles(sftp, config.destinationPath);
 
-        for (const [baseName, certData] of Object.entries(certificateMap)) {
-          const { cert, privateKey, certificateChain, fullCertificateChain, caCertificate, certificateId } = certData;
+      for (const [baseName, certData] of Object.entries(certificateMap)) {
+        const { cert, privateKey, certificateChain, fullCertificateChain, caCertificate, certificateId } = certData;
 
-          if (!cert) {
-            skippedCertificates.push({ name: baseName, reason: "Missing certificate data" });
-            // eslint-disable-next-line no-continue
-            continue;
+        if (!cert) {
+          skippedCertificates.push({ name: baseName, reason: "Missing certificate data" });
+          // eslint-disable-next-line no-continue
+          continue;
+        }
+
+        // Private key is required for PKCS#12 and JKS, and for PEM when the operator asked to include it.
+        // If the key is not available (external CSR or HSM key), fail rather than deliver a keyless file.
+        const keyRequired = isKeystoreExportFormat(format) || includePrivateKey;
+        if (keyRequired && !privateKey) {
+          failedUploads.push({
+            name: baseName,
+            error:
+              "Private key is required but is not available for this certificate (for example, it was issued from an external CSR)"
+          });
+          // eslint-disable-next-line no-continue
+          continue;
+        }
+
+        try {
+          const files = await exportCertificateForSync({
+            ...exportOptions,
+            certificate: cert,
+            certificateChain,
+            fullCertificateChain,
+            caCertificate,
+            privateKey,
+            password: exportPassword,
+            alias: options.keystoreAlias || baseName
+          });
+
+          const collidingPath = files
+            .map((file) => path.posix.join(config.destinationPath, `${baseName}${file.suffix}`))
+            .find((filePath) => deliveredPaths.has(filePath));
+          if (collidingPath) {
+            throw new PkiSyncError({ message: buildFileCollisionMessage(collidingPath) });
           }
 
-          // Private key is required for PKCS#12 and JKS, and for PEM when the operator asked to include it.
-          // If the key is not available (external CSR or HSM key), fail rather than deliver a keyless file.
-          const keyRequired = isKeystoreExportFormat(format) || includePrivateKey;
-          if (keyRequired && !privateKey) {
-            failedUploads.push({
-              name: baseName,
-              error:
-                "Private key is required but is not available for this certificate (for example, it was issued from an external CSR)"
-            });
-            // eslint-disable-next-line no-continue
-            continue;
-          }
-
-          try {
-            const files = await exportCertificateForSync({
-              ...exportOptions,
-              certificate: cert,
-              certificateChain,
-              fullCertificateChain,
-              caCertificate,
-              privateKey,
-              password: exportPassword,
-              alias: options.keystoreAlias || baseName
-            });
-
-            const collidingPath = files
-              .map((file) => path.posix.join(config.destinationPath, `${baseName}${file.suffix}`))
-              .find((filePath) => deliveredPaths.has(filePath));
-            if (collidingPath) {
-              throw new PkiSyncError({ message: buildFileCollisionMessage(collidingPath) });
-            }
-
-            const writtenPaths: string[] = [];
-            for (const file of files) {
-              const filePath = path.posix.join(config.destinationPath, `${baseName}${file.suffix}`);
-              try {
-                await writeFileAtomic(
-                  sftp,
-                  filePath,
-                  file.content,
-                  file.isPrivateKey ? privateKeyMode : certificateMode
-                );
-              } catch (writeErr) {
-                const msg = (writeErr as Error)?.message ?? "";
-                if (NO_SUCH_FILE_ERROR.test(msg)) {
-                  throw new PkiSyncError({
-                    message: `Destination directory "${config.destinationPath}" does not exist or is not writable`
-                  });
-                }
-                throw writeErr;
-              }
-              await applyOwnership(client, options.owner, options.group, filePath);
-              writtenPaths.push(filePath);
-              deliveredPaths.add(filePath);
-            }
-
-            const primaryPath = writtenPaths[0];
-            deliveredCertificates.push({
-              paths: writtenPaths,
-              commonName: certData.commonName ?? undefined,
-              thumbprint: findCertificateThumbprint(cert)
-            });
-            if (typeof certificateId === "string") {
-              let record = await certificateSyncDAL.findByPkiSyncAndCertificate(pkiSync.id, certificateId);
-              if (!record) {
-                [record] = await certificateSyncDAL.addCertificates(pkiSync.id, [
-                  { certificateId, externalIdentifier: primaryPath }
-                ]);
-              }
-              if (record) {
-                await certificateSyncDAL.updateById(record.id, {
-                  externalIdentifier: primaryPath,
-                  syncMetadata: { files: writtenPaths }
+          const writtenPaths: string[] = [];
+          for (const file of files) {
+            const filePath = path.posix.join(config.destinationPath, `${baseName}${file.suffix}`);
+            try {
+              await writeFileAtomic(sftp, filePath, file.content, file.isPrivateKey ? privateKeyMode : certificateMode);
+            } catch (writeErr) {
+              const msg = (writeErr as Error)?.message ?? "";
+              if (NO_SUCH_FILE_ERROR.test(msg)) {
+                throw new PkiSyncError({
+                  message: `Destination directory "${config.destinationPath}" does not exist or is not writable`
                 });
               }
+              throw writeErr;
             }
-
-            uploaded += 1;
-            logger.info(
-              `Linux Server PKI sync [syncId=${pkiSync.id}]: wrote ${writtenPaths.length} file(s) for "${baseName}"`
-            );
-          } catch (err) {
-            failedUploads.push({ name: baseName, error: describeFailure(err) });
+            await applyOwnership(client, options.owner, options.group, filePath);
+            writtenPaths.push(filePath);
+            deliveredPaths.add(filePath);
           }
-        }
 
-        // Delete files for certificates no longer active and drop their tracking rows.
-        if (canRemoveCertificates && failedUploads.length === 0) {
-          const reconciliation = await reconcileLinuxServerRemovals({
-            sftp,
-            pkiSync,
-            certificateMap,
-            deliveredPaths,
-            certificateSyncDAL,
-            certificateDAL
+          const primaryPath = writtenPaths[0];
+          deliveredCertificates.push({
+            paths: writtenPaths,
+            commonName: certData.commonName ?? undefined,
+            thumbprint: findCertificateThumbprint(cert)
           });
-          removed += reconciliation.removed;
-          failedRemovals.push(...reconciliation.failedRemovals);
-        } else if (canRemoveCertificates) {
+          if (typeof certificateId === "string") {
+            let record = await certificateSyncDAL.findByPkiSyncAndCertificate(pkiSync.id, certificateId);
+            if (!record) {
+              [record] = await certificateSyncDAL.addCertificates(pkiSync.id, [
+                { certificateId, externalIdentifier: primaryPath }
+              ]);
+            }
+            if (record) {
+              await certificateSyncDAL.updateById(record.id, {
+                externalIdentifier: primaryPath,
+                syncMetadata: { files: writtenPaths }
+              });
+            }
+          }
+
+          uploaded += 1;
           logger.info(
-            `Linux Server PKI sync [syncId=${pkiSync.id}]: skipped certificate removal because ${failedUploads.length} certificate(s) failed to deliver`
+            `Linux Server PKI sync [syncId=${pkiSync.id}]: wrote ${writtenPaths.length} file(s) for "${baseName}"`
           );
+        } catch (err) {
+          failedUploads.push({ name: baseName, error: describeFailure(err) });
         }
-      },
-      sshPinOptions(pkiSync)
-    );
+      }
+
+      // Delete files for certificates no longer active and drop their tracking rows.
+      if (canRemoveCertificates && failedUploads.length === 0) {
+        const reconciliation = await reconcileLinuxServerRemovals({
+          sftp,
+          pkiSync,
+          certificateMap,
+          deliveredPaths,
+          certificateSyncDAL,
+          certificateDAL
+        });
+        removed += reconciliation.removed;
+        failedRemovals.push(...reconciliation.failedRemovals);
+      } else if (canRemoveCertificates) {
+        logger.info(
+          `Linux Server PKI sync [syncId=${pkiSync.id}]: skipped certificate removal because ${failedUploads.length} certificate(s) failed to deliver`
+        );
+      }
+    }, sshPinOptions(pkiSync));
 
     const postSyncCommandPlan = buildPostSyncCommandPlan({
       command: options.postSyncCommand,
@@ -676,18 +660,13 @@ export const linuxServerPkiSyncFactory = ({
 
     if (pathsToRemove.size > 0) {
       const sshConfig = await buildSshConfig(pkiSync, { gatewayConnectionService, gatewayRoutingService, keyStore });
-      await withSshConnection(
-        sshConfig,
-        { gatewayConnectionService, gatewayRoutingService },
-        async (client) => {
-          const sftp = await openSftp(client);
-          for (const filePath of pathsToRemove) {
-            await unlinkIfExists(sftp, filePath);
-            logger.info(`Linux Server PKI sync [syncId=${pkiSync.id}]: removed "${filePath}"`);
-          }
-        },
-        sshPinOptions(pkiSync)
-      );
+      await new SshClient(sshConfig, { gatewayConnectionService, gatewayRoutingService }).execute(async (client) => {
+        const sftp = await openSftp(client);
+        for (const filePath of pathsToRemove) {
+          await unlinkIfExists(sftp, filePath);
+          logger.info(`Linux Server PKI sync [syncId=${pkiSync.id}]: removed "${filePath}"`);
+        }
+      }, sshPinOptions(pkiSync));
     }
 
     // Untrack the removed certificates so they are no longer reported as synced and not re-delivered.
@@ -710,9 +689,7 @@ export const linuxServerPkiSyncFactory = ({
 
     try {
       await withReachabilityDeadline(() =>
-        withSshConnection(
-          sshConfig,
-          { gatewayConnectionService, gatewayRoutingService },
+        new SshClient(sshConfig, { gatewayConnectionService, gatewayRoutingService }).execute(
           async () => undefined,
           sshPinOptions(pkiSync)
         )

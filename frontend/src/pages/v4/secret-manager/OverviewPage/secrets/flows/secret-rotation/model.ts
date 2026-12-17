@@ -1,3 +1,5 @@
+import { GitLabTokenAccessLevel } from "@app/hooks/api/secretRotationsV2/types/gitlab-group-access-token-rotation";
+
 import type { Resource, Secret } from "../../../secrets-model";
 import {
   AppConnection,
@@ -39,7 +41,8 @@ export const APP_CONNECTION_NAME: Partial<Record<AppConnection, string>> = {
   [AppConnection.Snowflake]: "Snowflake",
   [AppConnection.Cloudflare]: "Cloudflare",
   [AppConnection.Stripe]: "Stripe",
-  [AppConnection.GCP]: "GCP"
+  [AppConnection.GCP]: "GCP",
+  [AppConnection.GitLab]: "GitLab"
 };
 export const appConnectionName = (app: AppConnection) => APP_CONNECTION_NAME[app] ?? app;
 
@@ -222,6 +225,20 @@ export const ROTATION_TEMPLATES: Record<SecretRotation, RotationTemplate> = {
   },
   [SecretRotation.GcpServiceAccountKey]: {
     secretsMapping: { serviceAccountKey: "GCP_SERVICE_ACCOUNT_KEY" }
+  },
+  [SecretRotation.GitLabServiceAccountToken]: {
+    parameters: { name: "", scopes: [] },
+    secretsMapping: {
+      tokenId: "GITLAB_SERVICE_ACCOUNT_TOKEN_ID",
+      token: "GITLAB_SERVICE_ACCOUNT_TOKEN"
+    }
+  },
+  [SecretRotation.GitLabGroupAccessToken]: {
+    parameters: { name: "", scopes: [], accessLevel: GitLabTokenAccessLevel.Maintainer },
+    secretsMapping: {
+      tokenId: "GITLAB_GROUP_ACCESS_TOKEN_ID",
+      token: "GITLAB_GROUP_ACCESS_TOKEN"
+    }
   }
 };
 
@@ -237,9 +254,6 @@ export const rotationTypeOf = (rotation: RotationResource) => {
     SecretRotation.PostgresCredentials
   );
 };
-
-export const isRotationTypeSupported = (rotation: RotationResource) =>
-  !rotation.type || Object.values<string>(SecretRotation).includes(rotation.type);
 
 export const rotationConnectionOf = (rotation: RotationResource): RotationConnection => ({
   id: rotation.connectionId ?? "",

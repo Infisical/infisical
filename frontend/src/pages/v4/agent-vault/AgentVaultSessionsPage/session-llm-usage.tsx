@@ -8,11 +8,6 @@ import { Separator } from "@infisical/cipher/ui/separator";
 import { Meta, SmallText, StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
-import type {
-  TAgentVaultSessionLlmUsage,
-  TAgentVaultSessionLogLlmCall,
-  TAgentVaultSessionLogLlmDetail
-} from "@app/hooks/api/agentVault/types";
 import {
   ESTIMATED_COST_NOTE,
   formatEstimatedCostUsd,
@@ -23,7 +18,12 @@ import {
   llmProviderLabel,
   llmUnknownUsageMessage,
   OPENAI_WEB_SEARCH_NOTE
-} from "@app/pages/agent-vault/AgentVaultSessionsPage/components/llmUsage.utils";
+} from "@app/helpers/agentVaultLlmUsage";
+import type {
+  TAgentVaultSessionLlmUsage,
+  TAgentVaultSessionLogLlmCall,
+  TAgentVaultSessionLogLlmDetail
+} from "@app/hooks/api/agentVault/types";
 
 import { ServiceIcon } from "../resources/shared";
 

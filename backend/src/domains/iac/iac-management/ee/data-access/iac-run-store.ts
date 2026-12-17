@@ -3,11 +3,11 @@ import { TIacRuns } from "@app/db/schemas/iac-runs";
 import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
-import { IacEngine } from "../models/iac-project-settings";
 import { IacRun, IacRunKind, IacRunStatus, IacRunTrigger } from "../models/iac-run";
 import { IacRunJobStatus } from "../models/iac-run-job";
+import { IacEngine } from "../models/iac-stack";
 import { IacVcsProvider } from "../models/iac-vcs-connection";
-import { TIacRunPlan, TIacRunStore } from "../services/dependencies";
+import { TIacRunPlan, TIacRunStore, TIacStackRef } from "../services/dependencies";
 
 const ACTIVE_STATUSES = [
   IacRunStatus.Pending,
@@ -20,6 +20,7 @@ const ACTIVE_STATUSES = [
 const COLUMNS = [
   "id",
   "projectId",
+  "stackId",
   "status",
   "kind",
   "trigger",
@@ -53,6 +54,7 @@ const toModel = (row: TRunRow) =>
   IacRun.restore({
     id: row.id,
     projectId: row.projectId,
+    stackId: row.stackId,
     status: row.status as IacRunStatus,
     kind: row.kind as IacRunKind,
     trigger: row.trigger as IacRunTrigger,
@@ -83,11 +85,11 @@ const toModel = (row: TRunRow) =>
 export class IacRunStore implements TIacRunStore {
   constructor(private readonly connection: TStoreConnection) {}
 
-  async findById(projectId: string, id: string, options?: TReadOptions): Promise<IacRun | null> {
+  async findById({ projectId, stackId }: TIacStackRef, id: string, options?: TReadOptions): Promise<IacRun | null> {
     try {
       const row = await this.connection
         .reader(options)(TableName.IacRun)
-        .where({ projectId, id })
+        .where({ projectId, stackId, id })
         .first<TRunRow>(...COLUMNS);
       return row ? toModel(row) : null;
     } catch (error) {
@@ -98,16 +100,17 @@ export class IacRunStore implements TIacRunStore {
   async list(
     {
       projectId,
+      stackId,
       statuses,
       limit,
       offset
-    }: { projectId: string; statuses?: IacRunStatus[]; limit: number; offset: number },
+    }: TIacStackRef & { statuses?: IacRunStatus[]; limit: number; offset: number },
     options?: TReadOptions
   ): Promise<{ runs: IacRun[]; totalCount: number }> {
     try {
       const reader = this.connection.reader(options);
       const base = () => {
-        const query = reader(TableName.IacRun).where({ projectId });
+        const query = reader(TableName.IacRun).where({ projectId, stackId });
         if (statuses?.length) void query.whereIn("status", statuses);
         return query;
       };
@@ -128,11 +131,25 @@ export class IacRunStore implements TIacRunStore {
     }
   }
 
-  async findLastApplied(projectId: string, options?: TReadOptions): Promise<IacRun | null> {
+  async listLatestByProjectId(projectId: string, options?: TReadOptions): Promise<IacRun[]> {
+    try {
+      const rows = await this.connection
+        .reader(options)(TableName.IacRun)
+        .where({ projectId })
+        .distinctOn("stackId")
+        .orderBy([{ column: "stackId" }, { column: "createdAt", order: "desc" }, { column: "id", order: "desc" }])
+        .select<TRunRow[]>(...COLUMNS);
+      return rows.map(toModel);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRun: listLatestByProjectId" });
+    }
+  }
+
+  async findLastApplied({ projectId, stackId }: TIacStackRef, options?: TReadOptions): Promise<IacRun | null> {
     try {
       const row = await this.connection
         .reader(options)(TableName.IacRun)
-        .where({ projectId, status: IacRunStatus.Applied })
+        .where({ projectId, stackId, status: IacRunStatus.Applied })
         .orderBy("finishedAt", "desc")
         .first<TRunRow>(...COLUMNS);
       return row ? toModel(row) : null;
@@ -141,9 +158,13 @@ export class IacRunStore implements TIacRunStore {
     }
   }
 
-  async countActive({ projectId, isPullRequest }: { projectId: string; isPullRequest: boolean }): Promise<number> {
+  async countActive({ stackId, isPullRequest }: { stackId: string; isPullRequest?: boolean }): Promise<number> {
     try {
-      const query = this.connection.writer()(TableName.IacRun).where({ projectId }).whereIn("status", ACTIVE_STATUSES);
+      const query = this.connection.writer()(TableName.IacRun).where({ stackId }).whereIn("status", ACTIVE_STATUSES);
+      if (isPullRequest === undefined) {
+        const [row] = await query.count<{ count: string }[]>("* as count");
+        return Number(row.count);
+      }
       if (isPullRequest) {
         // A plan replaced by a newer commit is stopping, not queued work, so it does not hold up its replacement.
         const db = this.connection.writer();
@@ -164,16 +185,16 @@ export class IacRunStore implements TIacRunStore {
   }
 
   async listActiveForPullRequest({
-    projectId,
+    stackId,
     pullRequestNumber
   }: {
-    projectId: string;
+    stackId: string;
     pullRequestNumber: number;
   }): Promise<IacRun[]> {
     try {
       const rows = await this.connection
         .writer()(TableName.IacRun)
-        .where({ projectId, trigger: IacRunTrigger.PullRequest, pullRequestNumber })
+        .where({ stackId, trigger: IacRunTrigger.PullRequest, pullRequestNumber })
         .whereIn("status", ACTIVE_STATUSES)
         .select<TRunRow[]>(...COLUMNS);
       return rows.map(toModel);
@@ -183,18 +204,18 @@ export class IacRunStore implements TIacRunStore {
   }
 
   async findActiveForCommit({
-    projectId,
+    stackId,
     trigger,
     commitSha
   }: {
-    projectId: string;
+    stackId: string;
     trigger: IacRunTrigger;
     commitSha: string;
   }): Promise<IacRun | null> {
     try {
       const row = await this.connection
         .writer()(TableName.IacRun)
-        .where({ projectId, trigger, commitSha })
+        .where({ stackId, trigger, commitSha })
         .whereIn("status", ACTIVE_STATUSES)
         .first<TRunRow>(...COLUMNS);
       return row ? toModel(row) : null;
@@ -213,7 +234,7 @@ export class IacRunStore implements TIacRunStore {
 
   async save(run: IacRun): Promise<void> {
     try {
-      const { id, projectId, createdAt, ...changes } = run.toJSON();
+      const { id, projectId, stackId, createdAt, ...changes } = run.toJSON();
       await this.connection.writer()(TableName.IacRun).where({ id }).update(changes);
     } catch (error) {
       throw new DatabaseError({ error, name: "IacRun: save" });

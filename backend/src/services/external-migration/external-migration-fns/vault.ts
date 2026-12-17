@@ -3,6 +3,7 @@ import https from "node:https";
 import axios, { AxiosInstance, isAxiosError } from "axios";
 import { v4 as uuidv4 } from "uuid";
 
+import { convertVaultValueToString, JsonValue } from "@app/domains/platform/app-connections/ce/module";
 import {
   GatewayProxyProtocol,
   getMissingGatewayMessage,
@@ -14,7 +15,6 @@ import { logger } from "@app/lib/logger";
 import { getTlsServerNameOptions } from "@app/lib/tls";
 import { blockLocalAndPrivateIpAddresses, isValidFolderName } from "@app/lib/validator";
 
-import { convertVaultValueToString, JsonValue } from "../../app-connection/hc-vault";
 import { InfisicalImportData, KvVersion, VaultMappingType } from "../external-migration-types";
 
 type VaultData = {

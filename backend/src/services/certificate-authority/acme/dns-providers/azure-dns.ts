@@ -1,12 +1,12 @@
 import { isAxiosError } from "axios";
 
+import {
+  AzureDnsClient,
+  validateAzureDnsZoneResourceId,
+  TAzureDnsConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
 import { logger } from "@app/lib/logger";
-import {
-  getAzureDnsConnectionAccessToken,
-  validateAzureDnsZoneResourceId
-} from "@app/services/app-connection/azure-dns/azure-dns-connection-fns";
-import { TAzureDnsConnection } from "@app/services/app-connection/azure-dns/azure-dns-connection-types";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 
 import { TDnsRecordLockKeyStore, withDnsRecordLock } from "./dns-record-lock";
@@ -32,7 +32,7 @@ const appendTxtRecord = async (
   const recordUrl = `https://management.azure.com${hostedZoneId}/TXT/${encodeURIComponent(recordName)}?api-version=2018-05-01`;
 
   try {
-    const accessToken = await getAzureDnsConnectionAccessToken(connection, oidcIssuerService);
+    const accessToken = await new AzureDnsClient(connection, oidcIssuerService).getAccessToken();
     const headers = { Authorization: `Bearer ${accessToken}`, Accept: "application/json" };
 
     let existing: TAzureTxtRecordSet | undefined;
@@ -86,7 +86,7 @@ const removeTxtRecord = async (
   const recordUrl = `https://management.azure.com${hostedZoneId}/TXT/${encodeURIComponent(recordName)}?api-version=2018-05-01`;
 
   try {
-    const accessToken = await getAzureDnsConnectionAccessToken(connection, oidcIssuerService);
+    const accessToken = await new AzureDnsClient(connection, oidcIssuerService).getAccessToken();
     const headers = { Authorization: `Bearer ${accessToken}`, Accept: "application/json" };
 
     let existing: TAzureTxtRecordSet;

@@ -5,9 +5,11 @@ import type {
 } from "@app/hooks/api/approvalPolicies/types";
 import type {
   useGetPamApprovalConfig,
+  useGetPamSlackApproverMatches,
   useListPamAccessRequests,
   useSetPamApprovalConfig
 } from "@app/hooks/api/pam";
+import type { fetchSlackReinstallUrl } from "@app/hooks/api/workflowIntegrations/queries";
 
 import type { MutationOf, QueryOf } from "../../access/contract";
 import type { V4QueryResult } from "../../contract";
@@ -16,6 +18,8 @@ export type PamAccessApprovalsAdapter = {
   useApprovalConfig: QueryOf<typeof useGetPamApprovalConfig>;
   useSetApprovalConfig: MutationOf<typeof useSetPamApprovalConfig>;
   useFolderAccessRequests: QueryOf<typeof useListPamAccessRequests>;
+  useSlackApproverMatches: QueryOf<typeof useGetPamSlackApproverMatches>;
+  fetchSlackReinstallUrl: typeof fetchSlackReinstallUrl;
   useAutoApprovalCatalog: (
     params: TGetAutoApprovalCatalogDTO
   ) => V4QueryResult<TAutoApprovalCatalog> & {

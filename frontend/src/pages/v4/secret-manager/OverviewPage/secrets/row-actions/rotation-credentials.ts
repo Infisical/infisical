@@ -19,6 +19,10 @@ const ACCESS_KEY_PAIR: CredentialField[] = [
   { field: "accessKeyId", label: "Access Key ID" },
   { field: "secretAccessKey", label: "Secret Access Key", sensitive: true }
 ];
+const GITLAB_TOKEN: CredentialField[] = [
+  { field: "tokenId", label: "Token ID" },
+  { field: "token", label: "Token", sensitive: true }
+];
 const API_KEY: CredentialField[] = [{ field: "apiKey", label: "API Key", sensitive: true }];
 
 export const CREDENTIAL_FIELDS: Record<SecretRotation, CredentialField[]> = {
@@ -77,6 +81,8 @@ export const CREDENTIAL_FIELDS: Record<SecretRotation, CredentialField[]> = {
     { field: "publicKey", label: "Public Key" },
     { field: "privateKey", label: "Private Key", sensitive: true }
   ],
+  [SecretRotation.GitLabServiceAccountToken]: GITLAB_TOKEN,
+  [SecretRotation.GitLabGroupAccessToken]: GITLAB_TOKEN,
   [SecretRotation.StripeApiKey]: [
     { field: "keyId", label: "Key ID" },
     { field: "apiKey", label: "API Key", sensitive: true }

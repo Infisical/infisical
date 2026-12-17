@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TCloudflareConnection } from "@app/services/app-connection/cloudflare/cloudflare-connection-types";
+import { TCloudflareConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CloudflareCustomCertificatePkiSyncConfigSchema,
@@ -8,20 +8,6 @@ import {
   CreateCloudflareCustomCertificatePkiSyncSchema,
   UpdateCloudflareCustomCertificatePkiSyncSchema
 } from "./cloudflare-custom-certificate-pki-sync-schemas";
-
-export type CloudflareEdgeCertificate = {
-  id: string;
-  hosts: string[];
-  issuer: string;
-  signature: string;
-  status: string;
-  bundle_method: string;
-  zone_id: string;
-  uploaded_on: string;
-  modified_on: string;
-  expires_on: string;
-  priority: number;
-};
 
 export type TCloudflareCustomCertificatePkiSyncConfig = z.infer<typeof CloudflareCustomCertificatePkiSyncConfigSchema>;
 

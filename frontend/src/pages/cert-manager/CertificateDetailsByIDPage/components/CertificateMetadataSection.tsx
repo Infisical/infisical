@@ -38,10 +38,9 @@ import {
   useProject,
   useProjectPermission
 } from "@app/context";
+import { getApplicationCertificateAccess } from "@app/helpers/certificateTable";
 import { useGetCertificateById, useUpdateCertificate } from "@app/hooks/api";
 import { useGetPkiApplicationPermissions } from "@app/hooks/api/pkiApplications/queries";
-
-import { getApplicationCertificateAccess } from "../../CertificatesPage/components/CertificatesTable.utils";
 
 type Props = {
   certificateId: string;

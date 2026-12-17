@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TKempLoadMasterConnection } from "@app/services/app-connection/kemp-loadmaster/kemp-loadmaster-connection-types";
+import { TKempLoadMasterConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateKempLoadMasterPkiSyncSchema,

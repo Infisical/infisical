@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TChefConnection } from "@app/ee/services/app-connections/chef/chef-connection-types";
+import { TChefConnection } from "@app/domains/domains";
 
 import {
   ChefFieldMappingsSchema,

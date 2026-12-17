@@ -5,9 +5,9 @@ import {
   ProjectPermissionCertificateActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { getApplicationCertificateAccess } from "@app/helpers/certificateTable";
 import type { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
 import type { TCertificate } from "@app/hooks/api/certificates/types";
-import { getApplicationCertificateAccess } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 import { useProjectPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";

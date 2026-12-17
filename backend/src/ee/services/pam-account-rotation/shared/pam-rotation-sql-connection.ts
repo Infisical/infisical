@@ -1,8 +1,7 @@
 import { Knex } from "knex";
 
+import { SqlClient, TSqlConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
 import type { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
-import { executeWithPotentialGateway } from "@app/services/app-connection/shared/sql";
-import { TSqlConnectionConfig } from "@app/services/app-connection/shared/sql/sql-connection-types";
 
 import { PAM_ROTATION_APP_MAP, TSqlRotatableType } from "../pam-rotation-fns";
 
@@ -26,7 +25,7 @@ export type TPamRotationGatewayDeps = {
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
-// Delegates to executeWithPotentialGateway so rotation reuses the one gateway/SSRF path every other SQL path uses.
+// Reuse SqlClient.execute so rotation goes through the same gateway/SSRF path as everything else.
 export const withPamSqlClient = async <T>(
   input: {
     accountType: TSqlRotatableType;
@@ -56,5 +55,5 @@ export const withPamSqlClient = async <T>(
     gatewayPoolId
   } as TSqlConnectionConfig;
 
-  return executeWithPotentialGateway(config, gatewayConnectionService, operation, gatewayRoutingService);
+  return new SqlClient(config, { gatewayConnectionService, gatewayRoutingService }).execute(operation);
 };

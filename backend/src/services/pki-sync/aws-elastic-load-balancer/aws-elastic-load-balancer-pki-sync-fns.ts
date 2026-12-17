@@ -10,21 +10,21 @@ import {
 import { z } from "zod";
 
 import { ProjectType, TCertificateSyncs } from "@app/db/schemas";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  AWSRegion,
+  AwsConnectionMethod,
+  buildAwsConnectionConfig,
+  AwsClient,
+  AwsConnectionAccessTokenCredentialsSchema,
+  AwsConnectionAssumeRoleCredentialsSchema,
+  TAwsConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { delay } from "@app/lib/delay";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection, AWSRegion } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import { AwsConnectionMethod } from "@app/services/app-connection/aws/aws-connection-enums";
-import { buildAwsConnectionConfig, getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
-import {
-  AwsConnectionAccessTokenCredentialsSchema,
-  AwsConnectionAssumeRoleCredentialsSchema
-} from "@app/services/app-connection/aws/aws-connection-schemas";
-import { TAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-types";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { createConnectionQueue, RateLimitConfig } from "@app/services/connection-queue";
@@ -58,8 +58,7 @@ const awsConnectionQueue = createConnectionQueue(AWS_RATE_LIMIT_CONFIG);
 const { withRateLimitRetry, executeWithConcurrencyLimit } = awsConnectionQueue;
 
 type TAwsElasticLoadBalancerPkiSyncFactoryDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   certificateSyncDAL: Pick<
     TCertificateSyncDALFactory,
     | "removeCertificates"
@@ -76,31 +75,25 @@ type TAwsElasticLoadBalancerPkiSyncFactoryDeps = {
 const getAwsElbClient = async (
   connectionId: string,
   region: AWSRegion,
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">,
-  kmsDataKeyService: TKmsDataKeyService,
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">,
   instanceConfigService: TInstanceConfigService
 ): Promise<ElasticLoadBalancingV2Client> => {
-  const appConnection = await appConnectionDAL.findById(connectionId);
+  const appConnection = await connectionAccessService.reveal(connectionId);
 
   if (!appConnection) {
     throw new NotFoundError({ message: `Connection with ID '${connectionId}' not found` });
   }
 
-  if (appConnection.app !== AppConnection.AWS) {
+  if (appConnection.app !== AppConnectionProvider.AWS) {
     throw new BadRequestError({
       message: `Connection '${connectionId}' is not an AWS connection (found: ${appConnection.app})`
     });
   }
 
-  const decryptedCredentials = await decryptAppConnectionCredentials({
-    orgId: appConnection.orgId,
-    kmsDataKeyService,
-    encryptedCredentials: appConnection.encryptedCredentials,
-    projectId: appConnection.projectId
-  });
+  const decryptedCredentials = appConnection.credentials;
 
   let awsConnectionConfig: TAwsConnectionConfig;
-  switch (appConnection.method) {
+  switch (appConnection.method as string) {
     case AwsConnectionMethod.AssumeRole:
       awsConnectionConfig = buildAwsConnectionConfig(appConnection, decryptedCredentials as TAwsAssumeRoleCredentials);
       break;
@@ -113,11 +106,10 @@ const getAwsElbClient = async (
       });
   }
 
-  const awsConfig = await getAwsConnectionConfig(
+  const awsConfig = await new AwsClient(
     { ...awsConnectionConfig, projectType: ProjectType.CertificateManager },
-    instanceConfigService,
-    region
-  );
+    instanceConfigService
+  ).getConfig(region);
 
   return new ElasticLoadBalancingV2Client(awsConfig);
 };
@@ -125,31 +117,25 @@ const getAwsElbClient = async (
 const getAwsAcmClient = async (
   connectionId: string,
   region: AWSRegion,
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">,
-  kmsDataKeyService: TKmsDataKeyService,
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">,
   instanceConfigService: TInstanceConfigService
 ): Promise<ACMClient> => {
-  const appConnection = await appConnectionDAL.findById(connectionId);
+  const appConnection = await connectionAccessService.reveal(connectionId);
 
   if (!appConnection) {
     throw new NotFoundError({ message: `Connection with ID '${connectionId}' not found` });
   }
 
-  if (appConnection.app !== AppConnection.AWS) {
+  if (appConnection.app !== AppConnectionProvider.AWS) {
     throw new BadRequestError({
       message: `Connection '${connectionId}' is not an AWS connection (found: ${appConnection.app})`
     });
   }
 
-  const decryptedCredentials = await decryptAppConnectionCredentials({
-    orgId: appConnection.orgId,
-    kmsDataKeyService,
-    encryptedCredentials: appConnection.encryptedCredentials,
-    projectId: appConnection.projectId
-  });
+  const decryptedCredentials = appConnection.credentials;
 
   let awsConnectionConfig: TAwsConnectionConfig;
-  switch (appConnection.method) {
+  switch (appConnection.method as string) {
     case AwsConnectionMethod.AssumeRole:
       awsConnectionConfig = buildAwsConnectionConfig(appConnection, decryptedCredentials as TAwsAssumeRoleCredentials);
       break;
@@ -162,25 +148,22 @@ const getAwsAcmClient = async (
       });
   }
 
-  const awsConfig = await getAwsConnectionConfig(
+  const awsConfig = await new AwsClient(
     { ...awsConnectionConfig, projectType: ProjectType.CertificateManager },
-    instanceConfigService,
-    region
-  );
+    instanceConfigService
+  ).getConfig(region);
 
   return new ACMClient(awsConfig);
 };
 
 export const awsElasticLoadBalancerPkiSyncFactory = ({
-  kmsDataKeyService,
-  appConnectionDAL,
+  connectionAccessService,
   certificateSyncDAL,
   certificateDAL,
   instanceConfigService
 }: TAwsElasticLoadBalancerPkiSyncFactoryDeps) => {
   const acmFactory = awsCertificateManagerPkiSyncFactory({
-    kmsDataKeyService,
-    appConnectionDAL,
+    connectionAccessService,
     certificateSyncDAL,
     certificateDAL,
     instanceConfigService
@@ -296,8 +279,7 @@ export const awsElasticLoadBalancerPkiSyncFactory = ({
     const elbClient = await getAwsElbClient(
       pkiSync.connection.id,
       region as AWSRegion,
-      appConnectionDAL,
-      kmsDataKeyService,
+      connectionAccessService,
       instanceConfigService
     );
     const listenerAttachmentErrors: Array<{ name: string; error: string }> = [];
@@ -376,8 +358,7 @@ export const awsElasticLoadBalancerPkiSyncFactory = ({
         const acmClient = await getAwsAcmClient(
           pkiSync.connection.id,
           region as AWSRegion,
-          appConnectionDAL,
-          kmsDataKeyService,
+          connectionAccessService,
           instanceConfigService
         );
 
@@ -503,15 +484,13 @@ export const awsElasticLoadBalancerPkiSyncFactory = ({
     const elbClient = await getAwsElbClient(
       pkiSync.connection.id,
       region as AWSRegion,
-      appConnectionDAL,
-      kmsDataKeyService,
+      connectionAccessService,
       instanceConfigService
     );
     const acmClient = await getAwsAcmClient(
       pkiSync.connection.id,
       region as AWSRegion,
-      appConnectionDAL,
-      kmsDataKeyService,
+      connectionAccessService,
       instanceConfigService
     );
 
