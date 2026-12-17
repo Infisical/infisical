@@ -117,6 +117,30 @@ export const describeAlertChannelStoreContract = (name: string, setup: () => Pro
         expect(locked.map(comparable)).toEqual(listed.map(comparable));
       });
 
+      test("should return each channel with its recipients, and an empty list for a channel with none", async () => {
+        // Setup
+        const harness = await setup();
+        const orgId = await harness.newOrgId();
+        const recipients = [
+          groupRecipient(),
+          { principalType: AlertPrincipalType.Email, principalId: "ops@example.com" }
+        ];
+        const { alert, channels } = await createAlertWithChannels(harness, {
+          orgId,
+          channels: [{ recipients }, { channelType: AlertChannelType.Webhook, recipients: [] }]
+        });
+
+        // Action
+        const listed = await harness.alertChannelStore.listByAlertId(alert.id);
+
+        // Assert
+        expect(listed.map((channel) => comparable(channel)?.recipients)).toEqual([
+          [...recipients].sort(byPrincipal),
+          []
+        ]);
+        expect(listed.map((channel) => channel.id)).toEqual(channels.map((channel) => channel.id));
+      });
+
       test("should list the channels of several alerts once each", async () => {
         // Setup
         const harness = await setup();

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TDatadogConnection } from "@app/services/app-connection/datadog";
+import { TDatadogConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateDatadogApiKeyRotationSchema,

@@ -4,7 +4,7 @@ import { BadRequestError } from "@app/lib/errors";
 
 import { deriveSessionStatus, isOrphanedSession } from "../agent-vault-session/agent-vault-session-fns";
 import { AgentVaultProxyType, AgentVaultSessionStatus } from "../agent-vault/agent-vault-enums";
-import { toMcpAppView } from "../agent-vault/agent-vault-known-mcp-apps";
+import { findKnownMcpApp, KNOWN_MCP_APP_NAMES, toMcpAppView } from "../agent-vault/agent-vault-known-mcp-apps";
 import { fromMcpResource, parseMcpPublicUrl, toMcpGatewayConfig } from "./agent-vault-mcp-endpoint-fns";
 import { agentVaultMcpEndpointOauthResourceFactory } from "./agent-vault-mcp-endpoint-oauth-resource";
 
@@ -88,9 +88,35 @@ describe("known MCP apps", () => {
     ["https://chatgpt.com/oauth/abc123/client.json", "chatgpt"],
     ["https://chatgpt.com/oauth/codex/client.json", "codex"],
     ["https://chatgpt.com/oauth/codex/srv_1/client.json", "codex"],
-    ["https://vscode.dev/oauth/client-metadata.json", "vscode"]
+    ["https://vscode.dev/oauth/client-metadata.json", "vscode"],
+    ["https://insiders.vscode.dev/oauth/client-metadata.json", "vscode"]
   ])("%s is %s", (clientId, key) => {
     expect(toMcpAppView({ clientId, clientName: "x" })).toMatchObject({ key });
+  });
+
+  test("Codex is never taken for ChatGPT", () => {
+    expect(findKnownMcpApp("https://chatgpt.com/oauth/codex/client.json")?.key).toBe("codex");
+    expect(findKnownMcpApp("https://chatgpt.com/oauth/codex/srv_1/client.json")?.name).toBe("Codex");
+  });
+
+  test.each([
+    "https://claude.ai/oauth/mcp-oauth-client-metadata/confidential_client",
+    "https://claude.ai/oauth/mcp-oauth-client-metadata?x=1",
+    "https://evil.vscode.dev/oauth/client-metadata.json",
+    "https://insiders.vscode.dev.evil.dev/oauth/client-metadata.json",
+    "http://vscode.dev/oauth/client-metadata.json"
+  ])("%s is not recognized", (clientId) => {
+    expect(findKnownMcpApp(clientId)).toBeNull();
+  });
+
+  test("every recognized app has a name", () => {
+    expect(KNOWN_MCP_APP_NAMES).toEqual({
+      claude: "Claude",
+      "claude-code": "Claude Code",
+      chatgpt: "ChatGPT",
+      codex: "Codex",
+      vscode: "VS Code"
+    });
   });
 
   test("an unknown app keeps its own name and shows its host", () => {
@@ -126,6 +152,7 @@ describe("refresh check", () => {
     userId: "user-1",
     source: "app",
     oauthTokenSessionId: "ts-1",
+    oauthClientId: "https://chatgpt.com/oauth/codex/client.json",
     mcpGatewayId: GATEWAY_ID,
     revokedAt: null
   };
@@ -137,17 +164,20 @@ describe("refresh check", () => {
       dal: { transaction: async (cb: (tx: unknown) => unknown) => cb("primary-tx"), isUserProjectMember } as never
     };
   };
-  const provider = (found: unknown, foundGateway: unknown, isMember = true) => {
+  const provider = (found: unknown, foundGateway: unknown, isMember = true, allowedApps?: unknown) => {
     const findLiveMcpGatewayById = vi.fn(async () => foundGateway);
     const findByOauthTokenSessionId = vi.fn(async () => found);
+    const findByProjectId = vi.fn(async () => allowedApps);
     const membership = membershipDAL(isMember);
     return {
       findLiveMcpGatewayById,
       findByOauthTokenSessionId,
+      findByProjectId,
       isUserProjectMember: membership.isUserProjectMember,
       provider: agentVaultMcpEndpointOauthResourceFactory({
         agentVaultSessionDAL: { findByOauthTokenSessionId } as never,
         agentVaultProxyDAL: { findLiveMcpGatewayById } as never,
+        agentVaultAllowedAppConfigDAL: { findByProjectId } as never,
         membershipDAL: membership.dal
       })
     };
@@ -165,6 +195,27 @@ describe("refresh check", () => {
     expect(built.findByOauthTokenSessionId).toHaveBeenCalledWith("ts-1", { onPrimary: true });
     expect(built.isUserProjectMember).toHaveBeenCalledWith({ projectId: PROJECT_ID, userId: "user-1" }, "primary-tx");
     expect(built.findLiveMcpGatewayById).toHaveBeenCalledWith({ id: GATEWAY_ID, onPrimary: true });
+    expect(built.findByProjectId).toHaveBeenCalledWith(PROJECT_ID, { onPrimary: true });
+  });
+
+  test("refuses an app the project no longer allows, naming it", async () => {
+    const { provider: p, isUserProjectMember } = provider(session, gateway, true, {
+      apps: { codex: false },
+      allowOtherApps: true
+    });
+    await expect(p.checkRefresh(args)).resolves.toEqual({
+      refused: true,
+      reason: "Codex isn't allowed in this project anymore."
+    });
+    expect(isUserProjectMember).not.toHaveBeenCalled();
+  });
+
+  test("allows an app the project's saved config still allows", async () => {
+    const { provider: p } = provider(session, gateway, true, {
+      apps: { codex: true, chatgpt: false },
+      allowOtherApps: false
+    });
+    await expect(p.checkRefresh(args)).resolves.toEqual({ refused: false });
   });
 
   test("refuses when the owner is no longer a member of the project, directly or through a group", async () => {
@@ -207,6 +258,7 @@ describe("refresh check", () => {
         }
       } as never,
       agentVaultProxyDAL: { findLiveMcpGatewayById: async () => undefined } as never,
+      agentVaultAllowedAppConfigDAL: { findByProjectId: async () => undefined } as never,
       membershipDAL: membershipDAL(true).dal
     });
     await expect(p.checkRefresh(args)).rejects.toThrow("timeout");

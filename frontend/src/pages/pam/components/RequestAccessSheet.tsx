@@ -43,6 +43,10 @@ import {
   Toggle
 } from "@app/components/v3";
 import {
+  formatAccessDurationLimit,
+  getAccessDurationOptions
+} from "@app/helpers/pamAccessDuration";
+import {
   PamAccessStatus,
   PamAccessType,
   PamAccountType,
@@ -55,7 +59,6 @@ import {
   useGetPamAccountApprovers
 } from "@app/hooks/api/pam";
 
-import { formatAccessDurationLimit, getAccessDurationOptions } from "./accessDuration";
 import { AccessTypeBadge } from "./AccessTypeBadge";
 import { useAccountSheetDetails } from "./accountSheetDetails";
 import {

@@ -33,6 +33,7 @@ import {
 
 import { useOrgId } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
+import { PickerBackTitle } from "../../components/picker-back-title";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 import { AWS_REGIONS, GCP_REGIONS, KMS_PROVIDERS } from "./kms-providers";
@@ -98,70 +99,69 @@ const FormSheet = ({
   onCancel: () => void;
   onSubmit: () => void;
   children: React.ReactNode;
-}) => (
-  <SheetSections
-    header={
-      <SheetHeader>
-        <SheetTitle>
-          <ProviderLabel
-            provider={{ name: KMS_PROVIDERS[provider].title, image: KMS_PROVIDERS[provider].icon }}
-          >
-            {titleOf(provider, mode)}
-          </ProviderLabel>
-        </SheetTitle>
-      </SheetHeader>
-    }
-    footer={
-      <SheetFooter>
-        <Inline gap={8} justify="between" style={{ flex: 1 }}>
-          {onBack ? (
-            <Button
-              variant="ghost"
-              icon="chev-left"
-              disabledReason={pending ? "Wait for the KMS to save" : undefined}
-              onClick={onBack}
-            >
-              Back
-            </Button>
-          ) : (
-            <span />
-          )}
-          <Inline gap={8}>
-            <Button
-              variant="ghost"
-              disabledReason={pending ? "Wait for the KMS to save" : undefined}
-              onClick={onCancel}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              form={formId}
-              loading={pending}
-              disabledReason={mode !== "create" && !dirty ? "No changes to save" : undefined}
-            >
-              {submitLabelOf(mode)}
-            </Button>
-          </Inline>
-        </Inline>
-      </SheetFooter>
-    }
-  >
-    <SheetBody>
-      <form
-        id={formId}
-        noValidate
-        autoComplete="off"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onSubmit();
-        }}
+}) => {
+  const title = (
+    <SheetTitle>
+      <ProviderLabel
+        provider={{ name: KMS_PROVIDERS[provider].title, image: KMS_PROVIDERS[provider].icon }}
       >
-        <Stack gap={16}>{children}</Stack>
-      </form>
-    </SheetBody>
-  </SheetSections>
-);
+        {titleOf(provider, mode)}
+      </ProviderLabel>
+    </SheetTitle>
+  );
+  return (
+    <SheetSections
+      header={
+        <SheetHeader>
+          {onBack ? (
+            <PickerBackTitle
+              label="Choose another provider"
+              disabledReason={pending ? "Wait for the KMS to save" : undefined}
+              onBack={onBack}
+            >
+              {title}
+            </PickerBackTitle>
+          ) : (
+            title
+          )}
+        </SheetHeader>
+      }
+      footer={
+        <SheetFooter>
+          <Button
+            variant="ghost"
+            disabledReason={pending ? "Wait for the KMS to save" : undefined}
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form={formId}
+            loading={pending}
+            disabledReason={mode !== "create" && !dirty ? "No changes to save" : undefined}
+          >
+            {submitLabelOf(mode)}
+          </Button>
+        </SheetFooter>
+      }
+    >
+      <SheetBody>
+        <form
+          id={formId}
+          noValidate
+          autoComplete="off"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSubmit();
+          }}
+        >
+          <Stack gap={16}>{children}</Stack>
+        </form>
+      </SheetBody>
+    </SheetSections>
+  );
+};
 
 const DetailFields = ({
   name,

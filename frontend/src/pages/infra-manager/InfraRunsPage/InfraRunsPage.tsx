@@ -22,7 +22,6 @@ import {
   TabsList,
   TabsTrigger
 } from "@app/components/v3";
-import { useProject } from "@app/context";
 import {
   InfraRunKind,
   InfraRunStatus,
@@ -34,7 +33,9 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { InfraLoadError } from "../components/InfraLoadError";
 import { RunsTable } from "../components/RunsTable";
+import { StackNav } from "../components/StackNav";
 import { StartRunButton } from "../components/StartRunButton";
+import { useInfraStackRef } from "../components/useInfraScope";
 
 enum RunFilter {
   All = "all",
@@ -62,9 +63,12 @@ const FILTERS: Record<RunFilter, { label: string; matches: (run: TInfraRun) => b
 };
 
 export const InfraRunsPage = () => {
-  const { projectId } = useProject();
-  const { runs, loadError, hasMoreRuns, isLoadingMoreRuns, loadMoreRuns } =
-    useInfraProject(projectId);
+  const stack = useInfraStackRef();
+  const { projectId, stackId } = stack;
+  const { runs, loadError, hasMoreRuns, isLoadingMoreRuns, loadMoreRuns } = useInfraProject(
+    projectId,
+    stackId
+  );
   const [filter, setFilter] = useState(RunFilter.All);
   const [search, setSearch] = useState("");
 
@@ -81,11 +85,12 @@ export const InfraRunsPage = () => {
   return (
     <div className="mx-auto mb-6 flex w-full max-w-8xl flex-col">
       <PageTitle title="Runs" />
+      <StackNav />{" "}
       <PageHeader
         scope={ProjectType.InfraManager}
         icon={ListChecksIcon}
         title="Runs"
-        description="Every plan and apply for this project, including speculative plans from pull requests."
+        description="Every plan and apply for this stack, including speculative plans from pull requests."
       />
       <InfraLoadError message={loadError} />
       <Card>

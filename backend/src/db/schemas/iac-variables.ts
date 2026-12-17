@@ -19,7 +19,8 @@ export const IacVariablesSchema = z.object({
   isHcl: z.boolean().default(false),
   description: z.string().default(""),
   createdAt: z.date(),
-  updatedAt: z.date()
+  updatedAt: z.date(),
+  stackId: z.string().uuid().nullable().optional()
 });
 
 export type TIacVariables = z.infer<typeof IacVariablesSchema>;

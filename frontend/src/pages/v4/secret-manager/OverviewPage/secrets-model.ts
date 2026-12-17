@@ -73,11 +73,11 @@ export type Resource =
       resyncRequestedAt?: number;
       sourceMissing?: boolean;
       importedCount?: number;
-      hasNestedImports?: boolean;
     })
   | (ResourceBase & {
       kind: "dynamic";
       provider: string;
+      providerType: string;
       defaultTTL: string;
       maxTTL?: string;
       status?: "failed-deletion" | "deleting";
@@ -124,14 +124,6 @@ export type Resource =
         enabled: boolean;
         channels: TChannelForm[];
       };
-      events?: {
-        id: string;
-        createdAt: string;
-        eventName?: string;
-        awsRegion?: string;
-        sourceIp?: string;
-        userAgent?: string;
-      }[];
     })
   | (ResourceBase & {
       kind: "proxy";

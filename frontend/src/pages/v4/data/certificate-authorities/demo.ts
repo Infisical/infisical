@@ -139,7 +139,7 @@ const initialCas = (): TUnifiedCertificateAuthority[] => [
     status: CaStatus.ACTIVE,
     name: "lets-encrypt-production",
     enableDirectIssuance: true,
-    hasDeleteProtection: false,
+    hasDeleteProtection: true,
     configuration: {
       dnsAppConnectionId: "aws-route53-prod",
       dnsProviderConfig: {

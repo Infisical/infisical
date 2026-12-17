@@ -24,6 +24,7 @@ import type {
   CertSubjectAttributeType
 } from "@app/helpers/certificateConstants";
 import { buildPolicyRules, withRequiredRows } from "@app/helpers/certificatePolicyGuidance";
+import type { RenewalFormData } from "@app/helpers/certificateRenewalForm";
 import {
   buildRenewalFormDefaults,
   buildRenewalRequestAttributes,
@@ -59,7 +60,6 @@ import {
   type TemplateConstraints,
   useCertificatePolicyOptions
 } from "@app/hooks/useCertificatePolicy";
-import type { RenewalFormData } from "@app/pages/cert-manager/CertificatesPage/components/CertificateRenewalModal";
 
 import { useOrgId } from "../../../access/permissions";
 import { failed, readableFailure, saved } from "../../../access/toast";

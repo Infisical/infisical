@@ -5,20 +5,20 @@ import RE2 from "re2";
 
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  DIGICERT_CS_PRODUCT_NAME_IDS,
+  DigiCertClient,
+  TDigiCertConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { BadRequestError, InternalServerError, NotFoundError } from "@app/lib/errors";
+import { isInternalServerError } from "@app/lib/errors/guards";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import {
-  DIGICERT_CS_PRODUCT_NAME_IDS,
-  listDigiCertProducts
-} from "@app/services/app-connection/digicert/digicert-connection-fns";
-import { TDigiCertConnection } from "@app/services/app-connection/digicert/digicert-connection-types";
 import { CertSubjectAlternativeNameType } from "@app/services/certificate-common/certificate-constants";
 import type { TAltNameEntry } from "@app/services/certificate-common/certificate-constants";
 import { generateLeafKeypairAndCsr } from "@app/services/certificate-common/certificate-csr-utils";
@@ -52,11 +52,11 @@ import {
   inheritMetadataFromReplacedCertificate
 } from "@app/services/resource-metadata/resource-metadata-fns";
 
+import { caAppConnectionNotFoundError } from "../certificate-authority-app-connection-errors";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import {
   caTlsVerificationError,
-  caAppConnectionNotFoundError,
   caNotFoundError,
   duplicateCaNameError,
   externalCaNotSavedError,
@@ -98,9 +98,14 @@ import { digiCertCodeSigningFns } from "./digicert-code-signing-fns";
 
 export { castDbEntryToDigiCertCertificateAuthority, getDigiCertClientCredentials };
 
-type TDigiCertCertificateAuthorityFnsDeps = Omit<TDnsZoneLookupDeps, "appConnectionDAL" | "kmsDataKeyService"> & {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "findExistingIdsForKeyShare">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+type TDigiCertCertificateAuthorityFnsDeps = Omit<
+  TDnsZoneLookupDeps,
+  "connectionAccessService" | "kmsDataKeyService"
+> & {
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "saveRefreshedCredentials" | "within" | "connectForProject"
+  >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     "create" | "transaction" | "findByIdWithAssociatedCa" | "updateById" | "findWithAssociatedCa" | "findById"
@@ -178,9 +183,9 @@ const assertDnsZonesAllowedForPurpose = (
 };
 
 const assertTlsProductForDnsZones = async (digicertConnection: TDigiCertConnection, productNameId: string) => {
-  let products: Awaited<ReturnType<typeof listDigiCertProducts>>;
+  let products: Awaited<ReturnType<DigiCertClient["listProducts"]>>;
   try {
-    products = await listDigiCertProducts(digicertConnection);
+    products = await new DigiCertClient(digicertConnection).listProducts();
   } catch (error) {
     logger.warn(
       `DigiCert product list unavailable, saving DNS zones without checking the product type [productNameId=${productNameId}]: ${(error as Error)?.message}`
@@ -219,8 +224,7 @@ const parseTtlToDays = (ttl: string): number => {
 };
 
 export const DigiCertCertificateAuthorityFns = ({
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   certificateAuthorityDAL,
   externalCertificateAuthorityDAL,
   certificateDAL,
@@ -238,8 +242,7 @@ export const DigiCertCertificateAuthorityFns = ({
   gatewayRoutingService
 }: TDigiCertCertificateAuthorityFnsDeps) => {
   const dnsZoneLookupDeps: TDnsZoneLookupDeps = {
-    appConnectionDAL,
-    kmsDataKeyService,
+    connectionAccessService,
     instanceConfigService,
     oidcIssuerService,
     gatewayConnectionService,
@@ -247,13 +250,12 @@ export const DigiCertCertificateAuthorityFns = ({
   };
 
   const { resolveDnsZones, lockDnsZoneConnections, assertCanUseStoredDnsZoneConnections } = externalCaDnsZoneFns({
-    appConnectionService,
-    appConnectionDAL,
+    connectionAccessService,
     dnsZoneLookupDeps
   });
 
   const codeSigningFns = digiCertCodeSigningFns({
-    appConnectionDAL,
+    connectionAccessService,
     certificateAuthorityDAL,
     certificateDAL,
     certificateBodyDAL,
@@ -278,18 +280,18 @@ export const DigiCertCertificateAuthorityFns = ({
   }) => {
     const { appConnectionId, organizationId, productNameId, purpose, verifiedContact, dnsZones } = configuration;
 
-    const appConnection = await appConnectionDAL.findById(appConnectionId);
+    const appConnection = await connectionAccessService.findById(appConnectionId);
     if (!appConnection) {
-      throw caAppConnectionNotFoundError(appConnectionId, AppConnection.DigiCert);
+      throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.DigiCert);
     }
-    if (appConnection.app !== AppConnection.DigiCert) {
+    if (appConnection.app !== AppConnectionProvider.DigiCert) {
       throw new BadRequestError({
         message: `App connection with ID '${appConnectionId}' is not a DigiCert connection`
       });
     }
 
-    const digicertConnection = await appConnectionService.validateAppConnectionUsageById(
-      appConnection.app as AppConnection,
+    const digicertConnection = await connectionAccessService.connectForProject(
+      appConnection.app as AppConnectionProvider,
       { connectionId: appConnectionId, projectId },
       actor
     );
@@ -379,11 +381,11 @@ export const DigiCertCertificateAuthorityFns = ({
     let hasCheckedTlsProduct = false;
     if (configuration) {
       const { appConnectionId, organizationId, productNameId, purpose, verifiedContact, dnsZones } = configuration;
-      const appConnection = await appConnectionDAL.findById(appConnectionId);
+      const appConnection = await connectionAccessService.findById(appConnectionId);
       if (!appConnection) {
-        throw caAppConnectionNotFoundError(appConnectionId, AppConnection.DigiCert);
+        throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.DigiCert);
       }
-      if (appConnection.app !== AppConnection.DigiCert) {
+      if (appConnection.app !== AppConnectionProvider.DigiCert) {
         throw new BadRequestError({
           message: `App connection with ID '${appConnectionId}' is not a DigiCert connection`
         });
@@ -395,8 +397,8 @@ export const DigiCertCertificateAuthorityFns = ({
       }
       const ca = castDbEntryToDigiCertCertificateAuthority(caEntity);
 
-      const digicertConnection = await appConnectionService.validateAppConnectionUsageById(
-        appConnection.app as AppConnection,
+      const digicertConnection = await connectionAccessService.connectForProject(
+        appConnection.app as AppConnectionProvider,
         { connectionId: appConnectionId, projectId: ca.projectId },
         actor
       );
@@ -528,8 +530,7 @@ export const DigiCertCertificateAuthorityFns = ({
 
     const { apiKey, baseUrl } = await getDigiCertClientCredentials(
       digicertCa.configuration.appConnectionId,
-      appConnectionDAL,
-      kmsDataKeyService
+      connectionAccessService
     );
 
     return { digicertCa, client: createDigiCertApiClient(apiKey, baseUrl, clientOptions) };
@@ -696,12 +697,12 @@ export const DigiCertCertificateAuthorityFns = ({
     ];
     const toOrderPlacementError = (error: unknown) => {
       if (isCaRequestNeverSent(error)) return new RetryableCaError((error as Error).message);
-      if (error instanceof InternalServerError && (error as InternalServerError & { status?: number }).status === 429) {
+      if (isInternalServerError(error) && (error as InternalServerError & { status?: number }).status === 429) {
         return new RetryableCaError(error.message);
       }
       const tlsError = caTlsVerificationError("DigiCert CertCentral", error);
       if (tlsError) return tlsError;
-      if (error instanceof InternalServerError) {
+      if (isInternalServerError(error)) {
         return new CaOrderOutcomeUnknownError(
           `${error.message}. The order may exist in DigiCert CertCentral: check there before requesting the certificate again.`
         );
@@ -986,8 +987,7 @@ export const DigiCertCertificateAuthorityFns = ({
 
     const { apiKey, baseUrl } = await getDigiCertClientCredentials(
       digicertCa.configuration.appConnectionId,
-      appConnectionDAL,
-      kmsDataKeyService
+      connectionAccessService
     );
     const client = createDigiCertApiClient(apiKey, baseUrl);
 
@@ -1162,8 +1162,7 @@ export const DigiCertCertificateAuthorityFns = ({
 
     const { apiKey, baseUrl } = await getDigiCertClientCredentials(
       digicertCa.configuration.appConnectionId,
-      appConnectionDAL,
-      kmsDataKeyService
+      connectionAccessService
     );
     const client = createDigiCertApiClient(apiKey, baseUrl);
 
@@ -1211,8 +1210,7 @@ export const DigiCertCertificateAuthorityFns = ({
     const digicertCa = castDbEntryToDigiCertCertificateAuthority(ca);
     const { apiKey, baseUrl } = await getDigiCertClientCredentials(
       digicertCa.configuration.appConnectionId,
-      appConnectionDAL,
-      kmsDataKeyService
+      connectionAccessService
     );
     const client = createDigiCertApiClient(apiKey, baseUrl);
 
@@ -1268,8 +1266,7 @@ export const DigiCertCertificateAuthorityFns = ({
     const digicertCa = castDbEntryToDigiCertCertificateAuthority(ca);
     const { apiKey, baseUrl } = await getDigiCertClientCredentials(
       digicertCa.configuration.appConnectionId,
-      appConnectionDAL,
-      kmsDataKeyService
+      connectionAccessService
     );
     const client = createDigiCertApiClient(
       apiKey,

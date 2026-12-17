@@ -1,3 +1,3 @@
-export { hasActiveProjectAdminRole } from "./folder-access-section.utils";
+export { hasActiveProjectAdminRole } from "@app/helpers/folderAccessSection";
 export { FolderAccessSection } from "./FolderAccessSection";
-export type { TFolderAccessSectionActor } from "./types";
+export type { TFolderAccessSectionActor } from "@app/helpers/folderAccessSectionActor";

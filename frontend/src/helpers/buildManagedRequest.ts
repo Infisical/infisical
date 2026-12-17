@@ -1,4 +1,5 @@
 import { CertSubjectAttributeType } from "@app/helpers/certificateConstants";
+import type { FormData } from "@app/helpers/certificateIssuanceForm";
 import {
   filterUsages,
   formatSubjectAltNames,
@@ -9,7 +10,6 @@ import { dropNonSigningKeyUsages } from "@app/hooks/api/certificates/constants";
 import { CertExtendedKeyUsage, CertKeyUsage } from "@app/hooks/api/certificates/enums";
 import { TUnifiedCertificateIssuanceDTO } from "@app/hooks/api/certificates/types";
 import type { TemplateConstraints } from "@app/hooks/useCertificatePolicy";
-import type { FormData } from "@app/pages/cert-manager/CertificatesPage/components/CertificateIssuanceModal";
 
 type ManagedFormData = Extract<FormData, { requestMethod: "managed" }>;
 

@@ -373,10 +373,10 @@ describe("project template caps", () => {
 
 describe("restoring a project", () => {
   const setupRestore = () => {
-    const tx = { raw: vi.fn() };
+    const tx = { raw: vi.fn(), executionPromise: Promise.resolve() };
     const restoreProject = vi.fn().mockResolvedValue({ id: "project", orgId: "root" });
-    const appConnectionDAL = {
-      countByProjectId: vi.fn().mockResolvedValue(0),
+    const appConnections = {
+      countByProject: vi.fn().mockResolvedValue(0),
       countInOrgTree: vi.fn().mockResolvedValue(0)
     };
     const licenseService = new FakeLicenseService();
@@ -399,7 +399,7 @@ describe("restoring a project", () => {
       dynamicSecretQueueService: { unsetRestoredLeaseRevocation: vi.fn() },
       honeyTokenDAL: { countByProjectIdIncludingDeletedEnvironments: vi.fn().mockResolvedValue(0) },
       secretSyncDAL: { countByProjectId: vi.fn().mockResolvedValue(0) },
-      appConnectionDAL,
+      appConnectionsService: { within: () => appConnections },
       projectManagementService: {
         findDeletedProject: vi.fn().mockResolvedValue(deleted),
         within: () => ({ restoreProject })
@@ -415,17 +415,17 @@ describe("restoring a project", () => {
         } as TActorContext
       } as Parameters<typeof service.restoreProject>[0]);
 
-    return { restore, restoreProject, appConnectionDAL, licenseService, tx };
+    return { restore, restoreProject, appConnections, licenseService };
   };
 
   test("should refuse a restore whose app connections would take the org past the cap", async () => {
     config.isCloud = true;
     try {
       // Setup
-      const { restore, restoreProject, appConnectionDAL, licenseService, tx } = setupRestore();
+      const { restore, restoreProject, appConnections, licenseService } = setupRestore();
       licenseService.setPlan("root", { platformAppConnectionsPerOrgLimit: 5 });
-      appConnectionDAL.countByProjectId.mockResolvedValue(2);
-      appConnectionDAL.countInOrgTree.mockResolvedValue(4);
+      appConnections.countByProject.mockResolvedValue(2);
+      appConnections.countInOrgTree.mockResolvedValue(4);
 
       // Action
       const result = restore();
@@ -434,7 +434,7 @@ describe("restoring a project", () => {
       await expect(result).rejects.toThrow(
         "Restoring this project would bring your organization and its sub-organizations past the maximum of 5 app connections."
       );
-      expect(appConnectionDAL.countInOrgTree).toHaveBeenCalledWith("root", tx);
+      expect(appConnections.countInOrgTree).toHaveBeenCalledWith("root");
       expect(restoreProject).not.toHaveBeenCalled();
     } finally {
       config.isCloud = false;

@@ -1,9 +1,9 @@
-import { BadRequestError } from "@app/lib/errors";
 import {
   TAnthropicContentBlock,
   TAnthropicMessageRequest,
   TAnthropicMessageResponse
-} from "@app/services/app-connection/anthropic/anthropic-connection-types";
+} from "@app/domains/platform/app-connections/ce/module";
+import { BadRequestError } from "@app/lib/errors";
 
 import { AI_JUDGE_DECISION_TOOL, AI_JUDGE_LIMITS, runAiJudge } from "./ai-judge-fns";
 import { TAiRequestContext, TAiTool } from "./ai-types";

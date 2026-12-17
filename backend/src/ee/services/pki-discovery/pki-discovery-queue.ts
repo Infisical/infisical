@@ -1,3 +1,4 @@
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import {
   TGatewayConnectionService,
   TGatewayReadService,
@@ -5,11 +6,9 @@ import {
 } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue/queue-service";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -38,7 +37,10 @@ type TPkiDiscoveryQueueFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findOne" | "findById">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "find">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "findByIds" | "reveal" | "tryClaimJobSlot" | "releaseJobSlot"
+  >;
   queueService: TQueueServiceFactory;
   cronJob: TCronJobFactory;
   gatewayConnectionService: Pick<
@@ -48,7 +50,6 @@ type TPkiDiscoveryQueueFactoryDep = {
   gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "selectGatewayFromPool">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
-  keyStore: Pick<TKeyStoreFactory, "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
 };
 
@@ -68,18 +69,17 @@ export const pkiDiscoveryQueueFactory = ({
   projectDAL,
   kmsDataKeyService,
   kmsKeyService,
-  appConnectionDAL,
+  connectionAccessService,
   queueService,
   cronJob,
   gatewayConnectionService,
   gatewayReadService,
   gatewayRoutingService,
   telemetryService,
-  keyStore,
   auditLogService
 }: TPkiDiscoveryQueueFactoryDep) => {
   const scanDeps = {
-    appConnectionDAL,
+    connectionAccessService,
     pkiDiscoveryConfigDAL,
     pkiDiscoveryScanHistoryDAL,
     pkiCertificateInstallationDAL,
@@ -94,7 +94,6 @@ export const pkiDiscoveryQueueFactory = ({
     gatewayReadService,
     gatewayRoutingService,
     telemetryService,
-    keyStore,
     auditLogService
   };
 

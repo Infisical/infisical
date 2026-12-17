@@ -65,6 +65,7 @@ export * from "./models/enums";
 export { Alert } from "./models/alert";
 export type {
   TAlertContext,
+  TAlertDeliveryFailure,
   TAlertItem,
   TAlertPayload,
   TAlertSeverity,
@@ -108,6 +109,7 @@ export { buildResolvedSlackPayload } from "./services/channels/slack/slack-paylo
 export { SlackMessageUpdateResult, updateSlackAppMessage } from "./services/channels/slack-app/slack-app-messages";
 export { PAGERDUTY_MAX_INCIDENTS_PER_RUN } from "./services/channels/pagerduty/sender";
 export { parseAlertEventPayload } from "./services/helpers/alert-payload";
+export { recordDeliveryFailureAuditLog } from "./services/helpers/delivery-failure-audit";
 export {
   daysUntil,
   durationToDays,

@@ -14,12 +14,12 @@ import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Heading, SmallText } from "@infisical/cipher/ui/text";
 
+import { getCertSourceLabel } from "@app/helpers/certificateTable";
 import { MAX_CERTIFICATE_ALERT_FILTER_IDS } from "@app/hooks/api/alerts/types";
 import { CaStatus, CaType } from "@app/hooks/api/ca/enums";
 import { CertStatus } from "@app/hooks/api/certificates/enums";
 import type { TCertificate } from "@app/hooks/api/certificates/types";
 import { SignerStatus, signerStatusLabels } from "@app/hooks/api/signers/types";
-import { getCertSourceLabel } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 import { useV4Adapter } from "../../data/adapters";
 import { caStatusLabel } from "../CertificateAuthoritiesPage/shared";

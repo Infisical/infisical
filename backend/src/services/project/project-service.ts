@@ -20,6 +20,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor, TActorGrantsService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import type { TAppConnectionsService } from "@app/domains/platform/app-connections/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
@@ -85,7 +86,6 @@ import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { getResourceLimits, ResourceLimit, resourceLimitsForPlan } from "@app/lib/resource-limits";
 import { recordLegacyRootKeyUsageMetric } from "@app/lib/telemetry/metrics";
 import { OrgServiceActor, TActorInput } from "@app/lib/types";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { TPkiSubscriberDALFactory } from "@app/services/pki-subscriber/pki-subscriber-dal";
 import { TSecretSyncDALFactory } from "@app/services/secret-sync/secret-sync-dal";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
@@ -195,7 +195,7 @@ type TProjectServiceFactoryDep = {
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "invalidateSecretCacheByProjectId">;
   honeyTokenDAL: Pick<THoneyTokenDALFactory, "countByOrgId" | "countByProjectIdIncludingDeletedEnvironments">;
   secretSyncDAL: Pick<TSecretSyncDALFactory, "countByOrgId" | "countByProjectId">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "countInOrgTree" | "countByProjectId">;
+  appConnectionsService: Pick<TAppConnectionsService, "within">;
 };
 
 export type TProjectServiceFactory = ReturnType<typeof projectServiceFactory>;
@@ -254,7 +254,7 @@ export const projectServiceFactory = ({
   secretV2BridgeDAL,
   honeyTokenDAL,
   secretSyncDAL,
-  appConnectionDAL
+  appConnectionsService
 }: TProjectServiceFactoryDep) => {
   // The (orgId, slug) unique index already refuses a taken slug; this only names the cause when the holder is
   // a project pending deletion.
@@ -771,11 +771,12 @@ export const projectServiceFactory = ({
 
           // A deleted project's app connections don't count toward the cap, so restoring it can exceed it.
           if (resourceLimits.max(ResourceLimit.AppConnectionsPerOrg) !== null) {
-            const projectConnectionCount = await appConnectionDAL.countByProjectId(project.id, tx);
+            const appConnections = appConnectionsService.within(sealKnexTransaction(tx));
+            const projectConnectionCount = await appConnections.countByProject(project.id);
             if (projectConnectionCount) {
               resourceLimits.assertWithin({
                 limit: ResourceLimit.AppConnectionsPerOrg,
-                used: await appConnectionDAL.countInOrgTree(dto.actor.org.rootOrgId, tx),
+                used: await appConnections.countInOrgTree(dto.actor.org.rootOrgId),
                 adding: projectConnectionCount,
                 describe: (max) =>
                   `Restoring this project would bring your organization and its sub-organizations past the maximum of ${max} app connections. Delete app connections you no longer use before restoring it.`

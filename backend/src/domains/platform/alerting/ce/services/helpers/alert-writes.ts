@@ -29,6 +29,7 @@ import {
   TResourceAlertProvider
 } from "../dependencies";
 import { TAlertProviderRegistry } from "../provider-registry/registry";
+import { assertChannelConfigsAllowed } from "./channel-config";
 import { recipientScopeOf } from "./recipient-scope";
 
 export type TCreateAlertInput = {
@@ -136,6 +137,7 @@ export const planAlertCreate = async (
   input: Omit<TCreateAlertInput, "condition" | "projectId">
 ): Promise<{ plan: Extract<TAlertWritePlan, { kind: "create" }>; cipher: TAlertChannelCipher }> => {
   Alert.assertChannelCount(input.channels.length);
+  assertChannelConfigsAllowed(provider, input.channels);
 
   const orgId = input.actor.org.id;
   await provider.assertChannelTypesAllowed?.({
@@ -277,7 +279,10 @@ export const prepareAlertUpdate = async (
       previousCondition: alert.condition
     });
   }
-  if (input.channels !== undefined) Alert.assertChannelCount(input.channels.length);
+  if (input.channels !== undefined) {
+    Alert.assertChannelCount(input.channels.length);
+    assertChannelConfigsAllowed(provider, input.channels);
+  }
 
   const existingById = new Map(existingChannels.map((channel) => [channel.id, channel]));
   if (input.channels && provider.assertChannelTypesAllowed) {

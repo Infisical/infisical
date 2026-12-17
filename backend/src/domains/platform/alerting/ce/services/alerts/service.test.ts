@@ -479,6 +479,27 @@ describe("alert service", () => {
     expect(ctx.calls.gatedChannelTypes.at(-1)).toEqual([]);
   });
 
+  test("refuses one email to all recipients for an alert type that does not allow it", async () => {
+    const ctx = setup();
+    const groupedEmail = { ...ctx.emailChannel, config: { sendOneEmailToAllRecipients: true } };
+
+    await expect(ctx.service.createAlert(ctx.validCreate({ channels: [groupedEmail] }))).rejects.toThrow(
+      /sends a separate email to each recipient/
+    );
+    expect(await storedAlerts(ctx)).toHaveLength(0);
+  });
+
+  test("refuses an update that lists the same channel twice", async () => {
+    const ctx = setup();
+    const created = await ctx.service.createAlert(ctx.validCreate());
+    const [first] = created.channels;
+    const again = { id: first.id, name: first.name, channelType: first.channelType as AlertChannelType };
+
+    await expect(
+      ctx.service.updateAlert({ actor: ctx.actor, alertId: created.id, channels: [again, again] })
+    ).rejects.toThrow("A channel can only be attached to an alert once");
+  });
+
   test("update gates a disabled channel being enabled again", async () => {
     const ctx = setup();
     const created = await ctx.service.createAlert(ctx.validCreate());

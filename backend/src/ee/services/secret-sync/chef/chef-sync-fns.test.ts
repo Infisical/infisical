@@ -1,6 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { updateChefDataBagItem } from "@app/ee/services/app-connections/chef";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import { preSaveTransformDestinationConfig } from "@app/services/secret-sync/secret-sync-fns";
 import { TSecretSyncPayload } from "@app/services/secret-sync/secret-sync-payload";
@@ -10,11 +9,19 @@ import { TChefSyncWithCredentials } from "./chef-sync-types";
 
 const store = vi.hoisted(() => ({ item: {} as Record<string, unknown> }));
 
-vi.mock("@app/ee/services/app-connections/chef", () => ({
-  getChefDataBagItem: vi.fn(async () => structuredClone(store.item)),
-  updateChefDataBagItem: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+const chefClient = vi.hoisted(() => ({
+  getDataBagItem: vi.fn(async () => structuredClone(store.item)),
+  updateDataBagItem: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
     store.item = structuredClone(data);
   })
+}));
+
+vi.mock("@app/domains/domains", () => ({
+  ChefClient: class {
+    getDataBagItem = chefClient.getDataBagItem;
+
+    updateDataBagItem = chefClient.updateDataBagItem;
+  }
 }));
 
 const DATA_BAG_SECRET = "infisical-chef-sync-unit-test-secret";
@@ -161,7 +168,7 @@ describe("ChefSyncFns encrypted data bags", () => {
     ["a wrong data bag secret", "wrong-secret", 'Couldn\'t decrypt value "DB_PASSWORD"']
   ])("doesn't write an encrypted item when the connection has %s", async (_, dataBagSecret, error) => {
     store.item = KNIFE_ENCRYPTED_ITEM;
-    vi.mocked(updateChefDataBagItem).mockClear();
+    chefClient.updateDataBagItem.mockClear();
     const secretSync = makeSync({ shouldEncryptSecrets: true, dataBagSecret });
 
     await expect(
@@ -181,7 +188,7 @@ describe("ChefSyncFns encrypted data bags", () => {
       )
     ).rejects.toThrow(error);
 
-    expect(updateChefDataBagItem).not.toHaveBeenCalled();
+    expect(chefClient.updateDataBagItem).not.toHaveBeenCalled();
     expect(store.item).toEqual(KNIFE_ENCRYPTED_ITEM);
   });
 });

@@ -193,15 +193,15 @@ const CrlSettingsDialog = ({
             )}
           </form>
           <DialogFooter>
-            <Button variant="accent" type="submit" form={formId} loading={pending}>
-              Save
-            </Button>
             <Button
               variant="ghost"
               disabledReason={pending ? "Wait for the save to finish" : undefined}
               onClick={requestDiscard}
             >
               Cancel
+            </Button>
+            <Button variant="accent" type="submit" form={formId} loading={pending}>
+              Save
             </Button>
           </DialogFooter>
         </DialogContent>

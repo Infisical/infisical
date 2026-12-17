@@ -77,6 +77,13 @@ const MigrationSheet = ({
           <SheetBody>{children}</SheetBody>
           <SheetFooter>
             <Button
+              variant="ghost"
+              onClick={requestDiscard}
+              disabledReason={pending ? "Wait for the import to finish" : undefined}
+            >
+              Cancel
+            </Button>
+            <Button
               variant="primary"
               type="submit"
               form={formId}
@@ -84,13 +91,6 @@ const MigrationSheet = ({
               disabledReason={blocked}
             >
               Import data
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={requestDiscard}
-              disabledReason={pending ? "Wait for the import to finish" : undefined}
-            >
-              Cancel
             </Button>
           </SheetFooter>
         </SheetContent>

@@ -33,6 +33,13 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import {
+  buildSessionLogSchema,
+  needsSessionLogUpgrade,
+  S3_BUCKET_NAME,
+  toStorage,
+  type TSessionLogFormValues
+} from "@app/helpers/agentVaultSessionLogForm";
+import {
   canTurnOnAgentVaultSessionLogs,
   getAgentVaultSessionLogRetentionDays,
   isAgentVaultSessionLogBlockedByPlan,
@@ -47,13 +54,6 @@ import type {
   TUpdateAgentVaultSessionLogSettingsDTO
 } from "@app/hooks/api/agentVault/types";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
-import {
-  buildSessionLogSchema,
-  needsSessionLogUpgrade,
-  S3_BUCKET_NAME,
-  toStorage,
-  type TSessionLogFormValues
-} from "@app/pages/agent-vault/AgentVaultSettingsPage/components/SessionLogModal.utils";
 
 import { useProjectPermission } from "../../../access/permissions";
 import { useProjectScope } from "../../../access/project/scope";

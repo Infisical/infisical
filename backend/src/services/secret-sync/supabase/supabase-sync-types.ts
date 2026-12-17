@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TSupabaseConnection } from "@app/services/app-connection/supabase";
+import { TSupabaseConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateSupabaseSyncSchema, SupabaseSyncListItemSchema, SupabaseSyncSchema } from "./supabase-sync-schemas";
 
