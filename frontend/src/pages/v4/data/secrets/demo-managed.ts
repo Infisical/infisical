@@ -282,6 +282,21 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
         .projects.find((entry) => entry.id === rotation.projectId)
         ?.environments.find((entry) => entry.slug === destinationEnvironment);
       if (!environment) throw new Error(`Environment '${destinationEnvironment}' not found`);
+      if (
+        store
+          .get()
+          .rotations.some(
+            (entry) =>
+              entry.id !== rotationId &&
+              entry.projectId === rotation.projectId &&
+              entry.name === rotation.name &&
+              entry.environment.slug === destinationEnvironment &&
+              entry.folder.path === destinationSecretPath
+          )
+      )
+        throw new Error(
+          `A Secret Rotation with the name "${rotation.name}" already exists at the secret path "${destinationSecretPath}"`
+        );
       const keys = Object.values(rotation.secretsMapping as Record<string, string>);
       const destination = {
         projectId: rotation.projectId,
