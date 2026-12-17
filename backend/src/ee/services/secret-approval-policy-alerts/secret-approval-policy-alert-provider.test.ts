@@ -17,7 +17,13 @@ vi.mock("@app/lib/config/env", () => ({
 }));
 
 const POLICY_ID = "6f1c2a52-6a8e-4b0e-9d4f-0c7a5d3e8b11";
-const SCOPE = { orgId: "org-1", projectId: "proj-1", resourceId: POLICY_ID, condition: null, payload: {} };
+const SCOPE = {
+  orgId: "org-1",
+  projectId: "proj-1",
+  resourceId: POLICY_ID,
+  condition: null,
+  payload: { stepNumber: 1 }
+};
 
 const REQUESTER = { requesterName: "Alice Smith", requesterEmail: "alice@example.com" };
 
@@ -35,6 +41,13 @@ const ACCESS_REQUEST = {
   justification: "Debugging incident 123",
   bypassReason: null
 };
+
+// req-1 has two steps: a user and a group approve the first, another user the second.
+const STEP_APPROVERS = [
+  { requestId: "req-1", stepNumber: 1, userId: "user-1", groupId: null },
+  { requestId: "req-1", stepNumber: 1, userId: null, groupId: "group-1" },
+  { requestId: "req-1", stepNumber: 2, userId: "user-2", groupId: null }
+];
 
 const CHANGE_REQUEST = {
   ...REQUESTER,
@@ -56,7 +69,8 @@ const buildDeps = (
         ? [{ id: POLICY_ID, name: "Prod policy", projectId: "proj-1", organizationId: "org-1" }]
         : [],
     findAccessRequestsByIds: async () => [ACCESS_REQUEST, { ...ACCESS_REQUEST, id: "req-2", requestData: {} }],
-    findChangeRequestsByIds: async () => [CHANGE_REQUEST]
+    findChangeRequestsByIds: async () => [CHANGE_REQUEST],
+    findStepApprovers: async () => STEP_APPROVERS
   },
   folderDAL: {
     findSecretPathByFolderIds: async () => [{ id: "folder-1", path: "/payments", environmentSlug: "prod" }]
@@ -80,16 +94,77 @@ describe("secretAccessPolicyAlertProviderFactory", () => {
     expect(targets).toEqual([
       {
         requestId: "req-1",
+        stepNumber: 1,
         policyName: "Prod policy",
         ...REQUESTER,
         environment: "prod",
         secretPath: "/payments",
         fields: [
           { label: "Duration", value: "4 hours" },
+          { label: "Permissions", value: "read" },
           { label: "Justification", value: "Debugging incident 123" }
         ]
       }
     ]);
+  });
+
+  test("refuses an event that doesn't name the request's step", async () => {
+    await expect(
+      secretAccessPolicyAlertProviderFactory(buildDeps()).findEventTargets({
+        ...SCOPE,
+        payload: {},
+        eventType: SecretAccessRequestEvent.Requested,
+        targetIds: ["req-1"]
+      })
+    ).rejects.toThrow("Unreadable");
+  });
+
+  test("sends a requested event to the step that started and any other event to every step's approvers", async () => {
+    const provider = secretAccessPolicyAlertProviderFactory(buildDeps());
+    const [target] = await provider.findEventTargets({
+      ...SCOPE,
+      eventType: SecretAccessRequestEvent.Requested,
+      targetIds: ["req-1"]
+    });
+
+    await expect(
+      provider.findApprovers!({ eventType: SecretAccessRequestEvent.Requested, targets: [target] })
+    ).resolves.toEqual({ userIds: ["user-1"], groupIds: ["group-1"] });
+    await expect(
+      provider.findApprovers!({
+        eventType: SecretAccessRequestEvent.Requested,
+        targets: [{ ...target, stepNumber: 2 }]
+      })
+    ).resolves.toEqual({ userIds: ["user-2"], groupIds: [] });
+    await expect(
+      provider.findApprovers!({ eventType: SecretAccessRequestEvent.Bypassed, targets: [target] })
+    ).resolves.toEqual({ userIds: ["user-1", "user-2"], groupIds: ["group-1"] });
+  });
+
+  test("names the approval step a request reached when the requested event fires again", async () => {
+    const provider = secretAccessPolicyAlertProviderFactory(buildDeps());
+    const [target] = await provider.findEventTargets({
+      ...SCOPE,
+      payload: { stepNumber: 2 },
+      eventType: SecretAccessRequestEvent.Requested,
+      targetIds: ["req-1"]
+    });
+
+    const payload = provider.buildPayload(
+      {
+        id: "alert-1",
+        name: "Access requested alert",
+        orgId: "org-1",
+        projectId: "proj-1",
+        resourceType: "secret.access-policy",
+        resourceId: POLICY_ID,
+        eventType: SecretAccessRequestEvent.Requested,
+        condition: null
+      },
+      [target],
+      "https://app.infisical.com/approvals"
+    );
+    expect(payload.summary).toBe("Alice Smith's request for access to '/payments' in 'prod' reached approval step 2");
   });
 
   test("lets anyone who can read the policy see its alerts, and only editors change them", async () => {
@@ -138,6 +213,7 @@ describe("secretChangePolicyAlertProviderFactory", () => {
     expect(targets).toEqual([
       {
         requestId: "req-3",
+        stepNumber: 1,
         policyName: "Prod policy",
         ...REQUESTER,
         environment: "prod",

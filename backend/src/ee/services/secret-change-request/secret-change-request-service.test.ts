@@ -1036,8 +1036,7 @@ describe("secretChangeRequest mergeSecretApprovalRequest", () => {
       environmentName: "Development",
       secretPath: "/app",
       actorId: "user-1",
-      approverUserIds: ["approver-1"],
-      bypassReason: "incident response"
+      approverUserIds: ["approver-1"]
     });
     expect(result).toMatchObject({ isMergedViaBypass: true, approval: { bypassReason: "incident response" } });
   });

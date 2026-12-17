@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Card } from "@infisical/cipher/ui/card";
 import { FieldError } from "@infisical/cipher/ui/field";
@@ -17,9 +17,13 @@ import {
   ALERT_RESOURCE_EVENT_TYPES,
   ALERT_RESOURCE_TYPES_WITH_EMAIL_ADDRESSES,
   ALERT_RESOURCE_TYPES_WITH_PROJECT_RECIPIENTS,
+  AlertChannelType,
   type AlertEventType,
+  AlertPrincipalType,
   type AlertResourceType,
-  type TAlert
+  APPROVER_ALERT_EVENT_TYPES,
+  type TAlert,
+  type TChannelForm
 } from "@app/hooks/api/alerts/types";
 import { toChannelForm, toChannelInput } from "@app/hooks/api/alerts/utils";
 
@@ -28,6 +32,7 @@ import { toast } from "../../../access/toast";
 import { ChannelsStep } from "../../../cert-manager/SettingsPage/alert-channels";
 import { useAlertMembers } from "../../../cert-manager/SettingsPage/alert-members";
 import {
+  buildNextChannel,
   describeChannel,
   pluralize,
   type TDraftChannel,
@@ -38,15 +43,28 @@ import {
 import { DEFAULT_NAMES, EVENT_LABELS, useAlertGroups } from "../../../components/resource-alerts";
 import { useV4Adapter } from "../../../data/adapters";
 import { ReviewSection } from "../../OverviewPage/secrets/flows/secret-rotation/fields";
-import {
-  buildProjectAdminsChannel,
-  fromDraftChannel
-} from "../../OverviewPage/secrets/secret-sync/failure-alert";
+import { fromDraftChannel } from "../../OverviewPage/secrets/secret-sync/failure-alert";
 
 type EventDraft = { enabled: boolean; alertId?: string; channels?: TDraftChannel[] };
 type EventDrafts = Partial<Record<AlertEventType, EventDraft>>;
 
 const OFF: EventDraft = { enabled: false };
+
+const buildApproversChannel = (projectId: string): TChannelForm => ({
+  ...buildNextChannel([], AlertChannelType.Email),
+  recipients: [{ principalType: AlertPrincipalType.Approvers, principalId: projectId }]
+});
+
+// Approvers are emailed only through alerts, so a new policy starts with them on.
+const newPolicyDrafts = (resourceType: AlertResourceType, projectId: string): EventDrafts =>
+  Object.fromEntries(
+    ALERT_RESOURCE_EVENT_TYPES[resourceType]
+      .filter((event) => APPROVER_ALERT_EVENT_TYPES.includes(event))
+      .map((event) => [
+        event,
+        { enabled: true, channels: [toDraftChannel(buildApproversChannel(projectId))] }
+      ])
+  );
 
 const toInput = (channel: TDraftChannel) => toChannelInput(fromDraftChannel(channel));
 
@@ -126,14 +144,17 @@ const PolicyAlertsReview = ({
 };
 
 // policyId is the policy being edited; without it the alerts belong to a policy that's still being created.
+// A delegated policy has no approvers in Infisical, so a new one starts with no alerts.
 export const usePolicyAlerts = ({
   projectId,
   resourceType,
-  policyId
+  policyId,
+  isDelegated
 }: {
   projectId: string;
   resourceType: AlertResourceType;
   policyId?: string;
+  isDelegated?: boolean;
 }) => {
   const settings = useV4Adapter("certManagerSettings");
   const createAlert = settings.useCreateAlert();
@@ -150,6 +171,12 @@ export const usePolicyAlerts = ({
   const [baseline, setBaseline] = useState<EventDrafts>();
   const [drafts, setDrafts] = useState<EventDrafts>({});
   const [errors, setErrors] = useState<Partial<Record<AlertEventType, TFieldErrors>>>({});
+  // Someone who can't edit policies can't save their alerts, so they get no defaults. Memoized so the default
+  // channels keep their uid between renders.
+  const defaults = useMemo(
+    () => (policyId || isDelegated || !canEdit ? {} : newPolicyDrafts(resourceType, projectId)),
+    [policyId, isDelegated, canEdit, resourceType, projectId]
+  );
   // A cached list can predate another admin's change, and saving on top of it would undo that change, so the
   // query refetches on every open and the snapshot waits for that fetch.
   if (policyId && savedAlerts.isFetchedAfterMount && savedAlerts.data && !baseline) {
@@ -158,10 +185,14 @@ export const usePolicyAlerts = ({
     setDrafts(seeded);
   }
   const eventTypes = ALERT_RESOURCE_EVENT_TYPES[resourceType];
-  const draftOf = (event: AlertEventType) => drafts[event] ?? OFF;
+  const draftOf = (event: AlertEventType) => drafts[event] ?? defaults[event] ?? OFF;
   const enabledEvents = eventTypes.filter((event) => draftOf(event).enabled);
   const changedEvents = eventTypes.filter(
     (event) => serialize(draftOf(event)) !== serialize(baseline?.[event] ?? OFF)
+  );
+  // A new policy's default alerts are still written on save, but don't make an untouched sheet dirty.
+  const isDirty = eventTypes.some(
+    (event) => serialize(draftOf(event)) !== serialize((baseline ?? defaults)[event] ?? OFF)
   );
 
   const update = (event: AlertEventType, draft: EventDraft) =>
@@ -237,8 +268,9 @@ export const usePolicyAlerts = ({
     if (!canEdit)
       return (
         <SmallText muted>
-          You can&apos;t set up alerts for this policy. That needs permission to edit approval
-          policies. Ask a project admin to add them.
+          You can&apos;t set up alerts for this policy, and approvers are only emailed through
+          alerts. That needs permission to edit approval policies, so ask a project admin to add
+          them.
         </SmallText>
       );
     if (policyId && savedAlerts.error)
@@ -267,7 +299,7 @@ export const usePolicyAlerts = ({
                         ...draft,
                         enabled,
                         channels: draft.channels ?? [
-                          toDraftChannel(buildProjectAdminsChannel(projectId))
+                          toDraftChannel(buildApproversChannel(projectId))
                         ]
                       });
                       setErrors({ ...errors, [event]: {} });
@@ -307,8 +339,9 @@ export const usePolicyAlerts = ({
 
   const step: MultiStepStep = {
     title: "Alerts",
-    description:
-      "Approvers still get an email for every request that needs their review. Alerts notify anyone else you choose.",
+    description: isDelegated
+      ? undefined
+      : "Approvers are only emailed through these alerts, so keep all approvers on new requests.",
     nextLabel: enabledEvents.length ? undefined : "Skip",
     validate,
     content: fields()
@@ -316,8 +349,14 @@ export const usePolicyAlerts = ({
 
   return {
     step,
-    review: <PolicyAlertsReview projectId={projectId} events={enabledEvents} drafts={drafts} />,
-    isDirty: changedEvents.length > 0,
+    review: (
+      <PolicyAlertsReview
+        projectId={projectId}
+        events={enabledEvents}
+        drafts={Object.fromEntries(eventTypes.map((event) => [event, draftOf(event)]))}
+      />
+    ),
+    isDirty,
     save,
     reset: () => {
       setDrafts({});

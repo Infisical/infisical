@@ -11,7 +11,12 @@ import { Alert } from "../../models/alert";
 import { AlertChannel } from "../../models/alert-channel";
 import { AlertHistoryEntry } from "../../models/alert-history-entry";
 import { TChannelRecipientRecord } from "../../models/channel-recipients";
-import { ALERT_HISTORY_RETENTION_DAYS, AlertRunStatus, DEFAULT_DEDUP_WINDOW_HOURS } from "../../models/enums";
+import {
+  ALERT_HISTORY_RETENTION_DAYS,
+  AlertPrincipalType,
+  AlertRunStatus,
+  DEFAULT_DEDUP_WINDOW_HOURS
+} from "../../models/enums";
 import { TAlertMessageResolutionService } from "../alert-message-resolution/service";
 import { TAlertRecipientService } from "../alert-recipients/service";
 import {
@@ -359,16 +364,27 @@ export class AlertDispatchService implements TAlertDispatchService {
   private async resolveRecipients(
     alert: Alert,
     provider: TResourceAlertProvider,
-    channels: AlertChannel[]
+    channelWork: TChannelWork[]
   ): Promise<Map<string, TAlertRecipient[]>> {
-    const directed = channels.filter((channel) => channel.isDirected());
+    const directed = channelWork.filter(({ channel }) => channel.isDirected());
     if (directed.length === 0) return new Map();
     const recipientsByChannel = new Map<string, TChannelRecipientRecord[]>(
-      directed.map((channel) => [channel.id, channel.recipients.toJSON()])
+      directed.map(({ channel }) => [channel.id, channel.recipients.toJSON()])
     );
+    const namesApprovers = directed.some(
+      ({ channel }) => channel.recipients.idsOf(AlertPrincipalType.Approvers).length
+    );
+    const approvers =
+      namesApprovers && provider.findApprovers
+        ? await provider.findApprovers({
+            eventType: alert.eventType,
+            targets: [...new Map(directed.flatMap(({ due }) => due.map(({ id, target }) => [id, target]))).values()]
+          })
+        : undefined;
     return this.alertRecipientService.resolveMany(recipientsByChannel, {
       orgId: alert.orgId,
-      projectId: recipientScopeOf(provider, alert.projectId).projectId
+      projectId: recipientScopeOf(provider, alert.projectId).projectId,
+      approvers
     });
   }
 
@@ -390,11 +406,7 @@ export class AlertDispatchService implements TAlertDispatchService {
     };
     const viewUrl = await provider.buildViewUrl(context);
     const cipher = await this.ciphers.forScope({ orgId: alert.orgId, projectId: alert.projectId });
-    const recipientsByChannel = await this.resolveRecipients(
-      alert,
-      provider,
-      channelWork.map((work) => work.channel)
-    );
+    const recipientsByChannel = await this.resolveRecipients(alert, provider, channelWork);
     const sendLimit = pLimit(ALERT_DELIVERY_CONCURRENCY);
 
     const channelResults = await Promise.all(

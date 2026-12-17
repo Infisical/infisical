@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Infisical/infisical/tests/clients/api"
+	"github.com/Infisical/infisical/tests/fakes/smtp"
 	"github.com/Infisical/infisical/tests/fakes/webhook"
 	"github.com/Infisical/infisical/tests/fixture"
 	"github.com/Infisical/infisical/tests/infra/fakenet"
@@ -24,6 +25,10 @@ const (
 	accessRequestedEvent = "secret.access-policy.access-requested"
 	accessApprovedEvent  = "secret.access-policy.access-request-approved"
 	accessDeniedEvent    = "secret.access-policy.access-request-denied"
+	accessBypassedEvent  = "secret.access-policy.access-request-bypassed"
+
+	accessRequestedSubject = "Infisical Secret Access Request Alert"
+	accessBypassedSubject  = "Infisical Secret Access Break-Glass Alert"
 )
 
 func policyAlertBody(g guarded, policyID, eventType string, channels ...map[string]any) map[string]any {
@@ -39,6 +44,20 @@ func policyAlert(t *testing.T, g guarded, policyID, eventType string) (*fixture.
 	sink := fixture.NewWebhookSink(t, g.tn, webhook.Service)
 	alertID := fixture.NewAlert(t, g.tn.Admin, policyAlertBody(g, policyID, eventType, fixture.WebhookChannel(sink.URL)))
 	return sink, alertID
+}
+
+// approversAlert emails whoever approves the request on one policy's event, as the policy
+// wizard sets up for a new policy.
+func approversAlert(t *testing.T, g guarded, policyID, eventType string) {
+	t.Helper()
+	fixture.NewAlert(t, g.tn.Admin, policyAlertBody(g, policyID, eventType, fixture.ApproversEmailChannel(g.proj.ID)))
+}
+
+func expectAlertEmail(t *testing.T, g guarded, addr, subject string) {
+	t.Helper()
+	g.tn.Mail(t).ExpectEvent[smtp.MessageReceived](t, func(e smtp.MessageReceived) bool {
+		return e.Recipient == strings.ToLower(addr) && strings.Contains(e.Message.Subject, subject)
+	}, fakenet.Within(alertDispatch))
 }
 
 // alertPost is the part of an alert's webhook post these tests read.

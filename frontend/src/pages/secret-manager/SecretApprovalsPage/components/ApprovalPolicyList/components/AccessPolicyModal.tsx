@@ -85,7 +85,8 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { useProject } from "@app/context";
+import { ProjectPermissionSub, useProject, useProjectPermission } from "@app/context";
+import { ProjectPermissionActions } from "@app/context/ProjectPermissionContext/types";
 import { getMemberLabel } from "@app/helpers/members";
 import { policyDetails } from "@app/helpers/policies";
 import { useDiscardChangesGuard } from "@app/hooks";
@@ -152,7 +153,7 @@ import {
 import { groupApproversBySequence } from "./approvalPolicyRowUtils";
 import { ApproverOption, ApproverOptionData } from "./ApproverOption";
 import { DelegatedApprovalFields } from "./DelegatedApprovalFields";
-import { buildPolicyAlerts, PolicyAlertsFields } from "./PolicyAlertsFields";
+import { buildNewPolicyAlerts, buildPolicyAlerts, PolicyAlertsFields } from "./PolicyAlertsFields";
 
 const getApproverOptionValue = (option: ApproverOptionData) =>
   `${option.type}-${option.id ?? option.username ?? ""}`;
@@ -346,12 +347,17 @@ const Form = ({
   const stepKey = steps[stepIndex].key;
   const canSubmit = isEditMode || stepKey === "review";
   const canGoBack = !isEditMode && stepIndex > 0;
+  const { permission } = useProjectPermission();
+  // Someone who can't edit policies can't save their alerts, so a new policy starts without any rather than failing.
+  const newPolicyAlerts = (policyType: PolicyType, isDelegated?: boolean) =>
+    permission.can(ProjectPermissionActions.Edit, ProjectPermissionSub.SecretApproval)
+      ? buildNewPolicyAlerts(policyType, projectId, isDelegated)
+      : buildPolicyAlerts(policyType);
   // Fixed at open, so a later refetch can't change what a save compares against.
   const [initialAlerts] = useState(() =>
-    buildPolicyAlerts(
-      editValues?.policyType ?? initialPolicyType ?? PolicyType.ChangePolicy,
-      savedAlerts
-    )
+    editValues
+      ? buildPolicyAlerts(editValues.policyType, savedAlerts)
+      : newPolicyAlerts(initialPolicyType ?? PolicyType.ChangePolicy)
   );
   const editFormValues = useMemo<TApprovalPolicyFormSchema | undefined>(
     () =>
@@ -539,6 +545,9 @@ const Form = ({
 
     if (!isDelegated && !sequenceApproversFieldArray.fields.length) {
       sequenceApproversFieldArray.append(getEmptyApprovalStep());
+    }
+    if (!isEditMode) {
+      setValue("alerts", newPolicyAlerts(PolicyType.AccessPolicy, isDelegated));
     }
   };
 
@@ -1208,7 +1217,10 @@ const Form = ({
                           onValueChange={(policyType) => {
                             onChange(policyType);
                             resetField("secretPath");
-                            setValue("alerts", buildPolicyAlerts(policyType));
+                            setValue(
+                              "alerts",
+                              newPolicyAlerts(policyType, getValues("isDelegated"))
+                            );
                           }}
                           getOptionValue={(policyType) => policyType}
                           getOptionLabel={(policyType) => policyDetails[policyType].name}

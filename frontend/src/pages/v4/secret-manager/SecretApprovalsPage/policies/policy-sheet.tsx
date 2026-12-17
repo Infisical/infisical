@@ -287,7 +287,8 @@ const PolicyForm = ({
   const alerts = usePolicyAlerts({
     projectId: project.id,
     resourceType: POLICY_ALERT_RESOURCE_TYPES[values.policyType],
-    policyId: policy?.id
+    policyId: policy?.id,
+    isDelegated
   });
 
   useEffect(
@@ -642,6 +643,7 @@ const PolicyForm = ({
                   if (!next) return;
                   onChange(next === "external");
                   if (next === "infisical" && !steps.fields.length) steps.append(emptyStep());
+                  if (!isEdit) alerts.reset();
                 }}
               >
                 <ToggleGroupItem value="infisical">Infisical</ToggleGroupItem>

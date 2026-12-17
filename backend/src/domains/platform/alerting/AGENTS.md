@@ -136,6 +136,7 @@ How code outside the domain adds a provider, reaps alerts and cleans up recipien
 | `recipientPolicy.atOrgScope`          | Validates and resolves user and group recipients against the org instead of the alert's project                                                     |
 | `recipientPolicy.allowEmailAddresses` | Accepts `email` recipients, and makes test sends validate recipients as create and update do instead of dropping out-of-scope ones                  |
 | `recipientPolicy.allowProjectAdmins`  | Accepts `project-admins`                                                                                                                            |
+| `findApprovers`                       | Accepts `approvers` and names, at send time, the users and groups they reach for a run's targets; only for events that name one target             |
 | `assertChannelTypesAllowed`           | Gates paid channel types on create, and on update for added, retyped or re-enabled channels only                                                    |
 | `getResourceNames`                    | `resourceName` in responses and audit events; required for resource-bound alerts                                                                    |
 | `getFilters`                          | Read-only `{ id, name }` lists for the IDs inside a condition (null name for a deleted ID), instead of ID filters on another domain's list endpoint |
@@ -164,6 +165,11 @@ Certificate Manager-wide (`cert-manager`) and signer (`cert-manager.signer`) ale
   in a sub-org, and use `findUsersWithAcceptedOrgAccess` instead; they still need that check because project memberships
   outlive a lost org path until the org access reconcile runs. A new one goes in `PROJECT_WIDE_PRINCIPAL_TYPES` and
   gets its own case in `resolveMany`.
+- **`approvers` also takes the project id as `principalId`** and reaches whoever the provider's `findApprovers` names
+  for the run's targets, among the project's current members (`projectWideCandidates`), with the same org access check
+  as project members: approvers come from the request, not from a name someone saved, and the named check's own-org-row
+  rule would drop sub-org approvers who can approve. Dispatch calls `findApprovers` only when a directed channel names
+  `approvers`, so no other alert reads it.
 - **`email` recipients (`AlertPrincipalType.Email`) need `recipientPolicy.allowEmailAddresses`** and an address on
   one of the org's verified domains, checked on create, update and test sends and again at send time. An address a
   user recipient on the same channel already covers is skipped.

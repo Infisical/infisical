@@ -48,7 +48,6 @@ import { TSecretVersionV2TagDALFactory } from "@app/services/secret-v2-bridge/se
 import { TSecretValidationRuleServiceFactory } from "@app/services/secret-validation-rule/secret-validation-rule-service";
 import { TSecretQueueFactory } from "@app/services/secret/secret-queue";
 import { SecretOperations } from "@app/services/secret/secret-types";
-import { TSmtpService } from "@app/services/smtp/smtp-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -424,7 +423,6 @@ export type TSecretChangeRequestServiceFactoryDep = {
   userDAL: Pick<TUserDALFactory, "findById" | "find" | "findOne">;
   identityDAL: Pick<TIdentityDALFactory, "findById">;
   secretsChatNotificationService: TSecretsChatNotificationService;
-  smtpService: Pick<TSmtpService, "sendMail">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   queueService: Pick<TQueueServiceFactory, "queue">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;

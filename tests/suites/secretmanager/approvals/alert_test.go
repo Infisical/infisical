@@ -7,8 +7,10 @@ import (
 	"time"
 
 	"github.com/Infisical/infisical/tests/clients/api"
+	"github.com/Infisical/infisical/tests/fakes/smtp"
 	"github.com/Infisical/infisical/tests/fakes/webhook"
 	"github.com/Infisical/infisical/tests/fixture"
+	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/infra/fakenet"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
@@ -26,6 +28,8 @@ const (
 	changeRejectedEvent  = "secret.change-policy.change-request-rejected"
 	alertedChangePolicy  = "prod changes"
 	rejectionQuietWindow = 15 * time.Second
+
+	changeRequestedSubject = "Infisical Secret Change Request Alert"
 )
 
 // changePolicyAlert alerts on one policy's event by posting to a fresh webhook.
@@ -38,6 +42,24 @@ func changePolicyAlert(t *testing.T, p protectedProject, policyID uuid.UUID, eve
 		"channels": []map[string]any{fixture.WebhookChannel(sink.URL)},
 	})
 	return sink, alertID
+}
+
+// approversAlert emails whoever approves the change request on one policy's event, as the
+// policy wizard sets up for a new policy.
+func approversAlert(t *testing.T, tn *harness.Tenant, proj *fixture.Project, policyID uuid.UUID, eventType string) {
+	t.Helper()
+	fixture.NewAlert(t, tn.Admin, map[string]any{
+		"name": "approvers-" + id.Short(), "projectId": proj.ID, "resourceType": changePolicyResource,
+		"resourceId": policyID.String(), "eventType": eventType,
+		"channels": []map[string]any{fixture.ApproversEmailChannel(proj.ID)},
+	})
+}
+
+func expectAlertEmail(t *testing.T, tn *harness.Tenant, addr, subject string) {
+	t.Helper()
+	tn.Mail(t).ExpectEvent[smtp.MessageReceived](t, func(e smtp.MessageReceived) bool {
+		return e.Recipient == strings.ToLower(addr) && strings.Contains(e.Message.Subject, subject)
+	}, fakenet.Within(alertDispatch))
 }
 
 // alertPost is the part of an alert's webhook post these tests read.

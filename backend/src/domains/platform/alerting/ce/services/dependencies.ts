@@ -406,7 +406,10 @@ export type TAlertRecipientScope = {
   projectId: string | null;
   allowEmailAddresses: boolean;
   allowProjectAdmins?: boolean;
+  allowApprovers?: boolean;
 };
+
+export type TAlertApprovers = { userIds: string[]; groupIds: string[] };
 
 export type TAlertContext = {
   id: string;
@@ -522,6 +525,11 @@ export type TResourceAlertProvider<TTarget = unknown> = {
   assertChannelTypesAllowed?(input: { orgId: string; channelTypes: string[] }): Promise<void>;
 
   recipientPolicy?: TAlertRecipientPolicy;
+
+  // The users and groups `approvers` recipients reach for these targets, read from the primary at send time; only a
+  // provider with it accepts `approvers`. Every target of a run reaches them all, so implement it only for events that
+  // name one target.
+  findApprovers?(input: { eventType: string; targets: TTarget[] }): Promise<TAlertApprovers>;
 
   includeLastRun?: boolean;
 

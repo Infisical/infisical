@@ -13,7 +13,7 @@ export enum SecretChangeRequestEvent {
 
 export const buildSecretChangeRequestEvent = (
   event: SecretChangeRequestEvent,
-  request: { id: string; organizationId: string; projectId: string; policyId: string }
+  request: { id: string; organizationId: string; projectId: string; policyId: string; currentStep: number }
 ): TEventInput => ({
   id: crypto.randomUUID(),
   type: event,
@@ -22,6 +22,7 @@ export const buildSecretChangeRequestEvent = (
     projectId: request.projectId,
     resourceType: SECRET_CHANGE_POLICY_RESOURCE_TYPE,
     resourceId: request.policyId,
-    targetIds: [request.id]
+    targetIds: [request.id],
+    stepNumber: request.currentStep
   }
 });

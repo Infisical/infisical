@@ -12,6 +12,7 @@ const describeRecipientType = (principalType: AlertPrincipalType, count: number)
   switch (principalType) {
     case AlertPrincipalType.ProjectMembers:
     case AlertPrincipalType.ProjectAdmins:
+    case AlertPrincipalType.Approvers:
       return ALERT_PROJECT_RECIPIENT_LABELS[principalType];
     case AlertPrincipalType.User:
       return pluralize(count, "user");

@@ -110,6 +110,20 @@ export const ALERT_RESOURCE_TYPES_WITH_PROJECT_RECIPIENTS: string[] = [
   AlertResourceType.SecretScanning
 ];
 
+// Only approval policies have approvers to alert.
+export const ALERT_RESOURCE_TYPES_WITH_APPROVER_RECIPIENTS: string[] = [
+  AlertResourceType.SecretAccessPolicy,
+  AlertResourceType.SecretChangePolicy
+];
+
+// A new approval policy starts with these alerts on, so its approvers hear about requests and break-glass.
+export const APPROVER_ALERT_EVENT_TYPES: AlertEventType[] = [
+  AlertEventType.SecretAccessRequested,
+  AlertEventType.SecretAccessRequestBypassed,
+  AlertEventType.SecretChangeRequested,
+  AlertEventType.SecretChangeRequestBypassed
+];
+
 export enum AlertChannelType {
   Email = "email",
   SlackApp = "slack-app",
@@ -162,12 +176,14 @@ export enum AlertPrincipalType {
   Group = "group",
   Email = "email",
   ProjectMembers = "project-members",
-  ProjectAdmins = "project-admins"
+  ProjectAdmins = "project-admins",
+  Approvers = "approvers"
 }
 
 export const ALERT_PROJECT_RECIPIENT_LABELS = {
   [AlertPrincipalType.ProjectMembers]: "All Project Members",
-  [AlertPrincipalType.ProjectAdmins]: "Project Admins"
+  [AlertPrincipalType.ProjectAdmins]: "Project Admins",
+  [AlertPrincipalType.Approvers]: "All Approvers"
 } as const;
 
 export enum AlertRunStatus {

@@ -20,6 +20,7 @@ import {
   ALERT_RESOURCE_EVENT_TYPES,
   AlertChannelType,
   AlertPrincipalType,
+  APPROVER_ALERT_EVENT_TYPES,
   POLICY_ALERT_RESOURCE_TYPES,
   TAlert,
   TChannelForm,
@@ -34,9 +35,9 @@ import {
   TPolicyAlertForm
 } from "./approvalPolicyFormSchema";
 
-const buildProjectAdminsChannel = (projectId: string): TChannelForm => ({
+const buildApproversChannel = (projectId: string): TChannelForm => ({
   ...buildNextChannel([], AlertChannelType.Email),
-  recipients: [{ principalType: AlertPrincipalType.ProjectAdmins, principalId: projectId }]
+  recipients: [{ principalType: AlertPrincipalType.Approvers, principalId: projectId }]
 });
 
 // A list rather than a map keyed by event, because event types contain dots and form paths split on them.
@@ -60,6 +61,21 @@ export const buildPolicyAlerts = (
     };
   });
 
+// Approvers are emailed only through alerts, so a new policy starts with them on. Only an access policy can be
+// delegated, and a delegated one has no approvers in Infisical, so it starts with none.
+export const buildNewPolicyAlerts = (
+  policyType: PolicyType,
+  projectId: string,
+  isDelegated = false
+): TPolicyAlertForm[] => {
+  const hasApprovers = policyType !== PolicyType.AccessPolicy || !isDelegated;
+  return buildPolicyAlerts(policyType).map((alert) =>
+    hasApprovers && APPROVER_ALERT_EVENT_TYPES.includes(alert.eventType)
+      ? { ...alert, enabled: true, channels: [buildApproversChannel(projectId)] }
+      : alert
+  );
+};
+
 // Recipient cleanup switches off a saved email channel once everyone on it has left.
 const getEmptiedChannelNames = (channels: TChannelForm[]) =>
   channels
@@ -82,12 +98,14 @@ export const PolicyAlertsFields = ({ projectId, policyType, policyId }: Props) =
   const { control, setValue, clearErrors } = useFormContext<TApprovalPolicyFormSchema>();
   const { permission } = useProjectPermission();
   const alerts = useWatch({ control, name: "alerts" });
+  const isDelegated =
+    useWatch({ control, name: "isDelegated" }) && policyType === PolicyType.AccessPolicy;
 
   if (permission.cannot(ProjectPermissionActions.Edit, ProjectPermissionSub.SecretApproval)) {
     return (
       <p className="text-sm text-muted">
-        You can&apos;t set up alerts for this policy. That needs permission to edit approval
-        policies. Ask a project admin to add them.
+        You can&apos;t set up alerts for this policy, and approvers are only emailed through alerts.
+        That needs permission to edit approval policies, so ask a project admin to add them.
       </p>
     );
   }
@@ -95,7 +113,7 @@ export const PolicyAlertsFields = ({ projectId, policyType, policyId }: Props) =
   const toggleEvent = (index: number, enabled: boolean) => {
     setValue(`alerts.${index}.enabled`, enabled, { shouldDirty: true });
     if (enabled && !alerts[index].channels.length) {
-      setValue(`alerts.${index}.channels`, [buildProjectAdminsChannel(projectId)], {
+      setValue(`alerts.${index}.channels`, [buildApproversChannel(projectId)], {
         shouldDirty: true
       });
     }
@@ -104,13 +122,14 @@ export const PolicyAlertsFields = ({ projectId, policyType, policyId }: Props) =
 
   return (
     <>
-      <Alert>
-        <InfoIcon />
-        <AlertDescription>
-          Approvers still get an email for every request that needs their review. Alerts notify
-          anyone else you choose.
-        </AlertDescription>
-      </Alert>
+      {!isDelegated && (
+        <Alert>
+          <InfoIcon />
+          <AlertDescription>
+            Approvers are only emailed through these alerts, so keep All Approvers on new requests.
+          </AlertDescription>
+        </Alert>
+      )}
       {alerts.map(({ eventType, enabled, channels }, index) => (
         <Item key={eventType} variant="outline">
           <ItemMedia>

@@ -582,6 +582,26 @@ describe("AlertChannelTestService.testChannel", () => {
     expect(cooldown.claimed.size).toBe(0);
   });
 
+  test("should explain that a test can't reach approvers, who are known only once a request needs them", async () => {
+    // Setup
+    const { service } = setup({ findApprovers: async () => ({ userIds: [], groupIds: [] }) });
+
+    // Action
+    const result = await service.testChannel(
+      emailTest({
+        projectId: PROJECT_ID,
+        recipients: [{ principalType: AlertPrincipalType.Approvers, principalId: PROJECT_ID }]
+      })
+    );
+
+    // Assert
+    expect(result).toMatchObject({
+      success: false,
+      error:
+        "A test can't reach All approvers, since approvers are known only once a request needs them. Add a user or email address to test this channel."
+    });
+  });
+
   test("should send to at most 10 recipients and count the deliveries", async () => {
     // Setup
     const { service, resolveTo, mailer } = setup();
@@ -643,7 +663,7 @@ describe("AlertChannelTestService.testChannel", () => {
     expect(validatedRecipients).toEqual([
       {
         orgId: ORG_ID,
-        scope: { projectId: null, allowEmailAddresses: true, allowProjectAdmins: false },
+        scope: { projectId: null, allowEmailAddresses: true, allowProjectAdmins: false, allowApprovers: false },
         recipients: rows
       }
     ]);

@@ -21,7 +21,6 @@ import { TSecretAccessApprovalGlobalResource } from "@app/services/approval-poli
 import { TDelegatedApprovalServiceFactory } from "@app/services/delegated-approval/delegated-approval-service";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TSecretAccessApprovalPolicyDALFactory } from "../access-approval-policy/access-approval-policy-dal";
@@ -111,7 +110,6 @@ export type TSecretAccessApprovalRequestServiceFactoryDep = {
     TDelegatedApprovalServiceFactory,
     "getPolicyByPolicyId" | "createRequest" | "getRequestByRequestId" | "getRequestsByRequestIds" | "retryDispatch"
   >;
-  smtpService: Pick<TSmtpService, "sendMail">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   secretsChatNotificationService: TSecretsChatNotificationService;
   queueService: Pick<TQueueServiceFactory, "queue">;

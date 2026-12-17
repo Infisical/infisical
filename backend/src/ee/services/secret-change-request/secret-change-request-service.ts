@@ -115,7 +115,6 @@ export const secretChangeRequestServiceFactory = ({
   userDAL,
   identityDAL,
   secretsChatNotificationService,
-  smtpService,
   inAppNotificationService,
   queueService,
   telemetryService
@@ -150,8 +149,7 @@ export const secretChangeRequestServiceFactory = ({
     secretChangeRequestDAL,
     validateSecrets,
     userDAL,
-    inAppNotificationService,
-    smtpService
+    inAppNotificationService
   });
 
   const { resolveRequester, queueChangeRequestWebhook, runSecretChangeRequestSideEffects } =
@@ -161,7 +159,6 @@ export const secretChangeRequestServiceFactory = ({
       projectDAL,
       projectEnvDAL,
       secretsChatNotificationService,
-      smtpService,
       inAppNotificationService,
       queueService,
       telemetryService
@@ -647,8 +644,7 @@ export const secretChangeRequestServiceFactory = ({
         environmentName: folder.environmentName,
         secretPath: folder.path,
         actorId: actor.principal.id,
-        approverUserIds: unique(policy.userApprovers.map((approver) => approver.userId)),
-        bypassReason: merged.bypass.bypassReason
+        approverUserIds: unique(policy.userApprovers.map((approver) => approver.userId))
       });
     }
 

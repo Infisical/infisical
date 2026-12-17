@@ -663,7 +663,8 @@ export const recipientScopeFor = (resourceType: string): TRecipientScope =>
 
 export const projectRecipientLabels = (scope = PROJECT_SCOPE): Record<string, string> => ({
   [AlertPrincipalType.ProjectMembers]: `All ${scope.noun} members`,
-  [AlertPrincipalType.ProjectAdmins]: `${scope.title} admins`
+  [AlertPrincipalType.ProjectAdmins]: `${scope.title} admins`,
+  [AlertPrincipalType.Approvers]: "All approvers"
 });
 
 export const describeChannel = (channel: TChannelForm, members: TMemberEmails): string => {

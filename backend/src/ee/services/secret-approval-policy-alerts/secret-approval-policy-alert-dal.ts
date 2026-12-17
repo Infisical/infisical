@@ -89,5 +89,27 @@ export const secretApprovalPolicyAlertDALFactory = (db: TDbClient) => {
     }
   };
 
-  return { findPoliciesByIds, findAccessRequestsByIds, findChangeRequestsByIds };
+  // Who may approve each step of these requests, as saved when the request was opened.
+  const findStepApprovers = async (requestIds: string[]) => {
+    if (requestIds.length === 0) return [];
+    try {
+      return (await db(TableName.ApprovalRequestSteps)
+        .join(
+          TableName.ApprovalRequestStepEligibleApprovers,
+          `${TableName.ApprovalRequestSteps}.id`,
+          `${TableName.ApprovalRequestStepEligibleApprovers}.stepId`
+        )
+        .whereIn(`${TableName.ApprovalRequestSteps}.requestId`, requestIds)
+        .select(
+          db.ref("requestId").withSchema(TableName.ApprovalRequestSteps),
+          db.ref("stepNumber").withSchema(TableName.ApprovalRequestSteps),
+          db.ref("userId").withSchema(TableName.ApprovalRequestStepEligibleApprovers),
+          db.ref("groupId").withSchema(TableName.ApprovalRequestStepEligibleApprovers)
+        )) as { requestId: string; stepNumber: number; userId: string | null; groupId: string | null }[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindSecretApprovalAlertStepApprovers" });
+    }
+  };
+
+  return { findPoliciesByIds, findAccessRequestsByIds, findChangeRequestsByIds, findStepApprovers };
 };

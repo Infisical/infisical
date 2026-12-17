@@ -2265,7 +2265,6 @@ export const registerRoutes = async (
     userDAL,
     identityDAL,
     secretsChatNotificationService: domains.secrets.secretsChatNotificationService,
-    smtpService,
     inAppNotificationService,
     queueService,
     telemetryService
@@ -2990,7 +2989,6 @@ export const registerRoutes = async (
     secretAccessApprovalRequestDAL,
     approvalPolicyDAL,
     delegatedApprovalService,
-    smtpService,
     inAppNotificationService,
     secretsChatNotificationService: domains.secrets.secretsChatNotificationService,
     queueService,

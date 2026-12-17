@@ -7,7 +7,7 @@ import type { TProjectsService } from "@app/domains/platform/projects/ce/module"
 import { logger } from "@app/lib/logger";
 
 import { ChannelRecipients } from "../../models/channel-recipients";
-import { AlertChannelType, AlertPermissionAction } from "../../models/enums";
+import { AlertChannelType, AlertPermissionAction, AlertPrincipalType } from "../../models/enums";
 import { TAlertChannelService, TChannelRecipientInput } from "../alert-channels/service";
 import { TAlertRecipientService } from "../alert-recipients/service";
 import {
@@ -242,7 +242,15 @@ export class AlertChannelTestService implements TAlertChannelTestService {
       ? await this.resolveRecipients(input, recipientScopeOf(provider, projectId))
       : [];
     if (sender.directed && recipients.length === 0) {
-      return { success: false, error: `No ${input.channelType} recipients could be resolved in this scope` };
+      // Approvers are read from the request an event names, and a test has none.
+      const rows = input.recipients ?? [];
+      const onlyApprovers = rows.length > 0 && rows.every((r) => r.principalType === AlertPrincipalType.Approvers);
+      return {
+        success: false,
+        error: onlyApprovers
+          ? "A test can't reach All approvers, since approvers are known only once a request needs them. Add a user or email address to test this channel."
+          : `No ${input.channelType} recipients could be resolved in this scope`
+      };
     }
 
     // Last, so a rejected config or an unresolvable recipient doesn't spend the window.

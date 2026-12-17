@@ -114,7 +114,7 @@ You can request access to any path that an access policy's secret path matches, 
 
 ## Reviewing access requests
 
-Eligible approvers receive email notifications when access requests are submitted. They can review and act on requests from the dashboard. To notify other people as well, add [alerts](#alerts) to the policy.
+Infisical emails approvers through the policy's [alerts](#alerts) when a request reaches their approval step. Approvers can review and act on requests from the dashboard.
 
 ### Pending vs. closed requests
 
@@ -157,7 +157,7 @@ Approvers can revoke a previously approved access request at any time. Revoking 
 
 ## Alerts
 
-An alert notifies your team about access requests under a policy through email, Slack, a webhook, or PagerDuty. Alerts don't replace the approvers' notifications, so approvers still get an email for every request that needs their review. Each alert watches one of the following events:
+An alert notifies your team about access requests under a policy through email, Slack, a webhook, or PagerDuty. Each alert watches one of the following events:
 
 | Event | Event type in the API | When the alert fires |
 |-------|-----------------------|----------------------|
@@ -166,6 +166,13 @@ An alert notifies your team about access requests under a policy through email, 
 | **Request Denied** | `secret.access-policy.access-request-denied` | Approvers or an external approval system deny a request |
 | **Break-Glass Used** | `secret.access-policy.access-request-bypassed` | A user [bypasses the approvers](#break-glass-bypass-settings) to get access |
 
+Approvers are emailed only through alerts. A new policy starts with an **Access Requested** alert and a **Break-Glass Used** alert, each with an email channel for **All Approvers**. The **All Approvers** recipient reaches:
+
+- On **Access Requested**, the approvers of the step the request just reached
+- On every other event, all of the request's approvers
+
 To add alerts, use the **Alerts** step when you create the policy, or edit the policy later and open its **Alerts** section. A policy can have one alert for each event. To add or change a policy's alerts, you need permission to edit approval policies.
 
 If you use the API, create the alert with the [Create alert](/api-reference/endpoints/alerts/create) endpoint, using `secret.access-policy` as the resource type and the policy's ID as the resource ID.
+
+If you create a policy through the API or Terraform, the policy has no alerts, so its approvers get no email until you add one. To email the approvers, give the alert an email channel with a recipient that has `approvers` as the principal type and the project's ID as the principal ID.

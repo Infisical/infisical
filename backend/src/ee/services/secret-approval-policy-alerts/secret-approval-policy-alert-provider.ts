@@ -3,6 +3,8 @@ import { z } from "zod";
 import {
   AlertPermissionAction,
   AlertTriggerType,
+  parseAlertEventPayload,
+  TAlertApprovers,
   TAlertContext,
   TAlertPayload,
   TAlertPermissionInput,
@@ -16,7 +18,10 @@ import {
   SECRET_ACCESS_POLICY_RESOURCE_TYPE,
   SecretAccessRequestEvent
 } from "@app/ee/services/access-approval-request/access-approval-request-events";
-import { readRequestedScope } from "@app/ee/services/access-approval-request/access-approval-request-fns";
+import {
+  readRequestedActions,
+  readRequestedScope
+} from "@app/ee/services/access-approval-request/access-approval-request-fns";
 import {
   SECRET_CHANGE_POLICY_RESOURCE_TYPE,
   SecretChangeRequestEvent
@@ -32,8 +37,12 @@ import { TSecretApprovalPolicyAlertDALFactory } from "./secret-approval-policy-a
 
 const EventConditionSchema = z.object({}).strict().nullish();
 
+// Every request event names the request's step. The requested event fires again as each later step starts.
+const RequestEventPayloadSchema = z.object({ stepNumber: z.number().int().min(1) });
+
 export type TApprovalRequestTarget = {
   requestId: string;
+  stepNumber: number;
   policyName: string;
   requesterName: string;
   requesterEmail: string;
@@ -51,6 +60,7 @@ type TEventConfig = {
 type TPolicyAlertConfig = {
   policyType: ApprovalPolicyType;
   resourceType: string;
+  requestedEvent: string;
   policyLabel: string;
   resourceKind: string;
   approvalsTab: string;
@@ -58,7 +68,7 @@ type TPolicyAlertConfig = {
   findTargets: (
     input: TFindEventTargetsInput & { projectId: string },
     policy: { id: string; name: string }
-  ) => Promise<TApprovalRequestTarget[]>;
+  ) => Promise<Omit<TApprovalRequestTarget, "stepNumber">[]>;
 };
 
 export type TSecretApprovalPolicyAlertProviderDep = {
@@ -82,9 +92,30 @@ const secretApprovalPolicyAlertProviderFactory = (
     if (!input.projectId || !input.resourceId) return [];
     EventConditionSchema.parse(input.condition);
 
+    const { stepNumber } = parseAlertEventPayload(RequestEventPayloadSchema, input.eventType, input.payload);
     const policy = await $findPolicy(input.resourceId);
     if (!policy) return [];
-    return config.findTargets({ ...input, projectId: input.projectId }, policy);
+    const targets = await config.findTargets({ ...input, projectId: input.projectId }, policy);
+    return targets.map((target) => ({ ...target, stepNumber }));
+  };
+
+  // A requested event reaches the approvers of the step that just started; any other event reaches every step's.
+  const findApprovers = async ({
+    eventType,
+    targets
+  }: {
+    eventType: string;
+    targets: TApprovalRequestTarget[];
+  }): Promise<TAlertApprovers> => {
+    const stepByRequestId = new Map(targets.map((target) => [target.requestId, target.stepNumber]));
+    const approvers = (await secretApprovalPolicyAlertDAL.findStepApprovers([...stepByRequestId.keys()])).filter(
+      (approver) =>
+        eventType !== config.requestedEvent || approver.stepNumber === stepByRequestId.get(approver.requestId)
+    );
+    return {
+      userIds: [...new Set(approvers.flatMap((approver) => (approver.userId ? [approver.userId] : [])))],
+      groupIds: [...new Set(approvers.flatMap((approver) => (approver.groupId ? [approver.groupId] : [])))]
+    };
   };
 
   const buildViewUrl = async (alert: TAlertContext): Promise<string> =>
@@ -175,6 +206,7 @@ const secretApprovalPolicyAlertProviderFactory = (
       conditionSchema: EventConditionSchema
     })),
     findEventTargets,
+    findApprovers,
     buildViewUrl,
     buildPayload,
     targetId: (target) => target.requestId,
@@ -195,6 +227,7 @@ export const secretAccessPolicyAlertProviderFactory = (deps: TSecretApprovalPoli
     {
       policyType: ApprovalPolicyType.SecretAccess,
       resourceType: SECRET_ACCESS_POLICY_RESOURCE_TYPE,
+      requestedEvent: SecretAccessRequestEvent.Requested,
       policyLabel: "Access policy",
       resourceKind: "Secret Access",
       approvalsTab: "resource-requests",
@@ -202,7 +235,10 @@ export const secretAccessPolicyAlertProviderFactory = (deps: TSecretApprovalPoli
         [SecretAccessRequestEvent.Requested]: {
           label: "Request",
           severity: "info",
-          describe: (target) => `${target.requesterName} requested access to ${where(target)}`
+          describe: (target) =>
+            target.stepNumber > 1
+              ? `${target.requesterName}'s request for access to ${where(target)} reached approval step ${target.stepNumber}`
+              : `${target.requesterName} requested access to ${where(target)}`
         },
         [SecretAccessRequestEvent.Approved]: {
           label: "Approval",
@@ -246,6 +282,7 @@ export const secretAccessPolicyAlertProviderFactory = (deps: TSecretApprovalPoli
                   label: "Duration",
                   value: data.isTemporary && data.temporaryRange ? formatDuration(data.temporaryRange) : "Permanent"
                 },
+                { label: "Permissions", value: readRequestedActions(data.permissions).join(", ") },
                 ...(request.justification ? [{ label: "Justification", value: request.justification }] : []),
                 ...(request.bypassReason ? [{ label: "Break-Glass Reason", value: request.bypassReason }] : [])
               ]
@@ -262,6 +299,7 @@ export const secretChangePolicyAlertProviderFactory = (deps: TSecretApprovalPoli
     {
       policyType: ApprovalPolicyType.SecretChange,
       resourceType: SECRET_CHANGE_POLICY_RESOURCE_TYPE,
+      requestedEvent: SecretChangeRequestEvent.Requested,
       policyLabel: "Change policy",
       resourceKind: "Secret Change",
       approvalsTab: "approval-requests",

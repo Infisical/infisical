@@ -79,7 +79,6 @@ export const secretAccessApprovalRequestServiceFactory = ({
   secretAccessApprovalRequestDAL,
   approvalPolicyDAL,
   delegatedApprovalService,
-  smtpService,
   inAppNotificationService,
   secretsChatNotificationService,
   queueService,
@@ -477,13 +476,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
           environment: { slug: envSlug },
           secretPath
         },
-        {
-          userDAL,
-          userGroupMembershipDAL,
-          secretsChatNotificationService,
-          inAppNotificationService,
-          smtpService
-        }
+        { userDAL, userGroupMembershipDAL, secretsChatNotificationService, inAppNotificationService }
       );
     }
 
@@ -694,10 +687,9 @@ export const secretAccessApprovalRequestServiceFactory = ({
             policy,
             actingUser,
             environmentName: policy.environment.name,
-            secretPath: verifyRequestedPermissions({ permissions: data.permissions }).secretPath,
-            bypassReason: trimmedBypassReason
+            secretPath: verifyRequestedPermissions({ permissions: data.permissions }).secretPath
           },
-          { userDAL, userGroupMembershipDAL, inAppNotificationService, smtpService }
+          { userDAL, userGroupMembershipDAL, inAppNotificationService }
         );
       }
 
@@ -786,6 +778,17 @@ export const secretAccessApprovalRequestServiceFactory = ({
           { status: ApprovalRequestStepStatus.InProgress, startedAt: new Date() },
           tx
         );
+        // Each step's approvers hear about the request when their step starts.
+        await eventEmitter.emit(
+          [
+            buildSecretAccessRequestEvent(SecretAccessRequestEvent.Requested, {
+              ...locked,
+              policyId: policy.id,
+              currentStep: upcomingStep.stepNumber
+            })
+          ],
+          tx
+        );
         const upcomingApprovers = await approvalRequestStepEligibleApproversDAL.find(
           { stepId: upcomingStep.id },
           { tx }
@@ -824,13 +827,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
             environment: policy.environment,
             secretPath: verifyRequestedPermissions({ permissions: data.permissions }).secretPath
           },
-          {
-            userDAL,
-            userGroupMembershipDAL,
-            secretsChatNotificationService,
-            inAppNotificationService,
-            smtpService
-          }
+          { userDAL, userGroupMembershipDAL, secretsChatNotificationService, inAppNotificationService }
         );
       }
     }

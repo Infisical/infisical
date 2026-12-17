@@ -32,7 +32,6 @@ import { TAutoApprovalEvidence } from "@app/services/approval-policy/auto-approv
 import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";
@@ -87,7 +86,6 @@ type TSecretChangeRequestFnsFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findById" | "findProjectWithOrg">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "findOne">;
   secretsChatNotificationService: TSecretsChatNotificationService;
-  smtpService: Pick<TSmtpService, "sendMail">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   queueService: Pick<TQueueServiceFactory, "queue">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
@@ -188,7 +186,6 @@ export const secretChangeRequestFnsFactory = ({
   projectDAL,
   projectEnvDAL,
   secretsChatNotificationService,
-  smtpService,
   inAppNotificationService,
   queueService,
   telemetryService
@@ -233,7 +230,6 @@ export const secretChangeRequestFnsFactory = ({
 
     const approvers = await userDAL.find({ $in: { id: approverUserIds } }, { tx });
     const project = await projectDAL.findProjectWithOrg(projectId, tx);
-    const approvalUrl = buildApprovalUrl(project.orgId, project.id, requestId);
 
     await inAppNotificationService.createUserNotifications(
       approvers.map((approver) => ({
@@ -245,28 +241,6 @@ export const secretChangeRequestFnsFactory = ({
         link: `/organizations/${project.orgId}/projects/secret-management/${project.id}/approval?requestId=${requestId}`
       }))
     );
-
-    for await (const approver of approvers) {
-      if (!approver.email) continue;
-      try {
-        await smtpService.sendMail({
-          recipients: [approver.email],
-          subjectLine: "Infisical Secret Change Request",
-          substitutions: {
-            firstName: approver.firstName,
-            projectName: project.name,
-            organizationName: project.organization.name,
-            approvalUrl
-          },
-          template: SmtpTemplates.SecretApprovalRequestNeedsReview
-        });
-      } catch (error) {
-        logger.error(
-          error,
-          `Failed to send secret change request email to approver [requestId=${requestId}] [userId=${approver.id}]`
-        );
-      }
-    }
   };
 
   const queueChangeRequestWebhook = async ({
