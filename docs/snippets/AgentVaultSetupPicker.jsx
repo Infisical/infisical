@@ -364,8 +364,8 @@ export const AgentVaultSetupDiagram = ({ inline, reveal }) => {
   let buildHref = "#build-your-setup";
   if (selection.model === "user") {
     const guide = {
-      "claude-code": "guides/claude-code",
-      codex: "guides/codex",
+      "claude-code": "guides/claude-code-proxy",
+      codex: "guides/codex-proxy",
       opencode: "guides/opencode",
       hermes: "guides/hermes",
       openclaw: "guides/openclaw",

@@ -382,6 +382,9 @@ Fireworks
 Cohere
 Cursor
 Cursor Cloud Agents
+VS Code
+# ChatGPT plan name
+Edu
 Superserve
 DeepSeek
 Gemini
