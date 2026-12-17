@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { ExternalLinkIcon, HardDriveIcon, InfoIcon, UserIcon } from "lucide-react";
 
-import { getCertificateDisplayName } from "@app/components/utilities/certificateDisplayUtils";
 import {
   Badge,
   Card,
@@ -20,6 +19,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import { getCertificateDisplayName } from "@app/helpers/certificateDisplay";
 import {
   getCertificateChangeSummary,
   getCertificateDisplayStatus,

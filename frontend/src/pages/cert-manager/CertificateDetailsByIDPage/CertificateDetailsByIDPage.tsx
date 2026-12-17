@@ -5,7 +5,6 @@ import { ChevronLeftIcon, EllipsisIcon } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
-import { getCertificateDisplayName } from "@app/components/utilities/certificateDisplayUtils";
 import {
   AccessRestrictedDialog,
   Badge,
@@ -33,6 +32,7 @@ import {
   useProject,
   useProjectPermission
 } from "@app/context";
+import { getCertificateDisplayName } from "@app/helpers/certificateDisplay";
 import {
   canRenewOnExistingKeyPair,
   canRevokeAfterDeletion,
