@@ -119,6 +119,8 @@ export const secretImportVersionQueueFactory = ({
         ) {
           return null;
         }
+        const currentSourceFolder = await folderDAL.findBySecretPath(projectId, environmentSlug, secretPath, tx);
+        if (currentSourceFolder?.id !== sourceFolder.id) return null;
         return reconcileImportPins(
           {
             secretVersionV2BridgeDAL,

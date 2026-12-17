@@ -30,6 +30,7 @@ import {
   emitPinnedImportModified,
   findPinnedImportOrThrow,
   pinSourceVersions,
+  reconcilePinsOfImportsReadingPaths,
   resolvePinnedKeyWinners,
   toPinnedImportedSecret
 } from "./secret-import-version-fns";
@@ -40,6 +41,7 @@ import {
   TMovePinsOfUpdatedSecretsDTO,
   TPinCreatedSecretsDTO,
   TPinnedImportSecrets,
+  TPinnedImportSourcePath,
   TRemovePinsOfDeletedSecretsDTO,
   TSyncPinnedImportDestinationsDTO,
   TUnpinnedImport,
@@ -62,6 +64,7 @@ type TSecretImportVersionServiceFactoryDep = {
     | "updateAllPosition"
     | "findByFolderIds"
     | "findPinnedByFolderIds"
+    | "findPinnedReadingPaths"
   >;
   secretImportVersionDAL: Pick<
     TSecretImportVersionDALFactory,
@@ -73,6 +76,7 @@ type TSecretImportVersionServiceFactoryDep = {
     | "pinLatestVersionsToDirectImports"
     | "moveNewerPinsBySecretIds"
     | "deletePinsBySecretIds"
+    | "upsertNewerPins"
   >;
   secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestSharedVersionsByFolderId">;
   folderDAL: Pick<
@@ -442,13 +446,15 @@ export const secretImportVersionServiceFactory = ({
     for (const [index, { id, folderId, importEnv, importPath, position }] of pinnedImports.entries()) {
       const sourceFolderId = sourceFolders[index]?.id;
       // eslint-disable-next-line no-await-in-loop
-      const versions = await resolvePinnedKeyWinners({
-        secretImportDAL,
-        secretImportVersionDAL,
-        folderDAL,
-        sourceFolderId,
-        versions: pinnedVersionsByImportId[id] ?? []
-      });
+      const versions = sourceFolderId
+        ? await resolvePinnedKeyWinners({
+            secretImportDAL,
+            secretImportVersionDAL,
+            folderDAL,
+            sourceFolderId,
+            versions: pinnedVersionsByImportId[id] ?? []
+          })
+        : [];
       const secretPath = importAccessScopeByFolderId?.get(folderId)?.secretPath ?? "";
       pinnedImportSecrets.push({
         secretPath: importPath,
@@ -561,6 +567,12 @@ export const secretImportVersionServiceFactory = ({
     return secretImportVersionDAL.deletePinsBySecretIds(secretIds, tx);
   };
 
+  const reconcilePinsOfSourcePaths = (sourcePaths: TPinnedImportSourcePath[], tx: Knex) =>
+    reconcilePinsOfImportsReadingPaths(
+      { secretImportDAL, secretImportVersionDAL, secretVersionV2BridgeDAL, folderDAL, sourcePaths },
+      tx
+    );
+
   const syncPinnedImportDestinations = async ({
     projectId,
     orgId,
@@ -627,6 +639,7 @@ export const secretImportVersionServiceFactory = ({
     pinCreatedSecrets,
     movePinsOfUpdatedSecrets,
     removePinsOfDeletedSecrets,
+    reconcilePinsOfSourcePaths,
     syncPinnedImportDestinations
   };
 };

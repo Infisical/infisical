@@ -405,7 +405,7 @@ export const pitServiceFactory = ({
     }
 
     if (deepRollback) {
-      const { affectedFolderIds } = await folderCommitService.deepRollbackFolder(
+      const { affectedFolderIds, changedPinnedImportIds } = await folderCommitService.deepRollbackFolder(
         commitId,
         env.id,
         actor.principal.id,
@@ -413,6 +413,13 @@ export const pitServiceFactory = ({
         projectId,
         message
       );
+      await secretImportVersionService.syncPinnedImportDestinations({
+        projectId,
+        orgId: actor.org.id,
+        actor: actor.principal.type,
+        actorId: actor.principal.id,
+        secretImportIds: changedPinnedImportIds
+      });
 
       // Trigger secret syncs for all affected folders in the deep rollback
       const folderPaths = await folderDAL.findSecretPathByFolderIds(projectId, affectedFolderIds);
@@ -450,6 +457,13 @@ export const pitServiceFactory = ({
       folderId,
       projectId,
       reconstructNewFolders: deepRollback
+    });
+    await secretImportVersionService.syncPinnedImportDestinations({
+      projectId,
+      orgId: actor.org.id,
+      actor: actor.principal.type,
+      actorId: actor.principal.id,
+      secretImportIds: response.changedPinnedImportIds
     });
 
     // Trigger secret sync for the rolled-back folder if changes were made
@@ -490,6 +504,13 @@ export const pitServiceFactory = ({
       commitId,
       actor,
       projectId
+    });
+    await secretImportVersionService.syncPinnedImportDestinations({
+      projectId,
+      orgId: actor.org.id,
+      actor: actor.principal.type,
+      actorId: actor.principal.id,
+      secretImportIds: response.changedPinnedImportIds
     });
 
     // Trigger secret sync for the reverted folder
@@ -691,7 +712,8 @@ export const pitServiceFactory = ({
               description: folder.description
             })) ?? [],
           tx: trx,
-          commitChanges
+          commitChanges,
+          deferredPinnedImportSyncs
         });
 
         const updatedFolderEvents = updatedFolders.newFolders.map(
@@ -722,7 +744,8 @@ export const pitServiceFactory = ({
               idOrName: folder.id
             })) ?? [],
           tx: trx,
-          commitChanges
+          commitChanges,
+          deferredPinnedImportSyncs
         });
         const deletedFolderEvents = deletedFolders.folders.map(
           (folder) =>

@@ -1115,7 +1115,9 @@ export const registerRoutes = async (
     kmsDataKeyService,
     secretTagDAL,
     resourceMetadataDAL,
-    licenseService
+    licenseService,
+    secretImportDAL,
+    secretImportVersionDAL
   });
 
   const telemetryService = telemetryServiceFactory({
@@ -2329,6 +2331,7 @@ export const registerRoutes = async (
     honeyTokenDAL,
     secretImportDAL,
     secretV2BridgeService,
+    secretImportVersionService,
     secretValidationRuleService,
     reminderService,
     keyStore,

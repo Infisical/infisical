@@ -56,6 +56,19 @@ export type TFnPinSourceVersions = {
   source: TPinnedImportSource;
 };
 
+export type TPinnedImportSourcePath = { envId: string; secretPath: string };
+
+export type TFnReconcilePinsOfImportsReadingPaths = {
+  secretImportDAL: Pick<TSecretImportDALFactory, "findPinnedReadingPaths">;
+  secretImportVersionDAL: Pick<
+    TSecretImportVersionDALFactory,
+    "findPinsByImportFolderId" | "upsertNewerPins" | "find" | "delete"
+  >;
+  secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestSharedVersionsByFolderId">;
+  folderDAL: Pick<TSecretFolderDALFactory, "lockFoldersForUpdate" | "findByManySecretPath">;
+  sourcePaths: TPinnedImportSourcePath[];
+};
+
 export type TFnReconcileImportPins = {
   secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestSharedVersionsByFolderId">;
   secretImportVersionDAL: Pick<

@@ -64,6 +64,8 @@ import { TProjectDALFactory } from "../project/project-dal";
 import { TReminderServiceFactory } from "../reminder/reminder-types";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
 import { TSecretImportDALFactory } from "../secret-import/secret-import-dal";
+import { TSecretImportVersionServiceFactory } from "../secret-import-version/secret-import-version-service";
+import { TPinnedImportSourcePath } from "../secret-import-version/secret-import-version-types";
 import { TSecretTagDALFactory } from "../secret-tag/secret-tag-dal";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { fnSecretMoveInTransaction } from "../secret-v2-bridge/secret-v2-bridge-fns";
@@ -148,6 +150,10 @@ type TSecretFolderServiceFactoryDep = {
     "findFolderIdsWithImports" | "findImportByFolderIds" | "findFolderIdsWithDirectSameProjectImports"
   >;
   secretV2BridgeService: Pick<TSecretV2BridgeServiceFactory, "dispatchSecretMoveSideEffects">;
+  secretImportVersionService: Pick<
+    TSecretImportVersionServiceFactory,
+    "reconcilePinsOfSourcePaths" | "syncPinnedImportDestinations"
+  >;
   secretValidationRuleService: Pick<TSecretValidationRuleServiceFactory, "validateSecrets">;
   reminderService: Pick<TReminderServiceFactory, "moveReminders" | "copyReminders">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
@@ -180,6 +186,7 @@ export const secretFolderServiceFactory = ({
   honeyTokenDAL,
   secretImportDAL,
   secretV2BridgeService,
+  secretImportVersionService,
   secretValidationRuleService,
   reminderService,
   keyStore,
@@ -534,8 +541,14 @@ export const secretFolderServiceFactory = ({
     projectId: providedProjectId,
     folders,
     tx: providedTx,
-    commitChanges
-  }: TUpdateManyFoldersDTO & { tx?: Knex; commitChanges?: TCommitResourceChangeDTO[]; projectId?: string }) => {
+    commitChanges,
+    deferredPinnedImportSyncs
+  }: TUpdateManyFoldersDTO & {
+    tx?: Knex;
+    commitChanges?: TCommitResourceChangeDTO[];
+    projectId?: string;
+    deferredPinnedImportSyncs?: string[];
+  }) => {
     let projectId = providedProjectId;
     if (!projectId && projectSlug) {
       const project = await projectDAL.findProjectBySlug(projectSlug, actor.org.id);
@@ -580,7 +593,7 @@ export const secretFolderServiceFactory = ({
         tx
       );
 
-      return Promise.all(
+      const results = await Promise.all(
         entries.map(async ({ newFolder, parentFolder, env, folder }) => {
           const { environment, id, name, description } = newFolder;
 
@@ -682,10 +695,37 @@ export const secretFolderServiceFactory = ({
           return { oldFolder: folder, newFolder: doc };
         })
       );
+
+      const pinnedImportIds = await secretImportVersionService.reconcilePinsOfSourcePaths(
+        entries.flatMap(({ newFolder, parentFolder, env, folder }) =>
+          newFolder.name === folder.name
+            ? []
+            : [
+                { envId: env.id, secretPath: path.posix.join(parentFolder.path, folder.name) },
+                { envId: env.id, secretPath: path.posix.join(parentFolder.path, newFolder.name) }
+              ]
+        ),
+        tx
+      );
+      return { results, changedPinnedImportIds: pinnedImportIds };
     };
 
     // Execute with provided transaction or create new one
-    const result = providedTx ? await executeBulkUpdate(providedTx) : await folderDAL.transaction(executeBulkUpdate);
+    const { results: result, changedPinnedImportIds } = providedTx
+      ? await executeBulkUpdate(providedTx)
+      : await folderDAL.transaction(executeBulkUpdate);
+
+    if (deferredPinnedImportSyncs) {
+      deferredPinnedImportSyncs.push(...changedPinnedImportIds);
+    } else {
+      await secretImportVersionService.syncPinnedImportDestinations({
+        projectId,
+        orgId: actor.org.id,
+        actor: actor.principal.type,
+        actorId: actor.principal.id,
+        secretImportIds: changedPinnedImportIds
+      });
+    }
 
     await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId, providedTx);
     if (providedTx) {
@@ -754,7 +794,7 @@ export const secretFolderServiceFactory = ({
       }
     }
 
-    const { newFolder, newFolderPath, oldFolderPath } = await folderDAL.transaction(async (tx) => {
+    const { newFolder, newFolderPath, oldFolderPath, changedPinnedImportIds } = await folderDAL.transaction(async (tx) => {
       // Read the old folder path BEFORE the update to capture the original name in the path.
       // This must be done inside the transaction to ensure read-after-write consistency
       // when using read replicas, but before the UPDATE to get the old state.
@@ -822,6 +862,7 @@ export const secretFolderServiceFactory = ({
         });
       }
 
+      let pinnedImportIds: string[] = [];
       if (newFolderWithPath.path !== oldFolderWithPath.path) {
         await eventEmitter.emit(
           [
@@ -836,11 +877,30 @@ export const secretFolderServiceFactory = ({
           ],
           tx
         );
+        pinnedImportIds = await secretImportVersionService.reconcilePinsOfSourcePaths(
+          [
+            { envId: env.id, secretPath: oldFolderWithPath.path },
+            { envId: env.id, secretPath: newFolderWithPath.path }
+          ],
+          tx
+        );
       }
 
-      return { newFolder: doc, newFolderPath: newFolderWithPath.path, oldFolderPath: oldFolderWithPath.path };
+      return {
+        newFolder: doc,
+        newFolderPath: newFolderWithPath.path,
+        oldFolderPath: oldFolderWithPath.path,
+        changedPinnedImportIds: pinnedImportIds
+      };
     });
 
+    await secretImportVersionService.syncPinnedImportDestinations({
+      projectId,
+      orgId: actor.org.id,
+      actor: actor.principal.type,
+      actorId: actor.principal.id,
+      secretImportIds: changedPinnedImportIds
+    });
     await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
     await secretsPermissionService.invalidateFolderGrants({ projectIds: [projectId] });
     return {
@@ -969,7 +1029,7 @@ export const secretFolderServiceFactory = ({
     const env = await projectEnvDAL.findOne({ projectId, slug: environment });
     if (!env) throw new NotFoundError({ message: `Environment with slug '${environment}' not found` });
 
-    const folder = await folderDAL.transaction(async (tx) => {
+    const { folder, changedPinnedImportIds } = await folderDAL.transaction(async (tx) => {
       const parentFolder = await folderDAL.findBySecretPath(projectId, environment, secretPath, tx);
       if (!parentFolder)
         throw new NotFoundError({
@@ -1077,9 +1137,20 @@ export const secretFolderServiceFactory = ({
         ],
         tx
       );
-      return doc;
+      const pinnedImportIds = await secretImportVersionService.reconcilePinsOfSourcePaths(
+        [{ envId: env.id, secretPath: path.posix.join(parentFolder.path, doc.name) }],
+        tx
+      );
+      return { folder: doc, changedPinnedImportIds: pinnedImportIds };
     });
 
+    await secretImportVersionService.syncPinnedImportDestinations({
+      projectId,
+      orgId: actor.org.id,
+      actor: actor.principal.type,
+      actorId: actor.principal.id,
+      secretImportIds: changedPinnedImportIds
+    });
     await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
     await secretsPermissionService.invalidateFolderGrants({ projectIds: [projectId] });
 
@@ -1619,8 +1690,13 @@ export const secretFolderServiceFactory = ({
     actor,
     folders,
     tx: providedTx,
-    commitChanges
-  }: TDeleteManyFoldersDTO & { tx?: Knex; commitChanges?: TCommitResourceChangeDTO[] }) => {
+    commitChanges,
+    deferredPinnedImportSyncs
+  }: TDeleteManyFoldersDTO & {
+    tx?: Knex;
+    commitChanges?: TCommitResourceChangeDTO[];
+    deferredPinnedImportSyncs?: string[];
+  }) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
 
     folders.forEach(({ environment, path: secretPath }) => {
@@ -1708,6 +1784,7 @@ export const secretFolderServiceFactory = ({
       await folderDAL.lockFoldersForUpdate([...new Set(subtrees.map((folder) => folder.id))], tx);
 
       const deletedFolders = [];
+      const deletedPaths: TPinnedImportSourcePath[] = [];
       for (const { environment, env, parentFolder, idOrName, folderToDelete } of targets) {
         await $checkFolderPolicy({
           projectId,
@@ -1774,12 +1851,28 @@ export const secretFolderServiceFactory = ({
         );
 
         deletedFolders.push(doc);
+        deletedPaths.push({ envId: env.id, secretPath: path.posix.join(parentFolder.path, doc.name) });
       }
 
-      return deletedFolders;
+      const pinnedImportIds = await secretImportVersionService.reconcilePinsOfSourcePaths(deletedPaths, tx);
+      return { deletedFolders, changedPinnedImportIds: pinnedImportIds };
     };
 
-    const result = providedTx ? await executeBulkDelete(providedTx) : await folderDAL.transaction(executeBulkDelete);
+    const { deletedFolders: result, changedPinnedImportIds } = providedTx
+      ? await executeBulkDelete(providedTx)
+      : await folderDAL.transaction(executeBulkDelete);
+
+    if (deferredPinnedImportSyncs) {
+      deferredPinnedImportSyncs.push(...changedPinnedImportIds);
+    } else {
+      await secretImportVersionService.syncPinnedImportDestinations({
+        projectId,
+        orgId: actor.org.id,
+        actor: actor.principal.type,
+        actorId: actor.principal.id,
+        secretImportIds: changedPinnedImportIds
+      });
+    }
 
     if (providedTx) {
       await secretsPermissionService
@@ -2018,7 +2111,7 @@ export const secretFolderServiceFactory = ({
     // the entire operation: enumerate + lock the source subtree, recreate the tree at the destination, move every
     // folder's secrets (sharing this tx), then delete the emptied source root. a failure anywhere rolls all of
     // it back. side effects (snapshots/syncs/cache) are dispatched after the commit.
-    const { moveResults } = await folderDAL.transaction(async (tx) => {
+    const { moveResults, changedPinnedImportIds } = await folderDAL.transaction(async (tx) => {
       const destinationParentFolder = await folderDAL.findBySecretPath(
         projectId,
         destinationEnvironment,
@@ -2319,8 +2412,17 @@ export const secretFolderServiceFactory = ({
         tx
       );
 
+      const pinnedImportIds = await secretImportVersionService.reconcilePinsOfSourcePaths(
+        [
+          { envId: deletedRoot.envId, secretPath: sourceFolderPath },
+          { envId: destinationEnvId, secretPath: destinationFolderRoot }
+        ],
+        tx
+      );
+
       return {
-        moveResults: moveResultsList
+        moveResults: moveResultsList,
+        changedPinnedImportIds: pinnedImportIds
       };
     });
 
@@ -2338,6 +2440,13 @@ export const secretFolderServiceFactory = ({
       )
     );
 
+    await secretImportVersionService.syncPinnedImportDestinations({
+      projectId,
+      orgId: actor.org.id,
+      actor: actor.principal.type,
+      actorId: actor.principal.id,
+      secretImportIds: changedPinnedImportIds
+    });
     await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
     await secretsPermissionService.invalidateFolderGrants({ projectIds: [projectId] });
 

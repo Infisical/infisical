@@ -14,6 +14,7 @@ import {
   TFnHasPendingPinChanges,
   TFnPinSourceVersions,
   TFnReconcileImportPins,
+  TFnReconcilePinsOfImportsReadingPaths,
   TFnResolvePinnedKeyWinners,
   TFnResolveSourcePins,
   TFnToPinnedImportedSecret,
@@ -114,6 +115,45 @@ export const reconcileImportPins = async (
   }
 
   return { upsertedCount, deletedCount: stalePinIds.length };
+};
+
+export const reconcilePinsOfImportsReadingPaths = async (
+  {
+    secretImportDAL,
+    secretImportVersionDAL,
+    secretVersionV2BridgeDAL,
+    folderDAL,
+    sourcePaths
+  }: TFnReconcilePinsOfImportsReadingPaths,
+  tx: Knex
+) => {
+  const pinnedImports = await secretImportDAL.findPinnedReadingPaths(sourcePaths, tx);
+  if (!pinnedImports.length) return [];
+
+  await folderDAL.lockFoldersForUpdate(unique(pinnedImports.map(({ folderId }) => folderId)), tx);
+  const lockedImports = await secretImportDAL.findPinnedReadingPaths(sourcePaths, tx);
+  const sourceFolders = await folderDAL.findByManySecretPath(
+    lockedImports.map(({ importEnv, importPath }) => ({ envId: importEnv, secretPath: importPath })),
+    tx
+  );
+
+  const changedImportIds: string[] = [];
+  /* eslint-disable no-await-in-loop */
+  for (const [index, pinnedImport] of lockedImports.entries()) {
+    const sourceFolderId = sourceFolders[index]?.id;
+    if (sourceFolderId) {
+      const { upsertedCount, deletedCount } = await reconcileImportPins(
+        { secretVersionV2BridgeDAL, secretImportVersionDAL, secretImportId: pinnedImport.id, sourceFolderId },
+        tx
+      );
+      if (upsertedCount + deletedCount > 0) changedImportIds.push(pinnedImport.id);
+    } else {
+      const removedPins = await secretImportVersionDAL.delete({ secretImportId: pinnedImport.id }, tx);
+      if (removedPins.length) changedImportIds.push(pinnedImport.id);
+    }
+  }
+  /* eslint-enable no-await-in-loop */
+  return changedImportIds;
 };
 
 export const hasPendingPinChanges = async ({

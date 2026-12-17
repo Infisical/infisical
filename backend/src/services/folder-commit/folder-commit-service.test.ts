@@ -224,7 +224,9 @@ describe("folderCommitServiceFactory", () => {
       secretTagDAL: mockSecretTagDAL,
       resourceMetadataDAL: mockResourceMetadataDAL,
       eventEmitter: mockEventEmitter,
-      licenseService: { getPlan: vi.fn() }
+      licenseService: { getPlan: vi.fn() },
+      secretImportDAL: { findPinnedReadingPaths: async () => [] },
+      secretImportVersionDAL: {} as never
     });
   });
 

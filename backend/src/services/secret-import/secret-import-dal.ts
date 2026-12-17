@@ -365,6 +365,33 @@ export const secretImportDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findPinnedReadingPaths = async (sourcePaths: { envId: string; secretPath: string }[], tx?: Knex) => {
+    try {
+      if (!sourcePaths.length) return [];
+      const docs = await (tx || db.replicaNode())(TableName.SecretImport)
+        .where("isPinned", true)
+        .where((bd) => {
+          sourcePaths.forEach(({ envId, secretPath }) => {
+            void bd.orWhere(
+              (pathBd) =>
+                void pathBd
+                  .where("importEnv", envId)
+                  .where(
+                    (prefixBd) =>
+                      void prefixBd
+                        .where("importPath", secretPath)
+                        .orWhereRaw("starts_with(??, ?)", ["importPath", `${secretPath === "/" ? "" : secretPath}/`])
+                  )
+            );
+          });
+        })
+        .select("id", "folderId", "importEnv", "importPath");
+      return docs;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find pinned secret imports reading paths" });
+    }
+  };
+
   // checks whether any of the given folders contains a real (non-replication, non-reserved) secret import.
   // returns the folderId of the first match so callers can resolve its path, or undefined if none exist.
   const findImportByFolderIds = async (folderIds: string[], tx?: Knex) => {
@@ -815,6 +842,7 @@ export const secretImportDALFactory = (db: TDbClient) => {
     findByFolderIds,
     findPinnedByFolderIds,
     findImportByFolderIds,
+    findPinnedReadingPaths,
     findFolderIdsWithImports,
     findFolderIdsWithDirectSameProjectImports,
     findLastImportPosition,
