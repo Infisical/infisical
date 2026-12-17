@@ -670,7 +670,7 @@ export const PkiResourceAccessCard = ({
   const grantMutation = pkiAdapter.useGrantResourceAccess();
   const [open, setOpen] = useState(false);
 
-  if (accessError) {
+  if (accessError && !summary) {
     return (
       <Card variant="framed" title="Access">
         <SmallText muted>Could not load access roles.</SmallText>

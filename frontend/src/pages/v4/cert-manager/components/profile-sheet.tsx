@@ -515,7 +515,7 @@ const IssuerFields = ({
       {draft.issuerType === IssuerType.CA && (
         <Field
           label="Certificate authority"
-          error={errors.caId ?? caLoadError}
+          error={caLoadError ?? errors.caId}
           description={
             caOptions.length === 0 && !caLoadError ? (
               <>
@@ -531,7 +531,7 @@ const IssuerFields = ({
           <Combobox
             label="Certificate authority"
             placeholder="Select a certificate authority"
-            invalid={Boolean(errors.caId ?? caLoadError)}
+            invalid={Boolean(caLoadError ?? errors.caId)}
             options={caOptions}
             value={draft.caId}
             onChange={(caId) =>
@@ -560,7 +560,7 @@ const IssuerFields = ({
       <Field
         label="Certificate policy"
         description="The rules every certificate from this profile must satisfy."
-        error={errors.policyId ?? policyLoadError}
+        error={policyLoadError ?? errors.policyId}
         wide
       >
         <Inline gap={8} align="center" wrap={false}>
@@ -568,8 +568,10 @@ const IssuerFields = ({
             <Combobox
               label="Certificate policy"
               placeholder="Select a certificate policy"
-              emptyText="No certificate policies"
-              invalid={Boolean(errors.policyId ?? policyLoadError)}
+              emptyText={
+                policyLoadError ? "Could not load certificate policies" : "No certificate policies"
+              }
+              invalid={Boolean(policyLoadError ?? errors.policyId)}
               options={policyOptions}
               value={draft.policyId}
               onChange={(policyId) =>

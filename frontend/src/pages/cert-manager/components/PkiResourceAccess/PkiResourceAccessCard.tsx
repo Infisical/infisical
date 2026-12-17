@@ -45,7 +45,7 @@ export const PkiResourceAccessCard = ({ resourceType, resourceId, resourceName }
   const grantAccess = useGrantPkiResourceAccess();
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  if (isError) {
+  if (isError && !summary) {
     return (
       <Card className="w-full">
         <CardHeader className="border-b">

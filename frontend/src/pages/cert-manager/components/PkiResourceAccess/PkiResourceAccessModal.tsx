@@ -413,13 +413,15 @@ export const PkiResourceAccessModal = ({
               </div>
             )}
 
-            {isSummaryPending && <p className="py-4 text-sm text-muted">Loading access roles...</p>}
-            {isSummaryError && (
+            {isSummaryPending && !summary && (
+              <p className="py-4 text-sm text-muted">Loading access roles...</p>
+            )}
+            {isSummaryError && !summary && (
               <p className="py-4 text-sm text-danger">
                 Could not load access roles. Close and try again.
               </p>
             )}
-            {!isSummaryPending && !isSummaryError && tabGrants.length === 0 && (
+            {!isSummaryPending && !(isSummaryError && !summary) && tabGrants.length === 0 && (
               <Empty className="border">
                 <EmptyHeader>
                   <EmptyTitle>{`No ${actorPluralLabel(tab)} assigned`}</EmptyTitle>
@@ -429,7 +431,7 @@ export const PkiResourceAccessModal = ({
                 </EmptyHeader>
               </Empty>
             )}
-            {!isSummaryPending && !isSummaryError && tabGrants.length > 0 && (
+            {!isSummaryPending && !(isSummaryError && !summary) && tabGrants.length > 0 && (
               <Table>
                 <TableHeader>
                   <TableRow>
