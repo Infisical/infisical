@@ -10,10 +10,13 @@ export class FakeMailer implements TDomainMailer {
 
   isConnected = true;
 
+  rejectedAddresses: string[] = [];
+
   verify = async () => this.isConnected;
 
   sendMail = async (mail: TSmtpSendMail) => {
     if (this.failWith) throw this.failWith;
     this.sent.push(mail);
+    return { rejected: this.rejectedAddresses };
   };
 }

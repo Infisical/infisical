@@ -3010,7 +3010,7 @@ export const ALERTING = {
     enabled: "Whether the alert is enabled. Defaults to true.",
     projectId: "The ID of the project to create the alert in. Optional when the resource belongs to a project.",
     channels:
-      "The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `microsoft-teams` (incoming webhook), `webhook`, `pagerduty`, or `incident-io` (posts to an incident.io HTTP alert source; set `config.url` to the source URL and `config.token` to the source token)."
+      "The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `microsoft-teams` (incoming webhook), `webhook`, `pagerduty`, or `incident-io` (posts to an incident.io HTTP alert source; set `config.url` to the source URL and `config.token` to the source token). On a Certificate Manager alert, set `config.sendOneEmailToAllRecipients` to true on an `email` channel to send one email to up to 50 recipient addresses at a time, so recipients can see each other's addresses, instead of one email each; it defaults to false."
   },
   TEST_CHANNEL: {
     resourceType: "The type of resource the alert watches.",

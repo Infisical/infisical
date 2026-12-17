@@ -4,6 +4,7 @@ import cookie from "@fastify/cookie";
 import { Knex } from "knex";
 
 import { TDomains } from "@app/domains/domains";
+import { recordDeliveryFailureAuditLog } from "@app/domains/platform/alerting/ce/module";
 import { secretAccessApprovalPolicyDALFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-dal";
 import { secretAccessApprovalPolicyServiceFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-service";
 import { secretAccessApprovalRequestDALFactory } from "@app/ee/services/access-approval-request/access-approval-request-dal";
@@ -841,6 +842,10 @@ export const registerRoutes = async (
     projectDAL
   });
   const { alerting } = domains;
+  const recordAlertDeliveryFailure = recordDeliveryFailureAuditLog({
+    auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+    actorContextService
+  });
   alerting.registerProvider(
     auditLogStreamAlertProviderFactory({
       orgPermissionService,
@@ -880,7 +885,8 @@ export const registerRoutes = async (
       applicationPermissionService,
       certManagerCertificateAlertDAL,
       licenseService,
-      alertDispatchService: alerting.alertDispatchService
+      alertDispatchService: alerting.alertDispatchService,
+      recordDeliveryFailure: recordAlertDeliveryFailure
     })
   );
   alerting.registerProvider(
@@ -889,7 +895,8 @@ export const registerRoutes = async (
       certManagerCertificateAlertDAL,
       licenseService,
       certManagerProjectResolver,
-      alertDispatchService: alerting.alertDispatchService
+      alertDispatchService: alerting.alertDispatchService,
+      recordDeliveryFailure: recordAlertDeliveryFailure
     })
   );
   alerting.registerProvider(
@@ -898,7 +905,8 @@ export const registerRoutes = async (
       certManagerSignerAlertDAL: certManagerSignerAlertDALFactory(db),
       licenseService,
       certManagerProjectResolver,
-      alertDispatchService: alerting.alertDispatchService
+      alertDispatchService: alerting.alertDispatchService,
+      recordDeliveryFailure: recordAlertDeliveryFailure
     })
   );
   alerting.registerProvider(
@@ -907,7 +915,8 @@ export const registerRoutes = async (
       certManagerCaAlertDAL,
       licenseService,
       certManagerProjectResolver,
-      alertDispatchService: alerting.alertDispatchService
+      alertDispatchService: alerting.alertDispatchService,
+      recordDeliveryFailure: recordAlertDeliveryFailure
     })
   );
   alerting.registerProvider(

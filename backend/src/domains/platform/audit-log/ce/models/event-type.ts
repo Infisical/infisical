@@ -871,6 +871,7 @@ export enum EventType {
   UPDATE_ALERT = "update-alert",
   DELETE_ALERT = "delete-alert",
   TEST_ALERT_CHANNEL = "test-alert-channel",
+  ALERT_DELIVERY_FAILED = "alert-delivery-failed",
 
   // Audit log streams
   CREATE_AUDIT_LOG_STREAM = "create-audit-log-stream",
