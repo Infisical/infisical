@@ -1,4 +1,8 @@
 import {
+  useGetFoldersMoveDestinationEligibility,
+  useGetFoldersMoveEligibility
+} from "@app/hooks/api/dashboard/queries";
+import {
   useCreateDynamicSecret,
   useDeleteDynamicSecret,
   useUpdateDynamicSecret
@@ -81,6 +85,8 @@ export const secretsFlowsLive: SecretsFlowsAdapter = {
   useUpdateSecretBatch: withMutationMeta(useUpdateSecretBatch),
   useMoveSecrets: withMutationMeta(useMoveSecrets),
   useMoveFolder,
+  useFoldersMoveEligibility: useGetFoldersMoveEligibility,
+  useFoldersMoveDestinationEligibility: useGetFoldersMoveDestinationEligibility,
   useCreateCommit: withMutationMeta(useCreateCommit),
   useDeleteEnvironment: useDeleteWsEnvironment,
   useCreateSecretImport,

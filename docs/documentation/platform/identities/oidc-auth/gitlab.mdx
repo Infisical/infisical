@@ -84,7 +84,7 @@ In the following steps, we explore how to create and use identities to access th
 
         Here's some more guidance on each field:
         - **OIDC Discovery URL**: The URL used to retrieve the OpenID Connect configuration, including the public key that verifies the provided JWT, from the identity provider: `https://gitlab.com` for GitLab SaaS (GitLab.com), or your instance's domain for self-hosted GitLab
-        - **Issuer**: The unique identifier of the identity provider issuing the JWT, used to verify the iss (issuer) claim so only tokens from a trusted provider are accepted (also the domain of the GitLab instance)
+        - **Issuer**: The unique identifier of the identity provider issuing the JWT, used to verify the iss (issuer) claim so only tokens from a trusted provider are accepted: `https://gitlab.com` for GitLab.com, or your instance's URL for self-hosted GitLab, the same value as the discovery URL
         - **CA Certificate**: The PEM-encoded CA cert for establishing secure communication with the Identity Provider endpoints (can be left blank for GitLab.com)
         - **Subject**: The expected principal that is the subject of the JWT, which for GitLab pipelines uniquely identifies the pipeline and its context in the format `project_path:{group}/{project}:ref_type:{type}:ref:{branch_name}` (e.g., `project_path:example-group/example-project:ref_type:branch:ref:main`)
         - **Claims**: Additional information or attributes that should be present in the JWT for it to be valid (see GitLab's [documentation](https://docs.gitlab.com/ee/ci/secrets/id_token_authentication.html#token-payload) for the supported claims)
@@ -108,39 +108,30 @@ In the following steps, we explore how to create and use identities to access th
     </Step>
 
     <Step title="Accessing the Infisical API with the identity">
-        As demonstration, we will be using the Infisical CLI to fetch Infisical secrets and utilize them within a GitLab pipeline.
+        To authenticate as the identity, a GitLab job needs an ID token whose claims match the identity's OIDC Auth configuration. Request one with the [`id_tokens`](https://docs.gitlab.com/ci/yaml/#id_tokens) keyword, then pass it to [`infisical login`](/cli/reference#login) with `--method=oidc-auth`, the identity's ID in `--machine-identity-id`, and the token in `--jwt`.
 
-        To access Infisical secrets as the identity, you need to use an identity token from GitLab which matches the OIDC configuration defined for the machine identity.
-        This can be done by defining the `id_tokens` property. The resulting token would then be used to login with OIDC like the following: `infisical login --method=oidc-auth --oidc-jwt=$GITLAB_TOKEN`
-
-        Below is a complete example of how a GitLab pipeline can be configured to work with secrets from Infisical using the Infisical CLI with OIDC Auth:
+        The following job fetches secrets from Infisical with the Infisical CLI:
 
         ```yaml
-        image: ubuntu
-
-        stages:
-        - build
-
         build-job:
-        stage: build
-        id_tokens:
+          image: node:22
+          id_tokens:
             INFISICAL_ID_TOKEN:
-                aud: infisical-aud-test
-        script:
-            - apt update && apt install -y curl
+              aud: infisical
+          script:
             - curl -1sLf 'https://artifacts-cli.infisical.com/setup.deb.sh' | bash
             - apt-get update && apt-get install -y infisical
-            - export INFISICAL_TOKEN=$(infisical login --method=oidc-auth --machine-identity-id=4e807a78-1b1c-4bd6-9609-ef2b0cf4fd54 --oidc-jwt=$INFISICAL_ID_TOKEN --silent --plain)
-            - infisical secrets-manager run --projectId=1d0443c1-cd43-4b3a-91a3-9d5f81254a89 --env=dev -- npm run build
+            - export INFISICAL_TOKEN=$(infisical login --method=oidc-auth --machine-identity-id=<machine-identity-id> --jwt="$INFISICAL_ID_TOKEN" --silent --plain)
+            - infisical secrets-manager run --projectId=<project-id> --env=dev -- npm run build
         ```
 
-        The `id_tokens` keyword is used to request an ID token for the job. In this example, an ID token named `INFISICAL_ID_TOKEN` is requested with the audience (`aud`) claim set to "infisical-aud-test". This ID token will be used to authenticate with Infisical.
-        <Note>
-        Each identity access token has a time-to-live (TTL) which you can infer from the response of the login operation; the default TTL is `7200` seconds, which can be adjusted.
+        Replace `<machine-identity-id>` with the identity's ID (on the identity's page, select **Options** > **Copy Machine Identity ID**) and `<project-id>` with the ID of the project you added the identity to.
 
-        If an identity access token expires, it can no longer authenticate with the Infisical API. In this case, a new access token should be obtained by performing another login operation.
-        </Note>
+        - `id_tokens` makes GitLab put an ID token in the `INFISICAL_ID_TOKEN` variable, with `aud` set to a value in the identity's **Audiences** field
+        - `--silent --plain` makes `infisical login` print only the access token, which the job stores in `INFISICAL_TOKEN`
+        - `infisical secrets-manager run` needs `--projectId`, because the CLI doesn't read the project from `.infisical.yaml` when it authenticates as a machine identity
 
+        [Inject secrets into GitLab CI/CD pipelines](/integrations/cicd/gitlab) has a complete pipeline, including how to load secrets into the job's shell for several commands.
     </Step>
 
 </Steps>

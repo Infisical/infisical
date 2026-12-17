@@ -940,6 +940,21 @@ export type TAgentVaultSessionLogSettingsState = {
   defaultStorage: { configured: boolean };
 };
 
+/** One switch per app Infisical recognizes. An app with no saved switch of its own follows allowOtherApps. */
+export type TAgentVaultAllowedApp = { key: string; name: string; allowed: boolean };
+
+export type TAgentVaultAllowedApps = {
+  apps: TAgentVaultAllowedApp[];
+  /** Every app Infisical doesn't recognize, and the organization's own OAuth applications. */
+  allowOtherApps: boolean;
+};
+
+/** Only the switches that changed. Turning one off revokes the connections it now blocks. */
+export type TUpdateAgentVaultAllowedAppsDTO = {
+  apps?: Record<string, boolean>;
+  allowOtherApps?: boolean;
+};
+
 export type TAgentVaultSessionLogHealth = {
   connectionError: string | null;
 };

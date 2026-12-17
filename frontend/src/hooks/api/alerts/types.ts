@@ -408,6 +408,7 @@ export const channelFormSchema = z
     token: z.string().optional(),
     workflowIntegrationId: z.string().optional(),
     slackChannels: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
+    sendOneEmailToAllRecipients: z.boolean().optional(),
     recipients: z
       .array(
         z.object({

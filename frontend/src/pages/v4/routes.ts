@@ -284,6 +284,10 @@ export const v4Routes = route("/v4", "v4/route.tsx", [
         "/agent-vault/$projectId/mcp-gateways",
         "v4/agent-vault/AgentVaultMcpGatewaysPage/route.tsx"
       ),
+      route(
+        "/agent-vault/$projectId/connected-apps",
+        "v4/agent-vault/AgentVaultConnectedAppsPage/route.tsx"
+      ),
       route("/$type/", "v4/organization/ProjectsPage/ProjectTypePage/route.tsx"),
       route("/$", "v4/organization/NotPortedPage/projects/route.tsx")
     ]),

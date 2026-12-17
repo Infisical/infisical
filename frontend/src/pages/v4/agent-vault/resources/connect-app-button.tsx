@@ -24,7 +24,7 @@ import {
 import { useProjectPermission } from "../../access/permissions";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
-import { AgentVaultDocs } from "../resources/agent-vault-utils";
+import { AgentVaultDocs } from "./agent-vault-utils";
 
 // One page covers any real project: the server caps MCP gateways per project below this.
 const MAX_MCP_GATEWAYS = 20;
@@ -82,8 +82,9 @@ export const ConnectAppButton = ({
   neverConnectedNames,
   isLoaded,
   isLoadFailed,
-  canEditProxies
-}: TMcpEndpoints & { orgId: string; projectId: string }) => {
+  canEditProxies,
+  variant = "outline"
+}: TMcpEndpoints & { orgId: string; projectId: string; variant?: "outline" | "accent" }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -94,7 +95,7 @@ export const ConnectAppButton = ({
 
   return (
     <>
-      <Button variant="outline" onClick={() => setIsOpen(true)}>
+      <Button variant={variant} onClick={() => setIsOpen(true)}>
         Connect an app
       </Button>
       <Dialog open={isOpen} onOpenChange={setIsOpen}>

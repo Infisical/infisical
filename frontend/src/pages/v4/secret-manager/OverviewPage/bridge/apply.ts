@@ -41,8 +41,8 @@ const waitForSecretWrites = async (writes: Promise<void>[]) => {
 
 export const useEnsureTags = (projectId: string, tags: readonly WsTag[]) => {
   const createTag = useV4Adapter("secrets").useCreateTag();
-  return async (slugs: string[]) => {
-    const missing = [...new Set(slugs.filter((slug) => !tags.some((tag) => tag.slug === slug)))];
+  return async (slugs: string[], known: readonly WsTag[] = tags) => {
+    const missing = [...new Set(slugs.filter((slug) => !known.some((tag) => tag.slug === slug)))];
     const created = await Promise.all(
       missing.map((slug) =>
         createTag
@@ -54,7 +54,7 @@ export const useEnsureTags = (projectId: string, tags: readonly WsTag[]) => {
           })
       )
     );
-    return [...tags, ...created];
+    return [...known, ...created];
   };
 };
 
@@ -93,7 +93,12 @@ export const useResourceApply = ({
   return async (
     before: readonly Resource[],
     after: readonly Resource[],
-    { shouldOverwrite = false, quiet = false, onSecretApplied }: ResourceApplyOptions = {}
+    {
+      shouldOverwrite = false,
+      quiet = false,
+      onSecretApplied,
+      knownTags: known
+    }: ResourceApplyOptions = {}
   ): Promise<ApplyResult> => {
     const createSecret = quiet ? quietCreateSecret : loudCreateSecret;
     const updateSecret = quiet ? quietUpdateSecret : loudUpdateSecret;
@@ -133,7 +138,8 @@ export const useResourceApply = ({
     );
 
     const knownTags = await ensureTags(
-      [...createdSecrets, ...secretChanges.map(([, to]) => to)].flatMap((secret) => secret.tags)
+      [...createdSecrets, ...secretChanges.map(([, to]) => to)].flatMap((secret) => secret.tags),
+      known
     );
     const tagIds = (slugs: string[]) =>
       slugs.flatMap((slug) => knownTags.filter((tag) => tag.slug === slug).map((tag) => tag.id));

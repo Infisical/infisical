@@ -6,12 +6,19 @@ import {
   ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionSub
 } from "@app/domains/platform/projects/ce/module";
+import { PgSqlLock } from "@app/keystore/keystore";
 import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
 import { OauthProductResource } from "@app/lib/auth/oauth";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
+import { TAgentVaultAllowedAppConfigDALFactory } from "../agent-vault-allowed-apps/agent-vault-allowed-app-config-dal";
+import {
+  appNotAllowedMessage,
+  isAppAllowed,
+  toAllowedAppsConfig
+} from "../agent-vault-allowed-apps/agent-vault-allowed-apps-fns";
 import { TAgentVaultPersonalValueDALFactory } from "../agent-vault-personal-value/agent-vault-personal-value-dal";
 import { TAgentVaultMcpGatewayMatch, TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
 import { TAgentVaultResolveDALFactory } from "../agent-vault-proxy/agent-vault-resolve-dal";
@@ -37,7 +44,8 @@ export enum AgentVaultMcpAuthorizationRefusal {
   ChooseOrg = "choose-org",
   SwitchOrg = "switch-org",
   NotAMember = "not-a-member",
-  SubOrg = "sub-org"
+  SubOrg = "sub-org",
+  AppNotAllowed = "app-not-allowed"
 }
 
 export enum AgentVaultMcpAvailability {
@@ -60,7 +68,10 @@ const REFUSAL_MESSAGES: Record<AgentVaultMcpAuthorizationRefusal, string> = {
   [AgentVaultMcpAuthorizationRefusal.NotAMember]:
     "You aren't a member of the Agent Vault project this MCP URL belongs to. Ask a project admin to add you.",
   [AgentVaultMcpAuthorizationRefusal.SubOrg]:
-    "Apps connect in the parent organization, not a sub-organization. Switch to the parent organization to continue."
+    "Apps connect in the parent organization, not a sub-organization. Switch to the parent organization to continue.",
+  // The refusal names the project and the app instead; this is what a caller that doesn't get that sees.
+  [AgentVaultMcpAuthorizationRefusal.AppNotAllowed]:
+    "This project doesn't allow this app. Ask a project admin if you need it."
 };
 
 type TOrgRef = { id: string; name: string };
@@ -77,6 +88,7 @@ type TAgentVaultMcpEndpointServiceFactoryDep = {
   agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "createWithId" | "transaction">;
   agentVaultResolveDAL: Pick<TAgentVaultResolveDALFactory, "findOwnerMcpServices">;
   agentVaultPersonalValueDAL: Pick<TAgentVaultPersonalValueDALFactory, "findForResolve">;
+  agentVaultAllowedAppConfigDAL: Pick<TAgentVaultAllowedAppConfigDALFactory, "findByProjectId">;
   accessBundlePermissionService: Pick<TAccessBundlePermissionService, "getAccessBundlePermission">;
   kmsDataKeyService: TKmsDataKeyService;
 };
@@ -123,6 +135,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
   agentVaultSessionDAL,
   agentVaultResolveDAL,
   agentVaultPersonalValueDAL,
+  agentVaultAllowedAppConfigDAL,
   accessBundlePermissionService,
   kmsDataKeyService
 }: TAgentVaultMcpEndpointServiceFactoryDep) => {
@@ -239,12 +252,12 @@ export const agentVaultMcpEndpointServiceFactory = ({
     };
     const refuse = (
       code: AgentVaultMcpAuthorizationRefusal,
-      extra: { organization?: TOrgRef; organizations?: TOrgRef[] } = {}
+      extra: { organization?: TOrgRef; organizations?: TOrgRef[]; message?: string } = {}
     ) => ({
       ...base,
       organization: extra.organization ?? null,
       ...(extra.organizations && { organizations: extra.organizations }),
-      refusal: { code, message: REFUSAL_MESSAGES[code] }
+      refusal: { code, message: extra.message ?? REFUSAL_MESSAGES[code] }
     });
 
     const found = await $findMcpGateway({ userId, clientOrgId: client.orgId, resource, orgId });
@@ -266,6 +279,19 @@ export const agentVaultMcpEndpointServiceFactory = ({
 
     const access = await $getSessionPermission(ctx, mcpGateway.projectId);
     if (!access) return refuse(AgentVaultMcpAuthorizationRefusal.NotAMember, { organization });
+
+    const allowedApps = toAllowedAppsConfig(await agentVaultAllowedAppConfigDAL.findByProjectId(mcpGateway.projectId));
+    if (!isAppAllowed(allowedApps, client.clientId)) {
+      return refuse(AgentVaultMcpAuthorizationRefusal.AppNotAllowed, {
+        organization,
+        message: appNotAllowedMessage({
+          projectName: mcpGateway.projectName,
+          clientId: client.clientId,
+          clientName: client.name,
+          host: client.host
+        })
+      });
+    }
 
     return {
       ...base,
@@ -317,6 +343,22 @@ export const agentVaultMcpEndpointServiceFactory = ({
     if (!access) {
       throw new NotFoundError({ message: REFUSAL_MESSAGES[AgentVaultMcpAuthorizationRefusal.NotAMember] });
     }
+    // Checked again under the lock in recordSignIn; this only spares a blocked app the KMS work and the sign-in.
+    if (
+      !isAppAllowed(
+        toAllowedAppsConfig(await agentVaultAllowedAppConfigDAL.findByProjectId(mcpGateway.projectId)),
+        client.clientId
+      )
+    ) {
+      throw new ForbiddenRequestError({
+        message: appNotAllowedMessage({
+          projectName: mcpGateway.projectName,
+          clientId: client.clientId,
+          clientName: client.name,
+          host: client.host
+        })
+      });
+    }
 
     // Everything slow happens before the session is written: the key is wrapped by the KMS, possibly remote.
     const sessionId = crypto.nativeCrypto.randomUUID();
@@ -328,7 +370,9 @@ export const agentVaultMcpEndpointServiceFactory = ({
 
     // Runs once the OAuth Server has committed the sign-in's session and before it issues a code; a throw here ends that
     // session. The gateway's row is read FOR SHARE so it can't be moved to another URL or deleted between the checks
-    // above and the session's insert.
+    // above and the session's insert. The project's allowed-apps lock is held shared first (the order a save takes
+    // them), so a save that turns this app off either waits for this insert and revokes it, or commits first and this
+    // check sees it.
     const recordSignIn = ({
       tokenSessionId,
       clientId,
@@ -339,9 +383,24 @@ export const agentVaultMcpEndpointServiceFactory = ({
       clientName: string;
     }) =>
       agentVaultSessionDAL.transaction(async (tx) => {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-call
+        await tx.raw("SELECT pg_advisory_xact_lock_shared(?)", [PgSqlLock.AgentVaultAllowedApps(mcpGateway.projectId)]);
         const locked = await agentVaultProxyDAL.findMcpGatewayForShare(mcpGateway.id, tx);
         if (!locked || locked.projectId !== mcpGateway.projectId || locked.publicUrl !== publicUrl) {
           throw new BadRequestError({ message: URL_CHANGED_MESSAGE });
+        }
+        const allowedApps = toAllowedAppsConfig(
+          await agentVaultAllowedAppConfigDAL.findByProjectId(mcpGateway.projectId, { tx })
+        );
+        if (!isAppAllowed(allowedApps, clientId)) {
+          throw new ForbiddenRequestError({
+            message: appNotAllowedMessage({
+              projectName: mcpGateway.projectName,
+              clientId,
+              clientName,
+              host: client.host
+            })
+          });
         }
         await agentVaultSessionDAL.createWithId(
           {

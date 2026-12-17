@@ -32,11 +32,11 @@ import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
+import { useAgentVaultMcpEndpoints } from "../resources/connect-app-button";
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
 import { ServiceDetailsSheet, ServiceDetailsTab } from "../resources/service-details-sheet";
 import { ServiceSheet } from "../resources/service-sheet";
 import { ServicesTable } from "../resources/services-table";
-import { useAgentVaultMcpEndpoints } from "./connect-app-card";
 import { MyServices } from "./my-services";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");

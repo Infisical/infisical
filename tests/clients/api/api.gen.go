@@ -265,6 +265,7 @@ const (
 	TriggerAdminCronJobParamsJobNameCaCrlRotation                                 TriggerAdminCronJobParamsJobName = "ca-crl-rotation"
 	TriggerAdminCronJobParamsJobNameCaDailyAutoRenewal                            TriggerAdminCronJobParamsJobName = "ca-daily-auto-renewal"
 	TriggerAdminCronJobParamsJobNameCertificateCleanup                            TriggerAdminCronJobParamsJobName = "certificate-cleanup"
+	TriggerAdminCronJobParamsJobNameCertificateRequestPartitionMaintenance        TriggerAdminCronJobParamsJobName = "certificate-request-partition-maintenance"
 	TriggerAdminCronJobParamsJobNameCertificateV3AutoRenewal                      TriggerAdminCronJobParamsJobName = "certificate-v3-auto-renewal"
 	TriggerAdminCronJobParamsJobNameDailyAlertProcessing                          TriggerAdminCronJobParamsJobName = "daily-alert-processing"
 	TriggerAdminCronJobParamsJobNameDailyAuditLogCleanup                          TriggerAdminCronJobParamsJobName = "daily-audit-log-cleanup"
@@ -23073,7 +23074,7 @@ type ListAlerts200JSONResponseBodyAlertsLastRunStatus string
 
 // CreateAlertJSONBody defines parameters for CreateAlert.
 type CreateAlertJSONBody struct {
-	// Channels The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `microsoft-teams` (incoming webhook), `webhook`, `pagerduty`, or `incident-io` (posts to an incident.io HTTP alert source; set `config.url` to the source URL and `config.token` to the source token).
+	// Channels The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `microsoft-teams` (incoming webhook), `webhook`, `pagerduty`, or `incident-io` (posts to an incident.io HTTP alert source; set `config.url` to the source URL and `config.token` to the source token). On a Certificate Manager alert, set `config.sendOneEmailToAllRecipients` to true on an `email` channel to send one email to up to 50 recipient addresses at a time, so recipients can see each other's addresses, instead of one email each; it defaults to false.
 	Channels []struct {
 		ChannelType CreateAlertJSONBodyChannelsChannelType `json:"channelType"`
 		Config      *map[string]interface{}                `json:"config,omitempty"`
