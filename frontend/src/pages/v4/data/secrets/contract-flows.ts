@@ -1,3 +1,8 @@
+import type { FolderMoveBlockedDestination } from "@app/hooks/api/dashboard/queries";
+import type {
+  FolderMoveBlockingType,
+  TFolderMoveDestinationCheck
+} from "@app/hooks/api/dashboard/types";
 import type {
   TCreateDynamicSecretDTO,
   TDeleteDynamicSecretDTO,
@@ -53,6 +58,24 @@ import type { V4Mutation, V4QueryResult } from "../contract";
 import type { SecretsAccessAdapter } from "./contract-access";
 import type { SecretsCommitsAdapter } from "./contract-commits";
 import type { SecretsManagedAdapter } from "./contract-managed";
+
+export type FoldersMoveEligibility = {
+  isChecking: boolean;
+  canMove: boolean;
+  blockedFolders: {
+    folderName: string;
+    blockingType?: FolderMoveBlockingType;
+    blockingPath?: string;
+  }[];
+  foldersWithRbacPolicies: string[];
+};
+
+export type FoldersMoveDestinationEligibility = {
+  isChecking: boolean;
+  isDestinationBlocked: boolean;
+  blockedDestinations: FolderMoveBlockedDestination[];
+  hasError: boolean;
+};
 
 export type TCreateCommitDTO = {
   projectId: string;
@@ -117,6 +140,10 @@ export type SecretsFlowsAdapter = SecretsManagedAdapter &
       { isSourceUpdated: boolean; isDestinationUpdated: boolean }
     >;
     useMoveFolder: V4Mutation<TMoveFolderDTO, TMoveFolderResponse>;
+    useFoldersMoveEligibility: (folderIds: string[], enabled?: boolean) => FoldersMoveEligibility;
+    useFoldersMoveDestinationEligibility: (
+      checks: TFolderMoveDestinationCheck[]
+    ) => FoldersMoveDestinationEligibility;
     useCreateCommit: V4Mutation<TCreateCommitDTO, TCreateCommitResponse>;
     useDeleteEnvironment: V4Mutation<DeleteEnvironmentDTO>;
     useCreateSecretImport: V4Mutation<TCreateSecretImportDTO>;
