@@ -70,6 +70,14 @@ export const demoApplicablePolicies = (type: PamAccountType): TPamPolicyDescript
       "Designated break-glass users can grant themselves access in an emergency, without an approver. Has no effect until a folder admin names them under the folder's Approvals tab."
   },
   {
+    key: PamPolicyType.MaxAccessDuration,
+    label: "Max Access Duration",
+    description:
+      type === PamAccountType.AwsIam
+        ? "Longest access an approval request can ask for, in seconds (900 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+        : "Longest access an approval request can ask for, in seconds (60 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+  },
+  {
     key: PamPolicyType.RequireMfa,
     label: "Require MFA",
     description: "Users must re-authenticate with MFA before accessing."
@@ -78,6 +86,11 @@ export const demoApplicablePolicies = (type: PamAccountType): TPamPolicyDescript
     key: PamPolicyType.RequireReason,
     label: "Require Reason",
     description: "Users must provide a reason before accessing."
+  },
+  {
+    key: PamPolicyType.DevicePosture,
+    label: "Require Device Posture",
+    description: "Users must connect from a company device that passes the checks you choose."
   },
   {
     key: PamPolicyType.MaxSessionDuration,
