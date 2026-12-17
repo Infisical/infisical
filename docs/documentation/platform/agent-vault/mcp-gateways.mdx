@@ -1,16 +1,18 @@
 ---
 title: "MCP gateways"
-description: "Let apps that you don't run, such as Claude and ChatGPT, use your members' MCP services without holding their credentials."
+description: "Let apps and agents such as Claude, ChatGPT, and Claude Code use your members' MCP services without holding their credentials."
 ---
+
+<Info>
+  This page is for admins who set up an MCP gateway. To connect an app to an MCP gateway, follow the guide for your app, such as [the Claude app](/documentation/platform/agent-vault/guides/claude) or [Claude Code](/documentation/platform/agent-vault/guides/claude-code), or the steps for [any MCP client](/documentation/platform/agent-vault/guides/apps).
+</Info>
 
 An MCP gateway is one MCP server URL that apps such as Claude, ChatGPT, VS Code, and Codex connect to. Each member signs in to Infisical from the app, and the app can then call the tools of every [MCP service](/documentation/platform/agent-vault/mcp-servers) the member has in the project. The MCP gateway attaches each service's credential, so the app never holds it.
 
 You run the MCP gateway yourself, like a [proxy](/documentation/platform/agent-vault/proxies), and the two do different jobs:
 
-- **MCP gateway:** for apps that you don't run, which sign in as a member
+- **MCP gateway:** for apps and agents that a member signs in to, such as Claude or Claude Code, which can use the member's MCP services
 - **Proxy:** for [agents that you run](/documentation/platform/agent-vault/how-it-works), which send all their traffic through it with a session token, including their calls to MCP services
-
-To connect an app step by step, follow the [Claude, ChatGPT and other apps guide](/documentation/platform/agent-vault/guides/apps).
 
 ## Prerequisites
 
@@ -45,24 +47,73 @@ infisical agent-vault mcp-gateway \
   --tls-enabled=false
 ```
 
-The MCP gateway listens on port `17324`. Your [reverse proxy, load balancer, or tunnel](/documentation/platform/agent-vault/guides/apps#step-2-make-the-public-url-reach-the-mcp-gateway) forwards the public URL to that port over HTTPS.
+The MCP gateway listens on port `17324`. If you run the MCP gateway with Docker or Kubernetes, publish that port from the container. With Kubernetes, expose the port with a Service and your ingress or load balancer as well.
 
 | Flag | Environment variable | Description |
 |---|---|---|
 | `--port` | `INFISICAL_AGENT_VAULT_MCP_GATEWAY_PORT` | The port that apps connect to (default `17324`) |
 | `--listen-host` | `INFISICAL_AGENT_VAULT_MCP_GATEWAY_LISTEN_HOST` | The host name or IP address the port listens on, such as `127.0.0.1`. Defaults to all interfaces |
-| `--tls-cert` | `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_CERT` | A certificate for the public URL's host, to serve TLS on the port. Pass it with `--tls-key` |
+| `--tls-cert` | `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_CERT` | A certificate for the public URL's host, to serve TLS on the port. Pass it with `--tls-key`. The certificate and key can each be PEM text, PEM encoded as base64, or the path to a PEM file |
 | `--tls-key` | `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_KEY` | The private key for `--tls-cert`. Prefer the environment variable, which keeps the key off the command line |
-| `--tls-enabled` | `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_ENABLED` | Serves TLS on the port (default `true`). Pass `--tls-enabled=false` to serve plain HTTP behind a TLS terminator |
+| `--tls-enabled` | `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TLS_ENABLED` | Serves TLS on the port (default `true`). Pass `--tls-enabled=false` to serve plain HTTP behind a TLS terminator. The MCP gateway starts only with `--tls-cert` and `--tls-key`, or with `--tls-enabled=false` |
 | `--mcp-gateway-token` | `INFISICAL_AGENT_VAULT_MCP_GATEWAY_TOKEN` | The MCP gateway's token. Prefer the environment variable, which keeps the token off the command line |
 
 For the MCP gateway's other flags, such as the data directory and logging, check out the [`agent-vault mcp-gateway` CLI reference](/cli/reference#agent-vault-mcp-gateway).
 
-The certificate and key can each be PEM text, PEM encoded as base64, or the path to a PEM file.
-
-The MCP gateway starts only if you pass `--tls-cert` and `--tls-key`, or `--tls-enabled=false`. If the port listens on an address other than loopback without TLS, the MCP gateway logs that apps must reach it through TLS in front of it, because apps send members' sign-in tokens to it.
-
 You can run an MCP gateway and a proxy on the same host. Each one needs its own token.
+
+## Make the public URL reachable
+
+Claude and ChatGPT connect to the public URL from Anthropic's and OpenAI's servers, so the public URL has to reach the MCP gateway's port from the internet, over HTTPS. If you start the MCP gateway with `--tls-enabled=false`, the port serves plain HTTP. Put TLS in front of the port in one of these ways:
+
+<Tabs>
+  <Tab title="Your own domain">
+    Point the domain at the machine that runs the MCP gateway, and serve TLS for the domain in one of these ways:
+
+    - Put a reverse proxy or load balancer with a certificate for the domain in front of port `17324` and forward requests to the port over HTTP
+    - Have the MCP gateway serve TLS itself, by starting it with [`--tls-cert` and `--tls-key`](#start-the-mcp-gateway) in place of `--tls-enabled=false`
+
+    If the MCP gateway serves TLS on a port other than `443`, include the port in the public URL, such as `https://mcp.acme.com:8443`. You can also start the MCP gateway with `--port 443`.
+  </Tab>
+  <Tab title="Cloudflare Tunnel">
+    A [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/) makes the public URL reach the MCP gateway without opening a port on the machine.
+
+    <Steps>
+      <Step>
+        In Cloudflare, create a tunnel and run its connector on the machine that runs the MCP gateway.
+      </Step>
+      <Step>
+        Add a published application route with the public URL's host, such as `mcp.acme.com`, and set **Service URL** to the MCP gateway's port, such as `http://localhost:17324`.
+      </Step>
+      <Step>
+        Start the MCP gateway with `--listen-host 127.0.0.1`, so the port is reachable only through the tunnel. With Docker, publish the port on the host's loopback address instead, such as `-p 127.0.0.1:17324:17324`.
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+## Verify the MCP gateway
+
+To check that the public URL reaches the MCP gateway, request the MCP gateway's sign-in details:
+
+```bash
+curl https://mcp.acme.com/.well-known/oauth-protected-resource/mcp
+```
+
+The response names the MCP URL and your Infisical instance:
+
+```json
+{
+  "authorization_servers": ["https://app.infisical.com/api/v1/agent-vault/mcp/oauth"],
+  "bearer_methods_supported": ["header"],
+  "resource": "https://mcp.acme.com/mcp",
+  "resource_name": "Infisical Agent Vault"
+}
+```
+
+<Check>
+  Members of the project can now copy the MCP URL by selecting **Connect an App** on the **Services** page and [connect their apps](/documentation/platform/agent-vault/guides/apps).
+</Check>
 
 ## Settings
 
@@ -184,4 +235,4 @@ Admins also see each app connection as a session on the **Sessions** page.
   </Accordion>
 </AccordionGroup>
 
-The [Claude, ChatGPT and other apps guide](/documentation/platform/agent-vault/guides/apps#troubleshooting) lists the messages that members see when they connect an app, and what to do about each one.
+If a member can't connect an app, the [app troubleshooting steps](/documentation/platform/agent-vault/guides/apps#troubleshooting) list each message the member can see and how to fix it.

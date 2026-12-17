@@ -24,7 +24,7 @@ import { Tip } from "/snippets/Tip.jsx";
 Configure the following options to get custom guidance and best practices tailored to your agent's setup. The options cover agents that you run, which send their requests through the proxy.
 
 <Note>
-To use your MCP services from apps that you don't run, such as Claude, ChatGPT, or VS Code, follow the [Claude, ChatGPT and other apps guide](/documentation/platform/agent-vault/guides/apps) instead. Those apps connect to an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways), and each member signs in to Infisical from the app.
+To use your MCP services from an app such as Claude, ChatGPT, or VS Code, follow the guide for your app, such as [the Claude app](/documentation/platform/agent-vault/guides/claude), or the steps for [any MCP client](/documentation/platform/agent-vault/guides/apps) instead. The app connects to an [MCP gateway](/documentation/platform/agent-vault/mcp-gateways), and each member signs in to Infisical from the app. [Claude Code](/documentation/platform/agent-vault/guides/claude-code) and [Codex](/documentation/platform/agent-vault/guides/codex) can connect this way too if they only need MCP services.
 </Note>
 
 <AgentVaultSetupLayout aside={<AgentVaultSetupDiagram />}>
@@ -263,10 +263,10 @@ Follow these pages in order:
     <li>[Quickstart](/documentation/platform/agent-vault/quickstart): create an access bundle with a service for each key the agent uses</li>
   </AgentVaultSetupBranch>
   <AgentVaultSetupBranch building="personal" agent="claude-code">
-    <li>[Agent Vault with Claude Code](/documentation/platform/agent-vault/guides/claude-code): create a proxy, create a session, and start Claude Code with the session token</li>
+    <li>[Launch Claude Code through an Agent Vault proxy](/documentation/platform/agent-vault/guides/claude-code-proxy): create a proxy, create a session, and start Claude Code with the session token</li>
   </AgentVaultSetupBranch>
   <AgentVaultSetupBranch building="personal" agent="codex">
-    <li>[Agent Vault with Codex](/documentation/platform/agent-vault/guides/codex): create a proxy, create a session, and start Codex with the session token</li>
+    <li>[Launch Codex through an Agent Vault proxy](/documentation/platform/agent-vault/guides/codex-proxy): create a proxy, create a session, and start Codex with the session token</li>
   </AgentVaultSetupBranch>
   <AgentVaultSetupBranch building="personal" agent="opencode">
     <li>[Agent Vault with OpenCode](/documentation/platform/agent-vault/guides/opencode): create a proxy, create a session, and start OpenCode with the session token</li>

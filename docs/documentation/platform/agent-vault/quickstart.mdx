@@ -4,8 +4,6 @@ sidebarTitle: "Quickstart"
 description: "Store your credentials in an access bundle and connect the agents that use them."
 ---
 
-import { Tip } from "/snippets/Tip.jsx";
-
 This quickstart walks you through the setup shared by every Agent Vault workflow. You'll create an [Agent Vault project](/documentation/platform/agent-vault/projects), create an [access bundle](/documentation/platform/agent-vault/access-bundles), add a [service](/documentation/platform/agent-vault/services) for each key your agent uses, and then continue with the guide for where your agent runs.
 
 ## Prerequisites
@@ -250,7 +248,7 @@ You become the project's admin.
     <Note>
     For a key that goes somewhere other than a header, set `credential` to `{"type": "passthrough"}` and send the key as a [substitution](/documentation/platform/agent-vault/http-apis#substitutions):
 
-    ```json inline
+    ```json
     "credential": { "type": "passthrough" },
     "substitutions": [
       { "placeholder": "__TELEGRAM_BOT_TOKEN__", "surfaces": ["path"], "value": "<telegram-bot-token>" }
@@ -270,59 +268,56 @@ Pick the guide for the agent you run, the platform it runs on, or the app you us
 If you're not sure which guide fits, [plan your setup](/documentation/platform/agent-vault/plan-your-setup) to get a recommendation.
 </Tip>
 
-### Agent guides
-
-<Columns cols={2}>
+<CardGroup cols={2}>
+  <Card title="AWS Nitro Sandboxes" icon="/images/agent-vault-agents/aws.png" href="/documentation/platform/agent-vault/guides/aws-nitro-sandboxes">
+    Run each AI agent in its own Nitro Sandbox on Amazon EKS with no credentials in its pod.
+  </Card>
+  <Card title="ChatGPT" icon="/images/agent-vault-agents/OpenAI.png" href="/documentation/platform/agent-vault/guides/chatgpt">
+    Let ChatGPT use your Agent Vault MCP services without holding their credentials.
+  </Card>
+  <Card title="Claude app" icon="/images/agent-vault-agents/claude-code.svg" href="/documentation/platform/agent-vault/guides/claude">
+    Let the Claude app use your Agent Vault MCP services without holding their credentials.
+  </Card>
   <Card title="Claude Code" icon="/images/agent-vault-agents/claude-code.svg" href="/documentation/platform/agent-vault/guides/claude-code">
-    Launch Claude Code with Agent Vault so it can call HTTP APIs and MCP servers without having access to their credentials.
+    Let Claude Code use your Agent Vault MCP services without holding their credentials.
   </Card>
   <Card title="Codex" icon="/images/agent-vault-agents/OpenAI.png" href="/documentation/platform/agent-vault/guides/codex">
-    Launch Codex with Agent Vault so it can call HTTP APIs and MCP servers without having access to their credentials.
-  </Card>
-  <Card title="OpenCode" icon="/images/agent-vault-agents/opencode.svg" href="/documentation/platform/agent-vault/guides/opencode">
-    Launch OpenCode with Agent Vault so it can call HTTP APIs and MCP servers without having access to their credentials.
-  </Card>
-  <Card title="OpenClaw" icon="/images/agent-vault-agents/openclaw.svg" href="/documentation/platform/agent-vault/guides/openclaw">
-    Launch OpenClaw with Agent Vault so it can call HTTP APIs and MCP servers without having access to their credentials.
-  </Card>
-  <Card title="Hermes Agent" icon="/images/agent-vault-agents/hermes.png" href="/documentation/platform/agent-vault/guides/hermes">
-    Launch Hermes Agent with Agent Vault so it can call HTTP APIs and MCP servers without having access to their credentials.
+    Let Codex use your Agent Vault MCP services without holding their credentials.
   </Card>
   <Card title="Cursor Cloud Agents" icon="/images/agent-vault-agents/cursor.svg" href="/documentation/platform/agent-vault/guides/cursor">
     Give Cursor Cloud Agents in your Kubernetes cluster access to APIs without putting credentials in worker pods.
   </Card>
-</Columns>
-
-### Compute guides
-
-<Columns cols={2}>
-  <Card title="Docker" icon="/images/agent-vault-agents/docker.svg" href="/documentation/platform/agent-vault/guides/docker">
-    Run an Agent Vault proxy beside each agent container so the agent never has access to a credential.
-  </Card>
-  <Card title="Kubernetes" icon="/images/stack/kubernetes.png" href="/documentation/platform/agent-vault/guides/kubernetes">
-    Learn how to run AI agents in Kubernetes pods that contain no credentials and can only connect to the Agent Vault proxy.
-  </Card>
-  <Card title="AWS Nitro Sandboxes" icon="/images/agent-vault-agents/aws.png" href="/documentation/platform/agent-vault/guides/aws-nitro-sandboxes">
-    Run each AI agent in its own Nitro Sandbox on Amazon EKS with no credentials in its pod.
-  </Card>
-  <Card title="Modal" icon="/images/agent-vault-agents/modal.svg" href="/documentation/platform/agent-vault/guides/modal">
-    Run an Agent Vault proxy in each Modal sandbox so the agent never has access to a credential.
-  </Card>
   <Card title="Daytona" icon="/images/agent-vault-agents/daytona.svg" href="/documentation/platform/agent-vault/guides/daytona">
     Run an Agent Vault proxy beside each Daytona sandbox so the agent never has access to a credential.
+  </Card>
+  <Card title="Docker" icon="/images/agent-vault-agents/docker.svg" href="/documentation/platform/agent-vault/guides/docker">
+    Run an Agent Vault proxy beside each agent container so the agent never has access to a credential.
   </Card>
   <Card title="E2B" icon="/images/agent-vault-agents/e2b.svg" href="/documentation/platform/agent-vault/guides/e2b">
     Send each E2B sandbox's traffic to an Agent Vault proxy over SOCKS5 so the agent never has access to a credential.
   </Card>
+  <Card title="Hermes Agent" icon="/images/agent-vault-agents/hermes.png" href="/documentation/platform/agent-vault/guides/hermes">
+    Launch Hermes Agent with Agent Vault so it can call HTTP APIs and MCP servers without having access to their credentials.
+  </Card>
+  <Card title="Kubernetes" icon="/images/stack/kubernetes.png" href="/documentation/platform/agent-vault/guides/kubernetes">
+    Learn how to run AI agents in Kubernetes pods that contain no credentials and can only connect to the Agent Vault proxy.
+  </Card>
+  <Card title="Modal" icon="/images/agent-vault-agents/modal.svg" href="/documentation/platform/agent-vault/guides/modal">
+    Run an Agent Vault proxy in each Modal sandbox so the agent never has access to a credential.
+  </Card>
+  <Card title="OpenClaw" icon="/images/agent-vault-agents/openclaw.svg" href="/documentation/platform/agent-vault/guides/openclaw">
+    Launch OpenClaw with Agent Vault so it can call HTTP APIs and MCP servers without having access to their credentials.
+  </Card>
+  <Card title="OpenCode" icon="/images/agent-vault-agents/opencode.svg" href="/documentation/platform/agent-vault/guides/opencode">
+    Launch OpenCode with Agent Vault so it can call HTTP APIs and MCP servers without having access to their credentials.
+  </Card>
   <Card title="Vercel" icon="/images/agent-vault-agents/vercel.svg" href="/documentation/platform/agent-vault/guides/vercel">
     Run an Agent Vault proxy and a non-root agent in each Vercel sandbox.
   </Card>
-</Columns>
-
-### App guides
-
-<Columns cols={2}>
-  <Card title="Claude, ChatGPT and other apps" icon="/images/agent-vault-agents/stack-apps.svg" href="/documentation/platform/agent-vault/guides/apps">
-    Use your MCP services from Claude, ChatGPT, VS Code, or Codex without giving the app their credentials.
+  <Card title="VS Code" icon="code" href="/documentation/platform/agent-vault/guides/vs-code">
+    Let the agents in VS Code use your Agent Vault MCP services without holding their credentials.
   </Card>
-</Columns>
+  <Card title="Any MCP client" icon="plug" href="/documentation/platform/agent-vault/guides/apps">
+    Let any MCP client use your Agent Vault MCP services without holding their credentials.
+  </Card>
+</CardGroup>

@@ -1,0 +1,49 @@
+---
+title: "Connect VS Code to Agent Vault"
+sidebarTitle: "VS Code"
+icon: "code"
+description: "Let the agents in VS Code use your Agent Vault MCP services without holding their credentials."
+---
+
+import AppPrereqs from "/snippets/agent-vault/AppPrereqs.mdx";
+import AppCopyMcpUrl from "/snippets/agent-vault/AppCopyMcpUrl.mdx";
+import AppAllowAndVerify from "/snippets/agent-vault/AppAllowAndVerify.mdx";
+import AppTroubleshooting from "/snippets/agent-vault/AppTroubleshooting.mdx";
+
+The agents in VS Code can use your Agent Vault [MCP services](/documentation/platform/agent-vault/mcp-servers) through your project's [MCP gateway](/documentation/platform/agent-vault/mcp-gateways). You add the MCP gateway to VS Code as an MCP server, then sign in to Infisical. The MCP gateway attaches each service's credential to VS Code's requests, so VS Code never holds the credentials.
+
+## Prerequisites
+
+<ul>
+  <AppPrereqs />
+  <li>[VS Code](https://code.visualstudio.com/download) installed</li>
+</ul>
+
+<AppCopyMcpUrl />
+
+## Step 2: Add the MCP URL to VS Code
+
+Add the MCP gateway as an MCP server in one of two ways:
+
+<Tabs>
+  <Tab title="Command Palette">
+    Run **MCP: Add Server** from the Command Palette, select **HTTP**, and paste the MCP URL.
+  </Tab>
+  <Tab title="mcp.json">
+    Add the server to `.vscode/mcp.json` in your workspace. Replace `<mcp-url>` with the MCP URL you copied:
+
+    ```json
+    {
+      "servers": {
+        "agent-vault": { "type": "http", "url": "<mcp-url>" }
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+VS Code opens Infisical in your browser when it first connects to the server. Learn more in [VS Code's MCP guide](https://code.visualstudio.com/docs/copilot/customization/mcp-servers).
+
+<AppAllowAndVerify />
+
+<AppTroubleshooting />
