@@ -28,9 +28,9 @@ import { addSeconds, formatISO } from "date-fns";
 
 import { SessionStorageKeys } from "@app/const";
 import { SECRETS_MANAGEMENT_ACCESS_LEVELS } from "@app/helpers/oauthAccessLevels";
+import { getSsoEnforcementError } from "@app/helpers/ssoEnforcement";
 import type { TOauthAuthorizeInfo } from "@app/hooks/api/oauthClients/types";
 import type { TOrgWithSubOrgs } from "@app/hooks/api/organization/queries";
-import { getSsoEnforcementError } from "@app/pages/auth/SelectOrgPage/SelectOrg.utils";
 
 import { errorMessage, failed } from "../../access/toast";
 import { AuthPage } from "../../auth/components/AuthPage";
