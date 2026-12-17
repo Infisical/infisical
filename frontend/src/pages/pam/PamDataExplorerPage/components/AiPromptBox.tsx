@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { SparklesIcon, SquareIcon } from "lucide-react";
 
 import { Button } from "@app/components/v3/generic/Button";
+import { Input } from "@app/components/v3/generic/Input";
 import { Spinner } from "@app/components/v3/generic/Spinner";
 
 import { AI_PROMPT_MAX_LENGTH } from "../data-explorer-types";
@@ -52,8 +53,9 @@ export function AiPromptBox({
     >
       <div className="flex items-center gap-2">
         <SparklesIcon className="size-3.5 shrink-0 text-muted" />
-        <input
+        <Input
           ref={inputRef}
+          size="sm"
           value={prompt}
           maxLength={AI_PROMPT_MAX_LENGTH}
           readOnly={isGenerating}
@@ -61,7 +63,7 @@ export function AiPromptBox({
           placeholder={
             hasSelection ? "Describe how to change the selected SQL" : "Describe the query you want"
           }
-          className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted read-only:text-foreground/60"
+          className="flex-1"
           onChange={(e) => setPrompt(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {

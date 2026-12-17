@@ -131,7 +131,11 @@ export const runAiStructuredOutput = async <T extends z.AnyZodObject>({
       parsed: use.name === tool.name ? tool.schema.safeParse(use.input) : null
     }));
     const answer = results.find(({ parsed }) => parsed?.success);
-    if (answer?.parsed?.success) return { data: answer.parsed.data as z.infer<T>, error: null };
+    const asksLookup =
+      lookupsUsed < limits.maxLookups &&
+      round < maxRounds - 1 &&
+      results.some(({ use }) => lookups.some((l) => l.name === use.name));
+    if (answer?.parsed?.success && !asksLookup) return { data: answer.parsed.data as z.infer<T>, error: null };
     if (!response.content?.length) break;
 
     if (signal?.aborted) break;
@@ -142,6 +146,13 @@ export const runAiStructuredOutput = async <T extends z.AnyZodObject>({
         // eslint-disable-next-line no-await-in-loop
         const { content, isError } = await runLookup(use, lookup);
         toolResults.push({ type: "tool_result" as const, tool_use_id: use.id, is_error: isError, content });
+      } else if (parsed?.success) {
+        toolResults.push({
+          type: "tool_result" as const,
+          tool_use_id: use.id,
+          is_error: false,
+          content: `Answer set aside until the lookup results above are read. Call ${tool.name} again.`
+        });
       } else {
         toolResults.push({
           type: "tool_result" as const,

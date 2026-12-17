@@ -190,8 +190,7 @@ export function SqlEditor({
         const view = viewRef.current;
         if (!view) return false;
         const doc = view.state.doc.toString();
-        // The user may have edited while the request ran; fall back to the current selection
-        const { from, to } = doc === range.doc ? range : view.state.selection.main;
+        const { from, to } = range;
         const insert = padInsertion(doc, from, to, sqlText);
         const start = from + insert.indexOf(sqlText);
         view.dispatch({

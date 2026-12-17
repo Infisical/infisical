@@ -81,7 +81,9 @@ export function QueryPanel({
   const [isRunning, setIsRunning] = useState(false);
   const [result, setResult] = useState<QueryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [failedSql, setFailedSql] = useState<string | null>(null);
+  const [failedRun, setFailedRun] = useState<{ sql: string; range: SqlEditorRange | null } | null>(
+    null
+  );
   const [errorMessages, setErrorMessages] = useState<string[]>([]);
   const messages = error ? errorMessages : (result?.messages ?? []);
   const [isDragging, setIsDragging] = useState(false);
@@ -125,7 +127,14 @@ export function QueryPanel({
           onUnchanged(generated);
           return;
         }
-        const original = editorRef.current?.getRange(true)?.doc ?? range.doc;
+        const original = editorRef.current?.getRange(true)?.doc;
+        if (original !== range.doc) {
+          createNotification({
+            type: "info",
+            text: "The query changed while the AI was working, so nothing was inserted. Try again."
+          });
+          return;
+        }
         if (editorRef.current?.replaceRange(range, generated.sql, selectInserted))
           onDone(generated, original);
         else
@@ -204,8 +213,8 @@ export function QueryPanel({
   };
 
   const handleFix = () => {
-    if (!error || reviewRef.current || tab.sql !== failedSql) return;
-    const range = editorRef.current?.getRange(true);
+    if (!error || reviewRef.current || !failedRun || tab.sql !== failedRun.sql) return;
+    const { range } = failedRun;
     if (!range || !range.text.trim()) return;
     setPrompt(null);
     startGeneration(
@@ -229,7 +238,7 @@ export function QueryPanel({
     );
   };
 
-  const isFixStale = tab.sql !== failedSql;
+  const isFixStale = tab.sql !== failedRun?.sql;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const editorPaneRef = useRef<HTMLDivElement>(null);
@@ -242,6 +251,7 @@ export function QueryPanel({
   }, []);
 
   const runSql = async (sqlToRun: string) => {
+    const ranRange = editorRef.current?.getRange(true) ?? null;
     setIsRunning(true);
     setError(null);
     setErrorMessages([]);
@@ -253,7 +263,7 @@ export function QueryPanel({
       // The server reports transactionOpen on errors; without it (WS drop, timeout) assume the transaction is gone
       onTransactionStateChange((err as { transactionOpen?: boolean })?.transactionOpen ?? false);
       setError(err instanceof Error ? err.message : String(err));
-      setFailedSql(tab.sql);
+      setFailedRun({ sql: tab.sql, range: ranRange });
       setErrorMessages((err as { messages?: string[] })?.messages ?? []);
       setResult(null);
     } finally {

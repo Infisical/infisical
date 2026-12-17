@@ -154,7 +154,9 @@ export const QueryPanel = ({
   const [isRunning, setIsRunning] = useState(false);
   const [result, setResult] = useState<QueryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [failedSql, setFailedSql] = useState<string | null>(null);
+  const [failedRun, setFailedRun] = useState<{ sql: string; range: EditorRange | null } | null>(
+    null
+  );
   const [messages, setMessages] = useState<string[]>([]);
   const [selected, setSelected] = useState("");
   const editorRef = useRef<CodeEditorHandle>(null);
@@ -188,8 +190,14 @@ export const QueryPanel = ({
     const editor = editorRef.current;
     if (!editor) return false;
     const contents = sqlRef.current;
-    // The user may have edited while the request ran; fall back to the current selection
-    const { from, to } = contents === range.contents ? range : editor.getSelection();
+    if (contents !== range.contents) {
+      toast({
+        title: "Nothing inserted",
+        description: "The query changed while the AI was working. Try again."
+      });
+      return false;
+    }
+    const { from, to } = range;
     const applied = editor.replaceRange(from, to, padInsertion(contents, from, to, sql));
     if (!applied) failed("The generated SQL is too long for the editor");
     editor.focus();
@@ -290,8 +298,8 @@ export const QueryPanel = ({
   };
 
   const fix = () => {
-    if (!error || reviewRef.current || sqlRef.current !== failedSql) return;
-    const range = captureRange(true);
+    if (!error || reviewRef.current || !failedRun || sqlRef.current !== failedRun.sql) return;
+    const { range } = failedRun;
     if (!range?.text.trim()) return;
     setPrompt(null);
     startGeneration(
@@ -315,6 +323,7 @@ export const QueryPanel = ({
   const run = async (sql: string) => {
     if (!sql.trim() || isRunning) return;
     const ranDocument = sqlRef.current;
+    const ranRange = captureRange(true);
     setIsRunning(true);
     setError(null);
     setMessages([]);
@@ -327,7 +336,7 @@ export const QueryPanel = ({
       // A rejection without a server reply (a dropped socket or a timeout) means the transaction is gone
       onTransactionStateChange(false);
       setError(cause instanceof Error ? cause.message : String(cause));
-      setFailedSql(ranDocument);
+      setFailedRun({ sql: ranDocument, range: ranRange });
       setMessages((cause as { messages?: string[] } | null)?.messages ?? []);
       setResult(null);
     } finally {
@@ -338,7 +347,8 @@ export const QueryPanel = ({
   const reviewReason = review ? "Accept or reject the suggested fix first" : undefined;
   const aiBusyReason = generation ? "Wait for the AI request to finish" : reviewReason;
   const fixDisabledReason =
-    aiBusyReason ?? (tab.sql === failedSql ? undefined : "Run the edited query to check it first");
+    aiBusyReason ??
+    (tab.sql === failedRun?.sql ? undefined : "Run the edited query to check it first");
   const runDisabledReason = reviewReason ?? (tab.sql.trim() ? undefined : "Write a query first");
   let editorShortcuts: Record<string, () => void> | undefined;
   if (review) editorShortcuts = { Escape: rejectFix };

@@ -129,6 +129,34 @@ describe("runAiStructuredOutput", () => {
     });
   });
 
+  test("runs a lookup asked for alongside an answer before taking an answer", async () => {
+    const lookup = { name: "get_palette", description: "", schema: z.object({}), run: vi.fn(async () => "red only") };
+    const sendMessage = mockSend()
+      .mockResolvedValueOnce(
+        reply([{ type: "tool_use", id: "l1", name: lookup.name, input: {} }, answer("a", { color: "blue" })])
+      )
+      .mockResolvedValueOnce(reply([answer("b", { color: "red" })]));
+
+    const result = await runAiStructuredOutput({
+      sendMessage,
+      describeError: () => "",
+      model: "claude-test",
+      system: "",
+      prompt: "",
+      tool,
+      lookups: [lookup]
+    });
+
+    expect(result.data).toEqual({ color: "red" });
+    expect(lookup.run).toHaveBeenCalledTimes(1);
+    expect(lastMessage(sendMessage, 1)).toMatchObject({
+      content: [
+        { tool_use_id: "l1", is_error: false, content: "red only" },
+        { tool_use_id: "a", is_error: false }
+      ]
+    });
+  });
+
   test("stops running lookups past the limit and asks for the answer", async () => {
     const lookup = { name: "get_palette", description: "", schema: z.object({}), run: vi.fn(async () => "ok") };
     const use = (id: string): TAnthropicContentBlock => ({ type: "tool_use", id, name: lookup.name, input: {} });
