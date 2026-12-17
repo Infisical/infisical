@@ -299,7 +299,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
       plan
     });
     // Last, so every refusal the API already gives keeps its order.
-    await this.assertNotTemplateManaged([{ membershipId: current.id, member }]);
+    await this.assertNotTemplateManaged(projectId, [{ membershipId: current.id, member }]);
     return {
       membershipId: current.id,
       roles: { roles, customRoleIds },
@@ -324,7 +324,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     const { project } = permission;
     const scope = this.scopeOf(project);
     const membershipId = await this.assertRemovable({ actor, permission, rules, scope, member, fields });
-    await this.assertNotTemplateManaged([{ membershipId, member }]);
+    await this.assertNotTemplateManaged(projectId, [{ membershipId, member }]);
     return { scope, membershipId, retainAdmin: ProjectMemberRules.retainAdminIn(project) };
   }
 
@@ -347,6 +347,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
       membershipIds.push(await this.assertRemovable({ actor, permission, rules, scope, member, fields }));
     }
     await this.assertNotTemplateManaged(
+      projectId,
       targets.map(({ member }, index) => ({ membershipId: membershipIds[index], member }))
     );
     return { scope, membershipIds, retainAdmin: ProjectMemberRules.retainAdminIn(project) };
@@ -394,12 +395,14 @@ export class ProjectMembershipService implements TProjectMembershipService {
   }
 
   // A project-owned identity a template manages is linked by the identity, not by its membership.
-  private async assertNotTemplateManaged(memberships: { membershipId: string; member: Actor }[]) {
+  private async assertNotTemplateManaged(projectId: string, memberships: { membershipId: string; member: Actor }[]) {
     await this.managedResourceGuard.assertNotManaged({
+      projectId,
       resourceType: ManagedResourceType.Membership,
       resourceIds: memberships.map(({ membershipId }) => membershipId)
     });
     await this.managedResourceGuard.assertNotManaged({
+      projectId,
       resourceType: ManagedResourceType.Identity,
       resourceIds: memberships.filter(({ member }) => member.type === ActorType.IDENTITY).map(({ member }) => member.id)
     });

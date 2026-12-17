@@ -96,6 +96,7 @@ export class IdentityService implements TIdentityService {
     const runner = this.deps.transactionRunner.within(tx);
     return {
       findById: async (identityId) => runner.run(async ({ stores }) => stores.identityStore.findById(identityId)),
+      findByIds: async (identityIds) => runner.run(async ({ stores }) => stores.identityStore.findByIds(identityIds)),
       createIdentity: async (input) =>
         runner.run(async ({ stores }) => {
           const identity = Identity.create(input);

@@ -131,6 +131,22 @@ describe("planProjectTemplateApply", () => {
     ]);
   });
 
+  test("still applies other changes to a project already past the environment limit", () => {
+    const state = emptyState({
+      environments: [
+        { id: "env-dev", name: "Dev", slug: "dev", position: 1, isDeleted: false },
+        { id: "env-own", name: "QA", slug: "qa", position: 2, isDeleted: false }
+      ]
+    });
+
+    const result = plan(definition(), state, 1);
+
+    expect(result.problems).toEqual([]);
+    expect(result.operations).toContainEqual(
+      expect.objectContaining({ type: "update-environment", environmentId: "env-dev" })
+    );
+  });
+
   test("unlinks an item removed from the template and drops a link to a deleted resource", () => {
     const state = emptyState({
       environments: [{ id: "env-1", name: "Development", slug: "dev", position: 1, isDeleted: false }],

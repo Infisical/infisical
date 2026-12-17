@@ -158,6 +158,7 @@ export const projectEnvServiceFactory = ({
       // Checked under the environment lock, which a template apply also holds while it writes environments.
       if (oldEnv)
         await assertNotTemplateManaged(projectTemplateV2DAL, {
+          projectId,
           resourceType: ManagedResourceType.Environment,
           resourceIds: [oldEnv.id]
         });
@@ -242,7 +243,7 @@ export const projectEnvServiceFactory = ({
       const env = await projectEnvDAL.transaction(async (tx) => {
         await assertNotTemplateManaged(
           projectTemplateV2DAL,
-          { resourceType: ManagedResourceType.Environment, resourceIds: [id] },
+          { projectId, resourceType: ManagedResourceType.Environment, resourceIds: [id] },
           tx
         );
         const approvalPolicy = await approvalPolicySecretEnvironmentDAL.findPolicyByEnvId(id, tx);

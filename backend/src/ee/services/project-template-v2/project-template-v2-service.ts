@@ -286,10 +286,12 @@ export const projectTemplateV2ServiceFactory = ({
   const $assertEnvironmentLimit = (
     plan: Awaited<ReturnType<typeof $getPlanAllowingTemplates>>,
     verb: "create" | "update",
-    definition: TProjectTemplateV2Definition
+    definition: TProjectTemplateV2Definition,
+    previous?: TProjectTemplateV2Definition
   ) => {
+    // Only a change that adds environments is held to the limit, so a template already past it can still be edited.
     const count = definition.environments.items.length;
-    if (count && plan.exceeds(PlanLimit.Environments, count, 0))
+    if (count > (previous?.environments.items.length ?? 0) && plan.exceeds(PlanLimit.Environments, count, 0))
       throw new BadRequestError({
         message: `Failed to ${verb} project template due to environment count exceeding your current limit of ${plan.limit(PlanLimit.Environments)}. Contact Infisical to increase limit.`
       });
@@ -385,7 +387,7 @@ export const projectTemplateV2ServiceFactory = ({
     permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.ProjectTemplates });
 
     const conflictError = new ConflictError({
-      message: `Project existing "${existing.name}" was changed by someone else after you loaded it. Reload it to get the latest version, then make your changes again.`
+      message: `Project template "${existing.name}" was changed by someone else after you loaded it. Reload it to get the latest version, then make your changes again.`
     });
     if (existing.revision !== revision) throw conflictError;
 
@@ -406,7 +408,7 @@ export const projectTemplateV2ServiceFactory = ({
       return $toView(existing);
     }
 
-    $assertEnvironmentLimit(plan, "update", definition);
+    $assertEnvironmentLimit(plan, "update", definition, previous);
     if (name !== existing.name) await $assertNameAvailable(existing.orgId, name, existing.id);
 
     const updated = await projectTemplateV2DAL
@@ -523,15 +525,8 @@ export const projectTemplateV2ServiceFactory = ({
         return { template: locked, runId, revision, retriedProject: queued };
       }
 
-      await projectTemplateV2DAL.updateById(
-        template.id,
-        {
-          lastApplyRunId: runId,
-          lastAppliedRevision: revision,
-          lastAppliedAt: new Date(),
-          lastAppliedByActorType: actor.principal.type,
-          lastAppliedByActorId: actor.principal.id
-        },
+      await projectTemplateV2DAL.startApplyRun(
+        { templateId: template.id, runId, revision, actorType: actor.principal.type, actorId: actor.principal.id },
         tx
       );
       await eventEmitter.emit([ProjectTemplateApplyRequestedEventV1.build({ templateId, runId, revision })], tx);

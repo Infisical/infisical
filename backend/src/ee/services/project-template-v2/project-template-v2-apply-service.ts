@@ -58,7 +58,10 @@ type TProjectApplyServiceDep = {
   projectDAL: Pick<TProjectDALFactory, "findById">;
   orgDAL: Pick<TOrgDALFactory, "findById" | "findActorsWithActiveOrgAccess">;
   groupDAL: Pick<TGroupDALFactory, "findByOrgId">;
-  projectEnvDAL: Pick<TProjectEnvDALFactory, "find" | "create" | "updateById" | "transaction">;
+  projectEnvDAL: Pick<
+    TProjectEnvDALFactory,
+    "findByProjectIdIncludingPendingDeletion" | "create" | "updateById" | "transaction"
+  >;
   folderDAL: Pick<TSecretFolderDALFactory, "create">;
   membershipService: Pick<TMembershipService, "within" | "listMembers">;
   roleService: Pick<TRoleService, "listRoles">;
@@ -139,19 +142,21 @@ export const projectTemplateV2ApplyServiceFactory = ({
     roles,
     memberships,
     projectId,
-    links
+    links,
+    findIdentities
   }: {
     environments: { id: string; name: string; slug: string; position: number; deleteAfter?: Date | null }[];
     roles: Role[];
     memberships: Membership[];
     projectId: string;
     links: TProjectApplyState["links"];
+    findIdentities: (identityIds: string[]) => Promise<{ id: string; name: string; projectId?: string | null }[]>;
   }): Promise<TProjectApplyState> => {
     const applyMemberships = toApplyMemberships(memberships);
     const identityIds = applyMemberships.flatMap((membership) =>
       membership.actorType === "identity" ? [membership.actorId] : []
     );
-    const identities = identityIds.length ? await machineIdentityService.findByIds(identityIds) : [];
+    const identities = identityIds.length ? await findIdentities(identityIds) : [];
     return {
       environments: environments.map(({ id, name, slug, position, deleteAfter }) => ({
         id,
@@ -191,7 +196,7 @@ export const projectTemplateV2ApplyServiceFactory = ({
   }) => {
     const [plan, environments, roles, memberships, links, groups, org] = await Promise.all([
       licenseService.getPlan(project.orgId),
-      projectEnvDAL.find({ projectId: project.id }),
+      projectEnvDAL.findByProjectIdIncludingPendingDeletion(project.id),
       roleService.listRoles({ projectId: project.id }),
       membershipService.listMembers(projectScope(project.orgId, project.id)),
       projectTemplateV2DAL.listResourceLinks([project.id]),
@@ -200,7 +205,14 @@ export const projectTemplateV2ApplyServiceFactory = ({
     ]);
     const actorIds = templateActorIds(definition);
     const withAccess = await orgDAL.findActorsWithActiveOrgAccess({ orgId: org.id, ...actorIds });
-    const state = await $buildState({ environments, roles, memberships, projectId: project.id, links });
+    const state = await $buildState({
+      environments,
+      roles,
+      memberships,
+      projectId: project.id,
+      links,
+      findIdentities: (identityIds) => machineIdentityService.findByIds(identityIds)
+    });
     return planProjectTemplateApply({
       definition,
       withEnvironments: ProjectProductPolicy.forType(type).templatesCarryEnvironments,
@@ -451,11 +463,11 @@ export const projectTemplateV2ApplyServiceFactory = ({
 
       const outcome = await projectEnvDAL.transaction(async (tx): Promise<TProjectApplyOutcome> => {
         await tx.raw(`SET LOCAL statement_timeout = ${APPLY_STATEMENT_TIMEOUT_MS}`);
-        const link = await projectTemplateV2DAL.lockProjectLink(projectId, tx);
-        if (!link || link.templateId !== templateId || link.applyRunId !== runId) return { outcome: "superseded" };
-
+        // Template before link, the order applyTemplate and the fan-out take them in.
         const template = await projectTemplateV2DAL.lockTemplate(templateId, "share", tx);
         if (!template) return { outcome: "superseded" };
+        const link = await projectTemplateV2DAL.lockProjectLink(projectId, tx);
+        if (!link || link.templateId !== templateId || link.applyRunId !== runId) return { outcome: "superseded" };
         if (template.revision !== revision) {
           await projectTemplateV2DAL.finishProjectRun(
             { projectId, runId, status: ProjectTemplateV2LinkStatus.Skipped, lastError: TEMPLATE_CHANGED },
@@ -475,13 +487,21 @@ export const projectTemplateV2ApplyServiceFactory = ({
           ...templateActorIds(definition)
         });
         const [environments, roles, projectMemberships, links, groups] = await Promise.all([
-          projectEnvDAL.find({ projectId }, { tx }),
+          projectEnvDAL.findByProjectIdIncludingPendingDeletion(projectId, tx),
           memberships.listRoles({ projectId }),
           memberships.listMembers(projectScope(project.orgId, projectId)),
           projectTemplateV2DAL.listResourceLinks([projectId], tx),
           groupDAL.findByOrgId(project.orgId, tx)
         ]);
-        const state = await $buildState({ environments, roles, memberships: projectMemberships, projectId, links });
+        const identities = machineIdentityService.within(sealed);
+        const state = await $buildState({
+          environments,
+          roles,
+          memberships: projectMemberships,
+          projectId,
+          links,
+          findIdentities: (identityIds) => identities.findByIds(identityIds)
+        });
         const access: TProjectApplyAccess = { ...withAccess, groupIds: new Set(groups.map((group) => group.id)) };
         const planned = planProjectTemplateApply({
           definition,

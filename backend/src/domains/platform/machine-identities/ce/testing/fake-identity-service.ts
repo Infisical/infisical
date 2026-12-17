@@ -66,6 +66,7 @@ export class FakeIdentityService implements TIdentityService {
   within(tx: TTransaction): TIdentityTransaction {
     return {
       findById: async (identityId) => this.identityStore.findById(identityId),
+      findByIds: async (identityIds) => this.identityStore.findByIds(identityIds),
       createIdentity: async (input) => {
         const identity = Identity.create(input);
         await this.identityStore.insert(identity);

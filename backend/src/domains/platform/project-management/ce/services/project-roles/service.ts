@@ -109,7 +109,11 @@ export class ProjectRoleService implements TProjectRoleService {
       actor,
       "Failed to update custom role due to plan RBAC restriction. Upgrade to Infisical Enterprise plan to update custom roles."
     );
-    await this.managedResourceGuard.assertNotManaged({ resourceType: ManagedResourceType.Role, resourceIds: [roleId] });
+    await this.managedResourceGuard.assertNotManaged({
+      projectId,
+      resourceType: ManagedResourceType.Role,
+      resourceIds: [roleId]
+    });
     return customView(await this.roleService.updateRole({ owner: { projectId }, roleId, changes }));
   }
 
@@ -122,7 +126,11 @@ export class ProjectRoleService implements TProjectRoleService {
         message: "This role is the project's default role. Set a different default role before deleting it."
       });
     }
-    await this.managedResourceGuard.assertNotManaged({ resourceType: ManagedResourceType.Role, resourceIds: [roleId] });
+    await this.managedResourceGuard.assertNotManaged({
+      projectId,
+      resourceType: ManagedResourceType.Role,
+      resourceIds: [roleId]
+    });
     return customView(await this.roleService.deleteRole({ owner: { projectId }, roleId }));
   }
 

@@ -18,6 +18,10 @@ import { ProjectTemplateV2LinkStatus } from "./project-template-v2-types";
 
 export type TProjectTemplateV2DALFactory = ReturnType<typeof projectTemplateV2DALFactory>;
 
+// The time a statement runs, not the transaction start, so a value written after a lock is later than one written by
+// the transaction that held it. The typings only take a Date for these columns.
+const clockTimestamp = (tx: Knex) => tx.raw("clock_timestamp()") as unknown as Date;
+
 export const projectTemplateV2DALFactory = (db: TDbClient) => {
   const projectTemplateV2Orm = ormify(db, TableName.ProjectTemplateV2);
 
@@ -244,16 +248,18 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     }
   };
 
+  // Reads the primary: it guards a write, and a link an apply just committed has to count.
   const findManagingTemplates = async (
-    { resourceType, resourceIds }: { resourceType: string; resourceIds: string[] },
+    { projectId, resourceType, resourceIds }: { projectId: string; resourceType: string; resourceIds: string[] },
     tx?: Knex
   ) => {
     if (!resourceIds.length) return [];
     const link = TableName.ProjectTemplateV2ResourceLink;
     const template = TableName.ProjectTemplateV2;
     try {
-      return (await (tx || db.replicaNode())(link)
+      return (await (tx || db)(link)
         .join(template, `${template}.id`, `${link}.templateId`)
+        .where(`${link}.projectId`, projectId)
         .where(`${link}.resourceType`, resourceType)
         .whereIn(`${link}.resourceId`, resourceIds)
         .select(
@@ -285,6 +291,35 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     }
   };
 
+  // Records a full run on the locked template. lastAppliedAt is clock_timestamp(), so a retry queued after this commits
+  // is always later (see queueProjectsForRun).
+  const startApplyRun = async (
+    {
+      templateId,
+      runId,
+      revision,
+      actorType,
+      actorId
+    }: { templateId: string; runId: string; revision: number; actorType: string; actorId: string },
+    tx: Knex
+  ) => {
+    try {
+      const [template] = (await tx(TableName.ProjectTemplateV2)
+        .where({ id: templateId })
+        .update({
+          lastApplyRunId: runId,
+          lastAppliedRevision: revision,
+          lastAppliedAt: clockTimestamp(tx),
+          lastAppliedByActorType: actorType,
+          lastAppliedByActorId: actorId
+        })
+        .returning("*")) as TProjectTemplatesV2[];
+      return template;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Start project template v2 apply run" });
+    }
+  };
+
   const lockTemplate = async (id: string, mode: "update" | "share", tx: Knex) => {
     try {
       const query = tx(TableName.ProjectTemplateV2).where({ id }).first();
@@ -294,8 +329,9 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     }
   };
 
-  // One page of a run's projects, keyed by projectId. Queues only links this run hasn't queued yet, so a redelivered
-  // fan-out never resets a project that already finished; the returned ids are the ones that need an event.
+  // One page of a run's projects, keyed by projectId. Queues only links nothing queued since the run started, so a
+  // redelivered fan-out never resets a project that already finished or was retried; the returned ids are the ones
+  // that need an event. Both sides of that comparison come from clock_timestamp(), taken under the template's lock.
   const queueProjectsForRun = async (
     {
       templateId,
@@ -325,13 +361,20 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
           page.map((row) => row.projectId)
         )
         .where((qb) => {
-          void qb.whereNull("applyRunId").orWhereNot("applyRunId", runId);
+          void qb
+            .whereNull("applyQueuedAt")
+            .orWhere(
+              "applyQueuedAt",
+              "<",
+              tx(TableName.ProjectTemplateV2).where({ id: templateId }).select("lastAppliedAt")
+            );
         })
         .update({
           status: ProjectTemplateV2LinkStatus.Pending,
           applyRunId: runId,
           lastAttemptedRevision: revision,
-          lastError: null
+          lastError: null,
+          applyQueuedAt: clockTimestamp(tx)
         })
         .returning("projectId")) as { projectId: string }[];
       return {
@@ -359,7 +402,8 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
           status: ProjectTemplateV2LinkStatus.Pending,
           applyRunId: runId,
           lastAttemptedRevision: revision,
-          lastError: null
+          lastError: null,
+          applyQueuedAt: clockTimestamp(tx)
         })
         .returning("projectId")) as { projectId: string }[];
       if (!queued) return null;
@@ -557,6 +601,7 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     createProjectLink,
     findByIdInOrg,
     lockTemplate,
+    startApplyRun,
     queueProjectsForRun,
     queueProjectForRetry,
     lockProjectLink,

@@ -8,9 +8,12 @@ export enum ManagedResourceType {
   Identity = "identity"
 }
 
+export type TManagedResourceCheck = { projectId: string; resourceType: ManagedResourceType; resourceIds: string[] };
+
 export type TManagedResourceGuard = {
-  // Refuses when any of the resources is managed by a project template, naming the template.
-  assertNotManaged(input: { resourceType: ManagedResourceType; resourceIds: string[] }): Promise<void>;
+  // Refuses when any of the project's resources is managed by a project template, naming the template. Scoped to the
+  // project, so an id from another project finds nothing and the caller's own not-found check answers.
+  assertNotManaged(input: TManagedResourceCheck): Promise<void>;
 };
 
 export class ManagedResourceGuardPort implements TManagedResourceGuard {
@@ -20,7 +23,7 @@ export class ManagedResourceGuardPort implements TManagedResourceGuard {
     this.guard = guard;
   }
 
-  async assertNotManaged(input: { resourceType: ManagedResourceType; resourceIds: string[] }): Promise<void> {
+  async assertNotManaged(input: TManagedResourceCheck): Promise<void> {
     if (this.guard && input.resourceIds.length) await this.guard.assertNotManaged(input);
   }
 }

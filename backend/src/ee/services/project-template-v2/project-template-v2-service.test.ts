@@ -100,6 +100,7 @@ const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) =
     countSyncStatuses: vi.fn(async () => []),
     lockTemplate: vi.fn(async () => template as TProjectTemplatesV2 | undefined),
     updateById: vi.fn(async () => template),
+    startApplyRun: vi.fn(async () => template),
     queueProjectForRetry: vi.fn(
       async () => ({ projectId: "project-1", projectName: "web" }) as { projectId: string; projectName: string } | null
     ),
@@ -374,9 +375,8 @@ describe("project template v2 service", () => {
 
     const run = await service.applyTemplate({ actor, templateId: TEMPLATE_ID, revision: 3 });
 
-    expect(dal.updateById).toHaveBeenCalledWith(
-      TEMPLATE_ID,
-      expect.objectContaining({ lastApplyRunId: run.runId, lastAppliedRevision: 3 }),
+    expect(dal.startApplyRun).toHaveBeenCalledWith(
+      expect.objectContaining({ templateId: TEMPLATE_ID, runId: run.runId, revision: 3 }),
       expect.anything()
     );
     expect(eventEmitter.emit).toHaveBeenCalledWith(
@@ -391,7 +391,7 @@ describe("project template v2 service", () => {
     const run = await service.applyTemplate({ actor, templateId: TEMPLATE_ID, revision: 3, projectId: "project-1" });
 
     expect(run.retriedProject).toEqual({ projectId: "project-1", projectName: "web" });
-    expect(dal.updateById).not.toHaveBeenCalled();
+    expect(dal.startApplyRun).not.toHaveBeenCalled();
     expect(eventEmitter.emit).toHaveBeenCalledWith(
       [
         expect.objectContaining({

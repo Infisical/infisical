@@ -137,6 +137,7 @@ export class ProjectIdentityService implements TProjectIdentityService {
     const identity = await this.requireProjectIdentity(actor, projectId, identityId, { readFrom: ReadFrom.Primary });
     if (name !== undefined && name !== identity.name)
       await this.deps.managedResourceGuard?.assertNotManaged({
+        projectId,
         resourceType: ManagedResourceType.Identity,
         resourceIds: [identityId]
       });
@@ -182,6 +183,7 @@ export class ProjectIdentityService implements TProjectIdentityService {
     const identity = await this.requireProjectIdentity(actor, projectId, identityId);
     await this.deps.lifecycle.assertMayModify(actor, identityId);
     await this.deps.managedResourceGuard?.assertNotManaged({
+      projectId,
       resourceType: ManagedResourceType.Identity,
       resourceIds: [identityId]
     });

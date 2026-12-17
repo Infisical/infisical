@@ -175,8 +175,10 @@ const planEnvironments = (
     ...deleted.map((env) => ({ environmentId: env.id }))
   ].map((entry, index) => ({ ...entry, position: index + 1 }));
 
+  // Only a plan that adds environments is held to the limit, so a project already past it still gets other changes.
   const activeCount = items.length + own.length;
-  if (limits.exceedsEnvironmentLimit(activeCount))
+  const currentCount = state.environments.filter((env) => !env.isDeleted).length;
+  if (activeCount > currentCount && limits.exceedsEnvironmentLimit(activeCount))
     problems.push(
       `This project would have ${activeCount} environments, more than the ${limits.environmentLimit} your plan allows. Remove environments from the project or the template, or upgrade your plan.`
     );

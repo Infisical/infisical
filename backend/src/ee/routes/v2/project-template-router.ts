@@ -460,7 +460,7 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
       description:
         "List the environments, roles, memberships and machine identities in a project that its project template manages. They can only be changed from the template.",
       params: z.object({
-        projectId: z.string().trim().min(1).describe(ProjectTemplatesV2.LIST_MANAGED_RESOURCES.projectId)
+        projectId: z.string().trim().min(1).max(36).describe(ProjectTemplatesV2.LIST_MANAGED_RESOURCES.projectId)
       }),
       response: {
         200: z.object({
@@ -600,7 +600,7 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
       }),
       body: z.object({
         revision: z.number().int().min(1).describe(ProjectTemplatesV2.APPLY.revision),
-        projectId: z.string().trim().min(1).optional().describe(ProjectTemplatesV2.APPLY.projectId)
+        projectId: z.string().trim().min(1).max(36).optional().describe(ProjectTemplatesV2.APPLY.projectId)
       }),
       response: {
         202: z.object({

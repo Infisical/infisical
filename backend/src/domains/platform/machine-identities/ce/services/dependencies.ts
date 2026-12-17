@@ -581,6 +581,7 @@ export type TIdentityNameSearch = { searchTerm: string; limit: number; offset: n
 export type TIdentityTransaction = {
   // Reads on the caller's transaction, for a legacy read that runs inside one.
   findById(identityId: string): Promise<Identity | null>;
+  findByIds(identityIds: string[]): Promise<Identity[]>;
   createIdentity(input: {
     name: string;
     orgId: string;
