@@ -1,3 +1,5 @@
+import { Knex } from "knex";
+
 import { EventModificationType } from "@app/domains/platform/events/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -11,6 +13,7 @@ import { MAX_REPLICATION_DEPTH } from "@app/ee/services/secret-replication/secre
 import { BadRequestError, ConflictError, NotFoundError, throwIfClientDisconnected } from "@app/lib/errors";
 import { groupBy, unique } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
+import { logger } from "@app/lib/logger";
 import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 
 import { TProjectEnvDALFactory } from "../project-env/project-env-dal";
@@ -34,7 +37,11 @@ import {
   TCreatePinnedSecretImportDTO,
   TDeletePinnedSecretImportDTO,
   TGetSecretsFromPinnedImportsDTO,
+  TMovePinsOfUpdatedSecretsDTO,
+  TPinCreatedSecretsDTO,
   TPinnedImportSecrets,
+  TRemovePinsOfDeletedSecretsDTO,
+  TSyncPinnedImportDestinationsDTO,
   TUnpinnedImport,
   TUpdatePinnedSecretImportDTO
 } from "./secret-import-version-types";
@@ -43,6 +50,8 @@ type TSecretImportVersionServiceFactoryDep = {
   secretImportDAL: Pick<
     TSecretImportDALFactory,
     | "transaction"
+    | "find"
+    | "findByIds"
     | "findOne"
     | "findIncludingExpired"
     | "countByFolderId"
@@ -56,10 +65,24 @@ type TSecretImportVersionServiceFactoryDep = {
   >;
   secretImportVersionDAL: Pick<
     TSecretImportVersionDALFactory,
-    "batchInsert" | "delete" | "find" | "findPinsByImportFolderId" | "findPinnedVersionsByImportIds"
+    | "batchInsert"
+    | "delete"
+    | "find"
+    | "findPinsByImportFolderId"
+    | "findPinnedVersionsByImportIds"
+    | "pinLatestVersionsToDirectImports"
+    | "moveNewerPinsBySecretIds"
+    | "deletePinsBySecretIds"
   >;
   secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestSharedVersionsByFolderId">;
-  folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath" | "findByManySecretPath" | "lockFoldersForUpdate">;
+  folderDAL: Pick<
+    TSecretFolderDALFactory,
+    | "findBySecretPath"
+    | "findByManySecretPath"
+    | "findSecretPathByFolderIds"
+    | "lockFoldersForUpdate"
+    | "lockFoldersForShare"
+  >;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "findBySlugs" | "findById">;
   projectDAL: Pick<TProjectDALFactory, "checkProjectUpgradeStatus">;
   secretsPermissionService: Pick<TSecretsPermissionService, "getSecretsPermission">;
@@ -507,11 +530,103 @@ export const secretImportVersionServiceFactory = ({
     return unpinnedImportsBySourceFolderId;
   };
 
+  const pinCreatedSecrets = async ({ sourceFolder, secretIds }: TPinCreatedSecretsDTO, tx: Knex) => {
+    if (!secretIds.length) return [];
+    const directImports = await secretImportDAL.find(
+      { importEnv: sourceFolder.envId, importPath: sourceFolder.path, isPinned: true },
+      tx
+    );
+    if (!directImports.length) return [];
+
+    await folderDAL.lockFoldersForShare(unique(directImports.map(({ folderId }) => folderId)), tx);
+    return secretImportVersionDAL.pinLatestVersionsToDirectImports(
+      {
+        sourceFolderId: sourceFolder.id,
+        importEnv: sourceFolder.envId,
+        importPath: sourceFolder.path,
+        secretImportIds: directImports.map(({ id }) => id),
+        secretIds
+      },
+      tx
+    );
+  };
+
+  const movePinsOfUpdatedSecrets = async ({ sourceFolderId, secretIds }: TMovePinsOfUpdatedSecretsDTO, tx: Knex) => {
+    if (!secretIds.length) return [];
+    return secretImportVersionDAL.moveNewerPinsBySecretIds({ sourceFolderId, secretIds }, tx);
+  };
+
+  const removePinsOfDeletedSecrets = async ({ secretIds }: TRemovePinsOfDeletedSecretsDTO, tx: Knex) => {
+    if (!secretIds.length) return [];
+    return secretImportVersionDAL.deletePinsBySecretIds(secretIds, tx);
+  };
+
+  const syncPinnedImportDestinations = async ({
+    projectId,
+    orgId,
+    actor,
+    actorId,
+    secretImportIds
+  }: TSyncPinnedImportDestinationsDTO) => {
+    const importIds = unique(secretImportIds);
+    if (!importIds.length) return;
+    try {
+      const secretImports = await secretImportDAL.findByIds(importIds);
+      const destinationFolders = await folderDAL.findSecretPathByFolderIds(
+        projectId,
+        unique(secretImports.map(({ folderId }) => folderId))
+      );
+      const results = await Promise.allSettled(
+        destinationFolders.flatMap((destinationFolder) =>
+          destinationFolder
+            ? [
+                secretQueueService.syncSecrets({
+                  projectId,
+                  orgId,
+                  secretPath: destinationFolder.path,
+                  environmentSlug: destinationFolder.environmentSlug,
+                  environmentName: destinationFolder.environmentName,
+                  actorId,
+                  actor,
+                  _depth: 1,
+                  events: [
+                    {
+                      type: ProjectEvents.SecretImportMutation,
+                      projectId,
+                      secretPath: destinationFolder.path,
+                      environment: destinationFolder.environmentSlug
+                    }
+                  ]
+                })
+              ]
+            : []
+        )
+      );
+      results.forEach((result) => {
+        if (result.status === "rejected") {
+          logger.error(
+            result.reason,
+            `Failed to sync a pinned import destination after its pins changed [projectId=${projectId}]`
+          );
+        }
+      });
+    } catch (error) {
+      logger.error(
+        error,
+        `Failed to sync pinned import destinations after their pins changed [projectId=${projectId}]`
+      );
+    }
+  };
+
   return {
     createImport,
     updateImport,
     deleteImport,
     getSecretsFromPinnedImports,
-    findUnpinnedImportsInPinnedChains
+    findUnpinnedImportsInPinnedChains,
+    pinCreatedSecrets,
+    movePinsOfUpdatedSecrets,
+    removePinsOfDeletedSecrets,
+    syncPinnedImportDestinations
   };
 };

@@ -172,3 +172,179 @@ describe("getSecretByName", () => {
     expect(anotherPath).not.toBe(first);
   });
 });
+
+const managesSecrets = Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] as never });
+
+const makeDeleteService = ({ deletedRows }: { deletedRows: ReturnType<typeof secretRow>[] }) => {
+  const calls: string[] = [];
+  const TX = { name: "secret-write-transaction" };
+  const secretImportVersionService = {
+    removePinsOfDeletedSecrets: vi.fn(async () => {
+      calls.push("remove-pins");
+      return ["import-staging"];
+    }),
+    syncPinnedImportDestinations: vi.fn(async () => {
+      calls.push("sync-destinations");
+    })
+  };
+  const secretQueueService = {
+    syncSecrets: vi.fn(async () => {
+      calls.push("sync-source");
+    }),
+    removeSecretReminder: vi.fn()
+  };
+  const secretDAL = {
+    findOne: vi.fn(async ({ type }: { type: string }) => deletedRows.find((row) => row.type === type)),
+    find: vi.fn(async () => deletedRows.filter((row) => row.type === "shared")),
+    deleteMany: vi.fn(async () => deletedRows),
+    invalidateSecretCacheByProjectId: vi.fn(),
+    transaction: vi.fn(async <T>(cb: (tx: unknown) => Promise<T>) => {
+      const result = await cb(TX);
+      calls.push("commit");
+      return result;
+    })
+  };
+  const deps = {
+    secretsPermissionService: {
+      getSecretsPermission: vi.fn().mockResolvedValue({ permission: managesSecrets, folderGrants: FolderGrants.none() })
+    },
+    folderDAL: {
+      findBySecretPath: vi.fn().mockResolvedValue({
+        id: "source-folder",
+        envId: "env",
+        path: "/shared",
+        environment: { slug: "prod", name: "Production" }
+      })
+    },
+    secretDAL,
+    secretVersionDAL: { findLatestVersionMany: vi.fn().mockResolvedValue({}) },
+    folderCommitService: { createCommit: vi.fn() },
+    eventEmitter: { emit: vi.fn() },
+    secretQueueService,
+    secretImportVersionService,
+    kmsDataKeyService: {
+      createCipherPairWithDataKey: vi
+        .fn()
+        .mockResolvedValue({ decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob })
+    }
+  };
+  return {
+    service: secretV2BridgeServiceFactory(deps as unknown as TDeps),
+    calls,
+    TX,
+    secretImportVersionService,
+    secretQueueService
+  };
+};
+
+const deleteActor = () => actorContext({ principal: userPrincipal({ id: "user-1" }), org: actorOrg({ id: "org" }) });
+
+describe("deleting secrets that pinned imports hold", () => {
+  it("removes the pins of the shared secret in the delete's transaction and syncs the destinations after commit", async () => {
+    const { service, calls, TX, secretImportVersionService } = makeDeleteService({
+      deletedRows: [secretRow("A", "source-folder"), { ...secretRow("A-override", "source-folder"), type: "personal" }]
+    });
+
+    await service.deleteSecret({
+      actor: deleteActor(),
+      projectId: "project",
+      environment: "prod",
+      secretPath: "/shared",
+      secretName: "A",
+      type: SecretType.Shared
+    });
+
+    expect(secretImportVersionService.removePinsOfDeletedSecrets).toHaveBeenCalledWith({ secretIds: ["A"] }, TX);
+    expect(secretImportVersionService.syncPinnedImportDestinations).toHaveBeenCalledWith({
+      projectId: "project",
+      orgId: "org",
+      actor: "user",
+      actorId: "user-1",
+      secretImportIds: ["import-staging"]
+    });
+    expect(calls).toEqual(["remove-pins", "commit", "sync-source", "sync-destinations"]);
+  });
+
+  it("syncs no destination when only a personal override is deleted", async () => {
+    const { service, secretImportVersionService, secretQueueService } = makeDeleteService({
+      deletedRows: [{ ...secretRow("A", "source-folder"), type: "personal" }]
+    });
+
+    await service.deleteSecret({
+      actor: deleteActor(),
+      projectId: "project",
+      environment: "prod",
+      secretPath: "/shared",
+      secretName: "A",
+      type: SecretType.Personal
+    });
+
+    expect(secretImportVersionService.removePinsOfDeletedSecrets).toHaveBeenCalledWith(
+      { secretIds: [] },
+      expect.anything()
+    );
+    expect(secretImportVersionService.syncPinnedImportDestinations).not.toHaveBeenCalled();
+    expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
+  });
+
+  it("removes the pins of every shared secret a bulk delete removes", async () => {
+    const { service, calls, TX, secretImportVersionService } = makeDeleteService({
+      deletedRows: [secretRow("A", "source-folder"), secretRow("B", "source-folder")]
+    });
+
+    await service.deleteManySecret({
+      actor: deleteActor(),
+      projectId: "project",
+      environment: "prod",
+      secretPath: "/shared",
+      secrets: [{ secretKey: "A" }, { secretKey: "B" }]
+    });
+
+    expect(secretImportVersionService.removePinsOfDeletedSecrets).toHaveBeenCalledWith({ secretIds: ["A", "B"] }, TX);
+    expect(calls).toEqual(["remove-pins", "commit", "sync-destinations", "sync-source"]);
+  });
+
+  it("removes the pins in the caller's transaction and hands the changed imports back for the caller to sync", async () => {
+    const { service, secretImportVersionService } = makeDeleteService({
+      deletedRows: [secretRow("A", "source-folder")]
+    });
+    const callerTx = { name: "caller-transaction" };
+    const deferredPinnedImportSyncs: string[] = [];
+
+    await service.deleteManySecret({
+      actor: deleteActor(),
+      projectId: "project",
+      environment: "prod",
+      secretPath: "/shared",
+      secrets: [{ secretKey: "A" }],
+      tx: callerTx as never,
+      skipPostProcessing: true,
+      deferredPinnedImportSyncs
+    });
+
+    expect(secretImportVersionService.removePinsOfDeletedSecrets).toHaveBeenCalledWith({ secretIds: ["A"] }, callerTx);
+    expect(deferredPinnedImportSyncs).toEqual(["import-staging"]);
+    expect(secretImportVersionService.syncPinnedImportDestinations).not.toHaveBeenCalled();
+  });
+
+  it("leaves the pins to the reconcile job when a caller's transaction comes with nowhere to hand the changed imports back", async () => {
+    const { service, secretImportVersionService } = makeDeleteService({
+      deletedRows: [secretRow("A", "source-folder")]
+    });
+
+    await service.deleteManySecret({
+      actor: deleteActor(),
+      projectId: "project",
+      environment: "prod",
+      secretPath: "/shared",
+      secrets: [{ secretKey: "A" }],
+      tx: { name: "caller-transaction" } as never,
+      skipPostProcessing: true
+    });
+
+    expect(secretImportVersionService.removePinsOfDeletedSecrets).not.toHaveBeenCalled();
+    expect(secretImportVersionService.syncPinnedImportDestinations).toHaveBeenCalledWith(
+      expect.objectContaining({ secretImportIds: [] })
+    );
+  });
+});

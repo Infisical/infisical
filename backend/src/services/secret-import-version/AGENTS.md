@@ -14,10 +14,27 @@ folder.
 - **The replication worker skips pinned imports** (`secret-replication-service.ts` drops `isPinned` destinations).
   Without that, the first write at the source builds a reserved folder and copies secrets for a pinned import.
   `resyncSecretImportReplication` refuses them for the same reason.
-- **Pins are written in three places, all holding `folderDAL.lockFoldersForUpdate` on the destination folder**: the
-  create and repoint transactions (`pinSourceVersions`) and the `QueueName.SecretImportPinReconcile` worker
-  (`secret-import-version-queue.ts`, `reconcileImportPins`). A new writer must take the same lock, or a repoint and a
+- **Pins are written in four places.** The create and repoint transactions (`pinSourceVersions`) and the
+  `QueueName.SecretImportPinReconcile` worker (`secret-import-version-queue.ts`, `reconcileImportPins`) hold
+  `folderDAL.lockFoldersForUpdate` on the destination folder. The fourth is the secret write itself (next bullet). A
+  new writer that inserts or removes an import's whole set of pins must take the `FOR UPDATE` lock, or a repoint and a
   reconcile can interleave and leave pins from the old source.
+- **A secret write moves the pins in its own transaction**, from `secretV2BridgeService` (`createSecret`,
+  `updateSecret`, `deleteSecret` and the three bulk variants) through `pinCreatedSecrets`, `movePinsOfUpdatedSecrets`
+  and `removePinsOfDeletedSecrets`, shared secrets only. A create pins the new secret in the imports that read the
+  folder directly and holds `folderDAL.lockFoldersForShare` on their folders: that excludes a repoint, an import delete
+  and a reconcile without blocking secret writes into those folders, which a `FOR UPDATE` lock would. An update or a
+  delete changes every pin of the secret id, chained imports included, and takes no folder lock, because neither
+  inserts a pin and `moveNewerPinsBySecretIds` only moves one forward. These writes ignore secret change policies for
+  now. A bulk call that was handed a transaction (`providedTx`) moves pins only when the caller also passes
+  `deferredPinnedImportSyncs`, which collects the changed import ids for the caller to pass to
+  `syncPinnedImportDestinations` after its own commit; `pitService.processNewCommitRaw` does. Without it the call skips
+  the pins, since nothing would sync the destinations.
+- **After commit the write syncs each destination it changed** (`syncPinnedImportDestinations`), because the
+  reconcile worker finds those pins already right and syncs nothing for them. The worker still runs from the write's
+  own `syncSecrets`: it removes a pin a racing reconcile re-inserted for a deleted secret, and it is the only thing
+  that moves pins for writers that are not hooked (change request merge, rotation, honey tokens, moves, reference
+  rewrites, point-in-time rollback, and a new secret reaching a chained import).
 - **API reads serve pins through `fnSecretsV2FromImports`**, which calls `getSecretsFromPinnedImports` when it is given
   `secretImportVersionService` and the `folderIds` being read. The import queries keep filtering
   `isReplication = false`, so a caller that does not pass the service gets no pinned secrets: `secretV2BridgeService`

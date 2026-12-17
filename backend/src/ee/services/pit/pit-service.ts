@@ -27,6 +27,7 @@ import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { TSecretFolderServiceFactory } from "@app/services/secret-folder/secret-folder-service";
+import { TSecretImportVersionServiceFactory } from "@app/services/secret-import-version/secret-import-version-service";
 import { startDeferredFolderSizeCheck } from "@app/services/secret-v2-bridge/secret-size-limit-fns";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import { queueDeferredReferenceSyncs } from "@app/services/secret-v2-bridge/secret-v2-bridge-fns";
@@ -62,6 +63,7 @@ type TPitServiceFactoryDep = {
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "sumSecretBytesInFolder">;
   folderCommitDAL: Pick<TFolderCommitDALFactory, "transaction">;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets">;
+  secretImportVersionService: Pick<TSecretImportVersionServiceFactory, "syncPinnedImportDestinations">;
   licenseService: Pick<TLicenseService, "getPlan">;
 };
 
@@ -81,6 +83,7 @@ export const pitServiceFactory = ({
   secretV2BridgeDAL,
   folderCommitDAL,
   secretQueueService,
+  secretImportVersionService,
   licenseService
 }: TPitServiceFactoryDep) => {
   const getCommitsCount = async ({
@@ -625,6 +628,7 @@ export const pitServiceFactory = ({
     let approvalSideEffects: TCreateSecretApprovalSideEffectsDTO | undefined;
     let environmentName = environment;
     const deferredReferenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] = [];
+    const deferredPinnedImportSyncs: string[] = [];
     const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
     const response = await folderCommitDAL.transaction(async (trx) => {
       const targetFolder = await folderDAL.findBySecretPath(projectId, environment, secretPath, trx);
@@ -856,6 +860,7 @@ export const pitServiceFactory = ({
           tx: trx,
           skipPostProcessing: true,
           deferFolderSizeCheck: true,
+          deferredPinnedImportSyncs,
           commitChanges
         });
         secrets.created = newSecrets;
@@ -890,6 +895,7 @@ export const pitServiceFactory = ({
           skipPostProcessing: true,
           deferFolderSizeCheck: true,
           deferredReferenceSyncs,
+          deferredPinnedImportSyncs,
           commitChanges
         });
         secrets.updated = updatedSecrets;
@@ -921,6 +927,7 @@ export const pitServiceFactory = ({
           secrets: changes.secrets?.delete ?? [],
           tx: trx,
           skipPostProcessing: true,
+          deferredPinnedImportSyncs,
           commitChanges
         });
         secrets.deleted = deletedSecrets;
@@ -1004,6 +1011,14 @@ export const pitServiceFactory = ({
     }
 
     await queueDeferredReferenceSyncs(secretQueueService, deferredReferenceSyncs);
+
+    await secretImportVersionService.syncPinnedImportDestinations({
+      projectId,
+      orgId: actor.org.id,
+      actor: actor.principal.type,
+      actorId: actor.principal.id,
+      secretImportIds: deferredPinnedImportSyncs
+    });
 
     if (approvalSideEffects) {
       try {

@@ -9,6 +9,7 @@ import { ormify, selectAllTableCols, sqlNestRelationships } from "@app/lib/knex"
 export type TSecretImportVersionDALFactory = ReturnType<typeof secretImportVersionDALFactory>;
 
 const UPSERT_CHUNK_SIZE = 500;
+const SECRET_ID_CHUNK_SIZE = 1000;
 
 export const secretImportVersionDALFactory = (db: TDbClient) => {
   const secretImportVersionOrm = ormify(db, TableName.SecretImportVersion);
@@ -53,6 +54,116 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
       return changedCount;
     } catch (error) {
       throw new DatabaseError({ error, name: "Upsert newer pins" });
+    }
+  };
+
+  const latestSharedVersions = (tx: Knex, sourceFolderId: string, secretIds: string[]) =>
+    tx(TableName.SecretVersionV2)
+      .where("folderId", sourceFolderId)
+      .where("type", SecretType.Shared)
+      .whereIn("secretId", secretIds)
+      .distinctOn("secretId")
+      .orderBy([
+        { column: "secretId", order: "asc" },
+        { column: "version", order: "desc" }
+      ])
+      .select("id", "secretId", "version");
+
+  const pinLatestVersionsToDirectImports = async (
+    {
+      sourceFolderId,
+      importEnv,
+      importPath,
+      secretImportIds,
+      secretIds
+    }: {
+      sourceFolderId: string;
+      importEnv: string;
+      importPath: string;
+      secretImportIds: string[];
+      secretIds: string[];
+    },
+    tx: Knex
+  ) => {
+    try {
+      const lockedDirectImports = tx(TableName.SecretImport)
+        .whereIn("id", secretImportIds)
+        .where({ importEnv, importPath, isPinned: true })
+        .select("id");
+      const changedImportIds = new Set<string>();
+      for (const secretIdChunk of chunkArray(secretIds, SECRET_ID_CHUNK_SIZE)) {
+        // eslint-disable-next-line no-await-in-loop
+        const result = await tx.raw<{ rows: { secretImportId: string }[] }>(
+          `
+          INSERT INTO ?? ("secretImportId", "secretVersionId", "secretId")
+          SELECT pinned_import."id", latest."id", latest."secretId"
+          FROM (?) AS pinned_import
+          CROSS JOIN (?) AS latest
+          ON CONFLICT ("secretId", "secretImportId") DO UPDATE
+            SET "secretVersionId" = EXCLUDED."secretVersionId"
+            WHERE (SELECT "version" FROM ?? WHERE "id" = ??."secretVersionId")
+              < (SELECT "version" FROM ?? WHERE "id" = EXCLUDED."secretVersionId")
+          RETURNING "secretImportId"
+          `,
+          [
+            TableName.SecretImportVersion,
+            lockedDirectImports,
+            latestSharedVersions(tx, sourceFolderId, secretIdChunk),
+            TableName.SecretVersionV2,
+            TableName.SecretImportVersion,
+            TableName.SecretVersionV2
+          ]
+        );
+        result.rows.forEach(({ secretImportId }) => changedImportIds.add(secretImportId));
+      }
+      return Array.from(changedImportIds);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Pin latest versions to direct imports" });
+    }
+  };
+
+  const moveNewerPinsBySecretIds = async (
+    { sourceFolderId, secretIds }: { sourceFolderId: string; secretIds: string[] },
+    tx: Knex
+  ) => {
+    try {
+      const secretImportIds = new Set<string>();
+      for (const secretIdChunk of chunkArray(secretIds, SECRET_ID_CHUNK_SIZE)) {
+        // eslint-disable-next-line no-await-in-loop
+        const movedPins = (await tx(TableName.SecretImportVersion)
+          .update({ secretVersionId: tx.ref("latest.id") as unknown as string })
+          .updateFrom(latestSharedVersions(tx, sourceFolderId, secretIdChunk).as("latest"))
+          .where(`${TableName.SecretImportVersion}.secretId`, tx.ref("latest.secretId"))
+          .where(
+            "latest.version",
+            ">",
+            tx(TableName.SecretVersionV2)
+              .select("version")
+              .where("id", tx.ref("secretVersionId").withSchema(TableName.SecretImportVersion))
+          )
+          .returning(`${TableName.SecretImportVersion}.secretImportId`)) as { secretImportId: string }[];
+        movedPins.forEach(({ secretImportId }) => secretImportIds.add(secretImportId));
+      }
+      return Array.from(secretImportIds);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Move newer pins by secret ids" });
+    }
+  };
+
+  const deletePinsBySecretIds = async (secretIds: string[], tx: Knex) => {
+    try {
+      const secretImportIds = new Set<string>();
+      for (const secretIdChunk of chunkArray(secretIds, SECRET_ID_CHUNK_SIZE)) {
+        // eslint-disable-next-line no-await-in-loop
+        const deletedPins = await tx(TableName.SecretImportVersion)
+          .whereIn("secretId", secretIdChunk)
+          .delete()
+          .returning("secretImportId");
+        deletedPins.forEach(({ secretImportId }) => secretImportIds.add(secretImportId));
+      }
+      return Array.from(secretImportIds);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete pins by secret ids" });
     }
   };
 
@@ -136,6 +247,9 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
     ...secretImportVersionOrm,
     findPinsByImportFolderId,
     upsertNewerPins,
+    pinLatestVersionsToDirectImports,
+    moveNewerPinsBySecretIds,
+    deletePinsBySecretIds,
     findPinnedVersionsByImportIds,
     countPinnedKeysNotInDestination
   };

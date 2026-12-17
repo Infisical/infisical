@@ -565,6 +565,20 @@ export const secretFolderDALFactory = (db: TDbClient) => {
     }
   };
 
+  const lockFoldersForShare = async (folderIds: string[], tx: Knex) => {
+    if (!folderIds.length) return [];
+    try {
+      const folders = await tx(TableName.SecretFolder)
+        .whereIn("id", folderIds)
+        .orderBy("id")
+        .forShare()
+        .select(selectAllTableCols(TableName.SecretFolder));
+      return folders;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "lockFoldersForShare" });
+    }
+  };
+
   // Folders the user created. The root is created with the environment, and a reserved replication folder
   // is hidden and already bounded by the imports-per-folder cap, so neither counts. Null isReserved is a
   // folder from before that column. idx_secret_folders_env_id serves the envId lookup.
@@ -621,6 +635,7 @@ export const secretFolderDALFactory = (db: TDbClient) => {
     findByEnvId,
     findFoldersByRootAndIds,
     lockFoldersForUpdate,
+    lockFoldersForShare,
     countByEnvId,
     countByProject
   };

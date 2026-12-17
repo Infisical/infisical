@@ -1,4 +1,5 @@
 import { EventModificationType } from "@app/domains/platform/events/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
@@ -120,4 +121,26 @@ export type TFnToPinnedImportedSecret = {
   viewSecretValue: boolean;
   environment: string;
   secretPath: string;
+};
+
+export type TPinCreatedSecretsDTO = {
+  sourceFolder: { id: string; envId: string; path: string };
+  secretIds: string[];
+};
+
+export type TMovePinsOfUpdatedSecretsDTO = {
+  sourceFolderId: string;
+  secretIds: string[];
+};
+
+export type TRemovePinsOfDeletedSecretsDTO = {
+  secretIds: string[];
+};
+
+export type TSyncPinnedImportDestinationsDTO = {
+  projectId: string;
+  orgId: string;
+  actor: ActorType;
+  actorId: string;
+  secretImportIds: string[];
 };

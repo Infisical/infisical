@@ -2426,6 +2426,7 @@ export const registerRoutes = async (
     secretV2BridgeDAL,
     folderCommitDAL,
     secretQueueService,
+    secretImportVersionService,
     licenseService
   });
 
