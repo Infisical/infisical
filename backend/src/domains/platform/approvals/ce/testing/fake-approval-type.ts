@@ -37,6 +37,8 @@ export class FakeApprovalType implements TApprovalType {
 
   assertCanWithdraw?: TApprovalType["assertCanWithdraw"];
 
+  allowsSelfRejection?: boolean;
+
   cancelRefusedMessage?: string;
 
   revokeRefusedMessage?: string;

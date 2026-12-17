@@ -66,7 +66,11 @@ export type {
   TAutoApprovalDevice
 } from "./services/dependencies";
 
-export type { TApprovalPolicyService, TApprovalPolicyTransaction } from "./services/policies/service";
+export type {
+  TApprovalPolicyService,
+  TApprovalPolicyTransaction,
+  TPolicyChangesInput
+} from "./services/policies/service";
 export type { TApprovalRequestService, TPreApproveInput } from "./services/requests/service";
 export type { TApprovalAccessService, TApproverRoster, TAccessStatusResult } from "./services/access/service";
 export type { TApprovalDecisionService } from "./services/decisions/service";

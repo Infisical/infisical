@@ -234,28 +234,34 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
     if (request.isExpired(this.context.now())) await this.expireAndRefuse(requestId);
 
     const currentStep = request.stepInProgress();
-    const userGroupIds = await this.context.userGroupIds(actor, PRIMARY);
+    const isSelfRejection =
+      Boolean(this.context.findType(policyType)?.allowsSelfRejection) && request.requester.userId === actor.id;
 
-    await this.reviewChecks.assertCanReviewStep({
-      request: request.toJSON(),
-      stepApprovers: currentStep.approvers,
-      actor,
-      userGroupIds,
-      decision: ApprovalRequestApprovalDecision.Rejected
-    });
+    if (!isSelfRejection) {
+      const userGroupIds = await this.context.userGroupIds(actor, PRIMARY);
+      await this.reviewChecks.assertCanReviewStep({
+        request: request.toJSON(),
+        stepApprovers: currentStep.approvers,
+        actor,
+        userGroupIds,
+        decision: ApprovalRequestApprovalDecision.Rejected
+      });
+    }
 
     const rejected = await this.transactionRunner.run(async ({ stores, tx }) => {
       const locked = await stores.approvalRequestStore.findByIdForUpdate(requestId);
       if (!locked) throw new RuleViolationError({ message: NOT_PENDING });
       locked.assertPending();
-      const lockedStep = locked.stepInProgress();
 
-      const lockedGroupIds = await this.reviewChecks.assertCanReviewLockedStep(tx, {
-        stepApprovers: lockedStep.approvers,
-        actor
-      });
-
-      locked.reject(ApproverIdentity.of(actor.id, lockedGroupIds), comment, this.context.now());
+      if (isSelfRejection) {
+        locked.rejectAsRequester(actor.id, comment, this.context.now());
+      } else {
+        const lockedGroupIds = await this.reviewChecks.assertCanReviewLockedStep(tx, {
+          stepApprovers: locked.stepInProgress().approvers,
+          actor
+        });
+        locked.reject(ApproverIdentity.of(actor.id, lockedGroupIds), comment, this.context.now());
+      }
       const saved = await stores.approvalRequestStore.save(locked);
       await this.context.emitWithin(tx, ApprovalNotificationEvent.Rejected, [saved]);
       return saved;

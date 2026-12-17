@@ -89,6 +89,8 @@ export type TRequesterFilter = { id: string; isMachineIdentity: boolean };
 export type TApprovalRequestStore = {
   findById(id: string, options?: TReadOptions): Promise<ApprovalRequest | null>;
   findByIdForUpdate(id: string): Promise<ApprovalRequest | null>;
+  listPendingByPolicyForUpdate(policyId: string): Promise<ApprovalRequest[]>;
+  listIdsByPolicy(policyId: string): Promise<string[]>;
   // Deletes the scope's requests with their steps and decisions; their grants stay, with no request.
   deleteInScope(scope: { type: string; scopeType: string; scopeId: string }): Promise<void>;
   listByIds(ids: string[], options?: TReadOptions): Promise<ApprovalRequest[]>;
@@ -391,6 +393,8 @@ export type TApprovalType = {
   // Under the request's lock, before withdrawRequest cancels it and revokes its active grants: throws when the
   // product doesn't allow it (code signing refuses a request with no access left).
   assertCanWithdraw?(args: { request: TApprovalRequestView; activeGrants: TApprovalGrantView[]; now: Date }): void;
+  // The requester may reject their own pending request without being one of the step's approvers.
+  allowsSelfRejection?: boolean;
 };
 
 // A scope kind other than a project that policies of several types live on (a PKI Application). The product that owns

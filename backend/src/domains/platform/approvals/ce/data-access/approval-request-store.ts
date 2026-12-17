@@ -11,7 +11,7 @@ import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/li
 import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseError } from "@app/lib/errors";
 
-import { ApprovalRequest, TRequestPayloadEnvelope } from "../models/approval-request";
+import { ApprovalRequest, TApprovalRequestRecord, TRequestPayloadEnvelope } from "../models/approval-request";
 import { Approver, TApproverRecord } from "../models/approver";
 import { ApprovalRequestApprovalDecision, ApprovalRequestStatus, ApprovalRequestStepStatus } from "../models/enums";
 import { TRequestStepRecord } from "../models/request-step";
@@ -136,6 +136,27 @@ const evidenceLinksRecord =
         JSON.stringify([{ connectionId, subject, id: recordId }])
       ]);
 
+const insertSteps = async (knex: Knex, record: TApprovalRequestRecord): Promise<void> => {
+  if (!record.steps.length) return;
+  await knex(S).insert(
+    record.steps.map((step) => ({
+      id: step.id,
+      requestId: record.id,
+      stepNumber: step.stepNumber,
+      name: step.name,
+      status: step.status,
+      requiredApprovals: step.requiredApprovals,
+      notifyApprovers: step.notifyApprovers,
+      startedAt: step.startedAt,
+      completedAt: step.completedAt
+    }))
+  );
+  const eligible = record.steps.flatMap((step) =>
+    step.approvers.map((approver) => ({ stepId: step.id, ...Approver.restore(approver).toColumns() }))
+  );
+  if (eligible.length) await knex(E).insert(eligible);
+};
+
 const reload = async (knex: Knex, id: string): Promise<ApprovalRequest | null> => {
   const row = (await knex(Q).where({ id }).first()) as TApprovalRequests | undefined;
   return row ? (await withSteps(knex, [row]))[0] : null;
@@ -161,6 +182,28 @@ export class ApprovalRequestStore implements TApprovalRequestStore {
       return row ? (await withSteps(knex, [row]))[0] : null;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find approval request for update" });
+    }
+  }
+
+  async listIdsByPolicy(policyId: string): Promise<string[]> {
+    try {
+      const rows = (await this.connection.writer()(Q).where({ policyId }).select("id")) as { id: string }[];
+      return rows.map((row) => row.id);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List approval request ids by policy" });
+    }
+  }
+
+  async listPendingByPolicyForUpdate(policyId: string): Promise<ApprovalRequest[]> {
+    try {
+      const knex = this.connection.writer();
+      const rows = (await knex(Q)
+        .where({ policyId, status: ApprovalRequestStatus.Pending })
+        .orderBy("id")
+        .forUpdate()) as TApprovalRequests[];
+      return await withSteps(knex, rows);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List pending approval requests for update" });
     }
   }
 
@@ -261,25 +304,7 @@ export class ApprovalRequestStore implements TApprovalRequestStore {
         ...(record.autoApprovalEvidence ? { autoApprovalEvidence: JSON.stringify(record.autoApprovalEvidence) } : {}),
         ...(record.autoApprovedAt ? { autoApprovedAt: record.autoApprovedAt } : {})
       } as TApprovalRequestsInsert);
-      if (record.steps.length) {
-        await knex(S).insert(
-          record.steps.map((step) => ({
-            id: step.id,
-            requestId: record.id,
-            stepNumber: step.stepNumber,
-            name: step.name,
-            status: step.status,
-            requiredApprovals: step.requiredApprovals,
-            notifyApprovers: step.notifyApprovers,
-            startedAt: step.startedAt,
-            completedAt: step.completedAt
-          }))
-        );
-        const eligible = record.steps.flatMap((step) =>
-          step.approvers.map((approver) => ({ stepId: step.id, ...Approver.restore(approver).toColumns() }))
-        );
-        if (eligible.length) await knex(E).insert(eligible);
-      }
+      await insertSteps(knex, record);
       return (await reload(knex, record.id))!;
     } catch (error) {
       throw new DatabaseError({ error, name: "Create approval request" });
@@ -294,6 +319,12 @@ export class ApprovalRequestStore implements TApprovalRequestStore {
       updated = await knex(Q)
         .where({ id: record.id, status: request.persistedStatus as string })
         .update({ status: record.status, currentStep: record.currentStep });
+      if (updated && request.hasReplacedSteps) {
+        // Eligible approvers and decisions cascade with the steps.
+        await knex(S).where({ requestId: record.id }).delete();
+        await insertSteps(knex, record);
+        return (await reload(knex, record.id))!;
+      }
       if (updated) {
         for (const step of record.steps) {
           // eslint-disable-next-line no-await-in-loop

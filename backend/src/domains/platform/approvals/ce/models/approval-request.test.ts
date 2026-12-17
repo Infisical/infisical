@@ -166,6 +166,29 @@ describe("ApprovalRequest", () => {
   });
 
   describe("bypass", () => {
+    test("should keep the bypasser's earlier approval instead of recording a second one", () => {
+      // Setup
+      const request = ApprovalRequest.open(
+        openInput({
+          policy: {
+            ...openInput().policy,
+            steps: [
+              { name: null, requiredApprovals: 2, notifyApprovers: false, approvers: [user("requester"), user("bob")] }
+            ]
+          }
+        }),
+        NOW
+      );
+      request.approve(ApproverIdentity.of("requester", []), null, NOW);
+
+      // Action
+      request.bypass("requester", LATER);
+
+      // Assert
+      expect(request.steps[0].approvals.map((approval) => approval.approverUserId)).toEqual(["requester"]);
+      expect(request.status).toBe(ApprovalRequestStatus.Approved);
+    });
+
     test("should complete every step and approve with the bypasser's decision on the current step", () => {
       const request = ApprovalRequest.open(openInput(), NOW);
 
@@ -255,5 +278,50 @@ describe("Requester", () => {
     expect(() =>
       Requester.create({ requesterId: "user-1", machineIdentityId: "mi-1", requesterName: "x", requesterEmail: "" })
     ).toThrow(RuleViolationError);
+  });
+
+  describe("resnapshotSteps", () => {
+    test("should restart a pending request from the first step with the new steps, dropping decisions", () => {
+      // Setup
+      const request = ApprovalRequest.open(openInput(), NOW);
+      request.approve(alice, null, NOW);
+
+      // Action
+      request.resnapshotSteps(
+        [{ name: null, requiredApprovals: 1, notifyApprovers: false, approvers: [user("dave")] }],
+        LATER
+      );
+
+      // Assert
+      expect([request.toJSON().currentStep, request.hasReplacedSteps]).toEqual([1, true]);
+      expect(request.steps.map((step) => [step.status, step.approvers, step.approvals.length])).toEqual([
+        [ApprovalRequestStepStatus.InProgress, [user("dave")], 0]
+      ]);
+    });
+
+    test("should refuse a request that is no longer pending", () => {
+      // Setup
+      const request = ApprovalRequest.open(openInput(), NOW);
+      request.cancel();
+
+      // Action
+      const resnapshot = () => request.resnapshotSteps([], LATER);
+
+      // Assert
+      expect(resnapshot).toThrow(RuleViolationError);
+    });
+  });
+
+  describe("rejectAsRequester", () => {
+    test("should refuse anyone but the requester", () => {
+      // Setup
+      const request = ApprovalRequest.open(openInput(), NOW);
+
+      // Action
+      const reject = () => request.rejectAsRequester("alice", null, LATER);
+
+      // Assert
+      expect(reject).toThrow(PermissionDeniedError);
+    });
   });
 });

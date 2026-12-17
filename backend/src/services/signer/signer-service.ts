@@ -1159,7 +1159,7 @@ export const signerServiceFactory = ({
             }
           }
 
-          await approvalPolicies.changeScopePolicyRules(policy.id, {
+          await approvalPolicies.changePolicy(policy.id, {
             steps: toSignerPolicySteps(approvalPolicy.steps),
             constraints: {
               maxSignings: effectiveConstraints.maxSignings ?? null,

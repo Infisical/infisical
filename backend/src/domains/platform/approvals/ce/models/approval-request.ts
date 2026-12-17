@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+import { PermissionDeniedError, RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 
 import { Approver, TApproverRecord } from "./approver";
 import { ApproverIdentity } from "./approver-identity";
@@ -71,8 +71,11 @@ export class ApprovalRequest {
     readonly autoApprovalEvidence: unknown,
     readonly createdAt: Date,
     readonly updatedAt: Date,
-    private readonly requestSteps: RequestStep[]
+    private requestSteps: RequestStep[]
   ) {}
+
+  // Set by resnapshotSteps, so the store replaces the step rows instead of updating them.
+  private stepsReplaced = false;
 
   static open(input: TOpenApprovalRequestInput, now: Date = new Date()): ApprovalRequest {
     return ApprovalRequest.build(input, ApprovalRequestStatus.Pending, null, now);
@@ -266,6 +269,38 @@ export class ApprovalRequest {
     step.recordRejection(identity.userId, comment ?? null, now);
     this.currentStatus = ApprovalRequestStatus.Rejected;
     return ReviewOutcome.rejected();
+  }
+
+  // A type that lets requesters withdraw their own request this way (secret access) records it as a rejection on the
+  // step in progress, whether or not the requester is one of its approvers.
+  rejectAsRequester(userId: string, comment: string | null | undefined, now: Date = new Date()): ReviewOutcome {
+    this.assertPending();
+    if (this.requester.userId !== userId) {
+      throw new PermissionDeniedError({ message: "You are not an eligible approver for this step" });
+    }
+    this.stepInProgress().recordRejection(userId, comment ?? null, now);
+    this.currentStatus = ApprovalRequestStatus.Rejected;
+    return ReviewOutcome.rejected();
+  }
+
+  // A policy whose scope changed asks its pending requests again from the first step, with its current approvers.
+  // Decisions already recorded are dropped with the old steps.
+  resnapshotSteps(policySteps: TPolicyStepRecord[], now: Date = new Date()): void {
+    this.assertPending();
+    this.requestSteps = policySteps.map((step, index) => {
+      const stepNumber = index + 1;
+      return RequestStep.fromPolicyStep(this.id, step, stepNumber, {
+        status: stepNumber === 1 ? ApprovalRequestStepStatus.InProgress : ApprovalRequestStepStatus.Pending,
+        startedAt: stepNumber === 1 ? now : null,
+        completedAt: null
+      });
+    });
+    this.stepNumber = 1;
+    this.stepsReplaced = true;
+  }
+
+  get hasReplacedSteps(): boolean {
+    return this.stepsReplaced;
   }
 
   // Break-glass: the requester approves their own request past every step. The caller checked eligibility, and the

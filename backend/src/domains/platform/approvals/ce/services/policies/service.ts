@@ -56,7 +56,20 @@ export type TScopeConfiguration = {
 
 export type TApprovalPolicyTransaction = {
   createScopePolicy(input: TCreateApprovalPolicyInput): Promise<{ id: string }>;
-  changeScopePolicyRules(policyId: string, rules: { steps: TPolicyStepRecord[]; constraints: unknown }): Promise<void>;
+  // Takes a share lock that a policy update waits out, for a request checked against the policy as it stands.
+  lockForShare(policyId: string): Promise<TApprovalPolicyView | null>;
+  // Takes the row lock an update holds; false when the policy is gone.
+  lockForUpdate(policyId: string): Promise<boolean>;
+  // Changes only what the caller passes.
+  changePolicy(policyId: string, changes: TPolicyChangesInput): Promise<void>;
+};
+
+export type TPolicyChangesInput = {
+  name?: string;
+  enforcementLevel?: EnforcementLevel;
+  constraints?: unknown;
+  steps?: TPolicyStepRecord[];
+  bypassers?: TApprovalApprover[];
 };
 
 export type TApprovalPolicyService = {
@@ -217,12 +230,21 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
         runner.run(async ({ stores }) => ({
           id: (await stores.approvalPolicyStore.create(ApprovalPolicy.create(input))).id
         })),
-      changeScopePolicyRules: (policyId, { steps, constraints }) =>
+      lockForShare: (policyId) =>
+        runner.run(
+          async ({ stores }) => (await stores.approvalPolicyStore.findByIdForShare(policyId))?.toJSON() ?? null
+        ),
+      lockForUpdate: (policyId) =>
+        runner.run(async ({ stores }) => Boolean(await stores.approvalPolicyStore.findByIdForUpdate(policyId))),
+      changePolicy: (policyId, { name, enforcementLevel, constraints, steps, bypassers }) =>
         runner.run(async ({ stores }) => {
           const policy = await stores.approvalPolicyStore.findByIdForUpdate(policyId);
           if (!policy) throw new EntityNotFoundError({ message: "Policy not found" });
-          policy.changeSteps(steps);
-          policy.changeConstraints(constraints);
+          if (name !== undefined) policy.rename(name);
+          if (enforcementLevel !== undefined) policy.changeEnforcement(enforcementLevel);
+          if (constraints !== undefined) policy.changeConstraints(constraints);
+          if (steps !== undefined) policy.changeSteps(steps);
+          if (bypassers !== undefined) policy.changeBypassers(bypassers);
           await stores.approvalPolicyStore.save(policy);
         })
     };

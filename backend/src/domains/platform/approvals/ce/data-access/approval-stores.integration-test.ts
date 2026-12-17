@@ -271,4 +271,30 @@ describe("Approval stores", () => {
     expect(await ctx.policies.findById(policy.id, primary)).toBeNull();
     expect((await ctx.grants.findById(grant.id, primary))?.requestId).toBeNull();
   });
+
+  test("should replace a pending request's steps and drop their decisions", async () => {
+    const ctx = await setup();
+    const policy = await ctx.policies.create(newPolicy(ctx));
+    const created = await ctx.requests.create(openRequest(ctx, policy));
+    created.approve(ApproverIdentity.of(ctx.approverA.id, []), null);
+    await ctx.requests.save(created);
+
+    const [pending] = await h.db.transaction(async (trx) =>
+      new ApprovalRequestStore(singleStoreConnection(trx)).listPendingByPolicyForUpdate(policy.id)
+    );
+    pending.resnapshotSteps([
+      {
+        name: null,
+        requiredApprovals: 1,
+        notifyApprovers: false,
+        approvers: [{ type: ApproverType.User, id: ctx.approverB.id }]
+      }
+    ]);
+    await ctx.requests.save(pending);
+
+    const stored = (await ctx.requests.findById(created.id, primary))!;
+    expect([stored.toJSON().currentStep, stored.steps.length, stored.steps[0].approvals.length]).toEqual([1, 1, 0]);
+    expect(stored.steps[0].approvers).toEqual([{ type: ApproverType.User, id: ctx.approverB.id }]);
+    expect(await ctx.requests.listIdsByPolicy(policy.id)).toEqual([created.id]);
+  });
 });

@@ -123,18 +123,20 @@ export class InMemoryApprovalRequestStore implements TApprovalRequestStore {
       throw new StateConflictError({ message: "Request is not pending" });
     }
     const record = clone(request.toJSON());
-    const steps = stored.steps.map((step) => {
-      const next = record.steps.find((candidate) => candidate.id === step.id);
-      if (!next) return step;
-      const known = new Set(step.approvals.map((approval) => approval.id));
-      return {
-        ...step,
-        status: next.status,
-        startedAt: next.startedAt,
-        completedAt: next.completedAt,
-        approvals: [...step.approvals, ...next.approvals.filter((approval) => !known.has(approval.id))]
-      };
-    });
+    const steps = request.hasReplacedSteps
+      ? record.steps
+      : stored.steps.map((step) => {
+          const next = record.steps.find((candidate) => candidate.id === step.id);
+          if (!next) return step;
+          const known = new Set(step.approvals.map((approval) => approval.id));
+          return {
+            ...step,
+            status: next.status,
+            startedAt: next.startedAt,
+            completedAt: next.completedAt,
+            approvals: [...step.approvals, ...next.approvals.filter((approval) => !known.has(approval.id))]
+          };
+        });
     this.rows.set(request.id, {
       ...stored,
       status: record.status,
@@ -207,5 +209,15 @@ export class InMemoryApprovalRequestStore implements TApprovalRequestStore {
         if (grant.requestId === row.id) Object.assign(grant, { requestId: null });
       });
     });
+  }
+
+  async listIdsByPolicy(policyId: string) {
+    return this.select((row) => row.policyId === policyId).map((row) => row.id);
+  }
+
+  async listPendingByPolicyForUpdate(policyId: string) {
+    return InMemoryApprovalRequestStore.toModels(
+      this.select((row) => row.policyId === policyId && row.status === ApprovalRequestStatus.Pending)
+    );
   }
 }

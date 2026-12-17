@@ -136,7 +136,9 @@ export class RequestStep {
   }
 
   // Break-glass approves on behalf of the step without counting toward it.
+  // An approval the user already gave on the step stands for the bypass.
   recordBypass(userId: string, now: Date): void {
+    if (this.hasApprovalFrom(userId)) return;
     this.record(userId, ApprovalRequestApprovalDecision.Approved, null, now);
   }
 

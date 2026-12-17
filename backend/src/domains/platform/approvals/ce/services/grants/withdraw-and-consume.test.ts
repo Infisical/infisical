@@ -159,7 +159,7 @@ describe("scope policies and purge", () => {
       })
     );
     await h.memory.transactionRunner.run(({ tx }) =>
-      h.policies.within(tx).changeScopePolicyRules(created.id, {
+      h.policies.within(tx).changePolicy(created.id, {
         steps: [
           {
             name: null,

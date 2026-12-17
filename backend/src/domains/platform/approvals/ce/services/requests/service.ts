@@ -1,4 +1,4 @@
-import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import {
   ProjectPermissionApprovalRequestActions,
@@ -94,6 +94,11 @@ export type TApprovalRequestService = {
     ): Promise<{ request: TApprovalRequestRecord; notifyApprovers: () => Promise<void> }>;
     // Reads the requests through the caller's transaction, which may hold their row locks.
     findUndecidablePendingRequestIds(requestIds: string[]): Promise<Set<string>>;
+    // Locks the policy's pending requests until the caller commits and says how many there are.
+    lockPendingRequests(policyId: string): Promise<number>;
+    // Restarts the policy's pending requests from the first step with the policy's steps as the caller's
+    // transaction sees them. For a type whose policy changes what its pending requests may be granted.
+    resnapshotPendingSteps(policyId: string): Promise<void>;
   };
   createRequestFromPolicy(
     input: TCreateRequestFromPolicyInput
@@ -204,7 +209,24 @@ export class ApprovalRequestService implements TApprovalRequestService {
       findUndecidablePendingRequestIds: async (requestIds: string[]) =>
         this.undecidableAmong(
           requestIds.length ? await runner.run(({ stores }) => stores.approvalRequestStore.listByIds(requestIds)) : []
-        )
+        ),
+      lockPendingRequests: (policyId: string) =>
+        runner.run(
+          async ({ stores }) => (await stores.approvalRequestStore.listPendingByPolicyForUpdate(policyId)).length
+        ),
+      resnapshotPendingSteps: (policyId: string) =>
+        runner.run(async ({ stores }) => {
+          const pending = await stores.approvalRequestStore.listPendingByPolicyForUpdate(policyId);
+          if (!pending.length) return;
+          const policy = await stores.approvalPolicyStore.findById(policyId, PRIMARY);
+          if (!policy) throw new EntityNotFoundError({ message: "Policy not found" });
+          const now = this.context.now();
+          for (const request of pending) {
+            request.resnapshotSteps(policy.snapshotSteps(), now);
+            // eslint-disable-next-line no-await-in-loop
+            await stores.approvalRequestStore.save(request);
+          }
+        })
     };
   }
 

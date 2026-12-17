@@ -3,6 +3,7 @@ import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions"
 import { logger } from "@app/lib/logger";
 
 import { ApprovalGrant } from "../../models/approval-grant";
+import { TApprovalRequestRecord } from "../../models/approval-request";
 import { BypassReason } from "../../models/bypass-reason";
 import {
   ApprovalNotificationEvent,
@@ -37,6 +38,9 @@ export type TApprovalLifecycleTransaction = {
     spec: TApprovalGrantSpec,
     breakGlass: { bypassReason: string } | null
   ): Promise<TApprovalGrantView>;
+  // Deletes a policy a product authorized deleting: cancels its pending requests and revokes the active grants of
+  // all its requests. Returns the revoked grants, for the product to undo their access in the same transaction.
+  deletePolicy(policyId: string, input: { revokedByUserId: string | null }): Promise<TApprovalGrantView[]>;
 };
 
 export type TApprovalLifecycleService = {
@@ -46,6 +50,10 @@ export type TApprovalLifecycleService = {
   notifyApprovedActionFailed(request: { id: string; type: string }, failureReason: string): Promise<void>;
   // Returns how many requests it expired.
   expireOverdueRequests(): Promise<number>;
+  // Marks one pending request past its expiry as expired, for a product that found it so.
+  expireRequestIfOverdue(requestId: string): Promise<void>;
+  // Cancels one pending request a product authorized cancelling. Null when it is gone or no longer pending.
+  cancelPendingRequest(requestId: string): Promise<TApprovalRequestRecord | null>;
   // Marks active grants past their expiry as expired; reads already treat them as expired. Returns how many.
   expireOverdueGrants(): Promise<number>;
 };
@@ -77,8 +85,48 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
             ApprovalGrant.issue(spec, stored, bypass, this.context.now())
           );
           return grant.toJSON();
+        }),
+      deletePolicy: (policyId, { revokedByUserId }) =>
+        transactionRunner.run(async ({ stores }) => {
+          const cancelled = await stores.approvalRequestStore.closePending(
+            { policyId },
+            ApprovalRequestStatus.Cancelled
+          );
+          await this.context.emitWithin(tx, ApprovalRequestClosure.Cancelled, cancelled);
+          const requestIds = await stores.approvalRequestStore.listIdsByPolicy(policyId);
+          const grants = await stores.approvalGrantStore.listByRequestIds(requestIds);
+          const revoked: TApprovalGrantView[] = [];
+          for (const grant of grants.filter((candidate) => candidate.status === ApprovalRequestGrantStatus.Active)) {
+            grant.revoke(revokedByUserId, null, this.context.now());
+            // eslint-disable-next-line no-await-in-loop
+            revoked.push((await stores.approvalGrantStore.save(grant)).toJSON());
+          }
+          await stores.approvalPolicyStore.deleteById(policyId);
+          return revoked;
         })
     };
+  }
+
+  async expireRequestIfOverdue(requestId: string) {
+    await this.transactionRunner.run(async ({ stores, tx }) => {
+      const request = await stores.approvalRequestStore.findByIdForUpdate(requestId);
+      if (!request?.isPending || !request.isExpired(this.context.now())) return;
+      request.expire(this.context.now());
+      await this.context.emitWithin(tx, ApprovalRequestClosure.Expired, [
+        await stores.approvalRequestStore.save(request)
+      ]);
+    });
+  }
+
+  async cancelPendingRequest(requestId: string) {
+    return this.transactionRunner.run(async ({ stores, tx }) => {
+      const request = await stores.approvalRequestStore.findByIdForUpdate(requestId);
+      if (!request?.isPending) return null;
+      request.cancel();
+      const cancelled = await stores.approvalRequestStore.save(request);
+      await this.context.emitWithin(tx, ApprovalRequestClosure.Cancelled, [cancelled]);
+      return cancelled.toJSON();
+    });
   }
 
   // Nothing waits on it, so it logs instead of throwing.

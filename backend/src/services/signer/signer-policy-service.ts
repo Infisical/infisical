@@ -441,7 +441,7 @@ export const signerPolicyServiceFactory = ({
     const policyId = signer.approvalPolicyId;
 
     await membershipDAL.transaction(async (tx) => {
-      await approvalPolicyService.within(sealKnexTransaction(tx)).changeScopePolicyRules(policyId, {
+      await approvalPolicyService.within(sealKnexTransaction(tx)).changePolicy(policyId, {
         steps: toSignerPolicySteps(dto.steps),
         constraints: {
           maxSignings: effectiveConstraints.maxSignings ?? null,

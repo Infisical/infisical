@@ -42,6 +42,9 @@ export type TApprovalGrantTransaction = {
   lockActive(grantId: string): Promise<TApprovalGrantView | null>;
   // Marks an active grant expired: used up, or past its window. A grant another writer already closed is left as is.
   expire(grantId: string): Promise<void>;
+  // Revokes an active grant for a product that authorized the revocation and undoes the access in the same
+  // transaction (a secret access privilege). Null when the grant is gone or no longer active.
+  revokeActive(grantId: string, revokedByUserId: string | null): Promise<TApprovalGrantView | null>;
 };
 
 const INSUFFICIENT_PRIVILEGES = "User has insufficient privileges";
@@ -209,6 +212,13 @@ export class ApprovalGrantService implements TApprovalGrantService {
           if (grant?.status !== ApprovalRequestGrantStatus.Active) return;
           grant.expire();
           await stores.approvalGrantStore.save(grant);
+        }),
+      revokeActive: (grantId, revokedByUserId) =>
+        runner.run(async ({ stores }) => {
+          const grant = await stores.approvalGrantStore.findByIdForUpdate(grantId);
+          if (grant?.status !== ApprovalRequestGrantStatus.Active) return null;
+          grant.revoke(revokedByUserId, null, this.context.now());
+          return (await stores.approvalGrantStore.save(grant)).toJSON();
         })
     };
   }
