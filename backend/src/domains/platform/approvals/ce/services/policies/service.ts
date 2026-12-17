@@ -227,9 +227,9 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
     const runner = this.transactionRunner.within(tx);
     return {
       createScopePolicy: (input) =>
-        runner.run(async ({ stores }) => ({
-          id: (await stores.approvalPolicyStore.create(ApprovalPolicy.create(input))).id
-        })),
+        runner.run(async ({ stores }) =>
+          (await stores.approvalPolicyStore.create(ApprovalPolicy.create(input))).toJSON()
+        ),
       lockForShare: (policyId) =>
         runner.run(
           async ({ stores }) => (await stores.approvalPolicyStore.findByIdForShare(policyId))?.toJSON() ?? null
