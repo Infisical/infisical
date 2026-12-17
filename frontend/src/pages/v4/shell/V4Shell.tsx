@@ -395,7 +395,7 @@ export const V4Shell = ({
           ? [
               {
                 label: stackName ?? "Stack",
-                href: resolve(`${base}${at.sections[0].items[0].path}`)
+                href: `${base}${at.sections[0].items[0].path}`
               }
             ]
           : []),
