@@ -517,7 +517,6 @@ import { injectIdentity } from "../plugins/auth/inject-identity";
 import { identityLoginRateLimit } from "../plugins/identity-login-rate-limit";
 import { injectPamProjectId } from "../plugins/inject-pam-project-id";
 import { injectRateLimits } from "../plugins/inject-rate-limits";
-import { orgRateLimit } from "../plugins/org-rate-limit";
 import { forwardWritesToPrimary } from "../plugins/primary-forwarding-mode";
 import { secretReadConcurrencyLimit } from "../plugins/secret-read-concurrency-limit";
 import { secretsOrgBudget } from "../plugins/secrets-org-budget";
@@ -4657,7 +4656,6 @@ export const registerRoutes = async (
   await server.register(injectActorContext);
   await server.register(injectPamProjectId);
   await server.register(injectRateLimits);
-  await server.register(orgRateLimit, { keyStore });
   await server.register(secretsOrgBudget, { keyStore });
   await server.register(identityLoginRateLimit, {
     keyStore,

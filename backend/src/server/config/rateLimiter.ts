@@ -1,4 +1,4 @@
-import type { RateLimitOptions, RateLimitPluginOptions } from "@fastify/rate-limit";
+import type { CreateRateLimitOptions, RateLimitOptions, RateLimitPluginOptions } from "@fastify/rate-limit";
 
 import { getConfig } from "@app/lib/config/env";
 import { buildRedisFromConfig } from "@app/lib/config/redis";
@@ -53,16 +53,21 @@ export const globalRateLimiterCfg = (): RateLimitPluginOptions => {
 
 type TRateLimitRequest = Parameters<NonNullable<RateLimitOptions["keyGenerator"]>>[0];
 
-// Authenticated routes count per caller, not per IP: the budget is the caller's org plan, many callers share NAT and
-// sandbox egress addresses, and an IP can be rotated or (without TRUSTED_PROXY_CIDRS) forged. The auth plugins set
-// req.actor in onRequest, so this only sees it from a preValidation limiter; anything without one falls back to IP.
-// The org is part of the key because the max comes from that org's plan.
+// Per caller within its org; per IP when the request has no caller.
 export const actorOrIpKey =
   (bucket: string) =>
   (req: TRateLimitRequest): string => {
     const { actor } = req;
     return actor?.id ? `${bucket}:${actor.orgId ?? ""}:${actor.type}:${actor.id}` : req.realIp;
   };
+
+// Applied in inject-rate-limits.ts to every authenticated request, on top of the route's own limit.
+export const orgRateLimit: CreateRateLimitOptions = {
+  timeWindow: 60 * 1000,
+  max: (req) => req.rateLimits.orgLimit ?? 0,
+  keyGenerator: (req) => `org:${req.actor.rootOrgId}`,
+  skipOnError: true
+};
 
 // GET endpoints
 export const readLimit: RateLimitOptions = {

@@ -1,13 +1,16 @@
 import fp from "fastify-plugin";
 
+import { RateLimitError } from "@app/lib/errors";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
-import { DEFAULT_RATE_LIMITS } from "@app/server/config/rateLimiter";
+import { DEFAULT_RATE_LIMITS, orgRateLimit } from "@app/server/config/rateLimiter";
 
 export const injectRateLimits = fp(async (server) => {
   server.decorateRequest("rateLimits");
   server.decorateRequest("rateLimitPlanSlug", null);
-  server.addHook("onRequest", async (req) => {
+  const checkOrgLimit = server.hasDecorator("createRateLimit") ? server.createRateLimit(orgRateLimit) : null;
+
+  server.addHook("onRequest", async (req, reply) => {
     if (!req.auth?.orgId) {
       req.rateLimits = DEFAULT_RATE_LIMITS;
       return;
@@ -27,5 +30,14 @@ export const injectRateLimits = fp(async (server) => {
       secretsLimit: rateLimits?.secretsLimit ?? DEFAULT_RATE_LIMITS.secretsLimit,
       orgLimit: rateLimits?.orgLimit ?? DEFAULT_RATE_LIMITS.orgLimit
     };
+
+    if (!checkOrgLimit || req.rateLimits.orgLimit === null || !req.actor?.rootOrgId) return;
+    const result = await checkOrgLimit(req);
+    if (!result.isAllowed && result.isExceeded) {
+      void reply.header("Retry-After", result.ttlInSeconds);
+      throw new RateLimitError({
+        message: `Your organization's rate limit was exceeded. Please try again in ${result.ttlInSeconds} seconds`
+      });
+    }
   });
 });
