@@ -15,7 +15,7 @@ request](#find-the-page-for-the-request) and read all of it before you plan, ans
 
 ## Set up your tools
 
-Check these when you start the user's task. If the MCP servers or the plugin aren't set up, ask the user about them
+Check these when you start the user's task. If the MCP servers or this skill aren't set up, ask the user about them
 in a single question, together with any other question you need to ask before you start, such as permission to install
 the CLI. Don't hold up the task for them: continue with the CLI and the documentation pages.
 
@@ -26,12 +26,10 @@ the CLI. Don't hold up the task for them: continue with the CLI and the document
    from the documentation MCP server, which searches the documentation:
    - If you loaded this skill from the Infisical plugin, the plugin added both servers. If the Infisical MCP server's tools are missing, ask the user to sign in to it (in Claude Code, the user runs `/mcp`, selects the server, and selects **Authenticate**)
    - Otherwise, offer to add both servers, with the steps for your client in [Build with AI tools](https://infisical.com/docs/documentation/getting-started/set-up-with-ai.md)
-3. **Plugin:** If you loaded this skill with a Skill tool or from a skills folder, it's already installed, so don't
+3. **This skill:** If you loaded this skill with a Skill tool or from a skills folder, it's already installed, so don't
    suggest installing the skill or the plugin again. If you read this skill from `https://infisical.com/docs/skill.md`
-   instead, ask the user whether to install the Infisical plugin, with the steps for your client in
-   [Build with AI tools](https://infisical.com/docs/documentation/getting-started/set-up-with-ai.md). The plugin gives
-   future sessions this skill and both MCP servers. Most clients load a new plugin or MCP server only in a new
-   session, so the plugin won't help with the current task.
+   instead, ask the user whether to install it with `npx skills add https://infisical.com/docs`, so later sessions
+   have it too.
 
 ## Set up a repository
 
