@@ -60293,8 +60293,11 @@ type CreateProjectJSONBody struct {
 	Slug *string `json:"slug,omitempty"`
 
 	// Template The name of the project template, if specified, to apply to this project.
-	Template *string                    `json:"template,omitempty"`
-	Type     *CreateProjectJSONBodyType `json:"type,omitempty"`
+	Template *string `json:"template,omitempty"`
+
+	// TemplateV2Id The ID of a project template (v2) to create this project from. The project stays linked to it. Leave out template when you set this.
+	TemplateV2Id *openapi_types.UUID        `json:"templateV2Id,omitempty"`
+	Type         *CreateProjectJSONBodyType `json:"type,omitempty"`
 }
 
 // CreateProjectJSONBodyType defines parameters for CreateProject.
