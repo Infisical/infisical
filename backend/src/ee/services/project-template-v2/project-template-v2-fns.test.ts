@@ -1,16 +1,16 @@
-import { resolveProjectTemplateV2Document } from "./project-template-v2-fns";
-import { TProjectTemplateV2Definition, TProjectTemplateV2DocumentInput } from "./project-template-v2-types";
+import { resolveProjectTemplateV2 } from "./project-template-v2-fns";
+import { TProjectTemplateV2Definition, TProjectTemplateV2Input } from "./project-template-v2-types";
 
 const ENV_ID = "6f1d1d36-5b8f-4a43-9a4e-2f3a8f6d1a01";
 const ROLE_ID = "6f1d1d36-5b8f-4a43-9a4e-2f3a8f6d1a02";
 const USER_ITEM_ID = "6f1d1d36-5b8f-4a43-9a4e-2f3a8f6d1a03";
 const UNKNOWN_ID = "6f1d1d36-5b8f-4a43-9a4e-2f3a8f6d1aff";
 
-const document = (
-  overrides: Partial<TProjectTemplateV2DocumentInput["accessControl"]> & {
-    environments?: TProjectTemplateV2DocumentInput["environments"];
+const template = (
+  overrides: Partial<TProjectTemplateV2Input["accessControl"]> & {
+    environments?: TProjectTemplateV2Input["environments"];
   } = {}
-): TProjectTemplateV2DocumentInput => ({
+): TProjectTemplateV2Input => ({
   environments: overrides.environments ?? {
     strict: false,
     items: [{ name: "Development", slug: "dev", position: 1 }]
@@ -31,10 +31,10 @@ const previous: TProjectTemplateV2Definition = {
   identities: { strict: false, items: [] }
 };
 
-const resolve = (input: TProjectTemplateV2DocumentInput, options: { previous?: TProjectTemplateV2Definition } = {}) => {
+const resolve = (input: TProjectTemplateV2Input, options: { previous?: TProjectTemplateV2Definition } = {}) => {
   let nextId = 0;
-  return resolveProjectTemplateV2Document({
-    document: input,
+  return resolveProjectTemplateV2({
+    template: input,
     previous: options.previous,
     allowsEnvironments: true,
     builtInRoleSlugs: ["admin", "member", "viewer", "no-access"],
@@ -55,10 +55,10 @@ const resolve = (input: TProjectTemplateV2DocumentInput, options: { previous?: T
   });
 };
 
-describe("resolveProjectTemplateV2Document", () => {
+describe("resolveProjectTemplateV2", () => {
   test("gives new items an id and keeps the id of existing ones", () => {
     const { problems, definition } = resolve(
-      document({
+      template({
         environments: {
           strict: false,
           items: [
@@ -76,7 +76,7 @@ describe("resolveProjectTemplateV2Document", () => {
 
   test("refuses an id that isn't in the same section of the template", () => {
     const { problems } = resolve(
-      document({
+      template({
         environments: { strict: false, items: [{ id: ROLE_ID, name: "Dev", slug: "dev", position: 1 }] },
         roles: { strict: false, items: [{ id: UNKNOWN_ID, name: "Deployer", slug: "deployer", permissions: [] }] }
       }),
@@ -89,9 +89,9 @@ describe("resolveProjectTemplateV2Document", () => {
     ]);
   });
 
-  test("returns every problem in the document at once", () => {
+  test("returns every problem in the template at once", () => {
     const { problems } = resolve(
-      document({
+      template({
         environments: {
           strict: false,
           items: [
@@ -121,7 +121,7 @@ describe("resolveProjectTemplateV2Document", () => {
 
   test("lets members hold built-in roles and the template's own roles", () => {
     const { problems, definition } = resolve(
-      document({
+      template({
         roles: { strict: false, items: [{ name: "Deployer", slug: "deployer", permissions: [] }] },
         users: { strict: false, items: [{ username: "Ada@Example.com", roles: ["admin", "deployer"] }] },
         groups: { strict: false, items: [{ slug: "platform", roles: ["viewer"] }] }
@@ -138,7 +138,7 @@ describe("resolveProjectTemplateV2Document", () => {
 
   test("stores only the identity id for an existing identity and only the name for a new one", () => {
     const { problems, definition } = resolve(
-      document({
+      template({
         identities: {
           strict: false,
           items: [
@@ -158,7 +158,7 @@ describe("resolveProjectTemplateV2Document", () => {
 
   test("refuses a slug change on a role a member still holds by its old slug", () => {
     const { problems } = resolve(
-      document({
+      template({
         roles: { strict: false, items: [{ id: ROLE_ID, name: "Deployer", slug: "deploy", permissions: [] }] },
         users: { strict: false, items: [{ id: USER_ITEM_ID, username: "ada@example.com", roles: ["deployer"] }] }
       }),
@@ -172,7 +172,7 @@ describe("resolveProjectTemplateV2Document", () => {
 
   test("allows a slug change on a role no one holds", () => {
     const { problems } = resolve(
-      document({
+      template({
         roles: { strict: false, items: [{ id: ROLE_ID, name: "Deployer", slug: "deploy", permissions: [] }] },
         users: { strict: false, items: [{ username: "ada@example.com", roles: ["viewer"] }] }
       }),
@@ -184,7 +184,7 @@ describe("resolveProjectTemplateV2Document", () => {
 
   test("refuses a slug change on a role a member holds even when the member moves to the new slug", () => {
     const { problems } = resolve(
-      document({
+      template({
         roles: { strict: false, items: [{ id: ROLE_ID, name: "Deployer", slug: "deploy", permissions: [] }] },
         users: { strict: false, items: [{ id: USER_ITEM_ID, username: "ada@example.com", roles: ["deploy"] }] }
       }),
@@ -197,7 +197,7 @@ describe("resolveProjectTemplateV2Document", () => {
   });
 
   test("allows removing a role together with the members holding it", () => {
-    const { problems, definition } = resolve(document(), { previous });
+    const { problems, definition } = resolve(template(), { previous });
 
     expect(problems).toEqual([]);
     expect(definition.roles.items).toEqual([]);
@@ -206,7 +206,7 @@ describe("resolveProjectTemplateV2Document", () => {
 
   test("picks the exact username when two accounts differ only in case", () => {
     const { problems, definition } = resolve(
-      document({ users: { strict: false, items: [{ username: "Bob@example.com", roles: ["viewer"] }] } })
+      template({ users: { strict: false, items: [{ username: "Bob@example.com", roles: ["viewer"] }] } })
     );
 
     expect(problems).toEqual([]);
@@ -215,7 +215,7 @@ describe("resolveProjectTemplateV2Document", () => {
 
   test("refuses a username that only matches several accounts by case", () => {
     const { problems } = resolve(
-      document({ users: { strict: false, items: [{ username: "BOB@example.com", roles: ["viewer"] }] } })
+      template({ users: { strict: false, items: [{ username: "BOB@example.com", roles: ["viewer"] }] } })
     );
 
     expect(problems).toEqual([
@@ -225,7 +225,7 @@ describe("resolveProjectTemplateV2Document", () => {
 
   test("refuses adding a group by a slug more than one group in the org has", () => {
     const { problems } = resolve(
-      document({ groups: { strict: false, items: [{ slug: "shared", roles: ["viewer"] }] } })
+      template({ groups: { strict: false, items: [{ slug: "shared", roles: ["viewer"] }] } })
     );
 
     expect(problems).toEqual([
@@ -236,7 +236,7 @@ describe("resolveProjectTemplateV2Document", () => {
   test("keeps an existing item's group when another group shares its slug", () => {
     const GROUP_ITEM_ID = "6f1d1d36-5b8f-4a43-9a4e-2f3a8f6d1a04";
     const { problems, definition } = resolve(
-      document({ groups: { strict: false, items: [{ id: GROUP_ITEM_ID, slug: "shared", roles: ["viewer"] }] } }),
+      template({ groups: { strict: false, items: [{ id: GROUP_ITEM_ID, slug: "shared", roles: ["viewer"] }] } }),
       {
         previous: {
           ...previous,
@@ -251,7 +251,7 @@ describe("resolveProjectTemplateV2Document", () => {
 
   test("refuses strict sections until strict mode is available", () => {
     const { problems } = resolve(
-      document({
+      template({
         environments: { strict: true, items: [] },
         groups: { strict: true, items: [] }
       })
@@ -261,8 +261,8 @@ describe("resolveProjectTemplateV2Document", () => {
   });
 
   test("refuses environments on a project type whose templates don't carry them", () => {
-    const { problems } = resolveProjectTemplateV2Document({
-      document: document(),
+    const { problems } = resolveProjectTemplateV2({
+      template: template(),
       allowsEnvironments: false,
       builtInRoleSlugs: ["admin"],
       orgUsers: [],
@@ -275,7 +275,7 @@ describe("resolveProjectTemplateV2Document", () => {
 
   test("refuses unescaped template expressions in role permissions", () => {
     const { problems } = resolve(
-      document({
+      template({
         roles: {
           strict: false,
           items: [

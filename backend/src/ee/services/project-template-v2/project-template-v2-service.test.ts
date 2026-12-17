@@ -5,7 +5,7 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, DatabaseError, NotFoundError } from "@app/lib/errors";
 
 import { projectTemplateV2ServiceFactory } from "./project-template-v2-service";
-import { TProjectTemplateV2Definition, TProjectTemplateV2DocumentInput } from "./project-template-v2-types";
+import { TProjectTemplateV2Definition, TProjectTemplateV2Input } from "./project-template-v2-types";
 
 vi.mock("@app/lib/resource-limits", async (importOriginal) => {
   const original = await importOriginal<typeof import("@app/lib/resource-limits")>();
@@ -42,7 +42,7 @@ const storedTemplate = (overrides: Partial<TProjectTemplatesV2> = {}): TProjectT
   ...overrides
 });
 
-const documentFor = (environmentName: string): TProjectTemplateV2DocumentInput => ({
+const templateFor = (environmentName: string): TProjectTemplateV2Input => ({
   environments: { strict: false, items: [{ id: ENV_ID, name: environmentName, slug: "dev", position: 1 }] },
   accessControl: {
     roles: { strict: false, items: [] },
@@ -52,8 +52,8 @@ const documentFor = (environmentName: string): TProjectTemplateV2DocumentInput =
   }
 });
 
-const NEW_DOCUMENT: TProjectTemplateV2DocumentInput = {
-  ...documentFor("Development"),
+const NEW_TEMPLATE: TProjectTemplateV2Input = {
+  ...templateFor("Development"),
   environments: { strict: false, items: [{ name: "Development", slug: "dev", position: 1 }] }
 };
 
@@ -121,7 +121,7 @@ describe("project template v2 service", () => {
       templateId: TEMPLATE_ID,
       revision: 2,
       name: "backend-service",
-      document: documentFor("Dev")
+      template: templateFor("Dev")
     });
 
     await expect(result).rejects.toThrow(ConflictError);
@@ -137,7 +137,7 @@ describe("project template v2 service", () => {
       templateId: TEMPLATE_ID,
       revision: 3,
       name: "backend-service",
-      document: documentFor("Dev")
+      template: templateFor("Dev")
     });
 
     await expect(result).rejects.toThrow(ConflictError);
@@ -151,7 +151,7 @@ describe("project template v2 service", () => {
       templateId: TEMPLATE_ID,
       revision: 3,
       name: "backend-service",
-      document: documentFor("Dev")
+      template: templateFor("Dev")
     });
 
     expect(projectTemplate.revision).toBe(4);
@@ -166,7 +166,7 @@ describe("project template v2 service", () => {
       templateId: TEMPLATE_ID,
       revision: 3,
       name: "backend-service",
-      document: documentFor("Development")
+      template: templateFor("Development")
     });
 
     expect(projectTemplate.revision).toBe(3);
@@ -314,7 +314,7 @@ describe("project template v2 service", () => {
       actor,
       name: "backend-service",
       type: ProjectType.SecretManager,
-      document: NEW_DOCUMENT
+      template: NEW_TEMPLATE
     });
 
     await expect(result).rejects.toThrow('A project template with the name "backend-service" already exists.');
@@ -329,7 +329,7 @@ describe("project template v2 service", () => {
         templateId: TEMPLATE_ID,
         revision: 3,
         name: "backend-service",
-        document: documentFor("Dev")
+        template: templateFor("Dev")
       })
     ).rejects.toThrow(BadRequestError);
     getPlan.mockClear();
@@ -347,7 +347,7 @@ describe("project template v2 service", () => {
       actor,
       name: "certs",
       type: ProjectType.CertificateManager,
-      document: NEW_DOCUMENT
+      template: NEW_TEMPLATE
     });
 
     await expect(result).rejects.toThrow("Certificate Manager project templates are not supported");

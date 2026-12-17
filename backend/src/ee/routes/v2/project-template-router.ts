@@ -5,7 +5,7 @@ import { ProjectPermissionV2Schema } from "@app/domains/platform/projects/ce/mod
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import {
   DEFAULT_PROJECT_TEMPLATE_V2_ENVIRONMENTS,
-  EMPTY_PROJECT_TEMPLATE_V2_DOCUMENT
+  EMPTY_PROJECT_TEMPLATE_V2
 } from "@app/ee/services/project-template-v2/project-template-v2-fns";
 import { TProjectTemplateV2View } from "@app/ee/services/project-template-v2/project-template-v2-types";
 import { ApiDocsTags, ProjectTemplatesV2 } from "@app/lib/api-docs";
@@ -15,72 +15,74 @@ import { auditSafeText, slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 const MAX_SECTION_ITEMS = 500;
-const { DOCUMENT } = ProjectTemplatesV2;
+const { TEMPLATE } = ProjectTemplatesV2;
 
 const sectionSchema = <T extends z.ZodTypeAny>(item: T, description: string) =>
   z
     .object({
-      strict: z.boolean().describe(DOCUMENT.strict),
+      strict: z.boolean().describe(TEMPLATE.strict),
       items: item.array().max(MAX_SECTION_ITEMS)
     })
     .describe(description);
 
-const itemIdSchema = z.string().uuid().describe(DOCUMENT.itemId);
-const memberRolesSchema = z.string().trim().min(1).max(64).array().min(1).max(20).describe(DOCUMENT.memberRoles);
+const itemIdSchema = z.string().uuid().describe(TEMPLATE.itemId);
+const memberRolesSchema = z.string().trim().min(1).max(64).array().min(1).max(20).describe(TEMPLATE.memberRoles);
 
 const environmentFields = {
-  name: auditSafeText(z.string().trim().min(1).max(64)).describe(DOCUMENT.environmentName),
-  slug: slugSchema({ field: "Environment slug" }).describe(DOCUMENT.environmentSlug),
-  position: z.number().int().min(1).describe(DOCUMENT.environmentPosition)
+  name: auditSafeText(z.string().trim().min(1).max(64)).describe(TEMPLATE.environmentName),
+  slug: slugSchema({ field: "Environment slug" }).describe(TEMPLATE.environmentSlug),
+  position: z.number().int().min(1).describe(TEMPLATE.environmentPosition)
 };
 
 const roleFields = {
-  name: auditSafeText(z.string().trim().min(1).max(64)).describe(DOCUMENT.roleName),
-  slug: slugSchema({ field: "Role slug" }).describe(DOCUMENT.roleSlug),
-  permissions: ProjectPermissionV2Schema.array().max(200).describe(DOCUMENT.rolePermissions)
+  name: auditSafeText(z.string().trim().min(1).max(64)).describe(TEMPLATE.roleName),
+  slug: slugSchema({ field: "Role slug" }).describe(TEMPLATE.roleSlug),
+  permissions: ProjectPermissionV2Schema.array().max(200).describe(TEMPLATE.rolePermissions)
 };
 
+// Users and groups are named by username and slug, not id, so a Terraform config or a template copied to another
+// instance stays valid. The stored definition keeps their ids.
 const userFields = {
-  username: auditSafeText(z.string().trim().min(1).max(255)).describe(DOCUMENT.username),
+  username: auditSafeText(z.string().trim().min(1).max(255)).describe(TEMPLATE.username),
   roles: memberRolesSchema
 };
 
 const groupFields = {
-  slug: auditSafeText(z.string().trim().min(1).max(255)).describe(DOCUMENT.groupSlug),
+  slug: auditSafeText(z.string().trim().min(1).max(255)).describe(TEMPLATE.groupSlug),
   roles: memberRolesSchema
 };
 
 const identityFields = {
-  identityId: z.string().uuid().optional().describe(DOCUMENT.identityId),
-  identityName: auditSafeText(z.string().trim().min(1).max(255)).optional().describe(DOCUMENT.identityName),
+  identityId: z.string().uuid().optional().describe(TEMPLATE.identityId),
+  identityName: auditSafeText(z.string().trim().min(1).max(255)).optional().describe(TEMPLATE.identityName),
   roles: memberRolesSchema
 };
 
 // Items sent on create can't carry an id yet, so the create schema leaves it out and zod strips any that is sent.
-const documentSchema = (withItemIds: boolean) => {
+const templateSchema = ({ withItemIds }: { withItemIds: boolean }) => {
   const withId = <T extends z.ZodRawShape>(fields: T) =>
     withItemIds ? z.object({ ...fields, id: itemIdSchema.optional() }) : z.object(fields);
 
   return {
-    environments: sectionSchema(withId(environmentFields), DOCUMENT.environments),
+    environments: sectionSchema(withId(environmentFields), TEMPLATE.environments),
     accessControl: z
       .object({
-        roles: sectionSchema(withId(roleFields), DOCUMENT.roles),
-        users: sectionSchema(withId(userFields), DOCUMENT.users),
-        groups: sectionSchema(withId(groupFields), DOCUMENT.groups),
-        identities: sectionSchema(withId(identityFields), DOCUMENT.identities)
+        roles: sectionSchema(withId(roleFields), TEMPLATE.roles),
+        users: sectionSchema(withId(userFields), TEMPLATE.users),
+        groups: sectionSchema(withId(groupFields), TEMPLATE.groups),
+        identities: sectionSchema(withId(identityFields), TEMPLATE.identities)
       })
-      .describe(DOCUMENT.accessControl)
+      .describe(TEMPLATE.accessControl)
   };
 };
 
-const CreateDocumentSchema = documentSchema(false);
-const UpdateDocumentSchema = documentSchema(true);
+const CreateTemplateSchema = templateSchema({ withItemIds: false });
+const UpdateTemplateSchema = templateSchema({ withItemIds: true });
 
-const nameSchema = slugSchema({ field: "Name" }).describe(DOCUMENT.name);
+const nameSchema = slugSchema({ field: "Name" }).describe(TEMPLATE.name);
 const descriptionSchema = auditSafeText(z.string().trim().max(255), { allowMultiline: true })
   .nullish()
-  .describe(DOCUMENT.description);
+  .describe(TEMPLATE.description);
 
 const ProjectTemplateV2Schema = z.object({
   id: z.string().uuid(),
@@ -290,9 +292,9 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
       body: z.object({
         name: nameSchema,
         description: descriptionSchema,
-        type: z.nativeEnum(ProjectType).describe(DOCUMENT.type),
-        environments: CreateDocumentSchema.environments.optional(),
-        accessControl: CreateDocumentSchema.accessControl.partial().optional().describe(DOCUMENT.accessControl)
+        type: z.nativeEnum(ProjectType).describe(TEMPLATE.type),
+        environments: CreateTemplateSchema.environments.optional(),
+        accessControl: CreateTemplateSchema.accessControl.partial().optional().describe(TEMPLATE.accessControl)
       }),
       response: {
         201: z.object({
@@ -303,14 +305,14 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req, res) => {
       const { name, description, type, environments, accessControl } = req.body;
-      const empty = EMPTY_PROJECT_TEMPLATE_V2_DOCUMENT;
+      const empty = EMPTY_PROJECT_TEMPLATE_V2;
 
       const projectTemplate = await server.services.projectTemplateV2.createTemplate({
         actor: req.actor,
         name,
         description,
         type,
-        document: {
+        template: {
           environments:
             environments ??
             (type === ProjectType.SecretManager ? DEFAULT_PROJECT_TEMPLATE_V2_ENVIRONMENTS : empty.environments),
@@ -347,15 +349,15 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
       operationId: "updateProjectTemplateV2",
       tags: [ApiDocsTags.ProjectTemplates],
       description:
-        "Replace a project template with the document sent. Every section is required. Changes reach linked projects only when the template is applied.",
+        "Replace a project template with the template sent. Every section is required. Changes reach linked projects only when the template is applied.",
       params: z.object({
         templateId: z.string().uuid().describe(ProjectTemplatesV2.UPDATE.templateId)
       }),
       body: z.object({
-        revision: z.number().int().min(1).describe(DOCUMENT.revision),
+        revision: z.number().int().min(1).describe(TEMPLATE.revision),
         name: nameSchema,
         description: descriptionSchema,
-        ...UpdateDocumentSchema
+        ...UpdateTemplateSchema
       }),
       response: {
         200: z.object({
@@ -373,7 +375,7 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
         revision,
         name,
         description,
-        document: { environments, accessControl }
+        template: { environments, accessControl }
       });
 
       await server.services.auditLog.createAuditLog({

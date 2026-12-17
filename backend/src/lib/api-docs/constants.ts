@@ -3471,7 +3471,7 @@ export const ProjectTemplatesV2 = {
   GET: {
     templateId: "The ID of the project template to retrieve."
   },
-  DOCUMENT: {
+  TEMPLATE: {
     name: "The name of the project template. Must be slug-friendly.",
     description: "An optional description of the project template.",
     type: "The project type that projects created from this template have. It can't be changed later.",

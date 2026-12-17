@@ -52,7 +52,7 @@ export type TProjectTemplateV2Definition = {
 
 type TWithOptionalId<T extends { id: string }> = Omit<T, "id"> & { id?: string };
 
-export type TProjectTemplateV2DocumentInput = {
+export type TProjectTemplateV2Input = {
   environments: TProjectTemplateV2Section<TWithOptionalId<TProjectTemplateV2Environment>>;
   accessControl: {
     roles: TProjectTemplateV2Section<TWithOptionalId<TProjectTemplateV2Role>>;
@@ -120,7 +120,7 @@ export type TCreateProjectTemplateV2DTO = {
   name: string;
   description?: string | null;
   type: ProjectType;
-  document: TProjectTemplateV2DocumentInput;
+  template: TProjectTemplateV2Input;
 };
 
 export type TUpdateProjectTemplateV2DTO = {
@@ -129,7 +129,7 @@ export type TUpdateProjectTemplateV2DTO = {
   revision: number;
   name: string;
   description?: string | null;
-  document: TProjectTemplateV2DocumentInput;
+  template: TProjectTemplateV2Input;
 };
 
 export type TDeleteProjectTemplateV2DTO = {

@@ -21,7 +21,7 @@ import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { TGroupDALFactory } from "../group/group-dal";
 import { TProjectTemplateV2DALFactory } from "./project-template-v2-dal";
-import { resolveProjectTemplateV2Document } from "./project-template-v2-fns";
+import { resolveProjectTemplateV2 } from "./project-template-v2-fns";
 import {
   ProjectTemplateV2LinkStatus,
   TCreateProjectTemplateV2DTO,
@@ -31,7 +31,7 @@ import {
   TLinkProjectToTemplateV2DTO,
   TListProjectTemplatesV2DTO,
   TProjectTemplateV2Definition,
-  TProjectTemplateV2DocumentInput,
+  TProjectTemplateV2Input,
   TProjectTemplateV2View,
   TUpdateProjectTemplateV2DTO
 } from "./project-template-v2-types";
@@ -127,18 +127,18 @@ export const projectTemplateV2ServiceFactory = ({
     };
   };
 
-  const $resolveDocument = async ({
+  const $resolveTemplate = async ({
     orgId,
     type,
-    document,
+    template,
     previous
   }: {
     orgId: string;
     type: ProjectType;
-    document: TProjectTemplateV2DocumentInput;
+    template: TProjectTemplateV2Input;
     previous?: TProjectTemplateV2Definition;
   }) => {
-    const { users, groups, identities } = document.accessControl;
+    const { users, groups, identities } = template.accessControl;
     const identityIds = identities.items.flatMap((identity) => (identity.identityId ? [identity.identityId] : []));
 
     const {
@@ -157,8 +157,8 @@ export const projectTemplateV2ServiceFactory = ({
     });
 
     const policy = ProjectProductPolicy.forType(type);
-    const { problems, definition } = resolveProjectTemplateV2Document({
-      document,
+    const { problems, definition } = resolveProjectTemplateV2({
+      template,
       previous,
       allowsEnvironments: policy.templatesCarryEnvironments,
       builtInRoleSlugs: getPredefinedProjectRoles({ projectId: "project-template", projectType: type }).map(
@@ -283,7 +283,7 @@ export const projectTemplateV2ServiceFactory = ({
     return $toView(template);
   };
 
-  const createTemplate = async ({ actor, name, description, type, document }: TCreateProjectTemplateV2DTO) => {
+  const createTemplate = async ({ actor, name, description, type, template }: TCreateProjectTemplateV2DTO) => {
     const plan = await $getPlanAllowingTemplates(actor, "create");
 
     const permission = await orgPermissionService.getOrgPermission({ actor });
@@ -291,13 +291,13 @@ export const projectTemplateV2ServiceFactory = ({
 
     ProjectProductPolicy.forType(type).assertSupportsTemplates();
 
-    const definition = await $resolveDocument({ orgId: actor.org.id, type, document });
+    const definition = await $resolveTemplate({ orgId: actor.org.id, type, template });
     $assertEnvironmentLimit(plan, "create", definition);
     await $assertNameAvailable(actor.org.id, name);
 
     const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
 
-    const template = await projectTemplateV2DAL
+    const created = await projectTemplateV2DAL
       .transaction(async (tx) => {
         if (type === ProjectType.SecretManager && resourceLimits.max(ResourceLimit.ProjectTemplatesPerOrg) !== null) {
           resourceLimits.assertWithin({
@@ -321,7 +321,7 @@ export const projectTemplateV2ServiceFactory = ({
       })
       .catch((error: unknown) => $rethrowNameConflict(error, name));
 
-    return $toView(template);
+    return $toView(created);
   };
 
   const updateTemplate = async ({
@@ -330,42 +330,42 @@ export const projectTemplateV2ServiceFactory = ({
     revision,
     name,
     description,
-    document
+    template
   }: TUpdateProjectTemplateV2DTO) => {
     const plan = await $getPlanAllowingTemplates(actor, "update");
-    const template = await $getOrgTemplate(actor, templateId);
+    const existing = await $getOrgTemplate(actor, templateId);
 
     const permission = await orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionActions.Edit, subject: OrgPermissionSubjects.ProjectTemplates });
 
     const conflictError = new ConflictError({
-      message: `Project template "${template.name}" was changed by someone else after you loaded it. Reload it to get the latest version, then make your changes again.`
+      message: `Project existing "${existing.name}" was changed by someone else after you loaded it. Reload it to get the latest version, then make your changes again.`
     });
-    if (template.revision !== revision) throw conflictError;
+    if (existing.revision !== revision) throw conflictError;
 
-    const previous = template.definition as TProjectTemplateV2Definition;
-    const definition = await $resolveDocument({
-      orgId: template.orgId,
-      type: template.type as ProjectType,
-      document,
+    const previous = existing.definition as TProjectTemplateV2Definition;
+    const definition = await $resolveTemplate({
+      orgId: existing.orgId,
+      type: existing.type as ProjectType,
+      template,
       previous
     });
     const normalizedDescription = description || null;
 
     if (
-      name === template.name &&
-      normalizedDescription === (template.description ?? null) &&
+      name === existing.name &&
+      normalizedDescription === (existing.description ?? null) &&
       isEqual(definition, previous)
     ) {
-      return $toView(template);
+      return $toView(existing);
     }
 
     $assertEnvironmentLimit(plan, "update", definition);
-    if (name !== template.name) await $assertNameAvailable(template.orgId, name, template.id);
+    if (name !== existing.name) await $assertNameAvailable(existing.orgId, name, existing.id);
 
     const updated = await projectTemplateV2DAL
       .updateIfRevision(
-        { id: template.id, orgId: template.orgId, revision },
+        { id: existing.id, orgId: existing.orgId, revision },
         { name, description: normalizedDescription, definition: JSON.stringify(definition) }
       )
       .catch((error: unknown) => $rethrowNameConflict(error, name));
