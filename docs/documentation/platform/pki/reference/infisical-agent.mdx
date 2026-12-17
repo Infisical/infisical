@@ -491,6 +491,6 @@ The agent rewrites the files only when the certificate it resolves to changes, a
 
 - A revoked or expired certificate is reported and runs the `on-failure` hook, but the agent doesn't overwrite what is already on disk. The machine keeps serving the last certificate known to be good.
 - A certificate that Infisical doesn't hold a private key for, such as one issued from a certificate signing request or through ACME, is written along with its chain. The agent logs a warning and skips the private key file. If such a certificate would *replace* one already delivered, the agent refuses the write instead, because that would leave a non-matching certificate and key on disk.
-- `status-check-interval` sets how often the agent checks, and so how quickly a renewal reaches the machine, while `failure-retry-interval` sets how soon it checks again after a failed lookup or once the certificate has expired.
+- `status-check-interval` sets how often the agent checks, and so how quickly a renewal reaches the machine, while `failure-retry-interval` sets how soon it checks again once the certificate has expired.
 - Keep the certificate named in `certificate-id`, even after it has been renewed. The agent starts from it. Certificates that replaced it can be deleted safely.
 - `replace-on-renewals` requires an Infisical server that supports it. Against an older self-hosted instance the agent can't tell that a renewal exists, so it logs a warning and stays on the certificate it already delivered.
