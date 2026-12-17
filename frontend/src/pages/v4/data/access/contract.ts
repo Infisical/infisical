@@ -220,6 +220,10 @@ export type QueryOf<H extends QueryHook> = (
   ...args: Parameters<H>
 ) => V4QueryResult<NonNullable<ReturnType<H>["data"]>>;
 
+type SearchQueryOf<H extends QueryHook> = (
+  ...args: Parameters<H>
+) => ReturnType<QueryOf<H>> & { isFetching: boolean };
+
 export type MutationOf<H extends MutationHook> = V4Mutation<
   Parameters<ReturnType<H>["mutateAsync"]>[0],
   Awaited<ReturnType<ReturnType<H>["mutateAsync"]>>
@@ -343,8 +347,8 @@ export type AccessAdapter = {
   ) => ReturnType<QueryOf<typeof useSearchOrganizationGroups>> & { isFetching?: boolean };
   useGroup: QueryOf<typeof useGetGroupById>;
   useGroupMembers: QueryOf<typeof useListGroupMembers>;
-  useGroupUsers: QueryOf<typeof useListGroupUsers>;
-  useGroupMachineIdentities: QueryOf<typeof useListGroupMachineIdentities>;
+  useGroupUsers: SearchQueryOf<typeof useListGroupUsers>;
+  useGroupMachineIdentities: SearchQueryOf<typeof useListGroupMachineIdentities>;
   useGroupProjects: (groupId: string) => V4QueryResult<TGroupProject[]>;
   useCreateGroup: MutationOf<typeof useCreateGroup>;
   useUpdateGroup: MutationOf<typeof useUpdateGroup>;

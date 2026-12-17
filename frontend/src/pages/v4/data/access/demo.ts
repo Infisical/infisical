@@ -149,6 +149,17 @@ const demoQuery =
     };
   };
 
+const demoSearchQuery = <TArgs extends unknown[], TData>(
+  name: string,
+  compute: (state: AccessState, ...args: TArgs) => TData | undefined
+) => {
+  const query = demoQuery(name, compute);
+  return (...args: TArgs) => {
+    const result = query(...args);
+    return { ...result, isFetching: result.isPending };
+  };
+};
+
 const demoMutation =
   <TVariables, TData>(
     run: (variables: TVariables, state: AccessState) => { state: AccessState; result: TData }
@@ -1762,7 +1773,7 @@ export const accessDemo: AccessAdapter = {
       return { members: page(matches, offset, limit), totalCount: matches.length };
     }
   ),
-  useGroupUsers: demoQuery("group-users", (state, { id, offset, limit, search, filter }) => {
+  useGroupUsers: demoSearchQuery("group-users", (state, { id, offset, limit, search, filter }) => {
     const inGroup = state.groupMembers.filter((entry) => entry.groupId === id);
     const users = state.orgMemberships
       .map((membership) => userOf(state, membership.userId))
@@ -1787,7 +1798,7 @@ export const accessDemo: AccessAdapter = {
       }));
     return { users: page(users, offset, limit), totalCount: users.length };
   }),
-  useGroupMachineIdentities: demoQuery(
+  useGroupMachineIdentities: demoSearchQuery(
     "group-machine-identities",
     (state, { id, offset, limit, search, filter }) => {
       const inGroup = state.groupMembers.filter((entry) => entry.groupId === id);

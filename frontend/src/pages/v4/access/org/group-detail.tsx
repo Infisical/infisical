@@ -110,7 +110,7 @@ const AddMembersDialog = ({
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search.trim());
   const limit = debouncedSearch ? MEMBER_SEARCH_LIMIT : MEMBER_PREVIEW_LIMIT;
-  const { data: usersData, isPending: usersPending } = access.useGroupUsers({
+  const { data: usersData, isFetching: usersFetching } = access.useGroupUsers({
     id: group.id,
     groupSlug: oidcManaged ? "" : group.slug,
     offset: 0,
@@ -118,14 +118,16 @@ const AddMembersDialog = ({
     search: debouncedSearch,
     filter: FilterReturnedUsers.NON_MEMBERS
   });
-  const { data: identitiesData, isPending: identitiesPending } = access.useGroupMachineIdentities({
-    id: group.id,
-    groupSlug: group.slug,
-    offset: 0,
-    limit,
-    search: debouncedSearch,
-    filter: FilterReturnedMachineIdentities.NON_ASSIGNED_MACHINE_IDENTITIES
-  });
+  const { data: identitiesData, isFetching: identitiesFetching } = access.useGroupMachineIdentities(
+    {
+      id: group.id,
+      groupSlug: group.slug,
+      offset: 0,
+      limit,
+      search: debouncedSearch,
+      filter: FilterReturnedMachineIdentities.NON_ASSIGNED_MACHINE_IDENTITIES
+    }
+  );
   const [selected, setSelected] = useState<string[]>([]);
   const [seenLabels, setSeenLabels] = useState<Record<string, string>>({});
   const completed = useRef(false);
@@ -151,7 +153,7 @@ const AddMembersDialog = ({
     }))
   ];
   const loading =
-    search.trim() !== debouncedSearch || (!oidcManaged && usersPending) || identitiesPending;
+    search.trim() !== debouncedSearch || (!oidcManaged && usersFetching) || identitiesFetching;
   const count = selected.length;
   const plural = (n: number) => `${n} member${n === 1 ? "" : "s"}`;
 
