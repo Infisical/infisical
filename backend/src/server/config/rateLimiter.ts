@@ -14,20 +14,23 @@ export type RateLimitConfiguration = {
   mfaRateLimit: number;
   identityCreationLimit: number;
   projectCreationLimit: number;
+  // Requests per minute across every authenticated route, counted per root organization; null means no ceiling.
+  orgLimit: number | null;
 };
 
 // Requests without an org, and the limits the license server does not set per plan, use these.
-// Read, write and secrets limits come from the org's plan (see inject-rate-limits.ts).
+// Read, write, secrets and org limits come from the org's plan (see inject-rate-limits.ts).
 export const DEFAULT_RATE_LIMITS: Readonly<RateLimitConfiguration> = Object.freeze({
-  readLimit: 60,
+  readLimit: 120,
   publicEndpointLimit: 30,
   writeLimit: 200,
-  secretsLimit: 60,
+  secretsLimit: 80,
   authRateLimit: 60,
   inviteUserRateLimit: 30,
   mfaRateLimit: 20,
   identityCreationLimit: 30,
-  projectCreationLimit: 30
+  projectCreationLimit: 30,
+  orgLimit: null
 });
 
 export const globalRateLimiterCfg = (): RateLimitPluginOptions => {

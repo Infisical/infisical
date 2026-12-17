@@ -34,6 +34,11 @@ describe("injectRateLimits", () => {
     expect(limits).toMatchObject({ readLimit: 900, writeLimit: 800, secretsLimit: 300 });
   });
 
+  test("carries the organization's org limit, and none when the plan sets none", async () => {
+    expect((await rateLimitsFor({ planRateLimits: { orgLimit: 2000 } })).orgLimit).toBe(2000);
+    expect((await rateLimitsFor({ planRateLimits: {} })).orgLimit).toBeNull();
+  });
+
   test("uses the default limits for a plan that sets none and for a request without an organization", async () => {
     expect(await rateLimitsFor({ planRateLimits: {} })).toEqual(DEFAULT_RATE_LIMITS);
     expect(await rateLimitsFor({ orgId: "" })).toEqual(DEFAULT_RATE_LIMITS);

@@ -134,6 +134,7 @@ export const KeyStorePrefixes = {
   IdentityLoginRootOrg: (identityId: string) => `identity-login-root-org:${identityId}` as const,
   IdentityLoginRateLimit: (scope: string, route: string, ip: string) =>
     `identity-login-rate-limit:${scope}:${route}:${ip}` as const,
+  OrgRateLimit: (rootOrgId: string) => `org-rate-limit:${rootOrgId}` as const,
   SpiffeKidMissRefresh: (configId: string) => `spiffe-kid-miss-refresh:${configId}` as const,
   ProxiedServiceUsageDebounce: (serviceId: string) => `proxied-service-usage-debounce:${serviceId}` as const,
   ServiceTokenStatusUpdate: (serviceTokenId: string) => `service-token-status:${serviceTokenId}`,

@@ -24,7 +24,8 @@ export const injectRateLimits = fp(async (server) => {
       ...DEFAULT_RATE_LIMITS,
       readLimit: rateLimits?.readLimit ?? DEFAULT_RATE_LIMITS.readLimit,
       writeLimit: rateLimits?.writeLimit ?? DEFAULT_RATE_LIMITS.writeLimit,
-      secretsLimit: rateLimits?.secretsLimit ?? DEFAULT_RATE_LIMITS.secretsLimit
+      secretsLimit: rateLimits?.secretsLimit ?? DEFAULT_RATE_LIMITS.secretsLimit,
+      orgLimit: rateLimits?.orgLimit ?? DEFAULT_RATE_LIMITS.orgLimit
     };
   });
 });
