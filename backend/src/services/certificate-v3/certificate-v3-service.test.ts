@@ -150,6 +150,7 @@ describe("CertificateV3Service", () => {
     | "findActiveCertificatesByIds"
     | "countByApplication"
     | "countByProfileWithoutApplication"
+    | "primaryNode"
   > = {
     findOne: vi.fn(),
     findById: vi.fn(),
@@ -164,6 +165,7 @@ describe("CertificateV3Service", () => {
     canRenewFromCsr: vi.fn().mockResolvedValue(false),
     countByApplication: vi.fn().mockResolvedValue(0),
     countByProfileWithoutApplication: vi.fn().mockResolvedValue(0),
+    primaryNode: vi.fn(),
     create: vi.fn().mockResolvedValue({
       id: "new-cert-id",
       serialNumber: "123456789",

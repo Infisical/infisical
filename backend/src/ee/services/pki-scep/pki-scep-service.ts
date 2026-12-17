@@ -50,7 +50,10 @@ import {
 } from "@app/services/certificate-common/certificate-csr-utils";
 import { withAsciiDomainComponents } from "@app/services/certificate-common/certificate-idn-fns";
 import { recordCertificateIssuanceFailure } from "@app/services/certificate-common/certificate-issuance-audit-fns";
-import { assertPendingCertificateRequestsLimit } from "@app/services/certificate-common/certificate-quota-fns";
+import {
+  assertPendingCertificateRequestsLimit,
+  replacesLiveCertificate
+} from "@app/services/certificate-common/certificate-quota-fns";
 import { validateCertificateRequestLicense } from "@app/services/certificate-common/certificate-utils";
 import { TCertificatePolicyDALFactory } from "@app/services/certificate-policy/certificate-policy-dal";
 import { describePolicyViolations } from "@app/services/certificate-policy/certificate-policy-fns";
@@ -121,6 +124,7 @@ type TPkiScepServiceFactoryDep = {
   certificateDAL: Pick<
     TCertificateDALFactory,
     | "findOne"
+    | "findById"
     | "findOneLiveFirst"
     | "findByIdForUpdate"
     | "transaction"
@@ -1079,7 +1083,8 @@ export const pkiScepServiceFactory = ({
       quotaDeps: { projectDAL, licenseService, certManagerService, keyStore },
       applicationId,
       profileId: profile.id,
-      certificateDAL: isRenewal ? undefined : certificateDAL
+      certificateDAL:
+        isRenewal && (await replacesLiveCertificate(certificateDAL, originalCertificateId)) ? undefined : certificateDAL
     });
 
     const createScepCertificateRequest = (

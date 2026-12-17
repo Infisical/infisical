@@ -97,6 +97,7 @@ import {
 import {
   assertCertificateQuotaForProject,
   assertCertificatesPerApplicationLimit,
+  replacesLiveCertificate,
   recordNewCertificateQuotaKey
 } from "../certificate-common/certificate-quota-fns";
 import {
@@ -308,7 +309,7 @@ export const certificateApprovalServiceFactory = (
     profileId: string;
     renewalOfCertificateId?: string;
   }) => {
-    if (renewalOfCertificateId) return;
+    if (await replacesLiveCertificate(certificateDAL, renewalOfCertificateId)) return;
     const project = await projectDAL.findById(projectId);
     await assertCertificatesPerApplicationLimit({
       resourceLimits: await getResourceLimits(licenseService, project.orgId),

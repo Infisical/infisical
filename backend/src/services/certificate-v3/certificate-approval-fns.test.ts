@@ -27,7 +27,8 @@ vi.mock("@app/lib/config/env", async (importOriginal) => {
   return { ...actual, getConfig: () => ({ ...actual.getConfig(), isCloud: false }) };
 });
 
-vi.mock("../certificate-common/certificate-quota-fns", () => ({
+vi.mock("../certificate-common/certificate-quota-fns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../certificate-common/certificate-quota-fns")>()),
   assertCertificateQuotaForProject: vi.fn().mockResolvedValue({
     quotaOrgId: null,
     isNewQuotaKey: false,
@@ -146,9 +147,17 @@ describe("certificateApprovalService issuing an approved request", () => {
     );
   });
 
-  test("never counts an approved renewal against the application or profile cap", async () => {
+  const renewalOf = (notAfter: Date) => ({
+    id: "original-certificate-id",
+    status: CertStatus.ACTIVE,
+    revokedAt: null,
+    renewedByCertificateId: null,
+    notAfter
+  });
+
+  test("never counts an approved renewal of a certificate that still counts", async () => {
     vi.mocked(assertCertificatesPerApplicationLimit).mockClear();
-    deps.certificateDAL.findById = vi.fn().mockResolvedValue(undefined);
+    deps.certificateDAL.findById = vi.fn().mockResolvedValue(renewalOf(new Date(Date.now() + 86_400_000)));
 
     await issue(
       storedRequest({ applicationId: "app-id", csr: await buildCsrPem("a.example.com") }),
@@ -156,6 +165,20 @@ describe("certificateApprovalService issuing an approved request", () => {
     );
 
     expect(assertCertificatesPerApplicationLimit).not.toHaveBeenCalled();
+  });
+
+  test("counts an approved renewal whose original expired while the approval was pending", async () => {
+    vi.mocked(assertCertificatesPerApplicationLimit).mockClear();
+    deps.certificateDAL.findById = vi.fn().mockResolvedValue(renewalOf(new Date(Date.now() - 1000)));
+
+    await issue(
+      storedRequest({ applicationId: "app-id", csr: await buildCsrPem("a.example.com") }),
+      "original-certificate-id"
+    );
+
+    expect(assertCertificatesPerApplicationLimit).toHaveBeenCalledWith(
+      expect.objectContaining({ applicationId: "app-id", profileId: "profile-id" })
+    );
   });
 
   test("signs an approved Microsoft Autoenrollment request for the Active Directory name, not the request's", async () => {

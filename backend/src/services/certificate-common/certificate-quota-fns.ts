@@ -189,6 +189,15 @@ export const isLiveCertificate = (certificate: {
   !certificate.renewedByCertificateId &&
   new Date(certificate.notAfter) > new Date();
 
+export const replacesLiveCertificate = async (
+  certificateDAL: Pick<TCertificateDALFactory, "findById" | "primaryNode">,
+  originalCertificateId?: string | null
+) => {
+  if (!originalCertificateId) return false;
+  const original = await certificateDAL.findById(originalCertificateId, certificateDAL.primaryNode());
+  return Boolean(original && isLiveCertificate(original));
+};
+
 export const assertCertificatesPerApplicationLimit = async ({
   resourceLimits,
   certificateDAL,

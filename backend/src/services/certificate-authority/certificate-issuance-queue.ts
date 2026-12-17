@@ -17,7 +17,10 @@ import { logger } from "@app/lib/logger";
 import { getResourceLimits } from "@app/lib/resource-limits";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TResolvedCustomExtension } from "@app/services/certificate-common/certificate-extension-fns";
-import { assertCertificatesPerApplicationLimit } from "@app/services/certificate-common/certificate-quota-fns";
+import {
+  assertCertificatesPerApplicationLimit,
+  isLiveCertificate
+} from "@app/services/certificate-common/certificate-quota-fns";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
 import { EnrollmentType } from "@app/services/certificate-profile/certificate-profile-types";
 import {
@@ -619,10 +622,12 @@ export const certificateIssuanceQueueFactory = ({
           ? certificateDAL.findById(originalCertificateId, certificateDAL.primaryNode())
           : undefined;
       let admittedApplicationId: string | null | undefined;
+      let replacesCountedCertificate = false;
       if (!resumesSubmittedOrder && !isAcmValidationRetry) {
         const originalCertificate = await findOriginalCertificate();
         if (originalCertificate) await assertOriginalUnchangedSinceRequest(originalCertificate);
         admittedApplicationId = data.applicationId ?? originalCertificate?.applicationId;
+        replacesCountedCertificate = Boolean(originalCertificate && isLiveCertificate(originalCertificate));
       }
 
       const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
@@ -659,7 +664,7 @@ export const certificateIssuanceQueueFactory = ({
       }
 
       if (
-        !isRenewal &&
+        !replacesCountedCertificate &&
         !resumesSubmittedOrder &&
         !isAcmValidationRetry &&
         (admittedApplicationId || profileId) &&

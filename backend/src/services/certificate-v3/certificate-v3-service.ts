@@ -48,7 +48,8 @@ import {
 } from "@app/services/certificate-common/certificate-issuance-audit-fns";
 import {
   assertPendingCertificateRequestsLimit,
-  recordNewCertificateQuotaKey
+  recordNewCertificateQuotaKey,
+  replacesLiveCertificate
 } from "@app/services/certificate-common/certificate-quota-fns";
 import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
 import {
@@ -201,6 +202,7 @@ type TCertificateV3ServiceFactoryDep = {
     TCertificateDALFactory,
     | "findOne"
     | "findById"
+    | "primaryNode"
     | "findByIdForUpdate"
     | "findByIdForShare"
     | "updateById"
@@ -1520,7 +1522,8 @@ export const certificateV3ServiceFactory = ({
       quotaDeps: $quotaDeps,
       applicationId,
       profileId: profile.id,
-      certificateDAL: isRenewal ? undefined : certificateDAL
+      certificateDAL:
+        isRenewal && (await replacesLiveCertificate(certificateDAL, originalCertificateId)) ? undefined : certificateDAL
     });
 
     // When notAfter is explicitly provided, validate using date range (notAfter overrides TTL in cert generation).
