@@ -23,7 +23,7 @@ import { toast } from "../../../access/toast";
 import { AccessCard, AccessFailed, AccessPending } from "../access-gate";
 import { BrowseGrid, type BrowseGridHandle } from "./browse-grid";
 import type { SchemaInfo, TableInfo } from "./protocol";
-import { QueryPanel } from "./query-panel";
+import { type AiQueryAssist, QueryPanel } from "./query-panel";
 import { ExplorerSidebar } from "./sidebar";
 import type { SqlDialect } from "./sql";
 import { useDataExplorerSession } from "./use-session";
@@ -264,6 +264,15 @@ export const DataExplorer = ({
     );
 
   const active = tabs.tabs.find(({ id }) => id === tabs.activeTabId);
+  const lastBrowsedTable = tabs.tabs
+    .flatMap((tab) => (tab.kind === "browse" && tab.schema === selectedSchema ? [tab] : []))
+    .sort((a, b) => b.lastFocusedAt - a.lastFocusedAt)[0]?.table;
+  const aiAssist: AiQueryAssist = {
+    isAvailable: session.isAiAvailable,
+    generateSql: session.generateSql,
+    schema: selectedSchema || undefined,
+    table: lastBrowsedTable
+  };
   const activeTable =
     active?.kind === "browse" ? { schema: active.schema, table: active.table } : null;
   const newTabReason = tabs.atTabLimit ? `Tab limit (${MAX_TABS}) reached` : undefined;
@@ -402,6 +411,7 @@ export const DataExplorer = ({
             else
               content = (
                 <QueryPanel
+                  aiAssist={aiAssist}
                   tab={tab}
                   dialect={editorDialect}
                   executeQuery={executeQuery}

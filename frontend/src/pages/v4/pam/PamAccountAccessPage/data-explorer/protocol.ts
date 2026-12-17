@@ -6,7 +6,27 @@ export type DataExplorerClientMessage =
   | { type: "cancel"; connectionId: string }
   | { type: "open-connection"; id: string }
   | { type: "close-connection"; connectionId: string }
-  | { type: "activity" };
+  | { type: "activity" }
+  | ({ type: "generate-sql"; id: string } & GenerateSqlRequest)
+  | { type: "cancel-generate-sql"; id: string };
+
+export enum SqlGenerationMode {
+  Generate = "generate",
+  Fix = "fix"
+}
+
+export const AI_PROMPT_MAX_LENGTH = 2000;
+export const AI_ERROR_MAX_LENGTH = 4000;
+
+export type GenerateSqlRequest = {
+  mode: SqlGenerationMode;
+  prompt: string;
+  schema?: string;
+  table?: string;
+  editorText: string;
+  selection?: string;
+  error?: { message: string };
+};
 
 export type SchemaInfo = { name: string };
 
@@ -75,5 +95,6 @@ export type DataExplorerServerMessage =
     }
   | { type: "connection-open-failed"; id: string; error: string }
   | { type: "connection-closed"; connectionId: string; reason: string }
-  | { type: "ready" }
+  | { type: "generated-sql"; id: string; sql: string; explanation?: string }
+  | { type: "ready"; aiQueryAssist?: boolean }
   | { type: "session_end"; reason: string };

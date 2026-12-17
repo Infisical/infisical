@@ -23,7 +23,7 @@ import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-c
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { runAiJudge } from "./ai-judge-fns";
-import { runAiStructuredOutput, TAiStructuredOutputTool } from "./ai-structured-output-fns";
+import { runAiStructuredOutput, TAiLookupTool, TAiStructuredOutputTool } from "./ai-structured-output-fns";
 import { TAiJudgeResult, TAiRequestContext, TAiTool } from "./ai-types";
 
 const AI_JUDGE_TIMEOUT_MS = 90_000;
@@ -182,37 +182,33 @@ export const aiServiceFactory = ({
     }
   };
 
-  // One answer from the org's model in the shape of `tool.schema`, for the actor who asked. Throws an error the user can
-  // act on when the org has no model or the model can't answer.
-  const generateStructuredOutput = async <T extends z.AnyZodObject>({
-    actor,
+  const NO_AI_MODEL_MESSAGE =
+    "Your organization has no AI model set up. An admin can choose one under Organization Settings > General.";
+
+  const $runStructuredOutput = async <T extends z.AnyZodObject>({
+    orgId,
+    connection,
+    model,
     system,
     prompt,
-    tool
+    tool,
+    lookups,
+    signal
   }: {
-    actor: TActorContext;
+    orgId: string;
+    connection: TAnthropicConnection;
+    model: string;
     system: string;
     prompt: string;
     tool: TAiStructuredOutputTool<T>;
+    lookups?: TAiLookupTool[];
+    signal?: AbortSignal;
   }): Promise<z.infer<T>> => {
-    const orgId = actor.org.id;
-    const configured = await getOrgAiModel(orgId);
-    if (!configured) {
-      throw new BadRequestError({
-        message:
-          "Your organization has no AI model set up. An admin can choose one under Organization Settings > General."
-      });
-    }
-
-    // The request spends the connection's key for this actor, so they need the Connect permission on it
-    const connection = await appConnectionService.connectAppConnectionById<TAnthropicConnection>(
-      AppConnection.Anthropic,
-      configured.connectionId,
-      actor
-    );
-    const { model } = configured;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), AI_STRUCTURED_OUTPUT_TIMEOUT_MS);
+    const onCallerAbort = () => controller.abort();
+    if (signal?.aborted) controller.abort();
+    signal?.addEventListener("abort", onCallerAbort, { once: true });
     try {
       const { data, error } = await runAiStructuredOutput({
         sendMessage: (body) =>
@@ -221,6 +217,7 @@ export const aiServiceFactory = ({
             timeoutMs: AI_STRUCTURED_OUTPUT_TIMEOUT_MS
           }),
         describeError: (err) => {
+          if (signal?.aborted) return "The request to the AI model was stopped.";
           if (controller.signal.aborted) {
             return `The AI model didn't answer within ${AI_STRUCTURED_OUTPUT_TIMEOUT_MS / 1000} seconds. Try again.`;
           }
@@ -237,13 +234,68 @@ export const aiServiceFactory = ({
         model,
         system,
         prompt,
-        tool
+        tool,
+        lookups,
+        signal: controller.signal
       });
       if (error !== null) throw new BadRequestError({ message: error });
       return data;
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", onCallerAbort);
     }
+  };
+
+  // One answer from the org's model in the shape of `tool.schema`, for the actor who asked. Throws an error the user can
+  // act on when the org has no model or the model can't answer.
+  const generateStructuredOutput = async <T extends z.AnyZodObject>({
+    actor,
+    system,
+    prompt,
+    tool
+  }: {
+    actor: TActorContext;
+    system: string;
+    prompt: string;
+    tool: TAiStructuredOutputTool<T>;
+  }): Promise<z.infer<T>> => {
+    const orgId = actor.org.id;
+    const configured = await getOrgAiModel(orgId);
+    if (!configured) throw new BadRequestError({ message: NO_AI_MODEL_MESSAGE });
+
+    // The request spends the connection's key for this actor, so they need the Connect permission on it
+    const connection = await appConnectionService.connectAppConnectionById<TAnthropicConnection>(
+      AppConnection.Anthropic,
+      configured.connectionId,
+      actor
+    );
+    return $runStructuredOutput({ orgId, connection, model: configured.model, system, prompt, tool });
+  };
+
+  // Like generateStructuredOutput, for a feature that has already authorized its caller: the org's model answers
+  // without a Connect check on the AI connection, as the auto-approval judge does
+  const generateStructuredOutputForOrg = async <T extends z.AnyZodObject>({
+    orgId,
+    system,
+    prompt,
+    tool,
+    lookups,
+    signal
+  }: {
+    orgId: string;
+    system: string;
+    prompt: string;
+    tool: TAiStructuredOutputTool<T>;
+    lookups?: TAiLookupTool[];
+    signal?: AbortSignal;
+  }): Promise<z.infer<T>> => {
+    const configured = await getOrgAiModel(orgId);
+    if (!configured) throw new BadRequestError({ message: NO_AI_MODEL_MESSAGE });
+
+    const raw = await appConnectionDAL.findById(configured.connectionId);
+    if (!raw) throw new BadRequestError({ message: NO_AI_MODEL_MESSAGE });
+    const connection = (await decryptAppConnection(raw, kmsDataKeyService)) as TAnthropicConnection;
+    return $runStructuredOutput({ orgId, connection, model: configured.model, system, prompt, tool, lookups, signal });
   };
 
   return {
@@ -251,6 +303,7 @@ export const aiServiceFactory = ({
     getOrgAiConfig,
     updateOrgAiConfig,
     runJudge,
-    generateStructuredOutput
+    generateStructuredOutput,
+    generateStructuredOutputForOrg
   };
 };

@@ -11,6 +11,22 @@ export const TABLES_QUERY = `SELECT TABLE_NAME AS "name", TABLE_TYPE AS "tableTy
   WHERE TABLE_SCHEMA = ?
   ORDER BY TABLE_NAME`;
 
+export const tableListQuery = (limit: number) => `SELECT TABLE_SCHEMA AS "schemaName", TABLE_NAME AS "tableName"
+  FROM INFORMATION_SCHEMA.TABLES
+  WHERE TABLE_SCHEMA <> 'INFORMATION_SCHEMA'
+  ORDER BY TABLE_SCHEMA <> ?, TABLE_SCHEMA, TABLE_NAME
+  LIMIT ${Math.trunc(limit)}`;
+
+export const columnsForTablesQuery = (tableCount: number, limit: number) => `SELECT
+    TABLE_SCHEMA AS "schemaName",
+    TABLE_NAME AS "tableName",
+    COLUMN_NAME AS "name",
+    DATA_TYPE AS "type"
+  FROM INFORMATION_SCHEMA.COLUMNS
+  WHERE (TABLE_SCHEMA, TABLE_NAME) IN (${Array.from({ length: tableCount }, () => "(?, ?)").join(", ")})
+  ORDER BY TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION
+  LIMIT ${Math.trunc(limit)}`;
+
 export const COLUMNS_QUERY = `SELECT
     COLUMN_NAME AS "name",
     DATA_TYPE AS "type",

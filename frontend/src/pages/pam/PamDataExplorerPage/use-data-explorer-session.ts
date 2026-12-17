@@ -12,6 +12,7 @@ import type {
   DataExplorerClientMessage,
   DataExplorerServerMessage,
   FieldInfo,
+  GenerateSqlRequest,
   SchemaInfo,
   TableDetail,
   TableInfo
@@ -45,6 +46,8 @@ type UseDataExplorerSessionOptions = {
 const REQUEST_TIMEOUT_MS = 30_000;
 // Longer than the server's 30s query limit, so the server's own timeout message reaches the user
 const QUERY_TIMEOUT_MS = 40_000;
+// Longer than the server's AI request limit
+const GENERATE_SQL_TIMEOUT_MS = 75_000;
 
 // Cadence for the visibility-driven keepalive. The BE idle timer is 10 min;
 // 60s leaves plenty of headroom if a heartbeat drops on flaky networks.
@@ -75,6 +78,7 @@ export const useDataExplorerSession = ({
   const [isConnecting, setIsConnecting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [mfaState, setMfaState] = useState<MfaState | null>(null);
+  const [isAiQueryAssistAvailable, setIsAiQueryAssistAvailable] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
   const pendingRequestsRef = useRef<Map<string, PendingRequest>>(new Map());
@@ -126,6 +130,7 @@ export const useDataExplorerSession = ({
         if (serverMsg.type === "ready") {
           setIsConnected(true);
           setIsConnecting(false);
+          setIsAiQueryAssistAvailable(Boolean(serverMsg.aiQueryAssist));
           readyResolveRef.current?.();
           if (hasConnectedBeforeRef.current) {
             onReconnectedRef.current?.();
@@ -326,13 +331,13 @@ export const useDataExplorerSession = ({
   const sendRequest = useCallback(
     async <T extends DataExplorerServerMessage>(
       msg: Record<string, unknown>,
-      opts?: { connectionId?: string; timeoutMs?: number }
+      opts?: { connectionId?: string; timeoutMs?: number; id?: string }
     ): Promise<T> => {
       if (readyPromiseRef.current) {
         await readyPromiseRef.current;
       }
 
-      const id = crypto.randomUUID();
+      const id = opts?.id ?? crypto.randomUUID();
       const fullMsg = { ...msg, id } as DataExplorerClientMessage;
 
       return new Promise<T>((resolve, reject) => {
@@ -493,8 +498,37 @@ export const useDataExplorerSession = ({
     };
   }, [isConnected]);
 
+  const generateSql = useCallback(
+    (request: GenerateSqlRequest) => {
+      const id = crypto.randomUUID();
+      const promise = sendRequest<Extract<DataExplorerServerMessage, { type: "generated-sql" }>>(
+        { type: "generate-sql", ...request },
+        { id, timeoutMs: GENERATE_SQL_TIMEOUT_MS }
+      ).then(({ sql, explanation }) => ({ sql, explanation }));
+
+      const cancel = () => {
+        const pending = pendingRequestsRef.current.get(id);
+        if (!pending) return;
+        pendingRequestsRef.current.delete(id);
+        clearTimeout(pending.timer);
+        pending.reject(Object.assign(new Error("Stopped"), { cancelled: true }));
+        const ws = wsRef.current;
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(
+            JSON.stringify({ type: "cancel-generate-sql", id } satisfies DataExplorerClientMessage)
+          );
+        }
+      };
+
+      return { promise, cancel };
+    },
+    [sendRequest]
+  );
+
   return {
     isConnected,
+    isAiQueryAssistAvailable,
+    generateSql,
     isConnecting,
     errorMessage,
     mfaState,

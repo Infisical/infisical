@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useImperativeHandle, useRef } from "react";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { MSSQL, MySQL, PostgreSQL, sql, type SQLDialect } from "@codemirror/lang-sql";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { EditorState, type Transaction } from "@codemirror/state";
+import { unifiedMergeView } from "@codemirror/merge";
+import { Compartment, EditorState, type Transaction } from "@codemirror/state";
 import { EditorView, keymap, placeholder, type ViewUpdate } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 
@@ -50,7 +51,20 @@ const infisicalTheme = EditorView.theme({
   ".cm-matchingBracket": {
     backgroundColor: "var(--color-surface-selected)",
     color: "var(--color-project) !important"
-  }
+  },
+  "&.cm-merge-b .cm-changedLine": {
+    backgroundColor: "color-mix(in srgb, var(--color-success) 10%, transparent)"
+  },
+  "&.cm-merge-b .cm-changedText": {
+    background: "color-mix(in srgb, var(--color-success) 28%, transparent)"
+  },
+  ".cm-deletedChunk": {
+    backgroundColor: "color-mix(in srgb, var(--color-danger) 10%, transparent)"
+  },
+  ".cm-deletedChunk .cm-deletedText, &.cm-merge-b .cm-deletedText": {
+    background: "color-mix(in srgb, var(--color-danger) 28%, transparent)"
+  },
+  ".cm-deletedLine del, .cm-insertedLine": { textDecoration: "none" }
 });
 
 const infisicalHighlight = HighlightStyle.define(
@@ -86,7 +100,31 @@ const maxSqlLength = EditorState.transactionFilter.of((tr: Transaction) => {
   return tr;
 });
 
+export type SqlEditorRange = { from: number; to: number; doc: string; text: string };
+
+export type SqlEditorHandle = {
+  getRange: (wholeDocWhenEmpty: boolean) => SqlEditorRange | null;
+  getCoordsBelow: (pos: number) => { top: number; left: number } | null;
+  replaceRange: (range: SqlEditorRange, sql: string, selectInserted?: boolean) => boolean;
+  setDoc: (doc: string) => void;
+  focus: () => void;
+};
+
+const padInsertion = (doc: string, from: number, to: number, text: string) => {
+  if (from !== to) return text;
+  const before = from > 0 && doc[from - 1] !== "\n" ? "\n" : "";
+  const after = to < doc.length && doc[to] !== "\n" ? "\n" : "";
+  return `${before}${text}${after}`;
+};
+
+const diffView = (original: string | undefined) =>
+  original === undefined ? [] : unifiedMergeView({ original, mergeControls: false, gutter: false });
+
 type Props = {
+  editorRef?: RefObject<SqlEditorHandle | null>;
+  onAskAi?: () => void;
+  onEscape?: () => void;
+  diffAgainst?: string;
   value: string;
   onChange: (value: string) => void;
   onExecute: (sql: string) => void;
@@ -96,6 +134,10 @@ type Props = {
 };
 
 export function SqlEditor({
+  editorRef,
+  onAskAi,
+  onEscape,
+  diffAgainst,
   value,
   onChange,
   onExecute,
@@ -113,6 +155,64 @@ export function SqlEditor({
   onChangeRef.current = onChange;
   onSelectionChangeRef.current = onSelectionChange;
   onSqlToRunChangeRef.current = onSqlToRunChange;
+  const onAskAiRef = useRef(onAskAi);
+  onAskAiRef.current = onAskAi;
+  const onEscapeRef = useRef(onEscape);
+  onEscapeRef.current = onEscape;
+  const diffCompartment = useRef(new Compartment());
+
+  useImperativeHandle(
+    editorRef,
+    () => ({
+      getRange: (wholeDocWhenEmpty) => {
+        const view = viewRef.current;
+        if (!view) return null;
+        const doc = view.state.doc.toString();
+        const { from, to } = view.state.selection.main;
+        if (from === to && wholeDocWhenEmpty) return { from: 0, to: doc.length, doc, text: doc };
+        return { from, to, doc, text: doc.slice(from, to) };
+      },
+      getCoordsBelow: (pos) => {
+        const view = viewRef.current;
+        const container = containerRef.current;
+        if (!view || !container) return null;
+        const coords = view.coordsAtPos(Math.min(pos, view.state.doc.length));
+        if (!coords) return null;
+        const rect = container.getBoundingClientRect();
+        return { top: coords.bottom - rect.top + 4, left: coords.left - rect.left };
+      },
+      replaceRange: (range, sqlText, selectInserted = true) => {
+        const view = viewRef.current;
+        if (!view) return false;
+        const doc = view.state.doc.toString();
+        // The user may have edited while the request ran; fall back to the current selection
+        const { from, to } = doc === range.doc ? range : view.state.selection.main;
+        const insert = padInsertion(doc, from, to, sqlText);
+        const start = from + insert.indexOf(sqlText);
+        view.dispatch({
+          changes: { from, to, insert },
+          selection: selectInserted
+            ? { anchor: start, head: start + sqlText.length }
+            : { anchor: start + sqlText.length },
+          scrollIntoView: true,
+          userEvent: "input.ai"
+        });
+        view.focus();
+        return view.state.doc.toString() !== doc || insert === "";
+      },
+      setDoc: (next) => {
+        const view = viewRef.current;
+        if (!view) return;
+        view.dispatch({
+          changes: { from: 0, to: view.state.doc.length, insert: next },
+          userEvent: "input.ai"
+        });
+        view.focus();
+      },
+      focus: () => viewRef.current?.focus()
+    }),
+    []
+  );
 
   useEffect(() => {
     if (!containerRef.current) return undefined;
@@ -134,6 +234,22 @@ export function SqlEditor({
                 return true;
               }
             },
+            {
+              key: "Escape",
+              run: () => {
+                if (!onEscapeRef.current) return false;
+                onEscapeRef.current();
+                return true;
+              }
+            },
+            {
+              key: "Mod-i",
+              run: () => {
+                if (!onAskAiRef.current) return false;
+                onAskAiRef.current();
+                return true;
+              }
+            },
             ...historyKeymap,
             ...defaultKeymap
           ]),
@@ -142,6 +258,7 @@ export function SqlEditor({
           sql({ dialect: EDITOR_DIALECTS[sqlDialect] ?? PostgreSQL }),
           infisicalTheme,
           syntaxHighlighting(infisicalHighlight),
+          diffCompartment.current.of(diffView(diffAgainst)),
           EditorView.updateListener.of((update: ViewUpdate) => {
             if (update.docChanged) {
               const doc = update.state.doc.toString();
@@ -174,6 +291,12 @@ export function SqlEditor({
       viewRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: diffCompartment.current.reconfigure(diffView(diffAgainst))
+    });
+  }, [diffAgainst]);
 
   return <div ref={containerRef} className="h-full w-full" />;
 }

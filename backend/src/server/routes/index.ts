@@ -4220,7 +4220,8 @@ export const registerRoutes = async (
     licenseService,
     pamSessionEventChunkDAL,
     keyStore,
-    eventBusService
+    eventBusService,
+    aiService
   });
 
   const certificateV3Service = certificateV3ServiceFactory({

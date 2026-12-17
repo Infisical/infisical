@@ -31,6 +31,32 @@ export const getTablesQuery = (schema: string) => ({
   values: [schema]
 });
 
+const AI_EXCLUDED_SCHEMAS = `('pg_catalog', 'information_schema', 'pg_toast', 'crdb_internal', 'pg_extension')`;
+
+export const getTableListQuery = (schema: string, limit: number) => ({
+  text: `
+    SELECT table_schema AS "schemaName", table_name AS "tableName"
+    FROM information_schema.tables
+    WHERE table_schema NOT IN ${AI_EXCLUDED_SCHEMAS}
+      AND table_schema NOT LIKE 'pg_temp_%'
+      AND table_schema NOT LIKE 'pg_toast_temp_%'
+    ORDER BY table_schema <> $1, table_schema, table_name
+    LIMIT $2
+  `,
+  values: [schema, limit] as (string | number)[]
+});
+
+export const getColumnsForTablesQuery = (tables: { schemaName: string; tableName: string }[], limit: number) => ({
+  text: `
+    SELECT table_schema AS "schemaName", table_name AS "tableName", column_name AS name, data_type AS type
+    FROM information_schema.columns
+    WHERE (table_schema, table_name) IN (SELECT unnest($1::text[]), unnest($2::text[]))
+    ORDER BY table_schema, table_name, ordinal_position
+    LIMIT $3
+  `,
+  values: [tables.map((t) => t.schemaName), tables.map((t) => t.tableName), limit] as unknown[]
+});
+
 export const getTableDetailQuery = (schema: string, table: string) => ({
   text: `
     WITH target AS (

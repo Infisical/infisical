@@ -1,13 +1,31 @@
 import crypto from "crypto";
 
+import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { defineAiLookup } from "@app/services/ai/ai-structured-output-fns";
 
+import {
+  buildDataExplorerSqlPrompt,
+  buildSchemaContext,
+  DATA_EXPLORER_AI_CONTEXT_LIMITS,
+  DATA_EXPLORER_COLUMNS_LOOKUP,
+  DATA_EXPLORER_SQL_SYSTEM_PROMPT,
+  DATA_EXPLORER_SQL_TOOL,
+  formatLookupResult,
+  rankTables,
+  resolveLookupTables,
+  stripSqlFence
+} from "./pam-data-explorer-ai-fns";
 import {
   DataExplorerClientMessageSchema,
   DataExplorerClientMessageType,
   DataExplorerServerMessageType,
+  DataExplorerSqlGenerationMode,
   type TConnectionController,
-  type TDataExplorerServerMessage
+  type TDataExplorerServerMessage,
+  type TGenerateSqlRequest,
+  type TSchemaColumn,
+  type TTableRef
 } from "./pam-data-explorer-ws-types";
 import { parseClientMessage } from "./pam-web-access-fns";
 import {
@@ -18,6 +36,8 @@ import {
 } from "./pam-web-access-types";
 
 const MAX_CONNECTIONS_PER_WS = 20;
+const MAX_SQL_GENERATIONS_PER_MINUTE = 20;
+const SCHEMA_COLUMNS_CACHE_MS = 60_000;
 
 export type OneShotOptions = {
   relayPort: number;
@@ -39,18 +59,39 @@ export type TDataExplorerDialectConfig = {
   createController: (params: ControllerParams) => Promise<TConnectionController>;
   fetchSchemas: (opts: OneShotOptions) => Promise<{ name: string }[]>;
   fetchTables: (opts: OneShotOptions, schema: string) => Promise<{ name: string; tableType: string }[]>;
+  fetchTableList: (opts: OneShotOptions, schema: string, limit: number) => Promise<TTableRef[]>;
+  fetchColumnsForTables: (opts: OneShotOptions, tables: TTableRef[], limit: number) => Promise<TSchemaColumn[]>;
   verifyReachability: (opts: OneShotOptions) => Promise<void>;
   extractErrorFields: (err: unknown) => { message?: string; detail?: string; hint?: string };
 };
 
 export const createDataExplorerSessionHandler = (config: TDataExplorerDialectConfig) => {
-  const { dialectName, createController, fetchSchemas, fetchTables, verifyReachability, extractErrorFields } = config;
+  const {
+    dialectName,
+    createController,
+    fetchSchemas,
+    fetchTables,
+    fetchTableList,
+    fetchColumnsForTables,
+    verifyReachability,
+    extractErrorFields
+  } = config;
 
   return async (
     ctx: TSessionContext,
     params: { connectionDetails: Record<string, unknown>; credentials: Record<string, unknown> }
   ): Promise<TSessionHandlerResult> => {
-    const { socket, relayPort, resourceName, sessionId, sendMessage, sendSessionEnd, onCleanup } = ctx;
+    const {
+      socket,
+      relayPort,
+      resourceName,
+      sessionId,
+      sendMessage,
+      sendSessionEnd,
+      onCleanup,
+      isAiAvailable,
+      generateStructuredOutput
+    } = ctx;
     const connectionDetails = params.connectionDetails as { host: string; port: number; database?: string };
     const credentials = params.credentials as { username: string; password: string };
 
@@ -63,10 +104,16 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
 
     await verifyReachability(oneShotOpts);
 
+    const aiQueryAssist = await isAiAvailable().catch((err) => {
+      logger.warn(err, `Failed to read the org AI model [sessionId=${sessionId}]`);
+      return false;
+    });
+
     const dbLabel = connectionDetails.database ? ` (${connectionDetails.database})` : "";
     sendMessage({
       type: TerminalServerMessageType.Ready,
-      data: `Connected to ${resourceName}${dbLabel} as ${credentials.username}\n\n`
+      data: `Connected to ${resourceName}${dbLabel} as ${credentials.username}\n\n`,
+      aiQueryAssist
     });
 
     logger.info(`${dialectName} web access session established [sessionId=${sessionId}]`);
@@ -160,6 +207,105 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
         .catch(() => {});
     };
 
+    const sqlGenerations = new Map<string, AbortController>();
+    const sqlGenerationTimes: number[] = [];
+    const tableListCache = new Map<string, { fetchedAt: number; tables: Promise<TTableRef[]> }>();
+
+    const getTableList = (schema: string) => {
+      const cached = tableListCache.get(schema);
+      if (cached && Date.now() - cached.fetchedAt < SCHEMA_COLUMNS_CACHE_MS) return cached.tables;
+      const tables = fetchTableList(oneShotOpts, schema, DATA_EXPLORER_AI_CONTEXT_LIMITS.tableList);
+      tableListCache.set(schema, { fetchedAt: Date.now(), tables });
+      tables.catch(() => tableListCache.delete(schema));
+      return tables;
+    };
+
+    const fetchColumns = (tables: TTableRef[]) =>
+      tables.length ? fetchColumnsForTables(oneShotOpts, tables, DATA_EXPLORER_AI_CONTEXT_LIMITS.columns) : [];
+
+    const sendGenerationError = (id: string, error: string) =>
+      sendResponse({ type: DataExplorerServerMessageType.Error, id, error });
+
+    const generateSql = async (request: TGenerateSqlRequest) => {
+      const now = Date.now();
+      while (sqlGenerationTimes.length && now - sqlGenerationTimes[0] > 60_000) sqlGenerationTimes.shift();
+      if (sqlGenerationTimes.length >= MAX_SQL_GENERATIONS_PER_MINUTE) {
+        sendGenerationError(request.id, "Too many AI requests in the last minute. Wait a moment and try again.");
+        return;
+      }
+      if (request.mode === DataExplorerSqlGenerationMode.Generate && !request.prompt) {
+        sendGenerationError(request.id, "Describe the query you want.");
+        return;
+      }
+      if (request.mode === DataExplorerSqlGenerationMode.Fix && !request.error) {
+        sendGenerationError(request.id, "There's no query error to fix.");
+        return;
+      }
+      sqlGenerationTimes.push(now);
+
+      const controller = new AbortController();
+      sqlGenerations.set(request.id, controller);
+      try {
+        let schemaContext: ReturnType<typeof buildSchemaContext> | null = null;
+        let tableList: TTableRef[] = [];
+        if (request.schema) {
+          try {
+            tableList = await getTableList(request.schema);
+            const ranked = rankTables(tableList, {
+              schema: request.schema,
+              openTable: request.table
+            });
+            const columns = await fetchColumns(ranked.slice(0, DATA_EXPLORER_AI_CONTEXT_LIMITS.columnTables));
+            schemaContext = buildSchemaContext(ranked, columns, {
+              isTableListTruncated: tableList.length >= DATA_EXPLORER_AI_CONTEXT_LIMITS.tableList
+            });
+          } catch (err) {
+            logger.warn(err, `Failed to read ${dialectName} tables for AI context [sessionId=${sessionId}]`);
+          }
+        }
+        if (controller.signal.aborted) return;
+
+        const answer = await generateStructuredOutput({
+          system: DATA_EXPLORER_SQL_SYSTEM_PROMPT,
+          prompt: buildDataExplorerSqlPrompt({ dialect: dialectName, request, schemaContext }),
+          tool: DATA_EXPLORER_SQL_TOOL,
+          lookups: [
+            defineAiLookup({
+              ...DATA_EXPLORER_COLUMNS_LOOKUP,
+              run: async ({ tables }) => {
+                const resolved = resolveLookupTables(tables, tableList);
+                return formatLookupResult(resolved.tables, await fetchColumns(resolved.tables), resolved.notFound);
+              }
+            })
+          ],
+          signal: controller.signal
+        });
+        if (controller.signal.aborted) return;
+
+        const sql = answer.sql ? stripSqlFence(answer.sql) : "";
+        if (sql) {
+          const explanation =
+            request.mode === DataExplorerSqlGenerationMode.Fix ? answer.explanation?.trim() || undefined : undefined;
+          sendResponse({ type: DataExplorerServerMessageType.GeneratedSql, id: request.id, sql, explanation });
+        } else {
+          sendGenerationError(
+            request.id,
+            answer.error || "The AI model didn't return any SQL. Rephrase and try again."
+          );
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        if (err instanceof BadRequestError) {
+          sendGenerationError(request.id, err.message);
+        } else {
+          logger.error(err, `Failed to generate ${dialectName} SQL [sessionId=${sessionId}]`);
+          sendGenerationError(request.id, "Couldn't generate SQL. Try again.");
+        }
+      } finally {
+        sqlGenerations.delete(request.id);
+      }
+    };
+
     socket.on("message", (rawData: Buffer | ArrayBuffer | Buffer[]) => {
       const message = parseClientMessage(rawData, DataExplorerClientMessageSchema);
       if (!message) return;
@@ -239,6 +385,21 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
           break;
         }
 
+        case DataExplorerClientMessageType.GenerateSql: {
+          if (sqlGenerations.size > 0) {
+            sendGenerationError(message.id, "Wait for the current AI request to finish, or stop it.");
+            return;
+          }
+          void generateSql(message);
+          break;
+        }
+
+        case DataExplorerClientMessageType.CancelGenerateSql: {
+          sqlGenerations.get(message.id)?.abort();
+          sqlGenerations.delete(message.id);
+          break;
+        }
+
         default:
           break;
       }
@@ -246,6 +407,8 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
 
     return {
       cleanup: async () => {
+        for (const generation of sqlGenerations.values()) generation.abort();
+        sqlGenerations.clear();
         const snapshot = Array.from(controllers.values());
         controllers.clear();
         for (const controller of snapshot) {

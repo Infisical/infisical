@@ -1,16 +1,26 @@
 import { useEffect, useRef, useState } from "react";
-import { GripHorizontalIcon } from "lucide-react";
+import { GripHorizontalIcon, SparklesIcon, SquareIcon } from "lucide-react";
 
+import { createNotification } from "@app/components/notifications";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@app/components/v3/generic/Alert";
+import { Button } from "@app/components/v3/generic/Button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3/generic/Tooltip";
 import { cn } from "@app/components/v3/utils";
 
-import type { FieldInfo } from "../data-explorer-types";
+import {
+  AI_ERROR_MAX_LENGTH,
+  type FieldInfo,
+  type GenerateSqlRequest,
+  SqlGenerationMode
+} from "../data-explorer-types";
 import { copyData, exportData } from "../data-export";
 import type { SqlDialect } from "../sql-generation";
 import type { QueryTab } from "../use-query-tabs";
+import { AiPromptBox } from "./AiPromptBox";
 import { ExportDropdown } from "./ExportDropdown";
 import { QueryResultsTable } from "./QueryResultsTable";
 import { QueryToolbar } from "./QueryToolbar";
-import { SqlEditor } from "./SqlEditor";
+import { SqlEditor, type SqlEditorHandle, type SqlEditorRange } from "./SqlEditor";
 
 function getRowLabel(rowCount: number, shownRows: number, isTruncated: boolean): string {
   if (isTruncated && shownRows === 0) return "Result too large";
@@ -30,7 +40,27 @@ type QueryResult = {
   messages?: string[];
 };
 
+const isMac = typeof navigator !== "undefined" && navigator.userAgent.includes("Mac");
+
+export type GeneratedSql = { sql: string; explanation?: string };
+
+export type AiQueryAssist = {
+  isAvailable: boolean;
+  generateSql: (request: GenerateSqlRequest) => {
+    promise: Promise<GeneratedSql>;
+    cancel: () => void;
+  };
+  schema?: string;
+  table?: string;
+};
+
+type Generation = { mode: SqlGenerationMode; cancel: () => void };
+type FixReview = { original: string; explanation?: string };
+
+const isCancelled = (err: unknown) => Boolean((err as { cancelled?: boolean })?.cancelled);
+
 type Props = {
+  aiAssist?: AiQueryAssist;
   tab: QueryTab;
   executeQuery: (connectionId: string, sql: string) => Promise<QueryResult>;
   cancelQuery: (connectionId: string) => void;
@@ -40,6 +70,7 @@ type Props = {
 };
 
 export function QueryPanel({
+  aiAssist,
   tab,
   executeQuery,
   cancelQuery,
@@ -50,11 +81,155 @@ export function QueryPanel({
   const [isRunning, setIsRunning] = useState(false);
   const [result, setResult] = useState<QueryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [failedSql, setFailedSql] = useState<string | null>(null);
   const [errorMessages, setErrorMessages] = useState<string[]>([]);
   const messages = error ? errorMessages : (result?.messages ?? []);
   const [isDragging, setIsDragging] = useState(false);
   const [hasSelection, setHasSelection] = useState(false);
   const sqlToRunRef = useRef<string>(tab.sql);
+  const editorRef = useRef<SqlEditorHandle>(null);
+  const [prompt, setPrompt] = useState<{
+    range: SqlEditorRange;
+    position: { top: number; left: number };
+  } | null>(null);
+  const [promptError, setPromptError] = useState<string | null>(null);
+  const [generation, setGeneration] = useState<Generation | null>(null);
+  const [isAiSetupOpen, setIsAiSetupOpen] = useState(false);
+  const generationRef = useRef<Generation | null>(null);
+  const [review, setReview] = useState<FixReview | null>(null);
+  const reviewRef = useRef(review);
+  reviewRef.current = review;
+
+  useEffect(() => () => generationRef.current?.cancel(), []);
+
+  const startGeneration = (
+    request: Omit<GenerateSqlRequest, "schema" | "table">,
+    range: SqlEditorRange,
+    onError: (message: string) => void,
+    onDone: (generated: GeneratedSql, original: string) => void,
+    selectInserted = true,
+    onUnchanged?: (generated: GeneratedSql) => void
+  ) => {
+    if (!aiAssist?.isAvailable || generationRef.current) return;
+    const { promise, cancel } = aiAssist.generateSql({
+      ...request,
+      schema: aiAssist.schema,
+      table: aiAssist.table
+    });
+    const current: Generation = { mode: request.mode, cancel };
+    generationRef.current = current;
+    setGeneration(current);
+    promise
+      .then((generated) => {
+        if (onUnchanged && generated.sql.trim() === range.text.trim()) {
+          onUnchanged(generated);
+          return;
+        }
+        const original = editorRef.current?.getRange(true)?.doc ?? range.doc;
+        if (editorRef.current?.replaceRange(range, generated.sql, selectInserted))
+          onDone(generated, original);
+        else
+          createNotification({
+            type: "error",
+            text: "The generated SQL is too long for the editor"
+          });
+      })
+      .catch((err: unknown) => {
+        if (!isCancelled(err)) onError(err instanceof Error ? err.message : String(err));
+      })
+      .finally(() => {
+        if (generationRef.current === current) {
+          generationRef.current = null;
+          setGeneration(null);
+        }
+      });
+  };
+
+  const stopGeneration = () => generationRef.current?.cancel();
+
+  const openPrompt = () => {
+    if (!aiAssist || generationRef.current || reviewRef.current) return;
+    if (!aiAssist.isAvailable) {
+      setIsAiSetupOpen(true);
+      return;
+    }
+    const range = editorRef.current?.getRange(false);
+    if (!range) return;
+    const position = editorRef.current?.getCoordsBelow(range.to) ?? {
+      top: 8,
+      left: 8
+    };
+    setPromptError(null);
+    setPrompt({ range, position });
+  };
+
+  const closePrompt = () => {
+    setPrompt(null);
+    setPromptError(null);
+    editorRef.current?.focus();
+  };
+
+  const handleGenerate = (text: string) => {
+    if (!prompt) return;
+    setPromptError(null);
+    startGeneration(
+      {
+        mode: SqlGenerationMode.Generate,
+        prompt: text,
+        editorText: prompt.range.doc,
+        selection: prompt.range.text || undefined
+      },
+      prompt.range,
+      setPromptError,
+      () => setPrompt(null)
+    );
+  };
+
+  const acceptFix = () => {
+    setReview(null);
+    editorRef.current?.focus();
+  };
+
+  const rejectFix = () => {
+    const { current: pending } = reviewRef;
+    if (!pending) return;
+    setReview(null);
+    editorRef.current?.setDoc(pending.original);
+  };
+
+  const changeSql = (sql: string) => {
+    // Editing during review keeps the fix, the same as accepting it
+    if (reviewRef.current) setReview(null);
+    onSqlChange(sql);
+  };
+
+  const handleFix = () => {
+    if (!error || reviewRef.current || tab.sql !== failedSql) return;
+    const range = editorRef.current?.getRange(true);
+    if (!range || !range.text.trim()) return;
+    setPrompt(null);
+    startGeneration(
+      {
+        mode: SqlGenerationMode.Fix,
+        prompt: "",
+        editorText: range.doc,
+        selection: range.text,
+        error: { message: error.slice(0, AI_ERROR_MAX_LENGTH) }
+      },
+      range,
+      (message) => createNotification({ type: "error", text: message }),
+      ({ explanation }, original) => setReview({ original, explanation }),
+      false,
+      ({ explanation }) =>
+        createNotification({
+          type: "info",
+          title: "No changes suggested",
+          text: explanation ?? "The AI didn't find anything to change in this query."
+        })
+    );
+  };
+
+  const isFixStale = tab.sql !== failedSql;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const editorPaneRef = useRef<HTMLDivElement>(null);
@@ -78,6 +253,7 @@ export function QueryPanel({
       // The server reports transactionOpen on errors; without it (WS drop, timeout) assume the transaction is gone
       onTransactionStateChange((err as { transactionOpen?: boolean })?.transactionOpen ?? false);
       setError(err instanceof Error ? err.message : String(err));
+      setFailedSql(tab.sql);
       setErrorMessages((err as { messages?: string[] })?.messages ?? []);
       setResult(null);
     } finally {
@@ -129,9 +305,15 @@ export function QueryPanel({
         isInTransaction={tab.isInTransaction}
         hasSelection={hasSelection}
         onRun={handleRun}
+        isRunDisabled={Boolean(review)}
         onCommit={handleCommit}
         onRollback={handleRollback}
         onCancel={() => cancelQuery(tab.connectionId)}
+        onAskAi={aiAssist ? openPrompt : undefined}
+        isAskAiDisabled={Boolean(generation) || Boolean(review)}
+        isAiAvailable={aiAssist?.isAvailable}
+        isAiSetupOpen={isAiSetupOpen}
+        onAiSetupOpenChange={setIsAiSetupOpen}
       />
       <div
         ref={containerRef}
@@ -139,19 +321,34 @@ export function QueryPanel({
       >
         <div
           ref={editorPaneRef}
-          className="min-h-0 overflow-hidden"
+          className="relative min-h-0 overflow-hidden"
           style={{ backgroundColor: "var(--color-card)" }}
         >
           <SqlEditor
+            editorRef={editorRef}
+            onAskAi={aiAssist && !review ? openPrompt : undefined}
+            onEscape={review ? rejectFix : undefined}
+            diffAgainst={review?.original}
             value={tab.sql}
-            onChange={onSqlChange}
-            onExecute={(s) => handleRun(s)}
+            onChange={changeSql}
+            onExecute={(s) => (review ? acceptFix() : handleRun(s))}
             onSelectionChange={setHasSelection}
             onSqlToRunChange={(s) => {
               sqlToRunRef.current = s;
             }}
             sqlDialect={dialect}
           />
+          {prompt && (
+            <AiPromptBox
+              position={prompt.position}
+              hasSelection={Boolean(prompt.range.text)}
+              isGenerating={generation?.mode === SqlGenerationMode.Generate}
+              error={promptError}
+              onGenerate={handleGenerate}
+              onStop={stopGeneration}
+              onClose={closePrompt}
+            />
+          )}
         </div>
 
         {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
@@ -179,8 +376,61 @@ export function QueryPanel({
         </div>
 
         <div className="relative z-0 flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+          {review && (
+            <Alert variant="info" className="mx-3 mt-3 w-auto">
+              <SparklesIcon />
+              <AlertTitle>Suggested Fix</AlertTitle>
+              <AlertDescription>
+                <span>
+                  {review.explanation ??
+                    "Review the changes in the editor before you run the query."}
+                </span>
+                <AlertAction className="flex gap-2">
+                  <Button size="xs" variant="outline" onClick={rejectFix} className="gap-1.5">
+                    Reject
+                    <span className="opacity-60">Esc</span>
+                  </Button>
+                  <Button size="xs" onClick={acceptFix} className="gap-1.5">
+                    Accept
+                    <span className="opacity-60">{isMac ? "⌘" : "Ctrl"} ↵</span>
+                  </Button>
+                </AlertAction>
+              </AlertDescription>
+            </Alert>
+          )}
           <div className="min-h-0 flex-1 overflow-hidden">
-            <QueryResultsTable result={result} error={error} isRunning={isRunning} />
+            <QueryResultsTable
+              result={result}
+              error={error}
+              isRunning={isRunning}
+              errorAction={
+                aiAssist?.isAvailable &&
+                (generation?.mode === SqlGenerationMode.Fix ? (
+                  <Button size="xs" variant="outline" onClick={stopGeneration} className="gap-1.5">
+                    <SquareIcon className="size-3 text-danger" />
+                    Stop Fixing
+                  </Button>
+                ) : (
+                  <Tooltip open={isFixStale ? undefined : false}>
+                    <TooltipTrigger asChild>
+                      <span>
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          onClick={handleFix}
+                          isDisabled={Boolean(generation) || Boolean(review) || isFixStale}
+                          className="gap-1.5"
+                        >
+                          <SparklesIcon className="size-3" />
+                          Fix with AI
+                        </Button>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>Run the edited query to check it first</TooltipContent>
+                  </Tooltip>
+                ))
+              }
+            />
           </div>
           {!isRunning && messages.length > 0 && (
             <div className="max-h-24 shrink-0 overflow-y-auto border-t border-border px-3 py-1.5 font-mono text-xs whitespace-pre-wrap text-muted">

@@ -33,6 +33,7 @@ import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { TAiServiceFactory } from "@app/services/ai/ai-service";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
@@ -118,6 +119,7 @@ type TPamWebAccessServiceFactoryDep = {
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
   pamSessionEventChunkDAL: Pick<TPamSessionEventChunkDALFactory, "sumPostgresBytesInOrgTree">;
   eventBusService: Pick<TEventBusService, "subscribe">;
+  aiService: Pick<TAiServiceFactory, "generateStructuredOutputForOrg" | "getOrgAiModel">;
 };
 
 export type TPamWebAccessServiceFactory = ReturnType<typeof pamWebAccessServiceFactory>;
@@ -164,7 +166,8 @@ export const pamWebAccessServiceFactory = ({
   licenseService,
   keyStore,
   pamSessionEventChunkDAL,
-  eventBusService
+  eventBusService,
+  aiService
 }: TPamWebAccessServiceFactoryDep) => {
   const terminations = createSessionTerminationRegistry(eventBusService);
 
@@ -745,7 +748,9 @@ export const pamWebAccessServiceFactory = ({
         isNearSessionExpiry,
         onCleanup: handlerCleanup,
         earlyMessages,
-        releaseEarlyBuffer
+        releaseEarlyBuffer,
+        isAiAvailable: async () => Boolean(await aiService.getOrgAiModel(orgId)),
+        generateStructuredOutput: (args) => aiService.generateStructuredOutputForOrg({ ...args, orgId })
       };
 
       try {

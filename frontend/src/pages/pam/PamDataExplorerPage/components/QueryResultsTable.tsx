@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import { type ReactNode, useCallback, useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import { DataGrid, useDataGrid } from "@app/components/v3/generic/DataGrid";
@@ -19,6 +19,7 @@ type Props = {
   result: QueryResult | null;
   error: string | null;
   isRunning: boolean;
+  errorAction?: ReactNode;
 };
 
 type RowData = Record<string, unknown>;
@@ -68,7 +69,7 @@ function ResultsGrid({ result }: { result: QueryResult }) {
   );
 }
 
-export function QueryResultsTable({ result, error, isRunning }: Props) {
+export function QueryResultsTable({ result, error, isRunning, errorAction }: Props) {
   if (isRunning) {
     return (
       <div className="flex h-full items-center justify-center">
@@ -79,10 +80,11 @@ export function QueryResultsTable({ result, error, isRunning }: Props) {
 
   if (error) {
     return (
-      <div className="p-4">
-        <div className="rounded-md border border-danger/30 bg-danger/10 px-4 py-3 font-mono text-xs whitespace-pre-wrap text-danger">
+      <div className="flex flex-col items-start gap-2 p-4">
+        <div className="w-full rounded-md border border-danger/30 bg-danger/10 px-4 py-3 font-mono text-xs whitespace-pre-wrap text-danger">
           {error}
         </div>
+        {errorAction}
       </div>
     );
   }

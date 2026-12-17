@@ -69,6 +69,17 @@ You can connect to an [account](/documentation/platform/pam/accounts/overview) i
 
 If the account's template requires a reason, Infisical asks for one before the session starts. If the template requires MFA, Infisical asks you to complete MFA in your browser.
 
+## Write SQL with AI
+
+In the SQL editor of a database session, your organization's AI model can write a query from a description or fix a query that failed. Someone with permission to edit organization settings has to [set up the AI model](/documentation/platform/pam/access-requests/auto-approval#set-up-the-ai-model) first. Until then, **Generate SQL** explains how to set one up, and sessions opened before the setup need to be reopened.
+
+- **Write a query**: Select **Generate SQL** or press `Cmd+I` (`Ctrl+I` on Windows and Linux), describe the query, and press `Enter`. The query goes in at the cursor. If you selected SQL first, the button reads **Edit SQL** and the AI rewrites the selection instead. Select **Stop** to cancel.
+- **Fix a query**: When a query fails, select **Fix with AI** under the error. The AI rewrites the query you selected, or the whole editor if nothing is selected. The editor highlights what changed and a **Suggested Fix** banner says why. Select **Accept** (`Cmd+Enter`, `Ctrl+Enter` on Windows and Linux) to keep the fix or **Reject** (`Esc`) to restore your query. Editing the query also keeps the fix. If you edit a failed query yourself, run it again before you use **Fix with AI**. When the AI finds nothing to change, it says so and leaves your query as is.
+
+The AI only writes SQL. You review it and run it yourself. To undo a change the AI made, press `Cmd+Z` (`Ctrl+Z` on Windows and Linux).
+
+Infisical sends the model your description, the editor's contents, and the names of the tables the account can read, with the columns of the open table and the schema you're browsing. The model can ask for the columns of other tables before it answers. It never sends row data from the table browser or query results. When you fix a query, Infisical also sends the database's error message, which can contain values from rows.
+
 ## End a session
 
 A session ends when:

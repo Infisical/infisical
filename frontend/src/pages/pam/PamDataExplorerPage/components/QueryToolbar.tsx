@@ -1,6 +1,8 @@
-import { CheckIcon, PlayIcon, RotateCcwIcon, SquareIcon } from "lucide-react";
+import { CheckIcon, PlayIcon, RotateCcwIcon, SparklesIcon, SquareIcon } from "lucide-react";
 
 import { Button } from "@app/components/v3/generic/Button";
+
+import { AiSetupPopover } from "./AiSetupPopover";
 
 const isMac = typeof navigator !== "undefined" && navigator.userAgent.includes("Mac");
 
@@ -9,9 +11,15 @@ type Props = {
   isInTransaction: boolean;
   hasSelection: boolean;
   onRun: () => void;
+  isRunDisabled?: boolean;
   onCommit: () => void;
   onRollback: () => void;
   onCancel: () => void;
+  onAskAi?: () => void;
+  isAskAiDisabled?: boolean;
+  isAiAvailable?: boolean;
+  isAiSetupOpen?: boolean;
+  onAiSetupOpenChange?: (open: boolean) => void;
 };
 
 export function QueryToolbar({
@@ -19,10 +27,30 @@ export function QueryToolbar({
   isInTransaction,
   hasSelection,
   onRun,
+  isRunDisabled,
   onCommit,
   onRollback,
-  onCancel
+  onCancel,
+  onAskAi,
+  isAskAiDisabled,
+  isAiAvailable,
+  isAiSetupOpen = false,
+  onAiSetupOpenChange
 }: Props) {
+  const askAiButton = onAskAi && (
+    <Button
+      size="xs"
+      variant="outline"
+      onClick={isAiAvailable ? onAskAi : undefined}
+      isDisabled={isAskAiDisabled}
+      className="gap-1.5"
+    >
+      <SparklesIcon className="size-3" />
+      {hasSelection ? "Edit SQL" : "Generate SQL"}
+      <span className="opacity-60">{isMac ? "⌘" : "Ctrl"} I</span>
+    </Button>
+  );
+
   return (
     <div className="flex shrink-0 items-center justify-between border-b border-border bg-background px-3 py-1.5">
       <div className="flex items-center gap-3">
@@ -32,12 +60,23 @@ export function QueryToolbar({
             Cancel
           </Button>
         ) : (
-          <Button size="xs" onClick={() => onRun()} className="gap-1.5">
+          <Button size="xs" onClick={() => onRun()} isDisabled={isRunDisabled} className="gap-1.5">
             <PlayIcon className="size-3" />
             {hasSelection ? "Run Selection" : "Run"}
             <span className="opacity-60">{isMac ? "⌘" : "Ctrl"} ↵</span>
           </Button>
         )}
+        {askAiButton &&
+          (isAiAvailable ? (
+            askAiButton
+          ) : (
+            <AiSetupPopover
+              isOpen={isAiSetupOpen}
+              onOpenChange={(open) => onAiSetupOpenChange?.(open)}
+            >
+              {askAiButton}
+            </AiSetupPopover>
+          ))}
         {isInTransaction && (
           <>
             <Button
