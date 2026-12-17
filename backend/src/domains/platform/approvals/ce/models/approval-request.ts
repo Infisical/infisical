@@ -62,7 +62,7 @@ export class ApprovalRequest {
     readonly persistedStatus: ApprovalRequestStatus | null,
     readonly requester: Requester,
     readonly justification: string | null,
-    private currentStepNumber: number,
+    private stepNumber: number,
     private readonly payloadEnvelope: TRequestPayloadEnvelope,
     readonly expiresAt: Date | null,
     readonly scopeType: string | null,
@@ -157,7 +157,7 @@ export class ApprovalRequest {
   }
 
   get currentStepNumber(): number {
-    return this.currentStepNumber;
+    return this.stepNumber;
   }
 
   // The type's own payload, validated by its schema when the request was opened.
@@ -194,7 +194,7 @@ export class ApprovalRequest {
   }
 
   currentStep(): RequestStep | null {
-    return this.requestSteps.find((step) => step.stepNumber === this.currentStepNumber) ?? null;
+    return this.requestSteps.find((step) => step.stepNumber === this.stepNumber) ?? null;
   }
 
   // Whether the identity is named on any step, for read access to a request it may decide.
@@ -237,7 +237,7 @@ export class ApprovalRequest {
     step.complete(now);
     const next = this.requestSteps.find((candidate) => candidate.stepNumber === step.stepNumber + 1);
     if (next) {
-      this.currentStepNumber += 1;
+      this.stepNumber += 1;
       next.start(now);
       return ReviewOutcome.stepAdvanced(next.approvers);
     }
@@ -285,7 +285,7 @@ export class ApprovalRequest {
       type: this.type,
       status: this.currentStatus,
       justification: this.justification,
-      currentStep: this.currentStepNumber,
+      currentStep: this.stepNumber,
       requestData: this.payloadEnvelope,
       expiresAt: this.expiresAt,
       scopeType: this.scopeType,

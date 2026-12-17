@@ -51,6 +51,8 @@ export type TCreateApprovalPolicyInput = {
 
 const CURRENT_ENVELOPE_VERSION = 1;
 
+export type TPolicyChanges = { row: boolean; steps: boolean; bypassers: boolean };
+
 // The rules a scope's requests of one type must pass: ordered approval steps, who may bypass them, and how long
 // an approval may last. Stored across approval_policies, its steps, step approvers and bypassers.
 export class ApprovalPolicy {
@@ -71,7 +73,10 @@ export class ApprovalPolicy {
     readonly createdAt: Date,
     readonly updatedAt: Date,
     private currentSteps: PolicyStep[],
-    private currentBypassers: Approver[]
+    private currentBypassers: Approver[],
+    // A trigger bumps updatedAt on every row write, and a pending auto-approval compares it, so the store writes only
+    // what changed.
+    private readonly changes: TPolicyChanges = { row: false, steps: false, bypassers: false }
   ) {}
 
   static create(input: TCreateApprovalPolicyInput): ApprovalPolicy {
@@ -176,36 +181,44 @@ export class ApprovalPolicy {
   }
 
   rename(name: string): void {
+    this.changes.row = true;
     this.currentName = name;
   }
 
   changeMaxRequestTtl(maxRequestTtl: string | null): void {
+    this.changes.row = true;
     this.currentMaxRequestTtl = maxRequestTtl;
   }
 
   changeConditions(conditions: unknown): void {
+    this.changes.row = true;
     this.currentConditions = { version: CURRENT_ENVELOPE_VERSION, conditions };
   }
 
   // The policy type merges an update with the stored constraints first when it needs to.
   changeConstraints(constraints: unknown): void {
+    this.changes.row = true;
     this.currentConstraints = { version: CURRENT_ENVELOPE_VERSION, constraints };
   }
 
   changeSteps(steps: TPolicyStepRecord[]): void {
     PolicyStep.assertCanComplete(steps);
+    this.changes.steps = true;
     this.currentSteps = steps.map((step) => PolicyStep.restore(step));
   }
 
   changeBypassers(bypassers: TApproverRecord[]): void {
+    this.changes.bypassers = true;
     this.currentBypassers = bypassers.map((bypasser) => Approver.restore(bypasser));
   }
 
   changeEnforcement(level: EnforcementLevel): void {
+    this.changes.row = true;
     this.currentEnforcementLevel = level;
   }
 
   changeMachineIdentityBypass(bypass: boolean): void {
+    this.changes.row = true;
     this.currentBypassForMachineIdentities = bypass;
   }
 
@@ -232,6 +245,10 @@ export class ApprovalPolicy {
   // Whether the identity is on the bypass list itself, whatever the enforcement level.
   namesBypasser(identity: ApproverIdentity): boolean {
     return identity.isNamedIn(this.bypassers);
+  }
+
+  pendingChanges(): TPolicyChanges {
+    return { ...this.changes };
   }
 
   // A decision planned from a read taken before its transaction is refused if the policy changed since.

@@ -10,7 +10,8 @@ export type TStepShortfall =
 export type TPolicyStepRecord = {
   name: string | null;
   requiredApprovals: number;
-  notifyApprovers: boolean;
+  // Null on rows written before the column had a default.
+  notifyApprovers: boolean | null;
   approvers: TApproverRecord[];
 };
 
@@ -20,7 +21,7 @@ export class PolicyStep {
   private constructor(
     readonly name: string | null,
     readonly requiredApprovals: number,
-    readonly notifyApprovers: boolean,
+    readonly notifyApprovers: boolean | null,
     private readonly stepApprovers: readonly Approver[]
   ) {}
 
