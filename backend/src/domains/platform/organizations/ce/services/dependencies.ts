@@ -41,6 +41,7 @@ export type TOrganizationSettings = {
   enforceMfa: boolean;
   allowedMfaMethods: string[] | null;
   ssoMfaTrust: string;
+  requireGatewayPools: boolean;
 };
 
 // rootOrgId is null for a root org.
@@ -174,6 +175,11 @@ export type TSubOrgStore = {
   findInRoot(input: { rootOrgId: string; id: string }, options?: TReadOptions): Promise<TSubOrganization | null>;
   findByParentAndSlug(
     input: { parentOrgId: string; slug: string },
+    options?: TReadOptions
+  ): Promise<TSubOrganization | null>;
+  // At any depth under the root; the first match when nested sub-orgs reuse a slug.
+  findInRootBySlug(
+    input: { rootOrgId: string; slug: string },
     options?: TReadOptions
   ): Promise<TSubOrganization | null>;
   list(

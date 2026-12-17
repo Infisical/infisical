@@ -2,6 +2,7 @@ import React, { ErrorInfo, ReactNode } from "react";
 import { MongoAbility, MongoQuery } from "@casl/ability";
 import { CheckIcon, CopyIcon, TriangleAlertIcon } from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import { IconButton } from "@app/components/v3";
 import { SessionStorageKeys } from "@app/const";
 import { ProjectPermissionSet } from "@app/context/ProjectPermissionContext";
@@ -30,8 +31,8 @@ const ErrorDisplay = ({
     initialState: false
   });
 
-  const copyToClipboard = () => {
-    navigator.clipboard.writeText(display);
+  const copyToClipboard = async () => {
+    if (!(await copyToClipboardOrNotify(display))) return;
     setIsCopied(true);
     sessionStorage.removeItem(SessionStorageKeys.CLI_TERMINAL_TOKEN);
   };

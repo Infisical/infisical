@@ -24,6 +24,7 @@ import { formatDistanceToNow } from "date-fns";
 
 import { PageTitle } from "@app/components/PageTitle";
 import { customExtensionLabelFor } from "@app/helpers/certificateConstants";
+import { COMPOSITE_PKCS12_BLOCK, isCompositeCertificate } from "@app/helpers/certificatePem";
 import { ApprovalPolicyType } from "@app/hooks/api/approvalPolicies/types";
 import { CaType, InternalCaType } from "@app/hooks/api/ca/enums";
 import type { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
@@ -155,7 +156,9 @@ const DownloadMenu = ({
 }) => {
   const [exportingPkcs12, setExportingPkcs12] = useState(false);
   const exporter = useExportCertificate();
-  const pkcs12Block = usePkcs12Block(cert, projectId);
+  const keyBlock = usePkcs12Block(cert, projectId);
+  const pkcs12Block =
+    keyBlock ?? (isCompositeCertificate(cert) ? COMPOSITE_PKCS12_BLOCK : undefined);
   return (
     <>
       <DropdownMenu>
@@ -178,7 +181,7 @@ const DownloadMenu = ({
             {exportFormatLabel.chain}
           </DropdownMenuItem>
           <DropdownMenuItem
-            disabledReason={pkcs12Block}
+            disabledReason={keyBlock}
             onSelect={() => exporter.download(cert, "key")}
           >
             {exportFormatLabel.key}
@@ -463,7 +466,7 @@ const CertificateActionsMenu = ({
   cert,
   orgId,
   projectId,
-  caType,
+  ca,
   blocks,
   revocation,
   applicationName
@@ -471,7 +474,7 @@ const CertificateActionsMenu = ({
   cert: TCertificate;
   orgId: string;
   projectId: string;
-  caType?: CaType;
+  ca?: TUnifiedCertificateAuthority;
   blocks: ReturnType<typeof certificateBlocks>;
   revocation: CertificateRevocation;
   applicationName?: string;
@@ -587,7 +590,7 @@ const CertificateActionsMenu = ({
       />
       <DeleteCertificateDialog
         cert={deleting ? cert : undefined}
-        caType={caType}
+        ca={ca}
         projectId={projectId}
         onClose={() => setDeleting(false)}
         onDeleted={() =>
@@ -648,11 +651,11 @@ const CertificateDetail = ({
   });
   const org = orgHref(orgId, "/cert-manager");
   const parentApplication = applicationName ?? cert.applicationName;
-  const caType = authorities.find((ca) => ca.id === cert.caId)?.type;
+  const issuingCa = authorities.find((ca) => ca.id === cert.caId);
   const revocation = useRevocationApprovals(cert.applicationId)(cert);
   const blocks = certificateBlocks(cert, {
     isInventoryView: !parentApplication,
-    caType,
+    ca: issuingCa,
     revocation
   });
   const { metadataReason } = useCertificateReasons(cert, projectId, blocks, revocation);
@@ -671,7 +674,7 @@ const CertificateDetail = ({
               cert={cert}
               orgId={orgId}
               projectId={projectId}
-              caType={caType}
+              ca={issuingCa}
               blocks={blocks}
               revocation={revocation}
               applicationName={applicationName}

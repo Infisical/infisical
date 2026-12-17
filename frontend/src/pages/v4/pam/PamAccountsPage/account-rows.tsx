@@ -1,10 +1,9 @@
 import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
-import { Button } from "@infisical/cipher/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, InlineItem, Stack } from "@infisical/cipher/ui/layout";
-import { RowLink } from "@infisical/cipher/ui/row-link";
+import { RowButton, RowLink } from "@infisical/cipher/ui/row-link";
 import { Meta, StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
@@ -254,9 +253,7 @@ export const AccountName = ({
   else if (requestable && onRequestAccess)
     name = (
       <InlineItem truncate>
-        <Button variant="link" underline="hover" onClick={onRequestAccess}>
-          {account.name}
-        </Button>
+        <RowButton onClick={onRequestAccess}>{account.name}</RowButton>
         {tail}
       </InlineItem>
     );

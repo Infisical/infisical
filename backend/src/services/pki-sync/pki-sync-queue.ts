@@ -3,12 +3,15 @@ import { AxiosError } from "axios";
 import { Job } from "bullmq";
 import { randomUUID } from "crypto";
 
+import {
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { KeyStorePrefixes, TKeyStoreFactory, TKeyStoreLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
@@ -42,6 +45,7 @@ import { notifyPkiSyncFailure } from "./pki-sync-failure-notification-fns";
 import { withPkiSyncFilterLock } from "./pki-sync-filter-reconcile-fns";
 import {
   getPkiSyncProviderCapabilities,
+  doesPkiSyncRunKeepLocksAlive,
   isPkiSyncSerialisedPerConnection,
   parsePkiSyncErrorMessage,
   PkiSyncFns,
@@ -86,7 +90,16 @@ type TPkiSyncQueueFactoryDep = {
   >;
   pkiSyncDAL: Pick<
     TPkiSyncDALFactory,
-    "findById" | "find" | "updateById" | "deleteById" | "update" | "findFailureNotificationRecipients" | "primaryNode"
+    | "findById"
+    | "find"
+    | "findByDestinationAndOrgId"
+    | "findWindowsCertificateStoreSyncsHoldingCertificates"
+    | "updateDestinationState"
+    | "updateById"
+    | "deleteById"
+    | "update"
+    | "findFailureNotificationRecipients"
+    | "primaryNode"
   >;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
@@ -98,8 +111,12 @@ type TPkiSyncQueueFactoryDep = {
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById">;
   certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "findById">;
   certificateSyncDAL: TCertificateSyncDALFactory;
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService?: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+  gatewayReadService?: Pick<TGatewayReadService, "getGatewayById">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   instanceConfigService: TInstanceConfigService;
@@ -139,8 +156,9 @@ export const pkiSyncQueueFactory = ({
   certificateAuthorityDAL,
   certificateAuthorityCertDAL,
   certificateSyncDAL,
-  gatewayV2Service,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayRoutingService,
+  gatewayReadService,
   telemetryService,
   oidcIssuerService,
   instanceConfigService
@@ -291,11 +309,15 @@ export const pkiSyncQueueFactory = ({
 
       const syncResult = await PkiSyncFns.syncCertificates(pkiSyncWithCredentials, certificateMap, {
         appConnectionDAL,
+        pkiSyncDAL,
         kmsDataKeyService,
+        certificateSecretDAL,
+        kmsKeyService,
         certificateDAL,
         certificateSyncDAL,
-        gatewayV2Service,
-        gatewayPoolService,
+        gatewayConnectionService,
+        gatewayRoutingService,
+        gatewayReadService,
         keyStore,
         oidcIssuerService,
         instanceConfigService
@@ -664,13 +686,17 @@ export const pkiSyncQueueFactory = ({
 
       await PkiSyncFns.removeCertificates(pkiSyncWithCredentials, Object.keys(certificateMap), {
         appConnectionDAL,
+        pkiSyncDAL,
         kmsDataKeyService,
+        certificateSecretDAL,
+        kmsKeyService,
         certificateSyncDAL,
         certificateDAL,
         certificateMap,
         removalOptions,
-        gatewayV2Service,
-        gatewayPoolService,
+        gatewayConnectionService,
+        gatewayRoutingService,
+        gatewayReadService,
         keyStore,
         oidcIssuerService,
         instanceConfigService
@@ -912,7 +938,7 @@ export const pkiSyncQueueFactory = ({
       return;
     }
 
-    const keepAlive = isPkiSyncSerialisedPerConnection(pkiSync.destination)
+    const keepAlive = doesPkiSyncRunKeepLocksAlive(pkiSync.destination)
       ? $keepLocksAlive(syncId, [lock, connectionLock])
       : undefined;
 

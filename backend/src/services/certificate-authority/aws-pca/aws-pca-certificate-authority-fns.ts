@@ -20,6 +20,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { CustomAWSHasher } from "@app/lib/aws/hashing";
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { delay } from "@app/lib/delay";
 import { BadRequestError } from "@app/lib/errors";
@@ -60,7 +61,7 @@ import {
   CertSubjectAlternativeNameType,
   CrlReason,
   getSanOtherNameOid,
-  mapSanTypeToX509Type
+  toAltNameMappings
 } from "@app/services/certificate/certificate-types";
 
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
@@ -77,12 +78,7 @@ import {
   isAwsThrottlingError,
   isAwsTransientError
 } from "../certificate-authority-errors";
-import {
-  createDistinguishedName,
-  extractDnParts,
-  importKeyPairFromPrivateKeyPem,
-  keyAlgorithmToAlgCfg
-} from "../certificate-authority-fns";
+import { createDistinguishedName, extractDnParts, importKeyPairFromPrivateKeyPem } from "../certificate-authority-fns";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {
   CA_KEY_ALGORITHM_TO_SIGNING_ALGORITHM_MAP,
@@ -792,12 +788,7 @@ export const AwsPcaCertificateAuthorityFns = ({
       if (altNames && altNames.length > 0) {
         // RFC 5280: SAN must be critical when the subject is empty
         const isSanCritical = !commonName;
-        extensions.push(
-          new x509.SubjectAlternativeNameExtension(
-            altNames.map((san) => ({ type: mapSanTypeToX509Type(san.type), value: san.value })),
-            isSanCritical
-          )
-        );
+        extensions.push(new x509.SubjectAlternativeNameExtension(toAltNameMappings(altNames), isSanCritical));
       }
 
       if (keyUsages && keyUsages.length > 0) {
@@ -819,17 +810,16 @@ export const AwsPcaCertificateAuthorityFns = ({
 
       appendCustomExtensions(extensions, customExtensions);
 
-      // Build the DN via x509.Name (RFC 4514 escaping) rather than raw string concat so that
-      // special characters in the attributes cannot inject additional RDNs.
-      const subjectDn =
-        createDistinguishedName({
-          commonName,
-          organization,
-          ou: organizationalUnit,
-          locality,
-          province: state,
-          country
-        }) || `CN=${commonName}`;
+      const subjectName = createDistinguishedName({
+        commonName,
+        organization,
+        ou: organizationalUnit,
+        locality,
+        province: state,
+        country
+      });
+      // commonName is empty whenever the subject is, so the fallback carries no request text.
+      const subjectDn = subjectName.toString() ? subjectName : `CN=${commonName}`;
 
       const csrObj = await x509.Pkcs10CertificateRequestGenerator.create({
         name: subjectDn,

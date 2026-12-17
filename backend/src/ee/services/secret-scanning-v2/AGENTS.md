@@ -99,7 +99,7 @@ Read before changing scan triggers, `secret-scanning-v2-queue.ts`, findings, or 
   whole finding, in every resource.
 - A finding's `resources` (API) lists every resource it was found in, the one a list was filtered by (or its scan's)
   first, so links from a resource's alert or check open on that resource.
-- Notifications are alerts on the shared alert module (`secret-scanning.data-source` provider), bound to one data
+- Notifications are alerts on the Alerting domain (`secret-scanning.data-source` provider), bound to one data
   source each: never send email or in-app notifications from this module. A scan emits `secrets-detected` or
   `scan-failed` (`secret-scanning-v2-events.ts`) with its data source as the `resourceId`, in the transaction that
   closes it, guarded on the status update matching, so a scan the reaper already closed emits nothing.

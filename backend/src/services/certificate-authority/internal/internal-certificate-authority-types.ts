@@ -1,3 +1,4 @@
+import * as x509 from "@peculiar/x509";
 import { Knex } from "knex";
 import { z } from "zod";
 
@@ -288,8 +289,9 @@ export type TSignCertFromCaDTO =
       profileId?: string;
       basicConstraints?: TBasicConstraints;
       pathLength?: number | null;
-      subjectOverride?: string;
+      subjectOverride?: x509.Name;
       customExtensions?: TResolvedCustomExtension[];
+      hideCaName?: boolean;
       /**
        * Runs inside the same transaction that writes the certificate rows, after they are created
        * but before it commits. Use this to record caller-side bookkeeping (profile linkage,
@@ -319,7 +321,7 @@ export type TSignCertFromCaDTO =
       profileId?: string;
       basicConstraints?: TBasicConstraints;
       pathLength?: number | null;
-      subjectOverride?: string;
+      subjectOverride?: x509.Name;
       customExtensions?: TResolvedCustomExtension[];
       /** See the `onPersisted` note on the internal variant above. */
       onPersisted?: (cert: TCertificates, tx: Knex) => Promise<void>;

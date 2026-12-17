@@ -15,8 +15,14 @@ import {
   TGroupMembershipRoleView,
   TGroupMembershipScope,
   TGroupMembershipView,
+  TIdentityMembershipDetail,
+  TIdentityMembershipScopeQuery,
+  TIdentityOrgLogin,
   TMembershipStore,
   TOrgActors,
+  TOwnOrgMembershipState,
+  TPrincipalReach,
+  TPrincipalScope,
   TProjectResourceActors,
   TReachableProjectsPage,
   TOrgRoleAssignee,
@@ -264,6 +270,139 @@ export class InMemoryMembershipStore implements TMembershipStore {
         [...identityGroupMembers.values()].filter((member) => member.identityId === id).map((member) => member.groupId)
       )
     };
+  }
+
+  async listIdentitiesWithActiveOrgAccess(orgId: string): Promise<Set<string>> {
+    const { memberships, identityGroupMembers } = this.grantStore.rows;
+    const orgRows = [...memberships.values()].filter(
+      (membership) => membership.scope === AccessScope.Organization && membership.scopeOrgId === orgId
+    );
+    const activeGroupIds = new Set(
+      orgRows.filter((row) => row.isActive && row.actorGroupId).map((row) => row.actorGroupId as string)
+    );
+    return Membership.activeAccess(
+      orgRows
+        .filter((row) => row.actorIdentityId)
+        .map((row): [string, boolean] => [row.actorIdentityId as string, row.isActive]),
+      [...identityGroupMembers.values()]
+        .filter((member) => activeGroupIds.has(member.groupId))
+        .map((member) => member.identityId)
+    );
+  }
+
+  async listDirectIdentityIds(
+    scope: TMembershipScope,
+    { identityIds }: { identityIds?: string[] }
+  ): Promise<Set<string>> {
+    const wanted = identityIds && new Set(identityIds);
+    return new Set(
+      this.rows()
+        .filter((row) => inScope(row, scope) && row.actorIdentityId && (!wanted || wanted.has(row.actorIdentityId)))
+        .map((row) => row.actorIdentityId as string)
+    );
+  }
+
+  async countIdentitiesInProjects(projectIds: string[]): Promise<number> {
+    const { memberships, identityGroupMembers } = this.grantStore.rows;
+    const projects = new Set(projectIds);
+    const identityIds = new Set<string>();
+    [...memberships.values()]
+      .filter(
+        (membership) =>
+          membership.scope === AccessScope.Project &&
+          membership.isActive &&
+          membership.scopeProjectId &&
+          projects.has(membership.scopeProjectId)
+      )
+      .forEach((membership) => {
+        if (membership.actorIdentityId) identityIds.add(membership.actorIdentityId);
+        if (membership.actorGroupId) {
+          [...identityGroupMembers.values()]
+            .filter((member) => member.groupId === membership.actorGroupId)
+            .forEach((member) => identityIds.add(member.identityId));
+        }
+      });
+    return identityIds.size;
+  }
+
+  async listScopeIdentityMemberships({
+    orgId,
+    includeOrgScope,
+    projectIds = [],
+    identityId
+  }: TIdentityMembershipScopeQuery): Promise<TIdentityMembershipDetail[]> {
+    const projects = projectIds === "all" ? null : new Set(projectIds);
+    const ids = this.rows()
+      .filter(
+        (row) =>
+          row.scopeOrgId === orgId &&
+          row.actorIdentityId &&
+          (!identityId || row.actorIdentityId === identityId) &&
+          ((includeOrgScope && row.scope === AccessScope.Organization) ||
+            (row.scope === AccessScope.Project &&
+              row.scopeProjectId &&
+              (!projects || projects.has(row.scopeProjectId))))
+      )
+      .map((row) => row.id);
+    return this.identityMembershipDetails(ids);
+  }
+
+  private identityMembershipDetails(membershipIds: string[]): TIdentityMembershipDetail[] {
+    const { memberships, membershipRoles, roles } = this.grantStore.rows;
+    return membershipIds.flatMap((id): TIdentityMembershipDetail[] => {
+      const row = memberships.get(id);
+      if (!row?.actorIdentityId) return [];
+      const assignments = [...membershipRoles.values()]
+        .filter((assignment) => assignment.membershipId === id)
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || compare(a.id, b.id))
+        .map((assignment) => {
+          const customRole = assignment.customRoleId ? roles.get(assignment.customRoleId) : undefined;
+          return {
+            id: assignment.id,
+            role: assignment.role,
+            customRoleId: assignment.customRoleId ?? null,
+            customRoleSlug: customRole?.slug ?? null,
+            customRoleName: customRole?.name ?? null,
+            customRoleDescription: customRole?.description ?? null,
+            customRolePermissions: customRole?.permissions ?? null,
+            isTemporary: Boolean(assignment.isTemporary),
+            temporaryMode: assignment.temporaryMode ?? null,
+            temporaryRange: assignment.temporaryRange ?? null,
+            temporaryAccessStartTime: assignment.temporaryAccessStartTime ?? null,
+            temporaryAccessEndTime: assignment.temporaryAccessEndTime ?? null,
+            createdAt: assignment.createdAt,
+            updatedAt: assignment.updatedAt
+          };
+        });
+      return [{ ...row, roles: assignments }];
+    });
+  }
+
+  async listIdentityOrgLogins({
+    orgIds,
+    identityIds
+  }: {
+    orgIds: string[];
+    identityIds: string[];
+  }): Promise<TIdentityOrgLogin[]> {
+    const orgs = new Set(orgIds);
+    const identities = new Set(identityIds);
+    return this.rows().flatMap((row): TIdentityOrgLogin[] =>
+      row.scope === AccessScope.Organization &&
+      orgs.has(row.scopeOrgId) &&
+      row.actorIdentityId &&
+      identities.has(row.actorIdentityId) &&
+      row.lastLoginTime
+        ? [
+            {
+              identityId: row.actorIdentityId,
+              orgId: row.scopeOrgId,
+              lastLoginTime: row.lastLoginTime,
+              lastLoginAuthMethod: row.lastLoginAuthMethod ?? null
+            }
+          ]
+        : []
+    );
   }
 
   async findUsersWithActiveOrgMembership({
@@ -526,6 +665,66 @@ export class InMemoryMembershipStore implements TMembershipStore {
     return this.projectLookup?.() ?? [];
   }
 
+  async findPrincipalsInScopes(scopes: TPrincipalScope[]): Promise<TPrincipalReach[]> {
+    const rows = this.rows();
+    const { groups, userGroupMembers } = this.grantStore.rows;
+    const inOrg = (orgId: string, userId: string) =>
+      rows.some(
+        (row) =>
+          row.scope === AccessScope.Organization &&
+          row.scopeOrgId === orgId &&
+          row.actorUserId === userId &&
+          row.isActive &&
+          row.status === OrgMembershipStatus.Accepted
+      );
+    const projectRows = (orgId: string, projectId: string) =>
+      rows.filter(
+        (row) => row.scope === AccessScope.Project && row.scopeOrgId === orgId && row.scopeProjectId === projectId
+      );
+    const inProject = (orgId: string, projectId: string, userId: string) => {
+      const projectGroupIds = new Set(projectRows(orgId, projectId).map((row) => row.actorGroupId));
+      return (
+        projectRows(orgId, projectId).some((row) => row.actorUserId === userId) ||
+        [...userGroupMembers.values()].some((member) => member.userId === userId && projectGroupIds.has(member.groupId))
+      );
+    };
+    return scopes.map(({ orgId, projectId, userIds, groupIds }) => ({
+      orgId,
+      projectId,
+      userIds: new Set(
+        userIds.filter((userId) => inOrg(orgId, userId) && (!projectId || inProject(orgId, projectId, userId)))
+      ),
+      groupIds: new Set(
+        groupIds.filter((groupId) =>
+          projectId
+            ? projectRows(orgId, projectId).some((row) => row.actorGroupId === groupId)
+            : groups.get(groupId)?.orgId === orgId
+        )
+      )
+    }));
+  }
+
+  async findOwnUserOrgMemberships({
+    orgId,
+    userIds
+  }: {
+    orgId: string;
+    userIds: string[];
+  }): Promise<Map<string, TOwnOrgMembershipState>> {
+    const wanted = new Set(userIds);
+    return new Map(
+      this.rows()
+        .filter(
+          (row) =>
+            row.scope === AccessScope.Organization &&
+            row.scopeOrgId === orgId &&
+            row.actorUserId &&
+            wanted.has(row.actorUserId)
+        )
+        .map((row) => [row.actorUserId as string, { isActive: row.isActive, status: row.status ?? null }])
+    );
+  }
+
   async findEffectiveOrgMembership({
     actor,
     orgId,
@@ -618,6 +817,33 @@ export class InMemoryMembershipStore implements TMembershipStore {
     this.ownOrgRows(userId, orgId).forEach((row) =>
       this.grantStore.rows.memberships.set(row.id, { ...row, lastLoginAuthMethod: authMethod, lastLoginTime: at })
     );
+  }
+
+  async recordIdentityLogin({
+    identityId,
+    orgId,
+    projectId,
+    authMethod,
+    at
+  }: {
+    identityId: string;
+    orgId: string;
+    projectId?: string | null;
+    authMethod: string;
+    at: Date;
+  }): Promise<void> {
+    [...this.grantStore.rows.memberships.values()]
+      .filter(
+        (row) =>
+          row.actorIdentityId === identityId &&
+          row.scopeOrgId === orgId &&
+          (projectId
+            ? row.scope === AccessScope.Project && row.scopeProjectId === projectId
+            : row.scope === AccessScope.Organization)
+      )
+      .forEach((row) =>
+        this.grantStore.rows.memberships.set(row.id, { ...row, lastLoginAuthMethod: authMethod, lastLoginTime: at })
+      );
   }
 
   async acceptUserInvitation({
@@ -761,8 +987,17 @@ export class InMemoryMembershipStore implements TMembershipStore {
     return [...this.grantStore.rows.memberships.values()].sort(byId);
   }
 
+  // Mirrors MembershipStore.withRoles: oldest first, then by slug, then by id.
   private restore(row: TMemberships) {
-    return Membership.restore({ ...row, roles: this.grantStore.assignmentsOf(row.id) });
+    const roles = this.grantStore
+      .assignmentsOf(row.id)
+      .sort(
+        (a, b) =>
+          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() ||
+          compare(a.customRoleSlug ?? a.role, b.customRoleSlug ?? b.role) ||
+          compare(a.id, b.id)
+      );
+    return Membership.restore({ ...row, roles });
   }
 
   private writeRoles(membershipId: string, roles: ReturnType<Membership["toJSON"]>["roles"]) {

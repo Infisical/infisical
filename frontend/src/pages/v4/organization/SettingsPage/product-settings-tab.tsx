@@ -115,7 +115,7 @@ const ExportDialog = ({
           ) : (
             <>
               <Button
-                variant="outline"
+                variant="ghost"
                 disabledReason={pending ? "Wait for the export to finish" : undefined}
                 onClick={close}
               >
@@ -262,7 +262,7 @@ const CertManagerInstances = () => {
           </DialogHeader>
           <DialogFooter>
             <Button
-              variant="outline"
+              variant="ghost"
               disabledReason={pending ? "Wait for the switch to finish" : undefined}
               onClick={() => setActivating(undefined)}
             >

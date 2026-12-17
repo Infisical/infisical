@@ -23,7 +23,8 @@ import { TCertificateIssuanceQueueFactory } from "@app/services/certificate-auth
 import { TInternalCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-service";
 import {
   extractAlgorithmsFromCSR,
-  extractCertificateRequestFromCSR
+  extractCertificateRequestFromCSR,
+  extractCsrEncodedNames
 } from "@app/services/certificate-common/certificate-csr-utils";
 import {
   parseIssuedCustomExtensions,
@@ -32,7 +33,14 @@ import {
   TRequestCustomExtension,
   TResolvedCustomExtension
 } from "@app/services/certificate-common/certificate-extension-fns";
-import { describePolicyViolations } from "@app/services/certificate-policy/certificate-policy-fns";
+import {
+  toAsciiDomainComponents,
+  withAsciiDomainComponents
+} from "@app/services/certificate-common/certificate-idn-fns";
+import {
+  describePolicyViolations,
+  findMissingPolicyAlgorithmViolations
+} from "@app/services/certificate-policy/certificate-policy-fns";
 import { TCertificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
 import { TCertificateRequest } from "@app/services/certificate-policy/certificate-policy-types";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
@@ -65,7 +73,8 @@ import { TPkiSyncDALFactory } from "@app/services/pki-sync/pki-sync-dal";
 import {
   linkRenewedCertificateWithSyncsAndMetadata,
   queueCertificateFilterReconcile,
-  syncRenewedCertificate
+  syncRenewedCertificate,
+  TRenewedCertificateSyncDAL
 } from "@app/services/pki-sync/pki-sync-utils";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
@@ -105,7 +114,7 @@ import {
   applyIssuerNameOverride,
   applyProfileDefaults,
   buildIssuanceSubject,
-  formatIssuerAltNames,
+  resolveSignedAltNameEntries,
   ttlFromValidityDates,
   validateExternalCaIssuanceInputs
 } from "./certificate-v3-fns";
@@ -126,14 +135,7 @@ export type TIssueCertificateFromApprovedRequestDeps = {
   >;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
-  certificateSyncDAL: Pick<
-    TCertificateSyncDALFactory,
-    | "findPkiSyncIdsByCertificateId"
-    | "addCertificates"
-    | "findByPkiSyncAndCertificate"
-    | "updateSyncMetadata"
-    | "primaryNode"
-  >;
+  certificateSyncDAL: TRenewedCertificateSyncDAL & Pick<TCertificateSyncDALFactory, "primaryNode">;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -223,7 +225,7 @@ const buildRevalidationRequest = ({
         profileDefaults
       );
 
-  const mappedRequest = mapEnumsForValidation(reconstructedRequest);
+  const mappedRequest = mapEnumsForValidation(withAsciiDomainComponents(reconstructedRequest));
   if (csr) {
     const { keyAlgorithm: csrKeyAlg, signatureAlgorithm: csrSigAlg } = extractAlgorithmsFromCSR(csr);
     mappedRequest.keyAlgorithm = csrKeyAlg;
@@ -454,6 +456,12 @@ export const certificateApprovalServiceFactory = (
       ),
       profile.defaults
     );
+    // Read before converting domain components, as the order path does. An issuer name override
+    // replaces the CSR's names, so they are never signed.
+    const csrEncodedNames = issuerNameOverride ? undefined : extractCsrEncodedNames(csr || "");
+    if (reconstructedRequest.domainComponents) {
+      reconstructedRequest.domainComponents = toAsciiDomainComponents(reconstructedRequest.domainComponents);
+    }
     const { keyAlgorithm: reconstructedKeyAlg, signatureAlgorithm: reconstructedSigAlg } = extractAlgorithmsFromCSR(
       csr || ""
     );
@@ -505,6 +513,7 @@ export const certificateApprovalServiceFactory = (
       profile.certificatePolicyId,
       mappedReconstructedRequest,
       {
+        encodedNames: csrEncodedNames,
         issuerAddedExtensions: readStoredCustomExtensions(certRequest.customExtensions).filter(
           (extension) => extension.issuerAdded
         )
@@ -536,8 +545,7 @@ export const certificateApprovalServiceFactory = (
       csr: csr || "",
       ttl,
       subjectOverride,
-      altNames: formatIssuerAltNames(issuerNameOverride),
-      altNameEntries,
+      altNameEntries: resolveSignedAltNameEntries(altNameEntries, issuerNameOverride),
       keyUsages: reconstructedRequest.keyUsages
         ? convertKeyUsageArrayToLegacy(reconstructedRequest.keyUsages)
         : undefined,
@@ -706,6 +714,8 @@ export const certificateApprovalServiceFactory = (
 
     const queueTtl = caAllowsOrderWithoutTtl(caType) ? ttl : ttl || "1y";
 
+    // Read before buildRevalidationRequest converts domain components, as the order path does.
+    const csrEncodedNames = certRequest.csr ? extractCsrEncodedNames(certRequest.csr) : undefined;
     const mappedReconstructedRequest = buildRevalidationRequest({
       csr: certRequest.csr,
       commonName: certRequest.commonName,
@@ -740,7 +750,8 @@ export const certificateApprovalServiceFactory = (
 
     const revalidationResult = await certificatePolicyService.validateCertificateRequest(
       profile.certificatePolicyId,
-      mappedReconstructedRequest
+      mappedReconstructedRequest,
+      csrEncodedNames ? { encodedNames: csrEncodedNames } : undefined
     );
     if (!revalidationResult.isValid) {
       throw new BadRequestError({
@@ -819,7 +830,13 @@ export const certificateApprovalServiceFactory = (
       | undefined;
     const effectiveKeyAlgorithm = certificateRequestInput.keyAlgorithm as CertKeyAlgorithm | undefined;
 
-    const effectiveAlgorithms = getEffectiveAlgorithms(effectiveSignatureAlgorithm, effectiveKeyAlgorithm);
+    const effectiveAlgorithms = getEffectiveAlgorithms(
+      effectiveSignatureAlgorithm,
+      effectiveKeyAlgorithm,
+      undefined,
+      undefined,
+      { isSelfSigned: true }
+    );
     const prepared = await prepareSelfSignedCertificate({
       certificateRequest: certificateRequestInput,
       policy: certPolicy,
@@ -1211,9 +1228,21 @@ export const certificateApprovalServiceFactory = (
         mappedCertificateRequest
       );
 
-      if (!validationResult.isValid) {
+      const policyViolations = [
+        ...validationResult.errors,
+        ...findMissingPolicyAlgorithmViolations(
+          certPolicy,
+          {
+            keyAlgorithm: certificateRequestInput.keyAlgorithm,
+            signatureAlgorithm: certificateRequestInput.signatureAlgorithm
+          },
+          { isStoredRequest: true }
+        )
+      ];
+
+      if (policyViolations.length > 0) {
         throw new BadRequestError({
-          message: describePolicyViolations(validationResult.errors)
+          message: describePolicyViolations(policyViolations)
         });
       }
 

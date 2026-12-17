@@ -11,8 +11,6 @@ import { caKeys } from "./queries";
 import {
   TCaCrossSignedCertificate,
   TCreateCertificateAuthorityDTO,
-  TCreateCertificateDTO,
-  TCreateCertificateResponse,
   TCreateCertificateV3DTO,
   TCreateCertificateV3Response,
   TDeleteCaCrossSignedCertificateDTO,
@@ -196,25 +194,6 @@ export const useDeleteCaCrossSignedCert = () => {
     },
     onSuccess: (_, { caId }) => {
       queryClient.invalidateQueries({ queryKey: caKeys.getCaCrossSignedCert(caId) });
-    }
-  });
-};
-
-// TODO: DEPRECATE
-export const useCreateCertificate = () => {
-  const queryClient = useQueryClient();
-  return useMutation<TCreateCertificateResponse, object, TCreateCertificateDTO>({
-    mutationFn: async (body) => {
-      const { data } = await apiRequest.post<TCreateCertificateResponse>(
-        "/api/v1/pki/certificates/issue-certificate",
-        body
-      );
-      return data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: projectKeys.allProjectCertificates()
-      });
     }
   });
 };

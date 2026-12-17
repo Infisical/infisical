@@ -40,6 +40,9 @@ export class FakeProjectsService implements TProjectsService {
       return row && !row.deleteAfter ? [{ id: row.id, name: row.name, orgId: row.orgId }] : [];
     });
 
+  listLiveProjectIds: TProjectsService["listLiveProjectIds"] = async (projectIds) =>
+    new Set(projectIds.filter((id) => this.rows.has(id) && !this.rows.get(id)?.deleteAfter));
+
   countWorkspaces: TProjectsService["countWorkspaces"] = async () => this.workspaces;
 
   countProjectIdentities = async () => 0;

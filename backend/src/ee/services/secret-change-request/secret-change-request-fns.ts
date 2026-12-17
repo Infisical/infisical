@@ -8,8 +8,13 @@ import {
   TSecretChangeRequests,
   TUsers
 } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
+import {
+  SecretsChatNotificationType,
+  TSecretsChatNotificationService
+} from "@app/domains/secrets-manager/secrets/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
@@ -19,8 +24,6 @@ import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { EnforcementLevel } from "@app/lib/types";
-import { triggerWorkflowIntegrationNotification } from "@app/lib/workflow-integrations/trigger-notification";
-import { TriggerFeature } from "@app/lib/workflow-integrations/types";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 import {
@@ -28,12 +31,8 @@ import {
   getClosestFailedRule
 } from "@app/services/approval-policy/auto-approval/auto-approval-fns";
 import { TAutoApprovalEvidence } from "@app/services/approval-policy/auto-approval/auto-approval-types";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
-import { TMicrosoftTeamsServiceFactory } from "@app/services/microsoft-teams/microsoft-teams-service";
-import { TProjectMicrosoftTeamsConfigDALFactory } from "@app/services/microsoft-teams/project-microsoft-teams-config-dal";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { TProjectSlackConfigDALFactory } from "@app/services/slack/project-slack-config-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
@@ -85,13 +84,10 @@ export const hasSecretUpdateCommitConflict = (
 
 type TSecretChangeRequestFnsFactoryDep = {
   userDAL: Pick<TUserDALFactory, "findById" | "find">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById" | "within">;
   projectDAL: Pick<TProjectDALFactory, "findById" | "findProjectWithOrg">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "findOne">;
-  kmsDataKeyService: TKmsDataKeyService;
-  projectSlackConfigDAL: Pick<TProjectSlackConfigDALFactory, "getIntegrationDetailsByProject">;
-  projectMicrosoftTeamsConfigDAL: Pick<TProjectMicrosoftTeamsConfigDALFactory, "getIntegrationDetailsByProject">;
-  microsoftTeamsService: Pick<TMicrosoftTeamsServiceFactory, "sendNotification">;
+  secretsChatNotificationService: TSecretsChatNotificationService;
   smtpService: Pick<TSmtpService, "sendMail">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   queueService: Pick<TQueueServiceFactory, "queue">;
@@ -189,13 +185,10 @@ const buildApprovalUrl = (orgId: string, projectId: string, requestId: string) =
 
 export const secretChangeRequestFnsFactory = ({
   userDAL,
-  identityDAL,
+  machineIdentityService,
   projectDAL,
   projectEnvDAL,
-  kmsDataKeyService,
-  projectSlackConfigDAL,
-  projectMicrosoftTeamsConfigDAL,
-  microsoftTeamsService,
+  secretsChatNotificationService,
   smtpService,
   inAppNotificationService,
   queueService,
@@ -214,7 +207,10 @@ export const secretChangeRequestFnsFactory = ({
     }
 
     if (actor === ActorType.IDENTITY) {
-      const identity = await identityDAL.findById(actorId, tx);
+      const identities = tx?.isTransaction
+        ? machineIdentityService.within(sealKnexTransaction(tx))
+        : machineIdentityService;
+      const identity = await identities.findById(actorId);
       if (!identity) throw new NotFoundError({ message: `Requesting machine identity with ID '${actorId}' not found` });
       return {
         requesterUserId: null,
@@ -358,11 +354,11 @@ export const secretChangeRequestFnsFactory = ({
         : await (tx ? findUser() : requestMemoize(requestMemoKeys.userFindById(actorId), findUser));
     const env = await projectEnvDAL.findOne({ slug: environment, projectId: project.id }, tx);
 
-    await triggerWorkflowIntegrationNotification({
-      input: {
+    const notifyChat = () =>
+      secretsChatNotificationService.notify({
         projectId: project.id,
         notification: {
-          type: TriggerFeature.SECRET_APPROVAL,
+          type: SecretsChatNotificationType.SecretApproval,
           payload: {
             machineIdentityId: actor === ActorType.IDENTITY ? actorId : undefined,
             userEmail: user?.email ?? undefined,
@@ -375,15 +371,15 @@ export const secretChangeRequestFnsFactory = ({
             approvalUrl: buildApprovalUrl(actorOrgId, project.id, approvalRequest.id)
           }
         }
-      },
-      dependencies: {
-        projectDAL,
-        kmsDataKeyService,
-        projectSlackConfigDAL,
-        microsoftTeamsService,
-        projectMicrosoftTeamsConfigDAL
-      }
-    });
+      });
+    // Posting reads chat settings on the pool and calls Slack or Teams, so it never runs while the caller's transaction
+    // is open: it waits for the commit, and a request that rolls back is never announced.
+    const commit = (tx as Partial<Knex.Transaction> | undefined)?.executionPromise;
+    if (commit) {
+      void commit.then(notifyChat, () => undefined);
+    } else {
+      await notifyChat();
+    }
 
     await $sendApproverNotifications({ policy, requestId: approvalRequest.id, projectId: project.id, tx });
 

@@ -65,7 +65,6 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { SidebarTrigger } from "@app/components/v3/generic/Sidebar";
-import { type Theme, useTheme } from "@app/components/v3/platform/ThemeProvider";
 import { useSwitchToNewUi, useV4Rollout } from "@app/components/v4-rollout";
 import { envConfig } from "@app/config/env";
 import {
@@ -78,6 +77,8 @@ import {
   useUser
 } from "@app/context";
 import { OrgPermissionSubOrgActions } from "@app/context/OrgPermissionContext/types";
+import { type Theme, useTheme } from "@app/context/ThemeContext";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { isInfisicalCloud } from "@app/helpers/platform";
 import { useActiveProduct, useToggle } from "@app/hooks";
 import { subOrganizationsQuery, useGetOrganizations, useLogoutUser } from "@app/hooks/api";
@@ -260,7 +261,7 @@ export const Navbar = () => {
 
   const handleCopyToken = async () => {
     try {
-      await window.navigator.clipboard.writeText(getAuthToken());
+      await copyToClipboard(getAuthToken());
       createNotification({
         type: "success",
         text: "Copied current login session token to clipboard"
@@ -404,10 +405,10 @@ export const Navbar = () => {
                     />
                     <CommandList>
                       <CommandEmpty>No organizations found.</CommandEmpty>
-                      {/* Current Organization */}
-                      <CommandGroup heading="Current Organization">
+                      <CommandGroup>
                         <CommandItem
                           value={rootOrg.id}
+                          aria-current={!isSubOrganization}
                           keywords={[rootOrg.name]}
                           onSelect={() => {
                             setIsOrgSelectOpen(false);
@@ -470,6 +471,7 @@ export const Navbar = () => {
                               <CommandItem
                                 key={subOrg.id}
                                 value={subOrg.id}
+                                aria-current={currentOrg?.id === subOrg.id}
                                 keywords={[subOrg.name]}
                                 onSelect={() => {
                                   setIsOrgSelectOpen(false);

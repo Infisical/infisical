@@ -141,6 +141,10 @@ import { FlyioConnectionListItemSchema, SanitizedFlyioConnectionSchema } from "@
 import { GcpConnectionListItemSchema, SanitizedGcpConnectionSchema } from "@app/services/app-connection/gcp";
 import { GitHubConnectionListItemSchema, SanitizedGitHubConnectionSchema } from "@app/services/app-connection/github";
 import {
+  GitHubIacConnectionListItemSchema,
+  SanitizedGitHubIacConnectionSchema
+} from "@app/services/app-connection/github-iac";
+import {
   GitHubRadarConnectionListItemSchema,
   SanitizedGitHubRadarConnectionSchema
 } from "@app/services/app-connection/github-radar";
@@ -346,6 +350,7 @@ const SanitizedAppConnectionSchema = z.union([
   ...SanitizedAwsConnectionSchema.options,
   ...SanitizedGitHubConnectionSchema.options,
   ...SanitizedGitHubRadarConnectionSchema.options,
+  ...SanitizedGitHubIacConnectionSchema.options,
   ...SanitizedGcpConnectionSchema.options,
   ...SanitizedAzureKeyVaultConnectionSchema.options,
   ...SanitizedAzureAppConfigurationConnectionSchema.options,
@@ -455,6 +460,7 @@ const AppConnectionOptionsSchema = z.discriminatedUnion("app", [
   AwsConnectionListItemSchema,
   GitHubConnectionListItemSchema,
   GitHubRadarConnectionListItemSchema,
+  GitHubIacConnectionListItemSchema,
   GcpConnectionListItemSchema,
   AzureKeyVaultConnectionListItemSchema,
   AzureAppConfigurationConnectionListItemSchema,

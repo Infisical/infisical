@@ -1,20 +1,11 @@
 import { ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Controller, ControllerRenderProps, useFormContext } from "react-hook-form";
-import {
-  ChevronDownIcon,
-  ExternalLinkIcon,
-  EyeIcon,
-  EyeOffIcon,
-  InfoIcon,
-  LockIcon,
-  XIcon
-} from "lucide-react";
+import { ExternalLinkIcon, EyeIcon, EyeOffIcon, InfoIcon, LockIcon, XIcon } from "lucide-react";
 
 import {
   Alert,
   AlertDescription,
   AlertTitle,
-  ButtonGroup,
   Field,
   FieldContent,
   FieldDescription,
@@ -23,7 +14,6 @@ import {
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
-  IconButton,
   Input,
   InputGroup,
   InputGroupAddon,
@@ -47,9 +37,9 @@ import {
 import { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { AgentVaultDocsUrls } from "@app/pages/agent-vault/agent-vault-docs-urls";
 
-import { OAuthVariableField } from "./OAuthVariableField";
 import { ReferenceHighlights } from "./ReferenceHighlights";
 import { SendsPreview } from "./SendsPreview";
+import { ServiceOAuthFields } from "./ServiceOAuthFields";
 import {
   CREDENTIAL_LABELS,
   FORM_FIELD_OF_CREDENTIAL_FIELD,
@@ -59,16 +49,12 @@ import {
 } from "./serviceSchema";
 import { useServiceVariables } from "./ServiceVariablesContext";
 import { VariableKeyChips } from "./VariableChips";
-import { useVariableAutocomplete, VariableSuggestions } from "./VariableSuggestions";
 
 type SecretName =
   | "secret"
   | "username"
   | `customHeaders.${number}.value`
   | `substitutions.${number}.value`;
-
-// Keys the input handles itself while suggestions are open, so they must not re-read the caret after.
-const SUGGESTION_KEYS = new Set(["ArrowUp", "ArrowDown", "Enter", "Tab", "Escape"]);
 
 export const SecretInput = <TName extends SecretName>({
   field,
@@ -80,7 +66,6 @@ export const SecretInput = <TName extends SecretName>({
   hasStoredSecret,
   canBeCleared,
   storedKeys,
-  canInsertVariable,
   allowsVariables = true
 }: {
   field: ControllerRenderProps<TServiceForm, TName>;
@@ -97,9 +82,7 @@ export const SecretInput = <TName extends SecretName>({
   canBeCleared: boolean;
   /** The keys of the variables the stored value uses, listed under the field while that value is kept. */
   storedKeys?: string[];
-  /** Joins a chevron button to the input that opens the variable list, for readers who would not know to type {{. */
-  canInsertVariable?: boolean;
-  /** Off for a field the API takes only as typed, so typing {{ opens no variable list. */
+  /** Off for a field the API takes only as typed, so {{ is never read as a reference. */
   allowsVariables?: boolean;
 }) => {
   const { setFocus } = useFormContext<TServiceForm>();
@@ -108,9 +91,6 @@ export const SecretInput = <TName extends SecretName>({
   const descriptionId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
-  // Where the caret goes after a suggestion is picked. The value is set first, and setting it moves the
-  // caret to the end.
-  const caretRef = useRef<number | null>(null);
 
   const value = field.value ?? "";
   const isReferenceOnly = allowsVariables && !isUntouched && isVariableReferenceOnly(value);
@@ -120,16 +100,6 @@ export const SecretInput = <TName extends SecretName>({
   // Focusing only empties the box: left empty, it gets the stored value back on blur.
   const isStoredValueKept = isUntouched || (hasStoredSecret && !value && !isCleared);
   const hasStoredKeys = Boolean(storedKeys?.length);
-
-  const autocomplete = useVariableAutocomplete({
-    inputRef,
-    onInsert: (next, caret) => {
-      setIsCleared(false);
-      field.onChange(next);
-      caretRef.current = caret;
-      setIsVisible(true);
-    }
-  });
 
   // The sheet is not unmounted between opens, so the flag has to follow the value back to the sentinel.
   useEffect(() => {
@@ -148,122 +118,88 @@ export const SecretInput = <TName extends SecretName>({
   };
 
   useLayoutEffect(() => {
-    const caret = caretRef.current;
-    if (caret !== null && inputRef.current) {
-      caretRef.current = null;
-      inputRef.current.setSelectionRange(caret, caret);
-    }
     syncOverlay();
   });
-
-  const showVariables = () => {
-    inputRef.current?.focus();
-    autocomplete.openPicker();
-  };
 
   const lowerLabel = label.toLowerCase();
   const isClearable = canBeCleared && hasStoredSecret;
 
   return (
     <>
-      <VariableSuggestions autocomplete={autocomplete}>
-        <ButtonGroup className="w-full">
-          <InputGroup className="flex-1">
-            <div className="relative flex min-w-0 flex-1 items-center self-stretch">
-              {isHighlighted && <ReferenceHighlights value={value} overlayRef={overlayRef} />}
-              <InputGroupInput
-                {...field}
-                ref={(element) => {
-                  field.ref(element);
-                  inputRef.current = element;
-                }}
-                aria-label={ariaLabel}
-                aria-describedby={hasStoredKeys && isStoredValueKept ? descriptionId : undefined}
-                {...(allowsVariables && {
-                  role: "combobox",
-                  "aria-autocomplete": "list" as const,
-                  "aria-expanded": autocomplete.isOpen,
-                  "aria-controls": autocomplete.isOpen ? autocomplete.listId : undefined,
-                  "aria-activedescendant": autocomplete.activeOptionId
-                })}
-                // Not type="password": that opens the browser's and password managers' autofill menus over
-                // the variable list, so the field is masked in CSS and each manager is told to skip it.
-                className={cn(
-                  !isShown && "[-webkit-text-security:disc]",
-                  isHighlighted && "text-transparent caret-foreground"
-                )}
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                data-form-type="other"
-                data-1p-ignore
-                data-lpignore="true"
-                data-bwignore
-                onChange={(event) => {
-                  setIsCleared(false);
-                  // An emptied field masks again, since what is typed next may be a real secret.
-                  if (!event.target.value) setIsVisible(false);
-                  field.onChange(event);
-                  if (allowsVariables) autocomplete.refresh();
-                }}
-                onKeyDown={allowsVariables ? autocomplete.onKeyDown : undefined}
-                onKeyUp={(event) => {
-                  if (allowsVariables && !SUGGESTION_KEYS.has(event.key)) autocomplete.refresh();
-                }}
-                onClick={allowsVariables ? autocomplete.refresh : undefined}
-                onSelect={syncOverlay}
-                onScroll={syncOverlay}
-                onFocus={() => {
-                  if (isUntouched) field.onChange("");
-                }}
-                // Empty reads the same whether the secret was meant to go or the field was only clicked into,
-                // so the clear button is made the one way to say it and passing through loses nothing.
-                onBlur={() => {
-                  autocomplete.close();
-                  if (hasStoredSecret && !field.value && !isCleared)
-                    field.onChange(UNCHANGED_SECRET);
-                  field.onBlur();
-                }}
-                placeholder={placeholder}
-                isError={isError}
-              />
-            </div>
-            {(isClearable || !isUntouched) && (
-              <InputGroupAddon align="inline-end">
-                {isClearable && (
-                  <InputGroupButton
-                    isDisabled={isCleared}
-                    aria-label={`Clear ${lowerLabel}`}
-                    onClick={() => {
-                      setIsCleared(true);
-                      field.onChange("");
-                      setFocus(field.name);
-                    }}
-                  >
-                    <XIcon />
-                  </InputGroupButton>
-                )}
-                {/* A stored credential is never returned, so until it is replaced there is nothing to reveal. */}
-                {!isUntouched && (
-                  <InputGroupButton
-                    isDisabled={!field.value || isReferenceOnly}
-                    aria-label={`${isVisible ? "Hide" : "Show"} ${lowerLabel}`}
-                    onClick={() => setIsVisible((prev) => !prev)}
-                  >
-                    {isVisible ? <EyeOffIcon /> : <EyeIcon />}
-                  </InputGroupButton>
-                )}
-              </InputGroupAddon>
+      <InputGroup>
+        <div className="relative flex min-w-0 flex-1 items-center self-stretch">
+          {isHighlighted && <ReferenceHighlights value={value} overlayRef={overlayRef} />}
+          <InputGroupInput
+            {...field}
+            ref={(element) => {
+              field.ref(element);
+              inputRef.current = element;
+            }}
+            aria-label={ariaLabel}
+            aria-describedby={hasStoredKeys && isStoredValueKept ? descriptionId : undefined}
+            // Not type="password": that opens the browser's and password managers' autofill menus over
+            // the field, so it is masked in CSS and each manager is told to skip it.
+            className={cn(
+              !isShown && "[-webkit-text-security:disc]",
+              isHighlighted && "text-transparent caret-foreground"
             )}
-          </InputGroup>
-          {canInsertVariable && (
-            <IconButton variant="outline" aria-label="Show variables" onClick={showVariables}>
-              <ChevronDownIcon />
-            </IconButton>
-          )}
-        </ButtonGroup>
-      </VariableSuggestions>
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            data-form-type="other"
+            data-1p-ignore
+            data-lpignore="true"
+            data-bwignore
+            onChange={(event) => {
+              setIsCleared(false);
+              // An emptied field masks again, since what is typed next may be a real secret.
+              if (!event.target.value) setIsVisible(false);
+              field.onChange(event);
+            }}
+            onSelect={syncOverlay}
+            onScroll={syncOverlay}
+            onFocus={() => {
+              if (isUntouched) field.onChange("");
+            }}
+            // Empty reads the same whether the secret was meant to go or the field was only clicked into,
+            // so the clear button is made the one way to say it and passing through loses nothing.
+            onBlur={() => {
+              if (hasStoredSecret && !field.value && !isCleared) field.onChange(UNCHANGED_SECRET);
+              field.onBlur();
+            }}
+            placeholder={placeholder}
+            isError={isError}
+          />
+        </div>
+        {(isClearable || !isUntouched) && (
+          <InputGroupAddon align="inline-end">
+            {isClearable && (
+              <InputGroupButton
+                isDisabled={isCleared}
+                aria-label={`Clear ${lowerLabel}`}
+                onClick={() => {
+                  setIsCleared(true);
+                  field.onChange("");
+                  setFocus(field.name);
+                }}
+              >
+                <XIcon />
+              </InputGroupButton>
+            )}
+            {/* A stored credential is never returned, so until it is replaced there is nothing to reveal. */}
+            {!isUntouched && (
+              <InputGroupButton
+                isDisabled={!field.value || isReferenceOnly}
+                aria-label={`${isVisible ? "Hide" : "Show"} ${lowerLabel}`}
+                onClick={() => setIsVisible((prev) => !prev)}
+              >
+                {isVisible ? <EyeOffIcon /> : <EyeIcon />}
+              </InputGroupButton>
+            )}
+          </InputGroupAddon>
+        )}
+      </InputGroup>
       {hasStoredKeys && (
         <FieldDescription
           id={descriptionId}
@@ -285,7 +221,8 @@ const MEMBER_FIELDS_OF_TYPE: Record<AgentVaultCredentialType, TAgentVaultMemberP
     AgentVaultVariableReferenceField.CredentialValue
   ],
   [AgentVaultCredentialType.Passthrough]: [],
-  [AgentVaultCredentialType.OAuth]: [],
+  // Stands for the whole sign-in, which each member then makes for themselves.
+  [AgentVaultCredentialType.OAuth]: [AgentVaultVariableReferenceField.CredentialValue],
   [AgentVaultCredentialType.SshKey]: []
 };
 
@@ -377,8 +314,9 @@ type Props = {
   showsSendsPreview?: boolean;
   /** Puts the username above the password instead of beside it. */
   stacksLogin?: boolean;
-  /** The saved service, for an OAuth credential, which names the variable it uses. */
+  /** The saved service, for an OAuth credential: its own sign-in, or the variable it uses. */
   service?: TAgentVaultService | null;
+  onSignInChange?: (isSigningIn: boolean) => void;
 };
 
 export const CredentialFields = ({
@@ -388,10 +326,11 @@ export const CredentialFields = ({
   typeLabels = CREDENTIAL_LABELS,
   showsSendsPreview = true,
   stacksLogin = false,
-  service
+  service,
+  onSignInChange
 }: Props) => {
   const { projectId } = useProject();
-  const { control, watch, setValue, clearErrors } = useFormContext<TServiceForm>();
+  const { control, watch, setValue, getValues, clearErrors } = useFormContext<TServiceForm>();
   const { storedKeys } = useServiceVariables();
   const credentialType = watch("credentialType");
   const secret = watch("secret");
@@ -443,8 +382,24 @@ export const CredentialFields = ({
   useEffect(() => {
     const wasType = previousType.current;
     previousType.current = credentialType;
-    if (!storedType || wasType === credentialType || credentialType !== storedType) return;
-    setValue("memberProvidedFields", storedMemberFields);
+    if (wasType === credentialType) return;
+    if (!storedType || credentialType !== storedType) {
+      // A sign-in each member makes and a value each member types are different things, so neither carries over.
+      if (
+        wasType === AgentVaultCredentialType.OAuth ||
+        credentialType === AgentVaultCredentialType.OAuth
+      ) {
+        setValue("memberProvidedFields", []);
+      }
+      return;
+    }
+    // An OAuth variable's sign-in is shared, so the stored member sign-in doesn't come back while one is chosen.
+    setValue(
+      "memberProvidedFields",
+      credentialType === AgentVaultCredentialType.OAuth && getValues("oauthUsesVariable")
+        ? []
+        : storedMemberFields
+    );
     if (!storedMemberFields.includes(secretCredentialField)) setValue("secret", UNCHANGED_SECRET);
     if (
       (credentialType === AgentVaultCredentialType.Basic &&
@@ -453,7 +408,7 @@ export const CredentialFields = ({
     ) {
       setValue("username", UNCHANGED_SECRET);
     }
-  }, [credentialType, storedType, storedMemberFields, secretCredentialField, setValue]);
+  }, [credentialType, storedType, storedMemberFields, secretCredentialField, setValue, getValues]);
 
   // Handing a field to members drops what was typed for it. Taking it back restores what is stored, if anything.
   const setMemberProvided = (field: TAgentVaultMemberProvidedField, isOn: boolean) => {
@@ -497,9 +452,7 @@ export const CredentialFields = ({
               <SecretInput
                 field={field}
                 label={secretLabel}
-                placeholder={
-                  isBasic ? "Enter the password, or type {{" : "Enter the token, or type {{"
-                }
+                placeholder={isBasic ? "Enter the password" : "Enter the token"}
                 isError={Boolean(fieldState.error)}
                 isUntouched={isUntouched}
                 hasStoredSecret={hasStoredValue(secretCredentialField)}
@@ -599,7 +552,7 @@ export const CredentialFields = ({
                     <SecretInput
                       field={field}
                       label="Username"
-                      placeholder="Enter the username, or type {{"
+                      placeholder="Enter the username"
                       isError={Boolean(fieldState.error)}
                       isUntouched={isUsernameUntouched}
                       hasStoredSecret={hasStoredValue(
@@ -627,7 +580,11 @@ export const CredentialFields = ({
       )}
 
       {credentialType === AgentVaultCredentialType.OAuth && (
-        <OAuthVariableField projectId={projectId} service={service} />
+        <ServiceOAuthFields
+          projectId={projectId}
+          service={service}
+          onSignInChange={onSignInChange}
+        />
       )}
 
       {showsSendsPreview && credentialType !== AgentVaultCredentialType.Passthrough && (

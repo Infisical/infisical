@@ -2,7 +2,6 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
 
-import { TCertificateTemplate } from "../certificateTemplates/types";
 import { CaRenewalStatus, CaSigningConfigType, CaType } from "./enums";
 import {
   TAdcsTemplate,
@@ -26,7 +25,6 @@ export const caKeys = {
   getCaCsr: (caId: string) => [{ caId }, "ca-csr"],
   getCaCrossSignedCert: (caId: string) => [{ caId }, "ca-cross-signed-cert"],
   getCaCrl: (caId: string) => [{ caId }, "ca-crl"],
-  getCaCertTemplates: (caId: string) => [{ caId }, "ca-cert-templates"],
   getCaEstConfig: (caId: string) => [{ caId }, "ca-est-config"],
   getAzureAdcsTemplates: (caId: string) => [{ caId }, "azure-adcs-templates"],
   getAdcsTemplates: (caId: string) => [{ caId }, "adcs-templates"],
@@ -95,6 +93,7 @@ export const useListExternalCasByProjectId = () => {
         awsAcmPublicCaResponse,
         venafiTppResponse,
         godaddyResponse,
+        gcpCasResponse,
         zerosslResponse
       ] = await Promise.allSettled([
         apiRequest.get<TUnifiedCertificateAuthority[]>(`/api/v1/cert-manager/ca/${CaType.ACME}`),
@@ -113,6 +112,7 @@ export const useListExternalCasByProjectId = () => {
           `/api/v1/cert-manager/ca/${CaType.VENAFI_TPP}`
         ),
         apiRequest.get<TUnifiedCertificateAuthority[]>(`/api/v1/cert-manager/ca/${CaType.GODADDY}`),
+        apiRequest.get<TUnifiedCertificateAuthority[]>(`/api/v1/cert-manager/ca/${CaType.GCP_CAS}`),
         apiRequest.get<TUnifiedCertificateAuthority[]>(`/api/v1/cert-manager/ca/${CaType.ZEROSSL}`)
       ]);
 
@@ -148,6 +148,10 @@ export const useListExternalCasByProjectId = () => {
 
       if (godaddyResponse.status === "fulfilled") {
         allCas.push(...godaddyResponse.value.data);
+      }
+
+      if (gcpCasResponse.status === "fulfilled") {
+        allCas.push(...gcpCasResponse.value.data);
       }
 
       if (zerosslResponse.status === "fulfilled") {
@@ -249,20 +253,6 @@ export const useGetCaCrls = (caId: string) => {
       const { data } = await apiRequest.get<TCaCrl[]>(
         `/api/v1/cert-manager/ca/internal/${caId}/crls`
       );
-      return data;
-    },
-    enabled: Boolean(caId)
-  });
-};
-
-// TODO: DEPRECATE
-export const useGetCaCertTemplates = (caId: string) => {
-  return useQuery({
-    queryKey: caKeys.getCaCertTemplates(caId),
-    queryFn: async () => {
-      const { data } = await apiRequest.get<{
-        certificateTemplates: TCertificateTemplate[];
-      }>(`/api/v1/pki/ca/${caId}/certificate-templates`);
       return data;
     },
     enabled: Boolean(caId)

@@ -1,7 +1,7 @@
 import Redis from "ioredis";
 
-import { verifyHostInputValidity } from "@app/ee/services/dynamic-secret/dynamic-secret-fns";
 import { BadRequestError } from "@app/lib/errors";
+import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { RedisConnectionMethod } from "./redis-connection-enums";

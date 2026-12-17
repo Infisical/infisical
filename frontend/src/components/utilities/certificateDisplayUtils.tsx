@@ -1,6 +1,6 @@
 import { ReactNode } from "react";
 
-import { Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3/generic/Tooltip";
 
 interface CertificateNameData {
   altNames?: string | null;

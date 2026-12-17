@@ -2,9 +2,7 @@ name: Release standalone docker image
 on:
     push:
         tags:
-            - "v0.*.*"
-            - "v0.*.*-nightly-*"
-            - "v0.*.*-nightly-*.*"
+            - "v0.[0-9]+.[0-9]+"
 
 env:
     # Pinned separately from the action, which carries its own older default.

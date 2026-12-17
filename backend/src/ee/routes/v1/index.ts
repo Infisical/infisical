@@ -1,4 +1,4 @@
-import type { TDomains } from "@app/domains/domains";
+import { registerIdentityTemplateRouter, type TDomains } from "@app/domains/domains";
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectCertManagerProjectId } from "@app/server/plugins/inject-cert-manager-project-id";
 
@@ -17,10 +17,8 @@ import { registerKubernetesDynamicSecretLeaseRouter } from "./dynamic-secret-lea
 import { registerDynamicSecretRouter } from "./dynamic-secret-router";
 import { registerExternalKmsRouter } from "./external-kms-router";
 import { EXTERNAL_KMS_REGISTER_ROUTER_MAP } from "./external-kms-routers";
-import { registerGatewayPoolRouter } from "./gateway-pool-router";
 import { registerGroupRouter } from "./group-router";
 import { registerHoneyTokenRouter } from "./honey-token-router";
-import { registerIdentityTemplateRouter } from "./identity-template-router";
 import { registerInsightsRouter } from "./insights-router";
 import { registerKmipRouter } from "./kmip-router";
 import { registerKmipServerRouter } from "./kmip-server-router";
@@ -32,7 +30,6 @@ import { registerPkiDiscoveryRouter } from "./pki-discovery-router";
 import { registerPkiInstallationRouter } from "./pki-installation-router";
 import { registerProjectRouter } from "./project-router";
 import { registerProxiedServiceRouter } from "./proxied-service-router";
-import { registerRelayRouter } from "./relay-router";
 import { registerRemovedProductTombstoneRouter } from "./removed-product-tombstone-router";
 import { registerScimRouter } from "./scim-router";
 import { registerSecretApprovalRequestRouter } from "./secret-approval-request-router";
@@ -80,8 +77,6 @@ export const registerV1EERoutes = async (server: FastifyZodProvider, { domains }
     { prefix: "/dynamic-secrets" }
   );
 
-  await server.register(registerGatewayPoolRouter, { prefix: "/gateway-pools" });
-  await server.register(registerRelayRouter, { prefix: "/relays" });
   await server.register(registerHoneyTokenRouter, { prefix: "/honey-tokens" });
 
   await server.register(registerProxiedServiceRouter, { prefix: "/proxied-services" });
@@ -150,7 +145,11 @@ export const registerV1EERoutes = async (server: FastifyZodProvider, { domains }
     },
     { prefix: "/external-kms" }
   );
-  await server.register(registerIdentityTemplateRouter, { prefix: "/identity-templates" });
+  await server.register(registerIdentityTemplateRouter, {
+    prefix: "/identity-templates",
+    authTemplateService: domains.machineIdentitiesEe.authTemplateService,
+    auditLogRecorderService: domains.auditLog.auditLogRecorderService
+  });
 
   await server.register(
     async (kmipRouter) => {

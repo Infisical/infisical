@@ -11,6 +11,7 @@ import {
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { ForbiddenRequestError } from "@app/lib/errors";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
 import { InternalCaType } from "../certificate-authority-enums";
 import { CaSigningConfigType } from "./ca-signing-config-enums";
@@ -48,7 +49,8 @@ const buildService = ({
   existing = null as null | { id: string; type: string },
   validatorThrows = false,
   plan = { pkiEnterpriseCaIntegrations: true },
-  caProjectOrgId = ACTOR_ORG_ID
+  caProjectOrgId = ACTOR_ORG_ID,
+  caKeyAlgorithm = CertKeyAlgorithm.ECDSA_P256 as string
 } = {}) => {
   const caSigningConfigDAL = {
     create: vi.fn(async (data: Record<string, unknown>) => ({ id: "cfg-new", ...data })),
@@ -81,7 +83,11 @@ const buildService = ({
       }))
     },
     internalCertificateAuthorityDAL: {
-      findOne: vi.fn(async () => ({ id: "internal-ca-1", type: InternalCaType.INTERMEDIATE })),
+      findOne: vi.fn(async () => ({
+        id: "internal-ca-1",
+        type: InternalCaType.INTERMEDIATE,
+        keyAlgorithm: caKeyAlgorithm
+      })),
       updateById: vi.fn()
     },
     projectDAL: {
@@ -235,6 +241,43 @@ describe("createSigningConfig connection checks", () => {
       );
     }
   );
+});
+
+describe("createSigningConfig for a composite CA", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  test.each(EXTERNAL_TYPES)("%s is refused before checking the connection or writing", async (type) => {
+    const { service, appConnectionService, caSigningConfigDAL } = buildService({
+      caKeyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512
+    });
+
+    await expect(
+      service.createSigningConfig({
+        caId: "ca-1",
+        type,
+        appConnectionId: CONNECTION_ID,
+        destinationConfig: DESTINATION[type] as never,
+        ...actorFields
+      })
+    ).rejects.toThrow("external CA providers can't sign composite certificates");
+    expect(appConnectionService.validateAppConnectionUsageById).not.toHaveBeenCalled();
+    expect(caSigningConfigDAL.create).not.toHaveBeenCalled();
+  });
+
+  test.each([CaSigningConfigType.Internal, CaSigningConfigType.Manual])("%s is still allowed", async (type) => {
+    const { service, caSigningConfigDAL } = buildService({
+      caKeyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512
+    });
+
+    await service.createSigningConfig({
+      caId: "ca-1",
+      type,
+      parentCaId: type === CaSigningConfigType.Internal ? "parent-ca" : undefined,
+      ...actorFields
+    });
+
+    expect(caSigningConfigDAL.create).toHaveBeenCalled();
+  });
 });
 
 describe("updateSigningConfig connection checks", () => {

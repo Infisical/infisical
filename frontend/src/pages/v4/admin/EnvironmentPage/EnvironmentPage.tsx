@@ -18,6 +18,7 @@ import { SecretInput } from "@infisical/cipher/ui/secret-input";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 import { useBlocker } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import type { TGetEnvOverrides } from "@app/hooks/api/admin/types";
 
 import { failed, toast } from "../../access/toast";
@@ -171,6 +172,7 @@ export const EnvironmentPage = () => {
   if (error) throw error;
   return (
     <Stack gap={24}>
+      <PageTitle title="Environment variables" />
       <PageHeader
         title="Environment variables"
         badges={<DocumentationLink href={DOCS} subject="environment variables" />}

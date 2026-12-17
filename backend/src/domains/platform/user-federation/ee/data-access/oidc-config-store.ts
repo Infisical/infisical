@@ -24,6 +24,8 @@ export const oidcConfigurationChanges = (config: OidcConfig): Partial<TOidcConfi
     jwtSignatureAlgorithm: record.jwtSignatureAlgorithm,
     mfaClaimName: record.mfaClaimName,
     mfaAmrValues: record.mfaAmrValues,
+    groupsClaimName: record.groupsClaimName,
+    additionalScopes: record.additionalScopes,
     encryptedOidcClientId: record.encryptedOidcClientId,
     encryptedOidcClientSecret: record.encryptedOidcClientSecret,
     ...(config.isLastUsedReset ? { lastUsed: null } : {})

@@ -1,10 +1,7 @@
 import { z } from "zod";
 
 import { ProjectMembershipRole } from "@app/db/schemas";
-import {
-  AGENT_VAULT_MAX_GRANTEES,
-  OAUTH_NEEDS_AUTHORIZATION_OR_MEMBERS_MESSAGE
-} from "@app/ee/services/agent-vault-access-bundle/agent-vault-access-bundle-service";
+import { AGENT_VAULT_MAX_GRANTEES } from "@app/ee/services/agent-vault-access-bundle/agent-vault-access-bundle-service";
 import {
   AgentVaultHookSecretSchema,
   AgentVaultHookUrlSchema,
@@ -22,6 +19,10 @@ import {
   MAX_OAUTH_SCOPE_LENGTH,
   MAX_OAUTH_SCOPES
 } from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-discovery-fns";
+import {
+  AGENT_VAULT_OAUTH_SETTINGS_FIELDS,
+  AGENT_VAULT_OAUTH_TOKEN_FIELDS
+} from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-service-settings-fns";
 import { MAX_TOKEN_LENGTH, OAUTH_VSCHAR_PATTERN } from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-token-fns";
 import {
   AgentVaultOauthClientAuthMethod,
@@ -68,6 +69,10 @@ import {
   AGENT_VAULT_NATIVE_MESSAGES
 } from "@app/ee/services/agent-vault/agent-vault-native-config-schemas";
 import { agentVaultPathPrefixListSchema } from "@app/ee/services/agent-vault/agent-vault-path-prefix-schemas";
+import {
+  AgentVaultResponseMaskingPreset,
+  agentVaultResponseMaskingSchema
+} from "@app/ee/services/agent-vault/agent-vault-response-masking-schemas";
 import { agentVaultMcpServerUrlSchema } from "@app/ee/services/agent-vault/agent-vault-service-type-fns";
 import { agentVaultAllowedToolsSchema } from "@app/ee/services/agent-vault/agent-vault-tool-name-schemas";
 import {
@@ -141,10 +146,11 @@ type TCredentialShape = {
   memberProvidedFields?: TAgentVaultMemberProvidedField[];
   authorizationId?: string;
   variable?: string;
-  clientId?: string;
+  clientId?: string | null;
   clientSecret?: string;
   registration?: AgentVaultOauthRegistration.Dynamic;
-};
+} & Partial<Record<(typeof AGENT_VAULT_OAUTH_SETTINGS_FIELDS)[number], unknown>> &
+  Partial<Record<(typeof AGENT_VAULT_OAUTH_TOKEN_FIELDS)[number], unknown>>;
 
 // Sent to the provider as typed, unlike the credential fields that take `{{KEY}}`, so a reference would only come
 // back as an invalid_client nobody can explain.
@@ -158,11 +164,17 @@ const printableOauthText = (max: number) =>
 export const AgentVaultOauthClientIdSchema = z.string().trim().min(1).pipe(printableOauthText(MAX_CLIENT_ID_LENGTH));
 export const AgentVaultOauthClientSecretSchema = z.string().min(1).pipe(printableOauthText(MAX_CLIENT_SECRET_LENGTH));
 
-// An OAuth credential is the admin's own sign-in (an authorization), an OAuth variable's, or left to each member, who
-// signs in for themselves; the client every member signs in with is set only in the last case.
+// An OAuth credential is the service's own sign-in, an OAuth variable's, or left to each member. The service's own
+// sign-in comes from an authorization finished in the dashboard, or from the provider settings it signs in with later,
+// optionally with tokens the caller already holds.
 const checkOauthCredentialFields = (requireValues: boolean, data: TCredentialShape, ctx: z.RefinementCtx) => {
   const memberProvided = Boolean(data.memberProvidedFields?.length);
   const issue = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+  const refuse = (fields: readonly (keyof TCredentialShape)[], message: (field: string) => string) =>
+    fields.forEach((field) => {
+      if (data[field] !== undefined) issue(field, message(field));
+    });
+  const clientFields = ["clientId", "clientSecret", "registration"] as const;
 
   if (data.variable !== undefined) {
     if (memberProvided) {
@@ -171,41 +183,53 @@ const checkOauthCredentialFields = (requireValues: boolean, data: TCredentialSha
     if (data.authorizationId) {
       issue("authorizationId", "Send either 'variable' or 'authorizationId', not both.");
     }
-    (["clientId", "clientSecret", "registration"] as const).forEach((field) => {
-      if (data[field] !== undefined) {
-        issue(field, `Leave '${field}' out: the OAuth variable holds its own client.`);
-      }
-    });
+    refuse(
+      [...clientFields, ...AGENT_VAULT_OAUTH_SETTINGS_FIELDS, ...AGENT_VAULT_OAUTH_TOKEN_FIELDS],
+      (field) => `Leave '${field}' out: the OAuth variable holds its own provider, client and tokens.`
+    );
     return;
   }
 
   if (data.clientId && data.registration) {
     issue("registration", OAUTH_CLIENT_ID_OR_DYNAMIC_MESSAGE);
   }
+  if (requireValues && data.clientSecret && !data.clientId) {
+    issue("clientSecret", OAUTH_CLIENT_SECRET_NEEDS_ID_MESSAGE);
+  }
   if (memberProvided) {
     if (data.authorizationId) {
       issue("authorizationId", "Leave 'authorizationId' out: each member signs in with their own account.");
     }
-    if (requireValues && data.clientSecret && !data.clientId) {
-      issue("clientSecret", OAUTH_CLIENT_SECRET_NEEDS_ID_MESSAGE);
-    }
+    refuse(
+      AGENT_VAULT_OAUTH_TOKEN_FIELDS,
+      (field) =>
+        `Leave '${field}' out: each member signs in with their own account. To import tokens for the service itself, also send memberProvidedFields as an empty list.`
+    );
+    refuse(
+      ["redirectUri"],
+      () =>
+        "Leave 'redirectUri' out: members sign in from the Infisical dashboard, which always finishes on Infisical's own callback page."
+    );
     return;
   }
-  // An update that names memberProvidedFields as an empty list, or sends an authorization, hands the sign-in back to
-  // the admin; one that leaves both out may still only change the members' client.
-  const handsBack = requireValues || data.memberProvidedFields !== undefined || Boolean(data.authorizationId);
-  if (handsBack) {
-    (["clientId", "clientSecret", "registration"] as const).forEach((field) => {
-      if (data[field] !== undefined) {
-        issue(
-          field,
-          `Leave '${field}' out unless the sign-in is left to each member. To use your own OAuth app, enter it when you authorize.`
-        );
-      }
-    });
-    if (!data.authorizationId) {
-      issue("authorizationId", OAUTH_NEEDS_AUTHORIZATION_OR_MEMBERS_MESSAGE);
-    }
+  if (data.authorizationId) {
+    refuse(
+      [...clientFields, ...AGENT_VAULT_OAUTH_SETTINGS_FIELDS, ...AGENT_VAULT_OAUTH_TOKEN_FIELDS],
+      (field) => `Leave '${field}' out: the authorization holds the settings and tokens it was signed in with.`
+    );
+    return;
+  }
+
+  if (data.accessToken === undefined) {
+    refuse(["refreshToken", "expiresAt"], (field) => `Send 'accessToken' with '${field}'.`);
+  }
+  // An update that leaves memberProvidedFields out may still only change the members' client, which the service
+  // tells apart once it knows who signs in.
+  if (requireValues || data.memberProvidedFields !== undefined) {
+    refuse(
+      ["registration"],
+      () => "Leave 'registration' out. To register a client at each sign-in, leave out 'clientId', or send it as null."
+    );
   }
 };
 
@@ -380,29 +404,61 @@ const oauthVariableKeyReferenceSchema = z
   .max(AGENT_VAULT_VARIABLE_KEY_MAX_LENGTH)
   .regex(AGENT_VAULT_VARIABLE_KEY_RE, AGENT_VAULT_VARIABLE_KEY_MESSAGE);
 
-// Only an MCP service signs in itself; any other service's OAuth credential names a variable. The sign-in fields stay
-// accepted there, hidden from the docs, so the service refuses them by name.
-const mcpOnlyDocs = (mcp: boolean, description: string) => (mcp ? description : openApiHidden());
+// Settings a type can't use stay accepted, hidden from its docs, so the service refuses them by name.
+const docsFor = (shown: boolean, description: string) => (shown ? description : openApiHidden());
 
-const oauthCredentialFields = ({ mcp }: { mcp: boolean }) => ({
+// The service's own sign-in takes the provider settings an OAuth variable takes. On an update, null clears one.
+const optionalOauthSetting = <T extends z.ZodTypeAny>(schema: T, update: boolean, description: string) =>
+  update
+    ? schema.nullable().optional().describe(`${description} ${AGENT_VAULT.SERVICE.oauthSettingClear}`)
+    : schema.optional().describe(description);
+
+const oauthCredentialFields = ({ mcp, update }: { mcp: boolean; update: boolean }) => ({
   type: z.literal(AgentVaultCredentialType.OAuth),
   variable: oauthVariableKeyReferenceSchema.optional().describe(AGENT_VAULT.SERVICE.oauthVariable),
   memberProvidedFields: bearerMemberProvidedFieldsSchema
     .optional()
-    .describe(mcpOnlyDocs(mcp, AGENT_VAULT.SERVICE.oauthMemberProvidedFields)),
-  clientId: AgentVaultOauthClientIdSchema.optional().describe(mcpOnlyDocs(mcp, AGENT_VAULT.SERVICE.oauthClientId)),
-  clientSecret: AgentVaultOauthClientSecretSchema.optional().describe(
-    mcpOnlyDocs(mcp, AGENT_VAULT.SERVICE.oauthClientSecret)
+    .describe(AGENT_VAULT.SERVICE.oauthMemberProvidedFields),
+  // An MCP service discovers its provider from its own server URL.
+  serverUrl: (update ? oauthVariableServerUrlSchema.nullable() : oauthVariableServerUrlSchema)
+    .optional()
+    .describe(docsFor(!mcp, AGENT_VAULT.SERVICE.oauthServerUrl)),
+  issuer: optionalOauthSetting(oauthVariableIssuerSchema, update, AGENT_VAULT.VARIABLE.oauthIssuer),
+  authorizationEndpoint: optionalOauthSetting(
+    oauthVariableAuthorizationEndpointSchema,
+    update,
+    AGENT_VAULT.VARIABLE.oauthAuthorizationEndpoint
   ),
+  tokenEndpoint: optionalOauthSetting(
+    oauthVariableTokenEndpointSchema,
+    update,
+    AGENT_VAULT.VARIABLE.oauthTokenEndpoint
+  ),
+  clientId: (update ? AgentVaultOauthClientIdSchema.nullable() : AgentVaultOauthClientIdSchema)
+    .optional()
+    .describe(update ? AGENT_VAULT.SERVICE.updateOauthClientId : AGENT_VAULT.SERVICE.oauthClientId),
+  clientSecret: AgentVaultOauthClientSecretSchema.optional().describe(AGENT_VAULT.SERVICE.oauthClientSecret),
   registration: z
     .literal(AgentVaultOauthRegistration.Dynamic)
     .optional()
-    .describe(mcpOnlyDocs(mcp, AGENT_VAULT.SERVICE.oauthRegistration))
+    .describe(docsFor(mcp, AGENT_VAULT.SERVICE.oauthRegistration)),
+  tokenEndpointAuthMethod: optionalOauthSetting(
+    oauthVariableAuthMethodSchema,
+    update,
+    AGENT_VAULT.VARIABLE.oauthTokenEndpointAuthMethod
+  ),
+  scopes: oauthVariableScopesSchema.optional().describe(AGENT_VAULT.VARIABLE.oauthScopes),
+  resource: optionalOauthSetting(oauthVariableResourceSchema, update, AGENT_VAULT.VARIABLE.oauthResource),
+  clientName: optionalOauthSetting(oauthVariableClientNameSchema, update, AGENT_VAULT.VARIABLE.oauthClientName),
+  redirectUri: optionalOauthSetting(oauthVariableRedirectUriSchema, update, AGENT_VAULT.VARIABLE.oauthRedirectUri),
+  accessToken: oauthTokenSchema.optional().describe(AGENT_VAULT.SERVICE.oauthAccessToken),
+  refreshToken: oauthTokenSchema.optional().describe(AGENT_VAULT.SERVICE.oauthRefreshToken),
+  expiresAt: z.string().datetime({ offset: true }).optional().describe(AGENT_VAULT.SERVICE.oauthTokenExpiresAt)
 });
 const oauthCredentialInput = ({ mcp }: { mcp: boolean }) =>
   z.object({
-    ...oauthCredentialFields({ mcp }),
-    authorizationId: z.string().uuid().optional().describe(mcpOnlyDocs(mcp, AGENT_VAULT.SERVICE.authorizationId))
+    ...oauthCredentialFields({ mcp, update: false }),
+    authorizationId: z.string().uuid().optional().describe(AGENT_VAULT.SERVICE.authorizationId)
   });
 
 const docsTitle = (title: string, hidden = false) => JSON.stringify({ title, ...(hidden ? { "x-hidden": true } : {}) });
@@ -482,12 +538,8 @@ const credentialUpdateSchema = ({
         .describe(docsTitle("Pass-through", mcp || native)),
       z
         .object({
-          ...oauthCredentialFields({ mcp }),
-          authorizationId: z
-            .string()
-            .uuid()
-            .optional()
-            .describe(mcpOnlyDocs(mcp, AGENT_VAULT.SERVICE.updateAuthorizationId))
+          ...oauthCredentialFields({ mcp, update: true }),
+          authorizationId: z.string().uuid().optional().describe(AGENT_VAULT.SERVICE.updateAuthorizationId)
         })
         .describe(docsTitle("OAuth", native)),
       z
@@ -597,7 +649,26 @@ const oauthCredentialSummarySchema = z
     requiredScopes: z.string().array().describe(AGENT_VAULT.SERVICE.oauthRequiredScopes),
     expiresAt: z.string().nullable().optional().describe(AGENT_VAULT.SERVICE.oauthExpiresAt),
     authorizedAt: z.string().nullable().optional().describe(AGENT_VAULT.SERVICE.oauthAuthorizedAt),
-    lastError: z.string().nullable().optional().describe(AGENT_VAULT.SERVICE.oauthLastError)
+    lastError: z.string().nullable().optional().describe(AGENT_VAULT.SERVICE.oauthLastError),
+    settings: z
+      .object({
+        serverUrl: z.string().nullable().describe(AGENT_VAULT.SERVICE.oauthSettingsServerUrl),
+        issuer: z.string().nullable().describe(AGENT_VAULT.VARIABLE.oauthIssuer),
+        authorizationEndpoint: z.string().nullable().describe(AGENT_VAULT.VARIABLE.oauthAuthorizationEndpoint),
+        tokenEndpoint: z.string().nullable().describe(AGENT_VAULT.VARIABLE.oauthTokenEndpoint),
+        clientId: z.string().nullable().describe(AGENT_VAULT.SERVICE.oauthSettingsClientId),
+        registration: z.nativeEnum(AgentVaultOauthRegistration).describe(AGENT_VAULT.SERVICE.oauthSettingsRegistration),
+        tokenEndpointAuthMethod: z
+          .nativeEnum(AgentVaultOauthClientAuthMethod)
+          .nullable()
+          .describe(AGENT_VAULT.VARIABLE.oauthTokenEndpointAuthMethod),
+        scopes: z.string().array().describe(AGENT_VAULT.VARIABLE.oauthScopes),
+        resource: z.string().nullable().describe(AGENT_VAULT.VARIABLE.oauthResource),
+        clientName: z.string().nullable().describe(AGENT_VAULT.VARIABLE.oauthClientName),
+        redirectUri: z.string().nullable().describe(AGENT_VAULT.VARIABLE.oauthRedirectUri)
+      })
+      .optional()
+      .describe(AGENT_VAULT.SERVICE.oauthSettingsRead)
   })
   .describe(JSON.stringify({ title: "OAuth" }));
 
@@ -634,6 +705,19 @@ export const AgentVaultAllowedPathPrefixesSchema = agentVaultPathPrefixListSchem
 );
 
 export const AgentVaultAllowedToolsSchema = agentVaultAllowedToolsSchema.describe(AGENT_VAULT.SERVICE.allowedTools);
+
+export const AgentVaultResponseMaskingSchema = agentVaultResponseMaskingSchema.describe(
+  AGENT_VAULT.SERVICE.responseMasking
+);
+
+export const AgentVaultResponseMaskingReadSchema = z
+  .object({
+    presets: z.nativeEnum(AgentVaultResponseMaskingPreset).array().describe(AGENT_VAULT.SERVICE.responseMaskingPresets),
+    patterns: z.string().array().describe(AGENT_VAULT.SERVICE.responseMaskingPatterns),
+    jsonKeys: z.string().array().describe(AGENT_VAULT.SERVICE.responseMaskingJsonKeys)
+  })
+  .nullable()
+  .describe(AGENT_VAULT.SERVICE.responseMasking);
 
 export const AgentVaultCustomHeadersInputSchema = AgentVaultCustomHeaderInputSchema.array()
   .max(AGENT_VAULT_MAX_CUSTOM_HEADERS)
@@ -747,7 +831,8 @@ const hiddenHttpMcpCreateFields = {
   allowedPathPrefixes: AgentVaultAllowedPathPrefixesSchema.optional().describe(openApiHidden()),
   allowedTools: AgentVaultAllowedToolsSchema.optional().describe(openApiHidden()),
   customHeaders: AgentVaultCustomHeadersInputSchema.optional().describe(openApiHidden()),
-  substitutions: AgentVaultSubstitutionsInputSchema.optional().describe(openApiHidden())
+  substitutions: AgentVaultSubstitutionsInputSchema.optional().describe(openApiHidden()),
+  responseMasking: AgentVaultResponseMaskingSchema.optional().describe(openApiHidden())
 };
 
 // GET returns these as null or empty for a database or SSH service.
@@ -759,7 +844,8 @@ const hiddenHttpMcpUpdateFields = {
   allowedPathPrefixes: AgentVaultAllowedPathPrefixesSchema.optional().describe(openApiHidden()),
   allowedTools: AgentVaultAllowedToolsSchema.optional().describe(openApiHidden()),
   customHeaders: AgentVaultCustomHeadersUpdateSchema.optional().describe(openApiHidden()),
-  substitutions: AgentVaultSubstitutionsUpdateSchema.optional().describe(openApiHidden())
+  substitutions: AgentVaultSubstitutionsUpdateSchema.optional().describe(openApiHidden()),
+  responseMasking: AgentVaultResponseMaskingSchema.optional().describe(openApiHidden())
 };
 
 const nativeServiceTitles = {
@@ -831,9 +917,10 @@ export const AgentVaultCreateServiceBodySchema = z.discriminatedUnion("type", [
       hostPattern: AgentVaultHostPatternSchema,
       allowedMethods: AgentVaultAllowedMethodsSchema.optional(),
       allowedPathPrefixes: AgentVaultAllowedPathPrefixesSchema.optional(),
-      credential: AgentVaultCredentialInputSchema,
+      credential: AgentVaultCredentialInputSchema.describe(AGENT_VAULT.SERVICE.httpCredential),
       customHeaders: AgentVaultCustomHeadersInputSchema.optional(),
       substitutions: AgentVaultSubstitutionsInputSchema.optional(),
+      responseMasking: AgentVaultResponseMaskingSchema.optional(),
       ...hookCreateField,
       serverUrl: AgentVaultServerUrlSchema.optional().describe(openApiHidden()),
       transport: AgentVaultMcpTransportSchema.optional().describe(openApiHidden()),
@@ -851,6 +938,7 @@ export const AgentVaultCreateServiceBodySchema = z.discriminatedUnion("type", [
       credential: AgentVaultMcpCredentialInputSchema.describe(AGENT_VAULT.SERVICE.mcpCredential),
       allowedTools: AgentVaultAllowedToolsSchema.optional(),
       customHeaders: AgentVaultCustomHeadersInputSchema.optional(),
+      responseMasking: AgentVaultResponseMaskingSchema.optional(),
       ...hookCreateField,
       hostPattern: AgentVaultHostPatternSchema.optional().describe(openApiHidden()),
       allowedMethods: AgentVaultAllowedMethodsSchema.optional().describe(openApiHidden()),
@@ -879,9 +967,10 @@ export const AgentVaultUpdateServiceBodySchema = z
         hostPattern: AgentVaultHostPatternSchema.optional(),
         allowedMethods: AgentVaultAllowedMethodsSchema.optional(),
         allowedPathPrefixes: AgentVaultAllowedPathPrefixesSchema.optional(),
-        credential: AgentVaultCredentialUpdateSchema.optional(),
+        credential: AgentVaultCredentialUpdateSchema.optional().describe(AGENT_VAULT.SERVICE.httpCredential),
         customHeaders: AgentVaultCustomHeadersUpdateSchema.optional(),
         substitutions: AgentVaultSubstitutionsUpdateSchema.optional(),
+        responseMasking: AgentVaultResponseMaskingSchema.optional(),
         ...hookUpdateField,
         serverUrl: AgentVaultServerUrlSchema.nullable().optional().describe(openApiHidden()),
         transport: AgentVaultMcpTransportSchema.nullable().optional().describe(openApiHidden()),
@@ -901,6 +990,7 @@ export const AgentVaultUpdateServiceBodySchema = z
         credential: AgentVaultMcpCredentialUpdateSchema.optional().describe(AGENT_VAULT.SERVICE.mcpCredential),
         allowedTools: AgentVaultAllowedToolsSchema.optional(),
         customHeaders: AgentVaultCustomHeadersUpdateSchema.optional(),
+        responseMasking: AgentVaultResponseMaskingSchema.optional(),
         ...hookUpdateField,
         hostPattern: AgentVaultHostPatternSchema.optional().describe(openApiHidden()),
         allowedMethods: AgentVaultAllowedMethodsSchema.optional().describe(openApiHidden()),
@@ -1037,6 +1127,7 @@ const nativeInlineArm = <T extends TNativeServiceType>(type: T) =>
       allowedTools: AgentVaultAllowedToolsSchema.optional().describe(openApiHidden()),
       customHeaders: AgentVaultInlineCustomHeadersInputSchema.optional().describe(openApiHidden()),
       substitutions: AgentVaultInlineSubstitutionsInputSchema.optional().describe(openApiHidden()),
+      responseMasking: AgentVaultResponseMaskingSchema.optional().describe(openApiHidden()),
       ...(type === AgentVaultServiceType.Ssh
         ? { database: hiddenNativeCreateFields.database, tls: hiddenNativeCreateFields.tls }
         : nativeDatabaseCreateFields(type)),
@@ -1070,6 +1161,7 @@ const AgentVaultInlineServiceInputSchema = z.discriminatedUnion("type", [
       credential: inlineCredentialInputSchema({ mcp: false }),
       customHeaders: AgentVaultInlineCustomHeadersInputSchema.optional(),
       substitutions: AgentVaultInlineSubstitutionsInputSchema.optional(),
+      responseMasking: AgentVaultResponseMaskingSchema.optional(),
       ...inlineHookField,
       serverUrl: AgentVaultServerUrlSchema.optional().describe(openApiHidden()),
       transport: AgentVaultMcpTransportSchema.optional().describe(openApiHidden()),
@@ -1086,6 +1178,7 @@ const AgentVaultInlineServiceInputSchema = z.discriminatedUnion("type", [
       transport: AgentVaultMcpTransportSchema,
       credential: inlineCredentialInputSchema({ mcp: true }).describe(AGENT_VAULT.SESSION.inlineMcpCredential),
       customHeaders: AgentVaultInlineCustomHeadersInputSchema.optional(),
+      responseMasking: AgentVaultResponseMaskingSchema.optional(),
       ...inlineHookField,
       hostPattern: AgentVaultHostPatternSchema.optional().describe(openApiHidden()),
       allowedMethods: AgentVaultAllowedMethodsSchema.optional().describe(openApiHidden()),
@@ -1200,14 +1293,16 @@ const serviceResponseTypeFields = {
     type: z.literal(AgentVaultServiceType.Http).describe(AGENT_VAULT.SERVICE.type),
     hostPattern: z.string().describe(AGENT_VAULT.SERVICE.hostPatternRead),
     allowedMethods: z.nativeEnum(AgentVaultHttpMethod).array().nullable().describe(AGENT_VAULT.SERVICE.allowedMethods),
-    allowedPathPrefixes: z.string().array().nullable().describe(AGENT_VAULT.SERVICE.allowedPathPrefixes)
+    allowedPathPrefixes: z.string().array().nullable().describe(AGENT_VAULT.SERVICE.allowedPathPrefixes),
+    responseMasking: AgentVaultResponseMaskingReadSchema
   },
   [AgentVaultServiceType.Mcp]: {
     type: z.literal(AgentVaultServiceType.Mcp).describe(AGENT_VAULT.SERVICE.type),
     serverUrl: z.string().describe(AGENT_VAULT.SERVICE.serverUrlRead),
     transport: z.nativeEnum(AgentVaultMcpTransport).describe(AGENT_VAULT.SERVICE.transportRead),
     hostPattern: z.string().describe(AGENT_VAULT.SERVICE.mcpHostPatternRead),
-    allowedTools: z.string().array().nullable().describe(AGENT_VAULT.SERVICE.allowedTools)
+    allowedTools: z.string().array().nullable().describe(AGENT_VAULT.SERVICE.allowedTools),
+    responseMasking: AgentVaultResponseMaskingReadSchema
   },
   [AgentVaultServiceType.Postgres]: {
     type: z.literal(AgentVaultServiceType.Postgres).describe(AGENT_VAULT.SERVICE.type),
@@ -1545,28 +1640,30 @@ export const AgentVaultVariableValueSchema = z
   .regex(AGENT_VAULT_NO_CONTROL_CHARS_RE, AGENT_VAULT_NO_CONTROL_CHARS_MESSAGE)
   .refine((value) => value.trim().length > 0, "A value can't be only spaces.");
 
-export const AgentVaultOauthVariableSettingsSchema = z
-  .object({
-    serverUrl: oauthVariableServerUrlSchema.optional().describe(AGENT_VAULT.VARIABLE.oauthServerUrl),
-    issuer: oauthVariableIssuerSchema.optional().describe(AGENT_VAULT.VARIABLE.oauthIssuer),
-    authorizationEndpoint: oauthVariableAuthorizationEndpointSchema
-      .optional()
-      .describe(AGENT_VAULT.VARIABLE.oauthAuthorizationEndpoint),
-    tokenEndpoint: oauthVariableTokenEndpointSchema.optional().describe(AGENT_VAULT.VARIABLE.oauthTokenEndpoint),
-    clientId: AgentVaultOauthClientIdSchema.optional().describe(AGENT_VAULT.VARIABLE.oauthClientId),
-    tokenEndpointAuthMethod: oauthVariableAuthMethodSchema
-      .optional()
-      .describe(AGENT_VAULT.VARIABLE.oauthTokenEndpointAuthMethod),
-    scopes: oauthVariableScopesSchema.optional().describe(AGENT_VAULT.VARIABLE.oauthScopes),
-    resource: oauthVariableResourceSchema.optional().describe(AGENT_VAULT.VARIABLE.oauthResource),
-    clientName: oauthVariableClientNameSchema.optional().describe(AGENT_VAULT.VARIABLE.oauthClientName),
-    redirectUri: oauthVariableRedirectUriSchema.optional().describe(AGENT_VAULT.VARIABLE.oauthRedirectUri)
-  })
-  .superRefine((settings, ctx) => {
+// Whether a service's settings hold together depends on its type, so the service checks those.
+export const AgentVaultOauthServiceSettingsSchema = z.object({
+  serverUrl: oauthVariableServerUrlSchema.optional().describe(AGENT_VAULT.VARIABLE.oauthServerUrl),
+  issuer: oauthVariableIssuerSchema.optional().describe(AGENT_VAULT.VARIABLE.oauthIssuer),
+  authorizationEndpoint: oauthVariableAuthorizationEndpointSchema
+    .optional()
+    .describe(AGENT_VAULT.VARIABLE.oauthAuthorizationEndpoint),
+  tokenEndpoint: oauthVariableTokenEndpointSchema.optional().describe(AGENT_VAULT.VARIABLE.oauthTokenEndpoint),
+  clientId: AgentVaultOauthClientIdSchema.optional().describe(AGENT_VAULT.VARIABLE.oauthClientId),
+  tokenEndpointAuthMethod: oauthVariableAuthMethodSchema
+    .optional()
+    .describe(AGENT_VAULT.VARIABLE.oauthTokenEndpointAuthMethod),
+  scopes: oauthVariableScopesSchema.optional().describe(AGENT_VAULT.VARIABLE.oauthScopes),
+  resource: oauthVariableResourceSchema.optional().describe(AGENT_VAULT.VARIABLE.oauthResource),
+  clientName: oauthVariableClientNameSchema.optional().describe(AGENT_VAULT.VARIABLE.oauthClientName),
+  redirectUri: oauthVariableRedirectUriSchema.optional().describe(AGENT_VAULT.VARIABLE.oauthRedirectUri)
+});
+
+export const AgentVaultOauthVariableSettingsSchema = AgentVaultOauthServiceSettingsSchema.superRefine(
+  (settings, ctx) => {
     const problem = describeOauthVariableSettingsProblem(toOauthVariableSettings(settings));
     if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [problem.field], message: problem.message });
-  })
-  .describe(AGENT_VAULT.VARIABLE.oauthSettings);
+  }
+).describe(AGENT_VAULT.VARIABLE.oauthSettings);
 
 // Whether the merged settings still hold together depends on the stored ones, so the service checks that.
 export const AgentVaultOauthVariableSettingsUpdateSchema = z
@@ -1603,46 +1700,75 @@ export const AgentVaultOauthVariableTokensSchema = z.object({
 });
 
 // What the caller's callback forwards from the provider's redirect: a code, or the error the provider sent instead.
-export const AgentVaultOauthVariableCompleteSchema = z
-  .object({
-    state: z.string().min(1).max(256).describe(AGENT_VAULT.VARIABLE.completeState),
-    code: z.string().min(1).max(4096).optional().describe(AGENT_VAULT.OAUTH.code),
-    iss: z.string().max(2048).optional().describe(AGENT_VAULT.OAUTH.iss),
-    // Provider text, accepted as sent so a long or multi-line reason still fails the sign-in; the service normalizes it.
-    error: z.string().max(1024).optional().describe(AGENT_VAULT.OAUTH.callbackError),
-    errorDescription: z.string().max(4096).optional().describe(AGENT_VAULT.OAUTH.callbackErrorDescription)
-  })
-  .refine(
-    (body) => (body.code === undefined) !== (body.error === undefined),
-    "Send either the 'code' or the 'error' the provider's redirect carried."
-  );
+const oauthSignInCompleteSchema = (stateDescription: string) =>
+  z
+    .object({
+      state: z.string().min(1).max(256).describe(stateDescription),
+      code: z.string().min(1).max(4096).optional().describe(AGENT_VAULT.OAUTH.code),
+      iss: z.string().max(2048).optional().describe(AGENT_VAULT.OAUTH.iss),
+      // Provider text, accepted as sent so a long or multi-line reason still fails the sign-in; the service
+      // normalizes it.
+      error: z.string().max(1024).optional().describe(AGENT_VAULT.OAUTH.callbackError),
+      errorDescription: z.string().max(4096).optional().describe(AGENT_VAULT.OAUTH.callbackErrorDescription)
+    })
+    .refine(
+      (body) => (body.code === undefined) !== (body.error === undefined),
+      "Send either the 'code' or the 'error' the provider's redirect carried."
+    );
+
+export const AgentVaultOauthVariableCompleteSchema = oauthSignInCompleteSchema(AGENT_VAULT.VARIABLE.completeState);
+export const AgentVaultServiceOauthCompleteSchema = oauthSignInCompleteSchema(AGENT_VAULT.SERVICE.signInCompleteState);
 
 export const AgentVaultOauthVariableSignInBodySchema = z.object({
   clientSecret: AgentVaultOauthClientSecretSchema.optional().describe(AGENT_VAULT.VARIABLE.signInClientSecret)
 });
 
-// The answer to starting a sign-in: the link, or what the variable needs before there can be one.
-export const AgentVaultOauthVariableSignInStartSchema = z.object({
-  authorization: z
-    .object({
-      id: z.string().uuid().describe(AGENT_VAULT.VARIABLE.signInAuthorizationId),
-      authorizeUrl: z.string().describe(AGENT_VAULT.VARIABLE.signInAuthorizeUrl),
-      expiresAt: z.string().datetime().describe(AGENT_VAULT.VARIABLE.signInExpiresAt)
-    })
-    .nullable()
-    .describe(AGENT_VAULT.VARIABLE.signInAuthorization),
-  registrationRequired: z.boolean().describe(AGENT_VAULT.VARIABLE.signInRegistrationRequired),
-  manualSetupRequired: z.boolean().describe(AGENT_VAULT.VARIABLE.signInManualSetupRequired),
-  prefill: z
-    .object({
-      authorizationEndpoint: z.string().describe(AGENT_VAULT.VARIABLE.oauthAuthorizationEndpoint),
-      tokenEndpoint: z.string().describe(AGENT_VAULT.VARIABLE.oauthTokenEndpoint),
-      issuer: z.string().nullable().describe(AGENT_VAULT.VARIABLE.signInPrefillIssuer),
-      scopes: z.string().array().describe(AGENT_VAULT.VARIABLE.signInPrefillScopes)
-    })
-    .nullable()
-    .describe(AGENT_VAULT.VARIABLE.signInPrefill),
-  redirectUri: z.string().describe(AGENT_VAULT.VARIABLE.signInRedirectUri)
+export const AgentVaultServiceOauthSignInBodySchema = z.object({
+  clientSecret: AgentVaultOauthClientSecretSchema.optional().describe(AGENT_VAULT.SERVICE.signInClientSecret)
+});
+
+// The answer to starting a sign-in: the link, or what the variable or service needs before there can be one.
+const oauthSignInStartSchema = (docs: {
+  authorization: string;
+  registrationRequired: string;
+  manualSetupRequired: string;
+  redirectUri: string;
+}) =>
+  z.object({
+    authorization: z
+      .object({
+        id: z.string().uuid().describe(AGENT_VAULT.VARIABLE.signInAuthorizationId),
+        authorizeUrl: z.string().describe(AGENT_VAULT.VARIABLE.signInAuthorizeUrl),
+        expiresAt: z.string().datetime().describe(AGENT_VAULT.VARIABLE.signInExpiresAt)
+      })
+      .nullable()
+      .describe(docs.authorization),
+    registrationRequired: z.boolean().describe(docs.registrationRequired),
+    manualSetupRequired: z.boolean().describe(docs.manualSetupRequired),
+    prefill: z
+      .object({
+        authorizationEndpoint: z.string().describe(AGENT_VAULT.VARIABLE.oauthAuthorizationEndpoint),
+        tokenEndpoint: z.string().describe(AGENT_VAULT.VARIABLE.oauthTokenEndpoint),
+        issuer: z.string().nullable().describe(AGENT_VAULT.VARIABLE.signInPrefillIssuer),
+        scopes: z.string().array().describe(AGENT_VAULT.VARIABLE.signInPrefillScopes)
+      })
+      .nullable()
+      .describe(AGENT_VAULT.VARIABLE.signInPrefill),
+    redirectUri: z.string().describe(docs.redirectUri)
+  });
+
+export const AgentVaultOauthVariableSignInStartSchema = oauthSignInStartSchema({
+  authorization: AGENT_VAULT.VARIABLE.signInAuthorization,
+  registrationRequired: AGENT_VAULT.VARIABLE.signInRegistrationRequired,
+  manualSetupRequired: AGENT_VAULT.VARIABLE.signInManualSetupRequired,
+  redirectUri: AGENT_VAULT.VARIABLE.signInRedirectUri
+});
+
+export const AgentVaultServiceOauthSignInStartSchema = oauthSignInStartSchema({
+  authorization: AGENT_VAULT.SERVICE.signInAuthorization,
+  registrationRequired: AGENT_VAULT.SERVICE.signInRegistrationRequired,
+  manualSetupRequired: AGENT_VAULT.SERVICE.signInManualSetupRequired,
+  redirectUri: AGENT_VAULT.SERVICE.signInRedirectUri
 });
 
 const AgentVaultOauthVariableViewSchema = z.object({

@@ -28,6 +28,8 @@ export type TProjectsService = {
   findNewestProjectId(input: { orgId: string; type: ProjectType }): Promise<string | null>;
   // Names only, for display. Skips projects scheduled for deletion and ids that don't exist.
   findProjectNames(projectIds: string[]): Promise<TProjectName[]>;
+  // Of these ids, the projects that exist and are not scheduled for deletion, in any org.
+  listLiveProjectIds(projectIds: string[], options?: TReadOptions): Promise<Set<string>>;
   // Includes sub-orgs. Pass readFrom primary right after a commit that changed it.
   countWorkspaces(orgId: string, options?: TReadOptions): Promise<number>;
   countProjectIdentities(projectType: ProjectType, orgId: string | null): Promise<number>;
@@ -39,7 +41,7 @@ export type TProjectsService = {
   // Live projects of the org by name, any type, member or not.
   listOrgProjects(orgId: string, page: { search?: string; limit?: number; offset?: number }): Promise<TOrgProjectPage>;
   // No access check: the caller picks the ids the actor may see.
-  listProjectsByIds(input: { projectIds: string[]; orgIds: string[] }): Promise<Project[]>;
+  listProjectsByIds(input: { projectIds: string[]; orgIds: string[] }, options?: TReadOptions): Promise<Project[]>;
   searchProjects(input: TProjectSearch): Promise<{ projects: TProjectSearchHit[]; totalCount: number }>;
   // Deletion state. A write is a no-op returning null when the row isn't in the expected state, so concurrent writers
   // can't both win. Project Management owns the rules.
@@ -80,6 +82,10 @@ export class ProjectsService implements TProjectsService {
     return this.projectStore.findProjectNames(projectIds);
   }
 
+  async listLiveProjectIds(projectIds: string[], options?: TReadOptions): Promise<Set<string>> {
+    return new Set((await this.projectStore.findProjectNames(projectIds, options)).map(({ id }) => id));
+  }
+
   countWorkspaces(orgId: string, options?: TReadOptions): Promise<number> {
     return this.projectStore.countWorkspaces(orgId, options);
   }
@@ -100,8 +106,8 @@ export class ProjectsService implements TProjectsService {
     return this.projectStore.listOrgProjects(orgId, page);
   }
 
-  listProjectsByIds(input: { projectIds: string[]; orgIds: string[] }): Promise<Project[]> {
-    return this.projectStore.listByIds(input);
+  listProjectsByIds(input: { projectIds: string[]; orgIds: string[] }, options?: TReadOptions): Promise<Project[]> {
+    return this.projectStore.listByIds(input, options);
   }
 
   searchProjects(input: TProjectSearch): Promise<{ projects: TProjectSearchHit[]; totalCount: number }> {

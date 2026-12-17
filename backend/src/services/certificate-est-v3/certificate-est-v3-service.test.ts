@@ -25,14 +25,16 @@ import { certificateEstV3ServiceFactory, TCertificateEstV3ServiceFactory } from 
 vi.mock("@peculiar/x509", () => ({
   Pkcs10CertificateRequest: vi.fn(),
   GeneralNames: vi.fn(),
-  SubjectAlternativeNameExtension: vi
-    .fn()
-    .mockImplementation((names: unknown) => ({ type: "2.5.29.17", value: names })),
+  SubjectAlternativeNameExtension: vi.fn(function MockSubjectAlternativeNameExtension(names: unknown) {
+    return { type: "2.5.29.17", value: names };
+  }),
   KeyUsagesExtension: vi.fn(),
   ExtendedKeyUsageExtension: vi.fn(),
-  X509Certificate: vi.fn().mockImplementation(() => ({
-    rawData: new ArrayBuffer(0)
-  })),
+  X509Certificate: vi.fn().mockImplementation(function MockX509Certificate() {
+    return {
+      rawData: new ArrayBuffer(0)
+    };
+  }),
   KeyUsageFlags: {
     digitalSignature: 1,
     nonRepudiation: 2,
@@ -403,20 +405,26 @@ describe("CertificateEstV3Service", () => {
     beforeEach(async () => {
       const { Pkcs10CertificateRequest, X509Certificate, GeneralNames } = await import("@peculiar/x509");
 
-      (Pkcs10CertificateRequest as any).mockImplementation(() => ({
-        subject: "CN=test.example.com",
-        extensions: []
-      }));
+      (Pkcs10CertificateRequest as any).mockImplementation(function MockPkcs10CertificateRequest() {
+        return {
+          subject: "CN=test.example.com",
+          extensions: []
+        };
+      });
 
-      (X509Certificate as any).mockImplementation(() => ({
-        subject: "CN=test.example.com",
-        extensions: [],
-        rawData: new ArrayBuffer(0)
-      }));
+      (X509Certificate as any).mockImplementation(function MockX509Certificate() {
+        return {
+          subject: "CN=test.example.com",
+          extensions: [],
+          rawData: new ArrayBuffer(0)
+        };
+      });
 
-      (GeneralNames as any).mockImplementation(() => ({
-        items: []
-      }));
+      (GeneralNames as any).mockImplementation(function MockGeneralNames() {
+        return {
+          items: []
+        };
+      });
     });
 
     it("should successfully re-enroll and return PKCS7 response", async () => {
@@ -443,17 +451,21 @@ describe("CertificateEstV3Service", () => {
       defaults: object | null = { subjectAltNames: [{ type: "dns_name", value: "{{request.commonName}}" }] }
     ) => {
       const { Pkcs10CertificateRequest, X509Certificate, GeneralNames } = await import("@peculiar/x509");
-      (Pkcs10CertificateRequest as any).mockImplementation(() => ({
-        subject: "CN=test.example.com",
-        extensions: []
-      }));
+      (Pkcs10CertificateRequest as any).mockImplementation(function MockPkcs10CertificateRequest() {
+        return {
+          subject: "CN=test.example.com",
+          extensions: []
+        };
+      });
       vi.mocked(extractCertificateRequestFromCSR).mockReturnValueOnce({ commonName: "test.example.com" } as any);
-      (X509Certificate as any).mockImplementation(() => ({
-        subject: "CN=test.example.com",
-        extensions: [{ type: "2.5.29.17", value: "issued-sans" }],
-        rawData: new ArrayBuffer(0)
-      }));
-      (GeneralNames as any).mockImplementation((value: unknown) => {
+      (X509Certificate as any).mockImplementation(function MockX509Certificate() {
+        return {
+          subject: "CN=test.example.com",
+          extensions: [{ type: "2.5.29.17", value: "issued-sans" }],
+          rawData: new ArrayBuffer(0)
+        };
+      });
+      (GeneralNames as any).mockImplementation(function MockGeneralNames(value: unknown) {
         if (value === "issued-sans") return { items: issuedSans };
         return { items: Array.isArray(value) ? value : [] };
       });
@@ -500,16 +512,20 @@ describe("CertificateEstV3Service", () => {
     it("should throw error when subjects do not match", async () => {
       const { Pkcs10CertificateRequest, X509Certificate } = await import("@peculiar/x509");
 
-      (Pkcs10CertificateRequest as any).mockImplementation(() => ({
-        subject: "CN=different.example.com",
-        extensions: []
-      }));
+      (Pkcs10CertificateRequest as any).mockImplementation(function MockPkcs10CertificateRequest() {
+        return {
+          subject: "CN=different.example.com",
+          extensions: []
+        };
+      });
 
-      (X509Certificate as any).mockImplementation(() => ({
-        subject: "CN=test.example.com",
-        extensions: [],
-        rawData: new ArrayBuffer(0)
-      }));
+      (X509Certificate as any).mockImplementation(function MockX509Certificate() {
+        return {
+          subject: "CN=test.example.com",
+          extensions: [],
+          rawData: new ArrayBuffer(0)
+        };
+      });
 
       await expect(
         service.simpleReenrollByProfile({
@@ -522,10 +538,12 @@ describe("CertificateEstV3Service", () => {
 
     it("records a renew failure when the CSR subject doesn't match the client certificate", async () => {
       const { Pkcs10CertificateRequest } = await import("@peculiar/x509");
-      (Pkcs10CertificateRequest as any).mockImplementation(() => ({
-        subject: "CN=different.example.com",
-        extensions: []
-      }));
+      (Pkcs10CertificateRequest as any).mockImplementation(function MockPkcs10CertificateRequest() {
+        return {
+          subject: "CN=different.example.com",
+          extensions: []
+        };
+      });
       mockCertificateDAL.find.mockResolvedValue([
         { id: "cert-old", status: CertStatus.ACTIVE, profileId: "profile-123", applicationId: null }
       ]);

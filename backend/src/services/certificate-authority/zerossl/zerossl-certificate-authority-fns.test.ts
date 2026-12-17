@@ -465,8 +465,8 @@ describe("ZeroSSL CA order, attach, cancel, and revoke", () => {
       },
       instanceConfigService: {},
       oidcIssuerService: {},
-      gatewayV2Service: {},
-      gatewayPoolService: {},
+      gatewayConnectionService: {},
+      gatewayRoutingService: {},
       keyStore: { acquireLock: vi.fn().mockResolvedValue({ release: vi.fn().mockResolvedValue(undefined) }) },
       queueService: { queue: vi.fn() }
     } as unknown as Parameters<typeof ZeroSslCertificateAuthorityFns>[0]);
@@ -969,8 +969,8 @@ describe("ZeroSSL DNS CNAME cleanup retry", () => {
       kmsDataKeyService: {},
       instanceConfigService: {},
       oidcIssuerService: {},
-      gatewayV2Service: {},
-      gatewayPoolService: {},
+      gatewayConnectionService: {},
+      gatewayRoutingService: {},
       keyStore: { acquireLock: vi.fn() },
       queueService: { queue: queueServiceQueue }
     } as unknown as Parameters<typeof ZeroSslCertificateAuthorityFns>[0]);
@@ -1128,8 +1128,8 @@ describe("ZeroSSL automated DNS CNAME domain validation", () => {
       kmsDataKeyService: {},
       instanceConfigService: {},
       oidcIssuerService: {},
-      gatewayV2Service: {},
-      gatewayPoolService: {},
+      gatewayConnectionService: {},
+      gatewayRoutingService: {},
       keyStore: { acquireLock: vi.fn() }
     } as unknown as Parameters<typeof zeroSslDomainValidationFactory>[0]);
 
@@ -1197,8 +1197,8 @@ describe("ZeroSSL automated DNS CNAME domain validation", () => {
       kmsDataKeyService: {},
       instanceConfigService: {},
       oidcIssuerService: {},
-      gatewayV2Service: {},
-      gatewayPoolService: {},
+      gatewayConnectionService: {},
+      gatewayRoutingService: {},
       keyStore: { acquireLock: vi.fn() }
     } as unknown as Parameters<typeof zeroSslDomainValidationFactory>[0]);
 

@@ -2,7 +2,10 @@ import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { Actor, Membership, TGroupMemberService } from "@app/domains/platform/access-control/ce/module";
+import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import { Meter, PlanFeature, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
+import { TAccessTokenService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermissionGroupActions,
   OrgPermissionSubjects,
@@ -13,7 +16,6 @@ import {
   TClearPersonalValuesInProjectsDeps
 } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-fns";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
 import { terminatePamSessionsLosingGroupAccess } from "@app/ee/services/pam-session/pam-session-access-fns";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
@@ -21,10 +23,6 @@ import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { TActorInput } from "@app/lib/types";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
-import { TAlertChannelRecipientDALFactory } from "@app/services/alert/alert-channel-recipient-dal";
-import { prepareDeletedGroupAlertRecipientCleanup } from "@app/services/alert/alert-recipient-cleanup-fns";
-import { TIdentityAccessTokenServiceFactory } from "@app/services/identity-access-token/identity-access-token-service";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TMembershipGroupDALFactory } from "@app/services/membership-group/membership-group-dal";
 import { TMembershipGroupServiceFactory } from "@app/services/membership-group/membership-group-service";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
@@ -47,7 +45,6 @@ import { TUserGroupMembershipDALFactory } from "./user-group-membership-dal";
 
 type TGroupServiceFactoryDep = {
   userDAL: Pick<TUserDALFactory, "findById">;
-  identityDAL: Pick<TIdentityDALFactory, "transaction">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find" | "filterProjectsByIdentityMembership">;
   groupDAL: Pick<
     TGroupDALFactory,
@@ -70,13 +67,13 @@ type TGroupServiceFactoryDep = {
   additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
-  identityAccessTokenService: Pick<TIdentityAccessTokenServiceFactory, "bumpIdentityRevocationVersion">;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "deleteByPrincipals" | "pruneOutOfScopeRecipients">;
+  accessTokenService: Pick<TAccessTokenService, "bumpRevocationVersion">;
+  alertRecipientService: Pick<TAlertRecipientService, "within">;
   eventEmitter: TEventEmitter;
   membershipGroupService: Pick<TMembershipGroupServiceFactory, "detachGroupFromOrg" | "bumpIdentityRevocationVersions">;
   pamAccountDAL: Pick<TPamAccountDALFactory, "find">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "find" | "update">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   eventBusService: Pick<TEventBusService, "publish">;
   agentVaultPersonalValueDAL: TClearPersonalValuesInProjectsDeps["agentVaultPersonalValueDAL"];
   groupMemberService: Pick<TGroupMemberService, "within">;
@@ -85,7 +82,6 @@ type TGroupServiceFactoryDep = {
 export type TGroupServiceFactory = ReturnType<typeof groupServiceFactory>;
 
 export const groupServiceFactory = ({
-  identityDAL,
   membershipDAL,
   identityGroupMembershipDAL,
   userDAL,
@@ -97,13 +93,13 @@ export const groupServiceFactory = ({
   usageMeteringService,
   membershipGroupDAL,
   pamPermissionService,
-  identityAccessTokenService,
-  alertChannelRecipientDAL,
+  accessTokenService,
+  alertRecipientService,
   eventEmitter,
   membershipGroupService,
   pamAccountDAL,
   pamSessionDAL,
-  gatewayV2Service,
+  gatewayConnectionService,
   eventBusService,
   agentVaultPersonalValueDAL,
   groupMemberService
@@ -113,7 +109,7 @@ export const groupServiceFactory = ({
     pamAccountDAL,
     pamSessionDAL,
     userDAL,
-    gatewayV2Service,
+    gatewayConnectionService,
     eventBusService
   };
 
@@ -142,11 +138,9 @@ export const groupServiceFactory = ({
     let sendPamCancellations = () => {};
 
     const deletedGroup = await groupDAL.transaction(async (tx) => {
-      const finalizeAlertRecipients = await prepareDeletedGroupAlertRecipientCleanup(
-        { userGroupMembershipDAL, alertChannelRecipientDAL },
-        groupId,
-        tx
-      );
+      const finalizeAlertRecipients = await alertRecipientService
+        .within(sealKnexTransaction(tx))
+        .prepareDeletedGroupCleanup(groupId);
 
       await reapDeletedGroupFolderGrants(
         { userGroupMembershipDAL, identityGroupMembershipDAL, membershipGroupDAL, additionalPrivilegeDAL },
@@ -461,7 +455,7 @@ export const groupServiceFactory = ({
     }
 
     const { group } = groupMembership;
-    await identityDAL.transaction(async (tx) => {
+    await groupDAL.transaction(async (tx) => {
       const added = await groupMemberService.within(sealKnexTransaction(tx)).addMembers({
         group: { id: group.id, orgId: group.orgId, rootOrgId: actor.org.rootOrgId },
         members: [{ actor: Actor.identity(identityId), isPending: false }]
@@ -478,7 +472,7 @@ export const groupServiceFactory = ({
     // membership denies must re-check. Skipped when the group grants no org the
     // identity lacks directly.
     if (await groupMembershipAffectsIdentityOrgAccess(id, identityId)) {
-      await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId });
+      await accessTokenService.bumpRevocationVersion(identityId);
     }
 
     return { identity: { id: identityId }, group: groupMembership.group };
@@ -532,7 +526,7 @@ export const groupServiceFactory = ({
     }
 
     const { group } = groupMembership;
-    await identityDAL.transaction(async (tx) => {
+    await groupDAL.transaction(async (tx) => {
       const removed = await groupMemberService
         .within(sealKnexTransaction(tx))
         .removeMembers({ groupId: group.id, actors: [Actor.identity(identityId)] });
@@ -547,7 +541,7 @@ export const groupServiceFactory = ({
     // Losing a group can remove the identity's effective org access. Skipped when
     // the group granted no org the identity lacks directly
     if (await groupMembershipAffectsIdentityOrgAccess(id, identityId)) {
-      await identityAccessTokenService.bumpIdentityRevocationVersion({ identityId });
+      await accessTokenService.bumpRevocationVersion(identityId);
     }
 
     return { identity: { id: identityId }, group: groupMembership.group };

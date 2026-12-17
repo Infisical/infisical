@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
 
+import { signInStartMessage } from "@app/components/agent-vault/service-sheet/useOAuthAuthorize";
 import { AgentVaultOauthAuthorizationStatus } from "@app/hooks/api/agentVault/enums";
 import { isTerminalOauthAuthorizationError } from "@app/hooks/api/agentVault/queries";
 import type {
@@ -135,7 +136,7 @@ export const useOAuthAuthorize = ({
         })
         .catch((error: unknown) => {
           if (attemptRef.current !== attempt) return;
-          fail(serverMessage(error) ?? "Couldn't start the sign-in.");
+          fail(signInStartMessage(error) ?? "Couldn't start the sign-in.");
         });
     },
     [fail, stop]
@@ -159,6 +160,32 @@ export const useOAuthAuthorize = ({
           return null;
         }
         return created;
+      }),
+    [begin, createAuthorization]
+  );
+
+  const authorizeWithSettings = useCallback(
+    (
+      params: TCreateAgentVaultOauthAuthorizationDTO,
+      onNotReady: (start: TAgentVaultOauthVariableSignInStart) => void
+    ) =>
+      begin(async () => {
+        const attempt = attemptRef.current;
+        const start = await createAuthorization.mutateAsync(params);
+        if (attemptRef.current !== attempt) return null;
+        setRedirectUri(start.redirectUri);
+        setIsOAuthAdvertised(start.oauthAdvertised);
+        if (!start.authorization) {
+          onNotReady({
+            authorization: null,
+            registrationRequired: start.registrationRequired,
+            manualSetupRequired: Boolean(start.manualSetupRequired),
+            prefill: start.prefill ?? null,
+            redirectUri: start.redirectUri
+          });
+          return null;
+        }
+        return start.authorization;
       }),
     [begin, createAuthorization]
   );
@@ -196,6 +223,7 @@ export const useOAuthAuthorize = ({
     isOAuthAdvertised,
     redirectUri,
     authorize,
+    authorizeWithSettings,
     authorizeVariable,
     cancel
   };

@@ -80,8 +80,12 @@ const describeChannel = (channel: TChannelForm, members: TMemberEmails): string 
         .join(", ");
     case AlertChannelType.Slack:
       return "Slack Incoming Webhook";
+    case AlertChannelType.MicrosoftTeams:
+      return "Microsoft Teams Incoming Webhook";
     case AlertChannelType.PagerDuty:
       return "PagerDuty Events API v2";
+    case AlertChannelType.IncidentIo:
+      return channel.url || "incident.io HTTP alert source";
     default:
       return "";
   }

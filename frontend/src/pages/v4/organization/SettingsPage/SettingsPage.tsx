@@ -267,7 +267,7 @@ const AddContactDialog = ({
         </form>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
+            <Button variant="ghost">Cancel</Button>
           </DialogClose>
           <Button type="submit" form={formId} loading={pending}>
             Add contact

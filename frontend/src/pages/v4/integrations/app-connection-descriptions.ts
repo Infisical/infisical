@@ -4,6 +4,7 @@ export const APP_CONNECTION_DESCRIPTIONS: Record<AppConnection, string> = {
   [AppConnection.AWS]: "Sync secrets and rotate IAM user keys",
   [AppConnection.GitHub]: "Sync secrets to repos and orgs",
   [AppConnection.GitHubRadar]: "Scan repositories for leaked secrets",
+  [AppConnection.GitHubIac]: "Run Terraform from repositories",
   [AppConnection.GCP]: "Sync secrets and rotate account keys",
   [AppConnection.AzureKeyVault]: "Sync secrets and certificates",
   [AppConnection.AzureAppConfiguration]: "Sync secrets to App Configuration",

@@ -28,21 +28,34 @@ type Step = {
   isBlocked?: boolean;
 };
 
+const proxyStepDescription = ({
+  hasProxy,
+  hasMcpGateway,
+  hasConnectedProxyOrMcpGateway
+}: Pick<
+  TAgentVaultSetupProgress,
+  "hasProxy" | "hasMcpGateway" | "hasConnectedProxyOrMcpGateway"
+>) => {
+  if (!hasConnectedProxyOrMcpGateway && hasProxy)
+    return "Waiting for your proxy to connect. Start it with its proxy token where agent traffic leaves your network.";
+  if (!hasConnectedProxyOrMcpGateway && hasMcpGateway)
+    return "Waiting for your MCP gateway to connect. Start it with its MCP gateway token.";
+  return "Use a proxy for agents, or an MCP gateway for apps like Claude and ChatGPT.";
+};
+
 const setupSteps = ({
   hasProxy,
-  hasConnectedProxy,
+  hasMcpGateway,
+  hasConnectedProxyOrMcpGateway,
   newestBundle,
   hasService,
   hasSession
 }: TAgentVaultSetupProgress): Step[] => [
   {
     step: AgentVaultSetupStep.Proxy,
-    title: "Set up a proxy",
-    description:
-      hasProxy && !hasConnectedProxy
-        ? "Waiting for your proxy to connect. Start it with its proxy token where agent traffic leaves your network."
-        : "Agents send requests through a proxy, which attaches the credentials.",
-    isComplete: hasConnectedProxy
+    title: "Set up a proxy or MCP gateway",
+    description: proxyStepDescription({ hasProxy, hasMcpGateway, hasConnectedProxyOrMcpGateway }),
+    isComplete: hasConnectedProxyOrMcpGateway
   },
   {
     step: AgentVaultSetupStep.AccessBundle,
