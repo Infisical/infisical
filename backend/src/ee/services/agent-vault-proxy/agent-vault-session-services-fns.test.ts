@@ -258,7 +258,7 @@ describe("describing one service", () => {
   ])("a %s service is described as a %s, reached with connect", (type, kind) => {
     const described = describeSessionService(facts({ name: "store", type, hostPattern: null }));
     expect(described).toMatchObject({ type, hosts: [], url: null, credential: { type: "login" } });
-    expect(described.howToUse).toMatch(new RegExp(`^${kind}\\. Run infisical agent-vault connect store `));
+    expect(described.howToUse?.startsWith(`${kind}. Run infisical agent-vault connect store `)).toBe(true);
   });
 
   test("a database login that is partly the session owner's own says they fix a failed login", () => {
