@@ -97,6 +97,7 @@ While a machine identity is disabled:
 - Logins with any of its auth methods fail
 - Infisical rejects requests that use its access tokens
 - You can't create a [Token Auth](/documentation/platform/identities/token-auth) token for it
+- Its [Agent Vault sessions](/documentation/platform/agent-vault/sessions) stop working
 
 <Tabs>
   <Tab title="Infisical UI">
@@ -109,7 +110,7 @@ While a machine identity is disabled:
   </Tab>
 </Tabs>
 
-After you enable the identity, it can log in again. Access tokens that Infisical issued before you disabled the identity work again, unless they expired or you [revoked](#revoke-access-tokens) them.
+After you enable the identity, it can log in again. Access tokens that Infisical issued before you disabled the identity work again, unless they expired or you [revoked](#revoke-access-tokens) them. Its Agent Vault sessions work again too, unless they expired or you revoked them.
 
 <Note>
   If Infisical's cache (Redis) is briefly unavailable when you disable or enable an identity, the

@@ -133183,6 +133183,7 @@ type DeleteOrganizationMachineIdentityResponse struct {
 			CreatedAt           time.Time          `json:"createdAt"`
 			HasDeleteProtection *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                  openapi_types.UUID `json:"id"`
+			IsDisabled          *bool              `json:"isDisabled,omitempty"`
 			Metadata            *[]struct {
 				Key   string `json:"key"`
 				Value string `json:"value"`
@@ -141412,6 +141413,7 @@ type DeleteProjectMachineIdentityResponse struct {
 			CreatedAt                time.Time          `json:"createdAt"`
 			HasDeleteProtection      *bool              `json:"hasDeleteProtection,omitempty"`
 			Id                       openapi_types.UUID `json:"id"`
+			IsDisabled               *bool              `json:"isDisabled,omitempty"`
 			Metadata                 *[]struct {
 				Id    string `json:"id"`
 				Key   string `json:"key"`
@@ -149830,12 +149832,10 @@ type ListOrgIdentityMembershipsResponse struct {
 			} `json:"customRole,omitempty"`
 			Id       openapi_types.UUID `json:"id"`
 			Identity struct {
-				AuthMethods         []string           `json:"authMethods"`
-				HasDeleteProtection *bool              `json:"hasDeleteProtection,omitempty"`
-				Id                  openapi_types.UUID `json:"id"`
-				IsDisabled          *bool              `json:"isDisabled,omitempty"`
-				Name                string             `json:"name"`
-				OrgId               openapi_types.UUID `json:"orgId"`
+				AuthMethods []string           `json:"authMethods"`
+				Id          openapi_types.UUID `json:"id"`
+				Name        string             `json:"name"`
+				OrgId       openapi_types.UUID `json:"orgId"`
 			} `json:"identity"`
 			IdentityId          openapi_types.UUID  `json:"identityId"`
 			LastLoginAuthMethod *string             `json:"lastLoginAuthMethod,omitempty"`

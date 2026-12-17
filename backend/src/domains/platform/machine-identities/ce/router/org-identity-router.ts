@@ -122,7 +122,7 @@ export const registerOrgIdentityRouter = async (
           type: EventType.UPDATE_IDENTITY,
           metadata: {
             identityId: req.params.identityId,
-            name: req.body.name,
+            name: identity.name,
             hasDeleteProtection: req.body.hasDeleteProtection,
             isDisabled: req.body.isDisabled,
             metadata: req.body.metadata
