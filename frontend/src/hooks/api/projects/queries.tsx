@@ -329,6 +329,8 @@ export const useRestoreProject = () => {
       queryClient.invalidateQueries({
         queryKey: ["org-admin-projects"]
       });
+      // A restored project counts toward its template's linked projects again.
+      queryClient.invalidateQueries({ queryKey: projectTemplateV2Keys.all });
       queryClient.invalidateQueries({ predicate: isOrgProductStatsQuery });
     }
   });
