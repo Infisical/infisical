@@ -54,7 +54,11 @@ const CHANGE_REQUEST = {
   id: "req-3",
   folderId: "folder-1",
   commitMessage: "Rotate the Stripe key",
-  bypassReason: "Production outage"
+  bypassReason: "Production outage",
+  mergedByFirstName: "Bob",
+  mergedByLastName: "Admin",
+  mergedByUsername: "bob@example.com",
+  mergedByEmail: "bob@example.com"
 };
 
 const buildDeps = (
@@ -212,7 +216,7 @@ describe("secretAccessPolicyAlertProviderFactory", () => {
 });
 
 describe("secretChangePolicyAlertProviderFactory", () => {
-  test("describes a change request with its folder, message and bypass reason", async () => {
+  test("describes a change request with its folder, message, bypass reason and who merged it", async () => {
     const provider = secretChangePolicyAlertProviderFactory(buildDeps());
     const targets = await provider.findEventTargets({
       ...SCOPE,
@@ -230,6 +234,7 @@ describe("secretChangePolicyAlertProviderFactory", () => {
         secretPath: "/payments",
         fields: [
           { label: "Message", value: "Rotate the Stripe key" },
+          { label: "Merged By", value: "Bob Admin (bob@example.com)" },
           { label: "Bypass Reason", value: "Production outage" }
         ]
       }

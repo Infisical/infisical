@@ -69,13 +69,18 @@ export const secretApprovalPolicyAlertDALFactory = (db: TDbClient) => {
           `${TableName.ApprovalRequests}.id`,
           `${TableName.SecretChangeRequests}.approvalRequestId`
         )
+        .leftJoin(TableName.Users, `${TableName.SecretChangeRequests}.statusChangedByUserId`, `${TableName.Users}.id`)
         .select(
           db.ref("id").withSchema(TableName.ApprovalRequests),
           db.ref("requesterName").withSchema(TableName.ApprovalRequests),
           db.ref("requesterEmail").withSchema(TableName.ApprovalRequests),
           db.ref("folderId").withSchema(TableName.SecretChangeRequests),
           db.ref("commitMessage").withSchema(TableName.SecretChangeRequests),
-          db.ref("bypassReason").withSchema(TableName.SecretChangeRequests)
+          db.ref("bypassReason").withSchema(TableName.SecretChangeRequests),
+          db.ref("firstName").withSchema(TableName.Users).as("mergedByFirstName"),
+          db.ref("lastName").withSchema(TableName.Users).as("mergedByLastName"),
+          db.ref("username").withSchema(TableName.Users).as("mergedByUsername"),
+          db.ref("email").withSchema(TableName.Users).as("mergedByEmail")
         )) as {
         id: string;
         requesterName: string;
@@ -83,6 +88,10 @@ export const secretApprovalPolicyAlertDALFactory = (db: TDbClient) => {
         folderId: string;
         commitMessage: string | null;
         bypassReason: string | null;
+        mergedByFirstName: string | null;
+        mergedByLastName: string | null;
+        mergedByUsername: string | null;
+        mergedByEmail: string | null;
       }[];
     } catch (error) {
       throw new DatabaseError({ error, name: "FindSecretChangeAlertRequests" });

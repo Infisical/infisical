@@ -345,6 +345,10 @@ export const secretChangePolicyAlertProviderFactory = (deps: TSecretApprovalPoli
         return requests.flatMap((request) => {
           const folder = folderById.get(request.folderId);
           if (!folder) return [];
+          // An admin or a bypasser can merge someone else's request, so a bypass names who merged it.
+          const mergedBy =
+            [request.mergedByFirstName, request.mergedByLastName].filter(Boolean).join(" ").trim() ||
+            request.mergedByUsername;
 
           return [
             {
@@ -356,6 +360,14 @@ export const secretChangePolicyAlertProviderFactory = (deps: TSecretApprovalPoli
               secretPath: folder.path,
               fields: [
                 ...(request.commitMessage ? [{ label: "Message", value: request.commitMessage }] : []),
+                ...(request.bypassReason && mergedBy
+                  ? [
+                      {
+                        label: "Merged By",
+                        value: request.mergedByEmail ? `${mergedBy} (${request.mergedByEmail})` : mergedBy
+                      }
+                    ]
+                  : []),
                 ...(request.bypassReason ? [{ label: "Bypass Reason", value: request.bypassReason }] : [])
               ]
             }
