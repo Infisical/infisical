@@ -17,10 +17,7 @@ import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { StatusText, Text } from "@infisical/cipher/ui/text";
 import { format, formatDistanceToNow } from "date-fns";
 
-import {
-  getAzureContainerNameError,
-  PAM_RECORDING_BACKEND_CONNECTION_APPS
-} from "@app/helpers/pamRecordingStorage";
+import { PAM_RECORDING_BACKEND_CONNECTION_APPS } from "@app/helpers/pamRecordingStorage";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   accountTypeRequiresRecording,
@@ -556,11 +553,6 @@ const isAzureTemplate = (template?: TPamAccountTemplateDetail) =>
   (template?.settings as { recordingStorageBackend?: string } | undefined)
     ?.recordingStorageBackend === "azure-blob";
 
-const containerError = (recording: RecordingDraft, isAzure: boolean) => {
-  const container = recording.bucket.trim();
-  return isAzure && container ? (getAzureContainerNameError(container) ?? undefined) : undefined;
-};
-
 const probeCors = async (url: string) => {
   try {
     await fetch(url, { mode: "cors" });
@@ -662,13 +654,11 @@ const RecordingOverride = ({
   account,
   values,
   isAzure,
-  error,
   onChange
 }: {
   account: TPamAccount;
   values: RecordingDraft;
   isAzure: boolean;
-  error?: string;
   onChange: (next: RecordingDraft) => void;
 }) => {
   const orgId = useOrgId();
@@ -739,12 +729,11 @@ const RecordingOverride = ({
               onValueChange={(next) => edit({ connectionId: next === NONE ? null : next })}
             />
           </Field>
-          <Field label={isAzure ? "Container" : "Bucket"} error={error}>
+          <Field label={isAzure ? "Container" : "Bucket"}>
             <Input
               mono
               placeholder={isAzure ? "pam-recordings" : "my-recordings-bucket"}
               value={values.bucket}
-              invalid={Boolean(error)}
               onChange={(event) => edit({ bucket: event.target.value })}
             />
           </Field>
@@ -815,10 +804,7 @@ export const OverridesPanel = ({
   const showGateway = metadata?.requiresGateway !== false;
   const showRecording = accountTypeRequiresRecording(account.accountType);
 
-  const recordingError = containerError(values.recording, isAzure);
-
   const save = async () => {
-    if (recordingError) return;
     const gatewayChanged = !same(values.gateway, stored.gateway);
     const recordingChanged = !same(values.recording, stored.recording);
     const { connectionId } = values.recording;
@@ -903,19 +889,12 @@ export const OverridesPanel = ({
               account={account}
               values={values.recording}
               isAzure={isAzure}
-              error={recordingError}
               onChange={(recording) => setDraft({ ...draft, recording })}
             />
           )}
         </Stack>
       </SheetBody>
-      <SheetSaveFooter
-        dirty={dirty}
-        pending={update.isPending}
-        disabledReason={recordingError ? "Fix the highlighted fields first" : undefined}
-        onDiscard={discard}
-        onSave={save}
-      />
+      <SheetSaveFooter dirty={dirty} pending={update.isPending} onDiscard={discard} onSave={save} />
     </>
   );
 };
