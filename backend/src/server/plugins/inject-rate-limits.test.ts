@@ -59,7 +59,7 @@ describe("injectRateLimits plan slug", () => {
 });
 
 describe("injectRateLimits org limit", () => {
-  type TCaller = { actorId?: string; rootOrgId?: string };
+  type TCaller = { actorId?: string; rootOrgId?: string; isPublicRoute?: boolean };
 
   const buildServer = async (orgLimit: number | null) => {
     const app = Fastify({ logger: false });
@@ -75,11 +75,13 @@ describe("injectRateLimits org limit", () => {
       const rootOrgId = caller.rootOrgId ?? "org-a";
       Object.assign(req, {
         auth: caller.actorId ? { orgId: rootOrgId, rootOrgId } : undefined,
-        actor: caller.actorId ? { id: caller.actorId, rootOrgId } : undefined
+        actor: caller.actorId ? { id: caller.actorId, rootOrgId } : undefined,
+        isAuthVerified: Boolean(caller.actorId) && !caller.isPublicRoute
       });
     });
     await app.register(injectRateLimits);
     app.get("/", async () => ({ ok: true }));
+    app.get("/switch", { config: { skipOrgBlocklistCheck: true } }, async () => ({ ok: true }));
     await app.ready();
     return app;
   };
@@ -115,6 +117,25 @@ describe("injectRateLimits org limit", () => {
       Array.from({ length: 5 }, () => ({ actorId: "a" }))
     );
     expect(statuses.every((s) => s === 200)).toBe(true);
+    await app.close();
+  });
+
+  test("does not count a public route, even when the request carries a token", async () => {
+    const app = await buildServer(1);
+    const callers = Array.from({ length: 3 }, () => ({ actorId: "a", isPublicRoute: true }));
+    expect(await statusesOf(app, callers)).toEqual([200, 200, 200]);
+    await app.close();
+  });
+
+  test("keeps the org switch routes reachable once the ceiling is spent", async () => {
+    const app = await buildServer(1);
+    expect(await statusesOf(app, [{ actorId: "a" }, { actorId: "a" }])).toEqual([200, 429]);
+    const res = await app.inject({
+      method: "GET",
+      url: "/switch",
+      headers: { "x-caller": JSON.stringify({ actorId: "a" }) }
+    });
+    expect(res.statusCode).toBe(200);
     await app.close();
   });
 

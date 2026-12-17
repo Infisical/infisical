@@ -2,10 +2,19 @@ import ratelimiter from "@fastify/rate-limit";
 import Fastify from "fastify";
 import { describe, expect, test } from "vitest";
 
+import { AuthMode } from "@app/lib/auth/actor-types";
 import { RateLimitError } from "@app/lib/errors";
 import { DEFAULT_RATE_LIMITS, mfaRateLimit, readLimit } from "@app/server/config/rateLimiter";
+import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
-type TCaller = { ip: string; actorId?: string; orgId?: string; mfaUserId?: string; isPublicRoute?: boolean };
+type TCaller = {
+  ip: string;
+  actorId?: string;
+  orgId?: string;
+  mfaUserId?: string;
+  isPublicRoute?: boolean;
+  withAuth?: boolean;
+};
 
 const buildServer = async () => {
   const app = Fastify({ logger: false });
@@ -24,6 +33,7 @@ const buildServer = async () => {
     Object.assign(req, {
       realIp: caller.ip,
       isAuthVerified: Boolean(caller.actorId) && !caller.isPublicRoute,
+      auth: caller.withAuth ? { authMode: AuthMode.JWT } : undefined,
       rateLimits: DEFAULT_RATE_LIMITS,
       actor: caller.actorId ? { type: "user", id: caller.actorId, orgId: caller.orgId ?? "org-1" } : undefined,
       mfa: caller.mfaUserId ? { userId: caller.mfaUserId } : undefined
@@ -31,6 +41,9 @@ const buildServer = async () => {
   });
   app.get("/read", { config: { rateLimit: readLimit } }, async () => ({ ok: true }));
   app.post("/mfa", { config: { rateLimit: mfaRateLimit } }, async () => ({ ok: true }));
+  app.get("/verified-read", { config: { rateLimit: readLimit }, onRequest: verifyAuth([AuthMode.JWT]) }, async () => ({
+    ok: true
+  }));
   await app.ready();
   return app;
 };
@@ -82,6 +95,21 @@ describe("actor-keyed route limits", () => {
     const { readLimit: max } = DEFAULT_RATE_LIMITS;
     expect(await sendMany(max + 1, () => read(app, { ip: "10.0.0.1" }))).toBe(1);
     expect((await read(app, { ip: "10.0.0.2" })).statusCode).toBe(200);
+    await app.close();
+  });
+
+  test("a route whose verifyAuth runs in onRequest is counted per caller", async () => {
+    const app = await buildServer();
+    const { readLimit: max } = DEFAULT_RATE_LIMITS;
+    const verifiedRead = (actorId: string) =>
+      app.inject({
+        method: "GET",
+        url: "/verified-read",
+        headers: { "x-caller": JSON.stringify({ ip: "10.0.0.1", actorId, isPublicRoute: true, withAuth: true }) }
+      });
+    expect(await sendMany(max, () => verifiedRead("a"))).toBe(0);
+    expect((await verifiedRead("a")).statusCode).toBe(429);
+    expect((await verifiedRead("b")).statusCode).toBe(200);
     await app.close();
   });
 
