@@ -7,8 +7,8 @@ export type TRequesterRecord = {
   requesterEmail: string;
 };
 
-// Who raised a request: exactly one of a user or a machine identity. A deleted user leaves both ids null on old
-// rows, so restore() accepts that; open() never does.
+// Who raised a request: a user, a machine identity, or neither for one Infisical raises itself (an automatic
+// certificate renewal), which then carries only a name. A deleted user also leaves both ids null.
 export class Requester {
   private constructor(
     readonly userId: string | null,
@@ -26,8 +26,8 @@ export class Requester {
   }
 
   static create(record: TRequesterRecord): Requester {
-    if (Boolean(record.requesterId) === Boolean(record.machineIdentityId)) {
-      throw new RuleViolationError({ message: "A request names exactly one requester: a user or a machine identity" });
+    if (record.requesterId && record.machineIdentityId) {
+      throw new RuleViolationError({ message: "A request names at most one requester: a user or a machine identity" });
     }
     return Requester.restore(record);
   }

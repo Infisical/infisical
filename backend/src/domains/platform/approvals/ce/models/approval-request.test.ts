@@ -237,3 +237,23 @@ describe("ApprovalRequest", () => {
     });
   });
 });
+
+describe("Requester", () => {
+  test("should accept a request Infisical raises itself, with no user or machine identity", () => {
+    const requester = Requester.create({
+      requesterId: null,
+      machineIdentityId: null,
+      requesterName: "Infisical automation",
+      requesterEmail: ""
+    });
+
+    expect(requester.is({ id: "user-1", isMachineIdentity: false })).toBe(false);
+    expect(requester.toJSON().requesterName).toBe("Infisical automation");
+  });
+
+  test("should refuse a request that names both a user and a machine identity", () => {
+    expect(() =>
+      Requester.create({ requesterId: "user-1", machineIdentityId: "mi-1", requesterName: "x", requesterEmail: "" })
+    ).toThrow(RuleViolationError);
+  });
+});
