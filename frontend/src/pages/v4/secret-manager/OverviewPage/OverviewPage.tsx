@@ -381,6 +381,7 @@ const OverviewPageContent = () => {
   const [editingFolder, setEditingFolder] = useState<Of<"folder">>();
   const [deletingFolder, setDeletingFolder] = useState<Of<"folder">>();
   const [deleting, setDeleting] = useState<Editable[]>();
+  const [deleteMode, setDeleteMode] = useState<"key">();
   const [deleteOutcomes, setDeleteOutcomes] = useState<DeleteOutcome[]>([]);
   const [deleteRunning, setDeleteRunning] = useState(false);
   const [flow, setFlow] = useState<{
@@ -1881,17 +1882,25 @@ const OverviewPageContent = () => {
   };
   const closeDelete = () => {
     setDeleting(undefined);
+    setDeleteMode(undefined);
     setDeleteOutcomes([]);
   };
   const deleteTargets = async (selectedTargets: Editable[]) => {
     const targets = currentTargets(selectedTargets);
+    const drafted = new Set(
+      pending.flatMap((change) => (change.type === "create" ? [pendingTarget(change).id] : []))
+    );
     dropPending(targets);
     setDeleteRunning(true);
     const outcomes = await Promise.all(
       Object.values(groupBy(targets, (target) => `${target.environment}:${target.kind}`)).map(
         async (group): Promise<DeleteOutcome> => {
           const { environment } = group[0];
-          const before = resourcesRef.current;
+          const loaded = new Set(resourcesRef.current.map((resource) => resource.id));
+          const before = [
+            ...resourcesRef.current,
+            ...group.filter((target) => !loaded.has(target.id) && !drafted.has(target.id))
+          ];
           const deleted = deletedBy(group);
           try {
             const { held } = await runApply(
@@ -2154,7 +2163,10 @@ const OverviewPageContent = () => {
       ),
     onCreateIn: (environment, key) =>
       openFlow("secret", { environments: [environment], name: key }, "row"),
-    onDeleteTargets: setDeleting,
+    onDeleteTargets: (secrets, mode) => {
+      setDeleting(secrets);
+      setDeleteMode(mode);
+    },
     onCopySecret: (secret) =>
       setCopyInvocation({
         origin: "row",
@@ -3497,6 +3509,16 @@ const OverviewPageContent = () => {
           </AlertDialog>
           <DeleteDialog
             targets={deleting}
+            keyScope={
+              deleteMode === "key"
+                ? {
+                    environments: ctx.columns,
+                    ctx,
+                    importedFrom,
+                    complete: !tags.length
+                  }
+                : undefined
+            }
             outcomes={deleteOutcomes}
             running={deleteRunning}
             single={single}
