@@ -11,7 +11,7 @@ import {
   ApprovalRequestGrantStatus,
   ApprovalRequestStatus
 } from "../../models/enums";
-import { TApprovalRequestView, TApprovalsStores } from "../dependencies";
+import { TApprovalsStores } from "../dependencies";
 import { ApprovalContext, TApprovalsPoolStores } from "../helpers/approval-context";
 
 const EXPIRE_BATCH_SIZE = 500;
@@ -31,7 +31,8 @@ export type TApprovalLifecycleTransaction = {
 export type TApprovalLifecycleService = {
   within(tx: TTransaction): TApprovalLifecycleTransaction;
   // For a caller whose post-approval routine failed after the approval committed. Never throws.
-  notifyApprovedActionFailed(request: TApprovalRequestView, failureReason: string): Promise<void>;
+  // Takes only the request's identity, so a caller holding any copy of it can report; the rest is read here.
+  notifyApprovedActionFailed(request: { id: string; type: string }, failureReason: string): Promise<void>;
   // Returns how many requests it expired.
   expireOverdueRequests(): Promise<number>;
 };
@@ -52,13 +53,14 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
   }
 
   // Nothing waits on it, so it logs instead of throwing.
-  async notifyApprovedActionFailed(request: TApprovalRequestView, failureReason: string) {
+  async notifyApprovedActionFailed(request: { id: string; type: string }, failureReason: string) {
     try {
       const stored = await this.stores.approvalRequestStore.findById(request.id);
+      if (!stored) return;
       await this.context.notify({
         event: ApprovalNotificationEvent.ApprovedActionFailed,
-        request,
-        approvers: stored?.allApprovers() ?? [],
+        request: stored.toJSON(),
+        approvers: stored.allApprovers(),
         failureReason
       });
     } catch (err) {

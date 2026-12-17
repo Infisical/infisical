@@ -5,8 +5,9 @@ import { TTelemetryEntry } from "@app/domains/lib/telemetry";
 import { TStoreLocks } from "@app/domains/lib/transactions";
 import type { TEventInput } from "@app/domains/platform/events/ce/module";
 import type { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
-import type { ChatMessage, TSlackMessage } from "@app/domains/platform/workflow-integrations/ce/module";
+import type { ChatMessage } from "@app/domains/platform/workflow-integrations/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
+import type { TSlackPayload } from "@app/lib/slack/slack-webhook";
 
 import { ApprovalGrant, TApprovalGrantRecord } from "../models/approval-grant";
 import { ApprovalPolicy, TApprovalPolicyRecord } from "../models/approval-policy";
@@ -217,7 +218,7 @@ export type TApprovalNotification = {
   inApp?: { type: NotificationType; title: string; body: string; link?: string };
   email?: { subjectLine: string; template: SmtpTemplates; substitutions: Record<string, unknown> };
   chat?: { workflowIntegrationId: string; channelIds: string[]; message: ChatMessage }[];
-  slackDirectMessage?: { workflowIntegrationId: string; allowDecisions: boolean; message: TSlackMessage };
+  slackDirectMessage?: { workflowIntegrationId: string; allowDecisions: boolean; message: TSlackPayload };
 };
 
 // What issuing a grant needs from the type, read before the approval transaction opens.
