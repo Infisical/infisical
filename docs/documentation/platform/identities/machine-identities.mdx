@@ -29,7 +29,7 @@ You can create a machine identity either in an organization or in a project. Bot
   <Tab title="Project identity">
     <Steps>
       <Step>
-        In your project, go to **Access Control** > **Machine Identities** and create an identity with a name and a [role](/documentation/platform/access-controls/role-based-access-controls). You can pick a role that Infisical includes, such as **Viewer** for read-only access, or a custom role.
+        In your project, go to **Access Control** > **Machine Identities** and create an identity with a name and a [role](/documentation/platform/access-controls/role-based-access-controls). You can pick a role that Infisical includes, such as **Viewer** for read-only access, or a custom role. **Viewer** reads secrets in every environment of the project. To limit an identity to one environment, such as `prod`, give it a [custom role](/documentation/platform/access-controls/role-based-access-controls#creating-custom-roles), which needs a paid plan or a [license](/self-hosting/ee). On a plan without custom roles, use **Viewer**, or keep that environment's secrets in a separate project.
       </Step>
       <Step>
         Set up the [auth method](#authentication-methods) that matches where your workload runs: AWS, GCP, Azure, or Kubernetes Auth for a workload on that platform, [OIDC Auth](/documentation/platform/identities/oidc-auth/general) for a CI/CD pipeline such as GitHub Actions or GitLab CI, and [Universal Auth](/documentation/platform/identities/universal-auth) for a server or VM with no cloud identity.

@@ -9,6 +9,10 @@ Infisical manages secrets, certificates, cryptographic keys, and access to infra
 tools to set up, which documentation page to read next for the user's request, and the rules that apply to every
 Infisical task. The pages it points to have the steps, commands, and fields for each task.
 
+What you already know about Infisical is likely out of date: its CLI flags, Terraform resources, auth methods, and
+plans change between releases. So for every request, find the page in [Find the page for the
+request](#find-the-page-for-the-request) and read all of it before you plan, answer, or run anything.
+
 ## Set up your tools
 
 Check these when you start the user's task. If the MCP servers or the plugin aren't set up, ask the user about them
@@ -127,10 +131,12 @@ which one fits the request, before you pick a page.
 - **Secret values:** Never open, read, or print a file that holds secrets, such as a `.env` file, and never pass a secret value from a file through a tool argument or the chat (the CLI reads files for you). On its own, `infisical secrets-manager secrets get` prints every value in a table. When you need to know which secrets exist, list their names with one of these commands, which never print a value:
   - A `.env` file: `sed -n 's/^\(export \)\{0,1\}\([A-Za-z_][A-Za-z0-9_]*\)=.*/\2/p' <file>`
   - An Infisical environment: `infisical secrets-manager secrets get --env=<environment-slug> -o json | node -e 'for (const s of JSON.parse(require("fs").readFileSync(0, "utf8")) || []) console.log(s.secretKey)'`
-- **Credentials:** Never create credentials for the user, and give each workload a machine identity instead of a user login, a service token, or an API key
+- **Credentials:** Never create credentials for the user, and give each workload a machine identity instead of a user login, a service token, or an API key. Never write an access token or a login token to a file, even a temporary one: keep it in a variable inside one command
 - **Environment variables:** Never print environment variables with their values, such as with `env` or `printenv`. To see which are set, print only the names: `env | cut -d= -f1`
 - **Credential files:** If the user keeps a credential in a file, such as a machine identity's client secret on a server, tell them to make it readable only by the user that runs the job (`chmod 600`, owned by that user)
 - **CLI login:** If the task needs the CLI and `infisical login status --json` shows no session, log in yourself with step 2 of [Set up a repository](#set-up-a-repository) before you hand anything back to the user
 - **Instance:** Use Infisical Cloud in the US (`https://app.infisical.com`) unless the user, the repository (such as `.infisical.yaml` or an `INFISICAL_DOMAIN` variable), or the CLI's existing session names another instance, such as Infisical Cloud in the EU (`https://eu.infisical.com`) or a self-hosted URL. Tell the user which instance you're using in one sentence, so they can correct you, but don't wait for an answer
-- **Destructive changes:** Confirm with the user before you change anything in production or delete anything. Before you set up anything that deletes or overwrites data outside Infisical, such as a secret sync's first run, tell the user in plain words what it removes and how to prevent it
+- **Destructive changes:** Confirm with the user before you change anything in production or delete anything. Before you set up anything that deletes or overwrites data outside Infisical, such as a secret sync's first run, tell the user in plain words what it would remove, such as "the first sync deletes the Worker secrets you set with `wrangler secret put`", and how to prevent it. Say this even when you plan to turn on the setting that prevents it, so the user knows what the setting is for
+- **Steps for the user:** When the user has to do steps themselves, give every step from the page in order, and say where each one happens, such as in a new session, a browser, or the Infisical UI. Don't shorten them to "sign in"
+- **Confirming an answer:** When the page doesn't settle a question, or the user should confirm an answer before acting on it, give them the way to confirm that the page names, such as the pricing page or sales, not the source code
 - **Finish the work:** When the user asks you to set something up, write the files and commands yourself, such as a wrapper script, a pipeline file, or a Compose file, instead of linking to a page for them to follow. Send the user to a page only for steps they have to do themselves, such as in the Infisical UI
