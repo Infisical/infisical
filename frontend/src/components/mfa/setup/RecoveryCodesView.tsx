@@ -3,6 +3,7 @@ import { CopyIcon, DownloadIcon } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
 import { Button, Checkbox, FieldLabel } from "@app/components/v3";
+import { copyToClipboard } from "@app/helpers/clipboard";
 
 type Acknowledgment = {
   isAcknowledged: boolean;
@@ -38,7 +39,7 @@ export const RecoveryCodesView = ({ recoveryCodes, onSaved, acknowledgment }: Pr
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(recoveryCodes.join("\n"));
+      await copyToClipboard(recoveryCodes.join("\n"));
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
       onSaved?.();

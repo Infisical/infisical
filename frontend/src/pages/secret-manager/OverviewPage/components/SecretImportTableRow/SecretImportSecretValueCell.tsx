@@ -11,6 +11,7 @@ import {
 } from "@app/components/v3";
 import { HIDDEN_SECRET_VALUE } from "@app/const/secrets";
 import { useProject } from "@app/context";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { useTimedReset, useToggle } from "@app/hooks";
 import { useGetSecretValue } from "@app/hooks/api/dashboard/queries";
 
@@ -68,11 +69,11 @@ export const SecretImportSecretValueCell = ({
   const handleCopyValue = async () => {
     try {
       if (secretValue?.value) {
-        await navigator.clipboard.writeText(secretValue.value);
+        await copyToClipboard(secretValue.value);
       } else {
         const { data, error } = await refetchSecretValue();
         if (error || !data) throw error ?? new Error("No data");
-        await navigator.clipboard.writeText(data.value ?? "");
+        await copyToClipboard(data.value ?? "");
       }
       setIsCopied(true);
       createNotification({

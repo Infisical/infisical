@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
-import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
-import { Inline } from "@infisical/cipher/ui/layout";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 
 import type {
   BillingBreakdownScopeKind,
@@ -30,7 +29,6 @@ import {
   dimAllowance,
   IdentityBar,
   IdentitySplitTooltip,
-  Stacked,
   trialPlanName,
   UsageBar,
   useIdentitySplit,
@@ -87,8 +85,14 @@ const Meter = ({ dim, breakdown }: { dim: BillingEntitlementDim; breakdown: Brea
   );
 };
 
-const priceCell = (ent: BillingEntitlement, dims: BillingEntitlementDim[], isManaged: boolean) => {
-  if (isManaged) return <Stacked primary="Licensed" secondary="Set by your license" />;
+type TwoLine = { primary: string; secondary?: string; tone?: "warn" };
+
+const priceCell = (
+  ent: BillingEntitlement,
+  dims: BillingEntitlementDim[],
+  isManaged: boolean
+): TwoLine => {
+  if (isManaged) return { primary: "Licensed", secondary: "Set by your license" };
   const annual = productAnnualCommitted(ent);
   const monthly = ent.cadence === "annual" ? 0 : (ent.amount ?? 0);
   const isUsageBased = dims.some((dim) => dim.metered);
@@ -98,13 +102,11 @@ const priceCell = (ent: BillingEntitlement, dims: BillingEntitlementDim[], isMan
   ];
   const onDemand = ent.onDemandAmount ?? 0;
   if (onDemand > 0) {
-    return (
-      <Stacked
-        primary={parts.join(" + ")}
-        secondary={`+${fmtMoneyCents(onDemand)} on-demand`}
-        tone="warn"
-      />
-    );
+    return {
+      primary: parts.join(" + "),
+      secondary: `+${fmtMoneyCents(onDemand)} on-demand`,
+      tone: "warn"
+    };
   }
   const identity = dims.find(isIdentityDim);
   if (parts.length > 0) {
@@ -113,7 +115,7 @@ const priceCell = (ent: BillingEntitlement, dims: BillingEntitlementDim[], isMan
     let secondary: string | undefined;
     if (committedRate !== null) secondary = `${fmtMoneyCents(committedRate)} per identity / yr`;
     else if (monthlyRate > 0) secondary = `${fmtMoneyCents(monthlyRate)} per identity`;
-    return <Stacked primary={parts.join(" + ")} secondary={secondary} />;
+    return { primary: parts.join(" + "), secondary };
   }
   const meteredEstimate = dims.reduce(
     (sum, dim) =>
@@ -121,60 +123,67 @@ const priceCell = (ent: BillingEntitlement, dims: BillingEntitlementDim[], isMan
     0
   );
   if (meteredEstimate > 0) {
-    return (
-      <Stacked primary={`Est. ${fmtMoneyCents(meteredEstimate)}`} secondary="This billing period" />
-    );
+    return { primary: `Est. ${fmtMoneyCents(meteredEstimate)}`, secondary: "This billing period" };
   }
-  if (ent.isTrialing) return <Stacked primary="Free" secondary="During trial" />;
+  if (ent.isTrialing) return { primary: "Free", secondary: "During trial" };
   if (ent.planTier === "enterprise") {
-    return <Stacked primary="Contract" secondary="Enterprise agreement" />;
+    return { primary: "Contract", secondary: "Enterprise agreement" };
   }
-  if (isUsageBased) return <Stacked primary="Usage-based" secondary="Nothing billed yet" />;
-  return <Stacked primary="Included" />;
+  if (isUsageBased) return { primary: "Usage-based", secondary: "Nothing billed yet" };
+  return { primary: "Included" };
 };
 
 const cadenceCycle = (ent: BillingEntitlement) =>
   ent.cadence === "annual" ? "Annual cycle" : "Monthly cycle";
 
-const dateCell = (prod: BillingCatalogProduct, ent: BillingEntitlement, isManaged: boolean) => {
+const dateCell = (
+  prod: BillingCatalogProduct,
+  ent: BillingEntitlement,
+  isManaged: boolean
+): TwoLine => {
   const upgradeTrial = trialPlanName(prod, ent);
   if (upgradeTrial && ent.trialPlanPaymentDueAt) {
-    return (
-      <Stacked
-        primary={ent.trialPlanPaymentDueAt}
-        secondary={`Confirm payment to upgrade to ${upgradeTrial}`}
-        tone="warn"
-      />
-    );
+    return {
+      primary: ent.trialPlanPaymentDueAt,
+      secondary: `Confirm payment to upgrade to ${upgradeTrial}`,
+      tone: "warn"
+    };
   }
   if (upgradeTrial && ent.renewsOn) {
-    return (
-      <Stacked
-        primary={ent.renewsOn}
-        secondary={
-          ent.trialPlanEndsAt
-            ? `${upgradeTrial} trial ends ${ent.trialPlanEndsAt}`
-            : `${upgradeTrial} trial running`
-        }
-      />
-    );
+    return {
+      primary: ent.renewsOn,
+      secondary: ent.trialPlanEndsAt
+        ? `${upgradeTrial} trial ends ${ent.trialPlanEndsAt}`
+        : `${upgradeTrial} trial running`
+    };
   }
   if (upgradeTrial && ent.trialPlanEndsAt) {
-    return <Stacked primary={ent.trialPlanEndsAt} secondary={`${upgradeTrial} starts billing`} />;
+    return { primary: ent.trialPlanEndsAt, secondary: `${upgradeTrial} starts billing` };
   }
   if (ent.trialPaymentDueAt) {
-    return <Stacked primary={ent.trialPaymentDueAt} secondary="Payment needed" tone="warn" />;
+    return { primary: ent.trialPaymentDueAt, secondary: "Payment needed", tone: "warn" };
   }
   if (ent.isTrialing && ent.trialEndsAt) {
-    return <Stacked primary={ent.trialEndsAt} secondary="Trial ends" />;
+    return { primary: ent.trialEndsAt, secondary: "Trial ends" };
   }
-  if (ent.renewsOn) return <Stacked primary={ent.renewsOn} secondary={cadenceCycle(ent)} />;
-  if (isManaged) return <Stacked primary="Per license" />;
+  if (ent.renewsOn) return { primary: ent.renewsOn, secondary: cadenceCycle(ent) };
+  if (isManaged) return { primary: "Per license" };
   if (ent.planTier === "enterprise") {
-    return <Stacked primary="Per agreement" secondary="Billed outside Stripe" />;
+    return { primary: "Per agreement", secondary: "Billed outside Stripe" };
   }
-  return <Stacked primary="None scheduled" />;
+  return { primary: "None scheduled" };
 };
+
+const secondLine = ({ secondary, tone }: TwoLine) =>
+  secondary ? (
+    <span className={`${styles.numeric} ${styles.toneText}`} data-tone={tone}>
+      {secondary}
+    </span>
+  ) : undefined;
+
+const productMedia = ({ prod }: Row) => <ProductIcon product={prod} />;
+
+const addonBadge = ({ prod }: Row) => (prod.addon ? <Badge size="sm">Add-on</Badge> : null);
 
 const statusBadge = (ent: BillingEntitlement) => {
   if (ent.status === "grace") return <Badge tone="warn">Grace</Badge>;
@@ -225,27 +234,15 @@ export const SubscriptionsTable = ({
       primary: true,
       width: 240,
       text: (row) => row.prod.name,
-      render: ({ prod, ent }) => {
+      media: productMedia,
+      render: ({ prod }) => <RowButton onClick={() => setOpenId(prod.id)}>{prod.name}</RowButton>,
+      badges: addonBadge,
+      secondary: ({ prod, ent }) => {
         const planName = ent.planTier
           ? (prod.plans.find((plan) => plan.tier === ent.planTier)?.name ?? tierLabel(ent.planTier))
           : "Included";
         const trial = trialPlanName(prod, ent);
-        return (
-          <Inline gap={8} align="start" wrap={false}>
-            <ProductIcon product={prod} />
-            <Stacked
-              primary={
-                <Inline gap={8} wrap={false}>
-                  <Button variant="link" underline="hover" onClick={() => setOpenId(prod.id)}>
-                    {prod.name}
-                  </Button>
-                  {prod.addon && <Badge size="sm">Add-on</Badge>}
-                </Inline>
-              }
-              secondary={trial ? `${planName}, trialing ${trial}` : planName}
-            />
-          </Inline>
-        );
+        return trial ? `${planName}, trialing ${trial}` : planName;
       }
     },
     {
@@ -278,13 +275,21 @@ export const SubscriptionsTable = ({
       id: "price",
       header: "Price",
       width: 160,
-      render: ({ ent }) => priceCell(ent, visibleDims(ent), isManaged)
+      render: ({ ent }) => (
+        <span className={styles.numeric}>
+          {priceCell(ent, visibleDims(ent), isManaged).primary}
+        </span>
+      ),
+      secondary: ({ ent }) => secondLine(priceCell(ent, visibleDims(ent), isManaged))
     },
     {
       id: "next",
       header: "Next billing date",
       width: 200,
-      render: ({ prod, ent }) => dateCell(prod, ent, isManaged)
+      render: ({ prod, ent }) => (
+        <span className={styles.numeric}>{dateCell(prod, ent, isManaged).primary}</span>
+      ),
+      secondary: ({ prod, ent }) => secondLine(dateCell(prod, ent, isManaged))
     },
     { id: "status", header: "Status", width: 120, render: ({ ent }) => statusBadge(ent) }
   ];
@@ -297,8 +302,6 @@ export const SubscriptionsTable = ({
         rows={rows}
         getRowId={(row) => row.prod.id}
         rowLabel={(row) => row.prod.name}
-        onRowActivate={(row) => setOpenId(row.prod.id)}
-        rowHeight={56}
       />
       {open && (
         <ProductDetailsSheet

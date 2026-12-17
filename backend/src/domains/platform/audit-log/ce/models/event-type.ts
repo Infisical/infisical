@@ -645,6 +645,7 @@ export enum EventType {
   AGENT_VAULT_VARIABLE_DELETE = "agent-vault-variable-delete",
   AGENT_VAULT_VARIABLE_VALUE_VIEW = "agent-vault-variable-value-view",
   AGENT_VAULT_OAUTH_VARIABLE_CONNECT = "agent-vault-oauth-variable-connect",
+  AGENT_VAULT_SERVICE_OAUTH_CONNECT = "agent-vault-service-oauth-connect",
   AGENT_VAULT_PERSONAL_VALUES_SET = "agent-vault-personal-values-set",
   AGENT_VAULT_PERSONAL_VALUES_DELETE = "agent-vault-personal-values-delete",
   AGENT_VAULT_SKILL_CREATE = "agent-vault-skill-create",
@@ -682,6 +683,11 @@ export enum EventType {
   AGENT_VAULT_PROXY_UPDATE = "agent-vault-proxy-update",
   AGENT_VAULT_PROXY_REVOKE = "agent-vault-proxy-revoke",
   AGENT_VAULT_PROXY_DELETE = "agent-vault-proxy-delete",
+  AGENT_VAULT_MCP_GATEWAY_CREATE = "agent-vault-mcp-gateway-create",
+  AGENT_VAULT_MCP_GATEWAY_UPDATE = "agent-vault-mcp-gateway-update",
+  AGENT_VAULT_MCP_GATEWAY_TOKEN_ROTATE = "agent-vault-mcp-gateway-token-rotate",
+  AGENT_VAULT_MCP_GATEWAY_REVOKE = "agent-vault-mcp-gateway-revoke",
+  AGENT_VAULT_MCP_GATEWAY_DELETE = "agent-vault-mcp-gateway-delete",
   AGENT_VAULT_SESSION_LOG_SETTINGS_UPDATE = "agent-vault-session-log-settings-update",
   APPROVAL_POLICY_CREATE = "approval-policy-create",
   APPROVAL_POLICY_UPDATE = "approval-policy-update",
@@ -875,5 +881,8 @@ export enum EventType {
   PERMISSION_DENIED = "permission-denied",
 
   // Audit Log Settings
-  UPDATE_AUDIT_LOG_SETTINGS = "update-audit-log-settings"
+  UPDATE_AUDIT_LOG_SETTINGS = "update-audit-log-settings",
+
+  // Infrastructure Management
+  IAC_STATE_IMPORT = "iac-state-import"
 }

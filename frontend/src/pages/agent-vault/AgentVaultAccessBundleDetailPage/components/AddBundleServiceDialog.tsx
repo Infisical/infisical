@@ -175,7 +175,7 @@ export const AddBundleServiceDialog = ({
         </Field>
 
         <DialogFooter>
-          <Button variant="outline" onClick={handleClose} isDisabled={addService.isPending}>
+          <Button variant="ghost" onClick={handleClose} isDisabled={addService.isPending}>
             Cancel
           </Button>
           <Button

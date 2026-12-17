@@ -15,6 +15,7 @@ import { FloatingActionBar } from "@infisical/cipher/ui/floating-action-bar";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
@@ -333,14 +334,9 @@ export const RuleTable = (props: RuleTableProps) => {
       text: (row) => row.config.title,
       render: (row) => (
         <Inline gap={8} wrap={false} style={{ minWidth: 0 }}>
-          <Button
-            variant="link"
-            underline="hover"
-            style={{ flexShrink: 0 }}
-            onClick={() => edit(row)}
-          >
+          <RowButton style={{ flex: "none" }} onClick={() => edit(row)}>
             {row.config.title}
-          </Button>
+          </RowButton>
           {row.config.description && (
             <Tooltip content={row.config.description}>
               <Meta
@@ -482,7 +478,6 @@ export const RuleTable = (props: RuleTableProps) => {
           rowActions={rowActions}
           getRowId={(row) => row.key}
           rowLabel={(row) => `${row.config.title} rule`}
-          onRowActivate={edit}
           selectable
           selectedIds={selected}
           onSelectionChange={setSelected}

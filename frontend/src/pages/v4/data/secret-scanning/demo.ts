@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 import { resolveSecretScanningProjectId } from "@app/helpers/secretScanningActiveProject";
 import { SECRET_SCANNING_DATA_SOURCE_CONNECTION_MAP } from "@app/helpers/secretScanningV2";
 import {
@@ -294,6 +296,18 @@ const rules = [
   "private-key",
   "jwt"
 ];
+const ruleDescriptions: Record<string, string> = {
+  "generic-api-key":
+    "Detected a Generic API Key, potentially exposing access to various services and sensitive operations.",
+  "aws-access-token":
+    "Identified a pattern that may indicate AWS credentials, risking unauthorized cloud resource access and data breaches on AWS platforms.",
+  "github-pat":
+    "Uncovered a GitHub Personal Access Token, potentially leading to unauthorized repository access and sensitive content exposure.",
+  "stripe-access-token":
+    "Found a Stripe Access Token, posing a risk to payment processing services and sensitive financial data.",
+  "private-key":
+    "Identified a Private Key, which may compromise cryptographic security and sensitive data encryption."
+};
 const authors = [
   "Sarah Lin",
   "Marcus Webb",
@@ -349,7 +363,7 @@ const location = (
     fingerprint,
     rule,
     details: {
-      description: `Detected a ${rule} in ${file}`,
+      description: ruleDescriptions[rule] ?? "",
       startLine: line,
       endLine: line,
       startColumn: 1,
@@ -581,6 +595,12 @@ const instanceState: TSecretScanningInstanceState = {
   isMultiInstance: instanceProjects.length > 1
 };
 
+const LOCATIONS_DELAY_MS = 600;
+const fetchedLocations = new Set<string>();
+const prefetchLocations = (findingId: string) => {
+  window.setTimeout(() => fetchedLocations.add(findingId), LOCATIONS_DELAY_MS);
+};
+
 export const secretScanningDemo: SecretScanningAdapter = {
   useProjectId: (orgId) => ({
     data:
@@ -612,10 +632,20 @@ export const secretScanningDemo: SecretScanningAdapter = {
     };
   },
   useFindingLocations: (findingId) => {
+    const [, setFetched] = useState(0);
+    const isPending = Boolean(findingId) && !fetchedLocations.has(findingId);
+    useEffect(() => {
+      if (!isPending) return undefined;
+      const timer = window.setTimeout(() => {
+        fetchedLocations.add(findingId);
+        setFetched((count) => count + 1);
+      }, LOCATIONS_DELAY_MS);
+      return () => window.clearTimeout(timer);
+    }, [findingId, isPending]);
     const locations = locationsByFinding.get(findingId) ?? [];
     return {
-      data: { locations, totalCount: locations.length },
-      isPending: false,
+      data: isPending ? undefined : { locations, totalCount: locations.length },
+      isPending,
       error: null,
       hasNextPage: false,
       isFetchingNextPage: false,
@@ -623,6 +653,7 @@ export const secretScanningDemo: SecretScanningAdapter = {
       refetch: async () => undefined
     };
   },
+  usePrefetchFindingLocations: () => prefetchLocations,
   useUnresolvedFindingCount: () => ({
     data: store.use().filter((entry) => entry.status === SecretScanningFindingStatus.Unresolved)
       .length,

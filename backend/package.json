@@ -70,11 +70,8 @@
     "jws": "^4.0.1",
     "qs": "$qs",
     "glob": "^14.0.5",
-    "cross-spawn": "^7.0.6",
+    "cross-spawn": "^7.1.2",
     "validator": "^13.15.22",
-    "react-email": {
-      "glob": "^11.1.0"
-    },
     "nan": "^2.29.0",
     "hono": "^4.12.12",
     "@hono/node-server": "^1.19.13",
@@ -113,7 +110,7 @@
     }
   },
   "devDependencies": {
-    "@react-email/preview-server": "^5.0.6",
+    "@react-email/ui": "6.11.19",
     "@smithy/types": "^4.3.1",
     "@types/bcrypt": "^5.0.2",
     "@types/dns-packet": "^5.6.5",
@@ -142,12 +139,12 @@
     "oxlint-tsgolint": "^7.0.2004",
     "pino-pretty": "^10.2.3",
     "prompt-sync": "^4.2.0",
-    "react-email": "^5.0.6",
+    "react-email": "6.11.19",
     "testcontainers": "^12.2.1",
     "tsdown": "0.23.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^3.2.6"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@aws-sdk/client-acm": "^3.1030.0",

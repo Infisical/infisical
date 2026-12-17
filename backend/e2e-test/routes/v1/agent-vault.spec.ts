@@ -5,10 +5,12 @@ import * as x509 from "@peculiar/x509";
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
 import { startStandaloneKmsCore } from "@app/domains/domains";
+import { singleStoreConnection } from "@app/domains/lib/data-access";
 import { InstanceConfigCoreModule } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Plan, TPlanFeatures } from "@app/domains/platform/license/ce/module";
 import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
+import { IdentityStore } from "@app/domains/platform/machine-identities/ce/data-access/identity-store";
 import { agentVaultServiceCustomHeaderDALFactory } from "@app/ee/services/agent-vault-access-bundle/agent-vault-service-custom-header-dal";
 import { agentVaultServiceDALFactory } from "@app/ee/services/agent-vault-access-bundle/agent-vault-service-dal";
 import { agentVaultServiceSubstitutionDALFactory } from "@app/ee/services/agent-vault-access-bundle/agent-vault-service-substitution-dal";
@@ -17,10 +19,8 @@ import { MAX_OAUTH_SCOPES } from "@app/ee/services/agent-vault-oauth/agent-vault
 import { AGENT_VAULT_SERVICE_MOVED_MESSAGE } from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-service";
 import { agentVaultPersonalValueDALFactory } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-dal";
 import { agentVaultProxyDALFactory } from "@app/ee/services/agent-vault-proxy/agent-vault-proxy-dal";
-import {
-  AGENT_VAULT_MAX_PROXIES_PER_PROJECT,
-  agentVaultProxyServiceFactory
-} from "@app/ee/services/agent-vault-proxy/agent-vault-proxy-service";
+import { AGENT_VAULT_MAX_PROXIES_PER_PROJECT } from "@app/ee/services/agent-vault-proxy/agent-vault-proxy-fns";
+import { agentVaultProxyServiceFactory } from "@app/ee/services/agent-vault-proxy/agent-vault-proxy-service";
 import { agentVaultResolveDALFactory } from "@app/ee/services/agent-vault-proxy/agent-vault-resolve-dal";
 import { agentVaultSessionLogConfigDALFactory } from "@app/ee/services/agent-vault-session-log/agent-vault-session-log-config-dal";
 import { agentVaultSessionDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-dal";
@@ -31,13 +31,15 @@ import {
 import { agentVaultSessionInlineSkillDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-skill-dal";
 import { AGENT_VAULT_MAX_SKILLS } from "@app/ee/services/agent-vault-skill/agent-vault-skill-fns";
 import { agentVaultVariableDALFactory } from "@app/ee/services/agent-vault-variable/agent-vault-variable-dal";
-import { AGENT_VAULT_VARIABLES_RETIRED_MESSAGE } from "@app/ee/services/agent-vault/agent-vault-variable-fns";
+import {
+  AGENT_VAULT_OAUTH_VARIABLES_RETIRED_MESSAGE,
+  AGENT_VAULT_VARIABLES_RETIRED_MESSAGE
+} from "@app/ee/services/agent-vault/agent-vault-variable-fns";
 import { KeyStorePrefixes, PgSqlLock, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig, initEnvConfig } from "@app/lib/config/env";
 import { UnauthorizedError } from "@app/lib/errors";
 import { initLogger, logger } from "@app/lib/logger";
-import { identityDALFactory } from "@app/services/identity/identity-dal";
 import { orgDALFactory } from "@app/services/org/org-dal";
 import { projectDALFactory } from "@app/services/project/project-dal";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
@@ -48,8 +50,10 @@ import {
   agentVaultRequester,
   createAgentVaultProject,
   deleteAgentVaultProject,
+  keepOAuthVariablesInUse,
   keepVariablesInUse,
-  markAgentVaultProjectOriginal
+  markAgentVaultProjectOriginal,
+  OAUTH_VARIABLE_IN_USE_KEY
 } from "e2e-test/testUtils/agent-vault";
 import { buildPermissionDomains } from "e2e-test/testUtils/domains";
 import { createIsolatedOrgAndProject, createSubOrgAndProject } from "e2e-test/testUtils/fixtures";
@@ -95,7 +99,7 @@ const deleteOrgIdentity = async (identityId: string) => {
 
 const buildProxyPermissionDeps = () => ({
   ...buildPermissionDomains(testDb, testKeyStore),
-  identityDAL: identityDALFactory(testDb)
+  machineIdentityService: new IdentityStore(singleStoreConnection(testDb))
 });
 
 const grantRows = (
@@ -2054,6 +2058,7 @@ describe("Agent Vault V1 Router", async () => {
           await expectRefused("global");
           await expectRefused("personal");
 
+          await keepOAuthVariablesInUse(projectId);
           const oauth = await inFresh("POST", variablesUrl, {
             scope: "global",
             type: "oauth",
@@ -2069,6 +2074,37 @@ describe("Agent Vault V1 Router", async () => {
           await expectRefused("global");
 
           expect(await testDb("agent_vault_variables").where({ projectId, type: "text" })).toHaveLength(0);
+        });
+      });
+
+      test("a project with no OAuth variables can't add one, even with text variables, until it has one", async () => {
+        await withFreshProject(async (inFresh, projectId) => {
+          const addOauth = (key: string) =>
+            inFresh("POST", variablesUrl, {
+              scope: "global",
+              type: "oauth",
+              key,
+              oauth: {
+                authorizationEndpoint: "https://auth.example.com/authorize",
+                tokenEndpoint: "https://auth.example.com/token",
+                clientId: "client-123",
+                scopes: ["read"]
+              }
+            });
+
+          const refused = await addOauth("DRIVE");
+          expect(refused.statusCode, refused.payload).toBe(400);
+          expect(refused.json().message).toBe(AGENT_VAULT_OAUTH_VARIABLES_RETIRED_MESSAGE);
+
+          await keepVariablesInUse(projectId);
+          const withText = await addOauth("DRIVE");
+          expect(withText.statusCode, withText.payload).toBe(400);
+          expect(withText.json().message).toBe(AGENT_VAULT_OAUTH_VARIABLES_RETIRED_MESSAGE);
+          expect(await testDb("agent_vault_variables").where({ projectId, type: "oauth" })).toHaveLength(0);
+
+          await keepOAuthVariablesInUse(projectId);
+          const allowed = await addOauth("DRIVE");
+          expect(allowed.statusCode, allowed.payload).toBe(200);
         });
       });
 
@@ -3062,6 +3098,10 @@ describe("Agent Vault V1 Router", async () => {
     });
 
     describe("OAuth variables", async () => {
+      beforeEach(async () => {
+        await keepOAuthVariablesInUse(agentVaultProjectId);
+      });
+
       const manualOauth = {
         authorizationEndpoint: "https://auth.example.com/authorize",
         tokenEndpoint: "https://auth.example.com/token",
@@ -3163,7 +3203,10 @@ describe("Agent Vault V1 Router", async () => {
 
         const oauthOnly = await inject("GET", `${variablesUrl}?type=oauth`);
         expect(oauthOnly.statusCode).toBe(200);
-        expect((oauthOnly.json().variables as TOauthVariable[]).map((row) => row.key)).toEqual(["FILTERED_OAUTH"]);
+        expect((oauthOnly.json().variables as TOauthVariable[]).map((row) => row.key)).toEqual([
+          "FILTERED_OAUTH",
+          OAUTH_VARIABLE_IN_USE_KEY
+        ]);
 
         const textOnly = await inject("GET", `${variablesUrl}?type=text`);
         expect(textOnly.statusCode).toBe(200);
@@ -3368,6 +3411,183 @@ describe("Agent Vault V1 Router", async () => {
         }
       ).service;
     };
+
+    describe("an HTTP service's OAuth settings", async () => {
+      const oauthSettings = {
+        authorizationEndpoint: "https://auth.example.com/authorize",
+        tokenEndpoint: "https://auth.example.com/token",
+        clientId: "client-123",
+        clientSecret: "client-secret-value",
+        scopes: ["read"]
+      };
+      const memberOauth = { type: "oauth", memberProvidedFields: ["credential-value"], ...oauthSettings };
+
+      type TOauthServiceRead = { id: string; name: string; credential: Record<string, unknown> };
+
+      const createOauthService = async (name: string, credential: Record<string, unknown>) => {
+        const bundle = await createAccessBundle(name);
+        const res = await inject("POST", "/api/v1/agent-vault/services", {
+          accessBundleIds: [bundle.id],
+          type: "http",
+          name,
+          hostPattern: "api.example.com",
+          credential
+        });
+        return { bundle, res };
+      };
+
+      const startMemberSignIn = (serviceId: string, extra: Record<string, unknown> = {}) =>
+        injectRaw("POST", "/api/v1/agent-vault/oauth/authorizations", {
+          projectId: agentVaultProjectId,
+          serviceId,
+          personal: true,
+          ...extra
+        });
+
+      test("a service saved before its sign-in reads not connected, and the proxy refuses it", async () => {
+        const { bundle, res } = await createOauthService("own-oauth-later", { type: "oauth", ...oauthSettings });
+        expect(res.statusCode, res.payload).toBe(200);
+        expect(res.payload).not.toContain("client-secret-value");
+        const { service } = res.json() as { service: TOauthServiceRead };
+        expect(service.credential).toMatchObject({
+          type: "oauth",
+          source: "service",
+          status: "not-connected",
+          settings: {
+            authorizationEndpoint: oauthSettings.authorizationEndpoint,
+            tokenEndpoint: oauthSettings.tokenEndpoint,
+            clientId: "client-123",
+            scopes: ["read"]
+          }
+        });
+
+        const resolve = await enrollProxy("own-oauth-later");
+        const resolved = await resolve(await mintSession(inject, bundle.name), "own-oauth-later");
+        expect(resolved).toMatchObject({ personalValuesMissing: true, credentialNotConnected: true });
+      });
+
+      // Sign-ins that fall back to Infisical's own callback need SITE_URL, which the e2e environment leaves unset, so
+      // these name a redirect URI or stop before the link is built. The unit tests cover the callback fallback.
+      test("a service's own sign-in starts through the API with no body, links to its redirect URI, and refuses an unknown or denied completion", async () => {
+        const redirectUri = "https://app.example.com/oauth/callback";
+        const { res } = await createOauthService("own-oauth-api", { type: "oauth", ...oauthSettings, redirectUri });
+        expect(res.statusCode, res.payload).toBe(200);
+        const { service } = res.json() as { service: TOauthServiceRead };
+
+        const start = await injectRaw("POST", `/api/v1/agent-vault/services/${service.id}/authorizations`);
+        expect(start.statusCode, start.payload).toBe(200);
+        const link = new URL(start.json().authorization.authorizeUrl as string);
+        expect(`${link.origin}${link.pathname}`).toBe(oauthSettings.authorizationEndpoint);
+        expect(link.searchParams.get("client_id")).toBe("client-123");
+        expect(link.searchParams.get("redirect_uri")).toBe(redirectUri);
+        const state = link.searchParams.get("state")!;
+
+        const unknown = await inject("POST", `/api/v1/agent-vault/services/${service.id}/authorizations/complete`, {
+          state: "garbage",
+          code: "some-code"
+        });
+        expect(unknown.statusCode).toBe(404);
+
+        const denied = await inject("POST", `/api/v1/agent-vault/services/${service.id}/authorizations/complete`, {
+          state,
+          error: "access_denied"
+        });
+        expect(denied.statusCode).toBe(400);
+        expect(denied.json().message).toBe("Access to 'auth.example.com' was denied, so nothing was connected.");
+      });
+
+      test("a service that leaves OAuth to members shows its settings, and a member's sign-in reaches them", async () => {
+        const { res } = await createOauthService("member-oauth-http", memberOauth);
+        expect(res.statusCode, res.payload).toBe(200);
+        expect(res.payload).not.toContain("client-secret-value");
+        const { service } = res.json() as { service: TOauthServiceRead };
+        expect(service.credential).toMatchObject({
+          type: "oauth",
+          source: "member",
+          memberProvidedFields: ["credential-value"],
+          clientId: "client-123",
+          settings: {
+            serverUrl: null,
+            authorizationEndpoint: oauthSettings.authorizationEndpoint,
+            tokenEndpoint: oauthSettings.tokenEndpoint,
+            clientId: "client-123",
+            scopes: ["read"],
+            redirectUri: null
+          }
+        });
+
+        const withServer = await startMemberSignIn(service.id, { serverUrl: "https://auth.example.com" });
+        expect(withServer.statusCode).toBe(400);
+        expect(withServer.json().message).toBe("An HTTP service has no server URL. Leave 'serverUrl' out.");
+      });
+
+      test("a service's own sign-in through the member route is refused", async () => {
+        const { res } = await createOauthService("own-oauth-not-member", { type: "oauth", ...oauthSettings });
+        expect(res.statusCode, res.payload).toBe(200);
+        const { service } = res.json() as { service: TOauthServiceRead };
+
+        const start = await startMemberSignIn(service.id);
+        expect(start.statusCode).toBe(400);
+        expect(start.json().message).toContain("doesn't leave its OAuth sign-in to members");
+      });
+
+      test("a service that leaves OAuth to members refuses tokens, a redirect URI and a missing provider", async () => {
+        const tokens = await createOauthService("member-oauth-tokens", { ...memberOauth, accessToken: "at-123" });
+        expect(tokens.res.statusCode).toBe(422);
+        expect(tokens.res.payload).toContain("Leave 'accessToken' out");
+
+        const redirect = await createOauthService("member-oauth-redirect", {
+          ...memberOauth,
+          redirectUri: "https://app.example.com/oauth/callback"
+        });
+        expect(redirect.res.statusCode).toBe(422);
+        expect(redirect.res.payload).toContain("Leave 'redirectUri' out");
+
+        const noProvider = await createOauthService("member-oauth-no-provider", {
+          type: "oauth",
+          memberProvidedFields: ["credential-value"],
+          clientId: "client-123"
+        });
+        expect(noProvider.res.statusCode).toBe(400);
+      });
+
+      test("a new token endpoint signs every member out, and new scopes keep their connections", async () => {
+        const { res } = await createOauthService("member-oauth-rebind", memberOauth);
+        expect(res.statusCode, res.payload).toBe(200);
+        const { service } = res.json() as { service: TOauthServiceRead };
+        // Connecting needs a browser sign-in at the provider, so the member's connection is written directly.
+        await testDb("agent_vault_personal_values").insert({
+          serviceId: service.id,
+          field: "credential-value",
+          userId: seedData1.id,
+          encryptedValue: Buffer.from("sealed-member-tokens"),
+          oauthConfig: JSON.stringify({ status: "connected" })
+        });
+        const connections = () => testDb("agent_vault_personal_values").where({ serviceId: service.id });
+        const patchCredential = (credential: Record<string, unknown>) =>
+          inject("PATCH", `/api/v1/agent-vault/services/${service.id}`, {
+            type: "http",
+            credential: { type: "oauth", memberProvidedFields: ["credential-value"], ...credential }
+          });
+
+        const rescoped = await patchCredential({ scopes: ["read", "write"] });
+        expect(rescoped.statusCode, rescoped.payload).toBe(200);
+        expect(await connections()).toHaveLength(1);
+
+        // The stored client secret never goes to another token endpoint, so the move needs it sent again.
+        const movedWithoutSecret = await patchCredential({ tokenEndpoint: "https://auth2.example.com/token" });
+        expect(movedWithoutSecret.statusCode).toBe(400);
+        expect(movedWithoutSecret.json().message).toContain("won't be sent there");
+        expect(await connections()).toHaveLength(1);
+
+        const moved = await patchCredential({
+          tokenEndpoint: "https://auth2.example.com/token",
+          clientSecret: "client-secret-value"
+        });
+        expect(moved.statusCode, moved.payload).toBe(200);
+        expect(await connections()).toHaveLength(0);
+      });
+    });
 
     // The caller's status for each service, as the bundle read returns it.
     const statusesOf = async (
@@ -7995,7 +8215,7 @@ describe("Agent Vault V1 Router", async () => {
 
         const relabel = await bot.as("PATCH", `${sessionsUrl}/${id}`, { label: "after" });
         expect(relabel.statusCode).toBe(400);
-        expect(relabel.json().message).toContain("the user it was started on behalf of, was deleted");
+        expect(relabel.json().message).toContain("the user it was started on behalf of was deleted");
       } finally {
         await bot.cleanup();
         await deleteUsers([alice.userId]);
@@ -9263,6 +9483,9 @@ describe("Agent Vault V1 Router", async () => {
         resourceAuthMethodService: {} as never,
         resourceTokenService: {} as never,
         agentVaultOauthService: {} as never,
+        oauthResourceService: {} as never,
+        sessionService: {} as never,
+        blocklistService: {} as never,
         ...overrides
       });
 
@@ -9381,7 +9604,10 @@ describe("Agent Vault V1 Router", async () => {
         licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
         resourceAuthMethodService: {} as never,
         resourceTokenService: {} as never,
-        agentVaultOauthService: {} as never
+        agentVaultOauthService: {} as never,
+        oauthResourceService: {} as never,
+        sessionService: {} as never,
+        blocklistService: {} as never
       });
 
       const resolved = await resolver.resolveSession({
@@ -9646,7 +9872,10 @@ describe("Agent Vault V1 Router", async () => {
         licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
         resourceAuthMethodService: {} as never,
         resourceTokenService: {} as never,
-        agentVaultOauthService: {} as never
+        agentVaultOauthService: {} as never,
+        oauthResourceService: {} as never,
+        sessionService: {} as never,
+        blocklistService: {} as never
       });
       const resolve = () =>
         resolver.resolveSession({
@@ -13167,7 +13396,10 @@ describe("Agent Vault V1 Router", async () => {
           licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
           resourceAuthMethodService: {} as never,
           resourceTokenService: {} as never,
-          agentVaultOauthService: {} as never
+          agentVaultOauthService: {} as never,
+          oauthResourceService: {} as never,
+          sessionService: {} as never,
+          blocklistService: {} as never
         });
         const resolve = () =>
           resolver.resolveSession({
@@ -13272,7 +13504,10 @@ describe("Agent Vault V1 Router", async () => {
           licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
           resourceAuthMethodService: {} as never,
           resourceTokenService: {} as never,
-          agentVaultOauthService: {} as never
+          agentVaultOauthService: {} as never,
+          oauthResourceService: {} as never,
+          sessionService: {} as never,
+          blocklistService: {} as never
         });
         const resolve = () =>
           resolver.resolveSession({

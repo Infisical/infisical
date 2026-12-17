@@ -14,6 +14,7 @@ import { Tabs } from "@infisical/cipher/ui/tabs";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionSecretScanningDataSourceActions,
   ProjectPermissionSecretScanningFindingActions,
@@ -218,7 +219,7 @@ const Guarded = ({ dataSource }: { dataSource: TSecretScanningDataSource }) => {
   return <DataSource dataSource={dataSource} />;
 };
 
-export const SecretScanningDataSourceByIdPage = () => {
+const SecretScanningDataSourceByIdPageContent = () => {
   const { type, dataSourceId } = useParams({ from: route });
   const { data: dataSource, isPending } = useV4Adapter("secretScanning").useDataSource({
     type: type as SecretScanningDataSource,
@@ -235,3 +236,10 @@ export const SecretScanningDataSourceByIdPage = () => {
     );
   return <Guarded dataSource={dataSource} />;
 };
+
+export const SecretScanningDataSourceByIdPage = () => (
+  <>
+    <PageTitle title="Secret Scanning Data Source" />
+    <SecretScanningDataSourceByIdPageContent />
+  </>
+);

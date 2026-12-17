@@ -188,10 +188,11 @@ export class SamlSignInService implements TSamlSignInService {
     const plan = await this.licenseService.getPlan(orgId);
     const shouldSyncGroups = Boolean(samlConfig?.syncsGroups) && plan.has(PlanFeature.Groups);
 
+    const skipEmailVerification = start.isIdpAuthoritative || start.trustsSsoEmails;
     const { resolution, user, session } = await this.signInFlow.complete(start, {
       firstName,
       lastName,
-      mailboxTrust: start.isIdpAuthoritative,
+      mailboxTrust: skipEmailVerification,
       newAlias: { orgId },
       inviteEmail: start.sanitizedEmail,
       attributes: metadata,
@@ -212,8 +213,8 @@ export class SamlSignInService implements TSamlSignInService {
       },
       session: {
         authMethod: authProvider as AuthMethod,
-        // The IdP is authoritative for identity in an org that enforces SSO, so the account is verified.
-        markVerified: start.isIdpAuthoritative,
+        // The IdP is authoritative in an org that enforces SSO, or the org trusts its emails: the account is verified.
+        markVerified: skipEmailVerification,
         ip,
         userAgent,
         callbackPort,

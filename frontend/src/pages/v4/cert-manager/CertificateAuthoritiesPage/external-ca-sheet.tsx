@@ -37,9 +37,19 @@ import { isValidEmail } from "@app/helpers/email";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   ACME_DNS_PROVIDER_APP_CONNECTION_MAP,
-  ACME_DNS_PROVIDER_NAME_MAP
+  ACME_DNS_PROVIDER_NAME_MAP,
+  GCP_CAS_CA_POOL_NAME_FORMAT,
+  GCP_CAS_CA_POOL_NAME_PLACEHOLDER,
+  GCP_CAS_CA_POOL_NAME_REGEX,
+  GCP_CAS_TIER_NAME_MAP
 } from "@app/hooks/api/ca/constants";
-import { AcmeDnsProvider, CaStatus, CaType, GoDaddyProductType } from "@app/hooks/api/ca/enums";
+import {
+  AcmeDnsProvider,
+  CaStatus,
+  CaType,
+  GcpCasTier,
+  GoDaddyProductType
+} from "@app/hooks/api/ca/enums";
 import {
   DigiCertCaPurpose,
   type TCreateCertificateAuthorityDTO,
@@ -83,59 +93,76 @@ const PROVIDERS: {
   name: string;
   description: string;
   image?: string;
+  keywords: string[];
 }[] = [
   {
     type: CaType.ACME,
     name: "ACME",
-    description: "Any ACME directory, such as Let's Encrypt or ZeroSSL."
+    description: "Any ACME directory, such as Let's Encrypt or ZeroSSL.",
+    keywords: ["acme", "lets encrypt", "zerossl"]
   },
   {
     type: CaType.ADCS,
     name: "Microsoft ADCS",
     description: "Active Directory Certificate Services over the Gateway.",
-    image: "Windows.png"
+    image: "Windows.png",
+    keywords: ["microsoft", "windows", "adcs"]
   },
   {
     type: CaType.AZURE_AD_CS,
     name: "Azure ADCS (Web Enrollment)",
     description: "ADCS Web Enrollment over HTTPS.",
-    image: "Microsoft Azure.png"
+    image: "Microsoft Azure.png",
+    keywords: ["azure", "microsoft", "adcs"]
   },
   {
     type: CaType.AWS_PCA,
     name: "AWS Private CA",
     description: "AWS Private Certificate Authority.",
-    image: "Amazon Web Services.png"
+    image: "Amazon Web Services.png",
+    keywords: ["aws", "pca", "private ca"]
   },
   {
     type: CaType.AWS_ACM_PUBLIC_CA,
     name: "AWS ACM Public CA",
     description: "Publicly trusted certificates through AWS Certificate Manager.",
-    image: "Amazon Web Services.png"
+    image: "Amazon Web Services.png",
+    keywords: ["aws", "acm", "public ca"]
+  },
+  {
+    type: CaType.GCP_CAS,
+    name: "Google Cloud CA Service",
+    description: "A CA pool in Google Cloud Certificate Authority Service.",
+    image: "Google Cloud Platform.png",
+    keywords: ["gcp", "cas", "google"]
   },
   {
     type: CaType.DIGICERT,
     name: "DigiCert CertCentral",
     description: "Orders placed through the CertCentral API.",
-    image: "DigiCert.png"
+    image: "DigiCert.png",
+    keywords: ["digicert", "certcentral"]
   },
   {
     type: CaType.VENAFI_TPP,
     name: "Venafi TPP",
     description: "Venafi Trust Protection Platform.",
-    image: "Venafi.png"
+    image: "Venafi.png",
+    keywords: ["venafi", "tpp"]
   },
   {
     type: CaType.GODADDY,
     name: "GoDaddy",
     description: "Domain validated SSL orders.",
-    image: "GoDaddy.png"
+    image: "GoDaddy.png",
+    keywords: ["godaddy"]
   },
   {
     type: CaType.ZEROSSL,
     name: "ZeroSSL",
     description: "Domain validated SSL orders through the ZeroSSL API.",
-    image: "ZeroSSL.png"
+    image: "ZeroSSL.png",
+    keywords: ["zerossl"]
   }
 ];
 
@@ -144,6 +171,7 @@ export const PROVIDER_CONNECTION: Record<Exclude<ExternalCaType, CaType.ACME>, A
   [CaType.AZURE_AD_CS]: AppConnection.AzureADCS,
   [CaType.AWS_PCA]: AppConnection.AWS,
   [CaType.AWS_ACM_PUBLIC_CA]: AppConnection.AWS,
+  [CaType.GCP_CAS]: AppConnection.GCP,
   [CaType.DIGICERT]: AppConnection.DigiCert,
   [CaType.VENAFI_TPP]: AppConnection.VenafiTpp,
   [CaType.GODADDY]: AppConnection.GoDaddy,
@@ -154,10 +182,17 @@ const CONNECTION_DESCRIPTIONS: Partial<Record<ExternalCaType, string>> = {
   [CaType.ADCS]: "Holds the Windows domain credentials and Gateway used to reach the AD CS server.",
   [CaType.AWS_PCA]: "Used to communicate with AWS Private Certificate Authority.",
   [CaType.AWS_ACM_PUBLIC_CA]: "Used to issue, export, renew and revoke certificates through ACM.",
+  [CaType.GCP_CAS]: "Provides GCP credentials for Google Cloud Certificate Authority Service.",
   [CaType.DIGICERT]: "Provides the CertCentral API key used to place orders.",
   [CaType.VENAFI_TPP]: "Holds the credentials for your Venafi Trust Protection Platform instance.",
   [CaType.GODADDY]: "Provides the API key and secret used to place certificate orders.",
   [CaType.ZEROSSL]: "Provides the API access key used to place certificate orders."
+};
+
+const CONNECTION_LABELS: Partial<Record<ExternalCaType, string>> = {
+  [CaType.AWS_PCA]: "AWS connection",
+  [CaType.AWS_ACM_PUBLIC_CA]: "AWS connection",
+  [CaType.GCP_CAS]: "GCP connection"
 };
 
 const CONTACT_FIELDS = [
@@ -215,6 +250,8 @@ const blank = (type: ExternalCaType) => ({
   caName: "",
   certificateAuthorityArn: "",
   region: "",
+  caPoolName: "",
+  gcpCasTier: undefined as GcpCasTier | undefined,
   dnsConnectionId: "",
   organizationId: "",
   productNameId: "",
@@ -262,6 +299,13 @@ const fromCa = (ca: TUnifiedCertificateAuthority): Draft | undefined => {
         connectionId: ca.configuration.appConnectionId,
         certificateAuthorityArn: ca.configuration.certificateAuthorityArn,
         region: ca.configuration.region
+      };
+    case CaType.GCP_CAS:
+      return {
+        ...base,
+        connectionId: ca.configuration.appConnectionId,
+        caPoolName: ca.configuration.caPoolName,
+        gcpCasTier: ca.configuration.tier
       };
     case CaType.DIGICERT:
       return {
@@ -343,6 +387,8 @@ const toConfiguration = (
         certificateAuthorityArn: draft.certificateAuthorityArn.trim(),
         region: draft.region
       };
+    case CaType.GCP_CAS:
+      return { appConnectionId: draft.connectionId, caPoolName: draft.caPoolName.trim() };
     case CaType.DIGICERT:
       return {
         appConnectionId: draft.connectionId,
@@ -427,6 +473,16 @@ const validate = (draft: Draft, editing: boolean, csRequiresContact: boolean): E
         connectionId: required(draft.connectionId, "Pick an AWS connection"),
         certificateAuthorityArn: required(draft.certificateAuthorityArn, "Enter the CA ARN"),
         region: required(draft.region, "Pick a region")
+      };
+    case CaType.GCP_CAS:
+      return {
+        ...errors,
+        connectionId: required(draft.connectionId, "Pick a GCP connection"),
+        caPoolName:
+          required(draft.caPoolName, "Enter the CA pool name") ??
+          (GCP_CAS_CA_POOL_NAME_REGEX.test(draft.caPoolName.trim())
+            ? undefined
+            : `Enter the full resource name: ${GCP_CAS_CA_POOL_NAME_FORMAT}`)
       };
     case CaType.AWS_ACM_PUBLIC_CA:
       return {
@@ -1172,9 +1228,8 @@ const ProviderFields = (props: FieldsProps & { csRequiresContact: boolean }) => 
         app={PROVIDER_CONNECTION[draft.type]}
         projectId={projectId}
         label={
-          draft.type === CaType.AWS_ACM_PUBLIC_CA || draft.type === CaType.AWS_PCA
-            ? "AWS connection"
-            : `${PROVIDERS.find((entry) => entry.type === draft.type)?.name} connection`
+          CONNECTION_LABELS[draft.type] ??
+          `${PROVIDERS.find((entry) => entry.type === draft.type)?.name} connection`
         }
         description={CONNECTION_DESCRIPTIONS[draft.type]}
         value={draft.connectionId}
@@ -1234,6 +1289,35 @@ const ProviderFields = (props: FieldsProps & { csRequiresContact: boolean }) => 
             error={errors.region}
             onChange={(value) => set("region", value)}
           />
+        </>
+      );
+    case CaType.GCP_CAS:
+      return (
+        <>
+          {connection}
+          <Field
+            label="CA pool name"
+            description={`The full resource name of the CA pool: ${GCP_CAS_CA_POOL_NAME_FORMAT}`}
+            error={errors.caPoolName}
+            wide
+          >
+            <Input
+              value={draft.caPoolName}
+              mono
+              autoComplete="off"
+              placeholder={GCP_CAS_CA_POOL_NAME_PLACEHOLDER}
+              invalid={Boolean(errors.caPoolName)}
+              onChange={(event) => set("caPoolName", event.target.value)}
+            />
+          </Field>
+          {draft.gcpCasTier && (
+            <Field label="Tier" wide>
+              <Input
+                value={GCP_CAS_TIER_NAME_MAP[draft.gcpCasTier]}
+                disabledReason="Set from the CA pool when this CA was created. You can only move this CA to a pool of the same tier."
+              />
+            </Field>
+          )}
         </>
       );
     case CaType.AWS_ACM_PUBLIC_CA:
@@ -1354,7 +1438,7 @@ const ProviderPicker = ({
           Enterprise
         </Badge>
       ),
-      keywords: [entry.description]
+      keywords: [entry.description, ...entry.keywords]
     }))}
     onSelect={(type) => onPick(type as ExternalCaType)}
     searchLabel="Search providers"
@@ -1545,7 +1629,7 @@ const sheetTitle = (draft: Draft | undefined, editing: boolean) => {
   return (
     <ProviderLabel provider={provider}>
       {editing ? "Edit" : "Create"}{" "}
-      {provider.name.endsWith(" CA") ? provider.name : `${provider.name} CA`}
+      {/\bCA\b/.test(provider.name) ? provider.name : `${provider.name} CA`}
     </ProviderLabel>
   );
 };
@@ -1581,7 +1665,7 @@ const ExternalCaFooterActions = ({
       {editing ? "Update" : "Create"}
     </Button>
     <Button
-      variant="outline"
+      variant="ghost"
       disabledReason={
         pending ? `Wait for the CA to be ${editing ? "updated" : "created"}` : undefined
       }

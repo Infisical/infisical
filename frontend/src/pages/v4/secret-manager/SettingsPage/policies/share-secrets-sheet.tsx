@@ -471,7 +471,7 @@ export const ShareSecretsSheet = ({
         </SheetBody>
         <SheetFooter>
           <SheetClose asChild>
-            <Button variant="outline">Cancel</Button>
+            <Button variant="ghost">Cancel</Button>
           </SheetClose>
           <Button
             loading={pending}

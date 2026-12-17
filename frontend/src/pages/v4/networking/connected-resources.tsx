@@ -107,6 +107,14 @@ export const useGatewayResourceRows = (gatewayId: string) => {
             ? config.projectName
             : "Certificate Management",
           link: link(`/projects/cert-manager/${config.projectId}/discovery/${config.id}`)
+        })),
+        ...resources.iacProjects.map((project) => ({
+          id: project.id,
+          name: project.name,
+          type: "Infrastructure Management project",
+          icon: "layers" as const,
+          location: "Infrastructure Management",
+          link: link(`/projects/infra-management/${project.id}/settings`)
         }))
       ]
     : [];

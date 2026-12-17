@@ -31,9 +31,9 @@ const WEBHOOK_RESERVED_HEADERS = [
 ];
 
 const httpHeaderNameRegex = new RE2("^[A-Za-z0-9!#$%&'*+.^_`|~-]+$");
-const httpHeaderValueRegex = new RE2("^[\\t\\x20-\\x7e\\x80-\\xff]*$");
+export const httpHeaderValueRegex = new RE2("^[\\t\\x20-\\x7e\\x80-\\xff]*$");
 
-const UNSENDABLE_CHARACTER_MESSAGE =
+export const UNSENDABLE_CHARACTER_MESSAGE =
   "has a character that can't be sent in an HTTP header, such as an emoji, a control character, or an invisible space. Re-enter the value";
 
 const headerNameSchema = (reserved: string[]) =>

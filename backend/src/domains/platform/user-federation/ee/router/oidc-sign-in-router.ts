@@ -20,8 +20,16 @@ import { authRateLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { IdpMfaSignal } from "../models/idp-mfa-signal";
+import { resolveOidcSignInGroups } from "../services/helpers/oidc-group-memberships";
 import { ssoCallbackUrl } from "./helpers/sso-callback";
 import { TOidcSignInRouterDeps } from "./types";
+
+// The IdP's email_verified claim, undefined when it sent none. Some IdPs send it as a string.
+const readEmailVerifiedClaim = (value: unknown): boolean | undefined => {
+  if (value === true || value === "true") return true;
+  if (value === false || value === "false") return false;
+  return undefined;
+};
 
 // Mounted at /api/v1/sso/oidc: the OIDC login redirect, its callback, and whether the org's config manages groups.
 export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps: TOidcSignInRouterDeps) => {
@@ -45,7 +53,11 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
         client,
         passReqToCallback: true,
         usePKCE: supportsPKCE,
-        params: { prompt: "login", ...(supportsPKCE ? { code_challenge_method: "S256" } : {}) }
+        params: {
+          prompt: "login",
+          scope: settings.scope,
+          ...(supportsPKCE ? { code_challenge_method: "S256" } : {})
+        }
       },
       (_req: any, tokenSet: TokenSet, cb: any) => {
         const authMetricStartTime = performance.now();
@@ -73,22 +85,30 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
           });
         }
 
-        const groups = typeof claims.groups === "string" ? [claims.groups] : (claims.groups as string[] | undefined);
+        const email = claims.email.toLowerCase();
 
-        oidcSignInService
-          .signIn({
-            email: claims.email.toLowerCase(),
-            externalId: claims.sub,
-            firstName: assertedName.firstName,
-            lastName: assertedName.lastName,
-            orgId: org.id,
-            ip: requestContext.get("ip") || "",
-            userAgent: requestContext.get("userAgent") || "",
-            groups,
-            callbackPort,
-            manageGroupMemberships: settings.manageGroupMemberships,
-            idpMfa: IdpMfaSignal.fromOidc({ claims, config: settings })
-          })
+        resolveOidcSignInGroups({
+          idTokenClaims: claims,
+          claimName: settings.groupsClaimName,
+          syncsGroups: Boolean(settings.manageGroupMemberships),
+          readUserinfo: client.issuer.userinfo_endpoint ? () => client.userinfo(tokenSet) : undefined
+        })
+          .then((groups) =>
+            oidcSignInService.signIn({
+              email,
+              emailVerified: readEmailVerifiedClaim(claims.email_verified),
+              externalId: claims.sub,
+              firstName: assertedName.firstName,
+              lastName: assertedName.lastName,
+              orgId: org.id,
+              ip: requestContext.get("ip") || "",
+              userAgent: requestContext.get("userAgent") || "",
+              groups,
+              callbackPort,
+              manageGroupMemberships: settings.manageGroupMemberships,
+              idpMfa: IdpMfaSignal.fromOidc({ claims, config: settings })
+            })
+          )
           .then(({ newUser, ...loginResult }) => {
             if (newUser) {
               signUpTelemetry.recordSignUp({
@@ -202,11 +222,7 @@ export const registerOidcSignInRouter = async (server: FastifyZodProvider, deps:
         }
 
         const oidcStrategy = await getOrgAuthStrategy(identifier, domain ? "domain" : "orgSlug", callbackPort);
-        return (
-          passport.authenticate(oidcStrategy as Strategy, {
-            scope: "profile email openid"
-          }) as any
-        )(req, res);
+        return (passport.authenticate(oidcStrategy as Strategy) as any)(req, res);
       }
     ],
     handler: () => {}

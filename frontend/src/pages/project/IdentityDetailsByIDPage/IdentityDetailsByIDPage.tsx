@@ -16,7 +16,7 @@ import {
 
 import { IdentityDelegationSection } from "@app/components/agent-vault/IdentityDelegationSection";
 import { AssumePrivilegesDialog } from "@app/components/assume-privileges";
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import { OrgPermissionCan, ProjectPermissionCan } from "@app/components/permissions";
 import {
@@ -277,8 +277,9 @@ const Page = () => {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem
-                    onClick={() => {
-                      navigator.clipboard.writeText(identityMembershipDetails.identity.id);
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(identityMembershipDetails.identity.id)))
+                        return;
                       createNotification({
                         text: "Machine identity ID copied to clipboard",
                         type: "info"
