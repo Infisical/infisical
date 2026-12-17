@@ -1,13 +1,15 @@
+import { ApprovalPolicyType } from "@app/domains/platform/approvals/ce/module";
 import { TSecretAccessApprovalRequestServiceFactory } from "@app/ee/services/access-approval-request/access-approval-request-service";
-import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
-import { TApprovalResource } from "@app/services/approval-policy/approval-policy-types";
 import { TSecretAccessApprovalGlobalResource } from "@app/services/approval-policy/secret-access/secret-access-policy-factory";
 import { DelegatedApprovalSupportedPolicyType } from "@app/services/delegated-approval/delegated-approval-maps";
 
-import { TDelegatedApprovalDecisionNotifier } from "./delegated-approval-decision-types";
+import {
+  TDelegatedApprovalDecisionApprovalType,
+  TDelegatedApprovalDecisionNotifier
+} from "./delegated-approval-decision-types";
 
 type TDelegatedApprovalDecisionMapsFactoryDep = {
-  secretAccessApprovalGlobalResource: Pick<TSecretAccessApprovalGlobalResource, "postApprovalTxRoutine">;
+  secretAccessApprovalGlobalResource: Pick<TSecretAccessApprovalGlobalResource, "prepareGrant" | "afterGrantIssued">;
   secretAccessApprovalRequestService: Pick<TSecretAccessApprovalRequestServiceFactory, "notifyDelegatedDecision">;
 };
 
@@ -17,7 +19,7 @@ export const delegatedApprovalDecisionMapsFactory = ({
 }: TDelegatedApprovalDecisionMapsFactoryDep) => {
   const approvalResources = {
     [ApprovalPolicyType.SecretAccess]: secretAccessApprovalGlobalResource
-  } satisfies Record<DelegatedApprovalSupportedPolicyType, Pick<TApprovalResource, "postApprovalTxRoutine">>;
+  } satisfies Record<DelegatedApprovalSupportedPolicyType, TDelegatedApprovalDecisionApprovalType>;
 
   const decisionNotifiers = {
     [ApprovalPolicyType.SecretAccess]: ({ approvalRequestId }) =>

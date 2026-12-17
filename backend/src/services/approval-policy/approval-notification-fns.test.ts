@@ -1,11 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { TApprovalRequests } from "@app/db/schemas";
+import type { TApprovalRequestView, TApprovalType } from "@app/domains/platform/approvals/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 
 import { dispatchApprovalNotification, TApprovalNotificationDeps } from "./approval-notification-fns";
 import { ApprovalNotificationEvent, ApproverType } from "./approval-policy-enums";
-import { TApprovalResource } from "./approval-policy-types";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
@@ -19,7 +18,11 @@ const orgDALWith = (activeUserIds: string[]) => ({
   findById: vi.fn().mockResolvedValue({ id: "org-1", rootOrgId: null })
 });
 
-const request = { id: "request-1", organizationId: "org-1", requesterId: "requester" } as TApprovalRequests;
+const request = {
+  id: "request-1",
+  organizationId: "org-1",
+  requesterId: "requester"
+} as unknown as TApprovalRequestView;
 
 const approvers = [
   { type: ApproverType.User, id: "approver-1" },
@@ -34,7 +37,7 @@ const deliver = async (
     activeUserIds = ["requester"],
     users = [{ id: "approver-1", firstName: "Alice", lastName: "Approver", username: "alice" }]
   }: {
-    decision?: TApprovalRequests;
+    decision?: TApprovalRequestView;
     actorId?: string;
     activeUserIds?: string[];
     users?: { id: string; firstName?: string; lastName?: string; username: string; email?: string }[];
@@ -52,7 +55,7 @@ const deliver = async (
   const buildNotification = vi.fn(async () => ({
     inApp: { type: NotificationType.APPROVED_ACTION_FAILED, title: "Revocation Failed", body: "failed" }
   }));
-  const resource = { buildNotification } as unknown as TApprovalResource;
+  const resource = { buildNotification } as unknown as TApprovalType;
 
   await dispatchApprovalNotification({ event, request: decision, resource, approvers, actorId }, deps);
 
@@ -83,7 +86,7 @@ describe("dispatchApprovalNotification recipients", () => {
 
   it.each([
     ["a requester who decided their own request", request, "requester"],
-    ["a machine identity's request", { ...request, requesterId: null } as TApprovalRequests, "approver-1"]
+    ["a machine identity's request", { ...request, requesterId: null } as unknown as TApprovalRequestView, "approver-1"]
   ])("sends a decision on %s to nobody", async (_label, decision, actorId) => {
     const { recipients } = await deliver(ApprovalNotificationEvent.Approved, { decision, actorId });
 
@@ -107,7 +110,7 @@ describe("dispatchApprovalNotification recipients", () => {
 
   it("sends a PAM requester who rejected their own access request no denial notice", async () => {
     const { recipients } = await deliver(ApprovalNotificationEvent.Rejected, {
-      decision: { ...request, type: "pam-access" } as TApprovalRequests,
+      decision: { ...request, type: "pam-access" } as unknown as TApprovalRequestView,
       actorId: "requester"
     });
 
@@ -136,7 +139,7 @@ describe("dispatchApprovalNotification recipients", () => {
       buildNotification: async () => ({
         inApp: { type: NotificationType.APPROVED_ACTION_FAILED, title: "Revocation Failed", body: "failed" }
       })
-    } as unknown as TApprovalResource;
+    } as unknown as TApprovalType;
 
     await dispatchApprovalNotification(
       { event: ApprovalNotificationEvent.ApprovedActionFailed, request, resource, approvers },
@@ -172,7 +175,7 @@ describe("dispatchApprovalNotification when the requester's membership can't be 
         inApp: { type: NotificationType.ACCESS_APPROVAL_REQUEST_UPDATED, title: "Denied", body: "denied" },
         chat: [{ workflowIntegrationId: "slack-1", channelIds: ["C1"], message: {} }]
       })
-    } as unknown as TApprovalResource;
+    } as unknown as TApprovalType;
 
     await dispatchApprovalNotification(
       { event: ApprovalNotificationEvent.Rejected, request, resource, approvers, actorId: "approver-1" },
@@ -199,7 +202,7 @@ describe("dispatchApprovalNotification when the decider's name can't be read", (
       inApp: { type: NotificationType.ACCESS_APPROVAL_REQUEST_UPDATED, title: "Rejected", body: "rejected" },
       chat: [{ workflowIntegrationId: "slack-1", channelIds: ["C1"], message: {} }]
     }));
-    const resource = { buildNotification } as unknown as TApprovalResource;
+    const resource = { buildNotification } as unknown as TApprovalType;
 
     await dispatchApprovalNotification(
       { event: ApprovalNotificationEvent.Rejected, request, resource, approvers, actorId: "approver-1" },
@@ -229,7 +232,7 @@ describe("dispatchApprovalNotification email", () => {
         inApp: { type: NotificationType.ACCESS_APPROVAL_REQUEST_UPDATED, title: "Rejected", body: "rejected" },
         email: { subjectLine: "Rejected", template: "pkiApprovalRequestDecided", substitutions: {} }
       })
-    } as unknown as TApprovalResource;
+    } as unknown as TApprovalType;
 
     try {
       await dispatchApprovalNotification(

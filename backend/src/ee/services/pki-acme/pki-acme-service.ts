@@ -14,6 +14,7 @@ import { TPkiAcmeOrders } from "@app/db/schemas";
 import { TPkiAcmeAccounts } from "@app/db/schemas/pki-acme-accounts";
 import { TPkiAcmeAuths } from "@app/db/schemas/pki-acme-auths";
 import { TCertManagerService } from "@app/domains/certificates/cert-manager/ce/module";
+import { TApprovalPolicyService, TApprovalRequestService } from "@app/domains/platform/approvals/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
@@ -23,8 +24,6 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { isPrivateIp } from "@app/lib/ip/ipRange";
 import { logger } from "@app/lib/logger";
-import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
-import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 import { TCaKeySourceServiceFactory } from "@app/services/certificate-authority/ca-key-source/ca-key-source-service";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaCapability, CaType } from "@app/services/certificate-authority/certificate-authority-enums";
@@ -208,8 +207,8 @@ type TPkiAcmeServiceFactoryDep = {
   acmeChallengeService: Pick<TPkiAcmeChallengeServiceFactory, "markChallengeAsReady">;
   pkiAcmeQueueService: Pick<TPkiAcmeQueueServiceFactory, "queueChallengeValidation">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog" | "createCollapsedAuditLog">;
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findByProjectId" | "findStepsByPolicyId">;
-  approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "createRequestFromPolicy" | "matchPolicy">;
+  approvalPolicyService: Pick<TApprovalPolicyService, "matchPolicy">;
+  approvalRequestService: Pick<TApprovalRequestService, "within">;
   certificateRequestDAL: Pick<TCertificateRequestDALFactory, "create" | "updateById" | "transitionFromPending">;
   pkiApplicationProfileDAL: Pick<TPkiApplicationProfileDALFactory, "findOneByApplicationAndProfile" | "primaryNode">;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
@@ -241,8 +240,8 @@ export const pkiAcmeServiceFactory = ({
   acmeChallengeService,
   pkiAcmeQueueService,
   auditLogService,
-  approvalPolicyDAL,
   approvalPolicyService,
+  approvalRequestService,
   certificateRequestDAL,
   pkiApplicationProfileDAL,
   pkiApplicationDAL,
@@ -1358,7 +1357,7 @@ export const pkiAcmeServiceFactory = ({
       }
 
       const matchedApprovalPolicy = await matchCertificateRequestApprovalPolicy(
-        { approvalPolicyService, approvalPolicyDAL },
+        { approvalPolicyService },
         {
           projectId: profile.projectId,
           profileName: profile.slug,
@@ -1503,7 +1502,7 @@ export const pkiAcmeServiceFactory = ({
             }));
 
             const held = await holdCertificateRequestForApproval(
-              { certificateRequestDAL, approvalPolicyService },
+              { certificateRequestDAL, approvalRequestService },
               {
                 approvalPolicy,
                 projectId: profile.projectId,

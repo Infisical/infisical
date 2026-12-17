@@ -1,6 +1,9 @@
-import { ApprovalPolicyType } from "../approval-policy-enums";
-import { approverKey, TApproverEntry } from "../approval-policy-fns";
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { ApprovalPolicyType, TApprovalType } from "@app/domains/platform/approvals/ce/module";
+import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+
 import { TApprovingPeople } from "./application-approver-checks";
+import { approverKey, TApproverEntry } from "./pki-approver-fns";
 
 export type TCertificateActionPolicyType = ApprovalPolicyType.CertRevocation | ApprovalPolicyType.CertDeletion;
 
@@ -41,3 +44,17 @@ export const isCertificateActionRequestUndecidable = (
     const yetToVote = [...canApprove].filter((userId) => !voted.has(userId)).length;
     return yetToVote < step.requiredApprovals - voted.size;
   });
+
+// Certificate issuance, revocation and deletion only: code signing follows pkiCodeSigning and PAM has its own product
+// entitlement.
+export const buildCertificateApprovalPlanGate =
+  (licenseService: Pick<TLicenseService, "getPlan">): NonNullable<TApprovalType["beforeCreatePolicy"]> =>
+  async ({ actor }) => {
+    const plan = await licenseService.getPlan(actor.orgId);
+    if (!plan.has(PlanFeature.PkiApprovals)) {
+      throw new RuleViolationError({
+        message:
+          "Failed to create certificate approval policy due to plan restriction. Upgrade plan to use certificate approvals."
+      });
+    }
+  };

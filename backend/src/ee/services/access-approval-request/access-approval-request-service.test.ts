@@ -23,6 +23,8 @@ vi.mock("@app/lib/config/env", () => ({
   getConfig: () => ({ SITE_URL: "https://example.com" })
 }));
 
+vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
+
 const actorOf = (id: string) =>
   ({
     principal: { type: ActorType.USER, id, authMethod: AuthMethod.EMAIL },
@@ -221,6 +223,99 @@ describe("secretAccessApprovalRequestService.reviewAccessRequest", () => {
       "You are not authorized to review this request"
     );
     expect(findSecretAccessPolicies).not.toHaveBeenCalled();
+  });
+});
+
+describe("secretAccessApprovalRequestService.reviewAccessRequest grants", () => {
+  const TX = { executionPromise: Promise.resolve() };
+  const GRANT_SPEC = { attributes: { permissions: [] }, expiresAt: null };
+  const GRANT = { id: "grant-1" };
+
+  const createReviewService = ({ requiredApprovals = 1, issueError = undefined as Error | undefined } = {}) => {
+    const request = { ...pendingRequest, currentStep: 1 };
+    const prepareGrant = vi.fn().mockResolvedValue(GRANT_SPEC);
+    const afterGrantIssued = vi.fn().mockResolvedValue(undefined);
+    const issueGrant = issueError ? vi.fn().mockRejectedValue(issueError) : vi.fn().mockResolvedValue(GRANT);
+    const within = vi.fn(() => ({ issueGrant }));
+    const updateById = vi.fn().mockResolvedValue(request);
+    const steps = [{ id: "step-1", stepNumber: 1, requiredApprovals }];
+
+    const service = secretAccessApprovalRequestServiceFactory({
+      secretAccessApprovalRequestDAL: { findSecretAccessRequestById: vi.fn().mockResolvedValue(request) },
+      secretsPermissionService: {
+        getSecretsPermission: vi
+          .fn()
+          .mockResolvedValue({ permission: Object.assign(cannotEditPolicies, { grants: { active: () => [] } }) })
+      },
+      secretAccessApprovalPolicyDAL: {
+        findSecretAccessPolicies: vi.fn().mockResolvedValue([
+          {
+            id: "policy-1",
+            name: "Prod access",
+            delegatedApproval: null,
+            environments: [{ slug: "dev" }],
+            environment: { slug: "dev", name: "Development" },
+            secretPath: "/app",
+            allowedSelfApprovals: false,
+            approvers: []
+          }
+        ])
+      },
+      userGroupMembershipDAL: { findGroupMembershipsByUserIdInOrg: vi.fn().mockResolvedValue([]) },
+      projectDAL: { findById: vi.fn().mockResolvedValue({ id: "project-1", name: "Project" }) },
+      userDAL: { findById: vi.fn().mockResolvedValue(null) },
+      approvalRequestDAL: {
+        transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb(TX)),
+        findByIdForUpdate: vi.fn().mockResolvedValue(request),
+        updateById
+      },
+      approvalRequestStepsDAL: { find: vi.fn().mockResolvedValue(steps), updateById: vi.fn() },
+      approvalRequestStepEligibleApproversDAL: { find: vi.fn().mockResolvedValue([{ userId: "reviewer" }]) },
+      approvalRequestApprovalsDAL: {
+        find: vi.fn().mockResolvedValue([]),
+        create: vi.fn().mockResolvedValue({ id: "approval-1", approverUserId: "reviewer", decision: "approved" })
+      },
+      secretAccessApprovalGlobalResource: { prepareGrant, afterGrantIssued },
+      approvalGrantIssuer: { within }
+    } as never);
+
+    return { service, prepareGrant, afterGrantIssued, issueGrant, updateById };
+  };
+
+  const approveAs = (service: ReturnType<typeof createReviewService>["service"]) =>
+    service.reviewAccessRequest({ requestId: "req-1", status: ApprovalStatus.APPROVED, actor: actorOf("reviewer") });
+
+  test("issues the grant in the approval's transaction and runs the type's follow-up after it", async () => {
+    const { service, prepareGrant, afterGrantIssued, issueGrant, updateById } = createReviewService();
+
+    await approveAs(service);
+
+    expect(prepareGrant).toHaveBeenCalledWith(expect.objectContaining({ id: "req-1" }));
+    expect(updateById).toHaveBeenCalledWith("req-1", { status: ApprovalRequestStatus.Approved }, TX);
+    expect(issueGrant).toHaveBeenCalledWith({ id: "req-1" }, GRANT_SPEC, null);
+    const [{ request: issuedFor, grant }] = afterGrantIssued.mock.calls[0] as [
+      { request: { id: string }; grant: unknown }
+    ];
+    expect(issuedFor.id).toBe("req-1");
+    expect(grant).toBe(GRANT);
+    expect(afterGrantIssued.mock.invocationCallOrder[0]).toBeGreaterThan(issueGrant.mock.invocationCallOrder[0]);
+  });
+
+  test("prepares no grant for an approval that leaves the request pending", async () => {
+    const { service, prepareGrant, afterGrantIssued, issueGrant } = createReviewService({ requiredApprovals: 2 });
+
+    await approveAs(service);
+
+    expect(prepareGrant).not.toHaveBeenCalled();
+    expect(issueGrant).not.toHaveBeenCalled();
+    expect(afterGrantIssued).not.toHaveBeenCalled();
+  });
+
+  test("skips the follow-up when the grant could not be written", async () => {
+    const { service, afterGrantIssued } = createReviewService({ issueError: new Error("write failed") });
+
+    await expect(approveAs(service)).rejects.toThrow("write failed");
+    expect(afterGrantIssued).not.toHaveBeenCalled();
   });
 });
 

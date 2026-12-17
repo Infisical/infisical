@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
 
 import {
@@ -49,7 +50,8 @@ const setup = (policies: unknown[] = [], memberships: TTestMembership[] = []) =>
           filter.$in.actorUserId.map((actorUserId) => ({ actorUserId, isActive: true, status: "accepted" }))
         ),
       findActorsWithActiveOrgAccess: vi.fn().mockResolvedValue({ userIds: new Set(), identityIds: new Set() }),
-      findById: vi.fn().mockResolvedValue({ id: "org-1", rootOrgId: null })
+      findById: vi.fn().mockResolvedValue({ id: "org-1", rootOrgId: null }),
+      primaryNode: vi.fn().mockReturnValue(primaryDb)
     },
     userDAL: {
       find: vi.fn().mockImplementation(async ({ $in }: { $in: { id: string[] } }) =>
@@ -63,13 +65,17 @@ const setup = (policies: unknown[] = [], memberships: TTestMembership[] = []) =>
       )
     },
     groupDAL: { find: vi.fn().mockResolvedValue([]) },
-    approvalPolicyDAL: {
-      findByProjectId: vi.fn().mockResolvedValue(policies),
-      primaryNode: vi.fn().mockReturnValue(primaryDb)
-    },
+    licenseService: { getPlan: vi.fn() },
     certificateService: { deleteApprovedCertificate: vi.fn().mockResolvedValue(undefined) }
   };
-  return { deps, resource: certDeletionApprovalResourceFactory(deps as never) };
+  const reads = {
+    listPolicies: vi.fn().mockResolvedValue(policies),
+    findPolicy: vi.fn(),
+    listPendingRequests: vi.fn(),
+    listActiveGrants: vi.fn(),
+    findRequest: vi.fn()
+  };
+  return { deps, reads, resource: certDeletionApprovalResourceFactory(deps as never) };
 };
 
 const deletionPolicy = {
@@ -91,7 +97,7 @@ const deletionPolicy = {
 
 describe("certDeletionApprovalResourceFactory.matchPolicy", () => {
   it("looks up deletion policies on the primary and keeps only the approvers who can approve now", async () => {
-    const { deps, resource } = setup(
+    const { reads, resource } = setup(
       [deletionPolicy],
       [
         { actorUserId: "operator", actorGroupId: null },
@@ -99,13 +105,16 @@ describe("certDeletionApprovalResourceFactory.matchPolicy", () => {
       ]
     );
 
-    const policy = await resource.matchPolicy("project", { profileName: "prod-tls", applicationId });
+    const policy = await resource.matchPolicy(reads, "project", { profileName: "prod-tls", applicationId });
 
-    expect(deps.approvalPolicyDAL.findByProjectId).toHaveBeenCalledWith(
-      ApprovalPolicyType.CertDeletion,
-      "project",
-      { scopeType: ApprovalPolicyScope.PkiApplication, scopeId: applicationId },
-      primaryDb
+    expect(reads.listPolicies).toHaveBeenCalledWith(
+      {
+        type: ApprovalPolicyType.CertDeletion,
+        projectId: "project",
+        scopeType: ApprovalPolicyScope.PkiApplication,
+        scopeId: applicationId
+      },
+      { readFrom: ReadFrom.Primary }
     );
     expect(policy?.steps).toEqual([
       expect.objectContaining({ approvers: [{ type: ApproverType.User, id: "operator" }], approverCount: 1 })
@@ -113,9 +122,9 @@ describe("certDeletionApprovalResourceFactory.matchPolicy", () => {
   });
 
   it("matches nothing when no deletion policy lists the certificate's profile", async () => {
-    const { resource } = setup([deletionPolicy]);
+    const { reads, resource } = setup([deletionPolicy]);
 
-    await expect(resource.matchPolicy("project", { profileName: "dev-tls", applicationId })).resolves.toBeNull();
+    await expect(resource.matchPolicy(reads, "project", { profileName: "dev-tls", applicationId })).resolves.toBeNull();
   });
 });
 
@@ -155,22 +164,22 @@ describe("certDeletionApprovalResourceFactory approver checks", () => {
   it("finds a pending deletion request undecidable once its only approver is an Auditor", async () => {
     const { resource } = setup([], [{ actorUserId: "auditor", actorGroupId: null, role: "auditor" }]);
 
-    const undecidable = await resource.findUndecidableRequestIds!({
-      requests: [
-        {
-          request: { id: "request-1", projectId: "project", scopeId: applicationId, currentStep: 1 } as never,
-          steps: [
-            {
-              stepNumber: 1,
-              requiredApprovals: 1,
-              approvers: [{ type: ApproverType.User, id: "auditor" }],
-              approvals: []
-            }
-          ]
-        }
-      ],
-      tx: primaryDb as never
-    });
+    const undecidable = await resource.findUndecidableRequestIds!([
+      {
+        id: "request-1",
+        projectId: "project",
+        scopeId: applicationId,
+        currentStep: 1,
+        steps: [
+          {
+            stepNumber: 1,
+            requiredApprovals: 1,
+            approvers: [{ type: ApproverType.User, id: "auditor" }],
+            approvals: []
+          }
+        ]
+      }
+    ] as never);
 
     expect(undecidable).toEqual(new Set(["request-1"]));
   });

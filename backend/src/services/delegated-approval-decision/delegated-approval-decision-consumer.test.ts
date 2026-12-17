@@ -53,7 +53,9 @@ const EXTERNAL_ID = "snow-1";
 const EVENT_ID = "44444444-4444-4444-8444-444444444444";
 const POLICY_NAME = "Production secrets";
 const DECISION_READ_REQUESTED_AT = new Date("2026-10-27T15:00:00.000Z");
-const TX = { tx: true } as never;
+const TX = { executionPromise: Promise.resolve() } as never;
+const GRANT_SPEC = { attributes: { permissions: [] }, expiresAt: null };
+const GRANT = { id: "grant-1", requestId: APPROVAL_REQUEST_ID };
 const PRIMARY = { primary: true } as never;
 const SERVICENOW_RECORD = { type: DelegatedApprovalPolicyType.ServiceNow, recordNumber: "INFAR1000000" };
 const waitingDelegatedRequest = {
@@ -130,7 +132,9 @@ const buildConsumer = ({
     approval = approval ? { ...approval, ...patch } : approval;
     return approval;
   });
-  const postApprovalTxRoutine = vi.fn(async () => ({ grantId: "grant-1" }));
+  const prepareGrant = vi.fn(async () => GRANT_SPEC);
+  const issueGrant = vi.fn(async () => GRANT);
+  const afterGrantIssued = vi.fn(async () => {});
   const createAuditLog = vi.fn(async () => {});
   const notify = vi.fn(async () => {});
 
@@ -141,7 +145,8 @@ const buildConsumer = ({
       updateWithDetails
     },
     delegatedApprovalPolicyDAL: { findOne: vi.fn().mockResolvedValue(policy) },
-    approvalPolicyDAL: { findById: vi.fn().mockResolvedValue({ id: "policy-1", name: POLICY_NAME }) },
+    approvalReads: { findPolicy: vi.fn().mockResolvedValue({ id: "policy-1", name: POLICY_NAME }) },
+    approvalGrantIssuer: { within: () => ({ issueGrant }) },
     approvalRequestDAL: {
       findById: vi.fn(async () => approval),
       findByIdForUpdate: vi.fn(async () => approval),
@@ -164,7 +169,7 @@ const buildConsumer = ({
     },
     membershipDAL: { isUserProjectMember: vi.fn().mockResolvedValue(isRequesterProjectMember) },
     auditLogService: { createAuditLog },
-    approvalResources: { [ApprovalPolicyType.SecretAccess]: { postApprovalTxRoutine } },
+    approvalResources: { [ApprovalPolicyType.SecretAccess]: { prepareGrant, afterGrantIssued } },
     decisionNotifiers: { [ApprovalPolicyType.SecretAccess]: notify }
   } as never);
   const consumer = delegatedApprovalDecisionConsumerFactory({ delegatedApprovalDecisionService });
@@ -173,7 +178,9 @@ const buildConsumer = ({
     consumer,
     row: () => row,
     approval: () => approval,
-    postApprovalTxRoutine,
+    prepareGrant,
+    issueGrant,
+    afterGrantIssued,
     createAuditLog,
     notify,
     updateById
@@ -219,9 +226,10 @@ beforeEach(() => {
 });
 
 describe("delegatedApprovalDecisionConsumer", () => {
-  test("applies an approval: both rows move, the grant routine runs in the same transaction", async () => {
+  test("applies an approval: both rows move, the grant is written in the same transaction", async () => {
     fetchDecision.mockResolvedValueOnce(decided(DelegatedApprovalDecision.Approved));
-    const { consumer, row, approval, postApprovalTxRoutine, createAuditLog, notify } = buildConsumer();
+    const { consumer, row, approval, prepareGrant, issueGrant, afterGrantIssued, createAuditLog, notify } =
+      buildConsumer();
 
     const results = await consumer.handle([makeEvent()]);
 
@@ -237,7 +245,13 @@ describe("delegatedApprovalDecisionConsumer", () => {
       details: { statusReason: null, provider: SERVICENOW_RECORD }
     });
     expect(approval()?.status).toBe(ApprovalRequestStatus.Approved);
-    expect(postApprovalTxRoutine).toHaveBeenCalledWith(expect.objectContaining({ id: APPROVAL_REQUEST_ID }), TX);
+    expect(prepareGrant).toHaveBeenCalledWith(expect.objectContaining({ id: APPROVAL_REQUEST_ID }), null);
+    expect(issueGrant).toHaveBeenCalledWith({ id: APPROVAL_REQUEST_ID }, GRANT_SPEC, null);
+    const [{ request: issuedFor, grant }] = afterGrantIssued.mock.calls[0] as unknown as [
+      { request: { id: string }; grant: unknown }
+    ];
+    expect(issuedFor.id).toBe(APPROVAL_REQUEST_ID);
+    expect(grant).toBe(GRANT);
     auditedWith(createAuditLog, {
       outcome: DelegatedApprovalDecisionOutcome.Applied,
       decision: DelegatedApprovalDecision.Approved,
@@ -253,14 +267,14 @@ describe("delegatedApprovalDecisionConsumer", () => {
 
   test("applies a rejection without granting anything", async () => {
     fetchDecision.mockResolvedValueOnce(decided(DelegatedApprovalDecision.Rejected, { notes: "Not now." }));
-    const { consumer, row, approval, postApprovalTxRoutine, createAuditLog } = buildConsumer();
+    const { consumer, row, approval, issueGrant, createAuditLog } = buildConsumer();
 
     const results = await consumer.handle([makeEvent()]);
 
     expect(results).toEqual([{ id: "event-1", status: EventResultStatus.Delivered }]);
     expect(row()?.status).toBe(DelegatedApprovalRequestStatus.Rejected);
     expect(approval()?.status).toBe(ApprovalRequestStatus.Rejected);
-    expect(postApprovalTxRoutine).not.toHaveBeenCalled();
+    expect(issueGrant).not.toHaveBeenCalled();
     auditedWith(createAuditLog, { decision: DelegatedApprovalDecision.Rejected, decisionNotes: "Not now." });
   });
 
@@ -281,7 +295,7 @@ describe("delegatedApprovalDecisionConsumer", () => {
         permissions: ["secrets: read, create, delete", "secret-folders: edit"]
       })
     );
-    const { consumer, row, approval, postApprovalTxRoutine, createAuditLog, notify } = buildConsumer();
+    const { consumer, row, approval, issueGrant, createAuditLog, notify } = buildConsumer();
 
     const [result] = await consumer.handle([makeEvent()]);
 
@@ -294,7 +308,7 @@ describe("delegatedApprovalDecisionConsumer", () => {
       details: { statusReason: result.error, provider: SERVICENOW_RECORD }
     });
     expect(approval()?.status).toBe(ApprovalRequestStatus.Cancelled);
-    expect(postApprovalTxRoutine).not.toHaveBeenCalled();
+    expect(issueGrant).not.toHaveBeenCalled();
     expect(notify).not.toHaveBeenCalled();
     auditedWith(createAuditLog, { outcome: DelegatedApprovalDecisionOutcome.Failed, reason: result.error });
   });
@@ -311,7 +325,7 @@ describe("delegatedApprovalDecisionConsumer", () => {
   });
 
   test("cancels a request whose requester was deleted without reading the decision", async () => {
-    const { consumer, row, approval, postApprovalTxRoutine, createAuditLog } = buildConsumer({
+    const { consumer, row, approval, issueGrant, createAuditLog } = buildConsumer({
       approvalRequest: { ...pendingApprovalRequest, requesterId: null }
     });
 
@@ -325,12 +339,12 @@ describe("delegatedApprovalDecisionConsumer", () => {
       details: { statusReason: result.error }
     });
     expect(approval()?.status).toBe(ApprovalRequestStatus.Cancelled);
-    expect(postApprovalTxRoutine).not.toHaveBeenCalled();
+    expect(issueGrant).not.toHaveBeenCalled();
     auditedWith(createAuditLog, { outcome: DelegatedApprovalDecisionOutcome.Failed, reason: result.error });
   });
 
   test("cancels a request whose requester left the project without reading the decision", async () => {
-    const { consumer, row, approval, postApprovalTxRoutine } = buildConsumer({ isRequesterProjectMember: false });
+    const { consumer, row, approval, issueGrant } = buildConsumer({ isRequesterProjectMember: false });
 
     const [result] = await consumer.handle([makeEvent()]);
 
@@ -339,7 +353,7 @@ describe("delegatedApprovalDecisionConsumer", () => {
     expect(fetchDecision).not.toHaveBeenCalled();
     expect(row()?.status).toBe(DelegatedApprovalRequestStatus.Failed);
     expect(approval()?.status).toBe(ApprovalRequestStatus.Cancelled);
-    expect(postApprovalTxRoutine).not.toHaveBeenCalled();
+    expect(issueGrant).not.toHaveBeenCalled();
   });
 
   test("retries while the system has not recorded a decision, telling the user why", async () => {
@@ -436,7 +450,7 @@ describe("delegatedApprovalDecisionConsumer", () => {
 
   test("records a decision that arrives after the request was cancelled, without granting", async () => {
     fetchDecision.mockResolvedValueOnce(decided(DelegatedApprovalDecision.Approved));
-    const { consumer, row, approval, postApprovalTxRoutine, createAuditLog } = buildConsumer({
+    const { consumer, row, approval, issueGrant, createAuditLog } = buildConsumer({
       approvalRequest: { ...pendingApprovalRequest, status: ApprovalRequestStatus.Cancelled }
     });
 
@@ -446,13 +460,13 @@ describe("delegatedApprovalDecisionConsumer", () => {
     expect(row()?.status).toBe(DelegatedApprovalRequestStatus.Failed);
     expect(row()?.details.statusReason).toContain("after the request was cancelled");
     expect(approval()?.status).toBe(ApprovalRequestStatus.Cancelled);
-    expect(postApprovalTxRoutine).not.toHaveBeenCalled();
+    expect(issueGrant).not.toHaveBeenCalled();
     auditedWith(createAuditLog, { outcome: DelegatedApprovalDecisionOutcome.Failed });
   });
 
   test("expires a request whose decision arrives after its deadline", async () => {
     fetchDecision.mockResolvedValueOnce(decided(DelegatedApprovalDecision.Approved));
-    const { consumer, row, approval, postApprovalTxRoutine } = buildConsumer({
+    const { consumer, row, approval, issueGrant } = buildConsumer({
       approvalRequest: { ...pendingApprovalRequest, expiresAt: new Date(Date.now() - 60_000) }
     });
 
@@ -461,7 +475,7 @@ describe("delegatedApprovalDecisionConsumer", () => {
     expect(row()?.status).toBe(DelegatedApprovalRequestStatus.Failed);
     expect(row()?.details.statusReason).toContain("expired");
     expect(approval()?.status).toBe(ApprovalRequestStatus.Expired);
-    expect(postApprovalTxRoutine).not.toHaveBeenCalled();
+    expect(issueGrant).not.toHaveBeenCalled();
   });
 
   test.each([
@@ -554,12 +568,13 @@ describe("delegatedApprovalDecisionConsumer", () => {
     "rolls back a decision that could not be applied, and explains it once attempts run out (final=$isFinalAttempt)",
     async ({ isFinalAttempt, status, statusReason }) => {
       fetchDecision.mockResolvedValueOnce(decided(DelegatedApprovalDecision.Approved));
-      const { consumer, row, approval, postApprovalTxRoutine, createAuditLog } = buildConsumer();
-      postApprovalTxRoutine.mockRejectedValueOnce(new Error("The grant could not be written."));
+      const { consumer, row, approval, issueGrant, afterGrantIssued, createAuditLog } = buildConsumer();
+      issueGrant.mockRejectedValueOnce(new Error("The grant could not be written."));
 
       const [result] = await consumer.handle([makeEvent({ isFinalAttempt })]);
 
       expect(result).toEqual({ id: "event-1", status, error: "The grant could not be written." });
+      expect(afterGrantIssued).not.toHaveBeenCalled();
       expect(row()?.status).toBe(DelegatedApprovalRequestStatus.WaitingApproval);
       expect(row()?.details.statusReason).toBe(statusReason);
       expect(row()?.decisionReadRequestedAt).toEqual(isFinalAttempt ? null : DECISION_READ_REQUESTED_AT);

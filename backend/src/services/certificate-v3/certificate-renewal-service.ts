@@ -5,6 +5,7 @@ import { Knex } from "knex";
 import { TCertificates, ProjectType } from "@app/db/schemas";
 import { TApplicationPermissionService } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TApprovalPolicyService, TApprovalRequestService } from "@app/domains/platform/approvals/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
@@ -19,9 +20,7 @@ import { isPqcAlgorithm } from "@app/lib/crypto/pqc/pqc-utils";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
-import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { CertRequestPolicyOperation } from "@app/services/approval-policy/approval-policy-enums";
-import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 import { parseCertRequestPolicyOperation } from "@app/services/approval-policy/cert-request/cert-request-policy-schemas";
 import { TCertRequestRequestData } from "@app/services/approval-policy/cert-request/cert-request-policy-types";
 import {
@@ -247,8 +246,8 @@ type TCertificateRenewalServiceFactoryDep = {
   resolveApplicationIdForProfile: TResolveApplicationIdForProfile;
   reportCertificateIssued: TReportCertificateIssued;
   resolveRequesterInfo: TResolveRequesterInfo;
-  approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "matchPolicy" | "createRequestFromPolicy">;
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findStepsByPolicyId">;
+  approvalPolicyService: Pick<TApprovalPolicyService, "matchPolicy">;
+  approvalRequestService: Pick<TApprovalRequestService, "within">;
   userDAL: Pick<TUserDALFactory, "findById">;
   machineIdentityService: Pick<TIdentityService, "findById">;
 };
@@ -367,7 +366,7 @@ export const certificateRenewalServiceFactory = ({
   reportCertificateIssued: $reportCertificateIssued,
   resolveRequesterInfo: $resolveRequesterInfo,
   approvalPolicyService,
-  approvalPolicyDAL,
+  approvalRequestService,
   userDAL,
   machineIdentityService
 }: TCertificateRenewalServiceFactoryDep) => {
@@ -1556,7 +1555,7 @@ export const certificateRenewalServiceFactory = ({
     );
 
     return holdCertificateRequestForApproval(
-      { certificateRequestDAL, approvalPolicyService },
+      { certificateRequestDAL, approvalRequestService },
       {
         approvalPolicy: approval.policy,
         projectId: originalCert.projectId,
@@ -1655,7 +1654,7 @@ export const certificateRenewalServiceFactory = ({
     if (!profile) return null;
 
     return matchCertificateRequestApprovalPolicy(
-      { approvalPolicyService, approvalPolicyDAL },
+      { approvalPolicyService },
       {
         projectId: profile.projectId,
         profileName: profile.slug,

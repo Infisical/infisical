@@ -1,3 +1,5 @@
+import type { TTransaction } from "@app/domains/lib/transactions";
+import type { TApprovalGrantSpec, TApprovalGrantView, TApprovalReads } from "@app/domains/platform/approvals/ce/module";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -79,6 +81,18 @@ export type TNotifyDelegatedDecisionDTO = {
   requestId: string;
 };
 
+// Writes the grant for a request the caller approved inside its own transaction, which already holds the request's
+// row lock. The type's prepareGrant runs before that transaction and its afterGrantIssued after the commit.
+export type TApprovalGrantIssuer = {
+  within(tx: TTransaction): {
+    issueGrant(
+      request: { id: string },
+      spec: TApprovalGrantSpec,
+      breakGlass: { bypassReason: string } | null
+    ): Promise<TApprovalGrantView>;
+  };
+};
+
 export type TSecretAccessApprovalRequestServiceFactoryDep = {
   licenseService: TLicenseService;
   projectDAL: Pick<TProjectDALFactory, "findById" | "findProjectBySlug" | "checkProjectUpgradeStatus">;
@@ -116,6 +130,8 @@ export type TSecretAccessApprovalRequestServiceFactoryDep = {
   queueService: Pick<TQueueServiceFactory, "queue">;
   secretAccessApprovalGlobalResource: Pick<
     TSecretAccessApprovalGlobalResource,
-    "canAccess" | "validateConstraints" | "postApprovalTxRoutine" | "isBreakGlassEligible" | "matchPolicy"
+    "canAccess" | "validateConstraints" | "prepareGrant" | "afterGrantIssued" | "matchPolicy"
   >;
+  approvalReads: TApprovalReads;
+  approvalGrantIssuer: TApprovalGrantIssuer;
 };

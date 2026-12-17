@@ -122,7 +122,11 @@ describe("ApprovalRequestService.createRequest", () => {
     const actor = approvalUser({ orgId: policy.organizationId });
 
     // Action
-    const { request, grantId } = await h.requests.createRequest(ApprovalPolicyType.PamAccess, requestInput(policy), actor);
+    const { request, grantId } = await h.requests.createRequest(
+      ApprovalPolicyType.PamAccess,
+      requestInput(policy),
+      actor
+    );
 
     // Assert
     expect(type.calls).toEqual([

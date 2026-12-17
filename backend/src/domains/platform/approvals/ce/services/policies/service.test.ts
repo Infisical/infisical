@@ -2,12 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
 
-import {
-  ApprovalPolicyScope,
-  ApprovalPolicyType,
-  ApprovalRequestStatus,
-  EnforcementLevel
-} from "../../models/enums";
+import { ApprovalPolicyScope, ApprovalPolicyType, ApprovalRequestStatus, EnforcementLevel } from "../../models/enums";
 import { approvalUser } from "../../testing/approval-actor-fixture";
 import { step, userApprover } from "../../testing/approvals-fixture";
 import { buildApprovals } from "../../testing/build-approvals";
@@ -196,11 +191,18 @@ describe("ApprovalPolicyService.deleteById", () => {
     await h.stores.approvalRequestStore.closePending({ ids: [decided.id] }, ApprovalRequestStatus.Expired);
 
     // Action
-    await h.policies.deleteById(policy.id, approvalUser({ orgId: policy.organizationId }), ApprovalPolicyType.PamAccess);
+    await h.policies.deleteById(
+      policy.id,
+      approvalUser({ orgId: policy.organizationId }),
+      ApprovalPolicyType.PamAccess
+    );
 
     // Assert
     const [cancelled, expired] = await h.stores.approvalRequestStore.listByIds([pending.id, decided.id]);
-    expect([cancelled.status, expired.status]).toEqual([ApprovalRequestStatus.Cancelled, ApprovalRequestStatus.Expired]);
+    expect([cancelled.status, expired.status]).toEqual([
+      ApprovalRequestStatus.Cancelled,
+      ApprovalRequestStatus.Expired
+    ]);
     expect(await h.stores.approvalPolicyStore.findById(policy.id)).toBeNull();
   });
 
@@ -212,12 +214,19 @@ describe("ApprovalPolicyService.deleteById", () => {
     const second = await h.seed.request(policy);
 
     // Action
-    await h.policies.deleteById(policy.id, approvalUser({ orgId: policy.organizationId }), ApprovalPolicyType.PamAccess);
+    await h.policies.deleteById(
+      policy.id,
+      approvalUser({ orgId: policy.organizationId }),
+      ApprovalPolicyType.PamAccess
+    );
 
     // Assert
     expect(h.events.emittedInTransaction).toHaveLength(1);
     expect(
-      h.events.emittedInTransaction[0].events.map((event) => [event.type, (event.data as { requestId: string }).requestId])
+      h.events.emittedInTransaction[0].events.map((event) => [
+        event.type,
+        (event.data as { requestId: string }).requestId
+      ])
     ).toEqual(
       expect.arrayContaining([
         ["approvals.request.cancelled", first.id],
@@ -235,7 +244,11 @@ describe("ApprovalPolicyService.deleteById", () => {
     const second = await h.seed.request(policy);
 
     // Action
-    await h.policies.deleteById(policy.id, approvalUser({ orgId: policy.organizationId }), ApprovalPolicyType.PamAccess);
+    await h.policies.deleteById(
+      policy.id,
+      approvalUser({ orgId: policy.organizationId }),
+      ApprovalPolicyType.PamAccess
+    );
 
     // Assert
     expect(type.hooks("postRejectionRoutine")).toEqual(

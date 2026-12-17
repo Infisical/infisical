@@ -77,7 +77,7 @@ type TCertificateRequestServiceFactoryDep = {
   zerosslFns: Pick<TZeroSslCertificateAuthorityFns, "cancelPendingRequest">;
   approvalRequestDAL: TRecordCertificateRequestFailureDeps["approvalRequestDAL"];
   approvalPolicyDAL: TRecordCertificateRequestFailureDeps["approvalPolicyDAL"];
-  approvalPolicyService: TRecordCertificateRequestFailureDeps["approvalPolicyService"];
+  approvalLifecycleService: TRecordCertificateRequestFailureDeps["approvalLifecycleService"];
 };
 
 export type TCertificateRequestServiceFactory = ReturnType<typeof certificateRequestServiceFactory>;
@@ -213,7 +213,7 @@ export const certificateRequestServiceFactory = ({
   zerosslFns,
   approvalRequestDAL,
   approvalPolicyDAL,
-  approvalPolicyService
+  approvalLifecycleService
 }: TCertificateRequestServiceFactoryDep) => {
   const upstreamCancelHandlers: Partial<
     Record<CaType, (args: { caId: string; metadata: string | null | undefined }) => Promise<void>>
@@ -535,7 +535,7 @@ export const certificateRequestServiceFactory = ({
         pkiApplicationDAL,
         approvalRequestDAL,
         approvalPolicyDAL,
-        approvalPolicyService
+        approvalLifecycleService
       },
       { certificateRequest, ...options }
     );

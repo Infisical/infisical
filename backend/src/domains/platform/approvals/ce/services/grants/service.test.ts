@@ -43,7 +43,9 @@ describe("ApprovalGrantService.revokeGrant", () => {
     const revoked = h.grants.revokeGrant(grant.id, {}, actor, ApprovalPolicyType.PamAccess);
 
     // Assert
-    await expect(revoked).rejects.toThrow(new RuleViolationError({ message: "Revoke this access from the account page" }));
+    await expect(revoked).rejects.toThrow(
+      new RuleViolationError({ message: "Revoke this access from the account page" })
+    );
     expect((await h.stores.approvalGrantStore.findById(grant.id))?.status).toBe(ApprovalRequestGrantStatus.Active);
   });
 
@@ -83,7 +85,13 @@ describe("ApprovalGrantService.revokeGrant", () => {
     expect(
       type
         .revokedGrants()
-        .map((call) => [call.actorId, call.grant.id, call.grant.status, call.grant.revokedByUserId, call.grant.revocationReason])
+        .map((call) => [
+          call.actorId,
+          call.grant.id,
+          call.grant.status,
+          call.grant.revokedByUserId,
+          call.grant.revocationReason
+        ])
     ).toEqual([[actor.id, grant.id, ApprovalRequestGrantStatus.Revoked, actor.id, "Done"]]);
   });
 

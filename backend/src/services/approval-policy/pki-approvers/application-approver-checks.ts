@@ -2,14 +2,14 @@ import { Knex } from "knex";
 
 import { AccessScope, OrgMembershipStatus, ResourceType } from "@app/db/schemas";
 import { ProjectMembershipRole, RESOURCE_SCOPE, ResourceMembershipRole } from "@app/db/schemas/models";
+import { ApprovalPolicyType, ApproverType } from "@app/domains/platform/approvals/ce/module";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
 import { findUsersWithOrgAccess, TOrgAccessDALs } from "@app/services/membership/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
-import { ApprovalPolicyType, ApproverType } from "../approval-policy-enums";
-import { approverKey, TApproverEntry } from "../approval-policy-fns";
+import { approverKey, TApproverEntry } from "./pki-approver-fns";
 
 // The users who can approve through each approver entry, keyed by approverKey.
 export type TApprovingPeople = Map<string, Set<string>>;

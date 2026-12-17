@@ -1,9 +1,9 @@
+import { TApprovalPolicyView } from "@app/domains/platform/approvals/ce/module";
 import {
   ApprovalAuditAction,
   ApprovalNotificationEvent,
   ApprovalPolicyType
 } from "@app/services/approval-policy/approval-policy-enums";
-import { TPamAccessPolicy } from "@app/services/approval-policy/pam-access/pam-access-policy-types";
 
 import { PamPolicyType } from "../pam/pam-policies";
 import { pamAccessApprovalResourceFactory } from "./pam-access-approval-resource";
@@ -17,7 +17,7 @@ vi.mock("@app/lib/config/env", async (importOriginal) => ({
 const ACCOUNT_ID = "6cb4b2fa-1a9f-4b31-9f2d-6f3f5f9d4a11";
 const FOLDER_ID = "9f8e7d6c-5b4a-4938-8271-6a5b4c3d2e33";
 
-const buildResource = (approvalPolicyDAL: unknown) => pamAccessApprovalResourceFactory({ approvalPolicyDAL } as never);
+const buildResource = (approvalReads: unknown = {}) => pamAccessApprovalResourceFactory({ approvalReads } as never);
 
 vi.mock("@app/lib/config/env", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -31,26 +31,30 @@ vi.mock("../pam/pam-permission", async (importOriginal) => ({
 }));
 
 describe("pam access resource: validateConstraints", () => {
-  const { validateConstraints } = buildResource({});
+  const resource = buildResource();
 
   const policy = {
     constraints: { version: 1, constraints: { accessDuration: { min: "30m", max: "8h" } } }
-  } as TPamAccessPolicy;
+  } as TApprovalPolicyView;
 
   const requestData = (duration: string) =>
     ({ accountId: ACCOUNT_ID, folderId: FOLDER_ID, duration }) as TPamAccessRequestData;
 
   test("accepts a duration inside the policy's window", () => {
-    expect(validateConstraints(policy, requestData("2h"))).toEqual({ valid: true, errors: undefined });
+    expect(resource.validateConstraints(policy, requestData("2h"))).toEqual({ valid: true, errors: undefined });
   });
 
   test("names the bound a duration missed", () => {
-    expect(validateConstraints(policy, requestData("5m")).errors).toEqual(["Access duration must be at least 30m"]);
-    expect(validateConstraints(policy, requestData("2d")).errors).toEqual(["Access duration must be at most 8h"]);
+    expect(resource.validateConstraints(policy, requestData("5m")).errors).toEqual([
+      "Access duration must be at least 30m"
+    ]);
+    expect(resource.validateConstraints(policy, requestData("2d")).errors).toEqual([
+      "Access duration must be at most 8h"
+    ]);
   });
 
   test("reports an unparseable duration rather than comparing NaN", () => {
-    const result = validateConstraints(policy, requestData("2h30m"));
+    const result = resource.validateConstraints(policy, requestData("2h30m"));
     expect(result.valid).toBe(false);
     expect(result.errors?.[0]).toContain("Invalid access duration '2h30m'");
   });
@@ -59,50 +63,49 @@ describe("pam access resource: validateConstraints", () => {
 describe("pam access resource: matchPolicy", () => {
   test("looks the policy up by the folder the account sits in", async () => {
     const policy = { id: "policy" };
-    const findByProjectId = vi.fn().mockResolvedValue([policy]);
+    const listPolicies = vi.fn().mockResolvedValue([policy]);
 
-    const matched = await buildResource({ findByProjectId }).matchPolicy("project", {
+    const matched = await buildResource().matchPolicy({ listPolicies } as never, "project", {
       accountId: ACCOUNT_ID,
       folderId: FOLDER_ID
     });
 
     expect(matched).toBe(policy);
-    expect(findByProjectId).toHaveBeenCalledWith(ApprovalPolicyType.PamAccess, "project", {
+    expect(listPolicies).toHaveBeenCalledWith({
+      type: ApprovalPolicyType.PamAccess,
+      projectId: "project",
       scopeType: "pam-folder",
       scopeId: FOLDER_ID
     });
   });
 
   test("returns null for a folder with no policy", async () => {
-    const resource = buildResource({ findByProjectId: vi.fn().mockResolvedValue([]) });
+    const reads = { listPolicies: vi.fn().mockResolvedValue([]) } as never;
 
-    await expect(resource.matchPolicy("project", { accountId: ACCOUNT_ID, folderId: FOLDER_ID })).resolves.toBeNull();
+    await expect(
+      buildResource().matchPolicy(reads, "project", { accountId: ACCOUNT_ID, folderId: FOLDER_ID })
+    ).resolves.toBeNull();
   });
 });
 
-describe("pam access resource: postApprovalTxRoutine", () => {
+describe("pam access resource: prepareGrant", () => {
   const HOUR_MS = 3_600_000;
 
   const grantFor = async (duration: string, templatePolicies: unknown) => {
-    const tx = { marker: "tx" };
     const findByIdWithDetails = vi.fn(async () => (templatePolicies === undefined ? null : { templatePolicies }));
-    const create = vi.fn(async (...args: [{ expiresAt: Date | null }, unknown]) => ({ id: "grant", ...args[0] }));
-    const { postApprovalTxRoutine } = pamAccessApprovalResourceFactory({
-      pamAccountDAL: { findByIdWithDetails },
-      approvalRequestGrantsDAL: { create }
-    } as never);
+    const resource = pamAccessApprovalResourceFactory({ pamAccountDAL: { findByIdWithDetails } } as never);
     const request = {
       id: "request",
       projectId: "project",
       type: ApprovalPolicyType.PamAccess,
+      autoApprovalEvidence: null,
       requestData: { version: 1, requestData: { accountId: ACCOUNT_ID, folderId: FOLDER_ID, duration } }
     };
     const before = Date.now();
-    await postApprovalTxRoutine!(request as never, tx as never);
-    expect(findByIdWithDetails).toHaveBeenCalledWith(ACCOUNT_ID, tx);
-    expect(create.mock.calls[0][1]).toBe(tx);
-    const expiresAt = create.mock.calls[0][0].expiresAt as Date;
-    return expiresAt.getTime() - before;
+    const spec = await resource.prepareGrant!(request as never, null);
+    expect(findByIdWithDetails).toHaveBeenCalledWith(ACCOUNT_ID);
+    expect(spec?.attributes).toEqual({ accountId: ACCOUNT_ID, folderId: FOLDER_ID, accessType: "session" });
+    return (spec!.expiresAt as Date).getTime() - before;
   };
 
   const expectTtl = (ttl: number, expectedMs: number) => {
@@ -138,10 +141,11 @@ describe("pam access resource: postApprovalTxRoutine", () => {
 });
 
 describe("pam access resource: assertCanCreateRequest", () => {
-  const PASSED = "passed the duration check";
+  // A policy with no steps fails the approver check, which runs right after the duration check.
+  const PASSED = "This folder's approval policy has no approvers configured";
 
   const create = (duration: string, templatePolicies: unknown) => {
-    const { assertCanCreateRequest } = pamAccessApprovalResourceFactory({
+    const resource = pamAccessApprovalResourceFactory({
       pamAccountDAL: {
         findByIdWithDetails: vi.fn(async () => ({
           id: ACCOUNT_ID,
@@ -150,16 +154,11 @@ describe("pam access resource: assertCanCreateRequest", () => {
           accountType: "postgres",
           templatePolicies
         }))
-      },
-      approvalPolicyDAL: {
-        findStepsByPolicyId: vi.fn(async () => {
-          throw new Error(PASSED);
-        })
       }
     } as never);
-    return assertCanCreateRequest!({
+    return resource.assertCanCreateRequest!({
       projectId: "project",
-      policy: { id: "policy" },
+      policy: { id: "policy", steps: [] },
       requestData: { accountId: ACCOUNT_ID, folderId: FOLDER_ID, duration },
       actor: { type: "user", id: "user", authMethod: null, orgId: "org" },
       hasAutoApprovalRules: false,
@@ -190,7 +189,7 @@ describe("pam access resource: assertCanCreateRequest", () => {
 
 describe("pam access resource: break-glass notification", () => {
   test("reports the granted duration when the template max cut the request short", async () => {
-    const { buildNotification } = pamAccessApprovalResourceFactory({
+    const resource = pamAccessApprovalResourceFactory({
       pamAccountDAL: {
         findByIdWithDetails: vi.fn(async () => ({
           name: "pg",
@@ -200,7 +199,7 @@ describe("pam access resource: break-glass notification", () => {
       pamFolderDAL: { findById: vi.fn(async () => ({ name: "folder" })) },
       pamFolderNotificationConfigDAL: { findByFolderId: vi.fn(async () => []) }
     } as never);
-    const notification = await buildNotification!({
+    const notification = await resource.buildNotification!({
       event: ApprovalNotificationEvent.Bypassed,
       request: {
         id: "request",
@@ -221,7 +220,7 @@ describe("pam access resource: exact durations", () => {
       pamAccountDAL: { findByIdWithDetails: vi.fn(async () => ({ name: "pg", templatePolicies: capped })) },
       pamFolderDAL: { findById: vi.fn(async () => ({ name: "folder", emailApproversOnRequest: true })) },
       pamFolderNotificationConfigDAL: { findByFolderId: vi.fn(async () => []) },
-      approvalPolicyDAL: { findById: vi.fn(async () => null), findStepsByPolicyId: vi.fn(async () => []) }
+      approvalReads: { findPolicy: vi.fn(async () => null) }
     } as never);
   const request = (duration: string) =>
     ({
@@ -240,13 +239,13 @@ describe("pam access resource: exact durations", () => {
   });
 
   test("records the capped duration in the break-glass audit event", async () => {
-    const event = await build().buildAuditEvent!({
+    const event = (await build().buildAuditEvent!({
       action: ApprovalAuditAction.RequestBypassed,
       request: request("7d"),
       grantId: "grant",
       actorId: "user",
       bypassReason: "outage"
-    } as never);
+    } as never)) as { metadata: unknown } | null;
     expect(event?.metadata).toMatchObject({ accessDuration: "1h" });
   });
 });

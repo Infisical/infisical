@@ -21,6 +21,7 @@ import { AccessControlModule } from "./platform/access-control/ce/module";
 import { AccessControlEeModule } from "./platform/access-control/ee/module";
 import { AlertingModule } from "./platform/alerting/ce/module";
 import { AppConnectionsModule } from "./platform/app-connections/ce/module";
+import { ApprovalsModule } from "./platform/approvals/ce/module";
 import { AuditLogModule } from "./platform/audit-log/ce/module";
 import { AuditLogEeModule } from "./platform/audit-log/ee/module";
 import { BillingEeModule } from "./platform/billing/ee/module";
@@ -557,6 +558,16 @@ export const createDomains = async (deps: TDomainDeps) => {
     emailDomainService: organizationsEe.emailDomainService
   });
   alerting.registerProvider(gatewayEe.alertProvider);
+  const approvals = new ApprovalsModule({
+    db: deps.db,
+    eventEmitterService: events.eventEmitterService,
+    orgPermissionService: organizations.orgPermissionService,
+    projectPermissionService,
+    groupService: accessControl.groupService,
+    groupMemberService: accessControl.groupMemberService,
+    membershipService: accessControl.membershipService,
+    userService: userAccounts.userService
+  });
   const machineIdentities = new MachineIdentitiesModule({
     db: deps.db,
     keyStore: deps.keyStore,
@@ -840,6 +851,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     instanceConfigCore,
     workflowIntegrations,
     alerting,
+    approvals,
     organizations,
     organizationsEe,
     orgManagement,

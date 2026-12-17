@@ -5,37 +5,26 @@ import {
   TSignerPermissionService
 } from "@app/domains/certificates/code-signing/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
+import { TApprovalRequestService } from "@app/domains/platform/approvals/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
-import { TChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/module";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
-import { TOrgDALFactory } from "@app/services/org/org-dal";
 
-import { dispatchApprovalNotification } from "../approval-policy/approval-notification-fns";
 import {
   TApprovalPolicyDALFactory,
   TApprovalPolicyStepApproversDALFactory,
   TApprovalPolicyStepsDALFactory
 } from "../approval-policy/approval-policy-dal";
 import {
-  ApprovalNotificationEvent,
   ApprovalPolicyScope,
   ApprovalPolicyType,
   ApprovalRequestGrantStatus,
   ApprovalRequestStatus
 } from "../approval-policy/approval-policy-enums";
-import { TApprovalResourceRegistry } from "../approval-policy/approval-policy-types";
-import {
-  TApprovalRequestDALFactory,
-  TApprovalRequestGrantsDALFactory,
-  TApprovalRequestStepEligibleApproversDALFactory,
-  TApprovalRequestStepsDALFactory
-} from "../approval-policy/approval-request-dal";
-import { createApprovalRequestWithSteps } from "../approval-policy/approval-request-fns";
+import { TApprovalRequestDALFactory, TApprovalRequestGrantsDALFactory } from "../approval-policy/approval-request-dal";
 import { CodeSigningScopeField } from "../approval-policy/code-signing/code-signing-policy-enums";
 import { normalizeCodeSigningScope } from "../approval-policy/code-signing/code-signing-policy-fns";
 import {
@@ -45,7 +34,6 @@ import {
 } from "../approval-policy/code-signing/code-signing-policy-types";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
-import { TSmtpService } from "../smtp/smtp-service";
 import { TUserDALFactory } from "../user/user-dal";
 import { TSignerDALFactory } from "./signer-dal";
 import { assertSignerInActorOrg } from "./signer-fns";
@@ -71,8 +59,6 @@ type TSignerPolicyServiceFactoryDep = {
     "create" | "find" | "findById" | "findByIdForUpdate" | "findStepsByRequestId" | "updateById" | "transaction"
   >;
   signerRequestDAL: TSignerRequestDALFactory;
-  approvalRequestStepsDAL: Pick<TApprovalRequestStepsDALFactory, "create">;
-  approvalRequestStepEligibleApproversDAL: Pick<TApprovalRequestStepEligibleApproversDALFactory, "create">;
   approvalRequestGrantsDAL: Pick<
     TApprovalRequestGrantsDALFactory,
     "create" | "find" | "findByIdForUpdate" | "updateById"
@@ -80,15 +66,11 @@ type TSignerPolicyServiceFactoryDep = {
   membershipDAL: Pick<TMembershipDALFactory, "find" | "transaction">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "find">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
-  chatDeliveryService: Pick<TChatDeliveryService, "post">;
-  approvalResources: TApprovalResourceRegistry;
+  approvalRequestService: Pick<TApprovalRequestService, "createRequestFromPolicy">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
   userDAL: Pick<TUserDALFactory, "findById" | "find">;
   machineIdentityService: Pick<TIdentityService, "findById">;
   signerPermissionService: TSignerPermissionService;
-  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
-  smtpService: Pick<TSmtpService, "sendMail">;
-  orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">;
 };
 
 export type TSignerPolicyServiceFactory = ReturnType<typeof signerPolicyServiceFactory>;
@@ -146,21 +128,15 @@ export const signerPolicyServiceFactory = ({
   approvalPolicyStepApproversDAL,
   approvalRequestDAL,
   signerRequestDAL,
-  approvalRequestStepsDAL,
-  approvalRequestStepEligibleApproversDAL,
   approvalRequestGrantsDAL,
   membershipDAL,
   membershipRoleDAL,
   userGroupMembershipDAL,
-  chatDeliveryService,
-  approvalResources,
+  approvalRequestService,
   identityGroupMembershipDAL,
   userDAL,
   machineIdentityService,
-  signerPermissionService,
-  inAppNotificationService,
-  smtpService,
-  orgDAL
+  signerPermissionService
 }: TSignerPolicyServiceFactoryDep) => {
   const $assertResourcePermission = async (
     signerId: string,
@@ -603,49 +579,43 @@ export const signerPolicyServiceFactory = ({
     });
 
     const orgId = dto.actor.org.id;
-    const requestWithSteps = await createApprovalRequestWithSteps(
-      {
-        projectId: signer.projectId,
-        organizationId: orgId,
-        policyId: policy.id,
-        policyType: ApprovalPolicyType.CertCodeSigning,
-        policySteps: steps,
-        // createApprovalRequestWithSteps wraps this in { version: 1, requestData } before persisting — pass the flat shape.
-        requestData: {
-          signerId: signer.id,
-          signerName: signer.name,
-          approvalPolicyId: policy.id,
-          justification: dto.justification,
-          requestedSignings: effectiveSignings,
-          requestedWindowDuration: effectiveWindowDuration,
-          scope
-        },
-        justification: dto.justification,
-        requesterUserId: dto.actor.principal.type === ActorType.USER ? dto.actor.principal.id : null,
-        machineIdentityId: dto.actor.principal.type === ActorType.IDENTITY ? dto.actor.principal.id : null,
-        requesterName: requester.name,
-        requesterEmail: requester.email,
+    const { request } = await approvalRequestService.createRequestFromPolicy({
+      projectId: signer.projectId,
+      organizationId: orgId,
+      policy: {
+        id: policy.id,
+        type: ApprovalPolicyType.CertCodeSigning,
         scopeType: ApprovalPolicyScope.Signer,
-        scopeId: signer.id
+        scopeId: signer.id,
+        steps: steps.map((step) => ({
+          name: step.name ?? null,
+          requiredApprovals: step.requiredApprovals,
+          notifyApprovers: step.notifyApprovers ?? null,
+          approvers: step.approvers
+        }))
       },
-      {
-        approvalRequestDAL,
-        approvalRequestStepsDAL,
-        approvalRequestStepEligibleApproversDAL
-      }
-    );
-
-    await dispatchApprovalNotification(
-      {
-        event: ApprovalNotificationEvent.Requested,
-        request: requestWithSteps,
-        resource: approvalResources[ApprovalPolicyType.CertCodeSigning]!,
-        approvers: requestWithSteps.steps[0]?.approvers ?? []
+      requestData: {
+        signerId: signer.id,
+        signerName: signer.name,
+        approvalPolicyId: policy.id,
+        justification: dto.justification,
+        requestedSignings: effectiveSignings,
+        requestedWindowDuration: effectiveWindowDuration,
+        scope
       },
-      { userGroupMembershipDAL, userDAL, orgDAL, inAppNotificationService, smtpService, chatDeliveryService }
-    );
+      justification: dto.justification,
+      requesterUserId: dto.actor.principal.type === ActorType.USER ? dto.actor.principal.id : null,
+      machineIdentityId: dto.actor.principal.type === ActorType.IDENTITY ? dto.actor.principal.id : null,
+      requesterName: requester.name,
+      requesterEmail: requester.email
+    });
 
-    return requestWithSteps;
+    // The route has no response schema, so return the stored row and steps as the duplicate branch does. Read in a
+    // transaction, which goes to the primary: the replica may not have the request yet.
+    return approvalRequestDAL.transaction(async (tx) => ({
+      ...(await approvalRequestDAL.findById(request.id, tx)),
+      steps: await approvalRequestDAL.findStepsByRequestId(request.id, tx)
+    }));
   };
 
   const preApproveSigning = async (dto: TPreApproveSigningDTO) => {

@@ -1,8 +1,8 @@
 import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
+import type { TApprovalReads, TApprovalType } from "@app/domains/platform/approvals/ce/module";
 import { EventResultStatus } from "@app/domains/platform/events/ce/module";
+import type { TApprovalGrantIssuer } from "@app/ee/services/access-approval-request/access-approval-request-types";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
-import { TApprovalResource } from "@app/services/approval-policy/approval-policy-types";
 import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { DelegatedApprovalSupportedPolicyType } from "@app/services/delegated-approval/delegated-approval-maps";
 import { TDelegatedApprovalPolicyDALFactory } from "@app/services/delegated-approval/delegated-approval-policy-dal";
@@ -46,18 +46,21 @@ export type TDelegatedApprovalDecisionAuditMetadata = {
   decided?: TDecidedDelegatedApprovalReadResult;
 };
 
+export type TDelegatedApprovalDecisionApprovalType = Pick<TApprovalType, "prepareGrant" | "afterGrantIssued">;
+
 export type TDelegatedApprovalDecisionServiceFactoryDep = {
   delegatedApprovalRequestDAL: Pick<
     TDelegatedApprovalRequestDALFactory,
     "findById" | "primaryNode" | "updateWithDetails"
   >;
   delegatedApprovalPolicyDAL: Pick<TDelegatedApprovalPolicyDALFactory, "findOne">;
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findById">;
+  approvalReads: Pick<TApprovalReads, "findPolicy">;
+  approvalGrantIssuer: TApprovalGrantIssuer;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findById" | "findByIdForUpdate" | "updateById" | "transaction">;
   connectionAccessService: Pick<TConnectionAccessService, "revealMany">;
   membershipDAL: Pick<TMembershipDALFactory, "isUserProjectMember">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-  approvalResources: Record<DelegatedApprovalSupportedPolicyType, Pick<TApprovalResource, "postApprovalTxRoutine">>;
+  approvalResources: Record<DelegatedApprovalSupportedPolicyType, TDelegatedApprovalDecisionApprovalType>;
   decisionNotifiers: Record<DelegatedApprovalSupportedPolicyType, TDelegatedApprovalDecisionNotifier>;
 };
 

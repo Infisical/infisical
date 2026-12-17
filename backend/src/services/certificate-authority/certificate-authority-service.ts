@@ -263,7 +263,7 @@ type TCertificateAuthorityServiceFactoryDep = {
   auditLogService: Pick<TAuditLogServiceFactory, "createCollapsedAuditLog" | "createAuditLog">;
   approvalRequestDAL: TRecordCertificateRequestFailureDeps["approvalRequestDAL"];
   approvalPolicyDAL: TRecordCertificateRequestFailureDeps["approvalPolicyDAL"];
-  approvalPolicyService: TRecordCertificateRequestFailureDeps["approvalPolicyService"];
+  approvalLifecycleService: TRecordCertificateRequestFailureDeps["approvalLifecycleService"];
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
 };
 
@@ -306,7 +306,7 @@ export const certificateAuthorityServiceFactory = ({
   auditLogService,
   approvalRequestDAL,
   approvalPolicyDAL,
-  approvalPolicyService,
+  approvalLifecycleService,
   oidcIssuerService,
   pkiApplicationProfileDAL,
   apiEnrollmentConfigDAL
@@ -1782,7 +1782,7 @@ export const certificateAuthorityServiceFactory = ({
               pkiApplicationDAL,
               approvalRequestDAL,
               approvalPolicyDAL,
-              approvalPolicyService
+              approvalLifecycleService
             },
             {
               certificateRequest: updated,

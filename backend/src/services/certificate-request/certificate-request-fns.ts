@@ -1,6 +1,7 @@
 import { Knex } from "knex";
 
 import { TCertificateRequests } from "@app/db/schemas";
+import { TApprovalLifecycleService } from "@app/domains/platform/approvals/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { InternalServerError } from "@app/lib/errors";
@@ -10,7 +11,6 @@ import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-app
 
 import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { ApprovalRequestStatus } from "../approval-policy/approval-policy-enums";
-import { TApprovalPolicyServiceFactory } from "../approval-policy/approval-policy-service";
 import { TApprovalRequestDALFactory } from "../approval-policy/approval-request-dal";
 import { getApprovalRequestAuditLabel } from "../approval-policy/approval-request-fns";
 import { getRenewedCertificateId } from "../approval-policy/cert-request/cert-request-policy-schemas";
@@ -96,7 +96,7 @@ export type TRecordCertificateRequestFailureDeps = Omit<
   TApprovalLookupDeps & {
     certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
     certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findById">;
-    approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "notifyApprovedActionFailed">;
+    approvalLifecycleService: Pick<TApprovalLifecycleService, "notifyApprovedActionFailed">;
   };
 
 const $findApprovalRequest = async (deps: TApprovalLookupDeps, approvalRequestId?: string | null) => {
@@ -203,8 +203,8 @@ export const recordCertificateRequestFailure = async (
   });
 
   if (!notifyApprovers || approval?.approvalRequest.status !== ApprovalRequestStatus.Approved) return;
-  await deps.approvalPolicyService.notifyApprovedActionFailed(
-    approval.approvalRequest,
+  await deps.approvalLifecycleService.notifyApprovedActionFailed(
+    { id: approval.approvalRequest.id, type: approval.approvalRequest.type },
     describeCaOperationFailure({
       action: approval.isRenewal ? "Renewing the certificate" : "Issuing the certificate",
       stage: failureStage,

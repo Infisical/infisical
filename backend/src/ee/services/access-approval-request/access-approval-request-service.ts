@@ -1,4 +1,6 @@
 import { ProjectMembershipRole } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import type { TApprovalGrantView, TApprovalRequestView } from "@app/domains/platform/approvals/ce/module";
 import { PlanFeature } from "@app/domains/platform/license/ce/module";
 import {
   ProjectPermissionActions,
@@ -23,15 +25,19 @@ import {
   ApprovalRequestStepStatus
 } from "@app/services/approval-policy/approval-policy-enums";
 import { isApprovalRequestExpired } from "@app/services/approval-policy/approval-policy-fns";
-import { TApprovalRequest } from "@app/services/approval-policy/approval-policy-types";
 import { createApprovalRequestWithSteps } from "@app/services/approval-policy/approval-request-fns";
 import {
+  getSecretAccessAllowedSelfApprovals,
   getSecretAccessRequestData,
   hasSameAccessCriteria,
+  isSecretAccessBreakGlassEligible,
   parseSecretAccessRequestData,
   validateSecretAccessConstraints
 } from "@app/services/approval-policy/secret-access/secret-access-policy-fns";
-import { TSecretAccessRequestData } from "@app/services/approval-policy/secret-access/secret-access-policy-types";
+import {
+  TSecretAccessPolicyConstraints,
+  TSecretAccessRequestData
+} from "@app/services/approval-policy/secret-access/secret-access-policy-types";
 import { AccessRequestWebhookAction, WebhookEvents } from "@app/services/webhook/webhook-types";
 
 import { externallyReviewedAccessRequestMessage } from "./access-approval-request-constants";
@@ -60,7 +66,13 @@ import {
   TRevokeAccessRequestDTO
 } from "./access-approval-request-types";
 
+// Raised under the lock when another approval landed after the read, so this one completes the request without a
+// prepared grant.
+class CompletedConcurrentlyError extends Error {}
+
 export type TSecretAccessApprovalRequestServiceFactory = ReturnType<typeof secretAccessApprovalRequestServiceFactory>;
+
+type TRequestRow = { id: string; projectId: string; requesterId?: string | null; requestData?: unknown };
 
 export const secretAccessApprovalRequestServiceFactory = ({
   projectDAL,
@@ -83,6 +95,8 @@ export const secretAccessApprovalRequestServiceFactory = ({
   secretsChatNotificationService,
   queueService,
   secretAccessApprovalGlobalResource,
+  approvalReads,
+  approvalGrantIssuer,
   licenseService
 }: TSecretAccessApprovalRequestServiceFactoryDep) => {
   const $findPolicyById = async (policyId: string, message: string) => {
@@ -103,6 +117,28 @@ export const secretAccessApprovalRequestServiceFactory = ({
     );
     if (!request) throw new NotFoundError({ message: `Access request with ID '${requestId}' not found` });
     return request;
+  };
+
+  // The secret access hooks read only the request's id, project, requester and request data, which the legacy row holds.
+  const $toRequestView = (request: TRequestRow) => request as unknown as TApprovalRequestView;
+
+  // Read before the decision's transaction, and only for the approval that should complete the request, so a refusal
+  // to grant never blocks an approval that leaves the request pending.
+  const $prepareGrantIfCompleting = async (request: TRequestRow & { currentStep: number }) => {
+    const steps = await approvalRequestStepsDAL.find({ requestId: request.id }, { sort: [["stepNumber", "asc"]] });
+    const currentStep = steps.find((step) => step.stepNumber === request.currentStep);
+    if (!currentStep || steps.some((step) => step.stepNumber > currentStep.stepNumber)) return undefined;
+
+    const stepApprovals = await approvalRequestApprovalsDAL.find({ stepId: currentStep.id });
+    const approvedCount =
+      stepApprovals.filter((approval) => approval.decision === ApprovalRequestApprovalDecision.Approved).length + 1;
+    if (approvedCount < currentStep.requiredApprovals) return undefined;
+
+    return secretAccessApprovalGlobalResource.prepareGrant($toRequestView(request));
+  };
+
+  const $afterGrantIssued = async (request: TRequestRow, grant: TApprovalGrantView | null) => {
+    if (grant) await secretAccessApprovalGlobalResource.afterGrantIssued({ request: $toRequestView(request), grant });
   };
 
   const $getActorGroupIds = async (actorId: string, orgId: string) => {
@@ -352,7 +388,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
     if (!environment) throw new NotFoundError({ message: `Environment with slug '${envSlug}' not found` });
     const envId = environment.id;
 
-    const policy = await secretAccessApprovalGlobalResource.matchPolicy(projectId, {
+    const policy = await secretAccessApprovalGlobalResource.matchPolicy(approvalReads, projectId, {
       envId,
       secretPath,
       permissions,
@@ -379,18 +415,24 @@ export const secretAccessApprovalRequestServiceFactory = ({
       throw new BadRequestError({ message: constraintValidation.errors?.join("; ") ?? "Policy constraints not met" });
     }
 
-    if (policy.constraints.constraints.requireJustification && !note?.trim()) {
+    const { constraints: policyConstraints } = policy.constraints as { constraints: TSecretAccessPolicyConstraints };
+    if (policyConstraints.requireJustification && !note?.trim()) {
       throw new BadRequestError({
         message: `Policy '${policy.name}' requires a note explaining why you need access. Add a note and submit the request again.`
       });
     }
 
-    const activeGrant = await secretAccessApprovalGlobalResource.canAccess(projectId, requestedByUserId, {
-      envId,
-      secretPath,
-      permissions,
-      isTemporary
-    });
+    const activeGrant = await secretAccessApprovalGlobalResource.canAccess(
+      approvalReads,
+      projectId,
+      requestedByUserId,
+      {
+        envId,
+        secretPath,
+        permissions,
+        isTemporary
+      }
+    );
     if (activeGrant) {
       throw new BadRequestError({ message: "You already have an active privilege with the same criteria" });
     }
@@ -406,7 +448,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
       throw new BadRequestError({ message: "You already have a pending access request with the same criteria" });
     }
 
-    const { requestExpirationTime } = policy.constraints.constraints;
+    const { requestExpirationTime } = policyConstraints;
     const parsedMs = requestExpirationTime ? ms(requestExpirationTime) : null;
     const expiresAt = parsedMs && !Number.isNaN(parsedMs) ? new Date(Date.now() + parsedMs) : null;
 
@@ -612,12 +654,13 @@ export const secretAccessApprovalRequestServiceFactory = ({
       const isEligible =
         actor.principal.type === ActorType.USER &&
         isSelfReview &&
-        (await secretAccessApprovalGlobalResource.isBreakGlassEligible({
-          policy,
+        isSecretAccessBreakGlassEligible({
+          enforcementLevel: policy.enforcementLevel,
+          allowedSelfApprovals: getSecretAccessAllowedSelfApprovals(policy),
           bypassers: policy.bypassers,
-          actor: { id: actor.principal.id },
-          userGroupIds: actorGroupIds
-        }));
+          actorUserId: actor.principal.id,
+          actorGroupIds
+        });
       if (!isEligible) {
         throw new ForbiddenRequestError({ message: "You are not permitted to bypass approval on this request" });
       }
@@ -629,7 +672,10 @@ export const secretAccessApprovalRequestServiceFactory = ({
         });
       }
 
-      const approval = await approvalRequestDAL.transaction(async (tx) => {
+      const breakGlass = { bypassReason: trimmedBypassReason };
+      const grantSpec = await secretAccessApprovalGlobalResource.prepareGrant($toRequestView(request));
+
+      const { approval, grant } = await approvalRequestDAL.transaction(async (tx) => {
         const locked = await approvalRequestDAL.findByIdForUpdate(requestId, tx);
         if (!locked || locked.status !== ApprovalRequestStatus.Pending) {
           throw new BadRequestError({ message: "The request has been closed" });
@@ -665,13 +711,17 @@ export const secretAccessApprovalRequestServiceFactory = ({
             tx
           ));
 
-        const approved = await approvalRequestDAL.updateById(requestId, { status: ApprovalRequestStatus.Approved }, tx);
-        await secretAccessApprovalGlobalResource.postApprovalTxRoutine(approved as TApprovalRequest, tx, {
-          bypassReason: trimmedBypassReason
-        });
+        await approvalRequestDAL.updateById(requestId, { status: ApprovalRequestStatus.Approved }, tx);
+        const issued = grantSpec
+          ? await approvalGrantIssuer
+              .within(sealKnexTransaction(tx))
+              .issueGrant({ id: requestId }, grantSpec, breakGlass)
+          : null;
 
-        return bypassApproval;
+        return { approval: bypassApproval, grant: issued };
       });
+
+      await $afterGrantIssued(request, grant);
 
       const actingUser = await userDAL.findById(actor.principal.id);
       if (actingUser) {
@@ -705,92 +755,119 @@ export const secretAccessApprovalRequestServiceFactory = ({
       };
     }
 
-    const { approval, nextStep } = await approvalRequestDAL.transaction(async (tx) => {
-      const locked = await approvalRequestDAL.findByIdForUpdate(requestId, tx);
-      if (!locked || locked.status !== ApprovalRequestStatus.Pending) {
-        throw new BadRequestError({ message: "The request has been closed" });
-      }
+    const review = async (grantSpec: Awaited<ReturnType<typeof $prepareGrantIfCompleting>> | undefined) =>
+      approvalRequestDAL.transaction(async (tx) => {
+        const locked = await approvalRequestDAL.findByIdForUpdate(requestId, tx);
+        if (!locked || locked.status !== ApprovalRequestStatus.Pending) {
+          throw new BadRequestError({ message: "The request has been closed" });
+        }
 
-      if (isApprovalRequestExpired(locked)) {
-        throw new BadRequestError({ message: "This access request has expired and can no longer be reviewed" });
-      }
+        if (isApprovalRequestExpired(locked)) {
+          throw new BadRequestError({ message: "This access request has expired and can no longer be reviewed" });
+        }
 
-      const steps = await approvalRequestStepsDAL.find({ requestId }, { tx, sort: [["stepNumber", "asc"]] });
-      const currentStepIndex = steps.findIndex((step) => step.stepNumber === locked.currentStep);
-      const currentStep = steps[currentStepIndex];
-      if (!currentStep) throw new BadRequestError({ message: "Current step not found" });
+        const steps = await approvalRequestStepsDAL.find({ requestId }, { tx, sort: [["stepNumber", "asc"]] });
+        const currentStepIndex = steps.findIndex((step) => step.stepNumber === locked.currentStep);
+        const currentStep = steps[currentStepIndex];
+        if (!currentStep) throw new BadRequestError({ message: "Current step not found" });
 
-      const eligibleApprovers = await approvalRequestStepEligibleApproversDAL.find({ stepId: currentStep.id }, { tx });
-      const stepApprovers = eligibleApprovers.map((approver) => ({
-        type: approver.userId ? ApproverType.User : ApproverType.Group,
-        id: (approver.userId || approver.groupId) as string
-      }));
-
-      const isSelfRejection = isSelfReview && !isApproving;
-      if (!isSelfRejection && !isPolicySubjectMatch(stepApprovers, actor.principal.id, actorGroupIds)) {
-        throw new BadRequestError({ message: "You are not a reviewer in this step" });
-      }
-
-      const stepApprovals = await approvalRequestApprovalsDAL.find({ stepId: currentStep.id }, { tx });
-      if (stepApprovals.some((a) => a.approverUserId === actor.principal.id)) {
-        throw new BadRequestError({ message: "You have already reviewed this request" });
-      }
-
-      const createdApproval = await approvalRequestApprovalsDAL.create(
-        {
-          stepId: currentStep.id,
-          approverUserId: actor.principal.id,
-          decision: isApproving ? ApprovalRequestApprovalDecision.Approved : ApprovalRequestApprovalDecision.Rejected
-        },
-        tx
-      );
-
-      if (!isApproving) {
-        await approvalRequestDAL.updateById(requestId, { status: ApprovalRequestStatus.Rejected }, tx);
-        return { approval: createdApproval, nextStep: null };
-      }
-
-      const approvedCount =
-        stepApprovals.filter((a) => a.decision === ApprovalRequestApprovalDecision.Approved).length + 1;
-      if (approvedCount < currentStep.requiredApprovals) {
-        return { approval: createdApproval, nextStep: null };
-      }
-
-      await approvalRequestStepsDAL.updateById(
-        currentStep.id,
-        { status: ApprovalRequestStepStatus.Completed, completedAt: new Date() },
-        tx
-      );
-
-      const upcomingStep = steps[currentStepIndex + 1];
-      if (upcomingStep) {
-        await approvalRequestDAL.updateById(requestId, { currentStep: locked.currentStep + 1 }, tx);
-        await approvalRequestStepsDAL.updateById(
-          upcomingStep.id,
-          { status: ApprovalRequestStepStatus.InProgress, startedAt: new Date() },
-          tx
-        );
-        const upcomingApprovers = await approvalRequestStepEligibleApproversDAL.find(
-          { stepId: upcomingStep.id },
+        const eligibleApprovers = await approvalRequestStepEligibleApproversDAL.find(
+          { stepId: currentStep.id },
           { tx }
         );
-        return {
-          approval: createdApproval,
-          nextStep: {
-            requiredApprovals: upcomingStep.requiredApprovals,
-            approvers: upcomingApprovers.map((approver) => ({
-              type: approver.userId ? ApproverType.User : ApproverType.Group,
-              id: (approver.userId || approver.groupId) as string
-            }))
-          }
-        };
-      }
+        const stepApprovers = eligibleApprovers.map((approver) => ({
+          type: approver.userId ? ApproverType.User : ApproverType.Group,
+          id: (approver.userId || approver.groupId) as string
+        }));
 
-      await approvalRequestDAL.updateById(requestId, { status: ApprovalRequestStatus.Approved }, tx);
-      await secretAccessApprovalGlobalResource.postApprovalTxRoutine(locked as TApprovalRequest, tx);
+        const isSelfRejection = isSelfReview && !isApproving;
+        if (!isSelfRejection && !isPolicySubjectMatch(stepApprovers, actor.principal.id, actorGroupIds)) {
+          throw new BadRequestError({ message: "You are not a reviewer in this step" });
+        }
 
-      return { approval: createdApproval, nextStep: null };
+        const stepApprovals = await approvalRequestApprovalsDAL.find({ stepId: currentStep.id }, { tx });
+        if (stepApprovals.some((a) => a.approverUserId === actor.principal.id)) {
+          throw new BadRequestError({ message: "You have already reviewed this request" });
+        }
+
+        const createdApproval = await approvalRequestApprovalsDAL.create(
+          {
+            stepId: currentStep.id,
+            approverUserId: actor.principal.id,
+            decision: isApproving ? ApprovalRequestApprovalDecision.Approved : ApprovalRequestApprovalDecision.Rejected
+          },
+          tx
+        );
+
+        if (!isApproving) {
+          await approvalRequestDAL.updateById(requestId, { status: ApprovalRequestStatus.Rejected }, tx);
+          return { approval: createdApproval, nextStep: null, grant: null };
+        }
+
+        const approvedCount =
+          stepApprovals.filter((a) => a.decision === ApprovalRequestApprovalDecision.Approved).length + 1;
+        if (approvedCount < currentStep.requiredApprovals) {
+          return { approval: createdApproval, nextStep: null, grant: null };
+        }
+
+        await approvalRequestStepsDAL.updateById(
+          currentStep.id,
+          { status: ApprovalRequestStepStatus.Completed, completedAt: new Date() },
+          tx
+        );
+
+        const upcomingStep = steps[currentStepIndex + 1];
+        if (upcomingStep) {
+          await approvalRequestDAL.updateById(requestId, { currentStep: locked.currentStep + 1 }, tx);
+          await approvalRequestStepsDAL.updateById(
+            upcomingStep.id,
+            { status: ApprovalRequestStepStatus.InProgress, startedAt: new Date() },
+            tx
+          );
+          const upcomingApprovers = await approvalRequestStepEligibleApproversDAL.find(
+            { stepId: upcomingStep.id },
+            { tx }
+          );
+          return {
+            approval: createdApproval,
+            nextStep: {
+              requiredApprovals: upcomingStep.requiredApprovals,
+              approvers: upcomingApprovers.map((approver) => ({
+                type: approver.userId ? ApproverType.User : ApproverType.Group,
+                id: (approver.userId || approver.groupId) as string
+              }))
+            },
+            grant: null
+          };
+        }
+
+        // The grant was prepared for an approval that left the request pending; another approval landed since.
+        if (grantSpec === undefined) throw new CompletedConcurrentlyError();
+
+        await approvalRequestDAL.updateById(requestId, { status: ApprovalRequestStatus.Approved }, tx);
+        const issued = grantSpec
+          ? await approvalGrantIssuer.within(sealKnexTransaction(tx)).issueGrant({ id: requestId }, grantSpec, null)
+          : null;
+
+        return { approval: createdApproval, nextStep: null, grant: issued };
+      });
+
+    const reviewOnce = async () => review(isApproving ? await $prepareGrantIfCompleting(request) : undefined);
+    const { approval, nextStep, grant } = await reviewOnce().catch(async (error) => {
+      if (!(error instanceof CompletedConcurrentlyError)) throw error;
+      // Legacy approved in this case. The replica the first check read can lag, so prepare the grant without it and
+      // try once more; a grant prepared for an approval that doesn't complete the request is never written.
+      return review(await secretAccessApprovalGlobalResource.prepareGrant($toRequestView(request))).catch(
+        (retryError) => {
+          if (!(retryError instanceof CompletedConcurrentlyError)) throw retryError;
+          throw new BadRequestError({
+            message: "This request changed while you were approving it. Review it again and retry."
+          });
+        }
+      );
     });
+
+    await $afterGrantIssued(request, grant);
 
     if (nextStep) {
       if (requestedByUser) {

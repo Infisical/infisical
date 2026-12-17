@@ -5,12 +5,7 @@ import { TableName, TApprovalRequestApprovals, TApprovalRequestSteps } from "@ap
 import { DatabaseError } from "@app/lib/errors";
 import { ormify, selectAllTableCols } from "@app/lib/knex";
 
-import {
-  ApprovalPolicyType,
-  ApprovalRequestGrantStatus,
-  ApprovalRequestStatus,
-  ApproverType
-} from "./approval-policy-enums";
+import { ApprovalPolicyType, ApprovalRequestStatus, ApproverType } from "./approval-policy-enums";
 
 type TLinkedRecordFilter = {
   policyId: string;
@@ -313,20 +308,6 @@ export const approvalRequestGrantsDALFactory = (db: TDbClient) => {
     }
   };
 
-  const markExpiredGrants = async () => {
-    try {
-      const result = await db(TableName.ApprovalRequestGrants)
-        .where("status", ApprovalRequestGrantStatus.Active)
-        .whereNotNull("expiresAt")
-        .where("expiresAt", "<", new Date())
-        .update({ status: ApprovalRequestGrantStatus.Expired });
-
-      return result;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Mark expired approval grants" });
-    }
-  };
-
   const findByProjectAndScope = async (filter: {
     projectId: string;
     type: string;
@@ -360,7 +341,7 @@ export const approvalRequestGrantsDALFactory = (db: TDbClient) => {
     }
   };
 
-  return { ...orm, findByIdForUpdate, markExpiredGrants, findByProjectAndScope };
+  return { ...orm, findByIdForUpdate, findByProjectAndScope };
 };
 
 // Approval Request Approvals

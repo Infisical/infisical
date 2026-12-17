@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/domains/platform/approvals/ce/module";
 import { ChatPostFailure } from "@app/domains/platform/workflow-integrations/ce/module";
 import { FakeChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-chat-delivery-service";
 import { FakeWorkflowIntegrationService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-workflow-integration-service";
@@ -10,7 +12,6 @@ import {
 import { BadRequestError } from "@app/lib/errors";
 import { LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/validator/log-safe-text";
 
-import { ApprovalPolicyType, ApprovalRequestStatus } from "../approval-policy-enums";
 import { SlackApprovalAction } from "./approval-slack-dm-fns";
 import {
   approvalSlackInteractionServiceFactory,
@@ -46,8 +47,8 @@ const arrange = ({
         slackChannelId: "D1"
       })
     },
-    approvalRequestDAL: {
-      findById: vi
+    approvalReads: {
+      findRequest: vi
         .fn()
         .mockResolvedValue({ id: "request-1", type: ApprovalPolicyType.PamAccess, status: requestStatus })
     },
@@ -62,11 +63,13 @@ const arrange = ({
     actorContextService: {
       forPrincipal: vi.fn(async ({ principal }: { principal: unknown }) => ({ principal, org: { id: "org-1" } }))
     },
-    approvalPolicyService: { approveRequest, rejectRequest, buildAuditEvent: vi.fn().mockResolvedValue(null) },
+    approvalDecisionService: { approveRequest, rejectRequest },
+    approvalAccessService: { buildAuditEvent: vi.fn().mockResolvedValue(null) },
     auditLogService: { createAuditLog: vi.fn() },
-    resources: {
-      [ApprovalPolicyType.PamAccess]: { allowsSlackDecisions: vi.fn().mockResolvedValue(allowsSlackDecisions) }
-    }
+    findType: (type: string) =>
+      type === ApprovalPolicyType.PamAccess
+        ? { allowsSlackDecisions: vi.fn().mockResolvedValue(allowsSlackDecisions) }
+        : undefined
   } as unknown as TApprovalSlackInteractionServiceDep;
 
   const replies = () => chatDeliveryService.ephemerals.map(({ text }) => text);
@@ -246,6 +249,19 @@ describe("approvalSlackInteractionService error replies", () => {
 
     // Assert
     expect(replies()).toContain("Couldn't approve this request. The account has moved");
+  });
+
+  it("should show the message of a refusal from Approvals", async () => {
+    // Setup
+    const { service, replies } = arrange({
+      approveError: new RuleViolationError({ message: "Request is not pending" })
+    });
+
+    // Action
+    await service.handle(approveClick());
+
+    // Assert
+    expect(replies()).toContain("Couldn't approve this request. Request is not pending");
   });
 
   it("should hide the message of an unexpected error", async () => {

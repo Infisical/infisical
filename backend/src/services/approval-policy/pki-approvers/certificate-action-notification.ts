@@ -1,11 +1,10 @@
+import { ApprovalNotificationEvent, TApprovalType } from "@app/domains/platform/approvals/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { getCertificateDisplayName } from "@app/services/certificate/certificate-fns";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 
 import { isDecision } from "../approval-notification-fns";
-import { ApprovalNotificationEvent } from "../approval-policy-enums";
-import { TApprovalResource } from "../approval-policy-types";
 import { buildCertManagerApprovalUrl } from "./cert-manager-approval-url";
 import { CERTIFICATE_ACTIONS, TCertificateActionPolicyType } from "./certificate-action-policy-fns";
 import { buildPkiDecisionNotification } from "./pki-decision-notification";
@@ -13,7 +12,7 @@ import { buildPkiDecisionNotification } from "./pki-decision-notification";
 type TNamedCertificate = Parameters<typeof getCertificateDisplayName>[0];
 
 export const buildCertificateActionNotification =
-  (policyType: TCertificateActionPolicyType): NonNullable<TApprovalResource["buildNotification"]> =>
+  (policyType: TCertificateActionPolicyType): NonNullable<TApprovalType["buildNotification"]> =>
   async ({ event, request, decidedBy, comment, failureReason }) => {
     const { label, noun, verb } = CERTIFICATE_ACTIONS[policyType];
     const certificateName = getCertificateDisplayName(

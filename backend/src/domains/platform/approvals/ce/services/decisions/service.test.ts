@@ -218,9 +218,9 @@ describe("ApprovalDecisionService.rejectRequest", () => {
     // Assert
     const stored = await h.stores.approvalRequestStore.findById(request.id);
     expect(stored?.status).toBe(ApprovalRequestStatus.Rejected);
-    expect(stored?.steps[0].approvals.map((approval) => [approval.approverUserId, approval.decision, approval.comment])).toEqual([
-      [approvers[0].id, ApprovalRequestApprovalDecision.Rejected, "Not today"]
-    ]);
+    expect(
+      stored?.steps[0].approvals.map((approval) => [approval.approverUserId, approval.decision, approval.comment])
+    ).toEqual([[approvers[0].id, ApprovalRequestApprovalDecision.Rejected, "Not today"]]);
   });
 
   test("should run the rejection routine and issue no grant", async () => {

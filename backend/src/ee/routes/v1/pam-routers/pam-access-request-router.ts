@@ -14,6 +14,7 @@ import {
   ApprovalPolicyType,
   ApproverType
 } from "@app/services/approval-policy/approval-policy-enums";
+import { asAuditEvent } from "@app/services/approval-policy/approvals-legacy-shapes";
 import {
   AutoApprovalInputDetailsSchema,
   AutoApprovalInputValuesSchema,
@@ -156,11 +157,14 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
       }
 
       if (result.request.autoApprovedAt) {
-        const autoApprovedEvent = await server.services.approvalPolicy.buildAuditEvent({
-          action: ApprovalAuditAction.RequestAutoApproved,
-          request: result.request,
-          actorId: req.actor.id
-        });
+        const autoApprovedEvent = asAuditEvent(
+          await server.services.approvals.approvalAccessService.buildAuditEvent({
+            action: ApprovalAuditAction.RequestAutoApproved,
+            request: result.request,
+            grantId: result.grantId,
+            actorId: req.actor.id
+          })
+        );
         if (autoApprovedEvent) {
           await server.services.auditLog.createAuditLog({
             ...req.auditLogInfo,

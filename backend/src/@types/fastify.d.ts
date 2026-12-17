@@ -6,6 +6,7 @@ import { TUsers } from "@app/db/schemas";
 import { TAgentVaultAccessService, TAgentVaultUsageService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TBlocklistService } from "@app/domains/domains";
 import { TProviderLookups } from "@app/domains/platform/app-connections/ce/module";
+import type { ApprovalsModule } from "@app/domains/platform/approvals/ce/module";
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -105,7 +106,6 @@ import { TIdentityLoginRateLimit } from "@app/server/plugins/identity-login-rate
 import { TSecretsOrgBudget } from "@app/server/plugins/secrets-org-budget";
 import { TAiServiceFactory } from "@app/services/ai/ai-service";
 import { TAnnouncementServiceFactory } from "@app/services/announcement/announcement-service";
-import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 import { TAuthSignupFactory } from "@app/services/auth/auth-signup-service";
 import { TCertManagerExportServiceFactory } from "@app/services/cert-manager-export/cert-manager-export-service";
 import { TCertManagerInstanceServiceFactory } from "@app/services/cert-manager-instance/cert-manager-instance-service";
@@ -465,7 +465,7 @@ declare module "fastify" {
     convertor: TConvertorServiceFactory;
     subOrganization: TSubOrgServiceFactory;
     pkiAlertV2: TPkiAlertV2ServiceFactory;
-    approvalPolicy: TApprovalPolicyServiceFactory;
+    approvals: ApprovalsModule;
     ai: TAiServiceFactory;
     delegatedApproval: TDelegatedApprovalServiceFactory;
     delegatedApprovalCallback: TDelegatedApprovalCallbackServiceFactory;

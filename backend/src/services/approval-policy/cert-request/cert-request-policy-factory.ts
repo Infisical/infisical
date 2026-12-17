@@ -1,4 +1,16 @@
+import {
+  ApprovalAuditAction,
+  ApprovalNotificationEvent,
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  ApprovalRequestStatus,
+  CertRequestPolicyOperation,
+  TApprovalLifecycleService,
+  TApprovalReads,
+  TApprovalType
+} from "@app/domains/platform/approvals/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -18,25 +30,16 @@ import { TCertificateApprovalService } from "@app/services/certificate-v3/certif
 import { TCertificateRenewalServiceFactory } from "@app/services/certificate-v3/certificate-renewal-service";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
+import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { isDecision } from "../approval-notification-fns";
-import { TApprovalPolicyDALFactory } from "../approval-policy-dal";
-import {
-  ApprovalAuditAction,
-  ApprovalNotificationEvent,
-  ApprovalPolicyScope,
-  ApprovalPolicyType,
-  ApprovalRequestStatus,
-  CertRequestPolicyOperation
-} from "../approval-policy-enums";
-import { TApprovalPolicyServiceFactory } from "../approval-policy-service";
-import { TApprovalResource } from "../approval-policy-types";
 import { getApprovalRequestAuditLabel } from "../approval-request-fns";
 import { findLiveApproverEntries, PKI_APPROVER_RULES } from "../pki-approvers/application-approver-checks";
 import { buildCertManagerApprovalUrl } from "../pki-approvers/cert-manager-approval-url";
+import { buildCertificateApprovalPlanGate } from "../pki-approvers/certificate-action-policy-fns";
 import { buildPkiDecisionNotification } from "../pki-approvers/pki-decision-notification";
 import {
   getRenewedCertificateId,
@@ -51,8 +54,8 @@ import {
 } from "./cert-request-policy-types";
 
 type TCertRequestApprovalResourceDep = {
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findByProjectId" | "findById" | "primaryNode">;
-  approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "notifyApprovedActionFailed">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "notifyApprovedActionFailed">;
+  approvalReads: Pick<TApprovalReads, "findPolicy">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   certificateApprovalService: TCertificateApprovalService;
   certificateRequestDAL: Pick<TCertificateRequestDALFactory, "updateById" | "findById" | "transitionFromPending">;
@@ -65,11 +68,13 @@ type TCertRequestApprovalResourceDep = {
   membershipDAL: Pick<TMembershipDALFactory, "find">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "find">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
+  orgDAL: Pick<TOrgDALFactory, "primaryNode">;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export const certRequestApprovalResourceFactory = ({
-  approvalPolicyDAL,
-  approvalPolicyService,
+  approvalLifecycleService,
+  approvalReads,
   auditLogService,
   certificateApprovalService,
   certificateRequestDAL,
@@ -78,20 +83,21 @@ export const certRequestApprovalResourceFactory = ({
   telemetryService,
   membershipDAL,
   membershipRoleDAL,
-  userGroupMembershipDAL
-}: TCertRequestApprovalResourceDep): TApprovalResource<
-  TCertRequestPolicyInputs,
-  TCertRequestPolicy,
-  TCertRequestRequestData
-> => ({
-  matchPolicy: async (projectId, inputs) => {
-    const policies = await approvalPolicyDAL.findByProjectId(ApprovalPolicyType.CertRequest, projectId);
+  userGroupMembershipDAL,
+  orgDAL,
+  licenseService
+}: TCertRequestApprovalResourceDep): TApprovalType => ({
+  type: ApprovalPolicyType.CertRequest,
+
+  matchPolicy: async (reads, projectId, rawInputs) => {
+    const inputs = rawInputs as TCertRequestPolicyInputs;
+    const policies = await reads.listPolicies({ type: ApprovalPolicyType.CertRequest, projectId });
 
     const inputAppId = inputs.applicationId ?? null;
     const expectedScopeType = inputAppId ? ApprovalPolicyScope.PkiApplication : null;
     // An Issuance policy also holds renewals that change the certificate, so a renewal can match either kind.
     const isRenewal = inputs.operation === CertRequestPolicyOperation.Renewal;
-    const candidates = (policies as TCertRequestPolicy[]).filter(
+    const candidates = policies.filter(
       (p) =>
         p.isActive &&
         (p.scopeType ?? null) === expectedScopeType &&
@@ -100,7 +106,9 @@ export const certRequestApprovalResourceFactory = ({
     );
 
     const covering = candidates.filter((p) =>
-      p.conditions.conditions.some((c) => c.profileNames.includes(inputs.profileName))
+      (p.conditions.conditions as TCertRequestPolicy["conditions"]["conditions"]).some((c) =>
+        c.profileNames.includes(inputs.profileName)
+      )
     );
 
     // A Renewal policy holds every renewal, which includes everything an Issuance policy would hold of it.
@@ -126,7 +134,7 @@ export const certRequestApprovalResourceFactory = ({
         message: `This is ${storedOperation === CertRequestPolicyOperation.Issuance ? "an issuance" : "a renewal"} policy, and constraints.operation can't be changed after a policy is created. Leave constraints.operation out of the update, or create a new ${operation} policy.`
       });
     }
-    return { ...stored, ...update };
+    return { ...(stored as TCertRequestPolicyConstraints | undefined), ...(update as TCertRequestPolicyConstraints) };
   },
 
   // A request saves its approvers when it is raised, so someone removed from the Application since then (or, for a
@@ -140,7 +148,7 @@ export const certRequestApprovalResourceFactory = ({
         applicationId: request.scopeType === ApprovalPolicyScope.PkiApplication ? (request.scopeId ?? null) : null
       },
       approvers,
-      approvalPolicyDAL.primaryNode()
+      orgDAL.primaryNode()
     ),
 
   // Cert approvals notify approvers when raised, the requester when decided, and everyone when the approved action
@@ -218,11 +226,10 @@ export const certRequestApprovalResourceFactory = ({
     };
   },
 
-  buildTelemetryEvent: async ({ action, request, distinctId, decision }) =>
+  buildTelemetryEvent: async ({ action, request, decision }) =>
     action === ApprovalAuditAction.RequestReviewed
       ? {
           event: PostHogEventTypes.PkiApprovalRequestReviewed,
-          distinctId,
           organizationId: request.organizationId,
           properties: { decision: decision ?? "", orgId: request.organizationId, projectId: request.projectId }
         }
@@ -267,7 +274,7 @@ export const certRequestApprovalResourceFactory = ({
       // means there's no failure to report. It's read from the primary, since a replica may not show that write yet.
       const failedRequest =
         (await certificateRequestDAL.transitionFromPending(certReqId, CertificateRequestStatus.FAILED, errorMessage)) ??
-        (await certificateRequestDAL.findById(certReqId, approvalPolicyDAL.primaryNode()));
+        (await certificateRequestDAL.findById(certReqId, orgDAL.primaryNode()));
       if (failedRequest?.status !== CertificateRequestStatus.FAILED) {
         logger.error(
           { error, certificateRequestId: certReqId, approvalRequestId: request.id },
@@ -284,8 +291,8 @@ export const certRequestApprovalResourceFactory = ({
       });
       // External CAs are only reached from a background job, and internal-CA signing is Infisical's own, so a
       // failure here never names a CA.
-      await approvalPolicyService.notifyApprovedActionFailed(
-        request,
+      await approvalLifecycleService.notifyApprovedActionFailed(
+        { id: request.id, type: request.type },
         describeCaOperationFailure({
           action: renewedCertificateId ? "Renewing the certificate" : "Issuing the certificate",
           stage: CaOperationFailureStage.Infisical,
@@ -307,7 +314,7 @@ export const certRequestApprovalResourceFactory = ({
         const isIssued = renewed.status === CertificateRequestStatus.ISSUED;
         // The policy only labels the event, so failing to read it mustn't lose the event.
         const policy = request.policyId
-          ? await approvalPolicyDAL.findById(request.policyId).catch(() => undefined)
+          ? await approvalReads.findPolicy(request.policyId).catch(() => undefined)
           : undefined;
         await auditLogService.createAuditLog({
           projectId: request.projectId,
@@ -351,6 +358,8 @@ export const certRequestApprovalResourceFactory = ({
       });
     }
   },
+
+  beforeCreatePolicy: buildCertificateApprovalPlanGate(licenseService),
 
   postRejectionRoutine: async (request) => {
     const { certificateRequestId: certReqId, renewal } = request.requestData.requestData as TCertRequestRequestData;

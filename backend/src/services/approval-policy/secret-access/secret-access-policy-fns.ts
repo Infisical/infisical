@@ -9,13 +9,7 @@ import { ms } from "@app/lib/ms";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 
-import {
-  ApprovalPolicyType,
-  ApprovalRequestGrantStatus,
-  ApproverType,
-  EnforcementLevel
-} from "../approval-policy-enums";
-import { TApprovalRequestGrantsDALFactory } from "../approval-request-dal";
+import { ApproverType, EnforcementLevel } from "../approval-policy-enums";
 import {
   SecretAccessPolicyConstraintsSchema,
   SecretAccessPolicyRequestDataSchema
@@ -151,62 +145,43 @@ export const getSecretAccessGrantWindow = (
   };
 };
 
-type TCreateSecretAccessGrantWithPrivilegeDep = {
-  approvalRequestGrantsDAL: Pick<TApprovalRequestGrantsDALFactory, "create">;
-  additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "create">;
-};
-
-export const createSecretAccessGrantWithPrivilege = async (
+export const createSecretAccessPrivilege = async (
   {
     projectId,
-    requestId,
     granteeUserId,
+    grantId,
     data,
-    breakGlass
+    grantedAt,
+    expiresAt
   }: {
     projectId: string;
-    requestId: string;
     granteeUserId: string;
+    grantId: string;
     data: TSecretAccessRequestData;
-    breakGlass?: { bypassReason: string };
+    grantedAt: Date;
+    expiresAt: Date | null;
   },
-  { approvalRequestGrantsDAL, additionalPrivilegeDAL }: TCreateSecretAccessGrantWithPrivilegeDep,
+  { additionalPrivilegeDAL }: { additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "create"> },
   tx: Knex
 ) => {
-  const grantWindow = getSecretAccessGrantWindow(data);
+  const grantWindow = getSecretAccessGrantWindow(data, grantedAt);
 
-  const grant = await approvalRequestGrantsDAL.create(
-    {
-      projectId,
-      requestId,
-      granteeUserId,
-      status: ApprovalRequestGrantStatus.Active,
-      type: ApprovalPolicyType.SecretAccess,
-      attributes: data,
-      expiresAt: grantWindow?.endTime ?? null,
-      isBreakGlass: Boolean(breakGlass),
-      bypassReason: breakGlass?.bypassReason ?? null
-    },
-    tx
-  );
-
-  await additionalPrivilegeDAL.create(
+  return additionalPrivilegeDAL.create(
     {
       actorUserId: granteeUserId,
       projectId,
       name: `requested-privilege-${slugify(alphaNumericNanoId(12))}`,
       permissions: JSON.stringify(data.permissions),
-      grantId: grant.id,
+      grantId,
       ...(grantWindow && {
         isTemporary: true,
         temporaryMode: TemporaryPermissionMode.Relative,
         temporaryRange: grantWindow.temporaryRange,
         temporaryAccessStartTime: grantWindow.startTime,
-        temporaryAccessEndTime: grantWindow.endTime
+        // The grant's own expiry, so the privilege never outlives it.
+        temporaryAccessEndTime: expiresAt ?? grantWindow.endTime
       })
     },
     tx
   );
-
-  return grant;
 };

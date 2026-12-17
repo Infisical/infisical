@@ -1227,7 +1227,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     try {
       // Every session cancellation this delete triggers is held back until COMMIT: the delete can still
       // fail on the rotationAccountId FK guard below, and a cut tunnel can't be brought back.
-      let sendSessionCancellations: (() => void) | undefined;
+      let sendSessionCancellations: (() => Promise<void>) | undefined;
 
       const deleted = await pamAccountDAL.transaction(async (tx) => {
         const memberships = await membershipDAL.find(
@@ -1275,15 +1275,15 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
           });
         }
 
-        sendSessionCancellations = () => {
-          sendGrantCancellations();
+        sendSessionCancellations = async () => {
+          await sendGrantCancellations();
           sendSweepCancellations?.();
         };
 
         return pamAccountDAL.deleteById(accountId, tx);
       });
 
-      sendSessionCancellations?.();
+      await sendSessionCancellations?.();
       return deleted;
     } catch (err) {
       if (hasPostgresErrorCode(err, DatabaseErrorCode.ForeignKeyViolation)) {

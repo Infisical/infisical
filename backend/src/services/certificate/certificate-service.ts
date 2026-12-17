@@ -11,6 +11,13 @@ import {
 } from "@app/domains/certificates/cert-manager/ce/module";
 import { Actor, type TActorContext, type TPrincipalActor } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import {
+  TApprovalLifecycleService,
+  TApprovalPolicyService,
+  TApprovalRequestService,
+  TApprovalRequestView
+} from "@app/domains/platform/approvals/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Meter, TLicenseService, TUsageMeteringService } from "@app/domains/platform/license/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
@@ -41,14 +48,6 @@ import { ms } from "@app/lib/ms";
 import { Pkcs12PasswordSchema } from "@app/lib/validator/password-policy";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
-import {
-  formatApproverCount,
-  getStepShortfall,
-  isApprovalRequestExpired,
-  StepShortfallKind
-} from "@app/services/approval-policy/approval-policy-fns";
-import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
-import { TApprovalRequest } from "@app/services/approval-policy/approval-policy-types";
 import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import {
   getApprovalRequestAuditLabel,
@@ -62,6 +61,12 @@ import {
   TCertificateActionPolicyType
 } from "@app/services/approval-policy/pki-approvers/certificate-action-policy-fns";
 import { TMatchedCertificateActionPolicy } from "@app/services/approval-policy/pki-approvers/certificate-action-policy-types";
+import {
+  formatApproverCount,
+  getStepShortfall,
+  isApprovalRequestExpired,
+  StepShortfallKind
+} from "@app/services/approval-policy/pki-approvers/pki-approver-fns";
 import type { TCaKeySourceServiceFactory } from "@app/services/certificate-authority/ca-key-source/ca-key-source-service";
 import { TCertificateAuthorityCertDALFactory } from "@app/services/certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
@@ -283,10 +288,9 @@ type TCertificateServiceFactoryDep = {
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry" | "deleteItem" | "acquireLock">;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "buildSigner">;
   internalCertificateAuthorityDAL: Pick<TInternalCertificateAuthorityDALFactory, "update">;
-  approvalPolicyService: Pick<
-    TApprovalPolicyServiceFactory,
-    "matchPolicy" | "isPendingRequestUndecidable" | "createRequestFromPolicy" | "notifyApprovedActionFailed"
-  >;
+  approvalPolicyService: Pick<TApprovalPolicyService, "matchPolicy">;
+  approvalRequestService: Pick<TApprovalRequestService, "within">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "notifyApprovedActionFailed">;
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findById">;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "update" | "findByIdForUpdate">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
@@ -350,6 +354,8 @@ export const certificateServiceFactory = ({
   actorContextService,
   orgDAL,
   approvalPolicyService,
+  approvalRequestService,
+  approvalLifecycleService,
   approvalPolicyDAL,
   approvalRequestDAL,
   telemetryService
@@ -839,7 +845,11 @@ export const certificateServiceFactory = ({
         const expired = isApprovalRequestExpired(locked);
         // A request keeps the approvers it was raised with. Once too few of them can approve, it would block every
         // request for this certificate until it expires, which a policy with no maximum TTL never does.
-        const undecidable = !expired && (await approvalPolicyService.isPendingRequestUndecidable(locked.id, tx));
+        const undecidable =
+          !expired &&
+          (
+            await approvalRequestService.within(sealKnexTransaction(tx)).findUndecidablePendingRequestIds([locked.id])
+          ).has(locked.id);
         if (!expired && !undecidable) {
           throw new BadRequestError({
             message: `A ${noun} of certificate '${certificateName}' is already waiting for approval.`
@@ -855,16 +865,26 @@ export const certificateServiceFactory = ({
         if (undecidable) replacedRequest = closed;
       }
 
-      const created = await approvalPolicyService.createRequestFromPolicy({
+      const created = await approvalRequestService.within(sealKnexTransaction(tx)).createRequestFromPolicy({
         projectId,
         organizationId: actor.org.id,
-        policy,
+        policy: {
+          id: policy.id,
+          type: policy.type,
+          scopeType: policy.scopeType ?? null,
+          scopeId: policy.scopeId ?? null,
+          steps: policy.steps.map((step) => ({
+            name: step.name ?? null,
+            requiredApprovals: step.requiredApprovals,
+            notifyApprovers: step.notifyApprovers ?? null,
+            approvers: step.approvers
+          }))
+        },
         requestData,
         justification: null,
         expiresAt: policy.maxRequestTtl ? new Date(Date.now() + ms(policy.maxRequestTtl)) : null,
         ...requester,
-        deferApproverNotification: true,
-        tx
+        deferApproverNotification: true
       });
       return { created, replaced: replacedRequest };
     });
@@ -1745,7 +1765,7 @@ export const certificateServiceFactory = ({
   // Revocation and deletion record an approved request's outcome the same way: as the platform, labelled with names
   // that are read best effort, with a failure audited and notified and a success counted for the requester.
   const $approvedActionRecorder = (
-    approvalRequest: TApprovalRequest,
+    approvalRequest: TApprovalRequestView,
     policyType: TCertificateActionPolicyType,
     certificateId: string
   ) => {
@@ -1769,7 +1789,10 @@ export const certificateServiceFactory = ({
         } catch (error) {
           logger.error(error, `Failed to record a failed approved ${noun}'s audit event ${logContext}`);
         }
-        await approvalPolicyService.notifyApprovedActionFailed(approvalRequest, reason);
+        await approvalLifecycleService.notifyApprovedActionFailed(
+          { id: approvalRequest.id, type: approvalRequest.type },
+          reason
+        );
       },
       sendRequesterTelemetry: async (payload: TCertificateRevokedEvent | TCertificateDeletedEvent) => {
         const distinctId = approvalRequest.machineIdentityId
@@ -1805,7 +1828,7 @@ export const certificateServiceFactory = ({
   // Otherwise a member removed from the Application or the org, or whose role lost the request action, gets it done
   // in their name. Returns why the action can't run, or null when it can.
   const $findRequesterRefusal = async (
-    approvalRequest: TApprovalRequest,
+    approvalRequest: TApprovalRequestView,
     policyType: TCertificateActionPolicyType,
     applicationId: string
   ): Promise<string | null> => {
@@ -1861,7 +1884,7 @@ export const certificateServiceFactory = ({
     R extends { certificateId: string; applicationId: string },
     O extends { kind: string }
   >(
-    approvalRequest: TApprovalRequest,
+    approvalRequest: TApprovalRequestView,
     policyType: TCertificateActionPolicyType,
     {
       perform,
@@ -2037,7 +2060,7 @@ export const certificateServiceFactory = ({
   };
 
   const $revokeForApproval = async (
-    approvalRequest: TApprovalRequest,
+    approvalRequest: TApprovalRequestView,
     requestData: TCertRevocationRequestData
   ): Promise<TApprovedRevocationOutcome> => {
     const { certificateId, revocationReason } = requestData;
@@ -2078,7 +2101,7 @@ export const certificateServiceFactory = ({
   };
 
   const $recordApprovedRevocation = async (
-    approvalRequest: TApprovalRequest,
+    approvalRequest: TApprovalRequestView,
     { certificateId, commonName, serialNumber, applicationId, revocationReason }: TCertRevocationRequestData,
     outcome: TApprovedRevocationOutcome
   ) => {
@@ -2133,7 +2156,7 @@ export const certificateServiceFactory = ({
     });
   };
 
-  const revokeApprovedCertificate = (approvalRequest: TApprovalRequest) =>
+  const revokeApprovedCertificate = (approvalRequest: TApprovalRequestView) =>
     $runApprovedCertificateAction(approvalRequest, ApprovalPolicyType.CertRevocation, {
       perform: (requestData: TCertRevocationRequestData) => $revokeForApproval(approvalRequest, requestData),
       findSettledOutcome: async (requestData) => (await $readApprovedRevocationTarget(requestData)).settled,
@@ -2142,7 +2165,7 @@ export const certificateServiceFactory = ({
     });
 
   const $deleteForApproval = async (
-    approvalRequest: TApprovalRequest,
+    approvalRequest: TApprovalRequestView,
     {
       certificateId,
       commonName,
@@ -2206,7 +2229,7 @@ export const certificateServiceFactory = ({
   };
 
   const $recordApprovedDeletion = async (
-    approvalRequest: TApprovalRequest,
+    approvalRequest: TApprovalRequestView,
     { certificateId, commonName, friendlyName, serialNumber, applicationId }: TCertDeletionRequestData,
     outcome: TApprovedDeletionOutcome
   ) => {
@@ -2273,7 +2296,7 @@ export const certificateServiceFactory = ({
     });
   };
 
-  const deleteApprovedCertificate = (approvalRequest: TApprovalRequest) =>
+  const deleteApprovedCertificate = (approvalRequest: TApprovalRequestView) =>
     $runApprovedCertificateAction(approvalRequest, ApprovalPolicyType.CertDeletion, {
       perform: (requestData: TCertDeletionRequestData) => $deleteForApproval(approvalRequest, requestData),
       findSettledOutcome: async ({ certificateId }): Promise<TApprovedDeletionOutcome | null> => {

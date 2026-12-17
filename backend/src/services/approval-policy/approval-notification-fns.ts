@@ -1,4 +1,8 @@
-import { TApprovalRequests } from "@app/db/schemas";
+import type {
+  TApprovalNotification,
+  TApprovalRequestView,
+  TApprovalType
+} from "@app/domains/platform/approvals/ce/module";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/module";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
@@ -15,7 +19,6 @@ import {
   ApprovalRequestClosure,
   ApproverType
 } from "./approval-policy-enums";
-import { TApprovalNotification, TApprovalResource } from "./approval-policy-types";
 import { isActiveOrgMember } from "./approval-request-fns";
 import { sendApprovalSlackDirectMessages, TApprovalSlackDmDeps } from "./slack-direct-message/approval-slack-dm-fns";
 
@@ -55,7 +58,7 @@ export const isDecision = (
 // The requester's notifications go only to a requester who is still an active member of the request's organization.
 // A failed lookup leaves only the requester out, so the approvers and chat channels still get their notices.
 const findActiveRequester = async (
-  request: TApprovalRequests,
+  request: TApprovalRequestView,
   { orgDAL }: Pick<TApprovalNotificationDeps, "orgDAL">
 ) => {
   if (!request.requesterId) return null;
@@ -72,7 +75,7 @@ const findActiveRequester = async (
 
 // A requester who decided their own request already knows the outcome.
 const findDecisionRecipient = async (
-  request: TApprovalRequests,
+  request: TApprovalRequestView,
   actorId: string | undefined,
   deps: Pick<TApprovalNotificationDeps, "orgDAL">
 ) => (request.requesterId && request.requesterId !== actorId ? findActiveRequester(request, deps) : null);
@@ -80,7 +83,7 @@ const findDecisionRecipient = async (
 // Only the notice's wording needs the name, so a failed lookup sends the notice without it.
 const findDeciderName = async (
   actorId: string,
-  request: TApprovalRequests,
+  request: TApprovalRequestView,
   { userDAL }: Pick<TApprovalNotificationDeps, "userDAL">
 ) => {
   try {
@@ -98,7 +101,7 @@ const findDeciderName = async (
 
 const resolveRecipients = async (
   event: ApprovalNotificationEvent,
-  request: TApprovalRequests,
+  request: TApprovalRequestView,
   approvers: { type: ApproverType; id: string }[],
   actorId: string | undefined,
   decisionRecipient: string | null,
@@ -131,7 +134,7 @@ const resolveRecipients = async (
 const deliverToUsers = async (
   content: TApprovalNotification,
   recipientIds: Set<string>,
-  request: TApprovalRequests,
+  request: TApprovalRequestView,
   { userDAL, inAppNotificationService, smtpService }: TApprovalNotificationDeps
 ) => {
   if (recipientIds.size === 0) return;
@@ -154,7 +157,7 @@ const deliverToUsers = async (
 
 const deliverToChat = async (
   content: TApprovalNotification,
-  request: TApprovalRequests,
+  request: TApprovalRequestView,
   { chatDeliveryService }: TApprovalNotificationDeps
 ) => {
   for (const delivery of content.chat ?? []) {
@@ -190,8 +193,8 @@ export const dispatchApprovalNotification = async (
     failureReason
   }: {
     event: ApprovalNotificationEvent;
-    request: TApprovalRequests;
-    resource: TApprovalResource;
+    request: TApprovalRequestView;
+    resource: TApprovalType;
     approvers: { type: ApproverType; id: string }[];
     actorId?: string;
     comment?: string;

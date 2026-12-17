@@ -1,4 +1,5 @@
 import type { TScimService } from "@app/domains/domains";
+import type { TApprovalLifecycleService } from "@app/domains/platform/approvals/ce/module";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TAccessTokenService, TUniversalAuthService } from "@app/domains/platform/machine-identities/ce/module";
 import { TInvitationReminderService } from "@app/domains/platform/org-management/ce/module";
@@ -14,8 +15,6 @@ import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 
-import { TApprovalPolicyServiceFactory } from "../approval-policy/approval-policy-service";
-import { TApprovalRequestGrantsDALFactory } from "../approval-policy/approval-request-dal";
 import { TCertificateRequestDALFactory } from "../certificate-request/certificate-request-dal";
 import { TSecretFolderVersionDALFactory } from "../secret-folder/secret-folder-version-dal";
 import { TSecretSharingDALFactory } from "../secret-sharing/secret-sharing-dal";
@@ -38,8 +37,7 @@ type TDailyResourceCleanUpQueueServiceFactoryDep = {
   inAppNotificationService: Pick<TInAppNotificationService, "pruneExpiredNotifications">;
   keyValueStoreDAL: Pick<TKeyValueStoreDALFactory, "pruneExpiredKeys">;
   scimService: Pick<TScimService, "notifyExpiringTokens">;
-  approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "expireOverdueRequests">;
-  approvalRequestGrantsDAL: Pick<TApprovalRequestGrantsDALFactory, "markExpiredGrants">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "expireOverdueRequests" | "expireOverdueGrants">;
   certificateRequestDAL: Pick<TCertificateRequestDALFactory, "markExpiredApprovalRequests">;
   scepTransactionDAL: Pick<TScepTransactionDALFactory, "pruneExpiredTransactions">;
   pamDeviceVerificationDAL: Pick<TPamDeviceVerificationDALFactory, "pruneExpired">;
@@ -65,8 +63,7 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
   invitationReminderService,
   inAppNotificationService,
   keyValueStoreDAL,
-  approvalPolicyService,
-  approvalRequestGrantsDAL,
+  approvalLifecycleService,
   certificateRequestDAL,
   scepTransactionDAL,
   pamDeviceVerificationDAL,
@@ -164,11 +161,11 @@ export const dailyResourceCleanUpQueueServiceFactory = ({
       handler: async () => {
         logger.info(`cron[${CronJobName.FrequentResourceCleanup}]: task started`);
         await accessTokenService.pruneExpiredTokens();
-        const newlyExpired = await approvalPolicyService.expireOverdueRequests();
+        const newlyExpired = await approvalLifecycleService.expireOverdueRequests();
         if (newlyExpired > 0) {
           await certificateRequestDAL.markExpiredApprovalRequests();
         }
-        await approvalRequestGrantsDAL.markExpiredGrants();
+        await approvalLifecycleService.expireOverdueGrants();
         await honeyTokenCleanupQueue.queueFolderlessHoneyTokenCleanup();
         // Revoke deletes them at once, so this catches sessions that expired or lost their owner within the hour.
         await agentVaultSessionInlineServiceDAL.deleteSecretsOfEndedSessions();

@@ -11,8 +11,7 @@ vi.mock("@app/lib/config/env", () => ({
 
 describe("codeSigningApprovalResourceFactory.buildNotification", () => {
   const resource = codeSigningApprovalResourceFactory({
-    approvalPolicyDAL: { findByProjectId: vi.fn() },
-    approvalRequestGrantsDAL: { find: vi.fn(), create: vi.fn() }
+    projectPermissionService: { getProjectPermission: vi.fn() }
   });
   const request = {
     id: "approval-1",
@@ -48,5 +47,60 @@ describe("codeSigningApprovalResourceFactory.buildNotification", () => {
     const notification = await resource.buildNotification!({ event: ApprovalNotificationEvent.Rejected, request });
 
     expect(notification?.inApp?.body).toBe("Your request to sign with 'release\\-signer' was rejected.");
+  });
+});
+
+describe("codeSigningApprovalResourceFactory.prepareGrant", () => {
+  const resource = codeSigningApprovalResourceFactory({
+    projectPermissionService: { getProjectPermission: vi.fn() }
+  });
+
+  it("grants the requested signer for the requested window and signing count", async () => {
+    const before = Date.now();
+    const spec = await resource.prepareGrant!(
+      {
+        id: "approval-1",
+        requestData: {
+          version: 1,
+          requestData: {
+            signerId: "signer-1",
+            signerName: "release-signer",
+            requestedWindowDuration: "1h",
+            requestedSignings: 3
+          }
+        }
+      } as never,
+      null
+    );
+
+    expect(spec?.attributes).toMatchObject({ signerId: "signer-1", signerName: "release-signer", maxSignings: 3 });
+    expect(spec?.expiresAt?.getTime()).toBeGreaterThanOrEqual(before + 60 * 60 * 1000);
+  });
+});
+
+describe("codeSigningApprovalResourceFactory.canAccess", () => {
+  const resource = codeSigningApprovalResourceFactory({
+    projectPermissionService: { getProjectPermission: vi.fn() }
+  });
+
+  it("finds an active grant for the signer among the actor's user and machine identity grants", async () => {
+    const grant = { id: "grant-1", attributes: { signerId: "signer-1" }, expiresAt: null };
+    const reads = {
+      listPolicies: vi.fn(),
+      findPolicy: vi.fn(),
+      listPendingRequests: vi.fn(),
+      listActiveGrants: vi.fn(async ({ grantee }: { grantee: { isMachineIdentity: boolean } }) =>
+        grantee.isMachineIdentity ? [grant] : [{ id: "grant-2", attributes: { signerId: "other" }, expiresAt: null }]
+      )
+    };
+
+    await expect(
+      resource.canAccess!(reads as never, "project-1", "actor-1", { signerId: "signer-1", approvalPolicyId: "p" })
+    ).resolves.toBe(grant);
+    expect(reads.listActiveGrants).toHaveBeenCalledWith({
+      type: "cert-code-signing",
+      projectId: "project-1",
+      grantee: { id: "actor-1", isMachineIdentity: false }
+    });
   });
 });

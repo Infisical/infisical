@@ -1,19 +1,21 @@
+import {
+  ApprovalAuditAction,
+  ApprovalNotificationEvent,
+  ApprovalPolicyType,
+  TApprovalType
+} from "@app/domains/platform/approvals/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
+import {
+  ProjectPermissionCodeSigningActions,
+  ProjectPermissionSub,
+  TProjectPermissionService
+} from "@app/domains/platform/projects/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { ms } from "@app/lib/ms";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { isDecision } from "../approval-notification-fns";
-import { TApprovalPolicyDALFactory } from "../approval-policy-dal";
-import {
-  ApprovalAuditAction,
-  ApprovalNotificationEvent,
-  ApprovalPolicyType,
-  ApprovalRequestGrantStatus
-} from "../approval-policy-enums";
-import { TApprovalResource } from "../approval-policy-types";
-import { TApprovalRequestGrantsDALFactory } from "../approval-request-dal";
 import { buildCertManagerApprovalUrl } from "../pki-approvers/cert-manager-approval-url";
 import { buildPkiDecisionNotification } from "../pki-approvers/pki-decision-notification";
 import { normalizeCodeSigningScope } from "./code-signing-policy-fns";
@@ -25,40 +27,34 @@ import {
 } from "./code-signing-policy-types";
 
 type TCodeSigningApprovalResourceDep = {
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findByProjectId">;
-  approvalRequestGrantsDAL: Pick<TApprovalRequestGrantsDALFactory, "find" | "create">;
+  projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
 };
 
 export const codeSigningApprovalResourceFactory = ({
-  approvalPolicyDAL,
-  approvalRequestGrantsDAL
-}: TCodeSigningApprovalResourceDep): TApprovalResource<
-  TCodeSigningPolicyInputs,
-  TCodeSigningPolicy,
-  TCodeSigningRequestData
-> => ({
-  matchPolicy: async (projectId, inputs) => {
-    const policies = await approvalPolicyDAL.findByProjectId(ApprovalPolicyType.CertCodeSigning, projectId);
-    const policy = policies.find((p) => p.id === inputs.approvalPolicyId) as TCodeSigningPolicy | undefined;
+  projectPermissionService
+}: TCodeSigningApprovalResourceDep): TApprovalType => ({
+  type: ApprovalPolicyType.CertCodeSigning,
+
+  matchPolicy: async (reads, projectId, rawInputs) => {
+    const inputs = rawInputs as TCodeSigningPolicyInputs;
+    const policies = await reads.listPolicies({ type: ApprovalPolicyType.CertCodeSigning, projectId });
+    const policy = policies.find((p) => p.id === inputs.approvalPolicyId);
 
     return policy?.isActive ? policy : null;
   },
 
-  canAccess: async (projectId, actorId, inputs) => {
+  canAccess: async (reads, projectId, actorId, rawInputs) => {
+    const inputs = rawInputs as TCodeSigningPolicyInputs;
     const [userGrants, identityGrants] = await Promise.all([
-      approvalRequestGrantsDAL.find({
-        granteeUserId: actorId,
+      reads.listActiveGrants({
         type: ApprovalPolicyType.CertCodeSigning,
-        status: ApprovalRequestGrantStatus.Active,
         projectId,
-        revokedAt: null
+        grantee: { id: actorId, isMachineIdentity: false }
       }),
-      approvalRequestGrantsDAL.find({
-        granteeMachineIdentityId: actorId,
+      reads.listActiveGrants({
         type: ApprovalPolicyType.CertCodeSigning,
-        status: ApprovalRequestGrantStatus.Active,
         projectId,
-        revokedAt: null
+        grantee: { id: actorId, isMachineIdentity: true }
       })
     ]);
 
@@ -118,9 +114,10 @@ export const codeSigningApprovalResourceFactory = ({
     };
   },
 
-  validateConstraints: (policy, inputs) => {
+  validateConstraints: (policy, rawInputs) => {
+    const inputs = rawInputs as TCodeSigningRequestData;
     const errors: string[] = [];
-    const { maxWindowDuration, maxSignings } = policy.constraints.constraints;
+    const { maxWindowDuration, maxSignings } = (policy as unknown as TCodeSigningPolicy).constraints.constraints;
 
     if (maxWindowDuration && !inputs.requestedWindowDuration) {
       errors.push(`This policy caps the signing window at ${maxWindowDuration}, so a request must ask for one`);
@@ -141,17 +138,26 @@ export const codeSigningApprovalResourceFactory = ({
     return { valid: errors.length === 0, errors: errors.length > 0 ? errors : undefined };
   },
 
-  buildTelemetryEvent: async ({ action, request, distinctId, decision }) =>
+  buildTelemetryEvent: async ({ action, request, decision }) =>
     action === ApprovalAuditAction.RequestReviewed
       ? {
           event: PostHogEventTypes.PkiApprovalRequestReviewed,
-          distinctId,
           organizationId: request.organizationId,
           properties: { decision: decision ?? "", orgId: request.organizationId, projectId: request.projectId }
         }
       : null,
 
-  postApprovalTxRoutine: async (request, tx) => {
+  assertCanSubmit: async ({ projectId, actor }) => {
+    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
+    permission.assert({
+      action: ProjectPermissionCodeSigningActions.Sign,
+      subject: ProjectPermissionSub.CodeSigners
+    });
+  },
+
+  selfApprovalMessage: "You cannot approve your own signing request",
+
+  prepareGrant: async (request) => {
     const requestData = request.requestData.requestData as TCodeSigningRequestData & {
       requestedWindowStart?: string;
       requestedWindowEnd?: string;
@@ -182,20 +188,6 @@ export const codeSigningApprovalResourceFactory = ({
       grantAttributes.scope = scope;
     }
 
-    const grant = await approvalRequestGrantsDAL.create(
-      {
-        projectId: request.projectId,
-        requestId: request.id,
-        granteeUserId: request.requesterId ?? null,
-        granteeMachineIdentityId: request.machineIdentityId ?? null,
-        status: ApprovalRequestGrantStatus.Active,
-        type: request.type,
-        attributes: grantAttributes,
-        expiresAt: expiresAt ?? null
-      },
-      tx
-    );
-
-    return { grantId: grant.id };
+    return { attributes: grantAttributes, expiresAt: expiresAt ?? null };
   }
 });

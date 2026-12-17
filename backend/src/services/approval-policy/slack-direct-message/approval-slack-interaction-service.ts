@@ -1,6 +1,21 @@
 import { z } from "zod";
 
 import { TBlocklistService } from "@app/domains/domains";
+import {
+  EntityNotFoundError,
+  PermissionDeniedError,
+  RuleViolationError,
+  StateConflictError
+} from "@app/domains/lib/errors";
+import {
+  ApprovalAuditAction,
+  ApprovalPolicyType,
+  ApprovalRequestStatus,
+  TApprovalAccessService,
+  TApprovalDecisionService,
+  TApprovalRequestView,
+  TApprovalType
+} from "@app/domains/platform/approvals/ce/module";
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
   TChatDeliveryService,
@@ -9,7 +24,7 @@ import {
   TWorkflowIntegrationService,
   WorkflowIntegrationProvider
 } from "@app/domains/platform/workflow-integrations/ce/module";
-import { TAuditLogServiceFactory, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
+import { Event, TAuditLogServiceFactory, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
@@ -17,11 +32,7 @@ import { containsLogUnsafeCharacters, LOG_UNSAFE_TEXT_MESSAGE } from "@app/lib/v
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
-import { ApprovalAuditAction, ApprovalPolicyType, ApprovalRequestStatus } from "../approval-policy-enums";
 import { toApprovalActorContext } from "../approval-policy-fns";
-import { TApprovalPolicyServiceFactory } from "../approval-policy-service";
-import { TApprovalResourceRegistry } from "../approval-policy-types";
-import { TApprovalRequestDALFactory } from "../approval-request-dal";
 import { isActiveOrgMember } from "../approval-request-fns";
 import { TApprovalRequestSlackMessageDALFactory } from "./approval-request-slack-message-dal";
 import { SlackApprovalAction } from "./approval-slack-dm-fns";
@@ -81,7 +92,13 @@ const isUnsafeDenyReason = (reason: string | null) =>
 
 // Errors the approver can act on; anything else may carry internal details.
 const isUserFacingError = (err: unknown): err is Error =>
-  err instanceof BadRequestError || err instanceof ForbiddenRequestError || err instanceof NotFoundError;
+  err instanceof BadRequestError ||
+  err instanceof ForbiddenRequestError ||
+  err instanceof NotFoundError ||
+  err instanceof RuleViolationError ||
+  err instanceof PermissionDeniedError ||
+  err instanceof EntityNotFoundError ||
+  err instanceof StateConflictError;
 
 type TDecision = { messageId: string; slackUserId: string; slackTeamId?: string } & (
   | { approve: true }
@@ -90,16 +107,17 @@ type TDecision = { messageId: string; slackUserId: string; slackTeamId?: string 
 
 export type TApprovalSlackInteractionServiceDep = {
   approvalRequestSlackMessageDAL: Pick<TApprovalRequestSlackMessageDALFactory, "findById">;
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findById">;
+  approvalReads: { findRequest(requestId: string): Promise<TApprovalRequestView | null> };
   workflowIntegrationService: Pick<TWorkflowIntegrationService, "findInOrg">;
   chatDeliveryService: Pick<TChatDeliveryService, "postSlackEphemeral" | "openSlackModal">;
   userDAL: Pick<TUserDALFactory, "findById">;
   orgDAL: Pick<TOrgDALFactory, "findEffectiveOrgMembership" | "findById">;
   blocklistService: Pick<TBlocklistService, "findBlock">;
   actorContextService: Pick<TActorContextService, "forPrincipal">;
-  approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "approveRequest" | "rejectRequest" | "buildAuditEvent">;
+  approvalDecisionService: Pick<TApprovalDecisionService, "approveRequest" | "rejectRequest">;
+  approvalAccessService: Pick<TApprovalAccessService, "buildAuditEvent">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
-  resources: TApprovalResourceRegistry;
+  findType: (type: string) => TApprovalType | undefined;
 };
 
 export type TApprovalSlackInteractionService = ReturnType<typeof approvalSlackInteractionServiceFactory>;
@@ -107,16 +125,17 @@ export type TApprovalSlackInteractionService = ReturnType<typeof approvalSlackIn
 // Workflow Integrations verifies that a request came from Slack, then hands Approvals the form body.
 export const approvalSlackInteractionServiceFactory = ({
   approvalRequestSlackMessageDAL,
-  approvalRequestDAL,
+  approvalReads,
   workflowIntegrationService,
   chatDeliveryService,
   userDAL,
   orgDAL,
   blocklistService,
   actorContextService,
-  approvalPolicyService,
+  approvalDecisionService,
+  approvalAccessService,
   auditLogService,
-  resources
+  findType
 }: TApprovalSlackInteractionServiceDep) => {
   const $loadDecisionContext = async ({
     messageId,
@@ -170,7 +189,7 @@ export const approvalSlackInteractionServiceFactory = ({
     message,
     tellApprover
   }: NonNullable<Awaited<ReturnType<typeof $loadDecisionContext>>>) => {
-    const request = await approvalRequestDAL.findById(message.approvalRequestId);
+    const request = await approvalReads.findRequest(message.approvalRequestId);
     if (!request) {
       await tellApprover("This request no longer exists.");
       return null;
@@ -179,7 +198,7 @@ export const approvalSlackInteractionServiceFactory = ({
       await tellApprover(`This request is already ${request.status}.`);
       return null;
     }
-    const resource = resources[request.type as ApprovalPolicyType];
+    const resource = findType(request.type);
     if (
       !resource?.allowsSlackDecisions ||
       !(await resource.allowsSlackDecisions(request, message.workflowIntegrationId))
@@ -227,10 +246,10 @@ export const approvalSlackInteractionServiceFactory = ({
 
       const comment = decision.approve ? undefined : decision.comment;
       const { request: decided } = decision.approve
-        ? await approvalPolicyService.approveRequest(request.id, {}, actor, policyType)
-        : await approvalPolicyService.rejectRequest(request.id, { comment }, actor, policyType);
+        ? await approvalDecisionService.approveRequest(request.id, {}, actor, policyType)
+        : await approvalDecisionService.rejectRequest(request.id, { comment }, actor, policyType);
 
-      const event = await approvalPolicyService.buildAuditEvent({
+      const event = await approvalAccessService.buildAuditEvent({
         action: ApprovalAuditAction.RequestReviewed,
         request: decided,
         actorId: user.id,
@@ -246,7 +265,7 @@ export const approvalSlackInteractionServiceFactory = ({
           userAgentType: UserAgentType.SLACK,
           orgId: message.orgId,
           projectId: decided.projectId,
-          event
+          event: event as Event
         });
       }
 

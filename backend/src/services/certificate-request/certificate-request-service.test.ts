@@ -92,7 +92,7 @@ describe("CertificateRequestService", () => {
   const mockPkiApplicationDAL = { findById: vi.fn() };
   const mockApprovalRequestDAL = { findById: vi.fn() };
   const mockApprovalPolicyDAL = { findById: vi.fn(), primaryNode: vi.fn().mockReturnValue("primary") };
-  const mockApprovalPolicyService = { notifyApprovedActionFailed: vi.fn() };
+  const mockApprovalLifecycleService = { notifyApprovedActionFailed: vi.fn() };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -119,7 +119,7 @@ describe("CertificateRequestService", () => {
       zerosslFns: mockZerosslFns,
       approvalRequestDAL: mockApprovalRequestDAL as never,
       approvalPolicyDAL: mockApprovalPolicyDAL as never,
-      approvalPolicyService: mockApprovalPolicyService
+      approvalLifecycleService: mockApprovalLifecycleService
     });
   });
 
@@ -915,12 +915,14 @@ describe("CertificateRequestService", () => {
     describe("for a request that was approved", () => {
       const approvalRequest = {
         id: "approval-1",
+        type: "cert-request",
         policyId: "policy-1",
         status: "approved",
         requesterName: "Dana Approver",
         requesterEmail: "dana@example.com",
         requestData: { requestData: { certificateRequestId: "req-1", renewal: { certificateId: "cert-0" } } }
       };
+      const notifiedRequest = { id: "approval-1", type: "cert-request" };
       const failedRequest = {
         id: "550e8400-e29b-41d4-a716-446655440017",
         projectId: "project-1",
@@ -973,8 +975,8 @@ describe("CertificateRequestService", () => {
           operation: CertificateIssuanceOperation.RENEW
         });
 
-        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-          approvalRequest,
+        expect(mockApprovalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+          notifiedRequest,
           "Renewing the certificate at CA 'digicert-ca' (DigiCert CertCentral) failed: DigiCert order expired."
         );
       });
@@ -991,8 +993,8 @@ describe("CertificateRequestService", () => {
           operation: CertificateIssuanceOperation.RENEW
         });
 
-        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-          approvalRequest,
+        expect(mockApprovalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+          notifiedRequest,
           "Renewing the certificate at CA 'digicert-ca' (DigiCert CertCentral) failed: DigiCert order expired."
         );
       });
@@ -1016,8 +1018,8 @@ describe("CertificateRequestService", () => {
           error: new BadRequestError({ message: caMessage })
         });
 
-        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-          approvalRequest,
+        expect(mockApprovalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+          notifiedRequest,
           `Renewing the certificate at CA 'e2e-adcs-ca' (Microsoft ADCS) failed: ${caMessage}.`
         );
       });
@@ -1031,7 +1033,7 @@ describe("CertificateRequestService", () => {
           errorMessage: failedRequest.errorMessage
         });
 
-        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalled();
+        expect(mockApprovalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalled();
         expect(mockAuditLogService.createCollapsedAuditLog).toHaveBeenCalledWith(
           expect.objectContaining({
             event: expect.objectContaining({
@@ -1069,7 +1071,7 @@ describe("CertificateRequestService", () => {
           errorMessage: failedRequest.errorMessage
         });
 
-        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+        expect(mockApprovalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
           expect.objectContaining({ id: "approval-1" }),
           "Issuing the certificate at CA 'digicert-ca' (DigiCert CertCentral) failed: DigiCert order expired."
         );
@@ -1084,7 +1086,7 @@ describe("CertificateRequestService", () => {
           errorMessage: failedRequest.errorMessage
         });
 
-        expect(mockApprovalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+        expect(mockApprovalLifecycleService.notifyApprovedActionFailed).not.toHaveBeenCalled();
       });
 
       it("sends no notice while the approval request isn't approved", async () => {
@@ -1096,7 +1098,7 @@ describe("CertificateRequestService", () => {
           errorMessage: failedRequest.errorMessage
         });
 
-        expect(mockApprovalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+        expect(mockApprovalLifecycleService.notifyApprovedActionFailed).not.toHaveBeenCalled();
       });
 
       it("says the failure was unexpected when the job stored no reason and no CA is known", async () => {
@@ -1111,8 +1113,8 @@ describe("CertificateRequestService", () => {
           status: CertificateRequestStatus.FAILED
         });
 
-        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-          approvalRequest,
+        expect(mockApprovalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+          notifiedRequest,
           "An unexpected error stopped the certificate from being renewed."
         );
       });
@@ -1126,8 +1128,8 @@ describe("CertificateRequestService", () => {
           errorMessage: "Failed to attach certificate: Failed to execute db ops"
         });
 
-        expect(mockApprovalPolicyService.notifyApprovedActionFailed).toHaveBeenCalledWith(
-          approvalRequest,
+        expect(mockApprovalLifecycleService.notifyApprovedActionFailed).toHaveBeenCalledWith(
+          notifiedRequest,
           "CA 'digicert-ca' (DigiCert CertCentral) issued the certificate, but Infisical couldn't link it to this request. Find it in the certificate inventory before you renew or request it again."
         );
       });
@@ -1150,7 +1152,7 @@ describe("CertificateRequestService", () => {
       });
 
       expect(mockApprovalRequestDAL.findById).not.toHaveBeenCalled();
-      expect(mockApprovalPolicyService.notifyApprovedActionFailed).not.toHaveBeenCalled();
+      expect(mockApprovalLifecycleService.notifyApprovedActionFailed).not.toHaveBeenCalled();
     });
   });
 

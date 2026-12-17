@@ -1,13 +1,15 @@
 import { UnrecoverableError } from "bullmq";
 
+import { TApprovalRequests } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import type { TApprovalGrantView, TApprovalRequestView } from "@app/domains/platform/approvals/ce/module";
 import { EventResultStatus } from "@app/domains/platform/events/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { logger } from "@app/lib/logger";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 import { isApprovalRequestExpired } from "@app/services/approval-policy/approval-policy-fns";
-import { TApprovalRequest, TApprovalResource } from "@app/services/approval-policy/approval-policy-types";
 import {
   DelegatedApprovalPolicyType,
   DelegatedApprovalRequestStatus
@@ -43,6 +45,7 @@ import {
   TApplyDelegatedApprovalDecisionDTO,
   TApplyDelegatedApprovalDecisionResult,
   TDecidedDelegatedApprovalReadResult,
+  TDelegatedApprovalDecisionApprovalType,
   TDelegatedApprovalDecisionAuditMetadata,
   TDelegatedApprovalDecisionContext,
   TDelegatedApprovalDecisionServiceFactoryDep,
@@ -51,10 +54,14 @@ import {
 
 export type TDelegatedApprovalDecisionServiceFactory = ReturnType<typeof delegatedApprovalDecisionServiceFactory>;
 
+// The secret access hooks read only the request's id, project, requester and request data, which the legacy row holds.
+const toRequestView = (request: TApprovalRequests) => request as unknown as TApprovalRequestView;
+
 export const delegatedApprovalDecisionServiceFactory = ({
   delegatedApprovalRequestDAL,
   delegatedApprovalPolicyDAL,
-  approvalPolicyDAL,
+  approvalReads,
+  approvalGrantIssuer,
   approvalRequestDAL,
   connectionAccessService,
   membershipDAL,
@@ -158,49 +165,59 @@ export const delegatedApprovalDecisionServiceFactory = ({
   const $finalize = async (
     context: TDelegatedApprovalDecisionContext,
     decided: TDecidedDelegatedApprovalReadResult,
-    postApprovalTxRoutine: TApprovalResource["postApprovalTxRoutine"]
+    approvalType: TDelegatedApprovalDecisionApprovalType | undefined,
+    approvalRequest: TApprovalRequests
   ): Promise<TDelegatedApprovalFinalizeOutcome> => {
-    const outcome = await approvalRequestDAL.transaction(async (tx): Promise<TDelegatedApprovalFinalizeOutcome> => {
-      const approvalRequestLocked = await approvalRequestDAL.findByIdForUpdate(context.approvalRequest.id, tx);
-      if (!approvalRequestLocked) return { kind: "gone" };
+    const isApproved = decided.decision === DelegatedApprovalDecision.Approved;
+    const grantSpec = isApproved ? await approvalType?.prepareGrant?.(toRequestView(approvalRequest), null) : null;
 
-      const isExpired = isApprovalRequestExpired(approvalRequestLocked);
-      if (approvalRequestLocked.status !== ApprovalRequestStatus.Pending || isExpired) {
-        const reason = isExpired
-          ? `The decision from ${context.delegatedApprovalType} arrived after the request expired in Infisical. Create the request again.`
-          : `The decision from ${context.delegatedApprovalType} arrived after the request was ${approvalRequestLocked.status} in Infisical.`;
-        const failed = await failDelegatedApprovalRequest(
+    const { outcome, grant } = await approvalRequestDAL.transaction(
+      async (tx): Promise<{ outcome: TDelegatedApprovalFinalizeOutcome; grant: TApprovalGrantView | null }> => {
+        const approvalRequestLocked = await approvalRequestDAL.findByIdForUpdate(context.approvalRequest.id, tx);
+        if (!approvalRequestLocked) return { outcome: { kind: "gone" }, grant: null };
+
+        const isExpired = isApprovalRequestExpired(approvalRequestLocked);
+        if (approvalRequestLocked.status !== ApprovalRequestStatus.Pending || isExpired) {
+          const reason = isExpired
+            ? `The decision from ${context.delegatedApprovalType} arrived after the request expired in Infisical. Create the request again.`
+            : `The decision from ${context.delegatedApprovalType} arrived after the request was ${approvalRequestLocked.status} in Infisical.`;
+          const failed = await failDelegatedApprovalRequest(
+            {
+              id: context.delegatedRequestId,
+              requestId: approvalRequestLocked.id,
+              reason,
+              closeAs: ApprovalRequestStatus.Expired
+            },
+            { approvalRequestDAL, delegatedApprovalRequestDAL },
+            tx
+          );
+          return { outcome: failed ? { kind: "late", reason } : { kind: "raced" }, grant: null };
+        }
+
+        const [finalized] = await delegatedApprovalRequestDAL.updateWithDetails(
+          { id: context.delegatedRequestId, status: DelegatedApprovalRequestStatus.WaitingApproval },
           {
-            id: context.delegatedRequestId,
-            requestId: approvalRequestLocked.id,
-            reason,
-            closeAs: ApprovalRequestStatus.Expired
+            status: isApproved ? DelegatedApprovalRequestStatus.Approved : DelegatedApprovalRequestStatus.Rejected,
+            details: { statusReason: null }
           },
-          { approvalRequestDAL, delegatedApprovalRequestDAL },
           tx
         );
-        return failed ? { kind: "late", reason } : { kind: "raced" };
+        if (!finalized) return { outcome: { kind: "raced" }, grant: null };
+
+        await approvalRequestDAL.updateById(
+          approvalRequestLocked.id,
+          { status: isApproved ? ApprovalRequestStatus.Approved : ApprovalRequestStatus.Rejected },
+          tx
+        );
+        const issued = grantSpec
+          ? await approvalGrantIssuer
+              .within(sealKnexTransaction(tx))
+              .issueGrant({ id: approvalRequestLocked.id }, grantSpec, null)
+          : null;
+        return { outcome: { kind: "applied" }, grant: issued };
       }
-
-      const isApproved = decided.decision === DelegatedApprovalDecision.Approved;
-      const [finalized] = await delegatedApprovalRequestDAL.updateWithDetails(
-        { id: context.delegatedRequestId, status: DelegatedApprovalRequestStatus.WaitingApproval },
-        {
-          status: isApproved ? DelegatedApprovalRequestStatus.Approved : DelegatedApprovalRequestStatus.Rejected,
-          details: { statusReason: null }
-        },
-        tx
-      );
-      if (!finalized) return { kind: "raced" };
-
-      await approvalRequestDAL.updateById(
-        approvalRequestLocked.id,
-        { status: isApproved ? ApprovalRequestStatus.Approved : ApprovalRequestStatus.Rejected },
-        tx
-      );
-      if (isApproved) await postApprovalTxRoutine?.(approvalRequestLocked as TApprovalRequest, tx);
-      return { kind: "applied" };
-    });
+    );
+    if (grant) await approvalType?.afterGrantIssued?.({ request: toRequestView(approvalRequest), grant });
 
     switch (outcome.kind) {
       case "applied":
@@ -276,7 +293,7 @@ export const delegatedApprovalDecisionServiceFactory = ({
         ? DELEGATED_APPROVAL_NAME_MAP[delegatedPolicy.type as DelegatedApprovalPolicyType]
         : undefined;
 
-    const policy = approvalRequest.policyId ? await approvalPolicyDAL.findById(approvalRequest.policyId) : undefined;
+    const policy = approvalRequest.policyId ? await approvalReads.findPolicy(approvalRequest.policyId) : undefined;
     let permissions: string[] | undefined;
     if (isDelegatedApprovalSupportedPolicyType(approvalRequest.type)) {
       try {
@@ -328,8 +345,8 @@ export const delegatedApprovalDecisionServiceFactory = ({
       );
     }
 
-    const postApprovalTxRoutine = isDelegatedApprovalSupportedPolicyType(approvalRequest.type)
-      ? approvalResources[approvalRequest.type]?.postApprovalTxRoutine
+    const approvalType = isDelegatedApprovalSupportedPolicyType(approvalRequest.type)
+      ? approvalResources[approvalRequest.type]
       : undefined;
 
     let decided: TDecidedDelegatedApprovalReadResult;
@@ -375,7 +392,7 @@ export const delegatedApprovalDecisionServiceFactory = ({
           );
         }
 
-        if (!postApprovalTxRoutine) {
+        if (!approvalType?.prepareGrant) {
           throw new UnrecoverableError(
             `Requests of type '${approvalRequest.type}' cannot be granted from a decision made in ${delegatedApprovalName}.`
           );
@@ -396,7 +413,7 @@ export const delegatedApprovalDecisionServiceFactory = ({
 
     let finalized: TDelegatedApprovalFinalizeOutcome;
     try {
-      finalized = await $finalize(context, decided, postApprovalTxRoutine);
+      finalized = await $finalize(context, decided, approvalType, approvalRequest);
     } catch (error) {
       if (!isFinalAttempt) throw error;
 

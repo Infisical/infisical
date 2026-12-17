@@ -1,11 +1,13 @@
-import { TApprovalRequests } from "@app/db/schemas";
+import {
+  ApprovalNotificationEvent,
+  TApprovalNotification,
+  TApprovalRequestView
+} from "@app/domains/platform/approvals/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { escapeMarkdown } from "@app/lib/fn";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 
-import { ApprovalNotificationEvent } from "../approval-policy-enums";
-import { TApprovalNotification } from "../approval-policy-types";
 import { buildCertManagerApprovalUrl } from "./cert-manager-approval-url";
 
 // A comment has no length limit, and the bell shows a body in full, so it gets the start of the comment; the email and
@@ -31,7 +33,7 @@ export const buildPkiDecisionNotification = ({
   describeRequest
 }: {
   event: ApprovalNotificationEvent.Approved | ApprovalNotificationEvent.Rejected;
-  request: TApprovalRequests;
+  request: TApprovalRequestView;
   decidedBy?: string;
   comment?: string;
   // Title case, such as "Certificate Request"; the decision is appended.
