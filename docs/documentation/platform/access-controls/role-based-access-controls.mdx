@@ -26,7 +26,7 @@ Every user and machine identity in a project is assigned one of the following bu
 - **Admin**: Full access to all environments, folders, secrets, and actions within the project. Admins can manage project members, configure roles, set up Approval Workflow policies, and perform all other project-level operations.
 - **Member**: Read and write access to secrets, folders, secret imports, integrations, webhooks, and other day-to-day resources across all environments. Members are restricted from performing administrative actions such as managing roles, updating Approval Workflow policies, and editing or removing other project members.
 - **Viewer**: Read-only access to all resources within the project. Viewers can't create, edit, or delete any resources.
-- **No Access**: No permissions within the project. Combine it with [folder-level access](/documentation/platform/access-controls/folder-rbac) to give access to specific environments or folders.
+- **No Access**: No permissions within the project. Combine it with [folder-level access](/documentation/platform/access-controls/folder-rbac) to give access to specific environments or folders. For example, to give someone read and write access to one environment, give them the **Edit** folder role on that environment's root folder, and select **Apply to Environment**.
 
 ![Project roles](/images/platform/access-controls/project-roles.png)
 
