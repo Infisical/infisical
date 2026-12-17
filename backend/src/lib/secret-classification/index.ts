@@ -4,7 +4,7 @@ import { BETTERLEAKS_RULES } from "./betterleaks-rules";
 import { INFISICAL_RULES } from "./infisical-rules";
 import { TSecretClassificationRule } from "./secret-classification-types";
 
-const MAX_VALUE_LENGTH = 10_000;
+const MAX_VALUE_LENGTH = 1000;
 const TEST_KEY_PREFIXES = ["sk_test_", "rk_test_"];
 
 let compiledRules: (Omit<TSecretClassificationRule, "regex"> & { pattern: RE2 })[] | undefined;
