@@ -21,14 +21,6 @@ import { Button } from "@infisical/cipher/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@infisical/cipher/ui/button-group";
 import { Checkbox } from "@infisical/cipher/ui/checkbox";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from "@infisical/cipher/ui/dialog";
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -99,6 +91,7 @@ import type {
 import type { SecretSync } from "@app/hooks/api/secretSyncs/enums";
 import type { TCreateSecretSyncDTO } from "@app/hooks/api/secretSyncs/types";
 import { type EnvironmentScrollProps, useEnvironmentScroll } from "@app/hooks/useEnvironmentScroll";
+import { groupBy } from "@app/lib/fn/array";
 import { hasSecretReadValueOrDescribePermission } from "@app/lib/fn/permission";
 import { normalizeFolderPath } from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
 
@@ -152,6 +145,8 @@ import { MoveSecretsDialog } from "./secrets/bulk/move-secrets-dialog";
 import { useChangeRequestToast } from "./secrets/change-request-toast";
 import { CommitHistorySheet } from "./secrets/commits/commit-history-sheet";
 import { createdSecretsShare } from "./secrets/created-share";
+import { DeleteDialog } from "./secrets/delete-dialog";
+import { type DeleteOutcome, formatList, outcomeKey, targetNoun } from "./secrets/delete-targets";
 import { AddEnvironmentDialog, EnvironmentPicker } from "./secrets/environment-picker";
 import {
   type ExternalImportSource,
@@ -377,6 +372,8 @@ const OverviewPageContent = () => {
   const [editingFolder, setEditingFolder] = useState<Of<"folder">>();
   const [deletingFolder, setDeletingFolder] = useState<Of<"folder">>();
   const [deleting, setDeleting] = useState<Editable[]>();
+  const [deleteOutcomes, setDeleteOutcomes] = useState<DeleteOutcome[]>([]);
+  const [deleteRunning, setDeleteRunning] = useState(false);
   const [flow, setFlow] = useState<{
     kind: ResourceKind;
     session: number;
@@ -1065,6 +1062,22 @@ const OverviewPageContent = () => {
     selectableKinds.includes(entries[0].kind) ? entries.map(selectionKey) : []
   );
   const selectedEntries = scoped.filter((resource) => selected.includes(selectionKey(resource)));
+  const selectableRowsOnPage = windowRows.filter(([, entries]) =>
+    selectableKinds.includes(entries[0].kind)
+  ).length;
+  const selectedRowCount = new Set(selectedEntries.map(resourceKey)).size;
+  const selectedByEnvironment = groupBy(selectedEntries, (entry) => entry.environment);
+  const selectedEnvironmentCount = Object.keys(selectedByEnvironment).length;
+  const selectionNoun =
+    selectedEnvironmentCount > 1
+      ? `${targetNoun(selectedEntries, selectedRowCount)} in ${selectedEnvironmentCount} environments`
+      : undefined;
+  const selectionDetail =
+    selectedEnvironmentCount > 1
+      ? Object.entries(selectedByEnvironment)
+          .map(([environment, entries]) => `${environmentLabel(environment)}: ${entries.length}`)
+          .join(", ")
+      : undefined;
   const report = (message: string, tone: "ok" | "bad") =>
     toast({ tone, title: message.replace(/\.$/, "") });
   const stage = (shownResource: Secret | Of<"folder">, next: Secret | Of<"folder">) => {
@@ -1678,28 +1691,31 @@ const OverviewPageContent = () => {
       }
     );
   };
-  const remove = (selectedTargets: Editable[], title?: string) => {
-    const targets = selectedTargets.map(
+  const deletedBy = (targets: Editable[]) => (resource: Resource) =>
+    targets.some((target) => {
+      const folderPath = `${target.path === "/" ? "" : target.path}/${target.name}`;
+      return (
+        resource.id === target.id ||
+        (target.kind === "folder" &&
+          resource.project === target.project &&
+          resource.environment === target.environment &&
+          (resource.path === folderPath || resource.path.startsWith(`${folderPath}/`)))
+      );
+    });
+  const currentTargets = (selectedTargets: Editable[]) =>
+    selectedTargets.map(
       (target) => (resources.find((resource) => resource.id === target.id) as Editable) ?? target
     );
+  const dropPending = (targets: Editable[]) =>
     setPending((current) =>
       current.filter((change) => !targets.some((target) => target.id === pendingTarget(change).id))
     );
+  const remove = (selectedTargets: Editable[], title?: string) => {
+    const targets = currentTargets(selectedTargets);
+    dropPending(targets);
+    const deleted = deletedBy(targets);
     setResources(
-      (current) =>
-        current.filter(
-          (resource) =>
-            !targets.some((target) => {
-              const folderPath = `${target.path === "/" ? "" : target.path}/${target.name}`;
-              return (
-                resource.id === target.id ||
-                (target.kind === "folder" &&
-                  resource.project === target.project &&
-                  resource.environment === target.environment &&
-                  (resource.path === folderPath || resource.path.startsWith(`${folderPath}/`)))
-              );
-            })
-        ),
+      (current) => current.filter((resource) => !deleted(resource)),
       (held) => ({
         title:
           title ??
@@ -1714,8 +1730,83 @@ const OverviewPageContent = () => {
           ].join(", ")}`
       })
     );
-    setDeleting(undefined);
     setSelected([]);
+  };
+  const closeDelete = () => {
+    setDeleting(undefined);
+    setDeleteOutcomes([]);
+  };
+  const deleteTargets = async (selectedTargets: Editable[]) => {
+    const targets = currentTargets(selectedTargets);
+    dropPending(targets);
+    setDeleteRunning(true);
+    const outcomes = await Promise.all(
+      Object.values(groupBy(targets, (target) => `${target.environment}:${target.kind}`)).map(
+        async (group): Promise<DeleteOutcome> => {
+          const { environment } = group[0];
+          const before = resourcesRef.current;
+          const deleted = deletedBy(group);
+          try {
+            const { held } = await runApply(
+              before,
+              before.filter((resource) => !deleted(resource))
+            );
+            return { environment, targets: group, status: held.length ? "held" : "deleted", held };
+          } catch (error) {
+            return { environment, targets: group, status: "failed", message: errorText(error) };
+          }
+        }
+      )
+    );
+    setDeleteRunning(false);
+    const results = [
+      ...deleteOutcomes.filter(
+        (entry) => !outcomes.some((outcome) => outcomeKey(outcome) === outcomeKey(entry))
+      ),
+      ...outcomes
+    ];
+    const failures = results.filter((outcome) => outcome.status === "failed");
+    if (failures.length) {
+      const failedTargets = failures.flatMap((outcome) => outcome.targets);
+      setDeleteOutcomes(results);
+      setDeleting(failedTargets);
+      setSelected(failedTargets.map(selectionKey));
+      return;
+    }
+    closeDelete();
+    setSelected([]);
+    const deletedTargets = results.flatMap((outcome) =>
+      outcome.status === "deleted" ? outcome.targets : []
+    );
+    const heldIn = [
+      ...new Set(
+        results
+          .filter((outcome) => outcome.status === "held")
+          .map((outcome) => environmentLabel(outcome.environment))
+      )
+    ];
+    if (!deletedTargets.length) {
+      notifyChangeRequest(
+        results.flatMap((outcome) => outcome.held ?? []),
+        "Change request opened"
+      );
+      return;
+    }
+    const names = [...new Set(deletedTargets.map((target) => target.name))];
+    const deletedIn = [
+      ...new Set(deletedTargets.map((target) => environmentLabel(target.environment)))
+    ];
+    toast({
+      tone: "ok",
+      title: `Deleted ${names.length > 3 ? `${names.length} ${targetNoun(deletedTargets, names.length)}` : formatList(names)}`,
+      description:
+        [
+          single ? "" : `From ${formatList(deletedIn)}`,
+          heldIn.length ? `Change request opened for ${formatList(heldIn)}` : ""
+        ]
+          .filter(Boolean)
+          .join(". ") || undefined
+    });
   };
   const deleteEnvironment = (environment: string) => {
     setDeletingEnvironment(undefined);
@@ -1898,7 +1989,7 @@ const OverviewPageContent = () => {
       ),
     onCreateIn: (environment, key) =>
       openFlow("secret", { environments: [environment], name: key }, "row"),
-    onDelete: (secret) => setDeleting([secret]),
+    onDeleteTargets: setDeleting,
     onCopySecret: (secret) =>
       setCopyInvocation({
         origin: "row",
@@ -3058,8 +3149,10 @@ const OverviewPageContent = () => {
                 />
               ) : (
                 <FloatingActionBar
-                  count={selected.length}
-                  total={selectableOnPage.length}
+                  count={selectedRowCount}
+                  total={selectableRowsOnPage}
+                  noun={selectionNoun}
+                  countDetail={selectionDetail}
                   onSelectAll={() => {
                     overviewAnalytics.interaction({
                       action: "select-page",
@@ -3196,33 +3289,16 @@ const OverviewPageContent = () => {
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-          <Dialog
-            open={Boolean(deleting)}
-            onOpenChange={(open) => {
-              if (!open) setDeleting(undefined);
-            }}
-          >
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>
-                  {deleting?.length === 1
-                    ? `Delete ${deleting[0].name}?`
-                    : `Delete ${deleting?.length} resources?`}
-                </DialogTitle>
-                <DialogDescription>
-                  Folders are deleted with everything inside them. This cannot be undone.
-                </DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <Button variant="ghost" onClick={() => setDeleting(undefined)}>
-                  Cancel
-                </Button>
-                <Button variant="destructive" onClick={() => deleting && remove(deleting)}>
-                  Delete
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+          <DeleteDialog
+            targets={deleting}
+            outcomes={deleteOutcomes}
+            running={deleteRunning}
+            single={single}
+            projectId={projectId}
+            path={path}
+            onClose={closeDelete}
+            onConfirm={deleteTargets}
+          />
           {(() => {
             const host = {
               onClose: () => setRowAction(undefined),
