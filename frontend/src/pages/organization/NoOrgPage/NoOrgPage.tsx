@@ -7,6 +7,7 @@ import { createNotification } from "@app/components/notifications";
 import { CreateOrgModal } from "@app/components/organization/CreateOrgModal";
 import { PageTitle } from "@app/components/PageTitle";
 import { PageLoader } from "@app/components/v3";
+import { consumeLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import {
   fetchOrganizations,
   organizationKeys,
@@ -75,6 +76,12 @@ export const NoOrgPage = () => {
         await selectOrg({ organizationId: organization.id });
 
         localStorage.setItem("orgData.id", organization.id);
+
+        const loginRedirectUrl = consumeLoginRedirectUrl({ organizationId: organization.id });
+        if (loginRedirectUrl) {
+          window.location.assign(loginRedirectUrl);
+          return;
+        }
 
         navigate({
           to: "/organizations/$orgId/projects",

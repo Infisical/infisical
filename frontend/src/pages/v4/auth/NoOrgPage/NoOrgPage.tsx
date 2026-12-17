@@ -11,6 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { z } from "zod";
 
+import { consumeLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import {
   fetchOrganizations,
   organizationKeys,
@@ -59,6 +60,11 @@ const CreateOrgForm = ({ isPreview }: { isPreview: boolean }) => {
     await selectOrg({ organizationId: organization.id });
     localStorage.setItem("orgData.id", organization.id);
     toast.success("Successfully created organization");
+    const loginRedirectUrl = consumeLoginRedirectUrl({ organizationId: organization.id });
+    if (loginRedirectUrl) {
+      window.location.assign(loginRedirectUrl);
+      return;
+    }
     navigate({ to: v4Path("/organizations/$orgId/projects"), params: { orgId: organization.id } });
   };
 
@@ -124,6 +130,11 @@ export const NoOrgPage = () => {
       try {
         await selectOrg({ organizationId: organization.id });
         localStorage.setItem("orgData.id", organization.id);
+        const loginRedirectUrl = consumeLoginRedirectUrl({ organizationId: organization.id });
+        if (loginRedirectUrl) {
+          window.location.assign(loginRedirectUrl);
+          return;
+        }
         navigate({
           to: v4Path("/organizations/$orgId/projects"),
           params: { orgId: organization.id }

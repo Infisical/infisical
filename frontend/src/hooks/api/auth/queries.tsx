@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import SecurityClient from "@app/components/utilities/SecurityClient";
 import { apiRequest } from "@app/config/request";
-import { consumeLoginRedirectUrl } from "@app/helpers/sessionStorage";
 
 import { adminQueryKeys } from "../admin";
 import { organizationKeys } from "../organization/queries";
@@ -75,14 +74,6 @@ export const useSelectOrganization = () => {
         queryClient.removeQueries({ queryKey: authKeys.getAuthToken });
         await queryClient.refetchQueries({ queryKey: authKeys.getAuthToken });
         await queryClient.refetchQueries({ queryKey: adminQueryKeys.serverConfig() });
-      }
-
-      // Check for a stored redirect URL from before login (e.g., deep links)
-      if (data.token && !data.isMfaEnabled) {
-        const redirectUrl = consumeLoginRedirectUrl();
-        if (redirectUrl) {
-          window.location.assign(redirectUrl);
-        }
       }
 
       return data;

@@ -1,15 +1,14 @@
 import axios, { AxiosRequestConfig } from "axios";
-import { addSeconds, formatISO } from "date-fns";
 
 import { createNotification } from "@app/components/notifications";
 import SecurityClient from "@app/components/utilities/SecurityClient";
-import { SessionStorageKeys } from "@app/const";
 import {
   getBlockedMessage,
   isAccountBlockedError,
   saveAccountBlockedMessage
 } from "@app/helpers/blocklist";
 import { getTabCertManagerProjectIdForRequest } from "@app/helpers/certManagerActiveProject";
+import { saveLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import { fetchAuthToken } from "@app/hooks/api/auth/refresh";
 import {
   getAuthToken,
@@ -116,13 +115,7 @@ const signOutToLogin = ({
   createNotification({ type: "error", title, text });
 
   try {
-    sessionStorage.setItem(
-      SessionStorageKeys.ORG_LOGIN_SUCCESS_REDIRECT_URL,
-      JSON.stringify({
-        expiry: formatISO(addSeconds(new Date(), 300)),
-        data: window.location.href
-      })
-    );
+    saveLoginRedirectUrl();
   } catch (err) {
     console.warn("Could not save redirect URL to sessionStorage:", err);
   }

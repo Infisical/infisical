@@ -21,6 +21,7 @@ import { Mfa } from "@app/components/auth/Mfa";
 import { createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import SecurityClient from "@app/components/utilities/SecurityClient";
+import { consumeLoginRedirectUrl } from "@app/helpers/sessionStorage";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -318,6 +319,12 @@ export const SelectOrgPage = () => {
       } else if (redirectTo?.startsWith(`/organizations/${targetOrgId}/`)) {
         navigate({ href: redirectTo });
       } else {
+        const loginRedirectUrl = consumeLoginRedirectUrl({ organizationId: targetOrgId });
+        if (loginRedirectUrl) {
+          localStorage.setItem("orgData.id", targetOrgId);
+          window.location.assign(loginRedirectUrl);
+          return;
+        }
         navigateUserToOrg({ navigate, organizationId: targetOrgId });
       }
     }
