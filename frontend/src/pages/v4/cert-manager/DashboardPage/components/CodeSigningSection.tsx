@@ -207,7 +207,6 @@ export const CodeSigningSection = ({ projectId }: { projectId: string }) => {
         clearLabel="Show all signers"
         value={selectedIds}
         onChange={setSelectedIds}
-        footer={`Select up to ${MAX_SIGNING_ACTIVITY_SIGNERS} signers.`}
         options={signers.map((signer) => {
           const count = activity.get(signer.id) ?? 0;
           return {

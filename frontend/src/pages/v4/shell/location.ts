@@ -156,11 +156,13 @@ export const resolveShellLocation = (
     .filter(({ row }) => path === row.path || path.startsWith(`${row.path}/`))
     .sort((a, b) => b.row.path.length - a.row.path.length)[0]?.row.path;
   const onPath = rows.filter(({ row }) => row.path === longest);
+  const owner = rows.find(
+    ({ row }) => row.id === detailOwners.find(([pattern]) => pattern.test(`${path}/`))?.[1]
+  );
   const match =
-    onPath.find(({ row }) => row.search?.selectedTab === selectedTab) ??
-    onPath[0] ??
-    rows.find(
-      ({ row }) => row.id === detailOwners.find(([pattern]) => pattern.test(`${path}/`))?.[1]
-    );
+    (longest !== path && owner) ||
+    onPath.find(({ row }) => row.search?.selectedTab === selectedTab) ||
+    owner ||
+    onPath[0];
   return { ...at, current: match?.row, group: match?.group };
 };
