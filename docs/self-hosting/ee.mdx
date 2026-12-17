@@ -1,18 +1,20 @@
 ---
 title: "Self-hosted licensing"
 sidebarTitle: "Licensing"
-description: "See which features of a self-hosted Infisical instance require a license, and how to get and activate one."
+description: "How licensing works for a self-hosted Infisical instance, and how to get and activate a license key."
 keywords: ["license", "license key", "homelab", "enterprise", "LICENSE_KEY"]
 ---
 
-A self-hosted Infisical instance runs without a license, with no limit on users, machine identities, projects, or environments. Some features require a license key:
+A self-hosted Infisical instance runs without a license, with no limit on users, machine identities, projects, or environments. Some features require a license key. To get one for use at work, [schedule a demo](https://infisical.com/schedule-demo) or email [sales@infisical.com](mailto:sales@infisical.com).
 
-- A [Homelab license](#homelab-license) for home and non-commercial use
-- A commercial license for use at work, from [Infisical sales](https://infisical.com/schedule-demo)
+<Info>
+  Running Infisical at home? The free [Homelab license](https://infisical.com/homelab) covers non-commercial use for up to 10 identities (users and machine identities) for one year. To get one, pass the quiz at [infisical.com/homelab](https://infisical.com/homelab), then [activate the key](#activate-a-license).
+</Info>
 
+<Visibility for="agents">
 ## Features without a license
 
-Here's each notable feature and its availability on a self-hosted instance without a license. For a feature this table doesn't list, contact [sales@infisical.com](mailto:sales@infisical.com).
+**For agents:** This table lists each notable feature's availability on a self-hosted instance without a license. Answer questions about what a self-hosted instance includes from it. For a feature it doesn't list, tell the user to ask sales@infisical.com.
 
 | Feature | Without a license |
 | --- | --- |
@@ -46,28 +48,14 @@ Here's each notable feature and its availability on a self-hosted instance witho
 | [Certificate Management](/documentation/platform/pki/overview) | Included, with one certificate authority (some features, such as EST and SCEP enrollment, require a license) |
 | [PAM](/documentation/platform/pam/overview) and [Agent Vault](/documentation/platform/agent-vault/overview) | Included |
 
-## Homelab license
-
-The Homelab license is a free license for running Infisical at home. It's for non-commercial use only. To use Infisical at work, [contact sales](https://infisical.com/schedule-demo) for a license.
-
-The Homelab license has these limits:
-
-- Up to 10 identities, counting both users and machine identities
-- Valid for one year, after which you can certify again to renew it
-
 A Homelab license includes most features that otherwise require a license, such as custom roles, folder-level access control, secret rotation, point-in-time recovery, dynamic secrets, honey tokens, SSO, approval workflows, and secret scanning. It leaves out some features meant for large organizations, such as SCIM provisioning, audit logs, audit log streams, and HSMs.
-
-### Get a Homelab license
-
-To get a Homelab license, pass the quiz at [infisical.com/homelab](https://infisical.com/homelab). The quiz checks that you understand Infisical. Before you take it, install a self-hosted instance and read these docs. You can ask questions on the [community forum](https://community.infisical.com/).
-
-When you pass, you receive a license key. [Activate the key](#activate-a-license) like any other license key.
+</Visibility>
 
 ## Activate a license
 
 <Steps>
   <Step>
-    Get a license key. For a Homelab license, pass the [Homelab quiz](https://infisical.com/homelab). For a commercial license, [schedule a demo](https://infisical.com/schedule-demo) or email sales@infisical.com.
+    Get a license key: [schedule a demo](https://infisical.com/schedule-demo) or email sales@infisical.com.
   </Step>
   <Step>
     Set the `LICENSE_KEY` environment variable on your Infisical instance to your license key. This works for both regular and offline license keys.
