@@ -421,6 +421,7 @@ export class MachineIdentitiesModule {
       identityLoginService: this.identityLoginService,
       authMethodAdminService: this.authMethodAdminService,
       accessTokenService: this.accessTokenService,
+      licenseService: deps.licenseService,
       config: { saltRounds: deps.config.saltRounds }
     });
     this.tokenAuthService = new TokenAuthService({
@@ -429,6 +430,7 @@ export class MachineIdentitiesModule {
       identityLoginService: this.identityLoginService,
       authMethodAdminService: this.authMethodAdminService,
       accessTokenService: this.accessTokenService,
+      licenseService: deps.licenseService,
       config: { maxMachineIdentityTokenAgeSeconds: deps.config.maxMachineIdentityTokenAgeSeconds }
     });
     this.awsAuthService = new AwsAuthService({

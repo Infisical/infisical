@@ -195,3 +195,19 @@ describe("cloud plan PAM resource caps", () => {
     expect(cloudPlanFeatures(null)[field]).toBeUndefined();
   });
 });
+
+describe("cloud plan platform resource caps", () => {
+  test("take the org's value from the License Server", () => {
+    expect(cloudPlan({ platform_groups_per_org_limit: { value: 1000 } }).platformGroupsPerOrgLimit).toBe(1000);
+  });
+
+  test("are lifted when the License Server sends null", () => {
+    expect(
+      cloudPlan({ platform_app_connections_per_org_limit: { value: null } }).platformAppConnectionsPerOrgLimit
+    ).toBeNull();
+  });
+
+  test("are absent when the License Server doesn't send the key", () => {
+    expect(cloudPlan({}).platformGroupsPerOrgLimit).toBeUndefined();
+  });
+});

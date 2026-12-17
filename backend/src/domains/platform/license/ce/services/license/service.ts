@@ -3,6 +3,7 @@ import { logger } from "@app/lib/logger";
 
 import { InstanceEntitlements } from "../../models/instance-entitlements";
 import { Plan } from "../../models/plan";
+import { ResourceLimits } from "../../models/resource-limits";
 import { SeatUsage } from "../../models/seat-usage";
 import {
   TInstanceEntitlementsCache,
@@ -29,6 +30,8 @@ export type TLicenseService = {
   // Whether LICENSE_KEY or LICENSE_KEY_OFFLINE holds an offline key, whether or not it verifies.
   hasOfflineLicenseKey(): boolean;
   getPlan(orgId: string): Promise<Plan>;
+  // Cloud only (none() on self-hosted). A cache miss hits the License Server, so call this before opening a tx.
+  getResourceLimits(orgId: string): Promise<ResourceLimits>;
   refreshPlan(orgId: string, opts?: TRefreshPlanOptions): Promise<void>;
   // Cloud only. Safe to repeat; throws so the caller can retry.
   closeDeletedOrg(orgId: string): Promise<TOrgDeletedResult>;
@@ -71,6 +74,11 @@ export class LicenseService implements TLicenseService {
       logger.error(error, `getPlan: failed to read the plan, serving the free plan uncached [orgId=${orgId}]`);
       return this.licensePolicyService.freePlan();
     }
+  }
+
+  async getResourceLimits(orgId: string): Promise<ResourceLimits> {
+    if (!this.getInstanceEntitlements().isCloud()) return ResourceLimits.none();
+    return ResourceLimits.fromPlan(await this.getPlan(orgId));
   }
 
   private async getCloudPlan(orgId: string): Promise<Plan> {

@@ -57,7 +57,7 @@ export type TGatewayStore = {
   listByOrg(orgId: string, options?: TReadOptions): Promise<TGatewayListItem[]>;
   listByIds(input: { orgId: string; ids: string[] }, options?: TReadOptions): Promise<Gateway[]>;
   listByRelay(relayId: string, options?: TReadOptions): Promise<Gateway[]>;
-  countByOrg(orgId: string, options?: TReadOptions): Promise<number>;
+  countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number>;
   // Refuses a duplicate name with RuleViolationError `A gateway named "${name}" already exists`.
   insert(gateway: Gateway): Promise<void>;
   // Legacy v2 identity registration: upsert on identityId. Refuses a duplicate name with
@@ -126,6 +126,7 @@ export type TGatewayPoolStore = {
   // Refuses a duplicate name with RuleViolationError
   // `A gateway pool named "${name}" already exists in this organization.`
   insert(pool: GatewayPool): Promise<void>;
+  countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number>;
   rename(id: string, name: string): Promise<GatewayPool | null>;
   // Throws the FK violation as RuleViolationError naming the pool (legacy message).
   delete(pool: GatewayPool): Promise<void>;
@@ -154,6 +155,8 @@ export type TRelayStore = {
   listHeartbeatStale(options?: TReadOptions): Promise<Relay[]>;
   // Refuses a duplicate name with RuleViolationError `A relay named "${name}" already exists`.
   insert(relay: Relay): Promise<void>;
+  // Instance relays don't count.
+  countInOrgTree(rootOrgId: string, options?: TReadOptions): Promise<number>;
   updateHost(id: string, host: string): Promise<Relay | null>;
   recordHeartbeat(id: string, at: Date): Promise<void>;
   markHealthAlerted(ids: string[], at: Date): Promise<void>;

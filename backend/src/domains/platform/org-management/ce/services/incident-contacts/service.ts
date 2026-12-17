@@ -1,6 +1,8 @@
 import { OrganizationActionScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { ResourceLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   OrgPermissionActions,
   OrgPermissionSubjects,
@@ -22,7 +24,8 @@ export type TIncidentContactsService = {
 export class IncidentContactsService implements TIncidentContactsService {
   constructor(
     private readonly orgPermissionService: TOrgPermissionService,
-    private readonly incidentContactStore: TIncidentContactStore
+    private readonly incidentContactStore: TIncidentContactStore,
+    private readonly licenseService: TLicenseService
   ) {}
 
   async list({ actor, orgId }: TIncidentContactsInput): Promise<IncidentContact[]> {
@@ -39,6 +42,15 @@ export class IncidentContactsService implements TIncidentContactsService {
     });
     permission.assert({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.IncidentAccount });
     const contact = IncidentContact.create({ orgId, email });
+    const limits = await this.licenseService.getResourceLimits(actor.org.rootOrgId);
+    if (limits.max(ResourceLimit.IncidentContactsPerOrg) !== null) {
+      limits.assertWithin({
+        limit: ResourceLimit.IncidentContactsPerOrg,
+        used: await this.incidentContactStore.countInOrgTree(actor.org.rootOrgId, { readFrom: ReadFrom.Primary }),
+        describe: (max) =>
+          `Your organization and its sub-organizations already have the maximum of ${max} incident contacts. Delete contacts you no longer need before adding another.`
+      });
+    }
     if (await this.incidentContactStore.findByEmail(orgId, contact.email)) {
       throw new RuleViolationError({ message: "Incident contact already exists", name: "Incident contact exist" });
     }

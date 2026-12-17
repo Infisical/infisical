@@ -58,7 +58,7 @@ export type { TGroupService } from "./services/groups/service";
 export type { TGroupMemberService } from "./services/group-members/service";
 export type { TGroupMembersTransaction, TGroupMemberToAdd } from "./services/group-members/group-members-transaction";
 export type { TActorPrivilegeScope, TPrivilegeApprovalStatus, TUserAccountState } from "./services/dependencies";
-export type { TPrivilegeService } from "./services/privileges/service";
+export type { TPrivilegeCountCap, TPrivilegeService } from "./services/privileges/service";
 export type {
   TAddMembersRequest,
   TChangeMembershipRequest,

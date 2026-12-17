@@ -144,6 +144,7 @@ product must keep; Alerting's `alertLifecycleService.within(tx).deleteAlertsForD
 v1 create's seat limit, `organizationsService.within(tx).lockAndCountBillableOrgActors`. The delete writes the
 identity-wide revocation marker in the same transaction (`accessTokenService.within(tx).insertIdentityRevocation`)
 and bumps the revocation version after it commits.
+
 - EE `authTemplateLinks.within(tx).assertUnchangedForLink`: the template lock that keeps the template-then-auth-row
   order.
 
