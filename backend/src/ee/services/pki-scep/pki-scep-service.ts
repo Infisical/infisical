@@ -9,6 +9,7 @@ import {
   ApplicationEnrollmentPermissionActions,
   ApplicationPermissionSub
 } from "@app/domains/certificates/cert-manager/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -23,7 +24,6 @@ import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { asNonSharedBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { CertRequestPolicyOperation } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
@@ -44,8 +44,10 @@ import {
   assertCsrKeyIssuable,
   extractAlgorithmsFromCSR,
   extractCertificateRequestFromCSR,
+  extractCsrEncodedNames,
   parseCsr
 } from "@app/services/certificate-common/certificate-csr-utils";
+import { withAsciiDomainComponents } from "@app/services/certificate-common/certificate-idn-fns";
 import { recordCertificateIssuanceFailure } from "@app/services/certificate-common/certificate-issuance-audit-fns";
 import { validateCertificateRequestLicense } from "@app/services/certificate-common/certificate-utils";
 import { TCertificatePolicyDALFactory } from "@app/services/certificate-policy/certificate-policy-dal";
@@ -131,7 +133,7 @@ type TPkiScepServiceFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findOne" | "findById">;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry" | "deleteItem">;
   licenseService: TLicenseService;
   certManagerService: TCertManagerService;
@@ -169,7 +171,7 @@ export const pkiScepServiceFactory = ({
   projectDAL,
   kmsDataKeyService,
   kmsKeyService,
-  appConnectionDAL,
+  connectionAccessService,
   keyStore,
   licenseService,
   certManagerService,
@@ -332,7 +334,7 @@ export const pkiScepServiceFactory = ({
     getScepValidationHandler(challengeType as ScepChallengeType, {
       scepEnrollmentConfigDAL,
       scepDynamicChallengeDAL,
-      appConnectionDAL,
+      connectionAccessService,
       kmsDataKeyService,
       keyStore
     });
@@ -1014,14 +1016,18 @@ export const pkiScepServiceFactory = ({
 
     const certRequest = extractCertificateRequestFromCSR(csrPem);
     const { keyAlgorithm, signatureAlgorithm } = extractAlgorithmsFromCSR(csrPem);
-    const certRequestWithDefaults = applyProfileDefaults(
-      {
-        ...certRequest,
-        keyAlgorithm,
-        signatureAlgorithm,
-        validity: { ttl }
-      },
-      profile.defaults
+    // Read before converting domain components, as the order path does.
+    const encodedNames = extractCsrEncodedNames(csrPem);
+    const certRequestWithDefaults = withAsciiDomainComponents(
+      applyProfileDefaults(
+        {
+          ...certRequest,
+          keyAlgorithm,
+          signatureAlgorithm,
+          validity: { ttl }
+        },
+        profile.defaults
+      )
     );
 
     const approvalPolicy = await matchCertificateRequestApprovalPolicy(
@@ -1048,7 +1054,7 @@ export const pkiScepServiceFactory = ({
     const validationResult = await certificatePolicyService.validateCertificateRequest(
       profile.certificatePolicyId,
       certRequestWithDefaults,
-      { profileCustomExtensions: profile.defaults?.customExtensions }
+      { profileCustomExtensions: profile.defaults?.customExtensions, encodedNames }
     );
     if (!validationResult.isValid) {
       throw new BadRequestError({

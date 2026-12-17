@@ -324,6 +324,12 @@ export const registerGatewayPoolRouter = async (
               projectName: z.string(),
               environmentSlug: z.string()
             })
+          ),
+          iacProjects: z.array(
+            z.object({
+              id: z.string(),
+              name: z.string()
+            })
           )
         })
       }

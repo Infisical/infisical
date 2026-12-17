@@ -95,7 +95,7 @@ const buildService = ({
     identityGroupMembershipDAL: { find: vi.fn(async () => []) },
     userDAL: { find: vi.fn(async () => [{ id: USER_ID, username: "ana", email: "ana@example.com" }]) },
     groupDAL: { find: vi.fn(async () => []) },
-    identityDAL: { find: vi.fn(async () => []) }
+    machineIdentityService: { findByIds: vi.fn(async () => []) }
   } as unknown as Parameters<typeof agentVaultGrantServiceFactory>[0]);
 
   return {

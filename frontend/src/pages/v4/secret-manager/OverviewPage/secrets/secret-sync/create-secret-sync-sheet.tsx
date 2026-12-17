@@ -49,6 +49,7 @@ import {
   ProjectPermissionSecretSyncActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { getSecretSyncDestinationColValues } from "@app/helpers/secretSyncDestination";
 import {
   POPULAR_SECRET_SYNCS,
   SECRET_SYNC_CONNECTION_MAP,
@@ -59,7 +60,6 @@ import type { TChannelForm } from "@app/hooks/api/alerts/types";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { SecretSync, SecretSyncInitialSyncBehavior } from "@app/hooks/api/secretSyncs/enums";
 import type { TSecretSync } from "@app/hooks/api/secretSyncs/types";
-import { getSecretSyncDestinationColValues } from "@app/pages/secret-manager/IntegrationsListPage/components/SecretSyncsTab/SecretSyncTable/helpers";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 import { ProviderLabel } from "@app/pages/v4/components/provider-label";
 

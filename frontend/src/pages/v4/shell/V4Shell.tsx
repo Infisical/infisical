@@ -24,6 +24,7 @@ import { AccessRestricted, labelledPermission } from "../access/ui";
 import { useAgentVaultSetupSidebar } from "../agent-vault/setup-checklist/SetupChecklist";
 import {
   useCertManagerAdminAccess,
+  useCertManagerProjectId,
   useHasProjectCertificateSyncs,
   usePendingRequestCount
 } from "../cert-manager/components/certificate";
@@ -51,7 +52,8 @@ import {
   projectHome
 } from "./navigation";
 import { NotificationInbox, useNotificationInbox } from "./notifications";
-import { useBlockedProducts } from "./product-access";
+import { isPreviewProduct, PreviewBadge } from "./preview-badge";
+import { useBlockedProducts, useHiddenProducts } from "./product-access";
 import { ProjectGate, useProjectAccess } from "./project-gate";
 import { nameLabel, useProjectName } from "./resource-name";
 import { useSubOrgSwitcher } from "./sub-orgs";
@@ -141,6 +143,46 @@ const sidebarCurrentId = ({
   return sidebarCurrent && `${shownId}:${sidebarCurrent.id}`;
 };
 
+const ShellContent = ({
+  adminOnlyPage,
+  certManagerAdmin,
+  gatedProjectId,
+  accessTarget,
+  resolvingProject,
+  children
+}: {
+  adminOnlyPage?: { label: string };
+  certManagerAdmin: { isPending: boolean; denied: boolean };
+  gatedProjectId?: string;
+  accessTarget?: string;
+  resolvingProject: boolean;
+  children: ReactNode;
+}) => {
+  let content = children;
+  if (adminOnlyPage && certManagerAdmin.isPending)
+    content = (
+      <>
+        <PageTitle title={adminOnlyPage.label} />
+        <Loader size="page" label="Checking access" />
+      </>
+    );
+  else if (adminOnlyPage && certManagerAdmin.denied)
+    content = (
+      <>
+        <PageTitle title={adminOnlyPage.label} />
+        <AccessRestricted missing={[labelledPermission("Admin role", "Certificate Management")]} />
+      </>
+    );
+  if (gatedProjectId)
+    return (
+      <ProjectGate key={gatedProjectId} projectId={gatedProjectId} accessTarget={accessTarget}>
+        {content}
+      </ProjectGate>
+    );
+  if (resolvingProject) return <Loader size="page" label="Loading Certificate Management" />;
+  return content;
+};
+
 export type V4ShellNav = {
   levels?: readonly V4ShellLevel[];
   current?: string;
@@ -180,8 +222,11 @@ export const V4Shell = ({
         selectedTab,
         session.organization.isSubOrganization
       );
-  const gatedProjectId = resolved.projectId;
-  const projectAccess = useProjectAccess(gatedProjectId);
+  const isCertManager = resolved.level === "pki";
+  const certManagerProject = useCertManagerProjectId(orgId, { enabled: isCertManager });
+  const gatedProjectId =
+    resolved.projectId ?? (isCertManager ? (certManagerProject.projectId ?? undefined) : undefined);
+  const projectAccess = useProjectAccess(resolved.projectId);
   const located: ShellLocation =
     projectAccess.denied && resolved.product
       ? {
@@ -229,8 +274,14 @@ export const V4Shell = ({
   const hue = hueOf(product);
   const sidebarCurrent = at.current ?? (at.projectId ? at.sections[0]?.items[0] : undefined);
   const projectName = useProjectName(at.projectId ?? "");
+  const stackName = useV4Adapter("infraManager").useStackName(
+    at.projectId ?? "",
+    at.stackId ?? null
+  );
   const agentVaultSetup = useAgentVaultSetupSidebar(orgId, { ...at, projectId: loadedProjectId });
-  const blocked = useBlockedProducts(orgId);
+  const blockedProducts = useBlockedProducts(orgId);
+  const hidden = useHiddenProducts();
+  const blocked = new Set([...blockedProducts, ...hidden]);
   const approvals = usePendingApprovals(
     at.product === ProjectType.SecretManager ? (loadedProjectId ?? "") : ""
   );
@@ -241,6 +292,7 @@ export const V4Shell = ({
   const trail = shellTrail({
     at,
     projectName: projectName.name,
+    stackName,
     isSubOrganization: session.organization.isSubOrganization,
     blocked,
     nested: nav?.levels,
@@ -272,7 +324,7 @@ export const V4Shell = ({
         {
           value: entry.id,
           label: entry.name,
-          group: entry.group,
+          group: entry.group === "Current organization" ? undefined : entry.group,
           media: <Icon name="building" />
         },
         ...(entry.group === "Current organization" ? subOrgSwitcher.options : [])
@@ -295,17 +347,23 @@ export const V4Shell = ({
   };
   const productCrumb: BreadcrumbCrumb | undefined = product && {
     label: product.label,
+    badges:
+      isPreviewProduct(product.type) && at.projectId ? (
+        <PreviewBadge type={product.type} />
+      ) : undefined,
     media: <Icon name={product.icon} />,
     href: resolve(`${base}${productHome(product)}`),
     switcher: {
       label: "Switch product",
-      options: products.map((option) => ({
-        value: option.slug,
-        label: option.label,
-        group: "Products",
-        media: <Icon name={option.icon} />,
-        onSelect: () => go(`${base}${productHome(option)}`)
-      })),
+      options: products
+        .filter((option) => !hidden.has(option.type))
+        .map((option) => ({
+          value: option.slug,
+          label: option.label,
+          group: "Products",
+          media: <Icon name={option.icon} />,
+          onSelect: () => go(`${base}${productHome(option)}`)
+        })),
       value: product.slug
     }
   };
@@ -335,6 +393,14 @@ export const V4Shell = ({
         orgCrumb,
         ...(productCrumb ? [productCrumb] : []),
         ...(projectCrumb ? [projectCrumb] : []),
+        ...(at.stackId
+          ? [
+              {
+                label: stackName ?? "Stack",
+                href: resolve(`${base}${at.sections[0].items[0].path}`)
+              }
+            ]
+          : []),
         ...(at.group
           ? [
               {
@@ -349,28 +415,18 @@ export const V4Shell = ({
         ...(at.current ? [{ label: at.current.label }] : [])
       ];
 
-  let content = children;
+  let content = (
+    <ShellContent
+      adminOnlyPage={adminOnlyPage || undefined}
+      certManagerAdmin={certManagerAdmin}
+      gatedProjectId={gatedProjectId}
+      accessTarget={isCertManager ? product?.label : undefined}
+      resolvingProject={isCertManager && certManagerProject.isPending}
+    >
+      {children}
+    </ShellContent>
+  );
   if (switching) content = <Loader size="page" label="Loading organization" />;
-  else if (adminOnlyPage && certManagerAdmin.isPending)
-    content = (
-      <>
-        <PageTitle title={adminOnlyPage.label} />
-        <Loader size="page" label="Checking access" />
-      </>
-    );
-  else if (adminOnlyPage && certManagerAdmin.denied)
-    content = (
-      <>
-        <PageTitle title={adminOnlyPage.label} />
-        <AccessRestricted missing={[labelledPermission("Admin role", "Certificate Management")]} />
-      </>
-    );
-  else if (gatedProjectId)
-    content = (
-      <ProjectGate key={gatedProjectId} projectId={gatedProjectId}>
-        {children}
-      </ProjectGate>
-    );
 
   return (
     <div className={styles.frame}>

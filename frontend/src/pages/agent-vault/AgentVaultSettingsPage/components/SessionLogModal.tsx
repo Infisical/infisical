@@ -55,6 +55,13 @@ import {
 } from "@app/context";
 import { ProjectPermissionAppConnectionActions } from "@app/context/ProjectPermissionContext/types";
 import {
+  buildSessionLogSchema,
+  needsSessionLogUpgrade,
+  S3_BUCKET_NAME,
+  toStorage,
+  TSessionLogFormValues
+} from "@app/helpers/agentVaultSessionLogForm";
+import {
   canTurnOnAgentVaultSessionLogs,
   getAgentVaultSessionLogRetentionDays,
   isAgentVaultSessionLogBlockedByPlan,
@@ -77,13 +84,6 @@ import { AddAppConnectionModal } from "@app/pages/organization/AppConnections/Ap
 
 import { AgentVaultDocsUrls } from "../../agent-vault-docs-urls";
 import { AwsSetupDialog } from "./AwsSetupDialog";
-import {
-  buildSessionLogSchema,
-  needsSessionLogUpgrade,
-  S3_BUCKET_NAME,
-  toStorage,
-  TSessionLogFormValues
-} from "./SessionLogModal.utils";
 
 const CREATE_CONNECTION = "_create";
 

@@ -1,6 +1,15 @@
 import { AxiosError, AxiosResponse } from "axios";
 
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
+import {
+  CloudflareClient,
+  DnsMadeEasyClient,
+  GcpClient,
+  PowerDnsClient,
+  Rfc2136Client,
+  TAppConnection,
+  UltraDnsClient
+} from "@app/domains/platform/app-connections/ce/module";
+import { TDnsUpdateClient } from "@app/lib/dns-update";
 
 import { AcmeDnsProvider } from "../acme/acme-certificate-authority-enums";
 import { DNS_CNAME_RECORD_PROVIDERS } from "./dns-cname-records";
@@ -13,10 +22,6 @@ const {
   requestPost,
   requestPut,
   requestDelete,
-  paginateCloudflare,
-  listDNSMadeEasyRecords,
-  getPowerDnsZoneRrset,
-  patchPowerDnsZoneRrsets,
   ultraDnsGet,
   ultraDnsPost,
   ultraDnsPut,
@@ -29,10 +34,6 @@ const {
   requestPost: vi.fn(),
   requestPut: vi.fn(),
   requestDelete: vi.fn(),
-  paginateCloudflare: vi.fn(),
-  listDNSMadeEasyRecords: vi.fn(),
-  getPowerDnsZoneRrset: vi.fn(),
-  patchPowerDnsZoneRrsets: vi.fn(),
   ultraDnsGet: vi.fn(),
   ultraDnsPost: vi.fn(),
   ultraDnsPut: vi.fn(),
@@ -42,53 +43,47 @@ const {
 
 vi.mock("@app/lib/delay", () => ({ delay: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/lib/config/request", () => ({
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
   request: { get: requestGet, post: requestPost, put: requestPut, delete: requestDelete }
 }));
 vi.mock("./route53", () => ({
   route53UpsertRecord,
   route53DeleteRecord
 }));
-vi.mock("@app/services/app-connection/cloudflare/cloudflare-connection-fns", () => ({
-  paginateCloudflare,
-  getCloudflareErrorMessage: (err: Error) => err.message
-}));
-vi.mock("@app/services/app-connection/dns-made-easy/dns-made-easy-connection-fns", () => ({
-  getDNSMadeEasyUrl: (path: string) => `https://api.dnsmadeeasy.com${path}`,
-  makeDNSMadeEasyAuthHeaders: () => ({ "x-dnsme-apiKey": "k" }),
-  listDNSMadeEasyRecords
-}));
-vi.mock("@app/services/app-connection/azure-dns/azure-dns-connection-fns", () => ({
-  getAzureDnsConnectionAccessToken: vi.fn().mockResolvedValue("azure-token"),
-  validateAzureDnsZoneResourceId: vi.fn()
-}));
-vi.mock("@app/services/app-connection/gcp/gcp-connection-fns", () => ({
-  getGcpConnectionAuthToken: vi.fn().mockResolvedValue("gcp-token")
-}));
-vi.mock("@app/services/app-connection/powerdns/powerdns-connection-fns", () => ({
-  getPowerDnsZoneRrset,
-  patchPowerDnsZoneRrsets,
-  POWERDNS_REQUEST_TIMEOUT_MS: 30_000
-}));
-vi.mock("@app/services/app-connection/ultradns/ultradns-connection-fns", () => ({
-  getUltraDNSAccessToken: vi.fn().mockResolvedValue("ultra-token"),
-  getUltraDNSErrorMessage: (err: Error) => err.message,
-  getUltraDNSUrl: (_env: unknown, path: string) => `https://api.ultradns.com${path}`,
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
+  cloudflareErrorMessage: (err: Error) => err.message,
+  dnsMadeEasyUrl: (path: string) => `https://api.dnsmadeeasy.com${path}`,
+  dnsMadeEasyAuthHeaders: () => ({ "x-dnsme-apiKey": "k" }),
+  AzureDnsClient: class {
+    getAccessToken = vi.fn().mockResolvedValue("azure-token");
+  },
+  validateAzureDnsZoneResourceId: vi.fn(),
+  POWERDNS_REQUEST_TIMEOUT_MS: 30_000,
+  ultraDnsErrorMessage: (err: Error) => err.message,
+  ultraDnsUrl: (_env: unknown, path: string) => `https://api.ultradns.com${path}`,
   ULTRADNS_REQUEST_TIMEOUT_MS: 30_000,
-  ultraDNSSingleAttemptRequest: {
+  ultraDnsSingleAttemptRequest: {
     get: ultraDnsGet,
     post: ultraDnsPost,
     put: ultraDnsPut,
     delete: ultraDnsDelete
-  }
+  },
+  rfc2136ErrorMessage: (err: Error) => err.message
 }));
-vi.mock("@app/services/app-connection/rfc2136", () => ({
-  executeWithRfc2136Client: vi.fn(
-    async (_conn, _deps, fn: (client: { updateCnameRecord: typeof updateCnameRecord }) => Promise<void>) =>
-      fn({ updateCnameRecord })
-  ),
-  getRfc2136ErrorMessage: (err: Error) => err.message
-}));
+
+vi.spyOn(GcpClient.prototype, "getAccessToken").mockResolvedValue("gcp-token");
+vi.spyOn(UltraDnsClient.prototype, "getAccessToken").mockResolvedValue("ultra-token");
+vi.spyOn(Rfc2136Client.prototype, "execute").mockImplementation((operation) =>
+  operation({ updateCnameRecord } as unknown as TDnsUpdateClient)
+);
+
+const listDnsMadeEasyRecords = vi.spyOn(DnsMadeEasyClient.prototype, "listRecords");
+const getPowerDnsZoneRrset = vi.spyOn(PowerDnsClient.prototype, "getZoneRrset").mockResolvedValue(undefined);
+const patchPowerDnsZoneRrsets = vi.spyOn(PowerDnsClient.prototype, "patchZoneRrsets").mockResolvedValue(undefined);
+
+const listCloudflareDnsRecords = vi.spyOn(CloudflareClient.prototype, "listDnsRecords");
 
 const RECORD = {
   zoneId: "zone-1",
@@ -160,7 +155,7 @@ describe("DNS_CNAME_RECORD_PROVIDERS", () => {
   test("Cloudflare creates unproxied CNAME and deletes only matching target", async () => {
     const deps = makeDeps();
     const conn = makeConn({ apiToken: "cf-tok" });
-    paginateCloudflare.mockResolvedValueOnce([]);
+    listCloudflareDnsRecords.mockResolvedValueOnce([]);
     requestPost.mockResolvedValueOnce({ data: { success: true } });
 
     await DNS_CNAME_RECORD_PROVIDERS[AcmeDnsProvider.Cloudflare].upsertCnameRecord(conn, RECORD, deps);
@@ -175,7 +170,7 @@ describe("DNS_CNAME_RECORD_PROVIDERS", () => {
       expect.anything()
     );
 
-    paginateCloudflare.mockResolvedValueOnce([
+    listCloudflareDnsRecords.mockResolvedValueOnce([
       { id: "rec-1", content: "other.example.net" },
       { id: "rec-2", content: "def456.comodoca.com." }
     ]);
@@ -188,7 +183,7 @@ describe("DNS_CNAME_RECORD_PROVIDERS", () => {
   test("DNS Made Easy upserts with relative name and trailing dot target, deletes matching only", async () => {
     const deps = makeDeps();
     const conn = makeConn({ apiKey: "k", secretKey: "s" });
-    listDNSMadeEasyRecords.mockResolvedValueOnce([]);
+    listDnsMadeEasyRecords.mockResolvedValueOnce([]);
     requestPost.mockResolvedValueOnce({ data: {} });
 
     await DNS_CNAME_RECORD_PROVIDERS[AcmeDnsProvider.DNSMadeEasy].upsertCnameRecord(conn, RECORD, deps);
@@ -202,7 +197,9 @@ describe("DNS_CNAME_RECORD_PROVIDERS", () => {
       expect.anything()
     );
 
-    listDNSMadeEasyRecords.mockResolvedValueOnce([{ id: 99, name: "_abc123.app", value: "def456.comodoca.com." }]);
+    listDnsMadeEasyRecords.mockResolvedValueOnce([
+      { id: 99, name: "_abc123.app", type: "CNAME", value: "def456.comodoca.com." }
+    ]);
     requestDelete.mockResolvedValueOnce({ data: {} });
     await DNS_CNAME_RECORD_PROVIDERS[AcmeDnsProvider.DNSMadeEasy].deleteCnameRecord(conn, RECORD, deps);
     expect(requestDelete).toHaveBeenCalledWith(
@@ -240,7 +237,6 @@ describe("DNS_CNAME_RECORD_PROVIDERS", () => {
 
     await DNS_CNAME_RECORD_PROVIDERS[AcmeDnsProvider.PowerDns].upsertCnameRecord(makeConn(), RECORD, deps);
     expect(patchPowerDnsZoneRrsets).toHaveBeenCalledWith(
-      expect.anything(),
       expect.objectContaining({
         zoneId: "zone-1.",
         rrsets: [
@@ -251,21 +247,20 @@ describe("DNS_CNAME_RECORD_PROVIDERS", () => {
             records: [{ content: "def456.comodoca.com.", disabled: false }]
           })
         ]
-      }),
-      expect.anything()
+      })
     );
 
     getPowerDnsZoneRrset.mockResolvedValueOnce({
+      name: "_abc123.app.example.com.",
+      type: "CNAME",
       records: [{ content: "def456.comodoca.com.", disabled: false }]
     });
     await DNS_CNAME_RECORD_PROVIDERS[AcmeDnsProvider.PowerDns].deleteCnameRecord(makeConn(), RECORD, deps);
     expect(patchPowerDnsZoneRrsets).toHaveBeenLastCalledWith(
-      expect.anything(),
       expect.objectContaining({
         zoneId: "zone-1.",
         rrsets: [{ name: "_abc123.app.example.com.", type: "CNAME", changetype: "DELETE" }]
-      }),
-      expect.anything()
+      })
     );
   });
 

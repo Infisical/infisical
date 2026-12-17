@@ -1,11 +1,11 @@
 import { GitHubSyncSelectedRepositoriesTooltipContent } from "@app/components/secret-syncs/github";
+import { getSecretSyncDestinationColValues } from "@app/helpers/secretSyncDestination";
 import {
   GitHubSyncScope,
   GitHubSyncVisibility,
   TGitHubSync
 } from "@app/hooks/api/secretSyncs/types/github-sync";
 
-import { getSecretSyncDestinationColValues } from "../helpers";
 import { SecretSyncTableCell, SecretSyncTableCellProps } from "../SecretSyncTableCell";
 
 type Props = {

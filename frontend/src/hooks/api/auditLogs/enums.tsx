@@ -491,6 +491,8 @@ export enum EventType {
   IMPORT_VAULT_SECRETS = "import-vault-secrets",
 
   // Gateway
+  IAC_STATE_IMPORT = "iac-state-import",
+  IAC_STACK_DELETE = "iac-stack-delete",
   GATEWAY_CREATE = "gateway-create",
   GATEWAY_UPDATE = "gateway-update",
   GATEWAY_DELETE = "gateway-delete",
@@ -534,6 +536,7 @@ export enum EventType {
   AGENT_VAULT_VARIABLE_DELETE = "agent-vault-variable-delete",
   AGENT_VAULT_VARIABLE_VALUE_VIEW = "agent-vault-variable-value-view",
   AGENT_VAULT_OAUTH_VARIABLE_CONNECT = "agent-vault-oauth-variable-connect",
+  AGENT_VAULT_SERVICE_OAUTH_CONNECT = "agent-vault-service-oauth-connect",
   AGENT_VAULT_PERSONAL_VALUES_SET = "agent-vault-personal-values-set",
   AGENT_VAULT_PERSONAL_VALUES_DELETE = "agent-vault-personal-values-delete",
   AGENT_VAULT_SKILL_CREATE = "agent-vault-skill-create",

@@ -209,7 +209,7 @@ export const KeySheet = ({
           <SheetFooter>
             <Inline gap={8} justify="end">
               <Button
-                variant="outline"
+                variant="ghost"
                 type="button"
                 disabledReason={
                   pending ? `Wait for the key to be ${cmek ? "saved" : "created"}` : undefined

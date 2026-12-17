@@ -524,43 +524,6 @@ const braceEnd = (text: string, open: number) => {
   return text.length;
 };
 
-const definitionOf = (text: string, name: string) => {
-  const start = text.search(new RegExp(`(?:const|let|function)\\s+${name}\\b`));
-  if (start < 0) return "";
-  let depth = 0;
-  for (let index = start; index < text.length; index += 1) {
-    const char = text[index];
-    if (char === '"' || char === "'" || char === "`") {
-      let end = index + 1;
-      while (end < text.length && text[end] !== char) end += text[end] === "\\" ? 2 : 1;
-      index = end;
-    } else if (char === "{" || char === "(" || char === "[") depth += 1;
-    else if (char === "}" || char === ")" || char === "]") {
-      depth -= 1;
-      if (depth === 0 && /^\s*(?:;|\n)/.test(text.slice(index + 1, index + 3)))
-        return text.slice(start, index + 1);
-    } else if (char === ";" && depth === 0) return text.slice(start, index);
-  }
-  return text.slice(start);
-};
-
-const navigationCall =
-  /\b(?:navigate|go)\s*\(|\brouter\.(?:navigate|push|history)\b|\bhistory\.push\s*\(|\bwindow\.location\b/;
-
-/** onRowActivate handlers that navigate, inline or through a function defined in the same file. */
-export const navigatingRowActivations = (text: string) =>
-  [...text.matchAll(/\bonRowActivate=\{/g)].flatMap((match) => {
-    const open = (match.index ?? 0) + match[0].length - 1;
-    const value = text.slice(open + 1, braceEnd(text, open));
-    const called = [...value.matchAll(/(?:^\s*|\b)([A-Za-z_$][\w$]*)\s*(?:\(|$)/g)].map(
-      (call) => call[1]
-    );
-    const bodies = [value, ...called.map((name) => definitionOf(text, name))];
-    return bodies.some((body) => navigationCall.test(body))
-      ? [{ index: match.index ?? 0, text: `onRowActivate={${value.trim().split("\n")[0]}}` }]
-      : [];
-  });
-
 const compactVariant = /\svariant=(?:"compact"|\{\s*["'`]compact["'`]\s*\})/;
 
 /** A Pagination rendered right after a DataTable instead of in its pagination slot, or a slot Pagination that is not compact. */
@@ -888,6 +851,72 @@ export const handBuiltDocsLinks = (text: string) => {
   return [...links, ...calls, ...labels];
 };
 
+/** The text of the expression that starts at start, up to the comma or bracket that closes it. */
+const expressionAt = (text: string, start: number) => {
+  let depth = 0;
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === "(" || char === "{" || char === "[") depth += 1;
+    else if (char === ")" || char === "}" || char === "]") {
+      if (depth === 0) return text.slice(start, index);
+      depth -= 1;
+    } else if (char === "," && depth === 0) return text.slice(start, index);
+  }
+  return text.slice(start);
+};
+
+/** Blanks tooltip and hover card content, which is not part of the cell's own layout. */
+const withoutOverlays = (cell: string) => {
+  let out = cell.replace(/<HoverCardContent\b[\s\S]*?<\/HoverCardContent>/g, (found) =>
+    " ".repeat(found.length)
+  );
+  for (const match of cell.matchAll(/\bcontent=\{/g)) {
+    const start = (match.index ?? 0) + match[0].length;
+    const { length } = expressionAt(cell, start);
+    out = out.slice(0, start) + " ".repeat(length) + out.slice(start + length);
+  }
+  return out;
+};
+
+/** The JSX opening tag that holds the attribute at index. */
+const tagAround = (text: string, index: number) => {
+  const open = text.lastIndexOf("<DataTable", index);
+  if (open < 0) return "";
+  const name = open + "<DataTable".length;
+  const props = text[name] === "<" ? text.indexOf(">", name) + 1 : name;
+  return text.slice(open, jsxTagEnd(text, props));
+};
+
+/** The spans of the statements typed as DataTableColumn arrays, so a render in a form step or a menu is left alone. */
+const columnArrays = (text: string) =>
+  [...text.matchAll(/DataTableColumn<[^;]*?\[\]/g)].map((match) => {
+    const start = (match.index ?? 0) + match[0].length;
+    let depth = 0;
+    let end = start;
+    while (end < text.length && (depth > 0 || text[end] !== ";")) {
+      if ("([{".includes(text[end])) depth += 1;
+      else if (")]}".includes(text[end])) depth -= 1;
+      if (depth < 0) break;
+      end += 1;
+    }
+    return { start, end };
+  });
+
+const stackedTableCells = (text: string) => {
+  if (!text.includes("DataTable")) return [];
+  const arrays = columnArrays(text);
+  const stacks = [...text.matchAll(/\brender:\s*/g)].flatMap((match) => {
+    const start = (match.index ?? 0) + match[0].length;
+    if (!arrays.some((array) => start > array.start && start < array.end)) return [];
+    const stack = withoutOverlays(expressionAt(text, start)).match(/<Stack\b|\bflex-col\b/);
+    return stack ? [{ index: start + (stack.index ?? 0), text: stack[0] }] : [];
+  });
+  const heights = [...text.matchAll(/\browHeight=\{[^}]*\}/g)]
+    .filter((match) => !/\bvirtual\b(?!=\{false\})/.test(tagAround(text, match.index ?? 0)))
+    .map((match) => ({ index: match.index ?? 0, text: match[0] }));
+  return [...stacks, ...heights];
+};
+
 export const v4Checks: readonly V4Check[] = [
   {
     id: "has-selector",
@@ -1172,12 +1201,29 @@ export const v4Checks: readonly V4Check[] = [
     ]
   },
   {
-    id: "row-activate-navigates",
-    rule: "row-navigation-link",
+    id: "row-activate",
+    rule: "row-button",
     message:
-      "A row that navigates puts RowLink in its primary cell. onRowActivate is for opening a sheet or dialog in place; navigating from it loses new tab, copy link and the named link screen readers meet.",
+      "A row that opens a sheet or dialog puts RowButton (ui/row-link) in its primary cell and drops onRowActivate: the button names the action for the keyboard and screen readers, covers the row, keeps the default cursor and shows the expand glyph on hover and focus. A row that opens a page uses RowLink.",
     appliesTo: isComposition,
-    source: navigatingRowActivations
+    markup: [/\bonRowActivate=\{/g]
+  },
+  {
+    id: "row-affordance-override",
+    rule: "row-affordance-from-cipher",
+    message:
+      "What a row click does is signalled by Cipher alone: the chevron and pointer of RowLink, the expand glyph and default cursor of RowButton. A page stylesheet never restyles them or sets a cursor on a table row.",
+    appliesTo: (file) => isPage(file) && isCss(file),
+    cssBlock: (selector, body) => {
+      if (
+        /\[data-(?:row-link-chevron|row-button-glyph|row-button|row-button-host|activatable)\b/.test(
+          selector
+        )
+      )
+        return [selector.trim()];
+      if (!/(?:^|[\s,>+~(])tr\b/.test(selector)) return [];
+      return [...body.matchAll(/(?:^|;|\n)\s*(cursor\s*:[^;]+)/g)].map((match) => match[1].trim());
+    }
   },
   {
     id: "pagination-outside-frame",
@@ -1269,6 +1315,14 @@ export const v4Checks: readonly V4Check[] = [
     message: `A Select holds at most ${SELECT_OPTION_LIMIT} options written out in source. Past that, or when the options come from data (an API response, props, a spec), use Combobox so people can search. A shared field renderer that receives options picks with OptionSelect (pages/v4/components/option-select.tsx). A list built from data that can never pass the limit takes v4-check-ignore select-option-count with the reason.`,
     appliesTo: (file) => isAuthored(file) && file.endsWith(".tsx"),
     source: selectsOverLimit
+  },
+  {
+    id: "table-row-lines",
+    rule: "table-row-heights",
+    message:
+      "A table row is one line (40px) or a value over one secondary line (53px), the same for every row of the table. Do not stack lines inside a column's render or set rowHeight to make room: give the column secondary for the second line and media for a leading icon. rowHeight belongs only to a virtual table whose scroll math needs the number.",
+    appliesTo: (file) => isAuthored(file) && file.endsWith(".tsx"),
+    source: stackedTableCells
   }
 ];
 

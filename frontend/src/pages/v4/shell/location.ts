@@ -3,6 +3,8 @@ import type { ProjectType } from "@app/hooks/api/projects/types";
 
 import {
   agentVaultSections,
+  infraSections,
+  infraStackSections,
   kmsSections,
   orgSections,
   pamSections,
@@ -24,6 +26,9 @@ export type ShellLocation = {
   group?: ShellNavItem;
   product?: ProjectType;
   projectId?: string;
+  /** Set inside a stack, whose pages get a sidebar level of their own under the project's. */
+  stackId?: string;
+  projectSections?: readonly ShellNavSection[];
 };
 
 export const withoutNavItems = (
@@ -91,13 +96,27 @@ const detailOwners: [RegExp, string][] = [
 ];
 
 const locate = (path: string, isSubOrganization: boolean): Omit<ShellLocation, "current"> => {
-  const project = path.match(/^\/projects\/(secret-management|kms|agent-vault)\/([^/]+)/);
+  const project = path.match(
+    /^\/projects\/(secret-management|kms|agent-vault|infra-management)\/([^/]+)/
+  );
   if (project && !productResources.has(project[2])) {
     const type = urlSlugToProjectType(project[1])!;
     const base = project[0];
     const projectId = project[2];
     if (project[1] === "kms")
       return { level: "kms", sections: kmsSections(base), product: type, projectId };
+    const stack = project[1] === "infra-management" && path.match(/^(.+?\/stacks\/([^/]+))\//);
+    if (stack)
+      return {
+        level: "infra-stack",
+        sections: infraStackSections(stack[1]),
+        product: type,
+        projectId,
+        stackId: stack[2],
+        projectSections: infraSections(base)
+      };
+    if (project[1] === "infra-management")
+      return { level: "infra", sections: infraSections(base), product: type, projectId };
     if (project[1] === "agent-vault")
       return { level: "agent-vault", sections: agentVaultSections(base), product: type, projectId };
     return { level: "project", sections: projectSections(base), product: type, projectId };

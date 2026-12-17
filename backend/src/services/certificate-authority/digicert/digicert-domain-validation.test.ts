@@ -16,9 +16,6 @@ vi.mock("@app/lib/delay", () => ({
       setImmediate(resolve);
     })
 }));
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
-  decryptAppConnection: async (connection: unknown) => connection
-}));
 vi.mock("../dns-providers/dns-txt-records", async () => {
   const { AcmeDnsProvider: Provider } = await import("../acme/acme-certificate-authority-enums");
   return {
@@ -89,7 +86,7 @@ const validateDomainsWithRecheck = ({
   recheckDomainIds?: Record<string, number>;
 }) =>
   digiCertDomainValidationFactory({
-    appConnectionDAL: { findById: vi.fn(async (id: string) => ({ id })) },
+    connectionAccessService: { reveal: vi.fn(async (id: string) => ({ id })) },
     kmsDataKeyService: {},
     keyStore
   } as unknown as Parameters<typeof digiCertDomainValidationFactory>[0]).validateDomainsBeforeOrder({

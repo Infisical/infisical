@@ -1,8 +1,8 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { CLOUDFLARE_CUSTOM_CERTIFICATE_PKI_SYNC_OPTIONS } from "@app/lib/api-docs";
 import { openApiHidden } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
 import { buildCertificateNameSchemaTestName } from "@app/services/pki-sync/pki-sync-certificate-name-fns";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
@@ -89,7 +89,7 @@ export const UpdateCloudflareCustomCertificatePkiSyncSchema = z.object({
 
 export const CloudflareCustomCertificatePkiSyncListItemSchema = z.object({
   name: z.literal("Cloudflare Custom SSL Certificate"),
-  connection: z.literal(AppConnection.Cloudflare),
+  connection: z.literal(AppConnectionProvider.Cloudflare),
   destination: z.literal(PkiSync.CloudflareCustomCertificate),
   canImportCertificates: z.literal(false),
   canRemoveCertificates: z.literal(true)

@@ -519,6 +519,7 @@
                       "documentation/platform/pki/ca/azure-adcs",
                       "documentation/platform/pki/ca/aws-pca",
                       "documentation/platform/pki/ca/aws-acm-public-ca",
+                      "documentation/platform/pki/ca/gcp-cas",
                       "documentation/platform/pki/ca/venafi",
                       "documentation/platform/pki/ca/venafi-tpp"
                     ]
@@ -626,6 +627,7 @@
                       "documentation/platform/pki/applications/alerting/slack-alerts",
                       "documentation/platform/pki/applications/alerting/microsoft-teams-alerts",
                       "documentation/platform/pki/applications/alerting/pagerduty-alerts",
+                      "documentation/platform/pki/applications/alerting/incident-io-alerts",
                       "documentation/platform/pki/applications/alerting/webhook-alerts"
                     ]
                   },
@@ -1247,6 +1249,7 @@
                   "integrations/app-connections/gcp",
                   "integrations/app-connections/github",
                   "integrations/app-connections/github-radar",
+                  "integrations/app-connections/github-iac",
                   "integrations/app-connections/gitlab",
                   "integrations/app-connections/godaddy",
                   "integrations/app-connections/hashicorp-vault",
@@ -1635,6 +1638,16 @@
                           "api-reference/endpoints/deprecated/identities/search"
                         ]
                       }
+                    ]
+                  },
+                  {
+                    "group": "Organization identity memberships",
+                    "pages": [
+                      "api-reference/endpoints/organization-identity-memberships/create",
+                      "api-reference/endpoints/organization-identity-memberships/get-by-id",
+                      "api-reference/endpoints/organization-identity-memberships/list",
+                      "api-reference/endpoints/organization-identity-memberships/update",
+                      "api-reference/endpoints/organization-identity-memberships/delete"
                     ]
                   },
                   {
@@ -4916,6 +4929,16 @@
                             ]
                           },
                           {
+                            "group": "Google Cloud CA Service",
+                            "pages": [
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/list",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/create",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/read",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/update",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/delete"
+                            ]
+                          },
+                          {
                             "group": "ZeroSSL",
                             "pages": [
                               "api-reference/endpoints/certificate-authorities/zerossl/list",
@@ -5042,6 +5065,8 @@
                       "api-reference/endpoints/agent-vault-services/create",
                       "api-reference/endpoints/agent-vault-services/update",
                       "api-reference/endpoints/agent-vault-services/delete",
+                      "api-reference/endpoints/agent-vault-services/start-oauth-sign-in",
+                      "api-reference/endpoints/agent-vault-services/complete-oauth-sign-in",
                       "api-reference/endpoints/agent-vault-services/set-personal-values",
                       "api-reference/endpoints/agent-vault-services/delete-personal-values",
                       "api-reference/endpoints/agent-vault-services/list-members",
@@ -6115,6 +6140,10 @@
     },
     {
       "source": "/cli/commands/commands",
+      "destination": "/cli/reference"
+    },
+    {
+      "source": "/cli/reference-agents",
       "destination": "/cli/reference"
     },
     {

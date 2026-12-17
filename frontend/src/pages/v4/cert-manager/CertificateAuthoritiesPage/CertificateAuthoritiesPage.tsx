@@ -15,7 +15,7 @@ import { Loader } from "@infisical/cipher/ui/loader";
 import { NameLine } from "@infisical/cipher/ui/name-line";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
-import { RowLink } from "@infisical/cipher/ui/row-link";
+import { RowButton, RowLink } from "@infisical/cipher/ui/row-link";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -330,7 +330,14 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
       sortable: true,
       grow: true,
       text: (ca) => ca.name,
-      render: (ca) => ca.name
+      render: (ca) => (
+        <RowButton
+          disabled={Boolean(block(ProjectPermissionCertificateAuthorityActions.Edit, ca.name))}
+          onClick={() => setSheet({ ca })}
+        >
+          {ca.name}
+        </RowButton>
+      )
     },
     {
       id: "type",
@@ -433,9 +440,6 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
           loadingRows={3}
           sort={list.sort}
           onSortChange={list.setSort}
-          onRowActivate={(ca) =>
-            !block(ProjectPermissionCertificateAuthorityActions.Edit, ca.name) && setSheet({ ca })
-          }
           empty={
             list.filtered ? (
               <NoResultsState filters={list.hasFilters} onClear={list.clear} />

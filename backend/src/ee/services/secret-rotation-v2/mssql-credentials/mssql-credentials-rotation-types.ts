@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TMsSqlConnection } from "@app/services/app-connection/mssql";
+import { TMsSqlConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateMsSqlCredentialsRotationSchema,

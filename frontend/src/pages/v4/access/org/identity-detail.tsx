@@ -29,6 +29,7 @@ import { DetailLayout, Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { useParams } from "@tanstack/react-router";
 
@@ -319,7 +320,9 @@ export const OrgIdentityDetail = () => {
       grow: true,
       render: (method) => (
         <Inline gap={8} wrap={false}>
-          <ProviderLabel kind="identity-auth" value={method} />
+          <RowButton onClick={() => setAuthView(method)}>
+            <ProviderLabel kind="identity-auth" value={method} />
+          </RowButton>
           {locked.includes(method) && <LockBadge label="Auth method has active lockouts" />}
         </Inline>
       )
@@ -465,7 +468,6 @@ export const OrgIdentityDetail = () => {
                   rowActions={authActions}
                   getRowId={(method) => method}
                   rowLabel={(method) => authMethodName(method)}
-                  onRowActivate={setAuthView}
                 />
               )}
               {isOwnIdentity && !methods.length && (

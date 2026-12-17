@@ -30,6 +30,7 @@ import { slugSchema } from "@app/server/lib/schemas";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 
 import { GatewayTransports } from "../../ce/models/gateway-transport";
+import { getRecommendedCliVersion } from "../services/helpers/cli-release-version";
 import { TGatewayV3RouterDeps } from "./types";
 
 const loginRateLimit = { windowMs: 60 * 1000, max: 10 };
@@ -242,7 +243,8 @@ export const registerGatewayV3Router = async (
     auditLogRecorderService,
     actorContextService,
     telemetry,
-    loginTelemetry
+    loginTelemetry,
+    cliReleaseReader
   }: TGatewayV3RouterDeps
 ) => {
   // Login routes have no request actor, so the audit is recorded on a system context for the gateway's org. Recording
@@ -337,11 +339,18 @@ export const registerGatewayV3Router = async (
       operationId: "getGateway",
       tags: [ApiDocsTags.GatewaysV3],
       params: z.object({ gatewayId: z.string().trim().uuid() }),
-      response: { 200: GatewayWithAuthMethodSchema }
+      response: {
+        200: GatewayWithAuthMethodSchema.extend({
+          recommendedCliVersion: z.string().nullable().describe(GATEWAYS.RESPONSE.recommendedCliVersion)
+        })
+      }
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      return gatewayService.getGatewayById({ actor: req.actor, gatewayId: req.params.gatewayId });
+      const gateway = await gatewayService.getGatewayById({ actor: req.actor, gatewayId: req.params.gatewayId });
+      const releases = await cliReleaseReader.getCliReleases();
+
+      return { ...gateway, recommendedCliVersion: getRecommendedCliVersion(gateway, releases, new Date()) };
     }
   });
 

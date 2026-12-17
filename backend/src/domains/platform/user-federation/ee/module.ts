@@ -211,7 +211,8 @@ export class UserFederationEeModule {
       organizationsService,
       orgSsoSettingsStore,
       orgUserMembershipService,
-      usageMeteringService
+      usageMeteringService,
+      { isCloud: envConfig.isCloud }
     );
     this.samlSignInService = new SamlSignInService(
       samlConfigStore,
@@ -233,7 +234,8 @@ export class UserFederationEeModule {
       kmsDataKeyService,
       oidcClient,
       smtpHealth,
-      new SubjectTokenClient()
+      new SubjectTokenClient(),
+      { isCloud: envConfig.isCloud }
     );
     this.oidcSignInService = new OidcSignInService(
       oidcConfigStore,

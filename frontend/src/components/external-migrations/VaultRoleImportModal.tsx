@@ -249,7 +249,7 @@ const VaultRoleImportContent = <TRole extends VaultRole>({
 
       <DialogFooter>
         <DialogClose asChild>
-          <Button>Cancel</Button>
+          <Button variant="ghost">Cancel</Button>
         </DialogClose>
         <Button
           variant={config.scope}

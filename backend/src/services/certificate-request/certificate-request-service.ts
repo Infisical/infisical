@@ -8,6 +8,7 @@ import {
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   ProjectPermissionCertificateActions,
   ProjectPermissionCertificateProfileActions,
@@ -39,7 +40,6 @@ import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-app
 
 import { TDigiCertCertificateAuthorityFns } from "../certificate-authority/digicert/digicert-certificate-authority-fns";
 import { TZeroSslCertificateAuthorityFns } from "../certificate-authority/zerossl/zerossl-certificate-authority-fns";
-import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
 import { TUserDALFactory } from "../user/user-dal";
 import { TCertificateRequestDALFactory } from "./certificate-request-dal";
@@ -69,7 +69,7 @@ type TCertificateRequestServiceFactoryDep = {
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany">;
   queueService: Pick<TQueueServiceFactory, "stopJobById" | "cancelActiveJob">;
   userDAL: Pick<TUserDALFactory, "findById">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findById">;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
   auditLogService: Pick<TAuditLogServiceFactory, "createCollapsedAuditLog" | "createAuditLog">;
@@ -87,7 +87,15 @@ const subjectAlternativeNameSchema = z.object({
   value: z.string().max(500)
 });
 
-const CA_ORDER_STATE_METADATA_KEYS = ["venafiTpp", "awsPca", "azureAdCs", "digicert", "digicertDcv", "godaddy"];
+const CA_ORDER_STATE_METADATA_KEYS = [
+  "venafiTpp",
+  "awsPca",
+  "azureAdCs",
+  "gcpCas",
+  "digicert",
+  "digicertDcv",
+  "godaddy"
+];
 
 const holdsCaOrderState = (metadata: string) => {
   try {
@@ -197,7 +205,7 @@ export const certificateRequestServiceFactory = ({
   resourceMetadataDAL,
   queueService,
   userDAL,
-  identityDAL,
+  machineIdentityService,
   certificateProfileDAL,
   certificateAuthorityDAL,
   auditLogService,
@@ -746,7 +754,7 @@ export const certificateRequestServiceFactory = ({
         : "";
       actorLabel = name ? `user ${name}` : "user";
     } else if (actor.principal.type === ActorType.IDENTITY) {
-      const identity = await identityDAL.findById(actor.principal.id);
+      const identity = await machineIdentityService.findById(actor.principal.id);
       actorLabel = identity?.name ? `identity ${identity.name}` : "identity";
     }
 

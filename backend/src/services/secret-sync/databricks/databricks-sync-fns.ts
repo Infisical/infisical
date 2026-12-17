@@ -1,11 +1,9 @@
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { TDatabricksGatewayDeps } from "@app/services/app-connection/databricks";
 import {
-  databricksRequest,
-  getDatabricksConnectionAccessToken
-} from "@app/services/app-connection/databricks/databricks-connection-fns";
+  TConnectionAccessService,
+  TGatewayRequestDeps,
+  DatabricksClient
+} from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import {
   TDatabricksDeleteSecret,
   TDatabricksListSecretKeys,
@@ -20,8 +18,7 @@ import { SECRET_SYNC_NAME_MAP } from "@app/services/secret-sync/secret-sync-maps
 import { TSecretSyncPayload } from "../secret-sync-payload";
 
 type TDatabricksSecretSyncFactoryDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "updateById">;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
@@ -30,73 +27,60 @@ const DATABRICKS_SCOPE_SECRET_LIMIT = 1000;
 
 const listDatabricksSecrets = async (
   { connection, scope, accessToken }: TDatabricksListSecretKeys,
-  deps: TDatabricksGatewayDeps
+  deps: TGatewayRequestDeps
 ) => {
-  const data = await databricksRequest<TDatabricksListSecretKeysResponse>(
-    connection,
-    {
-      method: "GET",
-      path: "/api/2.0/secrets/list",
-      params: {
-        scope
-      },
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Accept-Encoding": "application/json"
-      }
+  const data = await new DatabricksClient(connection, deps).request<TDatabricksListSecretKeysResponse>({
+    method: "GET",
+    path: "/api/2.0/secrets/list",
+    params: {
+      scope
     },
-    deps
-  );
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Accept-Encoding": "application/json"
+    }
+  });
 
   // not present in response if no secrets exist in scope
   return data.secrets ?? [];
 };
 const putDatabricksSecret = async (
   { connection, scope, key, value, accessToken }: TDatabricksPutSecret,
-  deps: TDatabricksGatewayDeps
+  deps: TGatewayRequestDeps
 ) =>
-  databricksRequest(
-    connection,
-    {
-      method: "POST",
-      path: "/api/2.0/secrets/put",
-      data: {
-        scope,
-        key,
-        string_value: value
-      },
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Accept-Encoding": "application/json"
-      }
+  new DatabricksClient(connection, deps).request({
+    method: "POST",
+    path: "/api/2.0/secrets/put",
+    data: {
+      scope,
+      key,
+      string_value: value
     },
-    deps
-  );
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Accept-Encoding": "application/json"
+    }
+  });
 
 const deleteDatabricksSecrets = async (
   { connection, scope, key, accessToken }: TDatabricksDeleteSecret,
-  deps: TDatabricksGatewayDeps
+  deps: TGatewayRequestDeps
 ) =>
-  databricksRequest(
-    connection,
-    {
-      method: "POST",
-      path: "/api/2.0/secrets/delete",
-      data: {
-        scope,
-        key
-      },
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Accept-Encoding": "application/json"
-      }
+  new DatabricksClient(connection, deps).request({
+    method: "POST",
+    path: "/api/2.0/secrets/delete",
+    data: {
+      scope,
+      key
     },
-    deps
-  );
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Accept-Encoding": "application/json"
+    }
+  });
 
 export const databricksSyncFactory = ({
-  kmsDataKeyService,
-  appConnectionDAL,
+  connectionAccessService,
   gatewayConnectionService,
   gatewayRoutingService
 }: TDatabricksSecretSyncFactoryDeps) => {
@@ -126,7 +110,7 @@ export const databricksSyncFactory = ({
 
     const connection = await $resolveGatewayConnection(secretSync.connection);
 
-    const accessToken = await getDatabricksConnectionAccessToken(connection, appConnectionDAL, kmsDataKeyService, deps);
+    const accessToken = await new DatabricksClient(connection, deps).getAccessToken(connectionAccessService);
 
     for await (const entry of Object.entries(secretMap)) {
       const [key, { value }] = entry;
@@ -187,7 +171,7 @@ export const databricksSyncFactory = ({
 
     const connection = await $resolveGatewayConnection(secretSync.connection);
 
-    const accessToken = await getDatabricksConnectionAccessToken(connection, appConnectionDAL, kmsDataKeyService, deps);
+    const accessToken = await new DatabricksClient(connection, deps).getAccessToken(connectionAccessService);
 
     const databricksSecretKeys = await listDatabricksSecrets(
       {

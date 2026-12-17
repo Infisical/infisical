@@ -9,11 +9,13 @@ import {
   TGatewayConnectedResources,
   TGatewayConnectionService,
   TGatewayPoolConnectedResources,
+  TGatewayPoolUsageItems,
   TGatewayRecord,
   TGatewayRootOrgUsage,
   TGatewayUsageItems,
   TGatewayV2ConnectionDetails,
-  TGatewayWithOrgName
+  TGatewayWithOrgName,
+  TPoolUsageKind
 } from "../../ce/services/dependencies";
 import { Gateway } from "../models/gateway";
 import { GatewayPool } from "../models/gateway-pool";
@@ -120,6 +122,7 @@ export type TGatewayPoolStore = {
     >[]
   >;
   listHealthyMembers(poolId: string, options?: TReadOptions): Promise<TGatewayRecord[]>;
+  listPoolIdsForGateway(gatewayId: string, options?: TReadOptions): Promise<string[]>;
   // Refuses a duplicate name with RuleViolationError
   // `A gateway pool named "${name}" already exists in this organization.`
   insert(pool: GatewayPool): Promise<void>;
@@ -262,6 +265,7 @@ export type TGatewayUsageReader = {
   listKindForGateway<K extends GatewayUsageKind>(kind: K, gatewayId: string): Promise<TGatewayUsageItems[K][]>;
   countForGateways(gatewayIds: string[]): Promise<Map<string, number>>;
   listForPool(poolId: string): Promise<TGatewayPoolConnectedResources>;
+  listKindForPool<K extends TPoolUsageKind>(kind: K, poolId: string): Promise<TGatewayPoolUsageItems[K][]>;
   countForPools(poolIds: string[]): Promise<Map<string, number>>;
 };
 

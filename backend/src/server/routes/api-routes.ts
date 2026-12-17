@@ -1,7 +1,14 @@
 import { monitorEventLoopDelay } from "perf_hooks";
 import { z } from "zod";
 
-import { registerBillingRouter, registerOrgPlanRouter, TDomains } from "@app/domains/domains";
+import {
+  registerBillingRouter,
+  registerIacExecutorRouter,
+  registerIacRouter,
+  registerIacWebhookRouter,
+  registerOrgPlanRouter,
+  TDomains
+} from "@app/domains/domains";
 import { registerAlertingRouter, registerAlertSlackIntegrationRouter } from "@app/domains/platform/alerting/ce/module";
 import { registerInAppNotificationsRouter } from "@app/domains/platform/in-app-notifications/ce/module";
 import type { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
@@ -178,6 +185,30 @@ export const registerApiRoutes = async (
             await registerAlertSlackIntegrationRouter(slackServer, { alertService: domains.alerting.alertService });
           },
           { prefix: "/workflow-integrations/slack" }
+        );
+        await v1Server.register(
+          async (iacServer: FastifyZodProvider) => {
+            const iacServices = {
+              ...domains.iacManagement,
+              auditLogRecorderService: domains.auditLog.auditLogRecorderService,
+              // Legacy services exist only on a running server, so this resolves per request, not at registration.
+              get iacIntegrations() {
+                return server.services.iacIntegrations;
+              }
+            };
+            await iacServer.register(async (scope: FastifyZodProvider) => registerIacRouter(scope, iacServices), {
+              prefix: "/projects"
+            });
+            await iacServer.register(
+              async (scope: FastifyZodProvider) => registerIacExecutorRouter(scope, iacServices),
+              { prefix: "/executor" }
+            );
+            await iacServer.register(
+              async (scope: FastifyZodProvider) => registerIacWebhookRouter(scope, iacServices),
+              { prefix: "/webhooks" }
+            );
+          },
+          { prefix: "/iac" }
         );
         await v1Server.register(registerV1EERoutes, { domains });
         await v1Server.register(registerV1Routes, { domains });

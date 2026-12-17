@@ -47,6 +47,7 @@ export type {
   TGatewayAttachService,
   TGatewayConnectedAppConnection,
   TGatewayConnectedDynamicSecret,
+  TGatewayConnectedIacProject,
   TGatewayConnectedKubernetesAuth,
   TGatewayConnectedPamAccount,
   TGatewayConnectedPamAccountTemplate,

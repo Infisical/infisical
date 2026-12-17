@@ -20,12 +20,25 @@
   white-space: nowrap;
 }
 
-/* Lines a table row's description up with a name that follows a ServiceIcon. */
-.afterServiceIcon {
-  display: block;
+/* A cell value that needs nothing from the reader, such as "Admin-managed" beside "Your own", so it recedes. */
+.mutedText {
+  color: var(--cipher-muted);
+}
+/* Holds an action at the bottom of a sheet's details pane, however few details sit above it. */
+.asideBottom {
+  margin-top: auto;
+}
+/* A long URL or host in a narrow details column breaks anywhere rather than overflowing it. */
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+}
+/* A service's host after its name on the same line. It takes only the room the name leaves, so the name truncates last. */
+.inlineTarget {
+  flex: 1 1 0;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding-inline-start: calc(var(--cipher-size-icon) + 8px);
+  white-space: nowrap;
 }
 
 .linkWrap {

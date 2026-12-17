@@ -236,7 +236,7 @@ const EditDataSourceContent = ({
       </SheetBody>
       <SheetFooter>
         <Inline gap={8} justify="end">
-          <Button variant="outline" onClick={onRequestClose}>
+          <Button variant="ghost" onClick={onRequestClose}>
             Cancel
           </Button>
           <Button
@@ -317,23 +317,16 @@ const dataSourceColumns = (
     grow: true,
     text: (row) => row.name,
     render: (row) => (
-      <Stack gap={0} style={{ minWidth: 0 }}>
-        <RowLink
-          link={{
-            to: v4Path("/organizations/$orgId/secret-scanning/data-sources/$type/$dataSourceId"),
-            params: { orgId, type: row.type, dataSourceId: row.id }
-          }}
-          chevron={false}
-        >
-          {row.name}
-        </RowLink>
-        {row.description && (
-          <Meta mono={false} style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-            {row.description}
-          </Meta>
-        )}
-      </Stack>
-    )
+      <RowLink
+        link={{
+          to: v4Path("/organizations/$orgId/secret-scanning/data-sources/$type/$dataSourceId"),
+          params: { orgId, type: row.type, dataSourceId: row.id }
+        }}
+      >
+        {row.name}
+      </RowLink>
+    ),
+    secondary: (row) => row.description
   },
   {
     id: "resources",

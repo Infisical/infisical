@@ -22,6 +22,8 @@ vi.mock("@app/lib/logger", () => ({
 }));
 
 // eslint-disable-next-line import/first
+import { GitLabAccessTokenType, GitLabConnectionMethod } from "@app/domains/platform/app-connections/ce/module";
+// eslint-disable-next-line import/first
 import { CreateGitLabGroupAccessTokenRotationSchema } from "@app/ee/services/secret-rotation-v2/gitlab-group-access-token/gitlab-group-access-token-rotation-schemas";
 // eslint-disable-next-line import/first
 import {
@@ -29,11 +31,6 @@ import {
   GitLabTokenAccessLevel,
   GitLabTokenScope
 } from "@app/ee/services/secret-rotation-v2/shared/gitlab-token";
-// eslint-disable-next-line import/first
-import {
-  GitLabAccessTokenType,
-  GitLabConnectionMethod
-} from "@app/services/app-connection/gitlab/gitlab-connection-enums";
 
 // eslint-disable-next-line import/first
 import { gitLabGroupAccessTokenRotationFactory } from "./gitlab-group-access-token-rotation-fns";

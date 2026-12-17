@@ -179,6 +179,14 @@ describe("parseSessionLogRecords", () => {
     assert.equal(parsed.status, 403);
     assert.equal(parsed.host, "api.github.com");
   });
+
+  it("keeps that a reply was withheld, and drops a malformed flag rather than the whole chunk", () => {
+    const withheld = { ...record, status: 502, decision: "blocked", withheld: true };
+    assert.deepEqual(parseSessionLogRecords([withheld]), [withheld]);
+    const [parsed] = parseSessionLogRecords([{ ...record, withheld: "yes" }])!;
+    assert.equal(parsed.withheld, undefined);
+    assert.equal(parsed.host, "api.github.com");
+  });
 });
 
 describe("recordsMatchChunk", () => {

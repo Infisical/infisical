@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -51,7 +51,7 @@ export const UpdateRundeckSyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const RundeckSyncListItemSchema = z
   .object({
     name: z.literal("Rundeck"),
-    connection: z.literal(AppConnection.Rundeck),
+    connection: z.literal(AppConnectionProvider.Rundeck),
     destination: z.literal(SecretSync.Rundeck),
     canImportSecrets: z.literal(false),
     canRemoveSecretsOnDeletion: z.literal(true)

@@ -1,4 +1,8 @@
-import { AGENT_VAULT_PRODUCT_ROLE_OPTIONS, PAM_PRODUCT_ROLE_OPTIONS } from "@app/helpers/roles";
+import {
+  AGENT_VAULT_PRODUCT_ROLE_OPTIONS,
+  IAC_PRODUCT_ROLE_OPTIONS,
+  PAM_PRODUCT_ROLE_OPTIONS
+} from "@app/helpers/roles";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { useV4Adapter } from "../../data/adapters";
@@ -6,7 +10,13 @@ import { useOrgId } from "../permissions";
 
 export type RoleOption = { value: string; label: string; description?: string };
 
-export type Product = { type: ProjectType; isSingleton: boolean; roles?: readonly RoleOption[] };
+export type Product = {
+  type: ProjectType;
+  isSingleton: boolean;
+  roles?: readonly RoleOption[];
+  // The product's projects define their own roles, so one selected project offers those instead of `roles`.
+  hasCustomRoles?: boolean;
+};
 
 const CERT_MANAGER_ROLES: RoleOption[] = [
   {
@@ -27,7 +37,13 @@ export const PRODUCTS: Product[] = [
   { type: ProjectType.KMS, isSingleton: false },
   { type: ProjectType.SecretScanning, isSingleton: false },
   { type: ProjectType.PAM, isSingleton: true, roles: PAM_PRODUCT_ROLE_OPTIONS },
-  { type: ProjectType.AgentVault, isSingleton: false, roles: AGENT_VAULT_PRODUCT_ROLE_OPTIONS }
+  { type: ProjectType.AgentVault, isSingleton: false, roles: AGENT_VAULT_PRODUCT_ROLE_OPTIONS },
+  {
+    type: ProjectType.InfraManager,
+    isSingleton: false,
+    roles: IAC_PRODUCT_ROLE_OPTIONS,
+    hasCustomRoles: true
+  }
 ];
 
 export const builtInProjectRoles = (type?: ProjectType): RoleOption[] => [

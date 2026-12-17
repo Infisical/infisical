@@ -1,7 +1,7 @@
 import { UnrecoverableError } from "bullmq";
 
 import { TAppConnections, TApprovalRequests } from "@app/db/schemas";
-import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
+import { APP_CONNECTION_NAME_MAP } from "@app/domains/platform/app-connections/ce/module";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 import { isApprovalRequestExpired } from "@app/services/approval-policy/approval-policy-service";
 

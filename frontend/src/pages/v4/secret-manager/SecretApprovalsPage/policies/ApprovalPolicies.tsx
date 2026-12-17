@@ -11,6 +11,7 @@ import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Popover, PopoverContent, PopoverTrigger } from "@infisical/cipher/ui/popover";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 
 import { SecretApprovalPoliciesUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
 import {
@@ -279,16 +280,14 @@ export const ApprovalPolicies = ({
       grow: true,
       sortable: true,
       text: (policy) => policy.name || "Unnamed policy",
-      render: (policy) => (
-        <Button
-          variant="link"
-          underline="hover"
-          disabledReason={canEdit ? undefined : RESTRICTED}
-          onClick={() => openEdit(policy)}
-        >
-          {policy.name || "Unnamed policy"}
-        </Button>
-      )
+      render: (policy) =>
+        canEdit ? (
+          <RowButton onClick={() => openEdit(policy)}>{policy.name || "Unnamed policy"}</RowButton>
+        ) : (
+          <Button variant="link" underline="hover" disabledReason={RESTRICTED}>
+            {policy.name || "Unnamed policy"}
+          </Button>
+        )
     },
     {
       id: "environment",
@@ -426,7 +425,6 @@ export const ApprovalPolicies = ({
         rowLabel={(policy) => policy.name || "Unnamed policy"}
         sort={list.sort}
         onSortChange={list.setSort}
-        onRowActivate={canEdit ? openEdit : undefined}
         rowActions={{
           inline: [
             {

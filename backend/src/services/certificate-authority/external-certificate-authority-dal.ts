@@ -12,19 +12,6 @@ export type TExternalCertificateAuthorityDALFactory = ReturnType<typeof external
 export const externalCertificateAuthorityDALFactory = (db: TDbClient) => {
   const caOrm = ormify(db, TableName.ExternalCertificateAuthority);
 
-  const hasExternalCaLinkingDnsZoneConnection = async (connectionId: string, tx?: Knex) => {
-    const candidates = await (tx || db)(TableName.ExternalCertificateAuthority)
-      .whereIn("type", [CaType.DIGICERT, CaType.ZEROSSL])
-      .whereRaw(`"configuration"::text LIKE ?`, [`%${connectionId}%`])
-      .select<{ configuration: unknown }[]>("configuration");
-
-    return candidates.some(({ configuration }) =>
-      (configuration as { dnsZones?: { appConnectionId?: string }[] } | null)?.dnsZones?.some(
-        (zone) => zone.appConnectionId === connectionId
-      )
-    );
-  };
-
   const findExternalCaConfigurationForUpdate = async (
     caId: string,
     type: CaType.DIGICERT | CaType.ZEROSSL,
@@ -51,7 +38,6 @@ export const externalCertificateAuthorityDALFactory = (db: TDbClient) => {
 
   return {
     ...caOrm,
-    findExternalCaConfigurationForUpdate,
-    hasExternalCaLinkingDnsZoneConnection
+    findExternalCaConfigurationForUpdate
   };
 };

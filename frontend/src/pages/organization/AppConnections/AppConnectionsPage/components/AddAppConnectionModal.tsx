@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeftIcon } from "lucide-react";
+import { ChevronLeftIcon } from "lucide-react";
 
 import {
   DiscardChangesAlertDialog,
+  IconButton,
   Sheet,
   SheetContent,
   SheetDescription,
@@ -117,21 +118,21 @@ export const AddAppConnectionModal = ({
         <SheetContent className="flex h-full max-h-full flex-col gap-y-0 sm:max-w-2xl">
           <SheetHeader className="border-b">
             {selectedApp ? (
-              <>
+              <div className="flex items-center gap-2">
                 {showBack && (
-                  <button
-                    type="button"
+                  <IconButton
+                    variant="ghost"
+                    size="xs"
+                    aria-label="Select another app"
                     onClick={() => requestDiscardAction(returnToAppSelect)}
-                    className="mb-1 flex w-fit cursor-pointer items-center gap-1 text-xs text-muted transition-colors hover:text-foreground hover:underline"
                   >
-                    <ArrowLeftIcon className="size-3" />
-                    Select Another App
-                  </button>
+                    <ChevronLeftIcon />
+                  </IconButton>
                 )}
                 <SheetTitle>
                   <AppConnectionHeader app={selectedApp} isConnected={Boolean(createdConnection)} />
                 </SheetTitle>
-              </>
+              </div>
             ) : (
               <>
                 <SheetTitle>Add Connection</SheetTitle>
