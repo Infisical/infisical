@@ -156,3 +156,7 @@ export const serviceTargetText = (service: TAgentVaultService) => {
 
 export const compareServiceNames = (a: TAgentVaultService, b: TAgentVaultService) =>
   a.name.localeCompare(b.name);
+
+// An admin can fix a shared sign-in themselves, so they get how; anyone else is told to ask one.
+export const unavailableReasonOf = (service: TAgentVaultService, canManage: boolean) =>
+  (canManage && orgConnectionReasonOf(service, orgConnectionOf(service))) || UNAVAILABLE_REASON;

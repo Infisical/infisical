@@ -19,7 +19,7 @@ import {
   ServiceConnection,
   serviceConnectionOf,
   signedInAsOf,
-  UNAVAILABLE_REASON
+  unavailableReasonOf
 } from "@app/components/agent-vault/serviceConnection";
 import type { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 
@@ -37,10 +37,12 @@ export type TActiveSignIn = {
 
 const ConnectionCell = ({
   service,
+  canManage,
   signIn,
   onConnect
 }: {
   service: TAgentVaultService;
+  canManage: boolean;
   signIn?: TActiveSignIn;
   onConnect: (service: TAgentVaultService) => void;
 }) => {
@@ -79,7 +81,7 @@ const ConnectionCell = ({
     );
   if (connection === ServiceConnection.Unavailable)
     return (
-      <Badge tone="soft" icon="alert-c" reason={UNAVAILABLE_REASON}>
+      <Badge tone="soft" icon="alert-c" reason={unavailableReasonOf(service, canManage)}>
         Unavailable
       </Badge>
     );
@@ -187,7 +189,12 @@ export const MyServicesTable = ({
       header: "Status",
       width: 248,
       render: (service) => (
-        <ConnectionCell service={service} signIn={signIn} onConnect={onConnect} />
+        <ConnectionCell
+          service={service}
+          canManage={canManage}
+          signIn={signIn}
+          onConnect={onConnect}
+        />
       )
     },
     {
@@ -222,16 +229,18 @@ export const MyServicesTable = ({
 
   const rowActions: DataTableRowActions<TListedService> = {
     menuLabel: "Service options",
-    menuDisabledReason: (service) =>
-      canManage || service.personalValues || onManageAccess
-        ? undefined
-        : "An admin manages this service's credential",
+    menuDisabledReason: (service) => {
+      if (canManage || service.personalValues?.isConfigured || onManageAccess) return undefined;
+      return service.personalValues
+        ? "Connect the service first"
+        : "An admin manages this service's credential";
+    },
     renderMenu: (service) => (
       <>
-        {service.personalValues && (
+        {service.personalValues?.isConfigured && (
           <DropdownMenuItem onSelect={() => onManageConnection(service)}>
             <Icon name="key" />
-            {service.personalValues.isConfigured ? "Manage my connection" : "Connect"}
+            Manage my connection
           </DropdownMenuItem>
         )}
         {canManage && (

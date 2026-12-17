@@ -5488,13 +5488,13 @@ export const AGENT_VAULT = {
     accessBundles: "The access bundles the service is in, by name. A member sees only the ones they have been granted.",
     isGranted:
       "Whether you hold a grant on the service itself, directly or through a group, rather than only through an access bundle. On a user's behalf, whether both the user and your machine identity hold one.",
-    directGrants:
-      "How many users, groups and machine identities are granted the service on its own, outside any access bundle. Included only when you can manage members.",
+    directGrantCounts:
+      "How many users, groups and machine identities are granted the service on its own, outside any access bundle. Not returned to Agent Vault members.",
     directGrantUsers: "The number of users granted the service on its own.",
     directGrantGroups: "The number of groups granted the service on its own.",
     directGrantMachineIdentities: "The number of machine identities granted the service on its own.",
-    access:
-      "How many users, groups and machine identities can use the service, granted it directly or through an access bundle that holds it. Each counts once, and a group counts as one. Included only when you can manage members.",
+    accessCounts:
+      "How many users, groups and machine identities can use the service, granted it directly or through an access bundle that holds it. Each counts once, and a group counts as one. Not returned to Agent Vault members.",
     accessUsers: "The number of users who can use the service.",
     accessGroups: "The number of groups that can use the service.",
     accessMachineIdentities: "The number of machine identities that can use the service.",

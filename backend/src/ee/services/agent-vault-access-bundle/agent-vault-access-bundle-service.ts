@@ -2938,10 +2938,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       }),
       accessBundles: bundlesByService.get(service.id) ?? [],
       ...(grantsByService && {
-        directGrants: grantsByService.get(service.id) ?? { users: 0, groups: 0, machineIdentities: 0 }
+        directGrantCounts: grantsByService.get(service.id) ?? { users: 0, groups: 0, machineIdentities: 0 }
       }),
       ...(accessByService && {
-        access: accessByService.get(service.id) ?? { users: 0, groups: 0, machineIdentities: 0 }
+        accessCounts: accessByService.get(service.id) ?? { users: 0, groups: 0, machineIdentities: 0 }
       }),
       ...(grantedIds && { isGranted: grantedIds.includes(service.id) })
     }));

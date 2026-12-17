@@ -11708,35 +11708,35 @@ describe("Agent Vault V1 Router", async () => {
         });
         expect(granted.statusCode, granted.payload).toBe(200);
 
-        const res = await inject("GET", `${servicesUrl}?limit=100`);
+        const res = await inject("GET", `${servicesUrl}?search=dg-counts&limit=100`);
         expect(res.statusCode, res.payload).toBe(200);
-        const rows = res.json().services as { id: string; directGrants?: unknown }[];
-        expect(rows.find((row) => row.id === service.id)?.directGrants).toEqual({
+        const rows = res.json().services as { id: string; directGrantCounts?: unknown }[];
+        expect(rows.find((row) => row.id === service.id)?.directGrantCounts).toEqual({
           users: 2,
           groups: 1,
           machineIdentities: 1
         });
-        expect(rows.find((row) => row.id === untouched.id)?.directGrants).toEqual({
+        expect(rows.find((row) => row.id === untouched.id)?.directGrantCounts).toEqual({
           users: 0,
           groups: 0,
           machineIdentities: 0
         });
         const read = await inject("GET", `${servicesUrl}/${service.id}`);
-        expect(read.json().service.directGrants).toEqual({ users: 2, groups: 1, machineIdentities: 1 });
+        expect(read.json().service.directGrantCounts).toEqual({ users: 2, groups: 1, machineIdentities: 1 });
 
-        const own = await first.as("GET", `${servicesUrl}?limit=100`);
+        const own = await first.as("GET", `${servicesUrl}?search=dg-counts&limit=100`);
         expect(own.statusCode, own.payload).toBe(200);
         const ownRow = (own.json().services as { id: string }[]).find((row) => row.id === service.id);
         expect(ownRow).toBeDefined();
-        expect(ownRow).not.toHaveProperty("directGrants");
+        expect(ownRow).not.toHaveProperty("directGrantCounts");
         expect((await first.as("GET", `${servicesUrl}/${service.id}`)).json().service).not.toHaveProperty(
-          "directGrants"
+          "directGrantCounts"
         );
 
         expect(
           (await inject("DELETE", serviceMembersUrl(service.id), { userIds: [second.userId] })).statusCode
         ).toBe(200);
-        expect((await inject("GET", `${servicesUrl}/${service.id}`)).json().service.directGrants).toEqual({
+        expect((await inject("GET", `${servicesUrl}/${service.id}`)).json().service.directGrantCounts).toEqual({
           users: 1,
           groups: 1,
           machineIdentities: 1
@@ -11772,22 +11772,22 @@ describe("Agent Vault V1 Router", async () => {
         ).toBe(200);
 
         const read = (await inject("GET", `${servicesUrl}/${service.id}`)).json().service;
-        expect(read.directGrants).toEqual({ users: 2, groups: 0, machineIdentities: 0 });
+        expect(read.directGrantCounts).toEqual({ users: 2, groups: 0, machineIdentities: 0 });
         // The admin who created the bundle is one of its members, so it counts alongside the two granted users.
-        expect(read.access).toEqual({ users: 3, groups: 1, machineIdentities: 0 });
-        const rows = (await inject("GET", `${servicesUrl}?limit=100`)).json().services as {
+        expect(read.accessCounts).toEqual({ users: 3, groups: 1, machineIdentities: 0 });
+        const rows = (await inject("GET", `${servicesUrl}?search=acc-counts&limit=100`)).json().services as {
           id: string;
-          access?: unknown;
+          accessCounts?: unknown;
         }[];
-        expect(rows.find((row) => row.id === service.id)?.access).toEqual({ users: 3, groups: 1, machineIdentities: 0 });
+        expect(rows.find((row) => row.id === service.id)?.accessCounts).toEqual({ users: 3, groups: 1, machineIdentities: 0 });
 
         const own = (await direct.as("GET", `${servicesUrl}/${service.id}`)).json().service;
-        expect(own).not.toHaveProperty("access");
+        expect(own).not.toHaveProperty("accessCounts");
 
         expect(
           (await inject("DELETE", `/api/v1/agent-vault/access-bundles/${bundle.id}/services/${service.id}`)).statusCode
         ).toBe(200);
-        expect((await inject("GET", `${servicesUrl}/${service.id}`)).json().service.access).toEqual({
+        expect((await inject("GET", `${servicesUrl}/${service.id}`)).json().service.accessCounts).toEqual({
           users: 2,
           groups: 0,
           machineIdentities: 0

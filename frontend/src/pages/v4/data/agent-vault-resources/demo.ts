@@ -1171,12 +1171,12 @@ const projectService = (state: State, service: TAgentVaultService): TAgentVaultP
       type: AgentVaultGrantTargetType.Service,
       id: service.id
     }),
-    directGrants: {
+    directGrantCounts: {
       users: countOf(AgentVaultMemberType.User),
       groups: countOf(AgentVaultMemberType.Group),
       machineIdentities: countOf(AgentVaultMemberType.MachineIdentity)
     },
-    access: {
+    accessCounts: {
       users: holderCountOf(AgentVaultMemberType.User),
       groups: holderCountOf(AgentVaultMemberType.Group),
       machineIdentities: holderCountOf(AgentVaultMemberType.MachineIdentity)

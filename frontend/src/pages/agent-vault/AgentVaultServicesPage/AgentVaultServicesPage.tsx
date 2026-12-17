@@ -36,14 +36,6 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import { ConnectAppButton, useAgentVaultMcpEndpoints } from "./components/ConnectAppButton";
 import { MyServicesCard } from "./components/MyServicesCard";
 
-const ORDER_BY: Record<ServiceSortColumn, "name" | "type" | "createdAt"> = {
-  [ServiceSortColumn.Name]: "name",
-  [ServiceSortColumn.Type]: "type",
-  // Target isn't sortable on this page, so it never reaches the server.
-  [ServiceSortColumn.Target]: "name",
-  [ServiceSortColumn.Created]: "createdAt"
-};
-
 // The most the list endpoint returns at once. Each group loads up to this many, and a search finds the rest.
 const GROUP_LIMIT = 100;
 
@@ -218,7 +210,7 @@ const AllServices = () => {
   const { data, isPending, isError, refetch } = useListAgentVaultServices(projectId, {
     search: debouncedSearch.trim() || undefined,
     requiresSetup: onlyRequiringSetup || undefined,
-    orderBy: ORDER_BY[sortColumn],
+    orderBy: "name",
     orderDirection: sortDirection === "ascending" ? "asc" : "desc",
     limit: perPage,
     offset: (page - 1) * perPage

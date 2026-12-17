@@ -190,7 +190,7 @@ export const ServiceDetailsSheet = ({
     id: `${tabsId}-panel`,
     "aria-labelledby": `${tabsId}-${activeTab}`
   };
-  const grants = service?.directGrants;
+  const grants = service?.directGrantCounts;
   const grantCount = grants ? grants.users + grants.groups + grants.machineIdentities : undefined;
   const labels: Record<ServiceDetailsTab, { label: string; count?: number }> = {
     [ServiceDetailsTab.DirectAccess]: { label: "Direct access", count: grantCount },

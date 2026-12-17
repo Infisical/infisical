@@ -367,7 +367,7 @@ export const MyServicesCard = ({
                           </Tooltip>
                         </TableCell>
                         <TableCell variant="action">
-                          {service.personalValues && (
+                          {service.personalValues?.isConfigured && (
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
                                 <IconButton
@@ -381,9 +381,7 @@ export const MyServicesCard = ({
                               <DropdownMenuContent sideOffset={2} align="end">
                                 <DropdownMenuItem onClick={() => onManageConnection(service)}>
                                   <KeyIcon />
-                                  {service.personalValues.isConfigured
-                                    ? "Manage My Connection"
-                                    : "Connect"}
+                                  Manage My Connection
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
                             </DropdownMenu>

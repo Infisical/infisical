@@ -66,8 +66,8 @@ import css from "./resources.module.css";
 export type TListedService = TAgentVaultService & {
   accessBundles?: TAgentVaultBundleRef[];
   isGranted?: boolean;
-  directGrants?: TAgentVaultDirectGrantCounts;
-  access?: TAgentVaultDirectGrantCounts;
+  directGrantCounts?: TAgentVaultDirectGrantCounts;
+  accessCounts?: TAgentVaultDirectGrantCounts;
 };
 
 const EmptyCell = () => <span className={css.mutedText}>&mdash;</span>;
@@ -78,7 +78,7 @@ const countLabel = (count: number, one: string, many: string) =>
 // Everyone who can use the service, whether granted directly or through a bundle.
 const AccessCell = ({ service }: { service: TListedService }) => {
   // The API leaves the counts out for whoever can't manage members, who can still see the bundles.
-  if (!service.access) {
+  if (!service.accessCounts) {
     const bundles = service.accessBundles ?? [];
     if (!bundles.length) return <EmptyCell />;
     return (
@@ -89,14 +89,14 @@ const AccessCell = ({ service }: { service: TListedService }) => {
       />
     );
   }
-  const { users, groups, machineIdentities } = service.access;
+  const { users, groups, machineIdentities } = service.accessCounts;
   const counts = [
     { key: "users", icon: "user", label: countLabel(users, "user", "users"), count: users },
     { key: "groups", icon: "users", label: countLabel(groups, "group", "groups"), count: groups },
     {
       key: "identities",
       icon: "machine",
-      label: countLabel(machineIdentities, "identity", "identities"),
+      label: countLabel(machineIdentities, "machine identity", "machine identities"),
       count: machineIdentities
     }
   ] as const;
@@ -426,7 +426,7 @@ export const ServicesTable = ({
     {
       id: "access",
       header: "Access",
-      width: 300,
+      width: 376,
       render: (service) => <AccessCell service={service} />
     }
   ];

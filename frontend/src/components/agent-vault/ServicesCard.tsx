@@ -121,8 +121,8 @@ const SORT_COMPARATORS: Record<
 
 type TListedService = TAgentVaultService & {
   accessBundles?: TAgentVaultBundleRef[];
-  directGrants?: TAgentVaultDirectGrantCounts;
-  access?: TAgentVaultDirectGrantCounts;
+  directGrantCounts?: TAgentVaultDirectGrantCounts;
+  accessCounts?: TAgentVaultDirectGrantCounts;
 };
 
 const EmptyCell = () => <span className="text-sm text-muted">&mdash;</span>;
@@ -141,7 +141,7 @@ const AccessCell = ({
   projectId: string;
 }) => {
   // The API leaves the counts out for whoever can't manage members, who can still see the bundles.
-  if (!service.access) {
+  if (!service.accessCounts) {
     const bundles = service.accessBundles ?? [];
     if (!bundles.length) return <EmptyCell />;
     return (
@@ -158,14 +158,14 @@ const AccessCell = ({
       />
     );
   }
-  const { users, groups, machineIdentities } = service.access;
+  const { users, groups, machineIdentities } = service.accessCounts;
   const counts = [
     { key: "users", Icon: UserIcon, label: countLabel(users, "User", "Users"), count: users },
     { key: "groups", Icon: UsersIcon, label: countLabel(groups, "Group", "Groups"), count: groups },
     {
       key: "identities",
       Icon: BotIcon,
-      label: countLabel(machineIdentities, "Identity", "Identities"),
+      label: countLabel(machineIdentities, "Machine Identity", "Machine Identities"),
       count: machineIdentities
     }
   ].filter(({ count }) => count > 0);
@@ -215,7 +215,6 @@ type Props = {
   onSetUp: (service: TAgentVaultService) => void;
   // Set when the page lists one page of a server-side search and sort, rather than every service at once.
   serverPaging?: TServicesServerPaging;
-  emptyDescription?: string;
   // The first load hasn't finished, so an empty list doesn't mean there are no services yet.
   isPending?: boolean;
   // Set when the list couldn't be read, so a failure never looks like an empty project.
@@ -410,7 +409,6 @@ export const ServicesCard = ({
   onEdit,
   onSetUp,
   serverPaging,
-  emptyDescription: emptyDescriptionOverride,
   isPending = false,
   onRetryLoad,
   marksAppAvailability = false
@@ -482,8 +480,7 @@ export const ServicesCard = ({
     ? Boolean(serverPaging.search.trim()) || Boolean(serverPaging.isFiltered)
     : Boolean(search.trim());
   let emptyDescription = "Try a different search term or filter.";
-  if (!isNarrowed && emptyDescriptionOverride) emptyDescription = emptyDescriptionOverride;
-  else if (!isNarrowed) {
+  if (!isNarrowed) {
     emptyDescription = isBundle
       ? "Add services to give this bundle access to external hosts."
       : "Add a service for each API, MCP server, database or SSH server agents need.";
