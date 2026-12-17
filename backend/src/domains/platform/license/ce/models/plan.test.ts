@@ -104,7 +104,7 @@ describe("Plan.limit", () => {
     expect(limit).toBeNull();
   });
 
-  test("should keep 10 discovery jobs when the plan has no value for them, and lift the cap only on null", () => {
+  test("should keep 50 discovery jobs when the plan has no value for them, and lift the cap only on null", () => {
     // Setup
     const plans = [
       Plan.restore({ ...testFeatures(), pkiDiscoveryJobsPerOrgLimit: undefined }),
@@ -120,7 +120,7 @@ describe("Plan.limit", () => {
     const limits = plans.map((plan) => plan.limit(PlanLimit.PkiDiscoveryJobsPerOrg));
 
     // Assert
-    expect(limits).toEqual([10, 10, null, 250, null]);
+    expect(limits).toEqual([50, 50, null, 250, null]);
   });
 });
 

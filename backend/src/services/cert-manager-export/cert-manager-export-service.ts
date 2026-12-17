@@ -152,7 +152,7 @@ export const certManagerExportServiceFactory = ({
       resourceName: string
     ) => {
       if (!exported || resourceLimits.max(limit) === null) return;
-      const used = (await countCertManagerRowsInOrgTree(tx, table, actor.org.id)) - exported;
+      const used = (await countCertManagerRowsInOrgTree(tx, table, actor.org.id, sourceProjectId)) - exported;
       resourceLimits.assertWithin({
         limit,
         used,

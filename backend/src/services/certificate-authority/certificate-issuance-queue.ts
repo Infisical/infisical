@@ -658,13 +658,21 @@ export const certificateIssuanceQueueFactory = ({
         return;
       }
 
-      if (admittedApplicationId && requestAtStart?.status !== CertificateRequestStatus.PENDING_VALIDATION) {
-        const project = await projectDAL.findById(ca.projectId);
+      if (
+        !isRenewal &&
+        !resumesSubmittedOrder &&
+        !isAcmValidationRetry &&
+        (admittedApplicationId || profileId) &&
+        requestAtStart?.status !== CertificateRequestStatus.PENDING_VALIDATION
+      ) {
+        const project = await projectDAL.findById(ca.projectId, certificateDAL.primaryNode());
+        if (!project) throw new NotFoundError({ message: "The project for this certificate authority was deleted" });
         await assertCertificatesPerApplicationLimit({
           resourceLimits: await getResourceLimits(licenseService, project.orgId),
           certificateDAL,
           projectId: ca.projectId,
-          applicationId: admittedApplicationId
+          applicationId: admittedApplicationId,
+          profileId
         });
       }
 

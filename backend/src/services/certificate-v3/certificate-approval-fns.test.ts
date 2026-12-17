@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
 import { CaType } from "../certificate-authority/certificate-authority-enums";
 import { CertSubjectAlternativeNameType } from "../certificate-common/certificate-constants";
 import { encodeCustomExtensionValue, resolveCustomExtensions } from "../certificate-common/certificate-extension-fns";
+import { assertCertificatesPerApplicationLimit } from "../certificate-common/certificate-quota-fns";
 import { TCertificateRequest, TPolicyValidationOptions } from "../certificate-policy/certificate-policy-types";
 import { EnrollmentType } from "../certificate-profile/certificate-profile-types";
 import { CertificateRequestStatus } from "../certificate-request/certificate-request-types";
@@ -21,13 +22,19 @@ vi.mock("../certificate-common/certificate-issuance-utils", async (importOrigina
   resolveEffectiveApiConfig: vi.fn().mockResolvedValue(undefined)
 }));
 
+vi.mock("@app/lib/config/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/lib/config/env")>();
+  return { ...actual, getConfig: () => ({ ...actual.getConfig(), isCloud: false }) };
+});
+
 vi.mock("../certificate-common/certificate-quota-fns", () => ({
   assertCertificateQuotaForProject: vi.fn().mockResolvedValue({
     quotaOrgId: null,
     isNewQuotaKey: false,
     isWildcard: false
   }),
-  recordNewCertificateQuotaKey: vi.fn()
+  recordNewCertificateQuotaKey: vi.fn(),
+  assertCertificatesPerApplicationLimit: vi.fn()
 }));
 
 vi.mock("@app/services/certificate-authority/certificate-authority-fns", async (importOriginal) => ({
@@ -101,6 +108,7 @@ describe("certificateApprovalService issuing an approved request", () => {
 
   beforeEach(() => {
     deps = {
+      projectDAL: { findById: vi.fn().mockResolvedValue({ id: "project-id", orgId: "org-id" }) },
       certificateRequestDAL: { findById: vi.fn(), updateById: vi.fn() },
       certificateDAL: { primaryNode: vi.fn() },
       certificateProfileDAL: { findByIdWithConfigs: vi.fn().mockResolvedValue(profile) },
@@ -127,6 +135,28 @@ describe("certificateApprovalService issuing an approved request", () => {
     const service = certificateApprovalServiceFactory(deps as unknown as TIssueCertificateFromApprovedRequestDeps);
     await expect(service.issueCertificate("request-id", renewalOfCertificateId)).rejects.toThrow(SIGNING_STOPPED);
   };
+
+  test("counts an approved request with no application against its profile", async () => {
+    vi.mocked(assertCertificatesPerApplicationLimit).mockClear();
+
+    await issue(storedRequest({ csr: await buildCsrPem("a.example.com") }));
+
+    expect(assertCertificatesPerApplicationLimit).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: "project-id", applicationId: null, profileId: "profile-id" })
+    );
+  });
+
+  test("never counts an approved renewal against the application or profile cap", async () => {
+    vi.mocked(assertCertificatesPerApplicationLimit).mockClear();
+    deps.certificateDAL.findById = vi.fn().mockResolvedValue(undefined);
+
+    await issue(
+      storedRequest({ applicationId: "app-id", csr: await buildCsrPem("a.example.com") }),
+      "original-certificate-id"
+    );
+
+    expect(assertCertificatesPerApplicationLimit).not.toHaveBeenCalled();
+  });
 
   test("signs an approved Microsoft Autoenrollment request for the Active Directory name, not the request's", async () => {
     await issue(

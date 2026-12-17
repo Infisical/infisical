@@ -133,7 +133,14 @@ export type TIssueCertificateFromApprovedRequestDeps = {
   internalCaService: Pick<TInternalCertificateAuthorityServiceFactory, "signCertFromCa" | "issueCertFromCa">;
   certificateDAL: Pick<
     TCertificateDALFactory,
-    "findById" | "findByIdForUpdate" | "updateById" | "transaction" | "create" | "primaryNode" | "countByApplication"
+    | "findById"
+    | "findByIdForUpdate"
+    | "updateById"
+    | "transaction"
+    | "create"
+    | "primaryNode"
+    | "countByApplication"
+    | "countByProfileWithoutApplication"
   >;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
@@ -290,14 +297,25 @@ export const certificateApprovalServiceFactory = (
   const $emitIssuanceAlert = (input: Omit<TCertificateAlertEventInput, "eventType">, tx: Knex) =>
     certificateAlertEventEmitter.emit({ ...input, eventType: CertificateApplicationAlertEvent.Issuance }, tx);
 
-  const $assertApprovedRequestWithinApplicationLimit = async (projectId: string, applicationId?: string | null) => {
-    if (!applicationId) return;
+  const $assertApprovedRequestWithinApplicationLimit = async ({
+    projectId,
+    applicationId,
+    profileId,
+    renewalOfCertificateId
+  }: {
+    projectId: string;
+    applicationId?: string | null;
+    profileId: string;
+    renewalOfCertificateId?: string;
+  }) => {
+    if (renewalOfCertificateId) return;
     const project = await projectDAL.findById(projectId);
     await assertCertificatesPerApplicationLimit({
       resourceLimits: await getResourceLimits(licenseService, project.orgId),
       certificateDAL,
       projectId,
-      applicationId
+      applicationId,
+      profileId
     });
   };
 
@@ -521,7 +539,12 @@ export const certificateApprovalServiceFactory = (
       deps: { projectDAL, licenseService, certManagerService, keyStore },
       isApprovedRequest: true
     });
-    await $assertApprovedRequestWithinApplicationLimit(profile.projectId, certRequest.applicationId);
+    await $assertApprovedRequestWithinApplicationLimit({
+      projectId: profile.projectId,
+      applicationId: certRequest.applicationId,
+      profileId: profile.id,
+      renewalOfCertificateId
+    });
 
     const revalidationResult = await certificatePolicyService.validateCertificateRequest(
       profile.certificatePolicyId,
@@ -761,7 +784,12 @@ export const certificateApprovalServiceFactory = (
       deps: { projectDAL, licenseService, certManagerService, keyStore },
       isApprovedRequest: true
     });
-    await $assertApprovedRequestWithinApplicationLimit(profile.projectId, certRequest.applicationId);
+    await $assertApprovedRequestWithinApplicationLimit({
+      projectId: profile.projectId,
+      applicationId: certRequest.applicationId,
+      profileId: profile.id,
+      renewalOfCertificateId
+    });
 
     const revalidationResult = await certificatePolicyService.validateCertificateRequest(
       profile.certificatePolicyId,
@@ -1271,7 +1299,12 @@ export const certificateApprovalServiceFactory = (
         deps: { projectDAL, licenseService, certManagerService, keyStore },
         isApprovedRequest: true
       });
-      await $assertApprovedRequestWithinApplicationLimit(targetProfile.projectId, certRequest.applicationId);
+      await $assertApprovedRequestWithinApplicationLimit({
+        projectId: targetProfile.projectId,
+        applicationId: certRequest.applicationId,
+        profileId: targetProfile.id,
+        renewalOfCertificateId
+      });
 
       const issuerType = targetProfile?.issuerType || (targetProfile?.caId ? IssuerType.CA : IssuerType.SELF_SIGNED);
 

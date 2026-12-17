@@ -149,6 +149,7 @@ describe("CertificateV3Service", () => {
     | "findCertificatesMatchingSyncFilters"
     | "findActiveCertificatesByIds"
     | "countByApplication"
+    | "countByProfileWithoutApplication"
   > = {
     findOne: vi.fn(),
     findById: vi.fn(),
@@ -162,6 +163,7 @@ describe("CertificateV3Service", () => {
     hasRenewalAwaitingApproval: vi.fn().mockResolvedValue(false),
     canRenewFromCsr: vi.fn().mockResolvedValue(false),
     countByApplication: vi.fn().mockResolvedValue(0),
+    countByProfileWithoutApplication: vi.fn().mockResolvedValue(0),
     create: vi.fn().mockResolvedValue({
       id: "new-cert-id",
       serialNumber: "123456789",

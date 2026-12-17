@@ -212,6 +212,7 @@ type TCertificateV3ServiceFactoryDep = {
     | "hasRenewalAwaitingApproval"
     | "canRenewFromCsr"
     | "countByApplication"
+    | "countByProfileWithoutApplication"
   >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create" | "findOne">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "findOne" | "create">;
@@ -713,6 +714,7 @@ export const certificateV3ServiceFactory = ({
       licenseService,
       quotaDeps: $quotaDeps,
       applicationId,
+      profileId: profile.id,
       certificateDAL
     });
 
@@ -1517,7 +1519,8 @@ export const certificateV3ServiceFactory = ({
       licenseService,
       quotaDeps: $quotaDeps,
       applicationId,
-      certificateDAL
+      profileId: profile.id,
+      certificateDAL: isRenewal ? undefined : certificateDAL
     });
 
     // When notAfter is explicitly provided, validate using date range (notAfter overrides TTL in cert generation).
@@ -2120,6 +2123,7 @@ export const certificateV3ServiceFactory = ({
       licenseService,
       quotaDeps: $quotaDeps,
       applicationId,
+      profileId: profile.id,
       certificateDAL
     });
 

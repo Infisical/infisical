@@ -200,9 +200,14 @@ export const pkiApplicationMembershipServiceFactory = ({
   const $loadResourcePermission = (applicationId: string, projectId: string, actor: TActorContext) =>
     applicationPermissionService.getApplicationPermission({ actor, projectId, applicationId });
 
-  const $assertMembersWithinLimit = async (applicationId: string, resourceLimits: TResourceLimits, adding: number) => {
+  const $assertMembersWithinLimit = async (
+    applicationId: string,
+    resourceLimits: TResourceLimits,
+    adding: number,
+    tx?: Knex
+  ) => {
     if (resourceLimits.max(ResourceLimit.PkiMembersPerApplication) === null) return;
-    const used = await membershipDAL.countResourceMembers(ResourceType.CertificateApplication, applicationId);
+    const used = await membershipDAL.countResourceMembers(ResourceType.CertificateApplication, applicationId, tx);
     resourceLimits.assertWithin({
       limit: ResourceLimit.PkiMembersPerApplication,
       used,
@@ -232,11 +237,7 @@ export const pkiApplicationMembershipServiceFactory = ({
 
     await $assertActorPresentInOrg(actor.org.id, { userId, identityId, groupId });
 
-    await $assertMembersWithinLimit(
-      applicationId,
-      resolvedResourceLimits ?? (await getResourceLimits(licenseService, actor.org.id)),
-      1
-    );
+    const resourceLimits = resolvedResourceLimits ?? (await getResourceLimits(licenseService, actor.org.id));
 
     const membership = await membershipDAL.transaction(async (tx) => {
       const existingAppMembershipFilter: Record<string, unknown> = {
@@ -256,6 +257,8 @@ export const pkiApplicationMembershipServiceFactory = ({
           message: `This ${subjectLabel} is already a member of this Application.`
         });
       }
+
+      await $assertMembersWithinLimit(applicationId, resourceLimits, 1, tx);
 
       const projectMembershipFilter: Record<string, unknown> = {
         scope: AccessScope.Project,

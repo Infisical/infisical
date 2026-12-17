@@ -227,8 +227,8 @@ describe("cloud plan PKI resource caps", () => {
     expect(cloudPlan({ pki_discovery_jobs_per_org_limit: { value: null } }).pkiDiscoveryJobsPerOrgLimit).toBeNull();
   });
 
-  test("discovery jobs keep the cloud cap of 10 when the License Server doesn't send it", () => {
-    expect(cloudPlan({}).pkiDiscoveryJobsPerOrgLimit).toBe(10);
-    expect(cloudPlanFeatures(null).pkiDiscoveryJobsPerOrgLimit).toBe(10);
+  test("discovery jobs keep the cloud cap of 50 when the License Server doesn't send it", () => {
+    expect(cloudPlan({}).pkiDiscoveryJobsPerOrgLimit).toBe(50);
+    expect(cloudPlanFeatures(null).pkiDiscoveryJobsPerOrgLimit).toBe(50);
   });
 });

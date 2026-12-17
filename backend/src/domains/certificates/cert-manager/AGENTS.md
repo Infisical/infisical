@@ -30,5 +30,12 @@ A new path that creates one of these rows calls the same check, or it is uncappe
   ACME's external CA path, v3 queued orders (`$orderCertificate`), SCEP queued issuance (`$issueOrQueueCertificate`)
   and external CA renewal (`certificate-renewal-service.ts`).
 - Certificates per application: `assertCertificatesPerApplicationLimit`, through `validateCertificateRequestLicense`
-  (only when given `certificateDAL`), approval issuance, renewal (as `RenewalBlockedError`), import,
-  assign-to-application, and the external CA issuance worker before it submits a new order.
+  (only when given `certificateDAL`), approval issuance, import, assign-to-application, and the external CA issuance
+  worker before it submits a new order. It counts live certificates only (active, not revoked, renewed away or
+  expired), and a certificate with no application counts against its profile under the same limit. A renewal of a
+  certificate that still counts is never checked, because a refused renewal lets a live certificate expire and the
+  original drops out of the count once replaced; a renewal of one that no longer counts (an expired self-signed
+  certificate) is checked like a new one (`$assertRenewalOfNonLiveCertificateWithinLimit`). Imports and
+  assignments of a certificate that does not count skip it (`isLiveCertificate`).
+- Export leaves the source project's rows out of its check (`countCertManagerRowsInOrgTree` `excludeProjectId`), so
+  the batch is not counted twice while the copies are added.

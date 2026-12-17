@@ -807,18 +807,6 @@ export const approvalPolicyServiceFactory = ({
       }
     }
 
-    if (PKI_APPROVAL_POLICY_TYPES.includes(policyType)) {
-      const resourceLimits = await getResourceLimits(licenseService, actor.orgId);
-      if (resourceLimits.max(ResourceLimit.PkiApprovalPoliciesPerOrg) !== null) {
-        resourceLimits.assertWithin({
-          limit: ResourceLimit.PkiApprovalPoliciesPerOrg,
-          used: await approvalPolicyDAL.countPkiPoliciesInOrgTree(actor.orgId),
-          describe: (max) =>
-            `Your organization already has the maximum of ${max} certificate approval policies. Delete policies you no longer use before creating another.`
-        });
-      }
-    }
-
     // The schema accepts bypass fields on every type, so reject them where nothing would honor them.
     if (
       !resources[policyType]?.isBreakGlassEligible &&
@@ -839,6 +827,18 @@ export const approvalPolicyServiceFactory = ({
       if (existing) {
         throw new BadRequestError({
           message: `An approval policy named '${existing.name}' already governs this scope. Update it instead of creating another.`
+        });
+      }
+    }
+
+    if (PKI_APPROVAL_POLICY_TYPES.includes(policyType)) {
+      const resourceLimits = await getResourceLimits(licenseService, actor.orgId);
+      if (resourceLimits.max(ResourceLimit.PkiApprovalPoliciesPerOrg) !== null) {
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.PkiApprovalPoliciesPerOrg,
+          used: await approvalPolicyDAL.countPkiPoliciesInOrgTree(actor.orgId),
+          describe: (max) =>
+            `Your organization already has the maximum of ${max} certificate approval policies. Delete policies you no longer use before creating another.`
         });
       }
     }

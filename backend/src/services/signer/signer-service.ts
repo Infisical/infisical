@@ -811,6 +811,15 @@ export const signerServiceFactory = ({
       });
     }
 
+    const signerWithSameName = await signerDAL.transaction((tx) =>
+      signerDAL.findOne({ projectId: dto.projectId, name: dto.name }, tx)
+    );
+    if (signerWithSameName) {
+      throw new BadRequestError({
+        message: `A signer with the name '${dto.name}' already exists in this organization`
+      });
+    }
+
     await assertCertManagerOrgResourceLimit({
       licenseService,
       dal: signerDAL,

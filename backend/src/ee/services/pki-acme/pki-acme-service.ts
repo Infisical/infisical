@@ -171,7 +171,7 @@ type TPkiAcmeServiceFactoryDep = {
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findByIdWithOwnerOrgId" | "findByIdWithConfigs">;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "findOne" | "create">;
-  certificateDAL: Pick<TCertificateDALFactory, "findById" | "countByApplication">;
+  certificateDAL: Pick<TCertificateDALFactory, "findById" | "countByApplication" | "countByProfileWithoutApplication">;
   certificatePolicyDAL: Pick<TCertificatePolicyDALFactory, "findById">;
   acmeAccountDAL: Pick<
     TPkiAcmeAccountDALFactory,
@@ -1152,6 +1152,7 @@ export const pkiAcmeServiceFactory = ({
       licenseService,
       quotaDeps: { projectDAL, licenseService, certManagerService, keyStore },
       applicationId,
+      profileId: profile.id,
       certificateDAL
     });
 

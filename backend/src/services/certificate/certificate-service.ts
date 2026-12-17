@@ -90,6 +90,7 @@ import { certificateNotFoundError } from "@app/services/certificate-common/certi
 import {
   assertCertificateQuotaForProject,
   assertCertificatesPerApplicationLimit,
+  isLiveCertificate,
   recordNewCertificateQuotaKey
 } from "@app/services/certificate-common/certificate-quota-fns";
 import { certificateHasWildcard } from "@app/services/certificate-common/certificate-quota-key";
@@ -244,6 +245,7 @@ type TCertificateServiceFactoryDep = {
     | "findPendingRevocationApprovalRequest"
     | "findPendingDeletionApprovalRequest"
     | "countByApplication"
+    | "countByProfileWithoutApplication"
   >;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findById" | "findByIdWithConfigs">;
@@ -2995,12 +2997,15 @@ export const certificateServiceFactory = ({
       hasWildcard: profileImportHasWildcard,
       deps: { projectDAL, licenseService, certManagerService, keyStore }
     });
-    await assertCertificatesPerApplicationLimit({
-      resourceLimits: await getResourceLimits(licenseService, actor.org.id),
-      certificateDAL,
-      projectId,
-      applicationId
-    });
+    if (notAfter > new Date()) {
+      await assertCertificatesPerApplicationLimit({
+        resourceLimits: await getResourceLimits(licenseService, actor.org.id),
+        certificateDAL,
+        projectId,
+        applicationId,
+        profileId
+      });
+    }
 
     let renewBeforeDays: number | undefined;
     if (profileId && linkage) {
@@ -3386,12 +3391,14 @@ export const certificateServiceFactory = ({
       });
     }
 
-    await assertCertificatesPerApplicationLimit({
-      resourceLimits: await getResourceLimits(licenseService, actor.org.id),
-      certificateDAL,
-      projectId: cert.projectId,
-      applicationId
-    });
+    if (isLiveCertificate(cert)) {
+      await assertCertificatesPerApplicationLimit({
+        resourceLimits: await getResourceLimits(licenseService, actor.org.id),
+        certificateDAL,
+        projectId: cert.projectId,
+        applicationId
+      });
+    }
 
     const updatedCert = await certificateDAL.transaction(async (tx) => {
       const lockedCert = await certificateDAL.findByIdForUpdate(cert.id, tx);

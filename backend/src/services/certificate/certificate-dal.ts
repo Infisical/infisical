@@ -1886,19 +1886,29 @@ export const certificateDALFactory = (db: TDbClient) => {
     }
   };
 
-  const countByApplication = async (projectId: string, applicationId: string, tx?: Knex) => {
-    const [result] = (await (tx || db)(TableName.Certificate)
-      .where({ projectId, applicationId })
+  const $countLiveCertificates = async (scope: (query: Knex.QueryBuilder) => Knex.QueryBuilder, tx?: Knex) => {
+    const [result] = (await scope((tx || db)(TableName.Certificate))
+      .where({ status: CertStatus.ACTIVE })
       .whereNull("deletedAt")
+      .whereNull("revokedAt")
+      .whereNull("renewedByCertificateId")
+      .where("notAfter", ">", db.fn.now())
       .count("id as count")) as unknown as [{ count: string }];
     return Number(result.count);
   };
+
+  const countByApplication = (projectId: string, applicationId: string, tx?: Knex) =>
+    $countLiveCertificates((query) => query.where({ projectId, applicationId }), tx);
+
+  const countByProfileWithoutApplication = (projectId: string, profileId: string, tx?: Knex) =>
+    $countLiveCertificates((query) => query.where({ projectId, profileId }).whereNull("applicationId"), tx);
 
   const primaryNode = () => db.primaryNode();
 
   return {
     primaryNode,
     countByApplication,
+    countByProfileWithoutApplication,
     ...certificateOrm,
     findOneLiveFirst,
     lockSerialNumber,

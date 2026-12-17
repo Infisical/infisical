@@ -20,10 +20,15 @@ export const certManagerProjectIdsInOrgTree = (conn: Knex, orgId: string) =>
     .whereIn("orgId", orgTreeIds(conn, orgId))
     .select("id");
 
-export const countCertManagerRowsInOrgTree = async (conn: Knex, table: TCertManagerOrgCappedTable, orgId: string) => {
-  const [result] = (await conn(table)
-    .whereIn("projectId", certManagerProjectIdsInOrgTree(conn, orgId))
-    .count("id as count")) as unknown as [{ count: string }];
+export const countCertManagerRowsInOrgTree = async (
+  conn: Knex,
+  table: TCertManagerOrgCappedTable,
+  orgId: string,
+  excludeProjectId?: string
+) => {
+  const query = conn(table).whereIn("projectId", certManagerProjectIdsInOrgTree(conn, orgId));
+  if (excludeProjectId) void query.whereNot("projectId", excludeProjectId);
+  const [result] = (await query.count("id as count")) as unknown as [{ count: string }];
   return Number(result.count);
 };
 

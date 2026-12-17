@@ -176,6 +176,7 @@ export const validateCertificateRequestLicense = async ({
   quotaDeps,
   isRenewal = false,
   applicationId,
+  profileId,
   certificateDAL
 }: {
   request: {
@@ -197,7 +198,8 @@ export const validateCertificateRequestLicense = async ({
   // a live certificate expire, so the exemption should already exist if that ever changes.
   isRenewal?: boolean;
   applicationId?: string | null;
-  certificateDAL?: Pick<TCertificateDALFactory, "countByApplication">;
+  profileId?: string | null;
+  certificateDAL?: Pick<TCertificateDALFactory, "countByApplication" | "countByProfileWithoutApplication">;
 }) => {
   const pqcAlgorithm = [request.keyAlgorithm, request.signatureAlgorithm].find(
     (algorithm): algorithm is string => !!algorithm && isPqcAlgorithm(algorithm)
@@ -233,7 +235,8 @@ export const validateCertificateRequestLicense = async ({
       resourceLimits: resourceLimitsForPlan(plan),
       certificateDAL,
       projectId,
-      applicationId
+      applicationId,
+      profileId
     });
   }
 

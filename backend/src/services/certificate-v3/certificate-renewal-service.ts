@@ -122,6 +122,7 @@ import {
 import {
   assertCertificatesPerApplicationLimit,
   assertPendingCertificateRequestsLimit,
+  isLiveCertificate,
   TCertificateQuotaDeps
 } from "../certificate-common/certificate-quota-fns";
 import { buildCertificateQuotaKey } from "../certificate-common/certificate-quota-key";
@@ -217,6 +218,7 @@ type TCertificateRenewalServiceFactoryDep = {
     | "hasRenewalAwaitingApproval"
     | "canRenewFromCsr"
     | "countByApplication"
+    | "countByProfileWithoutApplication"
   >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create" | "findOne">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "findOne" | "create">;
@@ -1497,17 +1499,19 @@ export const certificateRenewalServiceFactory = ({
     });
   };
 
-  const $assertRenewalWithinApplicationLimit = async (
+  const $assertRenewalOfNonLiveCertificateWithinLimit = async (
     originalCert: TCertificates,
     resourceLimits: TResourceLimits,
     tx: Knex
   ) => {
+    if (isLiveCertificate(originalCert)) return;
     try {
       await assertCertificatesPerApplicationLimit({
         resourceLimits,
         certificateDAL,
         projectId: originalCert.projectId,
         applicationId: originalCert.applicationId,
+        profileId: originalCert.profileId,
         tx
       });
     } catch (err) {
@@ -1867,7 +1871,7 @@ export const certificateRenewalServiceFactory = ({
             : await $authorizeRenewal({ originalCert, profile, actor, isEditingCertificate }, tx);
 
         assertCertificateNotDeleted(originalCert);
-        await $assertRenewalWithinApplicationLimit(originalCert, resourceLimits, tx);
+        await $assertRenewalOfNonLiveCertificateWithinLimit(originalCert, resourceLimits, tx);
 
         if (issuedAltNamesError) {
           throw new RenewalBlockedError(issuedAltNamesError.message);

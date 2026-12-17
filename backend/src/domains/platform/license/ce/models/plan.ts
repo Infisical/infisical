@@ -286,7 +286,7 @@ const deepFreeze = <T>(value: T): T => {
   return value;
 };
 
-export const DEFAULT_PKI_DISCOVERY_JOBS_PER_ORG = 10;
+export const DEFAULT_PKI_DISCOVERY_JOBS_PER_ORG = 50;
 
 export class Plan {
   // Names shown to the customer when a feature is refused.

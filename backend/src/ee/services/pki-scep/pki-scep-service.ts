@@ -128,6 +128,7 @@ type TPkiScepServiceFactoryDep = {
     | "hasRenewalAwaitingApproval"
     | "findCertificateRequestIdsOfRenewalsAwaitingApproval"
     | "countByApplication"
+    | "countByProfileWithoutApplication"
   >;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findById" | "findByIdWithAssociatedCa">;
   certificateAuthorityCertDAL: Pick<TCertificateAuthorityCertDALFactory, "find" | "findById">;
@@ -1077,7 +1078,8 @@ export const pkiScepServiceFactory = ({
       licenseService,
       quotaDeps: { projectDAL, licenseService, certManagerService, keyStore },
       applicationId,
-      certificateDAL
+      profileId: profile.id,
+      certificateDAL: isRenewal ? undefined : certificateDAL
     });
 
     const createScepCertificateRequest = (

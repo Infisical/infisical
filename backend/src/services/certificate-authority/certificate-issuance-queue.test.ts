@@ -122,6 +122,7 @@ const buildQueue = (extraDeps: Record<string, unknown> = {}) => {
     primaryNode: vi.fn(),
     updateById: vi.fn(),
     countByApplication: vi.fn().mockResolvedValue(0),
+    countByProfileWithoutApplication: vi.fn().mockResolvedValue(0),
     findById: vi.fn().mockResolvedValue({
       id: ORIGINAL_CERTIFICATE_ID,
       externalMetadata: { type: CaType.DIGICERT, orderId: ORDER_ID, certificateId: 50001 }
@@ -475,7 +476,9 @@ describe("certificate issuance queue, an application at its certificate cap", ()
     const runJob = buildQueue({ licenseService });
     runJob.certificateDAL.countByApplication.mockResolvedValue(1);
 
-    await expect(runJob({ applicationId: "app-1" })).rejects.toThrow("maximum of 1 certificates");
+    await expect(
+      runJob({ applicationId: "app-1", isRenewal: false, originalCertificateId: undefined })
+    ).rejects.toThrow("maximum of 1 active certificates");
 
     expect(digicertFns.orderCertificate, "the CA is never called").not.toHaveBeenCalled();
     expect(runJob.certificateRequestService.updateCertificateRequestStatus).toHaveBeenCalledWith(
@@ -496,7 +499,7 @@ describe("certificate issuance queue, an application at its certificate cap", ()
 
     await expect(
       runJob({ applicationId: "app-1", isRenewal: false, originalCertificateId: undefined }, "lock-token")
-    ).rejects.toThrow("maximum of 1 certificates");
+    ).rejects.toThrow("maximum of 1 active certificates");
 
     expect(digicertFns.orderCertificate, "the order is never placed").not.toHaveBeenCalled();
   });
@@ -543,10 +546,46 @@ describe("certificate issuance queue, an application at its certificate cap", ()
   test("orders from the CA while the application has room", async () => {
     const runJob = buildQueue({ licenseService });
 
-    await runJob({ applicationId: "app-1" });
+    await runJob({ applicationId: "app-1", isRenewal: false, originalCertificateId: undefined });
 
     expect(runJob.certificateDAL.countByApplication).toHaveBeenCalledWith("project-1", "app-1", undefined);
     expect(digicertFns.orderCertificate).toHaveBeenCalled();
+  });
+
+  test("renews a certificate in a full application without counting it", async () => {
+    const runJob = buildQueue({ licenseService });
+    runJob.certificateDAL.countByApplication.mockResolvedValue(1);
+
+    await runJob({ applicationId: "app-1" });
+
+    expect(runJob.certificateDAL.countByApplication).not.toHaveBeenCalled();
+    expect(digicertFns.orderCertificate).toHaveBeenCalled();
+  });
+
+  test("refuses a certificate with no application once its profile holds the cap outside an application", async () => {
+    const runJob = buildQueue({ licenseService });
+    runJob.certificateDAL.countByProfileWithoutApplication.mockResolvedValue(1);
+
+    await expect(
+      runJob({ profileId: "profile-1", isRenewal: false, originalCertificateId: undefined })
+    ).rejects.toThrow("This certificate profile already holds the maximum of 1 active certificates");
+
+    expect(runJob.certificateDAL.countByProfileWithoutApplication).toHaveBeenCalledWith(
+      "project-1",
+      "profile-1",
+      undefined
+    );
+    expect(digicertFns.orderCertificate, "the CA is never called").not.toHaveBeenCalled();
+  });
+
+  test("fails the request with a readable error when the CA's project was deleted while the job waited", async () => {
+    const runJob = buildQueue({ licenseService, projectDAL: { findById: vi.fn().mockResolvedValue(undefined) } });
+
+    await expect(
+      runJob({ applicationId: "app-1", isRenewal: false, originalCertificateId: undefined })
+    ).rejects.toThrow("The project for this certificate authority was deleted");
+
+    expect(digicertFns.orderCertificate, "the CA is never called").not.toHaveBeenCalled();
   });
 
   test("an AWS ACM new order that ACM accepted is not refused on retry once the application filled", async () => {

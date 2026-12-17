@@ -13,6 +13,7 @@ import {
   ApprovalRequestStatus
 } from "@app/services/approval-policy/approval-policy-enums";
 import { approvalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
+import { isLiveCertificate } from "@app/services/certificate-common/certificate-quota-fns";
 import { validateCertificateRequestLicense } from "@app/services/certificate-common/certificate-utils";
 import { certificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
 import { certificateProfileServiceFactory } from "@app/services/certificate-profile/certificate-profile-service";
@@ -74,12 +75,23 @@ const CAPPED_CREATES = [
   ["pkiSignersPerOrgLimit", signerServiceFactory, "signerDAL", "create"],
   ["pkiDiscoveryJobsPerOrgLimit", pkiDiscoveryServiceFactory, "pkiDiscoveryConfigDAL", "createDiscovery"]
 ] as const;
-const createFrom = (index: number, dal: TDal, licenseService: FakeLicenseService) => {
+const createFrom = (
+  index: number,
+  dal: TDal,
+  licenseService: FakeLicenseService,
+  dalOverrides: Record<string, unknown> = {}
+) => {
   const [, factory, dalKey, method] = CAPPED_CREATES[index];
   const service = (factory as (deps: never) => Record<string, TCreate>)({
     projectPermissionService: perms,
     applicationPermissionService: perms,
-    [dalKey]: { ...dal, findByNameAndProjectId: vi.fn(), findBySlugAndProjectId: vi.fn() },
+    [dalKey]: {
+      ...dal,
+      findByNameAndProjectId: vi.fn(),
+      findBySlugAndProjectId: vi.fn(),
+      findOne: vi.fn(),
+      ...dalOverrides
+    },
     licenseService
   } as never);
   const dto = { actor, projectId: PROJECT_ID, applicationId: APP_ID, name: "n", data: { slug: "n", name: "n" } };
@@ -105,6 +117,15 @@ describe("org-tree create caps", () => {
     const { dal, query } = countDb(CAP * 10);
     const err = await settle(createFrom(0, dal, licenseWith({ pkiApplicationsPerOrgLimit: cap })));
     expect(isCapError(err)).toBe(false);
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  test("a signer name already taken is reported as taken, not as the cap", async () => {
+    const signerIndex = CAPPED_CREATES.findIndex(([field]) => field === "pkiSignersPerOrgLimit");
+    const plan = { pkiCodeSigning: true, pkiSignersPerOrgLimit: CAP };
+    const { dal, query } = countDb(CAP);
+    const err = await settle(createFrom(signerIndex, dal, licenseWith(plan), { findOne: vi.fn(async () => ({})) }));
+    expect((err as Error).message).toBe("A signer with the name 'n' already exists in this organization");
     expect(query).not.toHaveBeenCalled();
   });
 
@@ -135,6 +156,26 @@ describe("PKI approval policy cap", () => {
     expect(isCapError(await settle(create(ApprovalPolicyType.CertRequest)))).toBe(true);
   });
 
+  test("a second policy for a scope that allows one is told so, not refused at the cap", async () => {
+    const count = vi.fn(async () => CAP);
+    const err = await settle(
+      approvalPolicyServiceFactory({
+        approvalPolicyDAL: { countPkiPoliciesInOrgTree: count, findOne: async () => ({ name: "existing" }) },
+        pkiApplicationDAL: { findById: async () => ({ id: APP_ID, projectId: PROJECT_ID }) },
+        projectPermissionService: perms,
+        applicationPermissionService: perms,
+        licenseService: licenseWith({ pkiApprovals: true, pkiApprovalPoliciesPerOrgLimit: CAP }),
+        resources: { [ApprovalPolicyType.CertRequest]: { singlePolicyPerScope: true } }
+      } as never).create(
+        ApprovalPolicyType.CertRequest,
+        { scope: ApprovalPolicyScope.PkiApplication, scopeId: APP_ID, name: "p", conditions: [], steps: [] } as never,
+        { type: ActorType.USER, id: "user-1", orgId: ORG_ID } as never
+      )
+    );
+    expect((err as Error).message).toContain("An approval policy named 'existing' already governs this scope");
+    expect(count).not.toHaveBeenCalled();
+  });
+
   test("a secrets approval policy is never counted", async () => {
     const count = vi.fn(async () => CAP);
     expect(isCapError(await settle(create(ApprovalPolicyType.SecretAccess, count)))).toBe(false);
@@ -158,9 +199,14 @@ test("pending requests count those awaiting an open approval, validation or issu
 
 test.each([
   [
-    "certificates count expired and revoked rows but not deleted ones",
+    "certificates per application count only live ones: active, not deleted, revoked, renewed away or expired",
     (db: never) => certificateDALFactory(db).countByApplication(PROJECT_ID, APP_ID),
-    /^(?!.*(status|notAfter|revokedAt)).*"deletedAt" is null/
+    /"projectId" = \? and "applicationId" = \?.*"status" = \?.*"deletedAt" is null and "revokedAt" is null and "renewedByCertificateId" is null and "notAfter" > CURRENT_TIMESTAMP/
+  ],
+  [
+    "certificates per profile count only live ones issued outside an application",
+    (db: never) => certificateDALFactory(db).countByProfileWithoutApplication(PROJECT_ID, "profile-1"),
+    /"projectId" = \? and "profileId" = \? and "applicationId" is null.*"status" = \?.*"deletedAt" is null and "revokedAt" is null and "renewedByCertificateId" is null and "notAfter" > CURRENT_TIMESTAMP/
   ],
   [
     "PKI approval policies leave out the ones a signer owns",
@@ -174,14 +220,23 @@ test.each([
 });
 
 describe("members per application cap", () => {
-  const membershipService = (countResourceMembers: number, transaction = vi.fn()) =>
+  const membershipService = (
+    countResourceMembers: number,
+    transaction: (cb: (tx: object) => unknown) => unknown = vi.fn(),
+    existingAppMembers: object[] = [],
+    create = vi.fn()
+  ) =>
     pkiApplicationMembershipServiceFactory({
       pkiApplicationDAL: { findById: async () => ({ id: APP_ID, projectId: PROJECT_ID }) },
       membershipDAL: {
-        find: vi.fn(async (filter: { scope?: string }) =>
-          filter.scope === AccessScope.Project ? [{ actorUserId: "u1" }, { actorUserId: "u2" }] : [{ isActive: true }]
-        ),
+        find: vi.fn(async (filter: { scope?: string; scopeResourceType?: string }) => {
+          if (filter.scopeResourceType) return existingAppMembers;
+          return filter.scope === AccessScope.Project
+            ? [{ actorUserId: "u1" }, { actorUserId: "u2" }]
+            : [{ isActive: true }];
+        }),
         countResourceMembers: async () => countResourceMembers,
+        create,
         transaction
       },
       applicationPermissionService: perms,
@@ -189,11 +244,22 @@ describe("members per application cap", () => {
     } as never);
   const dto = { applicationId: APP_ID, role: ResourceMembershipRole.Operator, projectId: PROJECT_ID, actor };
 
+  const runInTransaction = (cb: (tx: object) => unknown) => cb({});
+
   test("a member is refused at the cap and no membership is written", async () => {
-    const transaction = vi.fn();
-    const err = await settle(membershipService(CAP, transaction).addMember({ ...dto, userId: "u" } as never));
+    const create = vi.fn();
+    const err = await settle(
+      membershipService(CAP, runInTransaction, [], create).addMember({ ...dto, userId: "u" } as never)
+    );
     expect(isCapError(err)).toBe(true);
-    expect(transaction).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  test("re-adding an existing member at the cap is told they are already a member", async () => {
+    const err = await settle(
+      membershipService(CAP, runInTransaction, [{ id: "m-1" }]).addMember({ ...dto, userId: "u" } as never)
+    );
+    expect((err as Error).message).toBe("This user is already a member of this Application.");
   });
 
   test("a batch of users that would pass the cap is refused before any membership is written", async () => {
@@ -236,29 +302,63 @@ describe("pending certificate request cap", () => {
   });
 });
 
+test.each([
+  ["an active unexpired certificate", {}, true],
+  ["an expired certificate", { notAfter: new Date(Date.now() - 1000) }, false],
+  ["a revoked certificate", { status: "revoked", revokedAt: new Date() }, false],
+  ["a certificate already renewed", { renewedByCertificateId: "cert-2" }, false]
+])("%s counts toward the live certificate cap: %s", (_title, overrides, expected) => {
+  const live = {
+    status: "active",
+    revokedAt: null,
+    renewedByCertificateId: null,
+    notAfter: new Date(Date.now() + 60_000)
+  };
+  expect(isLiveCertificate({ ...live, ...overrides })).toBe(expected);
+});
+
 describe("certificates per application cap", () => {
-  const validate = (used: number, applicationId: string | null = APP_ID) =>
+  const validate = (used: number, applicationId: string | null = APP_ID, profileId: string | null = null) =>
     validateCertificateRequestLicense({
       request: { commonName: "a.example.test" },
       projectId: PROJECT_ID,
       projectDAL: project,
       licenseService: licenseWith({ pkiCertificatesPerApplicationLimit: CAP }),
       applicationId,
-      certificateDAL: { countByApplication: async () => used }
+      profileId,
+      certificateDAL: { countByApplication: async () => used, countByProfileWithoutApplication: async () => used }
     } as never);
 
-  test("issuance into an application at the cap is refused, and a certificate with no application is not counted", async () => {
+  test("issuance into an application at the cap is refused, and a certificate with neither an application nor a profile is not counted", async () => {
     await expect(validate(CAP)).rejects.toMatchObject({ name: "ResourceLimitExceeded" });
     await expect(validate(CAP, null)).resolves.toBeUndefined();
   });
 
-  const renewalAtCap = (resolveApplicationIdForProfile = vi.fn()) => {
-    const certificate = { id: "cert-1", projectId: PROJECT_ID, applicationId: APP_ID, profileId: "profile-1" };
+  test("issuance from a profile with no application is refused once the profile holds the cap", async () => {
+    const err = await settle(validate(CAP, null, "profile-1"));
+    expect(isCapError(err)).toBe(true);
+    expect((err as Error).message).toContain("This certificate profile already holds the maximum");
+    await expect(validate(CAP - 1, null, "profile-1")).resolves.toBeUndefined();
+  });
+
+  const renewalAtCap = (
+    resolveApplicationIdForProfile = vi.fn(),
+    notAfter = new Date(Date.now() + 24 * 60 * 60 * 1000)
+  ) => {
+    const certificate = {
+      id: "cert-1",
+      projectId: PROJECT_ID,
+      applicationId: APP_ID,
+      profileId: "profile-1",
+      status: "active",
+      notAfter
+    };
     const certificateDAL = {
       findById: async () => certificate,
       findByIdForUpdate: async () => certificate,
       getOriginatingRequestByCertId: async () => ({ exists: false }),
       countByApplication: vi.fn(async () => CAP),
+      countByProfileWithoutApplication: vi.fn(async () => CAP),
       updateById: vi.fn(),
       transaction: (cb: (tx: object) => unknown) => cb({})
     };
@@ -275,13 +375,21 @@ describe("certificates per application cap", () => {
     return { certificateDAL, service };
   };
 
-  test("renewing a certificate in an application at the cap is refused with the limit details and recorded as the renewal error", async () => {
+  test("renewing a certificate in an application at the cap is never counted or refused by the cap", async () => {
     const { certificateDAL, service } = renewalAtCap();
     const err = await settle(
       service.renewCertificate({ certificateId: "cert-1", internal: true, organizationId: ORG_ID })
     );
+    expect(isCapError(err)).toBe(false);
+    expect(certificateDAL.countByApplication).not.toHaveBeenCalled();
+  });
+
+  test("renewing an expired certificate in an application at the cap is refused like a new one and recorded as the renewal error", async () => {
+    const { certificateDAL, service } = renewalAtCap(vi.fn(), new Date(Date.now() - 1000));
+    const err = await settle(
+      service.renewCertificate({ certificateId: "cert-1", internal: true, organizationId: ORG_ID })
+    );
     expect(isCapError(err)).toBe(true);
-    expect((err as { details?: { max: number } }).details?.max).toBe(CAP);
     expect(certificateDAL.updateById).toHaveBeenCalledWith("cert-1", { renewalError: expect.any(String) as string });
   });
 

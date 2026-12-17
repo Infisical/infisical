@@ -8,6 +8,7 @@ import { logger } from "@app/lib/logger";
 import { ResourceLimit, TResourceLimits } from "@app/lib/resource-limits";
 import { TCertificateRequestDALFactory } from "@app/services/certificate-request/certificate-request-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
+import { CertStatus } from "@app/services/certificate/certificate-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 import { buildCertificateQuotaKey, certificateHasWildcard } from "./certificate-quota-key";
@@ -177,25 +178,48 @@ export const assertCertificateQuotaForProject = async ({
   return assertCertificateQuota({ orgId: project.orgId, commonName, altNames, deps, isApprovedRequest, hasWildcard });
 };
 
+export const isLiveCertificate = (certificate: {
+  status?: string | null;
+  revokedAt?: Date | null;
+  renewedByCertificateId?: string | null;
+  notAfter: Date;
+}) =>
+  certificate.status === CertStatus.ACTIVE &&
+  !certificate.revokedAt &&
+  !certificate.renewedByCertificateId &&
+  new Date(certificate.notAfter) > new Date();
+
 export const assertCertificatesPerApplicationLimit = async ({
   resourceLimits,
   certificateDAL,
   projectId,
   applicationId,
+  profileId,
   tx
 }: {
   resourceLimits: TResourceLimits;
-  certificateDAL: Pick<TCertificateDALFactory, "countByApplication">;
+  certificateDAL: Pick<TCertificateDALFactory, "countByApplication" | "countByProfileWithoutApplication">;
   projectId: string;
   applicationId?: string | null;
+  profileId?: string | null;
   tx?: Knex;
 }) => {
-  if (!applicationId || resourceLimits.max(ResourceLimit.PkiCertificatesPerApplication) === null) return;
+  if (resourceLimits.max(ResourceLimit.PkiCertificatesPerApplication) === null) return;
+  if (applicationId) {
+    resourceLimits.assertWithin({
+      limit: ResourceLimit.PkiCertificatesPerApplication,
+      used: await certificateDAL.countByApplication(projectId, applicationId, tx),
+      describe: (max) =>
+        `This application already holds the maximum of ${max} active certificates. Revoke or delete certificates it no longer needs before issuing another.`
+    });
+    return;
+  }
+  if (!profileId) return;
   resourceLimits.assertWithin({
     limit: ResourceLimit.PkiCertificatesPerApplication,
-    used: await certificateDAL.countByApplication(projectId, applicationId, tx),
+    used: await certificateDAL.countByProfileWithoutApplication(projectId, profileId, tx),
     describe: (max) =>
-      `This application already holds the maximum of ${max} certificates. Delete certificates it no longer needs before issuing another.`
+      `This certificate profile already holds the maximum of ${max} active certificates outside an application. Revoke or delete certificates it no longer needs before issuing another.`
   });
 };
 
