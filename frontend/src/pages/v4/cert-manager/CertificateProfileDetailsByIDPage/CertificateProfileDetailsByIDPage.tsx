@@ -33,11 +33,12 @@ import {
   type TCertificateProfileWithDetails
 } from "@app/hooks/api/certificateProfiles/types";
 import { getAlgorithmDisplayName } from "@app/hooks/api/certificates/constants";
+import { resolvePkiDetailGate } from "@app/hooks/api/pkiResourceAccess/gates";
 import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { useProjectPermission } from "../../access/permissions";
 import { saved } from "../../access/toast";
-import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
@@ -49,11 +50,7 @@ import { DeleteProfileDialog } from "../components/delete-dialogs";
 import { ExtensionName } from "../components/extension-name";
 import { PROFILE_DOCS, SAN_LABELS, type SanType, usageLabel } from "../components/policy-model";
 import { CertificateProfileSheet } from "../components/profile-sheet";
-import {
-  fullAccessRequiredReason,
-  PkiResourceAccessCard,
-  unownedAdminReason
-} from "../components/resource-access-card";
+import { PkiResourceAccessCard } from "../components/resource-access-card";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/certificate-profiles/$profileId");
 
@@ -250,7 +247,6 @@ const ProfileDetail = ({
 }) => {
   const go = useGo();
   const search = useSearch({ from: routeId });
-  const { permission } = useProjectPermission(projectId);
   const { data: authorities = [] } = useV4Adapter("certificates").useCertificateAuthorities();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -264,31 +260,20 @@ const ProfileDetail = ({
     ...(search.from ? { profileFrom: search.from } : {}),
     ...(search.applicationName ? { profileApplicationName: search.applicationName } : {})
   }).toString();
-  const blocked = (action: ProjectPermissionCertificateProfileActions) =>
-    permission.can(
-      action,
-      subject(ProjectPermissionSub.CertificateProfiles, { slug: profile.slug })
-    )
-      ? undefined
-      : RESTRICTED;
-  const editBlocked = blocked(ProjectPermissionCertificateProfileActions.Edit);
-  const { data: resourceAccess } = useV4Adapter("pkiPolicies").useResourceAccess({
+  const {
+    data: resourceAccess,
+    isPending: isAccessLoading,
+    error: accessError
+  } = useV4Adapter("pkiPolicies").useResourceAccess({
     resourceType: PkiResourceType.CertificateProfile,
     resourceId: profile.id
   });
-  const caps = resourceAccess?.callerCapabilities;
-  let effectiveEditBlocked = editBlocked;
-  if (caps) {
-    effectiveEditBlocked = caps.canEdit
-      ? undefined
-      : unownedAdminReason(PkiResourceType.CertificateProfile, caps.isImplicitAdmin);
-  }
-  let deleteBlocked = blocked(ProjectPermissionCertificateProfileActions.Delete);
-  if (caps) {
-    deleteBlocked = caps.canDelete
-      ? undefined
-      : fullAccessRequiredReason(PkiResourceType.CertificateProfile, caps.isImplicitAdmin);
-  }
+  const { editReason: editBlocked, deleteReason: deleteBlocked } = resolvePkiDetailGate({
+    resourceType: PkiResourceType.CertificateProfile,
+    caps: resourceAccess?.callerCapabilities,
+    isLoading: isAccessLoading,
+    isError: Boolean(accessError)
+  });
   const issuerItems = issuerItemsOf({ orgId, profile, authorities, backQuery });
   return (
     <Stack gap={24}>
@@ -332,7 +317,7 @@ const ProfileDetail = ({
             <Button
               variant="primary"
               icon="pencil"
-              disabledReason={effectiveEditBlocked}
+              disabledReason={editBlocked}
               onClick={() => setEditing(true)}
             >
               Edit profile

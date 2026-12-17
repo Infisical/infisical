@@ -34,6 +34,7 @@ import {
 } from "@app/hooks/api/ca/enums";
 import type { TCaAutoRenewalConfig, TCaSigningConfig } from "@app/hooks/api/ca/queries";
 import type { TInternalCertificateAuthority } from "@app/hooks/api/ca/types";
+import { resolvePkiDetailGate } from "@app/hooks/api/pkiResourceAccess/gates";
 import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { AccessRestricted, projectPermission } from "../../access/ui";
@@ -41,14 +42,10 @@ import { useV4Adapter } from "../../data/adapters";
 import type { CaPlan, TCaCertificateVersion } from "../../data/certificate-authorities/contract";
 import { orgHref, v4Path } from "../../links";
 import { InstallCaCertificateSheet } from "../CertificateAuthoritiesPage/install/install-certificate-sheet";
-import { CA_DOCS, caBlock, caDeleteBlock, useCaScope } from "../CertificateAuthoritiesPage/scope";
+import { CA_DOCS, caBlock, useCaScope } from "../CertificateAuthoritiesPage/scope";
 import { CaStatusBadge, DeleteCaDialog } from "../CertificateAuthoritiesPage/shared";
 import { CertManagerNotSetUp } from "../components/certificate";
-import {
-  fullAccessRequiredReason,
-  PkiResourceAccessCard,
-  unownedAdminReason
-} from "../components/resource-access-card";
+import { PkiResourceAccessCard } from "../components/resource-access-card";
 import { CrossSignedCertificateCard } from "./cross-signed";
 import { CaDetailsCard, CaSettingsCard } from "./details-card";
 import { GenerateRootCertificateDialog, RenewCaDialog } from "./renew-dialogs";
@@ -360,7 +357,11 @@ const CaDetail = ({
   const { permission } = useCaScope();
   const adapter = useV4Adapter("certificateAuthorities");
   const pkiAdapter = useV4Adapter("pkiPolicies");
-  const { data: resourceAccess } = pkiAdapter.useResourceAccess({
+  const {
+    data: resourceAccess,
+    isPending: isAccessLoading,
+    error: accessError
+  } = pkiAdapter.useResourceAccess({
     resourceType: PkiResourceType.CertificateAuthority,
     resourceId: ca.id
   });
@@ -379,23 +380,23 @@ const CaDetail = ({
   const [popup, setPopup] = useState<Popup>();
   const org = orgHref(orgId, "/cert-manager");
   const caps = resourceAccess?.callerCapabilities;
+  const detailGate = resolvePkiDetailGate({
+    resourceType: PkiResourceType.CertificateAuthority,
+    caps,
+    isLoading: isAccessLoading,
+    isError: Boolean(accessError)
+  });
   const block: Block = (action) => {
-    if (caps) {
-      if (action === ProjectPermissionCertificateAuthorityActions.Read) {
-        return caps.canRead
-          ? undefined
-          : "You do not have permission to view this certificate authority.";
-      }
-      if (action === ProjectPermissionCertificateAuthorityActions.Delete) {
-        return caps.canDelete
-          ? undefined
-          : fullAccessRequiredReason(PkiResourceType.CertificateAuthority, caps.isImplicitAdmin);
-      }
-      return caps.canEdit
+    if (action === ProjectPermissionCertificateAuthorityActions.Read) {
+      if (!caps) return caBlock(permission, action, ca.name);
+      return caps.canRead
         ? undefined
-        : unownedAdminReason(PkiResourceType.CertificateAuthority, caps.isImplicitAdmin);
+        : "You do not have permission to view this certificate authority.";
     }
-    return caBlock(permission, action, ca.name);
+    if (action === ProjectPermissionCertificateAuthorityActions.Delete) {
+      return detailGate.deleteReason;
+    }
+    return detailGate.editReason;
   };
 
   return (
@@ -404,7 +405,12 @@ const CaDetail = ({
         ca={ca}
         org={org}
         block={block}
-        deleteBlocked={caDeleteBlock(permission, ca)}
+        deleteBlocked={
+          detailGate.deleteReason ??
+          (ca.hasDeleteProtection
+            ? "Turn off delete protection on this certificate authority before deleting it"
+            : undefined)
+        }
         renewal={renewal}
         signingConfig={signingConfig}
         onPopup={setPopup}

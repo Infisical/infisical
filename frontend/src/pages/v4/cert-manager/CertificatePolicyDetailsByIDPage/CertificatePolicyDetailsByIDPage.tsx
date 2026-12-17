@@ -29,11 +29,12 @@ import {
 import { formatRequestReferenceValue } from "@app/helpers/certificateConstants";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
 import { getAlgorithmDisplayName } from "@app/hooks/api/certificates/constants";
+import { resolvePkiDetailGate } from "@app/hooks/api/pkiResourceAccess/gates";
 import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { useProjectPermission } from "../../access/permissions";
 import { saved } from "../../access/toast";
-import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
@@ -59,11 +60,7 @@ import {
   usageLabel
 } from "../components/policy-model";
 import { CertificatePolicySheet } from "../components/policy-sheet";
-import {
-  fullAccessRequiredReason,
-  PkiResourceAccessCard,
-  unownedAdminReason
-} from "../components/resource-access-card";
+import { PkiResourceAccessCard } from "../components/resource-access-card";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/certificate-policies/$policyId");
 
@@ -332,7 +329,6 @@ const PolicyDetail = ({
 }) => {
   const go = useGo();
   const search = useSearch({ from: routeId });
-  const { permission } = useProjectPermission(projectId);
   const fromProfile = search.from === "profile" && search.profileId ? search.profileId : "";
   const { data: sourceProfile } = useV4Adapter("pkiPolicies").useProfile({
     profileId: fromProfile
@@ -355,33 +351,20 @@ const PolicyDetail = ({
         )
       }
     : { label: "Certificate policies", link: go.link(listHref) };
-  const { data: resourceAccess } = useV4Adapter("pkiPolicies").useResourceAccess({
+  const {
+    data: resourceAccess,
+    isPending: isAccessLoading,
+    error: accessError
+  } = useV4Adapter("pkiPolicies").useResourceAccess({
     resourceType: PkiResourceType.CertificatePolicy,
     resourceId: policy.id
   });
-  const caps = resourceAccess?.callerCapabilities;
-  const blocked = (action: ProjectPermissionCertificatePolicyActions) => {
-    if (caps) {
-      if (action === ProjectPermissionCertificatePolicyActions.Delete) {
-        return caps.canDelete
-          ? undefined
-          : fullAccessRequiredReason(PkiResourceType.CertificatePolicy, caps.isImplicitAdmin);
-      }
-      if (action === ProjectPermissionCertificatePolicyActions.Edit) {
-        return caps.canEdit
-          ? undefined
-          : unownedAdminReason(PkiResourceType.CertificatePolicy, caps.isImplicitAdmin);
-      }
-    }
-    return permission.can(
-      action,
-      subject(ProjectPermissionSub.CertificatePolicies, { name: policy.name })
-    )
-      ? undefined
-      : RESTRICTED;
-  };
-  const editBlocked = blocked(ProjectPermissionCertificatePolicyActions.Edit);
-  const deleteBlocked = blocked(ProjectPermissionCertificatePolicyActions.Delete);
+  const { editReason: editBlocked, deleteReason: deleteBlocked } = resolvePkiDetailGate({
+    resourceType: PkiResourceType.CertificatePolicy,
+    caps: resourceAccess?.callerCapabilities,
+    isLoading: isAccessLoading,
+    isError: Boolean(accessError)
+  });
 
   return (
     <Stack gap={24}>
