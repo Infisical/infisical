@@ -134,7 +134,10 @@ const CertificateAlertWizard = ({
   };
 
   const addChannel = (channelType: AlertChannelType) => {
-    append(buildNextChannel(form.getValues("channels"), channelType));
+    append({
+      ...buildNextChannel(form.getValues("channels"), channelType),
+      sendOneEmailToAllRecipients: channelType === AlertChannelType.Email
+    });
   };
 
   const goNext = async () => {

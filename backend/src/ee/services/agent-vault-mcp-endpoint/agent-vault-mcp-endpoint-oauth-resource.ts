@@ -1,6 +1,12 @@
 import { TOauthResourceProvider } from "@app/domains/platform/oauth-server/ce/module";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 
+import { TAgentVaultAllowedAppConfigDALFactory } from "../agent-vault-allowed-apps/agent-vault-allowed-app-config-dal";
+import {
+  appNoLongerAllowedMessage,
+  isAppAllowed,
+  toAllowedAppsConfig
+} from "../agent-vault-allowed-apps/agent-vault-allowed-apps-fns";
 import { TAgentVaultProxyDALFactory } from "../agent-vault-proxy/agent-vault-proxy-dal";
 import { TAgentVaultSessionDALFactory } from "../agent-vault-session/agent-vault-session-dal";
 import { isEndedOauthSession } from "../agent-vault-session/agent-vault-session-fns";
@@ -9,6 +15,7 @@ import { fromMcpResource } from "./agent-vault-mcp-endpoint-fns";
 type TAgentVaultMcpEndpointOauthResourceDep = {
   agentVaultSessionDAL: Pick<TAgentVaultSessionDALFactory, "findByOauthTokenSessionId">;
   agentVaultProxyDAL: Pick<TAgentVaultProxyDALFactory, "findLiveMcpGatewayById">;
+  agentVaultAllowedAppConfigDAL: Pick<TAgentVaultAllowedAppConfigDALFactory, "findByProjectId">;
   membershipDAL: Pick<TMembershipDALFactory, "transaction" | "isUserProjectMember">;
 };
 
@@ -17,6 +24,7 @@ type TAgentVaultMcpEndpointOauthResourceDep = {
 export const agentVaultMcpEndpointOauthResourceFactory = ({
   agentVaultSessionDAL,
   agentVaultProxyDAL,
+  agentVaultAllowedAppConfigDAL,
   membershipDAL
 }: TAgentVaultMcpEndpointOauthResourceDep): TOauthResourceProvider => ({
   // Reads the primary, since a refusal ends the sign-in for good and a replica may trail a change that allows it. A
@@ -26,6 +34,15 @@ export const agentVaultMcpEndpointOauthResourceFactory = ({
     const session = await agentVaultSessionDAL.findByOauthTokenSessionId(tokenSessionId, { onPrimary: true });
     if (!session || session.revokedAt || isEndedOauthSession(session) || session.userId !== userId) {
       return { refused: true, reason: "This app was disconnected from Agent Vault. Connect it again." };
+    }
+
+    // Saving allowed apps revokes a blocked app's sessions, so this only catches one that slipped past the save.
+    const oauthClientId = session.oauthClientId ?? "";
+    const allowedApps = toAllowedAppsConfig(
+      await agentVaultAllowedAppConfigDAL.findByProjectId(session.projectId, { onPrimary: true })
+    );
+    if (!isAppAllowed(allowedApps, oauthClientId)) {
+      return { refused: true, reason: appNoLongerAllowedMessage(oauthClientId) };
     }
 
     // A removed member's app would otherwise keep refreshing into refusals at the gateway, and work again with no new

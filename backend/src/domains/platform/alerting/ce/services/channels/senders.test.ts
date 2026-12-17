@@ -122,7 +122,7 @@ const withDescription = (description: string): TAlertPayload => {
 
 const emailSubstitutions = async (payload: TAlertPayload) => {
   const { senders, mailer } = buildSenders();
-  await senders[AlertChannelType.Email].send(sendInput({ payload, recipient: { email: "user@example.com" } }));
+  await senders[AlertChannelType.Email].send(sendInput({ payload, recipients: [{ email: "user@example.com" }] }));
   return mailer.sent[0]?.substitutions as Record<string, unknown> | undefined;
 };
 
@@ -919,7 +919,7 @@ describe("EmailChannelSender.send", () => {
 
     // Action
     const result = await senders[AlertChannelType.Email].send(
-      sendInput({ recipient: { userId: "u1", email: "user@example.com" } })
+      sendInput({ recipients: [{ userId: "u1", email: "user@example.com" }] })
     );
 
     // Assert
@@ -934,10 +934,38 @@ describe("EmailChannelSender.send", () => {
     const { senders, mailer } = buildSenders();
 
     // Action
-    await senders[AlertChannelType.Email].send(sendInput({ recipient: { email: "external@example.com" } }));
+    await senders[AlertChannelType.Email].send(sendInput({ recipients: [{ email: "external@example.com" }] }));
 
     // Assert
     expect(mailer.sent[0].recipients).toEqual(["external@example.com"]);
+  });
+
+  test("should address one message to every recipient and report the ones the server refused", async () => {
+    // Setup
+    const { senders, mailer } = buildSenders();
+    mailer.rejectedAddresses = ["b@example.com"];
+
+    // Action
+    const result = await senders[AlertChannelType.Email].send(
+      sendInput({ recipients: [{ email: "a@example.com" }, { email: "b@example.com" }] })
+    );
+
+    // Assert
+    expect(mailer.sent).toHaveLength(1);
+    expect(mailer.sent[0].recipients).toEqual(["a@example.com", "b@example.com"]);
+    expect(result).toEqual({ success: true, rejectedRecipients: ["b@example.com"] });
+  });
+
+  test("should name the SMTP error code when the error has no message", async () => {
+    // Setup
+    const { senders, mailer } = buildSenders();
+    mailer.failWith = Object.assign(new Error(""), { code: "ECONNECTION" });
+
+    // Action
+    const result = await senders[AlertChannelType.Email].send(sendInput({ recipients: [{ email: "a@example.com" }] }));
+
+    // Assert
+    expect(result).toEqual({ success: false, error: "Delivery failed (ECONNECTION)" });
   });
 
   test("should list at most 50 items and count the rest so a large run renders quickly", async () => {
@@ -987,7 +1015,9 @@ describe("EmailChannelSender.send", () => {
     };
 
     // Action
-    const result = await senders[AlertChannelType.Email].send(sendInput({ recipient: { email: "user@example.com" } }));
+    const result = await senders[AlertChannelType.Email].send(
+      sendInput({ recipients: [{ email: "user@example.com" }] })
+    );
 
     // Assert
     expect(attempts).toBe(1);

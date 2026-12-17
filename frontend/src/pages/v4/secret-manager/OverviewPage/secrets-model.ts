@@ -126,14 +126,6 @@ export type Resource =
         enabled: boolean;
         channels: TChannelForm[];
       };
-      events?: {
-        id: string;
-        createdAt: string;
-        eventName?: string;
-        awsRegion?: string;
-        sourceIp?: string;
-        userAgent?: string;
-      }[];
     })
   | (ResourceBase & {
       kind: "proxy";

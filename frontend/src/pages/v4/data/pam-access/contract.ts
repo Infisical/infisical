@@ -1,4 +1,6 @@
+import type { useListAvailableAppConnections } from "@app/hooks/api/appConnections/queries";
 import type {
+  TPamDeviceVerification,
   useAddAccountGroupMember,
   useAddAccountIdentityMember,
   useAddAccountMember,
@@ -26,6 +28,7 @@ import type {
   useRemoveFolderIdentityMember,
   useRemoveFolderMember,
   useRotatePamAccount,
+  useStartPamDeviceVerification,
   useUpdateAccountGroupMemberRole,
   useUpdateAccountIdentityMemberRole,
   useUpdateAccountMemberRole,
@@ -79,5 +82,8 @@ export type PamAccessAdapter = PamAccessApprovalsAdapter & {
   useCreateAccessRequest: MutationOf<typeof useCreatePamAccessRequest>;
   useBreakGlass: MutationOf<typeof useBreakGlassPamAccessRequest>;
   useCancelAccessRequest: MutationOf<typeof useCancelPamAccessRequest>;
+  useStartDeviceVerification: MutationOf<typeof useStartPamDeviceVerification>;
+  useDeviceVerificationStatus: () => (verificationId: string) => Promise<TPamDeviceVerification>;
+  useDevicePostureConnections: QueryOf<typeof useListAvailableAppConnections>;
   useHasEnterpriseAlerting: (orgId: string) => V4QueryResult<boolean>;
 };

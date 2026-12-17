@@ -2912,7 +2912,7 @@ export const ALERTING = {
     enabled: "Whether the alert is enabled. Defaults to true.",
     projectId: "The ID of the project to create the alert in. Optional when the resource belongs to a project.",
     channels:
-      "The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `microsoft-teams` (incoming webhook), `webhook`, `pagerduty`, or `incident-io` (posts to an incident.io HTTP alert source; set `config.url` to the source URL and `config.token` to the source token)."
+      "The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `microsoft-teams` (incoming webhook), `webhook`, `pagerduty`, or `incident-io` (posts to an incident.io HTTP alert source; set `config.url` to the source URL and `config.token` to the source token). On a Certificate Manager alert, set `config.sendOneEmailToAllRecipients` to true on an `email` channel to send one email to up to 50 recipient addresses at a time, so recipients can see each other's addresses, instead of one email each; it defaults to false."
   },
   TEST_CHANNEL: {
     resourceType: "The type of resource the alert watches.",
@@ -5601,6 +5601,18 @@ export const AGENT_VAULT = {
       "The token the MCP gateway starts with, on as many machines as you need. Shown once, and works until it is rotated or the MCP gateway's access is revoked.",
     createdAt: "When the MCP gateway was created.",
     updatedAt: "When the MCP gateway was last changed."
+  },
+  ALLOWED_APPS: {
+    apps: "Each app Infisical recognizes, and whether members can connect it to this project.",
+    key: "The app's key, such as `claude` or `chatgpt`.",
+    name: "The app's name.",
+    allowed: "Whether members can connect the app.",
+    allowOtherApps:
+      "Whether members can connect apps Infisical doesn't recognize, including OAuth applications registered in your organization. An app Infisical starts recognizing later follows this setting until you set it.",
+    updateApps:
+      'The apps to allow or block, by key, such as `{ "chatgpt": false }`. Apps you leave out keep their setting. Blocking an app disconnects every member\'s connection to it.',
+    updateAllowOtherApps:
+      "Whether members can connect apps Infisical doesn't recognize. Turning this off disconnects every connection to those apps."
   },
   SESSION_LOGS: {
     chunkId: "The ID of the chunk.",

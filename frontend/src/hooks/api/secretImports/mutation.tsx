@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
 import { dashboardKeys } from "@app/hooks/api/dashboard/queries";
+import { secretKeys } from "@app/hooks/api/secrets/queries";
 
 import { secretImportKeys } from "./queries";
 import {
@@ -42,6 +43,13 @@ export const useCreateSecretImport = () => {
       queryClient.invalidateQueries({
         queryKey: dashboardKeys.getDashboardSecrets({ projectId, secretPath: path ?? "/" })
       });
+      queryClient.invalidateQueries({
+        queryKey: secretKeys.getProjectSecretExportPreflight({
+          projectId,
+          environment,
+          secretPath: path ?? "/"
+        })
+      });
     }
   });
 };
@@ -76,6 +84,13 @@ export const useUpdateSecretImport = () => {
       queryClient.invalidateQueries({
         queryKey: dashboardKeys.getDashboardSecrets({ projectId, secretPath: path ?? "/" })
       });
+      queryClient.invalidateQueries({
+        queryKey: secretKeys.getProjectSecretExportPreflight({
+          projectId,
+          environment,
+          secretPath: path ?? "/"
+        })
+      });
     }
   });
 };
@@ -108,6 +123,13 @@ export const useResyncSecretReplication = () => {
       });
       queryClient.invalidateQueries({
         queryKey: dashboardKeys.getDashboardSecrets({ projectId, secretPath: path ?? "/" })
+      });
+      queryClient.invalidateQueries({
+        queryKey: secretKeys.getProjectSecretExportPreflight({
+          projectId,
+          environment,
+          secretPath: path ?? "/"
+        })
       });
     }
   });
@@ -143,6 +165,13 @@ export const useDeleteSecretImport = () => {
       });
       queryClient.invalidateQueries({
         queryKey: dashboardKeys.getDashboardSecrets({ projectId, secretPath: path ?? "/" })
+      });
+      queryClient.invalidateQueries({
+        queryKey: secretKeys.getProjectSecretExportPreflight({
+          projectId,
+          environment,
+          secretPath: path ?? "/"
+        })
       });
     }
   });

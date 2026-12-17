@@ -40,12 +40,12 @@ import {
 } from "../AgentVaultSessionsPage/create-session-sheet";
 import { AgentVaultIntro } from "../intro";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
+import { ConnectAppButton, useAgentVaultMcpEndpoints } from "../resources/connect-app-button";
 import { ManageAccessSheet, type TManageAccessTarget } from "../resources/manage-access-sheet";
 import { MyServicesTable } from "../resources/my-services-table";
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
 import { usePersonalOAuthSignIn } from "../resources/service-oauth";
 import { ServiceSheet } from "../resources/service-sheet";
-import { ConnectAppButton, useAgentVaultMcpEndpoints } from "./connect-app-card";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services");
 // The most the list endpoint returns at once. Each group loads up to this many, and a search finds the rest.

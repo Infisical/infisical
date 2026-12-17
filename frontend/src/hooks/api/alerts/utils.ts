@@ -25,6 +25,7 @@ export const toChannelForm = (channel: TAlert["channels"][number]): TChannelForm
   name: channel.name,
   enabled: channel.enabled,
   recipients: channel.recipients,
+  sendOneEmailToAllRecipients: channel.config.sendOneEmailToAllRecipients === true,
   webhookUrl: "",
   url: (channel.config.url as string) ?? "",
   signingSecret: "",
@@ -82,7 +83,11 @@ export const toChannelInput = (channel: TChannelForm): TAlertChannelInput => {
 
   switch (channel.channelType) {
     case AlertChannelType.Email:
-      return { ...base, config: {}, recipients: channel.recipients };
+      return {
+        ...base,
+        config: channel.sendOneEmailToAllRecipients ? { sendOneEmailToAllRecipients: true } : {},
+        recipients: channel.recipients
+      };
     case AlertChannelType.SlackApp:
       return {
         ...base,
