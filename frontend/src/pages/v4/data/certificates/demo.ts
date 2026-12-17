@@ -33,7 +33,8 @@ import {
   CertKeyUsage,
   CertificateChangeVia,
   CertSource,
-  CertStatus
+  CertStatus,
+  CrlReason
 } from "@app/hooks/api/certificates/enums";
 import {
   CertificateDeletionStatus,
@@ -877,6 +878,18 @@ const change = (id: string, patch: Partial<TCertificate>) => {
 
 export const demoCertificates = store;
 
+const revocationReasonCodes: Record<CrlReason, number> = {
+  [CrlReason.UNSPECIFIED]: 0,
+  [CrlReason.KEY_COMPROMISE]: 1,
+  [CrlReason.CA_COMPROMISE]: 2,
+  [CrlReason.AFFILIATION_CHANGED]: 3,
+  [CrlReason.SUPERSEDED]: 4,
+  [CrlReason.CESSATION_OF_OPERATION]: 5,
+  [CrlReason.CERTIFICATE_HOLD]: 6,
+  [CrlReason.PRIVILEGE_WITHDRAWN]: 9,
+  [CrlReason.A_A_COMPROMISE]: 10
+};
+
 onDemoCertificateActionApproved((request) => {
   const data = request.requestData.requestData as TCertificateActionRequestData;
   const now = new Date().toISOString();
@@ -890,6 +903,7 @@ onDemoCertificateActionApproved((request) => {
     change(data.certificateId, {
       status: CertStatus.REVOKED,
       revokedAt: now,
+      revocationReason: revocationReasonCodes[data.revocationReason],
       revokedByActorType: actor.type,
       revokedByActorId: actor.id,
       revokedByActorName: actor.name,
@@ -1239,6 +1253,7 @@ export const certificatesDemo: CertificatesAdapter = {
     const cert = change(id, {
       status: CertStatus.REVOKED,
       revokedAt,
+      revocationReason: revocationReasonCodes[revocationReason as CrlReason],
       revokedByActorType: demoChangeByMe.actorType,
       revokedByActorId: demoChangeByMe.actorId,
       revokedByActorName: demoChangeByMe.actorName,
