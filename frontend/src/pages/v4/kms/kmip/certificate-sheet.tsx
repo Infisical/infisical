@@ -184,7 +184,7 @@ export const KmipCertificateSheet = ({
         <SheetFooter>
           <Inline gap={8} justify="end">
             <Button
-              variant="outline"
+              variant="ghost"
               disabledReason={
                 pending
                   ? `Wait for the certificate to be ${isCsr ? "signed" : "generated"}`

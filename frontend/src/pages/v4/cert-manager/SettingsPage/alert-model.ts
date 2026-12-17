@@ -591,7 +591,8 @@ export const ENTERPRISE_CHANNEL_TYPES = [
   AlertChannelType.Slack,
   AlertChannelType.MicrosoftTeams,
   AlertChannelType.Webhook,
-  AlertChannelType.PagerDuty
+  AlertChannelType.PagerDuty,
+  AlertChannelType.IncidentIo
 ];
 
 export const CHANNEL_ICONS: Record<AlertChannelType, IconName | typeof MailIcon> = {
@@ -600,14 +601,16 @@ export const CHANNEL_ICONS: Record<AlertChannelType, IconName | typeof MailIcon>
   [AlertChannelType.Slack]: HashIcon,
   [AlertChannelType.MicrosoftTeams]: HashIcon,
   [AlertChannelType.Webhook]: "link",
-  [AlertChannelType.PagerDuty]: "alert"
+  [AlertChannelType.PagerDuty]: "alert",
+  [AlertChannelType.IncidentIo]: "alert"
 };
 
 export const CHANNEL_LOGOS: Partial<Record<AlertChannelType, string>> = {
   [AlertChannelType.SlackApp]: "Slack.svg",
   [AlertChannelType.Slack]: "Slack.svg",
   [AlertChannelType.MicrosoftTeams]: "Microsoft Teams.svg",
-  [AlertChannelType.PagerDuty]: "PagerDuty.svg"
+  [AlertChannelType.PagerDuty]: "PagerDuty.svg",
+  [AlertChannelType.IncidentIo]: "incident.io.png"
 };
 
 export const buildNextChannel = (
@@ -630,6 +633,7 @@ export const buildNextChannel = (
     signingSecret: "",
     headers: [],
     integrationKey: "",
+    token: "",
     workflowIntegrationId: "",
     slackChannels: []
   };
@@ -698,6 +702,8 @@ export const describeChannel = (channel: TChannelForm, members: TMemberEmails): 
       return "Microsoft Teams incoming webhook";
     case AlertChannelType.PagerDuty:
       return "PagerDuty Events API v2";
+    case AlertChannelType.IncidentIo:
+      return channel.url || "incident.io HTTP alert source";
     default:
       return "";
   }

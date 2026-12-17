@@ -1,28 +1,25 @@
 import { ReactNode, useEffect } from "react";
 import { format } from "date-fns";
-import { CheckIcon, InfoIcon } from "lucide-react";
 
-import {
-  Button,
-  IconButton,
-  Item,
-  ItemActions,
-  ItemContent,
-  Spinner,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger
-} from "@app/components/v3";
+import { Button, DialogFooter, Item, ItemContent } from "@app/components/v3";
 import { useProject } from "@app/context";
-import { AgentVaultOauthStatus } from "@app/hooks/api/agentVault";
+import { AgentVaultOauthStatus, AgentVaultServiceType } from "@app/hooks/api/agentVault";
 import {
   TAgentVaultPersonalOauthConnection,
   TAgentVaultService
 } from "@app/hooks/api/agentVault/types";
 
-import { OAuthStatusBadge } from "./service-sheet/OAuthAuthorizeCard";
-import { hostOf, serverUrlOf } from "./service-sheet/serviceSchema";
+import { OAuthStatusBadge } from "./service-sheet/OAuthStatus";
+import { oauthProviderHostOf, serverUrlOf } from "./service-sheet/serviceSchema";
 import { useOAuthAuthorize } from "./service-sheet/useOAuthAuthorize";
+
+// A member connects an account rather than authorizing a service, so their status reads that way.
+const CONNECTION_STATUS_LABELS: Record<AgentVaultOauthStatus, string> = {
+  [AgentVaultOauthStatus.Connected]: "Connected",
+  [AgentVaultOauthStatus.NeedsReauthorization]: "Needs Reconnecting",
+  [AgentVaultOauthStatus.NeedsAdditionalScopes]: "Missing Scopes",
+  [AgentVaultOauthStatus.NotConnected]: "Not Connected"
+};
 
 type Props = {
   service: TAgentVaultService;
@@ -32,6 +29,8 @@ type Props = {
   onAuthorized: (authorizationId: string) => Promise<void>;
   // Closing the dialog mid sign-in stops the poll, so an approved sign-in would never be saved.
   onWaitingChange: (isWaiting: boolean) => void;
+  onClose: () => void;
+  onDisconnect: () => void;
 };
 
 /** The caller's own account connection for a service that leaves its OAuth sign-in to each member. */
@@ -40,10 +39,11 @@ export const PersonalOAuthConnection = ({
   connection,
   isSaving,
   onAuthorized,
-  onWaitingChange
+  onWaitingChange,
+  onClose,
+  onDisconnect
 }: Props) => {
-  const serverUrl = serverUrlOf(service) ?? "";
-  const host = hostOf(serverUrl);
+  const host = oauthProviderHostOf(service);
   const { projectId } = useProject();
   const { state, authorize, cancel } = useOAuthAuthorize({
     // A refused save is reported by the request's error toast.
@@ -58,124 +58,94 @@ export const PersonalOAuthConnection = ({
   const connect = () => {
     authorize({
       projectId,
-      serverUrl,
+      // An HTTP service's sign-in goes to the provider its settings name, so it sends no server URL.
+      ...(service.type === AgentVaultServiceType.Mcp
+        ? { serverUrl: serverUrlOf(service) ?? "" }
+        : {}),
       serviceId: service.id,
       personal: true
     });
   };
 
-  let detail: ReactNode = null;
-  let problem: string | null = null;
-  if (state.status === "failed") problem = state.message;
-  else if (!connection) detail = "Not connected yet.";
-  else if (connection.status === AgentVaultOauthStatus.NeedsReauthorization) {
-    detail = connection.lastError ?? `${host} no longer accepts this connection. Reconnect it.`;
-  } else if (connection.status === AgentVaultOauthStatus.NeedsAdditionalScopes) {
-    detail = "An agent requested scopes that aren't granted yet. Reconnect to add them.";
-  } else {
-    detail = (
-      <span className="flex items-center gap-1 text-success">
-        <CheckIcon className="size-3.5" />
-        Connected
-      </span>
-    );
-  }
-
-  const isProblem =
-    Boolean(problem) || (connection && connection.status !== AgentVaultOauthStatus.Connected);
-
-  let action: ReactNode;
-  if (isSaving) {
-    action = (
-      <Button type="button" variant="outline" size="sm" isDisabled>
-        <Spinner size="xs" variant="av" />
-        Saving...
-      </Button>
-    );
-  } else if (isWaiting) {
-    action = (
-      <div className="flex items-center gap-2">
-        <Button type="button" variant="outline" size="sm" isDisabled>
-          <Spinner size="xs" variant="av" />
-          Waiting for sign-in...
-        </Button>
-        <Button type="button" variant="ghost" size="sm" onClick={cancel}>
-          Cancel
-        </Button>
-      </div>
-    );
-  } else {
-    action = (
-      <Button
-        type="button"
-        variant={connection && !isProblem ? "outline" : "av"}
-        size="sm"
-        className="shrink-0"
-        onClick={connect}
-      >
-        {connection ? "Reconnect" : "Connect Account"}
-      </Button>
-    );
-  }
-
-  const requestedScopes =
+  const status = connection?.status ?? AgentVaultOauthStatus.NotConnected;
+  const isFailed = state.status === "failed";
+  const missingScopes =
     connection?.requiredScopes.filter((scope) => !connection.grantedScopes.includes(scope)) ?? [];
 
-  return (
-    <Item variant="outline">
-      <ItemContent className="min-w-0">
-        <span className="flex min-w-0 items-center gap-2 text-sm text-foreground">
-          <span className="truncate" title={host}>
-            {host}
-          </span>
-          {connection && !problem && isProblem && <OAuthStatusBadge status={connection.status} />}
-          {connection && (
-            <Tooltip hoverable>
-              <TooltipTrigger asChild>
-                <IconButton
-                  type="button"
-                  variant="ghost-muted"
-                  size="2xs"
-                  className="shrink-0"
-                  aria-label="Connection details"
-                >
-                  <InfoIcon />
-                </IconButton>
-              </TooltipTrigger>
-              <TooltipContent className="flex max-h-64 max-w-xs flex-col gap-1 overflow-y-auto">
-                {connection.authorizedAt && (
-                  <span>
-                    Connected on {format(new Date(connection.authorizedAt), "MMM d, yyyy")}
-                  </span>
-                )}
-                <span>Scopes:</span>
-                {connection.grantedScopes.length ? (
-                  connection.grantedScopes.map((scope) => (
-                    <span key={scope} className="break-all">
-                      {scope}
-                    </span>
-                  ))
-                ) : (
-                  <span>None</span>
-                )}
-                {requestedScopes.length > 0 && (
-                  <>
-                    <span>Requested:</span>
-                    {requestedScopes.map((scope) => (
-                      <span key={scope} className="break-all">
-                        {scope}
-                      </span>
-                    ))}
-                  </>
-                )}
-              </TooltipContent>
-            </Tooltip>
-          )}
+  let detail: ReactNode;
+  if (isSaving) detail = "Saving your connection.";
+  else if (isWaiting) detail = `Finish signing in to ${host} in the window that opened.`;
+  else if (state.status === "failed") detail = <span className="text-danger">{state.message}</span>;
+  else if (!connection) detail = `Your sessions can't use ${service.name} until you connect.`;
+  else if (status === AgentVaultOauthStatus.NeedsReauthorization)
+    detail =
+      connection.lastError ??
+      `${host} no longer accepts this connection. Reconnect to keep using ${service.name}.`;
+  else if (status === AgentVaultOauthStatus.NeedsAdditionalScopes)
+    detail = `An agent requested scopes that aren't granted yet: ${missingScopes.join(", ")}. Reconnect to add them.`;
+  else
+    detail = (
+      <>
+        {connection.authorizedAt && (
+          <span>Connected on {format(new Date(connection.authorizedAt), "MMM d, yyyy")}</span>
+        )}
+        <span className="break-words">
+          Scopes: {connection.grantedScopes.length ? connection.grantedScopes.join(", ") : "None"}
         </span>
-        {problem && <span className="text-xs text-danger">{problem}</span>}
-        {!problem && detail && <span className="text-xs text-muted">{detail}</span>}
-      </ItemContent>
-      <ItemActions>{action}</ItemActions>
-    </Item>
+      </>
+    );
+
+  const needsAction = isFailed || status !== AgentVaultOauthStatus.Connected;
+  let connectLabel = "Connect Account";
+  if (isFailed) connectLabel = "Try Again";
+  else if (connection) connectLabel = "Reconnect";
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Item variant="outline">
+        <ItemContent className="min-w-0 gap-1">
+          <span className="flex min-w-0 items-center gap-2 text-sm text-foreground">
+            <span className="truncate" title={host}>
+              {host}
+            </span>
+            <OAuthStatusBadge status={status} labels={CONNECTION_STATUS_LABELS} />
+          </span>
+          <span className="flex flex-col gap-0.5 text-xs text-muted">{detail}</span>
+        </ItemContent>
+      </Item>
+      <DialogFooter className="sm:justify-between">
+        {connection ? (
+          <Button
+            type="button"
+            variant="danger"
+            isDisabled={isWaiting || isSaving}
+            onClick={onDisconnect}
+          >
+            Disconnect
+          </Button>
+        ) : (
+          <span />
+        )}
+        <div className="flex gap-2">
+          {isWaiting ? (
+            <Button type="button" variant="ghost" onClick={cancel}>
+              Cancel Sign-In
+            </Button>
+          ) : (
+            <Button type="button" variant="ghost" isDisabled={isSaving} onClick={onClose}>
+              Close
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant={needsAction ? "av" : "outline"}
+            isPending={isWaiting || isSaving}
+            onClick={connect}
+          >
+            {connectLabel}
+          </Button>
+        </div>
+      </DialogFooter>
+    </div>
   );
 };

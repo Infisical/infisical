@@ -60,6 +60,7 @@ import {
   resolveCustomExtensions,
   TCustomExtensionRule
 } from "../certificate-common/certificate-extension-fns";
+import { toAsciiDomainComponents, toAsciiSans } from "../certificate-common/certificate-idn-fns";
 import {
   assertProfileDefaultSignatureAlgorithmCompatibleWithCaKey,
   assertSelfSignedSignatureMatchesKey,
@@ -540,6 +541,14 @@ export const certificateProfileServiceFactory = ({
     defaults: TCertificateProfileDefaults;
     hasCa: boolean;
   }) => {
+    // The profile's stored enrollment type is legacy; the enrollment method lives on the application.
+    const defaultSans = applyCommonNameDefaultSan({
+      defaults,
+      enrollmentType: EnrollmentType.API,
+      commonName: defaults.commonName,
+      subjectAlternativeNames: getFixedDefaultSubjectAltNames(defaults),
+      requestedSubjectAlternativeNames: []
+    }).subjectAlternativeNames;
     const request: TCertificateRequest = {
       commonName: defaults.commonName,
       organization: defaults.organization,
@@ -547,7 +556,8 @@ export const certificateProfileServiceFactory = ({
       country: defaults.country,
       state: defaults.state,
       locality: defaults.locality,
-      domainComponents: defaults.domainComponents,
+      // Issuance converts these names to punycode before its policy check, so the defaults are checked in that form.
+      domainComponents: defaults.domainComponents && toAsciiDomainComponents(defaults.domainComponents),
       keyUsages: defaults.keyUsages,
       extendedKeyUsages: defaults.extendedKeyUsages,
       signatureAlgorithm: defaults.signatureAlgorithm,
@@ -558,14 +568,7 @@ export const certificateProfileServiceFactory = ({
       }),
       validity: defaults.ttlDays ? { ttl: `${defaults.ttlDays}d` } : undefined,
       basicConstraints: defaults.basicConstraints,
-      // The profile's stored enrollment type is legacy; the enrollment method lives on the application.
-      subjectAlternativeNames: applyCommonNameDefaultSan({
-        defaults,
-        enrollmentType: EnrollmentType.API,
-        commonName: defaults.commonName,
-        subjectAlternativeNames: getFixedDefaultSubjectAltNames(defaults),
-        requestedSubjectAlternativeNames: []
-      }).subjectAlternativeNames
+      subjectAlternativeNames: defaultSans && toAsciiSans(defaultSans)
     };
     const result = certificatePolicyService.validateRequestAgainstPolicy(policy, request, { skipRequired: true });
     if (!result.isValid) {

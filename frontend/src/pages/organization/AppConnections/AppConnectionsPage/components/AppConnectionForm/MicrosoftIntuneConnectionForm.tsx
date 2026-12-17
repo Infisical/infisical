@@ -203,6 +203,9 @@ export const MicrosoftIntuneConnectionForm = ({ appConnection, onSubmit }: Props
         />
 
         <SheetFooter className="sticky bottom-0 -mx-4 items-center border-t bg-popover">
+          <Button type="button" variant="ghost" onClick={onCancel} isDisabled={isSubmitting}>
+            Cancel
+          </Button>
           <Button
             type="submit"
             variant={scopeVariant}
@@ -210,9 +213,6 @@ export const MicrosoftIntuneConnectionForm = ({ appConnection, onSubmit }: Props
             isDisabled={isSubmitting || (!isUpdate && !isDirty)}
           >
             {isUpdate ? "Reconnect to Microsoft Intune" : "Connect to Microsoft Intune"}
-          </Button>
-          <Button type="button" variant="outline" onClick={onCancel} isDisabled={isSubmitting}>
-            Cancel
           </Button>
         </SheetFooter>
       </form>

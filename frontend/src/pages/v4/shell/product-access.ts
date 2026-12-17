@@ -39,3 +39,11 @@ export const useBlockedProducts = (orgId: string): ReadonlySet<ProjectType> => {
     blocked.add(ProjectType.SecretScanning);
   return blocked;
 };
+
+/** Products this instance does not offer, left out of every product list rather than shown as blocked. */
+export const useHiddenProducts = (): ReadonlySet<ProjectType> => {
+  const { data: config } = useV4Adapter("shell").useServerConfig();
+  const hidden = new Set<ProjectType>();
+  if (!config?.isInfraManagementEnabled) hidden.add(ProjectType.InfraManager);
+  return hidden;
+};

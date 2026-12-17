@@ -5,7 +5,8 @@ export enum AlertChannelType {
   SlackApp = "slack-app",
   Webhook = "webhook",
   PagerDuty = "pagerduty",
-  MicrosoftTeams = "microsoft-teams"
+  MicrosoftTeams = "microsoft-teams",
+  IncidentIo = "incident-io"
 }
 
 // Stored in alert_channel_recipients.principalType.

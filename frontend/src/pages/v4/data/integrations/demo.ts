@@ -14,6 +14,7 @@ import { DigiCertConnectionMethod } from "@app/hooks/api/appConnections/types/di
 import { F5BigIpConnectionMethod } from "@app/hooks/api/appConnections/types/f5-big-ip-connection";
 import { GcpConnectionMethod } from "@app/hooks/api/appConnections/types/gcp-connection";
 import { GitHubConnectionMethod } from "@app/hooks/api/appConnections/types/github-connection";
+import { GitHubIacConnectionMethod } from "@app/hooks/api/appConnections/types/github-iac-connection";
 import { GitHubRadarConnectionMethod } from "@app/hooks/api/appConnections/types/github-radar-connection";
 import { GitLabConnectionMethod } from "@app/hooks/api/appConnections/types/gitlab-connection";
 import { PostgresConnectionMethod } from "@app/hooks/api/appConnections/types/postgres-connection";
@@ -48,6 +49,11 @@ const seededOptions: { app: AppConnection; methods: string[]; [key: string]: unk
     app: AppConnection.GitHubRadar,
     methods: [GitHubRadarConnectionMethod.App],
     appClientSlug: "infisical-radar-demo"
+  },
+  {
+    app: AppConnection.GitHubIac,
+    methods: [GitHubIacConnectionMethod.App],
+    appClientSlug: "infisical-iac-demo"
   },
   { app: AppConnection.Bitbucket, methods: [BitbucketConnectionMethod.ApiToken] },
   {

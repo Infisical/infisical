@@ -3,6 +3,7 @@ import knex from "knex";
 import pLimit from "p-limit";
 import RE2 from "re2";
 
+import { GATEWAY_PROXY_HOST } from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { getTlsServerNameOptions } from "@app/lib/tls";
@@ -105,7 +106,7 @@ export const postgresDiscoveryFactory: TPamDiscoveryFactory = ({
       const db = knex({
         client: "pg",
         connection: {
-          host: "localhost",
+          host: GATEWAY_PROXY_HOST,
           port: proxyPort,
           database: account.database,
           user: account.username,

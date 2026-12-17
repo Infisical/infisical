@@ -3,6 +3,7 @@ import type { ProjectType } from "@app/hooks/api/projects/types";
 
 import {
   agentVaultSections,
+  infraSections,
   kmsSections,
   orgSections,
   pamSections,
@@ -84,6 +85,7 @@ const productResources = new Set([
 ]);
 const detailOwners: [RegExp, string][] = [
   [/\/(members|identities|groups|roles)\//, "access"],
+  [/^\/projects\/infra-management\/[^/]+\/runs\//, "runs"],
   [/^\/cert-manager\/certificates\//, "inventory"],
   [/^\/cert-manager\/approvals\//, "requests"],
   [/^\/cert-manager\/ca\//, "authorities"],
@@ -91,13 +93,17 @@ const detailOwners: [RegExp, string][] = [
 ];
 
 const locate = (path: string, isSubOrganization: boolean): Omit<ShellLocation, "current"> => {
-  const project = path.match(/^\/projects\/(secret-management|kms|agent-vault)\/([^/]+)/);
+  const project = path.match(
+    /^\/projects\/(secret-management|kms|agent-vault|infra-management)\/([^/]+)/
+  );
   if (project && !productResources.has(project[2])) {
     const type = urlSlugToProjectType(project[1])!;
     const base = project[0];
     const projectId = project[2];
     if (project[1] === "kms")
       return { level: "kms", sections: kmsSections(base), product: type, projectId };
+    if (project[1] === "infra-management")
+      return { level: "infra", sections: infraSections(base), product: type, projectId };
     if (project[1] === "agent-vault")
       return { level: "agent-vault", sections: agentVaultSections(base), product: type, projectId };
     return { level: "project", sections: projectSections(base), product: type, projectId };

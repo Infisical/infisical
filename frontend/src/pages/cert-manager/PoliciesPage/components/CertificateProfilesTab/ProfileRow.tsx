@@ -12,7 +12,7 @@ import {
   Trash2Icon
 } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   DropdownMenu,
@@ -52,10 +52,9 @@ export const ProfileRow = ({ profile, onEditProfile, onCloneProfile, onDeletePro
 
   const [isIdCopied, setIsIdCopied] = useToggle(false);
 
-  const handleCopyId = useCallback(() => {
+  const handleCopyId = useCallback(async () => {
+    if (!(await copyToClipboardOrNotify(profile.id))) return;
     setIsIdCopied.on();
-    navigator.clipboard.writeText(profile.id);
-
     createNotification({
       text: "Profile ID copied to clipboard",
       type: "info"

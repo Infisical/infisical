@@ -26,6 +26,8 @@ export type TOidcLoginSettings = {
   manageGroupMemberships: boolean | null | undefined;
   mfaClaimName: string | null | undefined;
   mfaAmrValues: string[] | null | undefined;
+  groupsClaimName: string;
+  scope: string;
 };
 
 // The org's identity provider client for one login, built from its active config.
@@ -39,6 +41,7 @@ export type TOidcLoginClient = {
 export type TOidcSignInInput = {
   externalId: string;
   email: string;
+  emailVerified?: boolean;
   firstName: string;
   lastName?: string;
   orgId: string;
@@ -158,13 +161,16 @@ export class OidcSignInService implements TOidcSignInService {
         allowsEmail: (email) => config.allowsEmail(email),
         manageGroupMemberships: record.manageGroupMemberships,
         mfaClaimName: record.mfaClaimName,
-        mfaAmrValues: record.mfaAmrValues
+        mfaAmrValues: record.mfaAmrValues,
+        groupsClaimName: config.groupsClaim,
+        scope: config.scope
       }
     };
   }
 
   async signIn({
     email,
+    emailVerified,
     externalId,
     firstName,
     lastName,
@@ -186,12 +192,13 @@ export class OidcSignInService implements TOidcSignInService {
     });
 
     const { rootId: rootOrgId } = start.organization;
+    const skipEmailVerification = start.isIdpAuthoritative || (start.trustsSsoEmails && emailVerified !== false);
     // Provisioning may have made a placeholder keyed on the IdP identifier instead of the mailbox; the port adopts it
     // rather than stranding what it was granted on an account nobody can sign in to.
     const { resolution, user, session } = await this.signInFlow.complete(start, {
       firstName,
       lastName,
-      mailboxTrust: start.isIdpAuthoritative,
+      mailboxTrust: skipEmailVerification,
       newAlias: { orgId },
       adoptPlaceholder: { orgId, rootOrgId },
       inviteEmail: start.account.alias ? undefined : start.sanitizedEmail,
@@ -218,8 +225,8 @@ export class OidcSignInService implements TOidcSignInService {
       },
       session: {
         authMethod: AuthMethod.OIDC,
-        // The IdP is authoritative for identity in an org that enforces SSO, so the account is verified.
-        markVerified: start.isIdpAuthoritative,
+        // The IdP is authoritative in an org that enforces SSO, or the org trusts its emails: the account is verified.
+        markVerified: skipEmailVerification,
         verificationMailFailure: {
           name: "OidcAuthError",
           messagePrefix:

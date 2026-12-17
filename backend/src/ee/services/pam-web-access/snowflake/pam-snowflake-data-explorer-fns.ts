@@ -116,3 +116,13 @@ export const nextTransactionState = (command: string, current: boolean): boolean
   if (TRANSACTION_CLOSING_COMMANDS.has(command)) return false;
   return current;
 };
+
+// The driver hides how many rows a Snowflake query produced, so nothing shows that the gateway cut the result to the
+// account's Max Rows Returned. The explorer pages by the cap this notice names, as it does with the Postgres gateway's.
+export const rowCapMessages = (rowCount: number, maxRowsReturned?: number | null): string[] | undefined => {
+  if (!maxRowsReturned || rowCount < maxRowsReturned) return undefined;
+  const noun = maxRowsReturned === 1 ? "row" : "rows";
+  return [
+    `Infisical: returned ${maxRowsReturned} ${noun}, the most this account gets from a query (Max Rows Returned)`
+  ];
+};

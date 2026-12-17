@@ -113,6 +113,12 @@ import {
 } from "@app/pages/cert-manager/components/MetadataFilterSection";
 
 import { AgentVaultDocsUrls } from "../agent-vault-docs-urls";
+import {
+  APP_SESSION_ACCESS,
+  appOf,
+  appSessionAccessHint,
+  appSessionNeverHint
+} from "./components/appSession";
 import { CreateSessionDialog } from "./components/CreateSessionDialog";
 import { EditSessionDialog } from "./components/EditSessionDialog";
 import { RevokeSessionDialog } from "./components/RevokeSessionDialog";
@@ -440,7 +446,7 @@ export const AgentVaultSessionsPage = () => {
                   setPage(1);
                 }}
                 maxLength={255}
-                placeholder="Search by label, identity, email, or access bundle..."
+                placeholder="Search by label, identity, email, app, or access bundle..."
               />
             </InputGroup>
             <Popover>
@@ -582,40 +588,53 @@ export const AgentVaultSessionsPage = () => {
                         <SessionIdentity session={session} />
                       </TableCell>
                       <TableCell>
-                        <div className="max-w-72">
-                          <OverflowBadgeList
-                            items={toAccessItems(session)}
-                            getKey={accessItemKey}
-                            getLabel={accessItemLabel}
-                            getIcon={accessItemIcon}
-                            getClassName={(item) =>
-                              item.kind === "bundle" && !item.bundle.id ? "text-muted" : undefined
-                            }
-                            getHoverCard={accessItemHoverCard}
-                            getTooltip={accessItemTooltip}
-                            getLinkProps={(item) =>
-                              item.kind === "bundle" && item.bundle.id
-                                ? linkOptions({
-                                    to: "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId",
-                                    params: {
-                                      orgId: currentOrg.id,
-                                      projectId,
-                                      accessBundleId: item.bundle.id
-                                    }
-                                  })
-                                : undefined
-                            }
-                          />
-                        </div>
+                        {appOf(session) ? (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className="text-sm">{APP_SESSION_ACCESS}</span>
+                            </TooltipTrigger>
+                            <TooltipContent>{appSessionAccessHint(session)}</TooltipContent>
+                          </Tooltip>
+                        ) : (
+                          <div className="max-w-72">
+                            <OverflowBadgeList
+                              items={toAccessItems(session)}
+                              getKey={accessItemKey}
+                              getLabel={accessItemLabel}
+                              getIcon={accessItemIcon}
+                              getClassName={(item) =>
+                                item.kind === "bundle" && !item.bundle.id ? "text-muted" : undefined
+                              }
+                              getHoverCard={accessItemHoverCard}
+                              getTooltip={accessItemTooltip}
+                              getLinkProps={(item) =>
+                                item.kind === "bundle" && item.bundle.id
+                                  ? linkOptions({
+                                      to: "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId",
+                                      params: {
+                                        orgId: currentOrg.id,
+                                        projectId,
+                                        accessBundleId: item.bundle.id
+                                      }
+                                    })
+                                  : undefined
+                              }
+                            />
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell className="whitespace-nowrap">
                         {format(new Date(session.createdAt), "MMM dd, yyyy hh:mm a")}
                       </TableCell>
                       <TableCell>
-                        {session.status === AgentVaultSessionStatus.Revoked ? (
+                        {session.status === AgentVaultSessionStatus.Revoked && (
                           <span className="text-muted">—</span>
-                        ) : (
-                          <SessionExpiry expiresAt={session.expiresAt} />
+                        )}
+                        {session.status !== AgentVaultSessionStatus.Revoked && (
+                          <SessionExpiry
+                            expiresAt={appOf(session) ? null : session.expiresAt}
+                            neverHint={appSessionNeverHint(session)}
+                          />
                         )}
                       </TableCell>
                       <TableCell>
@@ -659,9 +678,13 @@ export const AgentVaultSessionsPage = () => {
                                 <LogsIcon />
                                 View Session Logs
                               </DropdownMenuItem>
-                              {/* The API refuses edits once the session's owner, or the user it acts on behalf of, is deleted */}
+                              {/* The API refuses edits once the session's owner, or the user it acts on behalf of, is deleted, or an app session has ended */}
                               {session.actor.id !== null &&
                                 session.onBehalfOf?.id !== null &&
+                                !(
+                                  appOf(session) &&
+                                  session.status === AgentVaultSessionStatus.Revoked
+                                ) &&
                                 canActOnAgentVaultSession(permission, user.id, session, "edit") && (
                                   <DropdownMenuItem onClick={() => setSessionToEdit(session)}>
                                     <PencilIcon />

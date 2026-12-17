@@ -18,6 +18,7 @@ import { Tooltip, TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import FileSaver from "file-saver";
 import { FileSignatureIcon, LockOpenIcon } from "lucide-react";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionCmekActions,
   ProjectPermissionSub
@@ -381,7 +382,7 @@ const lastPageWithRows = ({
   return Math.max(1, Math.ceil(totalCount / pageSize));
 };
 
-export const OverviewPage = () => {
+const OverviewPageContent = () => {
   const { orgId, projectId } = useKmsProjectId();
   const kms = useV4Adapter("kms");
   const permissions = useKeyPermissions(projectId);
@@ -633,3 +634,10 @@ export const OverviewPage = () => {
     </TooltipProvider>
   );
 };
+
+export const OverviewPage = () => (
+  <>
+    <PageTitle title="KMS" />
+    <OverviewPageContent />
+  </>
+);

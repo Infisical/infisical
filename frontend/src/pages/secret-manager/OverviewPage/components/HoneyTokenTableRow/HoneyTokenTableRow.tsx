@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Badge,
@@ -326,9 +327,9 @@ export const HoneyTokenTableRow = ({
                     size="xs"
                     aria-label={`Copy honey token name ${honeyTokenName}`}
                     className={TABLE_ROW_ACTION_BUTTON_CLASS_NAME}
-                    onClick={(event) => {
+                    onClick={async (event) => {
                       event.stopPropagation();
-                      navigator.clipboard.writeText(honeyTokenName);
+                      if (!(await copyToClipboardOrNotify(honeyTokenName))) return;
                       setIsNameCopied(true);
                     }}
                   >
