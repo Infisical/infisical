@@ -19,8 +19,9 @@ declare const testDb: Knex;
 
 const suffix = randomUUID().slice(0, 8);
 
-// One organization per setting: on, off, and never chosen (null). Each has one project holding one secret.
-const tenants = ([true, false, undefined] as const).map((secretClassificationEnabled) => ({
+// One organization per setting: on, off, and never chosen (null), then a sub-organization of the first that has it
+// off. Each has one project holding one secret.
+const tenants = ([true, false, undefined, false] as const).map((secretClassificationEnabled) => ({
   secretClassificationEnabled,
   orgId: randomUUID(),
   projectId: randomUUID(),
@@ -28,7 +29,7 @@ const tenants = ([true, false, undefined] as const).map((secretClassificationEna
   folderId: randomUUID(),
   secretId: randomUUID()
 }));
-const [enabled, , undecided] = tenants;
+const [enabled, , undecided, subOrg] = tenants;
 const secretIds = tenants.map((tenant) => tenant.secretId);
 
 const secretClassificationDAL = secretClassificationDALFactory(testDb);
@@ -50,7 +51,8 @@ describe("secretClassificationDAL", () => {
       id: tenant.orgId,
       name: `types-${index}-${suffix}`,
       slug: `types-${index}-${suffix}`,
-      secretClassificationEnabled: tenant.secretClassificationEnabled
+      secretClassificationEnabled: tenant.secretClassificationEnabled,
+      ...(tenant === subOrg && { parentOrgId: enabled.orgId, rootOrgId: enabled.orgId })
     }));
     await testDb(TableName.Organization).insert(orgRows);
 
@@ -103,10 +105,13 @@ describe("secretClassificationDAL", () => {
       .delete();
   });
 
-  test("stores types only for organizations that have classification on", async () => {
+  test("stores types only where the root organization has classification on", async () => {
     await classifyEverySecret(false);
 
-    expect(await storedTypes()).toEqual({ [enabled.secretId]: "stripe-access-token" });
+    expect(await storedTypes()).toEqual({
+      [enabled.secretId]: "stripe-access-token",
+      [subOrg.secretId]: "stripe-access-token"
+    });
   });
 
   test("an organization that never chose follows the instance default", async () => {
@@ -114,7 +119,8 @@ describe("secretClassificationDAL", () => {
 
     expect(await storedTypes()).toEqual({
       [enabled.secretId]: "stripe-access-token",
-      [undecided.secretId]: "stripe-access-token"
+      [undecided.secretId]: "stripe-access-token",
+      [subOrg.secretId]: "stripe-access-token"
     });
   });
 
@@ -129,17 +135,20 @@ describe("secretClassificationDAL", () => {
       false
     );
 
-    expect(await storedTypes()).toEqual({ [enabled.secretId]: "aws-access-token" });
+    expect(await storedTypes()).toEqual({
+      [enabled.secretId]: "aws-access-token",
+      [subOrg.secretId]: "stripe-access-token"
+    });
   });
 
-  test("deletes the types of given secrets, or of a whole organization", async () => {
+  test("deletes the types of given secrets, or of a root organization and its sub-organizations", async () => {
     await classifyEverySecret(true);
 
-    await secretClassificationDAL.deleteBySecretIds([undecided.secretId]);
+    await secretClassificationDAL.deleteBySecretIds([undecided.secretId, subOrg.secretId]);
     expect(Object.keys(await storedTypes())).toEqual([enabled.secretId]);
 
     await classifyEverySecret(true);
-    await secretClassificationDAL.deleteByOrgId(enabled.orgId);
+    await secretClassificationDAL.deleteByRootOrgId(enabled.orgId);
     expect(Object.keys(await storedTypes())).toEqual([undecided.secretId]);
   });
 });

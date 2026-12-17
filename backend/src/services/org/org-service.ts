@@ -89,7 +89,7 @@ type TOrgServiceFactoryDep = {
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   eventBusService: Pick<TEventBusService, "publish">;
   certificatePolicyDAL: Pick<TCertificatePolicyDALFactory, "create">;
-  secretClassificationDAL: Pick<TSecretClassificationDALFactory, "deleteByOrgId">;
+  secretClassificationDAL: Pick<TSecretClassificationDALFactory, "deleteByRootOrgId">;
 };
 
 export type TOrgServiceFactory = ReturnType<typeof orgServiceFactory>;
@@ -385,7 +385,7 @@ export const orgServiceFactory = ({
     });
     if (!org) throw new NotFoundError({ message: `Organization with ID '${orgId}' not found` });
 
-    if (secretClassificationEnabled === false) await secretClassificationDAL.deleteByOrgId(orgId);
+    if (secretClassificationEnabled === false) await secretClassificationDAL.deleteByRootOrgId(orgId);
 
     if (allowCrossProjectSecretSharing !== undefined) {
       const projectIds = await projectDAL.findOrgProjectIds(orgId);

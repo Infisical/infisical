@@ -7,6 +7,7 @@ import { ProjectPermissionCommitsActions, ProjectPermissionSub } from "@app/doma
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { Event, EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
+import { TSecretClassificationQueueServiceFactory } from "@app/ee/services/secret-classification/secret-classification-queue";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { AUDIT_LOG_SENSITIVE_VALUE } from "@app/lib/config/const";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
@@ -62,6 +63,7 @@ type TPitServiceFactoryDep = {
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "sumSecretBytesInFolder">;
   folderCommitDAL: Pick<TFolderCommitDALFactory, "transaction">;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets">;
+  secretClassificationQueue: Pick<TSecretClassificationQueueServiceFactory, "record">;
   licenseService: Pick<TLicenseService, "getPlan">;
 };
 
@@ -81,6 +83,7 @@ export const pitServiceFactory = ({
   secretV2BridgeDAL,
   folderCommitDAL,
   secretQueueService,
+  secretClassificationQueue,
   licenseService
 }: TPitServiceFactoryDep) => {
   const getCommitsCount = async ({
@@ -625,6 +628,7 @@ export const pitServiceFactory = ({
     let approvalSideEffects: TCreateSecretApprovalSideEffectsDTO | undefined;
     let environmentName = environment;
     const deferredReferenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] = [];
+    const deferredClassifications: { id: string; value?: string }[] = [];
     const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
     const response = await folderCommitDAL.transaction(async (trx) => {
       const targetFolder = await folderDAL.findBySecretPath(projectId, environment, secretPath, trx);
@@ -856,6 +860,7 @@ export const pitServiceFactory = ({
           tx: trx,
           skipPostProcessing: true,
           deferFolderSizeCheck: true,
+          deferredClassifications,
           commitChanges
         });
         secrets.created = newSecrets;
@@ -890,6 +895,7 @@ export const pitServiceFactory = ({
           skipPostProcessing: true,
           deferFolderSizeCheck: true,
           deferredReferenceSyncs,
+          deferredClassifications,
           commitChanges
         });
         secrets.updated = updatedSecrets;
@@ -1004,6 +1010,7 @@ export const pitServiceFactory = ({
     }
 
     await queueDeferredReferenceSyncs(secretQueueService, deferredReferenceSyncs);
+    void secretClassificationQueue.record(deferredClassifications, { clearUnmatched: true });
 
     if (approvalSideEffects) {
       try {

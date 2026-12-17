@@ -9,7 +9,8 @@ export type TSecretClassificationDALFactory = ReturnType<typeof secretClassifica
 
 export const secretClassificationDALFactory = (db: TDbClient) => {
   // The join drops secrets deleted while their type waited to be saved, and secrets of organizations that have
-  // classification off. `isEnabledByDefault` decides for organizations that never chose.
+  // classification off. A sub-organization follows its root organization's choice, and `isEnabledByDefault` decides
+  // for root organizations that never chose.
   const upsertTypes = async (rows: { secretId: string; type: string }[], isEnabledByDefault: boolean) => {
     try {
       for (const chunk of chunkArray(rows, WRITE_CHUNK_SIZE)) {
@@ -24,7 +25,8 @@ export const secretClassificationDALFactory = (db: TDbClient) => {
           JOIN ?? environment ON environment."id" = folder."envId"
           JOIN ?? project ON project."id" = environment."projectId"
           JOIN ?? organization ON organization."id" = project."orgId"
-          WHERE COALESCE(organization."secretClassificationEnabled", ?)
+          JOIN ?? root ON root."id" = COALESCE(organization."rootOrgId", organization."id")
+          WHERE COALESCE(root."secretClassificationEnabled", ?)
           ON CONFLICT ("secretId") DO UPDATE SET "type" = excluded."type"
           WHERE ??."type" IS DISTINCT FROM excluded."type"
           `,
@@ -36,6 +38,7 @@ export const secretClassificationDALFactory = (db: TDbClient) => {
             TableName.SecretFolder,
             TableName.Environment,
             TableName.Project,
+            TableName.Organization,
             TableName.Organization,
             isEnabledByDefault,
             TableName.SecretClassification
@@ -58,7 +61,7 @@ export const secretClassificationDALFactory = (db: TDbClient) => {
     }
   };
 
-  const deleteByOrgId = async (orgId: string) => {
+  const deleteByRootOrgId = async (rootOrgId: string) => {
     try {
       await db(TableName.SecretClassification)
         .whereIn("secretId", (query) => {
@@ -67,7 +70,9 @@ export const secretClassificationDALFactory = (db: TDbClient) => {
             .join(TableName.SecretFolder, `${TableName.SecretV2}.folderId`, `${TableName.SecretFolder}.id`)
             .join(TableName.Environment, `${TableName.SecretFolder}.envId`, `${TableName.Environment}.id`)
             .join(TableName.Project, `${TableName.Environment}.projectId`, `${TableName.Project}.id`)
-            .where(`${TableName.Project}.orgId`, orgId)
+            .join(TableName.Organization, `${TableName.Project}.orgId`, `${TableName.Organization}.id`)
+            .where(`${TableName.Organization}.id`, rootOrgId)
+            .orWhere(`${TableName.Organization}.rootOrgId`, rootOrgId)
             .select(`${TableName.SecretV2}.id`);
         })
         .delete();
@@ -76,5 +81,5 @@ export const secretClassificationDALFactory = (db: TDbClient) => {
     }
   };
 
-  return { upsertTypes, deleteBySecretIds, deleteByOrgId };
+  return { upsertTypes, deleteBySecretIds, deleteByRootOrgId };
 };

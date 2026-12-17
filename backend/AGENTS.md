@@ -1305,9 +1305,11 @@ throws and must not slow the read), and the table is pruned by dropping partitio
 product). Secrets Management stores that type per secret in `secret_classifications` through
 `ee/services/secret-classification/`: code that holds a `secrets_v2` secret's plaintext and its id calls
 `secretClassificationQueue.record` with `void` (it never throws), passing `clearUnmatched: true` on a write so a
-value that stops matching loses its type. Only the type ever leaves that call, never the value. Organizations opt in
-or out with `organizations.secretClassificationEnabled` (null follows `isCloud`), which the flush applies, so never
-write `secret_classifications` outside `secretClassificationDAL.upsertTypes`.
+value that stops matching loses its type. Only the type ever leaves that call, never the value. `createManySecret` and
+`updateManySecret` don't record when given a `tx`: pass `deferredClassifications` and record it after the transaction
+commits, or a rollback leaves a type for a value that was never saved. Organizations opt in or out with
+`organizations.secretClassificationEnabled` (null follows `isCloud`; a sub-organization follows its root organization),
+which the flush applies, so never write `secret_classifications` outside `secretClassificationDAL.upsertTypes`.
 
 ### Secret Read Limits
 

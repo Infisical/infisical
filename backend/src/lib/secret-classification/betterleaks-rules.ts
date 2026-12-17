@@ -5,7 +5,7 @@
 import { TSecretClassificationRule } from "./secret-classification-types";
 
 // Only the rules that recognize a credential from its value alone: high confidence, no variable name or file path
-// needed, and not an identifier that is no secret by itself. `entropy` is the rule's own false positive floor.
+// needed, a keyword the value itself contains, and not an identifier that is no secret by itself. `entropy` is the rule's own false positive floor.
 export const BETTERLEAKS_RULES: TSecretClassificationRule[] = [
   {
     id: "1password-secret-key",
@@ -36,12 +36,6 @@ export const BETTERLEAKS_RULES: TSecretClassificationRule[] = [
     regex: "\\b(AIK_SECRET_[A-Za-z0-9]{64})(?:\\\\?['\"\\x60]|[\\s;]|\\\\[nr]|$)",
     keywords: ["aik_secret_"],
     entropy: 3.5
-  },
-  {
-    id: "airtable-personnal-access-token",
-    regex: "\\b(pat[[:alnum:]]{14}\\.[a-f0-9]{64})\\b",
-    keywords: ["airtable"],
-    entropy: 3.3
   },
   {
     id: "aiven-auth-token",
@@ -288,12 +282,6 @@ export const BETTERLEAKS_RULES: TSecretClassificationRule[] = [
     id: "exoscale-api-key",
     regex: "\\b(EXO[a-zA-Z0-9]{24,30})(?:\\\\?['\"\\x60]|[\\s;]|\\\\[nr]|$)",
     keywords: ["exo"]
-  },
-  {
-    id: "facebook-access-token",
-    regex: "(?i)\\b(\\d{15,16}(\\||%)[0-9a-z\\-_]{27,40})(?:\\\\?['\"\\x60]|[\\s;]|\\\\[nr]|$)",
-    keywords: ["facebook"],
-    entropy: 3.5
   },
   {
     id: "facebook-page-access-token",
@@ -747,12 +735,6 @@ export const BETTERLEAKS_RULES: TSecretClassificationRule[] = [
     entropy: 3.5
   },
   {
-    id: "salesforce-access-token",
-    regex: "\\b(00[A-Za-z0-9]{13}![A-Za-z0-9._-]{80,260})(?:\\\\?['\"\\x60]|[\\s;]|\\\\[nr]|$)",
-    keywords: ["salesforce.com"],
-    entropy: 3.3
-  },
-  {
     id: "samsara-api-token",
     regex: "\\b(samsara_api_[A-Za-z0-9]{26,32})(?:\\\\?['\"\\x60]|[\\s;]|\\\\[nr]|$)",
     keywords: ["samsara_api_"],
@@ -900,12 +882,6 @@ export const BETTERLEAKS_RULES: TSecretClassificationRule[] = [
     entropy: 4
   },
   {
-    id: "tableau-personal-access-token",
-    regex: "\\b([A-Za-z0-9+/]{22}==:[A-Za-z0-9]{32})\\b",
-    keywords: ["tableau"],
-    entropy: 3.5
-  },
-  {
     id: "tailscale-api-key",
     regex: "\\b(tskey-api-[A-Za-z0-9_-]{20,36})(?:\\\\?['\"\\x60]|[\\s;]|\\\\[nr]|$)",
     keywords: ["tskey-api-"],
@@ -930,7 +906,6 @@ export const BETTERLEAKS_RULES: TSecretClassificationRule[] = [
     keywords: ["tgp_v1_"],
     entropy: 3
   },
-  { id: "twilio-api-key", regex: "SK[0-9a-fA-F]{32}", keywords: ["twilio"], entropy: 3 },
   {
     id: "unkey-root-key",
     regex: "\\b(unkey_[A-Za-z0-9]{20,32})(?:\\\\?['\"\\x60]|[\\s;]|\\\\[nr]|$)",

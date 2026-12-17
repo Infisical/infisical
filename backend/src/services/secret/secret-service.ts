@@ -23,6 +23,7 @@ import { ProjectEvents, TProjectEventPayload } from "@app/ee/services/project-ev
 import { shouldApplyPolicy } from "@app/ee/services/secret-change-policy/secret-change-policy-fns";
 import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
 import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
+import { TSecretClassificationQueueServiceFactory } from "@app/ee/services/secret-classification/secret-classification-queue";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { buildSecretBlindIndexFromName, SymmetricKeySize } from "@app/lib/crypto";
@@ -132,6 +133,7 @@ type TSecretServiceFactoryDep = {
     TSecretQueueFactory,
     "syncSecrets" | "handleSecretReminder" | "removeSecretReminder" | "startSecretV2Migration"
   >;
+  secretClassificationQueue: Pick<TSecretClassificationQueueServiceFactory, "record">;
   projectBotService: Pick<TProjectBotServiceFactory, "getBotKey">;
   secretImportDAL: Pick<TSecretImportDALFactory, "find" | "findByFolderIds">;
   secretVersionTagDAL: Pick<TSecretVersionTagDALFactory, "insertMany">;
@@ -175,6 +177,7 @@ export const secretServiceFactory = ({
   secretBlindIndexDAL,
   secretsPermissionService,
   secretQueueService,
+  secretClassificationQueue,
   projectDAL,
   projectBotService,
   secretImportDAL,
@@ -3313,6 +3316,7 @@ export const secretServiceFactory = ({
       actor
     } as const;
 
+    const deferredClassifications: { id: string; value?: string }[] = [];
     const { createdSecrets, updatedSecrets } = await secretDAL.transaction(async (tx) => {
       // Creates run before the overwrites that can shrink the folder, so the destination is checked once, by the size
       // the whole duplicate leaves it at.
@@ -3326,6 +3330,7 @@ export const secretServiceFactory = ({
             tx,
             deferFolderSizeCheck: true,
             skipPostProcessing: true,
+            deferredClassifications,
             secrets: sourcesToCreate.map((sourceSecret) => {
               const { secretKey, secretValue, ...rest } = buildSecretPayload(sourceSecret);
               return { secretKey, secretValue: secretValue ?? "", ...rest };
@@ -3339,6 +3344,7 @@ export const secretServiceFactory = ({
             tx,
             deferFolderSizeCheck: true,
             skipPostProcessing: true,
+            deferredClassifications,
             mode: SecretUpdateMode.FailOnNotFound,
             secrets: sourcesToUpdate.map(buildSecretPayload)
           })
@@ -3347,6 +3353,7 @@ export const secretServiceFactory = ({
       await finishFolderSizeCheck();
       return { createdSecrets: created, updatedSecrets: updated };
     });
+    void secretClassificationQueue.record(deferredClassifications, { clearUnmatched: true });
 
     const events: TProjectEventPayload[] = [];
     if (createdSecrets.length) {

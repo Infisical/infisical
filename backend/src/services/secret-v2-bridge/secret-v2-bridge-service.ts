@@ -2221,11 +2221,14 @@ export const secretV2BridgeServiceFactory = ({
     tx: providedTx,
     commitChanges,
     skipPostProcessing = false,
+    deferredClassifications,
     deferFolderSizeCheck
   }: TCreateManySecretDTO & {
     tx?: Knex;
     commitChanges?: TCommitResourceChangeDTO[];
     skipPostProcessing?: boolean;
+    // See updateManySecret.
+    deferredClassifications?: { id: string; value?: string }[];
     // See TFnSecretBulkInsert.deferFolderSizeCheck.
     deferFolderSizeCheck?: boolean;
   }) => {
@@ -2406,10 +2409,9 @@ export const secretV2BridgeServiceFactory = ({
       : await secretDAL.transaction(executeBulkInsert);
 
     const valueBySecretKey = new Map(deduplicatedSecrets.map((el) => [el.secretKey, el.secretValue]));
-    void secretClassificationQueue.record(
-      newSecrets.map((el) => ({ id: el.id, value: valueBySecretKey.get(el.key) })),
-      { clearUnmatched: false }
-    );
+    const writtenValues = newSecrets.map((el) => ({ id: el.id, value: valueBySecretKey.get(el.key) }));
+    if (providedTx) deferredClassifications?.push(...writtenValues);
+    else void secretClassificationQueue.record(writtenValues, { clearUnmatched: false });
 
     if (!skipPostProcessing) {
       await dispatchSecretCreateSideEffects({
@@ -2459,12 +2461,15 @@ export const secretV2BridgeServiceFactory = ({
     commitChanges,
     skipPostProcessing = false,
     deferredReferenceSyncs,
+    deferredClassifications,
     deferFolderSizeCheck
   }: TUpdateManySecretDTO & {
     tx?: Knex;
     commitChanges?: TCommitResourceChangeDTO[];
     skipPostProcessing?: boolean;
     deferredReferenceSyncs?: Parameters<TSecretQueueFactory["syncSecrets"]>[0][];
+    // A caller that passes `tx` records these once its transaction commits, so a rollback leaves no type behind.
+    deferredClassifications?: { id: string; value?: string }[];
     // See TFnSecretBulkInsert.deferFolderSizeCheck.
     deferFolderSizeCheck?: boolean;
   }) => {
@@ -2933,7 +2938,8 @@ export const secretV2BridgeServiceFactory = ({
       ? await executeBulkUpdate(providedTx)
       : await secretDAL.transaction(executeBulkUpdate);
 
-    void secretClassificationQueue.record(writtenValues, { clearUnmatched: true });
+    if (providedTx) deferredClassifications?.push(...writtenValues);
+    else void secretClassificationQueue.record(writtenValues, { clearUnmatched: true });
 
     if (ownReferenceSyncs) await queueDeferredReferenceSyncs(secretQueueService, ownReferenceSyncs);
 

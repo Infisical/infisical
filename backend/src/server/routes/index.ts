@@ -2358,6 +2358,7 @@ export const registerRoutes = async (
     secretDAL,
     secretTagDAL,
     secretQueueService,
+    secretClassificationQueue,
     secretImportDAL,
     projectEnvDAL,
     projectBotService,
@@ -2717,6 +2718,7 @@ export const registerRoutes = async (
     secretV2BridgeDAL,
     folderCommitDAL,
     secretQueueService,
+    secretClassificationQueue,
     licenseService
   });
 
