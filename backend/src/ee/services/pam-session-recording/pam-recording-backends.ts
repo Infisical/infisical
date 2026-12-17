@@ -3,6 +3,7 @@ import { BadRequestError } from "@app/lib/errors";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
 
+import { hasPamGatewayNeverConnected, pamGatewayNeverConnectedMessage } from "../pam/pam-gateway-fns";
 import { PamRecordingStorageBackend } from "./pam-recording-enums";
 
 export type TPamExternalRecordingBackend = Exclude<PamRecordingStorageBackend, PamRecordingStorageBackend.Postgres>;
@@ -71,6 +72,9 @@ export const assertGatewaySupportsRecording = async (
   const { filter } = recordingGatewayOptions(account);
   if (!filter) return;
   const gateway = await gatewayReadService.findGatewayById({ gatewayId });
+  if (gateway && hasPamGatewayNeverConnected(gateway)) {
+    throw new BadRequestError({ message: pamGatewayNeverConnectedMessage(gateway.name) });
+  }
   if (!gateway || !filter(gateway)) {
     throw new BadRequestError({
       message: `Gateway '${gateway?.name ?? gatewayId}' must be updated to the latest version before it can record this account's sessions to Azure Blob Storage`

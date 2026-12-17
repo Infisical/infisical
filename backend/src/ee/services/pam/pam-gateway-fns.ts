@@ -14,6 +14,23 @@ type TGatewayDep = Pick<TGatewayConnectionService, "getPlatformConnectionDetails
 
 export const PAM_GATEWAY_UNREACHABLE_MESSAGE = "The gateway could not be reached";
 
+// Connecting records a transport and every heartbeat stores capabilities, so a gateway with neither never connected.
+export const hasPamGatewayNeverConnected = (gateway: {
+  relayId?: string | null;
+  directAddress?: string | null;
+  heartbeat?: Date | null;
+  directHeartbeat?: Date | null;
+  capabilities?: unknown;
+}) =>
+  !gateway.relayId &&
+  !gateway.directAddress &&
+  !gateway.heartbeat &&
+  !gateway.directHeartbeat &&
+  (gateway.capabilities === null || gateway.capabilities === undefined);
+
+export const pamGatewayNeverConnectedMessage = (gatewayName: string) =>
+  `Gateway '${gatewayName}' has never connected to Infisical. Start the gateway and try again.`;
+
 // An org that never connected a gateway gets an internal lookup error naming the org; say what the user sees instead.
 export const getPamPlatformConnectionDetails = async (
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId">,

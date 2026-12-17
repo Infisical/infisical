@@ -335,6 +335,27 @@ func TestPamAccountAccess_Refusals(t *testing.T) {
 
 		// Setup
 		tn := h.NewTenant(t)
+		gw := pam.NewConnectedGateway(t, tn)
+		_, err := gw.API.GatewayHeartbeatWithBodyWithResponse(t.Context(), "application/json",
+			pam.JSONBody(t, map[string]any{"capabilities": map[string]any{}}))
+		require.NoError(t, err)
+		acct := pam.NewPostgresAccount(t, tn, gw.Gateway)
+
+		// Action
+		res := access(t, tn.Admin.API, map[string]any{"path": acct.Path()})
+
+		// Assert
+		pam.RequireStatus(t, http.StatusBadRequest, res)
+		require.Equal(t, "Gateway '"+gw.Name+"' must be updated to the latest version before it can enforce this account's output masking",
+			apierr.Message(res.Body))
+		require.Empty(t, listSessionIDs(t, tn.Admin.API, nil))
+	})
+
+	t.Run("should refuse with 400 naming the gateway when the template masks output and the account's gateway never connected", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
 		gw := pam.NewOfflineGateway(t, tn)
 		acct := pam.NewPostgresAccount(t, tn, gw)
 
@@ -343,7 +364,7 @@ func TestPamAccountAccess_Refusals(t *testing.T) {
 
 		// Assert
 		pam.RequireStatus(t, http.StatusBadRequest, res)
-		require.Equal(t, "Gateway '"+gw.Name+"' must be updated to the latest version before it can enforce this account's output masking",
+		require.Equal(t, "Gateway '"+gw.Name+"' has never connected to Infisical. Start the gateway and try again.",
 			apierr.Message(res.Body))
 		require.Empty(t, listSessionIDs(t, tn.Admin.API, nil))
 	})

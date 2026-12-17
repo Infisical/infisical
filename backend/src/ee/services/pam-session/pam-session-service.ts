@@ -62,6 +62,7 @@ import {
   PamSessionStatus
 } from "../pam/pam-enums";
 import { resolveAccountByPath as resolveAccountByPathFn } from "../pam/pam-fns";
+import { pamGatewayNeverConnectedMessage } from "../pam/pam-gateway-fns";
 import { enforceMfa } from "../pam/pam-mfa";
 import { checkAccountAccess, verifyProductMembership } from "../pam/pam-permission";
 import {
@@ -976,7 +977,7 @@ export const pamSessionServiceFactory = ({
         if (err instanceof GatewayConfigNotFoundError) {
           const gateway = await gatewayReadService.findGatewayById({ gatewayId: effectiveGatewayId }).catch(() => null);
           throw new BadRequestError({
-            message: `Gateway '${gateway?.name ?? effectiveGatewayId}' has never connected to Infisical. Start the gateway and try again.`
+            message: pamGatewayNeverConnectedMessage(gateway?.name ?? effectiveGatewayId)
           });
         }
         throw err;

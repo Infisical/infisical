@@ -187,6 +187,14 @@ export const pamMembershipServiceFactory = ({
     permission.assert(check);
   };
 
+  const checkFolderManagePermission = async (projectId: string, folderId: string, ctx: TActorContext) => {
+    const folder = await pamFolderDAL.findById(folderId);
+    if (!folder || folder.projectId !== projectId) {
+      throw new NotFoundError({ message: `Folder with ID '${folderId}' not found` });
+    }
+    await checkManageMembers(projectId, { type: ResourceType.PamFolder, id: folderId }, ctx);
+  };
+
   const checkAccountManagePermission = async (projectId: string, accountId: string, ctx: TActorContext) => {
     const account = await pamAccountDAL.findById(accountId);
     if (!account || account.projectId !== projectId) {
@@ -964,21 +972,9 @@ export const pamMembershipServiceFactory = ({
   // Folder members
 
   const listFolderMembers = async ({ projectId, folderId, actor: ctx }: TListPamFolderMembersDTO & TActorInput) => {
-    const folder = await pamFolderDAL.findById(folderId);
-    if (!folder || folder.projectId !== projectId) {
-      throw new NotFoundError({ message: `Folder with ID '${folderId}' not found` });
-    }
-
-    await checkManageMembers(projectId, { type: ResourceType.PamFolder, id: folderId }, ctx);
+    await checkFolderManagePermission(projectId, folderId, ctx);
 
     return listResourceMembers(projectId, ResourceType.PamFolder, folderId);
-  };
-
-  const checkFolderExists = async (projectId: string, folderId: string) => {
-    const folder = await pamFolderDAL.findById(folderId);
-    if (!folder || folder.projectId !== projectId) {
-      throw new NotFoundError({ message: `Folder with ID '${folderId}' not found` });
-    }
   };
 
   const addFolderMember = async ({
@@ -988,8 +984,7 @@ export const pamMembershipServiceFactory = ({
     expiry,
     ...dto
   }: TAddPamFolderMemberDTO & TActorInput) => {
-    await checkFolderExists(projectId, folderId);
-    await checkManageMembers(projectId, { type: ResourceType.PamFolder, id: folderId }, dto.actor);
+    await checkFolderManagePermission(projectId, folderId, dto.actor);
 
     return addResourceMember(projectId, ResourceType.PamFolder, folderId, "folderId", role, expiry, dto);
   };
@@ -1000,14 +995,12 @@ export const pamMembershipServiceFactory = ({
     role,
     ...dto
   }: TUpdatePamFolderMemberDTO & TActorInput) => {
-    await checkFolderExists(projectId, folderId);
-    await checkManageMembers(projectId, { type: ResourceType.PamFolder, id: folderId }, dto.actor);
+    await checkFolderManagePermission(projectId, folderId, dto.actor);
     return updateResourceMemberRole(projectId, ResourceType.PamFolder, folderId, "folderId", role, dto);
   };
 
   const removeFolderMember = async ({ projectId, folderId, ...dto }: TRemovePamFolderMemberDTO & TActorInput) => {
-    await checkFolderExists(projectId, folderId);
-    await checkManageMembers(projectId, { type: ResourceType.PamFolder, id: folderId }, dto.actor);
+    await checkFolderManagePermission(projectId, folderId, dto.actor);
 
     if (dto.userId && dto.userId === dto.actor.principal.id) {
       throw new ForbiddenRequestError({ message: "You cannot modify your own membership" });
