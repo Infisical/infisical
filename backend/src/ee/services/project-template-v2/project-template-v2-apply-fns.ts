@@ -231,7 +231,17 @@ const planMembers = (
     skipped: string
   ) => {
     const link = links.get(templateItemId);
-    const linked = link ? membershipsById.get(link.resourceId) : undefined;
+    const linkedMembership = link ? membershipsById.get(link.resourceId) : undefined;
+    // A link to someone else's membership is let go rather than reused, so their access never goes to this member.
+    const linked =
+      linkedMembership?.actorType === actorType && linkedMembership.actorId === actorId ? linkedMembership : undefined;
+    if (link && linkedMembership && !linked)
+      operations.push({
+        type: "unlink",
+        linkId: link.id,
+        resourceType: link.resourceType,
+        resourceId: link.resourceId
+      });
     const membership = linked ?? findMembership(actorType, actorId);
     if (!hasAccess) {
       warnings.push(skipped);

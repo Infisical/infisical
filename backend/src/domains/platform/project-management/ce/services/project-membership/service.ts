@@ -299,10 +299,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
       plan
     });
     // Last, so every refusal the API already gives keeps its order.
-    await this.managedResourceGuard.assertNotManaged({
-      resourceType: ManagedResourceType.Membership,
-      resourceIds: [current.id]
-    });
+    await this.assertNotTemplateManaged([{ membershipId: current.id, member }]);
     return {
       membershipId: current.id,
       roles: { roles, customRoleIds },
@@ -327,10 +324,7 @@ export class ProjectMembershipService implements TProjectMembershipService {
     const { project } = permission;
     const scope = this.scopeOf(project);
     const membershipId = await this.assertRemovable({ actor, permission, rules, scope, member, fields });
-    await this.managedResourceGuard.assertNotManaged({
-      resourceType: ManagedResourceType.Membership,
-      resourceIds: [membershipId]
-    });
+    await this.assertNotTemplateManaged([{ membershipId, member }]);
     return { scope, membershipId, retainAdmin: ProjectMemberRules.retainAdminIn(project) };
   }
 
@@ -352,10 +346,9 @@ export class ProjectMembershipService implements TProjectMembershipService {
       // eslint-disable-next-line no-await-in-loop
       membershipIds.push(await this.assertRemovable({ actor, permission, rules, scope, member, fields }));
     }
-    await this.managedResourceGuard.assertNotManaged({
-      resourceType: ManagedResourceType.Membership,
-      resourceIds: membershipIds
-    });
+    await this.assertNotTemplateManaged(
+      targets.map(({ member }, index) => ({ membershipId: membershipIds[index], member }))
+    );
     return { scope, membershipIds, retainAdmin: ProjectMemberRules.retainAdminIn(project) };
   }
 
@@ -398,6 +391,18 @@ export class ProjectMembershipService implements TProjectMembershipService {
       throw new RuleViolationError({ message: "You can't delete your own membership" });
     }
     return current.id;
+  }
+
+  // A project-owned identity a template manages is linked by the identity, not by its membership.
+  private async assertNotTemplateManaged(memberships: { membershipId: string; member: Actor }[]) {
+    await this.managedResourceGuard.assertNotManaged({
+      resourceType: ManagedResourceType.Membership,
+      resourceIds: memberships.map(({ membershipId }) => membershipId)
+    });
+    await this.managedResourceGuard.assertNotManaged({
+      resourceType: ManagedResourceType.Identity,
+      resourceIds: memberships.filter(({ member }) => member.type === ActorType.IDENTITY).map(({ member }) => member.id)
+    });
   }
 
   // Identity rules can be scoped to one identity.

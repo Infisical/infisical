@@ -205,6 +205,34 @@ describe("planProjectTemplateApply", () => {
     });
   });
 
+  test("lets go of a link to another actor's membership instead of changing it", () => {
+    const users = { strict: false, items: [{ id: USER_ITEM, userId: "ada", roles: ["admin"] }] };
+    const state = emptyState({
+      memberships: [
+        { id: "m-admin", actorType: "user", actorId: "admin", permanentRoles: ["admin"], temporaryRoles: [] },
+        { id: "m-alice", actorType: "user", actorId: "alice", permanentRoles: ["no-access"], temporaryRoles: [] }
+      ],
+      links: [{ id: "link-user", templateItemId: USER_ITEM, resourceType: "membership", resourceId: "m-alice" }]
+    });
+
+    const { operations } = plan(definition({ users }), state);
+
+    expect(operations).toContainEqual({
+      type: "unlink",
+      linkId: "link-user",
+      resourceType: "membership",
+      resourceId: "m-alice"
+    });
+    expect(operations).toContainEqual({
+      type: "add-member",
+      templateItemId: USER_ITEM,
+      actorType: "user",
+      actorId: "ada",
+      roles: ["admin"]
+    });
+    expect(operations.some((operation) => operation.type === "change-member")).toBe(false);
+  });
+
   test("skips members that can't join and warns about them", () => {
     const users = { strict: false, items: [{ id: USER_ITEM, userId: "left", roles: ["viewer"] }] };
     const groups = { strict: false, items: [{ id: GROUP_ITEM, groupId: "group-gone", roles: ["viewer"] }] };

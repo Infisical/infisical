@@ -5,6 +5,7 @@ import { packRules } from "@casl/ability/extra";
 import { AccessScope, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import { PERMISSION_BOUNDARY_ERROR_NAME, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { ManagedResourceType } from "@app/domains/lib/managed-resources";
 import { TRoleInput } from "@app/domains/platform/access-control/ce/module";
 import { enterprisePlan } from "@app/domains/platform/license/ce/testing/test-features";
 import {
@@ -20,6 +21,7 @@ import {
 
 import { ProjectMemberKind } from "../../models/project-member-rules";
 import { buildProjectManagement } from "../../testing/build-project-management";
+import { ProjectMembershipService } from "./service";
 
 const permanent = (role: string): TRoleInput => ({ role, isTemporary: false });
 
@@ -437,6 +439,49 @@ describe("ProjectMembershipService changing members", () => {
     // Assert
     await expect(result).rejects.toThrow(message);
     expect(await t.rolesOf(Actor.identity(identityId))).toEqual([ProjectMembershipRole.Admin]);
+  });
+});
+
+describe("ProjectMembershipService template-managed members", () => {
+  test("should refuse changing or removing an identity a project template manages by the identity itself", async () => {
+    // Setup
+    const t = await arrange();
+    const identityId = randomUUID();
+    await t.seed.membership({ scope: AccessScope.Organization, orgId: t.org.id, actor: { identityId } });
+    await t.addProjectMember({ identityId }, [ProjectMembershipRole.Viewer]);
+    const service = new ProjectMembershipService(
+      t.orgPermissionService,
+      t.membershipService,
+      t.projectsService,
+      t.projectManagementTransactionRunner,
+      t.projectPermissionService,
+      t.licenseService,
+      t.secretsPermissionService,
+      {
+        assertNotManaged: async ({ resourceType, resourceIds }) => {
+          if (resourceType === ManagedResourceType.Identity && resourceIds.includes(identityId))
+            throw new RuleViolationError({ message: "This machine identity is managed by a project template" });
+        }
+      }
+    );
+    const target = { projectId: t.project.id, kind: ProjectMemberKind.Identity, member: Actor.identity(identityId) };
+
+    // Action
+    const update = service.authorizeUpdate({
+      ...target,
+      actor: t.actor(),
+      roles: [permanent(ProjectMembershipRole.Admin)],
+      checkTarget: async () => ({ identityId })
+    });
+    const removal = service.authorizeRemoval({
+      ...target,
+      actor: t.actor(),
+      checkTarget: async () => ({ identityId })
+    });
+
+    // Assert
+    await expect(update).rejects.toThrow("managed by a project template");
+    await expect(removal).rejects.toThrow("managed by a project template");
   });
 });
 
