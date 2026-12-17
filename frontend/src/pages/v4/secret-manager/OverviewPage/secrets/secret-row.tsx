@@ -1864,7 +1864,9 @@ function KeyAnnotate({
     environments: ctx.columns.map((environment) => environment.value),
     complete: !handlers.tagFiltered
   });
-  if (!scoped.entries && !scoped.failed) return null;
+  const [opened, setOpened] = useState(false);
+  if (!opened && (scoped.entries || scoped.failed)) setOpened(true);
+  if (!opened && !scoped.entries && !scoped.failed) return null;
   return (
     <KeyAnnotateDialog
       kind={kind}

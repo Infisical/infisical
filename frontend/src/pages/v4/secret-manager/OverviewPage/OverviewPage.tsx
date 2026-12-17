@@ -1795,7 +1795,9 @@ const OverviewPageContent = () => {
   };
   const deleteTargets = async (selectedTargets: Editable[]) => {
     const targets = currentTargets(selectedTargets);
-    const drafted = new Set(pending.map((change) => pendingTarget(change).id));
+    const drafted = new Set(
+      pending.flatMap((change) => (change.type === "create" ? [pendingTarget(change).id] : []))
+    );
     dropPending(targets);
     setDeleteRunning(true);
     const outcomes = await Promise.all(

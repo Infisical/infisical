@@ -193,7 +193,8 @@ export function KeyAnnotateDialog({
     : [];
 
   let saveBlock: string | undefined;
-  if (lookup?.failed) saveBlock = LOOKUP_BLOCK;
+  const unresolved = lookup && (lookup.failed || !lookup.entries);
+  if (unresolved) saveBlock = LOOKUP_BLOCK;
   else if (!selected.length) saveBlock = "Select at least one environment";
   else if (kind === "tags" && !tags.length) saveBlock = "Select at least one tag first";
   else if (!updates.length) saveBlock = "No changes to save";
@@ -268,8 +269,11 @@ export function KeyAnnotateDialog({
             disabledReason: saveBlock,
             content: (
               <div className={styles.body}>
-                {lookup?.failed ? (
-                  <KeyLookupError name={name} lookup={lookup} />
+                {unresolved ? (
+                  <KeyLookupError
+                    name={name}
+                    lookup={{ ...lookup, retrying: lookup.retrying || !lookup.failed }}
+                  />
                 ) : (
                   <KeyEnvironmentTargets
                     name={name}
