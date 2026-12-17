@@ -1,0 +1,12 @@
+{
+  "name": "infisical-docs-cli-reference",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "node generate.mjs",
+    "check": "node generate.mjs --check"
+  },
+  "dependencies": {
+    "yaml": "^2.8.0"
+  }
+}

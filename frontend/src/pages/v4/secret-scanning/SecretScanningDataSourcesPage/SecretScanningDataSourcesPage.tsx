@@ -236,7 +236,7 @@ const EditDataSourceContent = ({
       </SheetBody>
       <SheetFooter>
         <Inline gap={8} justify="end">
-          <Button variant="outline" onClick={onRequestClose}>
+          <Button variant="ghost" onClick={onRequestClose}>
             Cancel
           </Button>
           <Button

@@ -666,15 +666,15 @@ export const RequestAccessSheet = ({
             </form>
           </SheetBody>
           <SheetFooter>
-            <Button variant="accent" type="submit" form={formId} loading={pending}>
-              Request access
-            </Button>
             <Button
-              variant="outline"
+              variant="ghost"
               onClick={requestDiscard}
               disabledReason={pending ? "Wait for the request to send" : undefined}
             >
               Cancel
+            </Button>
+            <Button variant="accent" type="submit" form={formId} loading={pending}>
+              Request access
             </Button>
           </SheetFooter>
         </SheetContent>

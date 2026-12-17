@@ -133,7 +133,7 @@ const RootCreateIdentitySheet = ({
           </SheetBody>
           <SheetFooter>
             <Inline gap={8} justify="end">
-              <Button variant="outline" onClick={() => close(false)}>
+              <Button variant="ghost" onClick={() => close(false)}>
                 Cancel
               </Button>
               <Button variant="primary" type="submit" form="create-org-identity" loading={pending}>

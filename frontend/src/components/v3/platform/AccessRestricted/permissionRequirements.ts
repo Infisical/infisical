@@ -1,3 +1,4 @@
+import { type TPermissionRequestEntry } from "@app/helpers/permissionRequest";
 import { PROJECT_PERMISSION_OBJECT } from "@app/helpers/projectRolePermissions";
 import { ORG_PERMISSION_OBJECT } from "@app/pages/organization/RoleByIDPage/components/OrgRoleModifySection.utils";
 
@@ -42,6 +43,26 @@ export const missingPermissionLabel = (requirement: TAccessRestrictedRequirement
       config?.actions.find((action) => action.value === requirement.action)?.label ??
       requirement.action,
     subject: config?.title ?? requirement.subject
+  };
+};
+
+const titlesOf = (objects: Record<string, { title: string } | undefined>) =>
+  Object.values(objects).flatMap((config) => (config ? [config.title.toLowerCase()] : []));
+
+const orgTitles = new Set(titlesOf(ORG_PERMISSION_OBJECT));
+const SHARED_TITLES = new Set(
+  titlesOf(PROJECT_PERMISSION_OBJECT).filter((title) => orgTitles.has(title))
+);
+
+export const permissionRequestEntry = (
+  requirement: TAccessRestrictedRequirement
+): TPermissionRequestEntry => {
+  const label = missingPermissionLabel(requirement);
+  if (requirement.labelled) return { ...label, verbatim: true };
+  const shared = SHARED_TITLES.has(label.subject.toLowerCase());
+  return {
+    ...label,
+    scope: shared ? (requirement.scope ?? "project") : undefined
   };
 };
 
