@@ -56,12 +56,12 @@ export function AiPromptBox({
           ref={inputRef}
           value={prompt}
           maxLength={AI_PROMPT_MAX_LENGTH}
-          disabled={isGenerating}
+          readOnly={isGenerating}
           aria-label="Describe the query"
           placeholder={
             hasSelection ? "Describe how to change the selected SQL" : "Describe the query you want"
           }
-          className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted disabled:text-foreground/60"
+          className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted read-only:text-foreground/60"
           onChange={(e) => setPrompt(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
