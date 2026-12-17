@@ -32,11 +32,11 @@ import {
   ProjectPermissionActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { sanitizeDuplicateRolePermissions } from "@app/helpers/duplicateProjectRole";
 import { isCustomOrgRole, isCustomProjectRole } from "@app/helpers/roles";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import type { TOrgRole, TProjectRole } from "@app/hooks/api/roles/types";
-import { sanitizeDuplicateRolePermissions } from "@app/pages/project/RoleDetailsBySlugPage/components/DuplicateProjectRoleModal.utils";
 import { OrgAccessControlTabSections } from "@app/types/org";
 import { ProjectAccessControlTabs } from "@app/types/project";
 

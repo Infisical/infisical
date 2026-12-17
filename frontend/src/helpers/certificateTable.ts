@@ -2,6 +2,7 @@ import { format } from "date-fns";
 import ms from "ms";
 
 import { getCertificateLabel } from "@app/components/utilities/certificateDisplayUtils";
+import { getCertManagerLink } from "@app/helpers/certManagerLink";
 import {
   ApprovalPolicyType,
   TCertificateActionPolicyType
@@ -27,8 +28,6 @@ import {
   PkiApplicationResourceSub
 } from "@app/hooks/api/pkiApplications/types";
 import { Project } from "@app/hooks/api/projects/types";
-
-import { getCertManagerLink } from "../../cert-manager-link";
 
 export const getCertSourceLabel = (source: TCertificateSource): string => {
   switch (source) {

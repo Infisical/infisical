@@ -20,8 +20,8 @@ import {
   analyzeVaultPolicy,
   type PolicyBlock,
   type PolicyLine
-} from "@app/pages/project/RoleDetailsBySlugPage/components/VaultPolicyAnalyzer.utils";
-import { parseVaultPolicyToInfisical } from "@app/pages/project/RoleDetailsBySlugPage/components/VaultPolicyImportModal.utils";
+} from "@app/helpers/vaultPolicyAnalyzer";
+import { parseVaultPolicyToInfisical } from "@app/helpers/vaultPolicyImport";
 
 import { useV4Adapter } from "../../data/adapters";
 import { toast } from "../toast";

@@ -1,4 +1,4 @@
-import { VaultMount } from "./VaultPolicyImportModal.utils";
+import { VaultMount } from "@app/helpers/vaultPolicyImport";
 
 export type PolicyBlock = {
   id: string;

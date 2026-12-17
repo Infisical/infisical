@@ -1275,9 +1275,6 @@
                   "@app/views/**",
                   "@app/pages/**",
                   "!@app/pages/v4/**",
-                  "!@app/pages/**/*.utils",
-                  "!@app/pages/**/helpers",
-                  "!@app/pages/**/parseNestedJson",
                   "@fortawesome/*",
                   "react-icons",
                   "react-icons/*"

@@ -4,8 +4,7 @@ import {
   ProjectPermissionSecretActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-
-import { TFormSchema } from "./ProjectRoleModifySection.utils";
+import { TFormSchema } from "@app/helpers/projectRolePermissions";
 
 // ============================================================================
 // Types

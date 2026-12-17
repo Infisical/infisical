@@ -1,6 +1,6 @@
 import { type TPermissionRequestEntry } from "@app/helpers/permissionRequest";
+import { PROJECT_PERMISSION_OBJECT } from "@app/helpers/projectRolePermissions";
 import { ORG_PERMISSION_OBJECT } from "@app/pages/organization/RoleByIDPage/components/OrgRoleModifySection.utils";
-import { PROJECT_PERMISSION_OBJECT } from "@app/pages/project/RoleDetailsBySlugPage/components/ProjectRoleModifySection.utils";
 
 export type TAccessRestrictedRequirement = {
   action: string;

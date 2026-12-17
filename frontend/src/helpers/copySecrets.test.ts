@@ -16,7 +16,7 @@ import {
   isCopyingToSameLocation,
   isCopySecretSelectable,
   normalizeCopyPath
-} from "./copySecrets.utils";
+} from "@app/helpers/copySecrets";
 
 describe("copy secrets paths", () => {
   it("selects an environment other than the excluded environment", () => {
