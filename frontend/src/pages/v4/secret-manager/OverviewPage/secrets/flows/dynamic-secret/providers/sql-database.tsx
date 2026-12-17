@@ -200,6 +200,18 @@ const SqlDatabaseFields = ({
     const imported = getSqlDatabaseVaultImportValues(role);
     setValue("name", imported.name, { shouldDirty: true });
     setValue("inputs.client", imported.inputs.client, { shouldDirty: true });
+    if (imported.inputs.client) {
+      const resetValues = getSqlClientResetValues(imported.inputs.client);
+      setValue("inputs.creationStatement", resetValues.creationStatement, { shouldDirty: true });
+      setValue("inputs.renewStatement", resetValues.renewStatement, { shouldDirty: true });
+      setValue("inputs.revocationStatement", resetValues.revocationStatement, {
+        shouldDirty: true
+      });
+      setValue("inputs.port", resetValues.port, { shouldDirty: true });
+      setValue("inputs.passwordRequirements.length", resetValues.passwordLength, {
+        shouldDirty: true
+      });
+    }
     (
       [
         "host",
