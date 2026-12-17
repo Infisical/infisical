@@ -708,6 +708,7 @@ const CollectionItemsSheet = ({
             failed("Couldn't remove the item", error);
             return false;
           }
+          if (items.length === 1 && page > 1) setPage(page - 1);
           saved(`Removed ${removing.friendlyName}`);
           return true;
         }}
