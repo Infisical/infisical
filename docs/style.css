@@ -302,38 +302,40 @@ html[data-current-path="/"] [data-layout-item="tabs"] li:has(> [data-active])::a
   order: 1;
 }
 
-/* Tip (snippets/Tip.jsx). Theme v2 dropped Tip, so the snippet renders an untitled Callout, colored
-   here like a Check (v1's Tip matched Check in color) with v1's lightbulb. Without an icon prop the
-   Callout keeps its body as regular text with paragraph spacing; with one, the body moves into the
-   bold title row, so the icon is drawn here instead. */
+/* Tip (snippets/Tip.jsx): a Callout in violet, using the same scale steps theme v2 gives its built-in callouts. */
 
 .ifx-tip [data-component-item="alert"] {
-  --alert-icon: var(--icon-alert-success);
-  --alert-ink: var(--text-alert-success);
-  --alert-stroke: var(--stroke-alert-success);
-  --alert-stroke-strong: var(--stroke-alert-success-strong);
-  --folium-code: var(--text-alert-success);
-  --folium-code-stroke: var(--stroke-alert-success);
-  --folium-heading: var(--text-alert-success);
-  --folium-marker: var(--text-alert-success);
-  --folium-strong: var(--text-alert-success);
-  --kbd-stroke: var(--stroke-alert-success);
-  --kbd-text: var(--text-alert-success);
-  --link-icon: var(--icon-alert-success);
-  --link-stroke: var(--stroke-alert-success-strong);
-  --link-text: var(--text-alert-success);
-  background-color: var(--surface-alert-success);
-  color: var(--text-alert-success);
+  --ifx-tip-surface: var(--violet-a3);
+  --ifx-tip-stroke: var(--violet-a3);
+  --ifx-tip-text: var(--violet-11);
+  --ifx-tip-icon: var(--violet-10);
+  --alert-icon: var(--ifx-tip-icon);
+  --alert-ink: var(--ifx-tip-text);
+  --alert-stroke: var(--ifx-tip-stroke);
+  --alert-stroke-strong: var(--violet-a7);
+  --folium-code: var(--ifx-tip-text);
+  --folium-code-bg: var(--white-a8);
+  --folium-code-stroke: var(--ifx-tip-stroke);
+  --folium-heading: var(--ifx-tip-text);
+  --folium-marker: var(--ifx-tip-text);
+  --folium-strong: var(--ifx-tip-text);
+  --kbd-bg: var(--white-a8);
+  --kbd-stroke: var(--ifx-tip-stroke);
+  --kbd-text: var(--ifx-tip-text);
+  --link-icon: var(--ifx-tip-icon);
+  --link-stroke: var(--violet-a7);
+  --link-text: var(--ifx-tip-text);
+  background-color: var(--ifx-tip-surface);
+  color: var(--ifx-tip-text);
 }
 
-.ifx-tip [data-component-item="alert"]::before {
-  content: "";
-  flex: none;
-  width: 1.25rem;
-  height: 1.25rem;
-  margin-block: 0.125rem;
-  background-color: var(--icon-alert-success);
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2.17 0 18 18'%3E%3Cpath d='M 4.0216 15.9727 C 4.0216 16.1941 4.0855 16.4101 4.2074 16.5947 L 4.81 17.4979 C 4.9946 17.7747 5.4137 18 5.7467 18 H 7.9149 C 8.2468 18 8.6659 17.775 8.8505 17.4979 L 9.451 16.5951 C 9.5543 16.439 9.6391 16.1601 9.6391 15.9727 L 9.6436 14.5945 H 4.0181 L 4.0216 15.9727 Z M 6.8308 0 C 3.2453 0.0113 0.6429 2.9171 0.6429 6.1563 C 0.6429 7.7167 1.2209 9.1392 2.1744 10.2278 C 2.7556 10.8901 3.663 12.2751 4.0104 13.443 C 4.0115 13.4518 4.0137 13.4612 4.0148 13.4706 H 9.6473 C 9.6483 13.4612 9.6505 13.4524 9.6517 13.443 C 9.9988 12.2751 10.9065 10.8901 11.4877 10.2278 C 12.4422 9.1695 13.0189 7.749 13.0189 6.1563 C 13.0189 2.7705 10.2483 0.0001 6.8308 0 Z M 10.2202 9.1449 C 9.6696 9.7724 8.9882 10.7727 8.4956 11.8131 H 5.1692 C 4.6766 10.7727 3.9953 9.7724 3.445 9.1452 C 2.7257 8.3257 2.3305 7.2463 2.3305 6.1563 C 2.3305 3.9835 4.0216 1.6964 6.7992 1.6876 C 9.3131 1.6876 11.3312 3.7058 11.3312 6.1563 C 11.3312 7.2463 10.9374 8.3257 10.2202 9.1449 Z M 6.2683 2.8127 C 4.7178 2.8127 3.4556 4.0749 3.4556 5.6254 C 3.4556 5.9364 3.7072 6.188 4.0181 6.188 C 4.3291 6.188 4.5807 5.9348 4.5807 5.6254 C 4.5807 4.6948 5.3376 3.9378 6.2683 3.9378 C 6.5792 3.9378 6.8308 3.6865 6.8308 3.3756 C 6.8308 3.0647 6.5777 2.8127 6.2683 2.8127 Z'/%3E%3C/svg%3E") center / contain no-repeat;
+.dark .ifx-tip [data-component-item="alert"] {
+  --ifx-tip-surface: var(--violet-a2);
+  --ifx-tip-stroke: var(--violet-a2);
+  --ifx-tip-text: var(--violet-10);
+  --ifx-tip-icon: var(--violet-9);
+  --folium-code-bg: var(--black-a4);
+  --kbd-bg: var(--black-a4);
 }
 
 [data-component-item="field-name"] {
