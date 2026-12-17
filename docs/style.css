@@ -9,6 +9,14 @@
   border-radius: 0 !important;
 }
 
+/* Theme v2 draws many borders and focus rings on a rounded ::before or ::after overlay (cards, callouts, code
+   blocks, tabs), which `*` doesn't match. List bullets and the code block scrollbar thumb are dots, not borders,
+   so they stay round, as they were in v1. */
+:not([data-component-item="list-item"], [data-component-item="code-block-scrollbar-thumb"])::before,
+*::after {
+  border-radius: 0 !important;
+}
+
 :root {
   --ifx-page: rgb(var(--background-light, 255 255 255));
   /* Mintlify's heading color is Tailwind Typography's --tw-prose-headings, which exists only
