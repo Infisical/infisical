@@ -65,8 +65,8 @@ export const fetchColumnsForTablesOneShot = (
   withClient(opts, async (client) => {
     const rows = await executeAllSnowflakeRows<TSchemaColumn>(
       client,
-      columnsForTablesQuery(tables.length, limit),
-      tables.flatMap((t) => [t.schemaName, t.tableName]),
+      columnsForTablesQuery(limit),
+      [JSON.stringify(tables.map((t) => [t.schemaName, t.tableName]))],
       COLUMNS_FOR_TABLES_ORDER,
       opts.maxRowsReturned
     );

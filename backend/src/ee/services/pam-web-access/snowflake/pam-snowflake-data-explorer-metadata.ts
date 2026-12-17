@@ -26,14 +26,14 @@ export const tableListQuery = (limit: number) => `SELECT
 
 export const COLUMNS_FOR_TABLES_ORDER = '"schemaName", "tableName", "position"';
 
-export const columnsForTablesQuery = (tableCount: number, limit: number) => `SELECT
+export const columnsForTablesQuery = (limit: number) => `SELECT
     TABLE_SCHEMA AS "schemaName",
     TABLE_NAME AS "tableName",
     COLUMN_NAME AS "name",
     DATA_TYPE AS "type",
     ORDINAL_POSITION AS "position"
   FROM INFORMATION_SCHEMA.COLUMNS
-  WHERE (TABLE_SCHEMA, TABLE_NAME) IN (${Array.from({ length: tableCount }, () => "(?, ?)").join(", ")})
+  WHERE ARRAY_CONTAINS(ARRAY_CONSTRUCT(TABLE_SCHEMA, TABLE_NAME)::VARIANT, PARSE_JSON(?))
   ORDER BY ${COLUMNS_FOR_TABLES_ORDER}
   LIMIT ${Math.trunc(limit)}`;
 
