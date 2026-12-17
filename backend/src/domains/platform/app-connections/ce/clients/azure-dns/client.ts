@@ -3,7 +3,6 @@ import RE2 from "re2";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { request } from "@app/lib/config/request";
-import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 
@@ -15,6 +14,7 @@ import {
   TAzureDnsZone
 } from "../../models/providers/azure-dns/azure-dns-connection-types";
 import { AzureTokenClient } from "../shared-azure/client";
+import { throwAzureDnsSubscriptionAccessError } from "./errors";
 
 const AZURE_DNS_ZONE_RESOURCE_ID_REGEX = new RE2(
   "^\\/subscriptions\\/[0-9a-f-]+\\/resourceGroups\\/[^/]+\\/providers\\/Microsoft\\.Network\\/dnsZones\\/[^/]+$",
@@ -41,57 +41,6 @@ interface AzureDnsZonesResponse {
   nextLink?: string;
 }
 
-const getAzureDnsAccessToken = async (tenantId: string, clientId: string, clientSecret: string): Promise<string> => {
-  const tokenResponse = await new AzureTokenClient(tenantId).withClientSecretForm<{
-    access_token: string;
-    expires_in: number;
-  }>({
-    scope: "https://management.azure.com/.default",
-    clientId,
-    clientSecret
-  });
-
-  return tokenResponse.data.access_token;
-};
-
-const verifyAzureDnsSubscriptionAccess = async (subscriptionId: string, getAccessToken: () => Promise<string>) => {
-  try {
-    const accessToken = await getAccessToken();
-
-    const resp = await request.get(
-      `https://management.azure.com/subscriptions/${subscriptionId}/providers/Microsoft.Network/dnszones?api-version=2018-05-01`,
-      {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          Accept: "application/json"
-        }
-      }
-    );
-
-    if (resp.status !== 200) {
-      throw new RuleViolationError({
-        message: "Unable to validate connection: Invalid credentials provided."
-      });
-    }
-  } catch (error: unknown) {
-    if (error instanceof AxiosError) {
-      const data = error.response?.data as { error?: { message?: string }; error_description?: string } | undefined;
-      throw new RuleViolationError({
-        message: `Failed to validate credentials: ${
-          data?.error?.message || data?.error_description || error.message || "Unknown error"
-        }`
-      });
-    }
-    if (isBadRequestError(error)) {
-      throw error;
-    }
-    logger.error(error, "Error validating Azure DNS connection credentials");
-    throw new RuleViolationError({
-      message: "Unable to validate connection: verify credentials"
-    });
-  }
-};
-
 export const azureDnsConnectionOption = () => {
   return {
     name: "Azure DNS" as const,
@@ -115,7 +64,7 @@ export class AzureDnsClient {
     switch (appConnection.method) {
       case AzureDnsConnectionMethod.ClientSecret: {
         const { tenantId, clientId, clientSecret } = appConnection.credentials;
-        return getAzureDnsAccessToken(tenantId, clientId, clientSecret);
+        return AzureDnsClient.getAzureDnsAccessToken(tenantId, clientId, clientSecret);
       }
       case AzureDnsConnectionMethod.ManagedIdentity: {
         const { tenantId, clientId } = appConnection.credentials;
@@ -198,8 +147,8 @@ export class AzureDnsClient {
       case AzureDnsConnectionMethod.ClientSecret: {
         const { tenantId, clientId, clientSecret, subscriptionId } = config.credentials;
 
-        await verifyAzureDnsSubscriptionAccess(subscriptionId, () =>
-          getAzureDnsAccessToken(tenantId, clientId, clientSecret)
+        await AzureDnsClient.verifyAzureDnsSubscriptionAccess(subscriptionId, () =>
+          AzureDnsClient.getAzureDnsAccessToken(tenantId, clientId, clientSecret)
         );
 
         return config.credentials;
@@ -211,7 +160,7 @@ export class AzureDnsClient {
         // exchange once the customer has added the federated credential.
         if (!connection) return config.credentials;
 
-        await verifyAzureDnsSubscriptionAccess(subscriptionId, async () => {
+        await AzureDnsClient.verifyAzureDnsSubscriptionAccess(subscriptionId, async () => {
           const { accessToken } = await new AzureTokenClient(tenantId).withManagedIdentity(
             {
               appConnection: { ...connection, orgId, projectId },
@@ -227,6 +176,47 @@ export class AzureDnsClient {
       }
       default:
         throw new RuleViolationError({ message: "Unsupported Azure DNS connection method" });
+    }
+  }
+
+  private static async getAzureDnsAccessToken(
+    tenantId: string,
+    clientId: string,
+    clientSecret: string
+  ): Promise<string> {
+    const tokenResponse = await new AzureTokenClient(tenantId).withClientSecretForm<{
+      access_token: string;
+      expires_in: number;
+    }>({
+      scope: "https://management.azure.com/.default",
+      clientId,
+      clientSecret
+    });
+
+    return tokenResponse.data.access_token;
+  }
+
+  private static async verifyAzureDnsSubscriptionAccess(subscriptionId: string, getAccessToken: () => Promise<string>) {
+    try {
+      const accessToken = await getAccessToken();
+
+      const resp = await request.get(
+        `https://management.azure.com/subscriptions/${subscriptionId}/providers/Microsoft.Network/dnszones?api-version=2018-05-01`,
+        {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            Accept: "application/json"
+          }
+        }
+      );
+
+      if (resp.status !== 200) {
+        throw new RuleViolationError({
+          message: "Unable to validate connection: Invalid credentials provided."
+        });
+      }
+    } catch (error: unknown) {
+      throwAzureDnsSubscriptionAccessError(error);
     }
   }
 }

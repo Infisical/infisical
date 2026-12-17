@@ -2,6 +2,7 @@ import { AxiosError, AxiosResponse } from "axios";
 
 import { AuthenticationRefusedError } from "@app/domains/lib/errors";
 import { request } from "@app/lib/config/request";
+import { delay } from "@app/lib/delay";
 import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
@@ -18,11 +19,6 @@ export const cloud66Headers = (accessToken: string) => ({
   Authorization: `Bearer ${accessToken}`,
   Accept: "application/json"
 });
-
-const sleep = (ms: number) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
 
 export const cloud66ConnectionOption = () => {
   return {
@@ -94,7 +90,7 @@ export class Cloud66Client {
       return await request.get(url, { headers: cloud66Headers(this.accessToken) });
     } catch (error) {
       if (error instanceof AxiosError && error.response?.status === 429 && attempt < MAX_CLOUD_66_RETRIES) {
-        await sleep(CLOUD_66_RATE_LIMIT_DELAY_MS);
+        await delay(CLOUD_66_RATE_LIMIT_DELAY_MS);
         return this.getWithRetry(url, attempt + 1);
       }
 

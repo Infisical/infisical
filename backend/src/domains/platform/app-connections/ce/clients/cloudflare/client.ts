@@ -47,20 +47,10 @@ export const WORKERS_REQUEST_TIMEOUT_MS = 30 * 1000;
 
 type TDnsRecordRequestConfig = { signal?: AbortSignal; timeout?: number };
 
-const dnsRecordsUrl = (zoneId: string) => `${CLOUDFLARE_API_URL}/zones/${encodeURIComponent(zoneId)}/dns_records`;
-
-const customCertificatesUrl = (zoneId: string) =>
-  `${CLOUDFLARE_API_URL}/zones/${encodeURIComponent(zoneId)}/custom_certificates`;
-
 export const cloudflareConnectionOption = () => ({
   name: "Cloudflare" as const,
   app: AppConnectionProvider.Cloudflare as const,
   methods: Object.values(CloudflareConnectionMethod) as [CloudflareConnectionMethod.APIToken]
-});
-
-const cloudflareAuthHeaders = (apiToken: string) => ({
-  Authorization: `Bearer ${apiToken}`,
-  Accept: "application/json"
 });
 
 export class CloudflareClient {
@@ -76,7 +66,9 @@ export class CloudflareClient {
 
   async validateCredentials() {
     try {
-      const resp = await safeRequest.get(this.accountUrl, { headers: cloudflareAuthHeaders(this.apiToken) });
+      const resp = await safeRequest.get(this.accountUrl, {
+        headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken)
+      });
 
       if (resp.data === null) {
         throw new RuleViolationError({
@@ -100,7 +92,7 @@ export class CloudflareClient {
   async listPagesProjects(): Promise<TCloudflarePagesProject[]> {
     const { data } = await safeRequest.get<{ result: { name: string; id: string }[] }>(
       `${this.accountUrl}/pages/projects`,
-      { headers: cloudflareAuthHeaders(this.apiToken) }
+      { headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken) }
     );
 
     return data.result.map((a) => ({ name: a.name, id: a.id }));
@@ -108,7 +100,7 @@ export class CloudflareClient {
 
   async listWorkersScripts(): Promise<TCloudflareWorkersScript[]> {
     const { data } = await safeRequest.get<{ result: { id: string }[] }>(`${this.accountUrl}/workers/scripts`, {
-      headers: cloudflareAuthHeaders(this.apiToken)
+      headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken)
     });
 
     return data.result.map((a) => ({ id: a.id }));
@@ -138,7 +130,9 @@ export class CloudflareClient {
   async listPermissionGroups(): Promise<TCloudflarePermissionGroup[]> {
     const { data } = await safeRequest.get<{
       result: { id: string; name: string; scopes?: string[] }[];
-    }>(`${this.accountUrl}/tokens/permission_groups`, { headers: cloudflareAuthHeaders(this.apiToken) });
+    }>(`${this.accountUrl}/tokens/permission_groups`, {
+      headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken)
+    });
 
     return data.result.map((a) => ({ id: a.id, name: a.name, scopes: a.scopes ?? [] }));
   }
@@ -172,7 +166,7 @@ export class CloudflareClient {
   }) {
     const { data } = await safeRequest.post<TCloudflareCreateTokenResponse>(`${this.accountUrl}/tokens`, token, {
       headers: {
-        ...cloudflareAuthHeaders(this.apiToken),
+        ...CloudflareClient.cloudflareAuthHeaders(this.apiToken),
         "Content-Type": "application/json"
       }
     });
@@ -182,13 +176,13 @@ export class CloudflareClient {
 
   async deleteToken(tokenId: string) {
     await safeRequest.delete(`${this.accountUrl}/tokens/${encodeURIComponent(tokenId)}`, {
-      headers: cloudflareAuthHeaders(this.apiToken)
+      headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken)
     });
   }
 
   async verifyToken() {
     const { data } = await safeRequest.get<TCloudflareVerifyTokenResponse>(`${this.accountUrl}/tokens/verify`, {
-      headers: cloudflareAuthHeaders(this.apiToken)
+      headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken)
     });
 
     return data;
@@ -201,7 +195,7 @@ export class CloudflareClient {
   async getSecretsStoreQuota() {
     const { data } = await safeRequest.get<TCloudflareSecretsStoreQuotaResponse>(
       `${this.accountUrl}/secrets_store/quota`,
-      { headers: cloudflareAuthHeaders(this.apiToken) }
+      { headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken) }
     );
 
     return data;
@@ -209,19 +203,19 @@ export class CloudflareClient {
 
   async createSecretsStoreSecrets(storeId: string, secrets: { name: string; value: string; scopes: string[] }[]) {
     await safeRequest.post(this.secretsStoreSecretsUrl(storeId), secrets, {
-      headers: cloudflareAuthHeaders(this.apiToken)
+      headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken)
     });
   }
 
   async updateSecretsStoreSecret(storeId: string, secretId: string, secret: { value: string; scopes: string[] }) {
     await safeRequest.patch(`${this.secretsStoreSecretsUrl(storeId)}/${secretId}`, secret, {
-      headers: cloudflareAuthHeaders(this.apiToken)
+      headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken)
     });
   }
 
   async deleteSecretsStoreSecret(storeId: string, secretId: string) {
     await safeRequest.delete(`${this.secretsStoreSecretsUrl(storeId)}/${secretId}`, {
-      headers: cloudflareAuthHeaders(this.apiToken)
+      headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken)
     });
   }
 
@@ -230,7 +224,9 @@ export class CloudflareClient {
       result: {
         deployment_configs: Record<string, { env_vars: Record<string, TCloudflarePagesEnvVar> }>;
       };
-    }>(`${this.accountUrl}/pages/projects/${projectName}`, { headers: cloudflareAuthHeaders(this.apiToken) });
+    }>(`${this.accountUrl}/pages/projects/${projectName}`, {
+      headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken)
+    });
 
     return data.result.deployment_configs[environment].env_vars;
   }
@@ -240,14 +236,14 @@ export class CloudflareClient {
     await request.patch(
       `${this.accountUrl}/pages/projects/${projectName}`,
       { deployment_configs: { [environment]: { env_vars: envVars } } },
-      { headers: cloudflareAuthHeaders(this.apiToken) }
+      { headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken) }
     );
   }
 
   async listWorkersScriptSecrets(scriptId: string) {
     const { data } = await request.get<{ result: Array<{ name: string; type: string }> }>(
       `${this.workersScriptUrl(scriptId)}/secrets`,
-      { headers: cloudflareAuthHeaders(this.apiToken) }
+      { headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken) }
     );
 
     return data;
@@ -256,7 +252,7 @@ export class CloudflareClient {
   async getWorkersScriptSettings(scriptId: string) {
     const { data } = await request.get<{ result: { bindings: TCloudflareWorkersScriptBinding[] } }>(
       `${this.workersScriptUrl(scriptId)}/settings`,
-      { headers: cloudflareAuthHeaders(this.apiToken) }
+      { headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken) }
     );
 
     return data;
@@ -302,7 +298,7 @@ export class CloudflareClient {
   async getWorkersVersion(scriptId: string, versionRef: string) {
     const { data } = await request.get<{ result: TCloudflareWorkersVersion }>(
       `${this.accountUrl}/workers/workers/${scriptId}/versions/${versionRef}`,
-      { headers: cloudflareAuthHeaders(this.apiToken), timeout: WORKERS_REQUEST_TIMEOUT_MS }
+      { headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken), timeout: WORKERS_REQUEST_TIMEOUT_MS }
     );
 
     return data.result;
@@ -318,7 +314,10 @@ export class CloudflareClient {
       `${this.accountUrl}/workers/workers/${scriptId}/versions/latest`,
       patch,
       {
-        headers: { ...cloudflareAuthHeaders(this.apiToken), "Content-Type": "application/merge-patch+json" },
+        headers: {
+          ...CloudflareClient.cloudflareAuthHeaders(this.apiToken),
+          "Content-Type": "application/merge-patch+json"
+        },
         timeout: WORKERS_REQUEST_TIMEOUT_MS,
         // A retry would create a second version on top of the first.
         "axios-retry": { retries: 0 }
@@ -331,7 +330,7 @@ export class CloudflareClient {
   async getWorkersPreviewLatestDeployment(scriptId: string, previewName: string) {
     const { data } = await request.get<{ result: TCloudflareWorkersDeployment }>(
       this.workersPreviewLatestDeploymentUrl(scriptId, previewName),
-      { headers: cloudflareAuthHeaders(this.apiToken), timeout: WORKERS_REQUEST_TIMEOUT_MS }
+      { headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken), timeout: WORKERS_REQUEST_TIMEOUT_MS }
     );
 
     return data.result;
@@ -348,7 +347,10 @@ export class CloudflareClient {
       this.workersPreviewLatestDeploymentUrl(scriptId, previewName),
       patch,
       {
-        headers: { ...cloudflareAuthHeaders(this.apiToken), "Content-Type": "application/merge-patch+json" },
+        headers: {
+          ...CloudflareClient.cloudflareAuthHeaders(this.apiToken),
+          "Content-Type": "application/merge-patch+json"
+        },
         timeout: WORKERS_REQUEST_TIMEOUT_MS,
         // A retry would create a second deployment on top of the first.
         "axios-retry": { retries: 0 }
@@ -359,13 +361,16 @@ export class CloudflareClient {
   }
 
   async listCustomCertificates(zoneId: string, { page, perPage }: { page: number; perPage: number }) {
-    const { data } = await request.get<TCloudflareCustomCertificatesPage>(customCertificatesUrl(zoneId), {
-      headers: this.customCertificateHeaders,
-      params: {
-        page,
-        per_page: perPage
+    const { data } = await request.get<TCloudflareCustomCertificatesPage>(
+      CloudflareClient.customCertificatesUrl(zoneId),
+      {
+        headers: this.customCertificateHeaders,
+        params: {
+          page,
+          per_page: perPage
+        }
       }
-    });
+    );
 
     return data;
   }
@@ -375,7 +380,7 @@ export class CloudflareClient {
     certificate: { certificate: string; private_key: string; bundle_method: string; type: string }
   ) {
     const { data } = await request.post<{ result: TCloudflareCustomCertificate }>(
-      customCertificatesUrl(zoneId),
+      CloudflareClient.customCertificatesUrl(zoneId),
       certificate,
       { headers: this.customCertificateHeaders }
     );
@@ -389,7 +394,7 @@ export class CloudflareClient {
     certificate: { certificate: string; private_key: string; bundle_method: string }
   ) {
     const { data } = await request.patch<{ result: TCloudflareCustomCertificate }>(
-      `${customCertificatesUrl(zoneId)}/${certificateId}`,
+      `${CloudflareClient.customCertificatesUrl(zoneId)}/${certificateId}`,
       certificate,
       { headers: this.customCertificateHeaders }
     );
@@ -398,7 +403,7 @@ export class CloudflareClient {
   }
 
   async deleteCustomCertificate(zoneId: string, certificateId: string) {
-    await request.delete(`${customCertificatesUrl(zoneId)}/${certificateId}`, {
+    await request.delete(`${CloudflareClient.customCertificatesUrl(zoneId)}/${certificateId}`, {
       headers: {
         Authorization: `Bearer ${this.apiToken}`
       }
@@ -406,14 +411,14 @@ export class CloudflareClient {
   }
 
   listDnsRecords<T>(zoneId: string, filter: { type: string; name: string }) {
-    return this.paginate<T>(dnsRecordsUrl(zoneId), filter);
+    return this.paginate<T>(CloudflareClient.dnsRecordsUrl(zoneId), filter);
   }
 
   // ACME TXT cleanup filters by content, so one page is enough. It sends `request` with JSON headers.
   async listDnsRecordsFirstPage(zoneId: string, filter: { type: string; name: string; content: string }) {
     const { data } = await request.get<{
       result: { id: string; type: string; name: string; content: string }[];
-    }>(dnsRecordsUrl(zoneId), {
+    }>(CloudflareClient.dnsRecordsUrl(zoneId), {
       headers: this.dnsRecordHeaders,
       params: filter
     });
@@ -426,7 +431,7 @@ export class CloudflareClient {
     record: { type: string; name: string; content: string; ttl: number; proxied: boolean },
     config: TDnsRecordRequestConfig = {}
   ) {
-    await request.post(dnsRecordsUrl(zoneId), record, { headers: this.dnsRecordHeaders, ...config });
+    await request.post(CloudflareClient.dnsRecordsUrl(zoneId), record, { headers: this.dnsRecordHeaders, ...config });
   }
 
   async updateDnsRecord(
@@ -435,22 +440,22 @@ export class CloudflareClient {
     record: { type: string; name: string; content: string; ttl: number; proxied: boolean },
     config: TDnsRecordRequestConfig = {}
   ) {
-    await request.put(`${dnsRecordsUrl(zoneId)}/${encodeURIComponent(recordId)}`, record, {
+    await request.put(`${CloudflareClient.dnsRecordsUrl(zoneId)}/${encodeURIComponent(recordId)}`, record, {
       headers: this.dnsRecordHeaders,
       ...config
     });
   }
 
   async deleteDnsRecord(zoneId: string, recordId: string, config: TDnsRecordRequestConfig = {}) {
-    await request.delete(`${dnsRecordsUrl(zoneId)}/${encodeURIComponent(recordId)}`, {
-      headers: cloudflareAuthHeaders(this.apiToken),
+    await request.delete(`${CloudflareClient.dnsRecordsUrl(zoneId)}/${encodeURIComponent(recordId)}`, {
+      headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken),
       ...config
     });
   }
 
   // ACME TXT cleanup passes the record id unencoded.
   async deleteDnsRecordWithJsonHeaders(zoneId: string, recordId: string) {
-    await request.delete(`${dnsRecordsUrl(zoneId)}/${recordId}`, { headers: this.dnsRecordHeaders });
+    await request.delete(`${CloudflareClient.dnsRecordsUrl(zoneId)}/${recordId}`, { headers: this.dnsRecordHeaders });
   }
 
   private get dnsRecordHeaders() {
@@ -496,7 +501,7 @@ export class CloudflareClient {
         result: T[];
         result_info?: { total_pages?: number; total_count?: number };
       }>(url, {
-        headers: cloudflareAuthHeaders(this.apiToken),
+        headers: CloudflareClient.cloudflareAuthHeaders(this.apiToken),
         params: { ...params, page, per_page: PER_PAGE }
       });
 
@@ -521,7 +526,7 @@ export class CloudflareClient {
     for (let page = 0; page < MAX_PAGES; page += 1) {
       // eslint-disable-next-line no-await-in-loop
       const { data } = await safeRequest.get<TCloudflareR2BucketsApiResponse>(`${this.accountUrl}/r2/buckets`, {
-        headers: { ...cloudflareAuthHeaders(this.apiToken), "cf-r2-jurisdiction": jurisdiction },
+        headers: { ...CloudflareClient.cloudflareAuthHeaders(this.apiToken), "cf-r2-jurisdiction": jurisdiction },
         params: { per_page: R2_BUCKETS_PER_PAGE, ...(cursor ? { cursor } : {}) }
       });
 
@@ -538,5 +543,20 @@ export class CloudflareClient {
     }
 
     return buckets;
+  }
+
+  private static dnsRecordsUrl(zoneId: string) {
+    return `${CLOUDFLARE_API_URL}/zones/${encodeURIComponent(zoneId)}/dns_records`;
+  }
+
+  private static customCertificatesUrl(zoneId: string) {
+    return `${CLOUDFLARE_API_URL}/zones/${encodeURIComponent(zoneId)}/custom_certificates`;
+  }
+
+  private static cloudflareAuthHeaders(apiToken: string) {
+    return {
+      Authorization: `Bearer ${apiToken}`,
+      Accept: "application/json"
+    };
   }
 }

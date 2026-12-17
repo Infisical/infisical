@@ -66,41 +66,6 @@ export const executeClickHouseStatement = async (client: ClickHouseDriverClient,
   throw new Error(errorText);
 };
 
-const buildUrl = (sslEnabled: boolean, host: string, port: number) =>
-  `${sslEnabled ? "https" : "http"}://${isIPv6(host) ? `[${host}]` : host}:${port}`;
-
-const runWithClient = async <T>(
-  credentials: TClickHouseConnection["credentials"],
-  operation: (client: ClickHouseDriverClient) => Promise<T>,
-  proxyPort?: number
-) => {
-  const targetUrl = buildUrl(credentials.sslEnabled, credentials.host, credentials.port);
-  const isProxied = proxyPort !== undefined;
-  const url = isProxied ? buildUrl(credentials.sslEnabled, "localhost", proxyPort) : targetUrl;
-
-  const client = createClient({
-    url,
-    username: credentials.username,
-    password: credentials.password,
-    database: credentials.database,
-    request_timeout: REQUEST_TIMEOUT_MS,
-    // through the gateway's local proxy, requests and TLS still name the real server, and there is
-    // nothing to validate or pin. Direct connections pin DNS to the IPs that pass validation.
-    ...(isProxied && { http_headers: { Host: new URL(targetUrl).host } }),
-    http_agent: await buildUncachedSsrfSafeAgent(url, {
-      ca: credentials.sslCertificate,
-      rejectUnauthorized: credentials.sslRejectUnauthorized,
-      ...(isProxied && { allowPrivateIps: true, servername: credentials.host })
-    })
-  });
-
-  try {
-    return await operation(client);
-  } finally {
-    await client.close();
-  }
-};
-
 export type TClickHouseClientDeps = {
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
@@ -135,13 +100,16 @@ export class ClickHouseClient {
         throw new EntityNotFoundError({ message: getMissingGatewayMessage(gatewayId) });
       }
 
-      return gatewayConnectionService.withProxy((proxyPort) => runWithClient(credentials, operation, proxyPort), {
-        protocol: GatewayProxyProtocol.Tcp,
-        ...platformConnectionDetails
-      });
+      return gatewayConnectionService.withProxy(
+        (proxyPort) => ClickHouseClient.runWithClient(credentials, operation, proxyPort),
+        {
+          protocol: GatewayProxyProtocol.Tcp,
+          ...platformConnectionDetails
+        }
+      );
     }
 
-    return runWithClient(credentials, operation);
+    return ClickHouseClient.runWithClient(credentials, operation);
   }
 
   async validateCredentials() {
@@ -156,6 +124,42 @@ export class ClickHouseClient {
       throw new RuleViolationError({
         message: `Unable to validate connection: ${(err as Error)?.message || "verify credentials"}`
       });
+    }
+  }
+
+  private static buildUrl(sslEnabled: boolean, host: string, port: number) {
+    return `${sslEnabled ? "https" : "http"}://${isIPv6(host) ? `[${host}]` : host}:${port}`;
+  }
+
+  private static async runWithClient<T>(
+    credentials: TClickHouseConnection["credentials"],
+    operation: (client: ClickHouseDriverClient) => Promise<T>,
+    proxyPort?: number
+  ) {
+    const targetUrl = ClickHouseClient.buildUrl(credentials.sslEnabled, credentials.host, credentials.port);
+    const isProxied = proxyPort !== undefined;
+    const url = isProxied ? ClickHouseClient.buildUrl(credentials.sslEnabled, "localhost", proxyPort) : targetUrl;
+
+    const client = createClient({
+      url,
+      username: credentials.username,
+      password: credentials.password,
+      database: credentials.database,
+      request_timeout: REQUEST_TIMEOUT_MS,
+      // through the gateway's local proxy, requests and TLS still name the real server, and there is
+      // nothing to validate or pin. Direct connections pin DNS to the IPs that pass validation.
+      ...(isProxied && { http_headers: { Host: new URL(targetUrl).host } }),
+      http_agent: await buildUncachedSsrfSafeAgent(url, {
+        ca: credentials.sslCertificate,
+        rejectUnauthorized: credentials.sslRejectUnauthorized,
+        ...(isProxied && { allowPrivateIps: true, servername: credentials.host })
+      })
+    });
+
+    try {
+      return await operation(client);
+    } finally {
+      await client.close();
     }
   }
 }

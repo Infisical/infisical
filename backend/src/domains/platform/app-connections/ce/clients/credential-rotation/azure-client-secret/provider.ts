@@ -20,8 +20,7 @@ import {
 } from "../../../services/dependencies";
 import { AzureTokenClient } from "../../shared-azure/client";
 import { AzureGraphClient } from "../../shared-azure/graph-client";
-
-type AzureErrorResponse = { error: { message: string } };
+import { isAzureConcurrentRequestError, isInvalidClientSecretError, parseAzureError } from "./errors";
 
 type TCreateAzureClientSecretDTO = {
   accessToken: string;
@@ -35,14 +34,6 @@ type TCreateAzureClientSecretDTO = {
 const EXPIRY_PADDING_IN_DAYS = 3;
 const GRAPH_TOKEN_MAX_RETRIES = 3;
 const GRAPH_TOKEN_BASE_RETRY_DELAY_MS = 2000;
-
-// might be thrown if its a newly created client secret and it hasn't propagated yet.
-// we need to retry in this case to give it some time
-const isInvalidClientSecretError = (error: unknown): boolean => {
-  if (!(error instanceof AxiosError)) return false;
-  const desc = (error.response?.data as { error_description?: string })?.error_description || "";
-  return desc.includes("AADSTS7000215");
-};
 
 const getGraphApiToken = async (
   credentials: {
@@ -89,26 +80,6 @@ const getGraphApiToken = async (
   }
 };
 
-const parseAzureError = (error: unknown, context: string): never => {
-  if (error instanceof AxiosError) {
-    let message: string | undefined;
-    if (
-      error.response?.data &&
-      typeof error.response.data === "object" &&
-      "error" in error.response.data &&
-      typeof (error.response.data as AzureErrorResponse).error.message === "string"
-    ) {
-      message = (error.response.data as AzureErrorResponse).error.message;
-    }
-    throw new RuleViolationError({
-      message: `${context}: ${message || error.message || "Unknown error"}`
-    });
-  }
-  throw new RuleViolationError({
-    message: `${context}: Unable to validate connection`
-  });
-};
-
 /**
  * Looks up the Azure AD application object ID from a client ID
  */
@@ -149,12 +120,6 @@ const validateAzureClientSecretRotationConfig = async (
 
 const AZURE_CONCURRENT_REQUEST_MAX_RETRIES = 3;
 const AZURE_CONCURRENT_REQUEST_BASE_DELAY_MS = 2000;
-
-const isAzureConcurrentRequestError = (error: unknown): boolean => {
-  if (!(error instanceof AxiosError)) return false;
-  const message = (error.response?.data as AzureErrorResponse)?.error?.message || error.message || "";
-  return message.includes("concurrent requests");
-};
 
 /**
  * Creates a new client secret on the Azure AD application.

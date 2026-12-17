@@ -15,46 +15,6 @@ import {
   TChecklyVariable
 } from "../../models/providers/checkly/checkly-connection-types";
 
-// One HTTP client for every Checkly connection: the auth headers are set per request.
-const checklyHttpClient = createRequestClient({
-  baseURL: IntegrationUrls.CHECKLY_API_URL,
-  headers: {
-    "Content-Type": "application/json"
-  }
-});
-
-const checklyAuthHeaders = (connection: TChecklyConnectionConfig, accountId?: string): Record<string, string> => {
-  switch (connection.method) {
-    case ChecklyConnectionMethod.ApiKey:
-      return {
-        Authorization: `Bearer ${connection.credentials.apiKey}`,
-        ...(accountId && { "X-Checkly-Account": accountId })
-      };
-    default:
-      throw new Error(`Unsupported Checkly connection method`);
-  }
-};
-
-const checklyRateLimiter = (
-  response: AxiosResponse
-): {
-  maxAttempts: number;
-  isRatelimited: boolean;
-  wait: () => Promise<void>;
-} => {
-  const wait = () => {
-    return new Promise<void>((res) => {
-      setTimeout(res, 60 * 1000); // Wait for 60 seconds
-    });
-  };
-
-  return {
-    isRatelimited: response.status === HttpStatusCode.TooManyRequests,
-    wait,
-    maxAttempts: 3
-  };
-};
-
 export const checklyConnectionOption = () => ({
   name: "Checkly" as const,
   app: AppConnectionProvider.Checkly as const,
@@ -62,6 +22,14 @@ export const checklyConnectionOption = () => ({
 });
 
 export class ChecklyClient {
+  // One HTTP client for every Checkly connection: the auth headers are set per request.
+  private static readonly checklyHttpClient = createRequestClient({
+    baseURL: IntegrationUrls.CHECKLY_API_URL,
+    headers: {
+      "Content-Type": "application/json"
+    }
+  });
+
   constructor(private readonly connection: TChecklyConnectionConfig) {}
 
   async validateCredentials() {
@@ -270,13 +238,13 @@ export class ChecklyClient {
   }
 
   private async send<T>(config: AxiosRequestConfig & { accountId?: string }, retryAttempt = 0): Promise<T | undefined> {
-    const response = await checklyHttpClient.request<T>({
+    const response = await ChecklyClient.checklyHttpClient.request<T>({
       ...config,
       timeout: 1000 * 60, // 60 seconds timeout
       validateStatus: (status) => (status >= 200 && status < 300) || status === HttpStatusCode.TooManyRequests,
-      headers: checklyAuthHeaders(this.connection, config.accountId)
+      headers: ChecklyClient.checklyAuthHeaders(this.connection, config.accountId)
     });
-    const limiter = checklyRateLimiter(response);
+    const limiter = ChecklyClient.checklyRateLimiter(response);
 
     if (limiter.isRatelimited) {
       if (retryAttempt >= limiter.maxAttempts) {
@@ -289,5 +257,35 @@ export class ChecklyClient {
     }
 
     return response.data;
+  }
+
+  private static checklyAuthHeaders(connection: TChecklyConnectionConfig, accountId?: string): Record<string, string> {
+    switch (connection.method) {
+      case ChecklyConnectionMethod.ApiKey:
+        return {
+          Authorization: `Bearer ${connection.credentials.apiKey}`,
+          ...(accountId && { "X-Checkly-Account": accountId })
+        };
+      default:
+        throw new Error(`Unsupported Checkly connection method`);
+    }
+  }
+
+  private static checklyRateLimiter(response: AxiosResponse): {
+    maxAttempts: number;
+    isRatelimited: boolean;
+    wait: () => Promise<void>;
+  } {
+    const wait = () => {
+      return new Promise<void>((res) => {
+        setTimeout(res, 60 * 1000); // Wait for 60 seconds
+      });
+    };
+
+    return {
+      isRatelimited: response.status === HttpStatusCode.TooManyRequests,
+      wait,
+      maxAttempts: 3
+    };
   }
 }

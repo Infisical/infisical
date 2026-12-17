@@ -37,42 +37,6 @@ export const azureBlobStorageConnectionOption = () => {
   };
 };
 
-const getAzureBlobStorageAccountUrl = (accountName: string) => {
-  const developmentEndpointUrl = getConfig().azureBlobStorageDevelopmentEndpointUrl;
-  return developmentEndpointUrl
-    ? `${developmentEndpointUrl}/${accountName}`
-    : `https://${accountName}.blob.core.windows.net`;
-};
-
-const createClientSecretTokenCredential = ({
-  tenantId,
-  clientId,
-  clientSecret
-}: {
-  tenantId: string;
-  clientId: string;
-  clientSecret: string;
-}) => {
-  let cached: TAzureAccessToken | null = null;
-  return {
-    getToken: async (): Promise<TAzureAccessToken> => {
-      if (cached && cached.expiresOnTimestamp > Date.now() + 60_000) return cached;
-      const { data } = await request.post<{ access_token: string; expires_in: number }>(
-        IntegrationUrls.AZURE_TOKEN_URL.replace("common", tenantId),
-        new URLSearchParams({
-          grant_type: "client_credentials",
-          scope: AZURE_STORAGE_SCOPE,
-          client_id: clientId,
-          client_secret: clientSecret
-        }),
-        { timeout: AZURE_CALL_TIMEOUT_MS }
-      );
-      cached = { token: data.access_token, expiresOnTimestamp: Date.now() + data.expires_in * 1000 };
-      return cached;
-    }
-  };
-};
-
 type TAzureBlobStorageServiceClient = {
   accountName: string;
   serviceClient: BlobServiceClient;
@@ -103,7 +67,7 @@ export class AzureBlobStorageClient {
     const cached = clientCache.get(cacheKey);
     if (cached) return cached;
 
-    const url = getAzureBlobStorageAccountUrl(creds.accountName);
+    const url = AzureBlobStorageClient.getAzureBlobStorageAccountUrl(creds.accountName);
     let client: TAzureBlobStorageServiceClient;
     if (method === AzureBlobStorageConnectionMethod.AccessKey) {
       const { accountName, accountKey } = creds as { accountName: string; accountKey: string };
@@ -125,7 +89,7 @@ export class AzureBlobStorageClient {
         accountName,
         serviceClient: new BlobServiceClient(
           url,
-          createClientSecretTokenCredential({ tenantId, clientId, clientSecret }),
+          AzureBlobStorageClient.createClientSecretTokenCredential({ tenantId, clientId, clientSecret }),
           {
             retryOptions: AZURE_RETRY_OPTIONS
           }
@@ -199,5 +163,41 @@ export class AzureBlobStorageClient {
     }
 
     return config.credentials;
+  }
+
+  private static getAzureBlobStorageAccountUrl(accountName: string) {
+    const developmentEndpointUrl = getConfig().azureBlobStorageDevelopmentEndpointUrl;
+    return developmentEndpointUrl
+      ? `${developmentEndpointUrl}/${accountName}`
+      : `https://${accountName}.blob.core.windows.net`;
+  }
+
+  private static createClientSecretTokenCredential({
+    tenantId,
+    clientId,
+    clientSecret
+  }: {
+    tenantId: string;
+    clientId: string;
+    clientSecret: string;
+  }) {
+    let cached: TAzureAccessToken | null = null;
+    return {
+      getToken: async (): Promise<TAzureAccessToken> => {
+        if (cached && cached.expiresOnTimestamp > Date.now() + 60_000) return cached;
+        const { data } = await request.post<{ access_token: string; expires_in: number }>(
+          IntegrationUrls.AZURE_TOKEN_URL.replace("common", tenantId),
+          new URLSearchParams({
+            grant_type: "client_credentials",
+            scope: AZURE_STORAGE_SCOPE,
+            client_id: clientId,
+            client_secret: clientSecret
+          }),
+          { timeout: AZURE_CALL_TIMEOUT_MS }
+        );
+        cached = { token: data.access_token, expiresOnTimestamp: Date.now() + data.expires_in * 1000 };
+        return cached;
+      }
+    };
   }
 }

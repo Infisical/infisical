@@ -15,6 +15,7 @@ import {
   TBuildkiteOrganization,
   TBuildkitePipeline
 } from "../../models/providers/buildkite/buildkite-connection-types";
+import { toLoggableAxiosError } from "../shared-http/errors";
 import { buildkiteErrorMessage } from "./errors";
 
 type TBuildkiteRequest = {
@@ -56,43 +57,6 @@ export const buildkiteConnectionOption = () => ({
   methods: Object.values(BuildkiteConnectionMethod) as [BuildkiteConnectionMethod.ApiToken]
 });
 
-const toLoggableError = (error: unknown) => {
-  if (isAxiosError(error)) {
-    return {
-      name: error.name,
-      code: error.code,
-      status: error.response?.status,
-      message: error.message,
-      stack: error.stack
-    };
-  }
-
-  if (error instanceof Error) return { name: error.name, message: error.message, stack: error.stack };
-
-  return { message: String(error) };
-};
-
-// A 429's body gives the reset of the limit it hit, and its headers the resets of both the user and organization limits.
-// The floor keeps a reset of 0 from retrying every waiting request at once.
-const getRateLimitDelayMs = (error: unknown) => {
-  if (!isAxiosError<{ reset?: unknown }>(error) || error.response?.status !== 429) return undefined;
-
-  const { headers, data } = error.response;
-  const resets = [data?.reset, headers["ratelimit-user-reset"], headers["ratelimit-reset"]]
-    .map(Number)
-    .filter((seconds) => Number.isFinite(seconds) && seconds >= 0);
-
-  const waitSeconds = Math.min(
-    Math.max(
-      resets.length ? resets[0] + 1 : BUILDKITE_MAX_RATE_LIMIT_WAIT_SECONDS,
-      BUILDKITE_MIN_RATE_LIMIT_WAIT_SECONDS
-    ),
-    BUILDKITE_MAX_RATE_LIMIT_WAIT_SECONDS
-  );
-
-  return Math.ceil(applyJitter(waitSeconds * 1000 * BUILDKITE_RATE_LIMIT_JITTER_BASE));
-};
-
 export class BuildkiteClient {
   constructor(private readonly connection: Pick<TBuildkiteConnectionConfig, "credentials"> & { id?: string }) {}
 
@@ -122,7 +86,7 @@ export class BuildkiteClient {
         }
       });
     } catch (error) {
-      const delayMs = getRateLimitDelayMs(error);
+      const delayMs = BuildkiteClient.getRateLimitDelayMs(error);
 
       if (!options.waitOnRateLimit || delayMs === undefined || rateLimitWaits >= BUILDKITE_MAX_RATE_LIMIT_WAITS) {
         throw error;
@@ -166,7 +130,7 @@ export class BuildkiteClient {
       });
       scopes = data.scopes ?? [];
     } catch (error) {
-      logger.error(toLoggableError(error), "Failed to validate Buildkite connection credentials");
+      logger.error(toLoggableAxiosError(error), "Failed to validate Buildkite connection credentials");
       throw new RuleViolationError({
         message: `Unable to validate Buildkite connection: ${buildkiteErrorMessage(error)}`
       });
@@ -191,7 +155,7 @@ export class BuildkiteClient {
       return organizations.map(({ slug, name }) => ({ slug, name })).sort((a, b) => a.name.localeCompare(b.name));
     } catch (error) {
       logger.error(
-        toLoggableError(error),
+        toLoggableAxiosError(error),
         `Failed to list Buildkite organizations [appConnectionId=${this.connection.id}]`
       );
       throw new RuleViolationError({
@@ -209,7 +173,7 @@ export class BuildkiteClient {
       return clusters.map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
     } catch (error) {
       logger.error(
-        toLoggableError(error),
+        toLoggableAxiosError(error),
         `Failed to list Buildkite clusters [appConnectionId=${this.connection.id}] [organizationSlug=${organizationSlug}]`
       );
       throw new RuleViolationError({
@@ -233,7 +197,7 @@ export class BuildkiteClient {
         .sort((a, b) => a.name.localeCompare(b.name));
     } catch (error) {
       logger.error(
-        toLoggableError(error),
+        toLoggableAxiosError(error),
         `Failed to list Buildkite pipelines [appConnectionId=${this.connection.id}] [organizationSlug=${organizationSlug}]`
       );
       throw new RuleViolationError({
@@ -242,5 +206,26 @@ export class BuildkiteClient {
         )}`
       });
     }
+  }
+
+  // A 429's body gives the reset of the limit it hit, and its headers the resets of both the user and organization limits.
+  // The floor keeps a reset of 0 from retrying every waiting request at once.
+  private static getRateLimitDelayMs(error: unknown) {
+    if (!isAxiosError<{ reset?: unknown }>(error) || error.response?.status !== 429) return undefined;
+
+    const { headers, data } = error.response;
+    const resets = [data?.reset, headers["ratelimit-user-reset"], headers["ratelimit-reset"]]
+      .map(Number)
+      .filter((seconds) => Number.isFinite(seconds) && seconds >= 0);
+
+    const waitSeconds = Math.min(
+      Math.max(
+        resets.length ? resets[0] + 1 : BUILDKITE_MAX_RATE_LIMIT_WAIT_SECONDS,
+        BUILDKITE_MIN_RATE_LIMIT_WAIT_SECONDS
+      ),
+      BUILDKITE_MAX_RATE_LIMIT_WAIT_SECONDS
+    );
+
+    return Math.ceil(applyJitter(waitSeconds * 1000 * BUILDKITE_RATE_LIMIT_JITTER_BASE));
   }
 }

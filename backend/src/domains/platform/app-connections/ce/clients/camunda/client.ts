@@ -20,28 +20,6 @@ export const camundaConnectionOption = () => {
   };
 };
 
-const authorizeCamundaConnection = async ({
-  clientId,
-  clientSecret
-}: Pick<TCamundaConnection["credentials"], "clientId" | "clientSecret">) => {
-  const { data } = await request.post<TAuthorizeCamundaConnection>(
-    IntegrationUrls.CAMUNDA_TOKEN_URL,
-    {
-      grant_type: "client_credentials",
-      client_id: clientId,
-      client_secret: clientSecret,
-      audience: "api.cloud.camunda.io"
-    },
-    {
-      headers: {
-        "Content-Type": "application/json"
-      }
-    }
-  );
-
-  return { accessToken: data.access_token, expiresAt: data.expires_in * 1000 + Date.now() };
-};
-
 export class CamundaClient {
   constructor(connection: TCamundaConnection, connectionAccessService: TRefreshedCredentialsWriter);
 
@@ -61,7 +39,7 @@ export class CamundaClient {
       return accessToken;
     }
 
-    const authData = await authorizeCamundaConnection({ clientId, clientSecret });
+    const authData = await CamundaClient.authorizeCamundaConnection({ clientId, clientSecret });
 
     const updatedCredentials: TCamundaConnection["credentials"] = {
       ...credentials,
@@ -80,7 +58,7 @@ export class CamundaClient {
     const { credentials } = this.connection;
 
     try {
-      const { accessToken, expiresAt } = await authorizeCamundaConnection(this.connection.credentials);
+      const { accessToken, expiresAt } = await CamundaClient.authorizeCamundaConnection(this.connection.credentials);
 
       return {
         ...credentials,
@@ -105,5 +83,27 @@ export class CamundaClient {
     });
 
     return data ?? [];
+  }
+
+  private static async authorizeCamundaConnection({
+    clientId,
+    clientSecret
+  }: Pick<TCamundaConnection["credentials"], "clientId" | "clientSecret">) {
+    const { data } = await request.post<TAuthorizeCamundaConnection>(
+      IntegrationUrls.CAMUNDA_TOKEN_URL,
+      {
+        grant_type: "client_credentials",
+        client_id: clientId,
+        client_secret: clientSecret,
+        audience: "api.cloud.camunda.io"
+      },
+      {
+        headers: {
+          "Content-Type": "application/json"
+        }
+      }
+    );
+
+    return { accessToken: data.access_token, expiresAt: data.expires_in * 1000 + Date.now() };
   }
 }

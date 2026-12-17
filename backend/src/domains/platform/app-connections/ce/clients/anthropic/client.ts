@@ -23,13 +23,6 @@ export const anthropicConnectionOption = () => {
   };
 };
 
-// "Claude Opus 4.5" and "Claude 3.5 Sonnet" both belong to "Claude Opus" / "Claude Sonnet"
-const getAnthropicModelFamily = (displayName: string) =>
-  displayName
-    .split(" ")
-    .filter((word) => word && ![...word].some((char) => char >= "0" && char <= "9"))
-    .join(" ") || null;
-
 export class AnthropicClient {
   constructor(private readonly connection: Pick<TAnthropicConnectionConfig, "credentials">) {}
 
@@ -76,7 +69,7 @@ export class AnthropicClient {
         models.push({
           id: model.id,
           displayName: model.display_name || model.id,
-          family: model.display_name ? getAnthropicModelFamily(model.display_name) : null,
+          family: model.display_name ? AnthropicClient.getAnthropicModelFamily(model.display_name) : null,
           createdAt: model.created_at ?? null
         })
       );
@@ -100,5 +93,15 @@ export class AnthropicClient {
       signal
     });
     return data;
+  }
+
+  // "Claude Opus 4.5" and "Claude 3.5 Sonnet" both belong to "Claude Opus" / "Claude Sonnet"
+  private static getAnthropicModelFamily(displayName: string) {
+    return (
+      displayName
+        .split(" ")
+        .filter((word) => word && ![...word].some((char) => char >= "0" && char <= "9"))
+        .join(" ") || null
+    );
   }
 }

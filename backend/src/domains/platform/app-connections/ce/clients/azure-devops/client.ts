@@ -54,31 +54,6 @@ type TAzureDevOpsClientDeps = {
 // Validation has no stored connection, so it never touches cached creds
 type TAzureDevOpsValidationDeps = Pick<TAzureDevOpsClientDeps, "instanceConfigService" | "oidcIssuerService">;
 
-const getAuthHeaders = (appConnection: TAzureDevOpsConnection, accessToken: string) => {
-  switch (appConnection.method) {
-    case AzureDevOpsConnectionMethod.OAuth:
-      return {
-        Authorization: `Bearer ${accessToken}`,
-        Accept: "application/json"
-      };
-    case AzureDevOpsConnectionMethod.AccessToken:
-      // For access token, create Basic auth header
-      const basicAuthToken = Buffer.from(`user:${accessToken}`).toString("base64");
-      return {
-        Authorization: `Basic ${basicAuthToken}`,
-        Accept: "application/json"
-      };
-    case AzureDevOpsConnectionMethod.ClientSecret:
-    case AzureDevOpsConnectionMethod.ManagedIdentity:
-      return {
-        Authorization: `Bearer ${accessToken}`,
-        Accept: "application/json"
-      };
-    default:
-      throw new RuleViolationError({ message: "Unsupported connection method" });
-  }
-};
-
 export const azureDevOpsConnectionOption = ({
   INF_APP_CONNECTION_AZURE_DEVOPS_CLIENT_ID
 }: {
@@ -210,7 +185,7 @@ export class AzureDevOpsClient {
     const devOpsEndpoint = `${IntegrationUrls.AZURE_DEVOPS_API_URL}/${encodeURIComponent(orgName)}/_apis/projects?api-version=7.1`;
     try {
       const { data } = await request.get<TAzureDevOpsProjectsResponse>(devOpsEndpoint, {
-        headers: getAuthHeaders(appConnection, accessToken)
+        headers: AzureDevOpsClient.getAuthHeaders(appConnection, accessToken)
       });
 
       return data.value || [];
@@ -462,6 +437,31 @@ export class AzureDevOpsClient {
         throw new ExternalSystemError({
           message: `Unhandled Azure DevOps connection method: ${method as AzureDevOpsConnectionMethod}`
         });
+    }
+  }
+
+  private static getAuthHeaders(appConnection: TAzureDevOpsConnection, accessToken: string) {
+    switch (appConnection.method) {
+      case AzureDevOpsConnectionMethod.OAuth:
+        return {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: "application/json"
+        };
+      case AzureDevOpsConnectionMethod.AccessToken:
+        // For access token, create Basic auth header
+        const basicAuthToken = Buffer.from(`user:${accessToken}`).toString("base64");
+        return {
+          Authorization: `Basic ${basicAuthToken}`,
+          Accept: "application/json"
+        };
+      case AzureDevOpsConnectionMethod.ClientSecret:
+      case AzureDevOpsConnectionMethod.ManagedIdentity:
+        return {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: "application/json"
+        };
+      default:
+        throw new RuleViolationError({ message: "Unsupported connection method" });
     }
   }
 }

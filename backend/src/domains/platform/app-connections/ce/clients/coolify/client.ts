@@ -5,7 +5,7 @@ import { GatewayProxyProtocol, TGatewayRoutingService } from "@app/domains/platf
 import { request } from "@app/lib/config/request";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { logger, sanitizeUrlForLog } from "@app/lib/logger";
+import { logger } from "@app/lib/logger";
 import { getSharedHttpsAgent, safeRequest } from "@app/lib/validator/safe-request";
 import { verifyHostInputValidity } from "@app/lib/validator/validate-host";
 
@@ -13,6 +13,7 @@ import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { CoolifyConnectionMethod, CoolifyResourceType } from "../../models/providers/coolify/coolify-connection-enums";
 import { TCoolifyRequestConfig, TCoolifyResource } from "../../models/providers/coolify/coolify-connection-types";
 import { resolveRequestGatewayId, TGatewayRequestDeps } from "../shared-gateway/gateway-request";
+import { toLoggableAxiosError } from "../shared-http/errors";
 import { coolifyErrorMessage } from "./errors";
 
 type TCoolifyRequest = {
@@ -39,32 +40,6 @@ export const coolifyConnectionOption = () => ({
   app: AppConnectionProvider.Coolify as const,
   methods: Object.values(CoolifyConnectionMethod) as [CoolifyConnectionMethod.ApiToken]
 });
-
-const toLoggableError = (error: unknown) => {
-  if (isAxiosError(error)) {
-    return {
-      name: error.name,
-      code: error.code,
-      status: error.response?.status,
-      message: error.message,
-      url: error.config?.url ? sanitizeUrlForLog(error.config.url) : undefined,
-      stack: error.stack
-    };
-  }
-
-  if (error instanceof Error) return { name: error.name, message: error.message, stack: error.stack };
-
-  return { message: String(error) };
-};
-
-const toCoolifyResourceType = (type: string) => {
-  if (type === "application") return CoolifyResourceType.Application;
-  if (type === "service") return CoolifyResourceType.Service;
-  // Databases are reported by engine, such as standalone-postgresql
-  if (type.startsWith("standalone-")) return CoolifyResourceType.Database;
-
-  return undefined;
-};
 
 export class CoolifyClient {
   constructor(
@@ -197,7 +172,7 @@ export class CoolifyClient {
     } catch (error) {
       if (isBadRequestError(error)) throw error;
 
-      logger.error(toLoggableError(error), "Failed to validate Coolify connection credentials");
+      logger.error(toLoggableAxiosError(error), "Failed to validate Coolify connection credentials");
       throw new RuleViolationError({
         message: `Unable to validate Coolify connection: ${
           isAxiosError(error) && error.response?.status === 404
@@ -239,7 +214,7 @@ export class CoolifyClient {
 
         if (result.status === "rejected") {
           logger.warn(
-            toLoggableError(result.reason),
+            toLoggableAxiosError(result.reason),
             `Failed to list environments of Coolify project [projectUuid=${project.uuid}] [appConnectionId=${this.connection.id}]`
           );
           return;
@@ -255,7 +230,7 @@ export class CoolifyClient {
 
       return resources
         .flatMap((resource) => {
-          const type = toCoolifyResourceType(resource.type);
+          const type = CoolifyClient.toCoolifyResourceType(resource.type);
           const environment = environments.get(resource.environment_id);
 
           return type && environment ? [{ id: resource.uuid, name: resource.name, type, ...environment }] : [];
@@ -264,7 +239,10 @@ export class CoolifyClient {
     } catch (error) {
       if (isBadRequestError(error)) throw error;
 
-      logger.error(toLoggableError(error), `Failed to list Coolify resources [appConnectionId=${this.connection.id}]`);
+      logger.error(
+        toLoggableAxiosError(error),
+        `Failed to list Coolify resources [appConnectionId=${this.connection.id}]`
+      );
       throw new RuleViolationError({
         message: `Failed to list Coolify resources: ${coolifyErrorMessage(error, "verify the instance URL and API token")}`
       });
@@ -277,5 +255,14 @@ export class CoolifyClient {
     } catch (error) {
       if (!isAxiosError(error) || error.response?.status !== 404) throw error;
     }
+  }
+
+  private static toCoolifyResourceType(type: string) {
+    if (type === "application") return CoolifyResourceType.Application;
+    if (type === "service") return CoolifyResourceType.Service;
+    // Databases are reported by engine, such as standalone-postgresql
+    if (type.startsWith("standalone-")) return CoolifyResourceType.Database;
+
+    return undefined;
   }
 }
