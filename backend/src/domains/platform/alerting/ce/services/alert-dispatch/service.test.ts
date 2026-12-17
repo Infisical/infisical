@@ -769,6 +769,24 @@ describe("AlertDispatchService one email to all recipients", () => {
     expect(h.deliveryFailures[0].channels[0].error).not.toMatch(/john|smith/);
   });
 
+  test("never reports part of a quoted address cut off by the length limit", async () => {
+    const filler = Array.from({ length: 20 }, (_, index) => `<recipient-with-a-long-name-${index}@example.com>`).join(
+      " "
+    );
+    const error = `550 ${filler} ${"x".repeat(1000 - filler.length - 13)} <"john smith"@example.com> tail`;
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      recordsDeliveryFailures: true,
+      recipients: [{ email: "external@example.com" }],
+      send: () => ({ success: false, error })
+    });
+    const { alert } = await h.seed([{}]);
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.deliveryFailures[0].channels[0].error).not.toMatch(/john|smith/);
+  });
+
   test("redacts an address with an apostrophe from the reported error", async () => {
     const h = buildHarness({
       targets: [{ id: "t1" }],

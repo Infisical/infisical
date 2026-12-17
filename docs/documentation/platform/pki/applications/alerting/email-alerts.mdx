@@ -104,9 +104,17 @@ An email channel on a certificate [alert](/documentation/platform/pki/applicatio
   Your alert is set up. Infisical emails the recipients whenever the alert fires.
 </Check>
 
-With **Send one email to all recipients** on, each email the channel sends lists up to 50 of its recipients, and each recipient can see the other addresses on their email. When a channel's recipients add up to more than 50 email addresses, the channel sends several emails. To turn it on for a channel with organization members or groups as recipients, you need permission to read the organization's members, and its groups when a group is a recipient. The setting is on for a new channel in the Infisical UI. Channels created before it existed, and channels created through the API without `config.sendOneEmailToAllRecipients`, send each recipient a separate email.
-
 If a recipient is an organization member, they stop receiving alerts when they leave the organization.
+
+## One email to all recipients
+
+**Send one email to all recipients** works like this:
+
+- When it's on, each email the channel sends lists up to 50 of its recipients, and each recipient can see the other addresses on their email
+- When a channel's recipients add up to more than 50 email addresses, the channel sends several emails
+- To turn it on for a channel with organization members or groups as recipients, you need permission to read the organization's members, and its groups when a group is a recipient
+- It's on for a new channel in the Infisical UI
+- Channels created before it existed, and channels created through the API without `config.sendOneEmailToAllRecipients`, send each recipient a separate email
 
 ## Failed deliveries
 

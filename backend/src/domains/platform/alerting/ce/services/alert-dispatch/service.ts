@@ -113,7 +113,12 @@ const errorMessage = (err: unknown) => (err instanceof Error ? err.message : "Un
 
 const summarizeReportedError = (error: string) => {
   const isCut = error.length > MAX_REPORTED_ERROR_LENGTH * 2;
-  const scanned = isCut ? error.slice(0, MAX_REPORTED_ERROR_LENGTH * 2).replace(/\S*$/, "") : error;
+  const scanned = isCut
+    ? error
+        .slice(0, MAX_REPORTED_ERROR_LENGTH * 2)
+        .replace(/"[^"]*$/, "")
+        .replace(/\S*$/, "")
+    : error;
   const redacted = scanned.replace(/(?:"(?:[^"\\]|\\.)*"|[^\s<>"(),;:]+)@[^\s<>"(),;:]+/g, "[address]");
   return redacted.length > MAX_REPORTED_ERROR_LENGTH || isCut
     ? `${redacted.slice(0, MAX_REPORTED_ERROR_LENGTH)}...`
