@@ -749,11 +749,11 @@ export const PkiResourceAccessCard = ({
   };
 
   const canManage = summary.callerCapabilities.canManageAccess;
-  let roleBadge = <Badge tone="neutral">Read</Badge>;
+  let roleBadge = <Badge tone="soft">Read</Badge>;
   if (summary.callerCapabilities.canDelete) {
     roleBadge = <Badge tone="accent">Admin</Badge>;
   } else if (summary.callerCapabilities.canEdit) {
-    roleBadge = <Badge tone="neutral">Operator</Badge>;
+    roleBadge = <Badge tone="outline">Operator</Badge>;
   }
   const membersSummary = summary.grants.length === 0 ? "None" : `${summary.grants.length} assigned`;
 
