@@ -152,7 +152,8 @@ export const ProjectTemplateEditRoleForm = ({
                   shouldValidate: Boolean(slugState.error)
                 });
               }}
-              autoFocus
+              // A sheet focuses its first field itself, and records its opener before that for focus return.
+              autoFocus={layout === "page"}
               placeholder="Role name..."
               autoComplete="off"
               name="project-template-role-name"
