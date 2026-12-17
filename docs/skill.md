@@ -75,8 +75,9 @@ leave out.
 ## Find the page for the request
 
 Read the page for the user's request before you answer or run anything, even when you think you know the steps.
-Every page has a Markdown version at its URL followed by `.md`. Read the whole page: don't cut it off with `head`, and
-if your fetch tool summarizes pages, ask it for every step, command, and caveat on the page rather than one question.
+Every page has a Markdown version at its URL followed by `.md`. Read the whole page as it is, such as with
+`curl -sL <url>.md`, and don't cut it off with `head`. Fetch tools that summarize pages drop steps and caveats, so use
+one only if you can't run commands, and then ask it for every step, command, and caveat on the page.
 
 | The user wants to... | Read next |
 | --- | --- |

@@ -18,6 +18,10 @@ A Cloudflare Workers sync pushes secrets from an Infisical folder to a Cloudflar
   If the Worker already has secrets that aren't in the Infisical folder, such as secrets set with `wrangler secret put`, the sync deletes them unless **Prevent secret deletion** is on. This sync can't import the Worker's secrets into Infisical, so **Overwrite** is its only initial sync behavior. To keep secrets you set outside Infisical, leave **Prevent secret deletion** on, or add them to the Infisical folder before the first sync.
 </Warning>
 
+<Visibility for="agents">
+**For agents:** Before the user creates this sync, tell them in plain words that the first sync deletes the Worker's secrets that aren't in the Infisical folder, such as ones set with `wrangler secret put`, if **Prevent secret deletion** is off. Say this even when you recommend leaving the setting on.
+</Visibility>
+
 <Tabs>
   <Tab title="Infisical UI">
     1. Navigate to **Project** > **Integrations** and select the **Secret Syncs** tab. Select the **Add Sync** button.
