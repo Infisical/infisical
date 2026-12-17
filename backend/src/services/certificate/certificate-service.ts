@@ -44,12 +44,10 @@ import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/services/approva
 import {
   formatApproverCount,
   getStepShortfall,
+  isApprovalRequestExpired,
   StepShortfallKind
 } from "@app/services/approval-policy/approval-policy-fns";
-import {
-  isApprovalRequestExpired,
-  TApprovalPolicyServiceFactory
-} from "@app/services/approval-policy/approval-policy-service";
+import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 import { TApprovalRequest } from "@app/services/approval-policy/approval-policy-types";
 import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import {

@@ -22,7 +22,7 @@ import {
   ApprovalRequestStatus,
   ApprovalRequestStepStatus
 } from "@app/services/approval-policy/approval-policy-enums";
-import { isApprovalRequestExpired } from "@app/services/approval-policy/approval-policy-service";
+import { isApprovalRequestExpired } from "@app/services/approval-policy/approval-policy-fns";
 import { TApprovalRequest } from "@app/services/approval-policy/approval-policy-types";
 import { createApprovalRequestWithSteps } from "@app/services/approval-policy/approval-request-fns";
 import {

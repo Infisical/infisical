@@ -535,6 +535,17 @@
                   "!@app/domains/*/*/ce/testing/**"
                 ],
                 "message": "Outside a domain, import only its ce/module or its ce/testing doubles (or @app/domains/domains), and domains/lib only through a folder index. See src/domains/AGENTS.md."
+              },
+              {
+                "group": [
+                  "**/approval-policy/approval-policy-dal",
+                  "**/approval-policy/approval-request-dal",
+                  "**/auto-approval/auto-approval-dal",
+                  "**/slack-direct-message/approval-request-slack-message-dal",
+                  "**/delegated-approval/delegated-approval-policy-dal",
+                  "**/delegated-approval/delegated-approval-request-dal"
+                ],
+                "message": "The approval tables are moving into the Approvals domain (src/domains/platform/approvals). Call the approval services instead of the approval DALs; the files that import them today are listed in the override below and that list only shrinks."
               }
             ],
             "paths": [
@@ -553,6 +564,78 @@
           {
             "property": "getMeter",
             "message": "Do not acquire an OpenTelemetry meter directly. Use highCardinalityMeter (per-actor labels) or resolveCoreMeter (observable gauges) from @app/lib/telemetry/metrics."
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/services/approval-policy/**",
+        "src/services/delegated-approval/**",
+        "src/services/delegated-approval-callback/**",
+        "src/services/delegated-approval-decision/**",
+        "src/ee/services/access-approval-policy/access-approval-policy-fns.ts",
+        "src/ee/services/access-approval-policy/access-approval-policy-types.ts",
+        "src/ee/services/access-approval-request/access-approval-request-types.ts",
+        "src/ee/services/pam-access-request/pam-access-approval-resource.ts",
+        "src/ee/services/pam-access-request/pam-access-request-service.ts",
+        "src/ee/services/pam-membership/pam-membership-service.ts",
+        "src/ee/services/pki-acme/pki-acme-service.ts",
+        "src/ee/services/pki-scep/pki-scep-service.ts",
+        "src/ee/services/secret-change-policy/secret-change-policy-fns.ts",
+        "src/ee/services/secret-change-policy/secret-change-policy-types.ts",
+        "src/ee/services/secret-change-request/secret-change-request-service.ts",
+        "src/ee/services/secret-change-request/secret-change-request-types.ts",
+        "src/server/routes/index.ts",
+        "src/services/certificate-request/certificate-request-approval-fns.ts",
+        "src/services/certificate-request/certificate-request-fns.ts",
+        "src/services/certificate-v3/certificate-renewal-service.ts",
+        "src/services/certificate-v3/certificate-v3-service.ts",
+        "src/services/certificate/certificate-service.ts",
+        "src/services/membership-group/membership-group-service.ts",
+        "src/services/membership/application-membership-cleanup-service.ts",
+        "src/services/pki-application/pki-application-membership-service.ts",
+        "src/services/pki-application/pki-application-service.ts",
+        "src/services/project-env/project-env-service.ts",
+        "src/services/project-membership/project-membership-service.ts",
+        "src/services/resource-cleanup/resource-cleanup-queue.ts",
+        "src/services/signer-membership/signer-membership-service.ts",
+        "src/services/signer/signer-policy-service.ts",
+        "src/services/signer/signer-service.ts"
+      ],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@opentelemetry/*"
+                ],
+                "message": "OpenTelemetry may only be imported from src/lib/telemetry. Record through the instruments exported by @app/lib/telemetry/metrics, or add your instrument there."
+              },
+              {
+                "group": [
+                  "@app/domains/**",
+                  "!@app/domains/*/*/ce/module",
+                  "!@app/domains/domains",
+                  "!@app/domains/lib/*",
+                  "!@app/domains/lib/*/testing/**",
+                  "!@app/domains/lib/testing/**",
+                  "!@app/domains/*/*/ce/testing/**"
+                ],
+                "message": "Outside a domain, import only its ce/module or its ce/testing doubles (or @app/domains/domains), and domains/lib only through a folder index. See src/domains/AGENTS.md."
+              }
+            ],
+            "paths": [
+              {
+                "name": "@app/domains/lib/transactions",
+                "importNames": [
+                  "unsealTransaction"
+                ],
+                "message": "Only data-access/ may unseal a transaction: nothing else runs SQL on another domain's transaction."
+              }
+            ]
           }
         ]
       }

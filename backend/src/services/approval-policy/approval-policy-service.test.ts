@@ -20,7 +20,8 @@ import {
   ApproverType,
   CertRequestPolicyOperation
 } from "./approval-policy-enums";
-import { approvalPolicyServiceFactory, toApprovalActorContext } from "./approval-policy-service";
+import { toApprovalActorContext } from "./approval-policy-fns";
+import { approvalPolicyServiceFactory } from "./approval-policy-service";
 import { TCreatePolicyDTO } from "./approval-policy-types";
 import { certRequestApprovalResourceFactory } from "./cert-request/cert-request-policy-factory";
 import { certRevocationApprovalResourceFactory } from "./cert-revocation";

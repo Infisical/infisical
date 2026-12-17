@@ -3,7 +3,7 @@ import { UnrecoverableError } from "bullmq";
 import { TAppConnections, TApprovalRequests } from "@app/db/schemas";
 import { APP_CONNECTION_NAME_MAP } from "@app/domains/platform/app-connections/ce/module";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
-import { isApprovalRequestExpired } from "@app/services/approval-policy/approval-policy-service";
+import { isApprovalRequestExpired } from "@app/services/approval-policy/approval-policy-fns";
 
 import { DelegatedApprovalPolicyType } from "./delegated-approval-enums";
 import { DELEGATED_APPROVAL_CONNECTION_MAP } from "./delegated-approval-maps";

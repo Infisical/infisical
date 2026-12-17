@@ -12,7 +12,6 @@ import {
   ApplicationPermissionSub,
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
-import { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -60,7 +59,7 @@ import {
   ApproverType,
   EnforcementLevel
 } from "./approval-policy-enums";
-import { assertStepsCanComplete } from "./approval-policy-fns";
+import { assertStepsCanComplete, isApprovalRequestExpired } from "./approval-policy-fns";
 import {
   ApprovalAccessStatus,
   BreakGlassBypassMetadata,
@@ -144,19 +143,6 @@ export type TApprovalPolicyServiceFactory = ReturnType<typeof approvalPolicyServ
 
 const EXPIRE_BATCH_SIZE = 500;
 const EXPIRE_MAX_BATCHES = 20;
-
-export const isApprovalRequestExpired = (
-  request: { expiresAt?: Date | string | null },
-  now: Date = new Date()
-): boolean => Boolean(request.expiresAt && new Date(request.expiresAt) < now);
-
-export const toApprovalActorContext = (actor: TActorContext): TApprovalActorContext => ({
-  ...actor,
-  id: actor.principal.id,
-  type: actor.principal.type,
-  authMethod: actor.principal.type === ActorType.USER ? actor.principal.authMethod : null,
-  orgId: actor.org.id
-});
 
 const isCertificatePolicyType = (policyType: ApprovalPolicyType) =>
   policyType === ApprovalPolicyType.CertRequest ||

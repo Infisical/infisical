@@ -7,7 +7,6 @@ import { TEventInput } from "@app/domains/platform/events/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import type { ChatMessage } from "@app/domains/platform/workflow-integrations/ce/module";
 import { Event } from "@app/ee/services/audit-log/audit-log-types";
-import { TSecretChangeRequestData } from "@app/ee/services/secret-change-request/secret-change-request-types";
 import { OrgServiceActor } from "@app/lib/types";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { TPostHogEvent } from "@app/services/telemetry/telemetry-types";
@@ -112,6 +111,10 @@ export type TApprovalRequest =
   | TCertDeletionRequest
   | TCodeSigningRequest
   | TSecretAccessRequest;
+// Everything a secret change request carries lives on secret_change_requests and its commits, so the
+// generic request envelope holds no data of its own.
+export type TSecretChangeRequestData = Record<string, never>;
+
 export type TApprovalRequestData =
   | TPamAccessRequestData
   | TCertRequestRequestData

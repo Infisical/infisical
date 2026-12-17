@@ -14,7 +14,7 @@ import {
   ApproverType,
   EnforcementLevel
 } from "@app/services/approval-policy/approval-policy-enums";
-import { isApprovalRequestExpired } from "@app/services/approval-policy/approval-policy-service";
+import { isApprovalRequestExpired } from "@app/services/approval-policy/approval-policy-fns";
 import { ApprovalPolicyStep } from "@app/services/approval-policy/approval-policy-types";
 import { resolveStepApproverUserIds } from "@app/services/approval-policy/approval-request-fns";
 import {

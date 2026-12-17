@@ -204,10 +204,6 @@ export type TInternalMetadataMoveSecret = {
 
 export type TInternalMetadata = TInternalMetadataMoveSecret;
 
-// Everything a secret change request carries lives on secret_change_requests and its commits, so the
-// generic request envelope holds no data of its own.
-export type TSecretChangeRequestData = Record<string, never>;
-
 export type TSecretChangeRequest = TSecretApprovalRequests & { commits: TSecretApprovalRequestsSecretsV2[] };
 
 export type TSecretChangeRequestBase = Omit<TSecretChangeRequest, "commits" | "policyId"> & { policyId: string | null };

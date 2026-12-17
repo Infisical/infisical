@@ -22,10 +22,8 @@ import {
   ApprovalPolicyType,
   ApproverType
 } from "@app/services/approval-policy/approval-policy-enums";
-import {
-  TApprovalPolicyServiceFactory,
-  toApprovalActorContext
-} from "@app/services/approval-policy/approval-policy-service";
+import { toApprovalActorContext } from "@app/services/approval-policy/approval-policy-fns";
+import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
 import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { TPamAccessPolicyInputs } from "@app/services/approval-policy/pam-access/pam-access-policy-types";
 import { TUserDALFactory } from "@app/services/user/user-dal";

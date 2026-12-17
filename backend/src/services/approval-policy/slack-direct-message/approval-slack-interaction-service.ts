@@ -18,7 +18,8 @@ import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { ApprovalAuditAction, ApprovalPolicyType, ApprovalRequestStatus } from "../approval-policy-enums";
-import { TApprovalPolicyServiceFactory, toApprovalActorContext } from "../approval-policy-service";
+import { toApprovalActorContext } from "../approval-policy-fns";
+import { TApprovalPolicyServiceFactory } from "../approval-policy-service";
 import { TApprovalResourceRegistry } from "../approval-policy-types";
 import { TApprovalRequestDALFactory } from "../approval-request-dal";
 import { isActiveOrgMember } from "../approval-request-fns";
