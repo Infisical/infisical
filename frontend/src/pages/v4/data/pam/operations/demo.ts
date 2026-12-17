@@ -1037,6 +1037,13 @@ export const pamOperationsDemo: PamOperationsAdapter = {
         projectId: DEMO_PAM_PROJECT_ID,
         app: AppConnection.S3Compatible,
         providerName: "MinIO"
+      },
+      {
+        id: uuid("c1", 3),
+        name: "pam-recordings-azure",
+        projectId: DEMO_PAM_PROJECT_ID,
+        app: AppConnection.AzureBlobStorage,
+        providerName: "Azure Blob Storage"
       }
     ],
     isPending: false,
