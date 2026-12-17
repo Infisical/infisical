@@ -1,7 +1,4 @@
-import type {
-  useListAppConnections,
-  useListAvailableAppConnections
-} from "@app/hooks/api/appConnections/queries";
+import type { useListAvailableAppConnections } from "@app/hooks/api/appConnections/queries";
 import type { useAssumeProjectPrivileges } from "@app/hooks/api/assumePrivileges/mutations";
 import type {
   useAddIdentityToGroup,
@@ -416,7 +413,6 @@ export type AccessAdapter = {
   useVaultNamespaces: QueryOf<typeof useGetVaultNamespaces>;
   useVaultPolicies: QueryOf<typeof useGetVaultPolicies>;
   useVaultMounts: QueryOf<typeof useGetVaultMounts>;
-  useAppConnections: QueryOf<typeof useListAppConnections>;
   useVaultAuthMounts: QueryOf<typeof useGetVaultAuthMounts>;
   useVaultKubernetesAuthRoles: QueryOf<typeof useGetVaultKubernetesAuthRoles>;
 };

@@ -293,14 +293,22 @@ const TemplateSheet = ({
         caCert: draft.caCert
       };
     const keepsJwt = isEdit && isApi && !draft.tokenReviewerJwt && !draft.clearTokenReviewerJwt;
+    const gatewayUnchanged =
+      isEdit &&
+      draft.gatewayId === baseline.gatewayId &&
+      draft.gatewayPoolId === baseline.gatewayPoolId;
     return {
       tokenReviewMode: draft.tokenReviewMode,
       kubernetesHost: isApi ? draft.kubernetesHost.trim() || null : null,
       caCert: isApi ? draft.caCert : "",
       verifyTlsCertificate: isApi ? Boolean(draft.caCert) || draft.verifyTlsCertificate : false,
       ...(keepsJwt ? {} : { tokenReviewerJwt: isApi ? draft.tokenReviewerJwt : "" }),
-      gatewayId: draft.gatewayPoolId ? null : draft.gatewayId || null,
-      gatewayPoolId: draft.gatewayPoolId || null,
+      ...(gatewayUnchanged
+        ? {}
+        : {
+            gatewayId: draft.gatewayPoolId ? null : draft.gatewayId || null,
+            gatewayPoolId: draft.gatewayPoolId || null
+          }),
       allowedAudience: draft.allowedAudience.trim()
     };
   };

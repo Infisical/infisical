@@ -759,8 +759,8 @@ const kubernetes = define<IdentityKubernetesAuth, KubernetesDraft>({
               }
               if (role.token_num_uses !== undefined)
                 patch.accessTokenNumUsesLimit = String(role.token_num_uses);
-              if (role.audience) patch.allowedAudience = role.audience;
-              if (role.config.kubernetes_ca_cert) patch.caCert = role.config.kubernetes_ca_cert;
+              patch.allowedAudience = role.audience ?? "";
+              patch.caCert = role.config.kubernetes_ca_cert ?? "";
               if (ipAllowlisting && role.token_bound_cidrs?.length)
                 patch.accessTokenTrustedIps = role.token_bound_cidrs;
               set(patch);

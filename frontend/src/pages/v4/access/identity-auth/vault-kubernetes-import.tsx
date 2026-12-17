@@ -176,19 +176,11 @@ export const VaultKubernetesImport = ({
     OrgPermissionAppConnectionActions.Connect,
     OrgPermissionSubjects.AppConnections
   );
-  const { data: projectConnections = [] } = access.useAvailableAppConnections(
+  const { data: connections = [] } = access.useAvailableAppConnections(
     AppConnection.HCVault,
-    projectId ?? "",
-    { enabled: Boolean(projectId) }
+    projectId,
+    { enabled: Boolean(scope) && canImport }
   );
-  const { data: orgConnections = [] } = access.useAppConnections(undefined, {
-    enabled: !projectId
-  });
-  const connections = projectId
-    ? projectConnections
-    : orgConnections.filter(
-        (connection) => connection.app === AppConnection.HCVault && !connection.projectId
-      );
   if (!scope || !canImport || !connections.length) return null;
   return (
     <>
