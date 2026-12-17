@@ -6,12 +6,12 @@ import {
   ProjectPermissionPkiSyncActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { isRemovedFromSyncDestination } from "@app/helpers/certificateTable";
 import {
   PkiApplicationResourceActions,
   PkiApplicationResourceSub
 } from "@app/hooks/api/pkiApplications/types";
 import type { TPkiSync } from "@app/hooks/api/pkiSyncs/types";
-import { isRemovedFromSyncDestination } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 import { useProjectPermission } from "../../access/permissions";
 import { ProviderLabel } from "../../components/provider-label";

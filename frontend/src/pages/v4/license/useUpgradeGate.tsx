@@ -12,6 +12,7 @@ type UpgradeRequest =
 export const useUpgradeGate = () => {
   const [request, setRequest] = useState<UpgradeRequest | null>(null);
   const openUpgradeGate = useCallback((nextRequest: UpgradeRequest) => setRequest(nextRequest), []);
+  const closeUpgradeGate = useCallback(() => setRequest(null), []);
 
   const upgradeGate = request ? (
     <UpgradeGate
@@ -25,5 +26,5 @@ export const useUpgradeGate = () => {
     />
   ) : null;
 
-  return { openUpgradeGate, upgradeGate };
+  return { openUpgradeGate, closeUpgradeGate, upgradeGate };
 };

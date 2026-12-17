@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Combobox } from "@infisical/cipher/ui/combobox";
@@ -22,6 +23,7 @@ import { ProviderLogo } from "@app/pages/v4/components/provider-logo";
 
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo } from "../../links";
+import { requiresDevicePosture } from "../PamAccountAccessPage/web-access";
 import { accountHosts, browserUnavailableReason, cliLaunchCommand } from "./launch-command";
 import { AccountOverview } from "./request-access";
 
@@ -169,6 +171,13 @@ export const LaunchSessionSheet = ({
                     onValueChange={(next) => choose({ host: next })}
                   />
                 </Field>
+              )}
+              {requiresDevicePosture(account) && (
+                <Alert tone="info">
+                  {method === "browser"
+                    ? "This account requires a device that passes the posture checks. You'll verify this device with the Infisical CLI before the session opens."
+                    : "This account requires a device that passes the posture checks. The CLI checks this device when you run the command."}
+                </Alert>
               )}
               {method === "cli" && (
                 <CliCommand account={account} host={hosts.length > 1 ? (host ?? "HOST") : host} />

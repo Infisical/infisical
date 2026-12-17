@@ -1,6 +1,5 @@
+import { getCertificateDisplayStatus, getCertSourceLabel } from "@app/helpers/certificateTable";
 import { TCertificate, TCertificateSource } from "@app/hooks/api/certificates/types";
-
-import { getCertificateDisplayStatus, getCertSourceLabel } from "./CertificatesTable.utils";
 
 const CSV_COLUMNS = [
   { key: "commonName", header: "Common Name" },

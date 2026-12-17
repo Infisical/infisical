@@ -2,13 +2,13 @@ import { useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
-import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
-import { StatusText } from "@infisical/cipher/ui/text";
+import { Meta, StatusText } from "@infisical/cipher/ui/text";
 
 import {
   RootKeyEncryptionStrategy,
@@ -19,19 +19,23 @@ import {
 
 import { saved } from "../../access/toast";
 import { Muted } from "../../access/ui";
+import { copyText } from "../../clipboard";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { DeactivateKeyDialog } from "./DeactivateKeyDialog";
 import { GeneratedKeyDialog } from "./GeneratedKeyDialog";
+import { RenameKeyDialog, type RenameKeyTarget } from "./RenameKeyDialog";
 
 type KeyRow =
-  | { kind: "staged"; label: string | null; createdAt: string }
+  | { kind: "staged"; label: string | null; name: string | null; createdAt: string }
   | ({ kind: "rotation" } & TEncryptionKeyRotation);
 
 const rowId = (row: KeyRow) =>
   row.kind === "staged" ? "staged" : `${row.label}-${row.activatedAt}`;
 
-const NO_ACTIONS = "Only a staged or expiring key has actions";
+const keyName = (row: KeyRow) => row.name ?? row.label ?? "Unlabeled";
+
+const keyIdLine = (row: KeyRow) => (row.name && row.label ? <Meta mono>{row.label}</Meta> : null);
 
 const KeyStatus = ({ row, rootKey }: { row: KeyRow; rootKey: TEncryptionRootKey }) => {
   if (row.kind === "staged")
@@ -84,6 +88,7 @@ export const RootKeysSection = () => {
   const [generating, setGenerating] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [deactivating, setDeactivating] = useState(false);
+  const [renaming, setRenaming] = useState<RenameKeyTarget | null>(null);
 
   if (error || (!isPending && !rootKey))
     return (
@@ -127,10 +132,14 @@ export const RootKeysSection = () => {
       id: "label",
       header: "Label",
       primary: true,
-      mono: true,
       grow: true,
-      text: (row) => row.label ?? "unlabelled",
-      render: (row) => row.label ?? "unlabelled"
+      text: keyName,
+      render: (row) => {
+        if (row.name) return row.name;
+        if (row.label) return <Meta mono>{row.label}</Meta>;
+        return <Muted>Unlabeled</Muted>;
+      },
+      secondary: keyIdLine
     },
     {
       id: "activatedAt",
@@ -151,8 +160,29 @@ export const RootKeysSection = () => {
     }
   ];
 
-  const hasAction = (row: KeyRow) =>
-    row.kind === "staged" || (Boolean(rootKey?.expiring) && rootKey?.expiring?.label === row.label);
+  const copyKeyId = async (label: string) => {
+    if (await copyText(label, "Couldn't copy the key ID")) saved("Copied key ID");
+  };
+
+  const labelItems = (row: KeyRow) => {
+    const { label } = row;
+    if (!label) return null;
+    return (
+      <>
+        <DropdownMenuItem onSelect={() => setRenaming({ label, name: row.name })}>
+          <Icon name="pencil" />
+          {row.name ? "Edit label" : "Add label"}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => copyKeyId(label)}>
+          <Icon name="copy" />
+          Copy key ID
+        </DropdownMenuItem>
+      </>
+    );
+  };
+
+  const isExpiringRow = (row: KeyRow) =>
+    row.kind === "rotation" && Boolean(rootKey?.expiring) && rootKey?.expiring?.label === row.label;
 
   return (
     <Stack gap={12}>
@@ -201,34 +231,41 @@ export const RootKeysSection = () => {
           rows={rows}
           columns={columns}
           getRowId={rowId}
-          rowLabel={(row) => row.label ?? "unlabelled"}
+          rowLabel={keyName}
           loading={isPending || rotationsPending}
           rowActions={{
-            menuDisabledReason: (row) => (hasAction(row) ? undefined : NO_ACTIONS),
-            renderMenu: (row) =>
-              row.kind === "staged" ? (
-                <DropdownMenuItem
-                  variant="destructive"
-                  disabledReason={
-                    (discarding && "Wait for the discard to finish") ||
-                    (!row.label && "This key has no label, so it can't be discarded") ||
-                    undefined
-                  }
-                  description="Never used, so nothing is lost"
-                  onSelect={discard}
-                >
-                  <Icon name="trash" />
-                  Discard generated key
-                </DropdownMenuItem>
-              ) : (
-                <DropdownMenuItem
-                  description="Backups taken before the rotation still need it, so keep it archived."
-                  onSelect={() => setDeactivating(true)}
-                >
-                  <Icon name="lock" />
-                  Deactivate old key
-                </DropdownMenuItem>
-              )
+            renderMenu: (row) => (
+              <>
+                {labelItems(row)}
+                {row.label && (row.kind === "staged" || isExpiringRow(row)) && (
+                  <DropdownMenuSeparator />
+                )}
+                {row.kind === "staged" && (
+                  <DropdownMenuItem
+                    variant="destructive"
+                    disabledReason={
+                      (discarding && "Wait for the discard to finish") ||
+                      (!row.label && "This key has no label, so it can't be discarded") ||
+                      undefined
+                    }
+                    description="Never used, so nothing is lost"
+                    onSelect={discard}
+                  >
+                    <Icon name="trash" />
+                    Discard generated key
+                  </DropdownMenuItem>
+                )}
+                {isExpiringRow(row) && (
+                  <DropdownMenuItem
+                    description="Backups taken before the rotation still need it, so keep it archived."
+                    onSelect={() => setDeactivating(true)}
+                  >
+                    <Icon name="lock" />
+                    Deactivate old key
+                  </DropdownMenuItem>
+                )}
+              </>
+            )
           }}
           empty={<EmptyState size="sm" icon="key" title="No root keys yet" />}
           pagination={
@@ -259,6 +296,7 @@ export const RootKeysSection = () => {
         />
       )}
       <GeneratedKeyDialog generatedKey={generatedKey} onClose={() => setGeneratedKey(null)} />
+      <RenameKeyDialog target={renaming} onClose={() => setRenaming(null)} />
     </Stack>
   );
 };

@@ -114,6 +114,7 @@ export const GatewayPicker = ({
   id,
   label,
   disabled,
+  disabledReason,
   invalid,
   excludeGatewayId,
   allowIndividualGateways,
@@ -126,6 +127,7 @@ export const GatewayPicker = ({
   id?: string;
   label: string;
   disabled?: boolean;
+  disabledReason?: string;
   invalid?: boolean;
   excludeGatewayId?: string;
   allowIndividualGateways?: boolean;
@@ -179,6 +181,7 @@ export const GatewayPicker = ({
       value={selected}
       invalid={invalid}
       disabled={disabled || gatewaysPending || (loadPools && poolsPending)}
+      disabledReason={disabledReason}
       placeholder="Select gateway"
       searchPlaceholder="Search gateways"
       emptyText={emptyText}

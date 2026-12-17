@@ -267,6 +267,8 @@ export const agentVaultKeys = {
       ...agentVaultKeys.availableDelegationSubjects(orgId, projectId, machineIdentityId),
       params
     ] as const,
+  allowedApps: (orgId: string, projectId: string) =>
+    [...agentVaultKeys.all(orgId, projectId), "settings", "allowed-apps"] as const,
   sessionLogSettings: (orgId: string, projectId: string) =>
     [...agentVaultKeys.all(orgId, projectId), "settings", "session-logs"] as const,
   sessionLogHealth: (orgId: string, projectId: string) =>
@@ -1207,10 +1209,6 @@ export const useListAllAgentVaultServicesRequiringSetup = (
     enabled
   });
 };
-
-// The services in bundles granted to the caller that still need their personal values, for the sidebar and banners.
-export const useListGrantedAgentVaultServicesRequiringSetup = (projectId: string) =>
-  useListAgentVaultServices(projectId, { requiresSetup: true, granted: true, limit: 1 });
 
 export const useGetAgentVaultService = (projectId: string, serviceId: string) => {
   const { currentOrg } = useOrganization();

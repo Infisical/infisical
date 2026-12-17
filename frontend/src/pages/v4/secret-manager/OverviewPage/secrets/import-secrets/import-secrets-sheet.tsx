@@ -56,14 +56,14 @@ import {
   ProjectPermissionSecretActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import type { TParsedEnv } from "@app/helpers/parsedEnv";
 import {
   buildFolderTree,
   flattenNestedJson,
   getNestedJsonObject,
   joinSecretPath,
   type TFolderNode
-} from "@app/pages/secret-manager/OverviewPage/components/SecretDropzone/parseNestedJson";
-import type { TParsedEnv } from "@app/pages/secret-manager/OverviewPage/components/SecretDropzone/types";
+} from "@app/helpers/parseNestedJson";
 
 import { kindTone } from "../../../resource-kind";
 import type { Resource, Secret } from "../../secrets-model";

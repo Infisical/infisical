@@ -1,15 +1,9 @@
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon } from "@infisical/cipher/ui/icon";
 
-import {
-  ProjectPermissionCertificateActions,
-  ProjectPermissionSub
-} from "@app/context/ProjectPermissionContext/types";
 import type { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
 import type { TCertificate } from "@app/hooks/api/certificates/types";
-import { getApplicationCertificateAccess } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
-import { useProjectPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
 import { RESTRICTED } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
@@ -20,8 +14,9 @@ import {
   certificateName,
   DeleteCertificateDialog,
   RevokeCertificateDialog,
-  useCertificateReasons,
-  useRevocationApprovals
+  useCertificateApprovals,
+  useCertificatePermissions,
+  useCertificateReasons
 } from "./certificate";
 import { ExportCertificateDialog } from "./certificate-export";
 import { AutoRenewalDialog } from "./certificate-requests/auto-renewal-dialog";
@@ -58,14 +53,14 @@ export const CertificateRowMenu = ({
   onAction: (kind: CertificateRowActionKind) => void;
 }) => {
   const isAdmin = useIsProjectAdmin(projectId);
-  const revocation = useRevocationApprovals(cert.applicationId)(cert);
+  const approvals = useCertificateApprovals(cert.applicationId)(cert);
   const blocks = certificateBlocks(cert, {
     isInventoryView: !cert.applicationName,
     ca,
-    revocation
+    approvals
   });
   const { editReason, renewReason, autoRenewReason, syncReason, revokeReason, deleteReason } =
-    useCertificateReasons(cert, projectId, blocks, revocation);
+    useCertificateReasons(cert, projectId, blocks, approvals);
   const updateRenewal = useV4Adapter("certificates").useUpdateRenewalConfig();
   const isAutoRenewalEnabled = Boolean(cert.renewBeforeDays && cert.renewBeforeDays > 0);
   const disableAutoRenewal = async () => {
@@ -117,18 +112,20 @@ export const CertificateRowMenu = ({
       <DropdownMenuItem
         variant="destructive"
         disabledReason={revokeReason}
+        description={revokeReason ? undefined : approvals.revocation.replacesRequestReason}
         onSelect={() => onAction("revoke")}
       >
         <Icon name="x" />
-        {revocation.isRevocationApprovalRequired ? "Request revocation" : "Revoke certificate"}
+        {approvals.revocation.isApprovalRequired ? "Request revocation" : "Revoke certificate"}
       </DropdownMenuItem>
       <DropdownMenuItem
         variant="destructive"
         disabledReason={deleteReason}
+        description={deleteReason ? undefined : approvals.deletion.replacesRequestReason}
         onSelect={() => onAction("delete")}
       >
         <Icon name="trash" />
-        Delete certificate
+        {approvals.deletion.isApprovalRequired ? "Request deletion" : "Delete certificate"}
       </DropdownMenuItem>
     </>
   );
@@ -145,21 +142,12 @@ const CertificateRenewSheet = ({
   applicationName?: string;
   onClose: () => void;
 }) => {
-  const { permission } = useProjectPermission(projectId);
-  const { data: appAccess } = useV4Adapter("pkiApplications").useApplicationPermissions(
-    cert.applicationId ?? ""
-  );
-  const canRevoke = cert.applicationId
-    ? getApplicationCertificateAccess({
-        applicationName: cert.applicationName ?? "this application",
-        permission: appAccess?.permission
-      }).canDelete
-    : permission.can(ProjectPermissionCertificateActions.Delete, ProjectPermissionSub.Certificates);
+  const { hasDeletePermission } = useCertificatePermissions(cert, projectId);
   return (
     <RenewCertificateSheet
       cert={cert}
       applicationName={applicationName}
-      canRevoke={canRevoke}
+      canRevoke={hasDeletePermission}
       onClose={onClose}
     />
   );
@@ -178,7 +166,7 @@ export const CertificateRowDialogs = ({
   applicationName?: string;
   onClose: () => void;
 }) => {
-  const { isRevocationApprovalRequired } = useRevocationApprovals(cert.applicationId)(cert);
+  const { revocation, deletion } = useCertificateApprovals(cert.applicationId)(cert);
   switch (kind) {
     case "export":
       return <ExportCertificateDialog cert={cert} projectId={projectId} onClose={onClose} />;
@@ -208,13 +196,19 @@ export const CertificateRowDialogs = ({
       return (
         <RevokeCertificateDialog
           cert={cert}
-          isRevocationApprovalRequired={isRevocationApprovalRequired}
+          isRevocationApprovalRequired={revocation.isApprovalRequired}
           onClose={onClose}
         />
       );
     default:
       return (
-        <DeleteCertificateDialog cert={cert} ca={ca} projectId={projectId} onClose={onClose} />
+        <DeleteCertificateDialog
+          cert={cert}
+          ca={ca}
+          projectId={projectId}
+          isDeletionApprovalRequired={deletion.isApprovalRequired}
+          onClose={onClose}
+        />
       );
   }
 };

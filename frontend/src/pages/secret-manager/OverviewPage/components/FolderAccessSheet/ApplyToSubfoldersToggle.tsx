@@ -8,8 +8,7 @@ import {
   FieldTitle,
   Toggle
 } from "@app/components/v3";
-
-import { normalizeFolderPath, subfolderToggleLabelOf } from "./folder-access.utils";
+import { normalizeFolderPath, subfolderToggleLabelOf } from "@app/helpers/folderAccess";
 
 type Props = {
   checked: boolean;

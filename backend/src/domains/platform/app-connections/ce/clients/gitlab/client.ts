@@ -289,6 +289,15 @@ export class GitLabClient {
         accessToken: data.access_token,
         expiresAt
       });
+
+      // Callers keep using the connection they passed in (a clone URL, a second client). Left as it was, they would
+      // send the expired access token, or refresh again with a refresh token GitLab has already retired.
+      Object.assign(this.connection.credentials, {
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token,
+        expiresAt
+      });
+
       return data.access_token;
     } catch (error: unknown) {
       if (error instanceof AxiosError) {

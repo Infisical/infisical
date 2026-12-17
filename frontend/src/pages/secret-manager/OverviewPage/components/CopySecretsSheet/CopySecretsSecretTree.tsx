@@ -21,14 +21,13 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { cn } from "@app/components/v3/utils";
-
-import type { CopySecretsFolder, CopySecretsSource } from "./copySecrets.types";
 import {
   filterCopyPreviewSecrets,
   getRelativeCopyPath,
   isCopySecretSelectable,
   normalizeCopyPath
-} from "./copySecrets.utils";
+} from "@app/helpers/copySecrets";
+import type { CopySecretsFolder, CopySecretsSource } from "@app/helpers/copySecrets.types";
 
 type FolderNode = {
   name: string;

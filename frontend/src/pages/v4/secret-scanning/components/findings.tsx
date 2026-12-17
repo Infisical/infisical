@@ -89,6 +89,7 @@ export type FindingsFilters = {
   status: FindingsStatusFilter;
   dataSourceId?: string;
   resourceId?: string;
+  scanId?: string;
 };
 
 const NO_UPDATE = "You don't have permission to update findings";
@@ -767,6 +768,7 @@ export const FindingsTable = ({
       status: status === "all" ? undefined : status,
       dataSourceId,
       resourceId: filters.resourceId,
+      scanId: filters.scanId,
       orderBy: sortable[sort.columnId],
       orderDirection: sort.direction === "asc" ? OrderByDirection.ASC : OrderByDirection.DESC,
       offset: (page - 1) * pageSize,
@@ -815,7 +817,8 @@ export const FindingsTable = ({
     ...(!scope && filters.dataSourceId
       ? [{ field: "dataSource", values: [filters.dataSourceId] }]
       : []),
-    ...(filters.resourceId ? [{ field: "resource", values: [filters.resourceId] }] : [])
+    ...(filters.resourceId ? [{ field: "resource", values: [filters.resourceId] }] : []),
+    ...(filters.scanId ? [{ field: "scan", values: [filters.scanId] }] : [])
   ];
   const [chips, setChips] = useState<FilterBarFilter[]>(toolbarFilters);
   const chipValue = (field: string) => chips.find((chip) => chip.field === field)?.values[0];
@@ -823,11 +826,12 @@ export const FindingsTable = ({
   useEffect(() => {
     if (
       chipValue("resource") === filters.resourceId &&
+      chipValue("scan") === filters.scanId &&
       (scope || chipValue("dataSource") === filters.dataSourceId)
     )
       return;
     setChips(toolbarFilters());
-  }, [filters.dataSourceId, filters.resourceId]);
+  }, [filters.dataSourceId, filters.resourceId, filters.scanId]);
 
   useEffect(() => {
     if (!data || isPlaceholderData) return;
@@ -926,7 +930,11 @@ export const FindingsTable = ({
 
   const statusLabel = status === "all" ? "" : `${statusOf(status).label.toLowerCase()} `;
   const scopeLabel = scope ? "" : (dataSource?.name ?? "");
-  const filtered = status !== "all" || Boolean(filters.resourceId) || Boolean(scopeLabel);
+  const filtered =
+    status !== "all" ||
+    Boolean(filters.resourceId) ||
+    Boolean(filters.scanId) ||
+    Boolean(scopeLabel);
 
   return (
     <>
@@ -959,6 +967,16 @@ export const FindingsTable = ({
                   options: resources.map((item) => ({ value: item.id, label: item.name }))
                 }
               ]
+            : []),
+          ...(filters.scanId
+            ? [
+                {
+                  key: "scan",
+                  label: "Scan",
+                  type: "select" as const,
+                  options: [{ value: filters.scanId, label: filters.scanId.slice(0, 8) }]
+                }
+              ]
             : [])
         ]}
         value={chips}
@@ -975,7 +993,8 @@ export const FindingsTable = ({
           setChips(kept);
           refilter({
             ...(scope ? {} : { dataSourceId: nextSource }),
-            resourceId: kept.find((chip) => chip.field === "resource")?.values[0]
+            resourceId: kept.find((chip) => chip.field === "resource")?.values[0],
+            scanId: kept.find((chip) => chip.field === "scan")?.values[0]
           });
         }}
         actions={

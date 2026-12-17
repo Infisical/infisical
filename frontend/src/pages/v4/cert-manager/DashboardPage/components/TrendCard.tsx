@@ -23,20 +23,24 @@ const axisTick = { fill: "var(--cipher-text2)", style: { fill: "var(--cipher-tex
 
 export const TrendCard = <TPoint extends { period: string }>({
   title,
+  hint,
   data,
   series,
   range,
   onRangeChange,
   emptyTitle,
-  controls
+  controls,
+  details
 }: {
   title: string;
+  hint?: string;
   data?: TPoint[];
   series: TrendSeries[];
   range: string;
   onRangeChange: (range: string) => void;
   emptyTitle: string;
   controls?: ReactNode;
+  details?: ReactNode;
 }) => {
   const config: ChartConfig = Object.fromEntries(
     series.map((entry) => [entry.key, { label: entry.label, color: entry.color }])
@@ -103,9 +107,11 @@ export const TrendCard = <TPoint extends { period: string }>({
             ))}
           </LineChart>
         </ChartContainer>
-        <SmallText>
-          {`Last ${label}: ${totals.map((entry) => `${entry.label} ${entry.total.toLocaleString()}`).join(", ")}.`}
-        </SmallText>
+        {details ?? (
+          <SmallText>
+            {`Last ${label}: ${totals.map((entry) => `${entry.label} ${entry.total.toLocaleString()}`).join(", ")}.`}
+          </SmallText>
+        )}
       </Stack>
     );
 
@@ -113,6 +119,7 @@ export const TrendCard = <TPoint extends { period: string }>({
     <Card
       variant="framed"
       title={title}
+      hint={hint}
       action={
         <Inline gap={8} wrap={false}>
           <ToggleGroup
