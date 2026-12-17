@@ -3,6 +3,7 @@ import { webcrypto } from "node:crypto";
 import * as x509 from "@peculiar/x509";
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 
+import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { crypto } from "@app/lib/crypto/cryptography";
@@ -27,6 +28,7 @@ vi.mock("@app/lib/logger", () => ({
 
 const CA_ID = "ca-1";
 const PROJECT_ID = "project-1";
+const CREATOR_ACTOR = { org: { id: "org-1" }, principal: { kind: "user", id: "user-1" } } as unknown as TActorContext;
 const STORED_CRL_VALIDITY_DAYS = 7;
 const PRIMARY = { primary: true };
 
@@ -175,6 +177,7 @@ describe("internal CA CRL validity", () => {
       service.createCa({
         isInternal: true,
         projectId: PROJECT_ID,
+        creatorActor: CREATOR_ACTOR,
         type: InternalCaType.ROOT,
         commonName: "Root CA",
         organization: "",
@@ -195,6 +198,7 @@ describe("internal CA CRL validity", () => {
       service.createCa({
         isInternal: true,
         projectId: PROJECT_ID,
+        creatorActor: CREATOR_ACTOR,
         type: InternalCaType.ROOT,
         commonName: "Root CA",
         organization: "",
@@ -215,6 +219,7 @@ describe("internal CA CRL validity", () => {
       service.createCa({
         isInternal: true,
         projectId: PROJECT_ID,
+        creatorActor: CREATOR_ACTOR,
         type: InternalCaType.ROOT,
         commonName: "Root CA",
         organization: "",
@@ -388,6 +393,7 @@ describe("composite key algorithm guards", () => {
         service.createCa({
           isInternal: true,
           projectId: PROJECT_ID,
+          creatorActor: CREATOR_ACTOR,
           type: InternalCaType.ROOT,
           commonName: "Root CA",
           organization: "",

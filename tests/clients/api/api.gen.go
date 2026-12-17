@@ -42622,7 +42622,7 @@ type UpdatePkiApplicationUserMemberRoleJSONBody struct {
 type ListCertificateAuthoritiesV1GeneralParams struct {
 	ProjectId *string `form:"projectId,omitempty" json:"projectId,omitempty"`
 
-	// EditableOnly When true, return only certificate authorities the caller has Edit or Full Access on.
+	// EditableOnly When true, return only certificate authorities the caller has Admin or Operator on.
 	EditableOnly *ListCertificateAuthoritiesV1GeneralParamsEditableOnly `form:"editableOnly,omitempty" json:"editableOnly,omitempty"`
 }
 
@@ -44283,7 +44283,7 @@ type ListCertificatePoliciesParams struct {
 	Search    *string             `form:"search,omitempty" json:"search,omitempty"`
 	ProjectId *openapi_types.UUID `form:"projectId,omitempty" json:"projectId,omitempty"`
 
-	// EditableOnly When true, return only certificate policies the caller has Edit or Full Access on.
+	// EditableOnly When true, return only certificate policies the caller has Admin or Operator on.
 	EditableOnly *ListCertificatePoliciesParamsEditableOnly `form:"editableOnly,omitempty" json:"editableOnly,omitempty"`
 }
 

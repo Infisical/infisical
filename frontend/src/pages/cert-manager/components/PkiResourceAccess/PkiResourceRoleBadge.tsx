@@ -45,23 +45,20 @@ export const PkiResourceRoleBadge = ({
         variant="outline"
         isPending={grantAccess.isPending}
         isDisabled={grantAccess.isPending}
-        onClick={async (e) => {
+        onClick={(e) => {
           e.stopPropagation();
-          try {
-            await grantAccess.mutateAsync({
+          grantAccess.mutate(
+            {
               resourceType,
               resourceId,
               actorType: PkiResourceMemberKind.User,
               actorId: user.id,
               role: PkiResourceRole.Admin
-            });
-            createNotification({ type: "success", text: "Admin access granted" });
-          } catch (err) {
-            createNotification({
-              type: "error",
-              text: err instanceof Error ? err.message : "Could not grant admin access"
-            });
-          }
+            },
+            {
+              onSuccess: () => createNotification({ type: "success", text: "Admin access granted" })
+            }
+          );
         }}
       >
         Get admin access

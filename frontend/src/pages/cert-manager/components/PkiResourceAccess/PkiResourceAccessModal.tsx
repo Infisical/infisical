@@ -15,6 +15,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DiscardChangesAlertDialog,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -40,6 +41,8 @@ import {
 } from "@app/components/v3";
 import { apiRequest } from "@app/config/request";
 import { useProject } from "@app/context";
+import { useDiscardChangesGuard } from "@app/hooks";
+import { FilterReturnedMachineIdentities } from "@app/hooks/api/groups/types";
 import {
   actorPluralLabel,
   actorSingularLabel,
@@ -76,6 +79,28 @@ type Option = {
   value: string;
   label: string;
   description?: string;
+};
+
+type TGroupIdentity = { id: string; name: string };
+
+const GROUP_IDENTITIES_PAGE_SIZE = 100;
+
+const fetchGroupIdentities = async (groupId: string, offset = 0): Promise<TGroupIdentity[]> => {
+  const { data } = await apiRequest.get<{
+    machineIdentities: TGroupIdentity[];
+    totalCount: number;
+  }>(`/api/v1/groups/${groupId}/machine-identities`, {
+    params: {
+      offset,
+      limit: GROUP_IDENTITIES_PAGE_SIZE,
+      filter: FilterReturnedMachineIdentities.ASSIGNED_MACHINE_IDENTITIES
+    }
+  });
+  const nextOffset = offset + data.machineIdentities.length;
+  if (data.machineIdentities.length === 0 || nextOffset >= data.totalCount) {
+    return data.machineIdentities;
+  }
+  return [...data.machineIdentities, ...(await fetchGroupIdentities(groupId, nextOffset))];
 };
 
 export const PkiResourceAccessModal = ({
@@ -131,14 +156,7 @@ export const PkiResourceAccessModal = ({
     queries: projectGroups.map((gm) => ({
       queryKey: ["pki-resource-access-modal", "group-identities", gm.group.id],
       enabled: isOpen && canManage && tab === PkiResourceMemberKind.Identity,
-      queryFn: async () => {
-        const { data } = await apiRequest.get<{
-          machineIdentities: { id: string; name: string }[];
-        }>(`/api/v1/groups/${gm.group.id}/machine-identities`, {
-          params: { offset: 0, limit: 1000 }
-        });
-        return data.machineIdentities;
-      }
+      queryFn: () => fetchGroupIdentities(gm.group.id)
     }))
   });
   const groupIdentities = groupIdentityQueries.flatMap((q) => q.data ?? []);
@@ -234,13 +252,18 @@ export const PkiResourceAccessModal = ({
     setNewRole(PkiResourceRole.Operator);
   };
 
+  const close = () => {
+    resetAddState();
+    setRemovingGrant(null);
+    onOpenChange(false);
+  };
+
+  const { confirmDiscard, isDiscardDialogOpen, requestDiscard, setIsDiscardDialogOpen } =
+    useDiscardChangesGuard({ isDirty: selectedCandidate !== null, onDiscard: close });
+
   const handleOpenChange = (open: boolean) => {
-    if (!open && isMutating) return;
-    if (!open) {
-      resetAddState();
-      setRemovingGrant(null);
-    }
-    onOpenChange(open);
+    if (open) onOpenChange(true);
+    else requestDiscard();
   };
 
   const handleTabChange = (nextTab: string) => {
@@ -248,60 +271,55 @@ export const PkiResourceAccessModal = ({
     setSelectedCandidate(null);
   };
 
-  const handleAdd = async () => {
+  const handleAdd = () => {
     if (!selectedCandidate) return;
-    try {
-      await grantMutation.mutateAsync({
+    grantMutation.mutate(
+      {
         resourceType,
         resourceId,
         actorType: tab,
         actorId: selectedCandidate.value,
         role: newRole
-      });
-      createNotification({ type: "success", text: "Access granted" });
-      resetAddState();
-    } catch (err) {
-      createNotification({
-        type: "error",
-        text: err instanceof Error ? err.message : "Could not grant access"
-      });
-    }
+      },
+      {
+        onSuccess: () => {
+          createNotification({ type: "success", text: "Access granted" });
+          resetAddState();
+        }
+      }
+    );
   };
 
-  const handleRoleChange = async (grant: TPkiResourceAccessGrant, role: PkiResourceRole) => {
+  const handleRoleChange = (grant: TPkiResourceAccessGrant, role: PkiResourceRole) => {
     if (role === grant.role) return;
-    try {
-      await updateMutation.mutateAsync({
+    updateMutation.mutate(
+      {
         resourceType,
         resourceId,
         membershipId: grant.id,
         role
-      });
-      createNotification({ type: "success", text: "Role updated" });
-    } catch (err) {
-      createNotification({
-        type: "error",
-        text: err instanceof Error ? err.message : "Could not update role"
-      });
-    }
+      },
+      {
+        onSuccess: () => createNotification({ type: "success", text: "Role updated" })
+      }
+    );
   };
 
-  const handleConfirmRemove = async () => {
+  const handleConfirmRemove = () => {
     if (!removingGrant) return;
-    try {
-      await revokeMutation.mutateAsync({
+    revokeMutation.mutate(
+      {
         resourceType,
         resourceId,
         membershipId: removingGrant.id
-      });
-      createNotification({ type: "success", text: "Role removed" });
-      setRemovingGrant(null);
-    } catch (err) {
-      createNotification({
-        type: "error",
-        text: err instanceof Error ? err.message : "Could not remove role"
-      });
-    }
+      },
+      {
+        onSuccess: () => {
+          createNotification({ type: "success", text: "Role removed" });
+          setRemovingGrant(null);
+        }
+      }
+    );
   };
 
   const resourceLabel = RESOURCE_LABEL[resourceType];
@@ -489,11 +507,7 @@ export const PkiResourceAccessModal = ({
           </DialogBody>
 
           <DialogFooter>
-            <Button
-              variant="outline"
-              isDisabled={isMutating}
-              onClick={() => handleOpenChange(false)}
-            >
+            <Button variant="outline" isDisabled={isMutating} onClick={requestDiscard}>
               Close
             </Button>
           </DialogFooter>
@@ -511,6 +525,14 @@ export const PkiResourceAccessModal = ({
         confirmLabel="Remove"
         isPending={revokeMutation.isPending}
         onConfirm={handleConfirmRemove}
+      />
+
+      <DiscardChangesAlertDialog
+        open={isDiscardDialogOpen}
+        onOpenChange={setIsDiscardDialogOpen}
+        onDiscard={confirmDiscard}
+        title="Discard selected member?"
+        description={`${selectedCandidate?.label ?? "The selected member"} hasn't been added yet. Closing now discards the selection.`}
       />
     </>
   );

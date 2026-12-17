@@ -342,6 +342,38 @@ describe("PkiResourcePermissionService", () => {
     ).rejects.toThrow(/not a member of Certificate Manager/);
   });
 
+  test.each([
+    { label: "whose temporary Product Member role has expired", expired: true, role: ProjectMembershipRole.Member },
+    { label: "who only holds NoAccess on Certificate Manager", expired: false, role: ProjectMembershipRole.NoAccess }
+  ])("refuses a user $label even with an active resource Admin grant", async ({ expired, role }) => {
+    const { projects, service, userActor, userId, orgId, projectId, addOrgRole, addResourceGrant } = arrange();
+    await addOrgRole({ userId });
+    await projects.seed.membership({
+      scope: AccessScope.Project,
+      orgId,
+      projectId,
+      actor: { userId },
+      roles: [{ role, temporaryAccessEndTime: expired ? new Date(Date.now() - 60_000) : undefined }]
+    });
+    const resourceId = randomUUID();
+    await addResourceGrant({
+      actor: { userId },
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId,
+      role: ResourceMembershipRole.Admin
+    });
+
+    const refusal = service.getResourcePermission({
+      actor: userActor(),
+      projectId,
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId
+    });
+
+    await expect(refusal).rejects.toBeInstanceOf(PermissionDeniedError);
+    await expect(refusal).rejects.toThrow(/not a member of Certificate Manager/);
+  });
+
   test("agrees on isProjectAdmin between getMyResourceRoles and getCallerCapabilities for a custom project role slugged admin", async () => {
     const { projects, service, userActor, userId, orgId, projectId } = arrange();
     const customAdminRole = await projects.seed.role({ owner: { projectId }, slug: ProjectMembershipRole.Admin });

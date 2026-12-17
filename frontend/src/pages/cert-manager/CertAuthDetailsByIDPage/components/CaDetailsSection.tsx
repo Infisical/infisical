@@ -574,7 +574,6 @@ export const CaDetailsSection = ({ caId }: Props) => {
                   </FieldContent>
                   <Tooltip open={caps?.canDelete ? false : undefined}>
                     <TooltipTrigger asChild>
-                      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
                       <span tabIndex={caps?.canDelete ? undefined : 0}>
                         <Toggle
                           id="delete-protection-enabled"
