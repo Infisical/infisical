@@ -8,7 +8,7 @@ import {
 } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { testBuiltConnectionWithGateway } from "@app/ee/services/pam/pam-gateway-fns";
+import { PAM_GATEWAY_UNREACHABLE_MESSAGE, testBuiltConnectionWithGateway } from "@app/ee/services/pam/pam-gateway-fns";
 import { NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { createSshCert, createSshKeyPair, SshCertKeyAlgorithm, SshCertType } from "@app/lib/ssh";
@@ -271,7 +271,7 @@ export const pamAccountHeartbeatServiceFactory = ({
     );
 
     if (!result) {
-      return { status: PamHeartbeatStatus.CannotCheck, message: "The gateway could not be reached" };
+      return { status: PamHeartbeatStatus.CannotCheck, message: PAM_GATEWAY_UNREACHABLE_MESSAGE };
     }
     if (!result.ok) {
       if (gatewayIsMissingCheckSupport(result.errorMessage)) {
