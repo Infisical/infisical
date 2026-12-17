@@ -25,6 +25,7 @@ import {
   OrgPermissionActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
+import { ProjectTypePermissionSubjects } from "@app/helpers/projectRolePermissions";
 import {
   countTemplateV2Changes,
   draftToTemplateV2Input,
@@ -39,7 +40,6 @@ import {
 import { ProjectType } from "@app/hooks/api/projects/types";
 import type { TProjectTemplateV2 } from "@app/hooks/api/projectTemplatesV2";
 import type { TProjectRole } from "@app/hooks/api/roles/types";
-import { ProjectTypePermissionSubjects } from "@app/pages/project/RoleDetailsBySlugPage/components/ProjectRoleModifySection.utils";
 
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
 import { KMS_KEY_SUBJECTS, PROJECT_SUBJECTS } from "../../../access/roles/catalog";
@@ -365,7 +365,7 @@ const TemplateV2Editor = ({
             label="Pending change actions"
             count={changes}
             noun={pendingNoun(changes)}
-            clearLabel="Discard changes"
+            // clearLabel="Discard changes"
             onClear={() => setDiscarding(true)}
             actions={[
               {
