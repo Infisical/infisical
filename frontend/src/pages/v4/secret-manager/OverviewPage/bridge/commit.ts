@@ -1,7 +1,7 @@
 import { PendingAction } from "@app/hooks/api/secretFolders/types";
+import type { PendingChanges } from "@app/hooks/api/secrets/pendingChanges";
 import type { SecretV3RawSanitized } from "@app/hooks/api/secrets/types";
 import type { WsTag } from "@app/hooks/api/tags/types";
-import type { PendingChanges } from "@app/pages/secret-manager/SecretDashboardPage/SecretMainPage.store";
 
 import { readableValue, type Secret } from "../secrets-model";
 import type { PendingChange, PendingResource } from "../secrets/batch/pending";

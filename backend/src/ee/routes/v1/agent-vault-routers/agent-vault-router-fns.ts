@@ -1,13 +1,17 @@
 import { FastifyRequest } from "fastify";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { TOauthVariableConnected } from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-service";
+import {
+  TOauthServiceConnected,
+  TOauthVariableConnected
+} from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-service";
 import {
   AgentVaultHttpMethod,
   AgentVaultMcpTransport,
   AgentVaultServiceType,
   AgentVaultVariableType
 } from "@app/ee/services/agent-vault/agent-vault-enums";
+import { TAgentVaultResponseMasking } from "@app/ee/services/agent-vault/agent-vault-response-masking-schemas";
 import { TAgentVaultServiceTypeFields } from "@app/ee/services/agent-vault/agent-vault-service-type-fns";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { BadRequestError } from "@app/lib/errors";
@@ -70,15 +74,16 @@ type TServiceTypeReportFields = {
   allowedMethods?: AgentVaultHttpMethod[] | null;
   allowedPathPrefixes?: string[] | null;
   allowedTools?: string[] | null;
+  responseMasking?: TAgentVaultResponseMasking | null;
 };
 
 // What the audit log and telemetry report of a service's own type. Another type's fields are absent.
 export const serviceTypeReportFieldsOf = (service: TAgentVaultServiceTypeFields): TServiceTypeReportFields => {
   switch (service.type) {
     case AgentVaultServiceType.Http:
-      return pick(service, ["hostPattern", "allowedMethods", "allowedPathPrefixes"]);
+      return pick(service, ["hostPattern", "allowedMethods", "allowedPathPrefixes", "responseMasking"]);
     case AgentVaultServiceType.Mcp:
-      return pick(service, ["serverUrl", "transport", "hostPattern", "allowedTools"]);
+      return pick(service, ["serverUrl", "transport", "hostPattern", "allowedTools", "responseMasking"]);
     case AgentVaultServiceType.Ssh:
       return pick(service, ["host", "port"]);
     default:
@@ -146,5 +151,27 @@ export const recordOauthVariableConnected = async (
   emitAgentVaultTelemetry(req.server.services.telemetry, req, {
     event: PostHogEventTypes.AgentVaultOauthVariableConnected,
     properties: { variableId: connected.variableId, method: connected.method }
+  });
+};
+
+export const recordServiceOauthConnected = async (
+  req: FastifyRequest,
+  projectId: string,
+  connected: TOauthServiceConnected
+) => {
+  await req.server.services.auditLog.createAuditLog({
+    ...req.auditLogInfo,
+    orgId: req.actor.orgId,
+    projectId,
+    event: {
+      type: EventType.AGENT_VAULT_SERVICE_OAUTH_CONNECT,
+      metadata: {
+        serviceId: connected.serviceId,
+        name: connected.name,
+        method: connected.method,
+        oauthIssuer: connected.issuer,
+        oauthScopes: connected.scopes
+      }
+    }
   });
 };

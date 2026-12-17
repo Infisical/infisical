@@ -45,6 +45,8 @@ export type OneShotOptions = {
   database?: string;
   // A dialect the gateway serves over HTTP rather than a wire protocol reads its target from here
   connectionDetails: Record<string, unknown>;
+  // The gateway caps the explorer's own metadata queries at the account's Max Rows Returned too
+  maxRowsReturned?: number | null;
 };
 
 export type ControllerParams = OneShotOptions & {
@@ -89,6 +91,7 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
       sendMessage,
       sendSessionEnd,
       onCleanup,
+      maxRowsReturned,
       isAiAvailable,
       generateStructuredOutput
     } = ctx;
@@ -99,7 +102,8 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
       relayPort,
       username: credentials.username,
       database: connectionDetails.database,
-      connectionDetails: params.connectionDetails
+      connectionDetails: params.connectionDetails,
+      maxRowsReturned
     };
 
     await verifyReachability(oneShotOpts);

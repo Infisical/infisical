@@ -1,5 +1,4 @@
-import { request } from "@app/lib/config/request";
-import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
+import { CloudflareClient } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { TSecretSyncPayload } from "@app/services/secret-sync/secret-sync-payload";
@@ -10,35 +9,17 @@ import { CloudflarePagesVariableType } from "./cloudflare-pages-constants";
 import { TCloudflarePagesSyncWithCredentials } from "./cloudflare-pages-types";
 
 const getProjectEnvironmentSecrets = async (secretSync: TCloudflarePagesSyncWithCredentials) => {
-  const {
-    destinationConfig,
-    connection: {
-      credentials: { apiToken, accountId }
-    }
-  } = secretSync;
+  const { destinationConfig, connection } = secretSync;
 
-  const secrets = (
-    await request.get<{
-      result: {
-        deployment_configs: Record<
-          string,
-          {
-            env_vars: Record<string, { type: CloudflarePagesVariableType; value: string }>;
-          }
-        >;
-      };
-    }>(
-      `${IntegrationUrls.CLOUDFLARE_PAGES_API_URL}/client/v4/accounts/${accountId}/pages/projects/${destinationConfig.projectName}`,
-      {
-        headers: {
-          Authorization: `Bearer ${apiToken}`,
-          Accept: "application/json"
-        }
-      }
-    )
-  ).data.result.deployment_configs[destinationConfig.environment].env_vars;
+  const secrets = await new CloudflareClient(connection).getPagesProjectEnvVars(
+    destinationConfig.projectName,
+    destinationConfig.environment
+  );
 
-  return Object.entries(secrets ?? {}).map(([key, envVar]) => ({ key, type: envVar.type }));
+  return Object.entries(secrets ?? {}).map(([key, envVar]) => ({
+    key,
+    type: envVar.type as CloudflarePagesVariableType
+  }));
 };
 
 const VARIABLE_TYPE_LABELS: Record<CloudflarePagesVariableType, string> = {
@@ -49,12 +30,7 @@ const VARIABLE_TYPE_LABELS: Record<CloudflarePagesVariableType, string> = {
 export const CloudflarePagesSyncFns = {
   syncSecrets: async (secretSync: TCloudflarePagesSyncWithCredentials, payload: TSecretSyncPayload) => {
     const secretMap = payload.flatten();
-    const {
-      destinationConfig,
-      connection: {
-        credentials: { apiToken, accountId }
-      }
-    } = secretSync;
+    const { destinationConfig, connection } = secretSync;
     const variableType = destinationConfig.variableType ?? CloudflarePagesVariableType.Secret;
 
     const existingSecrets = await getProjectEnvironmentSecrets(secretSync);
@@ -98,23 +74,10 @@ export const CloudflarePagesSyncFns = {
       secretEntries = [...secretEntries, ...toDeleteEntries];
     }
 
-    const data = {
-      deployment_configs: {
-        [destinationConfig.environment]: {
-          env_vars: Object.fromEntries(secretEntries)
-        }
-      }
-    };
-
-    await request.patch(
-      `${IntegrationUrls.CLOUDFLARE_PAGES_API_URL}/client/v4/accounts/${accountId}/pages/projects/${destinationConfig.projectName}`,
-      data,
-      {
-        headers: {
-          Authorization: `Bearer ${apiToken}`,
-          Accept: "application/json"
-        }
-      }
+    await new CloudflareClient(connection).updatePagesProjectEnvVars(
+      destinationConfig.projectName,
+      destinationConfig.environment,
+      Object.fromEntries(secretEntries)
     );
   },
 
@@ -124,12 +87,7 @@ export const CloudflarePagesSyncFns = {
 
   removeSecrets: async (secretSync: TCloudflarePagesSyncWithCredentials, payload: TSecretSyncPayload) => {
     const secretMap = payload.flatten();
-    const {
-      destinationConfig,
-      connection: {
-        credentials: { apiToken, accountId }
-      }
-    } = secretSync;
+    const { destinationConfig, connection } = secretSync;
     const { variableType = CloudflarePagesVariableType.Secret } = destinationConfig;
 
     const secrets = await getProjectEnvironmentSecrets(secretSync);
@@ -146,23 +104,10 @@ export const CloudflarePagesSyncFns = {
 
     const secretEntries: [string, null][] = toDeleteKeys.map((key) => [key, null]);
 
-    const data = {
-      deployment_configs: {
-        [destinationConfig.environment]: {
-          env_vars: Object.fromEntries(secretEntries)
-        }
-      }
-    };
-
-    await request.patch(
-      `${IntegrationUrls.CLOUDFLARE_PAGES_API_URL}/client/v4/accounts/${accountId}/pages/projects/${destinationConfig.projectName}`,
-      data,
-      {
-        headers: {
-          Authorization: `Bearer ${apiToken}`,
-          Accept: "application/json"
-        }
-      }
+    await new CloudflareClient(connection).updatePagesProjectEnvVars(
+      destinationConfig.projectName,
+      destinationConfig.environment,
+      Object.fromEntries(secretEntries)
     );
   }
 };

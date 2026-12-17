@@ -67,15 +67,10 @@ type TActor = TAgentVaultGrantMember | TAgentVaultGrantCandidate;
 
 const memberKey = (member: TActor) => `${member.type}:${member.id}`;
 
-const MemberCell = ({ member }: { member: TActor }) => (
-  <Inline gap={8} align="center" wrap={false}>
-    <Icon icon={MEMBER_KIND[member.type].icon} />
-    <Stack gap={0} align="start" style={{ minWidth: 0 }}>
-      <span title={memberDisplayName(member)}>{memberDisplayName(member)}</span>
-      <Meta mono={false}>{memberSubtitle(member)}</Meta>
-    </Stack>
-  </Inline>
-);
+const memberCell = {
+  media: (member: TActor) => <Icon icon={MEMBER_KIND[member.type].icon} />,
+  secondary: memberSubtitle
+};
 
 const pendingInvitation = (member: TActor) =>
   member.type === AgentVaultMemberType.User && member.isOrgMembershipPending ? (
@@ -174,7 +169,8 @@ const TARGET_COPY = {
   }
 };
 
-const ManageAccessContent = ({
+// The members granted a target and the ones who could be, changed in place. Changes save as they're made.
+export const ManageAccessPanel = ({
   projectId,
   target
 }: {
@@ -276,7 +272,7 @@ const ManageAccessContent = ({
       header: "Member",
       grow: true,
       text: memberDisplayName,
-      render: (member) => <MemberCell member={member} />,
+      ...memberCell,
       badges: pendingInvitation
     },
     otherAccessColumn,
@@ -294,7 +290,7 @@ const ManageAccessContent = ({
       header: "Member",
       grow: true,
       text: memberDisplayName,
-      render: (member) => <MemberCell member={member} />,
+      ...memberCell,
       badges: pendingInvitation
     },
     otherAccessColumn,
@@ -335,118 +331,107 @@ const ManageAccessContent = ({
 
   return (
     <>
-      <SheetHeader>
-        <SheetTitle badges={<DocumentationLink href={copy.docsUrl} subject={copy.docsSubject} />}>
-          Manage access
-        </SheetTitle>
-        <SheetDescription>{copy.description(target.name)}</SheetDescription>
-      </SheetHeader>
-      <SheetBody>
-        <Stack gap={24}>
-          <Inline gap={8} wrap={false}>
-            <Input
-              icon="search"
-              aria-label="Search members"
-              placeholder="Search users, groups, and machine identities..."
-              value={search}
-              maxLength={255}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setPage(1);
-              }}
-            />
-            <Select
-              label="Member type"
-              width="sm"
-              value={type}
-              options={[
-                { value: ALL, label: "All types" },
-                { value: AgentVaultMemberType.User, label: "Users" },
-                { value: AgentVaultMemberType.Group, label: "Groups" },
-                {
-                  value: AgentVaultMemberType.MachineIdentity,
-                  label: "Machine identities"
-                }
-              ]}
-              onChange={(next) => {
-                setType(next as AgentVaultMemberType | typeof ALL);
-                setPage(1);
-              }}
-            />
-          </Inline>
-          <Stack gap={8}>
-            <Heading level={3} size="subsection">
-              {copy.grantedTitle}
-            </Heading>
-            <DataTable
-              ghost={false}
-              label={`${copy.grantedLabel} ${target.name}`}
-              rows={members}
-              columns={memberColumns}
-              getRowId={memberKey}
-              rowLabel={memberDisplayName}
-              loading={isMembersLoading}
-              loadingRows={3}
-              rowActions={revokeActions}
-              empty={
-                membersError ? (
-                  <EmptyState size="sm" media="bare" icon="alert" title={copy.grantedError} />
-                ) : (
-                  (noResults ?? (
-                    <EmptyState size="sm" media="bare" icon="users" title={copy.emptyTitle} />
-                  ))
-                )
+      <Stack gap={24}>
+        <Inline gap={8} wrap={false}>
+          <Input
+            icon="search"
+            aria-label="Search members"
+            placeholder="Search users, groups, and machine identities..."
+            value={search}
+            maxLength={255}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
+          />
+          <Select
+            label="Member type"
+            width="sm"
+            value={type}
+            options={[
+              { value: ALL, label: "All types" },
+              { value: AgentVaultMemberType.User, label: "Users" },
+              { value: AgentVaultMemberType.Group, label: "Groups" },
+              {
+                value: AgentVaultMemberType.MachineIdentity,
+                label: "Machine identities"
               }
-              pagination={
-                totalCount > PER_PAGE ? (
-                  <Pagination
-                    label="Members with access pages"
-                    variant="compact"
-                    page={page}
-                    total={totalCount}
-                    pageSize={PER_PAGE}
-                    onPageChange={setPage}
-                  />
-                ) : undefined
-              }
-            />
-          </Stack>
-          <Stack gap={8}>
-            <Heading level={3} size="subsection">
-              {copy.candidatesTitle}
-            </Heading>
-            <DataTable
-              ghost={false}
-              label={`${copy.candidatesLabel} ${target.name}`}
-              rows={candidates}
-              columns={candidateColumns}
-              getRowId={memberKey}
-              rowLabel={memberDisplayName}
-              loading={isAvailableLoading}
-              loadingRows={2}
-              empty={
-                availableError ? (
-                  <EmptyState size="sm" media="bare" icon="alert" title={copy.candidatesError} />
-                ) : (
-                  (noResults ?? (
-                    <EmptyState size="sm" media="bare" icon="users" title={copy.everyoneHolds} />
-                  ))
-                )
-              }
-              end={
-                candidateCount > candidates.length ? (
-                  <Meta mono={false}>
-                    {`Showing the first ${AVAILABLE_PREVIEW_LIMIT} of ${candidateCount}. Search to find someone else.`}
-                  </Meta>
-                ) : undefined
-              }
-            />
-          </Stack>
+            ]}
+            onChange={(next) => {
+              setType(next as AgentVaultMemberType | typeof ALL);
+              setPage(1);
+            }}
+          />
+        </Inline>
+        <Stack gap={8}>
+          <Heading level={3} size="subsection">
+            {copy.grantedTitle}
+          </Heading>
+          <DataTable
+            ghost={false}
+            label={`${copy.grantedLabel} ${target.name}`}
+            rows={members}
+            columns={memberColumns}
+            getRowId={memberKey}
+            rowLabel={memberDisplayName}
+            loading={isMembersLoading}
+            loadingRows={3}
+            rowActions={revokeActions}
+            empty={
+              membersError ? (
+                <EmptyState size="sm" media="bare" icon="alert" title={copy.grantedError} />
+              ) : (
+                (noResults ?? (
+                  <EmptyState size="sm" media="bare" icon="users" title={copy.emptyTitle} />
+                ))
+              )
+            }
+            pagination={
+              totalCount > PER_PAGE ? (
+                <Pagination
+                  label="Members with access pages"
+                  variant="compact"
+                  page={page}
+                  total={totalCount}
+                  pageSize={PER_PAGE}
+                  onPageChange={setPage}
+                />
+              ) : undefined
+            }
+          />
         </Stack>
-      </SheetBody>
-      <SheetFooter>
-        <Meta mono={false}>Changes save automatically</Meta>
-      </SheetFooter>
+        <Stack gap={8}>
+          <Heading level={3} size="subsection">
+            {copy.candidatesTitle}
+          </Heading>
+          <DataTable
+            ghost={false}
+            label={`${copy.candidatesLabel} ${target.name}`}
+            rows={candidates}
+            columns={candidateColumns}
+            getRowId={memberKey}
+            rowLabel={memberDisplayName}
+            loading={isAvailableLoading}
+            loadingRows={2}
+            empty={
+              availableError ? (
+                <EmptyState size="sm" media="bare" icon="alert" title={copy.candidatesError} />
+              ) : (
+                (noResults ?? (
+                  <EmptyState size="sm" media="bare" icon="users" title={copy.everyoneHolds} />
+                ))
+              )
+            }
+            end={
+              candidateCount > candidates.length ? (
+                <Meta mono={false}>
+                  {`Showing the first ${AVAILABLE_PREVIEW_LIMIT} of ${candidateCount}. Search to find someone else.`}
+                </Meta>
+              ) : undefined
+            }
+          />
+        </Stack>
+      </Stack>
       <AlertDialog
         open={Boolean(revoking)}
         onOpenChange={(open) => !open && setRevoking(undefined)}
@@ -483,6 +468,32 @@ const ManageAccessContent = ({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </>
+  );
+};
+
+const ManageAccessContent = ({
+  projectId,
+  target
+}: {
+  projectId: string;
+  target: TManageAccessTarget;
+}) => {
+  const copy = TARGET_COPY[target.type];
+  return (
+    <>
+      <SheetHeader>
+        <SheetTitle badges={<DocumentationLink href={copy.docsUrl} subject={copy.docsSubject} />}>
+          Manage access
+        </SheetTitle>
+        <SheetDescription>{copy.description(target.name)}</SheetDescription>
+      </SheetHeader>
+      <SheetBody>
+        <ManageAccessPanel projectId={projectId} target={target} />
+      </SheetBody>
+      <SheetFooter>
+        <Meta mono={false}>Changes save automatically</Meta>
+      </SheetFooter>
     </>
   );
 };

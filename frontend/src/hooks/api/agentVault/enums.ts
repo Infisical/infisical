@@ -120,7 +120,8 @@ export enum AgentVaultMcpAuthorizationRefusal {
   ChooseOrg = "choose-org",
   SwitchOrg = "switch-org",
   NotAMember = "not-a-member",
-  SubOrg = "sub-org"
+  SubOrg = "sub-org",
+  AppNotAllowed = "app-not-allowed"
 }
 
 /** Whether an app can use a service through an MCP gateway. */
@@ -191,4 +192,13 @@ export enum AgentVaultLlmUnknownUsageReason {
   Incomplete = "incomplete",
   Compressed = "compressed",
   Unrecognized = "unrecognized"
+}
+
+// Kinds of value the server knows how to find. It expands each into patterns before the proxy sees it.
+export enum AgentVaultResponseMaskingPreset {
+  Email = "email",
+  IpAddress = "ip-address",
+  PhoneNumber = "phone-number",
+  CreditCard = "credit-card",
+  Jwt = "jwt"
 }

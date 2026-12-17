@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider, AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { openApiHidden } from "@app/server/lib/schemas";
-import { AppConnection, AWSRegion } from "@app/services/app-connection/app-connection-enums";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 import {
@@ -69,7 +69,7 @@ export const UpdateAwsElasticLoadBalancerPkiSyncSchema = z.object({
 
 export const AwsElasticLoadBalancerPkiSyncListItemSchema = z.object({
   name: z.literal("AWS Elastic Load Balancer"),
-  connection: z.literal(AppConnection.AWS),
+  connection: z.literal(AppConnectionProvider.AWS),
   destination: z.literal(PkiSync.AwsElasticLoadBalancer),
   canImportCertificates: z.literal(false),
   canRemoveCertificates: z.literal(false)

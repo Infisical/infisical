@@ -289,7 +289,7 @@ const buildService = ({
       find: vi.fn().mockResolvedValue([]),
       findById: vi.fn().mockResolvedValue({ firstName: "Ada", lastName: "Lovelace" })
     },
-    identityDAL: { findById: vi.fn() },
+    machineIdentityService: { findById: vi.fn() },
     auditLogService: { createAuditLog: vi.fn().mockResolvedValue(undefined) }
   };
   Object.assign(signerIssuanceService, {

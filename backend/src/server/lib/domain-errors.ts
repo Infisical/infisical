@@ -5,6 +5,7 @@ import {
   EntityNotFoundError,
   PermissionDeniedError,
   QuotaExceededError,
+  RateLimitedError,
   RuleViolationError,
   StateConflictError
 } from "@app/domains/lib/errors";
@@ -17,6 +18,7 @@ import {
   InternalServerError,
   NotFoundError,
   PermissionBoundaryError,
+  RateLimitError,
   UnauthorizedError
 } from "@app/lib/errors";
 
@@ -36,6 +38,8 @@ export const toHttpError = (error: Error): Error => {
   if (error instanceof DependencyTimeoutError) return new GatewayTimeoutError(props);
   // Answered as a 429 named DailyQuotaExceeded, whatever name the domain gave it.
   if (error instanceof QuotaExceededError) return new DailyQuotaExceededError({ message: error.message });
+  // Answered as a 429 named RateLimitExceeded, whatever name the domain gave it, and counted as a rate-limit hit.
+  if (error instanceof RateLimitedError) return new RateLimitError({ message: error.message });
   // Same body as a CASL denial: error "PermissionDenied", the refused action and subject, and the matched rules.
   if (error instanceof PermissionDeniedError && error.isBoundaryRefusal)
     return new PermissionBoundaryError({ ...props, details: error.details });

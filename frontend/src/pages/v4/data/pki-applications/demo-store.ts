@@ -1,3 +1,10 @@
+import {
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  ApproverType,
+  EnforcementLevel,
+  type TApprovalPolicy
+} from "@app/hooks/api/approvalPolicies/types";
 import type { TCertificateRequestListItem } from "@app/hooks/api/certificates/types";
 import type {
   TPkiApplication,
@@ -79,6 +86,126 @@ const idOf = (name: string) =>
 const PAYMENTS = idOf("payments-api");
 const PLATFORM = idOf("platform-core");
 const IOT = idOf("iot-fleet");
+
+export const demoApplicationIdOf = idOf;
+
+const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+
+export const demoApplicationPolicies = createFixtureStore<TApprovalPolicy[]>([
+  {
+    id: "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e71",
+    projectId: DEMO_PROJECT_ID,
+    name: "Production TLS review",
+    maxRequestTtl: "7d",
+    type: ApprovalPolicyType.CertRequest,
+    conditions: { version: 1, conditions: [{ profileNames: ["tls-server"] }] },
+    constraints: { version: 1, constraints: {} },
+    steps: [
+      {
+        name: "Security review",
+        requiredApprovals: 1,
+        notifyApprovers: true,
+        approvers: [{ type: ApproverType.Group, id: "group-platform-security" }]
+      },
+      {
+        name: "Service owner",
+        requiredApprovals: 1,
+        notifyApprovers: true,
+        approvers: [{ type: ApproverType.User, id: "user-maya-chen" }]
+      }
+    ],
+    bypassForMachineIdentities: true,
+    enforcementLevel: EnforcementLevel.Hard,
+    bypassers: [],
+    scopeType: ApprovalPolicyScope.PkiApplication,
+    scopeId: PAYMENTS,
+    createdAt: ago(24 * 30),
+    updatedAt: ago(24 * 4)
+  },
+  {
+    id: "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e72",
+    projectId: DEMO_PROJECT_ID,
+    name: "Client certificates",
+    maxRequestTtl: null,
+    type: ApprovalPolicyType.CertRequest,
+    conditions: { version: 1, conditions: [{ profileNames: ["mtls-client", "code-signing"] }] },
+    constraints: { version: 1, constraints: {} },
+    steps: [
+      {
+        name: null,
+        requiredApprovals: 2,
+        notifyApprovers: true,
+        approvers: [
+          { type: ApproverType.User, id: "user-maya-chen" },
+          { type: ApproverType.User, id: "user-jonas-weber" }
+        ]
+      }
+    ],
+    enforcementLevel: EnforcementLevel.Hard,
+    bypassers: [],
+    scopeType: ApprovalPolicyScope.Project,
+    scopeId: DEMO_PROJECT_ID,
+    createdAt: ago(24 * 90),
+    updatedAt: ago(24 * 90)
+  },
+  {
+    id: "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e73",
+    projectId: DEMO_PROJECT_ID,
+    name: "Production TLS revocation",
+    isActive: true,
+    maxRequestTtl: "3d",
+    type: ApprovalPolicyType.CertRevocation,
+    conditions: { version: 1, conditions: [{ profileNames: ["tls-server"] }] },
+    constraints: { version: 1, constraints: {} },
+    steps: [
+      {
+        name: "Security review",
+        requiredApprovals: 1,
+        notifyApprovers: true,
+        approvers: [{ type: ApproverType.Group, id: "group-platform-security" }]
+      }
+    ],
+    bypassForMachineIdentities: false,
+    enforcementLevel: EnforcementLevel.Hard,
+    bypassers: [],
+    scopeType: ApprovalPolicyScope.PkiApplication,
+    scopeId: PAYMENTS,
+    createdAt: ago(24 * 6),
+    updatedAt: ago(24 * 6)
+  },
+  {
+    id: "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e74",
+    projectId: DEMO_PROJECT_ID,
+    name: "Production TLS deletion",
+    isActive: true,
+    maxRequestTtl: "3d",
+    type: ApprovalPolicyType.CertDeletion,
+    conditions: { version: 1, conditions: [{ profileNames: ["tls-server"] }] },
+    constraints: { version: 1, constraints: {} },
+    steps: [
+      {
+        name: "Security review",
+        requiredApprovals: 1,
+        notifyApprovers: true,
+        approvers: [{ type: ApproverType.Group, id: "group-platform-security" }]
+      }
+    ],
+    bypassForMachineIdentities: false,
+    enforcementLevel: EnforcementLevel.Hard,
+    bypassers: [],
+    scopeType: ApprovalPolicyScope.PkiApplication,
+    scopeId: PAYMENTS,
+    createdAt: ago(24 * 3),
+    updatedAt: ago(24 * 3)
+  }
+]);
+
+export const demoPolicyApplication: Record<string, string> = {
+  "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e71": PAYMENTS,
+  "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e72": PAYMENTS,
+  "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e73": PAYMENTS,
+  "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e74": PAYMENTS
+};
 
 const attachment = (
   applicationId: string,
@@ -253,8 +380,6 @@ export const demoMembers = createFixtureStore<TPkiApplicationMember[]>([
     createdAt: "2026-08-20T09:00:00Z"
   })
 ]);
-
-const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 
 type DemoCertificateRequest = TCertificateRequestListItem & {
   applicationId: string | null;

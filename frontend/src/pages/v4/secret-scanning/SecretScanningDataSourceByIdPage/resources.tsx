@@ -344,7 +344,6 @@ export const ResourcesTab = ({ dataSource }: { dataSource: TSecretScanningDataSo
             params: { orgId, type: dataSource.type, dataSourceId: dataSource.id },
             search: { resourceId: row.id }
           }}
-          chevron={false}
         >
           <code>{row.name}</code>
         </RowLink>

@@ -11,6 +11,7 @@ const toModel = (row: TIacRunJobs) =>
     id: row.id,
     runId: row.runId,
     projectId: row.projectId,
+    stackId: row.stackId,
     type: row.type as IacRunJobType,
     status: row.status as IacRunJobStatus,
     isSpeculative: row.isSpeculative,
@@ -59,10 +60,12 @@ export class IacRunJobStore implements TIacRunJobStore {
     try {
       const job = TableName.IacRunJob;
       const projectSettings = TableName.IacProjectSettings;
+      const stack = TableName.IacStack;
       // Read from the primary: a job queued a moment ago must be claimable now, and a stale lock would hide it.
       const rows = await this.connection
         .writer()(job)
         .join(projectSettings, `${projectSettings}.projectId`, `${job}.projectId`)
+        .join(stack, `${stack}.id`, `${job}.stackId`)
         .join(TableName.Project, `${TableName.Project}.id`, `${job}.projectId`)
         .where(`${job}.status`, IacRunJobStatus.Queued)
         // A deleted project keeps its rows until cleanup, and nobody can open it to stop a run.
@@ -71,15 +74,15 @@ export class IacRunJobStore implements TIacRunJobStore {
           void qb.where(`${projectSettings}.gatewayId`, gatewayId);
           if (gatewayPoolIds.length) void qb.orWhereIn(`${projectSettings}.gatewayPoolId`, gatewayPoolIds);
         })
-        // Speculative plans ignore the project lock. Everything else waits until the lock is free or is its run's.
+        // Speculative plans ignore the stack's lock. Everything else waits until the lock is free or is its run's.
         .andWhere((qb) => {
           void qb
             .where(`${job}.isSpeculative`, true)
-            .orWhereNull(`${projectSettings}.lockId`)
-            .orWhereRaw(`??.?? = ??.??`, [projectSettings, "lockedByRunId", job, "runId"]);
+            .orWhereNull(`${stack}.lockId`)
+            .orWhereRaw(`??.?? = ??.??`, [stack, "lockedByRunId", job, "runId"]);
         })
         // Speculative plans last: a backlog of pull request plans must not keep a gateway from an apply that holds
-        // its project's lock while it waits.
+        // its stack's lock while it waits.
         .orderBy([
           { column: `${job}.isSpeculative`, order: "asc" },
           { column: `${job}.createdAt`, order: "asc" },
@@ -134,7 +137,7 @@ export class IacRunJobStore implements TIacRunJobStore {
 
   async save(job: IacRunJob): Promise<void> {
     try {
-      const { id, runId, projectId, createdAt, ...changes } = job.toJSON();
+      const { id, runId, projectId, stackId, createdAt, ...changes } = job.toJSON();
       await this.connection.writer()(TableName.IacRunJob).where({ id }).update(changes);
     } catch (error) {
       throw new DatabaseError({ error, name: "IacRunJob: save" });

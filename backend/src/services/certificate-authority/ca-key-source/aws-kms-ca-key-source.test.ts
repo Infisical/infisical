@@ -18,6 +18,7 @@ import { Certificate } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 
 import { ProjectType } from "@app/db/schemas";
+import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { FakeInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/testing/fake-instance-config-service";
 import { TPlanFeatures } from "@app/domains/platform/license/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
@@ -27,8 +28,6 @@ import { opensslDerivePublicKey, opensslGenpkey, verifyPqcOpenSSLAvailability } 
 import { SigningAlgorithm } from "@app/lib/crypto/sign/types";
 import { wrapRsaPkcs1DigestInfo } from "@app/lib/csr/pkcs11-algorithm-map";
 import { BadRequestError } from "@app/lib/errors";
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
-import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 import { CertKeySource } from "@app/services/signer/signer-enums";
 
@@ -39,15 +38,25 @@ vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
 
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
-  decryptAppConnection: vi.fn(async (connection: unknown) => connection)
-}));
-
-vi.mock("@app/services/app-connection/aws/aws-connection-fns", () => ({
-  getAwsConnectionConfig: vi.fn(async (_connection: unknown, _instanceConfigService: unknown, region: string) => ({
+// AwsClient.getConfig, called with the client's connection and instance config service ahead of its own arguments
+const getAwsConfig = vi.hoisted(() =>
+  vi.fn(async (_connection: unknown, _instanceConfigService: unknown, region: unknown) => ({
     credentials: { accessKeyId: "test", secretAccessKey: "test" },
     region
   }))
+);
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
+  AwsClient: class {
+    constructor(
+      private readonly connection: unknown,
+      private readonly instanceConfigService: unknown
+    ) {}
+
+    getConfig(region?: unknown) {
+      return getAwsConfig(this.connection, this.instanceConfigService, region);
+    }
+  }
 }));
 
 const KEY_ARN = "arn:aws:kms:us-east-1:111122223333:key/0b7fd7dd-bac6-4ef2-8790-7413567cad8c";
@@ -204,8 +213,11 @@ const opensslVerifySelfSigned = (certificate: x509.X509Certificate) => {
 };
 
 const buildDeps = (plan: Record<string, unknown> = { pkiAwsKmsSigning: true }) => ({
-  appConnectionDAL: { findById: vi.fn(async () => ({ id: "conn", app: "aws", orgId: "org" })) } as never,
-  appConnectionService: { validateAppConnectionUsageById: vi.fn() } as never,
+  connectionAccessService: {
+    reveal: vi.fn(async () => ({ id: "conn", app: "aws", orgId: "org" })),
+    findById: vi.fn(async () => ({ id: "conn", name: "prod-aws", app: "aws", orgId: "org" })),
+    connectForProject: vi.fn()
+  } as never,
   kmsDataKeyService: {} as never,
   instanceConfigService: new FakeInstanceConfigService(),
   projectDAL: { findById: vi.fn(async () => ({ id: "project", orgId: "org" })) } as never,
@@ -255,7 +267,7 @@ describe("AWS KMS CA key source", () => {
 
     expect(createCalls[0]).toMatchObject({ KeySpec: "RSA_2048", KeyUsage: "SIGN_VERIFY" });
     expect(reference).toEqual({ appConnectionId: "conn", externalKeyId: KEY_ARN, publicKeySpki });
-    expect(getAwsConnectionConfig).toHaveBeenCalledWith(
+    expect(getAwsConfig).toHaveBeenCalledWith(
       expect.objectContaining({ projectType: ProjectType.CertificateManager }),
       expect.anything(),
       AWSRegion.US_EAST_1
@@ -391,6 +403,40 @@ describe("AWS KMS CA key source", () => {
         input: { appConnectionId: "conn", region: AWSRegion.US_EAST_1 }
       })
     ).rejects.toThrow(/kms:CreateKey/);
+  });
+
+  test("describes a key without decrypting its connection, so a KMS outage can't block reading the CA", async () => {
+    // Setup
+    const deps = buildDeps();
+    const provider = awsKmsCaKeySourceFactory(deps);
+    const keyArn = "arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab";
+
+    // Action
+    const described = await provider.describeKey({
+      reference: { appConnectionId: "conn", externalKeyId: keyArn } as never
+    });
+
+    // Assert
+    const access = deps.connectionAccessService as unknown as Record<"reveal" | "findById", ReturnType<typeof vi.fn>>;
+    expect(described).toMatchObject({ appConnectionId: "conn", appConnectionName: "prod-aws", externalKeyId: keyArn });
+    expect(access.findById).toHaveBeenCalledWith("conn");
+    expect(access.reveal).not.toHaveBeenCalled();
+  });
+
+  test("refuses a connection that is not AWS without decrypting it", async () => {
+    const deps = buildDeps();
+    const access = deps.connectionAccessService as unknown as Record<"reveal" | "findById", ReturnType<typeof vi.fn>>;
+    access.findById.mockResolvedValue({ id: "conn", name: "prod-gcp", app: "gcp", orgId: "org" });
+
+    await expect(
+      awsKmsCaKeySourceFactory(deps).createKey({
+        projectId: "project",
+        caName: "root-ca",
+        keyAlgorithm: CertKeyAlgorithm.RSA_2048,
+        input: { appConnectionId: "conn", region: AWSRegion.US_EAST_1 }
+      })
+    ).rejects.toThrow("is not an AWS connection");
+    expect(access.reveal).not.toHaveBeenCalled();
   });
 
   test("releasing a key schedules its deletion with a 30-day window", async () => {

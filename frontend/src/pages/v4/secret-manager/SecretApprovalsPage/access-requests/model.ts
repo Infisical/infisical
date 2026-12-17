@@ -1,15 +1,15 @@
 import type { IconName } from "@infisical/cipher/ui/icon";
 import { format } from "date-fns";
 
-import type { TAccessApprovalRequest } from "@app/hooks/api/accessApproval/types";
-import { DelegatedApprovalRequestStatus } from "@app/hooks/api/delegatedApprovals/enums";
-import { EnforcementLevel } from "@app/hooks/api/policies/enums";
-import { ApprovalStatus } from "@app/hooks/api/secretApprovalRequest/types";
 import {
   formatAccessDuration,
   getAccessRequestState,
   parseAccessDurationMs
-} from "@app/pages/secret-manager/SecretApprovalsPage/components/AccessApprovalRequest/AccessApprovalRequest.utils";
+} from "@app/helpers/accessApprovalRequest";
+import type { TAccessApprovalRequest } from "@app/hooks/api/accessApproval/types";
+import { DelegatedApprovalRequestStatus } from "@app/hooks/api/delegatedApprovals/enums";
+import { EnforcementLevel } from "@app/hooks/api/policies/enums";
+import { ApprovalStatus } from "@app/hooks/api/secretApprovalRequest/types";
 
 export type RequestDisplay = {
   label: string;

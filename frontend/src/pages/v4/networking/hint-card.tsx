@@ -10,11 +10,13 @@ export const Hint = ({ children }: { children: ReactNode }) => (
 export const HintCard = ({
   trigger,
   children,
-  asChild = false
+  asChild = false,
+  align = "start"
 }: {
   trigger: ReactNode;
   children: ReactNode;
   asChild?: boolean;
+  align?: "start" | "center" | "end";
 }) => {
   const [open, setOpen] = useState(false);
   return (
@@ -34,7 +36,7 @@ export const HintCard = ({
           </button>
         )}
       </HoverCardTrigger>
-      <HoverCardContent align="start">{children}</HoverCardContent>
+      <HoverCardContent align={align}>{children}</HoverCardContent>
     </HoverCard>
   );
 };

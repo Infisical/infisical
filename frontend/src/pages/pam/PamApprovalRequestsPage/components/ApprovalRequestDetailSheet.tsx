@@ -15,6 +15,7 @@ import {
 } from "@app/components/v3";
 import { ConfirmationAlertDialog } from "@app/components/v3/platform";
 import { useUser } from "@app/context";
+import { formatAccessDurationLimit, isAccessDurationCapped } from "@app/helpers/pamAccessDuration";
 import {
   PamAccessRequestDecision,
   PamAccessRequestStatus,
@@ -24,7 +25,6 @@ import {
 } from "@app/hooks/api/pam";
 import { TPamAccessRequest } from "@app/hooks/api/pam/types";
 
-import { formatAccessDurationLimit, isAccessDurationCapped } from "../../components/accessDuration";
 import { AccountPlatformIcon } from "../../components/AccountPlatformIcon";
 import { getRequestStatusInfo, isGrantActive } from "../../components/approvalRequestStatus";
 import {

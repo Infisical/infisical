@@ -4,7 +4,7 @@ import {
   TDelegatedApprovalPolicies,
   TDelegatedApprovalRequests
 } from "@app/db/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 
@@ -16,7 +16,7 @@ import { TDelegatedApprovalProviderDetails, TDelegatedApprovalRequestDetails } f
 export type TDelegatedApprovalListItem = {
   name: string;
   type: DelegatedApprovalPolicyType;
-  connection: AppConnection;
+  connection: AppConnectionProvider;
 };
 
 export type TDelegatedApprovalPolicy = Omit<TDelegatedApprovalPolicies, "type"> & {

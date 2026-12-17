@@ -34,7 +34,6 @@ import {
   FolderMenu,
   useAccountOverlays
 } from "./account-rows";
-import { needsAccessRequest } from "./launch-command";
 
 const route = v4Path("/organizations/$orgId/pam/accounts/");
 export const PAM_ACCOUNTS_DOCS =
@@ -273,8 +272,6 @@ export const PamAccountsPage = () => {
           loadingRows={5}
           getRowId={(row) => `${row.kind}-${row.id}`}
           getRowChildren={childrenOf}
-          onRowActivate={(row) => row.kind === "account" && overlays.openLaunch(row.account)}
-          isRowActivatable={(row) => row.kind === "account" && needsAccessRequest(row.account)}
           rowLabel={(row) => {
             if (row.kind === "my-accounts") return "My accounts";
             return row.kind === "folder" ? row.folder.name : row.account.name;

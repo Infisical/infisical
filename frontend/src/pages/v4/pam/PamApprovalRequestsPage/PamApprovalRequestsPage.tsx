@@ -78,7 +78,7 @@ export const PamApprovalRequestsPage = () => {
       render: (request) => (
         <RowLink
           link={{ to: route, params: { orgId }, search: { requestId: request.id } }}
-          chevron={false}
+          opens="panel"
         >
           {request.requesterName}
         </RowLink>

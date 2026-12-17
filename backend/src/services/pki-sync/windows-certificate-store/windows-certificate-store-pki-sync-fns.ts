@@ -2,6 +2,12 @@
 import RE2 from "re2";
 
 import {
+  AppConnectionProvider,
+  TConnectionAccessService,
+  TStoredAppConnection,
+  WinRMClient
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TGatewayConnectionService,
   TGatewayReadService,
   TGatewayRoutingService,
@@ -14,9 +20,6 @@ import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import { executeWinRMGatewayOperation } from "@app/services/app-connection/winrm";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import {
@@ -123,6 +126,7 @@ type TWindowsCertificateStorePkiSyncFactoryDeps = {
   kmsDataKeyService: TKmsDataKeyService;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "findOne">;
   kmsKeyService: TKmsKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "revealStored">;
 };
 
 type TGatewayDeps = TGatewayServices;
@@ -449,14 +453,10 @@ const runStoreScript = async <T = TStoreSyncResult>(
 
   let result: WinRmRunCommandResult;
   try {
-    result = await executeWinRMGatewayOperation<WinRmRunCommandResult>(
-      {
-        ...target,
-        endpoint: WinRmRpcEndpoint.RunCommand,
-        params: { command: script, timeoutMs: WINDOWS_STORE_COMMAND_TIMEOUT_MS }
-      },
-      gatewayDeps
-    );
+    result = await new WinRMClient(target, gatewayDeps).execute<WinRmRunCommandResult>({
+      endpoint: WinRmRpcEndpoint.RunCommand,
+      params: { command: script, timeoutMs: WINDOWS_STORE_COMMAND_TIMEOUT_MS }
+    });
   } catch (err) {
     if (OLD_GATEWAY_COMMAND_LIMIT.test((err as Error)?.message ?? "")) {
       throw new PkiSyncError({
@@ -596,7 +596,8 @@ export const windowsCertificateStorePkiSyncFactory = ({
   keyStore,
   kmsDataKeyService,
   certificateSecretDAL,
-  kmsKeyService
+  kmsKeyService,
+  connectionAccessService
 }: TWindowsCertificateStorePkiSyncFactoryDeps) => {
   const gatewayDeps = { gatewayConnectionService, gatewayRoutingService, gatewayReadService, keyStore };
 
@@ -652,23 +653,17 @@ export const windowsCertificateStorePkiSyncFactory = ({
   ): Promise<string | undefined> => {
     const { connection } = sync;
     let host: string | undefined;
-    if (connection.app === AppConnection.LDAP) {
+    if (connection.app === AppConnectionProvider.LDAP) {
       host = (sync.destinationConfig as Partial<TWindowsCertificateStorePkiSyncConfig>)?.host;
-    } else if (connection.app === AppConnection.WinRM && sync.connectionId === self.connectionId) {
+    } else if (connection.app === AppConnectionProvider.WinRM && sync.connectionId === self.connectionId) {
       host = String(self.connection.credentials.host ?? "");
-    } else if (connection.app === AppConnection.WinRM && Buffer.isBuffer(connection.encryptedCredentials)) {
-      const { encryptedCredentials } = connection;
+    } else if (connection.app === AppConnectionProvider.WinRM && Buffer.isBuffer(connection.encryptedCredentials)) {
       const cacheKey = sync.connectionId ?? `sync:${sync.id}`;
       if (!decryptedHosts.has(cacheKey)) {
         decryptedHosts.set(
           cacheKey,
-          decryptAppConnectionCredentials({
-            orgId: connection.orgId,
-            encryptedCredentials,
-            kmsDataKeyService,
-            projectId: connection.projectId
-          }).then(
-            (credentials) => (credentials as { host?: string }).host,
+          connectionAccessService.revealStored(connection as TStoredAppConnection).then(
+            ({ credentials }) => (credentials as { host?: string }).host,
             (error: unknown) => {
               logger.warn(
                 error,

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
+import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { AwsAcmValidationMethod } from "@app/services/certificate-authority/aws-acm-public-ca/aws-acm-public-ca-certificate-authority-enums";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { DIGICERT_MAX_CERTIFICATE_VALIDITY_DAYS } from "@app/services/certificate-authority/digicert/digicert-certificate-authority-enums";
@@ -32,6 +32,13 @@ export const GoDaddyExternalMetadataSchema = z.object({
 
 export type TGoDaddyExternalMetadata = z.infer<typeof GoDaddyExternalMetadataSchema>;
 
+export const GcpCasExternalMetadataSchema = z.object({
+  type: z.literal(CaType.GCP_CAS),
+  certificateName: z.string().trim().min(1)
+});
+
+export type TGcpCasExternalMetadata = z.infer<typeof GcpCasExternalMetadataSchema>;
+
 export const ZeroSslExternalMetadataSchema = z.object({
   type: z.literal(CaType.ZEROSSL),
   certificateId: z.string().trim().min(1),
@@ -44,6 +51,7 @@ export const ExternalMetadataSchema = z.discriminatedUnion("type", [
   AwsAcmPublicCaExternalMetadataSchema,
   DigiCertExternalMetadataSchema,
   GoDaddyExternalMetadataSchema,
+  GcpCasExternalMetadataSchema,
   ZeroSslExternalMetadataSchema
 ]);
 
@@ -116,5 +124,6 @@ export const CA_TYPE_LABEL: Record<CaType, string> = {
   [CaType.DIGICERT]: "DigiCert CertCentral",
   [CaType.VENAFI_TPP]: "Venafi TPP",
   [CaType.GODADDY]: "GoDaddy",
+  [CaType.GCP_CAS]: "Google Cloud CA Service",
   [CaType.ZEROSSL]: "ZeroSSL"
 };

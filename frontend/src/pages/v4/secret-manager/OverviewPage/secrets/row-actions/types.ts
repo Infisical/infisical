@@ -38,7 +38,7 @@ export type RowAction =
       action: "validate" | "credentials" | "rotate" | "reconcile" | "edit" | "delete";
       entry: Of<"rotation">;
     }
-  | { kind: "honey"; action: "details" | "edit" | "revoke"; entry: Of<"honey"> }
+  | { kind: "honey"; action: "details" | "edit" | "revoke" | "delete"; entry: Of<"honey"> }
   | { kind: "proxy"; action: "edit" | "delete"; entry: Of<"proxy"> };
 
 export type RowActionTone = "ok" | "bad" | "neutral";

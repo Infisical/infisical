@@ -12,11 +12,11 @@ import {
   ProjectPermissionIdentityActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { RoleTemplates } from "@app/helpers/projectRolePermissions";
 import { AGENT_VAULT_PRODUCT_ROLE_OPTIONS } from "@app/helpers/roles";
 import { UNIVERSAL_AUTH_DEFAULTS } from "@app/hooks/api/identities/constants";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { ProjectMembershipRole, type TProjectPermission } from "@app/hooks/api/roles/types";
-import { RoleTemplates } from "@app/pages/project/RoleDetailsBySlugPage/components/ProjectRoleModifySection.utils";
 
 import { useV4Adapter } from "../../data/adapters";
 import { accessLinks } from "../links";

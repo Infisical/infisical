@@ -16,6 +16,7 @@ import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Meta } from "@infisical/cipher/ui/text";
 import { Tooltip, TooltipProvider, TooltipText } from "@infisical/cipher/ui/tooltip";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
@@ -148,14 +149,9 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
       minWidth: 240,
       text: (skill) => skill.name,
       render: (skill) => (
-        <Button
-          variant="link"
-          underline="hover"
-          title={skill.name}
-          onClick={() => openSheet(skill.id)}
-        >
+        <RowButton title={skill.name} onClick={() => openSheet(skill.id)}>
           {skill.name}
-        </Button>
+        </RowButton>
       ),
       secondary: (skill) => descriptionLine(skill.description)
     },
@@ -306,8 +302,6 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
           getRowId={(skill) => skill.id}
           rowLabel={(skill) => skill.name}
           rowActions={rowActions}
-          // v4-check-ignore row-activate-navigates -- opens the skill sheet in place; the search param only keeps it addressable
-          onRowActivate={(skill) => openSheet(skill.id)}
           focusedRowId={skillId}
           empty={empty}
           pagination={

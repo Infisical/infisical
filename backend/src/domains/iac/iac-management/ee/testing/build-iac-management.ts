@@ -59,16 +59,22 @@ export const createIacProject = async (
   };
 
   const admin = await member(ProjectMembershipRole.Admin);
-  await iac.iacProjectSettingsService.updateProjectSettings({
+  await iac.iacProjectSettingsService.setExecutor({
     actor: admin,
     projectId: project.id,
-    settings: { autoApply },
     executor: { gatewayId: gateway.id, gatewayPoolId: null }
+  });
+  const stack = await iac.iacStackService.createStack({
+    actor: admin,
+    projectId: project.id,
+    name: "default",
+    settings: { autoApply }
   });
 
   return {
     org,
     projectId: project.id,
+    stackId: stack.id,
     admin,
     member,
     scope: { gatewayId: gateway.id, gatewayPoolIds: [] as string[] }

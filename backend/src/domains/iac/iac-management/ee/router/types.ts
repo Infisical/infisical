@@ -8,6 +8,7 @@ import { TIacExecutorScope } from "../services/dependencies";
 import { TIacExecutorService, TIacJobSpec } from "../services/executor/service";
 import { TIacProjectSettingsService } from "../services/project-settings/service";
 import { TIacRunService } from "../services/run/service";
+import { TIacStackService } from "../services/stack/service";
 import { TIacStateService } from "../services/state/service";
 import { TIacVariableService } from "../services/variable/service";
 import { TIacVcsConnectionService } from "../services/vcs-connection/service";
@@ -15,15 +16,15 @@ import { TIacVcsConnectionService } from "../services/vcs-connection/service";
 // What the routes need from gateways and the repository host, which no domain owns yet. Implemented outside the
 // domain; each method does its own outside call and then calls the domain's services.
 export type TIacIntegrations = {
-  updateProjectSettings(input: {
+  setExecutor(input: {
     actor: TActorContext;
     projectId: string;
-    settings?: Parameters<TIacProjectSettingsService["updateProjectSettings"]>[0]["settings"];
-    executor?: { gatewayId: string | null; gatewayPoolId: string | null };
+    executor: { gatewayId: string | null; gatewayPoolId: string | null };
   }): Promise<IacProjectSettings>;
   startRun(input: {
     actor: TActorContext;
     projectId: string;
+    stackId: string;
     kind: IacRunKind;
     message?: string;
     branch?: string;
@@ -34,7 +35,6 @@ export type TIacIntegrations = {
     appConnectionId: string;
     repository: string;
     branch: string;
-    triggerPaths: string[];
     speculativePlansEnabled: boolean;
     postPlanComments: boolean;
   }): Promise<IacVcsConnection>;
@@ -53,6 +53,7 @@ export type TIacIntegrations = {
 
 export type TIacRouterServices = {
   iacProjectSettingsService: TIacProjectSettingsService;
+  iacStackService: TIacStackService;
   iacVariableService: TIacVariableService;
   iacRunService: TIacRunService;
   iacStateService: TIacStateService;

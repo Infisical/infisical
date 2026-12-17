@@ -3,7 +3,7 @@ import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
 import { XIcon } from "lucide-react";
 
-import { isDefaultedToV4, isV4Enforced } from "@app/helpers/v4AppFlag";
+import { isDefaultedToV4 } from "@app/helpers/v4AppFlag";
 import { useV4Flags } from "@app/helpers/v4Flags";
 import { isOrgInV4Rollout } from "@app/helpers/v4Rollout";
 import { analytics, AnalyticsEvent } from "@app/lib/analytics";
@@ -42,18 +42,17 @@ export const useClassicSwitchInTopBar = () => {
   const flags = useV4Flags();
   const rolloutOrgId = currentOrg?.rootOrgId ?? organization.id;
   const inRollout = isOrgInV4Rollout(rolloutOrgId, serverConfig?.v4RolloutPercentage);
-  return live && (inRollout || flags.prominentSwitch || isDefaultedToV4() || isV4Enforced());
+  return live && (inRollout || flags.prominentSwitch || isDefaultedToV4());
 };
 
 /** Greets someone v4 opened by default, until they dismiss it or choose a UI themselves. */
 export function V4WelcomeCard() {
   const live = useV4Mode() === "live";
   const { organization } = useV4Session();
-  const { defaultCohort } = useV4Flags();
   const [dismissed, setDismissed] = useState(() =>
     readFlag(window.localStorage, WELCOME_DISMISSED_KEY)
   );
-  const visible = live && defaultCohort && isDefaultedToV4() && !dismissed;
+  const visible = live && isDefaultedToV4() && !dismissed;
 
   useEffect(() => {
     if (!visible || readFlag(window.sessionStorage, WELCOME_VIEWED_KEY)) return;

@@ -1,7 +1,7 @@
 import { PropsWithChildren, useLayoutEffect } from "react";
 import type { Decorator } from "@storybook/react-vite";
 
-import { ThemeProvider } from "../../src/components/v3/platform/ThemeProvider";
+import { ThemeProvider } from "../../src/context/ThemeContext";
 
 export const productAccents = [
   { value: "sm", title: "Secrets Management" },

@@ -1,5 +1,5 @@
+import { hasActiveProjectAdminRole } from "@app/helpers/folderAccessSection";
 import { ProjectType } from "@app/hooks/api/projects/types";
-import { hasActiveProjectAdminRole } from "@app/pages/project/components/FolderAccessSection/folder-access-section.utils";
 
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
