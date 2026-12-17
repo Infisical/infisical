@@ -1,5 +1,14 @@
 import type { TTransaction } from "@app/domains/lib/transactions";
-import type { TApprovalGrantSpec, TApprovalGrantView, TApprovalReads } from "@app/domains/platform/approvals/ce/module";
+import type {
+  TApprovalDecisionService,
+  TApprovalGrantService,
+  TApprovalGrantSpec,
+  TApprovalGrantView,
+  TApprovalLifecycleService,
+  TApprovalPolicyService,
+  TApprovalReads,
+  TApprovalRequestService
+} from "@app/domains/platform/approvals/ce/module";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -10,14 +19,6 @@ import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-grou
 import { TActorInput } from "@app/lib/types";
 import { TQueueServiceFactory } from "@app/queue";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
-import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
-import {
-  TApprovalRequestApprovalsDALFactory,
-  TApprovalRequestDALFactory,
-  TApprovalRequestGrantsDALFactory,
-  TApprovalRequestStepEligibleApproversDALFactory,
-  TApprovalRequestStepsDALFactory
-} from "@app/services/approval-policy/approval-request-dal";
 import { TSecretAccessApprovalGlobalResource } from "@app/services/approval-policy/secret-access/secret-access-policy-factory";
 import { TDelegatedApprovalServiceFactory } from "@app/services/delegated-approval/delegated-approval-service";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
@@ -100,14 +101,8 @@ export type TSecretAccessApprovalRequestServiceFactoryDep = {
   secretsPermissionService: TSecretsPermissionService;
   userDAL: Pick<TUserDALFactory, "find" | "findById">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find" | "findGroupMembershipsByUserIdInOrg">;
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "create" | "transaction" | "findByIdForUpdate" | "updateById">;
-  approvalRequestStepsDAL: Pick<TApprovalRequestStepsDALFactory, "create" | "find" | "updateById">;
-  approvalRequestStepEligibleApproversDAL: Pick<TApprovalRequestStepEligibleApproversDALFactory, "create" | "find">;
-  approvalRequestApprovalsDAL: Pick<TApprovalRequestApprovalsDALFactory, "create" | "find">;
-  approvalRequestGrantsDAL: Pick<TApprovalRequestGrantsDALFactory, "updateById" | "findByIdForUpdate">;
-  additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
+  additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete" | "transaction">;
   secretAccessApprovalPolicyDAL: Pick<TSecretAccessApprovalPolicyDALFactory, "findSecretAccessPolicies">;
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findByIdForShare" | "findStepsByPolicyId">;
   secretAccessApprovalRequestDAL: Pick<
     TSecretAccessApprovalRequestDALFactory,
     | "findSecretAccessRequestById"
@@ -130,8 +125,12 @@ export type TSecretAccessApprovalRequestServiceFactoryDep = {
   queueService: Pick<TQueueServiceFactory, "queue">;
   secretAccessApprovalGlobalResource: Pick<
     TSecretAccessApprovalGlobalResource,
-    "canAccess" | "validateConstraints" | "prepareGrant" | "afterGrantIssued" | "matchPolicy"
+    "canAccess" | "validateConstraints" | "matchPolicy"
   >;
   approvalReads: TApprovalReads;
-  approvalGrantIssuer: TApprovalGrantIssuer;
+  approvalPolicyService: Pick<TApprovalPolicyService, "within">;
+  approvalRequestService: Pick<TApprovalRequestService, "within">;
+  approvalDecisionService: Pick<TApprovalDecisionService, "approveRequest" | "rejectRequest">;
+  approvalGrantService: Pick<TApprovalGrantService, "within">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "expireRequestIfOverdue" | "cancelPendingRequest">;
 };

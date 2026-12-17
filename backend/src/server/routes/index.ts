@@ -253,7 +253,6 @@ import {
 import {
   approvalRequestApprovalsDALFactory,
   approvalRequestDALFactory,
-  approvalRequestGrantsDALFactory,
   approvalRequestStepEligibleApproversDALFactory,
   approvalRequestStepsDALFactory
 } from "@app/services/approval-policy/approval-request-dal";
@@ -1422,7 +1421,6 @@ export const registerRoutes = async (
 
   const kmipServerDAL = kmipServerDALFactory(db);
 
-  const approvalRequestGrantsDAL = approvalRequestGrantsDALFactory(db);
   const approvalRequestStepsDAL = approvalRequestStepsDALFactory(db);
   const approvalRequestStepEligibleApproversDAL = approvalRequestStepEligibleApproversDALFactory(db);
   const secretChangeRequestDAL = secretChangeRequestDALFactory(db);
@@ -2649,15 +2647,9 @@ export const registerRoutes = async (
     projectEnvDAL,
     userDAL,
     userGroupMembershipDAL,
-    approvalRequestDAL,
-    approvalRequestStepsDAL,
-    approvalRequestStepEligibleApproversDAL,
-    approvalRequestApprovalsDAL,
-    approvalRequestGrantsDAL,
     additionalPrivilegeDAL,
     secretAccessApprovalPolicyDAL,
     secretAccessApprovalRequestDAL,
-    approvalPolicyDAL,
     delegatedApprovalService,
     smtpService,
     inAppNotificationService,
@@ -2665,7 +2657,11 @@ export const registerRoutes = async (
     queueService,
     secretAccessApprovalGlobalResource,
     approvalReads,
-    approvalGrantIssuer: approvalLifecycleService,
+    approvalPolicyService,
+    approvalRequestService,
+    approvalDecisionService,
+    approvalGrantService,
+    approvalLifecycleService,
     licenseService
   });
 
@@ -2694,18 +2690,13 @@ export const registerRoutes = async (
     projectEnvDAL,
     userDAL,
     groupDAL,
-    approvalPolicyDAL,
-    approvalPolicyStepsDAL,
-    approvalPolicyStepApproversDAL,
-    approvalPolicyBypassersDAL,
     approvalPolicySecretEnvironmentDAL,
     secretAccessApprovalPolicyDAL,
-    approvalRequestDAL,
-    approvalRequestStepsDAL,
-    approvalRequestStepEligibleApproversDAL,
-    approvalRequestGrantsDAL,
     additionalPrivilegeDAL,
-    delegatedApprovalService
+    delegatedApprovalService,
+    approvalPolicyService,
+    approvalRequestService,
+    approvalLifecycleService
   });
 
   const objectStorageService = objectStorageServiceFactory({

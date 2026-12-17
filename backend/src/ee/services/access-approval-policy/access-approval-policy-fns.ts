@@ -2,11 +2,9 @@ import { Knex } from "knex";
 
 import { BadRequestError } from "@app/lib/errors";
 import { groupBy } from "@app/lib/fn";
-import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { TApprovalPolicySecretEnvironmentDALFactory } from "@app/services/approval-policy/approval-policy-dal";
-import { ApprovalRequestGrantStatus, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
+import { ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 import { approverKey, assertStepsCanComplete } from "@app/services/approval-policy/approval-policy-fns";
-import { TApprovalRequestGrantsDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
 type TApprovalPolicyMembershipVerifierFactoryDep = {
@@ -116,32 +114,4 @@ export const buildSecretAccessPolicySteps = <T extends { type: ApproverType; id:
     });
   assertStepsCanComplete(steps);
   return steps;
-};
-
-type TRevokeActiveSecretAccessGrantsDep = {
-  approvalRequestGrantsDAL: Pick<TApprovalRequestGrantsDALFactory, "update">;
-  additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "delete">;
-};
-
-// additional_privileges.grantId is ON DELETE SET NULL, so deleting the policy would leave the temporary access in place.
-export const revokeActiveSecretAccessGrants = async (
-  { requestIds, revokedByUserId }: { requestIds: string[]; revokedByUserId: string | null },
-  { approvalRequestGrantsDAL, additionalPrivilegeDAL }: TRevokeActiveSecretAccessGrantsDep,
-  tx: Knex
-) => {
-  if (!requestIds.length) return;
-
-  const revokedGrants = await approvalRequestGrantsDAL.update(
-    { $in: { requestId: requestIds }, status: ApprovalRequestGrantStatus.Active },
-    {
-      status: ApprovalRequestGrantStatus.Revoked,
-      revokedAt: new Date(),
-      revokedByUserId
-    },
-    tx
-  );
-
-  if (!revokedGrants.length) return;
-
-  await additionalPrivilegeDAL.delete({ $in: { grantId: revokedGrants.map((grant) => grant.id) } }, tx);
 };

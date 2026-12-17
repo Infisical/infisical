@@ -41,6 +41,8 @@ export const secretAccessApprovalGlobalResourceFactory = ({
     cancelRefusedMessage: "This is a secret access request. Manage it from the access requests instead.",
     revokeRefusedMessage: "This grant is for a secret access request. Revoke it from the access request instead.",
 
+    allowsSelfRejection: true,
+
     matchPolicy: async (reads, projectId, inputs) => {
       const { envId, secretPath } = inputs as TSecretAccessPolicyInputs;
       const policies = await reads.listPolicies({ type: ApprovalPolicyType.SecretAccess, projectId });
