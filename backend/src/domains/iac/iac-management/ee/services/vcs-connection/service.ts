@@ -29,7 +29,10 @@ type TVcsSettings = {
   postPlanComments: boolean;
 };
 
-export type TIacWebhookRuns = { started: IacRun[]; superseded: IacRun[] };
+// A pull request a stack would have planned had it changed a path the stack watches.
+export type TIacSkippedPlan = { projectId: string; stackId: string; commitSha: string };
+
+export type TIacWebhookRuns = { started: IacRun[]; superseded: IacRun[]; skipped: TIacSkippedPlan[] };
 
 export type TIacVcsConnectionService = {
   findConnection(input: TProjectInput): Promise<IacVcsConnection | null>;
@@ -40,7 +43,9 @@ export type TIacVcsConnectionService = {
   findConnectionForProject(projectId: string): Promise<IacVcsConnection | null>;
   // Checks the signature against the GitHub App's webhook secret, then starts the run the event calls for in every
   // stack that watches the change, in every project tracking the repository through the installation it came from. `superseded` holds the older
-  // pull request runs those new runs canceled, whose outcome the repository has not been told yet.
+  // pull request runs those new runs canceled, whose outcome the repository has not been told yet. `skipped` holds
+  // the stacks that plan the pull request's branch and watch none of its changes, which the repository is told too:
+  // a status that branch protection requires would otherwise never arrive.
   receiveWebhook(input: {
     webhookSecret: string;
     signature: string | undefined;
@@ -130,13 +135,14 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
     if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) throw refusal;
 
     const event = toEvent();
-    if (!event) return { started: [], superseded: [] };
+    if (!event) return { started: [], superseded: [], skipped: [] };
     // A delivery is never sent again, so a connection saved a moment ago must not be missed on a replica.
     const connections = await this.vcsConnectionStore.findByRepository(event.repository, {
       readFrom: ReadFrom.Primary
     });
     const started: IacRun[] = [];
     const superseded: IacRun[] = [];
+    const skipped: TIacSkippedPlan[] = [];
     const failures: unknown[] = [];
     for (const connection of connections) {
       try {
@@ -178,6 +184,7 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
               });
               if (queued?.run) started.push(queued.run);
               if (queued) superseded.push(...queued.superseded);
+              if (queued?.skipped) skipped.push(queued.skipped);
             } catch (error) {
               // One stack's failure must not keep the event from the others that watch the change.
               failures.push(error);
@@ -189,7 +196,7 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
       }
     }
     if (failures.length) throw failures[0];
-    return { started, superseded };
+    return { started, superseded, skipped };
   }
 
   private async startRunFor(
@@ -203,7 +210,7 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
     }: Pick<Parameters<TIacVcsConnectionService["receiveWebhook"]>[0], "getBranchHead" | "getPullRequestHead"> & {
       getChangedPaths: () => Promise<string[] | null>;
     }
-  ): Promise<{ run: IacRun | null; superseded: IacRun[] } | null> {
+  ): Promise<{ run: IacRun | null; superseded: IacRun[]; skipped?: TIacSkippedPlan } | null> {
     const branch = stack.trackedBranch(connection.branch);
     const target = { projectId: stack.projectId, stackId: stack.id };
     if (event.kind === "push") {
@@ -224,10 +231,11 @@ export class IacVcsConnectionService implements TIacVcsConnectionService {
     }
     if (!connection.plansPullRequest(event) || event.baseBranch !== branch) return null;
     // A stack that watches every path plans without the provider being asked what the pull request changes.
-    if (!stack.watchesEverything && !stack.watches(await getChangedPaths())) return null;
+    const isWatched = stack.watchesEverything || stack.watches(await getChangedPaths());
     // A late or redelivered event for an older commit would cancel the plan of the head and plan a commit nobody can
     // merge any more. The event for the head plans it, so an older one is dropped.
     if ((await getPullRequestHead(connection, event.number)) !== event.headSha) return null;
+    if (!isWatched) return { run: null, superseded: [], skipped: { ...target, commitSha: event.headSha } };
     return this.queueOnce({
       ...target,
       kind: IacRunKind.Speculative,

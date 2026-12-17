@@ -67,6 +67,10 @@ const COMMIT_STATUS: Record<IacRunStatus, { state: TIacCommitState; description:
   [IacRunStatus.Canceled]: { state: "error", description: "Run canceled" }
 };
 
+// Several stacks can run one commit, and each needs its own status on it. The ID, not the name: a rename between
+// two reports would leave the first status pending forever.
+const commitStatusContext = (stackId: string) => `infisical/iac/${stackId}`;
+
 const CLAIM_REPORT_WAIT_MS = 10_000;
 
 // Resolves when `promise` settles or `ms` pass, whichever is first. `promise` must not reject.
@@ -202,9 +206,7 @@ export const iacIntegrationsServiceFactory = ({
         description:
           hasPlan && status.state !== "failure" ? `${status.description}: ${planSummary(record)}` : status.description,
         targetUrl,
-        // Several stacks can run one commit, and each needs its own status on it. The ID, not the name: a rename
-        // between two reports would leave the first status pending forever.
-        context: `infisical/iac/${record.stackId}`
+        context: commitStatusContext(record.stackId)
       });
 
       const isFinishedPullRequestPlan =
@@ -226,10 +228,42 @@ export const iacIntegrationsServiceFactory = ({
     }
   };
 
+  // A stack that watches none of a pull request's changes plans nothing. It still reports success, so a branch
+  // protection rule that requires its status does not wait forever.
+  const reportSkippedPlans = async (
+    skipped: Awaited<ReturnType<TIacVcsConnectionService["receiveWebhook"]>>["skipped"]
+  ) => {
+    const byProject = Map.groupBy(skipped, (plan) => plan.projectId);
+    await Promise.all(
+      [...byProject].map(async ([projectId, plans]) => {
+        try {
+          const connection = await iacVcsConnectionService.findConnectionForProject(projectId);
+          if (!connection) return;
+          const { client, orgId } = await loadGitHubClient(connection);
+          const { SITE_URL: siteUrl } = getConfig();
+          await Promise.all(
+            plans.map(({ stackId, commitSha }) =>
+              client.setCommitStatus(connection.repository, commitSha, {
+                state: "success",
+                description: "Skipped: no watched path changed",
+                targetUrl: siteUrl
+                  ? `${siteUrl}/organizations/${orgId}/projects/infra-management/${projectId}/stacks/${stackId}/overview`
+                  : undefined,
+                context: commitStatusContext(stackId)
+              })
+            )
+          );
+        } catch (error) {
+          logger.warn(error, `iac: could not report skipped plans to the repository [projectId=${projectId}]`);
+        }
+      })
+    );
+  };
+
   const receiveGitHubWebhook: TIacIntegrations["receiveGitHubWebhook"] = async ({ signature, rawBody, toEvent }) => {
     const { INF_APP_CONNECTION_GITHUB_IAC_APP_WEBHOOK_SECRET: webhookSecret } =
       await instanceConfigService.getOverridableEnv();
-    const { started, superseded } = await iacVcsConnectionService.receiveWebhook({
+    const { started, superseded, skipped } = await iacVcsConnectionService.receiveWebhook({
       // Without a configured secret nothing can be verified, so every event is refused.
       webhookSecret: webhookSecret ?? "",
       signature,
@@ -264,7 +298,7 @@ export const iacIntegrationsServiceFactory = ({
         return client.getPullRequestChangedPaths(connection.repository, pullRequestNumber);
       }
     });
-    await Promise.all([...started, ...superseded].map((run) => reportRun(run)));
+    await Promise.all([...[...started, ...superseded].map((run) => reportRun(run)), reportSkippedPlans(skipped)]);
     return started;
   };
 

@@ -210,7 +210,7 @@ describe("IaC repository events", () => {
     const late = await deliverAll("pull_request", pullRequest(7, sha(1)), { pullRequestHead: sha(2) });
 
     // Assert
-    expect(late).toEqual({ started: [], superseded: [] });
+    expect(late).toEqual({ started: [], superseded: [], skipped: [] });
     expect((await runs()).map((run) => [run.id, run.toJSON().status])).toEqual([
       [headPlans[0].id, IacRunStatus.Pending]
     ]);
@@ -275,7 +275,36 @@ describe("IaC repository events", () => {
     // Assert
     expect(ofProd.started.map((run) => run.stackId)).toEqual([prod.id]);
     expect(ofNeither.started).toHaveLength(0);
+    // The stacks that planned nothing are named, so the repository is told their checks passed.
+    expect(ofProd.skipped).toEqual([{ projectId, stackId, commitSha: sha(1) }]);
+    expect(ofNeither.skipped.map((plan) => plan.stackId).sort()).toEqual([stackId, prod.id].sort());
+    expect(unknown.skipped).toHaveLength(0);
     expect(unknown.started.map((run) => run.stackId).sort()).toEqual([stackId, prod.id].sort());
+  });
+
+  test("should not report a skipped plan for a push, an outdated commit or a stack on another branch", async () => {
+    // Setup
+    const { iac, admin, projectId, deliverAll } = await setup();
+    await iac.iacStackService.createStack({
+      actor: admin,
+      projectId,
+      name: "release",
+      source: { branch: "release", triggerPaths: ["envs/prod"] }
+    });
+
+    // Action
+    const pushed = await deliverAll("push", push(HEAD, ["README.md"]));
+    const outdated = await deliverAll("pull_request", pullRequest(1, sha(1)), {
+      pullRequestFiles: ["README.md"],
+      pullRequestHead: sha(2)
+    });
+    const current = await deliverAll("pull_request", pullRequest(1, sha(2)), { pullRequestFiles: ["README.md"] });
+
+    // Assert
+    expect(pushed).toEqual({ started: [], superseded: [], skipped: [] });
+    expect(outdated).toEqual({ started: [], superseded: [], skipped: [] });
+    // The pull request targets main, which the release stack does not plan.
+    expect(current.skipped).toHaveLength(1);
   });
 
   test("should replace a pull request's older plan on its own stack and leave the other stack's plan", async () => {
