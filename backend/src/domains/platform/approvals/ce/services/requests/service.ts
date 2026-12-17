@@ -189,10 +189,10 @@ export class ApprovalRequestService implements TApprovalRequestService {
       },
       now
     );
-    return this.transactionRunner.run(async ({ stores, tx }) => {
+    // No notification: the grantee never asked for this access.
+    return this.transactionRunner.run(async ({ stores }) => {
       const created = await stores.approvalRequestStore.create(request);
       const grant = await stores.approvalGrantStore.create(ApprovalGrant.issue(input.grant, created, null, now));
-      await this.context.emitWithin(tx, ApprovalNotificationEvent.Approved, [created]);
       return { request: created.toJSON(), grant: grant.toJSON() };
     });
   }

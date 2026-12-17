@@ -108,7 +108,7 @@ describe("ApprovalGrantService.within(tx)", () => {
 });
 
 describe("ApprovalRequestService.preApprove", () => {
-  test("should open an approved request with no steps and its grant, without marking it auto-approved", async () => {
+  test("should open an approved request with no steps and its grant, without marking it auto-approved or notifying", async () => {
     // Setup
     const { h, policy } = await setup();
 
@@ -130,6 +130,7 @@ describe("ApprovalRequestService.preApprove", () => {
       0,
       null
     ]);
+    expect(h.events.emitted).toEqual([]);
     expect([grant.requestId, grant.granteeUserId, grant.status]).toEqual([
       request.id,
       "grantee-1",
