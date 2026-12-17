@@ -149,6 +149,49 @@ jobs:
               pull_number: pr.number,
               per_page: 100
             });
+
+            // The files API stops at 3,000 files, so for a larger PR the fragment entries are
+            // rebuilt by comparing the fragment folder at the merge base and at the head.
+            if (files.length >= 3000) {
+              const fragmentDir = 'upgrade-impact/changes';
+              const { data: comparison } = await github.rest.repos.compareCommitsWithBasehead({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                basehead: `${pr.base.sha}...${pr.head.sha}`,
+                per_page: 1
+              });
+              const listFragments = async (ref) => {
+                const { data } = await github.rest.repos.getContent({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  path: fragmentDir,
+                  ref
+                });
+                return new Map(data.filter((entry) => entry.type === 'file').map((entry) => [entry.path, entry.sha]));
+              };
+              const before = await listFragments(comparison.merge_base_commit.sha);
+              const after = await listFragments(pr.head.sha);
+              const removed = [...before].filter(([path]) => !after.has(path));
+              const outsideFolder = (name) => !name.startsWith(`${fragmentDir}/`);
+
+              files.splice(0, files.length, ...files.filter((file) => outsideFolder(file.filename)));
+              for (const [path, sha] of after) {
+                if (!before.has(path)) {
+                  const source = removed.find(([, removedSha]) => removedSha === sha);
+                  files.push(
+                    source
+                      ? { filename: path, status: 'renamed', previous_filename: source[0] }
+                      : { filename: path, status: 'added' }
+                  );
+                } else if (before.get(path) !== sha) {
+                  files.push({ filename: path, status: 'modified' });
+                }
+              }
+              for (const [path, sha] of removed) {
+                if (![...after.values()].includes(sha)) files.push({ filename: path, status: 'removed' });
+              }
+            }
+
             const isFragment = (name) => /^upgrade-impact\/changes\/[^/]+\.yaml$/.test(name);
             const fragments = files
               .filter((file) => file.status === 'added' && isFragment(file.filename))
