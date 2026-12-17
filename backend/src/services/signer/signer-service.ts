@@ -25,6 +25,7 @@ import { TemporaryAccess } from "@app/domains/platform/access-control/ce/module"
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   ProjectPermissionCodeSigningActions,
   ProjectPermissionSub,
@@ -54,7 +55,6 @@ import { THsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-con
 import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
-import { findUsersWithOrgAccess } from "../alert/alert-principal-scope-fns";
 import {
   TApprovalPolicyDALFactory,
   TApprovalPolicyStepApproversDALFactory,
@@ -109,9 +109,9 @@ import {
 import { TCertificateSecretDALFactory } from "../certificate/certificate-secret-dal";
 import { TCertificateServiceFactory } from "../certificate/certificate-service";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertStatus, CrlReason } from "../certificate/certificate-types";
-import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
+import { findUsersWithOrgAccess } from "../membership/org-access-fns";
 import { TProjectDALFactory } from "../project/project-dal";
 import { isBuiltInSignerRole, unknownSignerRoleMessage } from "../signer-membership/signer-membership-service";
 import { TUserDALFactory } from "../user/user-dal";
@@ -322,7 +322,7 @@ type TSignerServiceFactoryDep = {
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "getItem" | "setItemWithExpiry">;
   orgDAL: Pick<TOrgDALFactory, "lockActorsForOrgAccess" | "findActorsWithActiveOrgAccess" | "findMembership">;
   userDAL: Pick<TUserDALFactory, "find" | "findById">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   licenseService: TLicenseService;
 };
@@ -511,7 +511,7 @@ export const signerServiceFactory = ({
   userGroupMembershipDAL,
   inAppNotificationService,
   userDAL,
-  identityDAL,
+  machineIdentityService,
   auditLogService
 }: TSignerServiceFactoryDep) => {
   // Who asked for a revocation, recorded on it so one DigiCert approves later still names them. A revocation opened
@@ -2383,7 +2383,10 @@ export const signerServiceFactory = ({
     }
     if (signer.caType === CaType.ADCS) assertAdcsRevocationReasonSupported(dto.revocationReason);
     const keepOrderId = isRetry ? undefined : await signerIssuanceService.cancelPendingDigiCertReissue(signer.id);
-    const requestedBy = await toStoredCertificateChange({ userDAL, identityDAL }, attributeChangeToActor(dto.actor));
+    const requestedBy = await toStoredCertificateChange(
+      { userDAL, machineIdentityService },
+      attributeChangeToActor(dto.actor)
+    );
     const requester = {
       requestedByActorType: requestedBy.actorType,
       requestedByActorId: requestedBy.actorId,

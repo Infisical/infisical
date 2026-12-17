@@ -1,6 +1,7 @@
 import { format } from "date-fns";
 import { BanIcon, CheckIcon, ClipboardListIcon, PencilIcon } from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import { OrgPermissionCan } from "@app/components/permissions";
 import {
   Badge,
@@ -94,8 +95,8 @@ export const IdentityDetailsSection = ({
               <Tooltip hoverable delayDuration={50}>
                 <TooltipTrigger asChild>
                   <IconButton
-                    onClick={() => {
-                      navigator.clipboard.writeText(data.identity.id);
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(data.identity.id))) return;
                       setCopyTextId("Copied");
                     }}
                     variant="ghost"

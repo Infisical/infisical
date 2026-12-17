@@ -99,7 +99,7 @@ const OperationDialog = ({
                 ) : (
                   <>
                     <Button
-                      variant="outline"
+                      variant="ghost"
                       type="button"
                       disabledReason={pending ? "Wait for the operation to finish" : undefined}
                       onClick={requestDiscard}

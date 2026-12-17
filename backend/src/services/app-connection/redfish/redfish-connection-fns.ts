@@ -2,11 +2,12 @@ import { AxiosRequestConfig, HttpStatusCode, isAxiosError } from "axios";
 import net from "net";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import {
+  GatewayProxyProtocol,
+  getMissingGatewayMessage,
+  TGatewayConnectionService
+} from "@app/domains/platform/gateway/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
-import { withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { safeRequest } from "@app/lib/validator";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
@@ -49,7 +50,9 @@ const getRedfishTlsErrorMessage = (error: unknown, hostname: string) => {
 // requestCfg.url is a path relative to the Redfish service root (e.g. "/redfish/v1/Systems/1")
 export const executeRedfishRequest = async <T>(
   config: Pick<TRedfishConnectionConfig, "gatewayId" | "credentials">,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId"> | undefined,
+  gatewayConnectionService:
+    | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
+    | undefined,
   requestCfg: AxiosRequestConfig
 ): Promise<T> => {
   const { gatewayId, credentials } = config;
@@ -65,11 +68,11 @@ export const executeRedfishRequest = async <T>(
 
   if (gatewayId) {
     // a pinned gateway must never fall through to the direct-dial branch below
-    if (!gatewayV2Service) {
+    if (!gatewayConnectionService) {
       throw new BadRequestError({ message: getMissingGatewayMessage(gatewayId) });
     }
 
-    const platformConnectionDetails = await gatewayV2Service.getPlatformConnectionDetailsByGatewayId({
+    const platformConnectionDetails = await gatewayConnectionService.getPlatformConnectionDetailsByGatewayId({
       gatewayId,
       targetHost: hostname,
       targetPort: port
@@ -79,7 +82,7 @@ export const executeRedfishRequest = async <T>(
       throw new BadRequestError({ message: "Unable to connect to gateway, no platform connection details found" });
     }
 
-    return withGatewayV2Proxy(
+    return gatewayConnectionService.withProxy(
       async (proxyPort) => {
         const resp = await safeRequest.request<T>({
           timeout: REDFISH_REQUEST_TIMEOUT_MS,
@@ -117,13 +120,13 @@ type TRedfishAccountCollection = {
 
 export const validateRedfishConnectionCredentials = async (
   config: TRedfishConnectionConfig,
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
 ) => {
   const { hostname } = config.credentials;
 
   let accounts: TRedfishAccountCollection;
   try {
-    accounts = await executeRedfishRequest<TRedfishAccountCollection>(config, gatewayV2Service, {
+    accounts = await executeRedfishRequest<TRedfishAccountCollection>(config, gatewayConnectionService, {
       method: "GET",
       url: REDFISH_ACCOUNTS_PATH
     });

@@ -40,6 +40,7 @@ import { useLogoutUser, useUpdateOrgSsoSettings } from "@app/hooks/api";
 import { usePopUp } from "@app/hooks/usePopUp";
 
 import { SsoMfaTrustField } from "./SsoMfaTrustField";
+import { TrustSsoEmailsField } from "./TrustSsoEmailsField";
 
 enum EnforceAuthType {
   SAML = "saml",
@@ -99,12 +100,14 @@ export const OrgGeneralAuthSection = ({
     if (!currentOrg?.id || !enforcementTypeInModal) return;
 
     try {
-      if (bypassEnabledInModal && !currentOrg?.bypassOrgAuthEnabled) {
-        await mutateAsync({ bypassOrgAuthEnabled: true });
-      }
+      // One request, so a rejected enforcement does not leave bypass switched on.
+      const bypassChange =
+        bypassEnabledInModal && !currentOrg?.bypassOrgAuthEnabled
+          ? { bypassOrgAuthEnabled: true }
+          : {};
 
       if (enforcementTypeInModal === EnforceAuthType.SAML) {
-        await mutateAsync({ authEnforced: true });
+        await mutateAsync({ authEnforced: true, ...bypassChange });
 
         createNotification({
           text: "Successfully enabled org-level SAML SSO enforcement",
@@ -119,7 +122,7 @@ export const OrgGeneralAuthSection = ({
         window.open(`/api/v1/sso/redirect/saml2/organizations/${currentOrg.slug}`);
         window.close();
       } else if (enforcementTypeInModal === EnforceAuthType.GOOGLE) {
-        await mutateAsync({ googleSsoAuthEnforced: true });
+        await mutateAsync({ googleSsoAuthEnforced: true, ...bypassChange });
 
         createNotification({
           text: "Successfully enabled org-level Google SSO enforcement",
@@ -134,7 +137,7 @@ export const OrgGeneralAuthSection = ({
         window.open(`/api/v1/sso/redirect/google?org_slug=${currentOrg.slug}`);
         window.close();
       } else if (enforcementTypeInModal === EnforceAuthType.LDAP) {
-        await mutateAsync({ authEnforced: true });
+        await mutateAsync({ authEnforced: true, ...bypassChange });
 
         createNotification({
           text: "Successfully enabled org-level LDAP enforcement",
@@ -147,6 +150,21 @@ export const OrgGeneralAuthSection = ({
 
         await logout.mutateAsync();
         window.open(`/login/ldap?organizationSlug=${encodeURIComponent(currentOrg.slug)}`);
+        window.close();
+      } else if (enforcementTypeInModal === EnforceAuthType.OIDC) {
+        await mutateAsync({ authEnforced: true, ...bypassChange });
+
+        createNotification({
+          text: "Successfully enabled org-level OIDC SSO enforcement",
+          type: "success"
+        });
+
+        handlePopUpToggle("enforceSamlSsoConfirmation", false);
+        setBypassEnabledInModal(false);
+        setEnforcementTypeInModal(null);
+
+        await logout.mutateAsync();
+        window.open(`/api/v1/sso/oidc/login?orgSlug=${currentOrg.slug}`);
         window.close();
       }
     } catch (err) {
@@ -207,17 +225,19 @@ export const OrgGeneralAuthSection = ({
         return;
       }
 
+      if (value) {
+        setBypassEnabledInModal(true);
+        setEnforcementTypeInModal(EnforceAuthType.OIDC);
+        handlePopUpOpen("enforceSamlSsoConfirmation");
+        return;
+      }
+
       await mutateAsync({ authEnforced: value });
 
       createNotification({
-        text: `Successfully ${value ? "enabled" : "disabled"} org-level OIDC SSO enforcement`,
+        text: "Successfully disabled org-level OIDC SSO enforcement",
         type: "success"
       });
-
-      if (value) {
-        await logout.mutateAsync();
-        window.close();
-      }
     } else if (type === EnforceAuthType.LDAP) {
       if (value && !subscription?.ldap) {
         handlePopUpOpen("upgradePlan", { featureName: "enforce LDAP", planName: "Enterprise" });
@@ -423,6 +443,7 @@ export const OrgGeneralAuthSection = ({
             </div>
 
             <SsoMfaTrustField />
+            <TrustSsoEmailsField />
           </FieldGroup>
         </CardContent>
       </Card>

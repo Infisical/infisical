@@ -2,10 +2,10 @@ import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
-import { PreviewBadge } from "@app/components/agent-vault/PreviewBadge";
 import { createNotification } from "@app/components/notifications";
 import { CertManagerNotConfiguredModal } from "@app/components/projects/CertManagerNotConfiguredModal";
 import { CertManagerSelectInstanceModal } from "@app/components/projects/CertManagerSelectInstanceModal";
+import { PreviewBadge } from "@app/components/projects/PreviewBadge";
 import { RequestProjectAccessModal } from "@app/components/projects/RequestProjectAccessModal";
 import {
   Card,
@@ -18,7 +18,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { useOrganization, useOrgPermission } from "@app/context";
+import { useOrganization, useOrgPermission, useServerConfig } from "@app/context";
 import {
   OrgPermissionAdminConsoleAction,
   OrgPermissionProjectActions,
@@ -55,7 +55,8 @@ const PRODUCT_TYPES: ActiveProducts[] = [
   ProjectType.KMS,
   ProjectType.SecretScanning,
   ProjectType.PAM,
-  ProjectType.AgentVault
+  ProjectType.AgentVault,
+  ProjectType.InfraManager
 ];
 
 const PRODUCT_STYLES: Record<
@@ -108,6 +109,13 @@ const PRODUCT_STYLES: Record<
       "border-product-av/30 bg-gradient-to-br from-product-av/20 to-product-av/5 group-hover:border-product-av/50 group-hover:from-product-av/25 group-hover:to-product-av/10",
     cardClassName: "hover:bg-gradient-to-br hover:from-product-av/[0.04] hover:to-transparent",
     titleUnderlineClassName: "decoration-product-av/60"
+  },
+  [ProjectType.InfraManager]: {
+    iconClassName: "h-4.5 w-4.5 text-product-iac",
+    containerClassName:
+      "border-product-iac/30 bg-gradient-to-br from-product-iac/20 to-product-iac/5 group-hover:border-product-iac/50 group-hover:from-product-iac/25 group-hover:to-product-iac/10",
+    cardClassName: "hover:bg-gradient-to-br hover:from-product-iac/[0.04] hover:to-transparent",
+    titleUnderlineClassName: "decoration-product-iac/60"
   }
 };
 
@@ -128,6 +136,10 @@ export const ProjectCategoryOverview = () => {
   const queryClient = useQueryClient();
   const { currentOrg } = useOrganization();
   const { permission } = useOrgPermission();
+  const { config } = useServerConfig();
+  const productTypes = PRODUCT_TYPES.filter(
+    (type) => type !== ProjectType.InfraManager || config.isInfraManagementEnabled
+  );
   const canRequestAccess = permission.can(
     OrgPermissionProjectActions.RequestAccess,
     OrgPermissionSubjects.Project
@@ -247,6 +259,13 @@ export const ProjectCategoryOverview = () => {
           { label: "services", value: productStats.agentVault.servicesCount },
           { label: "skills", value: productStats.agentVault.skillsCount },
           { label: "projects", value: productStats.agentVault.projectsCount }
+        ];
+      case ProjectType.InfraManager:
+        return [
+          {
+            label: "projects",
+            value: projects.filter((project) => project.type === ProjectType.InfraManager).length
+          }
         ];
       default:
         return [];
@@ -512,7 +531,7 @@ export const ProjectCategoryOverview = () => {
   return (
     <>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {PRODUCT_TYPES.map((type) => {
+        {productTypes.map((type) => {
           const stats = getStatsForType(type);
           const { iconClassName, containerClassName, cardClassName, titleUnderlineClassName } =
             PRODUCT_STYLES[type];

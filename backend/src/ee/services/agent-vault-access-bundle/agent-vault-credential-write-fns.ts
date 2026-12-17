@@ -1,8 +1,17 @@
 import { TAgentVaultServices } from "@app/db/schemas";
 import { BadRequestError } from "@app/lib/errors";
 
-import { TAgentVaultOauthMemberConfig } from "../agent-vault-oauth/agent-vault-oauth-types";
+import {
+  isServiceOauthClientChanged,
+  oauthServiceSignInFingerprintOf,
+  TOauthService
+} from "../agent-vault-oauth/agent-vault-oauth-service-settings-fns";
+import {
+  AgentVaultOauthRegistration,
+  TAgentVaultOauthMemberConfig
+} from "../agent-vault-oauth/agent-vault-oauth-types";
 import { sameMemberProvidedFields } from "../agent-vault-personal-value/agent-vault-personal-value-fns";
+import { toOauthVariableSettings } from "../agent-vault-variable/agent-vault-oauth-variable-fns";
 import {
   AgentVaultBearerConfigSchema,
   TAgentVaultCredentialConfig
@@ -369,25 +378,52 @@ export const needsStoredSecretFor = (credential: TAgentVaultCredentialUpdate, se
   );
 };
 
-// Each member's sign-in is bound to the service's server, issuer and client, so a change to any of them, or a new
-// client secret, ends every member's connection: their tokens can't be refreshed through anything else.
+// Each member's sign-in is bound to the service's server, issuer, client and provider endpoints, so a change to any of
+// them, or a new client secret, ends every member's connection: their tokens can't be refreshed through anything else.
+// Settings are compared only when both sides have them: an MCP service that gains settings keeps its members while the
+// rest stays the same. Scopes and the client name don't count. The client stays the same only while its secret would
+// still go where it went before, so a moved token endpoint makes it another client.
 export const memberOauthChangeOf = ({
   next,
   stored,
-  clientSecretSent
+  clientSecretSent,
+  target,
+  storedTarget
 }: {
   next: TAgentVaultOauthMemberConfig;
   stored: TAgentVaultOauthMemberConfig | undefined;
   clientSecretSent: boolean;
+  target: TOauthService;
+  storedTarget: TOauthService;
 }) => {
+  // An MCP service saved before settings were kept discovers its provider with the client it holds.
+  const storedSettings =
+    stored?.settings ??
+    (stored?.registration === AgentVaultOauthRegistration.Manual
+      ? toOauthVariableSettings({ clientId: stored.clientId ?? undefined })
+      : undefined);
   const sameClient =
     stored !== undefined &&
     next.registration === stored.registration &&
     next.clientId === stored.clientId &&
-    next.issuer === stored.issuer;
+    next.issuer === stored.issuer &&
+    !(
+      next.settings &&
+      storedSettings &&
+      isServiceOauthClientChanged(
+        { settings: storedSettings, service: storedTarget },
+        { settings: next.settings, service: target }
+      )
+    );
+  const settingsChanged = Boolean(
+    next.settings &&
+    storedSettings &&
+    oauthServiceSignInFingerprintOf(next.settings, target) !==
+      oauthServiceSignInFingerprintOf(storedSettings, storedTarget)
+  );
   return {
     sameClient,
-    membersRebound: !sameClient || clientSecretSent || next.serverUrl !== stored?.serverUrl
+    membersRebound: !sameClient || clientSecretSent || next.serverUrl !== stored?.serverUrl || settingsChanged
   };
 };
 

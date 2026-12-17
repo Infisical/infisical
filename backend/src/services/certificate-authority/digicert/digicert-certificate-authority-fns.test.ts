@@ -7,6 +7,7 @@ import { KeyStorePrefixes } from "@app/keystore/keystore";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, InternalServerError } from "@app/lib/errors";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { CertSubjectAlternativeNameType } from "@app/services/certificate-common/certificate-constants";
 import {
   CaOrderOutcomeUnknownError,
   RetryableCaError
@@ -135,13 +136,18 @@ const buildFns = (storedCertificateId: number, storedCertificate = digicertCerti
   } as unknown as Parameters<typeof DigiCertCertificateAuthorityFns>[0]);
 };
 
+const DNS_ALT_NAMES = [
+  { type: CertSubjectAlternativeNameType.DNS_NAME, value: "example.com" },
+  { type: CertSubjectAlternativeNameType.DNS_NAME, value: "www.example.com" }
+];
+
 const reissue = (fns: ReturnType<typeof buildFns>) =>
   fns.reissueCertificate({
     caId: CA_ID,
     orderId: ORDER_ID,
     originalCertificateId: ORIGINAL_CERTIFICATE_ID,
     commonName: "example.com",
-    altNames: ["example.com", "www.example.com"],
+    altNames: DNS_ALT_NAMES,
     csr: CSR,
     ttl: "90d"
   });
@@ -265,7 +271,7 @@ describe("DigiCert reissueCertificate", () => {
       orderId: ORDER_ID,
       originalCertificateId: ORIGINAL_CERTIFICATE_ID,
       commonName: "example.com",
-      altNames: ["example.com", "www.example.com"],
+      altNames: DNS_ALT_NAMES,
       csr: CSR,
       ttl: "90d",
       onBeforeOrder: async ({ dnsNames }) => {
@@ -357,7 +363,7 @@ describe("DigiCert orderCertificate", () => {
     await buildFns(CURRENT_CERTIFICATE_ID).orderCertificate({
       caId: CA_ID,
       commonName: "example.com",
-      altNames: ["example.com", "www.example.com"],
+      altNames: DNS_ALT_NAMES,
       csr: CSR,
       ttl: "90d",
       onBeforeOrder: async ({ dnsNames }) => {
@@ -365,6 +371,32 @@ describe("DigiCert orderCertificate", () => {
       }
     });
     expect(calls).toEqual(["onBeforeOrder:example.com,www.example.com", "placeOrder"]);
+  });
+
+  test("names DNS and IP SANs in dns_names and takes a missing common name from the first DNS SAN", async () => {
+    client.placeOrder.mockResolvedValue({ id: ORDER_ID });
+    await buildFns(CURRENT_CERTIFICATE_ID).orderCertificate({
+      caId: CA_ID,
+      commonName: "",
+      altNames: [
+        { type: CertSubjectAlternativeNameType.IP_ADDRESS, value: "10.0.0.1" },
+        { type: CertSubjectAlternativeNameType.DNS_NAME, value: "example.com" },
+        { type: CertSubjectAlternativeNameType.EMAIL, value: "ops@example.com" },
+        { type: CertSubjectAlternativeNameType.DNS_NAME, value: "www.example.com" }
+      ],
+      csr: CSR,
+      ttl: "90d"
+    });
+
+    expect(client.placeOrder).toHaveBeenCalledWith(
+      "ssl_basic",
+      expect.objectContaining({
+        certificate: expect.objectContaining({
+          common_name: "example.com",
+          dns_names: ["10.0.0.1", "www.example.com"]
+        }) as object
+      })
+    );
   });
 });
 
@@ -937,7 +969,8 @@ describe("DigiCert fetchAndAttachIssuedCertificate renewal carryover", () => {
         .fn()
         .mockResolvedValue({ externalIdentifier: "ext-1", syncMetadata: { isDefault: true } }),
       addCertificates: vi.fn().mockResolvedValue([]),
-      updateSyncMetadata: vi.fn().mockResolvedValue(undefined)
+      updateSyncMetadata: vi.fn().mockResolvedValue(undefined),
+      clearSyncMetadataFlag: vi.fn().mockResolvedValue(undefined)
     };
     const pkiSyncDAL = {
       primaryNode: vi.fn().mockReturnValue(PRIMARY_NODE),
@@ -1070,7 +1103,7 @@ describe("DigiCert fetchAndAttachIssuedCertificate renewal carryover", () => {
       TX
     );
     expect(certificateSyncDAL.updateSyncMetadata).toHaveBeenCalledWith("sync-1", "cert-new", { isDefault: true }, TX);
-    expect(certificateSyncDAL.updateSyncMetadata).toHaveBeenCalledWith("sync-1", "cert-b", null, TX);
+    expect(certificateSyncDAL.clearSyncMetadataFlag).toHaveBeenCalledWith("sync-1", "isDefault", TX, ["cert-b"]);
     expect(resourceMetadataDAL.insertMany).toHaveBeenCalledTimes(1);
     expect(resourceMetadataDAL.insertMany).toHaveBeenCalledWith(
       [{ key: "current-tag", value: "v2", certificateId: "cert-new", orgId: "org-1" }],

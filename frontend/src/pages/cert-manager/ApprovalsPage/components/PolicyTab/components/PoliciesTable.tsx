@@ -33,6 +33,7 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { useProject } from "@app/context";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { useToggle } from "@app/hooks";
 import {
   approvalPolicyQuery,
@@ -64,7 +65,7 @@ const PolicyActionsMenu = ({
 
   const handleCopyId = async () => {
     try {
-      await navigator.clipboard.writeText(policy.id);
+      await copyToClipboard(policy.id);
       setIsIdCopied.on();
       createNotification({ type: "info", text: "Approval policy ID copied to clipboard" });
       setTimeout(() => setIsIdCopied.off(), 2000);

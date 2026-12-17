@@ -48,6 +48,7 @@ export interface TestAlertChannelEvent {
   type: EventType.TEST_ALERT_CHANNEL;
   metadata: {
     channelId?: string;
+    channelName?: string | null;
     channelType: string;
     resourceType: string;
     resourceId?: string | null;

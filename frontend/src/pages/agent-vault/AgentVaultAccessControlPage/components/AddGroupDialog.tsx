@@ -121,7 +121,7 @@ export const AddGroupDialog = ({ isOpen, onOpenChange }: Props) => {
                 : "Every group in your organization is already added. To add another, create one at the organization level first."}
             </p>
             <DialogFooter>
-              <Button variant="outline" onClick={handleClose}>
+              <Button variant="ghost" onClick={handleClose}>
                 Cancel
               </Button>
               <Button asChild variant="av">
@@ -171,7 +171,7 @@ export const AddGroupDialog = ({ isOpen, onOpenChange }: Props) => {
             </Field>
 
             <DialogFooter>
-              <Button variant="outline" onClick={handleClose}>
+              <Button variant="ghost" onClick={handleClose}>
                 Cancel
               </Button>
               <Button

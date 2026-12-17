@@ -3,15 +3,19 @@ import {
   AgentVaultDelegationScope,
   AgentVaultGrantTargetType,
   AgentVaultHttpMethod,
+  AgentVaultMcpAuthorizationRefusal,
+  AgentVaultMcpAvailability,
   AgentVaultMcpTransport,
   AgentVaultMemberType,
   AgentVaultOauthAuthorizationStatus,
   AgentVaultOauthClientAuthMethod,
   AgentVaultOauthStatus,
+  AgentVaultResponseMaskingPreset,
   AgentVaultServiceType,
   AgentVaultSessionLogDecision,
   AgentVaultSessionLogStorageType,
   AgentVaultSessionScope,
+  AgentVaultSessionSource,
   AgentVaultSessionStatus,
   AgentVaultSubstitutionSurface,
   AgentVaultTrafficPolicy,
@@ -49,6 +53,9 @@ export type TAgentVaultOauthCredentialSummary = {
   // Only when each member signs in: the client every member signs in with.
   registration?: TAgentVaultOauthRegistration;
   clientId?: string | null;
+  // The provider, client and scopes the service's own sign-in uses, or each member's. An MCP service whose members
+  // discover from its server has none. Left out for Agent Vault members.
+  settings?: TAgentVaultOauthServiceSettings;
 };
 
 export type TAgentVaultSharedOauthCredentialSummary = TAgentVaultOauthCredentialSummary & {
@@ -68,17 +75,18 @@ export type TAgentVaultCredentialSummary =
   | { type: AgentVaultCredentialType.SshKey; hasCertificate: boolean }
   | TAgentVaultOauthCredentialSummary;
 
-// The admin's own sign-in (authorizationId), an OAuth variable's (variable, by key) or, with memberProvidedFields, a
-// sign-in left to each member, who all sign in with the client set here (or one registered automatically).
+// The admin's own sign-in (authorizationId, or the settings to sign in with later), an OAuth variable's (variable, by
+// key) or, with memberProvidedFields, a sign-in left to each member, who all sign in with the client set here (or one
+// registered automatically). On update, null clears a setting, and a null clientId registers a client at each sign-in.
 export type TAgentVaultOauthCredentialInput = {
   type: AgentVaultCredentialType.OAuth;
   authorizationId?: string;
   variable?: string;
   memberProvidedFields?: TAgentVaultBearerMemberField[];
-  clientId?: string;
+  clientId?: string | null;
   clientSecret?: string;
   registration?: "dynamic";
-};
+} & TAgentVaultOauthVariableSettingsUpdate;
 
 // A member-provided field is sent without a value: each member sets their own.
 export type TAgentVaultCredentialInput =
@@ -163,6 +171,13 @@ export type TAgentVaultVariableReference = {
   | { field: AgentVaultVariableReferenceField.Substitution; substitutionId: string }
 );
 
+// What the proxy replaces with [MASKED] in a service's responses before the agent sees them. null masks nothing.
+export type TAgentVaultResponseMasking = {
+  presets: AgentVaultResponseMaskingPreset[];
+  patterns: string[];
+  jsonKeys: string[];
+};
+
 // Each type carries only its own fields. A database or SSH service is reached by name, so it has no host pattern.
 export type TAgentVaultServiceConfig =
   | {
@@ -171,6 +186,7 @@ export type TAgentVaultServiceConfig =
       // null means unrestricted.
       allowedMethods: AgentVaultHttpMethod[] | null;
       allowedPathPrefixes: string[] | null;
+      responseMasking: TAgentVaultResponseMasking | null;
     }
   | {
       type: AgentVaultServiceType.Mcp;
@@ -179,6 +195,7 @@ export type TAgentVaultServiceConfig =
       hostPattern: string;
       // null means every tool.
       allowedTools: string[] | null;
+      responseMasking: TAgentVaultResponseMasking | null;
     }
   | {
       type: AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql;
@@ -488,12 +505,28 @@ export type TAgentVaultSessionOnBehalfOf = Extract<
   { type: AgentVaultMemberType.User }
 >;
 
+/**
+ * An app that signed in through an MCP gateway. The name is what the app calls itself, so unless Infisical recognizes
+ * the app (`key` is set) it is shown with the host of its client ID.
+ */
+export type TAgentVaultMcpApp = {
+  id: string;
+  name: string;
+  /** Null for an OAuth application registered in the organization, whose name an admin set. */
+  host: string | null;
+  /** The recognized app, such as "claude" or "chatgpt". Null when Infisical doesn't recognize the app. */
+  key: string | null;
+};
+
 export type TAgentVaultSession = {
   id: string;
   label: string | null;
   metadata: Record<string, string>;
   actor: TAgentVaultSessionActor;
   onBehalfOf: TAgentVaultSessionOnBehalfOf | null;
+  source: AgentVaultSessionSource;
+  /** The app an app session was signed in from. Null for a session created with a session token. */
+  client: TAgentVaultMcpApp | null;
   status: AgentVaultSessionStatus;
   expiresAt: string | null;
   revokedAt: string | null;
@@ -629,9 +662,37 @@ export type TAgentVaultProxyWithToken = TAgentVaultProxyToken & {
   proxy: TAgentVaultProxy;
 };
 
+export type TListAgentVaultMcpGatewaysDTO = TListAgentVaultProxiesDTO;
+
+// Members, who can only read, get the id, name, MCP URL and status; the rest is set for those who can edit.
+export type TAgentVaultMcpGateway = {
+  id: string;
+  name: string;
+  /** The public URL with /mcp, which apps connect to. */
+  mcpUrl: string;
+  heartbeat: string | null;
+  isHealthy: boolean;
+  projectId?: string;
+  description?: string | null;
+  /** An origin only, such as https://mcp.example.com. */
+  publicUrl?: string;
+  pollInterval?: number;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type TAgentVaultMcpGatewayToken = {
+  mcpGatewayToken: string;
+};
+
+export type TAgentVaultMcpGatewayWithToken = TAgentVaultMcpGatewayToken & {
+  mcpGateway: TAgentVaultMcpGateway;
+};
+
 export type TListAgentVaultSessionsDTO = {
   scope?: AgentVaultSessionScope;
   statuses?: AgentVaultSessionStatus[];
+  sources?: AgentVaultSessionSource[];
   limit?: number;
   offset?: number;
   search?: string;
@@ -663,6 +724,7 @@ export type TCreateAgentVaultServiceDTO = {
       allowedPathPrefixes?: string[] | null;
       credential: TAgentVaultCredentialInput | TAgentVaultOauthCredentialInput;
       customHeaders?: TAgentVaultCustomHeaderInput[];
+      responseMasking?: TAgentVaultResponseMasking | null;
       substitutions?: TAgentVaultSubstitutionInput[];
     }
   | {
@@ -676,6 +738,7 @@ export type TCreateAgentVaultServiceDTO = {
         | Extract<TAgentVaultCredentialInput, { type: AgentVaultCredentialType.Bearer }>
         | TAgentVaultOauthCredentialInput;
       customHeaders?: TAgentVaultCustomHeaderInput[];
+      responseMasking?: TAgentVaultResponseMasking | null;
     }
   | {
       type: AgentVaultServiceType.Postgres | AgentVaultServiceType.Mysql;
@@ -716,6 +779,7 @@ export type TUpdateAgentVaultServiceDTO = {
   credential?: TAgentVaultCredentialUpdate | TAgentVaultSshKeyCredentialUpdate;
   customHeaders?: TAgentVaultCustomHeaderInput[];
   substitutions?: TAgentVaultSubstitutionInput[];
+  responseMasking?: TAgentVaultResponseMasking | null;
   /** Left out keeps the service's hook; null removes it. */
   hook?: TAgentVaultServiceHookInput | null;
 };
@@ -744,17 +808,26 @@ export type TAgentVaultOauthAuthorization = {
 
 export type TCreateAgentVaultOauthAuthorizationDTO = {
   projectId: string;
-  serverUrl: string;
+  // An MCP service's server URL. An HTTP service has none.
+  serverUrl?: string;
   serviceId?: string;
   clientId?: string;
   clientSecret?: string;
   registration?: "dynamic";
   // A member's own sign-in for a service that leaves it to each member.
   personal?: boolean;
+  // A service's own sign-in with these settings, saved with the service when it is next saved. Sent without clientId,
+  // registration and personal.
+  serviceType?: AgentVaultServiceType.Http | AgentVaultServiceType.Mcp;
+  settings?: TAgentVaultOauthVariableSettingsInput;
 };
 
 export type TCreateAgentVaultOauthAuthorizationResponse = {
   registrationRequired: boolean;
+  // Only for a sign-in with settings: the provider couldn't be confirmed from the server URL, so the endpoints have
+  // to be set by hand, starting from the prefill.
+  manualSetupRequired?: boolean;
+  prefill?: TAgentVaultOauthVariableSignInStart["prefill"];
   // False when the server answered but advertises no OAuth, which usually means a wrong URL.
   oauthAdvertised: boolean;
   redirectUri: string;
@@ -816,6 +889,22 @@ export type TCreateAgentVaultProxyDTO = TAgentVaultProxySettingsDTO & {
 export type TUpdateAgentVaultProxyDTO = Partial<TAgentVaultProxySettingsDTO> & {
   proxyId: string;
   description?: string | null;
+};
+
+export type TCreateAgentVaultMcpGatewayDTO = {
+  name: string;
+  description?: string;
+  /** An origin only, such as https://mcp.example.com. */
+  publicUrl: string;
+  pollInterval?: number;
+};
+
+export type TUpdateAgentVaultMcpGatewayDTO = {
+  mcpGatewayId: string;
+  name?: string;
+  description?: string | null;
+  publicUrl?: string;
+  pollInterval?: number;
 };
 
 export type TAgentVaultSessionLogExternalStorage = {
@@ -980,6 +1069,13 @@ export type TAgentVaultSessionLogRecord = {
   native?: TAgentVaultSessionLogNativeDetail;
   hook?: TAgentVaultSessionLogHookOutcome;
   llm?: TAgentVaultSessionLogLlmDetail;
+  // The host answered, but the service masks its responses and the proxy couldn't mask this one, so the agent got an
+  // error instead. Absent from proxies that don't mask.
+  withheld?: boolean;
+  /** How the request arrived when not through the forward proxy: "mcp-gateway". */
+  via?: string;
+  /** The app the session signed in from. Written by the proxy, never the app's self-reported clientInfo. */
+  client?: TAgentVaultMcpApp;
 };
 
 export type TAgentVaultSessionLogGapReason =
@@ -1046,6 +1142,11 @@ export type TAgentVaultOauthVariable = {
   redirectUri: string | null;
   connection: TAgentVaultOauthVariableConnection | null;
 };
+
+export type TAgentVaultOauthServiceSettings = Omit<
+  TAgentVaultOauthVariable,
+  "status" | "connection"
+>;
 
 export type TAgentVaultVariable = {
   id: string;
@@ -1323,4 +1424,56 @@ export type TUpdateAgentVaultHookDTO = {
   description?: string | null;
   url?: string;
   secret?: string;
+};
+
+export type TAgentVaultMcpOrgRef = { id: string; name: string };
+
+export type TAgentVaultMcpAuthorizationService = {
+  id: string;
+  name: string;
+  type: AgentVaultServiceType;
+  hostPattern: string | null;
+  credentialType: AgentVaultCredentialType;
+  serverUrl: string | null;
+  needsPersonalSetup: boolean;
+  personalValuesSet: boolean;
+  mcpAvailability: AgentVaultMcpAvailability;
+};
+
+/** What the MCP gateway's approval page shows. Project, MCP gateway and services come only once nothing refuses. */
+export type TAgentVaultMcpAuthorizationRequest = {
+  app: TAgentVaultMcpApp;
+  organization: TAgentVaultMcpOrgRef | null;
+  organizations?: TAgentVaultMcpOrgRef[];
+  refusal: { code: AgentVaultMcpAuthorizationRefusal; message: string } | null;
+  project?: { id: string; name: string };
+  mcpGateway?: { name: string; publicUrl: string };
+  services?: TAgentVaultMcpAuthorizationService[];
+};
+
+/** The OAuth parameters the app sent to /authorize, which the approval page passes through. */
+export type TGetAgentVaultMcpAuthorizationRequestDTO = {
+  clientId: string;
+  redirectUri: string;
+  scope?: string;
+  resource: string;
+  orgId?: string;
+};
+
+export type TCreateAgentVaultMcpAuthorizationDTO = {
+  clientId: string;
+  redirectUri: string;
+  state?: string;
+  codeChallenge: string;
+  codeChallengeMethod: "S256";
+  scope?: string;
+  resource: string;
+  orgId: string;
+  projectId: string;
+};
+
+export type TDenyAgentVaultMcpAuthorizationDTO = {
+  clientId: string;
+  redirectUri: string;
+  state?: string;
 };

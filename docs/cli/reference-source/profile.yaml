@@ -1,0 +1,190 @@
+commands:
+  - id: profile
+    command: profile
+    body: |-
+      Manage login profiles. A profile is one login: an account on one instance, plus the organization it uses by default. Selecting a profile selects all three, so switching between organizations or instances never means logging in again.
+
+      Create your first profile with [infisical login](/cli/reference#login), one per extra organization with [infisical profile create](/cli/reference#profile-create), and one per extra account or instance with `infisical login --save-as <name>`.
+
+      A command uses the first of these that's set:
+
+      1. `--profile` on the command
+      2. The `INFISICAL_PROFILE` environment variable, set by [infisical profile pin](/cli/reference#profile-pin)
+      3. A directory bound with [infisical profile bind](/cli/reference#profile-bind)
+      4. The machine's default profile, set with [infisical profile use](/cli/reference#profile-use)
+  - id: profile-bind
+    command: profile bind
+    usage: "[name] [path]"
+    body: |-
+      Bind a directory, and everything under it, to a profile. Commands run inside that directory select the profile with no flag or environment variable, so moving between projects moves between organizations.
+
+      If several parent directories are bound, the closest one applies. Bindings are stored in your CLI configuration, never in the repository. Remove one with [infisical profile unbind](/cli/reference#profile-unbind).
+    args:
+      - name: name
+        usage: "[name]"
+        description: The profile to bind. Defaults to the profile in effect.
+      - name: path
+        usage: "[path]"
+        description: The directory to bind. Defaults to the current directory.
+    examples:
+      - title: Bind this directory to the profile in effect
+        code: infisical profile bind
+      - title: Bind this directory to another profile
+        code: infisical profile bind client-a
+      - title: Bind a different directory
+        code: infisical profile bind client-a ~/work/client-a
+  - id: profile-create
+    command: profile create
+    usage: <name> [flags]
+    body: |-
+      Create a profile for another organization without logging in again. The new profile reuses the account and instance you're signed in to, scoped to the organization you choose, so both organizations stay usable at the same time. Pass the organization with `--org`, or pick it when asked.
+
+      Creating a profile doesn't change which profile other terminals use. Pass `--pin` to start using it in this terminal, or `--use` to make it the default for the machine.
+
+      To add a different account, or an account on another instance, use `infisical login --save-as <name>` instead.
+    args:
+      - name: name
+        usage: <name>
+        required: true
+        description: The name of the new profile.
+    flags:
+      - name: --pin
+        type: bool
+        description: Also pin this terminal to the new profile. Run the command through `eval` for the pin to take effect.
+      - name: --use
+        type: bool
+        description: Also make the new profile the default for this machine.
+    examples:
+      - title: Create a profile for another organization
+        code: infisical profile create client-b --org acme
+      - title: Create it and use it in this terminal
+        code: eval "$(infisical profile create client-b --org acme --pin)"
+      - title: Create it and make it the default
+        code: infisical profile create client-b --org acme --use
+  - id: profile-current
+    command: profile current
+    usage: "[flags]"
+    body: |-
+      Show which profile the CLI uses in this terminal and directory, and why. The output also shows the [Agent Vault project](/documentation/platform/agent-vault/projects) that commands such as [infisical agent-vault run](/cli/reference#agent-vault-run) use in this directory, and where the CLI read it from.
+
+      The command also shows the project, environment, and folder that `secrets-manager` commands use in this directory when you don't pass `--projectId`, `--env`, or `--path`, and where each value comes from, such as `INFISICAL_ENVIRONMENT` or `.infisical.yaml`. Run it before you write secrets, to check where they'll go.
+
+      If you authenticate as a [machine identity](/documentation/platform/identities/machine-identities), `run`, `secrets export`, and `secrets get` don't read the project from the [project config file](/cli/project-config), so pass `--projectId` or set `INFISICAL_PROJECT_ID`.
+    flags:
+      - name: --plain
+        type: bool
+        description: Print only the profile name, for use in shell prompts.
+    examples:
+      - title: Show the profile in effect
+        code: infisical profile current
+      - title: Print only its name
+        code: infisical profile current --plain
+  - id: profile-delete
+    command: profile delete
+    usage: <name> [flags]
+    body: Delete a profile and its stored credentials. The CLI also revokes the profile's session on the server, unless another profile still uses that session.
+    args:
+      - name: name
+        usage: <name>
+        required: true
+        description: The profile to delete.
+    flags:
+      - name: --local-only
+        type: bool
+        description: Remove the profile without revoking its session on the server. The session stays valid until it expires.
+    examples:
+      - title: Delete a profile
+        code: infisical profile delete old-client
+  - id: profile-list
+    command: profile list
+    body: List every login profile on this machine.
+    examples:
+      - title: List your profiles
+        code: infisical profile list
+  - id: profile-pin
+    command: profile pin
+    usage: <name>
+    body: |-
+      Pin the current terminal to a profile. Only this terminal changes: the default profile and every other terminal keep what they were using, so you can work in several organizations at once. Undo it with [infisical profile unpin](/cli/reference#profile-unpin).
+
+      The command prints an `export` statement for POSIX shells such as Bash and Zsh, so run it through `eval`. If you run it without `eval`, it prints the `eval` form and changes nothing. In PowerShell, set the variable directly with `$env:INFISICAL_PROFILE = 'acme'`. In scripts and CI, set `INFISICAL_PROFILE` or pass `--profile` instead.
+    args:
+      - name: name
+        usage: <name>
+        required: true
+        description: The profile to pin this terminal to.
+    examples:
+      - title: Pin this terminal to a profile
+        code: eval "$(infisical profile pin acme)"
+  - id: profile-rename
+    command: profile rename
+    usage: <name> <new-name>
+    body: Rename a profile. Its stored session, the default-profile setting, and directory bindings all follow the new name. Terminals pinned to the old name with [infisical profile pin](/cli/reference#profile-pin) keep pointing at it and need pinning again.
+    args:
+      - name: name
+        usage: <name>
+        required: true
+        description: The profile's current name.
+      - name: new-name
+        usage: <new-name>
+        required: true
+        description: The name to give it.
+    examples:
+      - title: Rename a profile
+        code: infisical profile rename scott@example.com--acme-x4k2 acme
+  - id: profile-set-org
+    command: profile set-org
+    usage: "[organization] [flags]"
+    body: |-
+      Change the current profile's organization. This is the same command as [infisical org switch](/cli/reference#org-switch).
+
+      To use a different organization for a single command, pass `--org` to that command instead. To keep a second organization available at the same time, give it its own profile with [infisical profile create](/cli/reference#profile-create).
+    args:
+      - name: organization
+        usage: "[organization]"
+        description: The organization to use, by name, slug, or ID. Without it, the CLI asks you to pick one.
+    flags:
+      - name: --org-id
+        value: <string>
+        type: string
+        deprecated: true
+        description: "Deprecated: pass the organization as an argument instead. The ID of the organization to use."
+    examples:
+      - title: Pick an organization from a list
+        code: infisical profile set-org
+      - title: Set the organization by name
+        code: infisical profile set-org acme
+  - id: profile-unbind
+    command: profile unbind
+    usage: "[path]"
+    body: Remove a directory's profile binding.
+    args:
+      - name: path
+        usage: "[path]"
+        description: The bound directory. Defaults to whichever binding covers the current directory, so running the command inside a bound tree removes that binding.
+    examples:
+      - title: Remove the binding that covers this directory
+        code: infisical profile unbind
+      - title: Remove a specific directory's binding
+        code: infisical profile unbind ~/work/client-a
+  - id: profile-unpin
+    command: profile unpin
+    body: |-
+      Remove the current terminal's profile pin, so it falls back to a bound directory or the default profile.
+
+      The command prints an `unset` statement, so run it through `eval`. If you run it without `eval`, it prints the `eval` form and changes nothing. In PowerShell, run `Remove-Item Env:INFISICAL_PROFILE` instead.
+    examples:
+      - title: Unpin this terminal
+        code: eval "$(infisical profile unpin)"
+  - id: profile-use
+    command: profile use
+    usage: <name>
+    body: Make a profile the default for this machine. Commands use the default when nothing more specific applies. To choose a profile for one terminal, use [infisical profile pin](/cli/reference#profile-pin), and for one directory, use [infisical profile bind](/cli/reference#profile-bind).
+    args:
+      - name: name
+        usage: <name>
+        required: true
+        description: The profile to make the default.
+    examples:
+      - title: Make a profile the default
+        code: infisical profile use work-eu

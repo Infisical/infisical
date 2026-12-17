@@ -386,18 +386,20 @@ export function ExpandToggle({
   expanded,
   label,
   onToggle,
-  kind
+  kind,
+  size = "icon-row"
 }: {
   expanded: boolean;
   label: string;
   onToggle: () => void;
   kind?: ResourceKind;
+  size?: "icon-row" | "icon-xs";
 }) {
   const chevron = <Icon name={expanded ? "chev-down" : "chev-right"} />;
   return (
     <Button
       variant="ghost"
-      size="icon-row"
+      size={size}
       iconOnly
       aria-expanded={expanded}
       onClick={(event) => {

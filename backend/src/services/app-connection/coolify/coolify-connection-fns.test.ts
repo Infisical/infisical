@@ -3,10 +3,9 @@ import { AxiosError, AxiosResponse } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // `vi.mock` factories are hoisted above imports, so the spies they reference must come from `vi.hoisted`.
-const { safeRequestMock, gatewayRequestMock, withGatewayV2ProxyMock } = vi.hoisted(() => ({
+const { safeRequestMock, gatewayRequestMock } = vi.hoisted(() => ({
   safeRequestMock: vi.fn(),
-  gatewayRequestMock: vi.fn(),
-  withGatewayV2ProxyMock: vi.fn()
+  gatewayRequestMock: vi.fn()
 }));
 
 vi.mock("@app/lib/validator/safe-request", () => ({
@@ -22,15 +21,12 @@ vi.mock("@app/lib/logger", () => ({
   sanitizeUrlForLog: (url: string) => url
 }));
 vi.mock("@app/lib/crypto", () => ({ crypto: {} }));
-vi.mock("@app/lib/gateway-v2/types", () => ({ GatewayProxyProtocol: { Tcp: "tcp", Http: "http" } }));
-vi.mock("@app/lib/gateway-v2/gateway-v2", () => ({
-  withGatewayV2Proxy: (...args: unknown[]) => (withGatewayV2ProxyMock as any)(...args)
-}));
-vi.mock("@app/ee/services/dynamic-secret/dynamic-secret-fns", () => ({
+vi.mock("@app/lib/validator/validate-host", () => ({
   verifyHostInputValidity: vi.fn(async () => ["host"])
 }));
 
 /* eslint-disable import/first */
+import { FakeGatewayConnectionService } from "@app/domains/platform/gateway/ce/testing/fake-gateway-connection-service";
 import { BadRequestError } from "@app/lib/errors";
 
 import { listCoolifyResources, validateCoolifyConnectionCredentials } from "./coolify-connection-fns";
@@ -45,8 +41,8 @@ const connection = {
   gatewayPoolId: null
 } as any;
 
-const gatewayV2Service = { getPlatformConnectionDetailsByGatewayId: vi.fn() } as any;
-const gatewayPoolService = { resolveEffectiveGatewayId: vi.fn(async () => null) } as any;
+const gatewayConnectionService = new FakeGatewayConnectionService();
+const gatewayRoutingService = { resolveEffectiveGatewayId: vi.fn(async () => null) } as any;
 
 const axiosErrorWithStatus = (status: number, data?: unknown) =>
   new AxiosError("Request failed", undefined, undefined, undefined, { status, data } as AxiosResponse);
@@ -75,7 +71,7 @@ describe("validateCoolifyConnectionCredentials", () => {
   it("accepts a token that can read, write and delete variables, without changing anything", async () => {
     stubCoolify({ "GET /projects": [], ...PERMISSION_CHECKS });
 
-    await expect(validateCoolifyConnectionCredentials(connection, gatewayV2Service)).resolves.toEqual(
+    await expect(validateCoolifyConnectionCredentials(connection, gatewayConnectionService)).resolves.toEqual(
       connection.credentials
     );
 
@@ -93,24 +89,23 @@ describe("validateCoolifyConnectionCredentials", () => {
       })
     });
 
-    await expect(validateCoolifyConnectionCredentials(connection, gatewayV2Service)).rejects.toThrow(
+    await expect(validateCoolifyConnectionCredentials(connection, gatewayConnectionService)).rejects.toThrow(
       "Unable to validate Coolify connection: Missing required permissions: write"
     );
   });
 
   it("accepts a token through a Gateway, which would otherwise hide Coolify's 404 behind its own error", async () => {
     gatewayRequestMock.mockImplementation(answerFrom({ "GET /projects": [], ...PERMISSION_CHECKS }));
-    withGatewayV2ProxyMock.mockImplementation(async (callback: (port: number) => Promise<unknown>) => {
+    const gateway = new FakeGatewayConnectionService();
+    vi.spyOn(gateway, "withProxy").mockImplementation(async (callback) => {
       try {
         return await callback(1234);
       } catch {
         throw new BadRequestError({ message: "Application not found" });
       }
     });
-    gatewayV2Service.getPlatformConnectionDetailsByGatewayId.mockResolvedValue({});
-
     await expect(
-      validateCoolifyConnectionCredentials({ ...connection, gatewayId: "gateway-id" }, gatewayV2Service)
+      validateCoolifyConnectionCredentials({ ...connection, gatewayId: "gateway-id" }, gateway)
     ).resolves.toEqual(connection.credentials);
     expect(safeRequestMock).not.toHaveBeenCalled();
   });
@@ -118,7 +113,7 @@ describe("validateCoolifyConnectionCredentials", () => {
   it("points at the instance URL when it doesn't serve the Coolify API", async () => {
     stubCoolify({ "GET /projects": axiosErrorWithStatus(404, { message: "Not found." }) });
 
-    await expect(validateCoolifyConnectionCredentials(connection, gatewayV2Service)).rejects.toThrow(
+    await expect(validateCoolifyConnectionCredentials(connection, gatewayConnectionService)).rejects.toThrow(
       "the instance URL did not respond like a Coolify instance"
     );
   });
@@ -146,7 +141,7 @@ describe("listCoolifyResources", () => {
       "GET /projects/project-b/environments": axiosErrorWithStatus(500)
     });
 
-    await expect(listCoolifyResources(connection, gatewayV2Service, gatewayPoolService)).resolves.toEqual([
+    await expect(listCoolifyResources(connection, gatewayConnectionService, gatewayRoutingService)).resolves.toEqual([
       { id: "app-uuid", name: "web", type: "application", projectName: "Shop", environmentName: "production" }
     ]);
   });
@@ -159,7 +154,7 @@ describe("listCoolifyResources", () => {
       "GET /projects/project-b/environments": axiosErrorWithStatus(429, { message: "Too Many Attempts." })
     });
 
-    await expect(listCoolifyResources(connection, gatewayV2Service, gatewayPoolService)).rejects.toThrow(
+    await expect(listCoolifyResources(connection, gatewayConnectionService, gatewayRoutingService)).rejects.toThrow(
       "Failed to list Coolify resources: Too Many Attempts."
     );
   });

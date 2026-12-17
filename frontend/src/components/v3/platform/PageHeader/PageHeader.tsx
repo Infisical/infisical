@@ -52,7 +52,8 @@ const PAGE_HEADER_SCOPE_CONFIG: Record<NonNullable<TPageHeaderScope>, TPageHeade
   [ProjectType.KMS]: PRODUCT_SCOPE_CONFIG,
   [ProjectType.SecretScanning]: PRODUCT_SCOPE_CONFIG,
   [ProjectType.PAM]: PRODUCT_SCOPE_CONFIG,
-  [ProjectType.AgentVault]: PRODUCT_SCOPE_CONFIG
+  [ProjectType.AgentVault]: PRODUCT_SCOPE_CONFIG,
+  [ProjectType.InfraManager]: PRODUCT_SCOPE_CONFIG
 };
 
 export const PageHeader = ({

@@ -153,7 +153,7 @@ const Content = ({ secretSync, onComplete }: ContentProps) => {
       />
       <DialogFooter className="mt-6">
         <DialogClose asChild>
-          <Button variant="outline">Cancel</Button>
+          <Button variant="ghost">Cancel</Button>
         </DialogClose>
         <Button
           type="submit"

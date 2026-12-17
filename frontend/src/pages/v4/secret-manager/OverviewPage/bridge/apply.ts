@@ -3,6 +3,7 @@ import { isAxiosError } from "axios";
 import { wasErrorReported } from "@app/hooks/api/reactQuery";
 import { SecretType } from "@app/hooks/api/secrets/types";
 import type { WsTag } from "@app/hooks/api/tags/types";
+import { groupBy } from "@app/lib/fn/array";
 
 import { errorMessage } from "../../../access/toast";
 import { useV4Adapter } from "../../../data/adapters";
@@ -28,14 +29,15 @@ export type ApplyResult = { written: ApplyScope[]; held: (ApplyScope & { request
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const within = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
-const groupBy = <T>(items: T[], key: (item: T) => string) =>
-  items.reduce<Record<string, T[]>>((groups, item) => {
-    const id = key(item);
-    return { ...groups, [id]: [...(groups[id] ?? []), item] };
-  }, {});
 const scopeOf = (resource: Resource) => `${resource.environment}\u0000${resource.path}`;
 const valueOf = (secret: Secret) =>
   secret.value.status === "present" ? secret.value.value : undefined;
+
+const waitForSecretWrites = async (writes: Promise<void>[]) => {
+  const results = await Promise.allSettled(writes);
+  const failure = results.find((result) => result.status === "rejected");
+  if (failure) throw failure.reason;
+};
 
 export const useEnsureTags = (projectId: string, tags: readonly WsTag[]) => {
   const createTag = useV4Adapter("secrets").useCreateTag();
@@ -91,7 +93,7 @@ export const useResourceApply = ({
   return async (
     before: readonly Resource[],
     after: readonly Resource[],
-    { shouldOverwrite = false, quiet = false }: ResourceApplyOptions = {}
+    { shouldOverwrite = false, quiet = false, onSecretApplied }: ResourceApplyOptions = {}
   ): Promise<ApplyResult> => {
     const createSecret = quiet ? quietCreateSecret : loudCreateSecret;
     const updateSecret = quiet ? quietUpdateSecret : loudUpdateSecret;
@@ -331,9 +333,9 @@ export const useResourceApply = ({
       })
     );
 
-    await Promise.all(
-      Object.values(groupBy(createdSecrets, scopeOf)).map((group) =>
-        record(
+    await waitForSecretWrites(
+      Object.values(groupBy(createdSecrets, scopeOf)).map(async (group) => {
+        await record(
           group[0].environment,
           group[0].path,
           createSecretBatch.mutateAsync({
@@ -354,11 +356,12 @@ export const useResourceApply = ({
               type: SecretType.Shared
             }))
           })
-        )
-      )
+        );
+        if (onSecretApplied) group.forEach(onSecretApplied);
+      })
     );
 
-    await Promise.all(
+    await waitForSecretWrites(
       secretChanges.map(async ([from, to]) => {
         const scope = {
           projectId,
@@ -385,12 +388,14 @@ export const useResourceApply = ({
             ? { skipMultilineEncoding: Boolean(to.skipMultilineEncoding) }
             : {})
         };
-        if (Object.keys(patch).length)
+        if (Object.keys(patch).length) {
           await record(
             to.environment,
             to.path,
             updateSecret.mutateAsync({ ...scope, ...patch, type: SecretType.Shared })
           );
+          onSecretApplied?.(to);
+        }
         const personal = { ...scope, secretKey: to.name };
         if (from.override === undefined && to.override !== undefined)
           await record(

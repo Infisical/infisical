@@ -68,6 +68,9 @@ export const SheetForm = ({
       }
       footer={
         <SheetFooter>
+          <SheetClose asChild>
+            <Button variant="ghost">Cancel</Button>
+          </SheetClose>
           <Button
             type="submit"
             form={formId}
@@ -77,9 +80,6 @@ export const SheetForm = ({
           >
             Save
           </Button>
-          <SheetClose asChild>
-            <Button variant="outline">Cancel</Button>
-          </SheetClose>
         </SheetFooter>
       }
     >

@@ -1,6 +1,8 @@
+import { AsnConvert } from "@peculiar/asn1-schema";
+import { AlgorithmIdentifier, Certificate } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import { Knex } from "knex";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 import {
   ApplicationCertificatePermissionActions,
@@ -10,8 +12,13 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { Identity } from "@app/domains/platform/machine-identities/ce/module";
 import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { COMPOSITE_COMBINATIONS, generateCompositeKeyPair } from "@app/lib/crypto/pqc/composite";
+import { registerPqcAlgorithms } from "@app/lib/crypto/pqc/pqc-algorithm";
+import { verifyPqcOpenSSLAvailability } from "@app/lib/crypto/pqc/pqc-openssl";
+import { encodePkcs8, encodeSpki } from "@app/lib/crypto/pqc/pqc-utils";
 import { BadRequestError, ForbiddenRequestError, NotFoundError, PermissionBoundaryError } from "@app/lib/errors";
 import {
   ApprovalPolicyType,
@@ -21,6 +28,10 @@ import {
 import { TApprovalRequest } from "@app/services/approval-policy/approval-policy-types";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
+import {
+  CertSubjectAlternativeNameType,
+  CertSubjectAttributeType
+} from "@app/services/certificate-common/certificate-constants";
 import { IssuerType } from "@app/services/certificate-profile/certificate-profile-types";
 
 import { revocationReasonToCrlCode } from "./certificate-fns";
@@ -32,6 +43,20 @@ import {
   CertStatus,
   CrlReason
 } from "./certificate-types";
+
+const deployBot = () =>
+  Identity.restore({
+    id: "identity-1",
+    name: "deploy-bot",
+    orgId: "org-1",
+    projectId: null,
+    hasDeleteProtection: false,
+    isDisabled: false,
+    authMethod: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    version: "1"
+  });
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
@@ -64,7 +89,7 @@ const actor = {
   } as unknown as TActorContext
 };
 
-const buildService = () => {
+const buildService = (permission = Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] })) => {
   const certificateDAL = {
     findById: vi.fn().mockResolvedValue(liveCertificate),
     findByIdForUpdate: vi.fn().mockResolvedValue(liveCertificate),
@@ -92,9 +117,7 @@ const buildService = () => {
     signerDAL,
     resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]) },
     projectPermissionService: {
-      getProjectPermission: vi
-        .fn()
-        .mockResolvedValue(Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] }))
+      getProjectPermission: vi.fn().mockResolvedValue(permission)
     },
     pkiApplicationDAL: { findById: vi.fn() },
     pkiSyncDAL: { find: vi.fn().mockResolvedValue([]) },
@@ -184,7 +207,7 @@ describe("certificateService.deleteCert", () => {
   });
 });
 
-type TMock = ReturnType<typeof vi.fn>;
+type TMock = Mock<(...args: never[]) => unknown>;
 
 // Revocation and deletion open, refuse and replace approval requests through the same code, so they share these rules.
 type TPermissionRules = { action: string | string[]; subject: string }[];
@@ -662,7 +685,7 @@ describe("certificate deletion behind an approval policy", () => {
     requesterEmail: "requester@example.com",
     machineIdentityId: null,
     policyId: "policy-1",
-    requestData: { version: 1, requestData: deletionRequestData }
+    requestData: { version: "1", requestData: deletionRequestData }
   } as unknown as TApprovalRequest;
 
   type TAuditLog = { event: { type: EventType; metadata: Record<string, unknown> } };
@@ -704,7 +727,7 @@ describe("certificate deletion behind an approval policy", () => {
           type: ApprovalPolicyType.CertDeletion,
           requesterName: "Grace Hopper",
           requesterEmail: "grace@example.com",
-          requestData: { version: 1, requestData: deletionRequestData },
+          requestData: { version: "1", requestData: deletionRequestData },
           ...data
         }
       ]),
@@ -739,7 +762,7 @@ describe("certificate deletion behind an approval policy", () => {
           identityIds: new Set(identityIds)
         }))
     };
-    const identityDAL = { findById: vi.fn().mockResolvedValue({ id: "identity-1", name: "deploy-bot" }) };
+    const machineIdentityService = { findById: vi.fn().mockResolvedValue(deployBot()) };
     const actorContextService = {
       forPrincipal: vi.fn().mockImplementation(async ({ principal, orgId }: { principal: unknown; orgId: string }) => ({
         principal,
@@ -771,7 +794,7 @@ describe("certificate deletion behind an approval policy", () => {
       pkiSyncQueue,
       resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]) },
       userDAL,
-      identityDAL,
+      machineIdentityService,
       actorContextService,
       orgDAL,
       usageMeteringService,
@@ -783,7 +806,7 @@ describe("certificate deletion behind an approval policy", () => {
     return {
       service: certificateServiceFactory(deps),
       userDAL,
-      identityDAL,
+      machineIdentityService,
       actorContextService,
       orgDAL,
       applicationPermissionService,
@@ -1360,7 +1383,42 @@ describe("certificateService.importCert with a CSR", () => {
     ).rejects.toThrow(/does not satisfy the policy of certificate profile 'web-servers'/);
     expect(certificatePolicyService.validateCertificateRequest).toHaveBeenCalledWith(
       "policy-1",
-      expect.objectContaining({ commonName: "web.example.com", validity: { ttl: "90d" } })
+      expect.objectContaining({ commonName: "web.example.com", validity: { ttl: "90d" } }),
+      expect.objectContaining({
+        encodedNames: {
+          subjectAttributes: [{ type: CertSubjectAttributeType.COMMON_NAME, value: "web.example.com" }],
+          subjectAlternativeNames: []
+        }
+      })
+    );
+    expect(certificateDAL.transaction).not.toHaveBeenCalled();
+  });
+
+  it("checks a CSR SAN under the type it encodes as well as the type inferred from its value", async () => {
+    const { service, certificateDAL, certificatePolicyService } = buildImportService();
+    certificatePolicyService.validateCertificateRequest.mockResolvedValue({
+      isValid: false,
+      errors: ["stop after the check"],
+      warnings: []
+    });
+    const { certificatePem, csr } = await buildImportMaterial([
+      new x509.SubjectAlternativeNameExtension([{ type: "email", value: "web.example.com" }])
+    ]);
+
+    await expect(
+      service.importCert({ ...actor, projectId: "project-1", profileId: "profile-1", certificatePem, csr })
+    ).rejects.toThrow(/does not satisfy the policy/);
+    expect(certificatePolicyService.validateCertificateRequest).toHaveBeenCalledWith(
+      "policy-1",
+      expect.anything(),
+      expect.objectContaining({
+        encodedNames: expect.objectContaining({
+          subjectAlternativeNames: [
+            { type: CertSubjectAlternativeNameType.EMAIL, value: "web.example.com" },
+            { type: CertSubjectAlternativeNameType.DNS_NAME, value: "web.example.com" }
+          ]
+        }) as unknown
+      })
     );
     expect(certificateDAL.transaction).not.toHaveBeenCalled();
   });
@@ -1420,7 +1478,8 @@ describe("certificateService.importCert with a CSR", () => {
         signatureAlgorithm: "RSA-SHA256",
         keyUsages: ["digital_signature"],
         extendedKeyUsages: ["server_auth"]
-      })
+      }),
+      expect.objectContaining({ encodedNames: expect.anything() as unknown })
     );
   });
 
@@ -1977,7 +2036,7 @@ describe("certificate revocation behind an approval policy", () => {
     requesterEmail: "requester@example.com",
     machineIdentityId: null,
     requestData: {
-      version: 1,
+      version: "1",
       requestData: {
         certificateId: "cert-1",
         serialNumber: applicationCertificate.serialNumber,
@@ -2054,7 +2113,7 @@ describe("certificate revocation behind an approval policy", () => {
           identityIds: new Set(identityIds)
         }))
     };
-    const identityDAL = { findById: vi.fn().mockResolvedValue({ id: "identity-1", name: "deploy-bot" }) };
+    const machineIdentityService = { findById: vi.fn().mockResolvedValue(deployBot()) };
     const actorContextService = {
       forPrincipal: vi.fn().mockImplementation(async ({ principal, orgId }: { principal: unknown; orgId: string }) => ({
         principal,
@@ -2087,7 +2146,7 @@ describe("certificate revocation behind an approval policy", () => {
       resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]) },
       signerDAL,
       userDAL,
-      identityDAL,
+      machineIdentityService,
       actorContextService,
       orgDAL,
       usageMeteringService: { emit: vi.fn() },
@@ -2100,7 +2159,7 @@ describe("certificate revocation behind an approval policy", () => {
     return {
       service: certificateServiceFactory(deps),
       userDAL,
-      identityDAL,
+      machineIdentityService,
       actorContextService,
       orgDAL,
       applicationPermissionService,
@@ -2171,6 +2230,44 @@ describe("certificate revocation behind an approval policy", () => {
 
       await expect(ctx.service.revokeCert(revokeRequest)).rejects.toThrow("is already revoked.");
       expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+    });
+
+    describe("from a Google Cloud CA Service CA", () => {
+      const gcpCasCa = (tier: string) => ({
+        ...externalCa,
+        name: "gcp-cas",
+        externalCa: {
+          id: "external-ca-1",
+          type: CaType.GCP_CAS,
+          configuration: { caPoolName: "projects/my-project/locations/us-central1/caPools/my-pool", tier }
+        }
+      });
+
+      it("refuses a DevOps tier pool's certificate before opening a request or calling Google", async () => {
+        const ctx = buildRevocationService({ ca: gcpCasCa("devops") });
+
+        await expect(ctx.service.revokeCert(revokeRequest)).rejects.toThrow(
+          new BadRequestError({
+            message:
+              "Certificates issued from a DevOps tier pool can't be revoked. Google Cloud CA Service supports revoking only in Enterprise tier pools."
+          })
+        );
+        expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+        expect(ctx.certificateAuthorityService.revokeCertificate).not.toHaveBeenCalled();
+        expect(ctx.storedCertificate().status).toBe(CertStatus.ACTIVE);
+      });
+
+      it("revokes an Enterprise tier pool's certificate at Google", async () => {
+        const ctx = buildRevocationService({ ca: gcpCasCa("enterprise") });
+        ctx.approvalPolicyService.matchPolicy.mockResolvedValue(null);
+
+        const result = await ctx.service.revokeCert(revokeRequest);
+
+        expect(result.status).toBe(CertificateRevocationStatus.Revoked);
+        expect(ctx.certificateAuthorityService.revokeCertificate).toHaveBeenCalledWith(
+          expect.objectContaining({ caId: "ca-1", reason: CrlReason.KEY_COMPROMISE })
+        );
+      });
     });
 
     it("refuses a certificate a code signing signer uses, even while the replica hasn't seen the signer", async () => {
@@ -3144,7 +3241,7 @@ describe("certificate revocation behind an approval policy", () => {
       const { requestData } = approvedRevocation.requestData as { requestData: Record<string, unknown> };
       const unnamedRevocation = {
         ...approvedRevocation,
-        requestData: { version: 1, requestData: { ...requestData, commonName: "" } }
+        requestData: { version: "1", requestData: { ...requestData, commonName: "" } }
       } as unknown as TApprovalRequest;
 
       await ctx.service.revokeApprovedCertificate(unnamedRevocation);
@@ -3219,6 +3316,242 @@ describe("certificate lookups by serial number", () => {
   });
 });
 
+describe("certificateService composite ML-DSA certificates", () => {
+  const ALG = { name: "ECDSA", namedCurve: "P-256", hash: "SHA-256" };
+  const combination = COMPOSITE_COMBINATIONS["MLDSA65-ECDSA-P256-SHA512"];
+
+  beforeAll(() => {
+    registerPqcAlgorithms();
+  });
+
+  const buildCompositeCertificate = async (rawPublicKey: Buffer) => {
+    const keys = await crypto.subtle.generateKey(ALG, true, ["sign", "verify"]);
+    const certificate = await x509.X509CertificateGenerator.create({
+      serialNumber: "0a1b2c",
+      subject: "CN=pq.example.com",
+      issuer: "CN=pq.example.com",
+      notBefore: new Date("2026-01-01"),
+      notAfter: new Date("2026-04-01"),
+      publicKey: encodeSpki(combination.oid, rawPublicKey),
+      signingKey: keys.privateKey,
+      signingAlgorithm: ALG
+    });
+    return certificate.toString("pem");
+  };
+
+  const buildClassicalCertificate = async () => {
+    const keys = await crypto.subtle.generateKey(ALG, true, ["sign", "verify"]);
+    const certificate = await x509.X509CertificateGenerator.createSelfSigned({
+      serialNumber: "0d0e0f",
+      name: "CN=web.example.com",
+      notBefore: new Date("2026-01-01"),
+      notAfter: new Date("2026-04-01"),
+      keys,
+      signingAlgorithm: ALG
+    });
+    return certificate.toString("pem");
+  };
+
+  describe("importCert", () => {
+    const importTx = { node: "import-tx" } as unknown as Knex;
+
+    const buildCompositeImportService = () => {
+      const certificateDAL = {
+        transaction: vi.fn().mockImplementation(async (run: (trx: Knex) => Promise<unknown>) => run(importTx)),
+        lockSerialNumber: vi.fn().mockResolvedValue(undefined),
+        find: vi.fn().mockResolvedValue([]),
+        primaryNode: vi.fn().mockReturnValue(undefined),
+        create: vi.fn().mockImplementation(async (data: Record<string, unknown>) => ({ ...data, id: "cert-2" }))
+      };
+      const deps = {
+        certificateDAL,
+        certificateBodyDAL: { create: vi.fn().mockResolvedValue({}) },
+        certificateSecretDAL: { create: vi.fn().mockResolvedValue({}) },
+        kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1") },
+        kmsKeyService: {
+          encryptWithKmsKey: vi.fn().mockResolvedValue(async ({ plainText }: { plainText: Buffer }) => ({
+            cipherTextBlob: plainText
+          }))
+        },
+        licenseService: { getPlan: vi.fn().mockResolvedValue({ isLimited: () => false }) },
+        usageMeteringService: { emit: vi.fn() },
+        projectDAL: { findById: vi.fn().mockResolvedValue({ id: "project-1", orgId: "org-1" }) },
+        projectPermissionService: {
+          getProjectPermission: vi
+            .fn()
+            .mockResolvedValue(Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] }))
+        }
+      } as unknown as TDeps;
+      return { service: certificateServiceFactory(deps), certificateDAL };
+    };
+
+    it("refuses a composite private key that belongs to another composite key pair", async ({ skip }) => {
+      if (!(await verifyPqcOpenSSLAvailability())) skip();
+      const { service, certificateDAL } = buildCompositeImportService();
+      const certificateKey = await generateCompositeKeyPair(combination);
+      const otherKey = await generateCompositeKeyPair(combination);
+
+      await expect(
+        service.importCert({
+          ...actor,
+          projectId: "project-1",
+          certificatePem: await buildCompositeCertificate(certificateKey.rawPublicKey),
+          privateKeyPem: x509.PemConverter.encode(encodePkcs8(combination.oid, otherKey.rawPrivateKey), "PRIVATE KEY")
+        })
+      ).rejects.toThrow("Private key does not match certificate");
+      expect(certificateDAL.create).not.toHaveBeenCalled();
+    });
+
+    it("stores a composite certificate imported with its own private key", async ({ skip }) => {
+      if (!(await verifyPqcOpenSSLAvailability())) skip();
+      const { service, certificateDAL } = buildCompositeImportService();
+      const certificateKey = await generateCompositeKeyPair(combination);
+
+      const result = await service.importCert({
+        ...actor,
+        projectId: "project-1",
+        certificatePem: await buildCompositeCertificate(certificateKey.rawPublicKey),
+        privateKeyPem: x509.PemConverter.encode(
+          encodePkcs8(combination.oid, certificateKey.rawPrivateKey),
+          "PRIVATE KEY"
+        )
+      });
+
+      expect(result.cert.id).toBe("cert-2");
+      expect(certificateDAL.create).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses a composite private key wrapped in a PEM label other than PRIVATE KEY", async ({ skip }) => {
+      if (!(await verifyPqcOpenSSLAvailability())) skip();
+      const { service, certificateDAL } = buildCompositeImportService();
+      const certificateKey = await generateCompositeKeyPair(combination);
+      const certificatePem = await buildCompositeCertificate(certificateKey.rawPublicKey);
+      const pkcs8 = encodePkcs8(combination.oid, certificateKey.rawPrivateKey);
+      const mislabeled = x509.PemConverter.encode(pkcs8, "CERTIFICATE");
+      const wellLabeled = x509.PemConverter.encode(pkcs8, "PRIVATE KEY");
+
+      for (const privateKeyPem of [
+        mislabeled,
+        `-----BEGIN PRIVATE KEY-----\n${mislabeled}`,
+        `${wellLabeled}\n${wellLabeled}`,
+        `${wellLabeled}\n-----BEGIN PRIVATE KEY-----\nnot-base64\n`
+      ]) {
+        // eslint-disable-next-line no-await-in-loop
+        await expect(
+          service.importCert({ ...actor, projectId: "project-1", certificatePem, privateKeyPem })
+        ).rejects.toThrow(/one PKCS#8 PEM block/);
+      }
+      expect(certificateDAL.create).not.toHaveBeenCalled();
+    });
+
+    it("refuses a chainless composite leaf certificate whose algorithm identifiers carry parameters", async ({
+      skip
+    }) => {
+      if (!(await verifyPqcOpenSSLAvailability())) skip();
+      const { service, certificateDAL } = buildCompositeImportService();
+      const certificateKey = await generateCompositeKeyPair(combination);
+      const pem = await buildCompositeCertificate(certificateKey.rawPublicKey);
+      const asn = AsnConvert.parse(new x509.X509Certificate(pem).rawData, Certificate);
+      asn.tbsCertificate.subjectPublicKeyInfo.algorithm = new AlgorithmIdentifier({
+        algorithm: combination.oid,
+        parameters: new Uint8Array([0x05, 0x00]).buffer
+      });
+      const pemWithNullParams = new x509.X509Certificate(AsnConvert.serialize(asn)).toString("pem");
+
+      await expect(
+        service.importCert({
+          ...actor,
+          projectId: "project-1",
+          certificatePem: pemWithNullParams
+        })
+      ).rejects.toThrow(BadRequestError);
+      expect(certificateDAL.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("getCertPkcs12", () => {
+    it("refuses a PKCS#12 export when the certificate chain holds a composite certificate", async () => {
+      const certificatePem = await buildClassicalCertificate();
+      const chainPem = await buildCompositeCertificate(Buffer.alloc(combination.mlDsa.publicKeyLength + 65, 4));
+      const certificateRow = { ...liveCertificate, applicationId: null };
+      const deps = {
+        certificateDAL: { findById: vi.fn().mockResolvedValue(certificateRow) },
+        resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]) },
+        projectPermissionService: {
+          getProjectPermission: vi
+            .fn()
+            .mockResolvedValue(Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] }))
+        },
+        projectDAL: { findById: vi.fn().mockResolvedValue({ id: "project-1", orgId: "org-1" }) },
+        certificateBodyDAL: {
+          findOne: vi.fn().mockResolvedValue({
+            encryptedCertificate: Buffer.from(certificatePem),
+            encryptedCertificateChain: Buffer.from(chainPem)
+          })
+        },
+        certificateSecretDAL: {
+          findOne: vi.fn().mockResolvedValue({ encryptedPrivateKey: Buffer.from("not-a-real-key") })
+        },
+        kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1") },
+        kmsKeyService: {
+          decryptWithKmsKey: vi
+            .fn()
+            .mockResolvedValue(async ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob)
+        }
+      } as unknown as TDeps;
+      const service = certificateServiceFactory(deps);
+
+      await expect(
+        service.getCertPkcs12({ ...actor, id: "cert-1", password: "Str0ng-Passw0rd-123!", alias: "web" })
+      ).rejects.toThrow(/exports certificates with a composite certificate anywhere in their chain as PEM only/);
+    });
+  });
+});
+
+describe("certificateService.getCertBody read permission", () => {
+  it("lets a role that may read certificates by friendly name read the body", async () => {
+    const { service, certificateBodyDAL } = buildService(
+      Permission.fromRules({
+        rules: [{ action: "read", subject: "certificates", conditions: { friendlyName: liveCertificate.friendlyName } }]
+      })
+    );
+    const bodyLookup = vi.fn().mockResolvedValue(undefined);
+    Object.assign(certificateBodyDAL, { findOne: bodyLookup });
+
+    await expect(service.getCertBody({ ...actor, id: liveCertificate.id })).rejects.toThrow(
+      "Certificate body not found"
+    );
+    expect(bodyLookup).toHaveBeenCalled();
+  });
+
+  it("judges the body read for a role limited to active certificates by the same status bundle export uses", async () => {
+    const { service, certificateDAL, certificateBodyDAL } = buildService(
+      Permission.fromRules({
+        rules: [
+          { action: ["read", "read-private-key"], subject: "certificates", conditions: { status: CertStatus.ACTIVE } }
+        ]
+      })
+    );
+    Object.assign(certificateBodyDAL, { findOne: vi.fn().mockResolvedValue(undefined) });
+    certificateDAL.findById.mockResolvedValue({
+      ...liveCertificate,
+      status: CertStatus.ACTIVE,
+      notAfter: new Date("2020-01-01T00:00:00.000Z")
+    });
+
+    await expect(service.getCertBody({ ...actor, id: liveCertificate.id })).rejects.toThrow(
+      "Certificate body not found"
+    );
+    await expect(service.getCertBundle({ ...actor, id: liveCertificate.id })).rejects.toThrow(
+      "Certificate body not found"
+    );
+
+    certificateDAL.findById.mockResolvedValue({ ...liveCertificate, status: CertStatus.REVOKED });
+    await expect(service.getCertBody({ ...actor, id: liveCertificate.id })).rejects.toThrow(PermissionDeniedError);
+    await expect(service.getCertBundle({ ...actor, id: liveCertificate.id })).rejects.toThrow(PermissionDeniedError);
+  });
+});
+
 describe("certificateService.getCert status changes", () => {
   const renewedAt = new Date("2026-11-30T09:00:00.000Z");
 
@@ -3243,7 +3576,7 @@ describe("certificateService.getCert status changes", () => {
       certificateDAL,
       certificateRequestDAL,
       userDAL,
-      identityDAL: { findById: vi.fn() },
+      machineIdentityService: { findById: vi.fn() },
       projectDAL: { findById: vi.fn().mockResolvedValue({ id: "project-1", orgId: "org-1" }) },
       resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]) },
       projectPermissionService: {

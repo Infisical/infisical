@@ -6,6 +6,7 @@ import {
   TAzureKeyVaultConnection,
   TGitHubConnection,
   TGitHubRadarConnection,
+  TGitHubIacConnection,
   TGitLabConnection,
   THerokuConnection,
   TStripeConnection
@@ -29,6 +30,9 @@ export type GitHubFormData = BaseFormData &
 
 export type GitHubRadarFormData = BaseFormData &
   Pick<TGitHubRadarConnection, "name" | "method" | "description">;
+
+export type GitHubIacFormData = BaseFormData &
+  Pick<TGitHubIacConnection, "name" | "method" | "description">;
 
 export type GitLabFormData = BaseFormData &
   Pick<TGitLabConnection, "name" | "method" | "description" | "credentials">;
@@ -70,6 +74,7 @@ export type StripeFormData = BaseFormData &
 export type FormDataMap = {
   [AppConnection.GitHub]: GitHubFormData & { app: AppConnection.GitHub };
   [AppConnection.GitHubRadar]: GitHubRadarFormData & { app: AppConnection.GitHubRadar };
+  [AppConnection.GitHubIac]: GitHubIacFormData & { app: AppConnection.GitHubIac };
   [AppConnection.GitLab]: GitLabFormData & { app: AppConnection.GitLab };
   [AppConnection.AzureKeyVault]: AzureKeyVaultFormData & { app: AppConnection.AzureKeyVault };
   [AppConnection.AzureAppConfiguration]: AzureAppConfigurationFormData & {

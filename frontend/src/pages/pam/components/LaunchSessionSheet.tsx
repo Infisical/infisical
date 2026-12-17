@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Copy, Globe, Laptop, Rocket, Terminal } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import {
   Alert,
   AlertDescription,
@@ -68,7 +68,7 @@ const LaunchTab = ({
     cliHost ? ` --target '${cliHost}'` : ""
   } --domain '${window.location.origin}'`;
   const handleCopyCommand = async () => {
-    await navigator.clipboard.writeText(cliCommand);
+    if (!(await copyToClipboardOrNotify(cliCommand))) return;
     createNotification({ text: "Command copied to clipboard", type: "success" });
   };
 

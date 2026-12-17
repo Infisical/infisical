@@ -214,6 +214,16 @@ export const agentVaultVariableDALFactory = (db: TDbClient) => {
     }
   };
 
+  // Any owner's, read from the primary so a variable created a moment ago counts.
+  const hasVariableOfType = async (projectId: string, type: AgentVaultVariableType, tx?: Knex) => {
+    try {
+      const row = await (tx || db)(TableName.AgentVaultVariable).where({ projectId, type }).first("id");
+      return Boolean(row);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Check agent vault project for variables of a type" });
+    }
+  };
+
   // Any owner's. The service decides whether the caller may act on what it finds.
   const findByIdInProject = async (
     { id, projectId }: { id: string; projectId: string },
@@ -467,6 +477,7 @@ export const agentVaultVariableDALFactory = (db: TDbClient) => {
     ...orm,
     findForList,
     findKeys,
+    hasVariableOfType,
     findByIdInProject,
     findByKey,
     lockByIdInProject,

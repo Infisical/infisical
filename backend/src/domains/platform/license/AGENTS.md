@@ -6,7 +6,9 @@ Two services, one module. Take only the one you use:
   `plan.assert`, the instance's own license (`getInstanceEntitlements()`, a model: `.plan()` for plan features,
   `.has(InstanceFeature.Fips)` for the instance-only flags), seat usage.
 - `usageMeteringService: TUsageMeteringService` (`LicenseModule.usageMeteringService`): reports usage to the
-  License Server via `emit`, `recordMeteringEvents`, `countUsage`, `syncSeats`.
+  License Server via `emit`, `emitAll`, `recordMeteringEvents`, `countUsage`, `syncSeats`. A platform domain whose
+  write moves a product's meter (an identity delete removes its project memberships) calls `emitAll` rather than
+  naming the product's `Meter`, which stays the product's to emit.
 
 Owns no tables. Its state is the plan cache in the key store and the usage queues.
 

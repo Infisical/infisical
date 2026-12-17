@@ -4,6 +4,14 @@ import type WebSocket from "ws";
 
 import { PamResourcePermissionActions, TPamPermissionService } from "@app/domains/pam/pam/ce/module";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
+import {
+  GatewayProxyProtocol,
+  TGatewayAttachService,
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService,
+  TGatewayV2ConnectionDetails
+} from "@app/domains/platform/gateway/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -13,10 +21,6 @@ import {
   TokenType
 } from "@app/domains/platform/user-accounts/ce/module";
 import { AuditLogInfo, EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
-import { TGatewayV2ConnectionDetails } from "@app/ee/services/gateway-v2/gateway-v2-types";
 import {
   assertGatewaySupportsRecording,
   combineGatewayOptions,
@@ -24,12 +28,15 @@ import {
 } from "@app/ee/services/pam-session-recording/pam-recording-backends";
 import { PamAccountType } from "@app/ee/services/pam/pam-enums";
 import { enforceMfa } from "@app/ee/services/pam/pam-mfa";
-import { outputMaskingGatewayOptions, resolveAccessControls } from "@app/ee/services/pam/pam-policies";
+import {
+  assertGatewayEnforcesResultPolicies,
+  resolveAccessControls,
+  resolveMaxRowsReturned,
+  resultPolicyGatewayOptions
+} from "@app/ee/services/pam/pam-policies";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { setupGatewayProxy, withGatewayV2Proxy } from "@app/lib/gateway-v2/gateway-v2";
-import { GatewayProxyProtocol } from "@app/lib/gateway-v2/types";
 import { logger } from "@app/lib/logger";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
@@ -96,12 +103,10 @@ type TPamWebAccessServiceFactoryDep = {
     | "countLivePostgresRecordingInOrgTree"
   >;
   membershipDAL: Pick<TMembershipDALFactory, "lockOrgMembershipForUser">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findById">;
-  gatewayPoolService: Pick<
-    TGatewayPoolServiceFactory,
-    "resolveEffectiveGatewayId" | "runWithPoolFailover" | "assertGatewayBindingInOrg"
-  >;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy" | "openProxy">;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId" | "runWithPoolFailover">;
+  gatewayAttachService: Pick<TGatewayAttachService, "assertGatewayBindingInOrg">;
   kmsDataKeyService: TKmsDataKeyService;
   userDAL: Pick<TUserDALFactory, "findById">;
   mfaFactorService: Pick<TMfaFactorService, "getEnrolledMethods">;
@@ -150,9 +155,10 @@ export const pamWebAccessServiceFactory = ({
   auditLogService,
   oneTimeTokenService,
   pamSessionDAL,
-  gatewayV2Service,
-  gatewayV2DAL,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayReadService,
+  gatewayRoutingService,
+  gatewayAttachService,
   kmsDataKeyService,
   userDAL,
   mfaSessionService,
@@ -288,7 +294,8 @@ export const pamWebAccessServiceFactory = ({
 
     const directGatewayId = account.gatewayId ?? account.templateGatewayId;
     if (directGatewayId) {
-      await assertGatewaySupportsRecording(gatewayV2DAL, directGatewayId, account);
+      await assertGatewayEnforcesResultPolicies(gatewayReadService, directGatewayId, account);
+      await assertGatewaySupportsRecording(gatewayReadService, directGatewayId, account);
     }
 
     const connectionDetails = await decrypt(projectId, account.encryptedConnectionDetails);
@@ -489,7 +496,7 @@ export const pamWebAccessServiceFactory = ({
         sessionGatewayDetails = null;
         void (async () => {
           try {
-            await withGatewayV2Proxy(
+            await gatewayConnectionService.withProxy(
               (port) =>
                 new Promise<void>((resolve, reject) => {
                   // The ALPN signal is the connection itself, so the tunnel must outlive the forward.
@@ -597,15 +604,15 @@ export const pamWebAccessServiceFactory = ({
         sessionDurationCapMs = Math.min(sessionDurationCapMs, launchAccessRemainingMs);
       }
 
-      await gatewayPoolService.assertGatewayBindingInOrg({
+      await gatewayAttachService.assertGatewayBindingInOrg({
         gatewayId: account.gatewayId ?? account.templateGatewayId,
         gatewayPoolId: account.gatewayPoolId ?? account.templateGatewayPoolId,
         orgId
       });
-      const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({
+      const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
         gatewayId: account.gatewayId ?? account.templateGatewayId,
         gatewayPoolId: account.gatewayPoolId ?? account.templateGatewayPoolId,
-        ...combineGatewayOptions(outputMaskingGatewayOptions(account), recordingGatewayOptions(account))
+        ...combineGatewayOptions(resultPolicyGatewayOptions(account), recordingGatewayOptions(account))
       });
       if (!effectiveGatewayId) {
         throw new BadRequestError({ message: "Gateway not configured for this account" });
@@ -667,14 +674,14 @@ export const pamWebAccessServiceFactory = ({
 
       // Certs are minted per gateway, so each attempt has to re-mint. `eager` opens the tunnel
       // during setup, so an unreachable gateway fails here where another member can still be tried.
-      const attempt = await gatewayPoolService.runWithPoolFailover(
+      const attempt = await gatewayRoutingService.runWithPoolFailover(
         {
           gatewayId: account.gatewayId ?? account.templateGatewayId,
           poolId: account.gatewayPoolId ?? account.templateGatewayPoolId,
-          ...combineGatewayOptions(outputMaskingGatewayOptions(account), recordingGatewayOptions(account))
+          ...combineGatewayOptions(resultPolicyGatewayOptions(account), recordingGatewayOptions(account))
         },
         async (gatewayId) => {
-          const attemptGatewayDetails = await gatewayV2Service.getPAMConnectionDetails({
+          const attemptGatewayDetails = await gatewayConnectionService.getPAMConnectionDetails({
             gatewayId,
             sessionId: createdSession.id,
             accountType: handlerEntry.gatewayAccountType,
@@ -696,7 +703,7 @@ export const pamWebAccessServiceFactory = ({
 
           return {
             gatewayDetails: attemptGatewayDetails,
-            server: await setupGatewayProxy({
+            server: await gatewayConnectionService.openProxy({
               protocol: isRdp ? GatewayProxyProtocol.PamRdpBrowser : GatewayProxyProtocol.Pam,
               ...attemptGatewayDetails,
               longLived: true,
@@ -738,6 +745,7 @@ export const pamWebAccessServiceFactory = ({
         socket,
         relayPort: proxyServer.port,
         resourceName: account.name,
+        maxRowsReturned: resolveMaxRowsReturned(account.templatePolicies),
         sessionId: session.id,
         sendMessage: boundSendMessage,
         sendSessionEnd: boundSendSessionEnd,

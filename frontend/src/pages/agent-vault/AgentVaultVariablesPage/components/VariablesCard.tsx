@@ -9,15 +9,19 @@ import {
   PencilIcon,
   PlusIcon,
   SearchIcon,
-  TrashIcon
+  TrashIcon,
+  TriangleAlertIcon
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
-import { OAuthStatusBadge } from "@app/components/agent-vault/service-sheet/OAuthAuthorizeCard";
+import { OAuthStatusBadge } from "@app/components/agent-vault/service-sheet/OAuthStatus";
 import { useOAuthAuthorize } from "@app/components/agent-vault/service-sheet/useOAuthAuthorize";
 import { VariableFormSheet } from "@app/components/agent-vault/VariableFormSheet";
 import { createNotification } from "@app/components/notifications";
 import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
   Button,
   Card,
   CardAction,
@@ -57,11 +61,8 @@ import {
   useProject,
   useProjectPermission
 } from "@app/context";
-import {
-  MAX_PERSONAL_VARIABLES,
-  MAX_VARIABLES,
-  toVariableReference
-} from "@app/helpers/agentVaultVariables";
+import { MAX_VARIABLES } from "@app/helpers/agentVaultVariables";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import {
   getUserTablePreference,
   PreferenceKey,
@@ -91,6 +92,22 @@ enum SortColumn {
 }
 
 const MASK = "•".repeat(8);
+
+const retirementText = ({
+  isPersonal,
+  canAddOAuth
+}: {
+  isPersonal: boolean;
+  canAddOAuth: boolean;
+}) => {
+  if (isPersonal) {
+    return "Your personal variables keep working, but you can no longer add new ones. Enter values directly in your personal values instead.";
+  }
+  if (canAddOAuth) {
+    return "Existing variables keep working, but you can no longer add text variables. Put values directly in a service's credential instead. This project already has OAuth variables, so it can still add more for now.";
+  }
+  return "Existing variables keep working, but you can no longer add new ones. Put values directly in a service's credential, and give a service that uses OAuth its own sign-in.";
+};
 
 const isOAuthVariable = (variable: TAgentVaultVariable) =>
   variable.type === AgentVaultVariableType.OAuth;
@@ -242,6 +259,15 @@ export const VariablesCard = ({ scope = AgentVaultVariableScope.Global }: Props)
   const canReadValue = canGlobal(ProjectPermissionAgentVaultVariableActions.ReadValue);
   const hasRowActions = (variable: TAgentVaultVariable) =>
     canEdit || canDelete || (isOAuthVariable(variable) ? canCreate : canReadValue);
+  // Text and personal variables are being retired, so only OAuth variables can still be added, and only in a project
+  // that already has one.
+  const { data: oauthVariables } = useListAgentVaultVariables(
+    projectId,
+    { scope: AgentVaultVariableScope.Global, type: AgentVaultVariableType.OAuth, limit: 1 },
+    { enabled: !isPersonal }
+  );
+  const canAddOAuth = !isPersonal && (oauthVariables?.totalCount ?? 0) > 0;
+  const canAdd = canCreate && canAddOAuth;
 
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
@@ -325,8 +351,8 @@ export const VariablesCard = ({ scope = AgentVaultVariableScope.Global }: Props)
     let request: Promise<string> | undefined;
     try {
       request = revealValue.mutateAsync(variable.id);
-      if (typeof ClipboardItem === "undefined") {
-        await navigator.clipboard.writeText(await request);
+      if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) {
+        await copyToClipboard(await request);
       } else {
         const fetched = request.then((value) => new Blob([value], { type: "text/plain" }));
         await navigator.clipboard.write([new ClipboardItem({ "text/plain": fetched })]);
@@ -346,8 +372,7 @@ export const VariablesCard = ({ scope = AgentVaultVariableScope.Global }: Props)
   };
 
   const hasVariables = totalCount > 0 || Boolean(searchTerm);
-  const maxVariables = isPersonal ? MAX_PERSONAL_VARIABLES : MAX_VARIABLES;
-  const isAtLimit = (unfilteredData?.totalCount ?? 0) >= maxVariables;
+  const isAtLimit = (unfilteredData?.totalCount ?? 0) >= MAX_VARIABLES;
 
   const openForm = (
     variable: TAgentVaultVariable | null,
@@ -409,46 +434,57 @@ export const VariablesCard = ({ scope = AgentVaultVariableScope.Global }: Props)
           <DocumentationLinkBadge href={AgentVaultDocsUrls.variables} />
         </CardTitle>
         <CardDescription>
-          {isPersonal ? (
-            <>
-              Your own values, for the services that ask each member for one. Use one as{" "}
-              <code className="font-mono">{toVariableReference("KEY")}</code> when you set one up.
-            </>
-          ) : (
-            <>
-              A global variable stores a value that any service can use as{" "}
-              <code className="font-mono">{toVariableReference("KEY")}</code>, or an OAuth sign-in
-              that any service can use as its credential.
-            </>
-          )}
+          {isPersonal
+            ? "Your own values, used by your personal values in the services that ask each member for one."
+            : "Values and OAuth sign-ins that services use in their credentials."}
         </CardDescription>
         <CardAction>
-          {canCreate && isAtLimit && (
+          {canAdd && isAtLimit && (
             <Tooltip>
               <TooltipTrigger asChild>
                 {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
                 <span tabIndex={0}>
                   <Button variant="av" isDisabled>
                     <PlusIcon />
-                    Add {isPersonal ? "Personal" : "Global"} Variable
+                    Create OAuth Variable
                   </Button>
                 </span>
               </TooltipTrigger>
               <TooltipContent className="max-w-xs">
-                {isPersonal
-                  ? `You can keep at most ${maxVariables} personal variables. Delete an unused one first.`
-                  : `This project can hold at most ${maxVariables} global variables. Delete an unused one first.`}
+                {`This project can hold at most ${MAX_VARIABLES} global variables. Delete an unused one first.`}
               </TooltipContent>
             </Tooltip>
           )}
-          {canCreate && !isAtLimit && (
+          {canAdd && !isAtLimit && (
             <Button variant="av" onClick={() => openForm(null)}>
               <PlusIcon />
-              Add {isPersonal ? "Personal" : "Global"} Variable
+              Create OAuth Variable
             </Button>
           )}
         </CardAction>
       </CardHeader>
+
+      <CardContent>
+        <Alert variant="warning">
+          <TriangleAlertIcon />
+          <AlertTitle>
+            {isPersonal ? "Personal variables are being retired" : "Variables are being retired"}
+          </AlertTitle>
+          <AlertDescription>
+            <p>
+              {retirementText({ isPersonal, canAddOAuth })}{" "}
+              <a
+                href={AgentVaultDocsUrls.movingOffVariables}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-2 hover:text-foreground"
+              >
+                Moving off variables
+              </a>
+            </p>
+          </AlertDescription>
+        </Alert>
+      </CardContent>
 
       {hasVariables && (
         <CardContent>
@@ -470,15 +506,14 @@ export const VariablesCard = ({ scope = AgentVaultVariableScope.Global }: Props)
           <Empty className="border">
             <EmptyHeader>
               <EmptyTitle>
-                {hasVariables ? "No variables match your search" : "No variables yet"}
+                {hasVariables && "No variables match your search"}
+                {!hasVariables && (isPersonal ? "You have no personal variables" : "No variables")}
               </EmptyTitle>
               <EmptyDescription>
                 {hasVariables && "Try a different search term."}
                 {!hasVariables &&
-                  canCreate &&
-                  (isPersonal
-                    ? "Add a variable to reuse one of your values across the services you set up."
-                    : "Add a variable to use one value across services in any access bundle.")}
+                  canAdd &&
+                  "Add an OAuth variable to use an OAuth sign-in as a service's credential."}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -648,6 +683,7 @@ export const VariablesCard = ({ scope = AgentVaultVariableScope.Global }: Props)
         isOpen={isFormOpen}
         onOpenChange={setIsFormOpen}
         variable={variableToEdit}
+        type={variableToEdit ? undefined : AgentVaultVariableType.OAuth}
         signInStart={signInStart}
       />
 

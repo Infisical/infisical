@@ -17,7 +17,8 @@ export enum AgentVaultOauthStatus {
   Connected = "connected",
   NeedsReauthorization = "needs-reauthorization",
   NeedsAdditionalScopes = "needs-additional-scopes",
-  // Never stored: an OAuth variable with no sign-in or import yet, or one an edit disconnected.
+  // An OAuth variable or a service's own sign-in with no sign-in or import yet, or one an edit disconnected. Stored only on a
+  // service, whose credential config has nothing else to describe it by.
   NotConnected = "not-connected"
 }
 
@@ -101,6 +102,24 @@ export enum AgentVaultSessionStatus {
 export enum AgentVaultSessionScope {
   Mine = "mine",
   All = "all"
+}
+
+/** What a row of agent_vault_proxies runs, fixed at create: the forward proxy agents use, or an MCP gateway apps connect to. */
+export enum AgentVaultProxyType {
+  Proxy = "proxy",
+  McpGateway = "mcp-gateway"
+}
+
+/** How a session was created: a minted `agv_` token, or an app's sign-in to an MCP gateway. */
+export enum AgentVaultSessionSource {
+  Token = "token",
+  App = "app"
+}
+
+/** Which services an MCP session reaches. `all` is every MCP service its owner reaches, read live on each resolve. */
+export enum AgentVaultSessionServiceScope {
+  All = "all",
+  Selected = "selected"
 }
 
 /** Which users a machine identity may start sessions on behalf of. */

@@ -35,6 +35,7 @@ import {
 import type { ProjectEnv } from "@app/hooks/api/projects/types";
 import type { TProjectEnvironmentsFolders } from "@app/hooks/api/secretFolders/types";
 import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
+import { useSlashFocusSearch } from "@app/hooks/useSlashFocusSearch";
 
 import { errorMessage, failed, toast } from "../../../../access/toast";
 import { copyText } from "../../../../clipboard";
@@ -489,6 +490,8 @@ function SearchFilters({
   );
 }
 
+const hitMedia = (hit: Hit) => <ResourceKindIcon kind={hit.kind} />;
+
 function ResultsTable({
   orgId,
   projectId,
@@ -564,9 +567,9 @@ function ResultsTable({
       grow: true,
       minWidth: 240,
       text: (hit) => hit.name,
+      media: hitMedia,
       render: (hit) => (
         <span className={styles.name} data-mono={hit.kind === "secret" || undefined}>
-          <ResourceKindIcon kind={hit.kind} />
           <RowLink
             link={{
               to: OVERVIEW,
@@ -966,6 +969,8 @@ export function ResourceSearchInput({
 }) {
   const [focused, setFocused] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  // Adds Cmd/Ctrl+F; Cipher handles "/" first, and this hook skips a key that was already handled.
+  useSlashFocusSearch(input);
   const option = useRef<HTMLButtonElement>(null);
   const trimmed = value.trim();
   return (

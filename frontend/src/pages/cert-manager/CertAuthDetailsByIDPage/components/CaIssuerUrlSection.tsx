@@ -1,5 +1,6 @@
 import { ClipboardListIcon, EllipsisIcon } from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import {
   Card,
   CardContent,
@@ -50,9 +51,9 @@ export const CaIssuerUrlSection = ({ caId }: Props) => {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem
-                  onClick={(e) => {
+                  onClick={async (e) => {
                     e.stopPropagation();
-                    navigator.clipboard.writeText(caIssuerUrl);
+                    await copyToClipboardOrNotify(caIssuerUrl);
                   }}
                 >
                   <ClipboardListIcon />
