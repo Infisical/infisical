@@ -34,6 +34,22 @@ tables:
       - createdAt
       - updatedAt
 
+  - name: agent_vault_access_bundle_services
+    source: public.agent_vault_access_bundle_services
+    columns:
+      - id
+      - accessBundleId
+      - serviceId
+      - createdAt
+
+  - name: agent_vault_access_bundle_skills
+    source: public.agent_vault_access_bundle_skills
+    columns:
+      - id
+      - accessBundleId
+      - skillId
+      - createdAt
+
   - name: agent_vault_access_bundles
     source: public.agent_vault_access_bundles
     columns:
@@ -147,6 +163,24 @@ tables:
       - storageType
       - createdAt
       - updatedAt
+
+  - name: agent_vault_session_services
+    source: public.agent_vault_session_services
+    columns:
+      - id
+      - sessionId
+      - serviceId
+      - position
+      - createdAt
+
+  - name: agent_vault_session_skills
+    source: public.agent_vault_session_skills
+    columns:
+      - id
+      - sessionId
+      - skillId
+      - position
+      - createdAt
 
   - name: agent_vault_sessions
     source: public.agent_vault_sessions
