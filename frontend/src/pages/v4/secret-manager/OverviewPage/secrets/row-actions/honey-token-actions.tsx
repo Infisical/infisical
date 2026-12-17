@@ -318,17 +318,19 @@ function DeleteHoneyTokenDialog({
   open,
   onOpenChange,
   onDelete,
+  pending,
   block
 }: {
   token: HoneyToken;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDelete: () => void;
+  pending: boolean;
   block?: string;
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent tone="danger" confirmText={token.name}>
+      <AlertDialogContent tone="danger" confirmText={token.name} pending={pending}>
         <AlertDialogHeader>
           <AlertDialogTitle>{`Are you sure you want to delete ${token.name}?`}</AlertDialogTitle>
           <AlertDialogDescription>
@@ -337,7 +339,15 @@ function DeleteHoneyTokenDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant="destructive" disabledReason={block} onClick={onDelete}>
+          <AlertDialogAction
+            variant="destructive"
+            disabledReason={block}
+            loading={pending}
+            onClick={(event) => {
+              event.preventDefault();
+              onDelete();
+            }}
+          >
             Delete
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -392,7 +402,7 @@ function HoneyTokenEvents({
         }
       />
     );
-  else if (events.length === 0) body = <EmptyState icon="inbox" title="No events recorded yet" />;
+  else if (totalCount === 0) body = <EmptyState icon="inbox" title="No events recorded yet" />;
   return (
     <section className={styles.section}>
       <div className={styles.sectionHead}>
@@ -476,6 +486,7 @@ function HoneyTokenDetailsSheet({
   onReset,
   onRevoke,
   onDelete,
+  deletePending,
   blocks
 }: {
   token: HoneyToken;
@@ -485,6 +496,7 @@ function HoneyTokenDetailsSheet({
   onReset: () => void;
   onRevoke: () => void;
   onDelete: () => void;
+  deletePending: boolean;
   blocks: HoneyBlocks;
 }) {
   const [confirm, setConfirm] = useState<"reset" | "revoke" | "delete">();
@@ -657,7 +669,13 @@ function HoneyTokenDetailsSheet({
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <Gate reason={blocks.reset}>
-              <AlertDialogAction disabled={Boolean(blocks.reset)} onClick={onReset}>
+              <AlertDialogAction
+                disabled={Boolean(blocks.reset)}
+                onClick={() => {
+                  setPage(1);
+                  onReset();
+                }}
+              >
                 Reset
               </AlertDialogAction>
             </Gate>
@@ -682,10 +700,8 @@ function HoneyTokenDetailsSheet({
         onOpenChange={(next) => {
           if (!next) setConfirm(undefined);
         }}
-        onDelete={() => {
-          setConfirm(undefined);
-          onDelete();
-        }}
+        onDelete={onDelete}
+        pending={deletePending}
         block={blocks.delete}
       />
     </>
@@ -757,13 +773,14 @@ export function HoneyTokenActions({
       }
     );
 
-  const remove = () => {
+  const remove = () =>
     deleteHoneyToken.mutateAsync({ honeyTokenId: token.id, projectId: token.project }).then(
-      () => onToast("ok", { title: `Successfully deleted honey token "${token.name}"` }),
+      () => {
+        onToast("ok", { title: `Successfully deleted honey token "${token.name}"` });
+        onClose();
+      },
       (error: unknown) => failed("Couldn't delete honey token", error)
     );
-    onClose();
-  };
 
   if (shown.action === "edit")
     return (
@@ -815,6 +832,7 @@ export function HoneyTokenActions({
         onOpenChange={onOpenChange}
         block={blocks.delete}
         onDelete={remove}
+        pending={deleteHoneyToken.isPending}
       />
     );
 
@@ -830,6 +848,7 @@ export function HoneyTokenActions({
       onOpenChange={onOpenChange}
       onRevoke={revoke}
       onDelete={remove}
+      deletePending={deleteHoneyToken.isPending}
       blocks={blocks}
       onReset={() =>
         onApply(
