@@ -1,17 +1,17 @@
 import { type PackRule, unpackRules } from "@casl/ability/extra";
 
 import type { ProjectPermissionSub } from "@app/context/ProjectPermissionContext/types";
+import {
+  EXCLUDED_PERMISSION_SUBS,
+  PROJECT_PERMISSION_OBJECT,
+  ProjectTypePermissionSubjects
+} from "@app/helpers/projectRolePermissions";
 import type {
   ProjectType,
   TPermissionAuditSource,
   TPermissionAuditSourceType
 } from "@app/hooks/api/projects/types";
 import { ProjectMembershipRole } from "@app/hooks/api/roles/types";
-import {
-  EXCLUDED_PERMISSION_SUBS,
-  PROJECT_PERMISSION_OBJECT,
-  ProjectTypePermissionSubjects
-} from "@app/pages/project/RoleDetailsBySlugPage/components/ProjectRoleModifySection.utils";
 
 export type AuditState = "allow" | "conditional" | "forbid";
 

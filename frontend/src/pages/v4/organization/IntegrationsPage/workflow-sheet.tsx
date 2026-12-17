@@ -264,15 +264,6 @@ const WorkflowForm = ({
           </SheetBody>
           <SheetFooter>
             <Button
-              variant="primary"
-              type="submit"
-              form={formId}
-              loading={isSubmitting}
-              disabledReason={blocked}
-            >
-              {isAdd ? `Connect ${name}` : "Save changes"}
-            </Button>
-            <Button
               variant="ghost"
               onClick={requestDiscard}
               disabledReason={
@@ -280,6 +271,15 @@ const WorkflowForm = ({
               }
             >
               Cancel
+            </Button>
+            <Button
+              variant="primary"
+              type="submit"
+              form={formId}
+              loading={isSubmitting}
+              disabledReason={blocked}
+            >
+              {isAdd ? `Connect ${name}` : "Save changes"}
             </Button>
           </SheetFooter>
         </SheetContent>

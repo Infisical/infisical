@@ -3,7 +3,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { AsteriskIcon, CodeXmlIcon, MessageSquareIcon, WrapTextIcon } from "lucide-react";
 
 import type { CsvDelimiter } from "@app/components/utilities/parseSecrets";
-import type { TParsedEnv } from "@app/pages/secret-manager/OverviewPage/components/SecretDropzone/types";
+import type { TParsedEnv } from "@app/helpers/parsedEnv";
 
 import styles from "./import-secrets.module.css";
 

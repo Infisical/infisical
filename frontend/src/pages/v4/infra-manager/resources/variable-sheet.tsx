@@ -14,7 +14,8 @@ import {
   INFRA_UNMARK_SENSITIVE_ERROR,
   infraVariableKeyError,
   InfraVariableCategory,
-  type TInfraVariable
+  type TInfraVariable,
+  type TInfraScope
 } from "@app/hooks/api/infraManager";
 
 import { useV4Adapter } from "../../data/adapters";
@@ -39,13 +40,13 @@ const draftOf = (variable?: TInfraVariable): Draft => ({
 });
 
 export const VariableSheet = ({
-  projectId,
+  scope,
   variable,
   canManageEnvironment,
   takenKeys,
   onOpenChange
 }: {
-  projectId: string;
+  scope: TInfraScope;
   variable?: TInfraVariable;
   canManageEnvironment: boolean;
   takenKeys: readonly string[];
@@ -88,7 +89,7 @@ export const VariableSheet = ({
         onComplete={async () => {
           const key = draft.key.trim();
           const isSaved = await attempt(
-            actions.upsertVariable(projectId, {
+            actions.upsertVariable(scope, {
               id: variable?.id,
               key,
               category: draft.category,

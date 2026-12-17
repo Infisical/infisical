@@ -1,5 +1,6 @@
 import RE2 from "re2";
 
+import { AdcsClient, TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import {
   TGatewayConnectionService,
   TGatewayReadService,
@@ -11,8 +12,6 @@ import {
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { executeAdcsGatewayOperation, resolveAdcsCaName } from "@app/services/app-connection/adcs";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 
 import { getAdcsConnectionCredentials } from "../adcs/adcs-connection-credentials";
 
@@ -43,34 +42,31 @@ export const submitCsrToNativeAdcs = async (
     caName?: string;
   },
   deps: TAdcsNativeGatewayDeps & {
-    appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+    connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
     kmsDataKeyService: TKmsDataKeyService;
   }
 ): Promise<{ certificate: string; certificateChain: string }> => {
   const { appConnectionId, csr, template } = params;
-  const { appConnectionDAL, kmsDataKeyService, gatewayConnectionService, gatewayRoutingService, gatewayReadService } =
-    deps;
+  const { connectionAccessService, gatewayConnectionService, gatewayRoutingService, gatewayReadService } = deps;
 
-  const adcsConnection = await getAdcsConnectionCredentials(appConnectionId, appConnectionDAL, kmsDataKeyService);
+  const adcsConnection = await getAdcsConnectionCredentials(appConnectionId, connectionAccessService);
 
-  const resolvedCaName = await resolveAdcsCaName(params.caName, async () => adcsConnection, {
+  const adcsClient = new AdcsClient(adcsConnection, {
     gatewayConnectionService,
     gatewayRoutingService,
     gatewayReadService
   });
 
+  const resolvedCaName = await AdcsClient.resolveCaName(params.caName, async () => adcsClient);
+
   // MS-WCCE expects the CSR as base64-encoded DER PKCS#10.
   const csrDerBase64 = csr.replace(RE_CSR_BEGIN, "").replace(RE_CSR_END, "").replace(RE_CSR_NEWLINES, "");
 
-  const enrollResult = await executeAdcsGatewayOperation<AdcsEnrollResult>(
-    {
-      ...adcsConnection,
-      endpoint: "/v1/enroll",
-      caName: resolvedCaName,
-      params: { template: template.trim(), csr: csrDerBase64 }
-    },
-    { gatewayConnectionService, gatewayRoutingService, gatewayReadService }
-  );
+  const enrollResult = await adcsClient.execute<AdcsEnrollResult>({
+    endpoint: "/v1/enroll",
+    caName: resolvedCaName,
+    params: { template: template.trim(), csr: csrDerBase64 }
+  });
 
   if (enrollResult.disposition !== ADCS_DISPOSITION_ISSUED || !enrollResult.certificatePem) {
     throw new BadRequestError({

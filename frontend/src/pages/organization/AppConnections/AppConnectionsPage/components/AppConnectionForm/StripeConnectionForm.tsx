@@ -170,20 +170,20 @@ export const StripeConnectionForm = ({ appConnection, projectId }: Props) => {
 
         <SheetFooter className="sticky bottom-0 -mx-4 items-center border-t bg-popover">
           <Button
-            type="submit"
-            variant={scopeVariant}
-            isPending={isSubmitting || isRedirecting}
-            isDisabled={isSubmitting || (!isUpdate && !isDirty) || isMissingConfig || isRedirecting}
-          >
-            {submitLabel}
-          </Button>
-          <Button
             type="button"
             variant="ghost"
             onClick={onCancel}
             isDisabled={isSubmitting || isRedirecting}
           >
             Cancel
+          </Button>
+          <Button
+            type="submit"
+            variant={scopeVariant}
+            isPending={isSubmitting || isRedirecting}
+            isDisabled={isSubmitting || (!isUpdate && !isDirty) || isMissingConfig || isRedirecting}
+          >
+            {submitLabel}
           </Button>
         </SheetFooter>
       </form>

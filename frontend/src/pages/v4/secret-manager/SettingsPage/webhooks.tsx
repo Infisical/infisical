@@ -281,12 +281,12 @@ const AddWebhookSheet = ({
             </Stack>
           </SheetBody>
           <SheetFooter>
-            <Button type="submit" variant="accent" loading={pending}>
-              Create webhook
-            </Button>
             <SheetClose asChild>
               <Button variant="ghost">Cancel</Button>
             </SheetClose>
+            <Button type="submit" variant="accent" loading={pending}>
+              Create webhook
+            </Button>
           </SheetFooter>
         </form>
       </SheetContent>

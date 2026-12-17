@@ -3,14 +3,14 @@ import { AxiosError, AxiosRequestConfig } from "axios";
 import RE2 from "re2";
 
 import { TCertificateSyncs } from "@app/db/schemas";
+import {
+  F5BigIpClient,
+  F5_BIG_IP_DEFAULT_PORT,
+  F5_BIG_IP_LOGIN_PROVIDER,
+  TF5BigIpConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { logger } from "@app/lib/logger";
-import {
-  executeF5BigIpOperationWithGateway,
-  F5_BIG_IP_DEFAULT_PORT,
-  F5_BIG_IP_LOGIN_PROVIDER
-} from "@app/services/app-connection/f5-big-ip/f5-big-ip-connection-fns";
-import { TF5BigIpConnection } from "@app/services/app-connection/f5-big-ip/f5-big-ip-connection-types";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -768,9 +768,7 @@ export const f5BigIpPkiSyncFactory = ({
 
     const effectiveGatewayId = await resolveGateway(pkiSync);
 
-    return executeF5BigIpOperationWithGateway(
-      { gatewayId: effectiveGatewayId, credentials },
-      gatewayConnectionService,
+    return new F5BigIpClient({ gatewayId: effectiveGatewayId, credentials }, gatewayConnectionService).execute(
       async (makeRequest) => {
         let uploaded = 0;
         let removed = 0;
@@ -1165,9 +1163,7 @@ export const f5BigIpPkiSyncFactory = ({
 
     const effectiveGatewayId = await resolveGateway(pkiSync);
 
-    await executeF5BigIpOperationWithGateway(
-      { gatewayId: effectiveGatewayId, credentials },
-      gatewayConnectionService,
+    await new F5BigIpClient({ gatewayId: effectiveGatewayId, credentials }, gatewayConnectionService).execute(
       async (makeRequest) => {
         const session = await createF5BigIpSession(credentials, makeRequest);
 

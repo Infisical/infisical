@@ -1210,10 +1210,6 @@ export const useListAllAgentVaultServicesRequiringSetup = (
   });
 };
 
-// The services in bundles granted to the caller that still need their personal values, for the sidebar and banners.
-export const useListGrantedAgentVaultServicesRequiringSetup = (projectId: string) =>
-  useListAgentVaultServices(projectId, { requiresSetup: true, granted: true, limit: 1 });
-
 export const useGetAgentVaultService = (projectId: string, serviceId: string) => {
   const { currentOrg } = useOrganization();
 

@@ -9,7 +9,7 @@ export const InfraManagerIndexRedirect = () => {
   return (
     <Navigate
       replace
-      to={v4Path("/organizations/$orgId/projects/infra-management/$projectId/overview")}
+      to={v4Path("/organizations/$orgId/projects/infra-management/$projectId/stacks")}
       params={{ orgId, projectId }}
     />
   );

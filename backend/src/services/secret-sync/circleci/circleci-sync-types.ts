@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TCircleCIConnection } from "@app/services/app-connection/circleci";
+import { TCircleCIConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CircleCISyncListItemSchema,

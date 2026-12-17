@@ -272,6 +272,16 @@ export type TAgentVaultProjectService = TAgentVaultService & {
   accessBundles: TAgentVaultBundleRef[];
   // Whether the caller holds a grant on the service itself, rather than only through a bundle.
   isGranted?: boolean;
+  // Who holds a grant on the service of its own, by kind. Left out for a caller who can't manage members.
+  directGrantCounts?: TAgentVaultDirectGrantCounts;
+  // Everyone who can use the service, directly or through any bundle, each counted once. Left out with directGrantCounts.
+  accessCounts?: TAgentVaultDirectGrantCounts;
+};
+
+export type TAgentVaultDirectGrantCounts = {
+  users: number;
+  groups: number;
+  machineIdentities: number;
 };
 
 export type TAgentVaultActor =

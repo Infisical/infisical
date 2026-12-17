@@ -1,11 +1,6 @@
 import { ComponentProps, useRef, useState } from "react";
-import { ArrowLeftIcon } from "lucide-react";
 
-import {
-  Button,
-  ComboboxDialogCreationConfig,
-  DiscardChangesAlertDialog
-} from "@app/components/v3";
+import { ComboboxDialogCreationConfig, DiscardChangesAlertDialog } from "@app/components/v3";
 import { ProjectPermissionSub, useProject, useProjectPermission } from "@app/context";
 import { ProjectPermissionAppConnectionActions } from "@app/context/ProjectPermissionContext/types";
 import { APP_CONNECTION_MAP, isFederatedAppConnection } from "@app/helpers/appConnections";
@@ -73,24 +68,16 @@ export const useConnectionCreationDialog = <TOption,>(
     mode: "dialog",
     title: label,
     description: "The new connection is selected once it is created.",
+    back:
+      apps.length > 1 && app && !createdConnection
+        ? { label: "Select another app", onClick: requestAppSelect, isDisabled: isPending }
+        : undefined,
     emptyLabel: label,
     formatLabel: () => label,
     isPending,
     onDismiss: requestCancel,
     renderForm: ({ complete, cancel }) => (
       <>
-        {apps.length > 1 && app && !createdConnection && (
-          <Button
-            variant="link"
-            size="xs"
-            className="mb-2 w-fit px-0"
-            isDisabled={isPending}
-            onClick={requestAppSelect}
-          >
-            <ArrowLeftIcon />
-            Select Another App
-          </Button>
-        )}
         {/* eslint-disable-next-line no-nested-ternary */}
         {!app ? (
           <div className="max-h-[60vh] overflow-y-auto px-6 pb-6">
