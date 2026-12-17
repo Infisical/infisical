@@ -3,11 +3,11 @@ import { Knex } from "knex";
 import { AccessScope, RESOURCE_SCOPE, TableName, TAdditionalPrivileges } from "@app/db/schemas";
 import { Actor } from "@app/domains/lib/actor-context";
 import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
+import type { ApprovalPolicyType, ApprovalRequestGrantStatus } from "@app/domains/platform/approvals/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
 import { selectAllTableCols } from "@app/lib/knex";
-import { ApprovalPolicyType, ApprovalRequestGrantStatus } from "@app/services/approval-policy/approval-policy-enums";
 
 import { TMembershipScope } from "../models/membership";
 import { Privilege } from "../models/privilege";
@@ -32,6 +32,13 @@ const ofActor = (knex: Knex, scope: TActorPrivilegeScope, includeFolderGrants = 
 
 // Declared exception: deletes revoke the approval grant behind a privilege, and the approval listing reads approval
 // tables. The grant hot path reads privileges through GrantStore, not here.
+
+// Type-only, so the compiler still checks these against the Approvals enums: a value import loads the Approvals
+// module, which loads Projects, which needs this domain to have finished loading.
+const SECRET_ACCESS_POLICY_TYPE: `${ApprovalPolicyType.SecretAccess}` = "secret-access";
+const ACTIVE_GRANT: `${ApprovalRequestGrantStatus.Active}` = "active";
+const REVOKED_GRANT: `${ApprovalRequestGrantStatus.Revoked}` = "revoked";
+
 export class PrivilegeStore implements TPrivilegeStore {
   constructor(private readonly connection: TStoreConnection) {}
 
@@ -101,7 +108,7 @@ export class PrivilegeStore implements TPrivilegeStore {
         .leftJoin(TableName.ApprovalRequests, (join) => {
           join
             .on(`${TableName.ApprovalRequestGrants}.requestId`, `${TableName.ApprovalRequests}.id`)
-            .andOnVal(`${TableName.ApprovalRequests}.type`, ApprovalPolicyType.SecretAccess);
+            .andOnVal(`${TableName.ApprovalRequests}.type`, SECRET_ACCESS_POLICY_TYPE);
         })
         .select(selectAllTableCols(TableName.AdditionalPrivilege))
         .select(
@@ -167,7 +174,7 @@ export class PrivilegeStore implements TPrivilegeStore {
           `${TableName.ApprovalRequests}.id`
         )
         .where(`${TableName.AdditionalPrivilege}.id`, id)
-        .where(`${TableName.ApprovalRequests}.type`, ApprovalPolicyType.SecretAccess)
+        .where(`${TableName.ApprovalRequests}.type`, SECRET_ACCESS_POLICY_TYPE)
         .first(knex.ref("id").withSchema(TableName.ApprovalRequests));
       return Boolean(row);
     } catch (error) {
@@ -334,8 +341,8 @@ export class PrivilegeStore implements TPrivilegeStore {
       // eslint-disable-next-line no-await-in-loop
       await knex(TableName.ApprovalRequestGrants)
         .whereIn("id", chunk)
-        .where("status", ApprovalRequestGrantStatus.Active)
-        .update({ status: ApprovalRequestGrantStatus.Revoked, revokedAt: new Date() });
+        .where("status", ACTIVE_GRANT)
+        .update({ status: REVOKED_GRANT, revokedAt: new Date() });
     }
   }
 }
