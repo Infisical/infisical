@@ -6,6 +6,13 @@ import type { Secret } from "../../secrets-model";
 
 const PAGE = 100;
 
+export type KeyEntries = {
+  entries?: Secret[];
+  failed: boolean;
+  retrying: boolean;
+  retry: () => void;
+};
+
 export const useKeyEntries = ({
   entries,
   environments,
@@ -14,7 +21,7 @@ export const useKeyEntries = ({
   entries: Secret[];
   environments: readonly string[];
   complete: boolean;
-}): Secret[] | undefined => {
+}): KeyEntries => {
   const { project = "", path = "", name = "" } = entries[0] ?? {};
   const lookup = JSON.stringify([project, path, name, environments]);
   const [paging, setPaging] = useState<{ lookup: string; offset: number; after?: object }>();
@@ -37,9 +44,23 @@ export const useKeyEntries = ({
     },
     { enabled: !complete && entries.length > 0 }
   );
-  if (complete || !entries.length || overview.error) return entries;
-  if (!overview.data || overview.isPlaceholderData || overview.data === page.after)
-    return undefined;
+  const retry = () => {
+    overview.refetch();
+  };
+  const done = (resolved?: Secret[]): KeyEntries => ({
+    entries: resolved,
+    failed: false,
+    retrying: false,
+    retry
+  });
+  if (complete || !entries.length) return done(entries);
+  if (overview.error)
+    return {
+      failed: true,
+      retrying: Boolean(overview.isFetching),
+      retry
+    };
+  if (!overview.data || overview.isPlaceholderData || overview.data === page.after) return done();
   const found = buildResources({
     projectId: project,
     path,
@@ -49,10 +70,10 @@ export const useKeyEntries = ({
   }).filter((resource): resource is Secret => resource.kind === "secret" && resource.name === name);
   if (!found.length && page.offset + PAGE < (overview.data.totalSecretCount ?? 0)) {
     setPaging({ lookup, offset: page.offset + PAGE, after: overview.data });
-    return undefined;
+    return done();
   }
-  return [
+  return done([
     ...found,
     ...entries.filter((entry) => !found.some((copy) => copy.environment === entry.environment))
-  ];
+  ]);
 };

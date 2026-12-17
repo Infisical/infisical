@@ -14,8 +14,10 @@ import { slugSchema } from "@app/lib/schemas/slugSchema";
 import type { Secret } from "../../secrets-model";
 import type { TargetOutcome, TargetUpdate } from "../row-actions/types";
 import { KeyEnvironmentTargets } from "./environment-targets";
+import { KeyLookupError, LOOKUP_BLOCK } from "./lookup-error";
 import { reportOutcomes } from "./outcomes";
 import { eligibleTargets, type KeyTarget } from "./targets";
+import type { KeyEntries } from "./use-key-entries";
 
 import styles from "./key-scope.module.css";
 
@@ -142,6 +144,7 @@ export function KeyAnnotateDialog({
   projectId,
   path,
   targets,
+  lookup,
   tagOptions,
   canCreateTags,
   labelOf,
@@ -149,6 +152,7 @@ export function KeyAnnotateDialog({
   onClose
 }: {
   kind: KeyAnnotation;
+  lookup?: KeyEntries;
   name: string;
   projectId: string;
   path: string;
@@ -159,7 +163,8 @@ export function KeyAnnotateDialog({
   onUpdateTargets: (updates: TargetUpdate[]) => Promise<TargetOutcome[]>;
   onClose: () => void;
 }) {
-  const [chosen, setChosen] = useState(() => eligibleTargets(targets));
+  const [choice, setChosen] = useState<string[]>();
+  const chosen = choice ?? eligibleTargets(targets);
   const [tags, setTags] = useState<string[]>([]);
   const completed = useRef(false);
   const chosenSet = new Set(chosen);
@@ -188,7 +193,8 @@ export function KeyAnnotateDialog({
     : [];
 
   let saveBlock: string | undefined;
-  if (!selected.length) saveBlock = "Select at least one environment";
+  if (lookup?.failed) saveBlock = LOOKUP_BLOCK;
+  else if (!selected.length) saveBlock = "Select at least one environment";
   else if (kind === "tags" && !tags.length) saveBlock = "Select at least one tag first";
   else if (!updates.length) saveBlock = "No changes to save";
 
@@ -262,16 +268,20 @@ export function KeyAnnotateDialog({
             disabledReason: saveBlock,
             content: (
               <div className={styles.body}>
-                <KeyEnvironmentTargets
-                  name={name}
-                  projectId={projectId}
-                  path={path}
-                  targets={targets}
-                  value={chosen}
-                  onChange={setChosen}
-                  detailLabel="Current"
-                  details={details}
-                />
+                {lookup?.failed ? (
+                  <KeyLookupError name={name} lookup={lookup} />
+                ) : (
+                  <KeyEnvironmentTargets
+                    name={name}
+                    projectId={projectId}
+                    path={path}
+                    targets={targets}
+                    value={chosen}
+                    onChange={setChosen}
+                    detailLabel="Current"
+                    details={details}
+                  />
+                )}
                 {kind === "comment" ? (
                   <CommentBody
                     selected={selected}

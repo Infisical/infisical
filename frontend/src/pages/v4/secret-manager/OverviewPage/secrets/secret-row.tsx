@@ -1864,15 +1864,16 @@ function KeyAnnotate({
     environments: ctx.columns.map((environment) => environment.value),
     complete: !handlers.tagFiltered
   });
-  if (!scoped) return null;
+  if (!scoped.entries && !scoped.failed) return null;
   return (
     <KeyAnnotateDialog
       kind={kind}
+      lookup={scoped}
       name={first.name}
       projectId={first.project}
       path={first.path}
       targets={keyTargets({
-        entries: scoped,
+        entries: scoped.entries ?? [],
         environments: ctx.columns,
         action: kind,
         ctx,

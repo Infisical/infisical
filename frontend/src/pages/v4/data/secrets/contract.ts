@@ -82,6 +82,7 @@ export type SecretsAdapter = SecretsFlowsAdapter &
     ) => V4QueryResult<DashboardProjectSecretsOverview> & {
       refetch: () => unknown;
       isPlaceholderData?: boolean;
+      isFetching?: boolean;
     };
     useSecretValue: (
       dto: TGetSecretValueDTO,

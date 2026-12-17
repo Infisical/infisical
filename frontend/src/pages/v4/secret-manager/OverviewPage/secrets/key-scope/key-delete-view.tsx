@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 import type { Secret } from "../../secrets-model";
 import type { EnvironmentOption, RowContext } from "../overview-cells";
 import { KeyEnvironmentTargets } from "./environment-targets";
+import { KeyLookupError, LOOKUP_BLOCK } from "./lookup-error";
 import { eligibleTargets, keyTargets } from "./targets";
 import { useKeyEntries } from "./use-key-entries";
 
@@ -35,7 +36,7 @@ export const useKeyDeleteView = ({
 }): DeleteView | undefined => {
   const active = scope ? entries : [];
   const name = active[0]?.name ?? "";
-  const resolved = useKeyEntries({
+  const lookup = useKeyEntries({
     entries: active,
     environments: (scope?.environments ?? []).map((environment) => environment.value),
     complete: scope?.complete ?? true
@@ -46,6 +47,7 @@ export const useKeyDeleteView = ({
     if (choice) setChoice(undefined);
     return undefined;
   }
+  const resolved = lookup.entries;
   const targets = keyTargets({
     entries: resolved ?? [],
     environments: scope.environments,
@@ -59,23 +61,30 @@ export const useKeyDeleteView = ({
   let title = `Delete ${name}?`;
   if (picked.length === 1) title = `Delete ${name} from ${picked[0].environment.label}?`;
   else if (picked.length > 1) title = `Delete ${name} from ${picked.length} environments?`;
+  let confirmBlock: string | undefined;
+  if (lookup.failed) confirmBlock = LOOKUP_BLOCK;
+  else if (!selected.length) confirmBlock = "Select at least one environment";
   return {
     title,
     description: "This cannot be undone.",
-    body: resolved && (
-      <KeyEnvironmentTargets
-        name={name}
-        projectId={projectId}
-        path={path}
-        targets={targets}
-        value={[...chosen]}
-        onChange={(value) => setChoice({ selection, value })}
-      />
+    body: lookup.failed ? (
+      <KeyLookupError name={name} lookup={lookup} />
+    ) : (
+      resolved && (
+        <KeyEnvironmentTargets
+          name={name}
+          projectId={projectId}
+          path={path}
+          targets={targets}
+          value={[...chosen]}
+          onChange={(value) => setChoice({ selection, value })}
+        />
+      )
     ),
     confirm: {
       label: "Delete",
-      block: selected.length ? undefined : "Select at least one environment",
-      loading: !resolved,
+      block: confirmBlock,
+      loading: !resolved && !lookup.failed,
       onClick: () => onConfirm(selected)
     }
   };
