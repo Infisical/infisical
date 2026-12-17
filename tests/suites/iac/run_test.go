@@ -32,7 +32,7 @@ func TestIacRun_PlanAndApply(t *testing.T) {
 		require.Equal(t, "needs-confirmation", proj.runStatus(t, runID))
 
 		// Action
-		confirmed, err := operator.API.ConfirmIacRunWithResponse(t.Context(), proj.project.ID, runID)
+		confirmed, err := operator.API.ConfirmIacRunWithResponse(t.Context(), proj.project.ID, proj.stackID, runID)
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, confirmed.StatusCode(), "confirming: %s", apierr.Body(confirmed.Body))
 		apply := proj.claim(t)
@@ -45,7 +45,7 @@ func TestIacRun_PlanAndApply(t *testing.T) {
 		require.Equalf(t, http.StatusOK, written.StatusCode(), "writing state: %s", apierr.Body(written.Body))
 		require.Equal(t, "applied", proj.runStatus(t, runID))
 
-		state, err := operator.API.GetIacStateWithResponse(t.Context(), proj.project.ID)
+		state, err := operator.API.GetIacStateWithResponse(t.Context(), proj.project.ID, proj.stackID)
 		require.NoError(t, err)
 		require.NotNil(t, state.JSON200)
 		require.NotNil(t, state.JSON200.State, "the project has no state after the apply")
@@ -54,10 +54,10 @@ func TestIacRun_PlanAndApply(t *testing.T) {
 		require.Len(t, state.JSON200.State.Resources, 1)
 		require.Equal(t, "null_resource.example", state.JSON200.State.Resources[0].Address)
 
-		settings, err := operator.API.GetIacSettingsWithResponse(t.Context(), proj.project.ID)
+		settings, err := operator.API.GetIacStackWithResponse(t.Context(), proj.project.ID, proj.stackID)
 		require.NoError(t, err)
 		require.NotNil(t, settings.JSON200)
-		require.Nil(t, settings.JSON200.Settings.Lock, "the run kept the project lock after it finished")
+		require.Nil(t, settings.JSON200.Stack.Lock, "the run kept the stack lock after it finished")
 	})
 
 	t.Run("should keep sensitive plan values, variables and prior state out of the plan a viewer reads", func(t *testing.T) {
@@ -70,7 +70,7 @@ func TestIacRun_PlanAndApply(t *testing.T) {
 		runID := proj.planned(t, "plan-and-apply")
 
 		// Action
-		res, err := viewer.API.GetIacRunPlanWithResponse(t.Context(), proj.project.ID, runID)
+		res, err := viewer.API.GetIacRunPlanWithResponse(t.Context(), proj.project.ID, proj.stackID, runID)
 
 		// Assert
 		require.NoError(t, err)
@@ -92,16 +92,16 @@ func TestIacRun_PlanAndApply(t *testing.T) {
 		plan := proj.claim(t)
 
 		// Action
-		settings, err := tn.Admin.API.GetIacSettingsWithResponse(t.Context(), proj.project.ID)
+		settings, err := tn.Admin.API.GetIacStackWithResponse(t.Context(), proj.project.ID, proj.stackID)
 		require.NoError(t, err)
 		plan.uploadPlan(t)
 		plan.finish(t, 0)
-		confirmed, err := tn.Admin.API.ConfirmIacRunWithResponse(t.Context(), proj.project.ID, runID)
+		confirmed, err := tn.Admin.API.ConfirmIacRunWithResponse(t.Context(), proj.project.ID, proj.stackID, runID)
 
 		// Assert
 		require.NoError(t, err)
 		require.NotNil(t, settings.JSON200)
-		require.Nil(t, settings.JSON200.Settings.Lock, "a speculative plan locked the project")
+		require.Nil(t, settings.JSON200.Stack.Lock, "a speculative plan locked the stack")
 		require.NotEqual(t, http.StatusOK, confirmed.StatusCode(), "a speculative plan was confirmed for apply")
 		require.Equal(t, "planned-and-finished", proj.runStatus(t, runID))
 	})
@@ -120,10 +120,10 @@ func TestIacRun_PlanAndApply(t *testing.T) {
 
 		// Assert
 		require.Equal(t, "errored", proj.runStatus(t, runID))
-		settings, err := tn.Admin.API.GetIacSettingsWithResponse(t.Context(), proj.project.ID)
+		settings, err := tn.Admin.API.GetIacStackWithResponse(t.Context(), proj.project.ID, proj.stackID)
 		require.NoError(t, err)
 		require.NotNil(t, settings.JSON200)
-		require.Nil(t, settings.JSON200.Settings.Lock, "a failed run kept the project lock")
+		require.Nil(t, settings.JSON200.Stack.Lock, "a failed run kept the stack lock")
 	})
 }
 
@@ -160,7 +160,7 @@ func TestIacRun_Permissions(t *testing.T) {
 		plan.finish(t, 0)
 
 		// Action
-		res, err := planner.API.ConfirmIacRunWithResponse(t.Context(), proj.project.ID, runID)
+		res, err := planner.API.ConfirmIacRunWithResponse(t.Context(), proj.project.ID, proj.stackID, runID)
 
 		// Assert
 		require.NoError(t, err)
@@ -175,7 +175,7 @@ func TestIacRun_Permissions(t *testing.T) {
 		tn := h.NewTenant(t)
 		proj := newIacProject(t, tn)
 		planner := proj.project.NewUser(t, fixture.WithRoles("iac-planner"))
-		updated, err := tn.Admin.API.UpdateIacSettingsWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
+		updated, err := tn.Admin.API.UpdateIacStackWithBodyWithResponse(t.Context(), proj.project.ID, proj.stackID, "application/json",
 			fixturepam.JSONBody(t, map[string]any{"autoApply": true}))
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, updated.StatusCode(), "turning on auto-apply: %s", apierr.Body(updated.Body))
@@ -217,7 +217,7 @@ func TestIacRun_Permissions(t *testing.T) {
 
 		// Assert
 		require.Equal(t, "needs-confirmation", proj.runStatus(t, runID))
-		res, err := tn.Admin.API.GetIacRunPlanWithResponse(t.Context(), proj.project.ID, runID)
+		res, err := tn.Admin.API.GetIacRunPlanWithResponse(t.Context(), proj.project.ID, proj.stackID, runID)
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "reading the plan: %s", apierr.Body(res.Body))
 		body := string(res.Body)
@@ -238,9 +238,9 @@ func TestIacRun_Permissions(t *testing.T) {
 		runID := proj.planned(t, "plan-and-apply")
 
 		// Action
-		run, err := outsider.API.GetIacRunWithResponse(t.Context(), proj.project.ID, runID)
+		run, err := outsider.API.GetIacRunWithResponse(t.Context(), proj.project.ID, proj.stackID, runID)
 		require.NoError(t, err)
-		crossed, err := outsider.API.GetIacRunWithResponse(t.Context(), other.ID, runID)
+		crossed, err := outsider.API.GetIacRunWithResponse(t.Context(), other.ID, proj.stackID, runID)
 
 		// Assert
 		require.NoError(t, err)

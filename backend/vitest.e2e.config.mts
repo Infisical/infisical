@@ -53,7 +53,11 @@ export default defineConfig({
     environment: "./e2e-test/vitest-environment-knex.ts",
     include: ["./e2e-test/**/*.spec.ts"],
     // Runs per test file, after the environment is up — see each file for why.
-    setupFiles: ["./e2e-test/setup/reset-shared-org-flags.ts", "./e2e-test/setup/reset-fakes.ts"],
+    setupFiles: [
+      "./e2e-test/setup/await-test-server.ts",
+      "./e2e-test/setup/reset-shared-org-flags.ts",
+      "./e2e-test/setup/reset-fakes.ts"
+    ],
     sequence: { sequencer: PathSequencer },
     pool: "forks",
     maxWorkers: 1,
@@ -67,10 +71,9 @@ export default defineConfig({
     //
     // Entries match the *import specifier*, which is what keeps this surgical rather than
     // sweeping: "./aws-iam-user-secret/aws-iam-user-secret-rotation-fns" is imported only by
-    // secret-rotation-v2-service.ts, and "./aws-connection-fns" only by aws/index.ts. The
-    // full-path entry covers the twelve modules that import the connection functions directly,
-    // of which secret-sync-maps.ts matters here: it calls getAwsAccountId on every sync
-    // creation, which would otherwise be a real STS request that fails slowly and silently.
+    // secret-rotation-v2-service.ts. The AWS client entry matches "./aws/client" (registry) and "./clients/aws/client"
+    // (module.ts) but not the lookups' "./client", which would swap every provider's client. Without it, every sync
+    // create calls real STS via AwsClient.getAccountId and fails slowly and silently.
     //
     // An ordered array rather than an object so the exact @app/… entry is matched before the
     // generic "@app" prefix alias in resolve.alias below.
@@ -88,12 +91,8 @@ export default defineConfig({
         replacement: path.resolve(__dirname, "./e2e-test/fakes/aws-iam-user-secret-rotation-fns")
       },
       {
-        find: /^@app\/services\/app-connection\/aws\/aws-connection-fns$/,
-        replacement: path.resolve(__dirname, "./e2e-test/fakes/aws-connection-fns")
-      },
-      {
-        find: "./aws-connection-fns",
-        replacement: path.resolve(__dirname, "./e2e-test/fakes/aws-connection-fns")
+        find: /^\.\/(clients\/)?aws\/client$/,
+        replacement: path.resolve(__dirname, "./e2e-test/fakes/aws-client")
       },
       {
         find: /^@app\/lib\/aws\/s3$/,

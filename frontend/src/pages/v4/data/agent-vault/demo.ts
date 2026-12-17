@@ -53,13 +53,8 @@ import {
   type TDemoProject,
   updateDemoProject
 } from "../agent-vault-demo-store";
-import { agentVaultResourcesDemo } from "../agent-vault-resources/demo";
 import { createFixtureStore, fixtureMutation } from "../fixture-store";
-import {
-  type AgentVaultAdapter,
-  GRANTED_SERVICES_REQUIRING_SETUP,
-  type TAgentVaultSessionLogs
-} from "./contract";
+import { type AgentVaultAdapter, type TAgentVaultSessionLogs } from "./contract";
 
 const uuid = (prefix: string, index: number) =>
   `${prefix}000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
@@ -114,6 +109,7 @@ const inline = (
   hostPattern,
   allowedMethods: [AgentVaultHttpMethod.Get],
   allowedPathPrefixes: null,
+  responseMasking: null,
   credential: {
     type: AgentVaultCredentialType.Bearer,
     headerName: "Authorization",
@@ -570,6 +566,18 @@ const releaseNotesLog = (): TLogEntry[] => [
     )
   ),
   http(640, "GET", "registry.npmjs.org", "/@acme%2fchangelog-kit", 200, Passthrough),
+  {
+    ...http(
+      671,
+      "GET",
+      "api.github.com",
+      "/repos/acme/web/releases/assets",
+      502,
+      Blocked,
+      "github-api"
+    ),
+    withheld: true
+  },
   http(702, "POST", "api.openai.com", "/v1/chat/completions", 403, Blocked),
   http(905, "GET", "uploads.github.com", "/repos/acme/web/releases/assets", 502, Failed)
 ];
@@ -1330,13 +1338,6 @@ export const agentVaultDemo: AgentVaultAdapter = {
         )
       }));
     })(),
-  useGrantedServicesRequiringSetupCount: (_orgId, projectId) => {
-    const services = agentVaultResourcesDemo.useServices(
-      projectId,
-      GRANTED_SERVICES_REQUIRING_SETUP
-    );
-    return { ...services, data: services.data?.totalCount };
-  },
   useIdentityUniversalAuth: (identityId) => {
     if (!identityId) return { data: undefined, isPending: true, error: null };
     if (!universalAuthIdentities.has(identityId))

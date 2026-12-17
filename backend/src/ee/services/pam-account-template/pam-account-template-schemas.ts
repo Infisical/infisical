@@ -1,8 +1,8 @@
 import RE2 from "re2";
 import { z } from "zod";
 
+import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { PasswordRequirementsSchema } from "@app/ee/services/secret-rotation-v2/shared/general/password-requirements-schema";
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
 
 import { PamRecordingStorageBackend } from "../pam-session-recording/pam-recording-enums";
 import { patternsStringSchema } from "../pam/pam-policies";

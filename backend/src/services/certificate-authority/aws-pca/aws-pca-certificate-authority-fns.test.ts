@@ -5,7 +5,6 @@ import * as x509 from "@peculiar/x509";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BadRequestError, InternalServerError } from "@app/lib/errors";
-import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
 import {
   CaOrderOutcomeUnknownError,
   ExternalCaPendingError,
@@ -33,11 +32,12 @@ vi.mock("@app/lib/crypto/cryptography", async () => ({
 }));
 vi.mock("@app/lib/delay", () => ({ delay: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
-  decryptAppConnection: vi.fn().mockResolvedValue({})
-}));
-vi.mock("@app/services/app-connection/aws/aws-connection-fns", () => ({
-  getAwsConnectionConfig: vi.fn().mockResolvedValue({ credentials: {}, region: "us-east-1" })
+const getAwsConfig = vi.hoisted(() => vi.fn().mockResolvedValue({ credentials: {}, region: "us-east-1" }));
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
+  AwsClient: class {
+    getConfig = getAwsConfig;
+  }
 }));
 
 const CA_ID = "ca-1";
@@ -56,7 +56,7 @@ const buildFns = () =>
     },
     certificateBodyDAL: { create: vi.fn() },
     certificateSecretDAL: { create: vi.fn() },
-    appConnectionDAL: { findById: vi.fn().mockResolvedValue({ id: "connection-1" }) },
+    connectionAccessService: { reveal: vi.fn().mockResolvedValue({ id: "connection-1" }) },
     certificateAuthorityDAL: {
       findByIdWithAssociatedCa: vi.fn().mockResolvedValue({
         id: CA_ID,
@@ -107,8 +107,10 @@ describe("AWS PCA createCertificateAuthority setup check", () => {
 
   const runSetup = () => {
     const fns = AwsPcaCertificateAuthorityFns({
-      appConnectionDAL: { findById: vi.fn().mockResolvedValue({ id: "connection-1", app: "aws" }) },
-      appConnectionService: { validateAppConnectionUsageById: vi.fn().mockResolvedValue({}) },
+      connectionAccessService: {
+        findById: vi.fn().mockResolvedValue({ id: "connection-1", app: "aws" }),
+        connectForProject: vi.fn().mockResolvedValue({})
+      },
       certificateAuthorityDAL: {}
     } as unknown as Parameters<typeof AwsPcaCertificateAuthorityFns>[0]);
 
@@ -163,9 +165,7 @@ describe("AWS PCA createCertificateAuthority setup check", () => {
   });
 
   it("names AWS STS when the connection's role can't be reached", async () => {
-    vi.mocked(getAwsConnectionConfig).mockRejectedValueOnce(
-      awsError("TimeoutError", { code: "ECONNREFUSED", $metadata: { attempts: 3 } })
-    );
+    getAwsConfig.mockRejectedValueOnce(awsError("TimeoutError", { code: "ECONNREFUSED", $metadata: { attempts: 3 } }));
 
     await expect(runSetup()).rejects.toThrow("Infisical could not reach AWS STS (ECONNREFUSED).");
   });
@@ -369,7 +369,7 @@ describe("AWS PCA orderCertificate while AWS is still issuing", () => {
   });
 
   it("keeps waiting on the issued ARN when AWS STS can't assume the connection's role", async () => {
-    vi.mocked(getAwsConnectionConfig).mockImplementationOnce(() => awsFault("ServiceUnavailable", 503));
+    getAwsConfig.mockImplementationOnce(() => awsFault("ServiceUnavailable", 503));
 
     const result = order({ resume: { certificateArn: CERTIFICATE_ARN, privateKey: (await generateKeyPem()).pem } });
 
@@ -378,7 +378,7 @@ describe("AWS PCA orderCertificate while AWS is still issuing", () => {
   });
 
   it("retries when AWS STS can't assume the connection's role, before anything is issued", async () => {
-    vi.mocked(getAwsConnectionConfig).mockImplementationOnce(() => awsFault("ServiceUnavailable", 503));
+    getAwsConfig.mockImplementationOnce(() => awsFault("ServiceUnavailable", 503));
 
     const result = order({});
 

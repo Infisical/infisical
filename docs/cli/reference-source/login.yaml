@@ -1,0 +1,114 @@
+commands:
+  - id: login
+    command: login
+    usage: "[flags]"
+    body: |-
+      Log in to Infisical. By default, `infisical login` opens a browser, and falls back to prompts in the terminal if the browser login fails. Pass `--interactive` to go straight to the prompts, or `--email`, `--password`, and `--organization-id` to log in with no prompts at all.
+
+      Without a terminal (when standard input isn't a TTY), the browser login waits for the browser to send the session back to the CLI, and doesn't offer to let you paste a token instead.
+
+      A user login is stored as a [profile](/cli/reference#profile): an account on an Infisical instance, plus the organization it uses. Without `--save-as` or `--profile`, the profile is named after the account and organization, such as `scott@example.com--acme-x4k2`. Credentials are kept in your system keyring; see [infisical vault](/cli/reference#vault) to store them elsewhere.
+
+      If you log in as a machine identity (any `--method` other than `user`), the CLI doesn't create a profile. It prints an access token, which later commands read from `--token` or `INFISICAL_TOKEN`.
+
+      For any instance other than US Cloud, pass `--domain` or set `INFISICAL_DOMAIN`.
+    flags:
+      - name: --clear-domains
+        type: bool
+        description: Remove all saved self-hosted domains from the CLI's config file, then exit without logging in.
+      - name: --client-id
+        value: <string>
+        type: string
+        description: The client ID of a machine identity, for `--method=universal-auth`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID`.
+      - name: --client-secret
+        value: <string>
+        type: string
+        description: The client secret of a machine identity, for `--method=universal-auth`. Can also be set with `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`.
+      - name: --email
+        value: <string>
+        type: string
+        description: Your email address, for logging in without prompts along with `--password` and `--organization-id`. Can also be set with `INFISICAL_EMAIL`.
+      - name: --interactive
+        short: -i
+        type: bool
+        description: Prompt for your email and password in the terminal instead of opening a browser.
+      - name: --jwt
+        value: <string>
+        type: string
+        description: The JWT to exchange for an access token, for `--method=oidc-auth` and `--method=jwt-auth`. Can also be set with `INFISICAL_JWT`.
+      - name: --machine-identity-id
+        value: <string>
+        type: string
+        description: The ID of the machine identity to log in as. Required for every `--method` except `user` and `universal-auth`. Can also be set with `INFISICAL_MACHINE_IDENTITY_ID`.
+      - name: --method
+        value: <string>
+        type: string
+        default: user
+        description: "How to authenticate: `user` for your own account, or a machine identity method: `universal-auth`, `kubernetes`, `azure`, `gcp-id-token`, `gcp-iam`, `aws-iam`, `oidc-auth`, or `jwt-auth`."
+      - name: --oidc-jwt
+        value: <string>
+        type: string
+        deprecated: true
+        description: "Deprecated: use `--jwt` instead. The JWT for `--method=oidc-auth`."
+      - name: --organization-id
+        value: <string>
+        type: string
+        description: The organization to log in to, for logging in without prompts. Not needed with `--profile`, which already has one. Can also be set with `INFISICAL_ORGANIZATION_ID`.
+      - name: --organization-slug
+        value: <string>
+        type: string
+        description: The slug of a sub-organization to scope a machine identity's session to. Without it, the session uses the organization the machine identity was created in.
+      - name: --password
+        value: <string>
+        type: string
+        description: Your password, for logging in without prompts. Can also be set with `INFISICAL_PASSWORD`.
+      - name: --plain
+        type: bool
+        description: Print only the access token, with no other output. Combine with `--silent` to capture the token in a variable.
+      - name: --save-as
+        value: <string>
+        type: string
+        description: Store this user login as a profile with this name, creating the profile or replacing its session. To sign back in to an existing profile, pass `--profile` instead.
+      - name: --service-account-key-file-path
+        value: <string>
+        type: string
+        description: The path to a GCP service account key file, for `--method=gcp-iam`. Can also be set with `INFISICAL_GCP_IAM_SERVICE_ACCOUNT_KEY_FILE_PATH`.
+      - name: --service-account-token-path
+        value: <string>
+        type: string
+        description: The path to the Kubernetes service account token, for `--method=kubernetes`. Defaults to `/var/run/secrets/kubernetes.io/serviceaccount/token`. Can also be set with `INFISICAL_KUBERNETES_SERVICE_ACCOUNT_TOKEN_PATH`.
+    examples:
+      - title: Log in through the browser
+        code: infisical login
+      - title: Log in to EU Cloud
+        code: infisical login --domain=https://eu.infisical.com
+      - title: Log in as a machine identity
+        code: |-
+          export INFISICAL_TOKEN=$(infisical login \
+            --method=universal-auth \
+            --client-id=<client-id> \
+            --client-secret=<client-secret> \
+            --silent --plain)
+      - title: Log in without prompts
+        code: |-
+          infisical login \
+            --email=user@example.com \
+            --password=<password> \
+            --organization-id=<organization-id>
+  - id: login-status
+    command: login status
+    usage: "[flags]"
+    body: Show whether the CLI is authenticated to Infisical and, when available, the organization the session is scoped to. It checks the session of the profile in effect, or a machine identity token set in the environment.
+    flags:
+      - name: --json
+        type: bool
+        description: Print the status as JSON.
+      - name: --token
+        value: <string>
+        type: string
+        description: A machine identity access token to inspect instead of the active session or environment variables.
+    examples:
+      - title: Check the current session
+        code: infisical login status
+      - title: Print the status as JSON
+        code: infisical login status --json

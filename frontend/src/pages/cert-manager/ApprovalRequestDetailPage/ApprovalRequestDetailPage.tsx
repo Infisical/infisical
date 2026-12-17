@@ -27,6 +27,7 @@ import {
   PageLoader
 } from "@app/components/v3";
 import { useOrganization, useProject, useUser } from "@app/context";
+import { getCertManagerLink } from "@app/helpers/certManagerLink";
 import { usePopUp } from "@app/hooks";
 import {
   APPLICATION_POLICY_TYPE_LABELS,
@@ -54,7 +55,6 @@ import {
   MONOSPACED_SCOPE_FIELDS
 } from "@app/hooks/api/signers";
 import { ApplicationTab } from "@app/pages/cert-manager/ApplicationDetailsByIDPage/application-tabs";
-import { getCertManagerLink } from "@app/pages/cert-manager/cert-manager-link";
 
 import {
   ApprovalStepsSection,

@@ -62,6 +62,21 @@ import {
   useServerConfig
 } from "@app/context";
 import { ProjectPermissionSecretActions } from "@app/context/ProjectPermissionContext/types";
+import { normalizeCopyPath } from "@app/helpers/copySecrets";
+import { TParsedEnv } from "@app/helpers/parsedEnv";
+import {
+  buildFolderTree,
+  chunkByCount,
+  chunkSecretsByRequestSize,
+  createFolderResolver,
+  createRateLimitedQueue,
+  flattenNestedJson,
+  getNestedJsonObject,
+  joinSecretPath,
+  runNestedImport,
+  TFolderNode,
+  TQueueProgress
+} from "@app/helpers/parseNestedJson";
 import { useToggle } from "@app/hooks";
 import {
   useCreateFolder,
@@ -87,26 +102,11 @@ import {
   TCreatedSecret,
   TNotifySecretsCreated
 } from "../../useNotifySecretsCreated";
-import { normalizeCopyPath } from "../CopySecretsSheet/copySecrets.utils";
 import { getCopySecretsQueryOptions } from "../CopySecretsSheet/useCopySecretsQuery";
 import { SecretConflictsDialog } from "../SecretConflictsDialog";
 import { CsvColumnMapContent } from "./CsvColumnMapDialog";
-import {
-  buildFolderTree,
-  chunkByCount,
-  chunkSecretsByRequestSize,
-  createFolderResolver,
-  createRateLimitedQueue,
-  flattenNestedJson,
-  getNestedJsonObject,
-  joinSecretPath,
-  runNestedImport,
-  TFolderNode,
-  TQueueProgress
-} from "./parseNestedJson";
 import { CsvData, parseSecretFile } from "./parseSecretFile";
 import { PASTE_SECRETS_FORM_ID, PasteSecretsContent } from "./PasteSecretsDialog";
-import { TParsedEnv } from "./types";
 
 const MAX_BATCH_REQUEST_BYTES = 1024 * 1024;
 

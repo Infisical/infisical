@@ -8,6 +8,7 @@ import { ApplicationPermissionService, TApplicationPermissionService } from "./s
 import { CertManagerService, TCertManagerService } from "./services/cert-manager/service";
 import { certificateUsageCounters } from "./services/helpers/usage-counters";
 
+export * from "./models/cert-manager-connection-providers";
 export * from "./models/application-resource-roles";
 export * from "./models/permissions/application-roles";
 export type {

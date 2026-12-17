@@ -16,27 +16,17 @@ import {
   FieldDescription,
   FieldError,
   FieldGroup,
-  FieldLabel,
-  Input,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  TagsInput
+  FieldLabel
 } from "@app/components/v3";
 import { useProject } from "@app/context";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
-  INFRA_TRIGGER_MODE_DISPLAY,
   infraManagerActions,
-  InfraTriggerMode,
   InfraVcsProvider,
   TInfraVcsSettings,
   useInfraBranches,
   useInfraRepositories,
-  useInfraProject,
-  getInfraWorkingDirectoryError
+  useInfraProject
 } from "@app/hooks/api/infraManager";
 
 import { InfraConnectionPicker } from "../../components/InfraConnectionPicker";
@@ -49,9 +39,6 @@ const EMPTY: TInfraVcsSettings = {
   connectionName: "",
   repository: "",
   branch: "main",
-  triggerMode: InfraTriggerMode.Always,
-  triggerPaths: [],
-  tagPattern: "",
   speculativePlansEnabled: true,
   postPlanComments: true
 };
@@ -65,7 +52,7 @@ const loadErrorText = (error: unknown) =>
     ? "Couldn't load the list from GitHub. Check that the GitHub App is still installed."
     : undefined;
 
-type TForm = TInfraVcsSettings & { workingDirectory: string };
+type TForm = TInfraVcsSettings;
 
 type Props = {
   // The connection the GitHub authorization flow just created, selected when the page reopens.
@@ -74,11 +61,8 @@ type Props = {
 
 export const VersionControlSection = ({ createdConnection }: Props) => {
   const { projectId } = useProject();
-  const { settings } = useInfraProject(projectId);
-  const saved: TForm = {
-    ...(settings.vcs ?? EMPTY),
-    workingDirectory: settings.workingDirectory
-  };
+  const { settings } = useInfraProject(projectId, null);
+  const saved: TForm = settings.vcs ?? EMPTY;
   const isPreselected = Boolean(createdConnection && createdConnection.id !== saved.connectionId);
   const {
     control,
@@ -98,7 +82,6 @@ export const VersionControlSection = ({ createdConnection }: Props) => {
           }
         : saved
   });
-  const triggerMode = useWatch({ control, name: "triggerMode" });
   const connectionId = useWatch({ control, name: "connectionId" });
   const connectionName = useWatch({ control, name: "connectionName" });
   const repository = useWatch({ control, name: "repository" });
@@ -106,13 +89,9 @@ export const VersionControlSection = ({ createdConnection }: Props) => {
   const branches = useInfraBranches(connectionId, repository);
   const speculativePlansEnabled = useWatch({ control, name: "speculativePlansEnabled" });
 
-  const onSubmit = async ({ workingDirectory, ...vcs }: TForm) => {
-    const data = { ...vcs, workingDirectory: workingDirectory.trim() };
+  const onSubmit = async (data: TForm) => {
     const isSaved = await runInfraAction(
-      infraManagerActions.updateSettings(projectId, {
-        vcs,
-        workingDirectory: data.workingDirectory
-      }),
+      infraManagerActions.updateSettings({ projectId, stackId: null }, { vcs: data }),
       "Version control settings saved",
       "Couldn't save version control settings"
     );
@@ -130,8 +109,9 @@ export const VersionControlSection = ({ createdConnection }: Props) => {
             </Badge>
           </CardTitle>
           <CardDescription>
-            Connect the repository that holds your configuration so pushes start runs and pull
-            requests get a plan.
+            Connect the repository that holds this project&apos;s configuration so pushes start runs
+            and pull requests get a plan. Each stack picks its own folder, and can track another
+            branch.
           </CardDescription>
           {settings.vcs && (
             <CardAction>
@@ -140,12 +120,11 @@ export const VersionControlSection = ({ createdConnection }: Props) => {
                 variant="outline"
                 onClick={async () => {
                   const isDisconnected = await runInfraAction(
-                    infraManagerActions.updateSettings(projectId, { vcs: null }),
+                    infraManagerActions.updateSettings({ projectId, stackId: null }, { vcs: null }),
                     "Repository disconnected",
                     "Couldn't disconnect the repository"
                   );
-                  if (isDisconnected)
-                    reset({ ...EMPTY, workingDirectory: settings.workingDirectory });
+                  if (isDisconnected) reset(EMPTY);
                 }}
               >
                 Disconnect
@@ -228,7 +207,7 @@ export const VersionControlSection = ({ createdConnection }: Props) => {
                 rules={{ required: "Select a branch" }}
                 render={({ field, fieldState }) => (
                   <Field>
-                    <FieldLabel>Branch</FieldLabel>
+                    <FieldLabel>Default Branch</FieldLabel>
                     <FieldContent>
                       <Combobox
                         value={field.value ? { name: field.value } : null}
@@ -256,93 +235,12 @@ export const VersionControlSection = ({ createdConnection }: Props) => {
 
             <Controller
               control={control}
-              name="workingDirectory"
-              rules={{ validate: (value) => getInfraWorkingDirectoryError(value) ?? true }}
-              render={({ field, fieldState }) => (
-                <Field>
-                  <FieldLabel htmlFor="infra-working-directory">
-                    Working Directory (optional)
-                  </FieldLabel>
-                  <FieldContent>
-                    <Input
-                      {...field}
-                      id="infra-working-directory"
-                      placeholder="infra/environments/prod"
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                    <FieldDescription>
-                      The folder in your repository that holds this project&apos;s configuration.
-                      Leave empty to use the repository root.
-                    </FieldDescription>
-                    <FieldError>{fieldState.error?.message}</FieldError>
-                  </FieldContent>
-                </Field>
-              )}
-            />
-
-            <Controller
-              control={control}
-              name="triggerMode"
-              render={({ field }) => (
-                <Field>
-                  <FieldLabel htmlFor="infra-vcs-trigger">Start a Run On</FieldLabel>
-                  <FieldContent>
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <SelectTrigger id="infra-vcs-trigger" className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent position="popper">
-                        {Object.values(InfraTriggerMode).map((value) => (
-                          <SelectItem
-                            key={value}
-                            value={value}
-                            description={INFRA_TRIGGER_MODE_DISPLAY[value].description}
-                          >
-                            {INFRA_TRIGGER_MODE_DISPLAY[value].label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </FieldContent>
-                </Field>
-              )}
-            />
-            {triggerMode === InfraTriggerMode.Paths && (
-              <Controller
-                control={control}
-                name="triggerPaths"
-                rules={{ validate: (paths) => paths.length > 0 || "Add at least one path" }}
-                render={({ field, fieldState }) => (
-                  <Field>
-                    <FieldLabel>Watched Paths</FieldLabel>
-                    <FieldContent>
-                      <TagsInput
-                        value={field.value}
-                        onValueChange={field.onChange}
-                        placeholder="infra/modules"
-                        isError={Boolean(fieldState.error)}
-                      />
-                      <FieldDescription>
-                        Files or directories relative to the repository root. A directory matches
-                        everything under it. Press Enter after each one. The working directory is
-                        not watched unless you add it.
-                      </FieldDescription>
-                      <FieldError>{fieldState.error?.message}</FieldError>
-                    </FieldContent>
-                  </Field>
-                )}
-              />
-            )}
-
-            <Controller
-              control={control}
               name="speculativePlansEnabled"
               render={({ field }) => (
                 <ToggleRow
                   id="infra-vcs-speculative"
                   label="Speculative Plans on Pull Requests"
-                  description="Plan every pull request that targets the branch. These plans can't be applied and don't lock state."
+                  description="Plan every pull request that targets a stack's branch. These plans can't be applied and don't lock state."
                   isChecked={field.value}
                   onChange={field.onChange}
                 />

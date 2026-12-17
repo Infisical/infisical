@@ -1,10 +1,11 @@
+import { ReadFrom } from "@app/domains/lib/data-access";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import {
   actorContext,
   actorOrg,
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { TAiJudgeResult } from "@app/services/ai/ai-types";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { ApprovalPolicyType, ApproverType } from "@app/services/approval-policy/approval-policy-enums";
 
 import { autoApprovalServiceFactory } from "./auto-approval-service";
@@ -23,9 +24,6 @@ import {
 } from "./auto-approval-types";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
-  decryptAppConnection: async (raw: unknown) => raw
-}));
 vi.mock("./auto-approval-providers", () => ({
   AUTO_APPROVAL_APPS: ["jira", "incident-io"],
   AUTO_APPROVAL_FIELD_APPS: ["jira"],
@@ -117,13 +115,12 @@ const setup = (runJudge: (args: { deadline?: number }) => Promise<TAiJudgeResult
   const aiService = { getOrgAiModel: vi.fn(), runJudge: vi.fn(runJudge) };
   const service = autoApprovalServiceFactory({
     approvalPolicyAutoApprovalDAL: {} as never,
-    appConnectionDAL: {
+    connectionAccessService: {
       findById: async (id: string) => ({ id, orgId: "org-1", projectId: null, app: "jira", name: "Jira" }),
-      find: vi.fn()
+      reveal: async (id: string) => ({ id, orgId: "org-1", projectId: null, app: "jira", name: "Jira" }),
+      findByIds: vi.fn()
     } as never,
-    appConnectionService: {} as never,
     aiService: aiService as never,
-    kmsDataKeyService: {} as never,
     gatewayConnectionService: {} as never,
     gatewayRoutingService: {} as never,
     membershipDAL: {} as never,
@@ -251,10 +248,8 @@ describe("autoApprovalService requester checks", () => {
     const groupLookupReaders: unknown[] = [];
     const service = autoApprovalServiceFactory({
       approvalPolicyAutoApprovalDAL: {} as never,
-      appConnectionDAL: {} as never,
-      appConnectionService: {} as never,
+      connectionAccessService: {} as never,
       aiService: { getOrgAiModel: vi.fn(), runJudge: vi.fn() } as never,
-      kmsDataKeyService: {} as never,
       gatewayConnectionService: {} as never,
       gatewayRoutingService: {} as never,
       membershipDAL: {
@@ -423,7 +418,7 @@ describe("autoApprovalService.validateConfig availability", () => {
     values
   });
   const statusOnly: TAutoApprovalAvailability = {
-    providers: { [AppConnection.Jira]: { "submitted-ticket": ["status"] } },
+    providers: { [AppConnectionProvider.Jira]: { "submitted-ticket": ["status"] } },
     requesterCheck: [],
     ai: []
   };
@@ -432,16 +427,14 @@ describe("autoApprovalService.validateConfig availability", () => {
     const aiService = { getOrgAiModel: vi.fn().mockResolvedValue({ model: "claude-test" }), runJudge: vi.fn() };
     const service = autoApprovalServiceFactory({
       approvalPolicyAutoApprovalDAL: {} as never,
-      appConnectionDAL: {} as never,
-      appConnectionService: {
-        validateAppConnectionUsageById: async (_apps: unknown, { connectionId }: { connectionId: string }) => ({
+      connectionAccessService: {
+        connectForProject: async (_apps: unknown, { connectionId }: { connectionId: string }) => ({
           id: connectionId,
-          app: AppConnection.Jira,
+          app: AppConnectionProvider.Jira,
           name: "Change tickets"
         })
       } as never,
       aiService: aiService as never,
-      kmsDataKeyService: {} as never,
       gatewayConnectionService: {} as never,
       gatewayRoutingService: {} as never,
       membershipDAL: {} as never,
@@ -480,16 +473,16 @@ describe("autoApprovalService.validateConfig availability", () => {
 
     await expect(
       validate([], {
-        providers: { [AppConnection.IncidentIo]: { requester: ["on-call"] } },
+        providers: { [AppConnectionProvider.IncidentIo]: { requester: ["on-call"] } },
         requesterCheck: [],
         ai: []
       })
     ).rejects.toThrow(
       "The Jira ticket field from Jira connection 'Change tickets' can't be used for auto-approval on this type of policy"
     );
-    await expect(validate([], { providers: { [AppConnection.Jira]: {} }, requesterCheck: [], ai: [] })).rejects.toThrow(
-      "can't be used for auto-approval on this type of policy"
-    );
+    await expect(
+      validate([], { providers: { [AppConnectionProvider.Jira]: {} }, requesterCheck: [], ai: [] })
+    ).rejects.toThrow("can't be used for auto-approval on this type of policy");
   });
 
   test("refuses a check the availability leaves out and names the ones it allows", async () => {
@@ -583,7 +576,7 @@ describe("autoApprovalService.validateConfig availability", () => {
       validate(
         [ticketCondition("created-after")],
         {
-          providers: { [AppConnection.Jira]: { "submitted-ticket": ["created-after"] } },
+          providers: { [AppConnectionProvider.Jira]: { "submitted-ticket": ["created-after"] } },
           requesterCheck: [],
           ai: []
         },
@@ -597,7 +590,7 @@ describe("autoApprovalService.validateConfig availability", () => {
 describe("autoApprovalService catalog availability", () => {
   const actor = actorContext({ principal: userPrincipal({ id: "admin-1" }), org: actorOrg({ id: "org-1" }) });
   const jiraOnly: TAutoApprovalAvailability = {
-    providers: { [AppConnection.Jira]: { "submitted-ticket": ["status", "not-used-before"] } },
+    providers: { [AppConnectionProvider.Jira]: { "submitted-ticket": ["status", "not-used-before"] } },
     requesterCheck: [],
     ai: []
   };
@@ -605,20 +598,18 @@ describe("autoApprovalService catalog availability", () => {
   const setupCatalog = () => {
     const service = autoApprovalServiceFactory({
       approvalPolicyAutoApprovalDAL: {} as never,
-      appConnectionDAL: {} as never,
-      appConnectionService: {
-        listAvailableAppConnectionsForUser: async (app: AppConnection) =>
-          app === AppConnection.Jira || app === AppConnection.IncidentIo
+      connectionAccessService: {
+        listAvailable: async (app: AppConnectionProvider) =>
+          app === AppConnectionProvider.Jira || app === AppConnectionProvider.IncidentIo
             ? [{ id: `${app}-connection`, name: `${app} connection`, app }]
             : [],
-        validateAppConnectionUsageById: async (_apps: unknown, { connectionId }: { connectionId: string }) => ({
+        connectForProject: async (_apps: unknown, { connectionId }: { connectionId: string }) => ({
           id: connectionId,
-          app: AppConnection.Jira,
+          app: AppConnectionProvider.Jira,
           name: "Change tickets"
         })
       } as never,
       aiService: { getOrgAiModel: vi.fn().mockResolvedValue({ model: "claude-test" }), runJudge: vi.fn() } as never,
-      kmsDataKeyService: {} as never,
       gatewayConnectionService: {} as never,
       gatewayRoutingService: {} as never,
       membershipDAL: {} as never,
@@ -636,12 +627,12 @@ describe("autoApprovalService catalog availability", () => {
       policyType: ApprovalPolicyType.PamAccess
     });
 
-    expect(catalog.apps).toEqual([AppConnection.Jira, AppConnection.IncidentIo]);
-    expect(catalog.requesterApps).toEqual([AppConnection.IncidentIo]);
+    expect(catalog.apps).toEqual([AppConnectionProvider.Jira, AppConnectionProvider.IncidentIo]);
+    expect(catalog.requesterApps).toEqual([AppConnectionProvider.IncidentIo]);
     expect(catalog.ai.model).toBe("claude-test");
     expect(catalog.connections.map((connection) => connection.app)).toEqual([
-      AppConnection.Jira,
-      AppConnection.IncidentIo
+      AppConnectionProvider.Jira,
+      AppConnectionProvider.IncidentIo
     ]);
     expect(catalog.connections[0].subjects.map((subject) => subject.id)).toEqual([
       "submitted-ticket",
@@ -663,8 +654,8 @@ describe("autoApprovalService catalog availability", () => {
       availability: jiraOnly
     });
 
-    expect(catalog.apps).toEqual([AppConnection.Jira]);
-    expect(catalog.fieldApps).toEqual([AppConnection.Jira]);
+    expect(catalog.apps).toEqual([AppConnectionProvider.Jira]);
+    expect(catalog.fieldApps).toEqual([AppConnectionProvider.Jira]);
     expect(catalog.requesterApps).toEqual([]);
     expect(catalog.ai.model).toBeNull();
     expect(catalog.connections).toHaveLength(1);
@@ -703,7 +694,7 @@ describe("autoApprovalService catalog availability", () => {
       actor,
       policyType: ApprovalPolicyType.SecretChange,
       availability: {
-        providers: { [AppConnection.Jira]: { "submitted-ticket": ["status", "created-after"] } },
+        providers: { [AppConnectionProvider.Jira]: { "submitted-ticket": ["status", "created-after"] } },
         requesterCheck: [],
         ai: []
       }
@@ -719,10 +710,8 @@ describe("autoApprovalService catalog availability", () => {
 describe("autoApprovalService.hasRuleWithoutInputs", () => {
   const service = autoApprovalServiceFactory({
     approvalPolicyAutoApprovalDAL: {} as never,
-    appConnectionDAL: {} as never,
-    appConnectionService: {} as never,
+    connectionAccessService: {} as never,
     aiService: {} as never,
-    kmsDataKeyService: {} as never,
     gatewayConnectionService: {} as never,
     gatewayRoutingService: {} as never,
     membershipDAL: {} as never,
@@ -757,10 +746,8 @@ describe("autoApprovalService.hasRuleWithoutInputs", () => {
 describe("autoApprovalService.areInputsRequiredTogether", () => {
   const service = autoApprovalServiceFactory({
     approvalPolicyAutoApprovalDAL: {} as never,
-    appConnectionDAL: {} as never,
-    appConnectionService: {} as never,
+    connectionAccessService: {} as never,
     aiService: {} as never,
-    kmsDataKeyService: {} as never,
     gatewayConnectionService: {} as never,
     gatewayRoutingService: {} as never,
     membershipDAL: {} as never,
@@ -805,12 +792,10 @@ describe("autoApprovalService.areInputsRequiredTogether", () => {
 describe("autoApprovalService checks that need another check", () => {
   const service = autoApprovalServiceFactory({
     approvalPolicyAutoApprovalDAL: {} as never,
-    appConnectionDAL: {} as never,
-    appConnectionService: {
-      validateAppConnectionUsageById: async () => ({ app: "jira", name: "Jira" })
+    connectionAccessService: {
+      connectForProject: async () => ({ app: "jira", name: "Jira" })
     } as never,
     aiService: { getOrgAiModel: vi.fn(), runJudge: vi.fn() } as never,
-    kmsDataKeyService: {} as never,
     gatewayConnectionService: {} as never,
     gatewayRoutingService: {} as never,
     membershipDAL: {} as never,
@@ -845,5 +830,77 @@ describe("autoApprovalService checks that need another check", () => {
       "Rule 'Lead sign-off': 'Ticket had its status set by' also needs 'Ticket has status' in the same rule. Without it, the check passes for any status."
     );
     await expect(validate(["set-by", "status"])).resolves.toMatchObject({ rules: [{ name: "Lead sign-off" }] });
+  });
+});
+
+describe("autoApprovalService.evaluate loading a condition's connection", () => {
+  const jiraConnection = { id: "connection-1", orgId: "org-1", projectId: null, app: "jira", name: "Jira" };
+
+  const setupLoad = (summary: object = jiraConnection) => {
+    const txReveal = vi.fn(async () => jiraConnection);
+    const txFindById = vi.fn(async () => summary);
+    const connectionAccessService = {
+      findById: vi.fn(async () => summary),
+      reveal: vi.fn(async () => jiraConnection),
+      within: vi.fn(() => ({ findById: txFindById, reveal: txReveal }))
+    };
+    const service = autoApprovalServiceFactory({
+      approvalPolicyAutoApprovalDAL: {} as never,
+      connectionAccessService: connectionAccessService as never,
+      aiService: {} as never,
+      gatewayConnectionService: {} as never,
+      gatewayRoutingService: {} as never,
+      membershipDAL: {} as never,
+      userDAL: {} as never,
+      groupDAL: {} as never,
+      userGroupMembershipDAL: {} as never
+    });
+    const evaluate = (tx?: object) =>
+      service.evaluate({
+        stored: {
+          inputs: [],
+          rules: [{ id: "rule-1", name: "Approved", conditions: [statusCondition("status", "Approved")] }]
+        },
+        parsedInputs: [],
+        isRecordUsed: async () => false,
+        orgId: "org-1",
+        projectId: "project-1",
+        requesterId: "user-1",
+        ctx: { requester: { email: "dev@acme.com" } },
+        tx: tx as never
+      });
+    return { connectionAccessService, txFindById, txReveal, evaluate };
+  };
+
+  // Secret change requests pass the pool to read the primary; only a transaction can be joined.
+  test("reads the primary when handed the pool rather than a transaction", async () => {
+    const { connectionAccessService, evaluate } = setupLoad();
+
+    const evidence = await evaluate({});
+
+    expect(connectionAccessService.within).not.toHaveBeenCalled();
+    expect(connectionAccessService.findById).toHaveBeenCalledWith("connection-1", { readFrom: ReadFrom.Primary });
+    expect(connectionAccessService.reveal).toHaveBeenCalledWith("connection-1", { readFrom: ReadFrom.Primary });
+    expect(evidence.approvedByRuleId).toBe("rule-1");
+  });
+
+  test("joins the caller's transaction when handed one", async () => {
+    const { connectionAccessService, txFindById, txReveal, evaluate } = setupLoad();
+
+    const evidence = await evaluate({ isTransaction: true, executionPromise: Promise.resolve() });
+
+    expect(connectionAccessService.within).toHaveBeenCalledOnce();
+    expect(txFindById).toHaveBeenCalledWith("connection-1");
+    expect(txReveal).toHaveBeenCalledWith("connection-1");
+    expect(evidence.approvedByRuleId).toBe("rule-1");
+  });
+
+  test("never decrypts a connection from another org", async () => {
+    const { connectionAccessService, evaluate } = setupLoad({ ...jiraConnection, orgId: "other-org" });
+
+    const evidence = await evaluate();
+
+    expect(connectionAccessService.reveal).not.toHaveBeenCalled();
+    expect(evidence.approvedByRuleId).toBeNull();
   });
 });

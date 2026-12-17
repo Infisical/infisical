@@ -1,6 +1,6 @@
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import { TSecretRotationV2ListItem } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 /**
  * Key-generation options that cannot be set via the additional options JSON, either because
@@ -37,7 +37,7 @@ export const LITELLM_ADDITIONAL_OPTIONS_MAX_KEYS = 55;
 export const LITELLM_API_KEY_ROTATION_LIST_OPTION: TSecretRotationV2ListItem = {
   name: "LiteLLM API Key",
   type: SecretRotation.LiteLLMApiKey,
-  connection: AppConnection.LiteLLM,
+  connection: AppConnectionProvider.LiteLLM,
   template: {
     secretsMapping: {
       apiKey: "LITELLM_API_KEY"

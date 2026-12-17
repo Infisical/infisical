@@ -62,7 +62,7 @@ export const registerKempLoadMasterPkiSyncRouter = async (
     handler: async (req) => {
       const { connectionId } = req.query;
 
-      const virtualServices = await server.services.appConnection.kempLoadMaster.listVirtualServices(
+      const virtualServices = await server.services.appConnectionProviders.kempLoadMaster.listVirtualServices(
         connectionId,
         req.actor
       );

@@ -14,15 +14,14 @@ import {
 } from "@app/components/v3";
 import { cn } from "@app/components/v3/utils";
 import { ProjectPermissionSub } from "@app/context";
-import { useGetWorkspaceIntegrations } from "@app/hooks/api";
-import { ProjectType } from "@app/hooks/api/projects/types";
-
 import {
   EXCLUDED_PERMISSION_SUBS,
   PROJECT_PERMISSION_OBJECT,
   ProjectTypePermissionSubjects,
   TFormSchema
-} from "./ProjectRoleModifySection.utils";
+} from "@app/helpers/projectRolePermissions";
+import { useGetWorkspaceIntegrations } from "@app/hooks/api";
+import { ProjectType } from "@app/hooks/api/projects/types";
 
 type Props = {
   isOpen: boolean;

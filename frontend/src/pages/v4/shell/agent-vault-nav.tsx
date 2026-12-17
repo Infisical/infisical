@@ -42,9 +42,6 @@ export const useAgentVaultNav = (
   const canReadSettings =
     enabled && permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Settings);
   const settingsAdapter = useV4Adapter("agentVaultSettings");
-  const { data: grantedRequiringSetup } = useV4Adapter(
-    "agentVault"
-  ).useGrantedServicesRequiringSetupCount(orgId, id, enabled);
   const { data: sessionLogState } = settingsAdapter.useSessionLogSettings(
     orgId,
     id,
@@ -152,7 +149,6 @@ export const useAgentVaultNav = (
   return {
     hidden,
     badges: {
-      services: grantedRequiringSetup ? attention("warn") : undefined,
       settings: canReadSettings ? settingsAlert : undefined
     }
   };

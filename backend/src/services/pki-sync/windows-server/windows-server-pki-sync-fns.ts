@@ -1,6 +1,7 @@
 /* eslint-disable no-await-in-loop */
 import RE2 from "re2";
 
+import { TWinRMGatewayDeps, WinRMClient } from "@app/domains/platform/app-connections/ce/module";
 import {
   TGatewayConnectionService,
   TGatewayReadService,
@@ -9,7 +10,6 @@ import {
 } from "@app/domains/platform/gateway/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { logger } from "@app/lib/logger";
-import { executeWinRMGatewayOperation } from "@app/services/app-connection/winrm";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { TSyncMetadata } from "@app/services/certificate-sync/certificate-sync-schemas";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -92,7 +92,7 @@ export const reconcileWindowsServerRemovals = async (args: {
   target: TWinRMSyncTarget;
   certificateSyncDAL: Pick<TCertificateSyncDALFactory, "findByPkiSyncId" | "removeCertificates">;
   certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds" | "find">;
-  gatewayDeps: Parameters<typeof executeWinRMGatewayOperation>[1];
+  gatewayDeps: TWinRMGatewayDeps;
 }): Promise<{ removed: number; failedRemovals: Array<{ name: string; error: string }> }> => {
   const { pkiSync, certificateMap, deliveredPaths, target, certificateSyncDAL, certificateDAL, gatewayDeps } = args;
   const failedRemovals: Array<{ name: string; error: string }> = [];
@@ -132,10 +132,10 @@ export const reconcileWindowsServerRemovals = async (args: {
 
   try {
     if (orphanPaths.length > 0) {
-      await executeWinRMGatewayOperation(
-        { ...target, endpoint: WinRmRpcEndpoint.RemoveFiles, params: { paths: orphanPaths } },
-        gatewayDeps
-      );
+      await new WinRMClient(target, gatewayDeps).execute({
+        endpoint: WinRmRpcEndpoint.RemoveFiles,
+        params: { paths: orphanPaths }
+      });
     }
     await certificateSyncDAL.removeCertificates(
       pkiSync.id,
@@ -161,7 +161,7 @@ const runWindowsServerHealthCheckCommand = async ({
   pkiSync: THealthCheckTarget;
   certificateMap: TCertificateMap;
   resolveTarget: () => Promise<TWinRMSyncTarget>;
-  gatewayDeps: Parameters<typeof executeWinRMGatewayOperation>[1];
+  gatewayDeps: TWinRMGatewayDeps;
 }): Promise<THealthCheckCommandResult | undefined> => {
   const options = (pkiSync.syncOptions ?? {}) as TWindowsServerSyncOptions;
   const config = pkiSync.destinationConfig as TWindowsServerPkiSyncConfig;
@@ -198,7 +198,7 @@ const runWindowsServerPostSyncCommand = ({
   syncId: string;
   plan: TPostSyncCommandPlan;
   target: TWinRMSyncTarget;
-  gatewayDeps: Parameters<typeof executeWinRMGatewayOperation>[1];
+  gatewayDeps: TWinRMGatewayDeps;
 }) =>
   runPostSyncCommand({
     syncId,
@@ -307,14 +307,10 @@ export const windowsServerPkiSyncFactory = ({
           throw new PkiSyncError({ message: buildFileCollisionMessage(collidingPath) });
         }
 
-        await executeWinRMGatewayOperation(
-          {
-            ...target,
-            endpoint: WinRmRpcEndpoint.DeliverFiles,
-            params: { files, accessRules: options.fileAccessRules ?? [] }
-          },
-          gatewayDeps
-        );
+        await new WinRMClient(target, gatewayDeps).execute({
+          endpoint: WinRmRpcEndpoint.DeliverFiles,
+          params: { files, accessRules: options.fileAccessRules ?? [] }
+        });
 
         paths.forEach((deliveredPath) => deliveredPaths.add(deliveredPath));
         deliveredCertificates.push({
@@ -423,10 +419,10 @@ export const windowsServerPkiSyncFactory = ({
 
     if (pathsToRemove.size > 0) {
       const target = await buildWinRMTarget(pkiSync, gatewayDeps);
-      await executeWinRMGatewayOperation(
-        { ...target, endpoint: WinRmRpcEndpoint.RemoveFiles, params: { paths: Array.from(pathsToRemove) } },
-        gatewayDeps
-      );
+      await new WinRMClient(target, gatewayDeps).execute({
+        endpoint: WinRmRpcEndpoint.RemoveFiles,
+        params: { paths: Array.from(pathsToRemove) }
+      });
     }
 
     // Untrack the removed certificates so they are no longer reported as synced and not re-delivered.

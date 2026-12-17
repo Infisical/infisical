@@ -11,8 +11,8 @@ vi.mock("@app/lib/config/request", () => ({ request: requestMock }));
 vi.mock("@app/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
-vi.mock("@app/services/app-connection/bitbucket", () => ({
-  createAuthHeader: (email: string, apiToken: string) =>
+vi.mock("@app/domains/platform/app-connections/ce/module", () => ({
+  bitbucketAuthHeader: (email: string, apiToken: string) =>
     `Basic ${Buffer.from(`${email}:${apiToken}`).toString("base64")}`
 }));
 // A key schema of "INF_{{secretKey}}" owns every key starting with "INF_"; without one, every key

@@ -57,7 +57,7 @@ import {
   TabsList,
   TabsTrigger
 } from "@app/components/v3";
-import { useOrganization, useProject, useUser } from "@app/context";
+import { useOrganization, useUser } from "@app/context";
 import {
   formatInfraBytes,
   formatInfraRelativeTime,
@@ -73,6 +73,8 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { InfraLoadError } from "../components/InfraLoadError";
 import { runInfraAction } from "../components/runInfraAction";
+import { StackNav } from "../components/StackNav";
+import { useInfraStackRef } from "../components/useInfraScope";
 
 const LockDialog = ({
   isOpen,
@@ -81,7 +83,7 @@ const LockDialog = ({
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
 }) => {
-  const { projectId } = useProject();
+  const stack = useInfraStackRef();
   const { user } = useUser();
   const {
     control,
@@ -102,7 +104,7 @@ const LockDialog = ({
           className="flex flex-col gap-6"
           onSubmit={handleSubmit(async ({ reason }) => {
             const isLocked = await runInfraAction(
-              infraManagerActions.lock(projectId, user.email ?? user.username, reason.trim()),
+              infraManagerActions.lock(stack, user.email ?? user.username, reason.trim()),
               "State locked",
               "Couldn't lock state"
             );
@@ -203,13 +205,14 @@ const ResourceSheet = ({
 );
 
 export const InfraStatePage = () => {
-  const { projectId } = useProject();
+  const stack = useInfraStackRef();
+  const { projectId, stackId } = stack;
   const { currentOrg } = useOrganization();
   const { user } = useUser();
   const fileInput = useRef<HTMLInputElement>(null);
   const [isImporting, setIsImporting] = useState(false);
   const [overwriteFile, setOverwriteFile] = useState<File | null>(null);
-  const infraProject = useInfraProject(projectId);
+  const infraProject = useInfraProject(projectId, stackId);
   const { resources, outputs, stateVersions, settings } = infraProject;
   const resourceCount = infraProject.resourceCount ?? resources.length;
   const resourceListNotice = getInfraResourceListNotice(infraProject);
@@ -225,7 +228,7 @@ export const InfraStatePage = () => {
       return;
     }
     runInfraAction(
-      infraManagerActions.unlock(projectId, { force: false }),
+      infraManagerActions.unlock(stack, { force: false }),
       "State unlocked",
       "Couldn't unlock state"
     );
@@ -234,7 +237,7 @@ export const InfraStatePage = () => {
   const importState = async (file: File) => {
     setIsImporting(true);
     await runInfraAction(
-      infraManagerActions.importState(projectId, file, user.email ?? user.username),
+      infraManagerActions.importState(stack, file, user.email ?? user.username),
       INFRA_STATE_IMPORT_COPY.success,
       INFRA_STATE_IMPORT_COPY.failure
     );
@@ -260,11 +263,12 @@ export const InfraStatePage = () => {
   return (
     <div className="mx-auto mb-6 flex w-full max-w-8xl flex-col gap-5">
       <PageTitle title="State" />
+      <StackNav />{" "}
       <PageHeader
         scope={ProjectType.InfraManager}
         icon={DatabaseIcon}
         title="State"
-        description="The resources this project manages, its outputs, and every version of its state."
+        description="The resources this stack manages, its outputs, and every version of its state."
       >
         <input
           ref={fileInput}
@@ -298,9 +302,7 @@ export const InfraStatePage = () => {
           </Button>
         )}
       </PageHeader>
-
       <InfraLoadError message={infraProject.loadError} />
-
       {lock && (
         <Alert variant="warning">
           <LockIcon />
@@ -317,7 +319,6 @@ export const InfraStatePage = () => {
           </AlertDescription>
         </Alert>
       )}
-
       <Card>
         <CardContent>
           <DetailGroup className="grid grid-cols-2 gap-x-8 gap-y-4 lg:grid-cols-4">
@@ -346,7 +347,6 @@ export const InfraStatePage = () => {
           </DetailGroup>
         </CardContent>
       </Card>
-
       <Tabs defaultValue="resources">
         <TabsList>
           <TabsTrigger value="resources">Resources</TabsTrigger>
@@ -530,8 +530,13 @@ export const InfraStatePage = () => {
                       <TableCell>
                         {version.runId ? (
                           <RowLink
-                            to="/organizations/$orgId/projects/infra-management/$projectId/runs/$runId"
-                            params={{ orgId: currentOrg.id, projectId, runId: version.runId }}
+                            to="/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/runs/$runId"
+                            params={{
+                              orgId: currentOrg.id,
+                              projectId,
+                              stackId,
+                              runId: version.runId
+                            }}
                             className="font-mono text-xs underline"
                           >
                             {version.runId}
@@ -561,7 +566,6 @@ export const InfraStatePage = () => {
           </Card>
         </TabsContent>
       </Tabs>
-
       <LockDialog isOpen={isLockOpen} onOpenChange={setIsLockOpen} />
       <ResourceSheet resource={resource} onClose={() => setResource(null)} />
       <ConfirmationAlertDialog
@@ -591,7 +595,7 @@ export const InfraStatePage = () => {
         confirmVariant="danger"
         onConfirm={() => {
           runInfraAction(
-            infraManagerActions.unlock(projectId, { force: true }),
+            infraManagerActions.unlock(stack, { force: true }),
             "State unlocked",
             "Couldn't force unlock state"
           );

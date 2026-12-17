@@ -600,6 +600,14 @@ export const GitHubConnectionForm = ({ appConnection, projectId, onSubmit }: Pro
         )}
         <SheetFooter className="sticky bottom-0 -mx-4 items-center border-t bg-popover">
           <Button
+            type="button"
+            variant="ghost"
+            onClick={onCancel}
+            isDisabled={isSubmitting || isRedirecting}
+          >
+            Cancel
+          </Button>
+          <Button
             type="submit"
             variant={scopeVariant}
             isPending={isSubmitting || isRedirecting}
@@ -613,14 +621,6 @@ export const GitHubConnectionForm = ({ appConnection, projectId, onSubmit }: Pro
             }
           >
             {getButtonText()}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={onCancel}
-            isDisabled={isSubmitting || isRedirecting}
-          >
-            Cancel
           </Button>
         </SheetFooter>
       </form>

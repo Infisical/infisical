@@ -168,9 +168,6 @@ export type TInfraVcsSettings = {
   connectionName: string;
   repository: string;
   branch: string;
-  triggerMode: InfraTriggerMode;
-  triggerPaths: string[];
-  tagPattern: string;
   speculativePlansEnabled: boolean;
   postPlanComments: boolean;
 };
@@ -193,6 +190,10 @@ export type TInfraSettings = {
   customCommand: string;
   executor: TInfraExecutor | null;
   workingDirectory: string;
+  // The stack's own branch. Empty follows the branch of the project's repository.
+  branch: string;
+  triggerMode: InfraTriggerMode;
+  triggerPaths: string[];
   autoApply: boolean;
   autoApplyRunTriggers: boolean;
   vcs: TInfraVcsSettings | null;
@@ -206,8 +207,40 @@ export type TInfraSettings = {
   } | null;
 };
 
+export type TInfraStackRef = { projectId: string; stackId: string };
+// A null stack is the project itself: its variables and the settings every stack shares.
+export type TInfraScope = { projectId: string; stackId: string | null };
+
+export type TInfraStack = {
+  id: string;
+  name: string;
+  description: string;
+  engineLabel: string;
+  workingDirectory: string;
+  // The branch its runs track, the project's when the stack names none.
+  branch: string;
+  isBranchInherited: boolean;
+  triggerPaths: string[];
+  isLocked: boolean;
+  // Absent when the caller may not read runs.
+  latestRun: TInfraRun | null;
+  createdAt: string;
+};
+
+export type TInfraInheritedVariable = TInfraVariable & {
+  // The stack has a variable of the same category and key, so runs use that one.
+  isOverridden: boolean;
+};
+
+export type TCreateInfraStackDTO = { name: string; description: string };
+
 export type TInfraProject = {
   projectId: string;
+  stackId: string | null;
+  stack: TInfraStack | null;
+  stacks: TInfraStack[];
+  // Project variables a stack's runs receive. Empty outside a stack.
+  inheritedVariables: TInfraInheritedVariable[];
   isPending?: boolean;
   /** Why the project's data could not be read, when it could not. */
   loadError?: string | null;
@@ -232,6 +265,7 @@ export type TInfraProject = {
 
 export type TStartInfraRunDTO = {
   projectId: string;
+  stackId: string;
   message: string;
   kind: InfraRunKind;
   createdBy: string;
@@ -243,17 +277,25 @@ export type TUpsertInfraCredentialDTO = Omit<TInfraDynamicCredential, "id" | "la
 };
 
 export type TInfraManagerActions = {
+  createStack: (projectId: string, stack: TCreateInfraStackDTO) => Promise<{ id: string }>;
+  updateStack: (
+    stack: TInfraStackRef,
+    patch: Partial<Pick<TInfraStack, "name" | "description">>
+  ) => Promise<void>;
+  // Deletes the stack's state, runs and variables with it. The infrastructure it manages is left as is.
+  deleteStack: (stack: TInfraStackRef) => Promise<void>;
   startRun: (dto: TStartInfraRunDTO) => Promise<TInfraRun>;
-  confirmRun: (projectId: string, runId: string) => Promise<void>;
-  discardRun: (projectId: string, runId: string) => Promise<void>;
-  cancelRun: (projectId: string, runId: string) => Promise<void>;
-  retryRun: (projectId: string, runId: string) => Promise<TInfraRun>;
-  lock: (projectId: string, lockedBy: string, reason: string) => Promise<void>;
+  confirmRun: (stack: TInfraStackRef, runId: string) => Promise<void>;
+  discardRun: (stack: TInfraStackRef, runId: string) => Promise<void>;
+  cancelRun: (stack: TInfraStackRef, runId: string) => Promise<void>;
+  retryRun: (stack: TInfraStackRef, runId: string) => Promise<TInfraRun>;
+  lock: (stack: TInfraStackRef, lockedBy: string, reason: string) => Promise<void>;
   // `force` releases a lock the caller does not hold; forcing a run's lock ends that run.
-  unlock: (projectId: string, options: { force: boolean }) => Promise<void>;
-  // Makes the file the project's current state, as a new version.
-  importState: (projectId: string, file: File, importedBy: string) => Promise<void>;
-  upsertVariable: (projectId: string, variable: TUpsertInfraVariableDTO) => Promise<void>;
-  deleteVariable: (projectId: string, variableId: string) => Promise<void>;
-  updateSettings: (projectId: string, patch: Partial<TInfraSettings>) => Promise<void>;
+  unlock: (stack: TInfraStackRef, options: { force: boolean }) => Promise<void>;
+  // Makes the file the stack's current state, as a new version.
+  importState: (stack: TInfraStackRef, file: File, importedBy: string) => Promise<void>;
+  upsertVariable: (scope: TInfraScope, variable: TUpsertInfraVariableDTO) => Promise<void>;
+  deleteVariable: (scope: TInfraScope, variableId: string) => Promise<void>;
+  // The gateway and the repository are saved on the project, everything else on the scope's stack.
+  updateSettings: (scope: TInfraScope, patch: Partial<TInfraSettings>) => Promise<void>;
 };

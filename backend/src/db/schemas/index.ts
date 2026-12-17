@@ -112,6 +112,7 @@ export * from "./honey-tokens";
 export * from "./hsm-connectors";
 export * from "./identities";
 export * from "./iac-project-settings";
+export * from "./iac-stacks";
 export * from "./iac-vcs-connections";
 export * from "./iac-variables";
 export * from "./iac-runs";

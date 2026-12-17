@@ -1,5 +1,6 @@
 import { AxiosError } from "axios";
 
+import { OPENAI_API_BASE_URL } from "@app/domains/platform/app-connections/ce/module";
 import {
   TRotationFactory,
   TRotationFactoryCheckActiveCredentials,
@@ -10,7 +11,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
-import { OPENAI_API_BASE_URL } from "@app/services/app-connection/openai";
 
 import {
   TOpenAIServiceAccountCreateResponse,
