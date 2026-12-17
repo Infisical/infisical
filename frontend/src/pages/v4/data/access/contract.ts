@@ -9,7 +9,12 @@ import type {
   useRemoveUserFromGroup,
   useUpdateGroup
 } from "@app/hooks/api/groups/mutations";
-import type { useGetGroupById, useListGroupMembers } from "@app/hooks/api/groups/queries";
+import type {
+  useGetGroupById,
+  useListGroupMachineIdentities,
+  useListGroupMembers,
+  useListGroupUsers
+} from "@app/hooks/api/groups/queries";
 import type { TGroupProject } from "@app/hooks/api/groups/types";
 import type {
   useAddIdentityAliCloudAuth,
@@ -338,6 +343,8 @@ export type AccessAdapter = {
   ) => ReturnType<QueryOf<typeof useSearchOrganizationGroups>> & { isFetching?: boolean };
   useGroup: QueryOf<typeof useGetGroupById>;
   useGroupMembers: QueryOf<typeof useListGroupMembers>;
+  useGroupUsers: QueryOf<typeof useListGroupUsers>;
+  useGroupMachineIdentities: QueryOf<typeof useListGroupMachineIdentities>;
   useGroupProjects: (groupId: string) => V4QueryResult<TGroupProject[]>;
   useCreateGroup: MutationOf<typeof useCreateGroup>;
   useUpdateGroup: MutationOf<typeof useUpdateGroup>;

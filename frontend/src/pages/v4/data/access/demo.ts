@@ -6,7 +6,12 @@ import type { OrgPermissionSet } from "@app/context/OrgPermissionContext/types";
 import type { ProjectPermissionSet } from "@app/context/ProjectPermissionContext/types";
 import { MAX_IDENTITY_ACCESS_TOKEN_TTL_FALLBACK } from "@app/helpers/identityAuthSchemas";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
-import { GroupMemberType, type TGroupMembership } from "@app/hooks/api/groups/types";
+import {
+  FilterReturnedMachineIdentities,
+  FilterReturnedUsers,
+  GroupMemberType,
+  type TGroupMembership
+} from "@app/hooks/api/groups/types";
 import { IdentityAuthMethod } from "@app/hooks/api/identities/enums";
 import {
   type IdentityMembershipOrg,
@@ -1755,6 +1760,56 @@ export const accessDemo: AccessAdapter = {
         .filter((member) => contains(label(member), search))
         .sort((a, b) => label(a).localeCompare(label(b)) * direction(orderDirection));
       return { members: page(matches, offset, limit), totalCount: matches.length };
+    }
+  ),
+  useGroupUsers: demoQuery("group-users", (state, { id, offset, limit, search, filter }) => {
+    const inGroup = state.groupMembers.filter((entry) => entry.groupId === id);
+    const users = state.orgMemberships
+      .map((membership) => userOf(state, membership.userId))
+      .filter((person) => {
+        const entry = inGroup.find((member) => member.userId === person.id);
+        if (filter === FilterReturnedUsers.NON_MEMBERS && entry) return false;
+        if (filter === FilterReturnedUsers.EXISTING_MEMBERS && !entry) return false;
+        return contains(
+          `${person.firstName} ${person.lastName} ${person.email} ${person.username}`,
+          search
+        );
+      })
+      .map((person) => ({
+        id: person.id,
+        email: person.email,
+        username: person.username,
+        firstName: person.firstName,
+        lastName: person.lastName,
+        joinedGroupAt: new Date(
+          inGroup.find((member) => member.userId === person.id)?.joinedGroupAt ?? 0
+        )
+      }));
+    return { users: page(users, offset, limit), totalCount: users.length };
+  }),
+  useGroupMachineIdentities: demoQuery(
+    "group-machine-identities",
+    (state, { id, offset, limit, search, filter }) => {
+      const inGroup = state.groupMembers.filter((entry) => entry.groupId === id);
+      const identities = identitySearchRows(state)
+        .filter((row) => row.scope === SearchIdentitiesScope.OrganizationScope)
+        .map((row) => row.identity)
+        .filter((identity) => {
+          const entry = inGroup.find((member) => member.identityId === identity.id);
+          if (filter === FilterReturnedMachineIdentities.NON_ASSIGNED_MACHINE_IDENTITIES && entry)
+            return false;
+          if (filter === FilterReturnedMachineIdentities.ASSIGNED_MACHINE_IDENTITIES && !entry)
+            return false;
+          return contains(identity.name, search);
+        })
+        .map((identity) => ({
+          id: identity.id,
+          name: identity.name,
+          joinedGroupAt: new Date(
+            inGroup.find((member) => member.identityId === identity.id)?.joinedGroupAt ?? 0
+          )
+        }));
+      return { machineIdentities: page(identities, offset, limit), totalCount: identities.length };
     }
   ),
   useGroupProjects: demoQuery("group-projects", (state, groupId: string) =>
