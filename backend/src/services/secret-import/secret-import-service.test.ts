@@ -4,6 +4,7 @@ import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { BadRequestError } from "@app/lib/errors";
 
 import { secretImportServiceFactory } from "./secret-import-service";
 
@@ -51,6 +52,9 @@ const createService = (stored: TStoredImport[]) => {
     findSecretPathByFolderIds: vi.fn(async () => [{ path: "/app" }])
   };
   const envOf = (slug: string) => ({ id: `env-${slug}`, slug, name: slug, projectId: PROJECT_ID });
+  const projectBotService = {
+    getBotKey: vi.fn(async () => ({ botKey: "bot-key", shouldUseSecretV2Bridge: true }))
+  };
   const service = secretImportServiceFactory({
     secretImportDAL,
     folderDAL,
@@ -70,9 +74,10 @@ const createService = (stored: TStoredImport[]) => {
     secretQueueService: { syncSecrets: vi.fn(), replicateSecrets: vi.fn() },
     secretV2BridgeDAL: { invalidateSecretCacheByProjectId: vi.fn() },
     licenseService: new FakeLicenseService().setPlan(ORG_ID, { secretApproval: true }),
-    secretImportVersionService
+    secretImportVersionService,
+    projectBotService
   } as never);
-  return { service, secretImportDAL, folderDAL, secretImportVersionService };
+  return { service, secretImportDAL, folderDAL, secretImportVersionService, projectBotService };
 };
 
 const create = (
@@ -232,6 +237,20 @@ describe("pinned and direct imports", () => {
         data: { environment: "staging", path: "/shared" }
       })
     );
+    expect(secretImportDAL.create).not.toHaveBeenCalled();
+  });
+
+  test("refuses a replicated import with 400 in a project that does not use the secret v2 bridge", async () => {
+    // Setup
+    const { service, secretImportDAL, secretImportVersionService, projectBotService } = createService([]);
+    projectBotService.getBotKey.mockResolvedValueOnce({ botKey: "bot-key", shouldUseSecretV2Bridge: false });
+
+    // Action
+    const result = create(service, "staging", "/shared", true);
+
+    // Assert
+    await expect(result).rejects.toBeInstanceOf(BadRequestError);
+    expect(secretImportVersionService.createImport).not.toHaveBeenCalled();
     expect(secretImportDAL.create).not.toHaveBeenCalled();
   });
 

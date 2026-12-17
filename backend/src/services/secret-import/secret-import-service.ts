@@ -198,6 +198,13 @@ export const secretImportServiceFactory = ({
     path: secretPath
   }: TCreateSecretImportDTO) => {
     if (isReplication && (data.sourceProjectId ?? projectId) === projectId) {
+      const { shouldUseSecretV2Bridge } = await projectBotService.getBotKey(projectId);
+      if (!shouldUseSecretV2Bridge) {
+        throw new BadRequestError({
+          message:
+            "Replicated secret imports need an upgraded project. Upgrade the project from its overview page, or create the import without replication."
+        });
+      }
       return secretImportVersionService.createImport({ environment, data, actor, projectId, path: secretPath });
     }
 

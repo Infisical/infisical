@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: Replicated secret imports need an upgraded project
+description: Creating a secret import with isReplication set to true (POST /api/v1/secret-imports, POST /api/v2/secret-imports, or the MCP create import tool) now returns 400 in projects that were never upgraded from the V1 or V2 secret engine. Existing replicated imports in those projects keep working.
+action: Before upgrading, upgrade any project whose scripts create replicated imports from its overview page in the web app, or have those scripts create the import without isReplication.
