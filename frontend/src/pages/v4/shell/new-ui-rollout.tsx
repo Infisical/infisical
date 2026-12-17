@@ -49,11 +49,10 @@ export const useClassicSwitchInTopBar = () => {
 export function V4WelcomeCard() {
   const live = useV4Mode() === "live";
   const { organization } = useV4Session();
-  const { defaultCohort } = useV4Flags();
   const [dismissed, setDismissed] = useState(() =>
     readFlag(window.localStorage, WELCOME_DISMISSED_KEY)
   );
-  const visible = live && defaultCohort && isDefaultedToV4() && !dismissed;
+  const visible = live && isDefaultedToV4() && !dismissed;
 
   useEffect(() => {
     if (!visible || readFlag(window.sessionStorage, WELCOME_VIEWED_KEY)) return;
