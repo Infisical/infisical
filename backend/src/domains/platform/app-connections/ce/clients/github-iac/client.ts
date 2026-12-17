@@ -23,13 +23,11 @@ import {
 } from "../../models/providers/github-iac/github-iac-connection-types";
 import { GithubTokenRespData } from "../github/client";
 import { isGithubErrorResponse } from "../github/errors";
+import { APP_NOT_CONFIGURED_MESSAGE, describeGitHubFailure } from "./errors";
 
 const GITHUB_IAC_TOKEN_TIMEOUT_MS = 10_000;
 const GITHUB_PAGE_SIZE = 100;
 const GITHUB_MAX_PAGES = 50;
-
-const APP_NOT_CONFIGURED_MESSAGE =
-  "The GitHub IaC App is not configured on this instance. An instance admin sets the INF_APP_CONNECTION_GITHUB_IAC_APP_* environment variables, then restarts Infisical.";
 
 export const gitHubIacConnectionOption = ({
   INF_APP_CONNECTION_GITHUB_IAC_APP_SLUG
@@ -44,35 +42,27 @@ export const gitHubIacConnectionOption = ({
   };
 };
 
-const describeGitHubFailure = (error: unknown, action: string) => {
-  const status = (error as { status?: number })?.status;
-  if (status === 401 || status === 403 || status === 404) {
-    return `GitHub would not ${action} (${status}). Check that the Infisical IaC GitHub App is still installed and has access to the repository.`;
-  }
-  return `Could not ${action} on GitHub${status ? ` (status ${status})` : ""}.`;
-};
-
 type TGitHubPage<T> = { entries: T[]; link?: string };
-
-// Reads a GitHub list page by page, up to 5,000 entries. A list cut short there is logged, since the picker then
-// misses entries.
-const listPages = async <T>(readPage: (page: number) => Promise<TGitHubPage<T>>, what: string) => {
-  const entries: T[] = [];
-  for (let page = 1; page <= GITHUB_MAX_PAGES; page += 1) {
-    // eslint-disable-next-line no-await-in-loop -- pages are read in order and reading stops at the last one
-    const batch = await readPage(page);
-    entries.push(...batch.entries);
-    if (!batch.link?.includes('rel="next"')) return entries;
-  }
-  logger.warn(`github-iac: stopped listing ${what} at ${entries.length} entries`);
-  return entries;
-};
 
 export class GitHubIacClient {
   constructor(
     private readonly connection: TGitHubIacConnection,
     private readonly instanceConfigService: TInstanceConfigService
   ) {}
+
+  // Reads a GitHub list page by page, up to 5,000 entries. A list cut short there is logged, since the picker then
+  // misses entries.
+  private static async listPages<T>(readPage: (page: number) => Promise<TGitHubPage<T>>, what: string) {
+    const entries: T[] = [];
+    for (let page = 1; page <= GITHUB_MAX_PAGES; page += 1) {
+      // eslint-disable-next-line no-await-in-loop -- pages are read in order and reading stops at the last one
+      const batch = await readPage(page);
+      entries.push(...batch.entries);
+      if (!batch.link?.includes('rel="next"')) return entries;
+    }
+    logger.warn(`github-iac: stopped listing ${what} at ${entries.length} entries`);
+    return entries;
+  }
 
   // Octokit passes its request defaults to the installation token request too, so `signal` bounds that as well.
   private async octokit(requestOptions?: { signal?: AbortSignal }) {
@@ -145,7 +135,7 @@ export class GitHubIacClient {
     const allowed = this.allowedRepositoryIds();
     const client = await this.octokit();
     try {
-      const repositories = await listPages<TGitHubIacRepository>(async (page) => {
+      const repositories = await GitHubIacClient.listPages<TGitHubIacRepository>(async (page) => {
         const { data, headers } = await client.request("GET /installation/repositories", {
           per_page: GITHUB_PAGE_SIZE,
           page
@@ -168,7 +158,7 @@ export class GitHubIacClient {
       throw new RuleViolationError({ message: describeGitHubFailure(error, "list the branches") });
     }
     try {
-      return await listPages<{ name: string }>(async (page) => {
+      return await GitHubIacClient.listPages<{ name: string }>(async (page) => {
         const { data, headers } = await client.request("GET /repos/{owner}/{repo}/branches", {
           owner,
           repo,
@@ -261,7 +251,7 @@ export class GitHubIacClient {
     let repositoryIds: number[];
     try {
       // Bounded like the repository picker, which lists at most 5,000 repositories.
-      const repositories = await listPages<{ id: number }>(async (page) => {
+      const repositories = await GitHubIacClient.listPages<{ id: number }>(async (page) => {
         const { data, headers: responseHeaders } = await request.get<{ repositories: { id: number }[] }>(
           `${IntegrationUrls.GITHUB_USER_INSTALLATIONS}/${encodeURIComponent(credentials.installationId)}/repositories`,
           { headers, params: { per_page: GITHUB_PAGE_SIZE, page } }

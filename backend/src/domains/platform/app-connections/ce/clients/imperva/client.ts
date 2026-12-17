@@ -42,11 +42,6 @@ export type TImpervaRequestArgs = Omit<AxiosRequestConfig, "url" | "baseURL" | "
 
 export type TImpervaRequestFn = <R>(args: TImpervaRequestArgs) => Promise<R>;
 
-const getImpervaAuthHeaders = (credentials: TImpervaCredentials): Record<string, string> => ({
-  "x-API-Id": credentials.apiId,
-  "x-API-Key": credentials.apiKey
-});
-
 export const getImpervaAccountParams = (credentials: TImpervaCredentials): Record<string, string> =>
   credentials.accountId ? { caid: credentials.accountId } : {};
 
@@ -76,6 +71,13 @@ export class ImpervaClient {
       | Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">
       | undefined
   ) {}
+
+  private static getImpervaAuthHeaders(credentials: TImpervaCredentials): Record<string, string> {
+    return {
+      "x-API-Id": credentials.apiId,
+      "x-API-Key": credentials.apiKey
+    };
+  }
 
   async validateCredentials() {
     const { credentials } = this.connection;
@@ -197,7 +199,7 @@ export class ImpervaClient {
                 try {
                   const resp = await request.request<R>({
                     ...requestCfg,
-                    headers: { ...getImpervaAuthHeaders(credentials), ...requestCfg.headers, Host: host },
+                    headers: { ...ImpervaClient.getImpervaAuthHeaders(credentials), ...requestCfg.headers, Host: host },
                     url: `https://localhost:${host === IMPERVA_PROV_HOST ? provPort : restPort}${path}`,
                     httpsAgent: agents[host],
                     timeout: IMPERVA_REQUEST_TIMEOUT_MS,
@@ -236,7 +238,7 @@ export class ImpervaClient {
       try {
         const resp = await safeRequest.request<R>({
           ...requestCfg,
-          headers: { ...getImpervaAuthHeaders(credentials), ...requestCfg.headers },
+          headers: { ...ImpervaClient.getImpervaAuthHeaders(credentials), ...requestCfg.headers },
           url: `https://${host}${path}`,
           servername: host,
           allowPrivateIps: getConfig().ALLOW_INTERNAL_IP_CONNECTIONS,

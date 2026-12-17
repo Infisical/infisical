@@ -24,6 +24,10 @@ export const isVaultGateway301Error = (error: unknown): boolean => {
   return isBadRequestError(error) && error.message?.includes("Request failed with status code 301");
 };
 
+export const isVaultStatusError = (error: unknown, status: 301 | 403 | 404): boolean =>
+  (error instanceof AxiosError && error.response?.status === status) ||
+  (isBadRequestError(error) && Boolean(error.message?.includes(`Request failed with status code ${status}`)));
+
 // Helper to extract error message from Vault API errors
 export const vaultErrorMessage = (error: unknown, fallback: string): string => {
   if (error instanceof AxiosError) {

@@ -58,52 +58,55 @@ export const jiraConnectionOption = () => ({
   ]
 });
 
-const isJiraCloud = (config: Pick<TJiraConnectionConfig, "method">) => config.method === JiraConnectionMethod.ApiToken;
-
-// Jira Data Center only serves v2 of the REST API
-const getJiraRestApiPath = (config: Pick<TJiraConnectionConfig, "method">) =>
-  isJiraCloud(config) ? "/rest/api/3" : "/rest/api/2";
-
-const getJiraAuthorizationHeader = (config: TJiraClientConnection) => {
-  if (config.method === JiraConnectionMethod.ApiToken) {
-    const { email, apiToken } = config.credentials;
-    return `Basic ${Buffer.from(`${email}:${apiToken}`).toString("base64")}`;
-  }
-
-  return `Bearer ${config.credentials.personalAccessToken}`;
-};
-
-const getJiraTlsOptions = (config: TJiraClientConnection) => {
-  if (config.method === JiraConnectionMethod.PersonalAccessToken) {
-    return {
-      ca: config.credentials.sslCertificate,
-      rejectUnauthorized: config.credentials.sslRejectUnauthorized ?? true
-    };
-  }
-
-  return { ca: undefined, rejectUnauthorized: true };
-};
-
-const matchesSearch = (search: string | undefined, ...values: string[]) => {
-  if (!search) return true;
-  const needle = search.toLowerCase();
-  return values.some((value) => value.toLowerCase().includes(needle));
-};
-
-const dedupeByName = (options: TJiraNamedOption[]) => {
-  const byName = new Map<string, TJiraNamedOption>();
-  options.forEach((option) => {
-    const key = option.name.toLowerCase();
-    if (!byName.has(key)) byName.set(key, option);
-  });
-  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
-};
-
 export class JiraClient {
   constructor(
     private readonly connection: TJiraClientConnection,
     private readonly deps: TJiraClientDeps = {}
   ) {}
+
+  private static isJiraCloud(config: Pick<TJiraConnectionConfig, "method">) {
+    return config.method === JiraConnectionMethod.ApiToken;
+  }
+
+  // Jira Data Center only serves v2 of the REST API
+  private static getJiraRestApiPath(config: Pick<TJiraConnectionConfig, "method">) {
+    return JiraClient.isJiraCloud(config) ? "/rest/api/3" : "/rest/api/2";
+  }
+
+  private static getJiraAuthorizationHeader(config: TJiraClientConnection) {
+    if (config.method === JiraConnectionMethod.ApiToken) {
+      const { email, apiToken } = config.credentials;
+      return `Basic ${Buffer.from(`${email}:${apiToken}`).toString("base64")}`;
+    }
+
+    return `Bearer ${config.credentials.personalAccessToken}`;
+  }
+
+  private static getJiraTlsOptions(config: TJiraClientConnection) {
+    if (config.method === JiraConnectionMethod.PersonalAccessToken) {
+      return {
+        ca: config.credentials.sslCertificate,
+        rejectUnauthorized: config.credentials.sslRejectUnauthorized ?? true
+      };
+    }
+
+    return { ca: undefined, rejectUnauthorized: true };
+  }
+
+  private static matchesSearch(search: string | undefined, ...values: string[]) {
+    if (!search) return true;
+    const needle = search.toLowerCase();
+    return values.some((value) => value.toLowerCase().includes(needle));
+  }
+
+  private static dedupeByName(options: TJiraNamedOption[]) {
+    const byName = new Map<string, TJiraNamedOption>();
+    options.forEach((option) => {
+      const key = option.name.toLowerCase();
+      if (!byName.has(key)) byName.set(key, option);
+    });
+    return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
 
   async request<T>({ path, params, headers: extraHeaders }: TJiraRequest): Promise<T> {
     const config = this.connection;
@@ -117,8 +120,12 @@ export class JiraClient {
     }
 
     const url = new URL(`${removeTrailingSlash(config.credentials.instanceUrl)}${path}`);
-    const headers = { Authorization: getJiraAuthorizationHeader(config), Accept: "application/json", ...extraHeaders };
-    const { ca, rejectUnauthorized } = getJiraTlsOptions(config);
+    const headers = {
+      Authorization: JiraClient.getJiraAuthorizationHeader(config),
+      Accept: "application/json",
+      ...extraHeaders
+    };
+    const { ca, rejectUnauthorized } = JiraClient.getJiraTlsOptions(config);
 
     const baseRequestConfig: AxiosRequestConfig = {
       method: "GET",
@@ -210,7 +217,7 @@ export class JiraClient {
     let myself: TJiraUser | undefined;
 
     try {
-      myself = await this.request<TJiraUser>({ path: `${getJiraRestApiPath(config)}/myself` });
+      myself = await this.request<TJiraUser>({ path: `${JiraClient.getJiraRestApiPath(config)}/myself` });
     } catch (error) {
       if (isNotFoundError(error) || error instanceof EntityNotFoundError) throw error;
 
@@ -226,14 +233,16 @@ export class JiraClient {
       if (isJiraNotFoundError(error)) {
         throw new RuleViolationError({
           message: `Unable to validate connection: Jira returned 404. Verify the instance URL points to your Jira site, and use ${
-            isJiraCloud(config) ? "a personal access token for Jira Data Center" : "an API token for Jira Cloud"
+            JiraClient.isJiraCloud(config)
+              ? "a personal access token for Jira Data Center"
+              : "an API token for Jira Cloud"
           } if that is what you are connecting to.`
         });
       }
 
       if (isAxiosError(error) && error.response?.status === 401) {
         throw new RuleViolationError({
-          message: isJiraCloud(config)
+          message: JiraClient.isJiraCloud(config)
             ? "Unable to validate connection: Jira rejected the email and API token. Check both, and use a personal access token instead if this is Jira Data Center."
             : "Unable to validate connection: Jira rejected the personal access token. Check that it hasn't expired or been revoked."
         });
@@ -254,7 +263,7 @@ export class JiraClient {
 
   async getIssue(issueKey: string, fields: string[]) {
     return this.request<TJiraIssue>({
-      path: `${getJiraRestApiPath(this.connection)}/issue/${encodeURIComponent(issueKey)}`,
+      path: `${JiraClient.getJiraRestApiPath(this.connection)}/issue/${encodeURIComponent(issueKey)}`,
       params: { fields: fields.join(",") }
     });
   }
@@ -262,13 +271,13 @@ export class JiraClient {
   async listProjects({ search }: { search?: string }): Promise<{ key: string; name: string }[]> {
     const config = this.connection;
 
-    if (!isJiraCloud(config)) {
+    if (!JiraClient.isJiraCloud(config)) {
       // Data Center returns every visible project in one response
       const projects = await this.request<{ key: string; name: string }[]>({
-        path: `${getJiraRestApiPath(config)}/project`
+        path: `${JiraClient.getJiraRestApiPath(config)}/project`
       });
       return (Array.isArray(projects) ? projects : [])
-        .filter((project) => matchesSearch(search, project.key, project.name))
+        .filter((project) => JiraClient.matchesSearch(search, project.key, project.name))
         .map(({ key, name }) => ({ key, name }));
     }
 
@@ -280,7 +289,7 @@ export class JiraClient {
     while (!isLast && page < JIRA_MAX_PAGES) {
       // eslint-disable-next-line no-await-in-loop
       const data = await this.request<{ values?: { key: string; name: string }[]; isLast?: boolean }>({
-        path: `${getJiraRestApiPath(config)}/project/search`,
+        path: `${JiraClient.getJiraRestApiPath(config)}/project/search`,
         params: { query: search || undefined, startAt, maxResults: JIRA_PAGE_SIZE, orderBy: "key" }
       });
       const values = data?.values ?? [];
@@ -298,11 +307,11 @@ export class JiraClient {
   }
 
   async listStatuses({ projectKeys }: { projectKeys: string[] }): Promise<TJiraNamedOption[]> {
-    const apiPath = getJiraRestApiPath(this.connection);
+    const apiPath = JiraClient.getJiraRestApiPath(this.connection);
 
     if (!projectKeys.length) {
       const statuses = await this.request<TJiraNamedOption[]>({ path: `${apiPath}/status` });
-      return dedupeByName(Array.isArray(statuses) ? statuses : []);
+      return JiraClient.dedupeByName(Array.isArray(statuses) ? statuses : []);
     }
 
     const perProject = await Promise.all(
@@ -313,17 +322,17 @@ export class JiraClient {
       )
     );
 
-    return dedupeByName(
+    return JiraClient.dedupeByName(
       perProject.flatMap((issueTypes) => (Array.isArray(issueTypes) ? issueTypes : [])).flatMap((t) => t.statuses ?? [])
     );
   }
 
   async listIssueTypes({ projectKeys }: { projectKeys: string[] }): Promise<TJiraNamedOption[]> {
-    const apiPath = getJiraRestApiPath(this.connection);
+    const apiPath = JiraClient.getJiraRestApiPath(this.connection);
 
     if (!projectKeys.length) {
       const issueTypes = await this.request<TJiraNamedOption[]>({ path: `${apiPath}/issuetype` });
-      return dedupeByName(Array.isArray(issueTypes) ? issueTypes : []);
+      return JiraClient.dedupeByName(Array.isArray(issueTypes) ? issueTypes : []);
     }
 
     const projects = await Promise.all(
@@ -334,12 +343,12 @@ export class JiraClient {
       )
     );
 
-    return dedupeByName(projects.flatMap((project) => project?.issueTypes ?? []));
+    return JiraClient.dedupeByName(projects.flatMap((project) => project?.issueTypes ?? []));
   }
 
   async searchLabels({ search }: { search?: string }): Promise<string[]> {
     const data = await this.request<{ results?: { value?: string }[] }>({
-      path: `${getJiraRestApiPath(this.connection)}/jql/autocompletedata/suggestions`,
+      path: `${JiraClient.getJiraRestApiPath(this.connection)}/jql/autocompletedata/suggestions`,
       params: { fieldName: "labels", fieldValue: search ?? "" }
     });
 
@@ -351,9 +360,9 @@ export class JiraClient {
   async findUsersByEmail(email: string): Promise<TJiraUser[]> {
     const config = this.connection;
     const users = await this.request<TJiraUser[]>({
-      path: `${getJiraRestApiPath(config)}/user/search`,
+      path: `${JiraClient.getJiraRestApiPath(config)}/user/search`,
       // Cloud matches query against display names and emails; Data Center matches username against both
-      params: isJiraCloud(config) ? { query: email, maxResults: 20 } : { username: email, maxResults: 20 }
+      params: JiraClient.isJiraCloud(config) ? { query: email, maxResults: 20 } : { username: email, maxResults: 20 }
     });
 
     return Array.isArray(users) ? users : [];
@@ -368,7 +377,7 @@ export class JiraClient {
     fields: string[];
     maxResults: number;
   }): Promise<{ issues: TJiraIssue[]; hasMore: boolean }> {
-    if (isJiraCloud(this.connection)) {
+    if (JiraClient.isJiraCloud(this.connection)) {
       const data = await this.request<{ issues?: TJiraIssue[]; isLast?: boolean; nextPageToken?: string }>({
         path: "/rest/api/3/search/jql",
         params: { jql, maxResults, fields: fields.join(",") }

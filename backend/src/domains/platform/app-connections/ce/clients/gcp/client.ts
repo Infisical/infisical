@@ -8,7 +8,6 @@ import { EntityNotFoundError, ExternalSystemError, RuleViolationError } from "@a
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { request } from "@app/lib/config/request";
-import { GatewayTimeoutError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import { getAppConnectionOidcSubject, getOidcIssuerUrl } from "@app/services/oidc-issuer/oidc-issuer-fns";
@@ -38,7 +37,15 @@ import {
   TGcpConnectionWorkloadIdentityFederationCredentials
 } from "../../models/providers/gcp/gcp-connection-types";
 import { TRefreshedCredentialsWriter } from "../../services/dependencies";
-import { isGcpServiceDisabledError, toGcpDiscoveryError, TGoogleApiError } from "./errors";
+import {
+  isGcpRefusal,
+  isGcpServiceDisabledError,
+  TGcpStsErrorResponse,
+  TGoogleApiError,
+  toGcpDiscoveryError,
+  toGcpUpstreamError,
+  withoutTrailingPeriod
+} from "./errors";
 
 // Impersonation reads our own service account from instance config. WIF signs a token and caches GCP's access
 // token in the connection's credentials.
@@ -164,32 +171,10 @@ const GCP_TOKEN_REQUEST_TIMEOUT_MS = 30_000;
 const GCP_WORKLOAD_IDENTITY_TOKEN_TTL_SECONDS = 15 * 60;
 
 type TGcpStsTokenResponse = { access_token: string; expires_in: number };
-type TGcpStsErrorResponse = { error?: string; error_description?: string };
 type TGcpGenerateAccessTokenResponse = { accessToken: string; expireTime: string };
 
 const getGcpWorkloadIdentityAudience = (workloadIdentityProvider: string) =>
   `https://iam.googleapis.com/${workloadIdentityProvider}`;
-
-const withoutTrailingPeriod = (text: string) => (text.endsWith(".") ? text.slice(0, -1) : text);
-
-// Only a 4xx is GCP refusing the request. A timeout, network error or 5xx is GCP failing
-const isGcpRefusal = (error: unknown) => {
-  const status = error instanceof AxiosError ? error.response?.status : undefined;
-  return status !== undefined && status >= 400 && status < 500;
-};
-
-const toGcpUpstreamError = (error: unknown, service: string, detail: string) => {
-  if (error instanceof AxiosError && (error.code === AxiosError.ECONNABORTED || error.code === AxiosError.ETIMEDOUT)) {
-    return new GatewayTimeoutError({
-      message: `${service} did not respond within ${GCP_TOKEN_REQUEST_TIMEOUT_MS / 1000} seconds. Try again later.`
-    });
-  }
-
-  const status = error instanceof AxiosError ? error.response?.status : undefined;
-  return new RuleViolationError({
-    message: `${service} could not complete the request${status ? ` (HTTP ${status})` : ""}: ${withoutTrailingPeriod(detail)}. Try again later.`
-  });
-};
 
 export const gcpConnectionFederatedCredential = ({
   id,
@@ -217,84 +202,6 @@ const TRAILING_DOT_REGEX = new RE2("\\.$");
 const GCP_PAGE_SIZE = 100;
 const GCP_SERVICE_CHECK_CONCURRENCY = 10;
 
-const fetchGcpPages = async <TResponse extends { nextPageToken?: string }, TItem>({
-  url,
-  accessToken,
-  pick,
-  api,
-  gcpProjectId,
-  resourceLabel,
-  pageSizeParam = "pageSize"
-}: {
-  url: string;
-  accessToken: string;
-  pick: (response: TResponse) => TItem[] | undefined;
-  api: string;
-  gcpProjectId?: string;
-  resourceLabel: string;
-  pageSizeParam?: string;
-}) => {
-  const items: TItem[] = [];
-  let pageToken: string | undefined;
-  let page = 0;
-
-  do {
-    const currentPageToken = pageToken;
-    let data: TResponse;
-
-    try {
-      // eslint-disable-next-line no-await-in-loop
-      ({ data } = await request.get<TResponse>(url, {
-        params: new URLSearchParams({
-          [pageSizeParam]: String(GCP_PAGE_SIZE),
-          ...(currentPageToken ? { pageToken: currentPageToken } : {})
-        }),
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Accept-Encoding": "application/json"
-        }
-      }));
-    } catch (error) {
-      throw toGcpDiscoveryError(error, { api, gcpProjectId });
-    }
-
-    items.push(...(pick(data) ?? []));
-    pageToken = data.nextPageToken;
-    page += 1;
-  } while (pageToken && page < GCP_MAX_PAGES);
-
-  if (pageToken) {
-    logger.warn(
-      { gcpProjectId, pagesFetched: page, itemsFetched: items.length },
-      `Stopped listing ${resourceLabel} after ${GCP_MAX_PAGES} pages; some results were not returned`
-    );
-  }
-
-  return items;
-};
-
-const isGcpServiceEnabled = async (accessToken: string, projectId: string, serviceName: string) => {
-  try {
-    const { data } = await request.get<GCPGetServiceRes>(
-      `${IntegrationUrls.GCP_SERVICE_USAGE_URL}/v1/projects/${projectId}/services/${serviceName}`,
-      {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Accept-Encoding": "application/json"
-        }
-      }
-    );
-
-    return data.state === "ENABLED";
-  } catch (error) {
-    logger.warn(
-      { projectId, serviceName, error: error instanceof Error ? error.message : "Unknown error" },
-      "Could not determine whether a GCP service is enabled; treating the project as unavailable"
-    );
-    return false;
-  }
-};
-
 export class GcpClient {
   constructor(connection: TGcpConnectionForAuth, deps: TGcpClientDeps);
 
@@ -304,6 +211,84 @@ export class GcpClient {
     private readonly connection: TGcpConnectionForAuth | TGcpConnectionConfig,
     private readonly deps: TGcpClientDeps | TGcpValidationDeps
   ) {}
+
+  private static async fetchGcpPages<TResponse extends { nextPageToken?: string }, TItem>({
+    url,
+    accessToken,
+    pick,
+    api,
+    gcpProjectId,
+    resourceLabel,
+    pageSizeParam = "pageSize"
+  }: {
+    url: string;
+    accessToken: string;
+    pick: (response: TResponse) => TItem[] | undefined;
+    api: string;
+    gcpProjectId?: string;
+    resourceLabel: string;
+    pageSizeParam?: string;
+  }) {
+    const items: TItem[] = [];
+    let pageToken: string | undefined;
+    let page = 0;
+
+    do {
+      const currentPageToken = pageToken;
+      let data: TResponse;
+
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        ({ data } = await request.get<TResponse>(url, {
+          params: new URLSearchParams({
+            [pageSizeParam]: String(GCP_PAGE_SIZE),
+            ...(currentPageToken ? { pageToken: currentPageToken } : {})
+          }),
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Accept-Encoding": "application/json"
+          }
+        }));
+      } catch (error) {
+        throw toGcpDiscoveryError(error, { api, gcpProjectId });
+      }
+
+      items.push(...(pick(data) ?? []));
+      pageToken = data.nextPageToken;
+      page += 1;
+    } while (pageToken && page < GCP_MAX_PAGES);
+
+    if (pageToken) {
+      logger.warn(
+        { gcpProjectId, pagesFetched: page, itemsFetched: items.length },
+        `Stopped listing ${resourceLabel} after ${GCP_MAX_PAGES} pages; some results were not returned`
+      );
+    }
+
+    return items;
+  }
+
+  private static async isGcpServiceEnabled(accessToken: string, projectId: string, serviceName: string) {
+    try {
+      const { data } = await request.get<GCPGetServiceRes>(
+        `${IntegrationUrls.GCP_SERVICE_USAGE_URL}/v1/projects/${projectId}/services/${serviceName}`,
+        {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Accept-Encoding": "application/json"
+          }
+        }
+      );
+
+      return data.state === "ENABLED";
+    } catch (error) {
+      logger.warn(
+        { projectId, serviceName, error: error instanceof Error ? error.message : "Unknown error" },
+        "Could not determine whether a GCP service is enabled; treating the project as unavailable"
+      );
+      return false;
+    }
+  }
 
   private async getImpersonationAccessToken(serviceAccountEmail: string) {
     const { INF_APP_CONNECTION_GCP_SERVICE_ACCOUNT_CREDENTIAL } =
@@ -395,7 +380,8 @@ export class GcpClient {
         },
         `GCP Security Token Service token exchange failed [connectionId=${appConnection.id}] [workloadIdentityProvider=${workloadIdentityProvider}]`
       );
-      if (!isGcpRefusal(error)) throw toGcpUpstreamError(error, "GCP's Security Token Service", detail);
+      if (!isGcpRefusal(error))
+        throw toGcpUpstreamError(error, "GCP's Security Token Service", detail, GCP_TOKEN_REQUEST_TIMEOUT_MS);
 
       const { SITE_URL } = getConfig();
       const issuerUrl = SITE_URL ? getOidcIssuerUrl(SITE_URL, appConnection.orgId) : "this organization's issuer URL";
@@ -438,7 +424,8 @@ export class GcpClient {
         throw toGcpUpstreamError(
           error,
           "GCP's IAM Service Account Credentials API",
-          googleMessage ?? (error instanceof Error ? error.message : "Unknown error")
+          googleMessage ?? (error instanceof Error ? error.message : "Unknown error"),
+          GCP_TOKEN_REQUEST_TIMEOUT_MS
         );
       }
 
@@ -689,7 +676,7 @@ export class GcpClient {
   private async listProjectsWithServiceEnabled(serviceName: string) {
     const accessToken = await this.getAccessToken();
 
-    const apps = await fetchGcpPages<GCPGetProjectsRes, GCPApp>({
+    const apps = await GcpClient.fetchGcpPages<GCPGetProjectsRes, GCPApp>({
       url: `${IntegrationUrls.GCP_API_URL}/v1/projects`,
       accessToken,
       pick: (data) => data.projects,
@@ -703,7 +690,7 @@ export class GcpClient {
       const batch = apps.slice(i, i + GCP_SERVICE_CHECK_CONCURRENCY);
       // eslint-disable-next-line no-await-in-loop
       const enabled = await Promise.all(
-        batch.map((app) => isGcpServiceEnabled(accessToken, app.projectId, serviceName))
+        batch.map((app) => GcpClient.isGcpServiceEnabled(accessToken, app.projectId, serviceName))
       );
 
       batch.forEach((app, index) => {
@@ -725,7 +712,7 @@ export class GcpClient {
   async listCloudDnsZones(projectId: string) {
     const accessToken = await this.getAccessToken();
 
-    const zones = await fetchGcpPages<GCPGetCloudDnsManagedZonesRes, GCPCloudDnsManagedZone>({
+    const zones = await GcpClient.fetchGcpPages<GCPGetCloudDnsManagedZonesRes, GCPCloudDnsManagedZone>({
       url: `${IntegrationUrls.GCP_CLOUD_DNS_URL}/dns/v1/projects/${projectId}/managedZones`,
       accessToken,
       pick: (data) => data.managedZones,
@@ -748,7 +735,7 @@ export class GcpClient {
   async listCertificateManagerLocations(projectId: string) {
     const accessToken = await this.getAccessToken();
 
-    const locations = await fetchGcpPages<GCPGetProjectLocationsRes, GCPLocation>({
+    const locations = await GcpClient.fetchGcpPages<GCPGetProjectLocationsRes, GCPLocation>({
       url: `${IntegrationUrls.GCP_CERTIFICATE_MANAGER_URL}/v1/projects/${projectId}/locations`,
       accessToken,
       pick: (data) => data.locations,
@@ -773,7 +760,10 @@ export class GcpClient {
   async listCertificateMaps(projectId: string) {
     const accessToken = await this.getAccessToken();
 
-    const certificateMaps = await fetchGcpPages<GCPGetCertificateMapsRes, { name: string; description?: string }>({
+    const certificateMaps = await GcpClient.fetchGcpPages<
+      GCPGetCertificateMapsRes,
+      { name: string; description?: string }
+    >({
       url: `${IntegrationUrls.GCP_CERTIFICATE_MANAGER_URL}/v1/projects/${projectId}/locations/${GCP_GLOBAL_LOCATION}/certificateMaps`,
       accessToken,
       pick: (data) => data.certificateMaps,

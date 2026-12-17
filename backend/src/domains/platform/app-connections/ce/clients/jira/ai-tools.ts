@@ -6,7 +6,7 @@ import { defineAiTool } from "@app/services/ai/ai-types";
 
 import { TJiraConnection, TJiraIssue, TJiraUser } from "../../models/providers/jira/jira-connection-types";
 import { JIRA_ISSUE_KEY_REGEX, JiraClient } from "./client";
-import { isJiraNotFoundError, jiraErrorMessage } from "./errors";
+import { isJiraNotFoundError, toJiraToolError } from "./errors";
 
 const MAX_DESCRIPTION_LENGTH = 2000;
 const MAX_SEARCH_RESULTS = 10;
@@ -63,13 +63,6 @@ const toPerson = (user?: TJiraUser | null) =>
       }
     : null;
 
-const toToolError = (error: unknown, key?: string) => {
-  if (key && isJiraNotFoundError(error)) {
-    return new RuleViolationError({ message: `${key} doesn't exist, or the Jira connection can't see it` });
-  }
-  return new RuleViolationError({ message: jiraErrorMessage(error) });
-};
-
 const toTicket = (issue: TJiraIssue) => ({
   key: issue.key,
   summary: issue.fields?.summary ?? null,
@@ -95,7 +88,7 @@ export const JIRA_AI_TOOLS = {
       try {
         issue = await new JiraClient(conn, deps).getIssue(key, TICKET_FIELDS);
       } catch (error) {
-        throw toToolError(error, key);
+        throw toJiraToolError(error, key);
       }
       const ticket = toTicket(issue);
       const assignee = ticket.assignee?.displayName ? `, assigned to ${ticket.assignee.displayName}` : ", unassigned";
@@ -120,7 +113,7 @@ export const JIRA_AI_TOOLS = {
             message: `${key} isn't a Jira Service Management request, doesn't exist, or the Jira connection can't see it`
           });
         }
-        throw toToolError(error, key);
+        throw toJiraToolError(error, key);
       }
       const result = approvals.map((approval) => ({
         name: approval.name ?? null,
@@ -144,7 +137,7 @@ export const JIRA_AI_TOOLS = {
       try {
         users = await new JiraClient(conn, deps).findUsersByEmail(email);
       } catch (error) {
-        throw toToolError(error);
+        throw toJiraToolError(error);
       }
       const result = users.slice(0, MAX_USERS).map((user) => ({ ...toPerson(user)!, active: user.active ?? null }));
       return {
@@ -172,7 +165,7 @@ export const JIRA_AI_TOOLS = {
           maxResults: MAX_SEARCH_RESULTS
         });
       } catch (error) {
-        throw toToolError(error);
+        throw toJiraToolError(error);
       }
       const issues = page.issues.slice(0, MAX_SEARCH_RESULTS).map((issue) => ({
         key: issue.key,

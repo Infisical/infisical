@@ -13,6 +13,7 @@ import {
   TDNSMadeEasyConnectionConfig,
   TDNSMadeEasyZone
 } from "../../models/providers/dns-made-easy/dns-made-easy-connection-types";
+import { dnsMadeEasyErrorMessage } from "./errors";
 
 interface DNSMadeEasyApiResponse {
   totalRecords: number;
@@ -104,8 +105,7 @@ export class DnsMadeEasyClient {
       logger.error(error, "Error listing DNS Made Easy zones");
       if (error instanceof AxiosError) {
         throw new RuleViolationError({
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-          message: `Failed to list DNS Made Easy zones: ${error.response?.data?.error?.[0] || error.message || "Unknown error"}`
+          message: `Failed to list DNS Made Easy zones: ${dnsMadeEasyErrorMessage(error)}`
         });
       }
       throw new RuleViolationError({
@@ -167,8 +167,7 @@ export class DnsMadeEasyClient {
       logger.error(error, "Error listing DNS Made Easy records");
       if (error instanceof AxiosError) {
         throw new RuleViolationError({
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-          message: `Failed to list DNS Made Easy records: ${error.response?.data?.error?.[0] || error.message || "Unknown error"}`
+          message: `Failed to list DNS Made Easy records: ${dnsMadeEasyErrorMessage(error)}`
         });
       }
       throw new RuleViolationError({
@@ -195,8 +194,7 @@ export class DnsMadeEasyClient {
     } catch (error: unknown) {
       if (error instanceof AxiosError) {
         throw new RuleViolationError({
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-          message: `Failed to validate credentials: ${error.response?.data?.error?.[0] || error.message || "Unknown error"}`
+          message: `Failed to validate credentials: ${dnsMadeEasyErrorMessage(error)}`
         });
       }
       logger.error(error, "Error validating DNS Made Easy connection credentials");

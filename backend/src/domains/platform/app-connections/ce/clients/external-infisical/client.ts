@@ -1,13 +1,11 @@
-import { AxiosError } from "axios";
-
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { TUniversalAuthService } from "@app/domains/platform/machine-identities/ce/module";
-import { isBadRequestError } from "@app/lib/errors/guards";
 import { safeRequest } from "@app/lib/validator";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { ExternalInfisicalConnectionMethod } from "../../models/providers/external-infisical/external-infisical-connection-enums";
 import { TExternalInfisicalConnectionConfig } from "../../models/providers/external-infisical/external-infisical-connection-types";
+import { toExternalInfisicalError } from "./errors";
 
 export type TRemoteProject = {
   id: string;
@@ -78,16 +76,10 @@ export class ExternalInfisicalClient {
     try {
       await this.getAccessToken();
     } catch (error: unknown) {
-      if (isBadRequestError(error)) {
-        throw error;
-      }
-      if (error instanceof AxiosError) {
-        throw new RuleViolationError({
-          message: `Failed to validate credentials: ${error.message || "Unknown error"}`
-        });
-      }
-      throw new RuleViolationError({
-        message: "Unable to validate connection: verify credentials"
+      throw toExternalInfisicalError(error, {
+        axiosPrefix: "Failed to validate credentials",
+        fallbackMessage: "Unable to validate connection: verify credentials",
+        includeCause: false
       });
     }
 
@@ -112,17 +104,10 @@ export class ExternalInfisicalClient {
         environments: p.environments ?? []
       }));
     } catch (error: unknown) {
-      if (isBadRequestError(error)) {
-        throw error;
-      }
-      if (error instanceof AxiosError) {
-        throw new RuleViolationError({
-          message: `Failed to list projects from remote Infisical: ${error.message || "Unknown error"}`
-        });
-      }
-      throw new RuleViolationError({
-        message: "Unable to list projects from remote Infisical",
-        cause: error as Error
+      throw toExternalInfisicalError(error, {
+        axiosPrefix: "Failed to list projects from remote Infisical",
+        fallbackMessage: "Unable to list projects from remote Infisical",
+        includeCause: true
       });
     }
   }
@@ -136,17 +121,10 @@ export class ExternalInfisicalClient {
       );
       return data ?? {};
     } catch (error: unknown) {
-      if (isBadRequestError(error)) {
-        throw error;
-      }
-      if (error instanceof AxiosError) {
-        throw new RuleViolationError({
-          message: `Failed to get folder tree from remote Infisical: ${error.message || "Unknown error"}`
-        });
-      }
-      throw new RuleViolationError({
-        message: "Unable to get folder tree from remote Infisical",
-        cause: error as Error
+      throw toExternalInfisicalError(error, {
+        axiosPrefix: "Failed to get folder tree from remote Infisical",
+        fallbackMessage: "Unable to get folder tree from remote Infisical",
+        includeCause: true
       });
     }
   }

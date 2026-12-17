@@ -5,6 +5,7 @@ import { GatewayTransportError } from "@app/lib/errors";
 import { KubernetesConnectionMethod } from "../../models/providers/kubernetes/kubernetes-connection-enums";
 import { TKubernetesConnectionConfig } from "../../models/providers/kubernetes/kubernetes-connection-types";
 
+export const KUBERNETES_VALIDATION_ERROR_PREFIX = "Unable to validate connection: ";
 const RESPONSE_TOO_LARGE_ERROR_CODE = "ERR_BAD_RESPONSE";
 // The gateway's HTTP proxy answers with these itself, before or instead of the API server's response.
 const GATEWAY_PROXY_ERROR_PREFIX = "gateway: ";

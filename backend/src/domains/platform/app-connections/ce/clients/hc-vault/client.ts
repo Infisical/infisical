@@ -39,9 +39,8 @@ import {
 import { resolveRequestGatewayId } from "../shared-gateway/gateway-request";
 import {
   isVault404Error,
-  isVaultGateway301Error,
-  isVaultGateway403Error,
   isVaultGateway404Error,
+  isVaultStatusError,
   NamespaceHeaderNotSupportedError,
   vaultErrorMessage
 } from "./errors";
@@ -74,41 +73,6 @@ export const convertVaultValueToString = (value: JsonValue): string => {
 // Concurrency limit for HC Vault API requests to avoid rate limiting
 const HC_VAULT_CONCURRENCY_LIMIT = 20;
 
-/**
- * Creates a concurrency limiter that restricts the number of concurrent async operations
- * @param limit - Maximum number of concurrent operations
- * @returns A function that takes an async function and executes it with concurrency control
- */
-const createConcurrencyLimiter = (limit: number) => {
-  let activeCount = 0;
-  const queue: Array<() => void> = [];
-
-  const next = () => {
-    activeCount -= 1;
-    if (queue.length > 0) {
-      const resolve = queue.shift();
-      resolve?.();
-    }
-  };
-
-  return async <T>(fn: () => Promise<T>): Promise<T> => {
-    // If we're at the limit, wait in queue
-    if (activeCount >= limit) {
-      await new Promise<void>((resolve) => {
-        queue.push(resolve);
-      });
-    }
-
-    activeCount += 1;
-
-    try {
-      return await fn();
-    } finally {
-      next();
-    }
-  };
-};
-
 export const hcVaultConnectionOption = () => ({
   name: "HCVault" as const,
   app: AppConnectionProvider.HCVault as const,
@@ -118,15 +82,14 @@ export const hcVaultConnectionOption = () => ({
   ]
 });
 
+type THcVaultConcurrencyLimiter = <T>(fn: () => Promise<T>) => Promise<T>;
+
 type TokenRespData = {
   auth: {
     client_token: string;
   };
 };
 
-const isRootNamespace = (namespace: string) => namespace === "/" || namespace === "root" || !namespace;
-
-const isWildcardPath = (path: string) => path.split("/").includes("+");
 const isKvMount = (mount: THCVaultMount) => mount.type === "kv" || mount.type.startsWith("kv");
 const ACL_ALLOWED_CAPABILITIES = ["read", "list"];
 
@@ -194,6 +157,49 @@ export class HcVaultClient {
     private readonly connection: THcVaultClientConnection,
     private readonly deps: THcVaultClientDeps
   ) {}
+
+  /**
+   * Creates a concurrency limiter that restricts the number of concurrent async operations
+   * @param limit - Maximum number of concurrent operations
+   * @returns A function that takes an async function and executes it with concurrency control
+   */
+  private static createConcurrencyLimiter(limit: number): THcVaultConcurrencyLimiter {
+    let activeCount = 0;
+    const queue: Array<() => void> = [];
+
+    const next = () => {
+      activeCount -= 1;
+      if (queue.length > 0) {
+        const resolve = queue.shift();
+        resolve?.();
+      }
+    };
+
+    return async <T>(fn: () => Promise<T>): Promise<T> => {
+      // If we're at the limit, wait in queue
+      if (activeCount >= limit) {
+        await new Promise<void>((resolve) => {
+          queue.push(resolve);
+        });
+      }
+
+      activeCount += 1;
+
+      try {
+        return await fn();
+      } finally {
+        next();
+      }
+    };
+  }
+
+  private static isRootNamespace(namespace: string) {
+    return namespace === "/" || namespace === "root" || !namespace;
+  }
+
+  private static isWildcardPath(path: string) {
+    return path.split("/").includes("+");
+  }
 
   async getInstanceUrl() {
     const instanceUrl = removeTrailingSlash(this.connection.credentials.instanceUrl);
@@ -398,7 +404,7 @@ export class HcVaultClient {
     try {
       const policyNames = await this.listPolicyNames(namespace, gatewayDetails);
 
-      const limiter = createConcurrencyLimiter(HC_VAULT_CONCURRENCY_LIMIT);
+      const limiter = HcVaultClient.createConcurrencyLimiter(HC_VAULT_CONCURRENCY_LIMIT);
 
       const policies = await Promise.all(
         policyNames.map((policyName) =>
@@ -512,17 +518,14 @@ export class HcVaultClient {
 
         return data.data.keys || [];
       } catch (error: unknown) {
-        if ((error instanceof AxiosError && error.response?.status === 404) || isVaultGateway404Error(error)) {
+        if (isVaultStatusError(error, 404)) {
           // No child namespaces at this path
           return null;
         }
 
         // vault 1.0.0 does not support namespace root or /, so we need to handle this case
         // if the error is 301 and the namespace path is /, try to fetch the namespaces without the namespace header
-        if (
-          ((error instanceof AxiosError && error.response?.status === 301) || isVaultGateway301Error(error)) &&
-          (namespacePath === "/" || namespacePath === "root")
-        ) {
+        if (isVaultStatusError(error, 301) && (namespacePath === "/" || namespacePath === "root")) {
           return this.fetchNamespacesWithoutNamespaceHeader({
             instanceUrl,
             accessToken
@@ -536,7 +539,7 @@ export class HcVaultClient {
     // Recursive function to get all namespaces at all depths with controlled parallelization
     const recursivelyGetAllNamespaces = async (
       parentPath: string,
-      limiter: ReturnType<typeof createConcurrencyLimiter>
+      limiter: THcVaultConcurrencyLimiter
     ): Promise<string[]> => {
       const childKeys = await fetchNamespacesAtPath(parentPath);
 
@@ -574,7 +577,7 @@ export class HcVaultClient {
 
     try {
       // Create concurrency limiter to avoid overwhelming the Vault instance
-      const limiter = createConcurrencyLimiter(HC_VAULT_CONCURRENCY_LIMIT);
+      const limiter = HcVaultClient.createConcurrencyLimiter(HC_VAULT_CONCURRENCY_LIMIT);
 
       // Get all namespaces starting from currentNamespace
       const childNamespaces = await recursivelyGetAllNamespaces(currentNamespace, limiter);
@@ -633,7 +636,7 @@ export class HcVaultClient {
       // vault 1.0.0 does not support namespace root or /, so we need to handle this case
       // if the error is 301 and the namespace is root or /, try to fetch mounts without the namespace header
       if (
-        ((error instanceof AxiosError && error.response?.status === 301) || isVaultGateway301Error(error)) &&
+        isVaultStatusError(error, 301) &&
         (targetNamespace === "/" || targetNamespace === "root" || !targetNamespace)
       ) {
         ({ data } = await fetchMounts());
@@ -689,12 +692,9 @@ export class HcVaultClient {
     // vault 1.0.0 does not support namespace root or /, responding with a 301 when the namespace header is sent.
     let data;
     try {
-      ({ data } = await fetchResultantAcl(isRootNamespace(namespace)));
+      ({ data } = await fetchResultantAcl(HcVaultClient.isRootNamespace(namespace)));
     } catch (error) {
-      if (
-        !isRootNamespace(namespace) &&
-        ((error instanceof AxiosError && error.response?.status === 301) || isVaultGateway301Error(error))
-      ) {
+      if (!HcVaultClient.isRootNamespace(namespace) && isVaultStatusError(error, 301)) {
         ({ data } = await fetchResultantAcl(true));
       } else {
         throw error;
@@ -704,7 +704,7 @@ export class HcVaultClient {
     // ACL paths follow the pattern $NS/$MOUNT/... When the namespace is root there is no namespace segment, so the paths start
     // directly with the mount. We strip both the namespace and the mount to get a path relative to the
     // mount, keeping the trailing slash so the caller can tell folders ("team-a/") from secrets ("team-a/db").
-    const nsPrefix = isRootNamespace(namespace) ? "" : `${removeTrailingSlash(namespace)}/`;
+    const nsPrefix = HcVaultClient.isRootNamespace(namespace) ? "" : `${removeTrailingSlash(namespace)}/`;
     const mountPrefix = `${removeTrailingSlash(mountPath)}/`;
 
     const stripKvV2Prefix = (path: string): string => {
@@ -778,7 +778,7 @@ export class HcVaultClient {
         );
         return data.data.keys;
       } catch (error) {
-        if ((error instanceof AxiosError && error.response?.status === 404) || isVaultGateway404Error(error)) {
+        if (isVaultStatusError(error, 404)) {
           return null;
         }
 
@@ -786,7 +786,7 @@ export class HcVaultClient {
         // Signal the caller to retry the whole mount without the namespace header.
         if (
           !skipNamespaceHeader &&
-          ((error instanceof AxiosError && error.response?.status === 301) || isVaultGateway301Error(error)) &&
+          isVaultStatusError(error, 301) &&
           (namespace === "/" || namespace === "root" || !namespace)
         ) {
           throw new NamespaceHeaderNotSupportedError();
@@ -799,7 +799,7 @@ export class HcVaultClient {
     const recursivelyGetAllPaths = async (
       mountPath: string,
       kvVersion: "1" | "2",
-      limiter: ReturnType<typeof createConcurrencyLimiter>,
+      limiter: THcVaultConcurrencyLimiter,
       currentPath: string = "",
       skipNamespaceHeader: boolean = false
     ): Promise<string[]> => {
@@ -832,7 +832,7 @@ export class HcVaultClient {
     const recurseFromPaths = async (
       cleanMountPath: string,
       kvVersion: "1" | "2",
-      limiter: ReturnType<typeof createConcurrencyLimiter>,
+      limiter: THcVaultConcurrencyLimiter,
       currentPaths: string[]
     ): Promise<string[]> => {
       const arrays = await Promise.all(
@@ -865,7 +865,7 @@ export class HcVaultClient {
     }
 
     // Create concurrency limiter to avoid overwhelming the Vault instance
-    const limiter = createConcurrencyLimiter(HC_VAULT_CONCURRENCY_LIMIT);
+    const limiter = HcVaultClient.createConcurrencyLimiter(HC_VAULT_CONCURRENCY_LIMIT);
 
     // Collect all secret paths from all KV mounts in parallel. Each entry returns the discovered secret
     // paths plus any paths skipped because they contain a "+" wildcard (only the resultant-ACL fallback
@@ -890,7 +890,7 @@ export class HcVaultClient {
 
           // Restricted tokens may lack permission to list the mount from its root, returning a 403 on the
           // first listing. Fall back to the token's resultant ACL to discover the sub-paths it can access.
-          if ((error instanceof AxiosError && error.response?.status === 403) || isVaultGateway403Error(error)) {
+          if (isVaultStatusError(error, 403)) {
             const accessiblePaths = await this.listAccessiblePathsFromAcl(
               namespace,
               cleanMountPath,
@@ -902,9 +902,9 @@ export class HcVaultClient {
 
             // Drop "+" wildcard paths: they can't be listed/recursed. Surface them so the user is informed.
             const skippedWildcardPaths = accessiblePaths
-              .filter(isWildcardPath)
+              .filter((path) => HcVaultClient.isWildcardPath(path))
               .map((path) => `${cleanMountPath}/${removeTrailingSlash(path)}`);
-            const usablePaths = accessiblePaths.filter((path) => !isWildcardPath(path));
+            const usablePaths = accessiblePaths.filter((path) => !HcVaultClient.isWildcardPath(path));
 
             const directSecretPaths = usablePaths
               .filter((path) => !path.endsWith("/"))
@@ -1001,7 +1001,7 @@ export class HcVaultClient {
       // Signal the caller to retry the request without the namespace header.
       if (
         !skipNamespaceHeader &&
-        ((error instanceof AxiosError && error.response?.status === 301) || isVaultGateway301Error(error)) &&
+        isVaultStatusError(error, 301) &&
         (namespace === "/" || namespace === "root" || !namespace)
       ) {
         throw new NamespaceHeaderNotSupportedError();
@@ -1031,7 +1031,7 @@ export class HcVaultClient {
     const instanceUrl = await this.getInstanceUrl();
     const accessToken = await this.getAccessToken();
     const mounts = await this.listMounts(namespace);
-    const limiter = createConcurrencyLimiter(HC_VAULT_CONCURRENCY_LIMIT);
+    const limiter = HcVaultClient.createConcurrencyLimiter(HC_VAULT_CONCURRENCY_LIMIT);
 
     if (secretPaths.length === 0) {
       return [];
@@ -1172,7 +1172,7 @@ export class HcVaultClient {
       }
 
       // 3. Fetch details for each role with concurrency control
-      const limiter = createConcurrencyLimiter(HC_VAULT_CONCURRENCY_LIMIT);
+      const limiter = HcVaultClient.createConcurrencyLimiter(HC_VAULT_CONCURRENCY_LIMIT);
 
       const roleDetailsPromises = roleNames.map((roleName) =>
         limiter(async () => {
@@ -1256,7 +1256,7 @@ export class HcVaultClient {
       }
 
       // 3. Fetch details for each role with concurrency control
-      const limiter = createConcurrencyLimiter(HC_VAULT_CONCURRENCY_LIMIT);
+      const limiter = HcVaultClient.createConcurrencyLimiter(HC_VAULT_CONCURRENCY_LIMIT);
 
       const roleDetailsPromises = roleNames.map((roleName) =>
         limiter(async () => {
@@ -1328,7 +1328,7 @@ export class HcVaultClient {
       }
 
       // 2. Fetch config for each database connection
-      const limiter = createConcurrencyLimiter(HC_VAULT_CONCURRENCY_LIMIT);
+      const limiter = HcVaultClient.createConcurrencyLimiter(HC_VAULT_CONCURRENCY_LIMIT);
       const connectionConfigs: Map<string, THCVaultDatabaseConfig> = new Map();
 
       await Promise.all(
@@ -1465,7 +1465,7 @@ export class HcVaultClient {
       }
 
       // 3. Fetch details for each role with concurrency control
-      const limiter = createConcurrencyLimiter(HC_VAULT_CONCURRENCY_LIMIT);
+      const limiter = HcVaultClient.createConcurrencyLimiter(HC_VAULT_CONCURRENCY_LIMIT);
 
       const roleDetailsPromises = roleNames.map((roleName) =>
         limiter(async () => {
