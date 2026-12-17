@@ -89,6 +89,13 @@ lint-docs:
 lint-docs-branch:
 	@./docs/scripts/lint-docs.sh --changed
 
+# Regenerates docs/cli/reference.mdx from docs/cli/reference-source/*.yaml.
+cli-reference:
+	@cd docs/scripts/cli-reference && ([ -d node_modules ] || npm ci --silent) && node generate.mjs
+
+check-cli-reference:
+	@cd docs/scripts/cli-reference && ([ -d node_modules ] || npm ci --silent) && node generate.mjs --check
+
 up-dev-oidc:
 	docker compose -f docker-compose.dev.yml --profile oidc up --build
 
