@@ -18,21 +18,25 @@ The Infisical Terraform provider lets your Terraform configuration read secrets 
 
 ## Configure the provider
 
-The provider logs in to Infisical as your machine identity. Pick the auth method that fits where Terraform runs.
+The provider logs in to Infisical as your machine identity. Declare the provider in your configuration:
+
+```hcl
+terraform {
+  required_providers {
+    infisical = {
+      source = "infisical/infisical"
+    }
+  }
+}
+```
+
+Then pick the auth method that fits where Terraform runs:
 
 <Tabs>
   <Tab title="Universal Auth">
     Use [Universal Auth](/documentation/platform/identities/universal-auth) when Terraform runs on a machine with no cloud identity, such as your laptop or a VM. Pass the client ID and secret as variables, and never write them in the configuration:
 
     ```hcl
-    terraform {
-      required_providers {
-        infisical = {
-          source = "infisical/infisical"
-        }
-      }
-    }
-
     variable "infisical_client_id" {
       type      = string
       sensitive = true
