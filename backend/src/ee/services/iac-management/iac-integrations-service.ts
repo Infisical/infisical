@@ -233,12 +233,11 @@ export const iacIntegrationsServiceFactory = ({
   const reportSkippedPlans = async (
     skipped: Awaited<ReturnType<TIacVcsConnectionService["receiveWebhook"]>>["skipped"]
   ) => {
-    const byProject = Map.groupBy(skipped, (plan) => plan.projectId);
+    const byConnection = Map.groupBy(skipped, (plan) => plan.connection);
     await Promise.all(
-      [...byProject].map(async ([projectId, plans]) => {
+      [...byConnection].map(async ([connection, plans]) => {
+        const { projectId } = connection;
         try {
-          const connection = await iacVcsConnectionService.findConnectionForProject(projectId);
-          if (!connection) return;
           const { client, orgId } = await loadGitHubClient(connection);
           const { SITE_URL: siteUrl } = getConfig();
           await Promise.all(

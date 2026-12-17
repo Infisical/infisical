@@ -276,7 +276,9 @@ describe("IaC repository events", () => {
     expect(ofProd.started.map((run) => run.stackId)).toEqual([prod.id]);
     expect(ofNeither.started).toHaveLength(0);
     // The stacks that planned nothing are named, so the repository is told their checks passed.
-    expect(ofProd.skipped).toEqual([{ projectId, stackId, commitSha: sha(1) }]);
+    expect(ofProd.skipped.map(({ connection, ...plan }) => ({ ...plan, ...connection.toJSON() }))).toEqual([
+      expect.objectContaining({ projectId, stackId, commitSha: sha(1), repository: "acme/infra" })
+    ]);
     expect(ofNeither.skipped.map((plan) => plan.stackId).sort()).toEqual([stackId, prod.id].sort());
     expect(unknown.skipped).toHaveLength(0);
     expect(unknown.started.map((run) => run.stackId).sort()).toEqual([stackId, prod.id].sort());
