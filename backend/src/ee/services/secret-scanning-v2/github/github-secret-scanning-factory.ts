@@ -103,15 +103,23 @@ export const GitHubSecretScanningFactory = ({ instanceConfigService }: TSecretSc
     { connection },
     externalId
   ) => {
-    const client = await getGitHubRadarInstallationOctokit(
-      connection.credentials.installationId,
-      instanceConfigService
-    );
+    const { installationId } = connection.credentials;
+    const client = await getGitHubRadarInstallationOctokit(installationId, instanceConfigService);
 
     try {
       // GitHub serves a repository by its ID on this route, which its REST reference doesn't list.
       const response = await client.request("GET /repositories/{repository_id}", { repository_id: externalId });
-      return (response.data as { full_name: string }).full_name;
+      const repository = response.data as { full_name: string; name: string; owner: { login: string } };
+
+      // An installation token reads every public repository, so check this one is still in the installation.
+      // The client signs this route with the app's key, and GitHub returns 404 when no installation holds the repository.
+      const { data: installation } = await client.request("GET /repos/{owner}/{repo}/installation", {
+        owner: repository.owner.login,
+        repo: repository.name
+      });
+      if (String(installation.id) !== String(installationId)) return undefined;
+
+      return repository.full_name;
     } catch (error) {
       if ((error as { status?: number }).status === 404) return undefined;
       throw error;
