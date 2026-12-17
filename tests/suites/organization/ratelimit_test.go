@@ -38,30 +38,50 @@ func TestRateLimit_Read(t *testing.T) {
 
 	t.Run("should apply a raised plan limit", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, `Counted from a fresh address after the raise, so the result cannot come
-			from the old bucket expiring.`)
+		spec.Why(t, `Counted for a caller that made no request before the raise, so the result
+			cannot come from the old bucket expiring.`)
 
 		// Setup
 		tn := h.NewTenant(t, harness.WithPlan(license.Enterprise().With(license.ReadRateLimit, 2)))
 		before := tn.Client(t, tn.Admin.Token, infisical.ForwardedFor(sourceIP()))
 		require.Equal(t, []int{200, 200, 429}, readOrg(t, tn, before, 3))
+		identity := tn.NewMachineIdentity(t, harness.OrgRole("admin"))
 
 		// Action
 		tn.SetPlan(t, license.Enterprise().With(license.ReadRateLimit, 5))
 
 		// Assert
-		after := tn.Client(t, tn.Admin.Token, infisical.ForwardedFor(sourceIP()))
+		after := tn.Client(t, identity.Token, infisical.ForwardedFor(sourceIP()))
 		require.Equal(t, []int{200, 200, 200, 200, 200, 429}, readOrg(t, tn, after, 6))
 	})
 
-	t.Run("should leave other source IPs unaffected", func(t *testing.T) {
+	t.Run("should keep counting a caller that changes source IP", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
 		tn := h.NewTenant(t, harness.WithPlan(license.Enterprise().With(license.ReadRateLimit, 2)))
 		exhausted := tn.Client(t, tn.Admin.Token, infisical.ForwardedFor(sourceIP()))
 		require.Equal(t, []int{200, 200, 429}, readOrg(t, tn, exhausted, 3))
-		other := tn.Client(t, tn.Admin.Token, infisical.ForwardedFor(sourceIP()))
+		moved := tn.Client(t, tn.Admin.Token, infisical.ForwardedFor(sourceIP()))
+
+		// Action
+		res, err := moved.GetOrganizationByIdWithResponse(t.Context(), tn.OrgID.String())
+
+		// Assert
+		require.NoError(t, err)
+		requireStatus(t, http.StatusTooManyRequests, res.StatusCode(), res.Body)
+	})
+
+	t.Run("should leave other callers on the same source IP unaffected", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t, harness.WithPlan(license.Enterprise().With(license.ReadRateLimit, 2)))
+		ip := sourceIP()
+		exhausted := tn.Client(t, tn.Admin.Token, infisical.ForwardedFor(ip))
+		require.Equal(t, []int{200, 200, 429}, readOrg(t, tn, exhausted, 3))
+		identity := tn.NewMachineIdentity(t, harness.OrgRole("admin"))
+		other := tn.Client(t, identity.Token, infisical.ForwardedFor(ip))
 
 		// Action
 		res, err := other.GetOrganizationByIdWithResponse(t.Context(), tn.OrgID.String())
