@@ -8,6 +8,8 @@ import { DEFAULT_RATE_LIMITS, orgRateLimit } from "@app/server/config/rateLimite
 export const injectRateLimits = fp(async (server) => {
   server.decorateRequest("rateLimits");
   server.decorateRequest("rateLimitPlanSlug", null);
+  // A route holds one rate limit (its per-actor one), so the org ceiling is a limiter we call ourselves.
+  // createRateLimit only exists where @fastify/rate-limit is registered (Infisical Cloud).
   const checkOrgLimit = server.hasDecorator("createRateLimit") ? server.createRateLimit(orgRateLimit) : null;
 
   server.addHook("onRequest", async (req, reply) => {
