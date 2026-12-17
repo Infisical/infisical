@@ -36,4 +36,4 @@ commands:
       - name: --telemetry
         type: bool
         default: "true"
-        description: Send usage telemetry to Infisical.
+        description: Send usage telemetry to Infisical. Pass `--telemetry=false` to opt out for one command. To opt out without the flag, set `INFISICAL_DISABLE_TELEMETRY` or `DO_NOT_TRACK` to any value other than empty, `0`, or `false`. A `--telemetry` value you pass explicitly takes precedence over both variables.
