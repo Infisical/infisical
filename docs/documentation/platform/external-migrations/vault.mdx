@@ -4,6 +4,8 @@ sidebarTitle: "Vault"
 description: "Learn how to migrate resources from Vault to Infisical."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 This guide helps you migrate from HashiCorp Vault to Infisical. Whether you're moving a single application or your entire secrets infrastructure, Infisical provides tooling to make the transition smooth.
 
 Our in-platform migration tooling lets you set up a connection to your Vault instance once, then import specific resources as needed throughout Infisical. Think of it as creating a "bridge" between Vault and Infisical that you can use repeatedly.
@@ -343,7 +345,7 @@ If you want to move an entire Vault organization into Infisical in a single shot
 
 Once you've imported your secrets and configurations, here's how to start using them in your applications:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Update Your Applications" icon="code" href="/sdks/overview">
     Replace Vault client libraries with Infisical SDKs in your application code
   </Card>
@@ -354,4 +356,4 @@ Once you've imported your secrets and configurations, here's how to start using 
   >
     Use the Infisical Kubernetes Operator to inject secrets into your pods
   </Card>
-</CardGroup>
+</Columns>

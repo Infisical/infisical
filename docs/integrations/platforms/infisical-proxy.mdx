@@ -3,6 +3,8 @@ title: "Infisical Proxy"
 description: "Learn how to use the Infisical Proxy to proxy requests to Infisical with built-in caching for high availability."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 ## Overview
 
 Infisical Proxy is a client-side daemon that acts as an API proxy for Infisical, providing caching capabilities for high availability. Applications connect to the proxy instead of directly to Infisical, and the proxy handles request forwarding, response caching, and automatic cache refresh.
@@ -23,7 +25,6 @@ The Infisical Proxy is ideal for scenarios where you need to reduce load on your
 ## How it works
 
 ```mermaid
-%%{init: {'theme': 'base', 'themeVariables': { 'edgeLabelBackground':'#ffffff', 'lineColor': '#333'}}}%%
 flowchart LR
     A[Application] -->|Request| B[Infisical Proxy]
     B -->|Cache Hit| A

@@ -7,20 +7,20 @@ icon: "play"
 
 import AiAgentsCallout from "/snippets/ai-agents-callout.mdx";
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Quickstarts" icon="rocket" href="/documentation/getting-started/quickstarts">
     Follow guides for common tasks in Infisical, grouped by product.
   </Card>
   <Card title="What is Infisical?" icon="info" href="/documentation/getting-started/introduction">
     Learn how Infisical manages secrets, certificates, and infrastructure access.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Products
 
 Select a product to get started:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Secrets Management" icon="key" href="/documentation/platform/secrets-mgmt/overview">
     Securely store, manage, and control access to sensitive application secrets across your environments.
   </Card>
@@ -39,13 +39,13 @@ Select a product to get started:
   <Card title="Secret Scanning" icon="radar" href="/documentation/platform/secret-scanning/overview">
     Automatically detect and alert on hardcoded secrets in source code, CI pipelines, and infrastructure.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Platform
 
 Configuration and infrastructure shared across every product. You'll end up here whichever one you started with.
 
-<CardGroup cols={3}>
+<Columns cols={3}>
   <Card title="Organizations" icon="building" href="/documentation/platform/organization">
     Organizations, projects, audit logs, and how to structure a rollout.
   </Card>
@@ -67,11 +67,11 @@ Configuration and infrastructure shared across every product. You'll end up here
   <Card title="Contributing" icon="git-pull-request" href="/contributing/getting-started/overview">
     Propose a change, run the platform locally, and open a pull request.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Reference
 
-<CardGroup cols={3}>
+<Columns cols={3}>
   <Card title="CLI" icon="terminal" href="/cli/overview">
     Every command, from `infisical secrets-manager run` to gateway and scanning operations.
   </Card>
@@ -81,6 +81,6 @@ Configuration and infrastructure shared across every product. You'll end up here
   <Card title="SDKs" icon="boxes" href="/sdks/overview">
     Official clients for Node.js, Python, Go, Java, .NET, C++, Ruby, and Rust.
   </Card>
-</CardGroup>
+</Columns>
 
 <AiAgentsCallout />

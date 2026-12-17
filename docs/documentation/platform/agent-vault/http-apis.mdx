@@ -3,6 +3,8 @@ title: "HTTP APIs"
 description: "External APIs that an AI agent can securely call during a session."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 An HTTP service is a [service](/documentation/platform/agent-vault/services) for one external API that an agent can call during a [session](/documentation/platform/agent-vault/sessions). Each HTTP service defines the API's [hosts](#host-patterns), its [credential type](#credential-types), and the real credential that the proxy attaches to the agent's requests.
 <Tip>
 An HTTP service can also limit which [HTTP methods and paths](#methods-and-paths) the agent can use, [add custom headers](#custom-headers) to each request, [replace placeholder values](#substitutions) that the agent sends with real ones, and [mask values](#response-masking) in the API's responses.

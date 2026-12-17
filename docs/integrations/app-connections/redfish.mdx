@@ -5,6 +5,7 @@ description: "Learn how to configure a Redfish connection for Infisical."
 ---
 
 import ConnectionFormFields from "/snippets/app-connections/redfish/form-fields.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 A Redfish connection authenticates Infisical to a server's management controller, such as HPE iLO, with the username and password of a local account on the controller. Infisical uses the connection to manage the controller's local accounts through the [Redfish API](https://www.dmtf.org/standards/redfish).
 
@@ -23,51 +24,53 @@ A Redfish connection authenticates Infisical to a server's management controller
     To create the connection using the API, use the [Create Redfish Connection](/api-reference/endpoints/app-connections/redfish/create) endpoint.
 </Tip>
 
-<View title="Organization-level">
-    <Steps>
-        <Step>
-            In the sidebar, select **Integrations**, then open the **App Connections** tab.
+<Tabs>
+    <Tab title="Organization-level">
+        <Steps>
+            <Step>
+                In the sidebar, select **Integrations**, then open the **App Connections** tab.
 
-            ![App Connections Tab](/images/app-connections/general/add-connection.png)
-        </Step>
-        <Step>
-            Select **Add Connection** and choose **Redfish**.
+                ![App Connections Tab](/images/app-connections/general/add-connection.png)
+            </Step>
+            <Step>
+                Select **Add Connection** and choose **Redfish**.
 
-            ![Select Redfish Connection](/images/app-connections/redfish/select-connection.png)
-        </Step>
-        <Step>
-            Fill out the form's fields:
+                ![Select Redfish Connection](/images/app-connections/redfish/select-connection.png)
+            </Step>
+            <Step>
+                Fill out the form's fields:
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to Redfish**.
+                Then, select **Connect to Redfish**.
 
-            ![Redfish Connection Form](/images/app-connections/redfish/connection-form.png)
-        </Step>
-    </Steps>
-</View>
+                ![Redfish Connection Form](/images/app-connections/redfish/connection-form.png)
+            </Step>
+        </Steps>
+    </Tab>
 
-<View title="Project-level">
-    <Steps>
-        <Step>
-            In your Secrets Management project, select **Integrations** from the sidebar, then open the **App Connections** tab.
-        </Step>
-        <Step>
-            Select **Add Connection** and choose **Redfish**.
+    <Tab title="Project-level">
+        <Steps>
+            <Step>
+                In your Secrets Management project, select **Integrations** from the sidebar, then open the **App Connections** tab.
+            </Step>
+            <Step>
+                Select **Add Connection** and choose **Redfish**.
 
-            ![Select Redfish Connection](/images/app-connections/redfish/select-connection.png)
-        </Step>
-        <Step>
-            Fill out the form's fields:
+                ![Select Redfish Connection](/images/app-connections/redfish/select-connection.png)
+            </Step>
+            <Step>
+                Fill out the form's fields:
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to Redfish**.
+                Then, select **Connect to Redfish**.
 
-            ![Redfish Connection Form](/images/app-connections/redfish/connection-form.png)
-        </Step>
-    </Steps>
-</View>
+                ![Redfish Connection Form](/images/app-connections/redfish/connection-form.png)
+            </Step>
+        </Steps>
+    </Tab>
+</Tabs>
 
 When you select **Connect to Redfish**, Infisical signs in to the Redfish service with the account's username and password and reads the list of accounts. If the Redfish service rejects the username or password, or the account can't read the account list, Infisical shows an error and doesn't save the connection.
 

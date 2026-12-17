@@ -4,6 +4,8 @@ sidebarTitle: "ACME"
 description: "Issue certificates using the ACME protocol with Certbot, cert-manager, and other ACME clients."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 <Tip>
   New to Infisical Certificate Management? Start with [Issue Your First Certificate](/documentation/platform/pki/quick-starts/issue-first-certificate).
 </Tip>
@@ -16,7 +18,7 @@ Use the ACME enrollment method to request and renew certificates automatically u
 
 ## When to use ACME enrollment
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Web Servers" icon="server">
     NGINX, Apache, Tomcat, and other web servers with Certbot.
   </Card>
@@ -29,11 +31,11 @@ Use the ACME enrollment method to request and renew certificates automatically u
   <Card title="Automated Renewal" icon="rotate-cw">
     Let ACME clients handle renewal automatically before expiration.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Guides
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Kubernetes (cert-manager)" icon="settings" href="/documentation/platform/pki/guides/applications/k8s-cert-manager-acme">
     Provision TLS certificates in Kubernetes with cert-manager's ACME issuer.
   </Card>
@@ -55,7 +57,7 @@ Use the ACME enrollment method to request and renew certificates automatically u
   <Card title="Gloo Mesh" icon="workflow" href="/documentation/platform/pki/guides/applications/gloo-mesh">
     Provision Istio intermediate CA certificates for Gloo Mesh.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Prerequisites
 
@@ -201,7 +203,7 @@ For Kubernetes, cert-manager monitors Certificate resources and renews them auto
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="NGINX Guide" icon="server" href="/documentation/platform/pki/guides/applications/nginx-certbot">
     Set up HTTPS on NGINX with Certbot.
   </Card>
@@ -214,4 +216,4 @@ For Kubernetes, cert-manager monitors Certificate resources and renews them auto
   <Card title="Alerting" icon="bell" href="/documentation/platform/pki/applications/alerting/overview">
     Get notified when certificates are about to expire.
   </Card>
-</CardGroup>
+</Columns>

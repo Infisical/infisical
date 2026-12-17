@@ -4,6 +4,8 @@ sidebarTitle: "Quickstart"
 description: "Store your credentials in an access bundle and connect the agents that use them."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 This quickstart walks you through the setup shared by every Agent Vault workflow. You'll create an [Agent Vault project](/documentation/platform/agent-vault/projects), create an [access bundle](/documentation/platform/agent-vault/access-bundles), add a [service](/documentation/platform/agent-vault/services) for each key your agent uses, and then continue with the guide for where your agent runs.
 
 ## Prerequisites
@@ -270,7 +272,7 @@ If you're not sure which guide fits, [plan your setup](/documentation/platform/a
 
 ### Agent guides
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Claude Code" icon="/images/agent-vault-agents/claude-code.svg" href="/documentation/platform/agent-vault/guides/claude-code">
     Launch Claude Code with Agent Vault so it can call HTTP APIs and MCP servers without having access to their credentials.
   </Card>
@@ -289,11 +291,11 @@ If you're not sure which guide fits, [plan your setup](/documentation/platform/a
   <Card title="Cursor Cloud Agents" icon="/images/agent-vault-agents/cursor.svg" href="/documentation/platform/agent-vault/guides/cursor">
     Give Cursor Cloud Agents in your Kubernetes cluster access to APIs without putting credentials in worker pods.
   </Card>
-</CardGroup>
+</Columns>
 
 ### Compute guides
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Docker" icon="/images/agent-vault-agents/docker.svg" href="/documentation/platform/agent-vault/guides/docker">
     Run an Agent Vault proxy beside each agent container so the agent never has access to a credential.
   </Card>
@@ -315,12 +317,12 @@ If you're not sure which guide fits, [plan your setup](/documentation/platform/a
   <Card title="Vercel" icon="/images/agent-vault-agents/vercel.svg" href="/documentation/platform/agent-vault/guides/vercel">
     Run an Agent Vault proxy and a non-root agent in each Vercel sandbox.
   </Card>
-</CardGroup>
+</Columns>
 
 ### App guides
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Claude, ChatGPT and other apps" icon="/images/agent-vault-agents/stack-apps.svg" href="/documentation/platform/agent-vault/guides/apps">
     Use your MCP services from Claude, ChatGPT, VS Code, or Codex without giving the app their credentials.
   </Card>
-</CardGroup>
+</Columns>

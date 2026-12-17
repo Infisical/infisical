@@ -7,6 +7,7 @@ description: "Learn how to configure a Convex sync for Infisical."
 
 import CreatePersonalAccessToken from "/snippets/app-connections/convex/create-personal-access-token.mdx";
 import ConnectionFormFields from "/snippets/app-connections/convex/form-fields.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 A Convex Secret Sync pushes secrets from Infisical into a Convex deployment's environment variables, where your Convex functions read them at runtime. Each Infisical secret becomes a Convex environment variable with the same name, unless you customize key names to add a prefix or suffix.
 
@@ -131,11 +132,11 @@ Infisical authenticates to Convex with a personal access token that can list dep
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
     <Card title="Convex" icon="plug" href="/integrations/app-connections/convex">
         Create a Convex connection at the organization level to share it across projects.
     </Card>
     <Card title="Overview" icon="refresh-cw" href="/integrations/secret-syncs/overview">
         See every destination you can sync secrets to.
     </Card>
-</CardGroup>
+</Columns>
