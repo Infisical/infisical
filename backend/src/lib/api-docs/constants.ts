@@ -6129,52 +6129,75 @@ export const IAC_MANAGEMENT = {
     limit: "How many items to return, at most 100."
   },
   SETTINGS: {
-    settings: "The project's Infrastructure Management settings.",
+    settings: "The project's Infrastructure Management settings, which every stack in the project shares.",
     projectId: "The ID of the project the settings belong to.",
-    engine: "The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.",
-    engineVersion: "The engine version runs install, such as 1.10.6. Empty for the custom engine.",
-    customImage: "The container image runs use with the custom engine. Null for other engines.",
-    customCommand: "The shell command runs execute in the custom image. Null for other engines.",
-    workingDirectory:
-      "The directory, relative to the repository root, that holds the configuration. Empty for the root.",
-    autoApply:
-      "Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.",
     gatewayId: "The ID of the gateway that executes runs. Null when a gateway pool or no executor is set.",
-    gatewayPoolId: "The ID of the gateway pool whose gateways execute runs. Null when a gateway or no executor is set.",
-    currentStateVersionId: "The ID of the state version runs start from. Null before the project has state."
+    gatewayPoolId: "The ID of the gateway pool whose gateways execute runs. Null when a gateway or no executor is set."
   },
   UPDATE_SETTINGS: {
-    engine: "The engine runs use. Switching engine without an engineVersion selects the new engine's default version.",
-    engineVersion: "The engine version runs install, such as 1.10.6. Ignored for the custom engine.",
-    customImage:
-      "The container image to run, such as registry.example.com/team/image:tag. Required for the custom engine.",
-    customCommand: "The shell command runs execute in the custom image. Required for the custom engine.",
-    workingDirectory: "The directory, relative to the repository root, that holds the configuration.",
     gatewayId:
       "The ID of the gateway to execute runs. Sending gatewayId or gatewayPoolId replaces the executor, and null for both removes it.",
     gatewayPoolId:
       "The ID of the gateway pool to execute runs. Sending gatewayId or gatewayPoolId replaces the executor, and null for both removes it."
   },
+  STACK: {
+    stackId: "The ID of the stack.",
+    stacks: "The project's stacks, in name order.",
+    stack: "The stack.",
+    createdStack: "The created stack.",
+    updatedStack: "The updated stack.",
+    deletedStack: "The deleted stack. Its state, runs and variables were deleted with it.",
+    latestRun: "The stack's most recently queued run, or null when it has none.",
+    id: "The ID of the stack.",
+    projectId: "The ID of the project the stack belongs to.",
+    name: "The stack's name, unique in its project: 1 to 64 letters, digits, hyphens and underscores, starting with a letter or digit.",
+    description: "A note on what the stack manages.",
+    engine: "The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.",
+    engineVersion: "The engine version runs install, such as 1.10.6. Empty for the custom engine.",
+    customImage: "The container image runs use with the custom engine. Null for other engines.",
+    customCommand: "The shell command runs execute in the custom image. Null for other engines.",
+    workingDirectory:
+      "The directory, relative to the repository root, that holds the stack's configuration. Empty for the root.",
+    autoApply:
+      "Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.",
+    branch: "The branch the stack tracks. Null tracks the branch of the project's repository connection.",
+    triggerPaths:
+      "Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.",
+    currentStateVersionId: "The ID of the state version runs start from. Null before the stack has state.",
+    createdAt: "When the stack was created."
+  },
+  UPDATE_STACK: {
+    engine: "The engine runs use. Switching engine without an engineVersion selects the new engine's default version.",
+    engineVersion: "The engine version runs install, such as 1.10.6. Ignored for the custom engine.",
+    customImage:
+      "The container image to run, such as registry.example.com/team/image:tag. Required for the custom engine.",
+    customCommand: "The shell command runs execute in the custom image. Required for the custom engine.",
+    workingDirectory: "The directory, relative to the repository root, that holds the stack's configuration.",
+    branch: "The branch the stack tracks. Send null to track the branch of the project's repository connection."
+  },
   LOCK: {
-    lock: "Who holds the project's state lock, or null when the project is unlocked.",
-    kind: "`run` when a run holds the lock, or `user` when someone locked the project by hand.",
+    lock: "Who holds the stack's state lock, or null when the stack is unlocked.",
+    kind: "`run` when a run holds the lock, or `user` when someone locked the stack by hand.",
     runId: "The ID of the run that holds the lock.",
-    userId: "The ID of the user who locked the project.",
-    reason: "Why the user locked the project.",
+    userId: "The ID of the user who locked the stack.",
+    reason: "Why the user locked the stack.",
     lockedAt: "When the lock was taken.",
-    lockReason: "Why you are locking the project, shown to others while it stays locked.",
+    lockReason: "Why you are locking the stack, shown to others while it stays locked.",
     force:
       "Removes the lock whoever holds it, and ends a run that holds it. Without it, you can only remove a lock you took yourself."
   },
   VARIABLE: {
     variableId: "The ID of the variable.",
-    variables: "The project's variables.",
+    variables: "The project's variables, which every stack in the project receives.",
+    stackVariables:
+      "The stack's own variables. A stack's runs also receive the project's variables, except those a stack variable with the same key and category replaces.",
     createdVariable: "The created variable.",
     updatedVariable: "The updated variable.",
     deletedVariable: "The deleted variable. Its value is always null.",
     id: "The ID of the variable.",
     projectId: "The ID of the project the variable belongs to.",
-    key: "The variable's name, unique within its category.",
+    stackId: "The ID of the stack the variable belongs to. Null for a project variable.",
+    key: "The variable's name, unique within its category among the project's variables or among one stack's.",
     category:
       "`terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.",
     value: "The value runs receive.",
@@ -6195,11 +6218,12 @@ export const IAC_MANAGEMENT = {
     createKind:
       "`plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource. Defaults to `plan-and-apply`.",
     createMessage: "A note on the run. Defaults to the first line of the commit message.",
-    createBranch: "The branch to run from. Defaults to the branch the project tracks."
+    createBranch: "The branch to run from. Defaults to the branch the stack tracks."
   },
   RUN_RESPONSE: {
     id: "The ID of the run.",
     projectId: "The ID of the project the run belongs to.",
+    stackId: "The ID of the stack the run belongs to.",
     status: "Where the run is in its lifecycle, such as `planning`, `needs-confirmation` or `applied`.",
     kind: "`plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.",
     trigger: "What started the run: `manual`, `vcs-push` for a push to the tracked branch, or `pull-request`.",
@@ -6263,13 +6287,14 @@ export const IAC_MANAGEMENT = {
   },
   STATE_VERSION: {
     stateVersionId: "The ID of the state version.",
-    versions: "The project's state versions, newest first.",
-    totalCount: "How many state versions the project has.",
-    currentStateVersionId: "The ID of the state version runs start from, or null before the project has state.",
+    versions: "The stack's state versions, newest first.",
+    totalCount: "How many state versions the stack has.",
+    currentStateVersionId: "The ID of the state version runs start from, or null before the stack has state.",
     importedStateVersion: "The state version the imported file was saved as.",
     id: "The ID of the state version.",
     projectId: "The ID of the project the state version belongs to.",
-    version: "The version's number. Numbers count up from 1 in the order versions were saved.",
+    stackId: "The ID of the stack the state version belongs to.",
+    version: "The version's number. Numbers count up from 1 in the order a stack's versions were saved.",
     runId: "The ID of the run that wrote this version. Null for an imported state.",
     createdByUserId: "The ID of the user who imported this version. Null for a version a run wrote.",
     checksum: "The SHA-256 checksum of the state file, in hex.",
@@ -6279,7 +6304,7 @@ export const IAC_MANAGEMENT = {
     createdAt: "When the version was saved."
   },
   STATE_SUMMARY: {
-    currentState: "A summary of the project's current state, or null before the project has state.",
+    currentState: "A summary of the stack's current state, or null before the stack has state.",
     state: "A summary of the state version.",
     version: "The state version this summary describes.",
     resources:
@@ -6305,9 +6330,7 @@ export const IAC_MANAGEMENT = {
     provider: "The repository host, such as `github`.",
     appConnectionId: "The ID of the App Connection used to reach the repository.",
     repository: "The repository, as owner/name.",
-    branch: "The branch the project tracks. Pushes to it start runs.",
-    triggerPaths:
-      "Files or directories, such as modules/network, that a push must change to start a run. Empty means any change starts one.",
+    branch: "The branch stacks track unless they name their own. Pushes to a stack's branch start runs on it.",
     speculativePlansEnabled:
       "Whether pull requests into the tracked branch start speculative plans. Pull requests from forks never do.",
     postPlanComments: "Whether a speculative plan's result is posted as a comment on its pull request."
@@ -6319,6 +6342,7 @@ export const IAC_MANAGEMENT = {
     jobId: "The ID of the job.",
     runId: "The ID of the run the job belongs to.",
     projectId: "The ID of the project the job belongs to.",
+    stackId: "The ID of the stack the job belongs to.",
     type: "Whether the job plans or applies.",
     isSpeculative: "Whether the job is a speculative plan, which reads state but never writes it.",
     isDestroy: "Whether the job plans or applies the removal of every resource.",

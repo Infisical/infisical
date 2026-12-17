@@ -1,16 +1,13 @@
-import { IacEngine, IacProjectSettings } from "./iac-project-settings";
+import { IacEngine, IacStack } from "./iac-stack";
 
-const projectSettings = () =>
-  IacProjectSettings.create({
-    projectId: "9f1c1a52-0000-4000-8000-000000000001",
-    orgId: "9f1c1a52-0000-4000-8000-000000000002"
-  });
+const stack = () =>
+  IacStack.create({ projectId: "9f1c1a52-0000-4000-8000-000000000001", name: "default", now: new Date() });
 
-describe("IacProjectSettings.configure", () => {
+describe("IacStack.configure", () => {
   test.each(["--privileged", "-v=/:/host", "alpine --privileged", "alpine;id", "$(id)"])(
     "should refuse the custom image '%s' and keep the settings it had",
     (customImage) => {
-      const configured = projectSettings();
+      const configured = stack();
       const before = configured.executionSettings;
 
       const attempt = () => configured.configure({ engine: IacEngine.Custom, customImage, customCommand: "make plan" });
@@ -21,7 +18,7 @@ describe("IacProjectSettings.configure", () => {
   );
 
   test("should take the new engine's default version when switching engine without naming one", () => {
-    const configured = projectSettings();
+    const configured = stack();
     const openTofuVersion = configured.executionSettings.engineVersion;
 
     configured.configure({ engine: IacEngine.Terraform });
@@ -34,11 +31,11 @@ describe("IacProjectSettings.configure", () => {
   test.each(["latest", "1.10", "1.10.6; rm -rf /", "../1.0.0"])(
     "should refuse the engine version '%s'",
     (engineVersion) => {
-      expect(() => projectSettings().configure({ engineVersion })).toThrow("is not a version number");
+      expect(() => stack().configure({ engineVersion })).toThrow("is not a version number");
     }
   );
 
   test("should refuse a working directory that climbs out of the repository", () => {
-    expect(() => projectSettings().configure({ workingDirectory: "envs/../../etc" })).toThrow("cannot contain '..'");
+    expect(() => stack().configure({ workingDirectory: "envs/../../etc" })).toThrow("cannot contain '..'");
   });
 });

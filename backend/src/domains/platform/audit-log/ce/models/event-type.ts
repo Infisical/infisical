@@ -884,5 +884,6 @@ export enum EventType {
   UPDATE_AUDIT_LOG_SETTINGS = "update-audit-log-settings",
 
   // Infrastructure Management
-  IAC_STATE_IMPORT = "iac-state-import"
+  IAC_STATE_IMPORT = "iac-state-import",
+  IAC_STACK_DELETE = "iac-stack-delete"
 }

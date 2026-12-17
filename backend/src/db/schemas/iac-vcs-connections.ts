@@ -14,7 +14,6 @@ export const IacVcsConnectionsSchema = z.object({
   appConnectionId: z.string().uuid(),
   repository: z.string(),
   branch: z.string(),
-  triggerPaths: z.string().array(),
   speculativePlansEnabled: z.boolean().default(true),
   postPlanComments: z.boolean().default(true),
   createdAt: z.date(),

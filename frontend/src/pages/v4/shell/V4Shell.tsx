@@ -274,6 +274,10 @@ export const V4Shell = ({
   const hue = hueOf(product);
   const sidebarCurrent = at.current ?? (at.projectId ? at.sections[0]?.items[0] : undefined);
   const projectName = useProjectName(at.projectId ?? "");
+  const stackName = useV4Adapter("infraManager").useStackName(
+    at.projectId ?? "",
+    at.stackId ?? null
+  );
   const agentVaultSetup = useAgentVaultSetupSidebar(orgId, { ...at, projectId: loadedProjectId });
   const blockedProducts = useBlockedProducts(orgId);
   const hidden = useHiddenProducts();
@@ -288,6 +292,7 @@ export const V4Shell = ({
   const trail = shellTrail({
     at,
     projectName: projectName.name,
+    stackName,
     isSubOrganization: session.organization.isSubOrganization,
     blocked,
     nested: nav?.levels,
@@ -388,6 +393,14 @@ export const V4Shell = ({
         orgCrumb,
         ...(productCrumb ? [productCrumb] : []),
         ...(projectCrumb ? [projectCrumb] : []),
+        ...(at.stackId
+          ? [
+              {
+                label: stackName ?? "Stack",
+                href: resolve(`${base}${at.sections[0].items[0].path}`)
+              }
+            ]
+          : []),
         ...(at.group
           ? [
               {

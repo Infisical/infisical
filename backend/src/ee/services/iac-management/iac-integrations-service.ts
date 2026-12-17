@@ -6,9 +6,10 @@ import {
   IacVcsConnection,
   TIacExecutorService,
   TIacIntegrations,
+  TIacProjectSettingsService,
   TIacRunService,
-  TIacVcsConnectionService,
-  TIacProjectSettingsService
+  TIacStackService,
+  TIacVcsConnectionService
 } from "@app/domains/domains";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
@@ -34,6 +35,7 @@ import { iacGitHubClient, TIacCommitState } from "./iac-github-client";
 type TIacIntegrationsServiceDeps = {
   iacProjectSettingsService: TIacProjectSettingsService;
   iacRunService: TIacRunService;
+  iacStackService: Pick<TIacStackService, "findStackForProject">;
   iacVcsConnectionService: TIacVcsConnectionService;
   iacExecutorService: TIacExecutorService;
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
@@ -62,6 +64,10 @@ const COMMIT_STATUS: Record<IacRunStatus, { state: TIacCommitState; description:
   [IacRunStatus.Canceled]: { state: "error", description: "Run canceled" }
 };
 
+// Several stacks can run one commit, and each needs its own status on it. The ID, not the name: a rename between
+// two reports would leave the first status pending forever.
+const commitStatusContext = (stackId: string) => `infisical/iac/${stackId}`;
+
 const CLAIM_REPORT_WAIT_MS = 10_000;
 
 // Resolves when `promise` settles or `ms` pass, whichever is first. `promise` must not reject.
@@ -82,6 +88,7 @@ const planSummary = (run: ReturnType<IacRun["toJSON"]>) =>
 export const iacIntegrationsServiceFactory = ({
   iacProjectSettingsService,
   iacRunService,
+  iacStackService,
   iacVcsConnectionService,
   iacExecutorService,
   orgPermissionService,
@@ -101,13 +108,8 @@ export const iacIntegrationsServiceFactory = ({
     return { client: iacGitHubClient(appConnection, instanceConfigService), orgId: appConnection.orgId };
   };
 
-  const updateProjectSettings: TIacIntegrations["updateProjectSettings"] = async ({
-    actor,
-    projectId,
-    settings,
-    executor
-  }) => {
-    if (executor?.gatewayId) {
+  const setExecutor: TIacIntegrations["setExecutor"] = async ({ actor, projectId, executor }) => {
+    if (executor.gatewayId) {
       const permission = await orgPermissionService.getOrgPermission({ actor });
       permission.assert({ action: OrgPermissionGatewayActions.AttachGateways, subject: OrgPermissionSubjects.Gateway });
       const gateway = await gatewayReadService.findGatewayById({ gatewayId: executor.gatewayId, orgId: actor.org.id });
@@ -125,29 +127,32 @@ export const iacIntegrationsServiceFactory = ({
         previousGatewayId: projectSettings.executor.gatewayId
       });
     }
-    if (executor?.gatewayPoolId) {
+    if (executor.gatewayPoolId) {
       await gatewayAttachService.resolveAttachableGatewayFromPool({
         poolId: executor.gatewayPoolId,
         orgId: actor.org.id,
         actor
       });
     }
-    return iacProjectSettingsService.updateProjectSettings({ actor, projectId, settings, executor });
+    return iacProjectSettingsService.setExecutor({ actor, projectId, executor });
   };
 
-  const startRun: TIacIntegrations["startRun"] = async ({ actor, projectId, kind, message, branch }) => {
+  const startRun: TIacIntegrations["startRun"] = async ({ actor, projectId, stackId, kind, message, branch }) => {
     const connection = await iacVcsConnectionService.findConnection({ actor, projectId });
     if (!connection) {
       throw new BadRequestError({
         message: "Connect a GitHub repository in the project's settings before starting a run."
       });
     }
+    const stack = await iacStackService.findStackForProject({ projectId, stackId });
+    if (!stack) throw new NotFoundError({ message: `Stack '${stackId}' not found` });
     const { client } = await loadGitHubClient(connection);
-    const targetBranch = branch ?? connection.branch;
+    const targetBranch = branch ?? stack.trackedBranch(connection.branch);
     const head = await client.getBranchHead(connection.repository, targetBranch);
     const run = await iacRunService.startRun({
       actor,
       projectId,
+      stackId,
       kind,
       message: message || head.message.split("\n")[0].slice(0, 512),
       branch: targetBranch,
@@ -186,7 +191,7 @@ export const iacIntegrationsServiceFactory = ({
       const { client, orgId } = await loadGitHubClient(connection);
       const { SITE_URL: siteUrl } = getConfig();
       const targetUrl = siteUrl
-        ? `${siteUrl}/organizations/${orgId}/projects/infra-management/${record.projectId}/runs/${record.id}`
+        ? `${siteUrl}/organizations/${orgId}/projects/infra-management/${record.projectId}/stacks/${record.stackId}/runs/${record.id}`
         : undefined;
       const status = COMMIT_STATUS[record.status];
       const hasPlan = record.resourcesToAdd !== null;
@@ -195,9 +200,7 @@ export const iacIntegrationsServiceFactory = ({
         description:
           hasPlan && status.state !== "failure" ? `${status.description}: ${planSummary(record)}` : status.description,
         targetUrl,
-        // Several projects can track one repository, and each needs its own status on the commit. The ID, not the
-        // slug: a rename between two reports would leave the first status pending forever.
-        context: `infisical/iac/${record.projectId}`
+        context: commitStatusContext(record.stackId)
       });
 
       const isFinishedPullRequestPlan =
@@ -206,20 +209,54 @@ export const iacIntegrationsServiceFactory = ({
         (record.status === IacRunStatus.PlannedAndFinished || record.status === IacRunStatus.Errored);
       if (!isFinishedPullRequestPlan || !connection.postsPlanComments) return;
       const link = targetUrl ? `\n\n[View the run](${targetUrl})` : "";
+      // Several stacks can plan one pull request, so each comment names its stack.
+      const stack = await iacStackService.findStackForProject(record);
+      const where = `${stack ? ` of stack \`${stack.name}\`` : ""} for \`${record.commitSha.slice(0, 7)}\``;
       const body =
         record.status === IacRunStatus.Errored
-          ? `**Infisical plan failed** for \`${record.commitSha.slice(0, 7)}\`.${link}`
-          : `**Infisical plan** for \`${record.commitSha.slice(0, 7)}\`: ${planSummary(record)}.${link}`;
+          ? `**Infisical plan failed**${where}.${link}`
+          : `**Infisical plan**${where}: ${planSummary(record)}.${link}`;
       await client.commentOnPullRequest(connection.repository, record.pullRequestNumber as number, body);
     } catch (error) {
       logger.warn(error, `iac: could not report the run to the repository [runId=${record.id}]`);
     }
   };
 
+  // A stack that watches none of a pull request's changes plans nothing. It still reports success, so a branch
+  // protection rule that requires its status does not wait forever.
+  const reportSkippedPlans = async (
+    skipped: Awaited<ReturnType<TIacVcsConnectionService["receiveWebhook"]>>["skipped"]
+  ) => {
+    const byConnection = Map.groupBy(skipped, (plan) => plan.connection);
+    await Promise.all(
+      [...byConnection].map(async ([connection, plans]) => {
+        const { projectId } = connection;
+        try {
+          const { client, orgId } = await loadGitHubClient(connection);
+          const { SITE_URL: siteUrl } = getConfig();
+          await Promise.all(
+            plans.map(({ stackId, commitSha }) =>
+              client.setCommitStatus(connection.repository, commitSha, {
+                state: "success",
+                description: "Skipped: no watched path changed",
+                targetUrl: siteUrl
+                  ? `${siteUrl}/organizations/${orgId}/projects/infra-management/${projectId}/stacks/${stackId}/overview`
+                  : undefined,
+                context: commitStatusContext(stackId)
+              })
+            )
+          );
+        } catch (error) {
+          logger.warn(error, `iac: could not report skipped plans to the repository [projectId=${projectId}]`);
+        }
+      })
+    );
+  };
+
   const receiveGitHubWebhook: TIacIntegrations["receiveGitHubWebhook"] = async ({ signature, rawBody, toEvent }) => {
     const { INF_APP_CONNECTION_GITHUB_IAC_APP_WEBHOOK_SECRET: webhookSecret } =
       await instanceConfigService.getOverridableEnv();
-    const { started, superseded } = await iacVcsConnectionService.receiveWebhook({
+    const { started, superseded, skipped } = await iacVcsConnectionService.receiveWebhook({
       // Without a configured secret nothing can be verified, so every event is refused.
       webhookSecret: webhookSecret ?? "",
       signature,
@@ -246,9 +283,13 @@ export const iacIntegrationsServiceFactory = ({
       getPullRequestHead: async (connection, pullRequestNumber) => {
         const { client } = await loadGitHubClient(connection);
         return client.getPullRequestHead(connection.repository, pullRequestNumber);
+      },
+      getPullRequestChangedPaths: async (connection, pullRequestNumber) => {
+        const { client } = await loadGitHubClient(connection);
+        return client.getPullRequestChangedPaths(connection.repository, pullRequestNumber);
       }
     });
-    await Promise.all([...started, ...superseded].map((run) => reportRun(run)));
+    await Promise.all([...[...started, ...superseded].map((run) => reportRun(run)), reportSkippedPlans(skipped)]);
     return started;
   };
 
@@ -278,8 +319,8 @@ export const iacIntegrationsServiceFactory = ({
   const reportClaimedRun = async (run: IacRun) => {
     await reportRun(run);
     try {
-      const { projectId, id } = run.toJSON();
-      const latest = await iacRunService.findRunForReport({ projectId, runId: id });
+      const { projectId, stackId, id } = run.toJSON();
+      const latest = await iacRunService.findRunForReport({ projectId, stackId, runId: id });
       if (latest && latest.toJSON().status !== run.toJSON().status) await reportRun(latest);
     } catch (error) {
       logger.warn(error, `iac: could not read the run again to report it [runId=${run.toJSON().id}]`);
@@ -295,7 +336,11 @@ export const iacIntegrationsServiceFactory = ({
       gatewayPoolIds: await gatewayReadService.listPoolIdsForGateway(scope.gatewayId, { readFrom: ReadFrom.Primary })
     });
     if (job) {
-      const run = await iacRunService.findRunForReport({ projectId: job.spec.projectId, runId: job.spec.runId });
+      const run = await iacRunService.findRunForReport({
+        projectId: job.spec.projectId,
+        stackId: job.spec.stackId,
+        runId: job.spec.runId
+      });
       // Waiting lets the "running" status reach GitHub before the run's result can. A slow GitHub must not hold
       // the answer past the gateway's 60-second claim timeout: the job is already claimed, and would sit unrun
       // until its lease ran out. The report goes on after the answer is sent.
@@ -325,7 +370,7 @@ export const iacIntegrationsServiceFactory = ({
   };
 
   return {
-    updateProjectSettings,
+    setExecutor,
     startRun,
     connectRepository,
     disconnectRepository,

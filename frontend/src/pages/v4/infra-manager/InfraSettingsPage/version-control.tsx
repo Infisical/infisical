@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field, FieldGroup } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
-import { Stack } from "@infisical/cipher/ui/layout";
 import { Select } from "@infisical/cipher/ui/select";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
@@ -12,6 +11,7 @@ import { useSearch } from "@tanstack/react-router";
 
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
+  INFRA_STACK_COPY,
   INFRA_TRIGGER_MODE_DISPLAY,
   InfraTriggerMode,
   InfraVcsProvider,
@@ -23,6 +23,7 @@ import { useProjectScope } from "../../access/project/scope";
 import { useV4Adapter } from "../../data/adapters";
 import { ConnectionField } from "../resources/connection-field";
 import { InfraLoadError } from "../resources/load-error";
+import { useInfraScope } from "../resources/shared";
 
 const EMPTY: TInfraVcsSettings = {
   provider: InfraVcsProvider.GitHub,
@@ -30,9 +31,6 @@ const EMPTY: TInfraVcsSettings = {
   connectionName: "",
   repository: "",
   branch: "main",
-  triggerMode: InfraTriggerMode.Always,
-  triggerPaths: [],
-  tagPattern: "",
   speculativePlansEnabled: true,
   postPlanComments: true
 };
@@ -52,12 +50,8 @@ const loadErrorText = (error: unknown) =>
 const VersionControlSettingsForm = () => {
   const { projectId } = useProjectScope();
   const { useInfraProject, useRepositories, useBranches, actions } = useV4Adapter("infraManager");
-  const { settings } = useInfraProject(projectId);
-  const initial = {
-    connected: Boolean(settings.vcs),
-    ...(settings.vcs ?? EMPTY),
-    workingDirectory: settings.workingDirectory
-  };
+  const { settings } = useInfraProject(projectId, null);
+  const initial = { connected: Boolean(settings.vcs), ...(settings.vcs ?? EMPTY) };
   const created = useSearch({
     from: "/v4/organizations/$orgId/projects/infra-management/$projectId/settings"
   });
@@ -82,34 +76,23 @@ const VersionControlSettingsForm = () => {
     draft.connected ? draft.repository : ""
   );
   // A connection's name is a label looked up from its id, so it loading or changing is not an edit.
-  // Paths are stored only for the paths trigger.
-  const comparable = ({ connectionName: _name, ...rest }: typeof draft) =>
-    JSON.stringify({
-      ...rest,
-      workingDirectory: rest.connected ? rest.workingDirectory : "",
-      triggerPaths: rest.triggerMode === InfraTriggerMode.Paths ? rest.triggerPaths : []
-    });
+  const comparable = ({ connectionName: _name, ...rest }: typeof draft) => JSON.stringify(rest);
   const dirty = comparable(draft) !== comparable(initial);
   const errors = draft.connected
     ? {
         connection: draft.connectionId ? undefined : "Select a connection",
         repository: draft.repository ? undefined : "Select a repository",
-        branch: draft.branch ? undefined : "Select a branch",
-        workingDirectory: getInfraWorkingDirectoryError(draft.workingDirectory),
-        triggerPaths:
-          draft.triggerMode === InfraTriggerMode.Paths && draft.triggerPaths.length === 0
-            ? "Add at least one path."
-            : undefined
+        branch: draft.branch ? undefined : "Select a branch"
       }
     : {};
-  const shown: Partial<
-    Record<"connection" | "repository" | "branch" | "workingDirectory" | "triggerPaths", string>
-  > = submitted ? errors : {};
+  const shown: Partial<Record<"connection" | "repository" | "branch", string>> = submitted
+    ? errors
+    : {};
 
   return (
     <SettingsCard
       title="Version control"
-      description="Connect a repository to start runs from pushes and plan pull requests."
+      description="Connect the repository that holds this project's configuration, to start runs from pushes and plan pull requests. Each stack picks its own folder, and can track another branch."
       dirty={dirty}
       onDiscard={() => {
         setDraft(initial);
@@ -119,16 +102,8 @@ const VersionControlSettingsForm = () => {
         setSubmitted(true);
         if (Object.values(errors).some(Boolean))
           throw new Error("Fix the highlighted fields, then save again.");
-        const { connected, workingDirectory, ...vcs } = draft;
-        await actions.updateSettings(
-          projectId,
-          connected
-            ? {
-                workingDirectory: workingDirectory.trim(),
-                vcs: { ...vcs, tagPattern: vcs.tagPattern.trim() }
-              }
-            : { vcs: null }
-        );
+        const { connected, ...vcs } = draft;
+        await actions.updateSettings({ projectId, stackId: null }, { vcs: connected ? vcs : null });
         setSubmitted(false);
       }}
     >
@@ -176,8 +151,8 @@ const VersionControlSettingsForm = () => {
               />
             </Field>
             <Field
-              label="Branch"
-              description="Pushes to this branch start plan and apply runs."
+              label="Default branch"
+              description="Stacks track this branch unless they name another. Pushes to a stack's branch start its runs."
               error={shown.branch ?? loadErrorText(branches.error)}
             >
               <Combobox
@@ -193,53 +168,10 @@ const VersionControlSettingsForm = () => {
                 onChange={(branch) => set({ branch })}
               />
             </Field>
-            <Field
-              label="Working directory"
-              optional
-              description="The directory in the repository that holds this project's configuration. Leave empty to use the repository root."
-              error={shown.workingDirectory}
-            >
-              <Input
-                mono
-                invalid={Boolean(shown.workingDirectory)}
-                value={draft.workingDirectory}
-                placeholder="infra/environments/prod"
-                onChange={(event) => set({ workingDirectory: event.target.value })}
-              />
-            </Field>
-            <Field label="Start a run on">
-              {/* v4-check-ignore select-option-count -- one entry per InfraTriggerMode, which has two */}
-              <Select
-                aria-label="Start a run on"
-                value={draft.triggerMode}
-                onChange={(value) => set({ triggerMode: value as InfraTriggerMode })}
-                options={Object.values(InfraTriggerMode).map((mode) => ({
-                  value: mode,
-                  label: INFRA_TRIGGER_MODE_DISPLAY[mode].label,
-                  description: INFRA_TRIGGER_MODE_DISPLAY[mode].description
-                }))}
-              />
-            </Field>
-            {draft.triggerMode === InfraTriggerMode.Paths && (
-              <Field
-                label="Watched paths"
-                description="Files or directories relative to the repository root. A directory matches everything under it. Press Enter to add one."
-                error={shown.triggerPaths}
-              >
-                <TagsInput
-                  label="Watched paths"
-                  mono
-                  placeholder="infra/modules"
-                  invalid={Boolean(shown.triggerPaths)}
-                  value={draft.triggerPaths}
-                  onChange={(triggerPaths) => set({ triggerPaths })}
-                />
-              </Field>
-            )}
             <Switch
               layout="row"
               label="Speculative plans on pull requests"
-              description="Plan every pull request that targets the branch. These plans can't be applied and don't lock state."
+              description="Plan every pull request that targets a stack's branch. These plans can't be applied and don't lock state."
               checked={draft.speculativePlansEnabled}
               onCheckedChange={(speculativePlansEnabled) => set({ speculativePlansEnabled })}
             />
@@ -259,10 +191,10 @@ const VersionControlSettingsForm = () => {
   );
 };
 
-const RunBehaviorSettingsForm = () => {
-  const { projectId } = useProjectScope();
+export const RunBehaviorSettingsForm = () => {
+  const { projectId, stackId } = useInfraScope();
   const { useInfraProject, actions } = useV4Adapter("infraManager");
-  const { settings } = useInfraProject(projectId);
+  const { settings } = useInfraProject(projectId, stackId);
   const [autoApply, setAutoApply] = useState(settings.autoApply);
 
   return (
@@ -271,7 +203,7 @@ const RunBehaviorSettingsForm = () => {
       description="What happens when a run's plan finishes, however the run was started."
       dirty={autoApply !== settings.autoApply}
       onDiscard={() => setAutoApply(settings.autoApply)}
-      onSave={() => actions.updateSettings(projectId, { autoApply })}
+      onSave={() => actions.updateSettings({ projectId, stackId }, { autoApply })}
     >
       <Switch
         layout="row"
@@ -284,18 +216,132 @@ const RunBehaviorSettingsForm = () => {
   );
 };
 
+export const StackSourceSettingsForm = () => {
+  const { projectId, stackId } = useInfraScope();
+  const { useInfraProject, useBranches, actions } = useV4Adapter("infraManager");
+  const { settings } = useInfraProject(projectId, stackId);
+  const { vcs } = settings;
+  const initial = {
+    workingDirectory: settings.workingDirectory,
+    branch: settings.branch,
+    triggerMode: settings.triggerMode,
+    triggerPaths: settings.triggerPaths
+  };
+  const [draft, setDraft] = useState(initial);
+  const [submitted, setSubmitted] = useState(false);
+  const set = (patch: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...patch }));
+  const branches = useBranches(vcs?.connectionId ?? "", vcs?.repository ?? "");
+  // Paths are stored only for the paths trigger.
+  const comparable = (value: typeof draft) =>
+    JSON.stringify({
+      ...value,
+      triggerPaths: value.triggerMode === InfraTriggerMode.Paths ? value.triggerPaths : []
+    });
+  const errors = {
+    workingDirectory: getInfraWorkingDirectoryError(draft.workingDirectory),
+    triggerPaths:
+      draft.triggerMode === InfraTriggerMode.Paths && draft.triggerPaths.length === 0
+        ? "Add at least one path."
+        : undefined
+  };
+  const shown: Partial<typeof errors> = submitted ? errors : {};
+
+  return (
+    <SettingsCard
+      title="Source"
+      description={
+        vcs
+          ? `Where this stack's configuration lives in ${vcs.repository}, and which pushes start a run.`
+          : "Where this stack's configuration lives once the project has a repository connected."
+      }
+      dirty={comparable(draft) !== comparable(initial)}
+      onDiscard={() => {
+        setDraft(initial);
+        setSubmitted(false);
+      }}
+      onSave={async () => {
+        setSubmitted(true);
+        if (Object.values(errors).some(Boolean))
+          throw new Error("Fix the highlighted fields, then save again.");
+        await actions.updateSettings(
+          { projectId, stackId },
+          { ...draft, workingDirectory: draft.workingDirectory.trim() }
+        );
+        setSubmitted(false);
+      }}
+    >
+      <FieldGroup>
+        <Field
+          label="Working directory"
+          optional
+          description="The directory in the repository that holds this stack's configuration. Leave empty to use the repository root."
+          error={shown.workingDirectory}
+        >
+          <Input
+            mono
+            invalid={Boolean(shown.workingDirectory)}
+            value={draft.workingDirectory}
+            placeholder="infra/environments/prod"
+            onChange={(event) => set({ workingDirectory: event.target.value })}
+          />
+        </Field>
+        <Field label="Branch" optional description={INFRA_STACK_COPY.branchHint(vcs?.branch ?? "")}>
+          <Combobox
+            label="Branch"
+            mono
+            clearable
+            placeholder={vcs?.branch || "Select a branch"}
+            searchPlaceholder="Search branches"
+            options={withSaved(branches.data, draft.branch)}
+            value={draft.branch}
+            loading={Boolean(vcs) && branches.isPending}
+            disabledReason={vcs ? undefined : "Connect a repository on the project first"}
+            onChange={(branch) => set({ branch: branch ?? "" })}
+          />
+        </Field>
+        <Field label="Start a run on">
+          {/* v4-check-ignore select-option-count -- one entry per InfraTriggerMode, which has two */}
+          <Select
+            aria-label="Start a run on"
+            value={draft.triggerMode}
+            onChange={(value) => set({ triggerMode: value as InfraTriggerMode })}
+            options={Object.values(InfraTriggerMode).map((mode) => ({
+              value: mode,
+              label: INFRA_TRIGGER_MODE_DISPLAY[mode].label,
+              description: INFRA_TRIGGER_MODE_DISPLAY[mode].description
+            }))}
+          />
+        </Field>
+        {draft.triggerMode === InfraTriggerMode.Paths && (
+          <Field
+            label="Watched paths"
+            description="Files or directories relative to the repository root. A directory matches everything under it. Press Enter to add one."
+            error={shown.triggerPaths}
+          >
+            <TagsInput
+              label="Watched paths"
+              mono
+              placeholder="infra/modules"
+              invalid={Boolean(shown.triggerPaths)}
+              value={draft.triggerPaths}
+              onChange={(triggerPaths) => set({ triggerPaths })}
+            />
+          </Field>
+        )}
+      </FieldGroup>
+    </SettingsCard>
+  );
+};
+
 // The form reads its initial values once, so it mounts only after the settings have loaded.
 export const VersionControlSettings = () => {
   const { projectId } = useProjectScope();
-  const { isPending, settingsLoadError: loadError } =
-    useV4Adapter("infraManager").useInfraProject(projectId);
+  const { isPending, settingsLoadError: loadError } = useV4Adapter("infraManager").useInfraProject(
+    projectId,
+    null
+  );
   if (isPending) return <Skeleton height={240} />;
   // A form built from settings that failed to load would save defaults over the real ones.
   if (loadError) return <InfraLoadError message={loadError} />;
-  return (
-    <Stack gap={24}>
-      <VersionControlSettingsForm />
-      <RunBehaviorSettingsForm />
-    </Stack>
-  );
+  return <VersionControlSettingsForm />;
 };

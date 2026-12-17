@@ -1847,6 +1847,7 @@ export const registerRoutes = async (
 
   const iacIntegrationsService = iacIntegrationsServiceFactory({
     iacProjectSettingsService: domains.iacManagement.iacProjectSettingsService,
+    iacStackService: domains.iacManagement.iacStackService,
     iacRunService: domains.iacManagement.iacRunService,
     iacVcsConnectionService: domains.iacManagement.iacVcsConnectionService,
     iacExecutorService: domains.iacManagement.iacExecutorService,
