@@ -21,6 +21,10 @@
 // refused before any of it is read. Upgrade it on its own with --project-id <id> --max-project-rows <n>, and give Node
 // the memory for it, about 3 KB a row and more for long values: NODE_OPTIONS=--max-old-space-size=<MB>.
 //
+// A project whose key is on an external KMS (AWS or GCP) is skipped and listed in the reports, because upgrading it
+// calls the customer's KMS with their stored credentials from wherever the script runs. Pass --include-external-kms
+// to upgrade those too.
+//
 // Appends each project's outcome to legacy-project-migration-<timestamp>.jsonl in the current directory as soon as the
 // project finishes, so a run that is killed keeps what it did. At the end, or when the run stops early, it writes a
 // summary with every outcome to legacy-project-migration-<timestamp>.json. Ctrl-C stops the run after the project in
@@ -81,6 +85,7 @@ type TProjectOutcome = {
   fromVersion: number;
   // The upgrade alone, without the check: how long the project kept its folders locked, at most.
   durationMs?: number;
+  skipped?: string;
   result?: TLegacyProjectMigrationResult;
   verification?: TLegacyProjectVerificationResult;
   error?: TErrorSummary;
@@ -90,12 +95,15 @@ type TProjectOutcome = {
 const parseArgs = (argv: string[]) => {
   const projectIds: string[] = [];
   let dryRun = false;
+  let includeExternalKms = false;
   let confirmedDatabase: string | undefined;
   let maxProjectRows = DEFAULT_MAX_PROJECT_ROWS;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--dry-run") {
       dryRun = true;
+    } else if (arg === "--include-external-kms") {
+      includeExternalKms = true;
     } else if (arg === "--project-id") {
       const projectId = argv[i + 1];
       if (!projectId) throw new Error("--project-id needs a project ID after it");
@@ -113,11 +121,11 @@ const parseArgs = (argv: string[]) => {
       i += 1;
     } else {
       throw new Error(
-        `Unknown argument '${arg}'. Use --dry-run, --project-id <id>, --max-project-rows <n> and --confirm-database <name>.`
+        `Unknown argument '${arg}'. Use --dry-run, --project-id <id>, --max-project-rows <n>, --include-external-kms and --confirm-database <name>.`
       );
     }
   }
-  return { dryRun, projectIds, confirmedDatabase, maxProjectRows };
+  return { dryRun, includeExternalKms, projectIds, confirmedDatabase, maxProjectRows };
 };
 
 const summarizeError = (error: unknown): TErrorSummary => {
@@ -173,7 +181,9 @@ const ensureLegacyReadIndexes = async (
 };
 
 const main = async () => {
-  const { dryRun, projectIds, confirmedDatabase, maxProjectRows } = parseArgs(process.argv.slice(2));
+  const { dryRun, includeExternalKms, projectIds, confirmedDatabase, maxProjectRows } = parseArgs(
+    process.argv.slice(2)
+  );
 
   const logger = initLogger();
   const { dbConnectionUri, dbRootCert } = getDatabaseCredentials(logger);
@@ -186,7 +196,11 @@ const main = async () => {
     await ensureLegacyReadIndexes(legacyProjectMigrationDAL, dryRun);
 
     const envConfig = await initEnvConfig(() => InstanceConfigCoreModule.readFipsSetting(db), logger);
-    const { kmsDataKeyService } = await startStandaloneKmsCore({ db, envConfig, withRotationState: true });
+    const { kmsDataKeyService, kmsKeyService } = await startStandaloneKmsCore({
+      db,
+      envConfig,
+      withRotationState: true
+    });
 
     // Only cache invalidation reads the key store, and the service's call to it is replaced below.
     const secretV2BridgeDAL = secretV2BridgeDALFactory({ db, keyStore: {} as TKeyStoreFactory });
@@ -231,6 +245,15 @@ const main = async () => {
       kmsDataKeyService
     });
 
+    // Only the project's own key can be external: the org key it also loads seals the external KMS credentials, so
+    // it is always internal.
+    const isOnExternalKms = async (projectId: string) => {
+      const project = await legacyProjectMigrationDAL.findProject(projectId);
+      if (!project?.kmsSecretManagerKeyId) return false;
+      const projectKey = await kmsKeyService.findKeyById(project.kmsSecretManagerKeyId);
+      return Boolean(projectKey?.isExternal);
+    };
+
     const runProject = async (candidate: TLegacyProjectMigrationCandidate): Promise<TProjectOutcome> => {
       const outcome: TProjectOutcome = {
         projectId: candidate.id,
@@ -239,6 +262,10 @@ const main = async () => {
       };
       const projectStartedAt = Date.now();
       try {
+        if (!includeExternalKms && (await isOnExternalKms(candidate.id))) {
+          outcome.skipped = "Its key is on an external KMS. Run with --include-external-kms to upgrade it.";
+          return outcome;
+        }
         outcome.result = await legacyProjectMigrationService.migrateProject({
           projectId: candidate.id,
           dryRun,
@@ -318,7 +345,8 @@ const main = async () => {
           fs.appendFileSync(progressPath, `${JSON.stringify(outcome)}\n`);
 
           let status = dryRun ? "dry run passed" : "upgraded";
-          if (outcome.error) status = `FAILED: ${outcome.error.message}`;
+          if (outcome.skipped) status = `skipped: ${outcome.skipped}`;
+          else if (outcome.error) status = `FAILED: ${outcome.error.message}`;
           else if (outcome.verificationError) status = `upgraded, CHECK FAILED: ${outcome.verificationError.message}`;
           else if (outcome.verification?.problems.length) {
             status = `upgraded, CHECK FOUND ${outcome.verification.problems.length} PROBLEM(S)`;
@@ -333,15 +361,18 @@ const main = async () => {
     } finally {
       const failed = outcomes.filter((o) => o.error);
       const failedCheck = outcomes.filter((o) => o.verificationError || o.verification?.problems.length);
+      const skipped = outcomes.filter((o) => o.skipped);
       const report = {
         database: new URL(dbConnectionUri).pathname.replace(/^\//, ""),
         dryRun,
         maxProjectRows,
+        includeExternalKms,
         startedAt: new Date(startedAt).toISOString(),
         durationSeconds: Math.round((Date.now() - startedAt) / 1000),
         stoppedEarly,
         projects: outcomes.length,
-        succeeded: outcomes.length - failed.length,
+        succeeded: outcomes.length - failed.length - skipped.length,
+        skipped: skipped.length,
         failed: failed.length,
         failedCheck: failedCheck.length,
         outcomes
@@ -351,7 +382,9 @@ const main = async () => {
 
       console.log("");
       if (stoppedEarly) console.log(`STOPPED EARLY: ${stoppedEarly.message}`);
-      console.log(`Projects: ${report.projects}, ${dryRun ? "passed" : "upgraded"}: ${report.succeeded}`);
+      console.log(
+        `Projects: ${report.projects}, ${dryRun ? "passed" : "upgraded"}: ${report.succeeded}, skipped (external KMS): ${report.skipped}`
+      );
       console.log(`Failed: ${report.failed}${dryRun ? "" : `, upgraded but failed the check: ${report.failedCheck}`}`);
       console.log(`Took ${report.durationSeconds}s. Report: ${reportPath}`);
     }
