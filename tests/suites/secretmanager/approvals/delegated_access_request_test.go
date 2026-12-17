@@ -287,6 +287,17 @@ type delegatedRequest struct {
 // delegated policy sends the request to ServiceNow.
 func newWaitingDelegatedRequest(t *testing.T) *delegatedRequest {
 	t.Helper()
+	req := newDelegatedPolicy(t)
+	req.submit(t)
+	req.await(t, "pending", "waiting_approval")
+	req.record = req.sn.AccessRequest(t, req.id.String())
+	return req
+}
+
+// newDelegatedPolicy is a delegated policy on dev:/ and a requester with no access who
+// has not asked for any yet.
+func newDelegatedPolicy(t *testing.T) *delegatedRequest {
+	t.Helper()
 	tn := harness.From(t).NewTenant(t)
 	proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 	conn := newDelegatedApprovalSystem(t, tn)
@@ -300,13 +311,16 @@ func newWaitingDelegatedRequest(t *testing.T) *delegatedRequest {
 		sn:        servicenow.Open(t, conn.FakenetAdmin(t), conn.Nonce()),
 	}
 
-	req.id = requestAccess(t, req.requester, proj, "dev", "/")
-	req.sn.ExpectEvent[servicenow.AccessRequestCreated](t, func(e servicenow.AccessRequestCreated) bool {
-		return e.RequestID == req.id.String()
-	}, fakenet.Within(outboxWait))
-	req.await(t, "pending", "waiting_approval")
-	req.record = req.sn.AccessRequest(t, req.id.String())
 	return req
+}
+
+// submit has the requester ask to read dev:/ and waits for Infisical to try ServiceNow.
+func (r *delegatedRequest) submit(t *testing.T) {
+	t.Helper()
+	r.id = requestAccess(t, r.requester, r.proj, "dev", "/")
+	r.sn.ExpectEvent[servicenow.AccessRequestCreated](t, func(e servicenow.AccessRequestCreated) bool {
+		return e.RequestID == r.id.String()
+	}, fakenet.Within(outboxWait))
 }
 
 // delegatedState is the request as its requester sees it: Infisical's status, the

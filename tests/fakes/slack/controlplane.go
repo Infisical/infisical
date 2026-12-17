@@ -55,6 +55,13 @@ func WithTeam(teamID, name string) any { return Workspace{Team: Team{ID: teamID,
 // WithChannels is a seed fragment adding channels.
 func WithChannels(channels ...Channel) any { return Workspace{Channels: channels} }
 
+// WithUsers is a seed fragment adding members to the workspace.
+func WithUsers(users ...User) any { return Workspace{Users: users} }
+
+// WithDirectMessageScopes is a seed fragment granting DirectMessageScopes on install, as
+// Slack does once the app asks for them.
+func WithDirectMessageScopes() any { return Workspace{GrantsDirectMessageScopes: true} }
+
 // WithPageSize is a seed fragment capping conversations.list pages.
 func WithPageSize(n int) any { return Workspace{PageSize: n} }
 
@@ -68,5 +75,26 @@ type MessagePosted struct {
 	Text    string `json:"text"`
 }
 
-func (AppInstalled) EventName() string  { return "slack.app-installed" }
-func (MessagePosted) EventName() string { return "slack.message-posted" }
+type MessageUpdated struct {
+	Channel string `json:"channel"`
+	Ts      string `json:"ts"`
+	Text    string `json:"text"`
+}
+
+type EphemeralPosted struct {
+	Channel string `json:"channel"`
+	User    string `json:"user"`
+	Text    string `json:"text"`
+}
+
+type ModalOpened struct {
+	TriggerID       string `json:"triggerId"`
+	CallbackID      string `json:"callbackId"`
+	PrivateMetadata string `json:"privateMetadata"`
+}
+
+func (AppInstalled) EventName() string    { return "slack.app-installed" }
+func (MessagePosted) EventName() string   { return "slack.message-posted" }
+func (MessageUpdated) EventName() string  { return "slack.message-updated" }
+func (EphemeralPosted) EventName() string { return "slack.ephemeral-posted" }
+func (ModalOpened) EventName() string     { return "slack.modal-opened" }

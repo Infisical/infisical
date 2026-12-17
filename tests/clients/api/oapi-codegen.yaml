@@ -806,6 +806,7 @@ output-options:
     - deleteSlackIntegration
     - listSlackIntegrationChannels
     - getSlackIntegrationAlertCount
+    - handleSlackInteraction
     - listMicrosoftTeamsIntegrations
     - getMicrosoftTeamsClientId
     - completeMicrosoftTeamsIntegration
@@ -1141,6 +1142,41 @@ output-options:
     - breakGlassCertRequestApprovalRequest
     - getCertRequestApprovalRequest
     - approveCertCodeSigningApprovalRequest
+    - createCertCodeSigningApprovalPolicy
+    - listCertCodeSigningApprovalPolicies
+    - getCertCodeSigningApprovalPolicy
+    - updateCertCodeSigningApprovalPolicy
+    - deleteCertCodeSigningApprovalPolicy
+    - listCertCodeSigningApprovalRequests
+    - getCertCodeSigningApprovalRequest
+    - rejectCertCodeSigningApprovalRequest
+    - cancelCertCodeSigningApprovalRequest
+    - breakGlassCertCodeSigningApprovalRequest
+    - createCertRevocationApprovalPolicy
+    - listCertRevocationApprovalPolicies
+    - getCertRevocationApprovalPolicy
+    - updateCertRevocationApprovalPolicy
+    - deleteCertRevocationApprovalPolicy
+    - listCertRevocationApprovalRequests
+    - getCertRevocationApprovalRequest
+    - approveCertRevocationApprovalRequest
+    - rejectCertRevocationApprovalRequest
+    - cancelCertRevocationApprovalRequest
+    - breakGlassCertRevocationApprovalRequest
+    - createCertDeletionApprovalPolicy
+    - listCertDeletionApprovalPolicies
+    - getCertDeletionApprovalPolicy
+    - updateCertDeletionApprovalPolicy
+    - deleteCertDeletionApprovalPolicy
+    - listCertDeletionApprovalRequests
+    - getCertDeletionApprovalRequest
+    - approveCertDeletionApprovalRequest
+    - rejectCertDeletionApprovalRequest
+    - cancelCertDeletionApprovalRequest
+    - breakGlassCertDeletionApprovalRequest
+    - createCertCodeSigningApprovalRequest
+    - retryAccessApprovalRequestDelegatedDispatch
+    - cancelAccessApprovalRequest
     - updatePkiApplicationUserMemberRole
     - updatePkiApplicationIdentityMemberRole
     - updatePkiApplicationGroupMemberRole
