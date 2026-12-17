@@ -13,6 +13,7 @@ import {
   TPrincipalScope,
   TProjectResourceActors
 } from "../dependencies";
+import { buildPrivilegeGrantsDeletedEvents } from "../helpers/privilege-events";
 import {
   addMembers,
   assertParentAccess,
@@ -139,7 +140,9 @@ export class MembershipsTransaction implements TMembershipsTransaction {
   }
 
   revokeProjectAccessInOrgs(input: TRevokeProjectAccessInput) {
-    return this.transactionRunner.run(({ stores }) => revokeProjectAccessInOrgs(stores, input));
+    return this.transactionRunner.run(({ stores }) =>
+      revokeProjectAccessInOrgs(stores, this.eventEmitterService.within(this.tx), input)
+    );
   }
 
   removeResourceMembershipsInProjects(input: TProjectResourceActors) {
@@ -182,7 +185,12 @@ export class MembershipsTransaction implements TMembershipsTransaction {
   }
 
   reapUnreachablePrivilegesInOrgs(input: TOrgActors) {
-    return this.transactionRunner.run(({ stores }) => stores.privilegeStore.deleteUnreachableForActorsInOrgs(input));
+    return this.transactionRunner.run(async ({ stores }) => {
+      const { count, grantIds } = await stores.privilegeStore.deleteUnreachableForActorsInOrgs(input);
+      const events = buildPrivilegeGrantsDeletedEvents(grantIds);
+      if (events.length) await this.eventEmitterService.within(this.tx).emit(events);
+      return count;
+    });
   }
 
   lockAndFindActorsWithOrgAccess(input: TOrgAccessCheckInput) {

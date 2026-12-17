@@ -354,6 +354,10 @@ export type TPrivilegeApprovalStatus = {
   policyApproverUserIds: string[];
 };
 
+// grantIds: the approval grants behind the deleted privileges, which the caller reports in a
+// PrivilegeGrantsDeletedEvent so Approvals closes them.
+export type TDeletedPrivileges = { count: number; grantIds: string[] };
+
 export type TPrivilegeStore = {
   // Folder grants included, so a caller with only the id can tell whose it is.
   findById(id: string, options?: TReadOptions): Promise<Privilege | null>;
@@ -377,12 +381,16 @@ export type TPrivilegeStore = {
   // Also revokes the approval grant behind it while active (the grantId foreign key only nulls itself).
   deleteById(id: string): Promise<Privilege | null>;
   // Also revokes the approval grants behind them. Returns the count.
-  deleteForActorInScope(input: { scope: TMembershipScope; actor: Actor }): Promise<number>;
+  deleteForActorInScope(input: { scope: TMembershipScope; actor: Actor }): Promise<TDeletedPrivileges>;
   // Every project of the orgs, pending deletion and folder grants included. Also revokes their approval grants.
-  deleteForActorsInOrgs(input: { orgIds: string[]; userIds: string[]; identityIds: string[] }): Promise<number>;
+  deleteForActorsInOrgs(input: {
+    orgIds: string[];
+    userIds: string[];
+    identityIds: string[];
+  }): Promise<TDeletedPrivileges>;
   // The actors' privileges, folder grants included, in the orgs' projects they no longer reach (no project membership
   // of their own or through a group), revoking their approval grants. Returns how many were deleted.
-  deleteUnreachableForActorsInOrgs(input: TOrgActors): Promise<number>;
+  deleteUnreachableForActorsInOrgs(input: TOrgActors): Promise<TDeletedPrivileges>;
 };
 
 export type TGroupMemberStore = {

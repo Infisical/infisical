@@ -200,7 +200,7 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
       });
 
       // Assert
-      expect(deleted).toBe(1);
+      expect(deleted.count).toBe(1);
     });
 
     test("should delete the actors' privileges in every project of the orgs, pending deletion included", async () => {
@@ -229,7 +229,7 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
       const deleted = await store.deleteForActorsInOrgs({ orgIds: [orgId], userIds: [leaver], identityIds: [] });
 
       // Assert
-      expect(deleted).toBe(2);
+      expect(deleted.count).toBe(2);
     });
 
     test("should delete only the privileges whose holder no longer reaches the project directly or through a group", async () => {
@@ -267,7 +267,7 @@ export const privilegeStoreContract = (name: string, makeFixture: () => Promise<
       });
 
       // Assert
-      expect(deleted).toBe(3);
+      expect(deleted.count).toBe(3);
       for (const privilege of [...gone, { id: folderGrantId }]) {
         // eslint-disable-next-line no-await-in-loop
         expect(await store.findById(privilege.id)).toBeNull();

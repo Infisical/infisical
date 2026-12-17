@@ -83,7 +83,7 @@ export const buildAccessControl = () => {
       eventEmitterService,
       new InMemoryIdentityAttributeStore(grantStore)
     ),
-    privilegeService: new PrivilegeService(privilegeStore, transactionRunner),
+    privilegeService: new PrivilegeService(privilegeStore, transactionRunner, eventEmitterService),
     eventEmitterService,
     privilegeStore,
     // For tests that open the transaction a within(tx) call joins.
