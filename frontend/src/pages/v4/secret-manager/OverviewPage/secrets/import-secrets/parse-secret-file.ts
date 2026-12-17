@@ -5,7 +5,7 @@ import {
   parseJson,
   parseYaml
 } from "@app/components/utilities/parseSecrets";
-import type { TParsedEnv } from "@app/pages/secret-manager/OverviewPage/components/SecretDropzone/types";
+import type { TParsedEnv } from "@app/helpers/parsedEnv";
 
 export type CsvData = {
   headers: string[];

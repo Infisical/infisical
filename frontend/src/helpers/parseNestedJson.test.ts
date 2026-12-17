@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { chunkByCount, chunkSecretsByRequestSize } from "./parseNestedJson";
+import { chunkByCount, chunkSecretsByRequestSize } from "@app/helpers/parseNestedJson";
 
 describe("chunkByCount", () => {
   test("keeps the whole batch in one request when there is no limit", () => {

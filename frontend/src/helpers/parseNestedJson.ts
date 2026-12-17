@@ -1,4 +1,4 @@
-import { TParsedEnv } from "./types";
+import { TParsedEnv } from "@app/helpers/parsedEnv";
 
 // Same rule the create folder form enforces
 const FOLDER_NAME_REGEX = /^[a-zA-Z0-9-_]+$/;

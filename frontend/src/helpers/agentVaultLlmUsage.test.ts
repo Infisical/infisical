@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { TAgentVaultSessionLlmModelUsage } from "@app/hooks/api/agentVault/types";
-
 import {
   formatEstimatedCostUsd,
   formatTokenCount,
@@ -9,7 +7,8 @@ import {
   llmEstimateExclusions,
   llmProviderLabel,
   llmUnknownUsageMessage
-} from "./llmUsage.utils";
+} from "@app/helpers/agentVaultLlmUsage";
+import { TAgentVaultSessionLlmModelUsage } from "@app/hooks/api/agentVault/types";
 
 describe("formatEstimatedCostUsd", () => {
   it.each([

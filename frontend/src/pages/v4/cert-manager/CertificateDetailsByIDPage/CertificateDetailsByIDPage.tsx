@@ -25,6 +25,12 @@ import { formatDistanceToNow } from "date-fns";
 import { PageTitle } from "@app/components/PageTitle";
 import { customExtensionLabelFor } from "@app/helpers/certificateConstants";
 import { COMPOSITE_PKCS12_BLOCK, isCompositeCertificate } from "@app/helpers/certificatePem";
+import {
+  getCertificateChangeSummary,
+  getCertSourceLabel,
+  getProviderReference,
+  getRevokedAtNote
+} from "@app/helpers/certificateTable";
 import { ApprovalPolicyType } from "@app/hooks/api/approvalPolicies/types";
 import { CaType, InternalCaType } from "@app/hooks/api/ca/enums";
 import type { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
@@ -39,12 +45,6 @@ import { type CertKeyAlgorithm, CertStatus } from "@app/hooks/api/certificates/e
 import type { TCertificate } from "@app/hooks/api/certificates/types";
 import type { TPkiInstallation } from "@app/hooks/api/pkiDiscovery/types";
 import { camelCaseToSpaces, toTitleCase } from "@app/lib/fn/string";
-import {
-  getCertificateChangeSummary,
-  getCertSourceLabel,
-  getProviderReference,
-  getRevokedAtNote
-} from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 import { failed, saved } from "../../access/toast";
 import { ProviderLabel } from "../../components/provider-label";

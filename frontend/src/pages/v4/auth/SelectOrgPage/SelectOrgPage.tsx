@@ -11,6 +11,7 @@ import { addSeconds, format, formatISO } from "date-fns";
 import SecurityClient from "@app/components/utilities/SecurityClient";
 import { SessionStorageKeys } from "@app/const";
 import { isAccountBlockedError } from "@app/helpers/blocklist";
+import { getSsoEnforcementError } from "@app/helpers/ssoEnforcement";
 import { toV4Href } from "@app/helpers/v4Bridge";
 import {
   TOrgWithSubOrgs,
@@ -21,7 +22,6 @@ import {
 } from "@app/hooks/api";
 import { MfaMethod, UserAgentType } from "@app/hooks/api/auth/types";
 import { setAuthToken } from "@app/hooks/api/reactQuery";
-import { getSsoEnforcementError } from "@app/pages/auth/SelectOrgPage/SelectOrg.utils";
 
 import { v4Path } from "../../links";
 import { AuthPage } from "../components/AuthPage";
