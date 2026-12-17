@@ -93,7 +93,7 @@ import { environmentLabel } from "./flows/shared";
 import { KeyAnnotateDialog, type KeyAnnotation } from "./key-scope/key-annotate-dialog";
 import { keyTargets } from "./key-scope/targets";
 import { useKeyEntries } from "./key-scope/use-key-entries";
-import { annotationChange, useOverviewAnalytics } from "./overview-analytics";
+import { annotationChange, type FlowSession, useOverviewAnalytics } from "./overview-analytics";
 import {
   ChildSelectCell,
   ChildSelectHead,
@@ -827,6 +827,11 @@ function SecretActionsRow({
   const [seen, setSeen] = useState<Overlay[]>([]);
   if (open && !seen.includes(open)) setSeen([...seen, open]);
   const overviewAnalytics = useOverviewAnalytics();
+  const editSession = useRef<FlowSession>(undefined);
+  useEffect(() => {
+    const session = editSession;
+    return () => session.current?.cancel();
+  }, []);
   const annotationSession = useRef<{
     type: AnnotationKind;
     entryPoint: "name-cell-icon" | "annotate-menu";
@@ -1005,7 +1010,15 @@ function SecretActionsRow({
         label: "Edit value",
         icon: EditIcon,
         disabledReason: editBlock,
-        onSelect: () => withValue(() => setOpen("edit"))
+        onSelect: () =>
+          withValue(() => {
+            editSession.current ??= overviewAnalytics.open({
+              action: "update",
+              resourceType: "secret",
+              source: "row"
+            });
+            setOpen("edit");
+          })
       }
     ],
     menu: (
@@ -1233,10 +1246,15 @@ function SecretActionsRow({
               tagOptions={handlers.tagOptions}
               title={ctx.single ? undefined : "Edit value"}
               saveLabel={ctx.single ? undefined : "Save"}
-              onClose={() => setOpen(undefined)}
+              onClose={() => {
+                editSession.current?.cancel();
+                editSession.current = undefined;
+                setOpen(undefined);
+              }}
               canCreateTags={canCreateTags}
-              onSave={(patch) =>
-                handlers
+              onSave={(patch) => {
+                editSession.current = undefined;
+                return handlers
                   .onUpdate(
                     secret,
                     patch,
@@ -1247,8 +1265,8 @@ function SecretActionsRow({
                   .then((ok) => {
                     if (ok) setOpen(undefined);
                     return ok;
-                  })
-              }
+                  });
+              }}
             />
           )}
           {open === "reminder" && (

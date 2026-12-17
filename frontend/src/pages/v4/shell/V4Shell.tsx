@@ -55,6 +55,7 @@ import {
 import { NotificationInbox, useNotificationInbox } from "./notifications";
 import { isPreviewProduct, PreviewBadge } from "./preview-badge";
 import { useBlockedProducts, useHiddenProducts } from "./product-access";
+import { useProductUpgradeGate } from "./product-gate";
 import { ProjectGate, useProjectAccess } from "./project-gate";
 import { nameLabel, useProjectName } from "./resource-name";
 import { useSubOrgSwitcher } from "./sub-orgs";
@@ -294,6 +295,7 @@ export const V4Shell = ({
   );
   const agentVaultSetup = useAgentVaultSetupSidebar(orgId, { ...at, projectId: loadedProjectId });
   const blockedProducts = useBlockedProducts(orgId);
+  const productUpgradeGate = useProductUpgradeGate(orgId, nav ? undefined : at.product);
   const hidden = useHiddenProducts();
   const blocked = new Set([...blockedProducts, ...hidden]);
   const approvals = usePendingApprovals(
@@ -511,6 +513,7 @@ export const V4Shell = ({
       </AppShell>
       <PageFrame scope={banners} />
       {subOrgSwitcher.dialog}
+      {productUpgradeGate}
     </div>
   );
 };
