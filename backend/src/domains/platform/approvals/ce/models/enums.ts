@@ -52,6 +52,14 @@ export enum ApprovalRequestStatus {
   Closed = "close"
 }
 
+// How a request's reviews count. A final review decides the request when it is recorded. A revisable review
+// (secret change) can be changed by its reviewer, a rejection leaves the request open, and whether the reviews
+// suffice is judged when the requester merges, against the approvers eligible then.
+export enum ApprovalReviewMode {
+  Final = "final",
+  Revisable = "revisable"
+}
+
 export enum ApprovalRequestStepStatus {
   Pending = "pending",
   InProgress = "in-progress",

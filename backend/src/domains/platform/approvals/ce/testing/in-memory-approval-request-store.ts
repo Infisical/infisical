@@ -129,22 +129,46 @@ export class InMemoryApprovalRequestStore implements TApprovalRequestStore {
           const next = record.steps.find((candidate) => candidate.id === step.id);
           if (!next) return step;
           const known = new Set(step.approvals.map((approval) => approval.id));
+          const revised = new Map(next.approvals.map((approval) => [approval.id, approval]));
           return {
             ...step,
             status: next.status,
             startedAt: next.startedAt,
             completedAt: next.completedAt,
-            approvals: [...step.approvals, ...next.approvals.filter((approval) => !known.has(approval.id))]
+            approvals: [
+              ...step.approvals.map((approval) => {
+                const latest = revised.get(approval.id);
+                return latest ? { ...approval, decision: latest.decision, comment: latest.comment } : approval;
+              }),
+              ...next.approvals.filter((approval) => !known.has(approval.id))
+            ]
           };
         });
     this.rows.set(request.id, {
       ...stored,
       status: record.status,
       currentStep: record.currentStep,
+      ...(request.hasAutoApprovalChanged && {
+        autoApprovedAt: record.autoApprovedAt,
+        autoApprovalEvidence: record.autoApprovalEvidence
+      }),
       steps,
       updatedAt: this.state.touch(stored.updatedAt)
     });
     return this.read(request.id) as ApprovalRequest;
+  }
+
+  async closeOpenByPolicy(policyId: string) {
+    for (const request of this.select(
+      (candidate) => candidate.policyId === policyId && candidate.status === ApprovalRequestStatus.Open
+    )) {
+      const stored = this.rows.get(request.id)!;
+      this.rows.set(request.id, {
+        ...stored,
+        status: ApprovalRequestStatus.Closed,
+        updatedAt: this.state.touch(stored.updatedAt)
+      });
+    }
   }
 
   async closePending(

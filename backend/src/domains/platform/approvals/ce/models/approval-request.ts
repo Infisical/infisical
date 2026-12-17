@@ -4,9 +4,14 @@ import { PermissionDeniedError, RuleViolationError, StateConflictError } from "@
 
 import { Approver, TApproverRecord } from "./approver";
 import { ApproverIdentity } from "./approver-identity";
-import { ApprovalRequestStatus, ApprovalRequestStepStatus } from "./enums";
+import {
+  ApprovalRequestApprovalDecision,
+  ApprovalRequestStatus,
+  ApprovalRequestStepStatus,
+  ApprovalReviewMode
+} from "./enums";
 import { TPolicyStepRecord } from "./policy-step";
-import { RequestStep, TRequestStepRecord } from "./request-step";
+import { RequestStep, TRequestStepRecord, TStepDecisionRecord } from "./request-step";
 import { Requester, TRequesterRecord } from "./requester";
 import { ReviewOutcome } from "./review-outcome";
 
@@ -44,9 +49,16 @@ export type TOpenApprovalRequestInput = {
   autoApprovalEvidence?: unknown;
 };
 
+// Per step id, the users who may approve it now: its named users and the current members of its named groups.
+export type TLiveApprovers = ReadonlyMap<string, ReadonlySet<string>>;
+
+// The first step without enough approvals from the approvers eligible now.
+export type TReviewShortfall = { stepNumber: number; requiredApprovals: number; approvedCount: number };
+
 const CURRENT_PAYLOAD_VERSION = 1;
 
 const NOT_PENDING = "Request is not pending";
+const NOT_OPEN = "You can only review open approval requests";
 
 // A request for something a policy guards, moving through the policy's steps until it is approved, rejected,
 // cancelled or expired. Stored across approval_requests, its steps, eligible approvers and decisions.
@@ -67,8 +79,8 @@ export class ApprovalRequest {
     readonly expiresAt: Date | null,
     readonly scopeType: string | null,
     readonly scopeId: string | null,
-    readonly autoApprovedAt: Date | null,
-    readonly autoApprovalEvidence: unknown,
+    private currentAutoApprovedAt: Date | null,
+    private currentAutoApprovalEvidence: unknown,
     readonly createdAt: Date,
     readonly updatedAt: Date,
     private requestSteps: RequestStep[]
@@ -77,6 +89,9 @@ export class ApprovalRequest {
   // Set by resnapshotSteps, so the store replaces the step rows instead of updating them.
   private stepsReplaced = false;
 
+  // Set when the auto-approval outcome changes after the request was opened, so the store writes it.
+  private autoApprovalTouched = false;
+
   static open(input: TOpenApprovalRequestInput, now: Date = new Date()): ApprovalRequest {
     return ApprovalRequest.build(input, ApprovalRequestStatus.Pending, null, now);
   }
@@ -84,6 +99,11 @@ export class ApprovalRequest {
   // A request a rule approved on submission: every step is complete and nobody is asked to review it.
   static openApproved(input: TOpenApprovalRequestInput, now: Date = new Date()): ApprovalRequest {
     return ApprovalRequest.build(input, ApprovalRequestStatus.Approved, now, now);
+  }
+
+  // A request under revisable review: open until its requester merges or closes it.
+  static openForRevision(input: TOpenApprovalRequestInput, now: Date = new Date()): ApprovalRequest {
+    return ApprovalRequest.build(input, ApprovalRequestStatus.Open, null, now);
   }
 
   // A request someone with the right to grant access approved for the requester up front (code signing
@@ -190,6 +210,30 @@ export class ApprovalRequest {
     return this.currentStatus === ApprovalRequestStatus.Pending;
   }
 
+  // Open and closed belong only to revisable review, so the status tells the mode without a column of its own.
+  get reviewMode(): ApprovalReviewMode {
+    return this.currentStatus === ApprovalRequestStatus.Open || this.currentStatus === ApprovalRequestStatus.Closed
+      ? ApprovalReviewMode.Revisable
+      : ApprovalReviewMode.Final;
+  }
+
+  get isOpen(): boolean {
+    return this.currentStatus === ApprovalRequestStatus.Open;
+  }
+
+  get autoApprovedAt(): Date | null {
+    return this.currentAutoApprovedAt;
+  }
+
+  // What the auto-approval engine found, or null when it never ran.
+  get autoApprovalEvidence(): unknown {
+    return this.currentAutoApprovalEvidence;
+  }
+
+  get hasAutoApprovalChanged(): boolean {
+    return this.autoApprovalTouched;
+  }
+
   get isNew(): boolean {
     return this.persistedStatus === null;
   }
@@ -283,6 +327,75 @@ export class ApprovalRequest {
     return ReviewOutcome.rejected();
   }
 
+  assertOpen(): void {
+    if (!this.isOpen) throw new RuleViolationError({ message: NOT_OPEN });
+  }
+
+  // Revisable review: records the reviewer's decision on the step in progress, replacing one they gave before. The
+  // caller has decided the reviewer may review. A rejection withdraws an auto-approval, so a rule never overrides it.
+  review(
+    userId: string,
+    decision: ApprovalRequestApprovalDecision,
+    comment: string | null | undefined,
+    now: Date = new Date()
+  ): TStepDecisionRecord {
+    this.assertOpen();
+    const recorded = this.stepInProgress().reviseDecision(userId, decision, comment ?? null, now);
+    if (decision === ApprovalRequestApprovalDecision.Rejected && this.currentAutoApprovedAt) {
+      this.currentAutoApprovedAt = null;
+      this.autoApprovalTouched = true;
+    }
+    return recorded;
+  }
+
+  hasRejection(): boolean {
+    return this.requestSteps.some((step) => step.hasRejection());
+  }
+
+  // Revisable review: what the request still lacks, judged against the approvers eligible now. An auto-approved
+  // request lacks nothing.
+  reviewShortfall(liveApprovers: TLiveApprovers): TReviewShortfall | null {
+    if (this.currentAutoApprovedAt) return null;
+    for (const step of this.requestSteps) {
+      const approvedCount = step.approvalCountAmong(liveApprovers.get(step.id) ?? new Set<string>());
+      if (approvedCount < step.requiredApprovals) {
+        return { stepNumber: step.stepNumber, requiredApprovals: step.requiredApprovals, approvedCount };
+      }
+    }
+    return null;
+  }
+
+  isSatisfiedBy(liveApprovers: TLiveApprovers): boolean {
+    return this.reviewShortfall(liveApprovers) === null;
+  }
+
+  // Revisable review: the requester applied the change, which closes the request. Whether the reviews had to
+  // suffice is the caller's call, since a soft policy lets some users merge without them.
+  merge(): void {
+    if (!this.isOpen) throw new RuleViolationError({ message: "You can only merge open approval requests" });
+    this.currentStatus = ApprovalRequestStatus.Closed;
+  }
+
+  close(): void {
+    if (!this.isOpen) throw new RuleViolationError({ message: "Approval request is already closed" });
+    this.currentStatus = ApprovalRequestStatus.Closed;
+  }
+
+  reopen(): void {
+    if (this.currentStatus !== ApprovalRequestStatus.Closed) {
+      throw new RuleViolationError({ message: "Approval request is already open" });
+    }
+    this.currentStatus = ApprovalRequestStatus.Open;
+  }
+
+  // Revisable review: the outcome of checking the request against its policy's rules, approving it when a rule did.
+  recordAutoApproval(evidence: { approvedByRuleId: string | null }, now: Date = new Date()): void {
+    if (!this.isOpen) throw new RuleViolationError({ message: "Only open approval requests can be auto-approved" });
+    this.currentAutoApprovalEvidence = evidence;
+    if (evidence.approvedByRuleId) this.currentAutoApprovedAt = now;
+    this.autoApprovalTouched = true;
+  }
+
   // A policy whose scope changed asks its pending requests again from the first step, with its current approvers.
   // Decisions already recorded are dropped with the old steps.
   resnapshotSteps(policySteps: TPolicyStepRecord[], now: Date = new Date()): void {
@@ -354,8 +467,8 @@ export class ApprovalRequest {
       expiresAt: this.expiresAt,
       scopeType: this.scopeType,
       scopeId: this.scopeId,
-      autoApprovedAt: this.autoApprovedAt,
-      autoApprovalEvidence: this.autoApprovalEvidence,
+      autoApprovedAt: this.currentAutoApprovedAt,
+      autoApprovalEvidence: this.currentAutoApprovalEvidence,
       createdAt: this.createdAt,
       updatedAt: this.updatedAt,
       steps: this.steps

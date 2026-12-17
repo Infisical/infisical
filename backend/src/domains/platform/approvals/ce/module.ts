@@ -50,6 +50,7 @@ import { ReviewChecks } from "./services/helpers/review-checks";
 import { ApprovalLifecycleService, TApprovalLifecycleService } from "./services/lifecycle/service";
 import { ApprovalPolicyService, TApprovalPolicyService } from "./services/policies/service";
 import { ApprovalRequestService, TApprovalRequestService } from "./services/requests/service";
+import { ApprovalRevisableReviewService, TApprovalRevisableReviewService } from "./services/revisable-reviews/service";
 import { ApprovalTypeRegistry } from "./services/type-registry/registry";
 
 export {
@@ -93,6 +94,12 @@ export type { TApprovalAccessService, TApproverRoster, TAccessStatusResult } fro
 export type { TApprovalDecisionService } from "./services/decisions/service";
 export type { TApprovalGrantService, TApprovalGrantTransaction } from "./services/grants/service";
 export type { TApprovalLifecycleService, TApprovalLifecycleTransaction } from "./services/lifecycle/service";
+export type {
+  TApprovalRevisableReviewService,
+  TRevisableReviewTransaction
+} from "./services/revisable-reviews/service";
+export type { TLiveApprovers, TReviewShortfall } from "./models/approval-request";
+export type { TStepDecisionRecord } from "./models/request-step";
 export type {
   TApprovalNotifier,
   TApprovalsLegacyPorts,
@@ -203,6 +210,8 @@ export class ApprovalsModule {
 
   readonly approvalAccessService: TApprovalAccessService;
 
+  readonly approvalRevisableReviewService: TApprovalRevisableReviewService;
+
   readonly privilegeGrantsDeletedConsumer: TEventConsumer<unknown>;
 
   // Policy and request writes for requests a delegated approval system (ServiceNow) reviews.
@@ -261,6 +270,7 @@ export class ApprovalsModule {
     this.approvalGrantService = new ApprovalGrantService(transactionRunner, stores, context);
     this.approvalLifecycleService = new ApprovalLifecycleService(transactionRunner, stores, context);
     this.approvalAccessService = new ApprovalAccessService(stores, context);
+    this.approvalRevisableReviewService = new ApprovalRevisableReviewService(transactionRunner, stores, context);
     this.privilegeGrantsDeletedConsumer = new PrivilegeGrantsDeletedConsumer(this.approvalLifecycleService);
 
     const now = deps.now ?? (() => new Date());

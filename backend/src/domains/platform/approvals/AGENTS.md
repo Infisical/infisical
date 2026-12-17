@@ -44,6 +44,12 @@ the approver gets an error for a request that is one approval from done.
   `ApprovalContext.emitWithin` in the same transaction, or the request's Slack message keeps showing it as pending.
   Code outside the module closes requests through `cancelRequest`, `approvalLifecycleService.within(tx).reapScope` /
   `reapSubject` and `expireOverdueRequests`, never by writing `approval_requests`.
+- A secret change request is under revisable review (`ApprovalReviewMode.Revisable`): it is `open` or `close`, never
+  `pending`, so the final-review methods (`approve`, `reject`, `cancel`, `closePending`) refuse it and the revisable
+  ones (`approvalRevisableReviewService`) refuse every other request. A reviewer's later decision replaces their
+  earlier one, a rejection leaves the request open and withdraws an auto-approval, and `merge` closes it; whether the
+  reviews suffice is `reviewShortfall` against `liveApproversOf` at merge time, never a status. The mode has no column
+  because the two modes' statuses don't overlap.
 - The auto-approval linked-record lock key lives only in `data-access/approvals-locks.ts`
   (`linkedRecordLockKey`). Pods of the previous release take the same advisory locks, so never change its format or
   the lock SQL.

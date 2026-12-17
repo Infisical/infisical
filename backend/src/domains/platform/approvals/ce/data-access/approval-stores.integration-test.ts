@@ -9,6 +9,7 @@ import { ApprovalPolicy } from "../models/approval-policy";
 import { ApprovalRequest } from "../models/approval-request";
 import { ApproverIdentity } from "../models/approver-identity";
 import {
+  ApprovalRequestApprovalDecision,
   ApprovalRequestGrantStatus,
   ApprovalRequestStatus,
   ApprovalRequestStepStatus,
@@ -160,6 +161,36 @@ describe("Approval stores", () => {
 
     expect(expired.map((request) => request.id)).toContain(overdue.id);
     expect(cancelled.map((request) => request.id)).toEqual([pending.id]);
+  });
+
+  test("should save a revised review, the auto-approval outcome, and close a policy's open requests", async () => {
+    const ctx = await setup();
+    const policy = await ctx.policies.create(newPolicy(ctx));
+    const opened = await ctx.requests.create(
+      ApprovalRequest.openForRevision({
+        projectId: ctx.project.id,
+        organizationId: ctx.org.id,
+        policy: { id: policy.id, type: "secret-change", scopeType: null, scopeId: null, steps: policy.snapshotSteps() },
+        requester: Requester.user(ctx.requester.id, { name: "Rae", email: "rae@example.com" }),
+        payload: {}
+      })
+    );
+    const evidence = { approvedByRuleId: "rule-1", inputs: [], rules: [] };
+
+    opened.review(ctx.approverA.id, ApprovalRequestApprovalDecision.Approved, "ok");
+    opened.recordAutoApproval(evidence);
+    const approved = await ctx.requests.save(opened);
+    approved.review(ctx.approverA.id, ApprovalRequestApprovalDecision.Rejected, "changed my mind");
+    const revised = await ctx.requests.save(approved);
+    await ctx.requests.closeOpenByPolicy(policy.id);
+    const closed = await ctx.requests.findById(opened.id, primary);
+
+    expect(approved.autoApprovalEvidence).toEqual(evidence);
+    expect(revised.autoApprovedAt).toBeNull();
+    expect(revised.steps[0].approvals.map((approval) => [approval.decision, approval.comment])).toEqual([
+      [ApprovalRequestApprovalDecision.Rejected, "changed my mind"]
+    ]);
+    expect(closed?.status).toBe(ApprovalRequestStatus.Closed);
   });
 
   test("should issue and revoke a grant once", async () => {

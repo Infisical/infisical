@@ -318,7 +318,14 @@ export class ApprovalRequestStore implements TApprovalRequestStore {
       const record = request.toJSON();
       updated = await knex(Q)
         .where({ id: record.id, status: request.persistedStatus as string })
-        .update({ status: record.status, currentStep: record.currentStep });
+        .update({
+          status: record.status,
+          currentStep: record.currentStep,
+          ...(request.hasAutoApprovalChanged && {
+            autoApprovedAt: record.autoApprovedAt,
+            autoApprovalEvidence: record.autoApprovalEvidence ? JSON.stringify(record.autoApprovalEvidence) : null
+          })
+        } as Partial<TApprovalRequestsInsert>);
       if (updated && request.hasReplacedSteps) {
         // Eligible approvers and decisions cascade with the steps.
         await knex(S).where({ requestId: record.id }).delete();
@@ -345,7 +352,7 @@ export class ApprovalRequestStore implements TApprovalRequestStore {
               }))
             )
             .onConflict("id")
-            .ignore();
+            .merge(["decision", "comment"]);
         }
         return (await reload(knex, record.id))!;
       }
@@ -353,6 +360,17 @@ export class ApprovalRequestStore implements TApprovalRequestStore {
       throw new DatabaseError({ error, name: "Save approval request" });
     }
     throw new StateConflictError({ message: "Request is not pending" });
+  }
+
+  async closeOpenByPolicy(policyId: string): Promise<void> {
+    try {
+      await this.connection
+        .writer()(Q)
+        .where({ policyId, status: ApprovalRequestStatus.Open })
+        .update({ status: ApprovalRequestStatus.Closed });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Close open approval requests" });
+    }
   }
 
   async closePending(

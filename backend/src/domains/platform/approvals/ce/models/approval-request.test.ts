@@ -6,6 +6,7 @@ import {
   ApprovalRequestApprovalDecision,
   ApprovalRequestStatus,
   ApprovalRequestStepStatus,
+  ApprovalReviewMode,
   ApproverType,
   ReviewOutcomeKind
 } from "./enums";
@@ -322,6 +323,47 @@ describe("Requester", () => {
 
       // Assert
       expect(reject).toThrow(PermissionDeniedError);
+    });
+  });
+
+  describe("revisable review", () => {
+    test("should open in revisable mode and refuse a final decision", () => {
+      // Setup
+      const request = ApprovalRequest.openForRevision(openInput(), NOW);
+
+      // Action
+      const approve = () => request.approve(alice, null, NOW);
+
+      // Assert
+      expect([request.status, request.reviewMode]).toEqual([ApprovalRequestStatus.Open, ApprovalReviewMode.Revisable]);
+      expect(approve).toThrow(RuleViolationError);
+    });
+
+    test("should judge every step against the approvers eligible now", () => {
+      // Setup
+      const request = ApprovalRequest.openForRevision(openInput(), NOW);
+      request.review("dave", ApprovalRequestApprovalDecision.Approved, null, NOW);
+      const [leads, security] = request.steps;
+
+      // Action
+      const whileMember = request.reviewShortfall(new Map([[leads.id, new Set(["alice", "dave"])]]));
+      const afterLeaving = request.reviewShortfall(new Map([[leads.id, new Set(["alice"])]]));
+
+      // Assert
+      expect(whileMember).toEqual({ stepNumber: 2, requiredApprovals: 2, approvedCount: 0 });
+      expect(afterLeaving).toEqual({ stepNumber: 1, requiredApprovals: 1, approvedCount: 0 });
+      expect(security.approvals).toEqual([]);
+    });
+
+    test("should keep a rejected request open", () => {
+      // Setup
+      const request = ApprovalRequest.openForRevision(openInput(), NOW);
+
+      // Action
+      request.review("alice", ApprovalRequestApprovalDecision.Rejected, "not yet", NOW);
+
+      // Assert
+      expect([request.status, request.hasRejection()]).toEqual([ApprovalRequestStatus.Open, true]);
     });
   });
 });

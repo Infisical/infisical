@@ -113,6 +113,7 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
             ApprovalRequestStatus.Cancelled
           );
           await this.context.emitWithin(tx, ApprovalRequestClosure.Cancelled, cancelled);
+          await stores.approvalRequestStore.closeOpenByPolicy(policyId);
           const requestIds = await stores.approvalRequestStore.listIdsByPolicy(policyId);
           const grants = await stores.approvalGrantStore.listByRequestIds(requestIds);
           const revoked: TApprovalGrantView[] = [];

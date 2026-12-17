@@ -356,6 +356,12 @@ export class ApprovalContext {
     return new Map(groups.map((group) => [group.id, group.name]));
   }
 
+  // Pending group members included, as approver lists have always counted them.
+  async listGroupMemberIds(groupIds: string[]): Promise<Map<string, string[]>> {
+    if (!groupIds.length) return new Map();
+    return this.deps.groupMemberService.listUserIdsByGroupIds(groupIds);
+  }
+
   async countGroupMembers(groupIds: string[]): Promise<Map<string, number>> {
     if (!groupIds.length) return new Map();
     const members = await this.deps.groupMemberService.listUserIdsByGroupIds(groupIds);

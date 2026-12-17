@@ -79,6 +79,7 @@ export const buildApprovals = ({
     grants: module.approvalGrantService,
     lifecycle: module.approvalLifecycleService,
     access: module.approvalAccessService,
+    revisableReviews: module.approvalRevisableReviewService,
     memory,
     stores: memory.stores,
     seed: new ApprovalsSeeder(memory),

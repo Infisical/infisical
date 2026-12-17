@@ -115,9 +115,11 @@ export type TApprovalRequestStore = {
   ): Promise<ApprovalRequest[]>;
   // Inserts a new request with its steps and eligible approvers.
   create(request: ApprovalRequest): Promise<ApprovalRequest>;
-  // Persists a decision: the status and current step, step progress and new decisions. Refused when another writer
-  // moved the request off the status it was read with.
+  // Persists a decision: the status and current step, step progress, new and revised decisions, and a changed
+  // auto-approval outcome. Refused when another writer moved the request off the status it was read with.
   save(request: ApprovalRequest): Promise<ApprovalRequest>;
+  // Closes the policy's open revisable requests, for a policy being deleted.
+  closeOpenByPolicy(policyId: string): Promise<void>;
   // Moves pending requests to a closed status in one conditional update and returns those it moved. A request
   // another writer already closed is skipped, which is what keeps a rolling deploy with old pods safe.
   closePending(

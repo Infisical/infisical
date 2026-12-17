@@ -131,6 +131,40 @@ export class RequestStep {
     return { completesStep: this.decisions.length >= this.requiredApprovals };
   }
 
+  // A revisable review replaces the reviewer's earlier decision on the step, keeping when it was first given.
+  reviseDecision(
+    userId: string,
+    decision: ApprovalRequestApprovalDecision,
+    comment: string | null,
+    now: Date
+  ): TStepDecisionRecord {
+    const existing = this.decisions.find((candidate) => candidate.approverUserId === userId);
+    if (!existing) {
+      this.record(userId, decision, comment, now);
+      return { ...this.decisions[this.decisions.length - 1] };
+    }
+    existing.decision = decision;
+    existing.comment = comment;
+    return { ...existing };
+  }
+
+  hasRejection(): boolean {
+    return this.decisions.some((decision) => decision.decision === ApprovalRequestApprovalDecision.Rejected);
+  }
+
+  // Distinct approvals from the users given, so an approver no longer eligible stops counting.
+  approvalCountAmong(eligibleUserIds: ReadonlySet<string>): number {
+    return new Set(
+      this.decisions
+        .filter(
+          (decision) =>
+            decision.decision === ApprovalRequestApprovalDecision.Approved &&
+            eligibleUserIds.has(decision.approverUserId)
+        )
+        .map((decision) => decision.approverUserId)
+    ).size;
+  }
+
   recordRejection(userId: string, comment: string | null, now: Date): void {
     this.record(userId, ApprovalRequestApprovalDecision.Rejected, comment, now);
   }
