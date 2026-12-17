@@ -7,6 +7,7 @@ import {
   getLdapCreatePayload,
   getLdapEditDefaultValues,
   getLdapEditPayload,
+  getLdapVaultImportValues,
   ldapCreateFormSchema,
   LdapCredentialType,
   ldapEditFormSchema,
@@ -14,6 +15,7 @@ import {
 } from "@app/components/dynamic-secrets/DynamicSecretProviderForm/providerDefinitions/ldapContract";
 import type { TDynamicSecretProviderField } from "@app/components/dynamic-secrets/DynamicSecretProviderForm/types";
 import { DynamicSecretProviders } from "@app/hooks/api/dynamicSecret/types";
+import type { VaultLdapRole } from "@app/hooks/api/migration/types";
 
 import {
   fieldError,
@@ -22,7 +24,8 @@ import {
   SslRejectUnauthorizedField,
   usernameTemplateFieldDefinition
 } from "../fields";
-import { defineFlowProvider } from "../types";
+import { defineFlowProvider, type DynamicSecretRendererProps } from "../types";
+import { VaultRoleImport } from "../vault-role-import";
 
 const connectionFields = [
   {
@@ -65,12 +68,24 @@ const staticLdifFields = [
   { name: "inputs.rotationLdif", type: "textarea", label: "Rotation LDIF" }
 ] satisfies readonly TDynamicSecretProviderField<TLdapCreateFormValues>[];
 
-function LdapFields() {
-  const { control, setValue, watch } = useFormContext<TLdapCreateFormValues>();
+function LdapFields({ mode, context }: Pick<DynamicSecretRendererProps, "mode" | "context">) {
+  const { control, getValues, reset, setValue, watch } = useFormContext<TLdapCreateFormValues>();
   const credentialType = watch("inputs.credentialType");
+  const importRole = (role: VaultLdapRole) => {
+    const current = getValues();
+    const imported = getLdapVaultImportValues(role);
+    reset({
+      ...current,
+      ...imported,
+      inputs: { ...current.inputs, ...imported.inputs, bindpass: current.inputs.bindpass }
+    } as TLdapCreateFormValues);
+  };
 
   return (
     <>
+      {mode === "create" && (
+        <VaultRoleImport engine="ldap" projectId={context.projectSlug} onImport={importRole} />
+      )}
       <ProviderGroup id="ldap-connection">
         <ProviderFields fields={connectionFields} />
         <SslRejectUnauthorizedField<TLdapCreateFormValues> />

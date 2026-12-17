@@ -1,3 +1,5 @@
+import { useFormContext } from "react-hook-form";
+
 import {
   cassandraCreateFormSchema,
   cassandraEditFormSchema,
@@ -5,10 +7,12 @@ import {
   getCassandraCreatePayload,
   getCassandraEditDefaultValues,
   getCassandraEditPayload,
+  getCassandraVaultImportValues,
   type TCassandraFormValues
 } from "@app/components/dynamic-secrets/DynamicSecretProviderForm/providerDefinitions/cassandraContract";
 import type { TDynamicSecretProviderField } from "@app/components/dynamic-secrets/DynamicSecretProviderForm/types";
 import { DynamicSecretProviders } from "@app/hooks/api/dynamicSecret/types";
+import type { VaultDatabaseRole } from "@app/hooks/api/migration/types";
 
 import {
   buildStatementFields,
@@ -17,7 +21,8 @@ import {
   SslRejectUnauthorizedField,
   StatementAccordion
 } from "../fields";
-import { defineFlowProvider } from "../types";
+import { defineFlowProvider, type DynamicSecretRendererProps } from "../types";
+import { VaultRoleImport } from "../vault-role-import";
 
 const cassandraFields = [
   {
@@ -77,9 +82,29 @@ const advancedFields = buildStatementFields<TCassandraFormValues>({
   }
 });
 
-function CassandraFields() {
+function CassandraFields({ mode, context }: Pick<DynamicSecretRendererProps, "mode" | "context">) {
+  const { setValue } = useFormContext<TCassandraFormValues>();
+  const importRole = (role: VaultDatabaseRole) => {
+    const imported = getCassandraVaultImportValues(role);
+    setValue("name", imported.name);
+    if (imported.defaultTTL) setValue("defaultTTL", imported.defaultTTL);
+    if (imported.maxTTL) setValue("maxTTL", imported.maxTTL);
+    if (imported.inputs.host) setValue("inputs.host", imported.inputs.host);
+    setValue("inputs.port", imported.inputs.port);
+    if (imported.inputs.username) setValue("inputs.username", imported.inputs.username);
+    if (imported.inputs.ca) setValue("inputs.ca", imported.inputs.ca);
+    if (imported.inputs.creationStatement)
+      setValue("inputs.creationStatement", imported.inputs.creationStatement);
+    if (imported.inputs.revocationStatement)
+      setValue("inputs.revocationStatement", imported.inputs.revocationStatement);
+    if (imported.inputs.renewStatement)
+      setValue("inputs.renewStatement", imported.inputs.renewStatement);
+  };
   return (
     <>
+      {mode === "create" && (
+        <VaultRoleImport engine="cassandra" projectId={context.projectSlug} onImport={importRole} />
+      )}
       <ProviderGroup id="cassandra-connection" presentation="panel">
         <ProviderFields fields={cassandraFields} />
         <SslRejectUnauthorizedField<TCassandraFormValues> />

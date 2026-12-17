@@ -9,6 +9,9 @@ import {
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { ProjectVersion } from "@app/hooks/api/projects/types";
 import {
+  type SecretV3Raw,
+  type SecretV3RawResponse,
+  type TGetProjectSecretsDTO,
   type TSecretDependencyTreeNode,
   type TSecretReferenceTraceNode,
   SecretType
@@ -318,6 +321,72 @@ const dependentsOf = (
   };
 };
 
+const rawOf = (
+  state: SecretsFixtures,
+  secret: DemoSecret,
+  { expandSecretReferences, viewSecretValue = true }: TGetProjectSecretsDTO
+): SecretV3Raw => {
+  let secretValue: string | undefined;
+  if (viewSecretValue)
+    secretValue = expandSecretReferences
+      ? expandedOf(
+          traceOf(
+            state,
+            secret.projectId,
+            { env: secret.env, path: secret.path, key: secret.key },
+            []
+          )
+        )
+      : (secret.value ?? "");
+  return {
+    id: secret.id,
+    _id: secret.id,
+    project: secret.projectId,
+    environment: secret.env,
+    version: secret.version,
+    type: SecretType.Shared,
+    secretValueHidden: !viewSecretValue,
+    secretKey: secret.key,
+    secretPath: secret.path,
+    secretValue,
+    secretComment: secret.comment,
+    tags: secret.tags,
+    createdAt: secret.createdAt,
+    updatedAt: secret.updatedAt
+  };
+};
+
+const exportOf = (state: SecretsFixtures, dto: TGetProjectSecretsDTO): SecretV3RawResponse => {
+  const secretPath = dto.secretPath ?? "/";
+  const at = (environment: string, path: string) =>
+    state.secrets
+      .filter(
+        (secret) =>
+          secret.projectId === dto.projectId && secret.env === environment && secret.path === path
+      )
+      .map((secret) => rawOf(state, secret, dto));
+  return {
+    secrets: at(dto.environment, secretPath),
+    imports: dto.includeImports
+      ? state.imports
+          .filter(
+            (entry) =>
+              entry.projectId === dto.projectId &&
+              entry.environment === dto.environment &&
+              entry.path === secretPath &&
+              !entry.isReserved &&
+              (!entry.importEnv.projectId || entry.importEnv.projectId === dto.projectId)
+          )
+          .map((entry) => ({
+            secretPath: entry.importPath,
+            environment: entry.importEnv.slug,
+            folderId: entry.folderId,
+            secrets: at(entry.importEnv.slug, entry.importPath)
+          }))
+      : []
+  };
+};
+
 export const secretsDemo: SecretsAdapter = {
   ...secretsFlowsDemo,
   ...secretsChangeRequestsDemo,
@@ -539,6 +608,29 @@ export const secretsDemo: SecretsAdapter = {
       isPending: false,
       error: null
     };
+  },
+  useSecretsExportPreflight: ({ projectId, environments, secretPath }) => {
+    const state = useStore().use();
+    return Object.fromEntries(
+      environments.map((environment) => [
+        environment,
+        {
+          data: exportOf(state, {
+            projectId,
+            environment,
+            secretPath,
+            includeImports: true,
+            viewSecretValue: false
+          }),
+          isPending: false,
+          error: null
+        }
+      ])
+    );
+  },
+  useFetchSecretsExport: () => {
+    const store = useStore();
+    return (dto) => Promise.resolve(exportOf(store.get(), dto));
   },
   useSecretReferences: (dto) => {
     const state = useStore().use();

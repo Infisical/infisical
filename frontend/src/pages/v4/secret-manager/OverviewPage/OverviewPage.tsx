@@ -83,6 +83,11 @@ import {
   ProjectPermissionSecretSyncActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import {
+  downloadTxtFile,
+  formatSecretEnvFile,
+  getSecretEnvFileEntryCount
+} from "@app/helpers/download";
 import { useLocalStorageState } from "@app/hooks";
 import { DashboardSecretsOrderBy } from "@app/hooks/api/dashboard/types";
 import type { TCreateDynamicSecretDTO } from "@app/hooks/api/dynamicSecret/types";
@@ -98,6 +103,7 @@ import type {
 } from "@app/hooks/api/secretRotationsV2/types";
 import type { SecretSync } from "@app/hooks/api/secretSyncs/enums";
 import type { TCreateSecretSyncDTO } from "@app/hooks/api/secretSyncs/types";
+import { ApiErrorTypes, type TApiErrors } from "@app/hooks/api/types";
 import { type EnvironmentScrollProps, useEnvironmentScroll } from "@app/hooks/useEnvironmentScroll";
 import { hasSecretReadValueOrDescribePermission } from "@app/lib/fn/permission";
 import { normalizeFolderPath } from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
@@ -213,7 +219,9 @@ import {
   EnvironmentAction,
   EnvironmentItems,
   environmentChoice,
+  type ExportCount,
   ExportMenu,
+  exportBlockOf,
   FolderBreadcrumbBar,
   type QuickAddAnnotations,
   QuickAddRow,
@@ -1160,6 +1168,12 @@ const OverviewPageContent = () => {
   };
   const changeCount = (count: number) => `${count} ${count === 1 ? "change" : "changes"}`;
   const fetchSecretsAt = adapter.useFetchSecretsAt();
+  const fetchSecretsExport = adapter.useFetchSecretsExport();
+  const exportPreflight = adapter.useSecretsExportPreflight({
+    projectId,
+    environments: visibleEnvironments.map((environment) => environment.value),
+    secretPath: path
+  });
   const unsavedCount = single ? 0 : unsavedEdits.count;
   useEffect(() => {
     unsavedEdits.registry.dropHeldDrafts();
@@ -1801,24 +1815,6 @@ const OverviewPageContent = () => {
       single ? `Folder "${folder.name}" deleted` : "Successfully deleted folder"
     );
   };
-  const envSecrets = (environment: string) => {
-    const scope = { project, environment, path };
-    const local = resources.filter(
-      (resource): resource is Secret => resource.kind === "secret" && scopeMatches(resource, scope)
-    );
-    const inherited = resources
-      .filter(
-        (resource): resource is Of<"import"> =>
-          resource.kind === "import" && !resource.revoked && scopeMatches(resource, scope)
-      )
-      .flatMap(sourceSecrets);
-    const seen = new Set<string>();
-    return [...local, ...inherited].filter((secret) => {
-      if (seen.has(secret.name) || secret.value.status === "unreadable") return false;
-      seen.add(secret.name);
-      return true;
-    });
-  };
   const loadedValue = (values: Record<string, unknown>, secret: Secret) => {
     const value =
       readableValue(secret) ??
@@ -1827,30 +1823,52 @@ const OverviewPageContent = () => {
       ];
     return typeof value === "string" ? value : undefined;
   };
+  const exportCountOf = (environment: string): ExportCount => {
+    const preflight = exportPreflight[environment];
+    if (!preflight || preflight.error) return { status: "failed", count: 0 };
+    if (!preflight.data) return { status: "loading", count: 0 };
+    return {
+      status: "loaded",
+      count: getSecretEnvFileEntryCount(preflight.data.secrets, preflight.data.imports)
+    };
+  };
   const exportEnv = async (environment: string, action: "clipboard" | "download") => {
-    const secrets = envSecrets(environment);
-    const values = await valueStore.loader.ensure(secrets);
-    const text = `${secrets
-      .flatMap((secret) => {
-        const value = loadedValue(values, secret);
-        return value === undefined ? [] : [`${secret.name}=${JSON.stringify(value)}`];
-      })
-      .join("\n")}\n`;
     try {
+      const { secrets, imports } = await fetchSecretsExport({
+        projectId,
+        environment,
+        secretPath: path,
+        expandSecretReferences: true,
+        includeImports: true
+      });
+      const file = formatSecretEnvFile(secrets, imports);
+      if (!file) {
+        toast({
+          title: "No secrets in this folder",
+          description: "There are no secrets to export."
+        });
+        return;
+      }
       if (action === "clipboard") {
-        if (await copyText(text)) {
+        if (await copyText(file)) {
           toast({ tone: "ok", title: "Secrets copied to clipboard. They are ready to paste" });
         }
         return;
       }
-      const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `${environment}.env`;
-      link.click();
-      URL.revokeObjectURL(url);
+      downloadTxtFile(`${environment}.env`, file);
       toast({ tone: "ok", title: `Downloaded ${environment}.env` });
-    } catch {
+    } catch (error) {
+      const body = isAxiosError(error)
+        ? (error.response?.data as TApiErrors | undefined)
+        : undefined;
+      if (body?.error === ApiErrorTypes.ForbiddenError && body.message?.includes("readValue")) {
+        toast({
+          tone: "bad",
+          title: "You don't have permission to export secrets",
+          description: "You can't view one or more secrets in this folder. Ask an admin for access."
+        });
+        return;
+      }
       toast({ tone: "bad", title: "Failed to export secrets. Please try again later" });
     }
   };
@@ -2419,7 +2437,10 @@ const OverviewPageContent = () => {
           <Icon name="copy" />
           Copy environment slug
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => exportEnv(environment.value, "download")}>
+        <DropdownMenuItem
+          disabledReason={exportBlockOf(exportCountOf(environment.value))}
+          onSelect={() => exportEnv(environment.value, "download")}
+        >
           <Icon name="download" />
           Download as .env
         </DropdownMenuItem>
@@ -2616,7 +2637,7 @@ const OverviewPageContent = () => {
                     <ExportMenu
                       disabledReason={unavailable ? writeBlock : undefined}
                       environments={visibleEnvironments}
-                      secretCountOf={(environment) => envSecrets(environment).length}
+                      countOf={exportCountOf}
                       onExport={exportEnv}
                     />
                   </div>
