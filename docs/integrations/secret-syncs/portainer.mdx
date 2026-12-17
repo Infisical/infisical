@@ -6,6 +6,9 @@ description: "Learn how to configure a Portainer sync for Infisical."
 ---
 
 import ConnectionFormFields from "/snippets/app-connections/portainer/form-fields.mdx";
+import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+
+<SyncDeletionAgentNote />
 
 A Portainer Secret Sync pushes secrets from Infisical into the environment variables of a Portainer stack, where the stack's compose file reads them. Each Infisical secret becomes one stack variable with the same name unless you customize key names to add a prefix or suffix.
 

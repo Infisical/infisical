@@ -7,6 +7,9 @@ description: "Learn how to configure a Convex sync for Infisical."
 
 import CreatePersonalAccessToken from "/snippets/app-connections/convex/create-personal-access-token.mdx";
 import ConnectionFormFields from "/snippets/app-connections/convex/form-fields.mdx";
+import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+
+<SyncDeletionAgentNote />
 
 A Convex Secret Sync pushes secrets from Infisical into a Convex deployment's environment variables, where your Convex functions read them at runtime. Each Infisical secret becomes a Convex environment variable with the same name, unless you customize key names to add a prefix or suffix.
 

@@ -7,6 +7,9 @@ description: "Learn how to configure a Snowflake sync for Infisical."
 
 import CreateUserAndToken from "/snippets/app-connections/snowflake/create-user-and-token.mdx";
 import ConnectionFormFields from "/snippets/app-connections/snowflake/form-fields.mdx";
+import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+
+<SyncDeletionAgentNote />
 
 A Snowflake Secret Sync pushes secrets from Infisical into a Snowflake schema, where your functions and procedures can reference them as [Snowflake secrets](https://docs.snowflake.com/en/sql-reference/sql/create-secret). Each Infisical secret becomes a `GENERIC_STRING` secret in the schema, with the same name unless you customize key names to add a prefix or suffix.
 

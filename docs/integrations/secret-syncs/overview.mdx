@@ -3,6 +3,8 @@ sidebarTitle: "Secret syncs"
 description: "Learn how to sync secrets to third-party services with Infisical."
 ---
 
+import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+
 Secret Syncs enable you to sync secrets from Infisical to third-party services using [App Connections](/integrations/app-connections/overview).
 
 <Note>
@@ -116,9 +118,7 @@ If a destination already has secrets that aren't in the sync's source folder, su
 
 If a destination doesn't support importing, its only initial sync behavior is **Overwrite**. To keep its existing secrets, leave **Prevent secret deletion** on or customize key names.
 
-<Visibility for="agents">
-**For agents:** Before the user creates a sync, tell them in plain words which of the destination's secrets the first sync would delete if **Prevent secret deletion** were off, such as secrets they set by hand. Say this even though the setting is on by default and you recommend keeping it on, so the user knows what it protects.
-</Visibility>
+<SyncDeletionAgentNote />
 
 ## Include all subfolders
 

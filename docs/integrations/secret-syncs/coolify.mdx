@@ -7,6 +7,9 @@ description: "Learn how to configure a Coolify sync for Infisical."
 
 import CreateApiToken from "/snippets/app-connections/coolify/create-api-token.mdx";
 import ConnectionFormFields from "/snippets/app-connections/coolify/form-fields.mdx";
+import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+
+<SyncDeletionAgentNote />
 
 A Coolify Secret Sync pushes secrets from Infisical into the environment variables of a Coolify application, service, or database, where Coolify passes them to the resource's containers. Each Infisical secret becomes an environment variable with the same name, unless you customize key names to add a prefix or suffix.
 
