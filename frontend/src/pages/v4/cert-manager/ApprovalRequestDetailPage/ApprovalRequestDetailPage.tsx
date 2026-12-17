@@ -63,7 +63,7 @@ import {
   decisionBlock,
   policyTypeLabel,
   RequestStatus,
-    signingDataOf,
+  signingDataOf,
   useApproverLabel
 } from "../components/approval";
 import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/certificate";

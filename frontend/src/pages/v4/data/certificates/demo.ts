@@ -44,16 +44,20 @@ import {
   type TRevokeCertResponse
 } from "@app/hooks/api/certificates/types";
 import { SigningAlgorithm } from "@app/hooks/api/cmeks/types";
+import { OrderByDirection } from "@app/hooks/api/generic/types";
 import {
   PkiInstallationLocationType,
   PkiInstallationType,
   type TPkiInstallation
 } from "@app/hooks/api/pkiDiscovery/types";
+import { MAX_SIGNING_ACTIVITY_SIGNERS } from "@app/hooks/api/signers/constants";
 import {
   SignerKeyAlgorithm,
   SignerStatus,
+  SigningActivityOrderBy,
   SigningActorType,
   SigningOperationStatus,
+  type TGetSigningActivityTrendDTO,
   type TSigner,
   type TSigningOperation
 } from "@app/hooks/api/signers/types";
@@ -747,6 +751,28 @@ const signers: TSigner[] = [
     lastSignedAt: day(-2),
     createdAt: day(-180),
     updatedAt: day(-2)
+  },
+  {
+    id: "8d27b4e1-3c90-4f5a-a6d8-1e7b9c2f4a06",
+    projectId,
+    name: "container-signer",
+    description: "Signs container images pushed to the registry",
+    status: SignerStatus.Active,
+    keyAlgorithm: SignerKeyAlgorithm.ECDSA_P256,
+    lastSignedAt: day(-1),
+    createdAt: day(-120),
+    updatedAt: day(-1)
+  },
+  {
+    id: "f4e9a2c6-1b38-4d7e-9c05-6a3b8d1e7f29",
+    projectId,
+    name: "windows-driver-signer",
+    description: "Signs Windows kernel drivers",
+    status: SignerStatus.Active,
+    keyAlgorithm: SignerKeyAlgorithm.RSA_4096,
+    lastSignedAt: day(-6),
+    createdAt: day(-90),
+    updatedAt: day(-6)
   }
 ];
 
@@ -772,6 +798,33 @@ const signingOperations: TSigningOperation[] = signers.flatMap((signer, signerIn
     }))
   ).flat()
 );
+
+const activityDays: Record<TGetSigningActivityTrendDTO["range"], number> = {
+  "7d": 7,
+  "30d": 30,
+  "6m": 180
+};
+
+const signingActivity = (range: TGetSigningActivityTrendDTO["range"], signerIds?: string[]) => {
+  const daily = range !== "6m";
+  const periodOf = (date: Date) => date.toISOString().slice(0, daily ? 10 : 7);
+  const cursor = new Date();
+  cursor.setUTCDate(cursor.getUTCDate() - activityDays[range] + 1);
+  cursor.setUTCHours(0, 0, 0, 0);
+  if (!daily) cursor.setUTCDate(1);
+  const periods: string[] = [];
+  while (cursor <= new Date()) {
+    periods.push(periodOf(cursor));
+    if (daily) cursor.setUTCDate(cursor.getUTCDate() + 1);
+    else cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+  }
+  const first = periods[0];
+  const operations = signingOperations
+    .filter((operation) => !signerIds?.length || signerIds.includes(operation.signerId))
+    .map((operation) => ({ ...operation, period: periodOf(new Date(operation.createdAt)) }))
+    .filter((operation) => operation.period >= first);
+  return { periods, operations };
+};
 
 const projectPermission = {
   permission: createMongoAbility<ProjectPermissionSet>([
@@ -1035,6 +1088,63 @@ export const certificatesDemo: CertificatesAdapter = {
       isPending: false,
       error: null
     };
+  },
+  useSigningActivityTrend: ({ range, signerIds }) => {
+    const { periods, operations } = signingActivity(range, signerIds);
+    return result(
+      periods.map((period) => {
+        const inPeriod = operations.filter((operation) => operation.period === period);
+        const failed = inPeriod.filter(
+          (operation) => operation.status === SigningOperationStatus.Failed
+        ).length;
+        return { period, success: inPeriod.length - failed, failed };
+      })
+    );
+  },
+  useSigningActivityBySigner: ({ range, signerIds, orderBy, orderDirection }) => {
+    const { periods, operations } = signingActivity(range, signerIds);
+    const signerTotals = signers
+      .filter((signer) => !signerIds?.length || signerIds.includes(signer.id))
+      .map((signer) => {
+        const own = operations.filter((operation) => operation.signerId === signer.id);
+        const failed = own.filter(
+          (operation) => operation.status === SigningOperationStatus.Failed
+        ).length;
+        return {
+          signerId: signer.id,
+          signerName: signer.name,
+          success: own.length - failed,
+          failed
+        };
+      })
+      .sort((a, b) => {
+        const valueOf = (entry: typeof a) =>
+          orderBy === SigningActivityOrderBy.Failed ? entry.failed : entry.success + entry.failed;
+        const order = orderDirection === OrderByDirection.ASC ? 1 : -1;
+        return (valueOf(a) - valueOf(b)) * order || a.signerName.localeCompare(b.signerName);
+      });
+    const charted =
+      signerIds?.length || signerTotals.length <= MAX_SIGNING_ACTIVITY_SIGNERS
+        ? signerTotals
+        : signerTotals.slice(0, MAX_SIGNING_ACTIVITY_SIGNERS - 1);
+    const chartedIds = charted.map((entry) => entry.signerId);
+    return result({
+      signerTotals,
+      periods: periods.map((period) => {
+        const inPeriod = operations.filter((operation) => operation.period === period);
+        return {
+          period,
+          signerCounts: Object.fromEntries(
+            chartedIds.map((id) => [
+              id,
+              inPeriod.filter((operation) => operation.signerId === id).length
+            ])
+          ),
+          otherCount: inPeriod.filter((operation) => !chartedIds.includes(operation.signerId))
+            .length
+        };
+      })
+    });
   },
   useProjectPermission: () => result(projectPermission),
   useCertificate: (certificateId) => {

@@ -281,7 +281,9 @@ const PolicyForm = ({ projectId, policy, application, onClose }: PolicySheetProp
             name: draft.name.trim(),
             maxRequestTtl: draft.maxRequestTtl || null,
             constraints: {},
-            bypassForMachineIdentities: isCertificateAction ? false : draft.bypassForMachineIdentities,
+            bypassForMachineIdentities: isCertificateAction
+              ? false
+              : draft.bypassForMachineIdentities,
             steps: draft.steps.map((entry) => ({
               name: entry.name.trim() || null,
               requiredApprovals: Number(entry.requiredApprovals),

@@ -66,6 +66,9 @@ export const certDataOf = (request: TApprovalRequest) => {
   return data && "certificateRequestId" in data ? (data as CertRequestRequestData) : null;
 };
 
+export const policyTypeLabel = (type: ApprovalPolicyType) =>
+  isApplicationPolicyType(type) ? APPLICATION_POLICY_TYPE_LABELS[type] : "Issuance";
+
 export const certificateActionDataOf = (request: TApprovalRequest) =>
   isCertificateActionPolicyType(request.type)
     ? (request.requestData?.requestData as TCertificateActionRequestData | undefined)
@@ -89,9 +92,6 @@ export const applicationRequestSummaryOf = (request: TApprovalRequest) => {
     profileName: data?.profileName ?? ""
   };
 };
-
-export const policyTypeLabel = (type: ApprovalPolicyType) =>
-  isApplicationPolicyType(type) ? APPLICATION_POLICY_TYPE_LABELS[type] : "Issuance";
 
 export const signingDataOf = (request: TApprovalRequest) => {
   const data = request.requestData?.requestData;

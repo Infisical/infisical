@@ -113,14 +113,15 @@ const useCertificateActionApproval = (
 };
 
 export const useCertificateApprovals = (applicationId?: string | null) => {
-  const revocationOf = useCertificateActionApproval(ApprovalPolicyType.CertRevocation, applicationId);
+  const revocationOf = useCertificateActionApproval(
+    ApprovalPolicyType.CertRevocation,
+    applicationId
+  );
   const deletionOf = useCertificateActionApproval(ApprovalPolicyType.CertDeletion, applicationId);
   return (cert: TCertificate) => ({ revocation: revocationOf(cert), deletion: deletionOf(cert) });
 };
 
-export type CertificateActionApproval = ReturnType<
-  ReturnType<typeof useCertificateActionApproval>
->;
+export type CertificateActionApproval = ReturnType<ReturnType<typeof useCertificateActionApproval>>;
 export type CertificateApprovals = ReturnType<ReturnType<typeof useCertificateApprovals>>;
 
 const pendingLabels: Record<TCertificateActionPolicyType, string> = {
@@ -182,7 +183,7 @@ export const CertificateStatusBadge = ({
       badge
     );
   });
-  return pendingBadges.length === 1 ? pendingBadges[0] : <>{pendingBadges}</>;
+  return pendingBadges;
 };
 
 export const expiresSoon = (cert: TCertificate) =>
