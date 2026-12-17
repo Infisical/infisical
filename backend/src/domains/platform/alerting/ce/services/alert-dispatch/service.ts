@@ -116,7 +116,7 @@ const summarizeReportedError = (error: string) => {
   const scanned = isCut
     ? error
         .slice(0, MAX_REPORTED_ERROR_LENGTH * 2)
-        .replace(/"[^"]*$/, "")
+        .replace(/"[\s\S]*$/, "")
         .replace(/\S*$/, "")
     : error;
   const redacted = scanned.replace(/(?:"(?:[^"\\]|\\.)*"|[^\s<>"(),;:]+)@[^\s<>"(),;:]+/g, "[address]");

@@ -787,6 +787,65 @@ describe("AlertDispatchService one email to all recipients", () => {
     expect(h.deliveryFailures[0].channels[0].error).not.toMatch(/john|smith/);
   });
 
+  test("never reports a complete quoted address in an error that is cut by the length limit", async () => {
+    const error = `550 <"john smith"@example.com> rejected ${"x ".repeat(600)}`;
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      recordsDeliveryFailures: true,
+      recipients: [{ email: "external@example.com" }],
+      send: () => ({ success: false, error })
+    });
+    const { alert } = await h.seed([{}]);
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.deliveryFailures[0].channels[0].error).not.toMatch(/john|smith/);
+  });
+
+  test("never reports part of a quoted address cut right after a backslash", async () => {
+    const filler = Array.from({ length: 20 }, (_, index) => `<recipient-with-a-long-name-${index}@example.com>`).join(
+      " "
+    );
+    const prefix = `550 ${filler} `;
+    const error = `${prefix}${"x".repeat(1000 - prefix.length - 14)} <"john smith\\${"\\ tail more text".repeat(5)}`;
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      recordsDeliveryFailures: true,
+      recipients: [{ email: "external@example.com" }],
+      send: () => ({ success: false, error })
+    });
+    const { alert } = await h.seed([{}]);
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.deliveryFailures[0].channels[0].error).not.toMatch(/john|smith/);
+  });
+
+  test.each([
+    ["after an earlier quoted phrase", '550 "Rejected: ', ' <"john sm'],
+    ["right after its closing quote", "550 ", ' <"john smith"'],
+    ["right after its @", "550 ", ' <"john smith"@'],
+    ["after an escaped quote", "550 ", ' <"forward@route\\" john smith ex'],
+    ["after a stray quote that redaction could pair with it", '550 Rejected" ', ' <"@route john smith']
+  ])("never reports part of a quoted address cut %s", async (_case, start, cutAddress) => {
+    const filler = Array.from({ length: 20 }, (_, index) => `<recipient-with-a-long-name-${index}@example.com>`).join(
+      " "
+    );
+    const prefix = `${start}${filler} `;
+    const error = `${prefix}${"x".repeat(1000 - prefix.length - cutAddress.length)}${cutAddress}${"z".repeat(60)}`;
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      recordsDeliveryFailures: true,
+      recipients: [{ email: "external@example.com" }],
+      send: () => ({ success: false, error })
+    });
+    const { alert } = await h.seed([{}]);
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.deliveryFailures[0].channels[0].error).not.toMatch(/john|smith/);
+  });
+
   test("redacts an address with an apostrophe from the reported error", async () => {
     const h = buildHarness({
       targets: [{ id: "t1" }],
