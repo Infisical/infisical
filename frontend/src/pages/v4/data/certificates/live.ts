@@ -45,7 +45,12 @@ import { useListPkiInstallations } from "@app/hooks/api/pkiDiscovery/queries";
 import { projectKeys } from "@app/hooks/api/projects";
 import { useListWorkspaceCertificates } from "@app/hooks/api/projects/queries";
 import { useGetUserProjectPermissions } from "@app/hooks/api/roles/queries";
-import { useListSigners, useListSigningOperations } from "@app/hooks/api/signers/queries";
+import {
+  useGetSigningActivityBySigner,
+  useGetSigningActivityTrend,
+  useListSigners,
+  useListSigningOperations
+} from "@app/hooks/api/signers/queries";
 
 import type { CertificatesAdapter, TExportCertificateDTO } from "./contract";
 
@@ -123,6 +128,8 @@ export const certificatesLive: CertificatesAdapter = {
   usePqcTrend: useGetCertPqcTrend,
   useSigners: useListSigners,
   useSigningOperations: useListSigningOperations,
+  useSigningActivityTrend: useGetSigningActivityTrend,
+  useSigningActivityBySigner: useGetSigningActivityBySigner,
   useProjectPermission: useGetUserProjectPermissions,
   useCertificate: useGetCertificateById,
   useCertificateAuthorities: useListCasByProjectId,

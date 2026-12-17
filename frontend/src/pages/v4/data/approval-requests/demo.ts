@@ -3,17 +3,21 @@ import {
   ApprovalPolicyType,
   ApproverType,
   EnforcementLevel,
-  type TApprovalPolicy
+  isCertificateActionPolicyType,
+  type TApprovalPolicy,
+  type TCertificateActionPolicyType
 } from "@app/hooks/api/approvalPolicies/types";
 import {
   ApprovalRequestApprovalDecision,
   ApprovalRequestStatus,
   ApprovalRequestStepStatus,
   type ApprovalRequestStep,
+  type CertDeletionRequestData,
   type CertRequestRequestData,
   type CertRevocationRequestData,
   type CodeSigningRequestData,
-  type TApprovalRequest
+  type TApprovalRequest,
+  type TCertificateActionRequestData
 } from "@app/hooks/api/approvalRequests/types";
 import {
   EnrollmentType,
@@ -25,6 +29,12 @@ import type { TCertificateRequestDetails } from "@app/hooks/api/certificates/typ
 import { CodeSigningScopeField } from "@app/hooks/api/signers/types";
 
 import { createFixtureStore, fixtureMutation } from "../fixture-store";
+import {
+  demoApplicationIdOf,
+  demoApplicationPolicies,
+  demoApplications,
+  demoProfileSlugs
+} from "../pki-applications/demo-store";
 import type { ApprovalApplication, ApprovalRequestsAdapter, ApproverDirectory } from "./contract";
 
 const projectId = "internal-pki";
@@ -51,10 +61,10 @@ const people: Record<string, { name: string; email: string }> = {
   "u-devon": { name: "Devon Hart", email: "devon@acme.dev" }
 };
 
-const applications: ApprovalApplication[] = [
-  { id: "app-payments", name: "payments" },
-  { id: "app-edge", name: "edge-gateway" }
-];
+const paymentsApp = demoApplicationIdOf("payments-api");
+const platformApp = demoApplicationIdOf("platform-core");
+const applications = (): ApprovalApplication[] =>
+  demoApplications.get().map(({ id, name }) => ({ id, name }));
 
 const issuingCa = { id: "8d2f4c61-3a7e-4b19-9f05-c6e1a2b7d438", name: "Acme Issuing CA G2" };
 const profiles: TCertificateProfileWithDetails[] = [
@@ -235,6 +245,58 @@ const signingRequest = ({
   };
 };
 
+type DemoActionCertificate = {
+  id: string;
+  commonName: string;
+  serialNumber: string;
+  profileName?: string | null;
+  applicationId?: string | null;
+};
+
+const actionTargetOf = (certificate: DemoActionCertificate) => {
+  const profileName = certificate.profileName ?? tlsServer.slug;
+  return {
+    profileId:
+      Object.keys(demoProfileSlugs).find((id) => demoProfileSlugs[id] === profileName) ??
+      tlsServer.id,
+    profileName,
+    applicationId: certificate.applicationId ?? paymentsApp
+  };
+};
+
+const actionPoliciesOf = (
+  candidates: TApprovalPolicy[],
+  policyType: TCertificateActionPolicyType,
+  applicationId?: string | null
+) =>
+  candidates.filter(
+    (entry) =>
+      entry.type === policyType &&
+      entry.isActive !== false &&
+      entry.scopeType === ApprovalPolicyScope.PkiApplication &&
+      entry.scopeId === applicationId
+  );
+
+const profileNamesOf = (policy: TApprovalPolicy) =>
+  (policy.conditions.conditions as { profileNames?: string[] }[]).flatMap(
+    (condition) => condition.profileNames ?? []
+  );
+
+const policyIdOf = (
+  policyType: TCertificateActionPolicyType,
+  target: { profileName: string; applicationId: string }
+) =>
+  actionPoliciesOf(demoApplicationPolicies.get(), policyType, target.applicationId).find((entry) =>
+    profileNamesOf(entry).includes(target.profileName)
+  )?.id ?? "";
+
+const isActionCovered = (
+  policyType: TCertificateActionPolicyType,
+  certificate: DemoActionCertificate
+) =>
+  Boolean(certificate.profileName && certificate.applicationId) &&
+  Boolean(policyIdOf(policyType, actionTargetOf(certificate)));
+
 const revocationRequest = ({
   id,
   status,
@@ -248,27 +310,73 @@ const revocationRequest = ({
   status: ApprovalRequestStatus;
   requesterId: string;
   hoursAgo: number;
-  certificate: { id: string; commonName: string; serialNumber: string };
+  certificate: DemoActionCertificate;
   revocationReason: CrlReason;
   stepSeeds: StepSeed[];
 }): TApprovalRequest => {
+  const target = actionTargetOf(certificate);
   const requestData: CertRevocationRequestData = {
+    ...target,
     certificateId: certificate.id,
     serialNumber: certificate.serialNumber,
     commonName: certificate.commonName,
-    profileId: tlsServer.id,
-    profileName: tlsServer.slug,
-    applicationId: "app-payments",
     revocationReason
   };
   const requestSteps = steps(id, stepSeeds);
   return {
     id,
     projectId,
-    policyId: "pol-payments-revocation",
+    policyId: policyIdOf(ApprovalPolicyType.CertRevocation, target),
     scopeType: ApprovalPolicyScope.PkiApplication,
-    scopeId: "app-payments",
+    scopeId: target.applicationId,
     type: ApprovalPolicyType.CertRevocation,
+    approversCanNoLongerApprove: false,
+    status,
+    requesterId,
+    requesterName: people[requesterId].name,
+    requesterEmail: people[requesterId].email,
+    justification: null,
+    expiresAt: null,
+    requestData: { version: 1, requestData },
+    steps: requestSteps,
+    canBreakGlass: false,
+    canReview: canReviewOf(status, requestSteps),
+    isBreakGlass: false,
+    createdAt: ago(hoursAgo),
+    updatedAt: ago(hoursAgo)
+  };
+};
+
+const deletionRequest = ({
+  id,
+  status,
+  requesterId,
+  hoursAgo,
+  certificate,
+  stepSeeds
+}: {
+  id: string;
+  status: ApprovalRequestStatus;
+  requesterId: string;
+  hoursAgo: number;
+  certificate: DemoActionCertificate;
+  stepSeeds: StepSeed[];
+}): TApprovalRequest => {
+  const target = actionTargetOf(certificate);
+  const requestData: CertDeletionRequestData = {
+    ...target,
+    certificateId: certificate.id,
+    serialNumber: certificate.serialNumber,
+    commonName: certificate.commonName
+  };
+  const requestSteps = steps(id, stepSeeds);
+  return {
+    id,
+    projectId,
+    policyId: policyIdOf(ApprovalPolicyType.CertDeletion, target),
+    scopeType: ApprovalPolicyScope.PkiApplication,
+    scopeId: target.applicationId,
+    type: ApprovalPolicyType.CertDeletion,
     approversCanNoLongerApprove: false,
     status,
     requesterId,
@@ -301,7 +409,7 @@ const requests: TApprovalRequest[] = [
     commonName: "api.payments.acme.dev",
     altNames: ["checkout.payments.acme.dev"],
     profile: tlsServer,
-    applicationId: "app-payments",
+    applicationId: paymentsApp,
     stepSeeds: [
       { name: "Security review", status: InProgress, approvers: [security] },
       { name: "Service owner", status: Pending, approvers: [marcus] }
@@ -314,7 +422,7 @@ const requests: TApprovalRequest[] = [
     hoursAgo: 3,
     commonName: "gateway.edge.acme.dev",
     profile: tlsServer,
-    applicationId: "app-edge",
+    applicationId: platformApp,
     stepSeeds: [{ status: InProgress, approvers: [marcus] }]
   }),
   certRequest({
@@ -348,7 +456,7 @@ const requests: TApprovalRequest[] = [
     hoursAgo: 52,
     commonName: "billing-worker",
     profile: mtlsClient,
-    applicationId: "app-payments",
+    applicationId: paymentsApp,
     stepSeeds: [
       {
         status: Completed,
@@ -387,7 +495,7 @@ const requests: TApprovalRequest[] = [
     hoursAgo: 120,
     commonName: "staging.edge.acme.dev",
     profile: tlsServer,
-    applicationId: "app-edge",
+    applicationId: platformApp,
     stepSeeds: [{ status: InProgress, approvers: [marcus] }]
   }),
   certRequest({
@@ -398,6 +506,18 @@ const requests: TApprovalRequest[] = [
     commonName: "ledger.payments.acme.dev",
     profile: tlsServer,
     stepSeeds: [{ status: InProgress, approvers: [security] }]
+  }),
+  deletionRequest({
+    id: "e5b4a6f8-9c0d-4ab1-c2d3-4e5f6a7b8c91",
+    status: ApprovalRequestStatus.Pending,
+    requesterId: "u-devon",
+    hoursAgo: 2,
+    certificate: {
+      id: "0f6b2d84-1e9a-4c37-b5d2-8a3e7c1f9d06",
+      commonName: "api.acme.dev",
+      serialNumber: "4F:A1:9C:2B:7E:11:D0:E2"
+    },
+    stepSeeds: [{ name: "Security review", status: InProgress, approvers: [security] }]
   }),
   revocationRequest({
     id: "d4a3f5e7-8b9c-4fa0-b1c2-3d4e5f6a7b81",
@@ -528,7 +648,7 @@ const policies: TApprovalPolicy[] = [
     id: "c3f2e4d6-7a8b-4e9f-a0b1-2c3d4e5f6a72",
     name: "Client certificates",
     scopeType: ApprovalPolicyScope.PkiApplication,
-    scopeId: "app-payments",
+    scopeId: paymentsApp,
     createdAt: ago(24 * 5),
     conditions: {
       version: 1,
@@ -567,6 +687,12 @@ const certificateRequests: Record<string, Partial<TCertificateRequestDetails>> =
 };
 
 const store = createFixtureStore({ requests, policies });
+
+const approvedActionListeners: ((request: TApprovalRequest) => void)[] = [];
+
+export const onDemoCertificateActionApproved = (listener: (request: TApprovalRequest) => void) => {
+  approvedActionListeners.push(listener);
+};
 
 const decide = (
   requestId: string,
@@ -618,7 +744,13 @@ const decide = (
       };
     })
   }));
-  return store.get().requests.find((request) => request.id === requestId)!;
+  const decided = store.get().requests.find((request) => request.id === requestId)!;
+  if (
+    decided.status === ApprovalRequestStatus.Approved &&
+    isCertificateActionPolicyType(decided.type)
+  )
+    approvedActionListeners.forEach((listener) => listener(decided));
+  return decided;
 };
 
 const setStatus = (requestId: string, status: ApprovalRequestStatus) => {
@@ -631,19 +763,11 @@ const setStatus = (requestId: string, status: ApprovalRequestStatus) => {
   return store.get().requests.find((request) => request.id === requestId)!;
 };
 
-const revocationProfileNames = new Set([tlsServer.slug]);
-
 export const requestDemoRevocation = (
-  certificate: {
-    id: string;
-    commonName: string;
-    serialNumber: string;
-    profileName?: string | null;
-  },
+  certificate: DemoActionCertificate,
   revocationReason: string
 ) => {
-  if (!certificate.profileName || !revocationProfileNames.has(certificate.profileName))
-    return undefined;
+  if (!isActionCovered(ApprovalPolicyType.CertRevocation, certificate)) return undefined;
   const request = revocationRequest({
     id: crypto.randomUUID(),
     status: ApprovalRequestStatus.Pending,
@@ -651,6 +775,20 @@ export const requestDemoRevocation = (
     hoursAgo: 0,
     certificate,
     revocationReason: revocationReason as CrlReason,
+    stepSeeds: [{ name: "Security review", status: InProgress, approvers: [security] }]
+  });
+  store.update((state) => ({ ...state, requests: [request, ...state.requests] }));
+  return request.id;
+};
+
+export const requestDemoDeletion = (certificate: DemoActionCertificate) => {
+  if (!isActionCovered(ApprovalPolicyType.CertDeletion, certificate)) return undefined;
+  const request = deletionRequest({
+    id: crypto.randomUUID(),
+    status: ApprovalRequestStatus.Pending,
+    requesterId: me,
+    hoursAgo: 0,
+    certificate,
     stepSeeds: [{ name: "Security review", status: InProgress, approvers: [security] }]
   });
   store.update((state) => ({ ...state, requests: [request, ...state.requests] }));
@@ -675,9 +813,9 @@ export const approvalRequestsDemo: ApprovalRequestsAdapter = {
   },
   useApprovers: () => result(directory),
   useApplications: (applicationIds) =>
-    result(applications.filter((application) => applicationIds.includes(application.id))),
+    result(applications().filter((application) => applicationIds.includes(application.id))),
   useApplication: (applicationId) =>
-    result(applications.find((application) => application.id === applicationId)),
+    result(applications().find((application) => application.id === applicationId)),
   useProfile: (profileId) => result(profiles.find((profile) => profile.id === profileId)),
   useCertificateRequest: (requestId) => {
     const extra = certificateRequests[requestId];
@@ -692,29 +830,34 @@ export const approvalRequestsDemo: ApprovalRequestsAdapter = {
         : undefined
     );
   },
-  usePendingRevocations: () => {
+  usePendingCertificateActions: (policyType) => {
     const state = store.use();
     return {
       data: new Map(
-        state.requests.flatMap((request) => {
-          const data = request.requestData.requestData as CertRevocationRequestData;
-          return request.type === ApprovalPolicyType.CertRevocation &&
-            request.status === ApprovalRequestStatus.Pending
+        state.requests.flatMap((request) =>
+          request.type === policyType && request.status === ApprovalRequestStatus.Pending
             ? [
                 [
-                  data.certificateId,
+                  (request.requestData.requestData as TCertificateActionRequestData).certificateId,
                   {
                     id: request.id,
                     approversCanNoLongerApprove: request.approversCanNoLongerApprove
                   }
                 ] as const
               ]
-            : [];
-        })
+            : []
+        )
       )
     };
   },
-  useRevocationPolicyProfileNames: () => result(revocationProfileNames),
+  useCertificateActionPolicyProfileNames: (policyType, applicationId) => {
+    const applicationPolicies = demoApplicationPolicies.use();
+    return result(
+      new Set(
+        actionPoliciesOf(applicationPolicies, policyType, applicationId).flatMap(profileNamesOf)
+      )
+    );
+  },
   useApprove: fixtureMutation(({ requestId, comment }) => decide(requestId, Approved, comment)),
   useReject: fixtureMutation(({ requestId, comment }) => decide(requestId, Rejected, comment)),
   useCancel: fixtureMutation(({ requestId }) =>
