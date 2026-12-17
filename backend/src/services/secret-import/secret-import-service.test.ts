@@ -23,6 +23,7 @@ type TStoredImport = {
   importPath: string;
   isReserved?: boolean;
   isReplication?: boolean;
+  isPinned?: boolean;
 };
 
 const createService = (stored: TStoredImport[]) => {
@@ -34,7 +35,13 @@ const createService = (stored: TStoredImport[]) => {
     findLastImportPosition: vi.fn(async () => stored.length),
     create: vi.fn(async (row: object) => ({ id: "new-import", ...row })),
     update: vi.fn(async (_filter: object, row: object) => [{ id: "import-2", ...row }]),
+    delete: vi.fn(),
     updateAllPosition: vi.fn()
+  };
+  const secretImportVersionService = {
+    createImport: vi.fn(async () => ({ id: "pinned-import" })),
+    updateImport: vi.fn(async () => ({ id: "pinned-import" })),
+    deleteImport: vi.fn(async () => ({ id: "pinned-import" }))
   };
   const folderDAL = {
     findBySecretPath: vi.fn(async (_projectId: string, env: string, secretPath: string) =>
@@ -62,9 +69,10 @@ const createService = (stored: TStoredImport[]) => {
     eventEmitter: { emit: vi.fn() },
     secretQueueService: { syncSecrets: vi.fn(), replicateSecrets: vi.fn() },
     secretV2BridgeDAL: { invalidateSecretCacheByProjectId: vi.fn() },
-    licenseService: new FakeLicenseService().setPlan(ORG_ID, { secretApproval: true })
+    licenseService: new FakeLicenseService().setPlan(ORG_ID, { secretApproval: true }),
+    secretImportVersionService
   } as never);
-  return { service, secretImportDAL, folderDAL };
+  return { service, secretImportDAL, folderDAL, secretImportVersionService };
 };
 
 const create = (
@@ -131,40 +139,6 @@ describe("one import per source in a folder", () => {
       expect.objectContaining({ importEnv: "env-prod", importPath: "/shared" }),
       TX
     );
-  });
-
-  test("accepts a replicated import of a source the folder imports directly, the step that replaces it", async () => {
-    // Setup
-    const { service, secretImportDAL } = createService([
-      { id: "import-1", importEnv: "env-staging", importPath: "/shared" }
-    ]);
-
-    // Action
-    await create(service, "staging", "/shared", true);
-
-    // Assert
-    expect(secretImportDAL.create).toHaveBeenCalledWith(
-      expect.objectContaining({ importEnv: "env-staging", importPath: "/shared", isReplication: true }),
-      TX
-    );
-  });
-
-  test("refuses a second replicated import of the same source", async () => {
-    // Setup
-    const { service, secretImportDAL } = createService([
-      { id: "import-1", importEnv: "env-staging", importPath: "/shared", isReplication: true }
-    ]);
-
-    // Action
-    const result = create(service, "staging", "/shared", true);
-
-    // Assert
-    await expect(result).rejects.toMatchObject({
-      name: "Conflict",
-      message:
-        "Folder '/app' already replicates secrets from '/shared' in environment 'staging'. Use the existing import instead of adding another."
-    });
-    expect(secretImportDAL.create).not.toHaveBeenCalled();
   });
 
   test("refuses repointing an import onto a source the folder already imports", async () => {
@@ -237,5 +211,94 @@ describe("one import per source in a folder", () => {
 
     // Assert
     expect(secretImportDAL.update).toHaveBeenCalled();
+  });
+});
+
+describe("pinned and direct imports", () => {
+  test("hands a replicated import to the pinned import service without writing a row itself", async () => {
+    // Setup
+    const { service, secretImportDAL, secretImportVersionService } = createService([]);
+
+    // Action
+    const result = await create(service, "staging", "/shared", true);
+
+    // Assert
+    expect(result).toMatchObject({ id: "pinned-import" });
+    expect(secretImportVersionService.createImport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: PROJECT_ID,
+        environment: "dev",
+        path: "/app",
+        data: { environment: "staging", path: "/shared" }
+      })
+    );
+    expect(secretImportDAL.create).not.toHaveBeenCalled();
+  });
+
+  test("creates a direct import that ignores change policies", async () => {
+    // Setup
+    const { service, secretImportDAL, secretImportVersionService } = createService([]);
+
+    // Action
+    await create(service, "staging", "/shared");
+
+    // Assert
+    expect(secretImportDAL.create).toHaveBeenCalledWith(
+      expect.objectContaining({ isReplication: false, ignoreChangePolicy: true }),
+      TX
+    );
+    expect(secretImportVersionService.createImport).not.toHaveBeenCalled();
+  });
+
+  test("hands the update of a pinned import to the pinned import service", async () => {
+    // Setup
+    const { service, secretImportDAL, secretImportVersionService } = createService([
+      { id: "import-1", importEnv: "env-staging", importPath: "/shared", isReplication: true, isPinned: true }
+    ]);
+
+    // Action
+    await service.updateImport({
+      actor: actor as never,
+      projectId: PROJECT_ID,
+      environment: "dev",
+      path: "/app",
+      id: "import-1",
+      data: { path: "/other" }
+    });
+
+    // Assert
+    expect(secretImportVersionService.updateImport).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "import-1", data: { path: "/other" } })
+    );
+    expect(secretImportDAL.update).not.toHaveBeenCalled();
+  });
+
+  test("updates a replicated import that is not pinned in place, without turning it into a pinned import", async () => {
+    // Setup
+    const { service, secretImportDAL, secretImportVersionService } = createService([
+      { id: "import-1", importEnv: "env-staging", importPath: "/shared", isReplication: true }
+    ]);
+
+    // Action
+    await service.updateImport({
+      actor: actor as never,
+      projectId: PROJECT_ID,
+      environment: "dev",
+      path: "/app",
+      id: "import-1",
+      data: { path: "/other" }
+    });
+
+    // Assert
+    expect(secretImportDAL.update).toHaveBeenCalledWith(
+      { id: "import-1", folderId: destination.id },
+      { position: undefined, importEnv: undefined, importPath: "/other" },
+      TX
+    );
+    expect(secretImportDAL.update.mock.calls.every(([, row]) => !("isPinned" in row))).toBe(true);
+    expect(secretImportDAL.create).not.toHaveBeenCalled();
+    expect(secretImportDAL.delete).not.toHaveBeenCalled();
+    expect(secretImportVersionService.createImport).not.toHaveBeenCalled();
+    expect(secretImportVersionService.updateImport).not.toHaveBeenCalled();
   });
 });

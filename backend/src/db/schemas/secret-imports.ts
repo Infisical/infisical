@@ -21,7 +21,8 @@ export const SecretImportsSchema = z.object({
   replicationStatus: z.string().nullable().optional(),
   lastReplicated: z.date().nullable().optional(),
   isReserved: z.boolean().default(false).nullable().optional(),
-  ignoreChangePolicy: z.boolean().default(false)
+  ignoreChangePolicy: z.boolean().default(false),
+  isPinned: z.boolean().default(false)
 });
 
 export type TSecretImports = z.infer<typeof SecretImportsSchema>;

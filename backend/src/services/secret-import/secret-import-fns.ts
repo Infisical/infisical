@@ -1,10 +1,11 @@
+import { Knex } from "knex";
 import RE2 from "re2";
 
 import { SecretType, TSecretImports, TSecrets, TSecretsV2 } from "@app/db/schemas";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { generateCacheKeyFromData } from "@app/lib/crypto/cache";
-import { throwIfAnySettledClientClosed, throwIfClientDisconnected } from "@app/lib/errors";
-import { groupBy, unique } from "@app/lib/fn";
+import { ConflictError, throwIfAnySettledClientClosed, throwIfClientDisconnected } from "@app/lib/errors";
+import { canonicalizeSecretPath, groupBy, unique } from "@app/lib/fn";
 
 import { TOrgDALFactory } from "../org/org-dal";
 import { TProjectFolderGrantDALFactory } from "../project-folder-grant/project-folder-grant-dal";
@@ -68,6 +69,53 @@ type TSecretImportSecretsV2 = {
 };
 
 export const LEVEL_BREAK = 10;
+
+// A second import of the same source adds nothing the first does not. A direct and a replicated import of one source
+// may coexist: replacing a direct import with a replicated one under a change policy adds the replicated import
+// before the direct one is removed. The folder lock serializes creates and repoints in the folder, so two concurrent
+// requests cannot both pass; rows written before this rule stay as they are.
+export const assertSourceNotImported = async (
+  {
+    folderDAL,
+    secretImportDAL
+  }: {
+    folderDAL: Pick<TSecretFolderDALFactory, "lockFoldersForUpdate">;
+    secretImportDAL: Pick<TSecretImportDALFactory, "findIncludingExpired">;
+  },
+  {
+    folderId,
+    folderPath,
+    sourceEnv,
+    sourcePath,
+    isReplication,
+    excludeImportId
+  }: {
+    folderId: string;
+    folderPath: string;
+    sourceEnv: { id: string; slug: string };
+    sourcePath: string;
+    isReplication: boolean;
+    excludeImportId?: string;
+  },
+  tx: Knex
+) => {
+  await folderDAL.lockFoldersForUpdate([folderId], tx);
+  const canonicalSourcePath = canonicalizeSecretPath(sourcePath);
+  const imports = await secretImportDAL.findIncludingExpired(folderId, tx);
+  const duplicate = imports.some(
+    (imp) =>
+      !imp.isReserved &&
+      imp.id !== excludeImportId &&
+      Boolean(imp.isReplication) === isReplication &&
+      imp.importEnv === sourceEnv.id &&
+      canonicalizeSecretPath(imp.importPath) === canonicalSourcePath
+  );
+  if (duplicate) {
+    throw new ConflictError({
+      message: `Folder '${folderPath}' already ${isReplication ? "replicates" : "imports"} secrets from '${canonicalSourcePath}' in environment '${sourceEnv.slug}'. Use the existing import instead of adding another.`
+    });
+  }
+};
 const getImportUniqKey = (envSlug: string, path: string) => `${envSlug}=${path}`;
 const RESERVED_IMPORT_REGEX = new RE2("/__reserve_replication_([a-f0-9-]{36})");
 

@@ -1298,6 +1298,10 @@ timezone, so pin day grouping and bound parameters to `'UTC'` or they follow the
 the table is a `ReplacingMergeTree`: a retried batch inserts the same `id` twice and the copy goes away
 only at some later merge, so read with `FINAL` when an exact count matters.
 
+### Secret Imports
+
+Read `src/services/secret-import-version/AGENTS.md` before touching secret import create, update, delete or the replication worker. New replicated imports are pinned imports (`secret_imports.isPinned`) with no reserved row, so `isReplication` alone no longer means an import replicates through a reserved folder; check `isPinned` to tell the two apart.
+
 ### Secret Read Activity
 
 `ee/services/secret-read-activity/` answers "who has read this secret" from its own month-partitioned

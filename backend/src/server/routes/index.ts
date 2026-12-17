@@ -444,6 +444,8 @@ import { secretBlindIndexDALFactory } from "@app/services/secret-blind-index/sec
 import { secretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
 import { secretFolderServiceFactory } from "@app/services/secret-folder/secret-folder-service";
 import { secretFolderVersionDALFactory } from "@app/services/secret-folder/secret-folder-version-dal";
+import { secretImportVersionDALFactory } from "@app/services/secret-import-version/secret-import-version-dal";
+import { secretImportVersionServiceFactory } from "@app/services/secret-import-version/secret-import-version-service";
 import { secretImportDALFactory } from "@app/services/secret-import/secret-import-dal";
 import { secretImportServiceFactory } from "@app/services/secret-import/secret-import-service";
 import { secretReminderRecipientsDALFactory } from "@app/services/secret-reminder-recipients/secret-reminder-recipients-dal";
@@ -616,6 +618,7 @@ export const registerRoutes = async (
   const folderDAL = secretFolderDALFactory(db);
   const folderVersionDAL = secretFolderVersionDALFactory(db);
   const secretImportDAL = secretImportDALFactory(db);
+  const secretImportVersionDAL = secretImportVersionDALFactory(db);
   const projectFolderGrantDAL = projectFolderGrantDALFactory(db);
   const secretVersionDAL = secretVersionDALFactory(db);
   const secretVersionTagDAL = secretVersionTagDALFactory(db);
@@ -2162,6 +2165,19 @@ export const registerRoutes = async (
     projectDAL,
     licenseService
   });
+  const secretImportVersionService = secretImportVersionServiceFactory({
+    secretImportDAL,
+    secretImportVersionDAL,
+    secretVersionV2BridgeDAL,
+    folderDAL,
+    projectEnvDAL,
+    projectDAL,
+    secretsPermissionService,
+    licenseService,
+    eventEmitter,
+    secretQueueService,
+    secretV2BridgeDAL
+  });
   const secretImportService = secretImportServiceFactory({
     secretsPermissionService,
     eventEmitter,
@@ -2178,7 +2194,8 @@ export const registerRoutes = async (
     secretQueueService,
     secretV2BridgeDAL,
     kmsDataKeyService,
-    keyStore
+    keyStore,
+    secretImportVersionService
   });
   const projectFolderGrantService = projectFolderGrantServiceFactory({
     secretsPermissionService,

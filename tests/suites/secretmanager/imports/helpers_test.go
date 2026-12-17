@@ -17,15 +17,17 @@ import (
 // importRow is one import of a folder as the import list returns it, reserved
 // replication imports included.
 type importRow struct {
-	ID                string
-	Env               string
-	Path              string
-	Position          int
-	Replication       bool
-	Reserved          bool
-	LastReplicated    *time.Time
-	ReplicationOK     bool
-	ReplicationStatus string
+	ID                 string
+	Env                string
+	Path               string
+	Position           int
+	Replication        bool
+	Pinned             bool
+	Reserved           bool
+	IgnoreChangePolicy bool
+	LastReplicated     *time.Time
+	ReplicationOK      bool
+	ReplicationStatus  string
 }
 
 func listImports(t *testing.T, proj *fixture.Project, env, folderPath string) []importRow {
@@ -40,14 +42,16 @@ func listImports(t *testing.T, proj *fixture.Project, env, folderPath string) []
 	rows := make([]importRow, 0, len(res.JSON200.SecretImports))
 	for _, imp := range res.JSON200.SecretImports {
 		row := importRow{
-			ID:             imp.Id.String(),
-			Env:            imp.ImportEnv.Slug,
-			Path:           imp.ImportPath,
-			Position:       int(imp.Position),
-			Replication:    imp.IsReplication != nil && *imp.IsReplication,
-			Reserved:       imp.IsReserved != nil && *imp.IsReserved,
-			LastReplicated: imp.LastReplicated,
-			ReplicationOK:  imp.IsReplicationSuccess != nil && *imp.IsReplicationSuccess,
+			ID:                 imp.Id.String(),
+			Env:                imp.ImportEnv.Slug,
+			Path:               imp.ImportPath,
+			Position:           int(imp.Position),
+			Replication:        imp.IsReplication != nil && *imp.IsReplication,
+			Pinned:             imp.IsPinned != nil && *imp.IsPinned,
+			Reserved:           imp.IsReserved != nil && *imp.IsReserved,
+			IgnoreChangePolicy: imp.IgnoreChangePolicy != nil && *imp.IgnoreChangePolicy,
+			LastReplicated:     imp.LastReplicated,
+			ReplicationOK:      imp.IsReplicationSuccess != nil && *imp.IsReplicationSuccess,
 		}
 		if imp.ReplicationStatus != nil {
 			row.ReplicationStatus = *imp.ReplicationStatus

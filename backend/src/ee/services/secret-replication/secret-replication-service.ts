@@ -274,8 +274,8 @@ export const secretReplicationServiceFactory = ({
       );
     }
 
-    let destinationReplicatedSecretImports = destinationSecretImports.filter(({ isReplication }) =>
-      Boolean(isReplication)
+    let destinationReplicatedSecretImports = destinationSecretImports.filter(
+      ({ isReplication, isPinned }) => Boolean(isReplication) && !isPinned
     );
     destinationReplicatedSecretImports = pickOnlyImportIds
       ? destinationReplicatedSecretImports.filter(({ id }) => pickOnlyImportIds?.includes(id))
