@@ -19,10 +19,7 @@ import {
 } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
-import {
-  CertificateDisplayName,
-  getCertificateDisplayName
-} from "@app/components/utilities/certificateDisplayUtils";
+import { CertificateDisplayName } from "@app/components/utilities/certificateDisplayUtils";
 import { truncateSerialNumber } from "@app/components/utilities/serialNumberUtils";
 import {
   Badge,
@@ -63,6 +60,7 @@ import {
   useProjectPermission,
   useUser
 } from "@app/context";
+import { getCertificateDisplayName } from "@app/helpers/certificateDisplay";
 import {
   canRenewOnExistingKeyPair,
   canRevokeAfterDeletion,
