@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Controller,
   type FieldValues,
@@ -30,6 +30,7 @@ import {
   DialogTitle
 } from "@infisical/cipher/ui/dialog";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
+import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field, FieldDescription } from "@infisical/cipher/ui/field";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
@@ -42,6 +43,7 @@ import {
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
+import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { Heading } from "@infisical/cipher/ui/text";
 
 import { getDynamicSecretProviderRuntimeMetadata } from "@app/components/dynamic-secrets/DynamicSecretProviderForm/runtimeMetadata";
@@ -52,6 +54,7 @@ import {
 import { DynamicSecretProviders } from "@app/hooks/api/dynamicSecret/types";
 import { ProviderLabel } from "@app/pages/v4/components/provider-label";
 
+import { errorMessage } from "../../../../access/toast";
 import { ProviderIcon } from "../../../../components/provider-icon";
 import type { Resource } from "../../secrets-model";
 import { useCreateBlock, useManagedBlock } from "../row-actions/permissions";
@@ -330,6 +333,7 @@ export function DynamicSecretFlow({
         path: item.path,
         name: item.name,
         provider: definition.label,
+        providerType: definition.provider,
         defaultTTL: item.defaultTTL,
         maxTTL: item.maxTTL || undefined,
         config: {
@@ -518,83 +522,63 @@ export function DynamicSecretFlow({
   );
 }
 
-const FAKE_INPUTS: Partial<Record<DynamicSecretProviders, Record<string, unknown>>> = {
-  [DynamicSecretProviders.SqlDatabase]: {
-    host: "fake-db.payments.internal",
-    database: "payments",
-    username: "fake-admin",
-    password: "fake-password"
-  }
-};
+type DynamicSecretConfig = NonNullable<DynamicSecretResource["config"]>;
 
-export const dynamicSecretDefinitionFor = (entry: DynamicSecretResource) =>
-  dynamicSecretFlowProviders.find((item) =>
-    entry.config ? item.provider === entry.config.type : item.label === entry.provider
-  ) ??
-  dynamicSecretFlowProviders.find((item) => item.provider === DynamicSecretProviders.SqlDatabase);
+const dynamicSecretDefinitionFor = (entry: DynamicSecretResource) => {
+  const type = entry.config?.type ?? entry.providerType;
+  return dynamicSecretFlowProviders.find((item) => item.provider === type);
+};
 
 const editContextFor = (
   entry: DynamicSecretResource,
+  config: DynamicSecretConfig,
   definition: DynamicSecretFlowProvider
-): DynamicSecretEditContext => {
-  const fallback = () => {
-    const defaults = definition.getDefaultValues({
-      projectSlug: entry.project,
-      secretPath: entry.path,
-      environments: [{ id: entry.environment, name: entry.environment, slug: entry.environment }],
-      isSingleEnvironmentMode: true
-    }) as {
-      inputs?: Record<string, unknown>;
-      usernameTemplate?: string | null;
-    };
-    return {
-      type: definition.provider,
-      inputs: { ...defaults.inputs, ...FAKE_INPUTS[definition.provider] },
-      usernameTemplate: defaults.usernameTemplate,
-      metadata: []
-    };
-  };
-  const config = entry.config ?? fallback();
-  return {
-    projectSlug: entry.project,
-    secretPath: entry.path,
-    environment: entry.environment,
-    dynamicSecret: {
-      id: entry.id,
-      name: entry.name,
-      type: definition.provider,
-      createdAt: entry.createdAt,
-      updatedAt: entry.updatedAt,
-      defaultTTL: entry.defaultTTL,
-      maxTTL: entry.maxTTL,
-      usernameTemplate: config.usernameTemplate,
-      metadata: config.metadata ?? [],
-      inputs: config.inputs
-    }
-  };
-};
+): DynamicSecretEditContext => ({
+  projectSlug: entry.project,
+  secretPath: entry.path,
+  environment: entry.environment,
+  dynamicSecret: {
+    id: entry.id,
+    name: entry.name,
+    type: definition.provider,
+    createdAt: entry.createdAt,
+    updatedAt: entry.updatedAt,
+    defaultTTL: entry.defaultTTL,
+    maxTTL: entry.maxTTL,
+    usernameTemplate: config.usernameTemplate,
+    metadata: config.metadata ?? [],
+    inputs: config.inputs
+  }
+});
 
 export function DynamicSecretEditSheet({
+  open,
   entry: openEntry,
+  loadError,
   onClose,
   onSave
 }: {
+  open: boolean;
   entry?: DynamicSecretResource;
+  loadError?: unknown;
   onClose: () => void;
   onSave: (entry: DynamicSecretResource, successMessage: string) => boolean;
 }) {
-  const entry = useLastDefined(openEntry);
+  const lastEntry = useLastDefined(openEntry);
+  const entry = open ? openEntry : lastEntry;
   const definition = entry && dynamicSecretDefinitionFor(entry);
-  const editContext = useMemo(
-    () => (entry && definition ? editContextFor(entry, definition) : undefined),
-    [definition, entry]
-  );
+  const loadedKey = entry?.config && definition ? `${entry.id}:${definition.provider}` : undefined;
   const definitionRef = useRef(definition?.edit);
+  const latestRef = useRef({ entry, definition });
   useLayoutEffect(() => {
     definitionRef.current = definition?.edit;
+    latestRef.current = { entry, definition };
   });
   const [discardOpen, setDiscardOpen] = useState(false);
   const [submitState, setSubmitState] = useState({ isDisabled: false, isPending: false });
+  const [loaded, setLoaded] = useState<
+    { key: string; context: DynamicSecretEditContext } | { key: string; error: unknown }
+  >();
   const form = useForm<FieldValues>({
     resolver: providerResolver(() => definitionRef.current),
     shouldFocusError: true
@@ -610,12 +594,24 @@ export function DynamicSecretEditSheet({
     );
 
   useEffect(() => {
-    if (!definition || !editContext) return undefined;
-    form.reset(definition.edit.getDefaultValues(editContext));
+    const { entry: latest, definition: latestDefinition } = latestRef.current;
+    if (!loadedKey || !latest?.config || !latestDefinition) return undefined;
+    const context = editContextFor(latest, latest.config, latestDefinition);
+    try {
+      form.reset(latestDefinition.edit.getDefaultValues(context));
+    } catch (error) {
+      setLoaded({ key: loadedKey, error });
+      return undefined;
+    }
     setSubmitState({ isDisabled: false, isPending: false });
+    setLoaded({ key: loadedKey, context });
     const timer = window.setTimeout(() => form.reset(form.getValues()), 0);
     return () => window.clearTimeout(timer);
-  }, [definition, editContext, form]);
+  }, [loadedKey, form]);
+  const loadState = loaded?.key === loadedKey ? loaded : undefined;
+  const editContext = loadState && "context" in loadState ? loadState.context : undefined;
+  const failure = loadError ?? (loadState && "error" in loadState ? loadState.error : undefined);
+  const isReady = Boolean(editContext);
 
   const context = useMemo<DynamicSecretFlowContext | undefined>(
     () =>
@@ -628,9 +624,14 @@ export function DynamicSecretEditSheet({
     [entry]
   );
 
+  let unavailable: string | undefined;
+  if (failure) unavailable = "The dynamic secret didn't load";
+  else if (entry && !definition) unavailable = "This provider can't be edited here";
+  else if (!isReady) unavailable = "Wait for the dynamic secret to load";
+
   const requestClose = () => (form.formState.isDirty ? setDiscardOpen(true) : onClose());
   const submit = form.handleSubmit((values) => {
-    if (!entry || !definition || !editContext) return;
+    if (!entry || !definition || !editContext || !isReady) return;
     const { data } = definition.edit.toPayload(values, editContext);
     const current = editContext.dynamicSecret.inputs;
     const saved = onSave(
@@ -656,30 +657,55 @@ export function DynamicSecretEditSheet({
   });
   const isPending = form.formState.isSubmitting || submitState.isPending;
 
+  let body: ReactNode;
+  if (failure)
+    body = (
+      <EmptyState
+        icon="alert"
+        title="Couldn't load this dynamic secret"
+        description={
+          loadError
+            ? errorMessage(loadError)
+            : "Its saved configuration is missing fields this form needs."
+        }
+      />
+    );
+  else if (entry && !definition)
+    body = (
+      <EmptyState icon="alert" title={`${entry.provider} dynamic secrets can't be edited here`} />
+    );
+  else if (!isReady || !definition || !context)
+    body = (
+      <>
+        <span role="status" className="sr-only">
+          Loading dynamic secret
+        </span>
+        <Skeleton lines={6} height={32} />
+      </>
+    );
+  else
+    body = (
+      <FormProvider {...form}>
+        <form id={EDIT_FORM_ID} onSubmit={submit} autoComplete="off" noValidate>
+          <DynamicSecretFormSections
+            key={entry?.id}
+            mode="edit"
+            definition={definition}
+            context={context}
+            setSubmitState={(state) => setSubmitState((current) => ({ ...current, ...state }))}
+          />
+        </form>
+      </FormProvider>
+    );
+
   return (
     <>
-      <Sheet open={Boolean(openEntry)} onOpenChange={(next) => !next && requestClose()}>
+      <Sheet open={open} onOpenChange={(next) => !next && requestClose()}>
         <SheetContent className="w-full data-[side=right]:sm:max-w-3xl">
           <SheetHeader>
             <SheetTitle>Edit dynamic secret</SheetTitle>
           </SheetHeader>
-          <SheetBody>
-            {definition && context && (
-              <FormProvider {...form}>
-                <form id={EDIT_FORM_ID} onSubmit={submit} autoComplete="off" noValidate>
-                  <DynamicSecretFormSections
-                    key={entry?.id}
-                    mode="edit"
-                    definition={definition}
-                    context={context}
-                    setSubmitState={(state) =>
-                      setSubmitState((current) => ({ ...current, ...state }))
-                    }
-                  />
-                </form>
-              </FormProvider>
-            )}
-          </SheetBody>
+          <SheetBody>{body}</SheetBody>
           <SheetFooter>
             <Inline gap={8} justify="end">
               <Button
@@ -696,6 +722,7 @@ export function DynamicSecretEditSheet({
                 loading={isPending}
                 disabledReason={
                   editBlock ??
+                  unavailable ??
                   (submitState.isDisabled ? "Complete the required fields first" : undefined)
                 }
               >
