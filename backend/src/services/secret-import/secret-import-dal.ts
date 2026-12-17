@@ -338,6 +338,33 @@ export const secretImportDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findPinnedByFolderIds = async (folderIds: string[], tx?: Knex) => {
+    try {
+      if (!folderIds.length) return [];
+      const docs = await (tx || db.replicaNode())(TableName.SecretImport)
+        .whereIn("folderId", folderIds)
+        .where("isPinned", true)
+        .join(TableName.Environment, `${TableName.SecretImport}.importEnv`, `${TableName.Environment}.id`)
+        .join(TableName.Project, `${TableName.Environment}.projectId`, `${TableName.Project}.id`)
+        .whereNull(`${TableName.Environment}.deleteAfter`)
+        .whereNull(`${TableName.Project}.deleteAfter`)
+        .select(
+          db.ref("*").withSchema(TableName.SecretImport) as unknown as keyof TSecretImports,
+          db.ref("slug").withSchema(TableName.Environment),
+          db.ref("name").withSchema(TableName.Environment),
+          db.ref("id").withSchema(TableName.Environment).as("envId"),
+          db.ref("projectId").withSchema(TableName.Environment).as("envProjectId")
+        )
+        .orderBy("position", "asc");
+      return docs.map(({ envId, envProjectId, slug, name, ...el }) => ({
+        ...el,
+        importEnv: { id: envId, slug, name, projectId: envProjectId }
+      }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find pinned secret imports" });
+    }
+  };
+
   // checks whether any of the given folders contains a real (non-replication, non-reserved) secret import.
   // returns the folderId of the first match so callers can resolve its path, or undefined if none exist.
   const findImportByFolderIds = async (folderIds: string[], tx?: Knex) => {
@@ -784,6 +811,7 @@ export const secretImportDALFactory = (db: TDbClient) => {
     countByFolderId,
     findFolderPastLimitOnSourceRestore,
     findByFolderIds,
+    findPinnedByFolderIds,
     findImportByFolderIds,
     findFolderIdsWithImports,
     findFolderIdsWithDirectSameProjectImports,

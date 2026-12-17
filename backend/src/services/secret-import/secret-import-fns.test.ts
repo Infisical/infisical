@@ -261,3 +261,146 @@ describe("fnSecretsFromImports", () => {
     expect(findByFolderIds).not.toHaveBeenCalled();
   });
 });
+
+describe("fnSecretsV2FromImports with pinned imports", () => {
+  type PinnedImports = Awaited<
+    ReturnType<NonNullable<Args["secretImportVersionService"]>["getSecretsFromPinnedImports"]>
+  >;
+
+  const pinnedImport = (id: string, importFolderId: string, position: number, keys: string[]) =>
+    ({
+      id,
+      importId: id,
+      importFolderId,
+      folderId: `source-of-${id}`,
+      secretPath: `/${id}`,
+      environment: "staging",
+      accessScope: { environment: "staging", secretPath: `/${id}` },
+      environmentInfo: { id: "env-staging", slug: "staging", name: "Staging" },
+      crossProjectImport: false,
+      position,
+      secrets: keys.map((key) => ({ id: key, key, secretKey: key, secretValue: `pinned-${key}`, secretPath: "/app" }))
+    }) as unknown as PinnedImports[number];
+
+  type UnpinnedImports = Awaited<
+    ReturnType<NonNullable<Args["secretImportVersionService"]>["findUnpinnedImportsInPinnedChains"]>
+  >;
+
+  const pinnedService = (byFolderId: Record<string, PinnedImports>, unpinnedImports: UnpinnedImports = {}) => ({
+    getSecretsFromPinnedImports: vi.fn(async ({ folderIds }: { folderIds: string[] }) =>
+      folderIds.flatMap((folderId) => byFolderId[folderId] ?? [])
+    ),
+    findUnpinnedImportsInPinnedChains: vi.fn(async (sourceFolderIds: string[]) =>
+      Object.fromEntries(
+        sourceFolderIds.flatMap((folderId) =>
+          unpinnedImports[folderId] ? [[folderId, unpinnedImports[folderId]]] : []
+        )
+      )
+    )
+  });
+
+  it("returns the pinned imports of the folders being read in position order with the direct imports", async () => {
+    const { args } = makeArgs();
+    args.secretImports[0].position = 2;
+    const secretImportVersionService = pinnedService({
+      "root-folder": [
+        pinnedImport("pinned-first", "root-folder", 1, ["P1"]),
+        pinnedImport("pinned-last", "root-folder", 3, ["P3"])
+      ]
+    });
+
+    const imports = await fnSecretsV2FromImports({ ...args, secretImportVersionService, folderIds: ["root-folder"] });
+
+    expect(imports.map(({ id }) => id)).toEqual(["pinned-first", "import", "pinned-last"]);
+    expect(imports[0].secrets.map((s) => s.secretValue)).toEqual(["pinned-P1"]);
+    expect(imports[0]).not.toHaveProperty("position");
+  });
+
+  it("adds the pinned secrets of a directly imported folder to that import", async () => {
+    const { args } = makeArgs();
+    const secretImportVersionService = pinnedService({
+      "shared-folder": [pinnedImport("pinned-in-shared", "shared-folder", 1, ["C"])]
+    });
+
+    const imports = await fnSecretsV2FromImports({ ...args, secretImportVersionService, folderIds: ["root-folder"] });
+
+    expect(imports).toHaveLength(1);
+    expect(secretImportVersionService.getSecretsFromPinnedImports).toHaveBeenCalledTimes(1);
+    expect(secretImportVersionService.getSecretsFromPinnedImports).toHaveBeenCalledWith(
+      expect.objectContaining({ folderIds: ["root-folder", "shared-folder"] })
+    );
+    expect(imports[0].secrets.map((s) => s.key)).toEqual(["A", "B", "C"]);
+    expect(imports[0].secrets[2]).toMatchObject({ secretValue: "pinned-C", secretPath: "" });
+  });
+
+  it("expands references in pinned values like any other imported value", async () => {
+    const { args } = makeArgs({ expandSecretReferences: async ({ secretKey }) => `expanded-${secretKey}` });
+    const secretImportVersionService = pinnedService({
+      "root-folder": [pinnedImport("pinned", "root-folder", 2, ["P"])]
+    });
+
+    const imports = await fnSecretsV2FromImports({ ...args, secretImportVersionService, folderIds: ["root-folder"] });
+
+    expect(imports[1].secrets.map((s) => s.secretValue)).toEqual(["expanded-P"]);
+  });
+
+  it("counts pinned rows in the running total it reports", async () => {
+    const reported: number[] = [];
+    const { args } = makeArgs({ onSecretsLoaded: (count) => reported.push(count) });
+    const secretImportVersionService = {
+      getSecretsFromPinnedImports: vi.fn(
+        async ({ folderIds, onSecretsLoaded }: { folderIds: string[]; onSecretsLoaded?: (count: number) => void }) => {
+          if (!folderIds.includes("root-folder")) return [];
+          onSecretsLoaded?.(3);
+          return [pinnedImport("pinned", "root-folder", 2, ["P1", "P2", "P3"])];
+        }
+      ),
+      findUnpinnedImportsInPinnedChains: vi.fn(async () => ({}))
+    };
+
+    await fnSecretsV2FromImports({ ...args, secretImportVersionService, folderIds: ["root-folder"] });
+
+    expect(reported).toEqual([2, 5]);
+  });
+
+  it("adds the secrets of an import that is not pinned in a pinned import's chain after the pinned secrets", async () => {
+    const { args } = makeArgs();
+    const unpinnedImport = { ...args.secretImports[0], id: "unpinned", folderId: "source-of-pinned" };
+    const secretImportVersionService = pinnedService(
+      { "root-folder": [pinnedImport("pinned", "root-folder", 1, ["P"])] },
+      { "source-of-pinned": [unpinnedImport] as UnpinnedImports[string] }
+    );
+
+    const imports = await fnSecretsV2FromImports({
+      ...args,
+      secretImports: [],
+      secretImportVersionService,
+      folderIds: ["root-folder"],
+      importAccessScopeByFolderId: new Map([["root-folder", { environment: "dev", secretPath: "/app" }]])
+    });
+
+    expect(imports.map(({ id }) => id)).toEqual(["pinned"]);
+    expect(imports[0].secrets.map((s) => s.key)).toEqual(["P", "A", "B"]);
+    expect(imports[0].secrets[1]).toMatchObject({ secretPath: "/app" });
+    expect(secretImportVersionService.findUnpinnedImportsInPinnedChains).toHaveBeenCalledTimes(1);
+    expect(secretImportVersionService.findUnpinnedImportsInPinnedChains).toHaveBeenCalledWith(["source-of-pinned"]);
+  });
+
+  it("does not look for imports that are not pinned when the read involves no pinned import", async () => {
+    const { args } = makeArgs();
+    const secretImportVersionService = pinnedService({});
+
+    await fnSecretsV2FromImports({ ...args, secretImportVersionService, folderIds: ["root-folder"] });
+
+    expect(secretImportVersionService.findUnpinnedImportsInPinnedChains).not.toHaveBeenCalled();
+  });
+
+  it("returns only the direct imports when no pinned import service is passed", async () => {
+    const { args } = makeArgs();
+
+    const imports = await fnSecretsV2FromImports({ ...args, folderIds: ["root-folder"] });
+
+    expect(imports.map(({ id }) => id)).toEqual(["import"]);
+    expect(imports[0].secrets.map((s) => s.key)).toEqual(["A", "B"]);
+  });
+});

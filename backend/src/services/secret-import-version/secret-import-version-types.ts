@@ -3,6 +3,7 @@ import { TEventEmitter } from "@app/lib/knex/event-emitter";
 
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
 import { TSecretImportDALFactory } from "../secret-import/secret-import-dal";
+import { TSecretImportSecretsV2 } from "../secret-import/secret-import-fns";
 import {
   TCreateSecretImportDTO,
   TDeleteSecretImportDTO,
@@ -80,4 +81,43 @@ export type TFnFindPinnedImportOrThrow = {
   secretImportDAL: Pick<TSecretImportDALFactory, "findOne">;
   folderId: string;
   id: string;
+};
+
+export type TPinnedSecretVersion = Awaited<
+  ReturnType<TSecretImportVersionDALFactory["findPinnedVersionsByImportIds"]>
+>[number];
+
+export type TPinnedImportedSecret = TSecretImportSecretsV2["secrets"][number] & {
+  secretPath: string;
+  tags: { id: string; slug: string; name: string; color?: string | null }[];
+};
+
+export type TPinnedImportSecrets = TSecretImportSecretsV2 & { position: number };
+
+export type TUnpinnedImport = Awaited<ReturnType<TSecretImportDALFactory["findByFolderIds"]>>[number];
+
+export type TGetSecretsFromPinnedImportsDTO = {
+  folderIds: string[];
+  decryptor: (value?: Buffer | null) => string;
+  viewSecretValue: boolean;
+  hasSecretAccess: (environment: string, secretPath: string, secretName: string, secretTagSlugs: string[]) => boolean;
+  importAccessScopeByFolderId?: Map<string, { environment: string; secretPath: string }>;
+  abortSignal?: AbortSignal;
+  onSecretsLoaded?: (loadedSecretCount: number) => void;
+};
+
+export type TFnResolvePinnedKeyWinners = {
+  secretImportDAL: Pick<TSecretImportDALFactory, "findPinnedByFolderIds">;
+  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "find">;
+  folderDAL: Pick<TSecretFolderDALFactory, "findByManySecretPath">;
+  sourceFolderId?: string;
+  versions: TPinnedSecretVersion[];
+};
+
+export type TFnToPinnedImportedSecret = {
+  version: TPinnedSecretVersion;
+  decryptor: (value?: Buffer | null) => string;
+  viewSecretValue: boolean;
+  environment: string;
+  secretPath: string;
 };

@@ -17,8 +17,25 @@ folder.
 - **Pins are written in three places, all holding `folderDAL.lockFoldersForUpdate` on the destination folder**: the
   create and repoint transactions (`pinSourceVersions`) and the `QueueName.SecretImportPinReconcile` worker
   (`secret-import-version-queue.ts`, `reconcileImportPins`). A new writer must take the same lock, or a repoint and a
-  reconcile can interleave and leave pins from the old source. No read path uses pins yet: every import read still
-  filters `isReplication = false`, so a pinned import contributes no secrets.
+  reconcile can interleave and leave pins from the old source.
+- **API reads serve pins through `fnSecretsV2FromImports`**, which calls `getSecretsFromPinnedImports` when it is given
+  `secretImportVersionService` and the `folderIds` being read. The import queries keep filtering
+  `isReplication = false`, so a caller that does not pass the service gets no pinned secrets: `secretV2BridgeService`
+  (`getSecrets`, `getSecretByName`) and `secretImportService.getRawSecretsFromImports` pass it, integrations, secret
+  syncs and Relative-mode reference expansion (`createFetchFolderSecretsWithImports`) don't yet. Only code that runs
+  for `shouldUseSecretV2Bridge` projects may pass it, since pins point at `secret_versions_v2`.
+- **A pinned secret is read from its version row**, never from `secrets_v2`, and is reported with the source secret's
+  id and the tags of that version (`secret_version_v2_tag`). The read checks access against the import's source
+  environment and path with those tags, as a direct import does, so don't drop them.
+- **Imports that are not pinned in a pinned import's chain are resolved live at read time** (temporary, until direct
+  imports are converted to pinned imports). Pins skip a direct import, or a legacy reserved row, sitting in the source
+  folder or further down the chain of pinned imports, so `fnSecretsV2FromImports` finds them with
+  `findUnpinnedImportsInPinnedChains` and adds their secrets after the pinned ones. Those values are not pinned: they
+  change with their source, even under a change policy. `getImportsMultiEnv` reports such a pinned import with
+  `hasNestedImports: true` and no count. Remove all three together; each carries the same TODO.
+- **One pinned import can hold two pins with the same key** (two secret ids). `resolvePinnedKeyWinners` returns one:
+  the source folder's own secret, otherwise the one pinned by the last pinned import in the source folder, repeated
+  down the chain. Any other read of pins must go through it, or it returns both.
 - **Pins cover every secret the source folder resolves** (`resolveSourcePins`): its own shared secrets at their latest
   version, plus whatever the imports sitting in the source folder pin. No personal overrides. A direct import in the
   source folder has no pins, so nothing chains through it.

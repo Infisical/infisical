@@ -2206,7 +2206,8 @@ export const registerRoutes = async (
     secretV2BridgeDAL,
     kmsDataKeyService,
     keyStore,
-    secretImportVersionService
+    secretImportVersionService,
+    secretImportVersionDAL
   });
   const projectFolderGrantService = projectFolderGrantServiceFactory({
     secretsPermissionService,
@@ -2265,6 +2266,7 @@ export const registerRoutes = async (
     secretTagDAL,
     projectEnvDAL,
     secretImportDAL,
+    secretImportVersionService,
     secretChangePolicyService,
     secretChangeRequestService,
     kmsDataKeyService,

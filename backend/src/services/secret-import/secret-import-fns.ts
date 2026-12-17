@@ -11,12 +11,19 @@ import { TOrgDALFactory } from "../org/org-dal";
 import { TProjectFolderGrantDALFactory } from "../project-folder-grant/project-folder-grant-dal";
 import { ResourceMetadataWithEncryptionDTO } from "../resource-metadata/resource-metadata-schema";
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
+import { TSecretImportVersionServiceFactory } from "../secret-import-version/secret-import-version-service";
+import { TUnpinnedImport } from "../secret-import-version/secret-import-version-types";
 import { throwIfAnySettledExpansionTooLarge } from "../secret-v2-bridge/secret-reference-fns";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretDALFactory } from "../secret/secret-dal";
 import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "../secret/secret-fns";
 import { PersonalOverridesBehavior, SecretsOrderBy } from "../secret/secret-types";
 import { TSecretImportDALFactory } from "./secret-import-dal";
+import {
+  TFnAddPinnedImportSecrets,
+  TFnAddUnpinnedImportSecretsInPinnedChains,
+  TPinnedSecretList
+} from "./secret-import-types";
 
 type TSecretImportSecrets = {
   secretPath: string;
@@ -31,7 +38,7 @@ type TSecretImportSecrets = {
   secrets: (TSecrets & { workspace: string; environment: string; _id: string })[];
 };
 
-type TSecretImportSecretsV2 = {
+export type TSecretImportSecretsV2 = {
   secretPath: string;
   environment: string;
   accessScope: {
@@ -308,6 +315,85 @@ export const fnSecretsFromImports = async ({
   return secrets;
 };
 
+const addPinnedImportSecrets = async ({
+  processedImports,
+  rootSecretImports,
+  folderIds,
+  secretImportVersionService,
+  importAccessScopeByFolderId,
+  ...pinnedReadOptions
+}: TFnAddPinnedImportSecrets) => {
+  const readFolderIds = new Set(folderIds);
+  const getReadSecretPath = (importFolderId: string) =>
+    importAccessScopeByFolderId?.get(importFolderId)?.secretPath ?? "";
+  const directImportsBySourceFolderId = groupBy(
+    processedImports.filter(({ crossProjectImport, folderId }) => !crossProjectImport && folderId),
+    (directImport) => directImport.folderId as string
+  );
+  const pinnedImports = await secretImportVersionService.getSecretsFromPinnedImports({
+    ...pinnedReadOptions,
+    importAccessScopeByFolderId,
+    folderIds: unique([...readFolderIds, ...Object.keys(directImportsBySourceFolderId)])
+  });
+
+  const positionByImportId = new Map(rootSecretImports.map(({ id, position }) => [id, position]));
+  const pinnedSecretLists: TPinnedSecretList[] = [];
+  pinnedImports.forEach(({ position, ...pinnedImport }) => {
+    directImportsBySourceFolderId[pinnedImport.importFolderId]?.forEach((directImport) => {
+      const secretPath = getReadSecretPath(directImport.importFolderId);
+      directImport.secrets.push(...pinnedImport.secrets.map((pinnedSecret) => ({ ...pinnedSecret, secretPath })));
+      pinnedSecretLists.push({
+        pinnedSourceFolderId: pinnedImport.folderId,
+        secrets: directImport.secrets,
+        secretPath
+      });
+    });
+    if (readFolderIds.has(pinnedImport.importFolderId)) {
+      positionByImportId.set(pinnedImport.id, position);
+      processedImports.push(pinnedImport);
+      pinnedSecretLists.push({
+        pinnedSourceFolderId: pinnedImport.folderId,
+        secrets: pinnedImport.secrets,
+        secretPath: getReadSecretPath(pinnedImport.importFolderId)
+      });
+    }
+  });
+  processedImports.sort((a, b) => (positionByImportId.get(a.id) ?? 0) - (positionByImportId.get(b.id) ?? 0));
+
+  return pinnedSecretLists;
+};
+
+// TODO: remove once direct imports are converted to pinned imports, together with its call and the
+// `resolveUnpinnedImportsInPinnedChains` parameter of fnSecretsV2FromImports. Until then a pinned import can sit over a
+// folder, or a chain of pinned imports, that holds imports that are not pinned. Their secrets are not in the pins, so
+// they are resolved live here and added after the pinned secrets, like the nested imports of a direct import.
+const addUnpinnedImportSecretsInPinnedChains = async ({
+  pinnedSecretLists,
+  secretImportVersionService,
+  resolveUnpinnedImports
+}: TFnAddUnpinnedImportSecretsInPinnedChains) => {
+  if (!pinnedSecretLists.length) return;
+  const unpinnedImportsBySourceFolderId = await secretImportVersionService.findUnpinnedImportsInPinnedChains(
+    unique(pinnedSecretLists.flatMap(({ pinnedSourceFolderId }) => pinnedSourceFolderId ?? []))
+  );
+  const getUnpinnedImportKey = ({ importEnv, importPath }: TUnpinnedImport) =>
+    getImportUniqKey(importEnv.slug, importPath);
+  const unpinnedImports = unique(Object.values(unpinnedImportsBySourceFolderId).flat(), getUnpinnedImportKey);
+  if (!unpinnedImports.length) return;
+
+  const resolvedUnpinnedImports = await resolveUnpinnedImports(unpinnedImports);
+  const unpinnedImportKeyById = new Map(unpinnedImports.map((imp) => [imp.id, getUnpinnedImportKey(imp)]));
+  const resolvedSecretsByImportKey = new Map(
+    resolvedUnpinnedImports.map(({ id, secrets }) => [unpinnedImportKeyById.get(id), secrets])
+  );
+  pinnedSecretLists.forEach(({ pinnedSourceFolderId, secrets, secretPath }) => {
+    (unpinnedImportsBySourceFolderId[pinnedSourceFolderId ?? ""] ?? []).forEach((unpinnedImport) => {
+      const resolvedSecrets = resolvedSecretsByImportKey.get(getUnpinnedImportKey(unpinnedImport)) ?? [];
+      secrets.push(...resolvedSecrets.map((resolvedSecret) => ({ ...resolvedSecret, secretPath })));
+    });
+  });
+};
+
 /* eslint-disable no-await-in-loop, no-continue */
 export const fnSecretsV2FromImports = async ({
   secretImports: rootSecretImports,
@@ -327,11 +413,20 @@ export const fnSecretsV2FromImports = async ({
   actorOrgId,
   orgDAL,
   abortSignal,
-  onSecretsLoaded
+  onSecretsLoaded,
+  secretImportVersionService,
+  folderIds,
+  resolveUnpinnedImportsInPinnedChains = true
 }: {
   secretImports: (Omit<TSecretImports, "importEnv"> & {
     importEnv: { id: string; slug: string; name: string; projectId?: string };
   })[];
+  secretImportVersionService?: Pick<
+    TSecretImportVersionServiceFactory,
+    "getSecretsFromPinnedImports" | "findUnpinnedImportsInPinnedChains"
+  >;
+  folderIds?: string[];
+  resolveUnpinnedImportsInPinnedChains?: boolean;
   folderDAL: Pick<TSecretFolderDALFactory, "findByManySecretPath">;
   viewSecretValue: boolean;
   secretDAL: Pick<TSecretV2BridgeDALFactory, "find" | "findByFolderIds">;
@@ -356,7 +451,7 @@ export const fnSecretsV2FromImports = async ({
   abortSignal?: AbortSignal;
   // Called with the running total of rows loaded, after each import level loads and before it is decrypted
   onSecretsLoaded?: (loadedSecretCount: number) => void;
-}) => {
+}): Promise<TSecretImportSecretsV2[]> => {
   const cyclicDetector = new Set();
   let loadedSecretCount = 0;
   // Cache decryptors per source project to avoid redundant KMS calls across loop iterations
@@ -595,6 +690,52 @@ export const fnSecretsV2FromImports = async ({
     });
   }
   /* eslint-enable */
+  if (secretImportVersionService) {
+    const pinnedSecretLists = await addPinnedImportSecrets({
+      processedImports,
+      rootSecretImports,
+      folderIds,
+      secretImportVersionService,
+      decryptor,
+      viewSecretValue,
+      hasSecretAccess,
+      importAccessScopeByFolderId,
+      abortSignal,
+      onSecretsLoaded: (pinnedSecretCount) => {
+        loadedSecretCount += pinnedSecretCount;
+        onSecretsLoaded?.(loadedSecretCount);
+      }
+    });
+    if (resolveUnpinnedImportsInPinnedChains) {
+      await addUnpinnedImportSecretsInPinnedChains({
+        pinnedSecretLists,
+        secretImportVersionService,
+        resolveUnpinnedImports: (unpinnedImports) =>
+          fnSecretsV2FromImports({
+            secretImports: unpinnedImports,
+            folderDAL,
+            secretDAL,
+            secretImportDAL,
+            decryptor,
+            hasSecretAccess,
+            importAccessScopeByFolderId,
+            viewSecretValue,
+            userId,
+            personalOverridesBehavior,
+            projectId,
+            projectFolderGrantDAL,
+            kmsDataKeyService,
+            actorOrgId,
+            orgDAL,
+            abortSignal,
+            onSecretsLoaded: (unpinnedSecretCount) => onSecretsLoaded?.(loadedSecretCount + unpinnedSecretCount),
+            secretImportVersionService,
+            resolveUnpinnedImportsInPinnedChains: false
+          })
+      });
+    }
+  }
+
   if (expandSecretReferences) {
     throwIfClientDisconnected(abortSignal);
     const settledImports = await Promise.allSettled(

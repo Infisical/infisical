@@ -56,6 +56,7 @@ import { TReminderServiceFactory } from "../reminder/reminder-types";
 import { TResourceMetadataDALFactory } from "../resource-metadata/resource-metadata-dal";
 import { ResourceMetadataWithEncryptionDTO } from "../resource-metadata/resource-metadata-schema";
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
+import { TSecretImportVersionServiceFactory } from "../secret-import-version/secret-import-version-service";
 import { TSecretImportDALFactory } from "../secret-import/secret-import-dal";
 import {
   countImportedSecrets,
@@ -174,6 +175,10 @@ type TSecretV2BridgeServiceFactoryDep = {
     | "findSecretPathByFolderIds"
   >;
   secretImportDAL: Pick<TSecretImportDALFactory, "find" | "findByFolderIds" | "findByIds">;
+  secretImportVersionService: Pick<
+    TSecretImportVersionServiceFactory,
+    "getSecretsFromPinnedImports" | "findUnpinnedImportsInPinnedChains"
+  >;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets" | "handleSecretReminder" | "removeSecretReminder">;
   secretChangePolicyService: Pick<TSecretChangePolicyServiceFactory, "getSecretApprovalPolicy">;
   secretChangeRequestService: Pick<TSecretChangeRequestServiceFactory, "createSecretApprovalRequestV2Bridge">;
@@ -216,6 +221,7 @@ export const secretV2BridgeServiceFactory = ({
   secretsPermissionService,
   secretQueueService,
   secretImportDAL,
+  secretImportVersionService,
   secretVersionTagDAL,
   secretChangePolicyService,
   secretChangeRequestService,
@@ -1713,6 +1719,8 @@ export const secretV2BridgeServiceFactory = ({
         secretDAL,
         folderDAL,
         secretImportDAL,
+        secretImportVersionService,
+        folderIds: paths.map((folderPath) => folderPath.folderId),
         userId: expandPersonalOverrides ? actor.principal.id : undefined,
         personalOverridesBehavior,
         expandSecretReferences:
@@ -2013,6 +2021,8 @@ export const secretV2BridgeServiceFactory = ({
           secretDAL,
           folderDAL,
           secretImportDAL,
+          secretImportVersionService,
+          folderIds: [folderId],
           userId: secretType === SecretType.Personal ? actor.principal.id : undefined,
           personalOverridesBehavior:
             secretType === SecretType.Personal ? PersonalOverridesBehavior.Priority : undefined,

@@ -7,7 +7,9 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
-import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
+import { MAX_REPLICATION_DEPTH } from "@app/ee/services/secret-replication/secret-replication-constants";
+import { BadRequestError, ConflictError, NotFoundError, throwIfClientDisconnected } from "@app/lib/errors";
+import { groupBy, unique } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 
@@ -24,11 +26,16 @@ import {
   assertPinnedImportNotCyclic,
   emitPinnedImportModified,
   findPinnedImportOrThrow,
-  pinSourceVersions
+  pinSourceVersions,
+  resolvePinnedKeyWinners,
+  toPinnedImportedSecret
 } from "./secret-import-version-fns";
 import {
   TCreatePinnedSecretImportDTO,
   TDeletePinnedSecretImportDTO,
+  TGetSecretsFromPinnedImportsDTO,
+  TPinnedImportSecrets,
+  TUnpinnedImport,
   TUpdatePinnedSecretImportDTO
 } from "./secret-import-version-types";
 
@@ -44,10 +51,15 @@ type TSecretImportVersionServiceFactoryDep = {
     | "update"
     | "delete"
     | "updateAllPosition"
+    | "findByFolderIds"
+    | "findPinnedByFolderIds"
   >;
-  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "batchInsert" | "delete" | "findPinsByImportFolderId">;
+  secretImportVersionDAL: Pick<
+    TSecretImportVersionDALFactory,
+    "batchInsert" | "delete" | "find" | "findPinsByImportFolderId" | "findPinnedVersionsByImportIds"
+  >;
   secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestSharedVersionsByFolderId">;
-  folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath" | "lockFoldersForUpdate">;
+  folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath" | "findByManySecretPath" | "lockFoldersForUpdate">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "findBySlugs" | "findById">;
   projectDAL: Pick<TProjectDALFactory, "checkProjectUpgradeStatus">;
   secretsPermissionService: Pick<TSecretsPermissionService, "getSecretsPermission">;
@@ -381,5 +393,125 @@ export const secretImportVersionServiceFactory = ({
     return secImport;
   };
 
-  return { createImport, updateImport, deleteImport };
+  const getSecretsFromPinnedImports = async ({
+    folderIds,
+    decryptor,
+    viewSecretValue,
+    hasSecretAccess,
+    importAccessScopeByFolderId,
+    abortSignal,
+    onSecretsLoaded
+  }: TGetSecretsFromPinnedImportsDTO) => {
+    const pinnedImports = await secretImportDAL.findPinnedByFolderIds(folderIds);
+    if (!pinnedImports.length) return [];
+
+    const sourceFolders = await folderDAL.findByManySecretPath(
+      pinnedImports.map(({ importEnv, importPath }) => ({ envId: importEnv.id, secretPath: importPath }))
+    );
+    const pinnedVersions = await secretImportVersionDAL.findPinnedVersionsByImportIds(
+      pinnedImports.map(({ id }) => id)
+    );
+    onSecretsLoaded?.(pinnedVersions.length);
+    throwIfClientDisconnected(abortSignal);
+
+    const pinnedVersionsByImportId = groupBy(pinnedVersions, (version) => version.secretImportId);
+    const pinnedImportSecrets: TPinnedImportSecrets[] = [];
+    for (const [index, { id, folderId, importEnv, importPath, position }] of pinnedImports.entries()) {
+      const sourceFolderId = sourceFolders[index]?.id;
+      // eslint-disable-next-line no-await-in-loop
+      const versions = await resolvePinnedKeyWinners({
+        secretImportDAL,
+        secretImportVersionDAL,
+        folderDAL,
+        sourceFolderId,
+        versions: pinnedVersionsByImportId[id] ?? []
+      });
+      const secretPath = importAccessScopeByFolderId?.get(folderId)?.secretPath ?? "";
+      pinnedImportSecrets.push({
+        secretPath: importPath,
+        environment: importEnv.slug,
+        accessScope: { environment: importEnv.slug, secretPath: importPath },
+        environmentInfo: importEnv,
+        folderId: sourceFolderId,
+        id,
+        importId: id,
+        importFolderId: folderId,
+        crossProjectImport: false,
+        position,
+        secrets: versions
+          .filter((version) =>
+            hasSecretAccess(
+              importEnv.slug,
+              importPath,
+              version.key,
+              version.tags.map((tag) => tag.slug)
+            )
+          )
+          .map((version) =>
+            toPinnedImportedSecret({ version, decryptor, viewSecretValue, environment: importEnv.slug, secretPath })
+          )
+      });
+    }
+    return pinnedImportSecrets;
+  };
+
+  // TODO: remove once direct imports are converted to pinned imports. Until then the source folder of a pinned import,
+  // or a folder further down its chain of pinned imports, can hold imports that are not pinned. Their secrets are not
+  // in the pins, so reads find those imports here and resolve them live.
+  const findUnpinnedImportsInPinnedChains = async (sourceFolderIds: string[]) => {
+    const unpinnedImportsBySourceFolderId: Record<string, TUnpinnedImport[]> = {};
+    const visitedChainFolders = new Set<string>();
+    let chainFolders = sourceFolderIds.map((sourceFolderId) => ({ sourceFolderId, folderId: sourceFolderId }));
+    for (let depth = 0; chainFolders.length && depth <= MAX_REPLICATION_DEPTH; depth += 1) {
+      chainFolders = chainFolders.filter(({ sourceFolderId, folderId }) => {
+        const chainFolderKey = `${sourceFolderId}:${folderId}`;
+        if (visitedChainFolders.has(chainFolderKey)) return false;
+        visitedChainFolders.add(chainFolderKey);
+        return true;
+      });
+      const folderIds = unique(chainFolders.map(({ folderId }) => folderId));
+      if (!folderIds.length) break;
+
+      // eslint-disable-next-line no-await-in-loop
+      const [unpinnedImports, pinnedImports] = await Promise.all([
+        secretImportDAL.findByFolderIds(folderIds),
+        secretImportDAL.findPinnedByFolderIds(folderIds)
+      ]);
+      const unpinnedImportsByFolderId = groupBy(unpinnedImports, (unpinnedImport) => unpinnedImport.folderId);
+      const pinnedImportsByFolderId = groupBy(pinnedImports, (pinnedImport) => pinnedImport.folderId);
+      chainFolders.forEach(({ sourceFolderId, folderId }) => {
+        const unpinnedImportsInFolder = unpinnedImportsByFolderId[folderId];
+        if (!unpinnedImportsInFolder?.length) return;
+        unpinnedImportsBySourceFolderId[sourceFolderId] = [
+          ...(unpinnedImportsBySourceFolderId[sourceFolderId] ?? []),
+          ...unpinnedImportsInFolder
+        ];
+      });
+
+      const chainedImports = chainFolders.flatMap(({ sourceFolderId, folderId }) =>
+        (pinnedImportsByFolderId[folderId] ?? []).map((pinnedImport) => ({ sourceFolderId, pinnedImport }))
+      );
+      if (!chainedImports.length) break;
+      // eslint-disable-next-line no-await-in-loop
+      const chainedSourceFolders = await folderDAL.findByManySecretPath(
+        chainedImports.map(({ pinnedImport }) => ({
+          envId: pinnedImport.importEnv.id,
+          secretPath: pinnedImport.importPath
+        }))
+      );
+      chainFolders = chainedImports.flatMap(({ sourceFolderId }, index) => {
+        const folderId = chainedSourceFolders[index]?.id;
+        return folderId ? [{ sourceFolderId, folderId }] : [];
+      });
+    }
+    return unpinnedImportsBySourceFolderId;
+  };
+
+  return {
+    createImport,
+    updateImport,
+    deleteImport,
+    getSecretsFromPinnedImports,
+    findUnpinnedImportsInPinnedChains
+  };
 };

@@ -18,6 +18,7 @@ import { SECRET_IMPORT_REPLICATION_QUEUED } from "@app/ee/services/secret-replic
 import { getReplicationFolderName } from "@app/ee/services/secret-replication/secret-replication-fns";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { unique } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
@@ -30,6 +31,7 @@ import { TProjectFolderGrantDALFactory } from "../project-folder-grant/project-f
 import { TProjectDALFactory } from "../project/project-dal";
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
 import { FolderModifiedEventV1 } from "../secret-folder/secret-folder-events";
+import { TSecretImportVersionDALFactory } from "../secret-import-version/secret-import-version-dal";
 import { TSecretImportVersionServiceFactory } from "../secret-import-version/secret-import-version-service";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { recursivelyGetSecretPaths } from "../secret-v2-bridge/secret-v2-bridge-fns";
@@ -77,8 +79,13 @@ type TSecretImportServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   secretImportVersionService: Pick<
     TSecretImportVersionServiceFactory,
-    "createImport" | "updateImport" | "deleteImport"
+    | "createImport"
+    | "updateImport"
+    | "deleteImport"
+    | "getSecretsFromPinnedImports"
+    | "findUnpinnedImportsInPinnedChains"
   >;
+  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "countPinnedKeysNotInDestination">;
 };
 
 const ERR_SEC_IMP_NOT_FOUND = new BadRequestError({ message: "Secret import not found" });
@@ -106,7 +113,8 @@ export const secretImportServiceFactory = ({
   secretV2BridgeDAL,
   kmsDataKeyService,
   keyStore,
-  secretImportVersionService
+  secretImportVersionService,
+  secretImportVersionDAL
 }: TSecretImportServiceFactoryDep) => {
   const $annotateCrossProjectImports = async <
     T extends { id: string; importEnv: { id: string; projectId?: string | null }; importPath: string }
@@ -955,6 +963,8 @@ export const secretImportServiceFactory = ({
           viewSecretValue: true,
           secretDAL: secretV2BridgeDAL,
           secretImportDAL,
+          secretImportVersionService,
+          folderIds: [folder.id],
           decryptor: (value) => (value ? secretManagerDecryptor({ cipherTextBlob: value }).toString() : ""),
           importAccessScopeByFolderId: new Map([[folder.id, { environment, secretPath }]]),
           hasSecretAccess: (expandEnvironment, expandSecretPath, expandSecretKey, expandSecretTags) =>
@@ -1089,18 +1099,27 @@ export const secretImportServiceFactory = ({
         })
       )
     );
+    // TODO: remove once direct imports are converted to pinned imports. Until then a pinned import also returns the
+    // secrets of imports in its chain that are not pinned, which its pins cannot count.
+    const unpinnedImportsByPinnedSourceFolderId = await secretImportVersionService.findUnpinnedImportsInPinnedChains(
+      unique(imports.flatMap((imp, idx) => (imp.isPinned ? (countableSourceFolderIds[idx] ?? []) : [])))
+    );
     const hasNestedImports = imports.map((imp, idx) => {
       const sourceFolderId = countableSourceFolderIds[idx];
-      return Boolean(
-        sourceFolderId && imp.importEnv.projectId === projectId && sourceFolderIdsWithImports.has(sourceFolderId)
-      );
+      if (!sourceFolderId) return false;
+      if (imp.isPinned) return Boolean(unpinnedImportsByPinnedSourceFolderId[sourceFolderId]?.length);
+      return imp.importEnv.projectId === projectId && sourceFolderIdsWithImports.has(sourceFolderId);
     });
     hasNestedImports.forEach((isNested, idx) => {
       if (isNested) countableSourceFolderIds[idx] = undefined;
     });
+    const pinnedCounts = await secretImportVersionDAL.countPinnedKeysNotInDestination(
+      imports.flatMap((imp, idx) => (imp.isPinned && countableSourceFolderIds[idx] ? [imp.id] : []))
+    );
+    const pinnedCountByImportId = new Map(pinnedCounts.map(({ secretImportId, count }) => [secretImportId, count]));
     const countPairs = imports.flatMap((imp, idx) => {
       const sourceFolderId = countableSourceFolderIds[idx];
-      return sourceFolderId ? [{ sourceFolderId, destinationFolderId: imp.folderId }] : [];
+      return sourceFolderId && !imp.isPinned ? [{ sourceFolderId, destinationFolderId: imp.folderId }] : [];
     });
     const counts = await secretV2BridgeDAL.countKeysNotInFolder(countPairs);
     const countByPair = new Map(
@@ -1117,12 +1136,15 @@ export const secretImportServiceFactory = ({
 
     return imports.map((imp, idx) => {
       const sourceFolderId = countableSourceFolderIds[idx];
+      const importedSecretCount = imp.isPinned
+        ? (pinnedCountByImportId.get(imp.id) ?? 0)
+        : (countByPair.get(`${sourceFolderId}:${imp.folderId}`) ?? 0);
       return {
         ...imp,
         isSourceMissing: !sourceFolders[idx],
         isReplicationRunning: Boolean(imp.isReplication && running[idx]),
         hasNestedImports: hasNestedImports[idx],
-        importedSecretCount: sourceFolderId ? (countByPair.get(`${sourceFolderId}:${imp.folderId}`) ?? 0) : undefined
+        importedSecretCount: sourceFolderId ? importedSecretCount : undefined
       };
     });
   };

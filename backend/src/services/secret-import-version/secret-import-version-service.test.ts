@@ -402,3 +402,392 @@ describe("deleting a pinned import", () => {
     expect(secretImportDAL.delete).not.toHaveBeenCalled();
   });
 });
+
+type TPinnedVersionFixture = {
+  secretId: string;
+  key: string;
+  folderId: string;
+  secretImportId?: string;
+  value?: string;
+  version?: number;
+  createdAt?: Date;
+  metadata?: unknown;
+  tags?: { id: string; slug: string; name: string; color?: string | null }[];
+};
+
+const pinnedVersion = ({
+  secretId,
+  key,
+  folderId,
+  secretImportId = "import-app",
+  value = `value-${secretId}`,
+  version = 1,
+  createdAt = new Date(0),
+  metadata = null,
+  tags = []
+}: TPinnedVersionFixture) => ({
+  id: `version-${secretId}`,
+  secretId,
+  secretImportId,
+  key,
+  version,
+  type: "shared",
+  folderId,
+  encryptedValue: Buffer.from(value),
+  encryptedComment: Buffer.from(`comment-${secretId}`),
+  skipMultilineEncoding: false,
+  metadata,
+  userId: null,
+  createdAt,
+  updatedAt: createdAt,
+  tags
+});
+
+const pinnedImport = (id: string, folderId: string, importPath: string, position: number) => ({
+  id,
+  folderId,
+  importPath,
+  position,
+  isReplication: true,
+  isPinned: true,
+  importEnv: { id: "env-staging", slug: "staging", name: "Staging", projectId: PROJECT_ID }
+});
+
+const createReadService = ({
+  pinnedImports,
+  versions = [],
+  pins = [],
+  unpinnedImports = [],
+  folderIdByPath = { "/shared": "folder-shared" }
+}: {
+  pinnedImports: ReturnType<typeof pinnedImport>[];
+  versions?: ReturnType<typeof pinnedVersion>[];
+  pins?: { secretImportId: string; secretId: string }[];
+  unpinnedImports?: { id: string; folderId: string }[];
+  folderIdByPath?: Record<string, string>;
+}) => {
+  const secretImportDAL = {
+    findByFolderIds: vi.fn(async (folderIds: string[]) =>
+      unpinnedImports.filter(({ folderId }) => folderIds.includes(folderId))
+    ),
+    findPinnedByFolderIds: vi.fn(async (folderIds: string[]) =>
+      pinnedImports.filter(({ folderId }) => folderIds.includes(folderId)).sort((a, b) => a.position - b.position)
+    )
+  };
+  const secretImportVersionDAL = {
+    findPinnedVersionsByImportIds: vi.fn(async (importIds: string[]) =>
+      versions.filter(({ secretImportId }) => importIds.includes(secretImportId))
+    ),
+    find: vi.fn(async ({ $in }: { $in: { secretImportId: string[]; secretId: string[] } }) =>
+      pins.filter(
+        ({ secretImportId, secretId }) => $in.secretImportId.includes(secretImportId) && $in.secretId.includes(secretId)
+      )
+    )
+  };
+  const folderDAL = {
+    findByManySecretPath: vi.fn(async (query: { envId: string; secretPath: string }[]) =>
+      query.map(({ secretPath }) => (folderIdByPath[secretPath] ? { id: folderIdByPath[secretPath] } : undefined))
+    )
+  };
+  const service = secretImportVersionServiceFactory({ secretImportDAL, secretImportVersionDAL, folderDAL } as never);
+  return { service, secretImportDAL, secretImportVersionDAL, folderDAL };
+};
+
+const readPinned = (
+  service: ReturnType<typeof createReadService>["service"],
+  overrides: Partial<Parameters<ReturnType<typeof createReadService>["service"]["getSecretsFromPinnedImports"]>[0]> = {}
+) =>
+  service.getSecretsFromPinnedImports({
+    folderIds: ["folder-app"],
+    decryptor: (value) => value?.toString() ?? "",
+    viewSecretValue: true,
+    hasSecretAccess: () => true,
+    ...overrides
+  });
+
+describe("reading secrets from pinned imports", () => {
+  test("returns each pinned import with the values of its pinned versions, reported under the source it reads", async () => {
+    // Setup
+    const { service } = createReadService({
+      pinnedImports: [pinnedImport("import-app", "folder-app", "/shared", 2)],
+      versions: [
+        pinnedVersion({
+          secretId: "secret-a",
+          key: "API_KEY",
+          folderId: "folder-shared",
+          version: 4,
+          tags: [{ id: "tag-1", slug: "backend", name: "backend" }],
+          metadata: [
+            { key: "owner", value: "platform" },
+            { key: "token", encryptedValue: Buffer.from("hidden").toString("base64") }
+          ]
+        })
+      ]
+    });
+
+    // Action
+    const imports = await readPinned(service, {
+      importAccessScopeByFolderId: new Map([["folder-app", { environment: "dev", secretPath: "/app" }]])
+    });
+
+    // Assert
+    expect(imports).toHaveLength(1);
+    expect(imports[0]).toMatchObject({
+      id: "import-app",
+      importId: "import-app",
+      importFolderId: "folder-app",
+      folderId: "folder-shared",
+      secretPath: "/shared",
+      environment: "staging",
+      accessScope: { environment: "staging", secretPath: "/shared" },
+      crossProjectImport: false,
+      position: 2
+    });
+    expect(imports[0].secrets).toEqual([
+      expect.objectContaining({
+        id: "secret-a",
+        _id: "secret-a",
+        version: 4,
+        secretKey: "API_KEY",
+        secretValue: "value-secret-a",
+        secretValueHidden: false,
+        secretComment: "comment-secret-a",
+        secretTags: [{ id: "tag-1", slug: "backend", name: "backend" }],
+        secretMetadata: [
+          { key: "owner", value: "platform", isEncrypted: false },
+          { key: "token", value: "hidden", isEncrypted: true }
+        ],
+        environment: "staging",
+        secretPath: "/app"
+      })
+    ]);
+  });
+
+  test("returns nothing and reads no versions when the folders hold no pinned import", async () => {
+    // Setup
+    const { service, secretImportVersionDAL, folderDAL } = createReadService({ pinnedImports: [], versions: [] });
+
+    // Action
+    const imports = await readPinned(service);
+
+    // Assert
+    expect(imports).toEqual([]);
+    expect(secretImportVersionDAL.findPinnedVersionsByImportIds).not.toHaveBeenCalled();
+    expect(folderDAL.findByManySecretPath).not.toHaveBeenCalled();
+  });
+
+  test("masks the value when the caller may not view secret values", async () => {
+    // Setup
+    const { service } = createReadService({
+      pinnedImports: [pinnedImport("import-app", "folder-app", "/shared", 1)],
+      versions: [pinnedVersion({ secretId: "secret-a", key: "API_KEY", folderId: "folder-shared" })]
+    });
+
+    // Action
+    const imports = await readPinned(service, { viewSecretValue: false });
+
+    // Assert
+    expect(imports[0].secrets[0]).toMatchObject({ secretValue: "<hidden-by-infisical>", secretValueHidden: true });
+  });
+
+  test("checks access against the source environment and path with the pinned version's tags", async () => {
+    // Setup
+    const { service } = createReadService({
+      pinnedImports: [pinnedImport("import-app", "folder-app", "/shared", 1)],
+      versions: [
+        pinnedVersion({ secretId: "secret-a", key: "API_KEY", folderId: "folder-shared" }),
+        pinnedVersion({
+          secretId: "secret-b",
+          key: "DB_URL",
+          folderId: "folder-shared",
+          tags: [{ id: "tag-1", slug: "restricted", name: "restricted" }]
+        })
+      ]
+    });
+    const hasSecretAccess = vi.fn(
+      (_environment: string, _secretPath: string, _secretName: string, tags: string[]) => !tags.includes("restricted")
+    );
+
+    // Action
+    const imports = await readPinned(service, { hasSecretAccess });
+
+    // Assert
+    expect(imports[0].secrets.map(({ secretKey }) => secretKey)).toEqual(["API_KEY"]);
+    expect(hasSecretAccess).toHaveBeenCalledWith("staging", "/shared", "DB_URL", ["restricted"]);
+  });
+
+  test("reports the rows it loaded before decrypting any of them", async () => {
+    // Setup
+    const { service } = createReadService({
+      pinnedImports: [pinnedImport("import-app", "folder-app", "/shared", 1)],
+      versions: [
+        pinnedVersion({ secretId: "secret-a", key: "API_KEY", folderId: "folder-shared" }),
+        pinnedVersion({ secretId: "secret-b", key: "DB_URL", folderId: "folder-shared" })
+      ]
+    });
+    const decryptor = vi.fn((value?: Buffer | null) => value?.toString() ?? "");
+    const onSecretsLoaded = vi.fn(() => {
+      throw new Error("refused");
+    });
+
+    // Action
+    const result = readPinned(service, { decryptor, onSecretsLoaded });
+
+    // Assert
+    await expect(result).rejects.toThrow("refused");
+    expect(onSecretsLoaded).toHaveBeenCalledWith(2);
+    expect(decryptor).not.toHaveBeenCalled();
+  });
+});
+
+describe("two pins with the same key in one pinned import", () => {
+  test("returns the source folder's own secret over one it inherited", async () => {
+    // Setup
+    const { service, secretImportVersionDAL } = createReadService({
+      pinnedImports: [pinnedImport("import-app", "folder-app", "/shared", 1)],
+      versions: [
+        pinnedVersion({ secretId: "secret-inherited", key: "DB_URL", folderId: "folder-base", createdAt: new Date(9) }),
+        pinnedVersion({ secretId: "secret-own", key: "DB_URL", folderId: "folder-shared" })
+      ]
+    });
+
+    // Action
+    const imports = await readPinned(service);
+
+    // Assert
+    expect(imports[0].secrets.map(({ id }) => id)).toEqual(["secret-own"]);
+    expect(secretImportVersionDAL.find).not.toHaveBeenCalled();
+  });
+
+  test("returns the secret pinned by the last import in the source folder", async () => {
+    // Setup
+    const { service } = createReadService({
+      pinnedImports: [
+        pinnedImport("import-app", "folder-app", "/shared", 1),
+        pinnedImport("import-first", "folder-shared", "/base-a", 1),
+        pinnedImport("import-last", "folder-shared", "/base-b", 2)
+      ],
+      versions: [
+        pinnedVersion({ secretId: "secret-a", key: "DB_URL", folderId: "folder-base-a", createdAt: new Date(9) }),
+        pinnedVersion({ secretId: "secret-b", key: "DB_URL", folderId: "folder-base-b" })
+      ],
+      pins: [
+        { secretImportId: "import-first", secretId: "secret-a" },
+        { secretImportId: "import-last", secretId: "secret-b" }
+      ]
+    });
+
+    // Action
+    const imports = await readPinned(service);
+
+    // Assert
+    expect(imports[0].secrets.map(({ id }) => id)).toEqual(["secret-b"]);
+  });
+
+  test("applies the same order one level down when a single import in the source folder pins both", async () => {
+    // Setup
+    const { service } = createReadService({
+      pinnedImports: [
+        pinnedImport("import-app", "folder-app", "/shared", 1),
+        pinnedImport("import-chained", "folder-shared", "/middle", 1)
+      ],
+      versions: [
+        pinnedVersion({ secretId: "secret-deep", key: "DB_URL", folderId: "folder-deep", createdAt: new Date(9) }),
+        pinnedVersion({ secretId: "secret-middle", key: "DB_URL", folderId: "folder-middle" })
+      ],
+      pins: [
+        { secretImportId: "import-chained", secretId: "secret-deep" },
+        { secretImportId: "import-chained", secretId: "secret-middle" }
+      ],
+      folderIdByPath: { "/shared": "folder-shared", "/middle": "folder-middle" }
+    });
+
+    // Action
+    const imports = await readPinned(service);
+
+    // Assert
+    expect(imports[0].secrets.map(({ id }) => id)).toEqual(["secret-middle"]);
+  });
+
+  test("returns the newest version when no import in the source folder pins either secret any more", async () => {
+    // Setup
+    const { service } = createReadService({
+      pinnedImports: [pinnedImport("import-app", "folder-app", "/shared", 1)],
+      versions: [
+        pinnedVersion({ secretId: "secret-old", key: "DB_URL", folderId: "folder-base-a", createdAt: new Date(1) }),
+        pinnedVersion({ secretId: "secret-new", key: "DB_URL", folderId: "folder-base-b", createdAt: new Date(2) })
+      ]
+    });
+
+    // Action
+    const imports = await readPinned(service);
+
+    // Assert
+    expect(imports[0].secrets.map(({ id }) => id)).toEqual(["secret-new"]);
+  });
+});
+
+describe("imports that are not pinned in the chain of a pinned import", () => {
+  test("returns the ones sitting in the pinned import's source folder", async () => {
+    // Setup
+    const { service } = createReadService({
+      pinnedImports: [],
+      unpinnedImports: [
+        { id: "direct-in-shared", folderId: "folder-shared" },
+        { id: "direct-elsewhere", folderId: "folder-other" }
+      ]
+    });
+
+    // Action
+    const result = await service.findUnpinnedImportsInPinnedChains(["folder-shared"]);
+
+    // Assert
+    expect(result).toEqual({ "folder-shared": [{ id: "direct-in-shared", folderId: "folder-shared" }] });
+  });
+
+  test("follows the pinned imports below the source folder and reports what it finds under that source folder", async () => {
+    // Setup
+    const { service } = createReadService({
+      pinnedImports: [pinnedImport("import-chained", "folder-shared", "/middle", 1)],
+      unpinnedImports: [{ id: "direct-in-middle", folderId: "folder-middle" }],
+      folderIdByPath: { "/shared": "folder-shared", "/middle": "folder-middle" }
+    });
+
+    // Action
+    const result = await service.findUnpinnedImportsInPinnedChains(["folder-shared"]);
+
+    // Assert
+    expect(result).toEqual({ "folder-shared": [{ id: "direct-in-middle", folderId: "folder-middle" }] });
+  });
+
+  test("stops when the pinned imports loop back to a folder it already read", async () => {
+    // Setup
+    const { service, secretImportDAL } = createReadService({
+      pinnedImports: [
+        pinnedImport("import-to-middle", "folder-shared", "/middle", 1),
+        pinnedImport("import-back", "folder-middle", "/shared", 1)
+      ],
+      unpinnedImports: [{ id: "direct-in-shared", folderId: "folder-shared" }],
+      folderIdByPath: { "/shared": "folder-shared", "/middle": "folder-middle" }
+    });
+
+    // Action
+    const result = await service.findUnpinnedImportsInPinnedChains(["folder-shared"]);
+
+    // Assert
+    expect(result).toEqual({ "folder-shared": [{ id: "direct-in-shared", folderId: "folder-shared" }] });
+    expect(secretImportDAL.findByFolderIds).toHaveBeenCalledTimes(2);
+  });
+
+  test("reads nothing when no source folder is given", async () => {
+    // Setup
+    const { service, secretImportDAL } = createReadService({ pinnedImports: [] });
+
+    // Action
+    const result = await service.findUnpinnedImportsInPinnedChains([]);
+
+    // Assert
+    expect(result).toEqual({});
+    expect(secretImportDAL.findByFolderIds).not.toHaveBeenCalled();
+  });
+});

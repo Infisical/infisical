@@ -257,6 +257,32 @@ func TestPinnedImport_Resync(t *testing.T) {
 	})
 }
 
+func TestPinnedImport_Read(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should return the secrets of a direct import in the source folder along with the pinned ones", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
+		secretmanager.CreateSecret(t, proj, "staging", "STAGING_KEY", "stage-value")
+		secretmanager.CreateSecret(t, proj, "prod", "PROD_KEY", "prod-value")
+		secretmanager.CreateImport(t, proj, "staging", prodRoot)
+
+		// Action
+		createPinnedImport(t, proj, "dev", stagingRoot)
+
+		// Assert
+		require.Equal(t, "stage-value", secretmanager.GetSecret(t, proj, "dev", "STAGING_KEY").Value)
+		require.Equal(t, "prod-value", secretmanager.GetSecret(t, proj, "dev", "PROD_KEY").Value)
+		require.Equal(t,
+			[]importedGroup{{Env: "staging", Path: "/", Secrets: map[string]string{"STAGING_KEY": "stage-value", "PROD_KEY": "prod-value"}}},
+			importedSecrets(t, tn.Admin, proj, "dev", "/"))
+	})
+}
+
 // pinInto asks for a pinned import of from in env's root folder as actor. The API takes the request through the
 // isReplication flag of an import.
 func pinInto(t *testing.T, actor *harness.Principal, proj *fixture.Project, env string, from secretmanager.Location) *api.CreateSecretImportResponse {

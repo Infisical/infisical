@@ -1,10 +1,12 @@
 import { Knex } from "knex";
 
 import { TSecretImports } from "@app/db/schemas";
+import { MAX_REPLICATION_DEPTH } from "@app/ee/services/secret-replication/secret-replication-constants";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { chunkArray } from "@app/lib/fn";
+import { chunkArray, groupBy, unique } from "@app/lib/fn";
 
 import { SecretImportModifiedEventV1 } from "../secret-import/secret-import-events";
+import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "../secret/secret-fns";
 import {
   TFnAssertPinnedImportNotCyclic,
   TFnEmitPinnedImportModified,
@@ -12,7 +14,11 @@ import {
   TFnHasPendingPinChanges,
   TFnPinSourceVersions,
   TFnReconcileImportPins,
+  TFnResolvePinnedKeyWinners,
   TFnResolveSourcePins,
+  TFnToPinnedImportedSecret,
+  TPinnedImportedSecret,
+  TPinnedSecretVersion,
   TReconcileImportPinsResult
 } from "./secret-import-version-types";
 
@@ -134,3 +140,135 @@ export const findPinnedImportOrThrow = async (
   }
   return secretImport;
 };
+
+type TPinnedKeyCollision = { key: string; candidates: TPinnedSecretVersion[] };
+
+const pickNewestVersion = (versions: TPinnedSecretVersion[]) =>
+  versions.reduce((newest, version) => (version.createdAt > newest.createdAt ? version : newest));
+
+export const resolvePinnedKeyWinners = async ({
+  secretImportDAL,
+  secretImportVersionDAL,
+  folderDAL,
+  sourceFolderId,
+  versions
+}: TFnResolvePinnedKeyWinners) => {
+  const versionsByKey = groupBy(versions, (version) => version.key);
+  let pending: (TPinnedKeyCollision & { folderId?: string })[] = Object.entries(versionsByKey)
+    .filter(([, candidates]) => candidates.length > 1)
+    .map(([key, candidates]) => ({ key, candidates, folderId: sourceFolderId }));
+  if (!pending.length) return versions;
+
+  const winnerByKey = new Map<string, TPinnedSecretVersion>();
+  for (let depth = 0; pending.length && depth <= MAX_REPLICATION_DEPTH; depth += 1) {
+    const undecided: (TPinnedKeyCollision & { folderId: string })[] = [];
+    pending.forEach(({ key, candidates, folderId }) => {
+      const ownVersion = candidates.find((candidate) => candidate.folderId === folderId);
+      if (ownVersion) winnerByKey.set(key, ownVersion);
+      else if (folderId) undecided.push({ key, candidates, folderId });
+      else winnerByKey.set(key, pickNewestVersion(candidates));
+    });
+    if (!undecided.length) {
+      pending = [];
+      break;
+    }
+
+    // eslint-disable-next-line no-await-in-loop
+    const chainedImports = await secretImportDAL.findPinnedByFolderIds(
+      unique(undecided.map(({ folderId }) => folderId))
+    );
+    const chainedPins = chainedImports.length
+      ? // eslint-disable-next-line no-await-in-loop
+        await secretImportVersionDAL.find({
+          $in: {
+            secretImportId: chainedImports.map(({ id }) => id),
+            secretId: unique(undecided.flatMap(({ candidates }) => candidates.map(({ secretId }) => secretId)))
+          }
+        })
+      : [];
+    const pinnedSecretIdsByImportId = new Map<string, Set<string>>();
+    chainedPins.forEach(({ secretImportId, secretId }) => {
+      const secretIds = pinnedSecretIdsByImportId.get(secretImportId) ?? new Set<string>();
+      secretIds.add(secretId);
+      pinnedSecretIdsByImportId.set(secretImportId, secretIds);
+    });
+    const chainedImportsByFolderId = groupBy(chainedImports, (chainedImport) => chainedImport.folderId);
+
+    const descending: (TPinnedKeyCollision & { chainedImport: (typeof chainedImports)[number] })[] = [];
+    undecided.forEach(({ key, candidates, folderId }) => {
+      const importsByLastPosition = [...(chainedImportsByFolderId[folderId] ?? [])].reverse();
+      for (const chainedImport of importsByLastPosition) {
+        const heldSecretIds = pinnedSecretIdsByImportId.get(chainedImport.id);
+        const heldCandidates = candidates.filter(({ secretId }) => heldSecretIds?.has(secretId));
+        if (heldCandidates.length === 1) {
+          winnerByKey.set(key, heldCandidates[0]);
+          return;
+        }
+        if (heldCandidates.length > 1) {
+          descending.push({ key, candidates: heldCandidates, chainedImport });
+          return;
+        }
+      }
+      winnerByKey.set(key, pickNewestVersion(candidates));
+    });
+
+    const chainedSourceFolders = descending.length
+      ? // eslint-disable-next-line no-await-in-loop
+        await folderDAL.findByManySecretPath(
+          descending.map(({ chainedImport }) => ({
+            envId: chainedImport.importEnv.id,
+            secretPath: chainedImport.importPath
+          }))
+        )
+      : [];
+    pending = descending.map(({ key, candidates }, index) => ({
+      key,
+      candidates,
+      folderId: chainedSourceFolders[index]?.id
+    }));
+  }
+
+  pending.forEach(({ key, candidates }) => winnerByKey.set(key, pickNewestVersion(candidates)));
+  return versions.filter((version) => (winnerByKey.get(version.key) ?? version) === version);
+};
+
+export const toPinnedImportedSecret = ({
+  version,
+  decryptor,
+  viewSecretValue,
+  environment,
+  secretPath
+}: TFnToPinnedImportedSecret): TPinnedImportedSecret => ({
+  id: version.secretId,
+  _id: version.secretId,
+  version: version.version,
+  type: version.type,
+  key: version.key,
+  secretKey: version.key,
+  encryptedValue: version.encryptedValue,
+  encryptedComment: version.encryptedComment,
+  reminderNote: version.reminderNote,
+  reminderRepeatDays: version.reminderRepeatDays,
+  skipMultilineEncoding: version.skipMultilineEncoding,
+  metadata: Array.isArray(version.metadata) ? null : version.metadata,
+  userId: version.userId,
+  folderId: version.folderId,
+  createdAt: version.createdAt,
+  updatedAt: version.updatedAt,
+  secretValue: viewSecretValue ? decryptor(version.encryptedValue) : INFISICAL_SECRET_VALUE_HIDDEN_MASK,
+  secretValueHidden: !viewSecretValue,
+  secretComment: decryptor(version.encryptedComment),
+  secretTags: version.tags,
+  tags: version.tags,
+  secretMetadata: (Array.isArray(version.metadata)
+    ? (version.metadata as { key: string; value?: string; encryptedValue?: string }[])
+    : []
+  ).map((meta) => ({
+    key: meta.key,
+    value: meta.encryptedValue ? decryptor(Buffer.from(meta.encryptedValue, "base64")) : meta.value || "",
+    isEncrypted: Boolean(meta.encryptedValue)
+  })),
+  environment,
+  secretPath,
+  workspace: ""
+});
