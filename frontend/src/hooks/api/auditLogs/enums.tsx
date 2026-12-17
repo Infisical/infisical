@@ -206,6 +206,8 @@ export enum EventType {
   CREATE_PROJECT_TEMPLATE_V2 = "create-project-template-v2",
   UPDATE_PROJECT_TEMPLATE_V2 = "update-project-template-v2",
   DELETE_PROJECT_TEMPLATE_V2 = "delete-project-template-v2",
+  APPLY_PROJECT_TEMPLATE_V2 = "apply-project-template-v2",
+  APPLY_PROJECT_TEMPLATE_V2_TO_PROJECT = "apply-project-template-v2-to-project",
   GET_APP_CONNECTIONS = "get-app-connections",
   GET_AVAILABLE_APP_CONNECTIONS_DETAILS = "get-available-app-connections-details",
   GET_APP_CONNECTION = "get-app-connection",

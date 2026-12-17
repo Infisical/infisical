@@ -49,9 +49,15 @@ import type {
   ProjectDeletedEnvActor,
   ProjectEnv
 } from "@app/hooks/api/projects/types";
+import { ProjectTemplateV2ManagedResourceType } from "@app/hooks/api/projectTemplatesV2/types";
 
 import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
+import {
+  TemplateManagedBadge,
+  templateManagedReason,
+  useTemplateManagedLookup
+} from "../../access/project/template-managed";
 import { failed, saved } from "../../access/toast";
 import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
@@ -495,6 +501,15 @@ export const EnvironmentsSettings = () => {
   const adapter = useV4Adapter("projectEnvironments");
   const { data: project, isPending, error: projectError } = adapter.useProject(projectId);
   const { data: environmentLimit } = adapter.useEnvironmentLimit(orgId);
+  const { data: managedResources } = adapter.useTemplateManagedResources(projectId);
+  const templateManagedBy = useTemplateManagedLookup(managedResources);
+  const managedReason = (environment: ProjectEnv) => {
+    const templateName = templateManagedBy(
+      ProjectTemplateV2ManagedResourceType.Environment,
+      environment.id
+    );
+    return templateName ? templateManagedReason(templateName) : undefined;
+  };
   const { permission, isPending: permissionPending } = useProjectPermission(projectId);
   const [dialog, setDialog] = useState<{ open: boolean; key: number; environment?: ProjectEnv }>({
     open: false,
@@ -522,8 +537,10 @@ export const EnvironmentsSettings = () => {
     limit: environmentLimit
   });
 
+  const editReason = (environment: ProjectEnv) => managedReason(environment) ?? editBlocked;
+
   const openEdit = (environment: ProjectEnv) => {
-    if (!editBlocked) setDialog({ open: true, key: Date.now(), environment });
+    if (!editReason(environment)) setDialog({ open: true, key: Date.now(), environment });
   };
 
   const activeColumns: DataTableColumn<ProjectEnv>[] = [
@@ -533,11 +550,23 @@ export const EnvironmentsSettings = () => {
       primary: true,
       grow: true,
       minWidth: 160,
-      render: (environment) => (
-        <RowButton disabled={Boolean(editBlocked)} onClick={() => openEdit(environment)}>
-          {environment.name}
-        </RowButton>
-      )
+      render: (environment) => {
+        const templateName = templateManagedBy(
+          ProjectTemplateV2ManagedResourceType.Environment,
+          environment.id
+        );
+        return (
+          <>
+            <RowButton
+              disabled={Boolean(editReason(environment))}
+              onClick={() => openEdit(environment)}
+            >
+              {environment.name}
+            </RowButton>
+            {templateName && <TemplateManagedBadge templateName={templateName} />}
+          </>
+        );
+      }
     },
     {
       id: "slug",
@@ -552,7 +581,7 @@ export const EnvironmentsSettings = () => {
     renderMenu: (environment) => (
       <>
         <DropdownMenuItem
-          disabledReason={editBlocked}
+          disabledReason={editReason(environment)}
 
           onSelect={() => openEdit(environment)}
         >
@@ -562,7 +591,7 @@ export const EnvironmentsSettings = () => {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           variant="destructive"
-          disabledReason={canDelete ? undefined : RESTRICTED}
+          disabledReason={canDelete ? managedReason(environment) : RESTRICTED}
 
           onSelect={() => setConfirm({ kind: "schedule", environment })}
         >

@@ -43,6 +43,7 @@ import { MemberRolesSection } from "./member-roles";
 import { PermissionAuditAction } from "./permission-audit-sheet";
 import { accessLabel, accessNoun, canAssumeUserIn } from "./product";
 import { useProjectScope } from "./scope";
+import { managedReason, useProjectTemplateManaged } from "./template-managed";
 
 export const ProjectMemberDetail = () => {
   const scope = useProjectScope();
@@ -54,6 +55,7 @@ export const ProjectMemberDetail = () => {
   const { permission, isPending: permissionPending } = useProjectPermission(projectId);
   const query = access.useProjectUser(projectId, membershipId, scope.projectType);
   const removeUsers = access.useRemoveProjectUsers();
+  const templateManaged = useProjectTemplateManaged(projectId);
   const [removing, setRemoving] = useState(false);
   const [assuming, setAssuming] = useState<AssumeTarget>();
   const listHref = accessLinks.project(scope, ProjectAccessControlTabs.Member);
@@ -167,7 +169,10 @@ export const ProjectMemberDetail = () => {
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="destructive"
-                    disabledReason={canDelete ? undefined : RESTRICTED}
+                    disabledReason={
+                      (!canDelete && RESTRICTED) ||
+                      managedReason(templateManaged({ membershipId: member.id }))
+                    }
                     onSelect={() => setRemoving(true)}
                   >
                     <Icon name="trash" />

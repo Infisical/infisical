@@ -195,6 +195,8 @@ export const eventToNameMap: { [K in EventType]: string } = {
   [EventType.CREATE_PROJECT_TEMPLATE_V2]: "Create project template (v2)",
   [EventType.UPDATE_PROJECT_TEMPLATE_V2]: "Update project template (v2)",
   [EventType.DELETE_PROJECT_TEMPLATE_V2]: "Delete project template (v2)",
+  [EventType.APPLY_PROJECT_TEMPLATE_V2]: "Apply project template (v2)",
+  [EventType.APPLY_PROJECT_TEMPLATE_V2_TO_PROJECT]: "Apply project template (v2) to a project",
   [EventType.GET_APP_CONNECTIONS]: "List App Connections",
   [EventType.GET_AVAILABLE_APP_CONNECTIONS_DETAILS]: "List App Connections Details",
   [EventType.GET_APP_CONNECTION]: "Get App Connection",

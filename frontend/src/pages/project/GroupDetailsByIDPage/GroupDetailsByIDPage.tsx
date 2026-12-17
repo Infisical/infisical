@@ -5,6 +5,10 @@ import { copyToClipboardOrNotify, createNotification } from "@app/components/not
 import { PageTitle } from "@app/components/PageTitle";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
+  TemplateManagedTooltip,
+  useTemplateManagedResources
+} from "@app/components/project/TemplateManagedBadge";
+import {
   Button,
   ConfirmationAlertDialog,
   DropdownMenu,
@@ -28,6 +32,7 @@ import { getProjectBaseURL, getProjectLabel, hidesProjects } from "@app/helpers/
 import { usePopUp } from "@app/hooks";
 import { useDeleteGroupFromWorkspace } from "@app/hooks/api";
 import { useGetWorkspaceGroupMembershipDetails } from "@app/hooks/api/projects/queries";
+import { ProjectTemplateV2ManagedResourceType } from "@app/hooks/api/projectTemplatesV2";
 import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { GroupDetailsSection } from "./components/GroupDetailsSection";
@@ -41,6 +46,7 @@ const Page = () => {
 
   const { currentOrg } = useOrganization();
   const { currentProject } = useProject();
+  const templateManagedBy = useTemplateManagedResources(currentProject.id);
 
   const { data: groupMembership, isPending } = useGetWorkspaceGroupMembershipDetails(
     currentProject.id,
@@ -55,6 +61,10 @@ const Page = () => {
   const { handlePopUpToggle, popUp, handlePopUpClose, handlePopUpOpen } = usePopUp([
     "deleteGroup"
   ] as const);
+
+  const managedBy = groupMembership
+    ? templateManagedBy(ProjectTemplateV2ManagedResourceType.Membership, groupMembership.id)
+    : undefined;
 
   const onRemoveGroupSubmit = async () => {
     if (!groupMembership) return;
@@ -163,13 +173,15 @@ const Page = () => {
                   a={ProjectPermissionSub.Groups}
                 >
                   {(isAllowed) => (
-                    <DropdownMenuItem
-                      variant="danger"
-                      isDisabled={!isAllowed}
-                      onClick={() => handlePopUpOpen("deleteGroup")}
-                    >
-                      Remove From {productLabel}
-                    </DropdownMenuItem>
+                    <TemplateManagedTooltip templateName={managedBy}>
+                      <DropdownMenuItem
+                        variant="danger"
+                        isDisabled={!isAllowed || Boolean(managedBy)}
+                        onClick={() => handlePopUpOpen("deleteGroup")}
+                      >
+                        Remove From {productLabel}
+                      </DropdownMenuItem>
+                    </TemplateManagedTooltip>
                   )}
                 </ProjectPermissionCan>
               </DropdownMenuContent>

@@ -1,4 +1,5 @@
 import type { ProjectDeletedEnv, ProjectEnv } from "@app/hooks/api/projects/types";
+import { ProjectTemplateV2ManagedResourceType } from "@app/hooks/api/projectTemplatesV2/types";
 
 import { DEMO_SELF_USER_ID, seedAccessState } from "../access/fixtures";
 import { createFixtureStore } from "../fixture-store";
@@ -135,5 +136,23 @@ export const projectEnvironmentsDemo: ProjectEnvironmentsAdapter = {
       });
       return {};
     }
-  })
+  }),
+  // The project's first environment shows as managed, so the read-only state is visible in the demo.
+  useTemplateManagedResources: (projectId) => {
+    const first = store.use()[projectId]?.active[0];
+    return {
+      data: first
+        ? [
+            {
+              resourceType: ProjectTemplateV2ManagedResourceType.Environment,
+              resourceId: first.id,
+              templateId: "demo-template-backend-service",
+              templateName: "Backend service"
+            }
+          ]
+        : [],
+      isPending: false,
+      error: null
+    };
+  }
 };

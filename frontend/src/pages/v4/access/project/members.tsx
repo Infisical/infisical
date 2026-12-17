@@ -37,6 +37,7 @@ import { AddMemberDialog } from "./member-add-dialog";
 import { type AssumeTarget, AssumePrivilegesDialog, RemoveMemberDialog } from "./member-dialogs";
 import { accessLabel, accessNoun, accessThis, canAssumeUserIn, memberDetailId } from "./product";
 import { useProjectScope } from "./scope";
+import { managedReason, TemplateManagedBadge, useProjectTemplateManaged } from "./template-managed";
 
 import accessStyles from "../access.module.css";
 
@@ -48,6 +49,7 @@ export const ProjectMembersTab = () => {
   const { orgId, projectId } = scope;
   const access = useV4Adapter("access");
   const session = useV4Session();
+  const managedBy = useProjectTemplateManaged(projectId);
   const { permission } = useProjectPermission(projectId);
   const { roles } = useMemberRoleAccess(projectId);
   const [filters, setFilters] = useState<FilterBarFilter[]>([]);
@@ -125,9 +127,12 @@ export const ProjectMembersTab = () => {
           )}
         >
           {personName(member.user) ?? (member.user.email || member.inviteEmail || <Muted>-</Muted>)}
-          {member.user.isOrgMembershipPending && (
+          {(member.user.isOrgMembershipPending || managedBy({ membershipId: member.id })) && (
             <span className={accessStyles.linkBadges}>
-              <Badge>Pending</Badge>
+              {member.user.isOrgMembershipPending && <Badge>Pending</Badge>}
+              {managedBy({ membershipId: member.id }) && (
+                <TemplateManagedBadge templateName={managedBy({ membershipId: member.id }) ?? ""} />
+              )}
             </span>
           )}
         </RowLink>
@@ -165,7 +170,9 @@ export const ProjectMembersTab = () => {
         )}
         <DropdownMenuItem
           variant="destructive"
-          disabledReason={canDelete ? undefined : RESTRICTED}
+          disabledReason={
+            (!canDelete && RESTRICTED) || managedReason(managedBy({ membershipId: member.id }))
+          }
           onSelect={() => setRemoving(member)}
         >
           <Icon icon={UserXIcon} />

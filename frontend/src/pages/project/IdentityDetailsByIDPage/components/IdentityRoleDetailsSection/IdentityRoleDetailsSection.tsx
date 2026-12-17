@@ -6,6 +6,10 @@ import { ClockAlertIcon, ClockIcon, EllipsisIcon, PencilIcon } from "lucide-reac
 import { createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
+  templateManagedMessage,
+  useTemplateManagedResources
+} from "@app/components/project/TemplateManagedBadge";
+import {
   Badge,
   Button,
   Card,
@@ -59,6 +63,7 @@ import { usePopUp, useScopeVariant } from "@app/hooks";
 import { useUpdateProjectIdentityMembership } from "@app/hooks/api";
 import { IdentityProjectMembershipV1 } from "@app/hooks/api/identities/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
+import { ProjectTemplateV2ManagedResourceType } from "@app/hooks/api/projectTemplatesV2";
 import { TProjectRole } from "@app/hooks/api/roles/types";
 import {
   canModifyByGrantConditions,
@@ -89,6 +94,18 @@ export const IdentityRoleDetailsSection = ({
     "modifySingleRole"
   ] as const);
   const { mutateAsync: updateIdentityProjectMembership } = useUpdateProjectIdentityMembership();
+  const templateManagedBy = useTemplateManagedResources(currentProject.id);
+  // A project-owned identity is managed by the identity itself, not its membership.
+  const managedBy = identityMembershipDetails
+    ? (templateManagedBy(
+        ProjectTemplateV2ManagedResourceType.Membership,
+        identityMembershipDetails.id
+      ) ??
+      templateManagedBy(
+        ProjectTemplateV2ManagedResourceType.Identity,
+        identityMembershipDetails.identity.id
+      ))
+    : undefined;
 
   const assignRoleConditions = useMemo(
     () => getIdentityAssignRoleConditions(permission),
@@ -167,7 +184,8 @@ export const IdentityRoleDetailsSection = ({
                 })}
               >
                 {(isAllowed) => {
-                  const isEditDisabled = !isAllowed || !canModifyIdentityRoles;
+                  const isEditDisabled =
+                    !isAllowed || !canModifyIdentityRoles || Boolean(managedBy);
                   const button = (
                     <Button
                       size="xs"
@@ -186,8 +204,10 @@ export const IdentityRoleDetailsSection = ({
                       <TooltipTrigger asChild>
                         <span className="inline-block">{button}</span>
                       </TooltipTrigger>
-                      <TooltipContent>
-                        You don&apos;t have permission to edit this identity&apos;s roles
+                      <TooltipContent className="max-w-xs">
+                        {managedBy
+                          ? templateManagedMessage(managedBy)
+                          : "You don't have permission to edit this identity's roles"}
                       </TooltipContent>
                     </Tooltip>
                   ) : (
@@ -314,7 +334,11 @@ export const IdentityRoleDetailsSection = ({
                                           event.stopPropagation();
                                           handlePopUpOpen("modifySingleRole", roleDetails);
                                         }}
-                                        isDisabled={!isAllowed || !canModifyIdentityRoles}
+                                        isDisabled={
+                                          !isAllowed ||
+                                          !canModifyIdentityRoles ||
+                                          Boolean(managedBy)
+                                        }
                                       >
                                         Modify Role
                                       </DropdownMenuItem>
@@ -326,7 +350,11 @@ export const IdentityRoleDetailsSection = ({
                                             slug: roleDetails?.customRoleName || roleDetails?.role
                                           });
                                         }}
-                                        isDisabled={!isAllowed || !canModifyIdentityRoles}
+                                        isDisabled={
+                                          !isAllowed ||
+                                          !canModifyIdentityRoles ||
+                                          Boolean(managedBy)
+                                        }
                                         variant="danger"
                                       >
                                         Remove Role
@@ -358,7 +386,8 @@ export const IdentityRoleDetailsSection = ({
                       })}
                     >
                       {(isAllowed) => {
-                        const isEditDisabled = !isAllowed || !canModifyIdentityRoles;
+                        const isEditDisabled =
+                          !isAllowed || !canModifyIdentityRoles || Boolean(managedBy);
                         const button = (
                           <Button
                             variant={scopeVariant}
@@ -377,8 +406,10 @@ export const IdentityRoleDetailsSection = ({
                             <TooltipTrigger asChild>
                               <span className="inline-block">{button}</span>
                             </TooltipTrigger>
-                            <TooltipContent>
-                              You don&apos;t have permission to edit this identity&apos;s roles
+                            <TooltipContent className="max-w-xs">
+                              {managedBy
+                                ? templateManagedMessage(managedBy)
+                                : "You don't have permission to edit this identity's roles"}
                             </TooltipContent>
                           </Tooltip>
                         ) : (

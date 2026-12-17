@@ -5,6 +5,11 @@ import { twMerge } from "tailwind-merge";
 
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
+  TemplateManagedBadge,
+  TemplateManagedTooltip,
+  useTemplateManagedResources
+} from "@app/components/project/TemplateManagedBadge";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -47,6 +52,7 @@ import {
 import { usePagination, useResetPageHelper } from "@app/hooks";
 import { useListWorkspaceGroups } from "@app/hooks/api";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
+import { ProjectTemplateV2ManagedResourceType } from "@app/hooks/api/projectTemplatesV2";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 
 import { GroupRoles } from "./GroupRoles";
@@ -70,6 +76,7 @@ export const GroupTable = ({ handlePopUpOpen }: Props) => {
   const { currentProject } = useProject();
   const productLabel = getProjectLabel(currentProject?.type);
   const projectsHidden = hidesProjects(currentProject?.type);
+  const templateManagedBy = useTemplateManagedResources(currentProject.id);
 
   const {
     search,
@@ -198,29 +205,41 @@ export const GroupTable = ({ handlePopUpOpen }: Props) => {
                 ))}
               {!isPending &&
                 filteredGroupMembershipsPage.map(
-                  ({ group: { id, name, orgId: groupOrgId }, roles, createdAt }) => {
+                  ({
+                    id: membershipId,
+                    group: { id, name, orgId: groupOrgId },
+                    roles,
+                    createdAt
+                  }) => {
                     const isLinkedGroup =
                       groupOrgId != null && currentOrg != null && groupOrgId !== currentOrg.id;
+                    const managedBy = templateManagedBy(
+                      ProjectTemplateV2ManagedResourceType.Membership,
+                      membershipId
+                    );
                     return (
                       <TableRow linked key={`st-v3-${id}`}>
                         <TableCell isTruncatable>
-                          <RowLink
-                            {...(getInstancePinningLink(
-                              currentOrg.id,
-                              currentProject,
-                              `groups/${id}`
-                            ) ??
-                              ({
-                                to: `${getProjectBaseURL(currentProject.type)}/groups/$groupId`,
-                                params: {
-                                  orgId: currentOrg.id,
-                                  projectId: currentProject.id,
-                                  groupId: id
-                                }
-                              } as const))}
-                          >
-                            {name}
-                          </RowLink>
+                          <div className="flex items-center gap-x-1.5">
+                            <RowLink
+                              {...(getInstancePinningLink(
+                                currentOrg.id,
+                                currentProject,
+                                `groups/${id}`
+                              ) ??
+                                ({
+                                  to: `${getProjectBaseURL(currentProject.type)}/groups/$groupId`,
+                                  params: {
+                                    orgId: currentOrg.id,
+                                    projectId: currentProject.id,
+                                    groupId: id
+                                  }
+                                } as const))}
+                            >
+                              {name}
+                            </RowLink>
+                            {managedBy && <TemplateManagedBadge templateName={managedBy} />}
+                          </div>
                         </TableCell>
                         <TableCell>
                           <ProjectPermissionCan
@@ -230,7 +249,7 @@ export const GroupTable = ({ handlePopUpOpen }: Props) => {
                             {(isAllowed) => (
                               <GroupRoles
                                 roles={roles}
-                                disableEdit={!isAllowed || isLinkedGroup}
+                                disableEdit={!isAllowed || isLinkedGroup || Boolean(managedBy)}
                                 groupId={id}
                                 groupName={name}
                               />
@@ -257,20 +276,22 @@ export const GroupTable = ({ handlePopUpOpen }: Props) => {
                                   a={ProjectPermissionSub.Groups}
                                 >
                                   {(isAllowed) => (
-                                    <DropdownMenuItem
-                                      variant="danger"
-                                      isDisabled={!isAllowed}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handlePopUpOpen("deleteGroup", {
-                                          id,
-                                          name
-                                        });
-                                      }}
-                                    >
-                                      <UserRoundXIcon />
-                                      {`Remove Group From ${productLabel}`}
-                                    </DropdownMenuItem>
+                                    <TemplateManagedTooltip templateName={managedBy}>
+                                      <DropdownMenuItem
+                                        variant="danger"
+                                        isDisabled={!isAllowed || Boolean(managedBy)}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handlePopUpOpen("deleteGroup", {
+                                            id,
+                                            name
+                                          });
+                                        }}
+                                      >
+                                        <UserRoundXIcon />
+                                        {`Remove Group From ${productLabel}`}
+                                      </DropdownMenuItem>
+                                    </TemplateManagedTooltip>
                                   )}
                                 </ProjectPermissionCan>
                               )}

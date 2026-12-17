@@ -6,6 +6,7 @@ import type {
   RestoreEnvironmentDTO,
   UpdateEnvironmentDTO
 } from "@app/hooks/api/projects/types";
+import type { TProjectTemplateV2ManagedResource } from "@app/hooks/api/projectTemplatesV2/types";
 import type { SubscriptionPlan } from "@app/hooks/api/subscriptions/types";
 
 import type { V4Mutation, V4QueryResult } from "../contract";
@@ -17,4 +18,8 @@ export type ProjectEnvironmentsAdapter = {
   useUpdateEnvironment: V4Mutation<UpdateEnvironmentDTO, object>;
   useDeleteEnvironment: V4Mutation<DeleteEnvironmentDTO, object>;
   useRestoreEnvironment: V4Mutation<RestoreEnvironmentDTO, object>;
+  // Environments a project template manages, which the project can't edit or delete.
+  useTemplateManagedResources: (
+    projectId: string
+  ) => V4QueryResult<TProjectTemplateV2ManagedResource[]>;
 };

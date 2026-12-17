@@ -7,6 +7,7 @@ import {
   useUpdateWsEnvironment
 } from "@app/hooks/api/projects/queries";
 import { projectKeys } from "@app/hooks/api/projects/query-keys";
+import { useListProjectTemplateV2ManagedResources } from "@app/hooks/api/projectTemplatesV2/queries";
 import { useGetOrgSubscription } from "@app/hooks/api/subscriptions/queries";
 
 import { useProjectById } from "../projectQuery";
@@ -34,5 +35,7 @@ export const projectEnvironmentsLive: ProjectEnvironmentsAdapter = {
     };
   },
   useDeleteEnvironment: useDeleteWsEnvironment,
-  useRestoreEnvironment
+  useRestoreEnvironment,
+  useTemplateManagedResources: (projectId) =>
+    useListProjectTemplateV2ManagedResources(projectId, { enabled: Boolean(projectId) })
 };

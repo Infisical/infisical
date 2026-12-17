@@ -3,6 +3,7 @@ import { CheckIcon, ClipboardListIcon } from "lucide-react";
 
 import { copyToClipboardOrNotify } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
+import { useTemplateManagedResources } from "@app/components/project/TemplateManagedBadge";
 import {
   Card,
   CardContent,
@@ -22,6 +23,7 @@ import { ProjectPermissionActions, ProjectPermissionSub, useProject } from "@app
 import { getProjectLabel } from "@app/helpers/project";
 import { useTimedReset } from "@app/hooks";
 import { TGroupMembership } from "@app/hooks/api/groups/types";
+import { ProjectTemplateV2ManagedResourceType } from "@app/hooks/api/projectTemplatesV2";
 import { GroupRoles } from "@app/pages/project/AccessControlPage/components/GroupsTab/components/GroupsSection/GroupRoles";
 
 type Props = {
@@ -31,6 +33,10 @@ type Props = {
 export const GroupDetailsSection = ({ groupMembership }: Props) => {
   const { group } = groupMembership;
   const { currentProject } = useProject();
+  const managedBy = useTemplateManagedResources(currentProject.id)(
+    ProjectTemplateV2ManagedResourceType.Membership,
+    groupMembership.id
+  );
   const projectLabel = getProjectLabel(currentProject?.type);
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -84,7 +90,7 @@ export const GroupDetailsSection = ({ groupMembership }: Props) => {
                     roles={groupMembership.roles}
                     groupId={groupMembership.group.id}
                     groupName={groupMembership.group.name}
-                    disableEdit={!isAllowed}
+                    disableEdit={!isAllowed || Boolean(managedBy)}
                   />
                 )}
               </ProjectPermissionCan>

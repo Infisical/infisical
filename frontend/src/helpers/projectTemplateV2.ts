@@ -1,10 +1,12 @@
 import { isAxiosError } from "axios";
 
 import { ProjectType } from "@app/hooks/api/projects/types";
-import type {
-  TProjectTemplateV2,
-  TProjectTemplateV2Input,
-  TProjectTemplateV2Section
+import {
+  ProjectTemplateV2LinkStatus,
+  type TProjectTemplateV2,
+  type TProjectTemplateV2Input,
+  type TProjectTemplateV2LinkedProject,
+  type TProjectTemplateV2Section
 } from "@app/hooks/api/projectTemplatesV2/types";
 import { ProjectMembershipRole, type TProjectPermission } from "@app/hooks/api/roles/types";
 import { slugSchema } from "@app/lib/schemas";
@@ -318,3 +320,37 @@ export const parseProjectTemplateOption = (value: string) =>
   value.startsWith(TEMPLATE_V2_OPTION_PREFIX)
     ? { templateV2Id: value.slice(TEMPLATE_V2_OPTION_PREFIX.length) }
     : { template: value };
+
+export enum TemplateV2SyncStatus {
+  UpToDate = "up-to-date",
+  Behind = "behind",
+  Applying = "applying",
+  Failed = "failed"
+}
+
+// How long a just-started apply shows its projects as applying before the background run has queued them.
+export const TEMPLATE_V2_APPLY_START_WINDOW_MS = 15_000;
+
+// One status per linked project. applyRequestedAt is when this page started an apply: a project not updated since
+// then hasn't been queued yet, so it shows as applying rather than with its previous result.
+export const templateV2SyncStatus = (
+  project: Pick<TProjectTemplateV2LinkedProject, "status" | "appliedRevision" | "updatedAt">,
+  revision: number,
+  applyRequestedAt?: number | null
+): TemplateV2SyncStatus => {
+  if (project.status === ProjectTemplateV2LinkStatus.Pending) return TemplateV2SyncStatus.Applying;
+  if (
+    applyRequestedAt &&
+    Date.now() - applyRequestedAt < TEMPLATE_V2_APPLY_START_WINDOW_MS &&
+    new Date(project.updatedAt).getTime() < applyRequestedAt
+  )
+    return TemplateV2SyncStatus.Applying;
+  if (
+    project.status === ProjectTemplateV2LinkStatus.Failed ||
+    project.status === ProjectTemplateV2LinkStatus.Skipped
+  )
+    return TemplateV2SyncStatus.Failed;
+  return (project.appliedRevision ?? 0) < revision
+    ? TemplateV2SyncStatus.Behind
+    : TemplateV2SyncStatus.UpToDate;
+};

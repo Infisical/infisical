@@ -243,6 +243,10 @@ export const ORG_SUBJECTS: PermissionSubject[] = [
       {
         value: "delete",
         label: "Remove"
+      },
+      {
+        value: "apply",
+        label: "Apply to linked projects"
       }
     ]
   },

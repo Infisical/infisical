@@ -5,6 +5,7 @@ import { twMerge } from "tailwind-merge";
 import { z } from "zod";
 
 import { createNotification } from "@app/components/notifications";
+import { templateManagedMessage } from "@app/components/project/TemplateManagedBadge";
 import {
   Button,
   Field,
@@ -38,9 +39,11 @@ export type FormData = z.infer<typeof schema>;
 type ContentProps = {
   onClose: () => void;
   identity: TProjectIdentity;
+  // Set when a project template manages the identity, which then keeps the template's name.
+  managedByTemplate?: string;
 };
 
-export const ProjectIdentityModal = ({ onClose, identity }: ContentProps) => {
+export const ProjectIdentityModal = ({ onClose, identity, managedByTemplate }: ContentProps) => {
   const { currentProject } = useProject();
   let accentVariant: "av" | "ss" | "project" = "project";
   if (currentProject.type === ProjectType.AgentVault) accentVariant = "av";
@@ -102,13 +105,17 @@ export const ProjectIdentityModal = ({ onClose, identity }: ContentProps) => {
             <FieldContent>
               <Input
                 {...field}
-                autoFocus
+                autoFocus={!managedByTemplate}
                 placeholder="Machine 1"
                 isError={Boolean(error)}
                 autoComplete="off"
                 name="project-identity-name"
+                disabled={Boolean(managedByTemplate)}
               />
             </FieldContent>
+            {managedByTemplate && (
+              <FieldDescription>{templateManagedMessage(managedByTemplate)}</FieldDescription>
+            )}
             {error && <FieldError>{error.message}</FieldError>}
           </Field>
         )}

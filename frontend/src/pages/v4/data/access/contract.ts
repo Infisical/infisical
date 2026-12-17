@@ -159,6 +159,7 @@ import type {
   useListWorkspaceGroups,
   useUpdateUserWorkspaceRole
 } from "@app/hooks/api/projects/queries";
+import type { TProjectTemplateV2ManagedResource } from "@app/hooks/api/projectTemplatesV2/types";
 import type {
   useCreateProjectUserAdditionalPrivilege,
   useDeleteProjectUserAdditionalPrivilege,
@@ -405,6 +406,10 @@ export type AccessAdapter = {
   useCreateProjectRole: MutationOf<typeof useCreateProjectRole>;
   useUpdateProjectRole: MutationOf<typeof useUpdateProjectRole>;
   useDeleteProjectRole: MutationOf<typeof useDeleteProjectRole>;
+  // Roles, memberships and project-owned identities a project template manages, which the project can't change.
+  useTemplateManagedResources: (
+    projectId: string
+  ) => V4QueryResult<TProjectTemplateV2ManagedResource[]>;
   useProjectTags: QueryOf<typeof useGetWsTags>;
   useProjectEnvironmentFolders: QueryOf<typeof useListProjectEnvironmentsFolders>;
   useAvailableAppConnections: QueryOf<typeof useListAvailableAppConnections>;

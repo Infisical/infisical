@@ -23,6 +23,11 @@ import {
 import { createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
+  TemplateManagedBadge,
+  templateManagedMessage,
+  useTemplateManagedResources
+} from "@app/components/project/TemplateManagedBadge";
+import {
   Badge,
   Button,
   Card,
@@ -77,6 +82,7 @@ import { usePagination, usePopUp, useResetPageHelper, useScopeVariant } from "@a
 import { useDeleteProjectRole, useGetProjectRoles, useUpdateProject } from "@app/hooks/api";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
+import { ProjectTemplateV2ManagedResourceType } from "@app/hooks/api/projectTemplatesV2";
 import { ProjectMembershipRole, TProjectRole } from "@app/hooks/api/roles/types";
 import { DeleteProjectRoleDialog } from "@app/pages/project/RoleDetailsBySlugPage/components/DeleteProjectRoleDialog";
 import { DuplicateProjectRoleModal } from "@app/pages/project/RoleDetailsBySlugPage/components/DuplicateProjectRoleModal";
@@ -128,6 +134,7 @@ export const ProjectRoleList = () => {
   );
 
   const { mutateAsync: deleteRole, isPending: isDeletingRole } = useDeleteProjectRole();
+  const templateManagedBy = useTemplateManagedResources(projectId);
   const defaultRole = findProjectDefaultRole(roles ?? [], currentProject);
   const { mutateAsync: updateProject } = useUpdateProject();
 
@@ -367,9 +374,13 @@ export const ProjectRoleList = () => {
                     ))}
                   {filteredRolesPage.map((role) => {
                     const { id, name, slug } = role;
-                    const isNonMutatable = Object.values(ProjectMembershipRole).includes(
-                      slug as ProjectMembershipRole
+                    const managedBy = templateManagedBy(
+                      ProjectTemplateV2ManagedResourceType.Role,
+                      id
                     );
+                    const isNonMutatable =
+                      Boolean(managedBy) ||
+                      Object.values(ProjectMembershipRole).includes(slug as ProjectMembershipRole);
                     const isDefaultProjectRole = defaultRole?.id === id;
 
                     const roleLink =
@@ -388,6 +399,7 @@ export const ProjectRoleList = () => {
                         <TableCell isTruncatable>
                           <div className="flex gap-x-1.5">
                             <RowLink {...roleLink}>{name}</RowLink>
+                            {managedBy && <TemplateManagedBadge templateName={managedBy} />}
                             {isDefaultProjectRole && (
                               <Tooltip>
                                 <TooltipTrigger asChild data-row-interactive>
@@ -473,6 +485,21 @@ export const ProjectRoleList = () => {
                                   <IdCardIcon />
                                   Set as Default Role
                                 </DropdownMenuItem>
+                              )}
+                              {managedBy && (
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <div>
+                                      <DropdownMenuItem variant="danger" isDisabled>
+                                        <TrashIcon />
+                                        Delete Role
+                                      </DropdownMenuItem>
+                                    </div>
+                                  </TooltipTrigger>
+                                  <TooltipContent side="left" className="max-w-xs">
+                                    {templateManagedMessage(managedBy)}
+                                  </TooltipContent>
+                                </Tooltip>
                               )}
                               {!isNonMutatable && (
                                 <Tooltip>

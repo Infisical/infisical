@@ -20,6 +20,10 @@ import { copyToClipboardOrNotify, createNotification } from "@app/components/not
 import { PageTitle } from "@app/components/PageTitle";
 import { OrgPermissionCan, ProjectPermissionCan } from "@app/components/permissions";
 import {
+  TemplateManagedTooltip,
+  useTemplateManagedResources
+} from "@app/components/project/TemplateManagedBadge";
+import {
   Alert,
   AlertDescription,
   AlertTitle,
@@ -71,6 +75,7 @@ import { ActorType } from "@app/hooks/api/auditLogs/enums";
 import { useRemovePamProductIdentityMember } from "@app/hooks/api/pam";
 import { projectIdentityQuery, useDeleteProjectIdentity } from "@app/hooks/api/projectIdentity";
 import { ProjectType } from "@app/hooks/api/projects/types";
+import { ProjectTemplateV2ManagedResourceType } from "@app/hooks/api/projectTemplatesV2";
 import { AdditionalPrivilegesRemovedSection } from "@app/pages/project/components/AdditionalPrivilegesRemovedSection";
 import {
   FolderAccessSection,
@@ -104,6 +109,18 @@ const Page = () => {
   const { mutateAsync: revokeAgentVaultMembers } = useRevokeAgentVaultMembers(projectId);
 
   const isProjectIdentity = Boolean(identityMembershipDetails?.identity.projectId);
+  const templateManagedBy = useTemplateManagedResources(projectId);
+  // A project-owned identity is managed by the identity itself, not its membership.
+  const managedBy = identityMembershipDetails
+    ? (templateManagedBy(
+        ProjectTemplateV2ManagedResourceType.Membership,
+        identityMembershipDetails.id
+      ) ??
+      templateManagedBy(
+        ProjectTemplateV2ManagedResourceType.Identity,
+        identityMembershipDetails.identity.id
+      ))
+    : undefined;
   const isCertManager = currentProject?.type === ProjectType.CertificateManager;
   const isPam = currentProject?.type === ProjectType.PAM;
   const isAgentVault = currentProject?.type === ProjectType.AgentVault;
@@ -325,18 +342,20 @@ const Page = () => {
                     })}
                   >
                     {(isAllowed) => (
-                      <DropdownMenuItem
-                        variant="danger"
-                        isDisabled={!isAllowed}
-                        onClick={() =>
-                          isProjectIdentity
-                            ? handlePopUpOpen("deleteIdentity")
-                            : handlePopUpOpen("removeIdentity")
-                        }
-                      >
-                        {isProjectIdentity ? <TrashIcon /> : <UserRoundXIcon />}
-                        {removeMenuItemLabel}
-                      </DropdownMenuItem>
+                      <TemplateManagedTooltip templateName={managedBy}>
+                        <DropdownMenuItem
+                          variant="danger"
+                          isDisabled={!isAllowed || Boolean(managedBy)}
+                          onClick={() =>
+                            isProjectIdentity
+                              ? handlePopUpOpen("deleteIdentity")
+                              : handlePopUpOpen("removeIdentity")
+                          }
+                        >
+                          {isProjectIdentity ? <TrashIcon /> : <UserRoundXIcon />}
+                          {removeMenuItemLabel}
+                        </DropdownMenuItem>
+                      </TemplateManagedTooltip>
                     )}
                   </ProjectPermissionCan>
                 </DropdownMenuContent>

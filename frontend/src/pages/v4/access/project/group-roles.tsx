@@ -212,13 +212,16 @@ export const GroupRoles = ({
   groupId,
   groupName,
   roles,
-  wrap = false
+  wrap = false,
+  lockedReason
 }: {
   projectId: string;
   groupId: string;
   groupName: string;
   roles: readonly Grant[];
   wrap?: boolean;
+  // Set when the roles can't change here, such as on a membership a project template manages.
+  lockedReason?: string;
 }) => {
   const { assignable, canEdit } = useGroupRoleAccess(projectId, groupName);
   const gates = useProjectPlanGates();
@@ -234,12 +237,12 @@ export const GroupRoles = ({
       <Popover open={open} onOpenChange={setOpen}>
         <Gate allowed={canEdit}>
           <Tooltip content="Edit roles">
-            <PopoverTrigger asChild disabled={!canEdit}>
+            <PopoverTrigger asChild disabled={!canEdit || Boolean(lockedReason)}>
               <Button
                 variant="ghost"
                 size="icon-xs"
                 aria-label={`Edit roles for ${groupName}`}
-                disabledReason={canEdit ? undefined : RESTRICTED}
+                disabledReason={lockedReason ?? (canEdit ? undefined : RESTRICTED)}
               >
                 <Icon name="pencil" />
               </Button>

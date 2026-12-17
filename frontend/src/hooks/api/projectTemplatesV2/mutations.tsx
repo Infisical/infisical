@@ -4,8 +4,10 @@ import { apiRequest } from "@app/config/request";
 
 import { projectTemplateV2Keys } from "./queries";
 import {
+  TApplyProjectTemplateV2DTO,
   TCreateProjectTemplateV2DTO,
   TDeleteProjectTemplateV2DTO,
+  TProjectTemplateV2ApplyRun,
   TProjectTemplateV2Response,
   TUpdateProjectTemplateV2DTO
 } from "./types";
@@ -60,5 +62,25 @@ export const useDeleteProjectTemplateV2 = () => {
       queryClient.removeQueries({ queryKey: projectTemplateV2Keys.byId(templateId) });
       return queryClient.invalidateQueries({ queryKey: [...projectTemplateV2Keys.all, "list"] });
     }
+  });
+};
+
+// Returns once the run is queued; each project's result shows up in the linked projects as it lands.
+export const useApplyProjectTemplateV2 = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ templateId, ...body }: TApplyProjectTemplateV2DTO) => {
+      const { data } = await apiRequest.post<{ applyRun: TProjectTemplateV2ApplyRun }>(
+        `/api/v2/project-templates/${templateId}/apply`,
+        body
+      );
+
+      return data.applyRun;
+    },
+    onSuccess: (_, { templateId }) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: projectTemplateV2Keys.byId(templateId) }),
+        queryClient.invalidateQueries({ queryKey: [...projectTemplateV2Keys.all, "list"] })
+      ])
   });
 };

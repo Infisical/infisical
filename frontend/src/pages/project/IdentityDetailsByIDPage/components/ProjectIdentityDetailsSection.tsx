@@ -4,6 +4,7 @@ import { BanIcon, CheckIcon, ClipboardListIcon, PencilIcon, VaultIcon } from "lu
 
 import { copyToClipboardOrNotify } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
+import { useTemplateManagedResources } from "@app/components/project/TemplateManagedBadge";
 import {
   Badge,
   ButtonGroup,
@@ -36,6 +37,7 @@ import { usePopUp, useTimedReset } from "@app/hooks";
 import { identityAuthToNameMap, TProjectIdentity } from "@app/hooks/api";
 import { IdentityProjectMembershipV1 } from "@app/hooks/api/identities/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
+import { ProjectTemplateV2ManagedResourceType } from "@app/hooks/api/projectTemplatesV2";
 import { ProjectIdentityModal } from "@app/pages/project/AccessControlPage/components/IdentityTab/components/ProjectIdentityModal";
 
 type Props = {
@@ -52,6 +54,10 @@ export const ProjectIdentityDetailsSection = ({
   membership
 }: Props) => {
   const { currentProject } = useProject();
+  const managedBy = useTemplateManagedResources(currentProject.id)(
+    ProjectTemplateV2ManagedResourceType.Identity,
+    identity.id
+  );
   const projectsHidden = hidesProjects(currentProject?.type);
   const isPam = currentProject?.type === ProjectType.PAM;
   const isAgentVault = currentProject?.type === ProjectType.AgentVault;
@@ -239,6 +245,7 @@ export const ProjectIdentityDetailsSection = ({
           </DialogHeader>
           <ProjectIdentityModal
             identity={identity}
+            managedByTemplate={managedBy}
             onClose={() => handlePopUpToggle("editIdentity", false)}
           />
         </DialogContent>

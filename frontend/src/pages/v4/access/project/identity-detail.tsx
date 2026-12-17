@@ -70,6 +70,7 @@ import { IdentityRoleDetailsSection } from "./identity-roles";
 import { PermissionAuditAction } from "./permission-audit-sheet";
 import { accessLabel, accessNoun, STANDALONE_PRODUCTS } from "./product";
 import { useProjectScope } from "./scope";
+import { managedReason, useProjectTemplateManaged } from "./template-managed";
 
 import styles from "./identity.module.css";
 
@@ -96,12 +97,15 @@ const EditIdentityDialog = ({
   projectId,
   identity,
   open,
-  onOpenChange
+  onOpenChange,
+  nameLockedReason
 }: {
   projectId: string;
   identity: Identity;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  // Set when a project template manages the identity, which then keeps the template's name.
+  nameLockedReason?: string;
 }) => {
   const update = useV4Adapter("access").useUpdateProjectManagedIdentity();
   const [name, setName] = useState(identity.name);
@@ -155,9 +159,14 @@ const EditIdentityDialog = ({
           }}
         >
           <Stack gap={16}>
-            <Field label="Name" error={submitted && !name.trim() ? "Required" : undefined}>
+            <Field
+              label="Name"
+              description={nameLockedReason}
+              error={submitted && !name.trim() ? "Required" : undefined}
+            >
               <Input
-                autoFocus
+                autoFocus={!nameLockedReason}
+                disabled={Boolean(nameLockedReason)}
                 placeholder="Machine 1"
                 autoComplete="off"
                 name="project-identity-name"
@@ -421,6 +430,7 @@ export const ProjectIdentityDetail = () => {
     identityId,
     scope.projectType
   );
+  const templateManaged = useProjectTemplateManaged(projectId);
   const [editing, setEditing] = useState(false);
   const [assuming, setAssuming] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -455,6 +465,9 @@ export const ProjectIdentityDetail = () => {
   const { identity } = membership;
   const isProjectIdentity = isProjectManaged(identity);
   const deleteBlocked = isProjectIdentity && identity.hasDeleteProtection;
+  const lockReason = managedReason(
+    templateManaged({ membershipId: membership.id, identityId: identity.id })
+  );
   const target = identitySubject(identity.id);
   const canEdit = permission.can(ProjectPermissionIdentityActions.Edit, target);
   const canDelete = permission.can(ProjectPermissionIdentityActions.Delete, target);
@@ -500,7 +513,9 @@ export const ProjectIdentityDetail = () => {
                 <DropdownMenuItem
                   variant="destructive"
                   disabledReason={
-                    (!canDelete && RESTRICTED) || (deleteBlocked ? DELETE_PROTECTED : undefined)
+                    (!canDelete && RESTRICTED) ||
+                    lockReason ||
+                    (deleteBlocked ? DELETE_PROTECTED : undefined)
                   }
                   onSelect={() => setRemoving(true)}
                 >
@@ -532,7 +547,11 @@ export const ProjectIdentityDetail = () => {
               machineIdentityName={identity.name}
             />
           ) : (
-            <IdentityRoleDetailsSection projectId={projectId} membership={membership} />
+            <IdentityRoleDetailsSection
+              projectId={projectId}
+              membership={membership}
+              lockedReason={lockReason}
+            />
           )}
           <ProjectAccessExtras
             projectId={projectId}
@@ -548,6 +567,7 @@ export const ProjectIdentityDetail = () => {
           identity={identity}
           open={editing}
           onOpenChange={setEditing}
+          nameLockedReason={managedReason(templateManaged({ identityId: identity.id }))}
         />
       )}
       <AssumePrivilegesDialog
