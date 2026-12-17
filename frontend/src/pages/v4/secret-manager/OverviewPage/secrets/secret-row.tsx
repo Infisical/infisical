@@ -823,6 +823,10 @@ function SecretActionsRow({
   if (open && !seen.includes(open)) setSeen([...seen, open]);
   const overviewAnalytics = useOverviewAnalytics();
   const editSession = useRef<FlowSession>(undefined);
+  useEffect(() => {
+    const session = editSession;
+    return () => session.current?.cancel();
+  }, []);
   const annotationSession = useRef<{
     type: AnnotationKind;
     entryPoint: "name-cell-icon" | "annotate-menu";
