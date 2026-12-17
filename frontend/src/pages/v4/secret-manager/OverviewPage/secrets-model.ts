@@ -78,6 +78,7 @@ export type Resource =
   | (ResourceBase & {
       kind: "dynamic";
       provider: string;
+      providerType: string;
       defaultTTL: string;
       maxTTL?: string;
       status?: "failed-deletion" | "deleting";

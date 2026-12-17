@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: low
+title: Infrastructure Management commit status renamed per stack
+description: The GitHub commit status of a run is now named infisical/iac/{stackId} instead of infisical/iac/{projectId}, so a branch protection rule that requires the old name never passes, and a run still in progress during the upgrade leaves its old status pending.
+action: In each repository with a branch protection rule that requires an infisical/iac/ status, replace it with the status of each stack after the next run reports it.

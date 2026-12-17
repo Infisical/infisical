@@ -1,10 +1,9 @@
-import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
+import { createFileRoute } from '@tanstack/react-router'
 
-import { InfraVariablesPage } from "./InfraVariablesPage";
+import { SharedVariablesRedirect } from './SharedVariablesRedirect'
 
 export const Route = createFileRoute(
-  "/organizations/$orgId/projects/infra-management/$projectId/variables"
+  '/organizations/$orgId/projects/infra-management/$projectId/variables',
 )({
-  component: InfraVariablesPage,
-  errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
-});
+  component: SharedVariablesRedirect,
+})

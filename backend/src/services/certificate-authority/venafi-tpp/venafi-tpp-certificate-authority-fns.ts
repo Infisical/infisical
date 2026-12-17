@@ -5,24 +5,21 @@ import RE2 from "re2";
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  VenafiTppClient,
+  venafiTppHeaders
+} from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { keyAlgorithmToAlgCfg, splitPemChain } from "@app/lib/certificates/x509-fns";
 import { isRetryableRequestError } from "@app/lib/config/request";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { isBadRequestError, isNotFoundError } from "@app/lib/errors/guards";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import {
-  authenticateVenafiTpp,
-  getVenafiTppHeaders,
-  requestWithVenafiTppGateway,
-  revokeVenafiTppToken
-} from "@app/services/app-connection/venafi-tpp/venafi-tpp-connection-fns";
 import { isRequestKeyOfCertificate } from "@app/services/certificate-common/certificate-csr-utils";
 import { calculateRenewalThreshold, parseTtlToDays } from "@app/services/certificate-common/certificate-issuance-utils";
 import {
@@ -48,12 +45,12 @@ import {
   toAltNameMappings
 } from "@app/services/certificate/certificate-types";
 
+import { caAppConnectionNotFoundError } from "../certificate-authority-app-connection-errors";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import {
   caTlsVerificationError,
   caTlsVerificationErrorCode,
-  caAppConnectionNotFoundError,
   caNotFoundError,
   duplicateCaNameError,
   isCaRequestNeverSent
@@ -147,17 +144,16 @@ const sanToVenafiFormat = (san: {
 
 const getVenafiTppConnection = async (
   appConnectionId: string,
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">,
-  kmsDataKeyService: TKmsDataKeyService,
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">,
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">
 ) => {
-  const appConnection = await appConnectionDAL.findById(appConnectionId);
+  const appConnection = await connectionAccessService.reveal(appConnectionId);
   if (!appConnection) {
     logger.error({ appConnectionId }, "Venafi TPP: App connection not found for credential decryption");
-    throw caAppConnectionNotFoundError(appConnectionId, AppConnection.VenafiTpp);
+    throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.VenafiTpp);
   }
 
-  if (appConnection.app !== AppConnection.VenafiTpp) {
+  if (appConnection.app !== AppConnectionProvider.VenafiTpp) {
     logger.error(
       { appConnectionId, actualApp: appConnection.app },
       "Venafi TPP: App connection is not a Venafi TPP connection"
@@ -167,17 +163,12 @@ const getVenafiTppConnection = async (
     });
   }
 
-  if (!appConnection.encryptedCredentials) {
-    logger.error({ appConnectionId }, "Venafi TPP: App connection has no encrypted credentials");
+  if (!appConnection.credentials) {
+    logger.error({ appConnectionId }, "Venafi TPP: App connection has no stored credentials");
     throw new BadRequestError({ message: "App connection has no stored credentials" });
   }
 
-  const credentials = (await decryptAppConnectionCredentials({
-    orgId: appConnection.orgId,
-    kmsDataKeyService,
-    encryptedCredentials: appConnection.encryptedCredentials,
-    projectId: appConnection.projectId
-  })) as {
+  const credentials = appConnection.credentials as {
     tppUrl: string;
     clientId: string;
     username: string;
@@ -193,17 +184,16 @@ const getVenafiTppConnection = async (
 };
 
 const submitCertificateToTpp = async ({
-  appConnection,
+  client,
   baseUrl,
   accessToken,
   policyDN,
   csrPem,
   objectName,
   altNames,
-  workToDoTimeout = 30,
-  gatewayConnectionService
+  workToDoTimeout = 30
 }: {
-  appConnection: { gatewayId?: string | null };
+  client: VenafiTppClient;
   baseUrl: string;
   accessToken: string;
   policyDN: string;
@@ -211,7 +201,6 @@ const submitCertificateToTpp = async ({
   objectName: string;
   altNames?: Array<{ type: CertSubjectAlternativeNameType; value: string }>;
   workToDoTimeout?: number;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
 }): Promise<TVenafiTppRequestResponse> => {
   const requestBody: TVenafiTppCertificateRequest = {
     PolicyDN: policyDN,
@@ -235,18 +224,14 @@ const submitCertificateToTpp = async ({
     "Venafi TPP: Submitting certificate request"
   );
 
-  const { data, status } = await requestWithVenafiTppGateway<TVenafiTppRequestResponse>(
-    appConnection,
-    gatewayConnectionService,
-    {
-      method: "POST",
-      url: `${baseUrl}/vedsdk/certificates/request`,
-      data: requestBody,
-      headers: getVenafiTppHeaders(accessToken),
-      validateStatus: (s) => s === 200 || s === 202,
-      "axios-retry": { retries: 0 }
-    }
-  );
+  const { data, status } = await client.request<TVenafiTppRequestResponse>({
+    method: "POST",
+    url: `${baseUrl}/vedsdk/certificates/request`,
+    data: requestBody,
+    headers: venafiTppHeaders(accessToken),
+    validateStatus: (s) => s === 200 || s === 202,
+    "axios-retry": { retries: 0 }
+  });
 
   logger.info(
     {
@@ -262,40 +247,34 @@ const submitCertificateToTpp = async ({
 };
 
 const retrieveCertificateFromTpp = async ({
-  appConnection,
+  client,
   baseUrl,
   accessToken,
   certificateDN,
-  includeChain = true,
-  gatewayConnectionService
+  includeChain = true
 }: {
-  appConnection: { gatewayId?: string | null };
+  client: VenafiTppClient;
   baseUrl: string;
   accessToken: string;
   certificateDN: string;
   includeChain?: boolean;
-  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
 }): Promise<{ certificate: string; chain: string }> => {
   logger.info({ certificateDN, includeChain }, "Venafi TPP: Retrieving certificate");
 
-  const { data, status } = await requestWithVenafiTppGateway<TVenafiTppRetrieveResponse>(
-    appConnection,
-    gatewayConnectionService,
-    {
-      method: "POST",
-      url: `${baseUrl}/vedsdk/certificates/retrieve`,
-      data: {
-        CertificateDN: certificateDN,
-        Format: "Base64",
-        IncludeChain: includeChain,
-        IncludePrivateKey: false,
-        RootFirstOrder: false,
-        WorkToDoTimeout: VENAFI_TPP_WORK_TO_DO_TIMEOUT_SECONDS
-      },
-      headers: getVenafiTppHeaders(accessToken),
-      validateStatus: (s) => s === 200 || s === 202
-    }
-  );
+  const { data, status } = await client.request<TVenafiTppRetrieveResponse>({
+    method: "POST",
+    url: `${baseUrl}/vedsdk/certificates/retrieve`,
+    data: {
+      CertificateDN: certificateDN,
+      Format: "Base64",
+      IncludeChain: includeChain,
+      IncludePrivateKey: false,
+      RootFirstOrder: false,
+      WorkToDoTimeout: VENAFI_TPP_WORK_TO_DO_TIMEOUT_SECONDS
+    },
+    headers: venafiTppHeaders(accessToken),
+    validateStatus: (s) => s === 200 || s === 202
+  });
 
   if (status === 202) {
     logger.info({ certificateDN }, "Venafi TPP: Certificate not yet ready (202 Accepted)");
@@ -370,8 +349,10 @@ export const castDbEntryToVenafiTppCertificateAuthority = (
 };
 
 type TVenafiTppCertificateAuthorityFnsDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "saveRefreshedCredentials" | "connectForProject"
+  >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     "create" | "transaction" | "findByIdWithAssociatedCa" | "updateById" | "findWithAssociatedCa" | "findById"
@@ -388,8 +369,7 @@ type TVenafiTppCertificateAuthorityFnsDeps = {
 };
 
 export const VenafiTppCertificateAuthorityFns = ({
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   certificateAuthorityDAL,
   externalCertificateAuthorityDAL,
   certificateDAL,
@@ -417,20 +397,20 @@ export const VenafiTppCertificateAuthorityFns = ({
     actor: TActorContext;
   }) => {
     const { appConnectionId, policyDN } = configuration;
-    const appConnection = await appConnectionDAL.findById(appConnectionId);
+    const appConnection = await connectionAccessService.findById(appConnectionId);
 
     if (!appConnection) {
-      throw caAppConnectionNotFoundError(appConnectionId, AppConnection.VenafiTpp);
+      throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.VenafiTpp);
     }
 
-    if (appConnection.app !== AppConnection.VenafiTpp) {
+    if (appConnection.app !== AppConnectionProvider.VenafiTpp) {
       throw new BadRequestError({
         message: `App connection with ID '${appConnectionId}' is not a Venafi TPP connection`
       });
     }
 
-    await appConnectionService.validateAppConnectionUsageById(
-      appConnection.app as AppConnection,
+    await connectionAccessService.connectForProject(
+      appConnection.app as AppConnectionProvider,
       { connectionId: appConnectionId, projectId },
       actor
     );
@@ -503,20 +483,20 @@ export const VenafiTppCertificateAuthorityFns = ({
     // Validated before the transaction: the connection check decrypts through KMS Core, which takes its own connection.
     if (configuration) {
       if (configuration.appConnectionId) {
-        const appConnection = await appConnectionDAL.findById(configuration.appConnectionId);
+        const appConnection = await connectionAccessService.findById(configuration.appConnectionId);
         if (!appConnection) {
           throw new NotFoundError({
             message: `App connection with ID '${configuration.appConnectionId}' not found`
           });
         }
-        if (appConnection.app !== AppConnection.VenafiTpp) {
+        if (appConnection.app !== AppConnectionProvider.VenafiTpp) {
           throw new BadRequestError({
             message: `App connection with ID '${configuration.appConnectionId}' is not a Venafi TPP connection`
           });
         }
 
-        await appConnectionService.validateAppConnectionUsageById(
-          appConnection.app as AppConnection,
+        await connectionAccessService.connectForProject(
+          appConnection.app as AppConnectionProvider,
           { connectionId: configuration.appConnectionId, projectId: ca.projectId },
           actor
         );
@@ -657,13 +637,12 @@ export const VenafiTppCertificateAuthorityFns = ({
 
     const { credentials, gatewayId } = await getVenafiTppConnection(
       venafiCa.configuration.appConnectionId,
-      appConnectionDAL,
-      kmsDataKeyService,
+      connectionAccessService,
       gatewayRoutingService
     );
 
     const baseUrl = normalizeTppUrl(credentials.tppUrl);
-    const appConnection = { gatewayId };
+    const client = new VenafiTppClient({ gatewayId, credentials }, gatewayConnectionService);
 
     let csrPem = csr ?? "";
     let skLeaf = resume?.privateKey;
@@ -741,27 +720,25 @@ export const VenafiTppCertificateAuthorityFns = ({
     let accessToken: string | undefined;
 
     try {
-      const authResponse = await authenticateVenafiTpp({ gatewayId, credentials }, gatewayConnectionService).catch(
-        (error: unknown) => {
-          const tlsCode = caTlsVerificationErrorCode(error);
-          if (tlsCode && resume?.certificateDN) {
-            throw new BadRequestError({
-              message: `Venafi TPP accepted the certificate request (DN: ${resume.certificateDN}), but Infisical couldn't verify its HTTPS certificate (${tlsCode}) to retrieve it. ${VENAFI_TPP_TLS_HINT}`
-            });
-          }
-          const tlsError = caTlsVerificationError("Venafi TPP", error, VENAFI_TPP_TLS_HINT);
-          if (tlsError) throw tlsError;
-          const status = error instanceof AxiosError ? error.response?.status : undefined;
-          if (!resume?.certificateDN || (status !== undefined && status < 500 && status !== 429)) {
-            if (isCaRequestNeverSent(error) || (error instanceof AxiosError && isRetryableRequestError(error))) {
-              throw new RetryableCaError(`Venafi TPP authentication failed: ${(error as Error).message}`);
-            }
-            throw error;
-          }
-          logger.warn({ caId, certificateDN: resume.certificateDN, status }, "Venafi TPP: Authentication unavailable");
-          throw venafiTppPendingError(resume.certificateDN, error);
+      const authResponse = await client.authenticate().catch((error: unknown) => {
+        const tlsCode = caTlsVerificationErrorCode(error);
+        if (tlsCode && resume?.certificateDN) {
+          throw new BadRequestError({
+            message: `Venafi TPP accepted the certificate request (DN: ${resume.certificateDN}), but Infisical couldn't verify its HTTPS certificate (${tlsCode}) to retrieve it. ${VENAFI_TPP_TLS_HINT}`
+          });
         }
-      );
+        const tlsError = caTlsVerificationError("Venafi TPP", error, VENAFI_TPP_TLS_HINT);
+        if (tlsError) throw tlsError;
+        const status = error instanceof AxiosError ? error.response?.status : undefined;
+        if (!resume?.certificateDN || (status !== undefined && status < 500 && status !== 429)) {
+          if (isCaRequestNeverSent(error) || (error instanceof AxiosError && isRetryableRequestError(error))) {
+            throw new RetryableCaError(`Venafi TPP authentication failed: ${(error as Error).message}`);
+          }
+          throw error;
+        }
+        logger.warn({ caId, certificateDN: resume.certificateDN, status }, "Venafi TPP: Authentication unavailable");
+        throw venafiTppPendingError(resume.certificateDN, error);
+      });
       accessToken = authResponse.access_token;
 
       let certificateResult: { certificate: string; chain: string } | undefined;
@@ -771,15 +748,14 @@ export const VenafiTppCertificateAuthorityFns = ({
         if (skLeaf && !resume && onSubmitted) await onSubmitted({ privateKey: skLeaf });
 
         const requestResponse = await submitCertificateToTpp({
-          appConnection,
+          client,
           baseUrl,
           accessToken,
           policyDN: venafiCa.configuration.policyDN,
           csrPem,
           objectName: commonName,
           altNames,
-          workToDoTimeout: VENAFI_TPP_WORK_TO_DO_TIMEOUT_SECONDS,
-          gatewayConnectionService
+          workToDoTimeout: VENAFI_TPP_WORK_TO_DO_TIMEOUT_SECONDS
         }).catch((error: unknown) => {
           if (isCaRequestNeverSent(error)) {
             throw new RetryableCaError(
@@ -829,12 +805,11 @@ export const VenafiTppCertificateAuthorityFns = ({
       if (!certificateResult) {
         const pendingCertificateDN = certificateDN;
         certificateResult = await retrieveCertificateFromTpp({
-          appConnection,
+          client,
           baseUrl,
           accessToken,
           certificateDN: pendingCertificateDN,
-          includeChain: true,
-          gatewayConnectionService
+          includeChain: true
         }).catch((error: unknown) => {
           logger.warn(
             { caId, certificateDN: pendingCertificateDN, error: (error as Error)?.message },
@@ -987,8 +962,8 @@ export const VenafiTppCertificateAuthorityFns = ({
       };
     } catch (error: unknown) {
       if (
-        error instanceof BadRequestError ||
-        error instanceof NotFoundError ||
+        isBadRequestError(error) ||
+        isNotFoundError(error) ||
         error instanceof RuleViolationError ||
         error instanceof EntityNotFoundError ||
         error instanceof ExternalCaPendingError ||
@@ -1023,7 +998,7 @@ export const VenafiTppCertificateAuthorityFns = ({
       });
     } finally {
       if (accessToken) {
-        await revokeVenafiTppToken({ gatewayId, credentials }, accessToken, gatewayConnectionService);
+        await client.revokeToken(accessToken);
       }
     }
   };

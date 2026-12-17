@@ -33,7 +33,12 @@
   justify-content: flex-end;
   overflow: hidden;
   padding: var(--cipher-space-32);
-  background: var(--cipher-tint);
+  background: radial-gradient(
+    90% 60% at 100% 0%,
+    color-mix(in oklab, var(--cipher-hue-soft) 60%, transparent),
+    transparent 70%
+  );
+  box-shadow: inset calc(-1 * var(--cipher-size-control-border)) 0 0 var(--cipher-line-soft);
 }
 
 .wash {
@@ -42,11 +47,17 @@
   z-index: 0;
   pointer-events: none;
   opacity: 0;
+  mask-image: radial-gradient(
+    105% 62% at 100% 0%,
+    var(--cipher-ink) 25%,
+    color-mix(in oklab, var(--cipher-ink) 40%, transparent) 55%,
+    transparent 78%
+  );
   transition: opacity calc(var(--cipher-duration-slow) * 2) var(--cipher-ease-fade);
 }
 
 .wash[data-active] {
-  opacity: 1;
+  opacity: 0.85;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -80,7 +91,7 @@
 }
 
 .scope {
-  color: var(--cipher-hue-text);
+  color: color-mix(in oklab, var(--cipher-hue-text) 88%, var(--cipher-ink));
   font-family: var(--cipher-type-eyebrow-font-family);
   font-size: var(--cipher-type-eyebrow-font-size);
   line-height: var(--cipher-type-eyebrow-line-height);
@@ -221,6 +232,7 @@
   .aside {
     min-height: 10rem;
     padding: var(--cipher-space-24);
+    box-shadow: inset 0 calc(-1 * var(--cipher-size-control-border)) 0 var(--cipher-line-soft);
   }
 
   .heading {

@@ -4,6 +4,11 @@ import net from "net";
 import tls from "tls";
 
 import {
+  TRedfishConnectionConfig,
+  REDFISH_DEFAULT_PORT,
+  toUrlHost
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   GatewayProxyProtocol,
   getMissingGatewayMessage,
   TGatewayConnectionService
@@ -12,8 +17,6 @@ import { request } from "@app/lib/config/request";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn/array";
 import { safeRequest } from "@app/lib/validator";
-import { TRedfishConnectionConfig } from "@app/services/app-connection/redfish";
-import { REDFISH_DEFAULT_PORT, toUrlHost } from "@app/services/app-connection/redfish/redfish-connection-fns";
 
 import { THpIloClient } from "./hp-ilo-rotation-types";
 

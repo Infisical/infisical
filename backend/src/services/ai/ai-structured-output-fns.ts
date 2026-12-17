@@ -6,7 +6,7 @@ import {
   TAnthropicMessage,
   TAnthropicMessageRequest,
   TAnthropicMessageResponse
-} from "@app/services/app-connection/anthropic/anthropic-connection-types";
+} from "@app/domains/platform/app-connections/ce/module";
 
 export const AI_STRUCTURED_OUTPUT_LIMITS = {
   maxRounds: 3,

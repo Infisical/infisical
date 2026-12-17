@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { hueScope } from "@infisical/cipher/lib/hue";
 import { CipherLink, type CipherLinkProps } from "@infisical/cipher/lib/link";
 import { cn } from "@infisical/cipher/lib/utils";
@@ -7,6 +8,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Item } from "@infisical/cipher/ui/item";
 import { Grid, Inline, Stack } from "@infisical/cipher/ui/layout";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { SmallText } from "@infisical/cipher/ui/text";
 import { TooltipProvider, TooltipText } from "@infisical/cipher/ui/tooltip";
@@ -14,17 +16,36 @@ import { useParams } from "@tanstack/react-router";
 import { ArrowRightIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
+import {
+  OrgPermissionProjectActions,
+  OrgPermissionSubjects
+} from "@app/context/OrgPermissionContext/types";
 import type { TOrgProductStats } from "@app/hooks/api/organization/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
+import { useOrgPermission } from "../../access/permissions";
+import { useCertManagerProjectId } from "../../cert-manager/components/certificate";
 import { useV4Adapter, useV4Mode } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { orgHref, v4Path } from "../../links";
+import { RequestAccessDialog } from "../../RequestAccessAction";
 import { productHome, productOf, products, projectBase } from "../../shell/navigation";
 import { isPreviewProduct, PreviewBadge } from "../../shell/preview-badge";
 import { useBlockedProducts, useHiddenProducts } from "../../shell/product-access";
 
 import styles from "./ProjectsPage.module.css";
+
+const useCertManagerRequestTarget = (orgId: string) => {
+  const { projects } = useV4Session();
+  const userProjects = useV4Adapter("projects").useUserProjects();
+  const { permission } = useOrgPermission();
+  const { projectId } = useCertManagerProjectId(orgId);
+  if (!projectId || !userProjects.data || projects.some((project) => project.id === projectId))
+    return undefined;
+  if (!permission.can(OrgPermissionProjectActions.RequestAccess, OrgPermissionSubjects.Project))
+    return undefined;
+  return projectId;
+};
 
 const statsFor = (type: ProjectType, stats: TOrgProductStats): [number, string][] => {
   switch (type) {
@@ -101,6 +122,8 @@ export const ProjectsPage = () => {
   const { data: stats } = useV4Adapter("org").useProductStats(organization.id);
   const blocked = useBlockedProducts(orgId);
   const hidden = useHiddenProducts();
+  const certManagerRequestTarget = useCertManagerRequestTarget(orgId);
+  const [requestingCertManager, setRequestingCertManager] = useState(false);
   const shownProducts = products.filter((product) => !hidden.has(product.type));
   const demoProject =
     useV4Mode() === "demo"
@@ -133,6 +156,8 @@ export const ProjectsPage = () => {
               to: v4Path("/organizations/$orgId/$"),
               params: { orgId, _splat: productHome(product).slice(1) }
             };
+            const requestsAccess =
+              product.type === ProjectType.CertificateManager && Boolean(certManagerRequestTarget);
             const card = (
               <Card
                 key={product.type}
@@ -145,9 +170,15 @@ export const ProjectsPage = () => {
                   <Stack gap={12} className={styles.productTitle}>
                     <Icon name={product.icon} size={40} motion="draw" />
                     <Inline gap={8} align="center">
-                      <CardLink disabled={blocked.has(product.type)} link={link}>
-                        {product.label}
-                      </CardLink>
+                      {requestsAccess ? (
+                        <RowButton glyph={false} onClick={() => setRequestingCertManager(true)}>
+                          {product.label}
+                        </RowButton>
+                      ) : (
+                        <CardLink disabled={blocked.has(product.type)} link={link}>
+                          {product.label}
+                        </CardLink>
+                      )}
                       {isPreviewProduct(product.type) && <PreviewBadge type={product.type} />}
                     </Inline>
                   </Stack>
@@ -156,7 +187,7 @@ export const ProjectsPage = () => {
                   stats ? (
                     <ProductStats
                       stats={statsFor(product.type, stats)}
-                      link={blocked.has(product.type) ? undefined : link}
+                      link={blocked.has(product.type) || requestsAccess ? undefined : link}
                     />
                   ) : (
                     <Skeleton width={240} height={12} />
@@ -180,6 +211,18 @@ export const ProjectsPage = () => {
           })}
         </Grid>
       </Stack>
+      <RequestAccessDialog
+        project={
+          requestingCertManager && certManagerRequestTarget
+            ? {
+                id: certManagerRequestTarget,
+                name: productOf(ProjectType.CertificateManager).label,
+                type: ProjectType.CertificateManager
+              }
+            : undefined
+        }
+        onOpenChange={() => setRequestingCertManager(false)}
+      />
     </TooltipProvider>
   );
 };
