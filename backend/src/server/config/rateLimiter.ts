@@ -53,12 +53,13 @@ export const globalRateLimiterCfg = (): RateLimitPluginOptions => {
 
 type TRateLimitRequest = Parameters<NonNullable<RateLimitOptions["keyGenerator"]>>[0];
 
-// Per caller within its org; per IP when the request has no caller.
+// Per caller within its org on routes that require auth; per IP otherwise. A public route keys on IP even when the
+// request carries a token, or a caller could pick its own bucket by sending one.
 export const actorOrIpKey =
   (bucket: string) =>
   (req: TRateLimitRequest): string => {
     const { actor } = req;
-    return actor?.id ? `${bucket}:${actor.orgId ?? ""}:${actor.type}:${actor.id}` : req.realIp;
+    return req.isAuthVerified && actor?.id ? `${bucket}:${actor.orgId ?? ""}:${actor.type}:${actor.id}` : req.realIp;
   };
 
 // Applied in inject-rate-limits.ts to every authenticated request, on top of the route's own limit.

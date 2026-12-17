@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import { RateLimitError } from "@app/lib/errors";
 import { DEFAULT_RATE_LIMITS, mfaRateLimit, readLimit } from "@app/server/config/rateLimiter";
 
-type TCaller = { ip: string; actorId?: string; orgId?: string; mfaUserId?: string };
+type TCaller = { ip: string; actorId?: string; orgId?: string; mfaUserId?: string; isPublicRoute?: boolean };
 
 const buildServer = async () => {
   const app = Fastify({ logger: false });
@@ -23,6 +23,7 @@ const buildServer = async () => {
     const caller = JSON.parse(req.headers["x-caller"] as string) as TCaller;
     Object.assign(req, {
       realIp: caller.ip,
+      isAuthVerified: Boolean(caller.actorId) && !caller.isPublicRoute,
       rateLimits: DEFAULT_RATE_LIMITS,
       actor: caller.actorId ? { type: "user", id: caller.actorId, orgId: caller.orgId ?? "org-1" } : undefined,
       mfa: caller.mfaUserId ? { userId: caller.mfaUserId } : undefined
@@ -81,6 +82,18 @@ describe("actor-keyed route limits", () => {
     const { readLimit: max } = DEFAULT_RATE_LIMITS;
     expect(await sendMany(max + 1, () => read(app, { ip: "10.0.0.1" }))).toBe(1);
     expect((await read(app, { ip: "10.0.0.2" })).statusCode).toBe(200);
+    await app.close();
+  });
+
+  test("a public route counts per IP even when the request carries a token", async () => {
+    const app = await buildServer();
+    const { readLimit: max } = DEFAULT_RATE_LIMITS;
+    let i = 0;
+    const limited = await sendMany(max + 1, () => {
+      i += 1;
+      return read(app, { ip: "10.0.0.1", actorId: `a-${i}`, isPublicRoute: true });
+    });
+    expect(limited).toBe(1);
     await app.close();
   });
 
