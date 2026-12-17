@@ -15,7 +15,13 @@ import {
   useRemoveUserFromGroup,
   useUpdateGroup
 } from "@app/hooks/api/groups/mutations";
-import { groupByIdQuery, groupKeys, useListGroupMembers } from "@app/hooks/api/groups/queries";
+import {
+  groupByIdQuery,
+  groupKeys,
+  useListGroupMachineIdentities,
+  useListGroupMembers,
+  useListGroupUsers
+} from "@app/hooks/api/groups/queries";
 import { FilterReturnedProjects, type TGroupProject } from "@app/hooks/api/groups/types";
 import {
   useAddIdentityAliCloudAuth,
@@ -352,6 +358,8 @@ export const accessLive: AccessAdapter = {
   useOrgGroups: useSearchOrganizationGroups,
   useGroup: (groupId) => useQuery(groupByIdQuery(useOrgId(), groupId)),
   useGroupMembers: useListGroupMembers,
+  useGroupUsers: useListGroupUsers,
+  useGroupMachineIdentities: useListGroupMachineIdentities,
   useGroupProjects: (groupId) =>
     useQuery({
       queryKey: [...groupKeys.forGroupProjects(groupId), "assigned"],
