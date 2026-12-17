@@ -34,9 +34,11 @@ import { prepareSecretWriteCiphers } from "../secret-v2-bridge/secret-write-ciph
 import { TLegacyProjectMigrationDALFactory } from "./legacy-project-migration-dal";
 import {
   areLegacyRowStampsEqual,
+  countOf,
   createThrowawayCipherPair,
   currentVersionRowId,
   decryptLegacyIntegrationCredentials,
+  DEFAULT_MAX_PROJECT_BYTES,
   DEFAULT_MAX_PROJECT_ROWS,
   decryptLegacySecretFields,
   decryptWithLegacyProjectKey,
@@ -45,6 +47,7 @@ import {
   findUpgradeProblems,
   firstIntegrationCredentialCiphertext,
   fitsSecretReferenceColumns,
+  formatByteSize,
   getProjectKeyFromBot,
   getProjectKeyFromServerHeldMemberKey,
   hasLegacyIntegrationCredentials,
@@ -405,7 +408,8 @@ export const legacyProjectMigrationServiceFactory = ({
   const migrateProject = async ({
     projectId,
     dryRun,
-    maxProjectRows = DEFAULT_MAX_PROJECT_ROWS
+    maxProjectRows = DEFAULT_MAX_PROJECT_ROWS,
+    maxProjectBytes = DEFAULT_MAX_PROJECT_BYTES
   }: TMigrateLegacyProjectDTO): Promise<TLegacyProjectMigrationResult> => {
     const project = await legacyProjectMigrationDAL.findProject(projectId);
     if (!project || project.deleteAfter) {
@@ -421,10 +425,15 @@ export const legacyProjectMigrationServiceFactory = ({
     const folders = await legacyProjectMigrationDAL.findProjectFolders(projectId);
     const folderIds = folders.map(({ id }) => id);
 
-    const rowCounts = await legacyProjectMigrationDAL.countLegacyRows(folderIds);
-    if (rowCounts.secrets + rowCounts.versions > maxProjectRows) {
+    const stored = await legacyProjectMigrationDAL.countLegacyRows(folderIds);
+    if (stored.secrets + stored.versions + folders.length > maxProjectRows) {
       throw new BadRequestError({
-        message: `Project '${project.name}' has ${rowCounts.secrets} secrets and ${rowCounts.versions} secret versions, more than the ${maxProjectRows} an upgrade copies at once, so it wasn't upgraded. Upgrade it on its own with the upgrade script's --max-project-rows option.`
+        message: `Project '${project.name}' has ${countOf(stored.secrets, "secret")}, ${countOf(stored.versions, "secret version")} and ${countOf(folders.length, "folder")}, more than the ${maxProjectRows} an upgrade handles at once, so it wasn't upgraded. Upgrade it on its own with the upgrade script's --max-project-rows option.`
+      });
+    }
+    if (stored.bytes > maxProjectBytes) {
+      throw new BadRequestError({
+        message: `Project '${project.name}' holds ${formatByteSize(stored.bytes)} of encrypted secrets and secret history, more than the ${formatByteSize(maxProjectBytes)} an upgrade loads at once, so it wasn't upgraded. Upgrade it on its own with the upgrade script's --max-project-bytes option.`
       });
     }
 

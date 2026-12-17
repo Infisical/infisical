@@ -32,10 +32,19 @@ const CURRENT_VERSION_ID_NAMESPACE = "5e9620b4-9654-498d-b661-ce12b7b06599";
 // The length of secrets_v2.key and secret_versions_v2.key.
 const MAX_SECRET_KEY_LENGTH = 500;
 
-// The most secrets plus secret versions one upgrade copies. Every row is held in memory four times at once (legacy,
-// decrypted, re-encrypted, and as returned by the insert), about 3 KB for a typical value, so this keeps one upgrade
-// near 150 MB on the API pod that runs the server's job.
+// The most secrets, secret versions and folders one upgrade handles. Each folder adds a history commit and checkpoint
+// rows inside the upgrade's transaction, so this bounds how long the upgrade holds the project's locks.
 export const DEFAULT_MAX_PROJECT_ROWS = 50_000;
+
+// The most encrypted secret data (names, values and comments, with their history) one upgrade loads. Every byte is
+// held in memory about four times at once (legacy, decrypted, re-encrypted, and as returned by the insert), so this
+// keeps one upgrade near 256 MB on the API pod that runs the server's job, however large the values are.
+export const DEFAULT_MAX_PROJECT_BYTES = 64 * 1024 * 1024;
+
+export const formatByteSize = (bytes: number) =>
+  bytes < 1024 * 1024 ? `${bytes} bytes` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+
+export const countOf = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
 // A key held only in memory that encrypts and indexes values the way a data key does. A dry run uses it for a project
 // or org with no key yet, since making one writes it and, on an external KMS, calls the provider.

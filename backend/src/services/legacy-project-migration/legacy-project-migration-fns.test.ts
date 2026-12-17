@@ -6,6 +6,7 @@ import { getAllSecretReferences } from "@app/services/secret-v2-bridge/secret-re
 
 import {
   areLegacyRowStampsEqual,
+  countOf,
   createThrowawayCipherPair,
   decryptLegacySecretFields,
   currentVersionRowId,
@@ -14,6 +15,7 @@ import {
   findUpgradeProblems,
   firstIntegrationCredentialCiphertext,
   fitsSecretReferenceColumns,
+  formatByteSize,
   getProjectKeyFromBot,
   hasLegacyIntegrationCredentials,
   toComparableSecretFields,
@@ -392,6 +394,26 @@ describe("legacy project migration fns", () => {
       expect(() => second.decryptor({ cipherTextBlob })).toThrow();
       expect(indexes[0]).toBe(indexes[1]);
       expect(indexes[0]).not.toBe(indexes[2]);
+    });
+  });
+
+  describe("formatByteSize", () => {
+    test("should show bytes below a megabyte and megabytes from there", () => {
+      // Action
+      const sizes = [formatByteSize(1000), formatByteSize(1024 * 1024), formatByteSize(1.5 * 1024 * 1024)];
+
+      // Assert
+      expect(sizes).toEqual(["1000 bytes", "1.0 MB", "1.5 MB"]);
+    });
+  });
+
+  describe("countOf", () => {
+    test("should use the singular only for one", () => {
+      // Action
+      const counts = [countOf(0, "folder"), countOf(1, "folder"), countOf(2, "secret version")];
+
+      // Assert
+      expect(counts).toEqual(["0 folders", "1 folder", "2 secret versions"]);
     });
   });
 

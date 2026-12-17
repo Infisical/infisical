@@ -17,9 +17,11 @@
 //
 // It asks for the database name before running. Where there's no terminal, pass --confirm-database <name> instead.
 //
-// A project with more secrets plus secret versions than one upgrade copies (DEFAULT_MAX_PROJECT_ROWS, 50,000) is
-// refused before any of it is read. Upgrade it on its own with --project-id <id> --max-project-rows <n>, and give Node
-// the memory for it, about 3 KB a row and more for long values: NODE_OPTIONS=--max-old-space-size=<MB>.
+// A project with more secrets, secret versions and folders than one upgrade handles (DEFAULT_MAX_PROJECT_ROWS,
+// 50,000), or more encrypted secret data than it loads at once (DEFAULT_MAX_PROJECT_BYTES, 64 MB), is refused before
+// any of it is read. Upgrade it on its own with --project-id <id> and a higher --max-project-rows <n> or
+// --max-project-bytes <n>, and give Node the memory for it, about four times the project's encrypted data:
+// NODE_OPTIONS=--max-old-space-size=<MB>.
 //
 // A project whose key is on an external KMS (AWS or GCP) is skipped and listed in the reports, because upgrading it
 // calls the customer's KMS with their stored credentials from wherever the script runs. Pass --include-external-kms
@@ -56,7 +58,10 @@ import {
   legacyProjectMigrationDALFactory,
   TLegacyProjectMigrationDALFactory
 } from "@app/services/legacy-project-migration/legacy-project-migration-dal";
-import { DEFAULT_MAX_PROJECT_ROWS } from "@app/services/legacy-project-migration/legacy-project-migration-fns";
+import {
+  DEFAULT_MAX_PROJECT_BYTES,
+  DEFAULT_MAX_PROJECT_ROWS
+} from "@app/services/legacy-project-migration/legacy-project-migration-fns";
 import { legacyProjectMigrationServiceFactory } from "@app/services/legacy-project-migration/legacy-project-migration-service";
 import {
   TLegacyProjectMigrationCandidate,
@@ -97,6 +102,7 @@ const parseArgs = (argv: string[]) => {
   let includeExternalKms = false;
   let confirmedDatabase: string | undefined;
   let maxProjectRows = DEFAULT_MAX_PROJECT_ROWS;
+  let maxProjectBytes = DEFAULT_MAX_PROJECT_BYTES;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--dry-run") {
@@ -118,13 +124,19 @@ const parseArgs = (argv: string[]) => {
         throw new Error("--max-project-rows needs a whole number above 0 after it");
       }
       i += 1;
+    } else if (arg === "--max-project-bytes") {
+      maxProjectBytes = Number(argv[i + 1]);
+      if (!Number.isInteger(maxProjectBytes) || maxProjectBytes < 1) {
+        throw new Error("--max-project-bytes needs a whole number above 0 after it");
+      }
+      i += 1;
     } else {
       throw new Error(
-        `Unknown argument '${arg}'. Use --dry-run, --project-id <id>, --max-project-rows <n>, --include-external-kms and --confirm-database <name>.`
+        `Unknown argument '${arg}'. Use --dry-run, --project-id <id>, --max-project-rows <n>, --max-project-bytes <n>, --include-external-kms and --confirm-database <name>.`
       );
     }
   }
-  return { dryRun, includeExternalKms, projectIds, confirmedDatabase, maxProjectRows };
+  return { dryRun, includeExternalKms, projectIds, confirmedDatabase, maxProjectRows, maxProjectBytes };
 };
 
 const summarizeError = (error: unknown): TErrorSummary => {
@@ -180,7 +192,7 @@ const ensureLegacyReadIndexes = async (
 };
 
 const main = async () => {
-  const { dryRun, includeExternalKms, projectIds, confirmedDatabase, maxProjectRows } = parseArgs(
+  const { dryRun, includeExternalKms, projectIds, confirmedDatabase, maxProjectRows, maxProjectBytes } = parseArgs(
     process.argv.slice(2)
   );
 
@@ -269,7 +281,8 @@ const main = async () => {
         outcome.result = await legacyProjectMigrationService.migrateProject({
           projectId: candidate.id,
           dryRun,
-          maxProjectRows
+          maxProjectRows,
+          maxProjectBytes
         });
       } catch (error) {
         outcome.error = summarizeError(error);
@@ -366,6 +379,7 @@ const main = async () => {
         database: new URL(dbConnectionUri).pathname.replace(/^\//, ""),
         dryRun,
         maxProjectRows,
+        maxProjectBytes,
         includeExternalKms,
         startedAt: new Date(startedAt).toISOString(),
         durationSeconds: Math.round((Date.now() - startedAt) / 1000),

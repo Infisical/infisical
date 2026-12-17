@@ -157,19 +157,37 @@ describe("Legacy project migration", () => {
     expect((await readProject(legacy.projectId, legacy.folderId)).version).toBe(ProjectVersion.V1);
   });
 
-  test("refuses a project with more secrets and versions than one upgrade copies, until the limit is raised", async () => {
+  test("refuses a project with more secrets, versions and folders than one upgrade handles, until the limit is raised", async () => {
     const legacy = await newLegacyProject("bot");
+    await legacy.addFolder("backend");
     await legacy.addSecret({ key: "API_KEY", values: ["v1", "v2"] });
     await legacy.addSecret({ key: "DB_URL", values: ["v1", "v2"] });
 
     await expect(
-      migration().migrateProject({ projectId: legacy.projectId, dryRun: false, maxProjectRows: 5 })
-    ).rejects.toThrow(/has 2 secrets and 4 secret versions, more than the 5 an upgrade copies at once/);
+      migration().migrateProject({ projectId: legacy.projectId, dryRun: false, maxProjectRows: 7 })
+    ).rejects.toThrow(/has 2 secrets, 4 secret versions and 2 folders, more than the 7 an upgrade handles at once/);
     expect((await readProject(legacy.projectId, legacy.folderId)).version).toBe(ProjectVersion.V1);
 
-    const result = await migration().migrateProject({ projectId: legacy.projectId, dryRun: false, maxProjectRows: 6 });
+    const result = await migration().migrateProject({ projectId: legacy.projectId, dryRun: false, maxProjectRows: 8 });
 
     expect(result).toMatchObject({ secrets: 2, secretVersions: 4 });
+  });
+
+  test("refuses a project with more encrypted data than one upgrade loads, until the limit is raised", async () => {
+    const legacy = await newLegacyProject("bot");
+    await legacy.addSecret({ key: "CERTIFICATE", values: ["x".repeat(2000)] });
+
+    await expect(
+      migration().migrateProject({ projectId: legacy.projectId, dryRun: false, maxProjectBytes: 1000 })
+    ).rejects.toThrow(
+      /holds \d+ bytes of encrypted secrets and secret history, more than the 1000 bytes an upgrade loads at once/
+    );
+    expect((await readProject(legacy.projectId, legacy.folderId)).version).toBe(ProjectVersion.V1);
+
+    const result = await migration().migrateProject({ projectId: legacy.projectId, dryRun: false });
+
+    expect(result).toMatchObject({ secrets: 1, secretVersions: 1 });
+    expect((await readSecrets(legacy.projectId)).CERTIFICATE.secretValue).toBe("x".repeat(2000));
   });
 
   test("upgrades a V2 project through a member's key the server stored", async () => {

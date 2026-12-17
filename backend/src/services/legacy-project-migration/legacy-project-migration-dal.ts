@@ -84,8 +84,6 @@ export const legacyProjectMigrationDALFactory = (db: TDbClient) => {
     }
   };
 
-  // Includes folders of environments waiting out their deletion grace period, since restoring one brings its
-  // secrets back.
   // Includes the folders of environments pending deletion, which a restore brings back.
   const findProjectFolders = async (
     projectId: string,
@@ -121,14 +119,26 @@ export const legacyProjectMigrationDALFactory = (db: TDbClient) => {
     }
   };
 
+  // Also sums the encrypted names, values and comments an upgrade would load. Postgres reads a value's length from its
+  // header without loading the value, so this stays cheap however large the values are.
   const countLegacyRows = async (folderIds: string[]) => {
-    if (!folderIds.length) return { secrets: 0, versions: 0 };
+    if (!folderIds.length) return { secrets: 0, versions: 0, bytes: 0 };
+    const measure = (table: TableName.Secret | TableName.SecretVersion) =>
+      db(table)
+        .whereIn("folderId", folderIds)
+        .first<{ count: string; bytes: string } | undefined>(
+          db.raw("count(*) as count"),
+          db.raw(
+            `coalesce(sum(octet_length("secretKeyCiphertext") + octet_length("secretValueCiphertext") + coalesce(octet_length("secretCommentCiphertext"), 0)), 0) as bytes`
+          )
+        );
     try {
-      const [secrets, versions] = await Promise.all([
-        db(TableName.Secret).whereIn("folderId", folderIds).count("*", { as: "count" }).first(),
-        db(TableName.SecretVersion).whereIn("folderId", folderIds).count("*", { as: "count" }).first()
-      ]);
-      return { secrets: Number(secrets?.count ?? 0), versions: Number(versions?.count ?? 0) };
+      const [secrets, versions] = await Promise.all([measure(TableName.Secret), measure(TableName.SecretVersion)]);
+      return {
+        secrets: Number(secrets?.count ?? 0),
+        versions: Number(versions?.count ?? 0),
+        bytes: Number(secrets?.bytes ?? 0) + Number(versions?.bytes ?? 0)
+      };
     } catch (error) {
       throw new DatabaseError({ error, name: "CountLegacySecrets" });
     }

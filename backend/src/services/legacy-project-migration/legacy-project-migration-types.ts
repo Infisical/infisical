@@ -11,9 +11,12 @@ export type TMigrateLegacyProjectDTO = {
   // Runs every step but the history commit, then rolls the transaction back. A project or org without its KMS keys
   // yet is encrypted with a throwaway key instead, so none are made.
   dryRun: boolean;
-  // The most secrets plus secret versions to copy; a bigger project is refused before any of it is read. Defaults to
-  // DEFAULT_MAX_PROJECT_ROWS.
+  // The most secrets, secret versions and folders to handle; a bigger project is refused before any of it is read.
+  // Defaults to DEFAULT_MAX_PROJECT_ROWS.
   maxProjectRows?: number;
+  // The most bytes of encrypted secret data to load; a bigger project is refused before any of it is read. Defaults to
+  // DEFAULT_MAX_PROJECT_BYTES.
+  maxProjectBytes?: number;
 };
 
 export type TLegacyProjectMigrationResult = {
