@@ -19,7 +19,7 @@ export type DeleteTarget = Extract<Resource, { kind: "secret" | "folder" }>;
 export type DeleteOutcome = {
   environment: string;
   targets: DeleteTarget[];
-  status: "deleted" | "held" | "partly-held" | "failed";
+  status: "deleted" | "held" | "failed";
   message?: string;
   held?: { environment: string; path: string; requestId?: string }[];
 };
@@ -27,12 +27,14 @@ export type DeleteOutcome = {
 const STATUS_TEXT: Record<DeleteOutcome["status"], string> = {
   deleted: "Deleted",
   held: "Change request opened",
-  "partly-held": "Folders deleted, change request opened",
   failed: "Failed"
 };
 
 const listFormat = new Intl.ListFormat("en");
 export const formatList = (items: string[]) => listFormat.format(items);
+
+export const outcomeKey = (outcome: DeleteOutcome) =>
+  `${outcome.environment}:${outcome.targets[0]?.kind}`;
 
 export const targetNoun = (targets: { kind: Resource["kind"] }[], count: number) => {
   const kinds = new Set(targets.map((target) => target.kind));
@@ -114,13 +116,23 @@ export function DeleteDialog({
       : ` from ${environments.length === 1 ? environmentLabel(environments[0]) : `${environments.length} environments`}`;
   const subject =
     names.length === 1 ? names[0] : `${names.length} ${targetNoun(pending, names.length)}`;
-  const lines = [
-    ...new Set([...outcomes.map((outcome) => outcome.environment), ...environments])
-  ].map((environment) => {
-    const outcome = outcomes.find((entry) => entry.environment === environment);
-    const waiting = pending.filter((target) => target.environment === environment);
-    return { environment, targets: waiting.length ? waiting : (outcome?.targets ?? []), outcome };
-  });
+  const lines: {
+    key: string;
+    environment: string;
+    targets: DeleteTarget[];
+    outcome?: DeleteOutcome;
+  }[] = outcomes.length
+    ? outcomes.map((outcome) => ({
+        key: outcomeKey(outcome),
+        environment: outcome.environment,
+        targets: outcome.targets,
+        outcome
+      }))
+    : environments.map((environment) => ({
+        key: environment,
+        environment,
+        targets: pending.filter((target) => target.environment === environment)
+      }));
   return (
     <Dialog
       open={Boolean(targets)}
@@ -133,20 +145,20 @@ export function DeleteDialog({
           <DialogTitle>{failed ? "Some deletes failed" : `Delete ${subject}${scope}?`}</DialogTitle>
           <DialogDescription>
             {failed
-              ? "Retry sends only the environments that failed."
+              ? "Retry sends only the deletes that failed."
               : `${pending.some((target) => target.kind === "folder") ? "Folders are deleted with everything inside them. " : ""}This cannot be undone.`}
           </DialogDescription>
         </DialogHeader>
         <List label="Environments" variant="divided" size="sm">
           {lines.map((line) => (
             <EnvironmentLine
-              key={line.environment}
+              key={line.key}
               environment={line.environment}
               targets={line.targets}
               projectId={projectId}
               path={path}
               outcome={line.outcome}
-              showNames={names.length > 1}
+              showNames={names.length > 1 || outcomes.length > 0}
             />
           ))}
         </List>

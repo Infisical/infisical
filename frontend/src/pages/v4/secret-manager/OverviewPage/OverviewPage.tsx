@@ -145,7 +145,13 @@ import { MoveSecretsDialog } from "./secrets/bulk/move-secrets-dialog";
 import { useChangeRequestToast } from "./secrets/change-request-toast";
 import { CommitHistorySheet } from "./secrets/commits/commit-history-sheet";
 import { createdSecretsShare } from "./secrets/created-share";
-import { DeleteDialog, type DeleteOutcome, formatList, targetNoun } from "./secrets/delete-dialog";
+import {
+  DeleteDialog,
+  type DeleteOutcome,
+  formatList,
+  outcomeKey,
+  targetNoun
+} from "./secrets/delete-dialog";
 import { AddEnvironmentDialog, EnvironmentPicker } from "./secrets/environment-picker";
 import {
   type ExternalImportSource,
@@ -1793,18 +1799,17 @@ const OverviewPageContent = () => {
     dropPending(targets);
     setDeleteRunning(true);
     const outcomes = await Promise.all(
-      Object.entries(groupBy(targets, (target) => target.environment)).map(
-        async ([environment, group]): Promise<DeleteOutcome> => {
+      Object.values(groupBy(targets, (target) => `${target.environment}:${target.kind}`)).map(
+        async (group): Promise<DeleteOutcome> => {
+          const { environment } = group[0];
           const before = resourcesRef.current;
           const deleted = deletedBy(group);
           try {
-            const { written, held } = await runApply(
+            const { held } = await runApply(
               before,
               before.filter((resource) => !deleted(resource))
             );
-            let status: DeleteOutcome["status"] = "deleted";
-            if (held.length) status = written.length ? "partly-held" : "held";
-            return { environment, targets: group, status, held };
+            return { environment, targets: group, status: held.length ? "held" : "deleted", held };
           } catch (error) {
             return { environment, targets: group, status: "failed", message: errorText(error) };
           }
@@ -1814,7 +1819,7 @@ const OverviewPageContent = () => {
     setDeleteRunning(false);
     const results = [
       ...deleteOutcomes.filter(
-        (entry) => !outcomes.some((outcome) => outcome.environment === entry.environment)
+        (entry) => !outcomes.some((outcome) => outcomeKey(outcome) === outcomeKey(entry))
       ),
       ...outcomes
     ];
@@ -1828,15 +1833,16 @@ const OverviewPageContent = () => {
     }
     closeDelete();
     setSelected([]);
-    const deletedTargets = results.flatMap((outcome) => {
-      if (outcome.status === "deleted") return outcome.targets;
-      if (outcome.status === "partly-held")
-        return outcome.targets.filter((target) => target.kind === "folder");
-      return [];
-    });
-    const heldIn = results
-      .filter((outcome) => outcome.status === "held" || outcome.status === "partly-held")
-      .map((outcome) => environmentLabel(outcome.environment));
+    const deletedTargets = results.flatMap((outcome) =>
+      outcome.status === "deleted" ? outcome.targets : []
+    );
+    const heldIn = [
+      ...new Set(
+        results
+          .filter((outcome) => outcome.status === "held")
+          .map((outcome) => environmentLabel(outcome.environment))
+      )
+    ];
     if (!deletedTargets.length) {
       notifyChangeRequest(
         results.flatMap((outcome) => outcome.held ?? []),
