@@ -1,52 +1,50 @@
 ---
-title: "Self-hosted licensing and free features"
-sidebarTitle: "Licensing and free features"
-description: "Compare the features of a self-hosted Infisical instance without a license, with the free Homelab license, and with a commercial license."
-keywords: ["self-hosted pricing", "free features", "license", "license key", "homelab", "enterprise", "LICENSE_KEY"]
+title: "Self-hosted licensing"
+sidebarTitle: "Licensing"
+description: "See which features of a self-hosted Infisical instance require a license, and how to get and activate one."
+keywords: ["license", "license key", "homelab", "enterprise", "LICENSE_KEY"]
 ---
 
-Self-hosted Infisical is free to run, with no limit on users, machine identities, projects, or environments. Some features need a license key:
+A self-hosted Infisical instance runs without a license, with no limit on users, machine identities, projects, or environments. Some features require a license key:
 
-- A free [Homelab license](#homelab-license) for home and non-commercial use
+- A [Homelab license](#homelab-license) for home and non-commercial use
 - A commercial license for use at work, from [Infisical sales](https://infisical.com/schedule-demo)
 
 ## Features without a license
 
-Here's each notable feature and its availability on a self-hosted instance without a license. To confirm a feature this table doesn't list, check the [pricing page](https://infisical.com/pricing) or email [sales@infisical.com](mailto:sales@infisical.com).
+Here's each notable feature and its availability on a self-hosted instance without a license. For a feature this table doesn't list, contact [sales@infisical.com](mailto:sales@infisical.com).
 
 | Feature | Without a license |
 | --- | --- |
 | Users, machine identities, projects, and environments | Included, with no limit on the number |
 | [Secret versioning](/documentation/platform/secret-versioning) | Included |
-| [Point-in-time recovery](/documentation/platform/pit-recovery) | Needs a license |
+| [Point-in-time recovery](/documentation/platform/pit-recovery) | Requires a license |
 | [Secret syncs](/integrations/secret-syncs/overview) | Included for every destination except [OCI Vault](/integrations/secret-syncs/oci-vault) and [Chef](/integrations/secret-syncs/chef), such as AWS Secrets Manager, Azure Key Vault, GitHub, and Vercel, with no limit on the number of syncs |
-| [Secret rotation](/documentation/platform/secret-rotation/overview) | Needs a license |
-| [Dynamic secrets](/documentation/platform/dynamic-secrets/overview) | Needs a license |
-| [Honey tokens](/documentation/platform/honey-tokens/overview) | Needs a license |
-| [Secret scanning](/documentation/platform/secret-scanning/overview) | Needs a license |
+| [Secret rotation](/documentation/platform/secret-rotation/overview) | Requires a license |
+| [Dynamic secrets](/documentation/platform/dynamic-secrets/overview) | Requires a license |
+| [Honey tokens](/documentation/platform/honey-tokens/overview) | Requires a license |
+| [Secret scanning](/documentation/platform/secret-scanning/overview) | Requires a license |
 | [Built-in roles](/documentation/platform/access-controls/role-based-access-controls) (Admin, Member, Viewer, No Access) | Included |
-| [Custom roles](/documentation/platform/access-controls/role-based-access-controls#creating-custom-roles) | Needs a license |
+| [Custom roles](/documentation/platform/access-controls/role-based-access-controls#creating-custom-roles) | Requires a license |
 | [Temporary access](/documentation/platform/access-controls/temporary-access) | Included |
-| [Folder-level access control](/documentation/platform/access-controls/folder-rbac) | Needs a license |
-| [Approval workflows](/documentation/platform/pr-workflows) and [access requests](/documentation/platform/access-controls/access-requests) | Needs a license |
-| [Project templates](/documentation/platform/project-templates) | Needs a license |
-| Login with [Google](/documentation/platform/sso/google), [GitHub](/documentation/platform/sso/github), or [GitLab](/documentation/platform/sso/gitlab) | Included (requiring Google login for an organization needs a license) |
-| [SAML and OIDC SSO](/documentation/platform/sso/overview) | Needs a license |
-| [LDAP](/documentation/platform/ldap/overview) | Needs a license |
-| [SCIM provisioning](/documentation/platform/scim/overview) | Needs a license |
-| [Groups](/documentation/platform/groups) | Needs a license |
-| [Multi-factor authentication](/documentation/platform/mfa) | Included ([requiring MFA for an organization](/documentation/platform/mfa#enforce-mfa-for-an-organization) needs a license) |
-| IP allowlisting (trusted IPs) for [machine identities](/documentation/platform/identities/universal-auth) | Needs a license |
-| [Audit logs](/documentation/platform/audit-logs) | Needs a license |
-| [Audit log streams](/documentation/platform/audit-log-streams/audit-log-streams) | Needs a license |
-| [Gateways](/documentation/platform/gateways/overview) | Needs a license |
-| [External KMS and HSM](/documentation/platform/kms-configuration/overview) | Needs a license |
-| [KMIP](/documentation/platform/kms/kmip) | Needs a license |
-| [Sub-organizations](/documentation/platform/sub-organizations) | Needs a license |
-| [Certificate Management](/documentation/platform/pki/overview) | Included, with one certificate authority (some features, such as EST and SCEP enrollment, need a license) |
+| [Folder-level access control](/documentation/platform/access-controls/folder-rbac) | Requires a license |
+| [Approval workflows](/documentation/platform/pr-workflows) and [access requests](/documentation/platform/access-controls/access-requests) | Requires a license |
+| [Project templates](/documentation/platform/project-templates) | Requires a license |
+| Login with [Google](/documentation/platform/sso/google), [GitHub](/documentation/platform/sso/github), or [GitLab](/documentation/platform/sso/gitlab) | Included (requiring Google login for an organization requires a license) |
+| [SAML and OIDC SSO](/documentation/platform/sso/overview) | Requires a license |
+| [LDAP](/documentation/platform/ldap/overview) | Requires a license |
+| [SCIM provisioning](/documentation/platform/scim/overview) | Requires a license |
+| [Groups](/documentation/platform/groups) | Requires a license |
+| [Multi-factor authentication](/documentation/platform/mfa) | Included ([requiring MFA for an organization](/documentation/platform/mfa#enforce-mfa-for-an-organization) requires a license) |
+| IP allowlisting (trusted IPs) for [machine identities](/documentation/platform/identities/universal-auth) | Requires a license |
+| [Audit logs](/documentation/platform/audit-logs) | Requires a license |
+| [Audit log streams](/documentation/platform/audit-log-streams/audit-log-streams) | Requires a license |
+| [Gateways](/documentation/platform/gateways/overview) | Requires a license |
+| [External KMS and HSM](/documentation/platform/kms-configuration/overview) | Requires a license |
+| [KMIP](/documentation/platform/kms/kmip) | Requires a license |
+| [Sub-organizations](/documentation/platform/sub-organizations) | Requires a license |
+| [Certificate Management](/documentation/platform/pki/overview) | Included, with one certificate authority (some features, such as EST and SCEP enrollment, require a license) |
 | [PAM](/documentation/platform/pam/overview) and [Agent Vault](/documentation/platform/agent-vault/overview) | Included |
-
-The limits of [Infisical Cloud plans](https://infisical.com/pricing) don't apply if you self-host. For example, the Cloud Free plan allows 10 secret syncs, but a self-hosted instance allows any number.
 
 ## Homelab license
 
@@ -57,7 +55,7 @@ The Homelab license has these limits:
 - Up to 10 identities, counting both users and machine identities
 - Valid for one year, after which you can certify again to renew it
 
-A Homelab license includes most features that otherwise need a license, such as custom roles, folder-level access control, secret rotation, point-in-time recovery, dynamic secrets, honey tokens, SSO, approval workflows, and secret scanning. It leaves out some features meant for large organizations, such as SCIM provisioning, audit logs, audit log streams, and HSMs.
+A Homelab license includes most features that otherwise require a license, such as custom roles, folder-level access control, secret rotation, point-in-time recovery, dynamic secrets, honey tokens, SSO, approval workflows, and secret scanning. It leaves out some features meant for large organizations, such as SCIM provisioning, audit logs, audit log streams, and HSMs.
 
 ### Get a Homelab license
 
@@ -88,4 +86,4 @@ When you pass, you receive a license key. [Activate the key](#activate-a-license
   </Step>
 </Steps>
 
-If the license expires, Infisical keeps running, but the features that need a license stay off until you renew the license or get a new one.
+If the license expires, Infisical keeps running, but the features that require a license stay off until you renew the license or get a new one.

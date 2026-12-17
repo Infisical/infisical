@@ -92,28 +92,36 @@ The output of `projects create` includes the project's `id` and `orgId`, and its
 
 <LinkProject />
 
-<Visibility for="agents">
-### Import `.env` files
+### Import existing `.env` files
 
+If your project already has `.env` files, upload each one to an environment instead of adding the secrets one by one:
+
+```bash
+infisical secrets-manager secrets create --file=.env --env=dev
+```
+
+Pass `--env` with every upload, such as `--env=prod` for `.env.production`. Without it, the CLI can pick an environment from the project's settings, including production.
+
+`secrets create` never overwrites a secret. If any key in the file already exists in the environment, the CLI uploads nothing from the file and lists the keys that exist. To replace their values, run `infisical secrets-manager secrets update --file=<file> --env=<environment-slug>`, which succeeds only if every key in the file already exists.
+
+After you upload a file, check that it's in `.gitignore`. If `git ls-files` lists it, it's already committed, and its values are in the repository's history, so rotate them. Once your application starts with `infisical secrets-manager run`, switch anything else that loads the file, such as `env_file` in Docker Compose, to Infisical, then delete the file.
+
+<Visibility for="agents">
 **For agents:** Look for `.env`, `.env.local`, `.env.development`, `.env.staging`, and `.env.production` by file name only, and skip templates such as `.env.example`. Never open, read, or print these files. They contain secret values, and the CLI reads them for you.
 
-**Environments:** Pass `--env` on every upload. Without it, the CLI can pick an environment from the project's settings, including production. For a new project, upload `.env`, `.env.development`, and `.env.local` to `dev`, `.env.staging` to `staging`, and `.env.production` to `prod`. For an existing project, list its environments with `infisical secrets-manager environments get --projectId <project-id> -o json`, and ask the user which environment each file goes to.
+**Environments:** For a new project, upload `.env`, `.env.development`, and `.env.local` to `dev`, `.env.staging` to `staging`, and `.env.production` to `prod`. For an existing project, list its environments with `infisical secrets-manager environments get --projectId <project-id> -o json`, and ask the user which environment each file goes to.
 
 **Approval:** Uploading sends secret values to Infisical, and the CLI doesn't ask first. Name the files, the project, and each file's environment, and wait for the user to say yes. Confirm again before you upload to an environment that looks like production.
 
-**Upload:** Upload each file with `infisical secrets-manager secrets create`. Upload the `dev` files in the order `.env`, `.env.development`, `.env.local`, so that the most specific file's value wins if the user agrees to replace a key. Don't add `-o` or `--show-values`, because on success both print the secret values.
+**Upload:** Upload the `dev` files in the order `.env`, `.env.development`, `.env.local`, so that the most specific file's value wins if the user agrees to replace a key. Don't add `-o` or `--show-values`, because on success both print the secret values.
 
-```bash
-infisical secrets-manager secrets create --file=<file> --env=<environment-slug>
-```
-
-**Existing keys:** `create` never overwrites a secret. If any key in the file already exists in the environment, the CLI writes nothing from the file and lists the keys that exist. Tell the user which keys exist, and whether each one came from an earlier file in this run or was already in Infisical. Ask whether this file's values should replace them. If the user says yes, run `infisical secrets-manager secrets update --file=<file> --env=<environment-slug>`. The `update` command succeeds only if every key in the file already exists. If the file mixes new and existing keys, tell the user. They can split the file, or add the values in Infisical.
+**Existing keys:** Tell the user which keys exist, and whether each one came from an earlier file in this run or was already in Infisical. Ask whether this file's values should replace them before you run `secrets update`. If the file mixes new and existing keys, tell the user. They can split the file, or add the values in Infisical.
 
 **Files the CLI can't parse:** Ask the user to fix the file. Don't edit the file yourself, and don't repeat the line the error prints, since the line may contain a secret.
 
 **Blocked uploads:** If your permission system blocks an upload, don't retry it or upload the file another way. Give the user the command, and ask them to run it. In Claude Code, the user can type the command after `!` so that you can read its output.
 
-**Git:** Check that each uploaded file is in `.gitignore`, and add it if it isn't. If `git ls-files` lists the file, the file is already committed. Tell the user that the file's values are in the repository's history and that they should rotate them.
+**Git:** Add each uploaded file to `.gitignore` if it isn't there, and tell the user if it was already committed.
 </Visibility>
 
 ### Start your application with secrets injected
@@ -214,10 +222,10 @@ The hook stops the commit when it finds something that looks like a secret. Chec
 
 Take `<org-id>` and `<project-id>` from the `orgId` and `id` fields in the output of `projects create` or `projects get`.
 
-Recommend that the user delete the `.env` files you uploaded, once their application starts with `infisical secrets-manager run`:
+When you recommend deleting the `.env` files, as in [Import existing `.env` files](#import-existing-env-files):
 
 - Name only files that uploaded completely, and say which files failed or were skipped
-- Before you recommend deleting a file, search the repository for anything else that loads it, such as `env_file` in Docker Compose, `--env-file` in a `docker run` command, test setup, or a CI script, and tell the user to switch it to `infisical secrets-manager run` first
+- Search the repository for anything else that loads them, such as `env_file` in Docker Compose, `--env-file` in a `docker run` command, test setup, or a CI script, and name what the user has to switch first
 - Delete the files only if the user asks you to, and don't open them first
 
 Then suggest the next steps that fit the repository, such as the [Docker guide](/integrations/platforms/docker) for a `Dockerfile`, [GitHub Actions](/integrations/cicd/githubactions) or [GitLab CI/CD](/integrations/cicd/gitlab) for workflow files, or the [Kubernetes Operator](/documentation/guides/kubernetes-operator) for Kubernetes manifests.

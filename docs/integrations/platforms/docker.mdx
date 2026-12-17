@@ -303,7 +303,7 @@ Choose how Docker should receive your application secrets:
 
 If you [fetch secrets at startup](#fetch-at-startup-recommended), you can use [Docker Compose](https://docs.docker.com/compose/) to build and run one or more configured service images.
 
-[Configure each image](/integrations/platforms/docker#step-4-update-your-dockerfile) to start through `infisical secrets-manager run`, then configure your Compose file for your Infisical deployment. If the Dockerfile copies the whole directory, add `.env` and `.env.*` to a `.dockerignore` file first, so the image doesn't contain your old secrets:
+[Configure each image](/integrations/platforms/docker#step-4-update-your-dockerfile) to start through `infisical secrets-manager run` and to leave `.env` files out, then configure your Compose file for your Infisical deployment:
 
 <CodeGroup>
   ```yaml Infisical Cloud US
@@ -363,7 +363,7 @@ Authenticate the machine identity in the same shell, then start the services usi
 
 The commands in [Use with Docker Compose](#use-with-docker-compose) give each container an access token that expires. If Docker restarts a container after the token expires, for example because of a `restart` policy or a host reboot, [`infisical secrets-manager run`](/cli/reference#secrets-manager-run) can't fetch secrets and the container fails to start.
 
-For a long-running container, pass it the machine identity's Client ID and Client Secret instead, and have the container log in each time it starts. As with any image, keep `.env` files out of it with a `.dockerignore` file:
+For a long-running container, pass it the machine identity's Client ID and Client Secret instead, and have the container log in each time it starts:
 
 <Steps>
   <Step>

@@ -12,7 +12,7 @@ Infisical's [role-based access controls](./role-based-access-controls) let you d
 - Layer extra permissions on top of existing roles without affecting other members who share those roles.
 
 <Warning>
-  [Folder-level access](/documentation/platform/access-controls/folder-rbac) replaced additional privileges in August 2026. Only projects created before then can still add additional privileges, on any plan. In a newer project, the member page shows **Additional Privileges Were Replaced by Folder-Level Access** instead, and the API refuses to create one. To give a member narrower access in a newer project, use a [custom role](./role-based-access-controls#creating-custom-roles) or folder-level access, which both need a paid plan or a [license](/self-hosting/ee).
+  [Folder-level access](/documentation/platform/access-controls/folder-rbac) replaced additional privileges in August 2026. Only projects created before then can still add additional privileges. In a newer project, the member page shows **Additional Privileges Were Replaced by Folder-Level Access** instead, and the API refuses to create one. To give a member narrower access in a newer project, use a [custom role](./role-based-access-controls#creating-custom-roles) or folder-level access.
 </Warning>
 
 <Info>
@@ -129,44 +129,3 @@ Additional privileges can be configured through the Infisical Dashboard or the A
     For the full list of request parameters, supported subjects, actions, and condition operators, see the [API reference](/api-reference/endpoints/identity-specific-privilege/v2/create).
   </Tab>
 </Tabs>
-
-## Limit a member to one environment
-
-In a project created before August 2026, an additional privilege only adds permissions to the member's roles. To give someone access to one environment and nothing else, give them the **No Access** project role and grant that environment through an additional privilege. In a newer project, create a [custom role](./role-based-access-controls#creating-custom-roles) with the same policy and condition instead. For example, to let a contractor read and change secrets in `dev` but not in `staging` or `prod`:
-
-<Steps>
-  <Step>
-    In your project, go to **Access Control** > **Users**. Add the user with **Add Members**, or select a user who is already a member, and set their role to **No Access**. For a machine identity, use the **Machine Identities** tab instead.
-  </Step>
-  <Step>
-    Select the user, then select **Add Additional Privileges**.
-  </Step>
-  <Step>
-    Select **Add Policies**, then select **Secrets**.
-  </Step>
-  <Step>
-    In the rule, leave **Allow** selected and select the actions the member needs. For read and write access, select **Describe Secret**, **Read Value**, **Create**, **Modify**, and **Remove**.
-  </Step>
-  <Step>
-    Select **Add Condition**, then set the condition to **Environment Slug**, **Equal**, and `dev`.
-  </Step>
-  <Step>
-    Select **Save**.
-  </Step>
-</Steps>
-
-The member can now read and change secrets in `dev` only. If the member has another project role, such as **Member**, that role still grants access to the other environments. Check that **No Access** is the member's only project role.
-
-Through the API, the same privilege for a machine identity uses these permissions:
-
-```json
-[
-  {
-    "subject": "secrets",
-    "action": ["describeSecret", "readValue", "create", "edit", "delete"],
-    "conditions": {
-      "environment": { "$eq": "dev" }
-    }
-  }
-]
-```
