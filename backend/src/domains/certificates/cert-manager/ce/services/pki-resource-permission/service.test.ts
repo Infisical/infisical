@@ -329,4 +329,25 @@ describe("PkiResourcePermissionService", () => {
       })
     ).rejects.toThrow(/not a member/);
   });
+
+  test("refuses a user with a stale resource Admin grant after they are removed from Certificate Manager", async () => {
+    const { service, userActor, userId, projectId, addOrgRole, addResourceGrant } = arrange();
+    await addOrgRole({ userId });
+    const resourceId = randomUUID();
+    await addResourceGrant({
+      actor: { userId },
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId,
+      role: ResourceMembershipRole.Admin
+    });
+
+    await expect(
+      service.getResourcePermission({
+        actor: userActor(),
+        projectId,
+        resourceType: ResourceType.CertificateAuthority,
+        resourceId
+      })
+    ).rejects.toThrow(/not a member of Certificate Manager/);
+  });
 });

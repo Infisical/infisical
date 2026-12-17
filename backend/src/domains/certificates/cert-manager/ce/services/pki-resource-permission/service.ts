@@ -1,6 +1,7 @@
 import { AccessScope, ProjectType, ResourceMembershipRole, ResourceType } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
 import type { TReadOptions } from "@app/domains/lib/data-access";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { TActorGrantsService } from "@app/domains/platform/access-control/ce/module";
 import { ProjectResourcePermission, TProjectResourcePermissionService } from "@app/domains/platform/projects/ce/module";
 
@@ -63,11 +64,11 @@ export class PkiResourcePermissionService implements TPkiResourcePermissionServi
     private readonly actorGrantsService: TActorGrantsService
   ) {}
 
-  getResourcePermission(
+  async getResourcePermission(
     { actor, projectId, resourceType, resourceId }: TGetPkiResourcePermissionInput,
     options?: TReadOptions
   ): Promise<ProjectResourcePermission<PkiResourcePermissionSet>> {
-    return this.projectResourcePermissionService.getResourcePermission<PkiResourcePermissionSet>(
+    const permission = await this.projectResourcePermissionService.getResourcePermission<PkiResourcePermissionSet>(
       {
         actor,
         projectId,
@@ -77,6 +78,10 @@ export class PkiResourcePermissionService implements TPkiResourcePermissionServi
       },
       options
     );
+    if (!permission.project) {
+      throw new PermissionDeniedError({ message: "You are not a member of Certificate Manager." });
+    }
+    return permission;
   }
 
   async getMyResourceRoles({ actor, projectId, resourceType }: TGetEditableResourceIdsInput): Promise<{

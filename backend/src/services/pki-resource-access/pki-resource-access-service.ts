@@ -75,6 +75,7 @@ export interface TPkiResourceAccessService {
   grantActorsFullAccess(
     input: {
       orgId: string;
+      rootOrgId?: string;
       projectId: string;
       resourceType: TPkiManagedResourceType;
       resourceId: string;
@@ -518,7 +519,7 @@ export const pkiResourceAccessServiceFactory = ({
   };
 
   const grantActorsFullAccess: TPkiResourceAccessService["grantActorsFullAccess"] = async (
-    { orgId, projectId, resourceType, resourceId, userIds = [], identityIds = [], groupIds = [] },
+    { orgId, rootOrgId, projectId, resourceType, resourceId, userIds = [], identityIds = [], groupIds = [] },
     tx
   ) => {
     const actors: Actor[] = [
@@ -532,7 +533,8 @@ export const pkiResourceAccessServiceFactory = ({
       actors,
       roles: [{ role: ResourceMembershipRole.Admin, isTemporary: false }],
       customRoleIds: new Map(),
-      ifAlreadyMember: "skip"
+      ifAlreadyMember: "skip",
+      parentAccess: { rootOrgId: rootOrgId ?? orgId }
     });
   };
 
@@ -541,10 +543,20 @@ export const pkiResourceAccessServiceFactory = ({
     tx
   ) => {
     if (actor.principal.type === ActorType.USER) {
-      await grantActorsFullAccess({ orgId, projectId, resourceType, resourceId, userIds: [actor.principal.id] }, tx);
+      await grantActorsFullAccess(
+        { orgId, rootOrgId: actor.org.rootOrgId, projectId, resourceType, resourceId, userIds: [actor.principal.id] },
+        tx
+      );
     } else if (actor.principal.type === ActorType.IDENTITY) {
       await grantActorsFullAccess(
-        { orgId, projectId, resourceType, resourceId, identityIds: [actor.principal.id] },
+        {
+          orgId,
+          rootOrgId: actor.org.rootOrgId,
+          projectId,
+          resourceType,
+          resourceId,
+          identityIds: [actor.principal.id]
+        },
         tx
       );
     }
