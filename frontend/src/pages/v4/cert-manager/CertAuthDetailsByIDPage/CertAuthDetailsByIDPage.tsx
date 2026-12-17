@@ -444,7 +444,10 @@ const CaDetail = ({
             editBlock={block(ProjectPermissionCertificateAuthorityActions.Edit) ?? ""}
           />
         )}
-        <CaSettingsCard ca={ca} />
+        <CaSettingsCard
+          ca={ca}
+          deleteBlock={block(ProjectPermissionCertificateAuthorityActions.Delete)}
+        />
         <CrossSignedCertificateCard
           ca={ca}
           entitled={Boolean(plan?.pkiCrossSignedCa)}
