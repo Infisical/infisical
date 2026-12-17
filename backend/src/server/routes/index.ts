@@ -10,6 +10,7 @@ import { TDomains } from "@app/domains/domains";
 import { KMS_CONNECTION_PROVIDERS } from "@app/domains/kms/kms/ce/module";
 import { PAM_CONNECTION_PROVIDERS } from "@app/domains/pam/pam/ce/module";
 import { AppConnectionProvider, ProductConnectionCatalog } from "@app/domains/platform/app-connections/ce/module";
+import { DELEGATED_APPROVAL_CONNECTION_MAP } from "@app/domains/platform/approvals/ce/module";
 import { secretAccessApprovalPolicyDALFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-dal";
 import { secretAccessApprovalPolicyServiceFactory } from "@app/ee/services/access-approval-policy/access-approval-policy-service";
 import { secretAccessApprovalRequestDALFactory } from "@app/ee/services/access-approval-request/access-approval-request-dal";
@@ -263,6 +264,7 @@ import { certDeletionApprovalResourceFactory } from "@app/services/approval-poli
 import { certRequestApprovalResourceFactory } from "@app/services/approval-policy/cert-request/cert-request-policy-factory";
 import { certRevocationApprovalResourceFactory } from "@app/services/approval-policy/cert-revocation/cert-revocation-policy-factory";
 import { codeSigningApprovalResourceFactory } from "@app/services/approval-policy/code-signing/code-signing-policy-factory";
+import { buildDelegatedApprovalLegacyPorts } from "@app/services/approval-policy/delegated-approval-legacy-ports";
 import { pkiApplicationApprovalScopeFactory } from "@app/services/approval-policy/pki-approvers/pki-application-approval-scope";
 import { secretAccessApprovalGlobalResourceFactory } from "@app/services/approval-policy/secret-access/secret-access-policy-factory";
 import { approvalRequestSlackMessageDALFactory } from "@app/services/approval-policy/slack-direct-message/approval-request-slack-message-dal";
@@ -326,15 +328,6 @@ import { certificateSecretDALFactory } from "@app/services/certificate/certifica
 import { certificateServiceFactory } from "@app/services/certificate/certificate-service";
 import { cmekServiceFactory } from "@app/services/cmek/cmek-service";
 import { convertorServiceFactory } from "@app/services/convertor/convertor-service";
-import { delegatedApprovalCallbackServiceFactory } from "@app/services/delegated-approval-callback/delegated-approval-callback-service";
-import { delegatedApprovalDecisionConsumerFactory } from "@app/services/delegated-approval-decision/delegated-approval-decision-consumer";
-import { delegatedApprovalDecisionMapsFactory } from "@app/services/delegated-approval-decision/delegated-approval-decision-maps";
-import { delegatedApprovalDecisionServiceFactory } from "@app/services/delegated-approval-decision/delegated-approval-decision-service";
-import { DELEGATED_APPROVAL_CONNECTION_MAP } from "@app/services/delegated-approval/delegated-approval-maps";
-import { delegatedApprovalPolicyDALFactory } from "@app/services/delegated-approval/delegated-approval-policy-dal";
-import { delegatedApprovalRequestDALFactory } from "@app/services/delegated-approval/delegated-approval-request-dal";
-import { delegatedApprovalServiceFactory } from "@app/services/delegated-approval/delegated-approval-service";
-import { delegatedApprovalDispatchConsumerFactory } from "@app/services/delegated-approval/dispatch/delegated-approval-dispatch-consumer";
 import { acmeEnrollmentConfigDALFactory } from "@app/services/enrollment-config/acme-enrollment-config-dal";
 import { apiEnrollmentConfigDALFactory } from "@app/services/enrollment-config/api-enrollment-config-dal";
 import { estEnrollmentConfigDALFactory } from "@app/services/enrollment-config/est-enrollment-config-dal";
@@ -722,8 +715,6 @@ export const registerRoutes = async (
   const approvalPolicyAutoApprovalDAL = approvalPolicyAutoApprovalDALFactory(db);
   const approvalPolicySecretEnvironmentDAL = approvalPolicySecretEnvironmentDALFactory(db);
   const approvalRequestDAL = approvalRequestDALFactory(db);
-  const delegatedApprovalPolicyDAL = delegatedApprovalPolicyDALFactory(db);
-  const delegatedApprovalRequestDAL = delegatedApprovalRequestDALFactory(db);
   const secretChangePolicyDAL = secretChangePolicyDALFactory(db);
   const roleDAL = roleDALFactory(db);
   const pkiAlertHistoryDAL = pkiAlertHistoryDALFactory(db);
@@ -2615,34 +2606,7 @@ export const registerRoutes = async (
     licenseService
   });
 
-  const delegatedApprovalCallbackService = delegatedApprovalCallbackServiceFactory({
-    delegatedApprovalRequestDAL,
-    approvalReads,
-    approvalLifecycleService,
-    kmsDataKeyService,
-    eventEmitter
-  });
-
-  domains.events.registerConsumer(
-    delegatedApprovalDispatchConsumerFactory({
-      delegatedApprovalRequestDAL,
-      delegatedApprovalPolicyDAL,
-      delegatedApprovalCallbackService,
-      approvalReads,
-      approvalLifecycleService,
-      projectDAL,
-      connectionAccessService
-    })
-  );
-
-  const delegatedApprovalService = delegatedApprovalServiceFactory({
-    delegatedApprovalPolicyDAL,
-    delegatedApprovalRequestDAL,
-    approvalReads,
-    approvalPolicyService,
-    connectionAccessService,
-    eventEmitter
-  });
+  const { delegatedApprovalService } = domains.approvals;
 
   const secretAccessApprovalRequestService = secretAccessApprovalRequestServiceFactory({
     secretsPermissionService,
@@ -2667,23 +2631,6 @@ export const registerRoutes = async (
     approvalLifecycleService,
     licenseService
   });
-
-  const delegatedApprovalDecisionMaps = delegatedApprovalDecisionMapsFactory({
-    secretAccessApprovalGlobalResource,
-    secretAccessApprovalRequestService
-  });
-
-  const delegatedApprovalDecisionService = delegatedApprovalDecisionServiceFactory({
-    delegatedApprovalRequestDAL,
-    delegatedApprovalPolicyDAL,
-    approvalReads,
-    approvalLifecycleService,
-    connectionAccessService,
-    membershipDAL,
-    auditLogService,
-    ...delegatedApprovalDecisionMaps
-  });
-  domains.events.registerConsumer(delegatedApprovalDecisionConsumerFactory({ delegatedApprovalDecisionService }));
 
   const secretAccessApprovalPolicyService = secretAccessApprovalPolicyServiceFactory({
     secretsPermissionService,
@@ -3267,7 +3214,13 @@ export const registerRoutes = async (
           kmsDataKeyService
         },
         eventEmitter
-      }
+      },
+      delegatedApproval: buildDelegatedApprovalLegacyPorts({
+        db,
+        membershipDAL,
+        auditLogService,
+        secretAccessApprovalRequestService
+      })
     })
   );
   domains.workflowIntegrations.slackInteractionService.registerHandler(
@@ -4591,7 +4544,7 @@ export const registerRoutes = async (
     pkiAlertV2: pkiAlertV2Service,
     approvals: domains.approvals,
     delegatedApproval: delegatedApprovalService,
-    delegatedApprovalCallback: delegatedApprovalCallbackService,
+    delegatedApprovalCallback: domains.approvals.delegatedApprovalCallbackService,
     ai: aiService,
     caAutoRenewalQueue
   });

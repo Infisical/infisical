@@ -6,25 +6,41 @@ import type {
   TGroupService,
   TMembershipService
 } from "@app/domains/platform/access-control/ce/module";
+import type { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import type { TEventConsumer, TEventEmitterService } from "@app/domains/platform/events/ce/module";
+import type { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import type { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
-import type { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
+import type { TProjectPermissionService, TProjectsService } from "@app/domains/platform/projects/ce/module";
 import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
 
+import { serviceNowProvider } from "./clients/servicenow/servicenow-fns";
 import { ApprovalGrantStore } from "./data-access/approval-grant-store";
 import { ApprovalPolicyStore } from "./data-access/approval-policy-store";
 import { ApprovalRequestStore } from "./data-access/approval-request-store";
 import { PostgresApprovalsLocks } from "./data-access/approvals-locks";
 import { AutoApprovalConfigStore } from "./data-access/auto-approval-config-store";
+import { DelegatedApprovalPolicyStore } from "./data-access/delegated-approval-policy-store";
+import { DelegatedApprovalRequestStore } from "./data-access/delegated-approval-request-store";
+import { DelegatedApprovalPolicyType } from "./models/delegated-enums";
 import { ApprovalAccessService, TApprovalAccessService } from "./services/access/service";
+import { DelegatedApprovalDecisionConsumer } from "./services/consumers/delegated-approval-decision-consumer";
+import { DelegatedApprovalDispatchConsumer } from "./services/consumers/delegated-approval-dispatch-consumer";
 import { PrivilegeGrantsDeletedConsumer } from "./services/consumers/privilege-grants-deleted-consumer";
 import { ApprovalDecisionService, TApprovalDecisionService } from "./services/decisions/service";
+import { DelegatedApprovalService, TDelegatedApprovalService } from "./services/delegated-approvals/service";
+import {
+  DelegatedApprovalCallbackService,
+  TDelegatedApprovalCallbackService
+} from "./services/delegated-callback/service";
+import { DelegatedApprovalDecisionService } from "./services/delegated-decision/service";
+import { DelegatedApprovalDispatchService } from "./services/delegated-dispatch/service";
 import {
   TApprovalReads,
   TApprovalsLegacyPorts,
   TApprovalsStores,
   TApprovalScope,
-  TApprovalType
+  TApprovalType,
+  TDelegatedApprovalProviders
 } from "./services/dependencies";
 import { ApprovalGrantService, TApprovalGrantService } from "./services/grants/service";
 import { ApprovalContext, TApprovalsPoolStores } from "./services/helpers/approval-context";
@@ -81,8 +97,42 @@ export type {
   TApprovalNotifier,
   TApprovalsLegacyPorts,
   TAutoApprovalEngine,
-  TAutoApprovalEvidence
+  TAutoApprovalEvidence,
+  TDelegatedApprovalDecisionNotifier,
+  TDelegatedApprovalDispatchDetails,
+  TDelegatedApprovalDispatchDetailsBuilder,
+  TDelegatedApprovalLegacyPorts,
+  TDelegatedApprovalSupportedPolicyType
 } from "./services/dependencies";
+
+export {
+  DelegatedApprovalCallbackEvent,
+  DelegatedApprovalDecision,
+  DelegatedApprovalPolicyType,
+  DelegatedApprovalRequestStatus
+} from "./models/delegated-enums";
+export { DelegatedApprovalRequestSchema, DelegatedApprovalSchema } from "./models/delegated-approval-details";
+export type {
+  TDelegatedApprovalProviderDetails,
+  TDelegatedApprovalRequestDetails
+} from "./models/delegated-approval-details";
+export type { TDelegatedApprovalPolicyRecord } from "./models/delegated-approval-policy";
+export type { TDelegatedApprovalRequestRecord } from "./models/delegated-approval-request";
+export type {
+  TDelegatedApprovalPolicyInput,
+  TDelegatedApprovalService,
+  TDelegatedApprovalTransaction
+} from "./services/delegated-approvals/service";
+export type { TDelegatedApprovalCallbackService } from "./services/delegated-callback/service";
+export {
+  assertDelegatedApprovalPolicyConstraints,
+  assertPolicyTypeSupportsDelegatedApproval,
+  DELEGATED_APPROVAL_CONNECTION_MAP
+} from "./services/helpers/delegated-approval";
+export {
+  DELEGATED_APPROVAL_CALLBACK_TOKEN_HEADER,
+  DELEGATED_APPROVAL_CALLBACK_TOKEN_MAX_LENGTH
+} from "./services/helpers/delegated-approval-constants";
 
 export type TApprovalsDeps = (
   | { db: TDbClient }
@@ -96,7 +146,21 @@ export type TApprovalsDeps = (
   groupMemberService: Pick<TGroupMemberService, "listUserIdsByGroupIds">;
   membershipService: Pick<TMembershipService, "listMembers" | "within">;
   userService: Pick<TUserService, "listUsersByIds">;
+  projectsService: Pick<TProjectsService, "findProject">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "connectForProject" | "within" | "assertProviderOnPlan" | "revealMany"
+  >;
+  kmsDataKeyService: Pick<TKmsDataKeyService, "createCipherPairWithDataKey">;
+  // Where a delegated approval system calls Infisical back. Delegated dispatch fails without it.
+  siteUrl?: string;
+  // Tests pass fakes for the delegated approval systems.
+  delegatedApprovalProviders?: TDelegatedApprovalProviders;
   now?: () => Date;
+};
+
+const DELEGATED_APPROVAL_PROVIDERS: TDelegatedApprovalProviders = {
+  [DelegatedApprovalPolicyType.ServiceNow]: serviceNowProvider
 };
 
 const buildStoreAccess = (db: TDbClient) => ({
@@ -107,6 +171,8 @@ const buildStoreAccess = (db: TDbClient) => ({
       approvalRequestStore: new ApprovalRequestStore(connection),
       approvalGrantStore: new ApprovalGrantStore(connection),
       autoApprovalConfigStore: new AutoApprovalConfigStore(connection),
+      delegatedApprovalPolicyStore: new DelegatedApprovalPolicyStore(connection),
+      delegatedApprovalRequestStore: new DelegatedApprovalRequestStore(connection),
       locks: new PostgresApprovalsLocks(trx, locks)
     };
   }),
@@ -114,7 +180,9 @@ const buildStoreAccess = (db: TDbClient) => ({
     approvalPolicyStore: new ApprovalPolicyStore(poolStoreConnection(db)),
     approvalRequestStore: new ApprovalRequestStore(poolStoreConnection(db)),
     approvalGrantStore: new ApprovalGrantStore(poolStoreConnection(db)),
-    autoApprovalConfigStore: new AutoApprovalConfigStore(poolStoreConnection(db))
+    autoApprovalConfigStore: new AutoApprovalConfigStore(poolStoreConnection(db)),
+    delegatedApprovalPolicyStore: new DelegatedApprovalPolicyStore(poolStoreConnection(db)),
+    delegatedApprovalRequestStore: new DelegatedApprovalRequestStore(poolStoreConnection(db))
   }
 });
 
@@ -136,6 +204,16 @@ export class ApprovalsModule {
   readonly approvalAccessService: TApprovalAccessService;
 
   readonly privilegeGrantsDeletedConsumer: TEventConsumer<unknown>;
+
+  // Policy and request writes for requests a delegated approval system (ServiceNow) reviews.
+  readonly delegatedApprovalService: TDelegatedApprovalService;
+
+  // The delegated approval system's callback.
+  readonly delegatedApprovalCallbackService: TDelegatedApprovalCallbackService;
+
+  readonly delegatedApprovalDispatchConsumer: TEventConsumer<unknown>;
+
+  readonly delegatedApprovalDecisionConsumer: TEventConsumer<unknown>;
 
   // What an approval type's hooks read, for a product service that needs the same view.
   readonly reads: TApprovalReads;
@@ -184,6 +262,47 @@ export class ApprovalsModule {
     this.approvalLifecycleService = new ApprovalLifecycleService(transactionRunner, stores, context);
     this.approvalAccessService = new ApprovalAccessService(stores, context);
     this.privilegeGrantsDeletedConsumer = new PrivilegeGrantsDeletedConsumer(this.approvalLifecycleService);
+
+    const now = deps.now ?? (() => new Date());
+    const providers = deps.delegatedApprovalProviders ?? DELEGATED_APPROVAL_PROVIDERS;
+    this.delegatedApprovalService = new DelegatedApprovalService(
+      transactionRunner,
+      stores,
+      deps.connectionAccessService,
+      deps.eventEmitterService
+    );
+    this.delegatedApprovalCallbackService = new DelegatedApprovalCallbackService(
+      transactionRunner,
+      stores,
+      this.approvalLifecycleService,
+      deps.kmsDataKeyService,
+      deps.eventEmitterService,
+      deps.siteUrl,
+      now
+    );
+    this.delegatedApprovalDispatchConsumer = new DelegatedApprovalDispatchConsumer(
+      new DelegatedApprovalDispatchService(
+        transactionRunner,
+        stores,
+        this.approvalLifecycleService,
+        this.delegatedApprovalCallbackService,
+        deps.projectsService,
+        deps.connectionAccessService,
+        providers,
+        this.legacyPorts
+      )
+    );
+    this.delegatedApprovalDecisionConsumer = new DelegatedApprovalDecisionConsumer(
+      new DelegatedApprovalDecisionService(
+        transactionRunner,
+        stores,
+        this.approvalLifecycleService,
+        deps.connectionAccessService,
+        this.registry,
+        providers,
+        this.legacyPorts
+      )
+    );
   }
 
   registerLegacyPorts(ports: TApprovalsLegacyPorts): void {

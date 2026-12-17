@@ -48,10 +48,30 @@ the approver gets an error for a request that is one approval from done.
   (`linkedRecordLockKey`). Pods of the previous release take the same advisory locks, so never change its format or
   the lock SQL.
 
+## Delegated approval
+
+Requests a delegated approval system (ServiceNow) reviews live in `delegated_approval_policies` and
+`delegated_approval_requests`, behind `DelegatedApprovalPolicyStore` and `DelegatedApprovalRequestStore`; the root
+`AGENTS.md` Approvals section has the product rules.
+
+- A delegated request's status changes only through a `DelegatedRequestTransition` applied with
+  `delegatedApprovalRequestStore.apply`, one conditional update that returns null to the writer that lost the race.
+  Never read the row, change it and save it: the dispatch consumer, the decision consumer, the callback and a resend
+  all write it concurrently, and the conditions are what keep them from overwriting each other.
+- Lock the approval request (`approvalLifecycleService.within(tx).lockRequest`) before writing the delegated row in
+  the same transaction, as `failDelegatedApprovalRequest` does; the other order deadlocks against cancel and decide.
+- Don't rename the consumers (`delegated-approval-dispatch`, `delegated-approval-decision`), the event types or the
+  callback event id derivation: the outbox keys delivery state on them, and pods of the previous release share it.
+- Providers implement `TDelegatedApprovalProvider` under `clients/<name>/` and register in the module's
+  `DELEGATED_APPROVAL_PROVIDERS`; tests pass fakes through `delegatedApprovalProviders`.
+
 ## Legacy ports
 
-Auto-approval evaluation (`TAutoApprovalEngine`) and approval notifications (`TApprovalNotifier`) still live in
-`services/approval-policy/`, reached through `registerLegacyPorts` (`services/approval-policy/approvals-legacy-ports.ts`),
+Auto-approval evaluation (`TAutoApprovalEngine`), approval notifications (`TApprovalNotifier`) and what delegated
+approval needs from legacy code (`TDelegatedApprovalLegacyPorts`: dispatch details builders, decision notifiers, the
+project membership check and the platform audit log writer, built in
+`services/approval-policy/delegated-approval-legacy-ports.ts`) still live in `services/approval-policy/`, reached
+through `registerLegacyPorts` (`services/approval-policy/approvals-legacy-ports.ts`),
 a declared exception to "a domain never takes legacy services". `start()` refuses to run without them. Their outputs
 (auto-approval outcome, catalog, input details, audit events) cross the module as `unknown`;
 `services/approval-policy/approvals-legacy-shapes.ts` names them again for the routes that return them. Don't widen
@@ -60,5 +80,5 @@ the ports: new behavior goes into the domain.
 ## Still outside the module
 
 The legacy approval DALs in `services/approval-policy/` remain for code not yet moved: secret change requests,
-secret access's own step engine, delegated approval and membership reaping (`privilege-store.ts` revokes grants
+secret access's own step engine and membership reaping (`privilege-store.ts` revokes grants
 directly). Oxlint refuses new imports of them.

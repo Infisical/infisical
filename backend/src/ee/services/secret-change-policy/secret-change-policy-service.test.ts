@@ -6,6 +6,7 @@ import { ProjectVersion } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { DelegatedApprovalPolicyType } from "@app/domains/platform/approvals/ce/module";
 import { TPlanFeatures } from "@app/domains/platform/license/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
@@ -24,7 +25,6 @@ import {
   TAutoApprovalConfig,
   TStoredAutoApproval
 } from "@app/services/approval-policy/auto-approval/auto-approval-types";
-import { DelegatedApprovalPolicyType } from "@app/services/delegated-approval/delegated-approval-enums";
 
 import { ApproverType, BypasserType } from "../access-approval-policy/access-approval-policy-types";
 import { RequestState } from "../secret-change-request/secret-change-request-types";

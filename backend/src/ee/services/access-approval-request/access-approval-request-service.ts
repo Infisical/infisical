@@ -168,7 +168,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
       secretAccessApprovalPolicyDAL.findSecretAccessPolicies({ projectId: filter.projectId }),
       secretAccessApprovalRequestDAL.findGrantsByRequestIds(requestIds),
       secretAccessApprovalRequestDAL.findApprovalsByRequestIds(requestIds),
-      delegatedApprovalService.getRequestsByRequestIds(requestIds)
+      delegatedApprovalService.listRequests(requestIds)
     ]);
 
     const [privileges, groupMembers] = await Promise.all([
@@ -481,7 +481,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
       const currentSteps = lockedPolicy.steps;
       const delegatedPolicy = currentSteps.length
         ? null
-        : await delegatedApprovalService.getPolicyByPolicyId(policy.id, tx);
+        : await delegatedApprovalService.within(sealed).findPolicy(policy.id);
       if (!currentSteps.length && !delegatedPolicy) {
         throw new BadRequestError({ message: `Policy '${policy.name}' has no approvers configured` });
       }
@@ -506,7 +506,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
         skipApproverNotification: true
       });
       if (delegatedPolicy) {
-        await delegatedApprovalService.createRequest({ approvalRequest, delegatedPolicy }, tx);
+        await delegatedApprovalService.within(sealed).createRequest({ approvalRequest, delegatedPolicy });
       }
       return { approvalRequest, policySteps: currentSteps };
     });
@@ -924,7 +924,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
       permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.SecretApproval });
     }
 
-    const delegatedRequest = await delegatedApprovalService.getRequestByRequestId(request.id);
+    const delegatedRequest = await delegatedApprovalService.findRequest(request.id);
     if (!delegatedRequest) {
       throw new BadRequestError({
         message: `Access request with ID '${requestId}' is not reviewed in an external approval system. Reject it instead.`

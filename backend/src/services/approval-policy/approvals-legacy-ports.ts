@@ -1,7 +1,8 @@
 import type {
   TApprovalsLegacyPorts,
   TAutoApprovalEngine,
-  TAutoApprovalEvidence
+  TAutoApprovalEvidence,
+  TDelegatedApprovalLegacyPorts
 } from "@app/domains/platform/approvals/ce/module";
 
 import { dispatchApprovalNotification, TApprovalNotificationDeps } from "./approval-notification-fns";
@@ -31,13 +32,15 @@ const claimedRecords = (evidence: TAutoApprovalEvidence) => {
 };
 
 // Declared exception: auto-approval evaluation and approval notifications stay in legacy code until they move into
-// the Approvals domain, which reaches them only through these two ports.
+// the Approvals domain, which reaches them only through these ports, as do delegated approval's legacy needs.
 export const buildApprovalsLegacyPorts = ({
   autoApprovalService,
-  notificationDeps
+  notificationDeps,
+  delegatedApproval
 }: {
   autoApprovalService: TAutoApprovalServiceFactory;
   notificationDeps: TApprovalNotificationDeps;
+  delegatedApproval: TDelegatedApprovalLegacyPorts;
 }): TApprovalsLegacyPorts => {
   const autoApprovalEngine: TAutoApprovalEngine = {
     validateConfig: ({ projectId, config, actor, policyType }) =>
@@ -72,6 +75,7 @@ export const buildApprovalsLegacyPorts = ({
     autoApprovalEngine,
     notifier: {
       notify: ({ type, ...args }) => dispatchApprovalNotification({ ...args, resource: type }, notificationDeps)
-    }
+    },
+    delegatedApproval
   };
 };

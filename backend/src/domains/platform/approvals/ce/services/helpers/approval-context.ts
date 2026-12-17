@@ -38,7 +38,9 @@ import {
   TApprovalsLegacyPorts,
   TApprovalsStores,
   TApprovalType,
-  TAutoApprovalConfigStore
+  TAutoApprovalConfigStore,
+  TDelegatedApprovalPolicyStore,
+  TDelegatedApprovalRequestStore
 } from "../dependencies";
 import { TApprovalTypeRegistry } from "../type-registry/registry";
 
@@ -47,6 +49,8 @@ export type TApprovalsPoolStores = {
   approvalRequestStore: TApprovalRequestStore;
   approvalGrantStore: TApprovalGrantStore;
   autoApprovalConfigStore: TAutoApprovalConfigStore;
+  delegatedApprovalPolicyStore: TDelegatedApprovalPolicyStore;
+  delegatedApprovalRequestStore: TDelegatedApprovalRequestStore;
 };
 
 export type TApprovalsServiceDeps = {

@@ -3,11 +3,11 @@ import { z } from "zod";
 
 import { TDbClient } from "@app/db";
 import { TableName, TUsers } from "@app/db/schemas";
+import { DelegatedApprovalPolicyType } from "@app/domains/platform/approvals/ce/module";
 import { DatabaseError } from "@app/lib/errors";
 import { selectAllTableCols, sqlNestRelationships } from "@app/lib/knex";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { SecretAccessPolicyConstraintsSchema } from "@app/services/approval-policy/secret-access/secret-access-policy-schemas";
-import { DelegatedApprovalPolicyType } from "@app/services/delegated-approval/delegated-approval-enums";
 
 import { ApproverType, BypasserType } from "./access-approval-policy-types";
 

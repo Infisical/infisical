@@ -2,12 +2,16 @@ import { TApprovalGrantRecord } from "../models/approval-grant";
 import { TApprovalPolicyRecord } from "../models/approval-policy";
 import { TApprovalRequestRecord } from "../models/approval-request";
 import { TAutoApprovalConfigRecord } from "../models/auto-approval-config";
+import { TDelegatedApprovalPolicyRecord } from "../models/delegated-approval-policy";
+import { TDelegatedApprovalRequestRecord } from "../models/delegated-approval-request";
 
 type TRows = {
   policies: Map<string, TApprovalPolicyRecord>;
   requests: Map<string, TApprovalRequestRecord & { seq: number }>;
   grants: Map<string, TApprovalGrantRecord & { seq: number }>;
   autoApprovalConfigs: Map<string, TAutoApprovalConfigRecord>;
+  delegatedPolicies: Map<string, TDelegatedApprovalPolicyRecord>;
+  delegatedRequests: Map<string, TDelegatedApprovalRequestRecord>;
   seq: number;
 };
 
@@ -16,6 +20,8 @@ const emptyRows = (): TRows => ({
   requests: new Map(),
   grants: new Map(),
   autoApprovalConfigs: new Map(),
+  delegatedPolicies: new Map(),
+  delegatedRequests: new Map(),
   seq: 0
 });
 

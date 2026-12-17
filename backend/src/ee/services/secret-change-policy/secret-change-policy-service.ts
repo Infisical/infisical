@@ -1,6 +1,7 @@
 import { Knex } from "knex";
 
 import { ProjectVersion } from "@app/db/schemas";
+import { assertPolicyTypeSupportsDelegatedApproval } from "@app/domains/platform/approvals/ce/module";
 import { PlanFeature } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
@@ -12,7 +13,6 @@ import {
   SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY,
   TAutoApprovalConfig
 } from "@app/services/approval-policy/auto-approval/auto-approval-types";
-import { assertPolicyTypeSupportsDelegatedApproval } from "@app/services/delegated-approval/delegated-approval-fns";
 
 import { RequestState } from "../secret-change-request/secret-change-request-types";
 import {

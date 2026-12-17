@@ -1,8 +1,11 @@
+import { ProjectType } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import { TReadOptions } from "@app/domains/lib/data-access";
 import type { SmtpTemplates } from "@app/domains/lib/mail";
 import { TTelemetryEntry } from "@app/domains/lib/telemetry";
 import { TStoreLocks } from "@app/domains/lib/transactions";
+import type { TAppConnection } from "@app/domains/platform/app-connections/ce/module";
+import type { TAuditLogEvent } from "@app/domains/platform/audit-log/ce/module";
 import type { TEventInput } from "@app/domains/platform/events/ce/module";
 import type { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import type { ChatMessage } from "@app/domains/platform/workflow-integrations/ce/module";
@@ -13,6 +16,11 @@ import { ApprovalGrant, TApprovalGrantRecord } from "../models/approval-grant";
 import { ApprovalPolicy, TApprovalPolicyRecord } from "../models/approval-policy";
 import { ApprovalRequest, TApprovalRequestRecord } from "../models/approval-request";
 import { AutoApprovalConfig, TAutoApprovalConfigRecord } from "../models/auto-approval-config";
+import { TDelegatedApprovalProviderDetails } from "../models/delegated-approval-details";
+import { DelegatedApprovalPolicy } from "../models/delegated-approval-policy";
+import { DelegatedApprovalRequest } from "../models/delegated-approval-request";
+import { DelegatedApprovalDecision, DelegatedApprovalPolicyType } from "../models/delegated-enums";
+import { DelegatedRequestTransition } from "../models/delegated-request-transition";
 import {
   ApprovalAccessStatus,
   ApprovalAuditAction,
@@ -177,11 +185,53 @@ export type TApprovalsLocks = TStoreLocks & {
   ): Promise<void>;
 };
 
+export type TDelegatedApprovalPolicyStore = {
+  findByPolicyId(policyId: string, options?: TReadOptions): Promise<DelegatedApprovalPolicy | null>;
+  // Throws RuleViolationError when the approval policy already has a delegated approver.
+  create(policy: DelegatedApprovalPolicy): Promise<DelegatedApprovalPolicy>;
+  // Null when the row is gone.
+  save(policy: DelegatedApprovalPolicy): Promise<DelegatedApprovalPolicy | null>;
+  deleteByPolicyId(policyId: string): Promise<DelegatedApprovalPolicy | null>;
+};
+
+// A delegated request found by the delegated approval system's record id, with the org and project of the approval
+// request it reviews.
+export type TDelegatedApprovalRequestInScope = {
+  request: DelegatedApprovalRequest;
+  organizationId: string;
+  projectId: string;
+};
+
+export type TDelegatedApprovalRequestStore = {
+  findById(id: string, options?: TReadOptions): Promise<DelegatedApprovalRequest | null>;
+  findByRequestId(requestId: string, options?: TReadOptions): Promise<DelegatedApprovalRequest | null>;
+  listByRequestIds(requestIds: string[], options?: TReadOptions): Promise<DelegatedApprovalRequest[]>;
+  findByProviderRequestId(
+    providerRequestId: string,
+    options?: TReadOptions
+  ): Promise<TDelegatedApprovalRequestInScope | null>;
+  // Throws RuleViolationError when the approval request already has a delegated request, and EntityNotFoundError
+  // when the approval request does not exist.
+  create(request: DelegatedApprovalRequest): Promise<DelegatedApprovalRequest>;
+  // One conditional update. Null when the row no longer holds what the transition expects, so of concurrent writers
+  // only one gets the row back.
+  apply(id: string, transition: DelegatedRequestTransition): Promise<DelegatedApprovalRequest | null>;
+  // Stores the callback token only if the row has none yet. False when another writer stored one first.
+  issueCallbackToken(id: string, encryptedCallbackToken: Buffer): Promise<boolean>;
+  // Claims the decision read-back for a waiting request whose claim is missing or older than staleBefore, in one
+  // conditional update. Concurrent claims serialize on the row lock and only one gets the row back.
+  claimDecisionRead(id: string, input: { staleBefore: Date; now: Date }): Promise<DelegatedApprovalRequest | null>;
+  // Adds one to callbackAttempts and returns the row.
+  countCallbackAttempt(id: string): Promise<DelegatedApprovalRequest | null>;
+};
+
 export type TApprovalsStores = {
   approvalPolicyStore: TApprovalPolicyStore;
   approvalRequestStore: TApprovalRequestStore;
   approvalGrantStore: TApprovalGrantStore;
   autoApprovalConfigStore: TAutoApprovalConfigStore;
+  delegatedApprovalPolicyStore: TDelegatedApprovalPolicyStore;
+  delegatedApprovalRequestStore: TDelegatedApprovalRequestStore;
   locks: TApprovalsLocks;
 };
 
@@ -515,7 +565,100 @@ export type TApprovalNotifier = {
   }): Promise<void>;
 };
 
+// The approval policy types a delegated approval system may review.
+export type TDelegatedApprovalSupportedPolicyType = ApprovalPolicyType.SecretAccess;
+
+export type TSecretAccessDispatchDetails = {
+  policyType: ApprovalPolicyType.SecretAccess;
+  environment: string;
+  secretPath: string;
+  permissions: string[];
+  isTemporary: boolean;
+  temporaryRange: string | null;
+};
+
+// Discriminated by the approval policy type. Another policy type is dispatched by adding its arm here
+// and a builder for it in the dispatchDetailsBuilders port.
+export type TDelegatedApprovalDispatchDetails = TSecretAccessDispatchDetails;
+
+export type TDelegatedApprovalDispatchInput = {
+  delegatedRequestId: string;
+  approvalRequestId: string;
+  organizationId: string;
+  productType: ProjectType;
+  project?: { id: string; name: string }; // project is optional because it is possible that PAM and PKI don't need it
+  requester: { name: string; email: string };
+  justification: string | null;
+  // The token is plaintext only here, on its way to the provider. It is never persisted or logged.
+  callback: { url: string; token: string };
+  details: TDelegatedApprovalDispatchDetails;
+};
+
+export type TDelegatedApprovalDispatchResult = {
+  providerRequestId: string;
+  providerDetails?: TDelegatedApprovalProviderDetails;
+};
+
+export type TDelegatedApprovalReadDecisionInput = {
+  delegatedRequestId: string;
+  approvalRequestId: string;
+  providerRequestId: string;
+};
+
+export type TDelegatedApprovalDecisionReadResult =
+  | { status: "pending"; reason: string }
+  | {
+      status: "decided";
+      decision: DelegatedApprovalDecision;
+      approvalRequestId: string | null;
+      permissions: string[];
+      approvedBy: string[];
+      decidedAt: string | null;
+      notes: string | null;
+    };
+
+// A delegated approval system. Failures a retry cannot fix are bullmq's UnrecoverableError; anything else is retried
+// by the outbox.
+export type TDelegatedApprovalProvider = {
+  dispatch(
+    input: TDelegatedApprovalDispatchInput,
+    connection: TAppConnection
+  ): Promise<TDelegatedApprovalDispatchResult>;
+  fetchDecision(
+    input: TDelegatedApprovalReadDecisionInput,
+    connection: TAppConnection
+  ): Promise<TDelegatedApprovalDecisionReadResult>;
+};
+
+export type TDelegatedApprovalProviders = Record<DelegatedApprovalPolicyType, TDelegatedApprovalProvider>;
+
+// Throws bullmq's UnrecoverableError for a stored request that can never be sent.
+export type TDelegatedApprovalDispatchDetailsBuilder = (
+  request: TApprovalRequestView
+) => TDelegatedApprovalDispatchDetails;
+
+export type TDelegatedApprovalDecisionNotifier = (notification: {
+  approvalRequestId: string;
+  decision: DelegatedApprovalDecision;
+}) => Promise<void>;
+
+// Declared exception until secret access requests, project memberships and the legacy audit log writer move into
+// domains: what delegated approval needs from them comes in through registerLegacyPorts.
+export type TDelegatedApprovalLegacyPorts = {
+  // What the delegated approval system is shown for a request, per policy type. Also what its approved permissions are
+  // compared against.
+  dispatchDetailsBuilders: Record<TDelegatedApprovalSupportedPolicyType, TDelegatedApprovalDispatchDetailsBuilder>;
+  // The product's own notification (the access request webhook) once a decision is applied. May throw; the caller
+  // logs it.
+  decisionNotifiers: Record<TDelegatedApprovalSupportedPolicyType, TDelegatedApprovalDecisionNotifier>;
+  // Read from the primary: a direct membership or one through a group.
+  isUserProjectMember(input: { projectId: string; userId: string }): Promise<boolean>;
+  // Records an audit log with the platform as its actor. May throw; the caller logs it.
+  recordPlatformAuditLog(input: { orgId: string; projectId: string; event: TAuditLogEvent }): Promise<void>;
+};
+
 export type TApprovalsLegacyPorts = {
   autoApprovalEngine: TAutoApprovalEngine;
   notifier: TApprovalNotifier;
+  delegatedApproval: TDelegatedApprovalLegacyPorts;
 };

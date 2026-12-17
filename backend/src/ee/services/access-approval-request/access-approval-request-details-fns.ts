@@ -1,6 +1,7 @@
 import msFn from "ms";
 
 import { TAdditionalPrivileges, TApprovalRequestGrants, TApprovalRequests, TUsers } from "@app/db/schemas";
+import { TDelegatedApprovalRequestRecord } from "@app/domains/platform/approvals/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { SecretsChatNotificationType } from "@app/domains/secrets-manager/secrets/ce/module";
 import { getConfig } from "@app/lib/config/env";
@@ -22,7 +23,6 @@ import {
   parseSecretAccessRequestData
 } from "@app/services/approval-policy/secret-access/secret-access-policy-fns";
 import { TSecretAccessRequestData } from "@app/services/approval-policy/secret-access/secret-access-policy-types";
-import { TDelegatedApprovalRequest } from "@app/services/delegated-approval/delegated-approval-types";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 
 import { TSecretAccessApprovalPolicyDALFactory } from "../access-approval-policy/access-approval-policy-dal";
@@ -312,7 +312,7 @@ export type TSecretAccessRequestListInput = {
   groupMembers: { groupId: string; userId: string }[];
   users: Pick<TUsers, "id" | "email" | "username" | "firstName" | "lastName">[];
   orgMemberships: { actorUserId?: string | null; isActive: boolean }[];
-  delegatedRequests: Pick<TDelegatedApprovalRequest, "requestId" | "status" | "details">[];
+  delegatedRequests: Pick<TDelegatedApprovalRequestRecord, "requestId" | "status" | "details">[];
 };
 
 export type TPolicySubject = { type: string; id?: string | null };

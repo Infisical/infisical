@@ -8,6 +8,8 @@ import { InMemoryApprovalRequestStore } from "./in-memory-approval-request-store
 import { InMemoryApprovalsLocks } from "./in-memory-approvals-locks";
 import { InMemoryApprovalsState } from "./in-memory-approvals-state";
 import { InMemoryAutoApprovalConfigStore } from "./in-memory-auto-approval-config-store";
+import { InMemoryDelegatedApprovalPolicyStore } from "./in-memory-delegated-approval-policy-store";
+import { InMemoryDelegatedApprovalRequestStore } from "./in-memory-delegated-approval-request-store";
 
 // Approvals' stores in memory: one state behind the transaction runner and the pool stores used outside a transaction.
 // Each transaction gets its own store instances, so a hook set on a pool store fires only for reads outside one.
@@ -19,6 +21,8 @@ export class InMemoryApprovalsStores {
     approvalRequestStore: InMemoryApprovalRequestStore;
     approvalGrantStore: InMemoryApprovalGrantStore;
     autoApprovalConfigStore: InMemoryAutoApprovalConfigStore;
+    delegatedApprovalPolicyStore: InMemoryDelegatedApprovalPolicyStore;
+    delegatedApprovalRequestStore: InMemoryDelegatedApprovalRequestStore;
   };
 
   readonly transactionRunner: InMemoryTransactionRunner<TApprovalsStores>;
@@ -29,13 +33,17 @@ export class InMemoryApprovalsStores {
       approvalPolicyStore: new InMemoryApprovalPolicyStore(this.state),
       approvalRequestStore: new InMemoryApprovalRequestStore(this.state),
       approvalGrantStore: new InMemoryApprovalGrantStore(this.state),
-      autoApprovalConfigStore: new InMemoryAutoApprovalConfigStore(this.state)
+      autoApprovalConfigStore: new InMemoryAutoApprovalConfigStore(this.state),
+      delegatedApprovalPolicyStore: new InMemoryDelegatedApprovalPolicyStore(this.state),
+      delegatedApprovalRequestStore: new InMemoryDelegatedApprovalRequestStore(this.state)
     };
     this.transactionRunner = new InMemoryTransactionRunner<TApprovalsStores>(this.state, (locks: TStoreLocks) => ({
       approvalPolicyStore: new InMemoryApprovalPolicyStore(this.state),
       approvalRequestStore: new InMemoryApprovalRequestStore(this.state),
       approvalGrantStore: new InMemoryApprovalGrantStore(this.state),
       autoApprovalConfigStore: new InMemoryAutoApprovalConfigStore(this.state),
+      delegatedApprovalPolicyStore: new InMemoryDelegatedApprovalPolicyStore(this.state),
+      delegatedApprovalRequestStore: new InMemoryDelegatedApprovalRequestStore(this.state),
       locks: new InMemoryApprovalsLocks(locks)
     }));
   }

@@ -571,9 +571,6 @@
     {
       "files": [
         "src/services/approval-policy/**",
-        "src/services/delegated-approval/**",
-        "src/services/delegated-approval-callback/**",
-        "src/services/delegated-approval-decision/**",
         "src/ee/services/access-approval-policy/access-approval-policy-fns.ts",
         "src/ee/services/access-approval-policy/access-approval-policy-types.ts",
         "src/ee/services/access-approval-request/access-approval-request-types.ts",

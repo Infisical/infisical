@@ -6,6 +6,10 @@ import { TUsers } from "@app/db/schemas";
 import { TAgentVaultAccessService, TAgentVaultUsageService } from "@app/domains/agent-vault/agent-vault/ce/module";
 import type { TBlocklistService } from "@app/domains/domains";
 import { TProviderLookups } from "@app/domains/platform/app-connections/ce/module";
+import {
+  TDelegatedApprovalCallbackService,
+  TDelegatedApprovalService
+} from "@app/domains/platform/approvals/ce/module";
 import type { ApprovalsModule } from "@app/domains/platform/approvals/ce/module";
 import type { TAuditLogRecorderService } from "@app/domains/platform/audit-log/ce/module";
 import { TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
@@ -125,8 +129,6 @@ import { TCertificateV3ServiceFactory } from "@app/services/certificate-v3/certi
 import { TCertificateServiceFactory } from "@app/services/certificate/certificate-service";
 import { TCmekServiceFactory } from "@app/services/cmek/cmek-service";
 import { TConvertorServiceFactory } from "@app/services/convertor/convertor-service";
-import { TDelegatedApprovalCallbackServiceFactory } from "@app/services/delegated-approval-callback/delegated-approval-callback-service";
-import { TDelegatedApprovalServiceFactory } from "@app/services/delegated-approval/delegated-approval-service";
 import { TExternalMigrationServiceFactory } from "@app/services/external-migration/external-migration-service";
 import { TFolderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { TFolderPermissionServiceFactory } from "@app/services/folder-permission/folder-permission-service";
@@ -467,8 +469,8 @@ declare module "fastify" {
     pkiAlertV2: TPkiAlertV2ServiceFactory;
     approvals: ApprovalsModule;
     ai: TAiServiceFactory;
-    delegatedApproval: TDelegatedApprovalServiceFactory;
-    delegatedApprovalCallback: TDelegatedApprovalCallbackServiceFactory;
+    delegatedApproval: TDelegatedApprovalService;
+    delegatedApprovalCallback: TDelegatedApprovalCallbackService;
     caSigningConfig: TCaSigningConfigServiceFactory;
     caAutoRenewalQueue: TCaAutoRenewalQueueFactory;
   }

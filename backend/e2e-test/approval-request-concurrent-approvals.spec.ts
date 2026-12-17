@@ -17,8 +17,12 @@ import { FakeApprovalNotifier } from "@app/domains/platform/approvals/ce/testing
 import { FakeApprovalType } from "@app/domains/platform/approvals/ce/testing/fake-approval-type";
 import { FakeApproverDirectory } from "@app/domains/platform/approvals/ce/testing/fake-approver-directory";
 import { FakeAutoApprovalEngine } from "@app/domains/platform/approvals/ce/testing/fake-auto-approval-engine";
+import { FakeDelegatedApprovalLegacyPorts } from "@app/domains/platform/approvals/ce/testing/fake-delegated-approval-legacy-ports";
+import { FakeDelegatedConnections } from "@app/domains/platform/approvals/ce/testing/fake-delegated-connections";
 import { FakeEventEmitterService } from "@app/domains/platform/events/ce/testing/fake-event-emitter-service";
+import { FakeKmsCore } from "@app/domains/platform/kms-core/ce/testing/fake-kms-core";
 import { FakeOrgPermissionService } from "@app/domains/platform/organizations/ce/testing/fake-org-permission-service";
+import { FakeProjectsService } from "@app/domains/platform/projects/ce/testing/fake-projects-service";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 
 import { createIsolatedOrgAndProject } from "./testUtils/fixtures";
@@ -101,9 +105,16 @@ const buildApprovals = (type: FakeApprovalType, notifier: FakeApprovalNotifier, 
     groupService: directory.groupService,
     groupMemberService: directory.groupMemberService,
     membershipService,
-    userService: directory.userService
+    userService: directory.userService,
+    projectsService: new FakeProjectsService(),
+    connectionAccessService: new FakeDelegatedConnections(),
+    kmsDataKeyService: new FakeKmsCore().kmsDataKeyService
   });
-  approvals.registerLegacyPorts({ autoApprovalEngine: new FakeAutoApprovalEngine(), notifier });
+  approvals.registerLegacyPorts({
+    autoApprovalEngine: new FakeAutoApprovalEngine(),
+    notifier,
+    delegatedApproval: new FakeDelegatedApprovalLegacyPorts()
+  });
   approvals.registerType(type);
   approvals.start();
   return approvals;

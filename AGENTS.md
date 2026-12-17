@@ -283,7 +283,7 @@ resource supplies the device check and the policy to judge it by through `getAut
 it like any deterministic condition and fails closed without one.
 
 A policy on the global approval system can hand its requests to a delegated approval system (ServiceNow)
-through `backend/src/services/delegated-approval/`, which owns the `delegated_approval_policies` and
+through the Approvals domain (`backend/src/domains/platform/approvals/ce/`, see its `AGENTS.md`), which owns the `delegated_approval_policies` and
 `delegated_approval_requests` rows. Secret access policies opt in with `delegatedApproval: { type, connectionId }`
 on create and update (`ee/services/access-approval-policy/access-approval-policy-service.ts`). A delegated policy has no
 Infisical approvers, cannot use break glass (soft enforcement or bypassers) or self approval, and cannot be
@@ -323,7 +323,7 @@ policy blocked by pending requests is freed for editing. Every provider implemen
 builder in `DELEGATED_APPROVAL_DISPATCH_DETAILS_BUILDER_MAP` rather than branching in a provider. The consumer
 reads from the primary, never checks the license, and treats bullmq's `UnrecoverableError` as the terminal failure
 signal, returning `Failed` for it and `Retry` for anything else until the last attempt. The callback contract (token issuance now, the inbound route and approve / reject later) is its own
-module, `backend/src/services/delegated-approval-callback/`, so the delegated approval module never grows a
+service, `delegatedApprovalCallbackService` (`services/delegated-callback/`), so the delegated approval service never grows a
 callback branch. A request gets exactly one callback token for its whole life: it is random, prefixed `inf_ext_`,
 issued on the first dispatch attempt, and stored in `encryptedCallbackToken` under the SecretManager KMS key of
 the request's project (`getOrIssueCallbackToken` resolves the project from the delegated request itself, since
@@ -348,7 +348,7 @@ flight gets the same 200, emits nothing and is not counted. The last read-back a
 died before that write stays until it is older than `DELEGATED_APPROVAL_DECISION_READ_CLAIM_TTL_MS`
 (70 minutes), which is what lets a fresh notification start one then. The event's `type` is the body's event
 and its id is derived (uuid v5) from the delegated request id plus the attempt count. The
-`delegated-approval-decision` consumer (`backend/src/services/delegated-approval-decision/`, a thin outbox
+`delegated-approval-decision` consumer (`services/consumers/` in the Approvals domain, a thin outbox
 adapter over `delegatedApprovalDecisionService.applyDecision` that, like dispatch, reads up to 10 different
 requests at once and one request's events serially) then reads the decision back through the
 policy's app connection: `TDelegatedApprovalProvider.fetchDecision` returns `pending` or a decision with

@@ -1,6 +1,10 @@
 import { Knex } from "knex";
 
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import {
+  assertDelegatedApprovalPolicyConstraints,
+  TDelegatedApprovalPolicyInput
+} from "@app/domains/platform/approvals/ce/module";
 import { PlanFeature } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -14,8 +18,6 @@ import {
   EnforcementLevel as PolicyEnforcementLevel
 } from "@app/services/approval-policy/approval-policy-enums";
 import { assertApprovalPolicyEnvironmentCapacity } from "@app/services/approval-policy/approval-policy-environment-limit-fns";
-import { assertDelegatedApprovalPolicyConstraints } from "@app/services/delegated-approval/delegated-approval-fns";
-import { TDelegatedApprovalPolicyInput } from "@app/services/delegated-approval/delegated-approval-types";
 
 import {
   approvalPolicyMembershipVerifierFactory,
@@ -364,15 +366,15 @@ export const secretAccessApprovalPolicyServiceFactory = ({
   ) => {
     if (incoming === undefined) return;
     if (incoming === null) {
-      if (existing) await delegatedApprovalService.deletePolicyByPolicyId(policyId, tx);
+      if (existing) await delegatedApprovalService.within(sealKnexTransaction(tx)).deletePolicy(policyId);
       return;
     }
     if (!existing) {
-      await delegatedApprovalService.createPolicy({ policyId, ...incoming }, tx);
+      await delegatedApprovalService.within(sealKnexTransaction(tx)).createPolicy({ policyId, ...incoming });
       return;
     }
     if (isDelegatedApprovalChanged(existing, incoming)) {
-      await delegatedApprovalService.updatePolicy({ policyId, ...incoming }, tx);
+      await delegatedApprovalService.within(sealKnexTransaction(tx)).updatePolicy({ policyId, ...incoming });
     }
   };
 
@@ -481,7 +483,7 @@ export const secretAccessApprovalPolicyServiceFactory = ({
       );
 
       if (delegatedApproval) {
-        await delegatedApprovalService.createPolicy({ policyId: doc.id, ...delegatedApproval }, tx);
+        await delegatedApprovalService.within(sealed).createPolicy({ policyId: doc.id, ...delegatedApproval });
       }
 
       return doc;

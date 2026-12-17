@@ -4,6 +4,7 @@ import { ProjectMembershipRole } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { DelegatedApprovalRequestStatus } from "@app/domains/platform/approvals/ce/module";
 import { Plan } from "@app/domains/platform/license/ce/module";
 import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
 import {
@@ -18,7 +19,6 @@ import {
   ApprovalRequestStatus,
   ApproverType
 } from "@app/services/approval-policy/approval-policy-enums";
-import { DelegatedApprovalRequestStatus } from "@app/services/delegated-approval/delegated-approval-enums";
 
 import { externallyReviewedAccessRequestMessage } from "./access-approval-request-constants";
 import { secretAccessApprovalRequestServiceFactory } from "./access-approval-request-service";
@@ -116,7 +116,7 @@ const createService = ({
     },
     secretAccessApprovalPolicyDAL: { findSecretAccessPolicies },
     secretsPermissionService: { getSecretsPermission },
-    delegatedApprovalService: { getRequestByRequestId: vi.fn().mockResolvedValue(delegated) },
+    delegatedApprovalService: { findRequest: vi.fn().mockResolvedValue(delegated) },
     approvalLifecycleService: { cancelPendingRequest },
     approvalDecisionService: { approveRequest, rejectRequest }
   } as never);
@@ -481,17 +481,19 @@ const createRequestService = ({ lockedUpdatedAt = snapshotPolicy.updatedAt, requ
     .fn()
     .mockResolvedValue({ request: { id: "req-1", type: ApprovalPolicyType.SecretAccess }, notifyApprovers: vi.fn() });
   const createRequest = vi.fn().mockResolvedValue({ id: "delegated-1" });
+  const policyWithin = vi.fn(() => ({ lockForShare }));
+  const delegatedWithin = vi.fn(() => ({
+    findPolicy: vi.fn().mockResolvedValue({ policyId: "policy-1" }),
+    createRequest
+  }));
 
   const service = secretAccessApprovalRequestServiceFactory({
     additionalPrivilegeDAL: {
       transaction: async (callback: (tx: unknown) => Promise<unknown>) => callback(TX)
     },
-    approvalPolicyService: { within: () => ({ lockForShare }) },
+    approvalPolicyService: { within: policyWithin },
     approvalRequestService: { within: () => ({ createRequestFromPolicy }) },
-    delegatedApprovalService: {
-      getPolicyByPolicyId: vi.fn().mockResolvedValue({ policyId: "policy-1" }),
-      createRequest
-    },
+    delegatedApprovalService: { within: delegatedWithin },
     secretAccessApprovalGlobalResource: {
       matchPolicy: vi.fn().mockResolvedValue({
         ...snapshotPolicy,
@@ -526,7 +528,7 @@ const createRequestService = ({ lockedUpdatedAt = snapshotPolicy.updatedAt, requ
     licenseService: { getPlan: vi.fn().mockResolvedValue(Plan.restore({ ...testFeatures(), secretApproval: true })) }
   } as never);
 
-  return { service, lockForShare, createRequestFromPolicy, createRequest };
+  return { service, lockForShare, createRequestFromPolicy, createRequest, delegatedWithin, policyWithin };
 };
 
 const submitAccessRequest = (
@@ -545,9 +547,10 @@ describe("secretAccessApprovalRequestService.createAccessApprovalRequest", () =>
   test("creates a delegated request while holding the lock on the unchanged policy", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-28T12:00:00.000Z"));
-    const { service, lockForShare, createRequestFromPolicy, createRequest } = createRequestService({
-      lockedUpdatedAt: new Date(snapshotPolicy.updatedAt.getTime())
-    });
+    const { service, lockForShare, createRequestFromPolicy, createRequest, delegatedWithin, policyWithin } =
+      createRequestService({
+        lockedUpdatedAt: new Date(snapshotPolicy.updatedAt.getTime())
+      });
 
     try {
       await submitAccessRequest(service);
@@ -565,7 +568,10 @@ describe("secretAccessApprovalRequestService.createAccessApprovalRequest", () =>
       );
       expect(lockForShare.mock.invocationCallOrder[0]).toBeLessThan(createRequest.mock.invocationCallOrder[0]);
       expect(createRequest).toHaveBeenCalledTimes(1);
-      expect(createRequest.mock.calls[0][1]).toBe(TX);
+      // The delegated request joins the transaction that locked the policy.
+      expect((delegatedWithin.mock.calls as unknown[][]).at(-1)?.[0]).toBe(
+        (policyWithin.mock.calls as unknown[][])[0][0]
+      );
       expect(createRequest.mock.calls[0][0]).toMatchObject({ approvalRequest: { id: "req-1" } });
     } finally {
       vi.useRealTimers();

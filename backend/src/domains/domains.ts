@@ -558,17 +558,6 @@ export const createDomains = async (deps: TDomainDeps) => {
     emailDomainService: organizationsEe.emailDomainService
   });
   alerting.registerProvider(gatewayEe.alertProvider);
-  const approvals = new ApprovalsModule({
-    db: deps.db,
-    eventEmitterService: events.eventEmitterService,
-    orgPermissionService: organizations.orgPermissionService,
-    projectPermissionService,
-    groupService: accessControl.groupService,
-    groupMemberService: accessControl.groupMemberService,
-    membershipService: accessControl.membershipService,
-    userService: userAccounts.userService
-  });
-  events.registerConsumer(approvals.privilegeGrantsDeletedConsumer);
   const machineIdentities = new MachineIdentitiesModule({
     db: deps.db,
     keyStore: deps.keyStore,
@@ -692,6 +681,25 @@ export const createDomains = async (deps: TDomainDeps) => {
       siteUrl: deps.envConfig.SITE_URL
     }
   });
+
+  // After App Connections: delegated approval systems are reached through a connection.
+  const approvals = new ApprovalsModule({
+    db: deps.db,
+    eventEmitterService: events.eventEmitterService,
+    orgPermissionService: organizations.orgPermissionService,
+    projectPermissionService,
+    groupService: accessControl.groupService,
+    groupMemberService: accessControl.groupMemberService,
+    membershipService: accessControl.membershipService,
+    userService: userAccounts.userService,
+    projectsService,
+    connectionAccessService: appConnections.connectionAccessService,
+    kmsDataKeyService: kmsCore.kmsDataKeyService,
+    siteUrl: deps.envConfig.SITE_URL
+  });
+  events.registerConsumer(approvals.privilegeGrantsDeletedConsumer);
+  events.registerConsumer(approvals.delegatedApprovalDispatchConsumer);
+  events.registerConsumer(approvals.delegatedApprovalDecisionConsumer);
 
   // Built after the products so it may depend on them. No product depends on it.
   const projectManagement = new ProjectManagementModule({

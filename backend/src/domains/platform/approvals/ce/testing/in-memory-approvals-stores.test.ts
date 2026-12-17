@@ -6,6 +6,7 @@ import { ApprovalGrant } from "../models/approval-grant";
 import { ApproverIdentity } from "../models/approver-identity";
 import { ApprovalRequestGrantStatus, ApprovalRequestStatus, AutoApprovalBuiltInSubject } from "../models/enums";
 import { ApprovalsSeeder, step, userApprover } from "./approvals-fixture";
+import { describeDelegatedApprovalStoreContract } from "./delegated-approval-store-contract";
 import { InMemoryApprovalsStores } from "./in-memory-approvals-stores";
 
 const NOW = new Date("2026-12-17T10:00:00Z");
@@ -170,4 +171,17 @@ describe("InMemoryAutoApprovalConfigStore", () => {
     // Assert
     expect(found.has(policy.id)).toBe(false);
   });
+});
+
+describeDelegatedApprovalStoreContract("InMemoryDelegatedApprovalStores", async () => {
+  const { stores, seed } = setup();
+  return {
+    policies: stores.delegatedApprovalPolicyStore,
+    requests: stores.delegatedApprovalRequestStore,
+    newApprovalPolicy: async () => ({ policyId: (await seed.policy()).id, connectionId: randomUUID() }),
+    newApprovalRequest: async () => {
+      const request = await seed.request(await seed.policy());
+      return { id: request.id, organizationId: request.organizationId, projectId: request.projectId };
+    }
+  };
 });
