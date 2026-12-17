@@ -22,64 +22,6 @@ export const approvalPolicyDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findByIdForShare = async (id: string, tx: Knex) => {
-    try {
-      return await tx(TableName.ApprovalPolicies).where({ id }).forShare().first();
-    } catch (error) {
-      throw new DatabaseError({ error, name: "FindApprovalPolicyByIdForShare" });
-    }
-  };
-
-  const findStepsByPolicyId = async (policyId: string, tx?: Knex) => {
-    try {
-      const dbInstance = tx || db.replicaNode();
-      const steps = await dbInstance(TableName.ApprovalPolicySteps).where({ policyId }).orderBy("stepNumber", "asc");
-
-      if (!steps.length) {
-        return [];
-      }
-
-      const stepIds = steps.map((step) => step.id);
-
-      const approvers = await dbInstance(TableName.ApprovalPolicyStepApprovers)
-        .whereIn("policyStepId", stepIds)
-        .select("policyStepId", "userId", "groupId");
-
-      const approversByStepId = approvers.reduce<Record<string, { type: ApproverType; id: string }[]>>(
-        (acc, approver) => {
-          const stepApprovers = acc[approver.policyStepId] || [];
-          stepApprovers.push({
-            type: approver.userId ? ApproverType.User : ApproverType.Group,
-            id: (approver.userId || approver.groupId) as string
-          });
-          acc[approver.policyStepId] = stepApprovers;
-          return acc;
-        },
-        {}
-      );
-
-      return steps.map((step) => {
-        const stepApprovers = approversByStepId[step.id] || [];
-
-        const formattedStep: ApprovalPolicyStep = {
-          requiredApprovals: step.requiredApprovals,
-          approvers: stepApprovers
-        };
-
-        if (step.name) {
-          formattedStep.name = step.name;
-        }
-        if (typeof step.notifyApprovers === "boolean") {
-          formattedStep.notifyApprovers = step.notifyApprovers;
-        }
-
-        return formattedStep;
-      });
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find approval policy steps" });
-    }
-  };
-
   const findBypassersByPolicyId = async (policyId: string, tx?: Knex): Promise<PolicyBypasser[]> => {
     try {
       const dbInstance = tx || db.replicaNode();
@@ -625,8 +567,6 @@ export const approvalPolicyDALFactory = (db: TDbClient) => {
     ...orm,
     primaryNode: () => db.primaryNode(),
     findByIdForUpdate,
-    findByIdForShare,
-    findStepsByPolicyId,
     findBypassersByPolicyId,
     findBypassersByPolicyIds,
     findByProjectId,

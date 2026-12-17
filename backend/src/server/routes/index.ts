@@ -251,12 +251,7 @@ import {
   approvalPolicyStepApproversDALFactory,
   approvalPolicyStepsDALFactory
 } from "@app/services/approval-policy/approval-policy-dal";
-import {
-  approvalRequestApprovalsDALFactory,
-  approvalRequestDALFactory,
-  approvalRequestStepEligibleApproversDALFactory,
-  approvalRequestStepsDALFactory
-} from "@app/services/approval-policy/approval-request-dal";
+import { approvalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { buildApprovalsLegacyPorts } from "@app/services/approval-policy/approvals-legacy-ports";
 import { approvalPolicyAutoApprovalDALFactory } from "@app/services/approval-policy/auto-approval/auto-approval-dal";
 import { autoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
@@ -1412,10 +1407,7 @@ export const registerRoutes = async (
 
   const kmipServerDAL = kmipServerDALFactory(db);
 
-  const approvalRequestStepsDAL = approvalRequestStepsDALFactory(db);
-  const approvalRequestStepEligibleApproversDAL = approvalRequestStepEligibleApproversDALFactory(db);
   const secretChangeRequestDAL = secretChangeRequestDALFactory(db);
-  const approvalRequestApprovalsDAL = approvalRequestApprovalsDALFactory(db);
 
   const certificateTemplateService = certificateTemplateServiceFactory({
     projectPermissionService,
@@ -2186,11 +2178,12 @@ export const registerRoutes = async (
   const secretChangeRequestService = secretChangeRequestServiceFactory({
     secretsPermissionService,
     eventEmitter,
+    approvalReads: domains.approvals.reads,
+    approvalPolicyService: domains.approvals.approvalPolicyService,
+    approvalLifecycleService: domains.approvals.approvalLifecycleService,
+    approvalRevisableReviewService: domains.approvals.approvalRevisableReviewService,
     approvalRequestDAL,
     membershipUserDAL,
-    approvalRequestStepsDAL,
-    approvalRequestStepEligibleApproversDAL,
-    approvalRequestApprovalsDAL,
     approvalPolicyDAL,
     secretChangeRequestDAL,
     secretChangePolicyService,

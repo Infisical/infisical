@@ -268,10 +268,10 @@ request's approvers and project admins, including an opener who is one of them (
 PAM); any other caller gets `autoApproval` with only `approvedAt` (empty `rules` and `inputs`) once a rule approved it,
 and the submit response gets only `autoApprovedAt`. An approval sets
 `autoApprovedAt` and leaves the request `open`: `mergeSecretApprovalRequest` then needs no reviews, but a user still
-merges it. A rejecting review clears `autoApprovedAt` in `reviewApproval`, and a request with any rejection can't be
-auto-approved (`$findAutoApprovalBlocker`), so a rejection is never overridden by a rule. Because these requests never reach
-`approved`, their reuse check is `hasAutoApprovedRequestLinkingRecord`, and both it and PAM's claim records through
-`claimUnusedAutoApprovalRecords` (`approval-request-fns.ts`).
+merges it. A rejecting review clears `autoApprovedAt` (`approvalRevisableReviewService.review`), and a request with any
+rejection can't be auto-approved (`$findAutoApprovalBlocker`), so a rejection is never overridden by a rule. Because these
+requests never reach `approved`, their reuse check is `approvalRevisableReviewService.isAutoApprovalRecordUsed`, and
+`recordAutoApproval` claims the records under the same linked-record lock PAM's requests take (`linkedRecordLockKey`).
 
 An `ai` condition has the organization's AI model judge the request against the admin's prompt. It runs last,
 only when the rest of its rule passed and no earlier rule approved, and anything but a clean approval falls

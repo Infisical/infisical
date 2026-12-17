@@ -8,6 +8,12 @@ import {
   TSecretApprovalRequestsSecretsV2Insert,
   TSecretFolders
 } from "@app/db/schemas";
+import type {
+  TApprovalLifecycleService,
+  TApprovalPolicyService,
+  TApprovalReads,
+  TApprovalRevisableReviewService
+} from "@app/domains/platform/approvals/ce/module";
 import { TInAppNotificationService } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -22,12 +28,7 @@ import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { OrderByDirection, TActorInput, TProjectPermission } from "@app/lib/types";
 import { TQueueServiceFactory } from "@app/queue";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
-import {
-  TApprovalRequestApprovalsDALFactory,
-  TApprovalRequestDALFactory,
-  TApprovalRequestStepEligibleApproversDALFactory,
-  TApprovalRequestStepsDALFactory
-} from "@app/services/approval-policy/approval-request-dal";
+import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { TAutoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
 import {
   TAutoApprovalInputValue,
@@ -336,27 +337,15 @@ export type TSecretChangeRequestMethods = {
 };
 
 export type TSecretChangeRequestServiceFactoryDep = {
-  approvalRequestDAL: Pick<
-    TApprovalRequestDALFactory,
-    | "find"
-    | "findById"
-    | "findByIdForUpdate"
-    | "findStepsByRequestId"
-    | "findStepsByRequestIds"
-    | "create"
-    | "updateById"
-    | "transaction"
-    | "hasAutoApprovedRequestLinkingRecord"
-  >;
-  approvalRequestStepsDAL: Pick<TApprovalRequestStepsDALFactory, "create">;
-  approvalRequestStepEligibleApproversDAL: Pick<TApprovalRequestStepEligibleApproversDALFactory, "create">;
-  approvalRequestApprovalsDAL: Pick<TApprovalRequestApprovalsDALFactory, "findOne" | "create" | "updateById">;
-  approvalPolicyDAL: Pick<
-    TApprovalPolicyDALFactory,
-    "findByIdForShare" | "findStepsByPolicyId" | "findBypassersByPolicyIds"
-  >;
+  approvalReads: Pick<TApprovalReads, "findRequest">;
+  approvalPolicyService: Pick<TApprovalPolicyService, "within">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
+  approvalRevisableReviewService: TApprovalRevisableReviewService;
+  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findStepsByRequestIds">;
+  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findBypassersByPolicyIds">;
   secretChangeRequestDAL: Pick<
     TSecretChangeRequestDALFactory,
+    | "transaction"
     | "create"
     | "find"
     | "findOne"

@@ -9,6 +9,7 @@ import {
   TUsers
 } from "@app/db/schemas";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import type { TStepDecisionRecord } from "@app/domains/platform/approvals/ce/module";
 import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
@@ -165,7 +166,7 @@ export const toSecretChangeRequestCommit = ({
 });
 
 export const toSecretChangeRequestReview = (
-  approval: TApprovalRequestApprovals,
+  approval: TStepDecisionRecord,
   requestId: string
 ): TSecretApprovalRequestsReviewers => {
   const createdAt = approval.createdAt ?? new Date();

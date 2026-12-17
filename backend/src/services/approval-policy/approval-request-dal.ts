@@ -107,29 +107,6 @@ export const approvalRequestDALFactory = (db: TDbClient) => {
     }
   };
 
-  const hasAutoApprovedRequestLinkingRecord = async ({ policyId, ...record }: TLinkedRecordFilter, tx?: Knex) => {
-    try {
-      const row = await (tx || db.replicaNode())(TableName.ApprovalRequests)
-        .where({ policyId })
-        .whereNotNull("autoApprovedAt")
-        .where((qb) => $whereEvidenceLinksRecord(qb, record))
-        .first("id");
-      return Boolean(row);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Check auto-approved request linking record" });
-    }
-  };
-
-  const findStepsByRequestId = async (requestId: string, tx?: Knex) => {
-    try {
-      const dbInstance = tx || db.replicaNode();
-      const steps = await dbInstance(TableName.ApprovalRequestSteps).where({ requestId }).orderBy("stepNumber", "asc");
-      return await $attachStepRelations(steps, dbInstance);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find approval request steps" });
-    }
-  };
-
   const findByProjectId = async (
     policyType: ApprovalPolicyType,
     projectId: string,
@@ -266,32 +243,14 @@ export const approvalRequestDALFactory = (db: TDbClient) => {
 
   return {
     ...orm,
-    findStepsByRequestId,
     findStepsByRequestIds,
     hasApprovedRequestLinkingRecord,
-    hasAutoApprovedRequestLinkingRecord,
     findByProjectId,
     findByIdForUpdate,
     findPendingByPolicyIdForUpdate,
     findOpenSecretChangeRequestsWhereSubjectIsApprover,
     markExpiredRequests
   };
-};
-
-// Approval Request Steps
-export type TApprovalRequestStepsDALFactory = ReturnType<typeof approvalRequestStepsDALFactory>;
-export const approvalRequestStepsDALFactory = (db: TDbClient) => {
-  const orm = ormify(db, TableName.ApprovalRequestSteps);
-  return orm;
-};
-
-// Approval Request Step Eligible Approvers
-export type TApprovalRequestStepEligibleApproversDALFactory = ReturnType<
-  typeof approvalRequestStepEligibleApproversDALFactory
->;
-export const approvalRequestStepEligibleApproversDALFactory = (db: TDbClient) => {
-  const orm = ormify(db, TableName.ApprovalRequestStepEligibleApprovers);
-  return orm;
 };
 
 // Approval Request Grants
@@ -342,11 +301,4 @@ export const approvalRequestGrantsDALFactory = (db: TDbClient) => {
   };
 
   return { ...orm, findByIdForUpdate, findByProjectAndScope };
-};
-
-// Approval Request Approvals
-export type TApprovalRequestApprovalsDALFactory = ReturnType<typeof approvalRequestApprovalsDALFactory>;
-export const approvalRequestApprovalsDALFactory = (db: TDbClient) => {
-  const orm = ormify(db, TableName.ApprovalRequestApprovals);
-  return orm;
 };
