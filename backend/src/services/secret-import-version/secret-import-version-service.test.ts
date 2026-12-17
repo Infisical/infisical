@@ -910,6 +910,40 @@ describe("pinning a secret created in a folder that pinned imports read", () => 
   });
 });
 
+describe("locking the destinations an upsert can pin new secrets to", () => {
+  test("takes one shared lock on the folders of the pinned imports reading any of the written folders", async () => {
+    // Setup
+    const { service, secretImportDAL, folderDAL } = createWriteService({
+      directImports: [
+        { id: "import-staging", folderId: "folder-staging" },
+        { id: "import-dev", folderId: "folder-dev" }
+      ]
+    });
+
+    // Action
+    await service.lockDestinationsOfPinnedImports(
+      [
+        { envId: "env-prod", path: "/shared" },
+        { envId: "env-prod", path: "/billing" }
+      ],
+      TX as never
+    );
+
+    // Assert
+    expect(secretImportDAL.find).toHaveBeenCalledWith(
+      { importEnv: "env-prod", importPath: "/shared", isPinned: true },
+      TX
+    );
+    expect(secretImportDAL.find).toHaveBeenCalledWith(
+      { importEnv: "env-prod", importPath: "/billing", isPinned: true },
+      TX
+    );
+    expect(folderDAL.lockFoldersForShare).toHaveBeenCalledTimes(1);
+    expect(folderDAL.lockFoldersForShare).toHaveBeenCalledWith(["folder-staging", "folder-dev"], TX);
+    expect(folderDAL.lockFoldersForUpdate).not.toHaveBeenCalled();
+  });
+});
+
 describe("moving and removing pins when a secret is updated or deleted", () => {
   test("moves every pin of the updated secrets in the write's transaction, with no folder lock", async () => {
     // Setup

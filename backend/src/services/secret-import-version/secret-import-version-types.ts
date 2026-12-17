@@ -141,6 +141,8 @@ export type TPinCreatedSecretsDTO = {
   secretIds: string[];
 };
 
+export type TLockDestinationsOfPinnedImportsDTO = { envId: string; path: string }[];
+
 export type TMovePinsOfUpdatedSecretsDTO = {
   sourceFolderId: string;
   secretIds: string[];

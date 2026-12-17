@@ -38,6 +38,7 @@ import {
   TCreatePinnedSecretImportDTO,
   TDeletePinnedSecretImportDTO,
   TGetSecretsFromPinnedImportsDTO,
+  TLockDestinationsOfPinnedImportsDTO,
   TMovePinsOfUpdatedSecretsDTO,
   TPinCreatedSecretsDTO,
   TPinnedImportSecrets,
@@ -557,6 +558,16 @@ export const secretImportVersionServiceFactory = ({
     );
   };
 
+  const lockDestinationsOfPinnedImports = async (sourceFolders: TLockDestinationsOfPinnedImportsDTO, tx: Knex) => {
+    const destinationFolderIds: string[] = [];
+    for (const { envId, path } of sourceFolders) {
+      // eslint-disable-next-line no-await-in-loop
+      const directImports = await secretImportDAL.find({ importEnv: envId, importPath: path, isPinned: true }, tx);
+      destinationFolderIds.push(...directImports.map(({ folderId }) => folderId));
+    }
+    await folderDAL.lockFoldersForShare(unique(destinationFolderIds), tx);
+  };
+
   const movePinsOfUpdatedSecrets = async ({ sourceFolderId, secretIds }: TMovePinsOfUpdatedSecretsDTO, tx: Knex) => {
     if (!secretIds.length) return [];
     return secretImportVersionDAL.moveNewerPinsBySecretIds({ sourceFolderId, secretIds }, tx);
@@ -637,6 +648,7 @@ export const secretImportVersionServiceFactory = ({
     getSecretsFromPinnedImports,
     findUnpinnedImportsInPinnedChains,
     pinCreatedSecrets,
+    lockDestinationsOfPinnedImports,
     movePinsOfUpdatedSecrets,
     removePinsOfDeletedSecrets,
     reconcilePinsOfSourcePaths,
