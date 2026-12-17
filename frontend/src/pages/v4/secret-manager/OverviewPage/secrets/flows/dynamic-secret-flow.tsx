@@ -5,6 +5,7 @@ import {
   FormProvider,
   type Resolver,
   useForm,
+  type UseFormReturn,
   useFormContext
 } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -548,6 +549,42 @@ const editContextFor = (
   }
 });
 
+function useEditFormDefaults(
+  entry: DynamicSecretResource | undefined,
+  definition: DynamicSecretFlowProvider | undefined,
+  form: UseFormReturn<FieldValues>
+) {
+  const loadedKey = entry?.config && definition ? `${entry.id}:${definition.provider}` : undefined;
+  const latestRef = useRef({ entry, definition });
+  useLayoutEffect(() => {
+    latestRef.current = { entry, definition };
+  });
+  const [loaded, setLoaded] = useState<
+    { key: string; context: DynamicSecretEditContext } | { key: string; error: unknown }
+  >();
+
+  useEffect(() => {
+    const { entry: latest, definition: latestDefinition } = latestRef.current;
+    if (!loadedKey || !latest?.config || !latestDefinition) return undefined;
+    const context = editContextFor(latest, latest.config, latestDefinition);
+    try {
+      form.reset(latestDefinition.edit.getDefaultValues(context));
+    } catch (error) {
+      setLoaded({ key: loadedKey, error });
+      return undefined;
+    }
+    setLoaded({ key: loadedKey, context });
+    const timer = window.setTimeout(() => form.reset(form.getValues()), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadedKey, form]);
+
+  const current = loaded?.key === loadedKey ? loaded : undefined;
+  return {
+    editContext: current && "context" in current ? current.context : undefined,
+    defaultsError: current && "error" in current ? current.error : undefined
+  };
+}
+
 export function DynamicSecretEditSheet({
   open,
   entry: openEntry,
@@ -564,18 +601,12 @@ export function DynamicSecretEditSheet({
   const lastEntry = useLastDefined(openEntry);
   const entry = open ? openEntry : lastEntry;
   const definition = entry && dynamicSecretDefinitionFor(entry);
-  const loadedKey = entry?.config && definition ? `${entry.id}:${definition.provider}` : undefined;
   const definitionRef = useRef(definition?.edit);
-  const latestRef = useRef({ entry, definition });
   useLayoutEffect(() => {
     definitionRef.current = definition?.edit;
-    latestRef.current = { entry, definition };
   });
   const [discardOpen, setDiscardOpen] = useState(false);
   const [submitState, setSubmitState] = useState({ isDisabled: false, isPending: false });
-  const [loaded, setLoaded] = useState<
-    { key: string; context: DynamicSecretEditContext } | { key: string; error: unknown }
-  >();
   const form = useForm<FieldValues>({
     resolver: providerResolver(() => definitionRef.current),
     shouldFocusError: true
@@ -590,24 +621,8 @@ export function DynamicSecretEditSheet({
       "edit this dynamic secret"
     );
 
-  useEffect(() => {
-    const { entry: latest, definition: latestDefinition } = latestRef.current;
-    if (!loadedKey || !latest?.config || !latestDefinition) return undefined;
-    const context = editContextFor(latest, latest.config, latestDefinition);
-    try {
-      form.reset(latestDefinition.edit.getDefaultValues(context));
-    } catch (error) {
-      setLoaded({ key: loadedKey, error });
-      return undefined;
-    }
-    setSubmitState({ isDisabled: false, isPending: false });
-    setLoaded({ key: loadedKey, context });
-    const timer = window.setTimeout(() => form.reset(form.getValues()), 0);
-    return () => window.clearTimeout(timer);
-  }, [loadedKey, form]);
-  const loadState = loaded?.key === loadedKey ? loaded : undefined;
-  const editContext = loadState && "context" in loadState ? loadState.context : undefined;
-  const failure = loadError ?? (loadState && "error" in loadState ? loadState.error : undefined);
+  const { editContext, defaultsError } = useEditFormDefaults(entry, definition, form);
+  const failure = loadError ?? defaultsError;
   const isReady = Boolean(editContext);
 
   const context = useMemo<DynamicSecretFlowContext | undefined>(
