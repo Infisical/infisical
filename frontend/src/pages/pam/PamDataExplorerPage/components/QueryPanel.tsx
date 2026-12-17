@@ -16,7 +16,7 @@ import {
 import { copyData, exportData } from "../data-export";
 import type { SqlDialect } from "../sql-generation";
 import type { QueryTab } from "../use-query-tabs";
-import { AiPromptBox } from "./AiPromptBox";
+import { AI_PROMPT_BOX_HEIGHT, AiPromptBox } from "./AiPromptBox";
 import { ExportDropdown } from "./ExportDropdown";
 import { QueryResultsTable } from "./QueryResultsTable";
 import { QueryToolbar } from "./QueryToolbar";
@@ -155,7 +155,7 @@ export function QueryPanel({
     }
     const range = editorRef.current?.getRange(false);
     if (!range) return;
-    const position = editorRef.current?.getCoordsBelow(range.to) ?? {
+    const position = editorRef.current?.getPromptPosition(range.to, AI_PROMPT_BOX_HEIGHT) ?? {
       top: 8,
       left: 8
     };

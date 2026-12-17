@@ -17,6 +17,7 @@ type Props = {
 };
 
 const BOX_WIDTH = 480;
+export const AI_PROMPT_BOX_HEIGHT = 72;
 
 export function AiPromptBox({
   position,
@@ -45,7 +46,7 @@ export function AiPromptBox({
       className="absolute z-20 flex flex-col gap-1.5 rounded-md border border-border bg-popover p-2 shadow-lg"
       style={{
         top: position.top,
-        left: `min(${position.left}px, calc(100% - ${BOX_WIDTH + 8}px))`,
+        left: `max(8px, min(${position.left}px, calc(100% - ${BOX_WIDTH + 8}px)))`,
         width: `min(${BOX_WIDTH}px, calc(100% - 16px))`
       }}
     >

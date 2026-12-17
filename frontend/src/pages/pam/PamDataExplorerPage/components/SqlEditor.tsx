@@ -104,7 +104,7 @@ export type SqlEditorRange = { from: number; to: number; doc: string; text: stri
 
 export type SqlEditorHandle = {
   getRange: (wholeDocWhenEmpty: boolean) => SqlEditorRange | null;
-  getCoordsBelow: (pos: number) => { top: number; left: number } | null;
+  getPromptPosition: (pos: number, boxHeight: number) => { top: number; left: number } | null;
   replaceRange: (range: SqlEditorRange, sql: string, selectInserted?: boolean) => boolean;
   setDoc: (doc: string) => void;
   focus: () => void;
@@ -172,14 +172,19 @@ export function SqlEditor({
         if (from === to && wholeDocWhenEmpty) return { from: 0, to: doc.length, doc, text: doc };
         return { from, to, doc, text: doc.slice(from, to) };
       },
-      getCoordsBelow: (pos) => {
+      getPromptPosition: (pos, boxHeight) => {
         const view = viewRef.current;
         const container = containerRef.current;
         if (!view || !container) return null;
         const coords = view.coordsAtPos(Math.min(pos, view.state.doc.length));
         if (!coords) return null;
         const rect = container.getBoundingClientRect();
-        return { top: coords.bottom - rect.top + 4, left: coords.left - rect.left };
+        const below = coords.bottom - rect.top + 4;
+        const top =
+          below + boxHeight <= rect.height
+            ? below
+            : Math.max(4, coords.top - rect.top - boxHeight - 4);
+        return { top, left: coords.left - rect.left };
       },
       replaceRange: (range, sqlText, selectInserted = true) => {
         const view = viewRef.current;

@@ -314,6 +314,7 @@ export const QueryPanel = ({
   };
   const run = async (sql: string) => {
     if (!sql.trim() || isRunning) return;
+    const ranDocument = sqlRef.current;
     setIsRunning(true);
     setError(null);
     setMessages([]);
@@ -326,7 +327,7 @@ export const QueryPanel = ({
       // A rejection without a server reply (a dropped socket or a timeout) means the transaction is gone
       onTransactionStateChange(false);
       setError(cause instanceof Error ? cause.message : String(cause));
-      setFailedSql(sqlRef.current);
+      setFailedSql(ranDocument);
       setMessages((cause as { messages?: string[] } | null)?.messages ?? []);
       setResult(null);
     } finally {

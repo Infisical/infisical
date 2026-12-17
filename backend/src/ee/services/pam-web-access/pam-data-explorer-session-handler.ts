@@ -38,6 +38,25 @@ import {
 const MAX_CONNECTIONS_PER_WS = 20;
 const MAX_SQL_GENERATIONS_PER_MINUTE = 20;
 const SCHEMA_COLUMNS_CACHE_MS = 60_000;
+// Ends before the browser's 75-second wait, which holds no cancel of its own
+const SQL_GENERATION_DEADLINE_MS = 70_000;
+
+const untilAborted = <T>(promise: Promise<T>, signal: AbortSignal) =>
+  new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new Error("aborted"));
+    if (signal.aborted) onAbort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (err: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      }
+    );
+  });
 
 export type OneShotOptions = {
   relayPort: number;
@@ -216,16 +235,26 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
     const tableListCache = new Map<string, { fetchedAt: number; tables: Promise<TTableRef[]> }>();
 
     const getTableList = (schema: string) => {
+      const now = Date.now();
+      for (const [key, entry] of tableListCache) {
+        if (now - entry.fetchedAt >= SCHEMA_COLUMNS_CACHE_MS) tableListCache.delete(key);
+      }
       const cached = tableListCache.get(schema);
-      if (cached && Date.now() - cached.fetchedAt < SCHEMA_COLUMNS_CACHE_MS) return cached.tables;
+      if (cached) return cached.tables;
       const tables = fetchTableList(oneShotOpts, schema, DATA_EXPLORER_AI_CONTEXT_LIMITS.tableList);
       tableListCache.set(schema, { fetchedAt: Date.now(), tables });
       tables.catch(() => tableListCache.delete(schema));
       return tables;
     };
 
-    const fetchColumns = (tables: TTableRef[]) =>
-      tables.length ? fetchColumnsForTables(oneShotOpts, tables, DATA_EXPLORER_AI_CONTEXT_LIMITS.columns) : [];
+    const fetchColumns = async (tables: TTableRef[]) => {
+      if (!tables.length) return [];
+      const columns = await fetchColumnsForTables(oneShotOpts, tables, DATA_EXPLORER_AI_CONTEXT_LIMITS.columns);
+      if (columns.length < DATA_EXPLORER_AI_CONTEXT_LIMITS.columns) return columns;
+      // The limit can cut the last table's columns short, so leave that table for a lookup
+      const last = columns[columns.length - 1];
+      return columns.filter((c) => c.schemaName !== last.schemaName || c.tableName !== last.tableName);
+    };
 
     const sendGenerationError = (id: string, error: string) =>
       sendResponse({ type: DataExplorerServerMessageType.Error, id, error });
@@ -249,25 +278,35 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
 
       const controller = new AbortController();
       sqlGenerations.set(request.id, controller);
+      let isPastDeadline = false;
+      const deadline = setTimeout(() => {
+        isPastDeadline = true;
+        controller.abort();
+      }, SQL_GENERATION_DEADLINE_MS);
       try {
         let schemaContext: ReturnType<typeof buildSchemaContext> | null = null;
         let tableList: TTableRef[] = [];
         if (request.schema) {
           try {
-            tableList = await getTableList(request.schema);
+            tableList = await untilAborted(getTableList(request.schema), controller.signal);
             const ranked = rankTables(tableList, {
               schema: request.schema,
               openTable: request.table
             });
-            const columns = await fetchColumns(ranked.slice(0, DATA_EXPLORER_AI_CONTEXT_LIMITS.columnTables));
+            const columns = await untilAborted(
+              fetchColumns(ranked.slice(0, DATA_EXPLORER_AI_CONTEXT_LIMITS.columnTables)),
+              controller.signal
+            );
             schemaContext = buildSchemaContext(ranked, columns, {
               isTableListTruncated: tableList.length >= DATA_EXPLORER_AI_CONTEXT_LIMITS.tableList
             });
           } catch (err) {
-            logger.warn(err, `Failed to read ${dialectName} tables for AI context [sessionId=${sessionId}]`);
+            if (!controller.signal.aborted) {
+              logger.warn(err, `Failed to read ${dialectName} tables for AI context [sessionId=${sessionId}]`);
+            }
           }
         }
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) throw new Error("aborted");
 
         const answer = await generateStructuredOutput({
           system: DATA_EXPLORER_SQL_SYSTEM_PROMPT,
@@ -298,6 +337,13 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
           );
         }
       } catch (err) {
+        if (isPastDeadline) {
+          sendGenerationError(
+            request.id,
+            `The AI model didn't answer within ${SQL_GENERATION_DEADLINE_MS / 1000} seconds. Try again.`
+          );
+          return;
+        }
         if (controller.signal.aborted) return;
         if (err instanceof BadRequestError) {
           sendGenerationError(request.id, err.message);
@@ -306,6 +352,7 @@ export const createDataExplorerSessionHandler = (config: TDataExplorerDialectCon
           sendGenerationError(request.id, "Couldn't generate SQL. Try again.");
         }
       } finally {
+        clearTimeout(deadline);
         sqlGenerations.delete(request.id);
       }
     };
