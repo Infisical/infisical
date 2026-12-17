@@ -1,9 +1,9 @@
 import { AxiosError, AxiosRequestConfig } from "axios";
 
+import { GitHubIacClient, TGitHubIacConnection } from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { request as httpRequest } from "@app/lib/config/request";
 import { BadRequestError, GatewayTimeoutError, InternalServerError } from "@app/lib/errors";
-import { getGitHubIacRepositoryToken, TGitHubIacConnection } from "@app/services/app-connection/github-iac";
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const GITHUB_API_URL = "https://api.github.com";
@@ -42,7 +42,7 @@ export const iacGitHubClient = (connection: TGitHubIacConnection, instanceConfig
   const tokens = new Map<string, Promise<string>>();
   const issueToken = async (repository: string) => {
     try {
-      return await getGitHubIacRepositoryToken(connection, instanceConfigService, repository);
+      return await new GitHubIacClient(connection, instanceConfigService).getRepositoryToken(repository);
     } catch (error) {
       if (
         error instanceof BadRequestError ||

@@ -1,14 +1,9 @@
 /* eslint-disable no-await-in-loop */
 import { AxiosError } from "axios";
 
+import { AzureKeyVaultClient, TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import {
-  getAzureConnectionAccessToken,
-  requestWithAzureKeyVaultGateway
-} from "@app/services/app-connection/azure-key-vault/azure-key-vault-connection-fns";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
 import { TSecretSyncPayload } from "@app/services/secret-sync/secret-sync-payload";
@@ -25,22 +20,17 @@ import {
 import { GetAzureKeyVaultSecret, TAzureKeyVaultSyncWithCredentials } from "./azure-key-vault-sync-types";
 
 type TAzureKeyVaultSyncFactoryDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   instanceConfigService: TInstanceConfigService;
 };
 
-// the effective gateway is resolved up front, so callers thread a connection that only carries a gatewayId
-type TGatewayConnection = { gatewayId?: string | null; gatewayPoolId?: string | null };
-
 const AZURE_KEY_VAULT_CERTIFICATE_CONTENT_TYPES = ["application/x-pkcs12", "application/x-pem-file"];
 
 export const azureKeyVaultSyncFactory = ({
-  kmsDataKeyService,
-  appConnectionDAL,
+  connectionAccessService,
   gatewayConnectionService,
   gatewayRoutingService,
   oidcIssuerService,
@@ -49,7 +39,7 @@ export const azureKeyVaultSyncFactory = ({
   const $getAzureKeyVaultSecrets = async (
     accessToken: string,
     vaultBaseUrl: string,
-    gatewayConnection: TGatewayConnection,
+    keyVaultClient: AzureKeyVaultClient,
     { disableCertificateImport = false }: { disableCertificateImport?: boolean } = {}
   ) => {
     const paginateAzureKeyVaultSecrets = async () => {
@@ -58,17 +48,13 @@ export const azureKeyVaultSyncFactory = ({
       let currentUrl = `${vaultBaseUrl}/secrets?api-version=7.3`;
 
       while (currentUrl) {
-        const res = await requestWithAzureKeyVaultGateway<{ value: GetAzureKeyVaultSecret; nextLink: string }>(
-          gatewayConnection,
-          gatewayConnectionService,
-          {
-            method: "GET",
-            url: currentUrl,
-            headers: {
-              Authorization: `Bearer ${accessToken}`
-            }
+        const res = await keyVaultClient.request<{ value: GetAzureKeyVaultSecret; nextLink: string }>({
+          method: "GET",
+          url: currentUrl,
+          headers: {
+            Authorization: `Bearer ${accessToken}`
           }
-        );
+        });
 
         result = result.concat(res.data.value);
         currentUrl = res.data.nextLink;
@@ -104,17 +90,13 @@ export const azureKeyVaultSyncFactory = ({
             lastSlashIndex = getAzureKeyVaultSecret.id.lastIndexOf("/");
           }
 
-          const azureKeyVaultSecret = await requestWithAzureKeyVaultGateway<GetAzureKeyVaultSecret>(
-            gatewayConnection,
-            gatewayConnectionService,
-            {
-              method: "GET",
-              url: `${getAzureKeyVaultSecret.id}?api-version=7.3`,
-              headers: {
-                Authorization: `Bearer ${accessToken}`
-              }
+          const azureKeyVaultSecret = await keyVaultClient.request<GetAzureKeyVaultSecret>({
+            method: "GET",
+            url: `${getAzureKeyVaultSecret.id}?api-version=7.3`,
+            headers: {
+              Authorization: `Bearer ${accessToken}`
             }
-          );
+          });
 
           return {
             ...azureKeyVaultSecret.data,
@@ -145,20 +127,17 @@ export const azureKeyVaultSyncFactory = ({
       gatewayId: connection.gatewayId,
       gatewayPoolId: connection.gatewayPoolId
     });
-    const gatewayConnection: TGatewayConnection = { gatewayId: effectiveGatewayId, gatewayPoolId: null };
-
-    const { accessToken } = await getAzureConnectionAccessToken(
-      connection.id,
-      appConnectionDAL,
-      kmsDataKeyService,
-      oidcIssuerService,
-      instanceConfigService
+    const keyVaultClient = new AzureKeyVaultClient(
+      { id: connection.id, gatewayId: effectiveGatewayId, gatewayPoolId: null },
+      { connectionAccessService, oidcIssuerService, instanceConfigService, gatewayConnectionService }
     );
+
+    const { accessToken } = await keyVaultClient.getAccessToken();
 
     const { vaultSecrets, disabledAzureKeyVaultSecretKeys } = await $getAzureKeyVaultSecrets(
       accessToken,
       secretSync.destinationConfig.vaultBaseUrl,
-      gatewayConnection,
+      keyVaultClient,
       { disableCertificateImport: secretSync.syncOptions.disableCertificateImport }
     );
 
@@ -207,7 +186,7 @@ export const azureKeyVaultSyncFactory = ({
       while (!isSecretSet && maxTries > 0) {
         // try to set secret
         try {
-          await requestWithAzureKeyVaultGateway(gatewayConnection, gatewayConnectionService, {
+          await keyVaultClient.request({
             method: "PUT",
             url: `${secretSync.destinationConfig.vaultBaseUrl}/secrets/${key}?api-version=7.3`,
             data: {
@@ -224,7 +203,7 @@ export const azureKeyVaultSyncFactory = ({
           if (err instanceof AxiosError) {
             // eslint-disable-next-line
             if (err.response?.data?.error?.innererror?.code === "ObjectIsDeletedButRecoverable") {
-              await requestWithAzureKeyVaultGateway(gatewayConnection, gatewayConnectionService, {
+              await keyVaultClient.request({
                 method: "POST",
                 url: `${secretSync.destinationConfig.vaultBaseUrl}/deletedsecrets/${key}/recover?api-version=7.3`,
                 data: {},
@@ -277,7 +256,7 @@ export const azureKeyVaultSyncFactory = ({
           keySchema
         ) && !setSecrets.find((setSecret) => setSecret.key === secret)
     )) {
-      await requestWithAzureKeyVaultGateway(gatewayConnection, gatewayConnectionService, {
+      await keyVaultClient.request({
         method: "DELETE",
         url: `${secretSync.destinationConfig.vaultBaseUrl}/secrets/${deleteSecretKey}?api-version=7.3`,
         headers: {
@@ -295,27 +274,24 @@ export const azureKeyVaultSyncFactory = ({
       gatewayId: connection.gatewayId,
       gatewayPoolId: connection.gatewayPoolId
     });
-    const gatewayConnection: TGatewayConnection = { gatewayId: effectiveGatewayId, gatewayPoolId: null };
-
-    const { accessToken } = await getAzureConnectionAccessToken(
-      connection.id,
-      appConnectionDAL,
-      kmsDataKeyService,
-      oidcIssuerService,
-      instanceConfigService
+    const keyVaultClient = new AzureKeyVaultClient(
+      { id: connection.id, gatewayId: effectiveGatewayId, gatewayPoolId: null },
+      { connectionAccessService, oidcIssuerService, instanceConfigService, gatewayConnectionService }
     );
+
+    const { accessToken } = await keyVaultClient.getAccessToken();
 
     const { vaultSecrets, disabledAzureKeyVaultSecretKeys } = await $getAzureKeyVaultSecrets(
       accessToken,
       secretSync.destinationConfig.vaultBaseUrl,
-      gatewayConnection,
+      keyVaultClient,
       { disableCertificateImport: secretSync.syncOptions.disableCertificateImport }
     );
 
     for await (const [key] of Object.entries(vaultSecrets)) {
       if (findInfisicalSecretKeyForAzureKeyVaultName(key, secretMap)) {
         if (!disabledAzureKeyVaultSecretKeys.includes(key)) {
-          await requestWithAzureKeyVaultGateway(gatewayConnection, gatewayConnectionService, {
+          await keyVaultClient.request({
             method: "DELETE",
             url: `${secretSync.destinationConfig.vaultBaseUrl}/secrets/${key}?api-version=7.3`,
             headers: {
@@ -334,20 +310,17 @@ export const azureKeyVaultSyncFactory = ({
       gatewayId: connection.gatewayId,
       gatewayPoolId: connection.gatewayPoolId
     });
-    const gatewayConnection: TGatewayConnection = { gatewayId: effectiveGatewayId, gatewayPoolId: null };
-
-    const { accessToken } = await getAzureConnectionAccessToken(
-      connection.id,
-      appConnectionDAL,
-      kmsDataKeyService,
-      oidcIssuerService,
-      instanceConfigService
+    const keyVaultClient = new AzureKeyVaultClient(
+      { id: connection.id, gatewayId: effectiveGatewayId, gatewayPoolId: null },
+      { connectionAccessService, oidcIssuerService, instanceConfigService, gatewayConnectionService }
     );
+
+    const { accessToken } = await keyVaultClient.getAccessToken();
 
     const { vaultSecrets, disabledAzureKeyVaultSecretKeys } = await $getAzureKeyVaultSecrets(
       accessToken,
       secretSync.destinationConfig.vaultBaseUrl,
-      gatewayConnection,
+      keyVaultClient,
       { disableCertificateImport: secretSync.syncOptions.disableCertificateImport }
     );
 

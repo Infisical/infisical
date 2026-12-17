@@ -2809,7 +2809,7 @@ Run Airlock, a DNS server and a proxy that check a workload's outbound requests 
 ## `secrets-manager airlock start`
 
 ```text
-infisical secrets-manager airlock start --config <file>
+infisical secrets-manager airlock start [flags]
 ```
 
 Start Airlock from a YAML config and run it until it's stopped with `Ctrl+C` or `SIGTERM`. Airlock runs two servers on the address in `dns.proxyIp`:
@@ -2833,7 +2833,7 @@ Ports `53`, `80`, and `443` need root, or the `CAP_NET_BIND_SERVICE` capability 
 
 ### Config
 
-```yaml
+```yaml expandable
 version: 1
 dns:
   proxyIp: 10.0.0.5
@@ -2889,7 +2889,7 @@ secrets:
 | `secrets` | Optional. Without it, Airlock only applies the allowlist and never contacts Infisical |
 | `secrets.infisical.domain` | The Infisical instance to read secrets from, as an `https://` URL (`http://` only for localhost). Defaults to `https://app.infisical.com` |
 | `secrets.infisical.projectId`, `secrets.infisical.environment` | Required. The project and environment slug that hold the mapped secrets |
-| `secrets.infisical.auth` | How Airlock logs in. The only `method` is `oidc`, with the machine identity's `oidc.identityId` and `oidc.jwt.env`, the environment variable that holds the OIDC token. Leave the block out to use an access token in `INFISICAL_TOKEN` instead |
+| `secrets.infisical.auth` | How Airlock logs in. The only `method` is `oidc`, with the `oidc.identityId` of a machine identity that uses [OIDC Auth](/documentation/platform/identities/oidc-auth/general) and `oidc.jwt.env`, the environment variable that holds the OIDC token. Leave the block out to use an access token in `INFISICAL_TOKEN` instead |
 | `secrets.mappings` | Required in a `secrets` block. Each mapping has a `source`, a `replace`, and `rules` |
 | `secrets.mappings[].source` | The secrets to read, as `<name>: /<path>/<KEY>`. A name has only letters, digits, and `_` |
 | `secrets.mappings[].replace.headers` | The headers that Airlock sets on matching requests, replacing any value the workload sent |
@@ -2911,7 +2911,7 @@ A path in a rule matches whole segments: `/v1/users` covers `/v1/users` and `/v1
 - Every request that reaches `dns.proxyIp` gets the mapped secrets, so keep that address out of reach of machines that must not use them
 - Airlock writes each decision to standard output before it acts on it, so a process that stops reading the output stalls requests, and one that exits stops Airlock
 
-A workload that can get an OIDC token for the same machine identity can log in to Infisical around Airlock. Restrict the identity to claims that only Airlock's token has, or set its trusted IPs.
+A workload that can get an OIDC token for the same machine identity can log in to Infisical around Airlock. In the identity's [OIDC Auth settings](/documentation/platform/identities/oidc-auth/general#guide), set **Subject**, **Audiences**, or **Claims** to values that only Airlock's token has, or set **Access Token Trusted IPs** to Airlock's address.
 
 Airlock takes the Infisical instance only from `secrets.infisical.domain`. It doesn't read `.infisical.yaml`, and it refuses to start if `--domain`, `INFISICAL_DOMAIN`, or `INFISICAL_API_URL` names another instance.
 
@@ -6407,7 +6407,7 @@ Run Airlock, a DNS server and a proxy that check a workload's outbound requests 
 <CLICommand
   id="secrets-manager-airlock-start"
   command="secrets-manager airlock start"
-  usage={"--config <file>"}
+  usage="[flags]"
   flags={[
     { name: "--config", value: "<string>", type: "string", required: true, description: "The path to the Airlock config file, or `-` to read the config from standard input." },
   ]}
@@ -6443,7 +6443,7 @@ Ports `53`, `80`, and `443` need root, or the `CAP_NET_BIND_SERVICE` capability 
 <br />
 ### Config
 
-```yaml
+```yaml expandable
 version: 1
 dns:
   proxyIp: 10.0.0.5
@@ -6499,7 +6499,7 @@ secrets:
 | `secrets` | Optional. Without it, Airlock only applies the allowlist and never contacts Infisical |
 | `secrets.infisical.domain` | The Infisical instance to read secrets from, as an `https://` URL (`http://` only for localhost). Defaults to `https://app.infisical.com` |
 | `secrets.infisical.projectId`, `secrets.infisical.environment` | Required. The project and environment slug that hold the mapped secrets |
-| `secrets.infisical.auth` | How Airlock logs in. The only `method` is `oidc`, with the machine identity's `oidc.identityId` and `oidc.jwt.env`, the environment variable that holds the OIDC token. Leave the block out to use an access token in `INFISICAL_TOKEN` instead |
+| `secrets.infisical.auth` | How Airlock logs in. The only `method` is `oidc`, with the `oidc.identityId` of a machine identity that uses [OIDC Auth](/documentation/platform/identities/oidc-auth/general) and `oidc.jwt.env`, the environment variable that holds the OIDC token. Leave the block out to use an access token in `INFISICAL_TOKEN` instead |
 | `secrets.mappings` | Required in a `secrets` block. Each mapping has a `source`, a `replace`, and `rules` |
 | `secrets.mappings[].source` | The secrets to read, as `<name>: /<path>/<KEY>`. A name has only letters, digits, and `_` |
 | `secrets.mappings[].replace.headers` | The headers that Airlock sets on matching requests, replacing any value the workload sent |
@@ -6522,7 +6522,7 @@ A path in a rule matches whole segments: `/v1/users` covers `/v1/users` and `/v1
 - Every request that reaches `dns.proxyIp` gets the mapped secrets, so keep that address out of reach of machines that must not use them
 - Airlock writes each decision to standard output before it acts on it, so a process that stops reading the output stalls requests, and one that exits stops Airlock
 
-A workload that can get an OIDC token for the same machine identity can log in to Infisical around Airlock. Restrict the identity to claims that only Airlock's token has, or set its trusted IPs.
+A workload that can get an OIDC token for the same machine identity can log in to Infisical around Airlock. In the identity's [OIDC Auth settings](/documentation/platform/identities/oidc-auth/general#guide), set **Subject**, **Audiences**, or **Claims** to values that only Airlock's token has, or set **Access Token Trusted IPs** to Airlock's address.
 
 Airlock takes the Infisical instance only from `secrets.infisical.domain`. It doesn't read `.infisical.yaml`, and it refuses to start if `--domain`, `INFISICAL_DOMAIN`, or `INFISICAL_API_URL` names another instance.
 

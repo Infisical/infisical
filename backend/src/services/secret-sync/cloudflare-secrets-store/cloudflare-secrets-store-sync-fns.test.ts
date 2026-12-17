@@ -1,11 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { TCloudflareSecretsStoreSecret } from "@app/domains/platform/app-connections/ce/module";
+
 import { TSecretSyncPayload } from "../secret-sync-payload";
 import { CloudflareSecretsStoreSyncFns } from "./cloudflare-secrets-store-sync-fns";
-import {
-  TCloudflareSecretsStoreSecret,
-  TCloudflareSecretsStoreSyncWithCredentials
-} from "./cloudflare-secrets-store-sync-types";
+import { TCloudflareSecretsStoreSyncWithCredentials } from "./cloudflare-secrets-store-sync-types";
 
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({}) }));
 

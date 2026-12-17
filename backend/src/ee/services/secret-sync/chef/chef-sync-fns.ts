@@ -1,5 +1,5 @@
+import { ChefClient } from "@app/domains/domains";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
-import { getChefDataBagItem, updateChefDataBagItem } from "@app/ee/services/app-connections/chef";
 import { crypto } from "@app/lib/crypto";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
@@ -114,18 +114,10 @@ const getChefSecretsRaw = async (
   { serverUrl, userName, privateKey, orgName, dataBagName, dataBagItemName, gatewayId }: TGetChefSecrets,
   gatewayConnectionService: TChefSyncGatewayV2Service
 ): Promise<TChefDataBagItemContent> => {
-  const dataBagItem = await getChefDataBagItem(
-    {
-      serverUrl,
-      userName,
-      privateKey,
-      orgName,
-      dataBagName,
-      dataBagItemName,
-      gatewayId
-    },
+  const dataBagItem = await new ChefClient(
+    { credentials: { serverUrl, userName, privateKey, orgName }, gatewayId },
     gatewayConnectionService
-  );
+  ).getDataBagItem({ dataBagName, dataBagItemName });
 
   // Ensure the data bag item has an id field
   if (!dataBagItem.id) {
@@ -211,19 +203,10 @@ const updateChefSecrets = async (
     ...values
   };
 
-  await updateChefDataBagItem(
-    {
-      serverUrl,
-      orgName,
-      userName,
-      privateKey,
-      dataBagName,
-      dataBagItemName,
-      data: dataBagItemContent,
-      gatewayId
-    },
+  await new ChefClient(
+    { credentials: { serverUrl, userName, privateKey, orgName }, gatewayId },
     gatewayConnectionService
-  );
+  ).updateDataBagItem({ dataBagName, dataBagItemName, data: dataBagItemContent });
 };
 
 export const ChefSyncFns = {

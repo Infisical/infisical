@@ -12,9 +12,13 @@ import {
 } from "@app/domains/domains";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
+import {
+  AppConnectionProvider,
+  TConnectionAccessService,
+  TGitHubIacConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayAttachService, TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   OrgPermissionGatewayActions,
   OrgPermissionSubjects,
@@ -24,11 +28,6 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { TGitHubIacConnection } from "@app/services/app-connection/github-iac";
 
 import { iacGitHubClient, TIacCommitState } from "./iac-github-client";
 
@@ -43,9 +42,7 @@ type TIacIntegrationsServiceDeps = {
     TGatewayAttachService,
     "assertIndividualGatewayAllowed" | "resolveAttachableGatewayFromPool"
   >;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "transaction">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "reveal" | "connectForProject">;
   instanceConfigService: TInstanceConfigService;
 };
 
@@ -90,21 +87,18 @@ export const iacIntegrationsServiceFactory = ({
   orgPermissionService,
   gatewayReadService,
   gatewayAttachService,
-  appConnectionDAL,
-  appConnectionService,
-  kmsDataKeyService,
+  connectionAccessService,
   instanceConfigService
 }: TIacIntegrationsServiceDeps): TIacIntegrationsService => {
   // The permission to use the app connection was checked when the repository was connected.
   const loadGitHubClient = async (connection: IacVcsConnection) => {
-    const appConnection = await appConnectionDAL.findById(connection.appConnectionId);
-    if (!appConnection || appConnection.app !== AppConnection.GitHubIac) {
+    const appConnection = await connectionAccessService.reveal<TGitHubIacConnection>(connection.appConnectionId);
+    if (!appConnection || appConnection.app !== AppConnectionProvider.GitHubIac) {
       throw new BadRequestError({
         message: "The GitHub connection this project used was removed. Connect the repository again in Settings."
       });
     }
-    const decrypted = (await decryptAppConnection(appConnection, kmsDataKeyService)) as TGitHubIacConnection;
-    return { client: iacGitHubClient(decrypted, instanceConfigService), orgId: appConnection.orgId };
+    return { client: iacGitHubClient(appConnection, instanceConfigService), orgId: appConnection.orgId };
   };
 
   const updateProjectSettings: TIacIntegrations["updateProjectSettings"] = async ({
@@ -163,11 +157,11 @@ export const iacIntegrationsServiceFactory = ({
   };
 
   const connectRepository: TIacIntegrations["connectRepository"] = async ({ actor, projectId, ...settings }) => {
-    const appConnection = (await appConnectionService.validateAppConnectionUsageById(
-      AppConnection.GitHubIac,
+    const appConnection = await connectionAccessService.connectForProject<TGitHubIacConnection>(
+      AppConnectionProvider.GitHubIac,
       { connectionId: settings.appConnectionId, projectId },
       actor
-    )) as TGitHubIacConnection;
+    );
     const client = iacGitHubClient(appConnection, instanceConfigService);
     // Fails here, before anything is saved, when the installation cannot see the repository or the branch.
     await client.getBranchHead(settings.repository, settings.branch);
@@ -232,20 +226,18 @@ export const iacIntegrationsServiceFactory = ({
       rawBody,
       toEvent,
       usesInstallation: async (connection, installationId) => {
-        const isInstallationOf = async (appConnection?: Awaited<ReturnType<typeof appConnectionDAL.findById>>) => {
-          if (!appConnection || appConnection.app !== AppConnection.GitHubIac) return false;
-          const { credentials } = (await decryptAppConnection(
-            appConnection,
-            kmsDataKeyService
-          )) as TGitHubIacConnection;
-          return credentials.installationId === installationId;
+        const isInstallationOf = async (readFrom?: ReadFrom) => {
+          const appConnection = await connectionAccessService.reveal<TGitHubIacConnection>(
+            connection.appConnectionId,
+            readFrom ? { readFrom } : undefined
+          );
+          if (!appConnection || appConnection.app !== AppConnectionProvider.GitHubIac) return false;
+          return appConnection.credentials.installationId === installationId;
         };
-        if (await isInstallationOf(await appConnectionDAL.findById(connection.appConnectionId))) return true;
+        if (await isInstallationOf()) return true;
         // A replica can still hold the installation from before a reauthorization, and a delivery refused for it is
         // never sent again, so the primary has the last word.
-        return isInstallationOf(
-          await appConnectionDAL.transaction((tx) => appConnectionDAL.findById(connection.appConnectionId, tx))
-        );
+        return isInstallationOf(ReadFrom.Primary);
       },
       getBranchHead: async (connection, branch) => {
         const { client } = await loadGitHubClient(connection);
