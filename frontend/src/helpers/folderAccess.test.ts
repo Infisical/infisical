@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { findInheritedGrant } from "@app/helpers/folderAccess";
 import { SecretFolderRole, TFolderAccess } from "@app/hooks/api/folderAccess/types";
-
-import { findInheritedGrant } from "./folder-access.utils";
 
 const grantOn = (secretPath: string, overrides: Partial<TFolderAccess> = {}): TFolderAccess => ({
   id: `grant-${secretPath}`,

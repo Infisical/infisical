@@ -3,7 +3,7 @@ import type {
   CopySecretsFolder,
   CopySecretsInvocation,
   CopySecretsSource
-} from "./copySecrets.types";
+} from "@app/helpers/copySecrets.types";
 
 export const getOtherCopyEnvironmentSlug = (
   environments: CopySecretsEnvironment[],

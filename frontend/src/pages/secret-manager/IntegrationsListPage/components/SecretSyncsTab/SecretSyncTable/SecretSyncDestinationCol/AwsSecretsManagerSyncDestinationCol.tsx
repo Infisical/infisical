@@ -1,9 +1,9 @@
+import { getSecretSyncDestinationColValues } from "@app/helpers/secretSyncDestination";
 import {
   AwsSecretsManagerSyncMappingBehavior,
   TAwsSecretsManagerSync
 } from "@app/hooks/api/secretSyncs/types/aws-secrets-manager-sync";
 
-import { getSecretSyncDestinationColValues } from "../helpers";
 import { SecretSyncTableCell, SecretSyncTableCellProps } from "../SecretSyncTableCell";
 
 type Props = {

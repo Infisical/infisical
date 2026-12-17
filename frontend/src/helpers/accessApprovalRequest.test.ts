@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { buildFolderTree } from "./AccessApprovalRequest.utils";
+import { buildFolderTree } from "@app/helpers/accessApprovalRequest";
 
 const leaf = (path: string, label: string) => ({ path, label, children: [] });
 

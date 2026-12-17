@@ -1,21 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  ApprovalPolicyType,
-  CERTIFICATE_ACTION_POLICY_TYPES
-} from "@app/hooks/api/approvalPolicies/types";
-import { ActorType } from "@app/hooks/api/auditLogs/enums";
-import { CaType } from "@app/hooks/api/ca/enums";
-import {
-  CertificateChangeVia,
-  CertificateIssuerKind,
-  CertSource,
-  CertStatus
-} from "@app/hooks/api/certificates/enums";
-import { CertificateDeletionStatus, TCertificate } from "@app/hooks/api/certificates/types";
-import { ProjectType } from "@app/hooks/api/projects/types";
-
-import {
   canRenewOnExistingKeyPair,
   canRevokeAfterDeletion,
   CERTIFICATE_ACTION_APPROVALS,
@@ -30,7 +15,21 @@ import {
   getCertificateDisplayStatus,
   getPendingRequestLink,
   isRemovedFromSyncDestination
-} from "./CertificatesTable.utils";
+} from "@app/helpers/certificateTable";
+import {
+  ApprovalPolicyType,
+  CERTIFICATE_ACTION_POLICY_TYPES
+} from "@app/hooks/api/approvalPolicies/types";
+import { ActorType } from "@app/hooks/api/auditLogs/enums";
+import { CaType } from "@app/hooks/api/ca/enums";
+import {
+  CertificateChangeVia,
+  CertificateIssuerKind,
+  CertSource,
+  CertStatus
+} from "@app/hooks/api/certificates/enums";
+import { CertificateDeletionStatus, TCertificate } from "@app/hooks/api/certificates/types";
+import { ProjectType } from "@app/hooks/api/projects/types";
 
 // Each rule is "<action>" on certificates, or "<action>:<subject>".
 const abilityAllowing = (...rules: string[]) => ({

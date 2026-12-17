@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { AgentVaultSessionLogStorageType } from "@app/hooks/api/agentVault/enums";
-import { TAgentVaultSessionLogSettings } from "@app/hooks/api/agentVault/types";
-
 import {
   buildSessionLogSchema,
   needsSessionLogUpgrade,
   toStorage,
   TSessionLogFormValues
-} from "./SessionLogModal.utils";
+} from "@app/helpers/agentVaultSessionLogForm";
+import { AgentVaultSessionLogStorageType } from "@app/hooks/api/agentVault/enums";
+import { TAgentVaultSessionLogSettings } from "@app/hooks/api/agentVault/types";
 
 const external: TSessionLogFormValues = {
   enabled: true,
