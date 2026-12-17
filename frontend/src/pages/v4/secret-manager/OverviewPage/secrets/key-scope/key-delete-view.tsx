@@ -4,7 +4,7 @@ import type { Secret } from "../../secrets-model";
 import type { EnvironmentOption, RowContext } from "../overview-cells";
 import { KeyEnvironmentTargets } from "./environment-targets";
 import { KeyLookupError, LOOKUP_BLOCK } from "./lookup-error";
-import { eligibleTargets, keyTargets } from "./targets";
+import { eligibleTargets, type KeyTarget, keyTargets } from "./targets";
 import { useKeyEntries } from "./use-key-entries";
 
 export type KeyDeleteScope = {
@@ -19,6 +19,17 @@ export type DeleteView = {
   description: string;
   body: ReactNode;
   confirm: { label: string; block?: string; loading?: boolean; onClick: () => void };
+};
+
+const deleteTitle = (name: string, picked: KeyTarget[]) => {
+  if (picked.length === 1) return `Delete ${name} from ${picked[0].environment.label}?`;
+  if (picked.length > 1) return `Delete ${name} from ${picked.length} environments?`;
+  return `Delete ${name}?`;
+};
+
+const confirmBlock = (failed: boolean, selected: number) => {
+  if (failed) return LOOKUP_BLOCK;
+  return selected ? undefined : "Select at least one environment";
 };
 
 export const useKeyDeleteView = ({
@@ -58,14 +69,8 @@ export const useKeyDeleteView = ({
   const chosen = new Set(choice?.selection === selection ? choice.value : eligibleTargets(targets));
   const picked = targets.filter((target) => target.secret && chosen.has(target.environment.value));
   const selected = picked.flatMap((target) => (target.secret ? [target.secret] : []));
-  let title = `Delete ${name}?`;
-  if (picked.length === 1) title = `Delete ${name} from ${picked[0].environment.label}?`;
-  else if (picked.length > 1) title = `Delete ${name} from ${picked.length} environments?`;
-  let confirmBlock: string | undefined;
-  if (lookup.failed) confirmBlock = LOOKUP_BLOCK;
-  else if (!selected.length) confirmBlock = "Select at least one environment";
   return {
-    title,
+    title: deleteTitle(name, picked),
     description: "This cannot be undone.",
     body: lookup.failed ? (
       <KeyLookupError name={name} lookup={lookup} />
@@ -83,7 +88,7 @@ export const useKeyDeleteView = ({
     ),
     confirm: {
       label: "Delete",
-      block: confirmBlock,
+      block: confirmBlock(lookup.failed, selected.length),
       loading: !resolved && !lookup.failed,
       onClick: () => onConfirm(selected)
     }
