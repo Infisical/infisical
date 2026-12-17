@@ -16,7 +16,7 @@ export const useKeyEntries = ({
   complete: boolean;
 }): Secret[] | undefined => {
   const { project, path, name } = entries[0];
-  const [offset, setOffset] = useState(0);
+  const [page, setPage] = useState<{ offset: number; after?: object }>({ offset: 0 });
   const overview = useV4Adapter("secrets").useOverview(
     {
       projectId: project,
@@ -31,12 +31,12 @@ export const useKeyEntries = ({
       includeHoneyTokens: false,
       includeProxiedServices: false,
       limit: PAGE,
-      offset
+      offset: page.offset
     },
     { enabled: !complete }
   );
   if (complete || overview.error) return entries;
-  if (!overview.data) return undefined;
+  if (!overview.data || overview.data === page.after) return undefined;
   const found = buildResources({
     projectId: project,
     path,
@@ -44,8 +44,8 @@ export const useKeyEntries = ({
     scopes: [],
     values: {}
   }).filter((resource): resource is Secret => resource.kind === "secret" && resource.name === name);
-  if (!found.length && offset + PAGE < (overview.data.totalSecretCount ?? 0)) {
-    setOffset(offset + PAGE);
+  if (!found.length && page.offset + PAGE < (overview.data.totalSecretCount ?? 0)) {
+    setPage({ offset: page.offset + PAGE, after: overview.data });
     return undefined;
   }
   return [
