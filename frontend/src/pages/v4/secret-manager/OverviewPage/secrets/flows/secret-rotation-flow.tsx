@@ -218,6 +218,16 @@ function ConfigurationFields({
       apps.includes(connection.app) &&
       all.findIndex((entry) => entry.id === connection.id) === index
   );
+  const resetConnectionTargets = () => {
+    if (
+      type !== SecretRotation.GitLabServiceAccountToken &&
+      type !== SecretRotation.GitLabGroupAccessToken
+    )
+      return;
+    setValue("parameters.groupId", "");
+    if (type === SecretRotation.GitLabServiceAccountToken)
+      setValue("parameters.serviceAccountId", "");
+  };
   const create = useConnectionCreateAction(project, {
     app: isUpdate ? undefined : (app as string as ApiAppConnection),
     onCreated: (created) => {
@@ -228,6 +238,7 @@ function ConfigurationFields({
       };
       onCreateConnection(connection);
       setValue("connection", connection, { shouldValidate: true, shouldDirty: true });
+      resetConnectionTargets();
     }
   });
   const connectionLabel = apps.length > 1 ? "Connection" : `${appConnectionName(app)} Connection`;
@@ -282,14 +293,7 @@ function ConfigurationFields({
                   available.find((entry) => entry.id === id) ??
                     (getValues("connection")?.id === id ? getValues("connection") : undefined)
                 );
-                if (
-                  type !== SecretRotation.GitLabServiceAccountToken &&
-                  type !== SecretRotation.GitLabGroupAccessToken
-                )
-                  return;
-                setValue("parameters.groupId", "");
-                if (type === SecretRotation.GitLabServiceAccountToken)
-                  setValue("parameters.serviceAccountId", "");
+                resetConnectionTargets();
               }}
               options={available.map((connection) => ({
                 value: connection.id,

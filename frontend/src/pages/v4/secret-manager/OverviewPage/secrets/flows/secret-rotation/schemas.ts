@@ -756,6 +756,8 @@ const GitLabTokenRotationSecretsMappingSchema = z.object({
 });
 const GitLabTokenRotationIntervalSchema = z.coerce
   .number()
+  .int("The rotation interval must be a whole number of days")
+  .min(1, "The rotation interval must be at least 1 day")
   .max(
     GITLAB_TOKEN_MAX_ROTATION_INTERVAL_DAYS,
     `GitLab tokens expire within 365 days, so the interval can be at most ${GITLAB_TOKEN_MAX_ROTATION_INTERVAL_DAYS} days`
