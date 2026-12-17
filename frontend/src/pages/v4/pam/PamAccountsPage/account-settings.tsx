@@ -17,6 +17,10 @@ import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { StatusText, Text } from "@infisical/cipher/ui/text";
 import { format, formatDistanceToNow } from "date-fns";
 
+import {
+  getAzureContainerNameError,
+  PAM_RECORDING_BACKEND_CONNECTION_APPS
+} from "@app/helpers/pamRecordingStorage";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   accountTypeRequiresRecording,
@@ -27,6 +31,8 @@ import {
   type TPamAccount,
   type TPamAccountDependency,
   type TPamAccountRotation,
+  type TPamAccountSettingsOverrides,
+  type TPamAccountTemplateDetail,
   type TPamRotationCandidateGroup,
   type TPamAccountTypeMetadata
 } from "@app/hooks/api/pam";
@@ -527,7 +533,16 @@ type RecordingDraft = {
   keyPrefix: string;
 };
 
-const recordingOf = (account: TPamAccount): RecordingDraft => {
+const recordingOf = (account: TPamAccount, isAzure: boolean): RecordingDraft => {
+  if (isAzure) {
+    const azure = account.settingsOverrides?.recordingAzureBlobConfig;
+    return {
+      connectionId: account.recordingConnectionId,
+      bucket: azure?.container ?? "",
+      region: "",
+      keyPrefix: azure?.keyPrefix ?? ""
+    };
+  }
   const s3 = account.settingsOverrides?.recordingS3Config;
   return {
     connectionId: account.recordingConnectionId,
@@ -535,6 +550,15 @@ const recordingOf = (account: TPamAccount): RecordingDraft => {
     region: s3?.region ?? "",
     keyPrefix: s3?.keyPrefix ?? ""
   };
+};
+
+const isAzureTemplate = (template?: TPamAccountTemplateDetail) =>
+  (template?.settings as { recordingStorageBackend?: string } | undefined)
+    ?.recordingStorageBackend === "azure-blob";
+
+const containerError = (recording: RecordingDraft, isAzure: boolean) => {
+  const container = recording.bucket.trim();
+  return isAzure && container ? (getAzureContainerNameError(container) ?? undefined) : undefined;
 };
 
 const probeCors = async (url: string) => {
@@ -637,10 +661,14 @@ const GatewayOverride = ({
 const RecordingOverride = ({
   account,
   values,
+  isAzure,
+  error,
   onChange
 }: {
   account: TPamAccount;
   values: RecordingDraft;
+  isAzure: boolean;
+  error?: string;
   onChange: (next: RecordingDraft) => void;
 }) => {
   const orgId = useOrgId();
@@ -655,7 +683,9 @@ const RecordingOverride = ({
   const connectionApp = connections.find(
     ({ id }) => id === (values.connectionId ?? template?.recordingConnectionId)
   )?.app;
-  const isS3Compatible = connectionApp === AppConnection.S3Compatible;
+  const hidesRegion = isAzure || connectionApp === AppConnection.S3Compatible;
+  const storageNoun = isAzure ? "container" : "bucket";
+  const apps = PAM_RECORDING_BACKEND_CONNECTION_APPS[isAzure ? "azure-blob" : "aws-s3"];
   const inherited = template?.recordingConnectionId
     ? (connections.find(({ id }) => id === template.recordingConnectionId)?.name ?? "Connection")
     : "None";
@@ -688,9 +718,8 @@ const RecordingOverride = ({
     >
       {overriding && (
         <Stack gap={16}>
-          <Alert tone="warn" title="Changing the bucket affects existing recordings">
-            Recordings stay in the old bucket and become inaccessible unless you migrate each
-            object. Keep the same bucket and key prefix when rotating credentials.
+          <Alert tone="warn" title={`Changing ${storageNoun} affects existing recordings`}>
+            {`Existing recordings stay in the old ${storageNoun}. Copy them over under the same names to keep playing them back.`}
           </Alert>
           <Field label="Connection">
             <Combobox
@@ -698,25 +727,28 @@ const RecordingOverride = ({
               value={values.connectionId ?? NONE}
               options={[
                 { value: NONE, label: "None" },
-                ...connections.map((connection) => ({
-                  value: connection.id,
-                  label: connection.name,
-                  meta: connection.providerName,
-                  media: providerMedia("app-connection", connection.app)
-                }))
+                ...connections
+                  .filter((connection) => apps.includes(connection.app))
+                  .map((connection) => ({
+                    value: connection.id,
+                    label: connection.name,
+                    meta: connection.providerName,
+                    media: providerMedia("app-connection", connection.app)
+                  }))
               ]}
               onValueChange={(next) => edit({ connectionId: next === NONE ? null : next })}
             />
           </Field>
-          <Field label="Bucket">
+          <Field label={isAzure ? "Container" : "Bucket"} error={error}>
             <Input
               mono
-              placeholder="my-recordings-bucket"
+              placeholder={isAzure ? "pam-recordings" : "my-recordings-bucket"}
               value={values.bucket}
+              invalid={Boolean(error)}
               onChange={(event) => edit({ bucket: event.target.value })}
             />
           </Field>
-          {!isS3Compatible && (
+          {!hidesRegion && (
             <Field label="Region">
               <Input
                 mono
@@ -727,7 +759,7 @@ const RecordingOverride = ({
               />
             </Field>
           )}
-          <Field label="Key prefix" optional>
+          <Field label={isAzure ? "Blob name prefix" : "Key prefix"} optional>
             <Input
               mono
               placeholder="recordings/"
@@ -758,7 +790,11 @@ export const OverridesPanel = ({
   const { data: projectId = "" } = useV4Adapter("access").usePamProjectId(orgId);
   const { data: connections = [] } = pam.useRecordingConnections(projectId);
   const { data: template } = pam.useTemplate(account.templateId);
-  const stored: OverridesDraft = { gateway: gatewayOf(account), recording: recordingOf(account) };
+  const isAzure = isAzureTemplate(template);
+  const stored: OverridesDraft = {
+    gateway: gatewayOf(account),
+    recording: recordingOf(account, isAzure)
+  };
   const [draft, setDraftState] = useState<OverridesDraft | null>(null);
   const [formKey, setFormKey] = useState(0);
   const values = draft ?? stored;
@@ -774,16 +810,39 @@ export const OverridesPanel = ({
   const showGateway = metadata?.requiresGateway !== false;
   const showRecording = accountTypeRequiresRecording(account.accountType);
 
+  const recordingError = containerError(values.recording, isAzure);
+
   const save = async () => {
+    if (recordingError) return;
     const gatewayChanged = !same(values.gateway, stored.gateway);
     const recordingChanged = !same(values.recording, stored.recording);
     const { connectionId } = values.recording;
     const bucket = values.recording.bucket.trim();
     const region = values.recording.region.trim();
     const keyPrefix = values.recording.keyPrefix.trim();
-    const isS3Compatible =
+    const hidesRegion =
+      isAzure ||
       connections.find(({ id }) => id === (connectionId ?? template?.recordingConnectionId))
         ?.app === AppConnection.S3Compatible;
+    const templateContainer = (
+      template?.settings as { recordingAzureBlobConfig?: { container?: string } } | undefined
+    )?.recordingAzureBlobConfig?.container;
+    let settingsOverrides: TPamAccountSettingsOverrides | null = null;
+    if (isAzure && (bucket || keyPrefix))
+      settingsOverrides = {
+        recordingAzureBlobConfig: {
+          container: bucket || templateContainer || "",
+          ...(keyPrefix ? { keyPrefix } : {})
+        }
+      };
+    else if (bucket || region)
+      settingsOverrides = {
+        recordingS3Config: {
+          bucket,
+          ...(region && !hidesRegion ? { region } : {}),
+          ...(keyPrefix ? { keyPrefix } : {})
+        }
+      };
     try {
       const result = (await update.mutateAsync({
         accountId: account.id,
@@ -792,16 +851,7 @@ export const OverridesPanel = ({
         ...(recordingChanged
           ? {
               recordingConnectionId: connectionId,
-              settingsOverrides:
-                bucket || region
-                  ? {
-                      recordingS3Config: {
-                        bucket,
-                        ...(region && !isS3Compatible ? { region } : {}),
-                        ...(keyPrefix ? { keyPrefix } : {})
-                      }
-                    }
-                  : null
+              settingsOverrides
             }
           : {})
       })) as { corsProbeUrl?: string | null };
@@ -835,12 +885,20 @@ export const OverridesPanel = ({
             <RecordingOverride
               account={account}
               values={values.recording}
+              isAzure={isAzure}
+              error={recordingError}
               onChange={(recording) => setDraft({ ...values, recording })}
             />
           )}
         </Stack>
       </SheetBody>
-      <SheetSaveFooter dirty={dirty} pending={update.isPending} onDiscard={discard} onSave={save} />
+      <SheetSaveFooter
+        dirty={dirty}
+        pending={update.isPending}
+        disabledReason={recordingError ? "Fix the highlighted fields first" : undefined}
+        onDiscard={discard}
+        onSave={save}
+      />
     </>
   );
 };
