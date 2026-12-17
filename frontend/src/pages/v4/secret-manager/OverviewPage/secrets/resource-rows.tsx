@@ -1,5 +1,7 @@
 import { memo, type ReactNode } from "react";
+import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge, type BadgeTone } from "@infisical/cipher/ui/badge";
+import { Button } from "@infisical/cipher/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { RowLink } from "@infisical/cipher/ui/row-link";
@@ -1123,7 +1125,16 @@ export function ImportRow({
     ) : undefined
   };
   const keys = expanded && !first.revoked ? source.secrets(first) : [];
-  const emptyMessage = keys.length === 0 ? EMPTY_IMPORT_MESSAGES[source.state(first)] : undefined;
+  const requests = ctx.single && !first.revoked ? ctx.importRequests?.[first.id] : undefined;
+  const pendingRequestsText = requests
+    ? `There ${requests.count === 1 ? "is 1 change request" : `are ${requests.count} change requests`} pending for this import.`
+    : "";
+  const isWaitingOnApproval =
+    Boolean(requests) && keys.length === 0 && source.state(first) === "loaded";
+  const emptyMessage =
+    keys.length === 0 && !isWaitingOnApproval
+      ? EMPTY_IMPORT_MESSAGES[source.state(first)]
+      : undefined;
   const entryAt = (environment: string) =>
     entries.find((entry) => entry.environment === environment);
   const readable = entries.filter((entry) => !entry.revoked);
@@ -1188,7 +1199,27 @@ export function ImportRow({
           </TableActionsCell>
         </TableRow>
       </RowContextMenu>
-      {ctx.single && expanded && !first.revoked && (
+      {requests && expanded && (
+        <TableRow className={styles.importedRow}>
+          <TableCell pin="start" selection divider={false} />
+          <TableCell colSpan={3} className={styles.importAlertCell}>
+            <Alert
+              tone="info"
+              title={isWaitingOnApproval ? "Waiting on approval" : "Pending approval"}
+              actions={
+                <Button variant="outline" size="xs" asChild>
+                  <a href={requests.href}>Review requests</a>
+                </Button>
+              }
+            >
+              {isWaitingOnApproval
+                ? `${pendingRequestsText} Its secrets appear here once it's approved.`
+                : pendingRequestsText}
+            </Alert>
+          </TableCell>
+        </TableRow>
+      )}
+      {ctx.single && expanded && !first.revoked && !isWaitingOnApproval && (
         <TableRow className={styles.nestedHead}>
           <TableCell pin="start" selection divider={false} />
           <TableCell pin="start" pinOffset="var(--cipher-size-row)" className={styles.nameCell}>
