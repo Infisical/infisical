@@ -53,6 +53,8 @@ The provider logs in to Infisical as your machine identity. Pick the auth method
       }
     }
     ```
+
+    Set the variables from the environment, such as `TF_VAR_infisical_client_id` and `TF_VAR_infisical_client_secret` from your CI/CD platform's secret store, rather than in a `.tfvars` file, which would put the client secret back on disk.
   </Tab>
   <Tab title="OIDC Auth">
     Use [OIDC Auth](/documentation/platform/identities/oidc-auth/general) when Terraform runs in a CI/CD platform that issues OIDC tokens, such as GitHub Actions or GitLab CI. The provider reads the token from the `INFISICAL_AUTH_JWT` environment variable:

@@ -399,7 +399,7 @@ For a long-running container, pass it the machine identity's Client ID and Clien
             exec infisical sm run --projectId=<project-id> --env=prod -- npm start
     ```
 
-    [`infisical login`](/cli/reference#login) reads the Client ID and Client Secret from `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID` and `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`. Replace `<project-id>` with your project ID and `npm start` with your application's start command. Compose replaces `$$` with `$`.
+    [`infisical login`](/cli/reference#login) reads the Client ID and Client Secret from `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID` and `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET`. Replace `<project-id>` with your project ID and `npm start` with your application's start command. Compose replaces `$$` with `$`. Keep the full start command in `entrypoint`: setting `entrypoint` in Compose also clears the image's `CMD`, so a wrapper that runs the image's command starts nothing.
   </Step>
   <Step>
     Start the services with `sudo`, because Compose reads the file as the user who runs it:
