@@ -277,6 +277,11 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
       { rotationId, destinationEnvironment, destinationSecretPath, overwriteDestination }
     ) => {
       const rotation = rotationById(store, rotationId);
+      const environment = store
+        .get()
+        .projects.find((entry) => entry.id === rotation.projectId)
+        ?.environments.find((entry) => entry.slug === destinationEnvironment);
+      if (!environment) throw new Error(`Environment '${destinationEnvironment}' not found`);
       const keys = Object.values(rotation.secretsMapping as Record<string, string>);
       const destination = {
         projectId: rotation.projectId,
@@ -311,7 +316,7 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
           entry.id === rotationId
             ? ({
                 ...entry,
-                environment: envOf(destinationEnvironment),
+                environment,
                 folder: { id: folderId, path: destinationSecretPath },
                 folderId,
                 updatedAt: timestamp

@@ -22,6 +22,7 @@ import { Link } from "@tanstack/react-router";
 
 import {
   ProjectPermissionSecretActions,
+  ProjectPermissionSecretRotationActions,
   ProjectPermissionSecretSyncActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
@@ -262,19 +263,6 @@ function MoveSecretsDialogContent({
   const [destinationEnv, setDestinationEnv] = useState(sourceEnv.value);
   const [selectedPath, setSelectedPath] = useState("/");
   const blockFor = useManagedBlock(project);
-  const moveBlock =
-    blockFor(
-      ProjectPermissionSub.Secrets,
-      ProjectPermissionSecretActions.Delete,
-      { environment: sourceEnv.value, secretPath: sourcePath },
-      "move secrets out of this folder"
-    ) ??
-    blockFor(
-      ProjectPermissionSub.Secrets,
-      ProjectPermissionSecretActions.Create,
-      { environment: destinationEnv, secretPath: selectedPath },
-      "create secrets in this destination"
-    );
   const [shouldOverwrite, setShouldOverwrite] = useState(false);
   const [createError, setCreateError] = useState<string>();
   const [results, setResults] = useState<MoveResult[]>();
@@ -295,6 +283,38 @@ function MoveSecretsDialogContent({
   const secrets = group("secret");
   const rotations = group("rotation");
   const folders = group("folder");
+
+  const secretMoveBlock =
+    secrets.size > 0 || folders.size > 0
+      ? (blockFor(
+          ProjectPermissionSub.Secrets,
+          ProjectPermissionSecretActions.Delete,
+          { environment: sourceEnv.value, secretPath: sourcePath },
+          "move secrets out of this folder"
+        ) ??
+        blockFor(
+          ProjectPermissionSub.Secrets,
+          ProjectPermissionSecretActions.Create,
+          { environment: destinationEnv, secretPath: selectedPath },
+          "create secrets in this destination"
+        ))
+      : undefined;
+  const rotationMoveBlock =
+    rotations.size > 0
+      ? (blockFor(
+          ProjectPermissionSub.SecretRotation,
+          ProjectPermissionSecretRotationActions.Delete,
+          { environment: sourceEnv.value, secretPath: sourcePath },
+          "move secret rotations out of this folder"
+        ) ??
+        blockFor(
+          ProjectPermissionSub.SecretRotation,
+          ProjectPermissionSecretRotationActions.Create,
+          { environment: destinationEnv, secretPath: selectedPath },
+          "create secret rotations in this destination"
+        ))
+      : undefined;
+  const moveBlock = secretMoveBlock ?? rotationMoveBlock;
 
   const hasFolders = folders.size > 0;
   const hasSecretsOrRotations = secrets.size > 0 || rotations.size > 0;
