@@ -581,6 +581,7 @@ export const eventToNameMap: { [K in EventType]: string } = {
   [EventType.AGENT_VAULT_MCP_GATEWAY_REVOKE]: "Revoke MCP gateway access",
   [EventType.AGENT_VAULT_MCP_GATEWAY_DELETE]: "Delete MCP gateway",
   [EventType.AGENT_VAULT_SESSION_LOG_SETTINGS_UPDATE]: "Update session log settings",
+  [EventType.AGENT_VAULT_ALLOWED_APPS_UPDATE]: "Update allowed apps",
   [EventType.PERMISSION_DENIED]: "Permission denied",
   [EventType.UPDATE_AUDIT_LOG_SETTINGS]: "Update audit log settings"
 };
@@ -696,6 +697,7 @@ export const projectToEventsMap: Partial<Record<ProjectType, EventType[]>> = {
     EventType.AGENT_VAULT_MCP_GATEWAY_TOKEN_ROTATE,
     EventType.AGENT_VAULT_MCP_GATEWAY_REVOKE,
     EventType.AGENT_VAULT_MCP_GATEWAY_DELETE,
-    EventType.AGENT_VAULT_SESSION_LOG_SETTINGS_UPDATE
+    EventType.AGENT_VAULT_SESSION_LOG_SETTINGS_UPDATE,
+    EventType.AGENT_VAULT_ALLOWED_APPS_UPDATE
   ]
 };

@@ -22,6 +22,8 @@ import { agentVaultServiceCustomHeaderDALFactory } from "@app/ee/services/agent-
 import { agentVaultServiceDALFactory } from "@app/ee/services/agent-vault-access-bundle/agent-vault-service-dal";
 import { agentVaultServiceSubstitutionDALFactory } from "@app/ee/services/agent-vault-access-bundle/agent-vault-service-substitution-dal";
 import { agentVaultServiceVariableReferenceDALFactory } from "@app/ee/services/agent-vault-access-bundle/agent-vault-service-variable-reference-dal";
+import { agentVaultAllowedAppConfigDALFactory } from "@app/ee/services/agent-vault-allowed-apps/agent-vault-allowed-app-config-dal";
+import { agentVaultAllowedAppsServiceFactory } from "@app/ee/services/agent-vault-allowed-apps/agent-vault-allowed-apps-service";
 import {
   agentVaultDelegationDALFactory,
   agentVaultDelegationSubjectDALFactory
@@ -1506,6 +1508,7 @@ export const registerRoutes = async (
   const agentVaultProxyDAL = agentVaultProxyDALFactory(db);
   const agentVaultResolveDAL = agentVaultResolveDALFactory(db);
   const agentVaultSessionLogConfigDAL = agentVaultSessionLogConfigDALFactory(db);
+  const agentVaultAllowedAppConfigDAL = agentVaultAllowedAppConfigDALFactory(db);
   const agentVaultDelegationDAL = agentVaultDelegationDALFactory(db);
   const agentVaultDelegationSubjectDAL = agentVaultDelegationSubjectDALFactory(db);
   const agentVaultSkillDAL = agentVaultSkillDALFactory(db);
@@ -1770,6 +1773,7 @@ export const registerRoutes = async (
     agentVaultSessionDAL,
     agentVaultResolveDAL,
     agentVaultPersonalValueDAL,
+    agentVaultAllowedAppConfigDAL,
     accessBundlePermissionService,
     kmsDataKeyService
   });
@@ -1778,9 +1782,17 @@ export const registerRoutes = async (
     agentVaultMcpEndpointOauthResourceFactory({
       agentVaultSessionDAL,
       agentVaultProxyDAL,
+      agentVaultAllowedAppConfigDAL,
       membershipDAL
     })
   );
+
+  const agentVaultAllowedAppsService = agentVaultAllowedAppsServiceFactory({
+    agentVaultAllowedAppConfigDAL,
+    agentVaultProxyDAL,
+    agentVaultSessionDAL,
+    accessBundlePermissionService
+  });
 
   const kmipServerService = kmipServerServiceFactory({
     orgPermissionService,
@@ -4512,6 +4524,7 @@ export const registerRoutes = async (
     agentVaultProxy: agentVaultProxyService,
     agentVaultMcpEndpoint: agentVaultMcpEndpointService,
     agentVaultMcpGateway: agentVaultMcpGatewayService,
+    agentVaultAllowedApps: agentVaultAllowedAppsService,
     agentVaultAccessService: domains.agentVault.agentVaultAccessService,
     projectManagement: domains.projectManagement.projectManagementService,
     agentVaultUsageService: domains.agentVault.agentVaultUsageService,

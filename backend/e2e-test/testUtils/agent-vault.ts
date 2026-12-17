@@ -102,12 +102,17 @@ const PROJECT_LEVEL_PATHS = new Set([
   "/api/v1/agent-vault/members/available",
   "/api/v1/agent-vault/settings/session-logs",
   "/api/v1/agent-vault/settings/session-logs/health",
-  "/api/v1/agent-vault/settings/session-logs/cors-probe"
+  "/api/v1/agent-vault/settings/session-logs/cors-probe",
+  "/api/v1/agent-vault/settings/allowed-apps"
 ]);
 
-// Session log settings and delegations take the project in the query string on every method. A delegation is
-// addressed by its machine identity, which can belong to several projects.
-const QUERY_ON_EVERY_METHOD = ["/api/v1/agent-vault/settings/session-logs", "/api/v1/agent-vault/delegations"];
+// Settings and delegations take the project in the query string on every method. A delegation is addressed by its
+// machine identity, which can belong to several projects.
+const QUERY_ON_EVERY_METHOD = [
+  "/api/v1/agent-vault/settings/session-logs",
+  "/api/v1/agent-vault/settings/allowed-apps",
+  "/api/v1/agent-vault/delegations"
+];
 
 // Adds projectId to a project-level request that does not already carry one, in the query for reads and the
 // settings routes and in the body for other writes. By-id routes take the project from the row and pass through.
