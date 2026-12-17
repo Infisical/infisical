@@ -91,7 +91,7 @@ import {
 } from "./batch/unsaved-edits";
 import { environmentLabel } from "./flows/shared";
 import { KeyAnnotateDialog, type KeyAnnotation } from "./key-scope/key-annotate-dialog";
-import { keyTargets } from "./key-scope/targets";
+import { eligibleTargets, keyTargets } from "./key-scope/targets";
 import { useKeyEntries } from "./key-scope/use-key-entries";
 import { annotationChange, useOverviewAnalytics } from "./overview-analytics";
 import {
@@ -131,7 +131,7 @@ const overlayOf = (secret: Secret): KindOverlay | undefined => {
 };
 export type SecretRowHandlers = {
   onCreateIn: (environment: string, key: string) => void;
-  onDeleteTargets: (secrets: Secret[]) => void;
+  onDeleteTargets: (secrets: Secret[], mode?: "key") => void;
   onUpdate: SecretUpdate;
   onUpdateTargets: (updates: TargetUpdate[]) => Promise<TargetOutcome[]>;
   onCopySecret: (secret: Secret) => void;
@@ -1960,6 +1960,17 @@ function SecretRowView({
   else if (!renameBlock && entries.some((entry) => entry.override !== undefined))
     renameBlock = "Remove personal overrides first";
   else if (!renameBlock && unsaved?.committing) renameBlock = "Wait for Save to finish";
+  const visibleDeleteTargets = keyTargets({
+    entries,
+    environments: ctx.columns,
+    action: "delete",
+    ctx,
+    importedFrom: (environment) => handlers.importedFrom(environment, name)
+  });
+  const deleteKeyBlock = eligibleTargets(visibleDeleteTargets).length
+    ? undefined
+    : (visibleDeleteTargets.find((target) => target.secret)?.block ??
+      "No environment can delete this secret");
   const groupActions: RowActionProps = {
     label: name,
     menu: (
@@ -2002,6 +2013,15 @@ function SecretRowView({
             </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          variant="destructive"
+          disabledReason={deleteKeyBlock}
+          onSelect={() => handlers.onDeleteTargets(entries, "key")}
+        >
+          <Icon name="trash" />
+          Delete secret
+        </DropdownMenuItem>
       </>
     )
   };

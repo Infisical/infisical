@@ -65,11 +65,10 @@ export function KeyEnvironmentTargets({
   onChange: (value: string[]) => void;
 }) {
   const eligible = eligibleTargets(targets);
-  const chosen = eligible.filter((environment) => value.includes(environment));
+  const requested = new Set(value);
+  const chosen = new Set(eligible.filter((environment) => requested.has(environment)));
   const toggle = (environment: string, checked: boolean) =>
-    onChange(
-      eligible.filter((entry) => (entry === environment ? checked : chosen.includes(entry)))
-    );
+    onChange(eligible.filter((entry) => (entry === environment ? checked : chosen.has(entry))));
   const allLabel = `Select ${name} in every available environment`;
   return (
     <div className={styles.targets} data-scroll-fade="y">
@@ -80,8 +79,8 @@ export function KeyEnvironmentTargets({
               {eligible.length ? (
                 <Checkbox
                   aria-label={allLabel}
-                  checked={chosen.length === eligible.length}
-                  indeterminate={chosen.length > 0 && chosen.length < eligible.length}
+                  checked={chosen.size === eligible.length}
+                  indeterminate={chosen.size > 0 && chosen.size < eligible.length}
                   onCheckedChange={(checked) => onChange(checked === true ? eligible : [])}
                 />
               ) : (
@@ -108,7 +107,7 @@ export function KeyEnvironmentTargets({
                 <Checkbox
                   aria-label={label}
                   disabled={Boolean(block)}
-                  checked={!block && chosen.includes(environment.value)}
+                  checked={!block && chosen.has(environment.value)}
                   onCheckedChange={(checked) => toggle(environment.value, checked === true)}
                 />
               );
@@ -123,10 +122,21 @@ export function KeyEnvironmentTargets({
                       checkbox
                     )}
                   </TableCell>
-                  <TableCell className={styles.environment}>
-                    <span className={styles.truncate} title={environment.label}>
-                      {environment.label}
-                    </span>
+                  <TableCell className={details ? styles.environment : styles.environmentWide}>
+                    {details || !block ? (
+                      <span className={styles.truncate} title={environment.label}>
+                        {environment.label}
+                      </span>
+                    ) : (
+                      <span className={styles.labelLine}>
+                        <span className={styles.truncate} title={environment.label}>
+                          {environment.label}
+                        </span>
+                        <span className={`${styles.truncate} ${styles.muted}`} title={block}>
+                          {block}
+                        </span>
+                      </span>
+                    )}
                   </TableCell>
                   {details && (
                     <TableCell className={styles.detail}>
@@ -138,7 +148,6 @@ export function KeyEnvironmentTargets({
                     </TableCell>
                   )}
                   <TableCell className={styles.state}>
-                    {!details && block && <span className={styles.muted}>{block}</span>}
                     {!block && (
                       <ReviewBadge
                         projectId={projectId}

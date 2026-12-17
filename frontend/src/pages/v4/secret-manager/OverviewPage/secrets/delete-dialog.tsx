@@ -20,6 +20,7 @@ import {
   targetNoun
 } from "./delete-targets";
 import { environmentLabel } from "./flows/shared";
+import { KeyDeleteContent, type KeyDeleteScope } from "./key-scope/key-delete-content";
 
 const STATUS_TEXT: Record<DeleteOutcome["status"], string> = {
   deleted: "Deleted",
@@ -68,17 +69,9 @@ function EnvironmentLine({
   );
 }
 
-export function DeleteDialog({
-  targets,
-  outcomes,
-  running,
-  single,
-  projectId,
-  path,
-  onClose,
-  onConfirm
-}: {
+type DeleteDialogProps = {
   targets?: DeleteTarget[];
+  keyScope?: KeyDeleteScope;
   outcomes: DeleteOutcome[];
   running: boolean;
   single: boolean;
@@ -86,7 +79,17 @@ export function DeleteDialog({
   path: string;
   onClose: () => void;
   onConfirm: (targets: DeleteTarget[]) => void;
-}) {
+};
+
+function TargetsContent({
+  targets,
+  outcomes,
+  running,
+  single,
+  projectId,
+  path,
+  onConfirm
+}: Omit<DeleteDialogProps, "keyScope" | "onClose">) {
   const pending = targets ?? [];
   const names = [...new Set(pending.map((target) => target.name))];
   const environments = [...new Set(pending.map((target) => target.environment))];
@@ -118,6 +121,53 @@ export function DeleteDialog({
         targets: pending.filter((target) => target.environment === environment)
       }));
   return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{failed ? "Some deletes failed" : `Delete ${subject}${scope}?`}</DialogTitle>
+        <DialogDescription>
+          {failed
+            ? "Retry sends only the deletes that failed."
+            : `${pending.some((target) => target.kind === "folder") ? "Folders are deleted with everything inside them. " : ""}This cannot be undone.`}
+        </DialogDescription>
+      </DialogHeader>
+      <List label="Environments" variant="divided" size="sm">
+        {lines.map((line) => (
+          <EnvironmentLine
+            key={line.key}
+            environment={line.environment}
+            targets={line.targets}
+            projectId={projectId}
+            path={path}
+            outcome={line.outcome}
+            showNames={names.length > 1 || outcomes.length > 0}
+          />
+        ))}
+      </List>
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button variant="ghost">{failed ? "Close" : "Cancel"}</Button>
+        </DialogClose>
+        <Button
+          variant="destructive"
+          loading={running}
+          disabledReason={
+            managed
+              ? "Rotated secrets are managed by their secret rotation. Delete the rotation instead."
+              : undefined
+          }
+          onClick={() => onConfirm(pending)}
+        >
+          {failed ? "Retry" : "Delete"}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+export function DeleteDialog(props: DeleteDialogProps) {
+  const { targets, keyScope, outcomes, running, projectId, path, onClose, onConfirm } = props;
+  const secrets = (targets ?? []).flatMap((target) => (target.kind === "secret" ? [target] : []));
+  return (
     <Dialog
       open={Boolean(targets)}
       onOpenChange={(open) => {
@@ -125,44 +175,18 @@ export function DeleteDialog({
       }}
     >
       <DialogContent pending={running}>
-        <DialogHeader>
-          <DialogTitle>{failed ? "Some deletes failed" : `Delete ${subject}${scope}?`}</DialogTitle>
-          <DialogDescription>
-            {failed
-              ? "Retry sends only the deletes that failed."
-              : `${pending.some((target) => target.kind === "folder") ? "Folders are deleted with everything inside them. " : ""}This cannot be undone.`}
-          </DialogDescription>
-        </DialogHeader>
-        <List label="Environments" variant="divided" size="sm">
-          {lines.map((line) => (
-            <EnvironmentLine
-              key={line.key}
-              environment={line.environment}
-              targets={line.targets}
-              projectId={projectId}
-              path={path}
-              outcome={line.outcome}
-              showNames={names.length > 1 || outcomes.length > 0}
-            />
-          ))}
-        </List>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="ghost">{failed ? "Close" : "Cancel"}</Button>
-          </DialogClose>
-          <Button
-            variant="destructive"
-            loading={running}
-            disabledReason={
-              managed
-                ? "Rotated secrets are managed by their secret rotation. Delete the rotation instead."
-                : undefined
-            }
-            onClick={() => onConfirm(pending)}
-          >
-            {failed ? "Retry" : "Delete"}
-          </Button>
-        </DialogFooter>
+        {keyScope && secrets.length && !outcomes.length ? (
+          <KeyDeleteContent
+            entries={secrets}
+            scope={keyScope}
+            projectId={projectId}
+            path={path}
+            running={running}
+            onConfirm={onConfirm}
+          />
+        ) : (
+          <TargetsContent {...props} />
+        )}
       </DialogContent>
     </Dialog>
   );
