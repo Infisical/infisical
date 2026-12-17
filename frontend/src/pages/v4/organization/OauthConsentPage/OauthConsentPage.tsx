@@ -228,12 +228,10 @@ const OauthConsent = () => {
   const isMcpTurnedOff = isPublicClient && organization.data?.mcpEnabled === false;
 
   const requestedScopes = (info.data?.requestedScopes ?? []).map(({ scope }) => scope);
-  const requestedProducts: TRequestedProduct[] = isPublicClient
-    ? PRODUCT_ACCESS.map((productAccess) => ({
-        ...productAccess,
-        levels: productAccess.levels.filter(({ requires }) => requestedScopes.includes(requires))
-      })).filter(({ levels }) => levels.length > 0)
-    : [];
+  const requestedProducts: TRequestedProduct[] = PRODUCT_ACCESS.map((productAccess) => ({
+    ...productAccess,
+    levels: productAccess.levels.filter(({ requires }) => requestedScopes.includes(requires))
+  })).filter(({ levels }) => levels.length > 0);
   const getAccessLevel = ({ key, levels }: TRequestedProduct) =>
     accessLevels[key] ??
     DEFAULT_LEVEL_ORDER.find((level) => levels.some((offered) => offered.level === level)) ??
@@ -243,11 +241,17 @@ const OauthConsent = () => {
       productAccess.levels.find(({ level }) => level === getAccessLevel(productAccess))?.scopes ??
       []
     ).filter((scope) => requestedScopes.includes(scope));
-  const grantedScopes = isPublicClient
-    ? requestedProducts.flatMap(getGrantedScopes)
-    : requestedScopes;
+  const productScopes = PRODUCT_ACCESS.flatMap(({ levels }) =>
+    levels.flatMap(({ scopes }) => scopes)
+  );
+  const grantedScopes = [
+    ...requestedProducts.flatMap(getGrantedScopes),
+    ...requestedScopes.filter(
+      (scope) => !productScopes.some((productScope) => productScope === scope)
+    )
+  ];
   const isNothingGranted = requestedScopes.length > 0 && grantedScopes.length === 0;
-  const isGrantingSecretValues = isPublicClient && grantedScopes.includes("secrets:read");
+  const isGrantingSecretValues = grantedScopes.includes("secrets:read");
 
   // The backend validates the client and redirect URI when it returns authorize info. Until then
   // the redirect_uri in the URL is untrusted, so Deny must not follow it (open redirect).
@@ -266,7 +270,7 @@ const OauthConsent = () => {
         state: search.state,
         codeChallenge: search.code_challenge,
         codeChallengeMethod: search.code_challenge_method,
-        scope: isPublicClient ? grantedScopes.join(" ") : search.scope,
+        scope: requestedScopes.length ? grantedScopes.join(" ") : search.scope,
         resource: search.resource
       });
       setIsRedirecting(true);
