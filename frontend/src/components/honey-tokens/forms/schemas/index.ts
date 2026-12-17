@@ -3,6 +3,7 @@ import { z } from "zod";
 import { channelFormSchema, TChannelForm, toChannelInput } from "@app/hooks/api/alerts";
 
 import { AwsHoneyTokenSchema } from "./aws-honey-token-schema";
+import { OpenAIHoneyTokenSchema } from "./openai-honey-token-schema";
 
 const TriggerAlertChannelsSchema = z
   .array(channelFormSchema)
@@ -48,10 +49,10 @@ const buildTriggerAlertSchema = (savedAlert?: TSavedTriggerAlert) => {
 
 export const HoneyTokenFormSchema = (savedTriggerAlert?: TSavedTriggerAlert) =>
   z.intersection(
-    z.discriminatedUnion("type", [AwsHoneyTokenSchema]),
+    z.discriminatedUnion("type", [AwsHoneyTokenSchema, OpenAIHoneyTokenSchema]),
     buildTriggerAlertSchema(savedTriggerAlert)
   );
 
 export type THoneyTokenForm = z.infer<ReturnType<typeof HoneyTokenFormSchema>>;
 
-export { AwsHoneyTokenSchema };
+export { AwsHoneyTokenSchema, OpenAIHoneyTokenSchema };

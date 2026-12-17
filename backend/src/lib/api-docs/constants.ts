@@ -6631,7 +6631,23 @@ export const HONEY_TOKENS = {
   CONFIG: {
     config: "Settings that depend on the honey token's type.",
     managedBy:
-      "Who manages the AWS account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup. `organization` uses the AWS account your organization connected in Organization Settings. Defaults to `organization` when creating."
+      "Who manages the account that holds the decoy credentials. `instance` uses the AWS account set up for this Infisical instance (Infisical's own account on Infisical Cloud) and needs no organization setup; only AWS honey tokens support it. `organization` uses the account your organization connected in Organization Settings. Defaults to `organization` when creating.",
+    connectionId:
+      "The ID of the organization-level app connection the honey token's credential is created through. Required for OpenAI honey tokens, which are revoked through the same connection.",
+    openaiProjectId:
+      "The ID of the OpenAI project that holds the decoy key. For OpenAI honey tokens, set this or newOpenAIProjectName. It must be a project another honey token of your organization already uses with the same connection, since a decoy key can read everything in its project. Infisical sets every rate limit in it to 0 so a decoy key cannot run models, and refuses a project that holds API keys honey tokens did not create.",
+    newOpenAIProjectName:
+      "For OpenAI honey tokens, the name of a new OpenAI project to create for the decoy key, instead of openaiProjectId. Infisical creates it with the token and sets every rate limit in it to 0. OpenAI projects can't be deleted, only archived."
+  },
+  LIST_OPENAI_PROJECTS: {
+    projectId: "The ID of the Infisical project the honey tokens will be created in.",
+    connectionId: "The ID of the organization-level OpenAI connection to list the projects of.",
+    projects:
+      "The active OpenAI projects of this connection that honey tokens of your organization already use. Only these can be chosen as openaiProjectId."
+  },
+  CHECK: {
+    lastCheckError:
+      "Why Infisical could not check the honey token's credential with its provider on the last check, or null when the check succeeded."
   }
 };
 

@@ -19,6 +19,7 @@ output-options:
   user-templates:
     client.tmpl: clients/api/templates/client.tmpl
     client-with-responses.tmpl: clients/api/templates/client-with-responses.tmpl
+    request-bodies.tmpl: clients/api/templates/request-bodies.tmpl
   # Valid() on every enum type; nothing in the suite calls it.
   skip-enum-validate: true
   # Only what the suite calls. Add an id here when a test reaches for a new endpoint.

@@ -12,6 +12,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from "@app/components/v3";
+import { HONEY_TOKEN_MAP } from "@app/helpers/honeyTokens";
 import { useRevokeHoneyToken } from "@app/hooks/api/honeyTokens";
 import { TDashboardHoneyToken } from "@app/hooks/api/honeyTokens/types";
 
@@ -53,9 +54,9 @@ export const RevokeHoneyTokenModal = ({ isOpen, onOpenChange, honeyToken }: Prop
           <AlertDialogDescription asChild>
             <Alert variant="danger" appearance="borderless">
               <AlertDescription>
-                This will revoke the AWS IAM credentials and remove the associated decoy secrets
-                from this environment. The honey token record and its events will be preserved for
-                audit purposes.
+                This will revoke the {HONEY_TOKEN_MAP[honeyToken.type].credentialNoun} and remove
+                the associated decoy secrets from this environment. The honey token record and its
+                events will be preserved for audit purposes.
               </AlertDescription>
             </Alert>
           </AlertDialogDescription>

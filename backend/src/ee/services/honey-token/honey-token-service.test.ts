@@ -36,8 +36,8 @@ const HONEY_TOKEN = {
 };
 
 const buildService = () => {
-  // Stands in for the honey_tokens row. A transaction restores it when its callback throws, as Postgres
-  // would roll back the cooldown mark.
+  // Stands in for the honey_tokens row and the recorded events. A transaction restores both when its callback
+  // throws, as Postgres would roll back the cooldown mark and the event insert.
   const row = { lastTriggeredAt: null as Date | null };
   const transactions: object[] = [];
   const markedIn: object[] = [];
@@ -45,6 +45,7 @@ const buildService = () => {
   const emitted: { events: { type: string; data: Record<string, unknown> }[]; tx: unknown }[] = [];
   const auditLogs: unknown[] = [];
   const notifications: { userId: string; orgId?: string; type: string; body?: string; link?: string }[] = [];
+  const telemetry: unknown[] = [];
   let failNextEmit = false;
 
   const honeyTokenDAL = {
@@ -52,15 +53,17 @@ const buildService = () => {
       const tx = { id: transactions.length };
       transactions.push(tx);
       const snapshot = { ...row };
+      const eventCount = recordedEvents.length;
       try {
         return await fn(tx);
       } catch (err) {
         Object.assign(row, snapshot);
+        recordedEvents.length = eventCount;
         throw err;
       }
     },
-    tryMarkTriggered: async (accessKeyId: string, cooldownMs: number, tx: object) => {
-      if (accessKeyId !== ACCESS_KEY_ID) return undefined;
+    tryMarkTriggered: async (honeyTokenId: string, cooldownMs: number, tx: object) => {
+      if (honeyTokenId !== HONEY_TOKEN.id) return undefined;
       const now = new Date();
       if (row.lastTriggeredAt && now.getTime() - row.lastTriggeredAt.getTime() < cooldownMs) return undefined;
       markedIn.push(tx);
@@ -86,13 +89,17 @@ const buildService = () => {
         emitted.push({ events, tx });
       }
     },
-    telemetryService: { sendPostHogEvents: async () => {} },
+    telemetryService: {
+      sendPostHogEvents: async (event: unknown) => {
+        telemetry.push(event);
+      }
+    },
     auditLogService: {
       createAuditLog: async (log: unknown) => {
         auditLogs.push(log);
       }
     },
-    projectDAL: { findById: async () => null },
+    projectDAL: { findById: async () => ({ name: "Payments" }) },
     folderDAL: {
       findSecretPathByFolderIds: async () => [{ path: "/app", environmentSlug: "prod", environmentName: "Production" }]
     },
@@ -125,8 +132,23 @@ const buildService = () => {
     });
   };
 
+  const recordPolledFirstUse = () =>
+    service.recordTrigger({
+      honeyToken: { ...HONEY_TOKEN, type: HoneyTokenType.OpenAI } as never,
+      signal: {
+        eventName: "API key used",
+        eventTime: "2026-12-14T15:08:00.000Z",
+        sourceIp: null,
+        region: null,
+        metadata: { keyId: "key_decoy" }
+      },
+      telemetryProperties: { managedBy: "organization" }
+    });
+
   return {
     trigger,
+    recordPolledFirstUse,
+    telemetry,
     row,
     markedIn,
     recordedEvents,
@@ -290,6 +312,62 @@ describe("honey token trigger", () => {
     await flushBackgroundWork();
 
     expect(harness.notifications).toHaveLength(0);
+  });
+});
+
+describe("honey token polled trigger", () => {
+  beforeEach(() => {
+    findProjectAdminUserIds.mockReset();
+    findProjectAdminUserIds.mockResolvedValue(new Set(["admin-1"]));
+  });
+
+  test("a polled first use is recorded and alerted on", async () => {
+    const harness = buildService();
+
+    await expect(harness.recordPolledFirstUse()).resolves.toEqual({ triggered: true });
+
+    expect(harness.recordedEvents).toHaveLength(1);
+    expect(harness.emitted).toHaveLength(1);
+    expect(harness.auditLogs).toHaveLength(1);
+    expect(harness.telemetry).toHaveLength(1);
+  });
+
+  test("a failed alert event rolls back the event and the mark, so the next poll still alerts", async () => {
+    const harness = buildService();
+
+    harness.failNextEmit();
+    await expect(harness.recordPolledFirstUse()).rejects.toThrow("outbox insert failed");
+    expect(harness.recordedEvents).toHaveLength(0);
+    expect(harness.row.lastTriggeredAt).toBeNull();
+
+    await expect(harness.recordPolledFirstUse()).resolves.toEqual({ triggered: true });
+    expect(harness.emitted).toHaveLength(1);
+  });
+
+  test("the in-app notification for an OpenAI token names no call or IP address", async () => {
+    const harness = buildService();
+
+    await harness.recordPolledFirstUse();
+    await flushBackgroundWork();
+
+    const [notification] = harness.notifications;
+    expect(notification.body).toBe("Honey token **prod-aws-decoy** was used for the first time.");
+  });
+
+  test("the audit log for an OpenAI token carries no source IP or region", async () => {
+    const harness = buildService();
+
+    await harness.recordPolledFirstUse();
+
+    const [log] = harness.auditLogs as { event: { metadata: Record<string, unknown> } }[];
+    expect(log.event.metadata).toMatchObject({
+      type: HoneyTokenType.OpenAI,
+      eventName: "API key used",
+      projectId: "proj-1",
+      projectName: "Payments"
+    });
+    expect(log.event.metadata).not.toHaveProperty("sourceIp");
+    expect(log.event.metadata).not.toHaveProperty("awsRegion");
   });
 });
 

@@ -83,6 +83,7 @@ import {
   ProjectPermissionSecretSyncActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { HONEY_TOKEN_DEFAULT_SECRET_NAMES } from "@app/helpers/honeyTokens";
 import { useLocalStorageState } from "@app/hooks";
 import { DashboardSecretsOrderBy } from "@app/hooks/api/dashboard/types";
 import type { TCreateDynamicSecretDTO } from "@app/hooks/api/dynamicSecret/types";
@@ -647,11 +648,17 @@ const OverviewPageContent = () => {
   const updateHoneyToken = adapter.useUpdateHoneyToken();
   const resetHoneyToken = adapter.useResetHoneyToken();
   const revokeHoneyToken = adapter.useRevokeHoneyToken();
+  const deleteHoneyToken = adapter.useDeleteHoneyToken();
   const addHoneyTokenTriggerAlert = useAddHoneyTokenTriggerAlert();
   const updateHoneyTokenTriggerAlert = useUpdateHoneyTokenTriggerAlert();
   const updateProxiedService = adapter.useUpdateProxiedService();
   const deleteProxiedService = adapter.useDeleteProxiedService();
-  const honeyMapping = (keys: string[]) => ({ accessKeyId: keys[0], secretAccessKey: keys[1] });
+  const honeyMapping = (type: HoneyTokenType | undefined, keys: string[]) =>
+    Object.fromEntries(
+      Object.keys(HONEY_TOKEN_DEFAULT_SECRET_NAMES[type ?? HoneyTokenType.AWS]).map(
+        (field, index) => [field, keys[index]]
+      )
+    );
   const ensureTags = useEnsureTags(projectId, tagList);
   const runApply = useResourceApply({
     projectId,
@@ -729,11 +736,16 @@ const OverviewPageContent = () => {
         create: async (entry) => {
           const created = await createHoneyToken.mutateAsync({
             projectId,
-            type: HoneyTokenType.AWS,
-            config: { managedBy: entry.managedBy ?? HoneyTokenManagedBy.Organization },
+            type: entry.type ?? HoneyTokenType.AWS,
+            config: {
+              managedBy: entry.managedBy ?? HoneyTokenManagedBy.Organization,
+              connectionId: entry.connectionId,
+              openaiProjectId: entry.openaiProjectId,
+              newOpenAIProjectName: entry.newOpenAIProjectName
+            },
             name: entry.name,
             description: entry.description || null,
-            secretsMapping: honeyMapping(entry.mappedKeys),
+            secretsMapping: honeyMapping(entry.type, entry.mappedKeys),
             environment: entry.environment,
             secretPath: entry.path
           });
@@ -750,14 +762,15 @@ const OverviewPageContent = () => {
             ...token,
             name: after.name,
             description: after.description || null,
-            secretsMapping: honeyMapping(after.mappedKeys)
+            secretsMapping: honeyMapping(before.type, after.mappedKeys)
           });
           await updateHoneyTokenTriggerAlert(
             { id: before.id, projectId, name: after.name },
             after.triggerAlertUpdate
           );
           return updated;
-        }
+        },
+        remove: (entry) => deleteHoneyToken.mutateAsync({ honeyTokenId: entry.id })
       },
       proxy: {
         update: (_before, after) =>

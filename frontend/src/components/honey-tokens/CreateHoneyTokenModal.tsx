@@ -82,13 +82,15 @@ export const CreateHoneyTokenModal = ({ onOpenChange, isOpen, ...props }: Props)
           ) : (
             <SheetTitle>
               <div className="flex items-center gap-x-2">
-                Add Honey Token
+                Choose a Provider
                 <DocumentationLinkBadge href="https://infisical.com/docs/documentation/platform/honey-tokens/overview" />
               </div>
             </SheetTitle>
           )}
           {!selectedType && (
-            <SheetDescription>Select a provider to create a honey token for.</SheetDescription>
+            <SheetDescription>
+              Which decoy credential should Infisical plant? Anyone who uses it triggers an alert.
+            </SheetDescription>
           )}
         </SheetHeader>
         {selectedType ? (

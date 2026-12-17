@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { Fragment, type ReactNode, useRef, useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { Alert, AlertDescription } from "@infisical/cipher/ui/alert";
 import {
@@ -21,6 +21,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline } from "@infisical/cipher/ui/layout";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
+import { Pagination } from "@infisical/cipher/ui/pagination";
 import { SecretValue } from "@infisical/cipher/ui/sensitive-editor";
 import {
   Sheet,
@@ -30,6 +31,7 @@ import {
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
+import { Spinner } from "@infisical/cipher/ui/spinner";
 import {
   Table,
   TableBody,
@@ -41,18 +43,24 @@ import {
 import { SmallText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { format, formatDistanceToNow } from "date-fns";
-import { ActivityIcon, BanIcon, MapPinIcon, RotateCcwIcon } from "lucide-react";
+import { ActivityIcon, BanIcon, CloudIcon, MapPinIcon, RotateCcwIcon } from "lucide-react";
 
 import {
   ProjectPermissionHoneyTokenActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import {
+  HONEY_TOKEN_CREDENTIAL_FIELDS,
+  HONEY_TOKEN_MAP,
+  type THoneyTokenEventColumnDisplay
+} from "@app/helpers/honeyTokens";
 import { AlertResourceType } from "@app/hooks/api/alerts/types";
+import { HoneyTokenType } from "@app/hooks/api/honeyTokens/enums";
+import type { THoneyTokenEvent } from "@app/hooks/api/honeyTokens/types";
 
 import { useV4Adapter } from "../../../../data/adapters";
 import type { Resource } from "../../secrets-model";
 import {
-  DEFAULT_MAPPING,
   HONEY_TOKEN_DOCS_URL,
   HONEY_TOKEN_STEP_FIELDS,
   HONEY_TOKEN_STEPS,
@@ -60,6 +68,8 @@ import {
   HoneyTokenDetailsFields,
   HoneyTokenMappingFields,
   honeyTokenSchema,
+  mappedKeysOf,
+  mappingOf,
   useHoneyTokenAlert
 } from "../flows/create-honey-token-flow";
 import { ProviderLogo } from "../flows/provider-logo";
@@ -74,21 +84,26 @@ import type { RowActionHostProps } from "./types";
 
 import styles from "./honey-token-actions.module.css";
 
-type HoneyBlocks = { credentials?: string; edit?: string; reset?: string; revoke?: string };
+type HoneyBlocks = {
+  credentials?: string;
+  edit?: string;
+  reset?: string;
+  revoke?: string;
+  delete?: string;
+};
 
 type HoneyToken = Extract<Resource, { kind: "honey" }>;
 
 const EDIT_STEPS = HONEY_TOKEN_STEPS.slice(1);
 const EDIT_STEP_FIELDS = HONEY_TOKEN_STEP_FIELDS.slice(1);
-const CREDENTIAL_FIELDS = [
-  { key: "accessKeyId", label: "Access Key ID" },
-  { key: "secretAccessKey", label: "Secret Access Key" }
-] as const;
 const STATUS: Record<HoneyToken["status"], { label: string; tone: BadgeTone }> = {
   active: { label: "Active", tone: "ok" },
   triggered: { label: "Triggered", tone: "bad" },
-  revoked: { label: "Revoked", tone: "soft" }
+  revoked: { label: "Revoked", tone: "soft" },
+  unavailable: { label: "Unavailable", tone: "warn" }
 };
+
+const typeOf = (token: HoneyToken) => token.type ?? HoneyTokenType.AWS;
 
 const isDecoyOf = (token: HoneyToken) => (resource: Resource) =>
   resource.kind === "secret" &&
@@ -129,13 +144,12 @@ function EditHoneyTokenSheet({
     unavailable: triggerAlertUnavailable,
     enabledByDefault: false
   });
+  const type = typeOf(token);
+  const [initialMapping] = useState(() => mappingOf(type, token.mappedKeys));
   const [draft, setDraft] = useState({
     name: token.name,
     description: token.description,
-    secretsMapping: {
-      accessKeyId: token.mappedKeys[0] ?? DEFAULT_MAPPING.accessKeyId,
-      secretAccessKey: token.mappedKeys[1] ?? DEFAULT_MAPPING.secretAccessKey
-    }
+    secretsMapping: initialMapping
   });
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -145,14 +159,12 @@ function EditHoneyTokenSheet({
     isDirty:
       draft.name !== token.name ||
       draft.description !== token.description ||
-      draft.secretsMapping.accessKeyId !== (token.mappedKeys[0] ?? DEFAULT_MAPPING.accessKeyId) ||
-      draft.secretsMapping.secretAccessKey !==
-        (token.mappedKeys[1] ?? DEFAULT_MAPPING.secretAccessKey) ||
+      JSON.stringify(draft.secretsMapping) !== JSON.stringify(initialMapping) ||
       alert.isDirty,
     onDiscard: () => onOpenChange(false)
   });
   const validate = (index: number) => {
-    const parsed = honeyTokenSchema.safeParse({ ...draft, environment: token.environment });
+    const parsed = honeyTokenSchema(type).safeParse({ ...draft, environment: token.environment });
     const issues: Record<string, string> = {};
     if (!parsed.success)
       parsed.error.issues.forEach((issue) => {
@@ -176,6 +188,7 @@ function EditHoneyTokenSheet({
       );
     return key === "mapping" ? (
       <HoneyTokenMappingFields
+        type={type}
         mapping={draft.secretsMapping}
         errors={errors}
         onChange={(secretsMapping) => {
@@ -217,8 +230,8 @@ function EditHoneyTokenSheet({
           setErrors({});
           setStep(next);
         }}
-        media={<ProviderLogo image="Amazon Web Services.png" size={32} />}
-        title="Edit AWS honey token"
+        media={<ProviderLogo image={HONEY_TOKEN_MAP[type].image} size={32} />}
+        title={`Edit ${HONEY_TOKEN_MAP[type].name} honey token`}
         badges={<DocumentationLink href={HONEY_TOKEN_DOCS_URL} subject="honey tokens" />}
         completeLabel="Update honey token"
         onComplete={() => {
@@ -226,10 +239,7 @@ function EditHoneyTokenSheet({
           onSave({
             name: draft.name.trim(),
             description: draft.description.trim(),
-            mappedKeys: [
-              draft.secretsMapping.accessKeyId.trim(),
-              draft.secretsMapping.secretAccessKey.trim()
-            ],
+            mappedKeys: mappedKeysOf(type, draft.secretsMapping),
             triggerAlertUpdate: alert.canManage ? { saved: savedAlert, ...alert.draft } : undefined
           });
         }}
@@ -283,8 +293,7 @@ function RevokeHoneyTokenDialog({
           <AlertDialogDescription asChild>
             <Alert tone="bad">
               <AlertDescription>
-                Revokes the AWS IAM credentials and removes the decoy secrets from this environment.
-                The record and its events are kept for audit.
+                {`${HONEY_TOKEN_MAP[typeOf(token)].revokeDescription} The record and its events are kept for audit.`}
               </AlertDescription>
             </Alert>
           </AlertDialogDescription>
@@ -302,8 +311,147 @@ function RevokeHoneyTokenDialog({
   );
 }
 
-function HoneyTokenEvents({ token }: { token: HoneyToken }) {
-  const events = token.events ?? [];
+function DeleteHoneyTokenDialog({
+  token,
+  open,
+  onOpenChange,
+  onDelete,
+  block
+}: {
+  token: HoneyToken;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDelete: () => void;
+  block?: string;
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent className={styles.wideDialog} confirmText="delete">
+        <AlertDialogHeader>
+          <AlertDialogTitle>{`Are you sure you want to delete ${token.name}?`}</AlertDialogTitle>
+          <AlertDialogDescription>
+            This removes the revoked honey token from the dashboard and permanently deletes its
+            event history.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <Gate reason={block}>
+            <AlertDialogAction variant="destructive" disabled={Boolean(block)} onClick={onDelete}>
+              Delete
+            </AlertDialogAction>
+          </Gate>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+const NONE = <span className={styles.muted}>None</span>;
+
+const EVENTS_PAGE_SIZE = 20;
+
+const relativeTime = (value: string) => {
+  const date = new Date(value);
+  return (
+    <Tooltip content={format(date, "MMMM do, yyyy 'at' h:mm:ss a")}>
+      <span>{formatDistanceToNow(date, { addSuffix: true })}</span>
+    </Tooltip>
+  );
+};
+
+const EVENT_CELLS: Record<THoneyTokenEventColumnDisplay, (value?: string) => ReactNode> = {
+  text: (value) => <TableCell className={styles.nowrap}>{value ?? NONE}</TableCell>,
+  ipAddress: (value) => <TableCell className={styles.mono}>{value ?? NONE}</TableCell>,
+  identifier: (value) => <TableCell className={styles.mono}>{value ?? NONE}</TableCell>,
+  userAgent: (value) => (
+    <TableCell>
+      {value ? (
+        <span className={styles.agent} title={value}>
+          {value}
+        </span>
+      ) : (
+        NONE
+      )}
+    </TableCell>
+  ),
+  relativeTime: (value) => (
+    <TableCell className={styles.nowrap}>{value ? relativeTime(value) : NONE}</TableCell>
+  )
+};
+
+const PROVIDER_BADGES: Record<HoneyTokenType, (token: HoneyToken) => ReactNode> = {
+  [HoneyTokenType.AWS]: () => null,
+  [HoneyTokenType.OpenAI]: (token) =>
+    token.openaiProjectId && (
+      <Badge tone="soft">
+        <Icon icon={CloudIcon} />
+        Project
+        <span className={styles.mono}>{token.openaiProjectId}</span>
+      </Badge>
+    )
+};
+
+function HoneyTokenEvents({
+  type,
+  events,
+  totalCount,
+  isPending,
+  error,
+  page,
+  onPageChange
+}: {
+  type: HoneyTokenType;
+  events: THoneyTokenEvent[];
+  totalCount: number;
+  isPending: boolean;
+  error: unknown;
+  page: number;
+  onPageChange: (page: number) => void;
+}) {
+  const { eventColumns } = HONEY_TOKEN_MAP[type];
+  let content = (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Timestamp</TableHead>
+          <TableHead>Action</TableHead>
+          {eventColumns.map((column) => (
+            <TableHead key={column.key}>{column.label}</TableHead>
+          ))}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {events.map((event) => {
+          const meta = event.metadata;
+          return (
+            <TableRow key={event.id}>
+              <TableCell className={styles.nowrap}>
+                {relativeTime(meta?.eventTime ?? event.createdAt)}
+              </TableCell>
+              <TableCell>
+                {meta?.eventName ? <Badge tone="outline">{meta.eventName}</Badge> : NONE}
+              </TableCell>
+              {eventColumns.map((column) => (
+                <Fragment key={column.key}>
+                  {EVENT_CELLS[column.display](column.value(event))}
+                </Fragment>
+              ))}
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
+  );
+  if (isPending) content = <Spinner label="Loading honey token events" />;
+  else if (error)
+    content = (
+      <Alert tone="bad" title="Honey token events couldn't be loaded">
+        Check your connection and reopen this honey token.
+      </Alert>
+    );
+  else if (events.length === 0)
+    content = <EmptyState icon="inbox" title="No events recorded yet" />;
   return (
     <section className={styles.section}>
       <div className={styles.sectionHead}>
@@ -311,58 +459,18 @@ function HoneyTokenEvents({ token }: { token: HoneyToken }) {
           <Icon icon={ActivityIcon} />
         </span>
         <p className={styles.sectionTitle}>Events</p>
-        {events.length > 0 && <Badge tone="outline">{events.length}</Badge>}
+        {totalCount > 0 && <Badge tone="outline">{totalCount}</Badge>}
       </div>
-      {events.length === 0 ? (
-        <EmptyState icon="inbox" title="No events recorded yet" />
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Timestamp</TableHead>
-              <TableHead>Action</TableHead>
-              <TableHead>Region</TableHead>
-              <TableHead>IP address</TableHead>
-              <TableHead>User agent</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {events.map((event) => {
-              const date = new Date(event.createdAt);
-              return (
-                <TableRow key={event.id}>
-                  <TableCell className={styles.nowrap}>
-                    <Tooltip content={format(date, "MMMM do, yyyy 'at' h:mm:ss a")}>
-                      <span>{formatDistanceToNow(date, { addSuffix: true })}</span>
-                    </Tooltip>
-                  </TableCell>
-                  <TableCell>
-                    {event.eventName ? (
-                      <Badge tone="outline">{event.eventName}</Badge>
-                    ) : (
-                      <span className={styles.muted}>None</span>
-                    )}
-                  </TableCell>
-                  <TableCell className={styles.nowrap}>
-                    {event.awsRegion ?? <span className={styles.muted}>None</span>}
-                  </TableCell>
-                  <TableCell className={styles.mono}>
-                    {event.sourceIp ?? <span className={styles.muted}>None</span>}
-                  </TableCell>
-                  <TableCell>
-                    {event.userAgent ? (
-                      <span className={styles.agent} title={event.userAgent}>
-                        {event.userAgent}
-                      </span>
-                    ) : (
-                      <span className={styles.muted}>None</span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+      {content}
+      {!error && totalCount > EVENTS_PAGE_SIZE && (
+        <Pagination
+          label="Honey token event pages"
+          variant="compact"
+          page={page}
+          onPageChange={onPageChange}
+          total={totalCount}
+          pageSize={EVENTS_PAGE_SIZE}
+        />
       )}
     </section>
   );
@@ -375,6 +483,7 @@ function HoneyTokenDetailsSheet({
   onOpenChange,
   onReset,
   onRevoke,
+  onDelete,
   blocks
 }: {
   token: HoneyToken;
@@ -383,20 +492,32 @@ function HoneyTokenDetailsSheet({
   onOpenChange: (open: boolean) => void;
   onReset: () => void;
   onRevoke: () => void;
+  onDelete: () => void;
   blocks: HoneyBlocks;
 }) {
-  const [confirm, setConfirm] = useState<"reset" | "revoke">();
+  const [confirm, setConfirm] = useState<"reset" | "revoke" | "delete">();
   const isTriggered = token.status === "triggered";
   const isRevoked = token.status === "revoked";
+  const type = typeOf(token);
+  const { supportsReset } = HONEY_TOKEN_MAP[type];
+  const credentialFields = HONEY_TOKEN_CREDENTIAL_FIELDS[type];
   const created = new Date(token.createdAt);
-  const openEvents = token.events?.length ?? 0;
+  const [eventsPage, setEventsPage] = useState(1);
+  const eventsQuery = useV4Adapter("secrets").useHoneyTokenEvents({
+    honeyTokenId: token.id,
+    projectId: token.project,
+    offset: (eventsPage - 1) * EVENTS_PAGE_SIZE,
+    limit: EVENTS_PAGE_SIZE,
+    enabled: open
+  });
+  const openEvents = eventsQuery.data?.totalCount ?? 0;
   return (
     <>
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent className={styles.detailsSheet}>
           <SheetHeader>
             <div className={styles.titleRow}>
-              <ProviderLogo image="Amazon Web Services.png" size={40} />
+              <ProviderLogo image={HONEY_TOKEN_MAP[type].image} size={40} />
               <div className={styles.titleText}>
                 <div className={styles.titleLine}>
                   <SheetTitle className={styles.truncate}>{token.name}</SheetTitle>
@@ -424,10 +545,13 @@ function HoneyTokenDetailsSheet({
                     {environmentLabel(token.environment)}
                     {token.path !== "/" && <span className={styles.mono}>{token.path}</span>}
                   </Badge>
-                  <Badge tone="soft">
-                    <Icon name="honey" />
-                    {`${openEvents} open event${openEvents === 1 ? "" : "s"}`}
-                  </Badge>
+                  {PROVIDER_BADGES[type](token)}
+                  {eventsQuery.data && (
+                    <Badge tone="soft">
+                      <Icon name="honey" />
+                      {`${openEvents} open event${openEvents === 1 ? "" : "s"}`}
+                    </Badge>
+                  )}
                   <Badge tone="soft">
                     <Icon name="clock" />
                     {`Active for ${formatDistanceToNow(created)}`}
@@ -435,14 +559,26 @@ function HoneyTokenDetailsSheet({
                 </div>
                 {isRevoked && (
                   <Alert tone="info" title="Honey token revoked">
-                    The AWS IAM credentials are revoked and the decoy secrets removed. The record
-                    and its events are kept for audit.
+                    {HONEY_TOKEN_MAP[type].revokedDescription}
+                  </Alert>
+                )}
+                {token.status === "unavailable" && (
+                  <Alert tone="warn" title="Honey token unavailable">
+                    {token.lastCheckError ||
+                      "This honey token can no longer trigger. Revoke it and create a new one."}
+                  </Alert>
+                )}
+                {token.status !== "unavailable" && !isRevoked && token.lastCheckError && (
+                  <Alert tone="warn" title="Infisical couldn't check this honey token">
+                    {token.lastCheckError}
                   </Alert>
                 )}
                 {isTriggered && (
                   <Alert tone="warn" title="What to do now?">
                     <p className={styles.paragraph}>
-                      If this is a false alarm, reset the honey token to make it active again.
+                      {supportsReset
+                        ? "If this is a false alarm, reset the honey token to make it active again."
+                        : "This honey token reports only its first use, so it can't be reset. If this is a false alarm, revoke it and create a new one."}
                     </p>
                     <p className={styles.paragraph}>
                       If it is suspicious, follow your incident response plan, rotate any real
@@ -452,9 +588,9 @@ function HoneyTokenDetailsSheet({
                 )}
               </div>
               {!isRevoked &&
-                (CREDENTIAL_FIELDS.some((field) => credentials[field.key]) ? (
+                (credentialFields.some((field) => credentials[field.key]) ? (
                   <div className={styles.credentials}>
-                    {CREDENTIAL_FIELDS.map(({ key, label }) => {
+                    {credentialFields.map(({ key, label }) => {
                       const value = credentials[key];
                       return (
                         value && (
@@ -468,14 +604,36 @@ function HoneyTokenDetailsSheet({
                 ) : (
                   <SmallText muted>{blocks.credentials ?? "No credentials available."}</SmallText>
                 ))}
-              <HoneyTokenEvents token={token} />
+              <HoneyTokenEvents
+                type={type}
+                events={eventsQuery.data?.events ?? []}
+                totalCount={openEvents}
+                isPending={eventsQuery.isPending}
+                error={eventsQuery.error}
+                page={eventsPage}
+                onPageChange={setEventsPage}
+              />
             </div>
           </SheetBody>
+          {isRevoked && (
+            <SheetFooter>
+              <Inline justify="end">
+                <Button
+                  variant="destructive"
+                  disabledReason={blocks.delete}
+                  onClick={() => setConfirm("delete")}
+                >
+                  <Icon name="trash" />
+                  Delete
+                </Button>
+              </Inline>
+            </SheetFooter>
+          )}
           {!isRevoked && (
             <SheetFooter>
               <Inline justify="between">
                 <span>
-                  {isTriggered && (
+                  {isTriggered && supportsReset && (
                     <Button
                       variant="outline"
                       disabledReason={blocks.reset}
@@ -538,6 +696,18 @@ function HoneyTokenDetailsSheet({
         }}
         block={blocks.revoke}
       />
+      <DeleteHoneyTokenDialog
+        token={token}
+        open={confirm === "delete"}
+        onOpenChange={(next) => {
+          if (!next) setConfirm(undefined);
+        }}
+        onDelete={() => {
+          setConfirm(undefined);
+          onDelete();
+        }}
+        block={blocks.delete}
+      />
     </>
   );
 }
@@ -572,7 +742,8 @@ export function HoneyTokenActions({
     ),
     edit: honeyBlock(ProjectPermissionHoneyTokenActions.Edit, "edit this honey token"),
     reset: honeyBlock(ProjectPermissionHoneyTokenActions.Reset, "reset this honey token"),
-    revoke: honeyBlock(ProjectPermissionHoneyTokenActions.Revoke, "revoke this honey token")
+    revoke: honeyBlock(ProjectPermissionHoneyTokenActions.Revoke, "revoke this honey token"),
+    delete: honeyBlock(ProjectPermissionHoneyTokenActions.Revoke, "delete this honey token")
   };
   const { data: loadedCredentials } = useV4Adapter("secrets").useHoneyTokenCredentials({
     honeyTokenId: shown?.entry.id ?? "",
@@ -604,6 +775,13 @@ export function HoneyTokenActions({
       }
     );
 
+  const remove = () =>
+    onApply(
+      (current) =>
+        current.filter((resource) => !(resource.kind === "honey" && resource.id === token.id)),
+      { title: `Successfully deleted honey token "${token.name}"` }
+    );
+
   if (shown.action === "edit")
     return (
       <EditHoneyTokenFlow
@@ -625,8 +803,22 @@ export function HoneyTokenActions({
                   return { ...resource, name: renamed.get(resource.name) ?? resource.name };
                 return resource;
               }),
-            { title: "Successfully updated AWS Honey Token" }
+            { title: `Successfully updated ${HONEY_TOKEN_MAP[typeOf(token)].name} Honey Token` }
           );
+          onClose();
+        }}
+      />
+    );
+
+  if (shown.action === "delete")
+    return (
+      <DeleteHoneyTokenDialog
+        token={token}
+        open={open}
+        onOpenChange={onOpenChange}
+        block={blocks.delete}
+        onDelete={() => {
+          remove();
           onClose();
         }}
       />
@@ -647,7 +839,7 @@ export function HoneyTokenActions({
     );
 
   const credentials = Object.fromEntries(
-    CREDENTIAL_FIELDS.map(({ key }) => [key, loadedCredentials?.[key]])
+    HONEY_TOKEN_CREDENTIAL_FIELDS[typeOf(token)].map(({ key }) => [key, loadedCredentials?.[key]])
   );
   return (
     <HoneyTokenDetailsSheet
@@ -657,13 +849,17 @@ export function HoneyTokenActions({
       open={open}
       onOpenChange={onOpenChange}
       onRevoke={revoke}
+      onDelete={() => {
+        remove();
+        onClose();
+      }}
       blocks={blocks}
       onReset={() =>
         onApply(
           (current) =>
             current.map((resource) =>
               resource.kind === "honey" && resource.id === token.id
-                ? { ...resource, status: "active" as const, events: [] }
+                ? { ...resource, status: "active" as const }
                 : resource
             ),
           { title: `Honey token "${token.name}" has been reset` }

@@ -1355,6 +1355,16 @@ export const appConnectionServiceFactory = ({
           }
         }
 
+        if (app === AppConnection.OpenAI) {
+          // Only the count: the tokens can sit in projects and folders the caller can't read.
+          const honeyTokenCount = await appConnectionDAL.countHoneyTokenUsage(connectionId, tx);
+          if (honeyTokenCount) {
+            throw new BadRequestError({
+              message: `Cannot delete this App Connection because ${honeyTokenCount} honey token${honeyTokenCount === 1 ? " still uses" : "s still use"} it. Infisical needs it to check and revoke them, so revoke them first.`
+            });
+          }
+        }
+
         if (await externalCertificateAuthorityDAL.hasExternalCaLinkingDnsZoneConnection(appConnection.id, tx)) {
           throw new BadRequestError({
             message:

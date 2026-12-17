@@ -42,6 +42,15 @@ export type THoneyTokenAlertProviderDep = {
 
 const providerName = (type: string) => HONEY_TOKEN_PROVIDER_MAP[type as HoneyTokenType]?.name ?? type;
 
+// A target of a type this release doesn't know, written by a newer pod, shows no provider fields.
+const $describeTrigger = (target: THoneyTokenTarget) =>
+  HONEY_TOKEN_PROVIDER_MAP[target.honeyTokenType as HoneyTokenType]?.describeTrigger({
+    honeyTokenName: target.honeyTokenName,
+    eventName: target.trigger.eventName,
+    sourceIp: target.trigger.sourceIp,
+    region: target.trigger.awsRegion
+  }) ?? { details: [] };
+
 // The provider's own timestamp for the call, which can be minutes earlier than triggeredAt because the
 // provider forwards events late. Shown as sent when it isn't a date, so the responder still sees it.
 const formatEventTime = (eventTime: string) => {
@@ -119,8 +128,7 @@ export const honeyTokenAlertProviderFactory = ({
           { label: "Environment", value: target.envName },
           { label: "Path", value: target.secretPath },
           { label: "Action", value: target.trigger.eventName },
-          { label: "Source IP", value: target.trigger.sourceIp || "Unknown" },
-          ...(target.trigger.awsRegion ? [{ label: "Region", value: target.trigger.awsRegion }] : []),
+          ...$describeTrigger(target).details,
           { label: "Event Time", value: formatEventTime(target.trigger.eventTime) },
           { label: "Triggered At", value: formatUtcDate(target.trigger.triggeredAt) }
         ]

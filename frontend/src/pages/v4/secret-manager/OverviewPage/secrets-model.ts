@@ -116,7 +116,11 @@ export type Resource =
       provider: string;
       type?: HoneyTokenType;
       managedBy?: HoneyTokenManagedBy;
-      status: "active" | "triggered" | "revoked";
+      connectionId?: string;
+      openaiProjectId?: string;
+      newOpenAIProjectName?: string;
+      status: "active" | "triggered" | "revoked" | "unavailable";
+      lastCheckError?: string;
       description: string;
       mappedKeys: string[];
       triggerAlertChannels?: TChannelForm[];
@@ -125,14 +129,6 @@ export type Resource =
         enabled: boolean;
         channels: TChannelForm[];
       };
-      events?: {
-        id: string;
-        createdAt: string;
-        eventName?: string;
-        awsRegion?: string;
-        sourceIp?: string;
-        userAgent?: string;
-      }[];
     })
   | (ResourceBase & {
       kind: "proxy";

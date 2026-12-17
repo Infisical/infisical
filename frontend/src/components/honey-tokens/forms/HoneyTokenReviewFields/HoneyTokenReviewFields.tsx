@@ -7,9 +7,11 @@ import { HoneyTokenType } from "@app/hooks/api/honeyTokens/enums";
 import { THoneyTokenForm } from "../schemas";
 import { AwsHoneyTokenReviewFields } from "./AwsHoneyTokenReviewFields";
 import { HoneyTokenReviewSection } from "./HoneyTokenReviewSection";
+import { OpenAIHoneyTokenReviewFields } from "./OpenAIHoneyTokenReviewFields";
 
 const MAPPING_COMPONENT_MAP: Record<HoneyTokenType, React.FC> = {
-  [HoneyTokenType.AWS]: AwsHoneyTokenReviewFields
+  [HoneyTokenType.AWS]: AwsHoneyTokenReviewFields,
+  [HoneyTokenType.OpenAI]: OpenAIHoneyTokenReviewFields
 };
 
 export const HoneyTokenReviewFields = () => {

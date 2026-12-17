@@ -206,8 +206,10 @@ export const honeyTokenAwsProviderHooksFactory = ({
       // AWS from retrying, so it reads the primary: a replica behind a new token would drop the alert. Customer
       // account triggers are looked up before they are authenticated, so they stay on the replica.
       const honeyToken = isManagedTrigger
-        ? await honeyTokenDAL.transaction((tx) => honeyTokenDAL.findOneByTokenIdentifier(tokenIdentifier, tx))
-        : await honeyTokenDAL.findOneByTokenIdentifier(tokenIdentifier);
+        ? await honeyTokenDAL.transaction((tx) =>
+            honeyTokenDAL.findOneByTokenIdentifier(HoneyTokenType.AWS, tokenIdentifier, tx)
+          )
+        : await honeyTokenDAL.findOneByTokenIdentifier(HoneyTokenType.AWS, tokenIdentifier);
 
       if (isManagedTrigger) {
         if (!honeyToken || getHoneyTokenManagedBy(honeyToken) !== HoneyTokenManagedBy.Instance) {

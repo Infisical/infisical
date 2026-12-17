@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FormProvider, useForm } from "react-hook-form";
+import { DefaultValues, FieldPath, FormProvider, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link } from "@tanstack/react-router";
 
@@ -13,7 +13,14 @@ import {
   StepperStep
 } from "@app/components/v3";
 import { useOrganization, useProject, useProjectPermission } from "@app/context";
-import { HONEY_TOKEN_DEFAULT_SECRET_NAMES, HONEY_TOKEN_MAP } from "@app/helpers/honeyTokens";
+import {
+  buildHoneyTokenConfig,
+  DEFAULT_OPENAI_HONEY_TOKEN_PROJECT_NAME,
+  HONEY_TOKEN_DEFAULT_SECRET_NAMES,
+  HONEY_TOKEN_MAP,
+  OpenAIHoneyTokenProjectMode,
+  pickHoneyTokenConfigFields
+} from "@app/helpers/honeyTokens";
 import { isInfisicalCloud } from "@app/helpers/platform";
 import {
   AlertChannelType,
@@ -63,19 +70,40 @@ type FormTab = {
   shortDescription: string;
   title: string;
   subtitle: string;
-  fields: (keyof THoneyTokenForm)[];
+  fields: FieldPath<THoneyTokenForm>[];
+};
+
+const FORM_PROVIDERS: Record<
+  HoneyTokenType,
+  { configurationTab: FormTab; usesDeploymentOptions: boolean }
+> = {
+  [HoneyTokenType.AWS]: {
+    configurationTab: {
+      name: "Configuration",
+      key: "configuration",
+      shortDescription: "AWS account and environment",
+      title: "Choose where to plant it",
+      subtitle:
+        "Choose the AWS account that holds the decoy credentials and the environment where Infisical stores them.",
+      fields: ["managedBy", "environment"]
+    },
+    usesDeploymentOptions: true
+  },
+  [HoneyTokenType.OpenAI]: {
+    configurationTab: {
+      name: "Configuration",
+      key: "configuration",
+      shortDescription: "OpenAI project and environment",
+      title: "Choose where to plant it",
+      subtitle:
+        "Choose the OpenAI project that holds the decoy API key and the environment where Infisical stores it.",
+      fields: ["environment", "connectionId", "openaiProject"]
+    },
+    usesDeploymentOptions: false
+  }
 };
 
 const FORM_TABS: FormTab[] = [
-  {
-    name: "Configuration",
-    key: "configuration",
-    shortDescription: "AWS account and environment",
-    title: "Choose where to plant it",
-    subtitle:
-      "Choose the AWS account that holds the decoy credentials and the environment where Infisical stores them.",
-    fields: ["managedBy", "environment"]
-  },
   {
     name: "Mapping",
     key: "mapping",
@@ -126,7 +154,8 @@ const HoneyTokenFormContent = ({
   const { currentProject } = useProject();
   const { currentOrg } = useOrganization();
   const { permission } = useProjectPermission();
-  const { name: tokenTypeName } = HONEY_TOKEN_MAP[type];
+  const { name: tokenTypeName, fixedManagedBy } = HONEY_TOKEN_MAP[type];
+  const { configurationTab, usesDeploymentOptions } = FORM_PROVIDERS[type];
 
   const isUpdate = Boolean(honeyToken);
   const {
@@ -135,7 +164,7 @@ const HoneyTokenFormContent = ({
     isFetching: isFetchingDeploymentOptions,
     refetch: refetchDeploymentOptions
   } = useListAwsHoneyTokenDeploymentOptions({
-    enabled: !isUpdate,
+    enabled: !isUpdate && usesDeploymentOptions,
     // The setup page opens in a new tab, so returning here has to pick up the new setup status.
     refetchOnWindowFocus: "always"
   });
@@ -145,7 +174,7 @@ const HoneyTokenFormContent = ({
         (option) => option.managedBy === managedBy && !option.unavailableReason
       )
     );
-  const formTabs = isUpdate ? FORM_TABS.filter((tab) => tab.key !== "configuration") : FORM_TABS;
+  const formTabs = isUpdate ? FORM_TABS : [configurationTab, ...FORM_TABS];
 
   const [selectedTabIndex, setSelectedTabIndex] = useState(0);
   // Fixed at open: a later refetch must not change what a save compares against, or saving an
@@ -162,29 +191,41 @@ const HoneyTokenFormContent = ({
   const formMethods = useForm<THoneyTokenForm>({
     resolver: zodResolver(HoneyTokenFormSchema(savedTriggerAlert)),
     defaultValues: honeyToken
-      ? {
+      ? ({
           ...honeyToken,
           managedBy: honeyToken.config.managedBy,
+          ...pickHoneyTokenConfigFields(honeyToken.type, honeyToken.config),
+          ...(honeyToken.type === HoneyTokenType.OpenAI && {
+            openaiProject: {
+              openaiProjectMode: OpenAIHoneyTokenProjectMode.Existing,
+              openaiProjectId: honeyToken.config.openaiProjectId
+            }
+          }),
           environment: currentProject?.environments.find(
             (env) => env.slug === honeyToken.environment.slug
           ),
           secretPath,
           isTriggerAlertEnabled: savedTriggerAlert?.enabled ?? false,
           channels: savedTriggerAlert?.channels ?? [buildProjectAdminsChannel(currentProject.id)]
-        }
-      : {
+        } as DefaultValues<THoneyTokenForm>)
+      : ({
           type,
+          ...(fixedManagedBy && { managedBy: fixedManagedBy }),
+          ...(type === HoneyTokenType.OpenAI && {
+            openaiProject: { newOpenAIProjectName: DEFAULT_OPENAI_HONEY_TOKEN_PROJECT_NAME }
+          }),
           environment: currentProject?.environments.find((env) => env.slug === envSlug),
           secretPath,
           secretsMapping: HONEY_TOKEN_DEFAULT_SECRET_NAMES[type],
           isTriggerAlertEnabled: true,
           channels: [buildProjectAdminsChannel(currentProject.id)]
-        },
+        } as DefaultValues<THoneyTokenForm>),
     reValidateMode: "onChange"
   });
 
   useEffect(() => {
-    if (!deploymentOptions) return;
+    // The account options are cached across forms, so a non-AWS form can see the ones an AWS form loaded.
+    if (!usesDeploymentOptions || !deploymentOptions) return;
     formMethods.clearErrors("managedBy");
     if (formMethods.getFieldState("managedBy").isDirty) return;
 
@@ -195,7 +236,7 @@ const HoneyTokenFormContent = ({
     } else if (isInfisicalCloud() && isDeploymentOptionAvailable(HoneyTokenManagedBy.Instance)) {
       formMethods.setValue("managedBy", HoneyTokenManagedBy.Instance);
     }
-  }, [deploymentOptions]);
+  }, [deploymentOptions, usesDeploymentOptions]);
 
   const saveTriggerAlert = async (
     { honeyTokenId, projectId }: { honeyTokenId: string; projectId: string },
@@ -235,13 +276,8 @@ const HoneyTokenFormContent = ({
     });
   };
 
-  const onSubmit = async ({
-    environment,
-    managedBy,
-    isTriggerAlertEnabled,
-    channels,
-    ...formData
-  }: THoneyTokenForm) => {
+  const onSubmit = async (form: THoneyTokenForm) => {
+    const { environment, isTriggerAlertEnabled, channels, ...formData } = form;
     const canManageAlert = canManageTriggerAlert(permission, {
       environment: environment?.slug,
       secretPath: formData.secretPath
@@ -267,8 +303,15 @@ const HoneyTokenFormContent = ({
     } else {
       const { honeyToken: createdHoneyToken, stackDeployment } = await createHoneyToken.mutateAsync(
         {
-          ...formData,
-          config: { managedBy },
+          type: form.type,
+          name: formData.name,
+          description: formData.description,
+          secretsMapping: formData.secretsMapping,
+          secretPath: formData.secretPath,
+          config: buildHoneyTokenConfig(
+            form.type,
+            form.type === HoneyTokenType.OpenAI ? { ...form, ...form.openaiProject } : form
+          ),
           environment: environment.slug,
           projectId: currentProject.id
         }
@@ -319,7 +362,9 @@ const HoneyTokenFormContent = ({
 
   const isStepValid = async (index: number) => {
     const isValid = await trigger(formTabs[index].fields);
-    if (!isValid || formTabs[index].key !== "configuration") return isValid;
+    if (!isValid || formTabs[index].key !== "configuration" || !usesDeploymentOptions) {
+      return isValid;
+    }
 
     // Without the options the form cannot tell whether the selected AWS account is usable.
     if (!deploymentOptions) {

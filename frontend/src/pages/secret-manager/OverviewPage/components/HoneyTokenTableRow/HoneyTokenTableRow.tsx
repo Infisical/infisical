@@ -53,10 +53,11 @@ import {
   TABLE_ROW_RESOURCE_ICON_CLASS_NAME
 } from "../tableRowActionStyles";
 
-const STATUS_BADGE_VARIANT: Record<string, "success" | "danger" | "neutral"> = {
+const STATUS_BADGE_VARIANT: Record<string, "success" | "danger" | "neutral" | "warning"> = {
   [HoneyTokenStatus.Active]: "success",
   [HoneyTokenStatus.Triggered]: "danger",
-  [HoneyTokenStatus.Revoked]: "neutral"
+  [HoneyTokenStatus.Revoked]: "neutral",
+  [HoneyTokenStatus.Unavailable]: "warning"
 };
 
 const TRIGGERED_STICKY_CELL_CLASS_NAME =
@@ -236,6 +237,7 @@ export const HoneyTokenTableRow = ({
       {honeyToken.status === HoneyTokenStatus.Active && "Active"}
       {honeyToken.status === HoneyTokenStatus.Triggered && "Triggered"}
       {honeyToken.status === HoneyTokenStatus.Revoked && "Revoked"}
+      {honeyToken.status === HoneyTokenStatus.Unavailable && "Unavailable"}
     </Badge>
   );
 

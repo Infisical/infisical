@@ -3,10 +3,15 @@ import { useListAwsHoneyTokenDeploymentOptions } from "@app/hooks/api/honeyToken
 import {
   useCreateHoneyToken,
   useResetHoneyToken,
+  useDeleteHoneyToken,
   useRevokeHoneyToken,
   useUpdateHoneyToken
 } from "@app/hooks/api/honeyTokens/mutations";
-import { useGetHoneyTokenCredentials } from "@app/hooks/api/honeyTokens/queries";
+import {
+  useGetHoneyTokenCredentials,
+  useGetHoneyTokenEvents,
+  useListOpenAIHoneyTokenProjects
+} from "@app/hooks/api/honeyTokens/queries";
 import {
   useDeleteProxiedService,
   useUpdateProxiedService
@@ -64,11 +69,14 @@ export const secretsManagedLive: SecretsManagedAdapter = {
   useReconcileSecretRotation: useReconcileLocalAccountRotation,
   useCheckSecretRotationCredentials: useCheckSecretRotationV2Credentials,
   useHoneyTokenCredentials: useGetHoneyTokenCredentials,
+  useHoneyTokenEvents: useGetHoneyTokenEvents,
+  useOpenAIHoneyTokenProjects: useListOpenAIHoneyTokenProjects,
   useHoneyTokenDeploymentOptions: useListAwsHoneyTokenDeploymentOptions,
   useCreateHoneyToken,
   useUpdateHoneyToken,
   useResetHoneyToken,
   useRevokeHoneyToken,
+  useDeleteHoneyToken,
   useUpdateProxiedService,
   useDeleteProxiedService,
   useSecretSyncs: (projectId, options) =>

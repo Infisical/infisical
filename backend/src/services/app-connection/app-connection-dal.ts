@@ -2,6 +2,7 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import { TableName, TAppConnections } from "@app/db/schemas";
+import { HoneyTokenStatus } from "@app/ee/services/honey-token/honey-token-enums";
 import { buildFindFilter, ormify, prependTableNameToFindFilter, selectAllTableCols } from "@app/lib/knex";
 import { transformUsageToProjects } from "@app/services/app-connection/app-connection-fns";
 
@@ -213,6 +214,15 @@ export const appConnectionDALFactory = (db: TDbClient) => {
     return templates.map((template: { name: string }) => template.name);
   };
 
+  // OpenAI honey tokens keep their connection in config with no foreign key, and revoking or checking them needs it.
+  const countHoneyTokenUsage = async (connectionId: string, tx?: Knex) => {
+    const [{ count }] = await (tx || db.replicaNode())(TableName.HoneyToken)
+      .whereRaw(`"config"->>'connectionId' = ?`, [connectionId])
+      .whereNot("status", HoneyTokenStatus.Revoked)
+      .count<{ count: string }[]>("id as count");
+    return Number(count);
+  };
+
   const lockByIdForUpdate = async (id: string, tx: Knex) =>
     tx(TableName.AppConnection).where({ id }).forUpdate().first<Pick<TAppConnections, "id"> | undefined>("id");
 
@@ -228,6 +238,7 @@ export const appConnectionDALFactory = (db: TDbClient) => {
   return {
     ...appConnectionOrm,
     findDevicePostureUsage,
+    countHoneyTokenUsage,
     lockByIdForUpdate,
     findExistingIdsForKeyShare,
     findAppConnectionUsageById,

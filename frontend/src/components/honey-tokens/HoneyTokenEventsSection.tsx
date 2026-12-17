@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, ReactNode, useState } from "react";
 import { format, formatDistanceToNow } from "date-fns";
 import { ActivityIcon, AlertCircleIcon } from "lucide-react";
 
@@ -24,10 +24,13 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import { HONEY_TOKEN_MAP, THoneyTokenEventColumnDisplay } from "@app/helpers/honeyTokens";
+import { HoneyTokenType } from "@app/hooks/api/honeyTokens/enums";
 import { useGetHoneyTokenEvents } from "@app/hooks/api/honeyTokens/queries";
 
 type Props = {
   honeyTokenId: string;
+  type: HoneyTokenType;
   projectId: string;
 };
 
@@ -51,7 +54,24 @@ const UserAgentCell = ({ userAgent }: { userAgent?: string }) => {
   );
 };
 
-export const HoneyTokenEventsSection = ({ honeyTokenId, projectId }: Props) => {
+const EMPTY_VALUE = "\u2014";
+
+const EVENT_CELLS: Record<THoneyTokenEventColumnDisplay, (value?: string) => ReactNode> = {
+  text: (value) => <TableCell className="whitespace-nowrap">{value ?? EMPTY_VALUE}</TableCell>,
+  ipAddress: (value) => <TableCell>{value ?? EMPTY_VALUE}</TableCell>,
+  identifier: (value) => (
+    <TableCell className="font-mono text-xs">{value ?? EMPTY_VALUE}</TableCell>
+  ),
+  userAgent: (value) => <UserAgentCell userAgent={value} />,
+  relativeTime: (value) => (
+    <TableCell className="whitespace-nowrap">
+      {value ? formatDistanceToNow(new Date(value), { addSuffix: true }) : EMPTY_VALUE}
+    </TableCell>
+  )
+};
+
+export const HoneyTokenEventsSection = ({ honeyTokenId, type, projectId }: Props) => {
+  const { eventColumns } = HONEY_TOKEN_MAP[type];
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(DEFAULT_PER_PAGE);
 
@@ -111,9 +131,9 @@ export const HoneyTokenEventsSection = ({ honeyTokenId, projectId }: Props) => {
             <TableRow>
               <TableHead>Timestamp</TableHead>
               <TableHead>Action</TableHead>
-              <TableHead>Region</TableHead>
-              <TableHead>IP Address</TableHead>
-              <TableHead>User Agent</TableHead>
+              {eventColumns.map((column) => (
+                <TableHead key={column.key}>{column.v3Label}</TableHead>
+              ))}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -138,9 +158,11 @@ export const HoneyTokenEventsSection = ({ honeyTokenId, projectId }: Props) => {
                   <TableCell>
                     {meta?.eventName ? <Badge variant="neutral">{meta.eventName}</Badge> : "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">{meta?.awsRegion ?? "—"}</TableCell>
-                  <TableCell>{meta?.sourceIp ?? "—"}</TableCell>
-                  <UserAgentCell userAgent={meta?.userAgent} />
+                  {eventColumns.map((column) => (
+                    <Fragment key={column.key}>
+                      {EVENT_CELLS[column.display](column.value(event))}
+                    </Fragment>
+                  ))}
                 </TableRow>
               );
             })}

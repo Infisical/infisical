@@ -4,7 +4,7 @@ import { SecretSync } from "@app/hooks/api/secretSyncs/enums";
 
 import type { V4QueryResult } from "../contract";
 import type { ConnectionWithApp, SecretsOptionsAdapter } from "./contract-options";
-import { demoConnectionId } from "./demo-ids";
+import { DEMO_ORG_OPENAI_CONNECTION, demoConnectionId } from "./demo-ids";
 import { DEMO_SYNC_CONNECTIONS } from "./demo-syncs";
 
 const ROTATION_CONNECTION_NAMES: [AppConnection, string[]][] = [
@@ -44,6 +44,15 @@ export const DEMO_ROTATION_CONNECTIONS: ConnectionWithApp[] = ROTATION_CONNECTIO
     names.map((name) => ({ id: demoConnectionId(name), name, app, projectId: "payments-api" }))
 );
 
+const DEMO_ORG_CONNECTIONS: ConnectionWithApp[] = [
+  {
+    id: demoConnectionId(DEMO_ORG_OPENAI_CONNECTION),
+    name: DEMO_ORG_OPENAI_CONNECTION,
+    app: AppConnection.OpenAI,
+    projectId: null
+  }
+];
+
 export const ready = <T>(data: T, enabled = true): V4QueryResult<T> => ({
   data: enabled ? data : undefined,
   isPending: !enabled,
@@ -64,9 +73,11 @@ const DEMO_VERCEL_ENVS = [{ id: "env_demo_qa", slug: "qa", type: "custom" }];
 
 export const secretsOptionsDemo: SecretsOptionsAdapter = {
   useAvailableConnections: (apps) => ({
-    connections: [...DEMO_ROTATION_CONNECTIONS, ...DEMO_SYNC_CONNECTIONS].filter((connection) =>
-      apps.includes(connection.app)
-    ),
+    connections: [
+      ...DEMO_ROTATION_CONNECTIONS,
+      ...DEMO_SYNC_CONNECTIONS,
+      ...DEMO_ORG_CONNECTIONS
+    ].filter((connection) => apps.includes(connection.app)),
     isPending: false
   }),
   useAwsKmsKeys: ({ destination }, options) =>

@@ -55,9 +55,17 @@ import {
   useGetHoneyTokenById,
   useGetHoneyTokenCredentials
 } from "@app/hooks/api/honeyTokens/queries";
+import { THoneyTokenDetails } from "@app/hooks/api/honeyTokens/types";
 
 import { HoneyTokenEventsSection } from "./HoneyTokenEventsSection";
 import { CredentialField } from "./ViewHoneyTokenCredentials/CredentialField";
+
+const DEPLOYMENT_LABELS: Record<HoneyTokenType, (config: THoneyTokenDetails["config"]) => string> =
+  {
+    [HoneyTokenType.AWS]: ({ managedBy }) =>
+      managedBy === HoneyTokenManagedBy.Instance ? "Infisical Managed" : "Self hosted",
+    [HoneyTokenType.OpenAI]: ({ openaiProjectId }) => `OpenAI project ${openaiProjectId ?? ""}`
+  };
 
 type Props = {
   projectId: string;
@@ -124,9 +132,11 @@ const HoneyTokenDetailsContent = ({
 
   const isTriggered = honeyToken.status === HoneyTokenStatus.Triggered;
   const isRevoked = honeyToken.status === HoneyTokenStatus.Revoked;
+  const isUnavailable = honeyToken.status === HoneyTokenStatus.Unavailable;
   const tokenInfo = HONEY_TOKEN_MAP[honeyToken.type as HoneyTokenType];
+  const canReset = tokenInfo?.supportsReset ?? false;
 
-  let statusBadgeVariant: "danger" | "neutral" | "success" = "success";
+  let statusBadgeVariant: "danger" | "neutral" | "success" | "warning" = "success";
   let statusLabel = "Active";
   if (isTriggered) {
     statusBadgeVariant = "danger";
@@ -134,6 +144,9 @@ const HoneyTokenDetailsContent = ({
   } else if (isRevoked) {
     statusBadgeVariant = "neutral";
     statusLabel = "Revoked";
+  } else if (isUnavailable) {
+    statusBadgeVariant = "warning";
+    statusLabel = "Unavailable";
   }
 
   const handleReset = async () => {
@@ -206,9 +219,7 @@ const HoneyTokenDetailsContent = ({
             )}
             <Badge variant="shaded" iconPosition="left">
               <CloudIcon size={13} />
-              {honeyToken.config.managedBy === HoneyTokenManagedBy.Instance
-                ? "Infisical Managed"
-                : "Self hosted"}
+              {DEPLOYMENT_LABELS[honeyToken.type as HoneyTokenType]?.(honeyToken.config)}
             </Badge>
             <Badge variant="shaded" iconPosition="left">
               <HexagonIcon size={13} />
@@ -225,9 +236,28 @@ const HoneyTokenDetailsContent = ({
               <BanIcon />
               <AlertTitle>Honey token revoked</AlertTitle>
               <AlertDescription>
-                The AWS IAM credentials have been revoked and the decoy secrets removed. The honey
-                token record and its events are preserved for audit purposes.
+                {tokenInfo?.revokedNotice} The honey token record and its events are preserved for
+                audit purposes.
               </AlertDescription>
+            </Alert>
+          )}
+
+          {isUnavailable && (
+            <Alert variant="warning">
+              <AlertTriangle />
+              <AlertTitle>Honey token can no longer trigger</AlertTitle>
+              <AlertDescription>
+                {honeyToken.lastCheckError ||
+                  "Infisical can no longer detect use of this honey token. Revoke it and create a new one."}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {!isUnavailable && !isRevoked && honeyToken.lastCheckError && (
+            <Alert variant="warning">
+              <AlertTriangle />
+              <AlertTitle>Use of this honey token isn&apos;t being checked</AlertTitle>
+              <AlertDescription>{honeyToken.lastCheckError}</AlertDescription>
             </Alert>
           )}
 
@@ -236,10 +266,12 @@ const HoneyTokenDetailsContent = ({
               <AlertTriangle />
               <AlertTitle>What to do now?</AlertTitle>
               <AlertDescription className="gap-2">
-                <p>
-                  If this is a false alarm, reset the honey token to return it to active status and
-                  hide past events.
-                </p>
+                {canReset && (
+                  <p>
+                    If this is a false alarm, reset the honey token to return it to active status
+                    and hide past events.
+                  </p>
+                )}
                 <p>
                   If this activity is suspicious, follow your company&apos;s incident response plan,
                   rotate any real secrets stored alongside the honey token, then revoke and replace
@@ -286,12 +318,16 @@ const HoneyTokenDetailsContent = ({
           </ProjectPermissionCan>
         )}
 
-        <HoneyTokenEventsSection honeyTokenId={honeyTokenId} projectId={projectId} />
+        <HoneyTokenEventsSection
+          honeyTokenId={honeyTokenId}
+          type={honeyToken.type as HoneyTokenType}
+          projectId={projectId}
+        />
       </div>
 
       {!isRevoked && (
         <SheetFooter className="shrink-0 items-center border-t">
-          {isTriggered && (
+          {isTriggered && canReset && (
             <ProjectPermissionCan
               I={ProjectPermissionHoneyTokenActions.Reset}
               a={honeyTokenSubject}
@@ -362,9 +398,9 @@ const HoneyTokenDetailsContent = ({
             <AlertDialogDescription asChild>
               <Alert variant="danger" appearance="borderless">
                 <AlertDescription>
-                  This will revoke the AWS IAM credentials and remove the associated decoy secrets
-                  from this environment. The honey token record and its events will be preserved for
-                  audit purposes.
+                  This will revoke the {tokenInfo?.credentialNoun} and remove the associated decoy
+                  secrets from this environment. The honey token record and its events will be
+                  preserved for audit purposes.
                 </AlertDescription>
               </Alert>
             </AlertDialogDescription>

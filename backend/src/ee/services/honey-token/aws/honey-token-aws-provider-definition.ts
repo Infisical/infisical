@@ -8,12 +8,22 @@ import type { THoneyTokenProviderDefinition } from "../honey-token-service-types
 import { AwsHoneyTokenConfigSchema } from "../honey-token-types";
 import { honeyTokenAwsConfigProviderFactory } from "./honey-token-aws-fns";
 import { honeyTokenAwsProviderHooksFactory } from "./honey-token-aws-service";
-import { AwsHoneyTokenCredentialsSchema } from "./honey-token-aws-types";
+import { AwsHoneyTokenCredentialsSchema, AwsHoneyTokenRowConfigSchema } from "./honey-token-aws-types";
 
 export const AWS_HONEY_TOKEN_PROVIDER_DEFINITION: THoneyTokenProviderDefinition<HoneyTokenType.AWS> = {
   type: HoneyTokenType.AWS,
   name: "AWS",
   connectionApp: AppConnection.AWS,
+  supportsReset: true,
+  describeTrigger: ({ honeyTokenName, eventName, sourceIp, region }) => ({
+    message: `Honey token **${honeyTokenName}** was used to call \`${eventName}\` from ${sourceIp ?? "an unknown IP address"}.`,
+    details: [
+      { label: "Source IP", value: sourceIp || "Unknown" },
+      ...(region ? [{ label: "Region", value: region }] : [])
+    ],
+    auditFields: { sourceIp: sourceIp ?? "Unknown", awsRegion: region ?? "" }
+  }),
+  rowConfigSchema: AwsHoneyTokenRowConfigSchema,
   configSchema: AwsHoneyTokenConfigSchema,
   credentialsResponseSchema: z.object({
     type: z.literal(HoneyTokenType.AWS),
