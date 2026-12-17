@@ -2,19 +2,17 @@ import { AxiosError, isAxiosError } from "axios";
 import sodium from "libsodium-wrappers";
 import RE2 from "re2";
 
-import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
 import {
-  getGitHubAppAuthToken,
-  getGitHubGatewayConnectionDetails,
-  getGitHubInstanceApiUrl,
+  GitHubClient,
   GitHubConnectionMethod,
-  makePaginatedGitHubRequest,
   requestWithGitHubGateway,
+  resolveGitHubGatewayConnectionDetails,
+  resolveGitHubInstanceApiUrl,
   TGitHubAppCredentialResolverDeps,
   TGitHubConnection
-} from "@app/services/app-connection/github";
+} from "@app/domains/platform/app-connections/ce/module";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
+import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import {
   GitHubSyncScope,
   GitHubSyncSecretType,
@@ -223,13 +221,13 @@ const requestGitHubSecretsApi = async <T>(
 ) => {
   const { connection, destinationConfig } = secretSync;
 
-  const apiBaseUrl = await getGitHubInstanceApiUrl(connection);
+  const apiBaseUrl = await resolveGitHubInstanceApiUrl(connection);
   const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
     gatewayId: connection.gatewayId,
     gatewayPoolId: connection.gatewayPoolId
   });
   const gatewayConnectionDetails = effectiveGatewayId
-    ? await getGitHubGatewayConnectionDetails(effectiveGatewayId, apiBaseUrl, gatewayConnectionService)
+    ? await resolveGitHubGatewayConnectionDetails(effectiveGatewayId, apiBaseUrl, gatewayConnectionService)
     : undefined;
 
   try {
@@ -263,12 +261,12 @@ const getEncryptedSecrets = async (
   const { destinationConfig, connection } = secretSync;
 
   try {
-    return await makePaginatedGitHubRequest<TGitHubSecret, { secrets: TGitHubSecret[] }>(
-      connection,
+    return await new GitHubClient(connection, {
       gatewayConnectionService,
       gatewayRoutingService,
+      ...gitHubAppDeps
+    }).paginate<TGitHubSecret, { secrets: TGitHubSecret[] }>(
       getGitHubSecretsBasePath(destinationConfig),
-      gitHubAppDeps,
       (data) => data.secrets
     );
   } catch (error) {
@@ -357,7 +355,11 @@ const resolveGitHubSyncConnection = async (
       token = connection.credentials.personalAccessToken;
       break;
     default:
-      token = await getGitHubAppAuthToken(connection, gatewayConnectionService, gatewayRoutingService, gitHubAppDeps);
+      token = await new GitHubClient(connection, {
+        gatewayConnectionService,
+        gatewayRoutingService,
+        ...gitHubAppDeps
+      }).getAppAuthToken();
   }
 
   return { resolvedSync: { ...secretSync, connection }, token };
@@ -365,21 +367,16 @@ const resolveGitHubSyncConnection = async (
 
 export const gitHubPreSaveTransformDestinationConfig: TPreSaveTransformDestinationConfigFn = async (
   { destinationConfig, existingDestinationConfig, connectionId },
-  { appConnectionDAL, kmsDataKeyService }
+  { connectionAccessService }
 ) => {
   // An update that only changes the connection still has to be checked against the stored config
   const effectiveDestinationConfig = destinationConfig ?? existingDestinationConfig;
   if (effectiveDestinationConfig?.secretType !== GitHubSyncSecretType.Codespaces) return destinationConfig;
 
-  const appConnection = await appConnectionDAL.findById(connectionId);
+  const appConnection = await connectionAccessService.reveal(connectionId);
   if (!appConnection) throw new NotFoundError({ message: `Connection with ID '${connectionId}' not found` });
 
-  const credentials = (await decryptAppConnectionCredentials({
-    orgId: appConnection.orgId,
-    encryptedCredentials: appConnection.encryptedCredentials,
-    kmsDataKeyService,
-    projectId: appConnection.projectId
-  })) as TGitHubConnection["credentials"];
+  const credentials = appConnection.credentials as TGitHubConnection["credentials"];
 
   if (isGitHubServerConnection(credentials)) {
     throw new BadRequestError({ message: CODESPACES_ON_GITHUB_SERVER_MESSAGE });

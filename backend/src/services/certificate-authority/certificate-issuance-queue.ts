@@ -1,6 +1,7 @@
 import { DelayedError, Job, UnrecoverableError } from "bullmq";
 
 import { TCertificateRequests, TCertificates } from "@app/db/schemas";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import {
   TGatewayConnectionService,
   TGatewayReadService,
@@ -12,6 +13,7 @@ import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TResolvedCustomExtension } from "@app/services/certificate-common/certificate-extension-fns";
@@ -33,8 +35,6 @@ import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
 
-import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
-import { TAppConnectionServiceFactory } from "../app-connection/app-connection-service";
 import {
   CaOperationFailureStage,
   CertificateIssuanceOperation,
@@ -212,8 +212,10 @@ export type TIssueCertificateFromProfileJobData = {
 
 type TCertificateIssuanceQueueFactoryDep = {
   certificateAuthorityDAL: TCertificateAuthorityDALFactory;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById" | "findExistingIdsForKeyShare">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "saveRefreshedCredentials" | "within" | "connectForProject"
+  >;
   externalCertificateAuthorityDAL: Pick<
     TExternalCertificateAuthorityDALFactory,
     "create" | "update" | "findOne" | "findExternalCaConfigurationForUpdate"
@@ -265,8 +267,7 @@ export type TCertificateIssuanceQueueFactory = ReturnType<typeof certificateIssu
 
 export const certificateIssuanceQueueFactory = ({
   certificateAuthorityDAL,
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   externalCertificateAuthorityDAL,
   certificateDAL,
   projectDAL,
@@ -296,8 +297,7 @@ export const certificateIssuanceQueueFactory = ({
   oidcIssuerService
 }: TCertificateIssuanceQueueFactoryDep) => {
   const acmeFns = AcmeCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -317,8 +317,7 @@ export const certificateIssuanceQueueFactory = ({
   });
 
   const azureAdCsFns = AzureAdCsCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -333,8 +332,7 @@ export const certificateIssuanceQueueFactory = ({
   });
 
   const adcsFns = ADCSCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -349,8 +347,7 @@ export const certificateIssuanceQueueFactory = ({
   });
 
   const awsPcaFns = AwsPcaCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -363,8 +360,7 @@ export const certificateIssuanceQueueFactory = ({
   });
 
   const gcpCasFns = GcpCasCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -377,8 +373,7 @@ export const certificateIssuanceQueueFactory = ({
   });
 
   const digicertFns = DigiCertCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -397,8 +392,7 @@ export const certificateIssuanceQueueFactory = ({
   });
 
   const digicertDomainValidation = digiCertDomainValidationFactory({
-    appConnectionDAL,
-    kmsDataKeyService,
+    connectionAccessService,
     instanceConfigService,
     oidcIssuerService,
     gatewayConnectionService,
@@ -407,8 +401,7 @@ export const certificateIssuanceQueueFactory = ({
   });
 
   const godaddyFns = GoDaddyCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -419,8 +412,7 @@ export const certificateIssuanceQueueFactory = ({
   });
 
   const zerosslFns = ZeroSslCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -437,8 +429,7 @@ export const certificateIssuanceQueueFactory = ({
   });
 
   const awsAcmPublicCaFns = AwsAcmPublicCaCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -451,8 +442,7 @@ export const certificateIssuanceQueueFactory = ({
   });
 
   const venafiTppFns = VenafiTppCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -1447,8 +1437,7 @@ export const certificateIssuanceQueueFactory = ({
                   }
                 })
                 .catch(async (error: unknown) => {
-                  if (!isReissueHandedOff || error instanceof BadRequestError)
-                    throw withDomainValidationFailures(error);
+                  if (!isReissueHandedOff || isBadRequestError(error)) throw withDomainValidationFailures(error);
                   logger.warn(
                     error,
                     `DigiCert did not confirm the reissue, leaving it to the order poller [certificateRequestId=${certificateRequestId}] [orderId=${renewalOfOrderId}]`

@@ -1,8 +1,6 @@
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { delay } from "@app/lib/delay";
 import { normalizeDnsName } from "@app/lib/dns-update";
 import { logger } from "@app/lib/logger";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
 
 import { DNS_CNAME_RECORD_PROVIDERS } from "../dns-providers/dns-cname-records";
 import { TDnsTxtRecordProviderDeps } from "../dns-providers/dns-txt-records";
@@ -77,18 +75,17 @@ export const matchZeroSslDcvRecords = (
 
 export const zeroSslDomainValidationFactory = (
   deps: TDnsTxtRecordProviderDeps & {
-    kmsDataKeyService: TKmsDataKeyService;
     onCleanupFailed?: (records: TZeroSslDcvRecord[]) => Promise<void>;
   }
 ) => {
-  const { appConnectionDAL, kmsDataKeyService } = deps;
+  const { connectionAccessService } = deps;
 
   const $resolveConnection = async (appConnectionId: string) => {
-    const appConnection = await appConnectionDAL.findById(appConnectionId);
+    const appConnection = await connectionAccessService.reveal(appConnectionId);
     if (!appConnection) {
       throw new Error(`DNS App Connection with ID '${appConnectionId}' no longer exists`);
     }
-    return decryptAppConnection(appConnection, kmsDataKeyService);
+    return appConnection;
   };
 
   const $applyToDcvRecords = async (

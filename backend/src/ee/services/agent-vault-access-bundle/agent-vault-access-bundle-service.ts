@@ -514,6 +514,10 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     canReadHooks: permission.can({
       action: ProjectPermissionAgentVaultHookActions.Read,
       subject: ProjectPermissionSub.AgentVaultHooks
+    }),
+    canSeeGrants: permission.can({
+      action: ProjectPermissionAgentVaultAccessBundleActions.ManageMembers,
+      subject: ProjectPermissionSub.AgentVaultAccessBundles
     })
   });
 
@@ -1428,6 +1432,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     allowedMethods,
     allowedPathPrefixes,
     allowedTools,
+    responseMasking,
     credential,
     customHeaders,
     substitutions,
@@ -1454,6 +1459,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       allowedTools,
       customHeaders,
       substitutions,
+      responseMasking,
       serverUrl,
       transport,
       host,
@@ -1598,6 +1604,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
             allowedMethods: allowedMethods ?? null,
             allowedPathPrefixes: allowedPathPrefixes ?? null,
             allowedTools: allowedTools ?? null,
+            responseMasking: responseMasking ?? null,
             credentialType: credential.type,
             credentialConfig,
             encryptedCredential,
@@ -1710,6 +1717,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     allowedMethods: sentAllowedMethods,
     allowedPathPrefixes: sentAllowedPathPrefixes,
     allowedTools: sentAllowedTools,
+    responseMasking: sentResponseMasking,
     substitutions: sentSubstitutions,
     hook,
     ...rest
@@ -1742,7 +1750,8 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         allowedPathPrefixes: sentAllowedPathPrefixes,
         allowedTools: sentAllowedTools,
         customHeaders: sentCustomHeaders,
-        substitutions: sentSubstitutions
+        substitutions: sentSubstitutions,
+        responseMasking: sentResponseMasking
       },
       service.hostPattern ?? null
     );
@@ -1761,7 +1770,8 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       });
     }
     const requestedHostPattern = sentFields.hostPattern ?? undefined;
-    const { allowedMethods, allowedPathPrefixes, allowedTools, customHeaders, substitutions } = sentFields;
+    const { allowedMethods, allowedPathPrefixes, allowedTools, customHeaders, substitutions, responseMasking } =
+      sentFields;
     const serverUrl = sentFields.serverUrl ?? undefined;
     const transport = sentFields.transport ?? undefined;
     const host = sentFields.host ?? undefined;
@@ -1775,6 +1785,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
       allowedTools,
       customHeaders,
       substitutions,
+      responseMasking,
       serverUrl,
       transport,
       host,
@@ -2349,6 +2360,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
           allowedMethods !== undefined ||
           allowedPathPrefixes !== undefined ||
           allowedTools !== undefined ||
+          responseMasking !== undefined ||
           Object.keys(reconciled.credentialUpdate).length > 0 ||
           serviceHook !== undefined;
 
@@ -2364,6 +2376,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
                 ...(allowedMethods === undefined ? {} : { allowedMethods }),
                 ...(allowedPathPrefixes === undefined ? {} : { allowedPathPrefixes }),
                 ...(allowedTools === undefined ? {} : { allowedTools }),
+                ...(responseMasking === undefined ? {} : { responseMasking }),
                 ...reconciled.credentialUpdate,
                 ...serviceHook?.columns
               },
@@ -2572,6 +2585,7 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         allowedMethods,
         allowedPathPrefixes,
         allowedTools,
+        responseMasking,
         customHeaders,
         substitutions,
         hookChange: result.hookChange
@@ -2901,9 +2915,11 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
     visibility: ReturnType<typeof serviceVisibilityOf>
   ) => {
     const serviceIds = services.map((service) => service.id);
-    const [transformations, bundlesByService, statuses] = await Promise.all([
+    const [transformations, bundlesByService, grantsByService, accessByService, statuses] = await Promise.all([
       loadTransformations(services, undefined, { withVariableReferences: visibility.canReadVariables }),
       agentVaultServiceDAL.findBundlesForServices(serviceIds, reach.accessBundleIds),
+      visibility.canSeeGrants ? agentVaultServiceDAL.countGrantsForServices(projectId, serviceIds) : undefined,
+      visibility.canSeeGrants ? agentVaultServiceDAL.countAccessForServices(projectId, serviceIds) : undefined,
       owner && serviceIds.length
         ? agentVaultPersonalValueService.findStatusesForOwner({
             projectId,
@@ -2921,6 +2937,12 @@ export const agentVaultAccessBundleServiceFactory = (deps: TAgentVaultAccessBund
         status: statuses.find((entry) => entry.serviceId === service.id)
       }),
       accessBundles: bundlesByService.get(service.id) ?? [],
+      ...(grantsByService && {
+        directGrantCounts: grantsByService.get(service.id) ?? { users: 0, groups: 0, machineIdentities: 0 }
+      }),
+      ...(accessByService && {
+        accessCounts: accessByService.get(service.id) ?? { users: 0, groups: 0, machineIdentities: 0 }
+      }),
       ...(grantedIds && { isGranted: grantedIds.includes(service.id) })
     }));
   };

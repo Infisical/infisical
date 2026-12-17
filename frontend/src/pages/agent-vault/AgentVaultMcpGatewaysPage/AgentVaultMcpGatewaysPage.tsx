@@ -198,7 +198,7 @@ export const AgentVaultMcpGatewaysPage = () => {
         scope={ProjectType.AgentVault}
         icon={GlobeIcon}
         title="MCP Gateways"
-        description="Manage the MCP gateways that apps like Claude and ChatGPT connect to."
+        description="Manage the MCP gateways that let agents access your MCP services via one URL."
       />
 
       <Card>

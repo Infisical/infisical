@@ -43,7 +43,7 @@ const RootCreateIdentitySheet = ({
   const { data: organization } = access.useOrganization(orgId);
   const create = access.useCreateOrgIdentity();
   const addUniversalAuth = access.useAddIdentityUniversalAuth();
-  const rbacGate = useCustomRoleGate("organization.org-identity");
+  const rbacGate = useCustomRoleGate("organization.create-org-identity-sheet");
   const defaultRole = organization
     ? (findOrgMembershipRole(roles, organization.defaultMembershipRole)?.slug ?? "")
     : "";
@@ -133,7 +133,7 @@ const RootCreateIdentitySheet = ({
           </SheetBody>
           <SheetFooter>
             <Inline gap={8} justify="end">
-              <Button variant="outline" onClick={() => close(false)}>
+              <Button variant="ghost" onClick={() => close(false)}>
                 Cancel
               </Button>
               <Button variant="primary" type="submit" form="create-org-identity" loading={pending}>
@@ -179,7 +179,7 @@ const SubOrgAddIdentitySheet = ({
   const addUniversalAuth = access.useAddIdentityUniversalAuth();
   const link = access.useCreateOrgIdentityMembership();
   const [draft, setDraft] = useState(EMPTY_SUB_ORG_IDENTITY);
-  const rbacGate = useCustomRoleGate("organization.org-identity");
+  const rbacGate = useCustomRoleGate("organization.create-org-identity-sheet");
   const { data: available = [], isPending: availablePending } = access.useAvailableOrgIdentities({
     enabled: open && draft.mode === "assign"
   });

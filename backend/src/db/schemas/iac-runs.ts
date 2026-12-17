@@ -39,7 +39,8 @@ export const IacRunsSchema = z.object({
   startedAt: z.date().nullable().optional(),
   finishedAt: z.date().nullable().optional(),
   createdAt: z.date(),
-  updatedAt: z.date()
+  updatedAt: z.date(),
+  stackId: z.string().uuid()
 });
 
 export type TIacRuns = z.infer<typeof IacRunsSchema>;

@@ -2,6 +2,11 @@ import { AxiosError } from "axios";
 import { Connection as JsforceConnection } from "jsforce";
 
 import {
+  resolveSalesforcePath,
+  SALESFORCE_API_VERSION,
+  SalesforceClient
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   TRotationFactory,
   TRotationFactoryGetSecretsPayload,
   TRotationFactoryIssueCredentials,
@@ -11,11 +16,6 @@ import {
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { safeRequest } from "@app/lib/validator";
-import {
-  getSalesforceConnectionAccessToken,
-  resolveSalesforcePath,
-  SALESFORCE_API_VERSION
-} from "@app/services/app-connection/salesforce/salesforce-connection-fns";
 
 import {
   TSalesforceConsumersResponse,
@@ -35,7 +35,7 @@ export const salesforceOauthCredentialsRotationFactory: TRotationFactory<
   } = secretRotation;
 
   const $authedRequest = async () => {
-    const { accessToken, instanceUrl } = await getSalesforceConnectionAccessToken(connection.credentials);
+    const { accessToken, instanceUrl } = await new SalesforceClient(connection).getAccessToken();
     return {
       instanceUrl,
       headers: {
@@ -132,7 +132,7 @@ export const salesforceOauthCredentialsRotationFactory: TRotationFactory<
     // every consumer key/secret pair on the app — including ones Infisical was managing —
     // without leaving stale credentials behind, which DELETE on the staged-credentials URL
     // does not reliably guarantee for the currently-active credential.
-    const { accessToken, instanceUrl } = await getSalesforceConnectionAccessToken(connection.credentials);
+    const { accessToken, instanceUrl } = await new SalesforceClient(connection).getAccessToken();
 
     const conn = new JsforceConnection({
       instanceUrl,

@@ -675,7 +675,7 @@ const useDeleteAgentVaultAccessBundle = (projectId: string) => {
       queryClient.invalidateQueries({
         queryKey: agentVaultKeys.skills(orgId, projectId)
       });
-      // The services it held list it, and the sidebar's setup count covers it.
+      // The services it held list it, in the Access column and on members' Services page.
       queryClient.invalidateQueries({
         queryKey: agentVaultKeys.services(orgId, projectId)
       });

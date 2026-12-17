@@ -69,6 +69,10 @@ import {
   AGENT_VAULT_NATIVE_MESSAGES
 } from "@app/ee/services/agent-vault/agent-vault-native-config-schemas";
 import { agentVaultPathPrefixListSchema } from "@app/ee/services/agent-vault/agent-vault-path-prefix-schemas";
+import {
+  AgentVaultResponseMaskingPreset,
+  agentVaultResponseMaskingSchema
+} from "@app/ee/services/agent-vault/agent-vault-response-masking-schemas";
 import { agentVaultMcpServerUrlSchema } from "@app/ee/services/agent-vault/agent-vault-service-type-fns";
 import { agentVaultAllowedToolsSchema } from "@app/ee/services/agent-vault/agent-vault-tool-name-schemas";
 import {
@@ -702,6 +706,19 @@ export const AgentVaultAllowedPathPrefixesSchema = agentVaultPathPrefixListSchem
 
 export const AgentVaultAllowedToolsSchema = agentVaultAllowedToolsSchema.describe(AGENT_VAULT.SERVICE.allowedTools);
 
+export const AgentVaultResponseMaskingSchema = agentVaultResponseMaskingSchema.describe(
+  AGENT_VAULT.SERVICE.responseMasking
+);
+
+export const AgentVaultResponseMaskingReadSchema = z
+  .object({
+    presets: z.nativeEnum(AgentVaultResponseMaskingPreset).array().describe(AGENT_VAULT.SERVICE.responseMaskingPresets),
+    patterns: z.string().array().describe(AGENT_VAULT.SERVICE.responseMaskingPatterns),
+    jsonKeys: z.string().array().describe(AGENT_VAULT.SERVICE.responseMaskingJsonKeys)
+  })
+  .nullable()
+  .describe(AGENT_VAULT.SERVICE.responseMasking);
+
 export const AgentVaultCustomHeadersInputSchema = AgentVaultCustomHeaderInputSchema.array()
   .max(AGENT_VAULT_MAX_CUSTOM_HEADERS)
   .superRefine(addDuplicateCustomHeaderNameIssues)
@@ -814,7 +831,8 @@ const hiddenHttpMcpCreateFields = {
   allowedPathPrefixes: AgentVaultAllowedPathPrefixesSchema.optional().describe(openApiHidden()),
   allowedTools: AgentVaultAllowedToolsSchema.optional().describe(openApiHidden()),
   customHeaders: AgentVaultCustomHeadersInputSchema.optional().describe(openApiHidden()),
-  substitutions: AgentVaultSubstitutionsInputSchema.optional().describe(openApiHidden())
+  substitutions: AgentVaultSubstitutionsInputSchema.optional().describe(openApiHidden()),
+  responseMasking: AgentVaultResponseMaskingSchema.optional().describe(openApiHidden())
 };
 
 // GET returns these as null or empty for a database or SSH service.
@@ -826,7 +844,8 @@ const hiddenHttpMcpUpdateFields = {
   allowedPathPrefixes: AgentVaultAllowedPathPrefixesSchema.optional().describe(openApiHidden()),
   allowedTools: AgentVaultAllowedToolsSchema.optional().describe(openApiHidden()),
   customHeaders: AgentVaultCustomHeadersUpdateSchema.optional().describe(openApiHidden()),
-  substitutions: AgentVaultSubstitutionsUpdateSchema.optional().describe(openApiHidden())
+  substitutions: AgentVaultSubstitutionsUpdateSchema.optional().describe(openApiHidden()),
+  responseMasking: AgentVaultResponseMaskingSchema.optional().describe(openApiHidden())
 };
 
 const nativeServiceTitles = {
@@ -901,6 +920,7 @@ export const AgentVaultCreateServiceBodySchema = z.discriminatedUnion("type", [
       credential: AgentVaultCredentialInputSchema.describe(AGENT_VAULT.SERVICE.httpCredential),
       customHeaders: AgentVaultCustomHeadersInputSchema.optional(),
       substitutions: AgentVaultSubstitutionsInputSchema.optional(),
+      responseMasking: AgentVaultResponseMaskingSchema.optional(),
       ...hookCreateField,
       serverUrl: AgentVaultServerUrlSchema.optional().describe(openApiHidden()),
       transport: AgentVaultMcpTransportSchema.optional().describe(openApiHidden()),
@@ -918,6 +938,7 @@ export const AgentVaultCreateServiceBodySchema = z.discriminatedUnion("type", [
       credential: AgentVaultMcpCredentialInputSchema.describe(AGENT_VAULT.SERVICE.mcpCredential),
       allowedTools: AgentVaultAllowedToolsSchema.optional(),
       customHeaders: AgentVaultCustomHeadersInputSchema.optional(),
+      responseMasking: AgentVaultResponseMaskingSchema.optional(),
       ...hookCreateField,
       hostPattern: AgentVaultHostPatternSchema.optional().describe(openApiHidden()),
       allowedMethods: AgentVaultAllowedMethodsSchema.optional().describe(openApiHidden()),
@@ -949,6 +970,7 @@ export const AgentVaultUpdateServiceBodySchema = z
         credential: AgentVaultCredentialUpdateSchema.optional().describe(AGENT_VAULT.SERVICE.httpCredential),
         customHeaders: AgentVaultCustomHeadersUpdateSchema.optional(),
         substitutions: AgentVaultSubstitutionsUpdateSchema.optional(),
+        responseMasking: AgentVaultResponseMaskingSchema.optional(),
         ...hookUpdateField,
         serverUrl: AgentVaultServerUrlSchema.nullable().optional().describe(openApiHidden()),
         transport: AgentVaultMcpTransportSchema.nullable().optional().describe(openApiHidden()),
@@ -968,6 +990,7 @@ export const AgentVaultUpdateServiceBodySchema = z
         credential: AgentVaultMcpCredentialUpdateSchema.optional().describe(AGENT_VAULT.SERVICE.mcpCredential),
         allowedTools: AgentVaultAllowedToolsSchema.optional(),
         customHeaders: AgentVaultCustomHeadersUpdateSchema.optional(),
+        responseMasking: AgentVaultResponseMaskingSchema.optional(),
         ...hookUpdateField,
         hostPattern: AgentVaultHostPatternSchema.optional().describe(openApiHidden()),
         allowedMethods: AgentVaultAllowedMethodsSchema.optional().describe(openApiHidden()),
@@ -1104,6 +1127,7 @@ const nativeInlineArm = <T extends TNativeServiceType>(type: T) =>
       allowedTools: AgentVaultAllowedToolsSchema.optional().describe(openApiHidden()),
       customHeaders: AgentVaultInlineCustomHeadersInputSchema.optional().describe(openApiHidden()),
       substitutions: AgentVaultInlineSubstitutionsInputSchema.optional().describe(openApiHidden()),
+      responseMasking: AgentVaultResponseMaskingSchema.optional().describe(openApiHidden()),
       ...(type === AgentVaultServiceType.Ssh
         ? { database: hiddenNativeCreateFields.database, tls: hiddenNativeCreateFields.tls }
         : nativeDatabaseCreateFields(type)),
@@ -1137,6 +1161,7 @@ const AgentVaultInlineServiceInputSchema = z.discriminatedUnion("type", [
       credential: inlineCredentialInputSchema({ mcp: false }),
       customHeaders: AgentVaultInlineCustomHeadersInputSchema.optional(),
       substitutions: AgentVaultInlineSubstitutionsInputSchema.optional(),
+      responseMasking: AgentVaultResponseMaskingSchema.optional(),
       ...inlineHookField,
       serverUrl: AgentVaultServerUrlSchema.optional().describe(openApiHidden()),
       transport: AgentVaultMcpTransportSchema.optional().describe(openApiHidden()),
@@ -1153,6 +1178,7 @@ const AgentVaultInlineServiceInputSchema = z.discriminatedUnion("type", [
       transport: AgentVaultMcpTransportSchema,
       credential: inlineCredentialInputSchema({ mcp: true }).describe(AGENT_VAULT.SESSION.inlineMcpCredential),
       customHeaders: AgentVaultInlineCustomHeadersInputSchema.optional(),
+      responseMasking: AgentVaultResponseMaskingSchema.optional(),
       ...inlineHookField,
       hostPattern: AgentVaultHostPatternSchema.optional().describe(openApiHidden()),
       allowedMethods: AgentVaultAllowedMethodsSchema.optional().describe(openApiHidden()),
@@ -1267,14 +1293,16 @@ const serviceResponseTypeFields = {
     type: z.literal(AgentVaultServiceType.Http).describe(AGENT_VAULT.SERVICE.type),
     hostPattern: z.string().describe(AGENT_VAULT.SERVICE.hostPatternRead),
     allowedMethods: z.nativeEnum(AgentVaultHttpMethod).array().nullable().describe(AGENT_VAULT.SERVICE.allowedMethods),
-    allowedPathPrefixes: z.string().array().nullable().describe(AGENT_VAULT.SERVICE.allowedPathPrefixes)
+    allowedPathPrefixes: z.string().array().nullable().describe(AGENT_VAULT.SERVICE.allowedPathPrefixes),
+    responseMasking: AgentVaultResponseMaskingReadSchema
   },
   [AgentVaultServiceType.Mcp]: {
     type: z.literal(AgentVaultServiceType.Mcp).describe(AGENT_VAULT.SERVICE.type),
     serverUrl: z.string().describe(AGENT_VAULT.SERVICE.serverUrlRead),
     transport: z.nativeEnum(AgentVaultMcpTransport).describe(AGENT_VAULT.SERVICE.transportRead),
     hostPattern: z.string().describe(AGENT_VAULT.SERVICE.mcpHostPatternRead),
-    allowedTools: z.string().array().nullable().describe(AGENT_VAULT.SERVICE.allowedTools)
+    allowedTools: z.string().array().nullable().describe(AGENT_VAULT.SERVICE.allowedTools),
+    responseMasking: AgentVaultResponseMaskingReadSchema
   },
   [AgentVaultServiceType.Postgres]: {
     type: z.literal(AgentVaultServiceType.Postgres).describe(AGENT_VAULT.SERVICE.type),
@@ -1860,12 +1888,33 @@ const projectServiceAccessBundlesSchema = z
 
 const projectServiceIsGrantedSchema = z.boolean().optional().describe(AGENT_VAULT.SERVICE.isGranted);
 
+const projectServiceDirectGrantsSchema = z
+  .object({
+    users: z.number().int().describe(AGENT_VAULT.SERVICE.directGrantUsers),
+    groups: z.number().int().describe(AGENT_VAULT.SERVICE.directGrantGroups),
+    machineIdentities: z.number().int().describe(AGENT_VAULT.SERVICE.directGrantMachineIdentities)
+  })
+  .optional()
+  .describe(AGENT_VAULT.SERVICE.directGrantCounts);
+
+const projectServiceAccessSchema = z
+  .object({
+    users: z.number().int().describe(AGENT_VAULT.SERVICE.accessUsers),
+    groups: z.number().int().describe(AGENT_VAULT.SERVICE.accessGroups),
+    machineIdentities: z.number().int().describe(AGENT_VAULT.SERVICE.accessMachineIdentities)
+  })
+  .optional()
+  .describe(AGENT_VAULT.SERVICE.accessCounts);
+
 // A service in the project, with the access bundles it is in. Only reads carry the caller's own setup status and
-// whether they hold a grant on the service itself, and only an admin's carry variableReferences.
+// whether they hold a grant on the service itself, only an admin's carry variableReferences, and only a reader who can
+// manage members gets directGrantCounts and accessCounts.
 export const AgentVaultProjectServiceSchema = agentVaultServiceResponseSchema(
   {
     accessBundles: projectServiceAccessBundlesSchema,
     isGranted: projectServiceIsGrantedSchema,
+    directGrantCounts: projectServiceDirectGrantsSchema,
+    accessCounts: projectServiceAccessSchema,
     personalValues: AgentVaultPersonalValuesSchema.nullable().optional()
   },
   { optionalVariableReferences: true }
@@ -1876,6 +1925,8 @@ export const AgentVaultListedProjectServiceSchema = agentVaultServiceResponseSch
   {
     accessBundles: projectServiceAccessBundlesSchema,
     isGranted: projectServiceIsGrantedSchema,
+    directGrantCounts: projectServiceDirectGrantsSchema,
+    accessCounts: projectServiceAccessSchema,
     personalValues: AgentVaultListedPersonalValuesSchema.nullable().optional()
   },
   { optionalVariableReferences: true }

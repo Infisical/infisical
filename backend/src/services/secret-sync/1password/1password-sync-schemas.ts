@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -43,7 +43,7 @@ export const UpdateOnePassSyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const OnePassSyncListItemSchema = z
   .object({
     name: z.literal("1Password"),
-    connection: z.literal(AppConnection.OnePass),
+    connection: z.literal(AppConnectionProvider.OnePass),
     destination: z.literal(SecretSync.OnePass),
     canImportSecrets: z.literal(true),
     canRemoveSecretsOnDeletion: z.literal(true)

@@ -23,14 +23,13 @@ import {
   Skeleton
 } from "@app/components/v3";
 import { useOrganization, useProject, useSubscription } from "@app/context";
+import { sanitizeDuplicateRolePermissions } from "@app/helpers/duplicateProjectRole";
 import { getProjectBaseURL } from "@app/helpers/project";
 import { useScopeVariant } from "@app/hooks";
 import { useCreateProjectRole, useGetProjectRoleBySlug } from "@app/hooks/api";
 import { TProjectRole } from "@app/hooks/api/roles/types";
 import { usePopUp } from "@app/hooks/usePopUp";
 import { slugSchema } from "@app/lib/schemas";
-
-import { sanitizeDuplicateRolePermissions } from "./DuplicateProjectRoleModal.utils";
 
 type Props = {
   isOpen: boolean;

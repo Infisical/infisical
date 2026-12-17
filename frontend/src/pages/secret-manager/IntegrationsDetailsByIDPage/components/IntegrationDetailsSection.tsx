@@ -3,9 +3,8 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { format } from "date-fns";
 import { twMerge } from "tailwind-merge";
 
+import { integrationSlugNameMapping } from "@app/helpers/integrationNames";
 import { TIntegrationWithEnv } from "@app/hooks/api/integrations/types";
-
-import { integrationSlugNameMapping } from "../IntegrationsDetailsByIDPage.utils";
 
 type Props = {
   integration: TIntegrationWithEnv;

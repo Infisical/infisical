@@ -176,7 +176,7 @@ const TagDialog = ({
         </form>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
+            <Button variant="ghost">Cancel</Button>
           </DialogClose>
           <Button type="submit" form={formId} loading={pending}>
             {tag ? "Save" : "Create tag"}

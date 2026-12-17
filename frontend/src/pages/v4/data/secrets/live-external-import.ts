@@ -3,6 +3,9 @@ import { useImportDopplerSecrets, useImportVaultSecrets } from "@app/hooks/api/m
 import {
   useGetDopplerConfigs,
   useGetDopplerProjects,
+  useGetVaultDatabaseRoles,
+  useGetVaultKubernetesRoles,
+  useGetVaultLdapRoles,
   useGetVaultMounts,
   useGetVaultNamespaces,
   useGetVaultSecretPaths
@@ -11,6 +14,9 @@ import {
 import type { SecretsExternalImportAdapter } from "./contract-external-import";
 
 export const secretsExternalImportLive: SecretsExternalImportAdapter = {
+  useVaultDatabaseRoles: useGetVaultDatabaseRoles,
+  useVaultLdapRoles: useGetVaultLdapRoles,
+  useVaultKubernetesRoles: useGetVaultKubernetesRoles,
   useImportConnections: (app, projectId, options) =>
     useListAvailableAppConnections(app, projectId, { enabled: options?.enabled }),
   useVaultNamespaces: useGetVaultNamespaces,

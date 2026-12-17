@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -42,7 +42,7 @@ export const UpdateDatabricksSyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const DatabricksSyncListItemSchema = z
   .object({
     name: z.literal("Databricks"),
-    connection: z.literal(AppConnection.Databricks),
+    connection: z.literal(AppConnectionProvider.Databricks),
     destination: z.literal(SecretSync.Databricks),
     canImportSecrets: z.literal(false),
     canRemoveSecretsOnDeletion: z.literal(true)

@@ -54,7 +54,7 @@ Every sidecar starts its proxy from the same proxy token, so you create the prox
 - The **Admin** role in an [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership)
 - An [access bundle](/documentation/platform/agent-vault/access-bundles) with a service for each key the agent uses, including its model provider's key, such as **Anthropic** for Claude Code (see the [quickstart](/documentation/platform/agent-vault/quickstart))
 - A [Modal](https://modal.com) account, with a [Modal token](https://modal.com/docs/reference/cli/token) on the machine that runs your code (run `modal setup`, or set `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET`)
-- The Modal SDK for your language: the [`modal`](https://pypi.org/project/modal/) package for Python, the [`modal`](https://www.npmjs.com/package/modal) package for TypeScript, or the [Modal Go SDK](https://pkg.go.dev/github.com/modal-labs/modal-client/go)
+- The Modal SDK for your language: the [`modal`](https://pypi.org/project/modal/) package (1.7.0 or later) for Python, the [`modal`](https://www.npmjs.com/package/modal) package (0.12.0 or later) for TypeScript, or the [Modal Go SDK](https://pkg.go.dev/github.com/modal-labs/modal-client/go) (0.12.0 or later)
 - The Infisical SDK for your language: the [Python SDK](/sdks/languages/python), the [Node.js SDK](/sdks/languages/node), or the [Go SDK](/sdks/languages/go)
 
 ## Step 1: Set up Agent Vault
@@ -247,8 +247,10 @@ def run_agent(prompt: str) -> str:
             app=app,
             image=image,
             timeout=15 * 60,
-            # An empty allowlist blocks the internet but not the sidecar.
-            outbound_cidr_allowlist=[],
+            # Blocks the internet but not the sidecar.
+            outbound_policy=modal.OutboundPolicy(
+                routes=[modal.OutboundRoute.any().block()]
+            ),
         )
         # The agent reaches the proxy at agent-proxy:17323. Nothing outside the
         # sandbox can reach it.
@@ -294,7 +296,7 @@ def run_agent(prompt: str) -> str:
 ```typescript TypeScript expandable
 // runAgent.ts
 import { InfisicalSDK } from "@infisical/sdk";
-import type { Sandbox } from "modal";
+import { OutboundPolicy, OutboundRoute, type Sandbox } from "modal";
 
 import { app, image, modal } from "./sandboxImage.js";
 
@@ -347,8 +349,10 @@ export async function runAgent(prompt: string): Promise<string> {
     sandbox = await modal.sandboxes.create(app, image, {
       command: ["sleep", "infinity"],
       timeoutMs: 15 * 60 * 1000,
-      // An empty allowlist blocks the internet but not the sidecar.
-      outboundCidrAllowlist: [],
+      // Blocks the internet but not the sidecar.
+      outboundPolicy: new OutboundPolicy({
+        routes: [OutboundRoute.any().block()],
+      }),
     });
     // The agent reaches the proxy at agent-proxy:17323. Nothing outside the
     // sandbox can reach it.
@@ -478,8 +482,12 @@ func runAgent(ctx context.Context, mc *modal.Client, app *modal.App, image *moda
 	sandbox, err = mc.Sandboxes.Create(ctx, app, image, &modal.SandboxCreateParams{
 		Command: []string{"sleep", "infinity"},
 		Timeout: 15 * time.Minute,
-		// An empty allowlist blocks the internet but not the sidecar.
-		OutboundCIDRAllowlist: &modal.Allowlist{},
+		// Blocks the internet but not the sidecar.
+		OutboundPolicy: &modal.OutboundPolicy{
+			Routes: []modal.OutboundRoute{
+				modal.OutboundRouteAny{Redirect: modal.OutboundBlock{}},
+			},
+		},
 	})
 	if err != nil {
 		return "", err
@@ -620,10 +628,7 @@ To check which requests the agent made, [set up session logs](/documentation/pla
 
 ### Network access from the sandbox
 
-The agent's container can't connect to the internet directly, but it has two kinds of network access:
-
-- **DNS:** Modal answers DNS lookups in a sandbox even with an empty allowlist, so the agent can look up hostnames
-- **Hosts through the proxy:** under the default [traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), **Any host**, the proxy forwards the agent's requests to any host on the internet (to allow only the hosts that services in the session's access bundle cover, set the traffic policy to **Service hosts only** and add any other hosts the agent needs, such as `registry.npmjs.org`, to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions))
+The agent's container blocks direct internet connections and external DNS lookups, so the agent can only reach the internet through the proxy. Under the default [traffic policy](/documentation/platform/agent-vault/proxies#traffic-policy), **Any host**, the proxy forwards the agent's requests to any host on the internet (to allow only the hosts that services in the session's access bundle cover, set the traffic policy to **Service hosts only** and add any other hosts the agent needs, such as `registry.npmjs.org`, to the proxy's [exceptions](/documentation/platform/agent-vault/proxies#exceptions)).
 
 ### Compromised sandboxes
 

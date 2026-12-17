@@ -41,6 +41,7 @@ import {
   TableRow
 } from "@app/components/v3";
 import { useProject } from "@app/context";
+import { getSecretSyncDestinationColValues } from "@app/helpers/secretSyncDestination";
 import { SECRET_SYNC_MAP } from "@app/helpers/secretSyncs";
 import {
   getUserTablePreference,
@@ -57,7 +58,6 @@ import {
   useUpdateSecretSync
 } from "@app/hooks/api/secretSyncs";
 
-import { getSecretSyncDestinationColValues } from "./helpers";
 import { SecretSyncRow } from "./SecretSyncRow";
 
 enum SecretSyncsOrderBy {

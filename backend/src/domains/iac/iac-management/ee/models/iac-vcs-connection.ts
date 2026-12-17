@@ -27,8 +27,6 @@ export const vcsSourceLinks = (source: {
 };
 
 const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const MAX_TRIGGER_PATHS = 50;
-const MAX_TRIGGER_PATH_LENGTH = 512;
 
 export type TIacVcsConnectionRecord = {
   id: string;
@@ -37,14 +35,13 @@ export type TIacVcsConnectionRecord = {
   appConnectionId: string;
   repository: string;
   branch: string;
-  triggerPaths: string[];
   speculativePlansEnabled: boolean;
   postPlanComments: boolean;
 };
 
 type TIacVcsSettings = Pick<
   TIacVcsConnectionRecord,
-  "appConnectionId" | "repository" | "branch" | "triggerPaths" | "speculativePlansEnabled" | "postPlanComments"
+  "appConnectionId" | "repository" | "branch" | "speculativePlansEnabled" | "postPlanComments"
 >;
 
 const validate = (settings: TIacVcsSettings): TIacVcsSettings => {
@@ -54,41 +51,7 @@ const validate = (settings: TIacVcsSettings): TIacVcsSettings => {
   }
   const branch = settings.branch.trim();
   if (!branch) throw new RuleViolationError({ message: "A branch to track is required" });
-  const triggerPaths = [
-    ...new Set(
-      settings.triggerPaths
-        .map((path) =>
-          path
-            .trim()
-            .replace(/^\/+/, "")
-            // `modules/**` is how other tools spell "everything under modules", so it is read as that prefix.
-            .replace(/\/\*{1,2}$/, "")
-        )
-        .filter(Boolean)
-    )
-  ];
-  const pattern = triggerPaths.find((path) => /[*?]/.test(path));
-  if (pattern) {
-    throw new RuleViolationError({
-      message: `'${pattern}' is a pattern. A trigger path is a file or a directory, such as modules/network, and matches everything under it.`
-    });
-  }
-  if (triggerPaths.length > MAX_TRIGGER_PATHS) {
-    throw new RuleViolationError({ message: `At most ${MAX_TRIGGER_PATHS} trigger paths are allowed` });
-  }
-  if (triggerPaths.some((path) => path.length > MAX_TRIGGER_PATH_LENGTH)) {
-    throw new RuleViolationError({
-      message: `A trigger path cannot be longer than ${MAX_TRIGGER_PATH_LENGTH} characters`
-    });
-  }
-  return { ...settings, repository, branch, triggerPaths };
-};
-
-// A trigger path is a directory prefix (`modules/network`) or a file. No globs: a prefix covers what teams ask for
-// and cannot be written in a way that silently matches nothing.
-const isUnder = (file: string, triggerPath: string) => {
-  const prefix = triggerPath.replace(/\/+$/, "");
-  return file === prefix || file.startsWith(`${prefix}/`);
+  return { ...settings, repository, branch };
 };
 
 export class IacVcsConnection {
@@ -141,16 +104,9 @@ export class IacVcsConnection {
     return this.record.repository.toLowerCase() === repository.toLowerCase();
   }
 
-  // `changedPaths` is null when the provider could not list them (a push with too many commits), which runs.
-  matchesPush(input: { branch: string; changedPaths: string[] | null }): boolean {
-    if (input.branch !== this.record.branch) return false;
-    if (this.record.triggerPaths.length === 0 || input.changedPaths === null) return true;
-    return input.changedPaths.some((file) => this.record.triggerPaths.some((path) => isUnder(file, path)));
-  }
-
   // A pull request from a fork runs code its author controls with this project's variables, so it never plans.
-  matchesPullRequest(input: { baseBranch: string; isFromFork: boolean }): boolean {
-    return this.record.speculativePlansEnabled && !input.isFromFork && input.baseBranch === this.record.branch;
+  plansPullRequest(input: { isFromFork: boolean }): boolean {
+    return this.record.speculativePlansEnabled && !input.isFromFork;
   }
 
   update(settings: TIacVcsSettings): void {
