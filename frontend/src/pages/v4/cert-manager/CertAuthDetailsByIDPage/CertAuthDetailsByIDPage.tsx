@@ -40,11 +40,11 @@ import { useV4Adapter } from "../../data/adapters";
 import type { CaPlan, TCaCertificateVersion } from "../../data/certificate-authorities/contract";
 import { orgHref, v4Path } from "../../links";
 import { InstallCaCertificateSheet } from "../CertificateAuthoritiesPage/install/install-certificate-sheet";
-import { CA_DOCS, caBlock, useCaScope } from "../CertificateAuthoritiesPage/scope";
+import { CA_DOCS, caBlock, caDeleteBlock, useCaScope } from "../CertificateAuthoritiesPage/scope";
 import { CaStatusBadge, DeleteCaDialog } from "../CertificateAuthoritiesPage/shared";
 import { CertManagerNotSetUp } from "../components/certificate";
 import { CrossSignedCertificateCard } from "./cross-signed";
-import { CaDetailsCard } from "./details-card";
+import { CaDetailsCard, CaSettingsCard } from "./details-card";
 import { GenerateRootCertificateDialog, RenewCaDialog } from "./renew-dialogs";
 import { RenewalCard } from "./renewal";
 import { CrlList, RevocationCard } from "./revocation";
@@ -190,6 +190,7 @@ const CaHeader = ({
   ca,
   org,
   block,
+  deleteBlocked,
   renewal,
   signingConfig,
   onPopup
@@ -197,6 +198,7 @@ const CaHeader = ({
   ca: TInternalCertificateAuthority;
   org: string;
   block: Block;
+  deleteBlocked?: string;
   renewal?: TCaAutoRenewalConfig;
   signingConfig?: TCaSigningConfig | null;
   onPopup: (popup: Popup) => void;
@@ -221,7 +223,7 @@ const CaHeader = ({
             <DropdownMenuContent align="end">
               <DropdownMenuItem
                 variant="destructive"
-                disabledReason={block(ProjectPermissionCertificateAuthorityActions.Delete)}
+                disabledReason={deleteBlocked}
                 onSelect={() => onPopup("delete")}
               >
                 <Icon name="trash" />
@@ -373,6 +375,7 @@ const CaDetail = ({
         ca={ca}
         org={org}
         block={block}
+        deleteBlocked={caDeleteBlock(permission, ca)}
         renewal={renewal}
         signingConfig={signingConfig}
         onPopup={setPopup}
@@ -390,6 +393,7 @@ const CaDetail = ({
           readBlock={block(ProjectPermissionCertificateAuthorityActions.Read)}
         />
         {renewal && renewable && <RenewalCard ca={ca} renewal={renewal} />}
+        <CaSettingsCard ca={ca} />
         <CrossSignedCertificateCard
           ca={ca}
           entitled={Boolean(plan?.pkiCrossSignedCa)}
