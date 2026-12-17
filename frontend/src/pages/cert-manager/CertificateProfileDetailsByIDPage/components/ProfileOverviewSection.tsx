@@ -1,4 +1,3 @@
-import { subject } from "@casl/ability";
 import { Link } from "@tanstack/react-router";
 import { format } from "date-fns";
 import {
@@ -11,7 +10,6 @@ import {
 } from "lucide-react";
 
 import { copyToClipboardOrNotify } from "@app/components/notifications";
-import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Badge,
   Card,
@@ -34,14 +32,14 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { useOrganization } from "@app/context";
-import {
-  ProjectPermissionCertificateProfileActions,
-  ProjectPermissionSub
-} from "@app/context/ProjectPermissionContext/types";
 import { useTimedReset } from "@app/hooks";
 import { EXTERNAL_CA_TYPE_NAME_MAP } from "@app/hooks/api/ca/constants";
 import { useGetInternalCaById } from "@app/hooks/api/ca/queries";
 import { IssuerType, TCertificateProfileWithDetails } from "@app/hooks/api/certificateProfiles";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
+
+import { BlockedActionTooltip } from "../../CertificatesPage/components/BlockedActionTooltip";
+import { usePkiDetailGates } from "../../components/PkiResourceAccess";
 
 type Props = {
   profile: TCertificateProfileWithDetails;
@@ -58,6 +56,10 @@ export const ProfileOverviewSection = ({ profile, onEdit, onDelete, backContext 
   const [, isCopyingId, setCopyTextId] = useTimedReset<string>({
     initialState: "Copy ID to clipboard"
   });
+  const { editReason, deleteReason } = usePkiDetailGates(
+    PkiResourceType.CertificateProfile,
+    profile.id
+  );
 
   const isSelfSigned = profile.issuerType === IssuerType.SELF_SIGNED;
   const isInternalCa = !isSelfSigned && !profile.certificateAuthority?.isExternal;
@@ -79,28 +81,27 @@ export const ProfileOverviewSection = ({ profile, onEdit, onDelete, backContext 
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent className="min-w-40" align="end" sideOffset={2}>
-              <ProjectPermissionCan
-                I={ProjectPermissionCertificateProfileActions.Edit}
-                a={subject(ProjectPermissionSub.CertificateProfiles, { slug: profile.slug })}
-              >
-                {(canEdit) => (
-                  <DropdownMenuItem isDisabled={!canEdit} onClick={onEdit}>
-                    <PencilIcon />
-                    Edit Profile
-                  </DropdownMenuItem>
-                )}
-              </ProjectPermissionCan>
-              <ProjectPermissionCan
-                I={ProjectPermissionCertificateProfileActions.Delete}
-                a={subject(ProjectPermissionSub.CertificateProfiles, { slug: profile.slug })}
-              >
-                {(canDelete) => (
-                  <DropdownMenuItem variant="danger" isDisabled={!canDelete} onClick={onDelete}>
-                    <Trash2Icon />
-                    Delete Profile
-                  </DropdownMenuItem>
-                )}
-              </ProjectPermissionCan>
+              <BlockedActionTooltip reason={editReason}>
+                <DropdownMenuItem
+                  isDisabled={Boolean(editReason)}
+                  isDisabledFocusable={Boolean(editReason)}
+                  onClick={onEdit}
+                >
+                  <PencilIcon />
+                  Edit Profile
+                </DropdownMenuItem>
+              </BlockedActionTooltip>
+              <BlockedActionTooltip reason={deleteReason}>
+                <DropdownMenuItem
+                  variant="danger"
+                  isDisabled={Boolean(deleteReason)}
+                  isDisabledFocusable={Boolean(deleteReason)}
+                  onClick={onDelete}
+                >
+                  <Trash2Icon />
+                  Delete Profile
+                </DropdownMenuItem>
+              </BlockedActionTooltip>
             </DropdownMenuContent>
           </DropdownMenu>
         </CardAction>

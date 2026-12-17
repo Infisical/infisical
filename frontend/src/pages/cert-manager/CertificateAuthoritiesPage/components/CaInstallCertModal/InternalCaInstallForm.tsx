@@ -29,6 +29,7 @@ import {
   useListWorkspaceCas
 } from "@app/hooks/api";
 import { caTypeToNameMap } from "@app/hooks/api/ca/constants";
+import { useListCasByProjectId } from "@app/hooks/api/ca/queries";
 import { isCompositeAlgorithm } from "@app/hooks/api/certificates/constants";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 
@@ -49,7 +50,7 @@ const getMiddleDate = (date1: Date, date2: Date) => {
 };
 
 const schema = z.object({
-  parentCaId: z.string(),
+  parentCaId: z.string().min(1, "Select a parent CA"),
   notAfter: z.string().trim().refine(isValidDate, { message: "Invalid date format" }),
   maxPathLength: z.string()
 });
@@ -67,6 +68,8 @@ export const InternalCaInstallForm = ({ caId, handlePopUpToggle }: Props) => {
     projectId: currentProject.id,
     status: CaStatus.ACTIVE
   });
+  // Signing an intermediate needs Admin or Operator on the parent CA.
+  const { data: editableCas } = useListCasByProjectId({ editableOnly: true });
   const { data: ca } = useGetInternalCaById(caId);
 
   const { mutateAsync: generateCaCertificate } = useGenerateCaCertificate();
@@ -90,31 +93,34 @@ export const InternalCaInstallForm = ({ caId, handlePopUpToggle }: Props) => {
   }, []);
 
   const isCompositeCa = Boolean(ca && isCompositeAlgorithm(ca.configuration.keyAlgorithm));
-  const parentCaOptions = useMemo(
-    () =>
-      (cas || []).filter((c) => {
-        const isParentCaNotSelf = c.id !== ca?.id;
-        const isParentCaActive = c.status === CaStatus.ACTIVE;
-        const isParentCaAllowedChildrenCas = c.maxPathLength && c.maxPathLength !== 0;
-        const isParentCaKeyCompatible = !isCompositeCa || isCompositeAlgorithm(c.keyAlgorithm);
+  const eligibleParentCas = useMemo(() => {
+    const editableCaIds = new Set((editableCas || []).map((c) => c.id));
+    return (cas || []).filter((c) => {
+      const isParentCaNotSelf = c.id !== ca?.id;
+      const isParentCaActive = c.status === CaStatus.ACTIVE;
+      const isParentCaAllowedChildrenCas = c.maxPathLength && c.maxPathLength !== 0;
 
-        return (
-          isParentCaNotSelf &&
-          isParentCaActive &&
-          isParentCaAllowedChildrenCas &&
-          isParentCaKeyCompatible
-        );
-      }),
-    [cas, ca, isCompositeCa]
+      return (
+        isParentCaNotSelf &&
+        isParentCaActive &&
+        isParentCaAllowedChildrenCas &&
+        editableCaIds.has(c.id)
+      );
+    });
+  }, [cas, editableCas, ca]);
+  const parentCaOptions = useMemo(
+    () => eligibleParentCas.filter((c) => !isCompositeCa || isCompositeAlgorithm(c.keyAlgorithm)),
+    [eligibleParentCas, isCompositeCa]
   );
 
-  useEffect(() => {
-    if (parentCaOptions.length) {
-      setValue("parentCaId", parentCaOptions[0].id);
-    }
-  }, [parentCaOptions, setValue]);
-
   const parentCaId = watch("parentCaId");
+
+  useEffect(() => {
+    if (parentCaOptions.some((option) => option.id === parentCaId)) return;
+    setValue("parentCaId", parentCaOptions[0]?.id ?? "");
+  }, [parentCaOptions, parentCaId, setValue]);
+
+  const areParentCasLoaded = Boolean(cas && editableCas);
 
   const { data: parentCa } = useGetInternalCaById(parentCaId);
 
@@ -192,11 +198,20 @@ export const InternalCaInstallForm = ({ caId, handlePopUpToggle }: Props) => {
                   ))}
                 </SelectContent>
               </Select>
-              {isCompositeCa && cas && parentCaOptions.length === 0 && (
+              {areParentCasLoaded && eligibleParentCas.length === 0 && (
                 <FieldDescription>
-                  A composite CA needs a composite parent CA. Create a composite root CA first.
+                  No active parent CA available. You need Operator or Admin access on a parent CA,
+                  or create a root CA first.
                 </FieldDescription>
               )}
+              {areParentCasLoaded &&
+                isCompositeCa &&
+                eligibleParentCas.length > 0 &&
+                parentCaOptions.length === 0 && (
+                  <FieldDescription>
+                    A composite CA needs a composite parent CA. Create a composite root CA first.
+                  </FieldDescription>
+                )}
               <FieldError errors={[error]} />
             </Field>
           )}

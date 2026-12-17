@@ -15,7 +15,9 @@ import {
   TCertificateProfileWithDetails,
   useListCertificateProfiles
 } from "@app/hooks/api/certificateProfiles";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
+import { usePkiRowGates } from "../../../components/PkiResourceAccess";
 import { ProfileRow } from "./ProfileRow";
 
 interface Props {
@@ -26,6 +28,7 @@ interface Props {
 
 export const ProfileList = ({ onEditProfile, onCloneProfile, onDeleteProfile }: Props) => {
   const { currentProject } = useProject();
+  const gates = usePkiRowGates(PkiResourceType.CertificateProfile);
 
   const { data, isLoading } = useListCertificateProfiles({
     limit: 100,
@@ -75,6 +78,7 @@ export const ProfileList = ({ onEditProfile, onCloneProfile, onDeleteProfile }: 
           <TableHead>Name</TableHead>
           <TableHead>Issuing CA</TableHead>
           <TableHead>Certificate Policy</TableHead>
+          <TableHead>Access</TableHead>
           <TableHead className="w-5" />
         </TableRow>
       </TableHeader>
@@ -83,6 +87,11 @@ export const ProfileList = ({ onEditProfile, onCloneProfile, onDeleteProfile }: 
           <ProfileRow
             key={profile.id}
             profile={profile}
+            role={gates.role(profile.id)}
+            isProjectAdmin={gates.isProjectAdmin}
+            isAccessLoading={gates.isLoading}
+            editReason={gates.editReason(profile.id)}
+            deleteReason={gates.deleteReason(profile.id)}
             onEditProfile={onEditProfile}
             onCloneProfile={onCloneProfile}
             onDeleteProfile={onDeleteProfile}

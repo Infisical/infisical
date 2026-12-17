@@ -1,4 +1,4 @@
-import { AccessScope, ProjectType, ResourceMembershipRole, ResourceType } from "@app/db/schemas";
+import { AccessScope, ProjectMembershipRole, ProjectType, ResourceMembershipRole, ResourceType } from "@app/db/schemas";
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
 import type { TReadOptions } from "@app/domains/lib/data-access";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
@@ -100,7 +100,7 @@ export class PkiResourcePermissionService implements TPkiResourcePermissionServi
       })
     ]);
 
-    const isProjectAdmin = projectMembership.active().some((g) => !g.isCustom() && g.builtInSlug() === "admin");
+    const isProjectAdmin = projectMembership.hasActiveRole(ProjectMembershipRole.Admin);
     const now = new Date();
     const rolesByResourceId: Record<string, "admin" | "operator"> = {};
     for (const membership of memberships) {

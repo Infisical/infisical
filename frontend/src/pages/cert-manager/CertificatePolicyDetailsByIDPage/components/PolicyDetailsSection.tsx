@@ -1,9 +1,7 @@
-import { subject } from "@casl/ability";
 import { format } from "date-fns";
 import { CheckIcon, ClipboardListIcon, EllipsisIcon, PencilIcon, Trash2Icon } from "lucide-react";
 
 import { copyToClipboardOrNotify } from "@app/components/notifications";
-import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Card,
   CardAction,
@@ -24,12 +22,12 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import {
-  ProjectPermissionCertificatePolicyActions,
-  ProjectPermissionSub
-} from "@app/context/ProjectPermissionContext/types";
 import { useTimedReset } from "@app/hooks";
 import { TCertificatePolicy } from "@app/hooks/api/certificatePolicies";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
+
+import { BlockedActionTooltip } from "../../CertificatesPage/components/BlockedActionTooltip";
+import { usePkiDetailGates } from "../../components/PkiResourceAccess";
 
 type Props = {
   policy: TCertificatePolicy;
@@ -41,6 +39,10 @@ export const PolicyDetailsSection = ({ policy, onEdit, onDelete }: Props) => {
   const [, isCopyingId, setCopyTextId] = useTimedReset<string>({
     initialState: "Copy ID to clipboard"
   });
+  const { editReason, deleteReason } = usePkiDetailGates(
+    PkiResourceType.CertificatePolicy,
+    policy.id
+  );
 
   return (
     <Card className="w-full">
@@ -55,28 +57,27 @@ export const PolicyDetailsSection = ({ policy, onEdit, onDelete }: Props) => {
               </IconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent className="min-w-40" align="end" sideOffset={2}>
-              <ProjectPermissionCan
-                I={ProjectPermissionCertificatePolicyActions.Edit}
-                a={subject(ProjectPermissionSub.CertificatePolicies, { name: policy.name })}
-              >
-                {(canEdit) => (
-                  <DropdownMenuItem isDisabled={!canEdit} onClick={onEdit}>
-                    <PencilIcon />
-                    Edit Policy
-                  </DropdownMenuItem>
-                )}
-              </ProjectPermissionCan>
-              <ProjectPermissionCan
-                I={ProjectPermissionCertificatePolicyActions.Delete}
-                a={subject(ProjectPermissionSub.CertificatePolicies, { name: policy.name })}
-              >
-                {(canDelete) => (
-                  <DropdownMenuItem variant="danger" isDisabled={!canDelete} onClick={onDelete}>
-                    <Trash2Icon />
-                    Delete Policy
-                  </DropdownMenuItem>
-                )}
-              </ProjectPermissionCan>
+              <BlockedActionTooltip reason={editReason}>
+                <DropdownMenuItem
+                  isDisabled={Boolean(editReason)}
+                  isDisabledFocusable={Boolean(editReason)}
+                  onClick={onEdit}
+                >
+                  <PencilIcon />
+                  Edit Policy
+                </DropdownMenuItem>
+              </BlockedActionTooltip>
+              <BlockedActionTooltip reason={deleteReason}>
+                <DropdownMenuItem
+                  variant="danger"
+                  isDisabled={Boolean(deleteReason)}
+                  isDisabledFocusable={Boolean(deleteReason)}
+                  onClick={onDelete}
+                >
+                  <Trash2Icon />
+                  Delete Policy
+                </DropdownMenuItem>
+              </BlockedActionTooltip>
             </DropdownMenuContent>
           </DropdownMenu>
         </CardAction>

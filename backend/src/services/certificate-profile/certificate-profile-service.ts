@@ -1002,15 +1002,8 @@ export const certificateProfileServiceFactory = ({
       action: PkiResourcePermissionActions.Edit
     });
 
-    const finalCertificatePolicyId =
-      data.certificatePolicyId !== undefined ? data.certificatePolicyId : existingProfile.certificatePolicyId;
+    const finalCertificatePolicyId = existingProfile.certificatePolicyId;
     const finalCertificatePolicy = await certificatePolicyDAL.findById(finalCertificatePolicyId);
-    if (
-      data.certificatePolicyId &&
-      (!finalCertificatePolicy || finalCertificatePolicy.projectId !== existingProfile.projectId)
-    ) {
-      throw certificatePolicyNotFoundError(data.certificatePolicyId);
-    }
 
     if (data.slug && data.slug !== existingProfile.slug) {
       const conflictingProfile = await certificateProfileDAL.findBySlugAndProjectId(
@@ -1026,11 +1019,7 @@ export const certificateProfileServiceFactory = ({
 
     const finalIssuerType = data.issuerType || existingProfile.issuerType;
     const finalEnrollmentType = data.enrollmentType || existingProfile.enrollmentType;
-    const finalCaId = data.caId !== undefined ? data.caId : existingProfile.caId;
-
-    if (data.caId !== undefined) {
-      await validateCaProjectMatch(data.caId, existingProfile.projectId, certificateAuthorityDAL);
-    }
+    const finalCaId = existingProfile.caId;
 
     validateIssuerTypeConstraints(finalIssuerType, finalEnrollmentType, finalCaId ?? null, existingProfile.caId);
 
@@ -1092,16 +1081,11 @@ export const certificateProfileServiceFactory = ({
 
     await validateProfileCustomExtensions({
       certificatePolicyId: finalCertificatePolicyId,
-      caId: data.caId !== undefined ? data.caId : existingProfile.caId,
+      caId: finalCaId,
       defaults: finalDefaults
     });
 
-    if (
-      finalCaId !== existingProfile.caId ||
-      finalCertificatePolicyId !== existingProfile.certificatePolicyId ||
-      data.defaults !== undefined ||
-      finalEnrollmentType !== existingProfile.enrollmentType
-    ) {
+    if (data.defaults !== undefined || finalEnrollmentType !== existingProfile.enrollmentType) {
       await validateDefaultsAgainstCa(
         {
           signatureAlgorithm: finalDefaults?.signatureAlgorithm,
@@ -1114,10 +1098,7 @@ export const certificateProfileServiceFactory = ({
       );
     }
 
-    const updatedData =
-      finalIssuerType === IssuerType.SELF_SIGNED && existingProfile.caId ? { ...data, caId: null } : data;
-
-    const { estConfig, apiConfig, acmeConfig, scepConfig, ...profileUpdateData } = updatedData;
+    const { estConfig, apiConfig, acmeConfig, scepConfig, ...profileUpdateData } = data;
 
     let estUpdateData:
       | { disableBootstrapCaValidation: boolean; hashedPassphrase?: string; encryptedCaChain?: Buffer }

@@ -341,4 +341,34 @@ describe("PkiResourcePermissionService", () => {
       })
     ).rejects.toThrow(/not a member of Certificate Manager/);
   });
+
+  test("agrees on isProjectAdmin between getMyResourceRoles and getCallerCapabilities for a custom project role slugged admin", async () => {
+    const { projects, service, userActor, userId, orgId, projectId } = arrange();
+    const customAdminRole = await projects.seed.role({ owner: { projectId }, slug: ProjectMembershipRole.Admin });
+    await projects.seed.membership({
+      scope: AccessScope.Project,
+      orgId,
+      projectId,
+      actor: { userId },
+      roles: [{ role: "custom", customRoleId: customAdminRole.id }]
+    });
+    const resourceId = randomUUID();
+
+    const [myRoles, caps] = await Promise.all([
+      service.getMyResourceRoles({
+        actor: userActor(),
+        projectId,
+        resourceType: ResourceType.CertificateAuthority
+      }),
+      service.getCallerCapabilities({
+        actor: userActor(),
+        projectId,
+        resourceType: ResourceType.CertificateAuthority,
+        resourceId
+      })
+    ]);
+
+    expect(myRoles.isProjectAdmin).toBe(true);
+    expect(caps.isProjectAdmin).toBe(true);
+  });
 });

@@ -217,11 +217,9 @@ export const CertManagerNav = ({
       <SidebarCollapsibleGroup label="Code Signing">
         <ProjectNavList items={codeSigningItems} onSubmenuOpen={onSubmenuOpen} />
       </SidebarCollapsibleGroup>
-      {isCertManagerAdmin ? (
-        <SidebarCollapsibleGroup label="Certificate Resources">
-          <ProjectNavList items={certificateResourcesItems} onSubmenuOpen={onSubmenuOpen} />
-        </SidebarCollapsibleGroup>
-      ) : null}
+      <SidebarCollapsibleGroup label="Certificate Resources">
+        <ProjectNavList items={certificateResourcesItems} onSubmenuOpen={onSubmenuOpen} />
+      </SidebarCollapsibleGroup>
       {isCertManagerAdmin && hasAnyLegacy ? (
         <SidebarCollapsibleGroup label="Legacy" defaultOpen={false}>
           <ProjectNavList items={legacyItems} onSubmenuOpen={onSubmenuOpen} />

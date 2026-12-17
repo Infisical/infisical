@@ -1,5 +1,4 @@
 import { useCallback } from "react";
-import { subject } from "@casl/ability";
 import {
   CheckIcon,
   CopyIcon,
@@ -10,7 +9,6 @@ import {
 } from "lucide-react";
 
 import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
-import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,13 +32,13 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { useProject } from "@app/context";
-import {
-  ProjectPermissionCertificatePolicyActions,
-  ProjectPermissionSub
-} from "@app/context/ProjectPermissionContext/types";
 import { getInstancePinningLink } from "@app/helpers/project";
 import { useToggle } from "@app/hooks";
 import { TCertificatePolicy, useListCertificatePolicies } from "@app/hooks/api/certificatePolicies";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
+
+import { BlockedActionTooltip } from "../../../CertificatesPage/components/BlockedActionTooltip";
+import { PkiResourceRoleBadge, usePkiRowGates } from "../../../components/PkiResourceAccess";
 
 interface Props {
   onEditPolicy: (policy: TCertificatePolicy) => void;
@@ -50,6 +48,7 @@ interface Props {
 export const PolicyList = ({ onEditPolicy, onDeletePolicy }: Props) => {
   const { currentProject } = useProject();
   const [isIdCopied, setIsIdCopied] = useToggle(false);
+  const gates = usePkiRowGates(PkiResourceType.CertificatePolicy);
 
   const { data, isLoading } = useListCertificatePolicies({
     limit: 100,
@@ -107,100 +106,101 @@ export const PolicyList = ({ onEditPolicy, onDeletePolicy }: Props) => {
         <TableRow>
           <TableHead>Name</TableHead>
           <TableHead>Created</TableHead>
+          <TableHead>Access</TableHead>
           <TableHead className="w-5" />
         </TableRow>
       </TableHeader>
       <TableBody>
-        {policies.map((policy) => (
-          <TableRow key={policy.id} linked>
-            <TableCell>
-              <div className="flex items-center gap-2">
-                <RowLink
-                  {...getInstancePinningLink(
-                    currentProject.orgId,
-                    currentProject,
-                    `certificate-policies/${policy.id}`
-                  )!}
-                  className="hover:underline"
-                >
-                  {policy.name}
-                </RowLink>
-                {policy.description && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <InfoIcon className="size-3.5 text-muted" />
-                    </TooltipTrigger>
-                    <TooltipContent>{policy.description}</TooltipContent>
-                  </Tooltip>
-                )}
-              </div>
-            </TableCell>
-            <TableCell>
-              <span className="text-sm">{formatDate(policy.createdAt)}</span>
-            </TableCell>
-            <TableCell className="text-right" data-row-interactive>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <IconButton variant="ghost" size="xs" aria-label="Policy actions">
-                    <MoreHorizontalIcon />
-                  </IconButton>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent className="min-w-40" align="end" sideOffset={2}>
-                  <DropdownMenuItem
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleCopyId(policy.id);
-                    }}
+        {policies.map((policy) => {
+          const editReason = gates.editReason(policy.id);
+          const deleteReason = gates.deleteReason(policy.id);
+
+          return (
+            <TableRow key={policy.id} linked>
+              <TableCell>
+                <div className="flex items-center gap-2">
+                  <RowLink
+                    {...getInstancePinningLink(
+                      currentProject.orgId,
+                      currentProject,
+                      `certificate-policies/${policy.id}`
+                    )!}
+                    className="hover:underline"
                   >
-                    {isIdCopied ? <CheckIcon /> : <CopyIcon />}
-                    Copy Policy ID
-                  </DropdownMenuItem>
-                  <ProjectPermissionCan
-                    I={ProjectPermissionCertificatePolicyActions.Edit}
-                    a={subject(ProjectPermissionSub.CertificatePolicies, {
-                      name: policy.name
-                    })}
-                  >
-                    {(isAllowed) =>
-                      isAllowed && (
-                        <DropdownMenuItem
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onEditPolicy(policy);
-                          }}
-                        >
-                          <PencilIcon />
-                          Edit Policy
-                        </DropdownMenuItem>
-                      )
-                    }
-                  </ProjectPermissionCan>
-                  <ProjectPermissionCan
-                    I={ProjectPermissionCertificatePolicyActions.Delete}
-                    a={subject(ProjectPermissionSub.CertificatePolicies, {
-                      name: policy.name
-                    })}
-                  >
-                    {(isAllowed) =>
-                      isAllowed && (
-                        <DropdownMenuItem
-                          variant="danger"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onDeletePolicy(policy);
-                          }}
-                        >
-                          <Trash2Icon />
-                          Delete Policy
-                        </DropdownMenuItem>
-                      )
-                    }
-                  </ProjectPermissionCan>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </TableCell>
-          </TableRow>
-        ))}
+                    {policy.name}
+                  </RowLink>
+                  {policy.description && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <InfoIcon className="size-3.5 text-muted" />
+                      </TooltipTrigger>
+                      <TooltipContent>{policy.description}</TooltipContent>
+                    </Tooltip>
+                  )}
+                </div>
+              </TableCell>
+              <TableCell>
+                <span className="text-sm">{formatDate(policy.createdAt)}</span>
+              </TableCell>
+              <TableCell data-row-interactive>
+                <PkiResourceRoleBadge
+                  resourceType={PkiResourceType.CertificatePolicy}
+                  resourceId={policy.id}
+                  role={gates.role(policy.id)}
+                  isProjectAdmin={gates.isProjectAdmin}
+                  isLoading={gates.isLoading}
+                />
+              </TableCell>
+              <TableCell className="text-right" data-row-interactive>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <IconButton variant="ghost" size="xs" aria-label="Policy actions">
+                      <MoreHorizontalIcon />
+                    </IconButton>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent className="min-w-40" align="end" sideOffset={2}>
+                    <DropdownMenuItem
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleCopyId(policy.id);
+                      }}
+                    >
+                      {isIdCopied ? <CheckIcon /> : <CopyIcon />}
+                      Copy Policy ID
+                    </DropdownMenuItem>
+                    <BlockedActionTooltip reason={editReason}>
+                      <DropdownMenuItem
+                        isDisabled={Boolean(editReason)}
+                        isDisabledFocusable={Boolean(editReason)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEditPolicy(policy);
+                        }}
+                      >
+                        <PencilIcon />
+                        Edit Policy
+                      </DropdownMenuItem>
+                    </BlockedActionTooltip>
+                    <BlockedActionTooltip reason={deleteReason}>
+                      <DropdownMenuItem
+                        variant="danger"
+                        isDisabled={Boolean(deleteReason)}
+                        isDisabledFocusable={Boolean(deleteReason)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeletePolicy(policy);
+                        }}
+                      >
+                        <Trash2Icon />
+                        Delete Policy
+                      </DropdownMenuItem>
+                    </BlockedActionTooltip>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </TableCell>
+            </TableRow>
+          );
+        })}
       </TableBody>
     </Table>
   );

@@ -1,6 +1,5 @@
 /* eslint-disable no-nested-ternary */
 import { useCallback } from "react";
-import { subject } from "@casl/ability";
 import { Link } from "@tanstack/react-router";
 import {
   CheckIcon,
@@ -37,15 +36,34 @@ import { useToggle } from "@app/hooks";
 import { useGetInternalCaById } from "@app/hooks/api/ca/queries";
 import { useGetCertificatePolicyById } from "@app/hooks/api/certificatePolicies";
 import { IssuerType, TCertificateProfile } from "@app/hooks/api/certificateProfiles";
+import { PkiResourceRole, PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
+
+import { BlockedActionTooltip } from "../../../CertificatesPage/components/BlockedActionTooltip";
+import { PkiResourceRoleBadge } from "../../../components/PkiResourceAccess";
 
 interface Props {
   profile: TCertificateProfile;
+  role?: PkiResourceRole;
+  isProjectAdmin: boolean;
+  isAccessLoading: boolean;
+  editReason?: string;
+  deleteReason?: string;
   onEditProfile: (profile: TCertificateProfile) => void;
   onCloneProfile: (profile: TCertificateProfile) => void;
   onDeleteProfile: (profile: TCertificateProfile) => void;
 }
 
-export const ProfileRow = ({ profile, onEditProfile, onCloneProfile, onDeleteProfile }: Props) => {
+export const ProfileRow = ({
+  profile,
+  role,
+  isProjectAdmin,
+  isAccessLoading,
+  editReason,
+  deleteReason,
+  onEditProfile,
+  onCloneProfile,
+  onDeleteProfile
+}: Props) => {
   const { currentProject } = useProject();
   const isInternalCa = !profile.certificateAuthority?.isExternal;
   const { data: caData } = useGetInternalCaById(isInternalCa ? (profile.caId ?? "") : "");
@@ -114,6 +132,15 @@ export const ProfileRow = ({ profile, onEditProfile, onCloneProfile, onDeletePro
           {policyData?.name || profile.certificatePolicyId}
         </Link>
       </TableCell>
+      <TableCell data-row-interactive>
+        <PkiResourceRoleBadge
+          resourceType={PkiResourceType.CertificateProfile}
+          resourceId={profile.id}
+          role={role}
+          isProjectAdmin={isProjectAdmin}
+          isLoading={isAccessLoading}
+        />
+      </TableCell>
       <TableCell className="text-right" data-row-interactive>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -126,24 +153,19 @@ export const ProfileRow = ({ profile, onEditProfile, onCloneProfile, onDeletePro
               {isIdCopied ? <CheckIcon /> : <CopyIcon />}
               Copy Profile ID
             </DropdownMenuItem>
-            <ProjectPermissionCan
-              I={ProjectPermissionCertificateProfileActions.Edit}
-              a={subject(ProjectPermissionSub.CertificateProfiles, { slug: profile.slug })}
-            >
-              {(isAllowed) =>
-                isAllowed && (
-                  <DropdownMenuItem
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onEditProfile(profile);
-                    }}
-                  >
-                    <PencilIcon />
-                    Edit Profile
-                  </DropdownMenuItem>
-                )
-              }
-            </ProjectPermissionCan>
+            <BlockedActionTooltip reason={editReason}>
+              <DropdownMenuItem
+                isDisabled={Boolean(editReason)}
+                isDisabledFocusable={Boolean(editReason)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEditProfile(profile);
+                }}
+              >
+                <PencilIcon />
+                Edit Profile
+              </DropdownMenuItem>
+            </BlockedActionTooltip>
             <ProjectPermissionCan
               I={ProjectPermissionCertificateProfileActions.Create}
               a={ProjectPermissionSub.CertificateProfiles}
@@ -162,25 +184,20 @@ export const ProfileRow = ({ profile, onEditProfile, onCloneProfile, onDeletePro
                 )
               }
             </ProjectPermissionCan>
-            <ProjectPermissionCan
-              I={ProjectPermissionCertificateProfileActions.Delete}
-              a={subject(ProjectPermissionSub.CertificateProfiles, { slug: profile.slug })}
-            >
-              {(isAllowed) =>
-                isAllowed && (
-                  <DropdownMenuItem
-                    variant="danger"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDeleteProfile(profile);
-                    }}
-                  >
-                    <Trash2Icon />
-                    Delete Profile
-                  </DropdownMenuItem>
-                )
-              }
-            </ProjectPermissionCan>
+            <BlockedActionTooltip reason={deleteReason}>
+              <DropdownMenuItem
+                variant="danger"
+                isDisabled={Boolean(deleteReason)}
+                isDisabledFocusable={Boolean(deleteReason)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDeleteProfile(profile);
+                }}
+              >
+                <Trash2Icon />
+                Delete Profile
+              </DropdownMenuItem>
+            </BlockedActionTooltip>
           </DropdownMenuContent>
         </DropdownMenu>
       </TableCell>

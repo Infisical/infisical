@@ -1,7 +1,6 @@
-import { subject } from "@casl/ability";
+import { ReactNode } from "react";
 import { ArrowDownToLineIcon, RefreshCcwIcon } from "lucide-react";
 
-import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Button,
   Card,
@@ -14,7 +13,6 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { ProjectPermissionCertificateAuthorityActions, ProjectPermissionSub } from "@app/context";
 import {
   CaRenewalStatus,
   CaSigningConfigType,
@@ -26,8 +24,10 @@ import {
   useGetCaSigningConfig
 } from "@app/hooks/api";
 import { TInternalCertificateAuthority } from "@app/hooks/api/ca/types";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 
+import { usePkiDetailGates } from "../../../components/PkiResourceAccess";
 import { CaCertificatesTable } from "./CaCertificatesTable";
 
 type Props = {
@@ -57,106 +57,87 @@ export const CaCertificatesSection = ({ caId, caName, handlePopUpOpen }: Props) 
     enabled: Boolean(caId)
   });
 
+  const { editReason } = usePkiDetailGates(PkiResourceType.CertificateAuthority, caId);
+
   const isVenafiPending = autoRenewal?.lastRenewalStatus === CaRenewalStatus.PENDING;
+
+  const installPendingReason = isVenafiPending
+    ? "Certificate installation is in progress"
+    : undefined;
+
+  const renderGatedButton = ({
+    blockedReason,
+    onClick,
+    children
+  }: {
+    blockedReason?: string;
+    onClick: () => void;
+    children: ReactNode;
+  }) => (
+    <Tooltip open={blockedReason ? undefined : false}>
+      <TooltipTrigger asChild>
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+        <span tabIndex={blockedReason ? 0 : undefined}>
+          <Button isDisabled={Boolean(blockedReason)} variant="project" size="xs" onClick={onClick}>
+            {children}
+          </Button>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{blockedReason}</TooltipContent>
+    </Tooltip>
+  );
 
   const renderActionButton = () => {
     if (!ca) return null;
 
     if (ca.status === CaStatus.ACTIVE) {
-      return (
-        <ProjectPermissionCan
-          I={ProjectPermissionCertificateAuthorityActions.IssueCACertificate}
-          a={subject(ProjectPermissionSub.CertificateAuthorities, { name: ca.name })}
-        >
-          {(isAllowed) => (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  isDisabled={!isAllowed || isVenafiPending}
-                  variant="project"
-                  size="xs"
-                  onClick={() => {
-                    // Manual external CAs show the install modal with CSR for manual renewal
-                    if (
-                      ca.configuration.type === InternalCaType.INTERMEDIATE &&
-                      !ca.configuration.parentCaId &&
-                      !EXTERNAL_CA_TYPES_WITH_RENEWAL.has(
-                        signingConfig?.type as CaSigningConfigType
-                      )
-                    ) {
-                      handlePopUpOpen("installCaCert", {
-                        caId: ca.id,
-                        isParentCaExternal: true
-                      });
-                      return;
-                    }
+      return renderGatedButton({
+        blockedReason: editReason ?? installPendingReason,
+        onClick: () => {
+          // Manual external CAs show the install modal with CSR for manual renewal
+          if (
+            ca.configuration.type === InternalCaType.INTERMEDIATE &&
+            !ca.configuration.parentCaId &&
+            !EXTERNAL_CA_TYPES_WITH_RENEWAL.has(signingConfig?.type as CaSigningConfigType)
+          ) {
+            handlePopUpOpen("installCaCert", {
+              caId: ca.id,
+              isParentCaExternal: true
+            });
+            return;
+          }
 
-                    handlePopUpOpen("renewCa", {
-                      caId: ca.id
-                    });
-                  }}
-                >
-                  <RefreshCcwIcon />
-                  Renew CA
-                </Button>
-              </TooltipTrigger>
-              {isVenafiPending && (
-                <TooltipContent>Certificate installation is in progress</TooltipContent>
-              )}
-            </Tooltip>
-          )}
-        </ProjectPermissionCan>
-      );
+          handlePopUpOpen("renewCa", {
+            caId: ca.id
+          });
+        },
+        children: (
+          <>
+            <RefreshCcwIcon />
+            Renew CA
+          </>
+        )
+      });
     }
 
     if (ca.status === CaStatus.PENDING_CERTIFICATE) {
-      return (
-        <ProjectPermissionCan
-          I={ProjectPermissionCertificateAuthorityActions.Create}
-          a={subject(ProjectPermissionSub.CertificateAuthorities, { name: ca.name })}
-        >
-          {(isAllowed) => {
-            if (ca.configuration.type === InternalCaType.ROOT) {
-              return (
-                <Button
-                  isDisabled={!isAllowed}
-                  variant="project"
-                  size="xs"
-                  onClick={() => {
-                    handlePopUpOpen("generateRootCaCert", {
-                      caId: ca.id
-                    });
-                  }}
-                >
-                  Generate Certificate
-                </Button>
-              );
-            }
-            return (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    isDisabled={!isAllowed || isVenafiPending}
-                    variant="project"
-                    size="xs"
-                    onClick={() => {
-                      handlePopUpOpen("installCaCert", {
-                        caId: ca.id
-                      });
-                    }}
-                  >
-                    <ArrowDownToLineIcon />
-                    Install CA Certificate
-                  </Button>
-                </TooltipTrigger>
-                {isVenafiPending && (
-                  <TooltipContent>Certificate installation is in progress</TooltipContent>
-                )}
-              </Tooltip>
-            );
-          }}
-        </ProjectPermissionCan>
-      );
+      if (ca.configuration.type === InternalCaType.ROOT) {
+        return renderGatedButton({
+          blockedReason: editReason,
+          onClick: () => handlePopUpOpen("generateRootCaCert", { caId: ca.id }),
+          children: "Generate Certificate"
+        });
+      }
+      return renderGatedButton({
+        blockedReason: editReason ?? installPendingReason,
+        onClick: () => handlePopUpOpen("installCaCert", { caId: ca.id }),
+        children: (
+          <>
+            <ArrowDownToLineIcon />
+            Install CA Certificate
+          </>
+        )
+      });
     }
 
     return null;

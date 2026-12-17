@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { subject } from "@casl/ability";
 import { CircleXIcon } from "lucide-react";
 
 import {
@@ -23,16 +22,13 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import {
-  ProjectPermissionCertificateAuthorityActions,
-  ProjectPermissionSub,
-  useProjectPermission,
-  useSubscription
-} from "@app/context";
+import { useSubscription } from "@app/context";
 import { CaStatus, CaType, useGetCa, useGetCaCrossSignedCert } from "@app/hooks/api";
 import { TInternalCertificateAuthority } from "@app/hooks/api/ca/types";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 import { usePopUp } from "@app/hooks/usePopUp";
 
+import { usePkiDetailGates } from "../../../components/PkiResourceAccess";
 import { PkiDocsUrls } from "../../../pki-docs-urls";
 import { CaCrossSignedCertActionsMenu } from "./CaCrossSignedCertActionsMenu";
 import { CaCrossSignedCertCsrDialog } from "./CaCrossSignedCertCsrDialog";
@@ -52,7 +48,7 @@ type Props = {
 };
 
 export const CaCrossSignedCertSection = ({ caId }: Props) => {
-  const { permission } = useProjectPermission();
+  const { editReason } = usePkiDetailGates(PkiResourceType.CertificateAuthority, caId);
   const { subscription } = useSubscription();
   const isEntitled = Boolean(subscription.pkiCrossSignedCa);
   const { data } = useGetCa({ caId, type: CaType.INTERNAL });
@@ -86,14 +82,8 @@ export const CaCrossSignedCertSection = ({ caId }: Props) => {
 
   if (!ca || (!isCaActive && !crossSignedCert)) return null;
 
-  const caSubject = subject(ProjectPermissionSub.CertificateAuthorities, { name: ca.name });
-  const canGenerateCsr = permission.can(
-    ProjectPermissionCertificateAuthorityActions.Create,
-    caSubject
-  );
-  const canManageCrossSignedCert =
-    permission.can(ProjectPermissionCertificateAuthorityActions.IssueCACertificate, caSubject) &&
-    permission.can(ProjectPermissionCertificateAuthorityActions.Edit, caSubject);
+  const canGenerateCsr = !editReason;
+  const canManageCrossSignedCert = !editReason;
 
   const renderContent = () => {
     if (isPending) {

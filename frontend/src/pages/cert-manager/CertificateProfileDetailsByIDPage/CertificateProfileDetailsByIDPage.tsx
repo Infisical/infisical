@@ -19,8 +19,10 @@ import {
   useDeleteCertificateProfile,
   useGetCertificateProfileById
 } from "@app/hooks/api/certificateProfiles";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
+import { PkiResourceAccessCard } from "../components/PkiResourceAccess";
 import { CreateProfileModal } from "../PoliciesPage/components/CertificateProfilesTab/CreateProfileModal";
 import { ProfileDefaultsSection, ProfileOverviewSection } from "./components";
 
@@ -125,7 +127,7 @@ const Page = () => {
                   title={profile.slug}
                 />
                 <div className="flex flex-col gap-5 lg:flex-row">
-                  <div className="w-full lg:max-w-[24rem]">
+                  <div className="flex w-full flex-col gap-y-5 lg:max-w-[24rem]">
                     <ProfileOverviewSection
                       profile={profile}
                       onEdit={() => setIsEditModalOpen(true)}
@@ -134,6 +136,11 @@ const Page = () => {
                         from: search.from,
                         applicationName: search.applicationName
                       }}
+                    />
+                    <PkiResourceAccessCard
+                      resourceType={PkiResourceType.CertificateProfile}
+                      resourceId={profile.id}
+                      resourceName={profile.slug}
                     />
                   </div>
                   <div className="flex min-w-0 flex-1 flex-col gap-y-5">

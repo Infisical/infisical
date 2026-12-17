@@ -313,7 +313,6 @@ describe("CertificateProfileService", () => {
         getResourcePermission: vi.fn().mockResolvedValue(allowAll),
         getEditableResourceIds: vi.fn().mockResolvedValue(new Set()),
         getMyResourceRoles: vi.fn().mockResolvedValue({ isProjectAdmin: true, rolesByResourceId: {} }),
-        capabilitiesFromPermission: vi.fn(),
         getCallerCapabilities: vi.fn()
       },
       pkiResourceAccessService: {
@@ -1053,27 +1052,6 @@ describe("CertificateProfileService", () => {
       ).rejects.toThrow(/composite/);
     });
 
-    it("refuses moving a self-signed profile with only a composite signature default to a policy that requires Key Encipherment", async () => {
-      (mockCertificateProfileDAL.findByIdWithOwnerOrgId as any).mockResolvedValue(
-        inActorOrg({
-          ...sampleProfile,
-          caId: null,
-          issuerType: IssuerType.SELF_SIGNED,
-          defaults: { signatureAlgorithm: CertSignatureAlgorithm.MLDSA65_ECDSA_P256_SHA512 }
-        })
-      );
-      (mockCertificatePolicyDAL.findById as any).mockResolvedValue({
-        ...samplePolicy,
-        id: "policy-456",
-        keyUsages: { required: ["key_encipherment"] }
-      });
-
-      await expect(
-        service.updateProfile({ ...mockActor, profileId: "profile-123", data: { certificatePolicyId: "policy-456" } })
-      ).rejects.toThrow(/post-quantum and composite keys can only sign/);
-      expect(mockCertificateProfileDAL.updateById).not.toHaveBeenCalled();
-    });
-
     describe("revalidating a stored composite default when only its context changes", () => {
       const compositeCa = { id: "ca-123", name: "issuing-ca", externalCa: null, projectId: "project-123" };
 
@@ -1086,35 +1064,6 @@ describe("CertificateProfileService", () => {
           internalCa: { keyAlgorithm: CertKeyAlgorithm.MLDSA87_ECDSA_P384_SHA512 }
         });
         (mockCertificatePolicyDAL.findById as any).mockResolvedValue(samplePolicy);
-      });
-
-      it("refuses moving it to a policy that requires Key Encipherment", async () => {
-        (mockCertificatePolicyDAL.findById as any).mockResolvedValue({
-          ...samplePolicy,
-          id: "policy-456",
-          keyUsages: { required: ["key_encipherment"] }
-        });
-
-        await expect(
-          service.updateProfile({ ...mockActor, profileId: "profile-123", data: { certificatePolicyId: "policy-456" } })
-        ).rejects.toThrow(
-          /Key usages key_encipherment aren't valid for a \S+ key, because post-quantum and composite keys can only sign\. Request an RSA key, or remove those key usages\./
-        );
-        expect(mockCertificateProfileDAL.updateById).not.toHaveBeenCalled();
-      });
-
-      it("refuses moving it to a classical CA", async () => {
-        (mockCertificateAuthorityDAL.findById as any).mockResolvedValue({ ...compositeCa, id: "ca-456" });
-        (mockCertificateAuthorityDAL.findByIdWithAssociatedCa as any).mockResolvedValue({
-          ...compositeCa,
-          id: "ca-456",
-          internalCa: { keyAlgorithm: CertKeyAlgorithm.ECDSA_P384 }
-        });
-
-        await expect(
-          service.updateProfile({ ...mockActor, profileId: "profile-123", data: { caId: "ca-456" } })
-        ).rejects.toThrow(/composite/);
-        expect(mockCertificateProfileDAL.updateById).not.toHaveBeenCalled();
       });
 
       it("refuses switching it to SCEP enrollment on its composite CA", async () => {
@@ -1160,32 +1109,13 @@ describe("CertificateProfileService", () => {
       );
     });
 
-    it("refuses moving a profile whose default SAN copies the common name to a policy that allows no DNS SANs", async () => {
-      (mockCertificateProfileDAL.findByIdWithOwnerOrgId as any).mockResolvedValue(
-        inActorOrg({
-          ...sampleProfile,
-          defaults: commonNameDefaultSans
-        })
-      );
-      (mockCertificatePolicyDAL.findById as any).mockResolvedValue({ ...samplePolicy, id: "policy-456", sans: [] });
-
-      await expect(
-        service.updateProfile({ ...mockActor, profileId: "profile-123", data: { certificatePolicyId: "policy-456" } })
-      ).rejects.toThrow(BadRequestError);
-    });
-
-    it("should validate certificate policy when updating", async () => {
+    it("should load the existing certificate policy when updating", async () => {
       (mockCertificatePolicyDAL.findById as any).mockResolvedValue(samplePolicy);
-
-      const updateWithTemplate = {
-        ...updateData,
-        certificatePolicyId: "policy-123"
-      };
 
       await service.updateProfile({
         ...mockActor,
         profileId: "profile-123",
-        data: updateWithTemplate
+        data: updateData
       });
 
       expect(mockCertificatePolicyDAL.findById).toHaveBeenCalledWith("policy-123");

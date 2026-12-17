@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Control, Controller, useForm } from "react-hook-form";
+import { Control, Controller, FieldPath, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
@@ -61,6 +61,7 @@ import {
   useGetAzureAdcsTemplates,
   useListCasByProjectId
 } from "@app/hooks/api/ca/queries";
+import { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
 import {
   TCertificatePolicy,
   useGetCertificatePolicyById,
@@ -586,27 +587,60 @@ export const CreateProfileForm = ({
     ProjectPermissionSub.CertificatePolicies
   );
 
-  const { data: allCaData } = useListCasByProjectId();
-  const { data: policyData } = useListCertificatePolicies({
-    limit: 100,
-    offset: 0
-  });
-
   const createProfile = useCreateCertificateProfile();
   const updateProfile = useUpdateCertificateProfile();
 
   const isEdit = mode === "edit" && profile;
   const isClone = mode === "clone" && profile;
 
+  // Pickers offer only CAs and policies the caller holds Admin or Operator on. The full lists
+  // are read only to keep an edited profile's existing CA and policy, never a clone's source.
+  const { data: allCaData } = useListCasByProjectId();
+  const { data: editableCaData } = useListCasByProjectId({ editableOnly: true });
+  const { data: allPolicyData } = useListCertificatePolicies({
+    limit: 100,
+    offset: 0
+  });
+  const { data: editablePolicyData } = useListCertificatePolicies({
+    limit: 100,
+    offset: 0,
+    editableOnly: true
+  });
+  const [createdCas, setCreatedCas] = useState<TUnifiedCertificateAuthority[]>([]);
+  const [createdPolicies, setCreatedPolicies] = useState<TCertificatePolicy[]>([]);
+
   const steps = useMemo(() => (isEdit ? STEPS.filter((s) => s.key !== "issuer") : STEPS), [isEdit]);
   const currentStep = steps[selectedStepIndex];
   const isFinalStep = selectedStepIndex === steps.length - 1;
 
-  const certificateAuthorities = (allCaData || []).map((ca) => ({
+  const editableCas = editableCaData ?? [];
+  const currentCa =
+    isEdit && profile.caId ? allCaData?.find((ca) => ca.id === profile.caId) : undefined;
+  const certificateAuthorities = [
+    ...editableCas,
+    ...(currentCa && !editableCas.some((ca) => ca.id === currentCa.id) ? [currentCa] : []),
+    ...createdCas.filter(
+      (created) => created.id !== currentCa?.id && !editableCas.some((ca) => ca.id === created.id)
+    )
+  ].map((ca) => ({
     ...ca,
     groupType: ca.type === CaType.INTERNAL ? "internal" : "external"
   }));
-  const certificatePolicies = policyData?.certificatePolicies || [];
+  const editablePolicies = editablePolicyData?.certificatePolicies ?? [];
+  const currentPolicy =
+    isEdit && profile.certificatePolicyId
+      ? allPolicyData?.certificatePolicies.find((p) => p.id === profile.certificatePolicyId)
+      : undefined;
+  const certificatePolicies = [
+    ...editablePolicies,
+    ...(currentPolicy && !editablePolicies.some((p) => p.id === currentPolicy.id)
+      ? [currentPolicy]
+      : []),
+    ...createdPolicies.filter(
+      (created) =>
+        created.id !== currentPolicy?.id && !editablePolicies.some((p) => p.id === created.id)
+    )
+  ];
 
   const getGroupHeaderLabel = (groupType: "internal" | "external") => {
     switch (groupType) {
@@ -651,6 +685,7 @@ export const CreateProfileForm = ({
   const { creation: caCreation, caCreationModals } = useCaCreation<
     (typeof certificateAuthorities)[number]
   >((ca) => {
+    setCreatedCas((prev) => (prev.some((created) => created.id === ca.id) ? prev : [...prev, ca]));
     if (ca.id !== watchedCertificateAuthorityId) setValue("externalConfigs", undefined);
     setValue("certificateAuthorityId", ca.id, { shouldDirty: true, shouldValidate: true });
   });
@@ -967,11 +1002,51 @@ export const CreateProfileForm = ({
     onClose();
   };
 
+  // Create and clone may only reference a CA or policy offered in the pickers; a clone's source
+  // CA or policy the caller can't operate on must be replaced. Edit never sends either field.
+  const validateIssuerAccess = (
+    data: Pick<FormData, "issuerType" | "certificateAuthorityId" | "certificatePolicyId">
+  ) => {
+    if (isEdit) return true;
+    let isValid = true;
+    if (
+      data.issuerType === IssuerType.CA &&
+      data.certificateAuthorityId &&
+      !certificateAuthorities.some((ca) => ca.id === data.certificateAuthorityId)
+    ) {
+      setError("certificateAuthorityId", {
+        type: "permission",
+        message: "Select a certificate authority you have Admin or Operator access on."
+      });
+      isValid = false;
+    }
+    if (
+      data.certificatePolicyId &&
+      !certificatePolicies.some((p) => p.id === data.certificatePolicyId)
+    ) {
+      setError("certificatePolicyId", {
+        type: "permission",
+        message: "Select a certificate policy you have Admin or Operator access on."
+      });
+      isValid = false;
+    }
+    return isValid;
+  };
+
   const onFormSubmit = async (data: FormData) => {
     const slugError = savedProfile ? undefined : validateSlug?.(data.slug);
     if (slugError) {
       setSelectedStepIndex(0);
       setError("slug", { type: "permission", message: slugError });
+      return;
+    }
+    if (!savedProfile && !validateIssuerAccess(data)) {
+      const issuerStepIndex = steps.findIndex((s) => s.key === "issuer");
+      if (issuerStepIndex >= 0) setSelectedStepIndex(issuerStepIndex);
+      createNotification({
+        text: "Please fix the highlighted errors before saving.",
+        type: "error"
+      });
       return;
     }
     try {
@@ -987,7 +1062,13 @@ export const CreateProfileForm = ({
   const isStepValid = async (index: number) => {
     const { fields } = steps[index];
     if (fields.length === 0) return true;
-    return trigger(fields as any, { shouldFocus: true });
+    const isValid = await trigger(fields as FieldPath<FormData>[], { shouldFocus: true });
+    if (!isValid || steps[index].key !== "issuer") return isValid;
+    return validateIssuerAccess({
+      issuerType: watchedIssuerType,
+      certificateAuthorityId: watchedCertificateAuthorityId,
+      certificatePolicyId: watchedPolicyId
+    });
   };
 
   const goNext = async () => {
@@ -1037,8 +1118,11 @@ export const CreateProfileForm = ({
   };
 
   const handlePolicyCreated = async (createdPolicy: TCertificatePolicy) => {
+    setCreatedPolicies((prev) =>
+      prev.some((created) => created.id === createdPolicy.id) ? prev : [...prev, createdPolicy]
+    );
     await queryClient.refetchQueries({
-      queryKey: ["list-certificate-policies", currentProject?.id]
+      queryKey: ["list-certificate-policies"]
     });
     setValue("certificatePolicyId", createdPolicy.id, { shouldValidate: true, shouldDirty: true });
     setPolicyStepIndex(null);

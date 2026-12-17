@@ -25,11 +25,13 @@ import {
 import { CaType, useDeleteCa, useGetCa } from "@app/hooks/api";
 import { TInternalCertificateAuthority } from "@app/hooks/api/ca/types";
 import { useGetCertificateProfileById } from "@app/hooks/api/certificateProfiles";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { usePopUp } from "@app/hooks/usePopUp";
 
 import { CaInstallCertModal } from "../CertificateAuthoritiesPage/components/CaInstallCertModal";
 import { DeleteCaMenuItem } from "../CertificateAuthoritiesPage/components/DeleteCaMenuItem";
+import { PkiResourceAccessCard, usePkiDetailGates } from "../components/PkiResourceAccess";
 import {
   CaCertDetailsSection,
   CaCertificatesSection,
@@ -71,6 +73,7 @@ const Page = () => {
   });
 
   const { mutateAsync: deleteCa } = useDeleteCa();
+  const { deleteReason } = usePkiDetailGates(PkiResourceType.CertificateAuthority, caId);
 
   const { popUp, handlePopUpOpen, handlePopUpClose, handlePopUpToggle } = usePopUp([
     "deleteCa",
@@ -155,22 +158,14 @@ const Page = () => {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <ProjectPermissionCan
-                        I={ProjectPermissionCertificateAuthorityActions.Delete}
-                        a={subject(ProjectPermissionSub.CertificateAuthorities, {
-                          name: data.name
-                        })}
+                      <DeleteCaMenuItem
+                        isAllowed
+                        hasDeleteProtection={data.hasDeleteProtection}
+                        accessReason={deleteReason}
+                        onClick={() => handlePopUpOpen("deleteCa")}
                       >
-                        {(canDelete) => (
-                          <DeleteCaMenuItem
-                            isAllowed={canDelete}
-                            hasDeleteProtection={data.hasDeleteProtection}
-                            onClick={() => handlePopUpOpen("deleteCa")}
-                          >
-                            Delete CA
-                          </DeleteCaMenuItem>
-                        )}
-                      </ProjectPermissionCan>
+                        Delete CA
+                      </DeleteCaMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </PageHeader>
@@ -179,6 +174,13 @@ const Page = () => {
                     <CaDetailsSection caId={data.id} />
                     <CaSigningConfigSection caId={data.id} />
                     <CaCertDetailsSection caId={data.id} />
+                    <div className="mt-4">
+                      <PkiResourceAccessCard
+                        resourceType={PkiResourceType.CertificateAuthority}
+                        resourceId={data.id}
+                        resourceName={data.name}
+                      />
+                    </div>
                   </div>
                   <div className="flex flex-1 flex-col gap-y-5">
                     <CaCertificatesSection

@@ -1,4 +1,3 @@
-import { subject } from "@casl/ability";
 import {
   BanIcon,
   MoreHorizontalIcon,
@@ -10,7 +9,6 @@ import {
 import { twMerge } from "tailwind-merge";
 
 import { createNotification } from "@app/components/notifications";
-import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Badge,
   DropdownMenu,
@@ -29,19 +27,17 @@ import {
   TableHeader,
   TableRow
 } from "@app/components/v3";
-import {
-  ProjectPermissionCertificateAuthorityActions,
-  ProjectPermissionSub,
-  useProjectPermission
-} from "@app/context";
 import { CaStatus, CaType, useListExternalCasByProjectId, useUpdateCa } from "@app/hooks/api";
 import {
   caStatusToNameMap,
   EXTERNAL_CA_TYPE_NAME_MAP,
   getCaStatusBadgeVariant
 } from "@app/hooks/api/ca/constants";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 
+import { BlockedActionTooltip } from "../../CertificatesPage/components/BlockedActionTooltip";
+import { PkiResourceRoleBadge, usePkiRowGates } from "../../components/PkiResourceAccess";
 import { DeleteCaMenuItem } from "./DeleteCaMenuItem";
 
 type Props = {
@@ -57,9 +53,9 @@ type Props = {
 };
 
 export const ExternalCaTable = ({ handlePopUpOpen }: Props) => {
-  const { permission } = useProjectPermission();
   const { data, isPending } = useListExternalCasByProjectId();
   const { mutateAsync: updateCa } = useUpdateCa();
+  const gates = usePkiRowGates(PkiResourceType.CertificateAuthority);
 
   const toggleDeleteProtection = async (id: string, type: CaType, hasDeleteProtection: boolean) => {
     await updateCa({ id, type, hasDeleteProtection });
@@ -96,24 +92,21 @@ export const ExternalCaTable = ({ handlePopUpOpen }: Props) => {
           <TableHead>Name</TableHead>
           <TableHead>Type</TableHead>
           <TableHead>Status</TableHead>
+          <TableHead>Access</TableHead>
           <TableHead className="w-5" />
         </TableRow>
       </TableHeader>
       <TableBody>
         {data.map((ca) => {
-          const canEditCa = permission.can(
-            ProjectPermissionCertificateAuthorityActions.Edit,
-            subject(ProjectPermissionSub.CertificateAuthorities, {
-              name: ca.name
-            })
-          );
+          const editReason = gates.editReason(ca.id);
+          const deleteReason = gates.deleteReason(ca.id);
 
           return (
             <TableRow
-              className={twMerge(!canEditCa && "cursor-not-allowed opacity-60")}
+              className={twMerge(Boolean(editReason) && "cursor-not-allowed")}
               key={`ca-${ca.id}`}
               onClick={() =>
-                canEditCa &&
+                !editReason &&
                 handlePopUpOpen("ca", {
                   caId: ca.id,
                   name: ca.name,
@@ -128,6 +121,15 @@ export const ExternalCaTable = ({ handlePopUpOpen }: Props) => {
                   {caStatusToNameMap[ca.status]}
                 </Badge>
               </TableCell>
+              <TableCell onClick={(e) => e.stopPropagation()}>
+                <PkiResourceRoleBadge
+                  resourceType={PkiResourceType.CertificateAuthority}
+                  resourceId={ca.id}
+                  role={gates.role(ca.id)}
+                  isProjectAdmin={gates.isProjectAdmin}
+                  isLoading={gates.isLoading}
+                />
+              </TableCell>
               <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -136,99 +138,70 @@ export const ExternalCaTable = ({ handlePopUpOpen }: Props) => {
                     </IconButton>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent className="min-w-40" align="end" sideOffset={2}>
-                    <ProjectPermissionCan
-                      I={ProjectPermissionCertificateAuthorityActions.Edit}
-                      a={subject(ProjectPermissionSub.CertificateAuthorities, {
-                        name: ca.name
-                      })}
-                    >
-                      {(isAllowed) => (
-                        <DropdownMenuItem
-                          isDisabled={!isAllowed}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handlePopUpOpen("ca", {
-                              caId: ca.id,
-                              name: ca.name,
-                              type: ca.type
-                            });
-                          }}
-                        >
-                          <PencilIcon />
-                          Edit CA
-                        </DropdownMenuItem>
-                      )}
-                    </ProjectPermissionCan>
-                    {(ca.status === CaStatus.ACTIVE || ca.status === CaStatus.DISABLED) && (
-                      <ProjectPermissionCan
-                        I={ProjectPermissionCertificateAuthorityActions.Edit}
-                        a={subject(ProjectPermissionSub.CertificateAuthorities, {
-                          name: ca.name
-                        })}
+                    <BlockedActionTooltip reason={editReason}>
+                      <DropdownMenuItem
+                        isDisabled={Boolean(editReason)}
+                        isDisabledFocusable={Boolean(editReason)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handlePopUpOpen("ca", {
+                            caId: ca.id,
+                            name: ca.name,
+                            type: ca.type
+                          });
+                        }}
                       >
-                        {(isAllowed) => (
-                          <DropdownMenuItem
-                            isDisabled={!isAllowed}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handlePopUpOpen("caStatus", {
-                                caId: ca.id,
-                                type: ca.type,
-                                status:
-                                  ca.status === CaStatus.ACTIVE
-                                    ? CaStatus.DISABLED
-                                    : CaStatus.ACTIVE
-                              });
-                            }}
-                          >
-                            <BanIcon />
-                            {`${ca.status === CaStatus.ACTIVE ? "Disable" : "Enable"} CA`}
-                          </DropdownMenuItem>
-                        )}
-                      </ProjectPermissionCan>
-                    )}
-                    <ProjectPermissionCan
-                      I={ProjectPermissionCertificateAuthorityActions.Edit}
-                      a={subject(ProjectPermissionSub.CertificateAuthorities, {
-                        name: ca.name
-                      })}
-                    >
-                      {(isAllowed) => (
+                        <PencilIcon />
+                        Edit CA
+                      </DropdownMenuItem>
+                    </BlockedActionTooltip>
+                    {(ca.status === CaStatus.ACTIVE || ca.status === CaStatus.DISABLED) && (
+                      <BlockedActionTooltip reason={editReason}>
                         <DropdownMenuItem
-                          isDisabled={!isAllowed}
+                          isDisabled={Boolean(editReason)}
+                          isDisabledFocusable={Boolean(editReason)}
                           onClick={(e) => {
                             e.stopPropagation();
-                            toggleDeleteProtection(ca.id, ca.type, !ca.hasDeleteProtection);
-                          }}
-                        >
-                          {ca.hasDeleteProtection ? <ShieldOffIcon /> : <ShieldCheckIcon />}
-                          {`${ca.hasDeleteProtection ? "Disable" : "Enable"} Delete Protection`}
-                        </DropdownMenuItem>
-                      )}
-                    </ProjectPermissionCan>
-                    <ProjectPermissionCan
-                      I={ProjectPermissionCertificateAuthorityActions.Delete}
-                      a={subject(ProjectPermissionSub.CertificateAuthorities, {
-                        name: ca.name
-                      })}
-                    >
-                      {(isAllowed) => (
-                        <DeleteCaMenuItem
-                          isAllowed={isAllowed}
-                          hasDeleteProtection={ca.hasDeleteProtection}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handlePopUpOpen("deleteCa", {
+                            handlePopUpOpen("caStatus", {
                               caId: ca.id,
-                              type: ca.type
+                              type: ca.type,
+                              status:
+                                ca.status === CaStatus.ACTIVE ? CaStatus.DISABLED : CaStatus.ACTIVE
                             });
                           }}
                         >
-                          <Trash2Icon />
-                          Delete CA
-                        </DeleteCaMenuItem>
-                      )}
-                    </ProjectPermissionCan>
+                          <BanIcon />
+                          {`${ca.status === CaStatus.ACTIVE ? "Disable" : "Enable"} CA`}
+                        </DropdownMenuItem>
+                      </BlockedActionTooltip>
+                    )}
+                    <BlockedActionTooltip reason={deleteReason}>
+                      <DropdownMenuItem
+                        isDisabled={Boolean(deleteReason)}
+                        isDisabledFocusable={Boolean(deleteReason)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleDeleteProtection(ca.id, ca.type, !ca.hasDeleteProtection);
+                        }}
+                      >
+                        {ca.hasDeleteProtection ? <ShieldOffIcon /> : <ShieldCheckIcon />}
+                        {`${ca.hasDeleteProtection ? "Disable" : "Enable"} Delete Protection`}
+                      </DropdownMenuItem>
+                    </BlockedActionTooltip>
+                    <DeleteCaMenuItem
+                      hasDeleteProtection={ca.hasDeleteProtection}
+                      accessReason={deleteReason}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handlePopUpOpen("deleteCa", {
+                          caId: ca.id,
+                          type: ca.type
+                        });
+                      }}
+                    >
+                      <Trash2Icon />
+                      Delete CA
+                    </DeleteCaMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </TableCell>

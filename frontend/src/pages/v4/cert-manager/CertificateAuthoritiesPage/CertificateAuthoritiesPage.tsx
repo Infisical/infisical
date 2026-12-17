@@ -35,6 +35,7 @@ import type {
   TInternalCertificateAuthority,
   TUnifiedCertificateAuthority
 } from "@app/hooks/api/ca/types";
+import { resolvePkiRowGate } from "@app/hooks/api/pkiResourceAccess/gates";
 import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 import { CertKeySource } from "@app/hooks/api/signers/types";
 
@@ -46,9 +47,7 @@ import { externalCaProvider, keySourceProvider } from "../components/ca-provider
 import { CertManagerNotSetUp, shortDate } from "../components/certificate";
 import {
   PkiResourceAccessSheetModal,
-  PkiResourceRoleCell,
-  pkiRowDeleteBlock,
-  pkiRowEditBlock
+  PkiResourceRoleCell
 } from "../components/resource-access-card";
 import { CreateCaSheet } from "./create-ca-sheet";
 import { ExternalCaSheet } from "./external-ca-sheet";
@@ -122,9 +121,12 @@ const internalSortKey = (ca: TInternalCertificateAuthority, columnId: string) =>
 const InternalCas = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const { permission } = useCaScope();
   const { data, isPending } = useV4Adapter("certificateAuthorities").useCasByType(CaType.INTERNAL);
-  const { data: myRoles, isPending: isLoadingRoles } = useV4Adapter(
-    "pkiPolicies"
-  ).useMyResourceRoles(PkiResourceType.CertificateAuthority);
+  const {
+    data: myRoles,
+    isPending: isLoadingRoles,
+    error: rolesError
+  } = useV4Adapter("pkiPolicies").useMyResourceRoles(PkiResourceType.CertificateAuthority);
+
   const cas = (data ?? []) as TInternalCertificateAuthority[];
   const list = useListState(cas, internalText, internalSortKey);
   const quota = useCaQuotaGate("internal");
@@ -200,6 +202,8 @@ const InternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
           resourceId={ca.id}
           role={myRoles?.rolesByResourceId[ca.id]}
           isProjectAdmin={Boolean(myRoles?.isProjectAdmin)}
+          isLoading={isLoadingRoles}
+          isError={Boolean(rolesError) || (!isLoadingRoles && !myRoles)}
         />
       )
     }
@@ -208,32 +212,16 @@ const InternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
   const rowActions: DataTableRowActions<TInternalCertificateAuthority> = {
     renderMenu: (ca) => {
       const pending = ca.status === CaStatus.PENDING_CERTIFICATE;
-      const role = myRoles?.rolesByResourceId[ca.id];
-      const isProjectAdmin = Boolean(myRoles?.isProjectAdmin);
-      let editBlocked: string | undefined;
-      let deleteBlocked: string | undefined;
-      if (myRoles) {
-        editBlocked = pkiRowEditBlock({
-          resourceType: PkiResourceType.CertificateAuthority,
-          role,
-          isProjectAdmin
-        });
-        deleteBlocked = pkiRowDeleteBlock({
-          resourceType: PkiResourceType.CertificateAuthority,
-          role,
-          isProjectAdmin
-        });
-      } else if (isLoadingRoles) {
-        editBlocked = "Loading access...";
-        deleteBlocked = "Loading access...";
-      } else {
-        editBlocked = block(ProjectPermissionCertificateAuthorityActions.Edit, ca.name);
-        deleteBlocked = block(ProjectPermissionCertificateAuthorityActions.Delete, ca.name);
-      }
+      const { editReason: editBlocked, deleteReason: deleteBlocked } = resolvePkiRowGate({
+        resourceType: PkiResourceType.CertificateAuthority,
+        role: myRoles?.rolesByResourceId[ca.id],
+        isProjectAdmin: myRoles?.isProjectAdmin,
+        isLoading: isLoadingRoles,
+        isError: Boolean(rolesError),
+        hasData: Boolean(myRoles)
+      });
       const installBlocked = editBlocked;
-      const readBlocked = myRoles
-        ? undefined
-        : block(ProjectPermissionCertificateAuthorityActions.Read, ca.name);
+      const readBlocked = block(ProjectPermissionCertificateAuthorityActions.Read, ca.name);
       return (
         <>
           {pending ? (
@@ -360,9 +348,12 @@ const externalSortKey = (ca: TUnifiedCertificateAuthority, columnId: string) =>
 const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const { permission } = useCaScope();
   const { data, isPending } = useV4Adapter("certificateAuthorities").useExternalCas();
-  const { data: myRoles, isPending: isLoadingRoles } = useV4Adapter(
-    "pkiPolicies"
-  ).useMyResourceRoles(PkiResourceType.CertificateAuthority);
+  const {
+    data: myRoles,
+    isPending: isLoadingRoles,
+    error: rolesError
+  } = useV4Adapter("pkiPolicies").useMyResourceRoles(PkiResourceType.CertificateAuthority);
+
   const list = useListState(data ?? [], externalText, externalSortKey);
   const quota = useCaQuotaGate("external");
   const [sheet, setSheet] = useState<{ ca?: TUnifiedCertificateAuthority }>();
@@ -381,18 +372,14 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
       grow: true,
       text: (ca) => ca.name,
       render: (ca) => {
-        let editReason: string | undefined;
-        if (myRoles) {
-          editReason = pkiRowEditBlock({
-            resourceType: PkiResourceType.CertificateAuthority,
-            role: myRoles.rolesByResourceId[ca.id],
-            isProjectAdmin: myRoles.isProjectAdmin
-          });
-        } else if (isLoadingRoles) {
-          editReason = "Loading access...";
-        } else {
-          editReason = block(ProjectPermissionCertificateAuthorityActions.Edit, ca.name);
-        }
+        const { editReason } = resolvePkiRowGate({
+          resourceType: PkiResourceType.CertificateAuthority,
+          role: myRoles?.rolesByResourceId[ca.id],
+          isProjectAdmin: myRoles?.isProjectAdmin,
+          isLoading: isLoadingRoles,
+          isError: Boolean(rolesError),
+          hasData: Boolean(myRoles)
+        });
         return (
           <RowButton disabled={Boolean(editReason)} onClick={() => setSheet({ ca })}>
             {ca.name}
@@ -431,6 +418,8 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
           resourceId={ca.id}
           role={myRoles?.rolesByResourceId[ca.id]}
           isProjectAdmin={Boolean(myRoles?.isProjectAdmin)}
+          isLoading={isLoadingRoles}
+          isError={Boolean(rolesError) || (!isLoadingRoles && !myRoles)}
         />
       )
     }
@@ -441,17 +430,15 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
       {
         label: "Edit CA",
         icon: "pencil",
-        disabledReason: (ca) => {
-          if (myRoles) {
-            return pkiRowEditBlock({
-              resourceType: PkiResourceType.CertificateAuthority,
-              role: myRoles.rolesByResourceId[ca.id],
-              isProjectAdmin: myRoles.isProjectAdmin
-            });
-          }
-          if (isLoadingRoles) return "Loading access...";
-          return block(ProjectPermissionCertificateAuthorityActions.Edit, ca.name);
-        },
+        disabledReason: (ca) =>
+          resolvePkiRowGate({
+            resourceType: PkiResourceType.CertificateAuthority,
+            role: myRoles?.rolesByResourceId[ca.id],
+            isProjectAdmin: myRoles?.isProjectAdmin,
+            isLoading: isLoadingRoles,
+            isError: Boolean(rolesError),
+            hasData: Boolean(myRoles)
+          }).editReason,
         onSelect: (ca) => setSheet({ ca })
       }
     ],
@@ -459,26 +446,14 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
       const role = myRoles?.rolesByResourceId[ca.id];
       const isProjectAdmin = Boolean(myRoles?.isProjectAdmin);
       const canManageAccess = role === "admin" || isProjectAdmin;
-      let editBlocked: string | undefined;
-      let deleteBlocked: string | undefined;
-      if (myRoles) {
-        editBlocked = pkiRowEditBlock({
-          resourceType: PkiResourceType.CertificateAuthority,
-          role,
-          isProjectAdmin
-        });
-        deleteBlocked = pkiRowDeleteBlock({
-          resourceType: PkiResourceType.CertificateAuthority,
-          role,
-          isProjectAdmin
-        });
-      } else if (isLoadingRoles) {
-        editBlocked = "Loading access...";
-        deleteBlocked = "Loading access...";
-      } else {
-        editBlocked = block(ProjectPermissionCertificateAuthorityActions.Edit, ca.name);
-        deleteBlocked = block(ProjectPermissionCertificateAuthorityActions.Delete, ca.name);
-      }
+      const { editReason: editBlocked, deleteReason: deleteBlocked } = resolvePkiRowGate({
+        resourceType: PkiResourceType.CertificateAuthority,
+        role,
+        isProjectAdmin,
+        isLoading: isLoadingRoles,
+        isError: Boolean(rolesError),
+        hasData: Boolean(myRoles)
+      });
       return (
         <>
           <DropdownMenuItem onSelect={() => setManagingAccess(ca)}>

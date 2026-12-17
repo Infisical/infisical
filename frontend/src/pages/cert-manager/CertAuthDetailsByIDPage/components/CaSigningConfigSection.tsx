@@ -1,12 +1,10 @@
 import { Controller, useForm } from "react-hook-form";
-import { subject } from "@casl/ability";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { PencilIcon } from "lucide-react";
 import { z } from "zod";
 
 import { useConnectionCreation } from "@app/components/app-connections/useConnectionCreation";
 import { createNotification } from "@app/components/notifications";
-import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Badge,
   Button,
@@ -38,13 +36,12 @@ import {
   SheetContent,
   SheetFooter,
   SheetHeader,
-  SheetTitle
+  SheetTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger
 } from "@app/components/v3";
-import {
-  ProjectPermissionCertificateAuthorityActions,
-  ProjectPermissionSub,
-  useProject
-} from "@app/context";
+import { useProject } from "@app/context";
 import {
   CaSigningConfigType,
   CaStatus,
@@ -62,7 +59,10 @@ import {
   useVenafiConnectionListIssuingTemplates
 } from "@app/hooks/api/appConnections/venafi";
 import { TInternalCertificateAuthority } from "@app/hooks/api/ca/types";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 import { usePopUp } from "@app/hooks/usePopUp";
+
+import { usePkiDetailGates } from "../../components/PkiResourceAccess";
 
 type Props = {
   caId: string;
@@ -119,6 +119,7 @@ type NativeAdcsEditFormData = z.infer<typeof nativeAdcsEditSchema>;
 export const CaSigningConfigSection = ({ caId }: Props) => {
   const { currentProject } = useProject();
   const { popUp, handlePopUpToggle } = usePopUp(["editSigningConfig"] as const);
+  const { editReason } = usePkiDetailGates(PkiResourceType.CertificateAuthority, caId);
 
   const { data: caData } = useGetCa({
     caId,
@@ -289,21 +290,23 @@ export const CaSigningConfigSection = ({ caId }: Props) => {
           <CardDescription>How this CA&apos;s certificate is signed</CardDescription>
           {(isVenafi || isAzureAdcs || isNativeAdcs) && ca?.name && (
             <CardAction>
-              <ProjectPermissionCan
-                I={ProjectPermissionCertificateAuthorityActions.Edit}
-                a={subject(ProjectPermissionSub.CertificateAuthorities, { name: ca.name })}
-              >
-                {(isAllowed) => (
-                  <IconButton
-                    variant="outline"
-                    size="xs"
-                    isDisabled={!isAllowed}
-                    onClick={() => handlePopUpToggle("editSigningConfig", true)}
-                  >
-                    <PencilIcon />
-                  </IconButton>
-                )}
-              </ProjectPermissionCan>
+              <Tooltip open={editReason ? undefined : false}>
+                <TooltipTrigger asChild>
+                  {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+                  <span tabIndex={editReason ? 0 : undefined}>
+                    <IconButton
+                      aria-label="Edit signing configuration"
+                      variant="outline"
+                      size="xs"
+                      isDisabled={Boolean(editReason)}
+                      onClick={() => handlePopUpToggle("editSigningConfig", true)}
+                    >
+                      <PencilIcon />
+                    </IconButton>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="left">{editReason}</TooltipContent>
+              </Tooltip>
             </CardAction>
           )}
         </CardHeader>

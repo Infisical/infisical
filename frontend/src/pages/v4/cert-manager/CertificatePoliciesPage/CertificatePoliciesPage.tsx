@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { subject } from "@casl/ability";
 import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
@@ -19,6 +18,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import type { TCertificatePolicy } from "@app/hooks/api/certificatePolicies/types";
+import { resolvePkiRowGate } from "@app/hooks/api/pkiResourceAccess/gates";
 import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { useProjectPermission } from "../../access/permissions";
@@ -33,11 +33,7 @@ import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/cert
 import { DeletePolicyDialog } from "../components/delete-dialogs";
 import { POLICY_DOCS } from "../components/policy-model";
 import { CertificatePolicySheet } from "../components/policy-sheet";
-import {
-  PkiResourceRoleCell,
-  pkiRowDeleteBlock,
-  pkiRowEditBlock
-} from "../components/resource-access-card";
+import { PkiResourceRoleCell } from "../components/resource-access-card";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/certificate-policies/");
 
@@ -54,22 +50,17 @@ const PolicyList = ({ orgId, projectId }: { orgId: string; projectId: string }) 
     limit: pageSize,
     offset: (page - 1) * pageSize
   });
-  const { data: myRoles, isPending: isLoadingRoles } = pkiAdapter.useMyResourceRoles(
-    PkiResourceType.CertificatePolicy
-  );
+  const {
+    data: myRoles,
+    isPending: isLoadingRoles,
+    error: rolesError
+  } = pkiAdapter.useMyResourceRoles(PkiResourceType.CertificatePolicy);
   const rows = data?.certificatePolicies ?? [];
   const total = data?.totalCount ?? 0;
   const canCreate = permission.can(
     ProjectPermissionCertificatePolicyActions.Create,
     ProjectPermissionSub.CertificatePolicies
   );
-  const blocked = (
-    action: ProjectPermissionCertificatePolicyActions,
-    policy: TCertificatePolicy
-  ) =>
-    permission.can(action, subject(ProjectPermissionSub.CertificatePolicies, { name: policy.name }))
-      ? undefined
-      : RESTRICTED;
   const detailHref = (policy: TCertificatePolicy) =>
     orgHref(orgId, `/cert-manager/certificate-policies/${policy.id}`);
 
@@ -100,6 +91,8 @@ const PolicyList = ({ orgId, projectId }: { orgId: string; projectId: string }) 
           resourceId={policy.id}
           role={myRoles?.rolesByResourceId[policy.id]}
           isProjectAdmin={Boolean(myRoles?.isProjectAdmin)}
+          isLoading={isLoadingRoles}
+          isError={Boolean(rolesError) || (!isLoadingRoles && !myRoles)}
         />
       )
     }
@@ -157,28 +150,15 @@ const PolicyList = ({ orgId, projectId }: { orgId: string; projectId: string }) 
         persistentStatus={total ? `${total} ${total === 1 ? "policy" : "policies"}` : undefined}
         rowActions={{
           renderMenu: (policy) => {
-            const role = myRoles?.rolesByResourceId[policy.id];
-            const isProjectAdmin = Boolean(myRoles?.isProjectAdmin);
-            let editBlocked: string | undefined;
-            let deleteBlocked: string | undefined;
-            if (myRoles) {
-              editBlocked = pkiRowEditBlock({
-                resourceType: PkiResourceType.CertificatePolicy,
-                role,
-                isProjectAdmin
-              });
-              deleteBlocked = pkiRowDeleteBlock({
-                resourceType: PkiResourceType.CertificatePolicy,
-                role,
-                isProjectAdmin
-              });
-            } else if (isLoadingRoles) {
-              editBlocked = "Loading access...";
-              deleteBlocked = "Loading access...";
-            } else {
-              editBlocked = blocked(ProjectPermissionCertificatePolicyActions.Edit, policy);
-              deleteBlocked = blocked(ProjectPermissionCertificatePolicyActions.Delete, policy);
-            }
+            const { editReason: editBlocked, deleteReason: deleteBlocked } = resolvePkiRowGate({
+              resourceType: PkiResourceType.CertificatePolicy,
+              role: myRoles?.rolesByResourceId[policy.id],
+              isProjectAdmin: myRoles?.isProjectAdmin,
+              isLoading: isLoadingRoles,
+              isError: Boolean(rolesError),
+              hasData: Boolean(myRoles)
+            });
+
             return (
               <>
                 <DropdownMenuItem

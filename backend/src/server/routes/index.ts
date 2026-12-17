@@ -3160,7 +3160,6 @@ export const registerRoutes = async (
   });
 
   const certificateAuthorityCrlService = certificateAuthorityCrlServiceFactory({
-    projectPermissionService,
     pkiResourcePermissionService,
     certificateAuthorityDAL,
     certificateAuthorityCrlDAL,
@@ -3207,7 +3206,6 @@ export const registerRoutes = async (
   });
 
   const certificateAuthorityCrossSignedCertService = certificateAuthorityCrossSignedCertServiceFactory({
-    projectPermissionService,
     pkiResourcePermissionService,
     certificateAuthorityDAL,
     certificateAuthorityCertDAL,
@@ -3232,7 +3230,6 @@ export const registerRoutes = async (
   });
 
   const caSigningConfigService = caSigningConfigServiceFactory({
-    projectPermissionService,
     pkiResourcePermissionService,
     caSigningConfigDAL,
     certificateAuthorityDAL,

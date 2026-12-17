@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { subject } from "@casl/ability";
 import { Button } from "@infisical/cipher/ui/button";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
@@ -19,6 +18,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { IssuerType, type TCertificateProfile } from "@app/hooks/api/certificateProfiles/types";
+import { resolvePkiRowGate } from "@app/hooks/api/pkiResourceAccess/gates";
 import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
 import { useProjectPermission } from "../../access/permissions";
@@ -32,11 +32,7 @@ import { CertManagerNotSetUp, useCertManagerProjectId } from "../components/cert
 import { DeleteProfileDialog } from "../components/delete-dialogs";
 import { PROFILE_DOCS } from "../components/policy-model";
 import { CertificateProfileSheet } from "../components/profile-sheet";
-import {
-  PkiResourceRoleCell,
-  pkiRowDeleteBlock,
-  pkiRowEditBlock
-} from "../components/resource-access-card";
+import { PkiResourceRoleCell } from "../components/resource-access-card";
 
 const routeId = v4Path("/organizations/$orgId/cert-manager/certificate-profiles/");
 
@@ -65,9 +61,11 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
     offset: (page - 1) * pageSize,
     includeConfigs: true
   });
-  const { data: myRoles, isPending: isLoadingRoles } = pki.useMyResourceRoles(
-    PkiResourceType.CertificateProfile
-  );
+  const {
+    data: myRoles,
+    isPending: isLoadingRoles,
+    error: rolesError
+  } = pki.useMyResourceRoles(PkiResourceType.CertificateProfile);
   const { data: authorities = [] } = useV4Adapter("certificates").useCertificateAuthorities();
   const rows = data?.certificateProfiles ?? [];
   const total = data?.totalCount ?? 0;
@@ -75,16 +73,6 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
     ProjectPermissionCertificateProfileActions.Create,
     ProjectPermissionSub.CertificateProfiles
   );
-  const blocked = (
-    action: ProjectPermissionCertificateProfileActions,
-    profile: TCertificateProfile
-  ) =>
-    permission.can(
-      action,
-      subject(ProjectPermissionSub.CertificateProfiles, { slug: profile.slug })
-    )
-      ? undefined
-      : RESTRICTED;
   const issuerName = (profile: TCertificateProfile) => {
     if (profile.issuerType === IssuerType.SELF_SIGNED) return "Self-signed";
     return (
@@ -138,6 +126,8 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
           resourceId={profile.id}
           role={myRoles?.rolesByResourceId[profile.id]}
           isProjectAdmin={Boolean(myRoles?.isProjectAdmin)}
+          isLoading={isLoadingRoles}
+          isError={Boolean(rolesError) || (!isLoadingRoles && !myRoles)}
         />
       )
     }
@@ -195,28 +185,14 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
         persistentStatus={total ? `${total} ${total === 1 ? "profile" : "profiles"}` : undefined}
         rowActions={{
           renderMenu: (profile) => {
-            const role = myRoles?.rolesByResourceId[profile.id];
-            const isProjectAdmin = Boolean(myRoles?.isProjectAdmin);
-            let editBlocked: string | undefined;
-            let deleteBlocked: string | undefined;
-            if (myRoles) {
-              editBlocked = pkiRowEditBlock({
-                resourceType: PkiResourceType.CertificateProfile,
-                role,
-                isProjectAdmin
-              });
-              deleteBlocked = pkiRowDeleteBlock({
-                resourceType: PkiResourceType.CertificateProfile,
-                role,
-                isProjectAdmin
-              });
-            } else if (isLoadingRoles) {
-              editBlocked = "Loading access...";
-              deleteBlocked = "Loading access...";
-            } else {
-              editBlocked = blocked(ProjectPermissionCertificateProfileActions.Edit, profile);
-              deleteBlocked = blocked(ProjectPermissionCertificateProfileActions.Delete, profile);
-            }
+            const { editReason: editBlocked, deleteReason: deleteBlocked } = resolvePkiRowGate({
+              resourceType: PkiResourceType.CertificateProfile,
+              role: myRoles?.rolesByResourceId[profile.id],
+              isProjectAdmin: myRoles?.isProjectAdmin,
+              isLoading: isLoadingRoles,
+              isError: Boolean(rolesError),
+              hasData: Boolean(myRoles)
+            });
             return (
               <>
                 <DropdownMenuItem

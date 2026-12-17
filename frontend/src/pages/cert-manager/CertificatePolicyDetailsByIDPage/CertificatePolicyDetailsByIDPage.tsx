@@ -20,8 +20,10 @@ import {
   useGetCertificatePolicyById
 } from "@app/hooks/api/certificatePolicies";
 import { useGetCertificateProfileById } from "@app/hooks/api/certificateProfiles";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
+import { PkiResourceAccessCard } from "../components/PkiResourceAccess";
 import { CreatePolicyModal } from "../PoliciesPage/components/CertificatePoliciesTab/CreatePolicyModal";
 import {
   PolicyAlgorithmsSection,
@@ -147,11 +149,16 @@ const Page = () => {
                   title={policy.name}
                 />
                 <div className="flex flex-col gap-5 lg:flex-row">
-                  <div className="w-full lg:max-w-[24rem]">
+                  <div className="flex w-full flex-col gap-y-5 lg:max-w-[24rem]">
                     <PolicyDetailsSection
                       policy={policy}
                       onEdit={() => setIsEditModalOpen(true)}
                       onDelete={() => setIsDeleteModalOpen(true)}
+                    />
+                    <PkiResourceAccessCard
+                      resourceType={PkiResourceType.CertificatePolicy}
+                      resourceId={policy.id}
+                      resourceName={policy.name}
                     />
                   </div>
                   <div className="flex flex-1 flex-col gap-y-5">

@@ -1,5 +1,4 @@
 import { Controller, useFieldArray, useForm } from "react-hook-form";
-import { subject } from "@casl/ability";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { z } from "zod";
@@ -9,7 +8,6 @@ import {
   useUpgradeGate
 } from "@app/components/license/UpgradeGate";
 import { createNotification } from "@app/components/notifications";
-import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Badge,
   Button,
@@ -43,11 +41,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import {
-  ProjectPermissionCertificateAuthorityActions,
-  ProjectPermissionSub,
-  useSubscription
-} from "@app/context";
+import { useSubscription } from "@app/context";
 import {
   CaType,
   DEFAULT_CRL_VALIDITY_DAYS,
@@ -57,11 +51,13 @@ import {
   useUpdateCa
 } from "@app/hooks/api";
 import { TInternalCertificateAuthority } from "@app/hooks/api/ca/types";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 import { usePopUp } from "@app/hooks/usePopUp";
 import {
   CrlValidityDaysField,
   crlValidityDaysSchema
 } from "@app/pages/cert-manager/components/CrlValidityDaysField";
+import { usePkiDetailGates } from "@app/pages/cert-manager/components/PkiResourceAccess";
 
 type Props = {
   caId: string;
@@ -106,6 +102,7 @@ type EditFormData = z.infer<typeof editSchema>;
 
 export const CaRevocationSection = ({ caId }: Props) => {
   const { popUp, handlePopUpToggle } = usePopUp(["editRevocation"] as const);
+  const { editReason } = usePkiDetailGates(PkiResourceType.CertificateAuthority, caId);
   const { subscription } = useSubscription();
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
 
@@ -208,22 +205,23 @@ export const CaRevocationSection = ({ caId }: Props) => {
             How clients check whether certificates issued by this CA are revoked
           </CardDescription>
           <CardAction>
-            <ProjectPermissionCan
-              I={ProjectPermissionCertificateAuthorityActions.Edit}
-              a={subject(ProjectPermissionSub.CertificateAuthorities, { name: ca.name })}
-            >
-              {(isAllowed) => (
-                <IconButton
-                  aria-label="Edit revocation"
-                  variant="outline"
-                  size="xs"
-                  isDisabled={!isAllowed}
-                  onClick={() => handlePopUpToggle("editRevocation", true)}
-                >
-                  <PencilIcon />
-                </IconButton>
-              )}
-            </ProjectPermissionCan>
+            <Tooltip open={editReason ? undefined : false}>
+              <TooltipTrigger asChild>
+                {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+                <span tabIndex={editReason ? 0 : undefined}>
+                  <IconButton
+                    aria-label="Edit revocation"
+                    variant="outline"
+                    size="xs"
+                    isDisabled={Boolean(editReason)}
+                    onClick={() => handlePopUpToggle("editRevocation", true)}
+                  >
+                    <PencilIcon />
+                  </IconButton>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="left">{editReason}</TooltipContent>
+            </Tooltip>
           </CardAction>
         </CardHeader>
         <CardContent>

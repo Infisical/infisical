@@ -43,6 +43,19 @@ import { Tabs, TabsList, TabsTrigger } from "@infisical/cipher/ui/tabs";
 import { SmallText } from "@infisical/cipher/ui/text";
 
 import {
+  actorFieldLabel,
+  actorPluralLabel,
+  actorSingularLabel,
+  fullAccessRequiredReason,
+  grantDescription,
+  grantTitle,
+  pkiRowDeleteBlock,
+  pkiRowEditBlock,
+  RESOURCE_LABEL,
+  ROLE_OPTIONS,
+  unownedAdminReason
+} from "@app/hooks/api/pkiResourceAccess/gates";
+import {
   PkiResourceMemberKind,
   PkiResourceRole,
   PkiResourceType,
@@ -56,138 +69,12 @@ import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { useCertManagerProjectId } from "./certificate";
 
-const RESOURCE_LABEL: Record<PkiResourceType, string> = {
-  [PkiResourceType.CertificateAuthority]: "certificate authority",
-  [PkiResourceType.CertificatePolicy]: "certificate policy",
-  [PkiResourceType.CertificateProfile]: "certificate profile"
-};
-
-const ROLE_OPTIONS: Record<
-  PkiResourceType,
-  { value: PkiResourceRole; label: string; description: string }[]
-> = {
-  [PkiResourceType.CertificateAuthority]: [
-    {
-      value: PkiResourceRole.Operator,
-      label: "Operator",
-      description:
-        "Edit CA settings and auto-renewal, renew CA certificate, regenerate CRL, sign intermediate CSRs, cross-sign, and select in profiles."
-    },
-    {
-      value: PkiResourceRole.Admin,
-      label: "Admin",
-      description:
-        "Everything in Operator, plus delete CA, toggle deletion protection, and Manage access."
-    }
-  ],
-  [PkiResourceType.CertificatePolicy]: [
-    {
-      value: PkiResourceRole.Operator,
-      label: "Operator",
-      description:
-        "Edit policy rules, SAN, validity, and key constraints, and select this policy in profile pickers."
-    },
-    {
-      value: PkiResourceRole.Admin,
-      label: "Admin",
-      description: "Everything in Operator, plus delete policy and Manage access."
-    }
-  ],
-  [PkiResourceType.CertificateProfile]: [
-    {
-      value: PkiResourceRole.Operator,
-      label: "Operator",
-      description: "Edit profile defaults, enrollment configuration, and reveal ACME EAB secrets."
-    },
-    {
-      value: PkiResourceRole.Admin,
-      label: "Admin",
-      description: "Everything in Operator, plus delete profile and Manage access."
-    }
-  ]
-};
-
-const grantTitle = (grant: TPkiResourceAccessGrant): string => {
-  if (!grant.details) return grant.actorId;
-  if ("email" in grant.details) {
-    return grant.details.name || grant.details.email || grant.details.username || grant.actorId;
-  }
-  return grant.details.name || grant.actorId;
-};
-
-const grantDescription = (grant: TPkiResourceAccessGrant): string | undefined => {
-  if (!grant.details) return undefined;
-  if ("email" in grant.details) return grant.details.email ?? grant.details.username ?? undefined;
-  if ("slug" in grant.details) return grant.details.slug;
-  return grant.details.authMethod
-    ? `Machine identity (${grant.details.authMethod})`
-    : "Machine identity";
-};
+export { fullAccessRequiredReason, pkiRowDeleteBlock, pkiRowEditBlock, unownedAdminReason };
 
 const actorIconName = (actorType: PkiResourceMemberKind) => {
   if (actorType === PkiResourceMemberKind.User) return "user" as const;
   if (actorType === PkiResourceMemberKind.Identity) return "machine" as const;
   return "users" as const;
-};
-
-const actorSingularLabel = (kind: PkiResourceMemberKind) => {
-  if (kind === PkiResourceMemberKind.User) return "user";
-  if (kind === PkiResourceMemberKind.Identity) return "machine identity";
-  return "group";
-};
-
-const actorPluralLabel = (kind: PkiResourceMemberKind) => {
-  if (kind === PkiResourceMemberKind.User) return "users";
-  if (kind === PkiResourceMemberKind.Identity) return "machine identities";
-  return "groups";
-};
-
-const actorFieldLabel = (kind: PkiResourceMemberKind) => {
-  if (kind === PkiResourceMemberKind.User) return "User";
-  if (kind === PkiResourceMemberKind.Identity) return "Machine identity";
-  return "Group";
-};
-
-export const unownedAdminReason = (
-  resourceType: PkiResourceType,
-  isImplicitAdmin?: boolean
-): string =>
-  isImplicitAdmin
-    ? `Get admin access to change this ${RESOURCE_LABEL[resourceType]}.`
-    : `You need Admin or Operator access on this ${RESOURCE_LABEL[resourceType]}.`;
-
-export const fullAccessRequiredReason = (
-  resourceType: PkiResourceType,
-  isImplicitAdmin?: boolean
-): string =>
-  isImplicitAdmin
-    ? `Get admin access to perform this action on this ${RESOURCE_LABEL[resourceType]}.`
-    : `You need Admin access on this ${RESOURCE_LABEL[resourceType]}.`;
-
-export const pkiRowEditBlock = ({
-  resourceType,
-  role,
-  isProjectAdmin
-}: {
-  resourceType: PkiResourceType;
-  role?: "admin" | "operator";
-  isProjectAdmin: boolean;
-}): string | undefined => {
-  if (role === "admin" || role === "operator") return undefined;
-  return unownedAdminReason(resourceType, isProjectAdmin);
-};
-
-export const pkiRowDeleteBlock = ({
-  resourceType,
-  role,
-  isProjectAdmin
-}: {
-  resourceType: PkiResourceType;
-  role?: "admin" | "operator";
-  isProjectAdmin: boolean;
-}): string | undefined => {
-  if (role === "admin") return undefined;
-  return fullAccessRequiredReason(resourceType, isProjectAdmin);
 };
 
 const ManageResourceAccessSheet = ({
@@ -610,7 +497,7 @@ const ManageResourceAccessSheet = ({
               {`Remove ${removingGrant ? grantTitle(removingGrant) : "member"}?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {`They will lose their ${removingGrant?.role === PkiResourceRole.Admin ? "Admin" : "Operator"} role on this ${RESOURCE_LABEL[resourceType]} and revert to Read access.`}
+              {`They will lose their ${removingGrant?.role === PkiResourceRole.Admin ? "Admin" : "Operator"} role on this ${RESOURCE_LABEL[resourceType]}. If they have no role through a group, they fall back to Read access.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -636,16 +523,27 @@ export const PkiResourceRoleCell = ({
   resourceType,
   resourceId,
   role,
-  isProjectAdmin
+  isProjectAdmin,
+  isLoading,
+  isError
 }: {
   resourceType: PkiResourceType;
   resourceId: string;
   role?: "admin" | "operator";
   isProjectAdmin: boolean;
+  isLoading?: boolean;
+  isError?: boolean;
 }) => {
   const { user } = useV4Session();
   const grantMutation = useV4Adapter("pkiPolicies").useGrantResourceAccess();
 
+  if (isLoading || isError) {
+    return (
+      <SmallText muted aria-label={isLoading ? "Loading access" : "Access unavailable"}>
+        —
+      </SmallText>
+    );
+  }
   if (role === "admin") {
     return (
       <Badge tone="info" icon="check">

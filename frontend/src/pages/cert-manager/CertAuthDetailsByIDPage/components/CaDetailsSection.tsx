@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { subject } from "@casl/ability";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -17,7 +16,6 @@ import {
 import { z } from "zod";
 
 import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
-import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Alert,
   AlertTitle,
@@ -53,12 +51,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import {
-  ProjectPermissionCertificateAuthorityActions,
-  ProjectPermissionSub,
-  useOrganization,
-  useProject
-} from "@app/context";
+import { useOrganization, useProject } from "@app/context";
 import { useTimedReset } from "@app/hooks";
 import {
   CaRenewalStatus,
@@ -77,9 +70,12 @@ import {
   certKeyAlgorithmToNameMap,
   compositeClassicalKeyNameMap
 } from "@app/hooks/api/certificates/constants";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 import { CertKeySource, certKeySourceLabels } from "@app/hooks/api/signers";
 import { useDiscardChangesGuard } from "@app/hooks/useDiscardChangesGuard";
 import { usePopUp } from "@app/hooks/usePopUp";
+
+import { usePkiDetailGates } from "../../components/PkiResourceAccess";
 
 type Props = {
   caId: string;
@@ -130,6 +126,10 @@ export const CaDetailsSection = ({ caId }: Props) => {
     initialState: "Copy ARN to clipboard"
   });
   const { popUp, handlePopUpToggle } = usePopUp(["editSettings"] as const);
+  const { caps, editReason, deleteReason } = usePkiDetailGates(
+    PkiResourceType.CertificateAuthority,
+    caId
+  );
 
   const { data } = useGetCa({
     caId,
@@ -261,22 +261,23 @@ export const CaDetailsSection = ({ caId }: Props) => {
           <CardTitle>Details</CardTitle>
           <CardDescription>Certificate authority details</CardDescription>
           <CardAction>
-            <ProjectPermissionCan
-              I={ProjectPermissionCertificateAuthorityActions.Edit}
-              a={subject(ProjectPermissionSub.CertificateAuthorities, { name: ca.name })}
-            >
-              {(isAllowed) => (
-                <IconButton
-                  aria-label="Edit certificate authority settings"
-                  variant="outline"
-                  size="xs"
-                  isDisabled={!isAllowed}
-                  onClick={() => handlePopUpToggle("editSettings", true)}
-                >
-                  <PencilIcon />
-                </IconButton>
-              )}
-            </ProjectPermissionCan>
+            <Tooltip open={editReason ? undefined : false}>
+              <TooltipTrigger asChild>
+                {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+                <span tabIndex={editReason ? 0 : undefined}>
+                  <IconButton
+                    aria-label="Edit certificate authority settings"
+                    variant="outline"
+                    size="xs"
+                    isDisabled={Boolean(editReason)}
+                    onClick={() => handlePopUpToggle("editSettings", true)}
+                  >
+                    <PencilIcon />
+                  </IconButton>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="left">{editReason}</TooltipContent>
+            </Tooltip>
           </CardAction>
         </CardHeader>
         <CardContent>
@@ -571,12 +572,21 @@ export const CaDetailsSection = ({ caId }: Props) => {
                       Prevents this certificate authority from being deleted until turned off.
                     </FieldDescription>
                   </FieldContent>
-                  <Toggle
-                    id="delete-protection-enabled"
-                    variant="project"
-                    checked={value}
-                    onCheckedChange={onChange}
-                  />
+                  <Tooltip open={caps?.canDelete ? false : undefined}>
+                    <TooltipTrigger asChild>
+                      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+                      <span tabIndex={caps?.canDelete ? undefined : 0}>
+                        <Toggle
+                          id="delete-protection-enabled"
+                          variant="project"
+                          checked={value}
+                          disabled={!caps?.canDelete}
+                          onCheckedChange={onChange}
+                        />
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent side="left">{deleteReason}</TooltipContent>
+                  </Tooltip>
                 </Field>
               )}
             />

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { subject } from "@casl/ability";
 import { RefreshCwIcon } from "lucide-react";
 
 import {
@@ -7,7 +6,6 @@ import {
   useUpgradeGate
 } from "@app/components/license/UpgradeGate";
 import { createNotification } from "@app/components/notifications";
-import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -27,14 +25,12 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import {
-  ProjectPermissionCertificateAuthorityActions,
-  ProjectPermissionSub,
-  useSubscription
-} from "@app/context";
+import { useSubscription } from "@app/context";
 import { CaStatus, CaType, useGetCa, useGetCaCrls, useRegenerateCaCrl } from "@app/hooks/api";
 import { TInternalCertificateAuthority } from "@app/hooks/api/ca/types";
+import { PkiResourceType } from "@app/hooks/api/pkiResourceAccess/types";
 
+import { usePkiDetailGates } from "../../../components/PkiResourceAccess";
 import { CaCrlsTable } from "./CaCrlsTable";
 
 type Props = {
@@ -49,12 +45,15 @@ export const CaCrlsSection = ({ caId }: Props) => {
   const ca = data as TInternalCertificateAuthority | undefined;
   const { data: caCrls } = useGetCaCrls(caId);
   const regenerateCaCrl = useRegenerateCaCrl();
+  const { editReason } = usePkiDetailGates(PkiResourceType.CertificateAuthority, caId);
 
   if (!ca) return null;
 
   const caNotAfter = ca.configuration.notAfter;
   let regenerateBlockedReason: string | undefined;
-  if (ca.status === CaStatus.PENDING_CERTIFICATE) {
+  if (editReason) {
+    regenerateBlockedReason = editReason;
+  } else if (ca.status === CaStatus.PENDING_CERTIFICATE) {
     regenerateBlockedReason = "This CA has no certificate yet. Add one before regenerating the CRL";
   } else if (caNotAfter && new Date(caNotAfter) <= new Date()) {
     regenerateBlockedReason = "Renew this expired CA to regenerate the CRL";
@@ -96,37 +95,23 @@ export const CaCrlsSection = ({ caId }: Props) => {
           <CardDescription>Each CRL is regenerated automatically before it expires</CardDescription>
           {Boolean(caCrls?.length) && (
             <CardAction>
-              <ProjectPermissionCan
-                I={ProjectPermissionCertificateAuthorityActions.Edit}
-                a={subject(ProjectPermissionSub.CertificateAuthorities, { name: ca.name })}
-              >
-                {(isAllowed) => (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
-                      <span tabIndex={0}>
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          isDisabled={!isAllowed || Boolean(regenerateBlockedReason)}
-                          onClick={handleRegenerateClick}
-                        >
-                          <RefreshCwIcon />
-                          Regenerate CRL
-                        </Button>
-                      </span>
-                    </TooltipTrigger>
-                    {!isAllowed && (
-                      <TooltipContent side="left">
-                        You don&apos;t have permission to edit this CA
-                      </TooltipContent>
-                    )}
-                    {isAllowed && regenerateBlockedReason && (
-                      <TooltipContent side="left">{regenerateBlockedReason}</TooltipContent>
-                    )}
-                  </Tooltip>
-                )}
-              </ProjectPermissionCan>
+              <Tooltip open={regenerateBlockedReason ? undefined : false}>
+                <TooltipTrigger asChild>
+                  {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+                  <span tabIndex={regenerateBlockedReason ? 0 : undefined}>
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      isDisabled={Boolean(regenerateBlockedReason)}
+                      onClick={handleRegenerateClick}
+                    >
+                      <RefreshCwIcon />
+                      Regenerate CRL
+                    </Button>
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="left">{regenerateBlockedReason}</TooltipContent>
+              </Tooltip>
             </CardAction>
           )}
         </CardHeader>

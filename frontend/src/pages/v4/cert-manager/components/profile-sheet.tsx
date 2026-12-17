@@ -1009,6 +1009,7 @@ export const CertificateProfileSheet = ({
     offset: 0,
     editableOnly: true
   });
+  const [createdPolicies, setCreatedPolicies] = useState<TCertificatePolicy[]>([]);
   const editablePolicies = editablePolicyList?.certificatePolicies ?? [];
   const currentPolicy =
     isEdit && profile?.certificatePolicyId
@@ -1019,7 +1020,12 @@ export const CertificateProfileSheet = ({
       ...editablePolicies,
       ...(currentPolicy && !editablePolicies.some((p) => p.id === currentPolicy.id)
         ? [currentPolicy]
-        : [])
+        : []),
+      ...createdPolicies.filter(
+        (created) =>
+          created.id !== currentPolicy?.id &&
+          !editablePolicies.some((listed) => listed.id === created.id)
+      )
     ]
   };
   const [initial] = useState(() =>
@@ -1296,9 +1302,10 @@ export const CertificateProfileSheet = ({
         <CertificatePolicySheet
           projectId={projectId}
           defaultName={draft.slug ? `${draft.slug}-policy` : undefined}
-          onCreated={(created) =>
-            set({ policyId: created.id, defaults: profileDraftOf(undefined).defaults }, "policyId")
-          }
+          onCreated={(created) => {
+            setCreatedPolicies((current) => [...current, created]);
+            set({ policyId: created.id, defaults: profileDraftOf(undefined).defaults }, "policyId");
+          }}
           onClose={() => setCreatingPolicy(false)}
         />
       )}
