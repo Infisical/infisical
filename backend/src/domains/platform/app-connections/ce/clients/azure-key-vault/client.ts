@@ -31,12 +31,12 @@ import {
 } from "../../models/providers/azure-key-vault/azure-key-vault-connection-types";
 import { TRefreshedCredentialsWriter } from "../../services/dependencies";
 import {
-  azureTokenErrorMessage,
   AzureTokenClient,
   cachedAzureAccessToken,
   cachedManagedIdentityAccessToken,
   exchangeAzureAuthorizationCode
 } from "../shared-azure/client";
+import { azureTokenErrorMessage } from "../shared-azure/errors";
 
 export const azureKeyVaultConnectionOption = ({
   INF_APP_CONNECTION_AZURE_KEY_VAULT_CLIENT_ID

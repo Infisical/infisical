@@ -13,12 +13,8 @@ import {
   TAzureEntraIdConnectionConfig
 } from "../../models/providers/azure-entra-id/azure-entra-id-connection-types";
 import { TRefreshedCredentialsWriter } from "../../services/dependencies";
-import {
-  azureTokenErrorMessage,
-  AzureTokenClient,
-  cachedAzureAccessToken,
-  cachedManagedIdentityAccessToken
-} from "../shared-azure/client";
+import { AzureTokenClient, cachedAzureAccessToken, cachedManagedIdentityAccessToken } from "../shared-azure/client";
+import { azureTokenErrorMessage } from "../shared-azure/errors";
 
 type TAzureSyncJob = {
   templateId: string;

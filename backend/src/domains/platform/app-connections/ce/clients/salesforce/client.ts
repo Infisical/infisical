@@ -14,9 +14,6 @@ import {
 
 export const SALESFORCE_API_VERSION = "v65.0";
 
-const normalizeInstanceUrl = (instanceUrl: string) =>
-  removeTrailingSlash(instanceUrl.startsWith("http") ? instanceUrl : `https://${instanceUrl}`);
-
 // Salesforce returns its links as paths on the instance the connection authenticated with
 export const resolveSalesforcePath = (instanceUrl: string, path: string) => {
   if (!path.startsWith("/")) {
@@ -42,9 +39,13 @@ const SALESFORCE_OAUTH_APPS_PAGE_LIMIT = 10;
 export class SalesforceClient {
   constructor(private readonly connection: Pick<TSalesforceConnectionConfig, "credentials">) {}
 
+  private static normalizeInstanceUrl(instanceUrl: string) {
+    return removeTrailingSlash(instanceUrl.startsWith("http") ? instanceUrl : `https://${instanceUrl}`);
+  }
+
   async getAccessToken(): Promise<{ accessToken: string; instanceUrl: string }> {
     const { instanceUrl, consumerKey, consumerSecret } = this.connection.credentials;
-    const normalizedInstanceUrl = normalizeInstanceUrl(instanceUrl);
+    const normalizedInstanceUrl = SalesforceClient.normalizeInstanceUrl(instanceUrl);
     await blockLocalAndPrivateIpAddresses(normalizedInstanceUrl);
 
     const { data } = await safeRequest.request<TSalesforceTokenResponse>({

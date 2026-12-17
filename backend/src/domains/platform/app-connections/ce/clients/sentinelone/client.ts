@@ -30,61 +30,70 @@ export const sentinelOneConnectionOption = () => ({
   methods: Object.values(SentinelOneConnectionMethod) as [SentinelOneConnectionMethod.ApiToken]
 });
 
-const normalizeSerial = (serial: string) => serial.trim().toUpperCase();
-
-// The API only filters serials by substring and splits on commas, so the exact match happens here
-const validateSerial = (serialNumber: string) => {
-  const trimmed = serialNumber.trim();
-  if (trimmed.length < SENTINEL_ONE_MIN_SERIAL_LENGTH) {
-    throw new RuleViolationError({ message: "A device serial number is required to look it up in SentinelOne" });
-  }
-  if (trimmed.includes(",")) {
-    throw new RuleViolationError({
-      message: "The device serial number contains a comma, which SentinelOne filters don't support"
-    });
-  }
-  return trimmed;
-};
-
-const toTime = (value?: string | null) => {
-  const time = value ? new Date(value).getTime() : Number.NaN;
-  return Number.isNaN(time) ? 0 : time;
-};
-
-// A reinstalled agent leaves an older record with the same serial, so the most recently active one wins
-const pickAgent = (agents: TRawSentinelOneAgent[], serialNumber: string) =>
-  agents
-    .filter(
-      (agent) =>
-        normalizeSerial(String(agent.serialNumber ?? "")) === normalizeSerial(serialNumber) &&
-        agent.isDecommissioned !== true &&
-        agent.isUninstalled !== true
-    )
-    .sort((a, b) => toTime(b.lastActiveDate) - toTime(a.lastActiveDate))[0] ?? null;
-
-const toSentinelOneAgent = (raw: TRawSentinelOneAgent): TSentinelOneAgent => ({
-  id: String(raw.id ?? ""),
-  serialNumber: String(raw.serialNumber ?? ""),
-  computerName: raw.computerName ?? null,
-  modelName: raw.modelName ?? null,
-  osType: raw.osType ?? null,
-  osName: raw.osName ?? null,
-  osRevision: raw.osRevision ?? null,
-  isActive: raw.isActive ?? null,
-  infected: raw.infected ?? null,
-  activeThreats: typeof raw.activeThreats === "number" ? raw.activeThreats : null,
-  operationalState: raw.operationalState ?? null,
-  encryptedApplications: raw.encryptedApplications ?? null,
-  lastActiveDate: raw.lastActiveDate ?? null
-});
-
 export class SentinelOneClient {
   constructor(private readonly connection: Pick<TSentinelOneConnectionConfig, "credentials">) {}
 
+  private static normalizeSerial(serial: string) {
+    return serial.trim().toUpperCase();
+  }
+
+  // The API only filters serials by substring and splits on commas, so the exact match happens here
+  private static validateSerial(serialNumber: string) {
+    const trimmed = serialNumber.trim();
+    if (trimmed.length < SENTINEL_ONE_MIN_SERIAL_LENGTH) {
+      throw new RuleViolationError({ message: "A device serial number is required to look it up in SentinelOne" });
+    }
+    if (trimmed.includes(",")) {
+      throw new RuleViolationError({
+        message: "The device serial number contains a comma, which SentinelOne filters don't support"
+      });
+    }
+    return trimmed;
+  }
+
+  private static toTime(value?: string | null) {
+    const time = value ? new Date(value).getTime() : Number.NaN;
+    return Number.isNaN(time) ? 0 : time;
+  }
+
+  // A reinstalled agent leaves an older record with the same serial, so the most recently active one wins
+  private static pickAgent(agents: TRawSentinelOneAgent[], serialNumber: string) {
+    return (
+      agents
+        .filter(
+          (agent) =>
+            SentinelOneClient.normalizeSerial(String(agent.serialNumber ?? "")) ===
+              SentinelOneClient.normalizeSerial(serialNumber) &&
+            agent.isDecommissioned !== true &&
+            agent.isUninstalled !== true
+        )
+        .sort((a, b) => SentinelOneClient.toTime(b.lastActiveDate) - SentinelOneClient.toTime(a.lastActiveDate))[0] ??
+      null
+    );
+  }
+
+  private static toSentinelOneAgent(raw: TRawSentinelOneAgent): TSentinelOneAgent {
+    return {
+      id: String(raw.id ?? ""),
+      serialNumber: String(raw.serialNumber ?? ""),
+      computerName: raw.computerName ?? null,
+      modelName: raw.modelName ?? null,
+      osType: raw.osType ?? null,
+      osName: raw.osName ?? null,
+      osRevision: raw.osRevision ?? null,
+      isActive: raw.isActive ?? null,
+      infected: raw.infected ?? null,
+      activeThreats: typeof raw.activeThreats === "number" ? raw.activeThreats : null,
+      operationalState: raw.operationalState ?? null,
+      encryptedApplications: raw.encryptedApplications ?? null,
+      lastActiveDate: raw.lastActiveDate ?? null
+    };
+  }
+
   async getAgentBySerial(serialNumber: string): Promise<TSentinelOneAgent | null> {
-    const serial = validateSerial(serialNumber);
-    const agent = pickAgent(await this.fetchAgents(serial), serial);
-    return agent ? toSentinelOneAgent(agent) : null;
+    const serial = SentinelOneClient.validateSerial(serialNumber);
+    const agent = SentinelOneClient.pickAgent(await this.fetchAgents(serial), serial);
+    return agent ? SentinelOneClient.toSentinelOneAgent(agent) : null;
   }
 
   async validateCredentials() {

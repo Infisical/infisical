@@ -31,13 +31,6 @@ type TVenafiTppOAuthResponse = {
   identity: string;
 };
 
-/**
- * Normalizes the TPP base URL by removing trailing slashes
- */
-const normalizeTppUrl = (tppUrl: string): string => {
-  return tppUrl.replace(new RE2("\\/+$"), "");
-};
-
 export const venafiTppHeaders = (accessToken: string) => ({
   Authorization: `Bearer ${accessToken}`,
   "Content-Type": "application/json"
@@ -61,6 +54,13 @@ export class VenafiTppClient {
       "getPlatformConnectionDetailsByGatewayId" | "withProxy"
     >
   ) {}
+
+  /**
+   * Normalizes the TPP base URL by removing trailing slashes
+   */
+  private static normalizeTppUrl(tppUrl: string): string {
+    return tppUrl.replace(new RE2("\\/+$"), "");
+  }
 
   /**
    * Issues an HTTP request to the Venafi TPP server, routing through the configured
@@ -136,7 +136,7 @@ export class VenafiTppClient {
    */
   async authenticate(): Promise<TVenafiTppOAuthResponse> {
     const { tppUrl, clientId, username, password } = this.connection.credentials;
-    const baseUrl = normalizeTppUrl(tppUrl);
+    const baseUrl = VenafiTppClient.normalizeTppUrl(tppUrl);
 
     logger.info("Venafi TPP: Authenticating via OAuth token endpoint");
 
@@ -160,7 +160,7 @@ export class VenafiTppClient {
    * Revokes a Venafi TPP access token.
    */
   async revokeToken(accessToken: string): Promise<void> {
-    const baseUrl = normalizeTppUrl(this.connection.credentials.tppUrl);
+    const baseUrl = VenafiTppClient.normalizeTppUrl(this.connection.credentials.tppUrl);
 
     try {
       await this.request({

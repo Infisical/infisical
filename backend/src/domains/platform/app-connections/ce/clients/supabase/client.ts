@@ -23,26 +23,24 @@ export const supabaseConnectionOption = () => {
   };
 };
 
-const supabaseRatelimiter = (
-  response: AxiosResponse
-): {
-  maxAttempts: number;
-  isRatelimited: boolean;
-  wait: () => Promise<void>;
-} => {
-  const wait = () => {
-    return delay(60 * 1000);
-  };
-
-  return {
-    isRatelimited: response.status === HttpStatusCode.TooManyRequests,
-    wait,
-    maxAttempts: 3
-  };
-};
-
 export class SupabaseClient {
   constructor(private readonly connection: TSupabaseConnectionConfig) {}
+
+  private static supabaseRatelimiter(response: AxiosResponse): {
+    maxAttempts: number;
+    isRatelimited: boolean;
+    wait: () => Promise<void>;
+  } {
+    const wait = () => {
+      return delay(60 * 1000);
+    };
+
+    return {
+      isRatelimited: response.status === HttpStatusCode.TooManyRequests,
+      wait,
+      maxAttempts: 3
+    };
+  }
 
   async getInstanceUrl() {
     const instanceUrl = this.connection.credentials.instanceUrl
@@ -164,7 +162,7 @@ export class SupabaseClient {
       headers: { "Content-Type": "application/json", ...this.authHeaders() }
     });
 
-    const limiter = supabaseRatelimiter(response);
+    const limiter = SupabaseClient.supabaseRatelimiter(response);
 
     if (limiter.isRatelimited && retryAttempt <= limiter.maxAttempts) {
       await limiter.wait();

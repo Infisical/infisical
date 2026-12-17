@@ -23,13 +23,13 @@ import {
 } from "../../models/providers/azure-client-secrets/azure-client-secrets-connection-types";
 import { TRefreshedCredentialsWriter } from "../../services/dependencies";
 import {
-  azureTokenErrorMessage,
   AzureTokenClient,
   cachedAzureAccessToken,
   cachedManagedIdentityAccessToken,
   exchangeAzureAuthorizationCode
 } from "../shared-azure/client";
 import { generateClientAssertion } from "../shared-azure/client-assertion";
+import { azureTokenErrorMessage } from "../shared-azure/errors";
 
 type TAzureClientSecretsClientDeps = {
   connectionAccessService: TRefreshedCredentialsWriter;

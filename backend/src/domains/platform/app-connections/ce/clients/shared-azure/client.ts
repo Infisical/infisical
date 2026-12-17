@@ -10,6 +10,7 @@ import { TSignOidcIssuerTokenDTO } from "@app/services/oidc-issuer/oidc-issuer-t
 
 import { TRefreshedCredentialsWriter } from "../../services/dependencies";
 import { generateClientAssertion } from "./client-assertion";
+import { azureTokenErrorMessage } from "./errors";
 
 // Entra only accepts federated tokens with this audience
 const AZURE_FEDERATED_TOKEN_AUDIENCE = "api://AzureADTokenExchange";
@@ -27,11 +28,6 @@ export const isAzureAccessTokenValid = <T extends { accessToken?: string; expire
   );
 
 type TAzureTokenResponse = { access_token: string; expires_in: number };
-
-export const azureTokenErrorMessage = (error: AxiosError) =>
-  `Failed to get access token: ${
-    (error.response?.data as { error_description?: string } | undefined)?.error_description || "Unknown error"
-  }`;
 
 /** Returns the stored token while it is valid, else requests a new one and saves it with the credentials. */
 export const cachedAzureAccessToken = async <T extends { accessToken?: string; expiresAt?: number }>(

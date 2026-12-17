@@ -35,23 +35,7 @@ export const assertNotSnowflakeFileTransferStatement = (
   }
 };
 
-const escapeSnowflakeStringLiteral = (value: string) => value.replace(/'/g, "''");
-
 export const quoteSnowflakeIdent = (name: string) => `"${name.replace(/"/g, '""')}"`;
-
-const withTimeout = async <T>(promise: Promise<T>, ms: number, onTimeout: () => Error): Promise<T> => {
-  let timeoutHandle: NodeJS.Timeout | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<T>((_, reject) => {
-        timeoutHandle = setTimeout(() => reject(onTimeout()), ms);
-      })
-    ]);
-  } finally {
-    if (timeoutHandle) clearTimeout(timeoutHandle);
-  }
-};
 
 export const snowflakeConnectionOption = () => {
   return {
@@ -78,35 +62,53 @@ export const executeSnowflakeSql = <TRow = Record<string, unknown>>(
     });
   });
 
-export async function* paginateSnowflakeShow<TRow extends { name?: string | null }>(
-  client: snowflake.Connection,
-  baseQuery: string,
-  pageSize: number = SNOWFLAKE_SHOW_PAGE_SIZE
-): AsyncGenerator<TRow[]> {
-  let cursor: string | undefined;
-
-  while (true) {
-    const sqlText = cursor
-      ? `${baseQuery} LIMIT ${pageSize} FROM '${escapeSnowflakeStringLiteral(cursor)}'`
-      : `${baseQuery} LIMIT ${pageSize}`;
-
-    // eslint-disable-next-line no-await-in-loop
-    const rows = await executeSnowflakeSql<TRow>(client, sqlText);
-    if (rows.length === 0) return;
-
-    yield rows;
-
-    if (rows.length < pageSize) return;
-
-    const lastName = rows[rows.length - 1]?.name;
-    if (!lastName) return;
-    cursor = lastName;
-  }
-}
-
 /** Opens and closes a session per call. */
 export class SnowflakeClient {
   constructor(private readonly connection: Pick<TSnowflakeConnection, "credentials">) {}
+
+  private static escapeSnowflakeStringLiteral(value: string) {
+    return value.replace(/'/g, "''");
+  }
+
+  private static async withTimeout<T>(promise: Promise<T>, ms: number, onTimeout: () => Error): Promise<T> {
+    let timeoutHandle: NodeJS.Timeout | undefined;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<T>((_, reject) => {
+          timeoutHandle = setTimeout(() => reject(onTimeout()), ms);
+        })
+      ]);
+    } finally {
+      if (timeoutHandle) clearTimeout(timeoutHandle);
+    }
+  }
+
+  private static async *paginateSnowflakeShow<TRow extends { name?: string | null }>(
+    client: snowflake.Connection,
+    baseQuery: string,
+    pageSize: number = SNOWFLAKE_SHOW_PAGE_SIZE
+  ): AsyncGenerator<TRow[]> {
+    let cursor: string | undefined;
+
+    while (true) {
+      const sqlText = cursor
+        ? `${baseQuery} LIMIT ${pageSize} FROM '${SnowflakeClient.escapeSnowflakeStringLiteral(cursor)}'`
+        : `${baseQuery} LIMIT ${pageSize}`;
+
+      // eslint-disable-next-line no-await-in-loop
+      const rows = await executeSnowflakeSql<TRow>(client, sqlText);
+      if (rows.length === 0) return;
+
+      yield rows;
+
+      if (rows.length < pageSize) return;
+
+      const lastName = rows[rows.length - 1]?.name;
+      if (!lastName) return;
+      cursor = lastName;
+    }
+  }
 
   private async connect() {
     const { credentials } = this.connection;
@@ -121,7 +123,7 @@ export class SnowflakeClient {
     try {
       await client.connectAsync();
 
-      const isValid = await withTimeout(
+      const isValid = await SnowflakeClient.withTimeout(
         client.isValidAsync(),
         10_000,
         () => new RuleViolationError({ message: "Snowflake connection validation timed out" })
@@ -164,7 +166,7 @@ export class SnowflakeClient {
     try {
       return await this.execute(async (client) => {
         const databases: { name: string }[] = [];
-        for await (const page of paginateSnowflakeShow<{ name?: string }>(client, "SHOW DATABASES")) {
+        for await (const page of SnowflakeClient.paginateSnowflakeShow<{ name?: string }>(client, "SHOW DATABASES")) {
           for (const row of page) {
             // eslint-disable-next-line no-continue
             if (!row.name) continue;
@@ -184,7 +186,7 @@ export class SnowflakeClient {
     try {
       return await this.execute(async (client) => {
         const schemas: { name: string }[] = [];
-        for await (const page of paginateSnowflakeShow<{ name?: string }>(
+        for await (const page of SnowflakeClient.paginateSnowflakeShow<{ name?: string }>(
           client,
           `SHOW SCHEMAS IN DATABASE ${quoteSnowflakeIdent(database)}`
         )) {
@@ -207,7 +209,7 @@ export class SnowflakeClient {
     try {
       return await this.execute(async (client) => {
         const users: { name: string }[] = [];
-        for await (const page of paginateSnowflakeShow<{ name?: string }>(client, "SHOW USERS")) {
+        for await (const page of SnowflakeClient.paginateSnowflakeShow<{ name?: string }>(client, "SHOW USERS")) {
           for (const row of page) {
             // eslint-disable-next-line no-continue
             if (!row.name) continue;
