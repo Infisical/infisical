@@ -280,7 +280,6 @@ const PolicyForm = ({
   const values = useWatch({ control }) as TApprovalPolicyFormSchema;
   const isAccess = values.policyType === PolicyType.AccessPolicy;
   const isDelegated = isAccess && values.isDelegated;
-  const wasDelegated = Boolean(policy?.delegatedApproval);
   const isAutoApprovalIncomplete =
     !isAccess &&
     isAutoApprovalOn &&
@@ -289,8 +288,7 @@ const PolicyForm = ({
     projectId: project.id,
     resourceType: POLICY_ALERT_RESOURCE_TYPES[values.policyType],
     policyId: policy?.id,
-    isDelegated,
-    wasDelegated
+    isDelegated
   });
 
   useEffect(
@@ -645,7 +643,7 @@ const PolicyForm = ({
                   if (!next) return;
                   onChange(next === "external");
                   if (next === "infisical" && !steps.fields.length) steps.append(emptyStep());
-                  if (!isEdit || wasDelegated) alerts.reset();
+                  if (!isEdit) alerts.reset();
                 }}
               >
                 <ToggleGroupItem value="infisical">Infisical</ToggleGroupItem>
