@@ -18,8 +18,9 @@ const SearchSchema = McpAuthorizeOauthSearchSchema.extend({
 export const Route = createFileRoute("/agent-vault/mcp/authorize")({
   validateSearch: zodValidator(SearchSchema),
   beforeLoad: async ({ context, location, search }) => {
-    const { V4_DEMO_ORG_ID } = await import("../../mode");
+    const { assertDemoAvailable, V4_DEMO_ORG_ID } = await import("../../mode");
     if (search.org === V4_DEMO_ORG_ID) {
+      assertDemoAvailable();
       const { demoAdapters } = await import("../../data/demo");
       return {
         v4Mode: "demo" as const,

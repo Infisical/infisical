@@ -47,7 +47,7 @@ Middleware pages in `src/pages/middlewares/`: `authenticate.tsx` (auth guard + r
 
 ### Pages / Views / Components Hierarchy
 
-- **`src/pages/v4/`** — Every route-level page, built on Cipher (see the v4 app section). The few files left elsewhere under `src/pages/` are modules v4 still imports, plus the Classic consent page public OAuth clients use until it is ported.
+- **`src/pages/v4/`** — Every route-level page, built on Cipher (see the v4 app section). The few files left elsewhere under `src/pages/` are modules v4 still imports.
 - **`src/components/v3/`** — The Classic component library. Nothing new is built on it; it stays only for the modules above that still import it.
 - **Navigable rows and cards** — A table row, card or command item that opens a page is a real link, so cmd/ctrl+click, middle-click and "Open link in new tab" work: set `linked` on `TableRow` or `Card` and put a `RowLink` in the main cell (`CommandItemLink` inside a `CommandItem`). Never navigate from a row's `onClick`. Controls inside a linked row are lifted above the link automatically; mark a non-interactive tooltip anchor (a badge) with `data-row-interactive`. Certificate Manager and Secret Scanning URLs have no project id, so links into a specific instance go through `getInstancePinningLink` (`helpers/project.ts`), whose legacy URL redirect pins the instance in the new tab. When you touch a row that still navigates from `onClick`, move it onto `linked`. See the Table "Example: Linked Rows" story.
 
