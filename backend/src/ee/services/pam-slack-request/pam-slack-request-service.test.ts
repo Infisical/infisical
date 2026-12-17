@@ -210,6 +210,14 @@ describe("pamSlackRequestService", () => {
     expect(deps.pamAccessRequestSlackMessageDAL.releaseNotifiedStatus).toHaveBeenCalledWith(CARD_ID, "approved");
   });
 
+  test("leaves the card alone once the requester is no longer an active member", async () => {
+    const { service, deps } = build();
+    deps.orgDAL.findEffectiveOrgMembership.mockResolvedValue({ status: "accepted", isActive: false });
+    expect(await service.syncCards(ORG_ID, [REQUEST_ID])).toEqual([]);
+    expect(deps.chatDeliveryService.update).not.toHaveBeenCalled();
+    expect(deps.chatDeliveryService.sendSlackDirectMessageToUser).not.toHaveBeenCalled();
+  });
+
   test("sends no thread reply once the status was already claimed", async () => {
     const { service, deps } = build();
     deps.pamAccessRequestSlackMessageDAL.claimNotifiedStatus.mockResolvedValueOnce(false);

@@ -508,6 +508,7 @@ export const pamSlackRequestServiceFactory = ({
   const $syncCard = async (
     card: Awaited<ReturnType<TPamAccessRequestSlackMessageDALFactory["findByRequestIds"]>>[number]
   ): Promise<string | null> => {
+    if (!(await $actorFor(card.userId, card.orgId))) return null;
     // The primary: the event that triggers this can be delivered before a read replica catches up.
     const { request, steps, grant } = await approvalRequestDAL.transaction(async (tx) => {
       const found = await approvalRequestDAL.findById(card.approvalRequestId, tx);
