@@ -145,13 +145,8 @@ import { MoveSecretsDialog } from "./secrets/bulk/move-secrets-dialog";
 import { useChangeRequestToast } from "./secrets/change-request-toast";
 import { CommitHistorySheet } from "./secrets/commits/commit-history-sheet";
 import { createdSecretsShare } from "./secrets/created-share";
-import {
-  DeleteDialog,
-  type DeleteOutcome,
-  formatList,
-  outcomeKey,
-  targetNoun
-} from "./secrets/delete-dialog";
+import { DeleteDialog } from "./secrets/delete-dialog";
+import { type DeleteOutcome, formatList, outcomeKey, targetNoun } from "./secrets/delete-targets";
 import { AddEnvironmentDialog, EnvironmentPicker } from "./secrets/environment-picker";
 import {
   type ExternalImportSource,
