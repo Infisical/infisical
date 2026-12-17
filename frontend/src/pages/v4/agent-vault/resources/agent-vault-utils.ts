@@ -86,6 +86,27 @@ export const NATIVE_SERVICE_META: Record<
     icon: DatabaseIcon,
     aliases: ["database", "db", "sql"]
   },
+  [AgentVaultServiceType.Cockroachdb]: {
+    label: "CockroachDB",
+    description: "Run SQL against a CockroachDB database.",
+    image: "CockroachDB.png",
+    icon: DatabaseIcon,
+    aliases: ["database", "db", "sql", "cockroach", "crdb", "postgres"]
+  },
+  [AgentVaultServiceType.Clickhouse]: {
+    label: "ClickHouse",
+    description: "Run SQL against a ClickHouse database.",
+    image: "ClickHouse.png",
+    icon: DatabaseIcon,
+    aliases: ["database", "db", "sql", "olap", "analytics"]
+  },
+  [AgentVaultServiceType.Redis]: {
+    label: "Redis",
+    description: "Run commands against a Redis server.",
+    image: "Redis.png",
+    icon: DatabaseIcon,
+    aliases: ["database", "db", "cache", "key-value", "valkey"]
+  },
   [AgentVaultServiceType.Ssh]: {
     label: "SSH",
     description: "Run commands on a server over SSH.",

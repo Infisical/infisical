@@ -36,7 +36,9 @@ import {
 import {
   buildServiceSchema,
   credentialLabel,
+  defaultNativePorts,
   hasDatabase,
+  hasTls,
   HTTP_CREDENTIAL_TYPES,
   HTTP_METHODS,
   isAllMethods,
@@ -83,7 +85,8 @@ import {
   AgentVaultVariableReferenceField,
   AgentVaultVariableScope,
   AgentVaultVariableType,
-  isNativeServiceType
+  isNativeServiceType,
+  type TAgentVaultNativeServiceType
 } from "@app/hooks/api/agentVault/enums";
 import type {
   TAgentVaultMemberProvidedField,
@@ -150,9 +153,19 @@ const MEMBER_FIELDS_OF_TYPE: Record<AgentVaultCredentialType, TAgentVaultMemberP
 const NATIVE_FIELD_OF_CONFIG_ERROR: [string, keyof TServiceForm][] = [
   ["'host'", "host"],
   ["'port'", "port"],
+  ["'nativePort'", "nativePort"],
   ["'database'", "database"],
   ["'tls.ca'", "tlsCa"]
 ];
+
+const NATIVE_NAME_PLACEHOLDERS: Record<TAgentVaultNativeServiceType, string> = {
+  [AgentVaultServiceType.Postgres]: "orders-db",
+  [AgentVaultServiceType.Mysql]: "orders-db",
+  [AgentVaultServiceType.Cockroachdb]: "orders-db",
+  [AgentVaultServiceType.Clickhouse]: "events-db",
+  [AgentVaultServiceType.Redis]: "sessions-cache",
+  [AgentVaultServiceType.Ssh]: "build-server"
+};
 
 // The server keeps a completed authorization for 10 minutes. Expiring it here a little early covers the poll that
 // delivered it, so the sheet never offers one the server has already dropped.
@@ -260,6 +273,7 @@ export const ServiceSheet = ({
   const kind = serviceKindOf(form.serviceType);
   const isMcp = kind === "mcp";
   const nativeType = isNativeServiceType(form.serviceType) ? form.serviceType : null;
+  const isClickhouse = form.serviceType === AgentVaultServiceType.Clickhouse;
   const isMemberProvided = isCredentialMemberProvided(form);
 
   const referencedKeys = useMemo(() => {
@@ -315,6 +329,18 @@ export const ServiceSheet = ({
     });
   }, []);
   const err = (key: string) => errors[key];
+  // A port still at the default for the old TLS setting moves to the new one's; one the admin typed is kept.
+  const switchTls = (enabled: boolean) => {
+    const moved: Partial<TServiceForm> = {};
+    if (nativeType) {
+      const before = defaultNativePorts(nativeType, !enabled);
+      const after = defaultNativePorts(nativeType, enabled);
+      (["port", "nativePort"] as const).forEach((name) => {
+        if (before[name] && form[name].trim() === before[name]) moved[name] = after[name];
+      });
+    }
+    patch({ tlsEnabled: enabled, ...moved });
+  };
   const api: TServiceFormApi = {
     form,
     set,
@@ -518,6 +544,7 @@ export const ServiceSheet = ({
         transport: ServiceStep.Details,
         host: ServiceStep.Details,
         port: ServiceStep.Details,
+        nativePort: ServiceStep.Details,
         database: ServiceStep.Details,
         tls: ServiceStep.Details,
         allowedMethods: ServiceStep.Details,
@@ -619,7 +646,7 @@ export const ServiceSheet = ({
           value={form.name}
           maxLength={64}
           invalid={Boolean(err("name"))}
-          placeholder={nativeType ? "orders-db" : "github-api"}
+          placeholder={nativeType ? NATIVE_NAME_PLACEHOLDERS[nativeType] : "github-api"}
           autoComplete="off"
           onChange={(event) => set("name", event.target.value)}
         />
@@ -686,7 +713,7 @@ export const ServiceSheet = ({
               onChange={(event) => set("host", event.target.value)}
             />
           </Field>
-          <Field label="Port" error={err("port")}>
+          <Field label={isClickhouse ? "HTTP port" : "Port"} error={err("port")}>
             <Input
               mono
               inputMode="numeric"
@@ -695,23 +722,38 @@ export const ServiceSheet = ({
               onChange={(event) => set("port", event.target.value)}
             />
           </Field>
-          {hasDatabase(form.serviceType) && (
-            <>
-              <Field label="Database" error={err("database")} wide>
-                <Input
-                  mono
-                  value={form.database}
-                  invalid={Boolean(err("database"))}
-                  placeholder="orders"
-                  autoComplete="off"
-                  onChange={(event) => set("database", event.target.value)}
-                />
-              </Field>
-              <Switch
-                label="Use TLS"
-                checked={form.tlsEnabled}
-                onChange={(checked) => set("tlsEnabled", checked)}
+          {isClickhouse && (
+            <Field
+              label="Native port"
+              optional
+              description="clickhouse-client and other native-protocol clients need this port. curl, JDBC and clickhouse-connect use the HTTP port."
+              error={err("nativePort")}
+            >
+              <Input
+                mono
+                inputMode="numeric"
+                value={form.nativePort}
+                invalid={Boolean(err("nativePort"))}
+                autoComplete="off"
+                onChange={(event) => set("nativePort", event.target.value)}
               />
+            </Field>
+          )}
+          {hasDatabase(form.serviceType) && (
+            <Field label="Database" error={err("database")} wide>
+              <Input
+                mono
+                value={form.database}
+                invalid={Boolean(err("database"))}
+                placeholder={isClickhouse ? undefined : "orders"}
+                autoComplete="off"
+                onChange={(event) => set("database", event.target.value)}
+              />
+            </Field>
+          )}
+          {hasTls(form.serviceType) && (
+            <>
+              <Switch label="Use TLS" checked={form.tlsEnabled} onChange={switchTls} />
               {form.tlsEnabled && (
                 <>
                   <Switch
@@ -1273,7 +1315,10 @@ export const ServiceSheet = ({
       : []),
     [isMcp ? "Server URL" : "Target", reviewTarget || "-"],
     ...(isMcp ? [["Transport", TRANSPORT_LABELS[form.transport]] as [string, string]] : []),
-    ...(hasDatabase(form.serviceType) ? [["TLS", tlsSummary] as [string, string]] : []),
+    ...(isClickhouse
+      ? [["Native port", form.nativePort.trim() || "Not set"] as [string, string]]
+      : []),
+    ...(hasTls(form.serviceType) ? [["TLS", tlsSummary] as [string, string]] : []),
     ...(kind === "http"
       ? ([
           ["Methods", isAllMethods(form.methods) ? "All methods" : form.methods.join(", ")],

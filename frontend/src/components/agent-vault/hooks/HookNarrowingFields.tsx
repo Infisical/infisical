@@ -11,7 +11,7 @@ import {
   TagsInput
 } from "@app/components/v3";
 import { pathPrefixError } from "@app/helpers/agentVaultPathPrefix";
-import { AgentVaultServiceType } from "@app/hooks/api/agentVault";
+import { AgentVaultServiceType, isNativeServiceType } from "@app/hooks/api/agentVault";
 
 import {
   HTTP_METHODS,
@@ -19,12 +19,6 @@ import {
   toolNameError,
   TServiceForm
 } from "../service-sheet/serviceSchema";
-
-const NATIVE_TYPES = [
-  AgentVaultServiceType.Postgres,
-  AgentVaultServiceType.Mysql,
-  AgentVaultServiceType.Ssh
-];
 
 type Props = {
   serviceType: AgentVaultServiceType | null;
@@ -177,7 +171,7 @@ export const HookNarrowingFields = ({ serviceType, isDisabled = false }: Props) 
     );
   }
 
-  if (serviceType && NATIVE_TYPES.includes(serviceType)) {
+  if (isNativeServiceType(serviceType)) {
     return (
       <p className="text-xs text-accent">Every connection to this service goes to the hook.</p>
     );
