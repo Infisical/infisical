@@ -2,6 +2,7 @@ import { Actor, TPrincipalActor } from "@app/domains/lib/actor-context";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
+import { Group } from "../../models/group";
 import { Membership, TMembershipScope } from "../../models/membership";
 import { Role } from "../../models/role";
 import {
@@ -43,6 +44,9 @@ export type TMembershipsTransaction = {
   ): Promise<Membership[]>;
   // As membershipService.findPrincipalsInScopes, read in the transaction, so a prune sees the removal it follows.
   findPrincipalsInScopes(input: { scopes: TPrincipalScope[] }): Promise<TPrincipalReach[]>;
+  // As groupService.findUserGroupsInOrg, read in the transaction, so a check under the caller's lock sees a group
+  // removal committed before the lock.
+  findUserGroupsInOrg(input: { orgId: string; userId: string }): Promise<Group[]>;
   // How many of these orgs the user holds an accepted, active org row of its own in.
   countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }): Promise<number>;
   addMembers(input: TAddMembersInput): Promise<TAddMembersResult>;
@@ -99,6 +103,10 @@ export class MembershipsTransaction implements TMembershipsTransaction {
     return this.transactionRunner.run(async ({ stores }) =>
       scopes.length ? stores.membershipStore.findPrincipalsInScopes(scopes) : []
     );
+  }
+
+  findUserGroupsInOrg(input: { orgId: string; userId: string }) {
+    return this.transactionRunner.run(({ stores }) => stores.membershipStore.findUserGroupsInOrg(input));
   }
 
   countAcceptedUserOrgs(input: { userId: string; orgIds: string[] }) {
