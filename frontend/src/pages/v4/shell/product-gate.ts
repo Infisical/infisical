@@ -45,5 +45,5 @@ export const useProductUpgradeGate = (orgId: string, product?: ProjectType) => {
     openUpgradeGate({ intent, paywallKey });
   }, [orgId, gatedProduct, openUpgradeGate]);
 
-  return upgradeGate;
+  return gatedProduct ? upgradeGate : null;
 };
