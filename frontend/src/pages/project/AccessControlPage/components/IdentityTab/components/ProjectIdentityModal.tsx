@@ -105,7 +105,6 @@ export const ProjectIdentityModal = ({ onClose, identity, managedByTemplate }: C
             <FieldContent>
               <Input
                 {...field}
-                autoFocus={!managedByTemplate}
                 placeholder="Machine 1"
                 isError={Boolean(error)}
                 autoComplete="off"
