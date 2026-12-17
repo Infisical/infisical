@@ -152,24 +152,26 @@ function KubernetesFields({ mode, context }: Pick<DynamicSecretRendererProps, "m
 
   const importRole = (role: VaultKubernetesRole) => {
     const imported = getKubernetesVaultImportValues(role);
-    setValue("name", imported.name);
-    setValue("inputs.url", imported.inputs.url);
+    setValue("name", imported.name, { shouldDirty: true });
+    setValue("inputs.url", imported.inputs.url, { shouldDirty: true });
     if (imported.inputs.ca) {
-      setValue("inputs.ca", imported.inputs.ca);
-      setValue("inputs.sslEnabled", true);
+      setValue("inputs.ca", imported.inputs.ca, { shouldDirty: true });
+      setValue("inputs.sslEnabled", true, { shouldDirty: true });
     }
     if (imported.inputs.credentialType)
-      setValue("inputs.credentialType", imported.inputs.credentialType);
+      setValue("inputs.credentialType", imported.inputs.credentialType, { shouldDirty: true });
     if (imported.inputs.namespace !== undefined)
-      setValue("inputs.namespace", imported.inputs.namespace);
+      setValue("inputs.namespace", imported.inputs.namespace, { shouldDirty: true });
     if (imported.inputs.serviceAccountName)
-      setValue("inputs.serviceAccountName", imported.inputs.serviceAccountName);
+      setValue("inputs.serviceAccountName", imported.inputs.serviceAccountName, {
+        shouldDirty: true
+      });
     if (imported.inputs.role) {
-      setValue("inputs.role", imported.inputs.role);
-      setValue("inputs.roleType", imported.inputs.roleType);
+      setValue("inputs.role", imported.inputs.role, { shouldDirty: true });
+      setValue("inputs.roleType", imported.inputs.roleType, { shouldDirty: true });
     }
-    if (imported.defaultTTL) setValue("defaultTTL", imported.defaultTTL);
-    if (imported.maxTTL) setValue("maxTTL", imported.maxTTL);
+    if (imported.defaultTTL) setValue("defaultTTL", imported.defaultTTL, { shouldDirty: true });
+    if (imported.maxTTL) setValue("maxTTL", imported.maxTTL, { shouldDirty: true });
     if (imported.inputs.audiences) audienceFields.replace(imported.inputs.audiences);
   };
 

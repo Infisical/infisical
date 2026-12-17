@@ -69,16 +69,24 @@ const staticLdifFields = [
 ] satisfies readonly TDynamicSecretProviderField<TLdapCreateFormValues>[];
 
 function LdapFields({ mode, context }: Pick<DynamicSecretRendererProps, "mode" | "context">) {
-  const { control, getValues, reset, setValue, watch } = useFormContext<TLdapCreateFormValues>();
+  const { control, getValues, setValue, watch } = useFormContext<TLdapCreateFormValues>();
   const credentialType = watch("inputs.credentialType");
   const importRole = (role: VaultLdapRole) => {
     const current = getValues();
-    const imported = getLdapVaultImportValues(role);
-    reset({
-      ...current,
-      ...imported,
-      inputs: { ...current.inputs, ...imported.inputs, bindpass: current.inputs.bindpass }
-    } as TLdapCreateFormValues);
+    const { inputs, name, defaultTTL, maxTTL, usernameTemplate } = getLdapVaultImportValues(role);
+    if (name) setValue("name", name, { shouldDirty: true });
+    if (defaultTTL) setValue("defaultTTL", defaultTTL, { shouldDirty: true });
+    if (maxTTL) setValue("maxTTL", maxTTL, { shouldDirty: true });
+    if (usernameTemplate) setValue("usernameTemplate", usernameTemplate, { shouldDirty: true });
+    setValue(
+      "inputs",
+      {
+        ...current.inputs,
+        ...inputs,
+        bindpass: current.inputs.bindpass
+      } as TLdapCreateFormValues["inputs"],
+      { shouldDirty: true }
+    );
   };
 
   return (

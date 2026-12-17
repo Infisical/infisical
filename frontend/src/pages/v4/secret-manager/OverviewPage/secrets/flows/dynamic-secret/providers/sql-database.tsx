@@ -198,8 +198,8 @@ const SqlDatabaseFields = ({
 
   const importRole = (role: VaultDatabaseRole) => {
     const imported = getSqlDatabaseVaultImportValues(role);
-    setValue("name", imported.name);
-    setValue("inputs.client", imported.inputs.client);
+    setValue("name", imported.name, { shouldDirty: true });
+    setValue("inputs.client", imported.inputs.client, { shouldDirty: true });
     (
       [
         "host",
@@ -213,10 +213,10 @@ const SqlDatabaseFields = ({
       ] as const
     ).forEach((key) => {
       const value = imported.inputs[key];
-      if (value !== undefined) setValue(`inputs.${key}`, value);
+      if (value !== undefined) setValue(`inputs.${key}`, value, { shouldDirty: true });
     });
-    if (imported.defaultTTL) setValue("defaultTTL", imported.defaultTTL);
-    if (imported.maxTTL) setValue("maxTTL", imported.maxTTL);
+    if (imported.defaultTTL) setValue("defaultTTL", imported.defaultTTL, { shouldDirty: true });
+    if (imported.maxTTL) setValue("maxTTL", imported.maxTTL, { shouldDirty: true });
     if (imported.connectionUrlParseFailed)
       toast({
         title: "Couldn't parse the connection URL",

@@ -365,6 +365,24 @@ const exportOf = (state: SecretsFixtures, dto: TGetProjectSecretsDTO): SecretV3R
           secret.projectId === dto.projectId && secret.env === environment && secret.path === path
       )
       .map((secret) => rawOf(state, secret, dto));
+  const foreignOf = (entry: DemoImport): SecretV3Raw[] =>
+    foreignImportKeys(entry).map((key) => ({
+      id: `${entry.id}:${key}`,
+      _id: `${entry.id}:${key}`,
+      project: entry.importEnv.projectId ?? dto.projectId,
+      environment: entry.importEnv.slug,
+      version: 1,
+      type: SecretType.Shared,
+      secretValueHidden: dto.viewSecretValue === false,
+      secretKey: key,
+      secretPath: entry.importPath,
+      secretValue:
+        dto.viewSecretValue === false
+          ? undefined
+          : `fake-${key.toLowerCase().replaceAll("_", "-")}`,
+      createdAt: now(),
+      updatedAt: now()
+    }));
   return {
     secrets: at(dto.environment, secretPath),
     imports: dto.includeImports
@@ -374,14 +392,15 @@ const exportOf = (state: SecretsFixtures, dto: TGetProjectSecretsDTO): SecretV3R
               entry.projectId === dto.projectId &&
               entry.environment === dto.environment &&
               entry.path === secretPath &&
-              !entry.isReserved &&
-              (!entry.importEnv.projectId || entry.importEnv.projectId === dto.projectId)
+              !entry.isReserved
           )
           .map((entry) => ({
             secretPath: entry.importPath,
             environment: entry.importEnv.slug,
             folderId: entry.folderId,
-            secrets: at(entry.importEnv.slug, entry.importPath)
+            secrets: isForeignImportAt(dto.projectId, dto.environment, secretPath)(entry)
+              ? foreignOf(entry)
+              : at(entry.importEnv.slug, entry.importPath)
           }))
       : []
   };

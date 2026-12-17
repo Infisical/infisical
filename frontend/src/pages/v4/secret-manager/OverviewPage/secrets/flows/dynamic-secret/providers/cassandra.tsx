@@ -86,19 +86,24 @@ function CassandraFields({ mode, context }: Pick<DynamicSecretRendererProps, "mo
   const { setValue } = useFormContext<TCassandraFormValues>();
   const importRole = (role: VaultDatabaseRole) => {
     const imported = getCassandraVaultImportValues(role);
-    setValue("name", imported.name);
-    if (imported.defaultTTL) setValue("defaultTTL", imported.defaultTTL);
-    if (imported.maxTTL) setValue("maxTTL", imported.maxTTL);
-    if (imported.inputs.host) setValue("inputs.host", imported.inputs.host);
-    setValue("inputs.port", imported.inputs.port);
-    if (imported.inputs.username) setValue("inputs.username", imported.inputs.username);
-    if (imported.inputs.ca) setValue("inputs.ca", imported.inputs.ca);
+    setValue("name", imported.name, { shouldDirty: true });
+    if (imported.defaultTTL) setValue("defaultTTL", imported.defaultTTL, { shouldDirty: true });
+    if (imported.maxTTL) setValue("maxTTL", imported.maxTTL, { shouldDirty: true });
+    if (imported.inputs.host) setValue("inputs.host", imported.inputs.host, { shouldDirty: true });
+    setValue("inputs.port", imported.inputs.port, { shouldDirty: true });
+    if (imported.inputs.username)
+      setValue("inputs.username", imported.inputs.username, { shouldDirty: true });
+    if (imported.inputs.ca) setValue("inputs.ca", imported.inputs.ca, { shouldDirty: true });
     if (imported.inputs.creationStatement)
-      setValue("inputs.creationStatement", imported.inputs.creationStatement);
+      setValue("inputs.creationStatement", imported.inputs.creationStatement, {
+        shouldDirty: true
+      });
     if (imported.inputs.revocationStatement)
-      setValue("inputs.revocationStatement", imported.inputs.revocationStatement);
+      setValue("inputs.revocationStatement", imported.inputs.revocationStatement, {
+        shouldDirty: true
+      });
     if (imported.inputs.renewStatement)
-      setValue("inputs.renewStatement", imported.inputs.renewStatement);
+      setValue("inputs.renewStatement", imported.inputs.renewStatement, { shouldDirty: true });
   };
   return (
     <>

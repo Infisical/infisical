@@ -791,6 +791,8 @@ export function CommitHistorySheet({
     if (open) {
       setShown(environmentProp);
       setView({ name: "history" });
+      setSearch("");
+      setAuthor(undefined);
       setCollapsed({});
       setFullState({});
     }
