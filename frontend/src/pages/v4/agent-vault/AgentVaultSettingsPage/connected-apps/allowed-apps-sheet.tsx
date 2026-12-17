@@ -135,7 +135,7 @@ export const AllowedAppsSheet = ({
       <SheetContent size="md" pending={pending}>
         <SheetHeader>
           <SheetTitle>Allowed apps</SheetTitle>
-          <SheetDescription>{`Choose which apps members can connect to ${projectName}.`}</SheetDescription>
+          <SheetDescription>{`Choose which apps members can connect to ${projectName} through its MCP gateways.`}</SheetDescription>
         </SheetHeader>
         <SheetBody>
           {isLoadFailed && (
@@ -174,7 +174,6 @@ export const AllowedAppsSheet = ({
                     {OTHER_APPS.name}
                   </NameLine>
                 }
-                description="Any app not listed above"
                 checked={value.allowOtherApps}
                 disabled={pending}
                 disabledReason={disabledReason}

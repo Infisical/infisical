@@ -2,9 +2,8 @@ import { useState } from "react";
 import type { DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Pagination } from "@infisical/cipher/ui/pagination";
-import { Meta } from "@infisical/cipher/ui/text";
 
-import { isSelfReportedMcpApp, mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
+import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import {
   AgentVaultSessionScope,
   AgentVaultSessionSource,
@@ -16,7 +15,7 @@ import { useResetPageHelper } from "@app/hooks/useResetPageHelper";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { appOf } from "../AgentVaultSessionsPage/sessions";
-import { McpAppMedia, SelfReportedBadge } from "../resources/mcp-app";
+import { McpAppHost, McpAppMedia } from "../resources/mcp-app";
 import { DateCell } from "../resources/shared";
 
 const PAGE_SIZES = [10, 20, 50, 100];
@@ -83,12 +82,8 @@ export const appColumn: DataTableColumn<TAgentVaultSession> = {
   text: (row) => mcpAppLabel(appOfRow(row)),
   media: (row) => <McpAppMedia app={appOfRow(row)} />,
   render: (row) => appOfRow(row).name,
-  badges: (row) => (isSelfReportedMcpApp(appOfRow(row)) ? <SelfReportedBadge /> : null),
-  // The host tells a lookalike apart, so a self-named app always shows it.
-  secondary: (row) => {
-    const app = appOfRow(row);
-    return isSelfReportedMcpApp(app) ? <Meta mono={false}>{app.host}</Meta> : undefined;
-  }
+  // The host tells a lookalike apart, so a self-named app shows it next to its name.
+  badges: (row) => <McpAppHost app={appOfRow(row)} />
 };
 
 export const connectedColumn: DataTableColumn<TAgentVaultSession> = {

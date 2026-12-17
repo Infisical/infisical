@@ -10,7 +10,7 @@ import { PgSqlLock } from "@app/keystore/keystore";
 import { AuthMethod, MfaMethod } from "@app/lib/auth/actor-types";
 import { OauthProductResource } from "@app/lib/auth/oauth";
 import { crypto } from "@app/lib/crypto/cryptography";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
 import { TAgentVaultAllowedAppConfigDALFactory } from "../agent-vault-allowed-apps/agent-vault-allowed-app-config-dal";
@@ -350,7 +350,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
         client.clientId
       )
     ) {
-      throw new BadRequestError({
+      throw new ForbiddenRequestError({
         message: appNotAllowedMessage({
           projectName: mcpGateway.projectName,
           clientId: client.clientId,
@@ -393,7 +393,7 @@ export const agentVaultMcpEndpointServiceFactory = ({
           await agentVaultAllowedAppConfigDAL.findByProjectId(mcpGateway.projectId, { tx })
         );
         if (!isAppAllowed(allowedApps, clientId)) {
-          throw new BadRequestError({
+          throw new ForbiddenRequestError({
             message: appNotAllowedMessage({
               projectName: mcpGateway.projectName,
               clientId,

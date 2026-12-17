@@ -159,21 +159,23 @@ export const registerAgentVaultSettingsRouter = async (server: FastifyZodProvide
     handler: async (req) => {
       const projectId = await resolveRequestedProjectId(req, req.query.projectId, "query");
       const { apps, allowOtherApps } = req.body;
-      const { allowedApps, changes } = await server.services.agentVaultAllowedApps.updateAllowedApps({
-        projectId,
-        ctx: actorContext(req),
-        apps,
-        allowOtherApps
-      });
+      const { allowedApps, changes, disconnectedAppSessionCount } =
+        await server.services.agentVaultAllowedApps.updateAllowedApps({
+          projectId,
+          ctx: actorContext(req),
+          apps,
+          allowOtherApps
+        });
 
-      if (changes.apps || changes.allowOtherApps !== undefined) {
+      // A save that flips nothing can still disconnect an app a pod on the previous release let sign in.
+      if (changes.apps || changes.allowOtherApps !== undefined || disconnectedAppSessionCount > 0) {
         await server.services.auditLog.createAuditLog({
           ...req.auditLogInfo,
           orgId: req.actor.orgId,
           projectId,
           event: {
             type: EventType.AGENT_VAULT_ALLOWED_APPS_UPDATE,
-            metadata: changes
+            metadata: { ...changes, disconnectedAppSessionCount }
           }
         });
       }

@@ -12933,7 +12933,7 @@ describe("Agent Vault V1 Router", async () => {
       expect(row.allowOtherApps).toBe(true);
     });
 
-    test("turning apps off revokes their connections and leaves the rest, and is audited with only what it changed", async () => {
+    test("turning apps off revokes their connections and leaves the rest, and is audited with what it changed and disconnected", async () => {
       const { auditLog } = (
         globalThis as unknown as {
           testServices: { auditLog: { createAuditLog: (dto: { event: unknown }) => Promise<void> } };
@@ -12951,7 +12951,7 @@ describe("Agent Vault V1 Router", async () => {
           expect.objectContaining({
             event: {
               type: "agent-vault-allowed-apps-update",
-              metadata: { apps: { chatgpt: false }, allowOtherApps: false }
+              metadata: { apps: { chatgpt: false }, allowOtherApps: false, disconnectedAppSessionCount: 2 }
             }
           })
         );

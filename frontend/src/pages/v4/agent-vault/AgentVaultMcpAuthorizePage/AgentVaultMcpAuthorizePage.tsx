@@ -291,10 +291,11 @@ const McpAuthorize = () => {
       returnTo(callbackUrl, "allow");
     } catch (error) {
       // An admin may have turned the app off since the page loaded: the reloaded request shows why, and trying again
-      // can't help.
-      if (isAxiosError(error) && error.response?.status === 400) {
+      // can't help. Any other refusal keeps the toast, since the reload can show a different reason than the server's.
+      if (isAxiosError(error) && [400, 403].includes(error.response?.status ?? 0)) {
         const reloaded = await request.refetch().catch(() => null);
-        if (reloaded?.data?.refusal) return;
+        if (reloaded?.data?.refusal?.code === AgentVaultMcpAuthorizationRefusal.AppNotAllowed)
+          return;
       }
       failed(`Couldn't connect ${appName}. Try again.`, error);
     }

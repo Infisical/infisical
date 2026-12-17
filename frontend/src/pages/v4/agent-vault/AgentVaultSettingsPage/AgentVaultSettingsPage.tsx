@@ -48,7 +48,7 @@ export const AgentVaultSettingsPage = () => {
           key: "tab-connected-apps",
           name: "Connected apps",
           description:
-            "Choose which apps members can connect, and see and revoke every connection.",
+            "Choose which apps members can connect through MCP gateways, and see and revoke every connection.",
           hidden: !canReadConnectedApps,
           actions: <AllowedAppsButton />,
           Body: ConnectedAppsTab

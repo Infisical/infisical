@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import { PgSqlLock } from "@app/keystore/keystore";
 import { AuthMethod } from "@app/lib/auth/actor-types";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 
 import {
   AgentVaultMcpAuthorizationRefusal,
@@ -311,20 +311,20 @@ describe("authorization", () => {
     expect(findByProjectId).toHaveBeenCalledWith(`project-${ORG_A}`, { tx });
   });
 
-  test("a blocked app is refused before the KMS work and the sign-in", async () => {
+  test("a blocked app is refused with a 403 before the KMS work and the sign-in", async () => {
     const { service, kmsWrap, authorizeResourceConsent } = setup({
       allowedApps: { apps: { claude: false }, allowOtherApps: true }
     });
-    await expect(service.submitAuthorization(submit())).rejects.toThrow(
-      "Project Payments doesn't allow Claude. Ask a project admin if you need it."
-    );
+    const refusal = service.submitAuthorization(submit());
+    await expect(refusal).rejects.toThrow(ForbiddenRequestError);
+    await expect(refusal).rejects.toThrow("Project Payments doesn't allow Claude. Ask a project admin if you need it.");
     expect(kmsWrap).not.toHaveBeenCalled();
     expect(authorizeResourceConsent).not.toHaveBeenCalled();
   });
 
   test("an app blocked while the sign-in was in flight is refused under the lock", async () => {
     const { service, createWithId } = setup({ allowedAppsInTx: { apps: { claude: false }, allowOtherApps: true } });
-    await expect(service.submitAuthorization(submit())).rejects.toThrow(BadRequestError);
+    await expect(service.submitAuthorization(submit())).rejects.toThrow(ForbiddenRequestError);
     expect(createWithId).not.toHaveBeenCalled();
   });
 

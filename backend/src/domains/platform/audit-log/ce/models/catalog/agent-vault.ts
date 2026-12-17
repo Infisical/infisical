@@ -123,6 +123,8 @@ export interface AgentVaultAllowedAppsUpdateEvent {
     // Only the switches the save flipped: recognized apps by key, and the switch for every other app.
     apps?: Partial<Record<string, boolean>>;
     allowOtherApps?: boolean;
+    // App connections the save disconnected, including any left from a sign-in it didn't flip a switch for.
+    disconnectedAppSessionCount: number;
   };
 }
 

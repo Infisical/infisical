@@ -84,11 +84,19 @@ export const agentVaultAllowedAppsServiceFactory = ({
       const blocked = (await agentVaultSessionDAL.findActiveAppClientIds(projectId, tx)).filter(
         (clientId) => !isAppAllowed(next, clientId)
       );
-      await agentVaultSessionDAL.revokeActiveByOauthClientIds({ projectId, oauthClientIds: blocked }, new Date(), tx);
-      return { next, changes: changedSwitches(current, patch) };
+      const disconnectedAppSessionCount = await agentVaultSessionDAL.revokeActiveByOauthClientIds(
+        { projectId, oauthClientIds: blocked },
+        new Date(),
+        tx
+      );
+      return { next, changes: changedSwitches(current, patch), disconnectedAppSessionCount };
     });
 
-    return { allowedApps: resolveAllowedApps(saved.next), changes: saved.changes };
+    return {
+      allowedApps: resolveAllowedApps(saved.next),
+      changes: saved.changes,
+      disconnectedAppSessionCount: saved.disconnectedAppSessionCount
+    };
   };
 
   return { getAllowedApps, updateAllowedApps };

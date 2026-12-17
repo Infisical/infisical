@@ -107,12 +107,14 @@ describe("saving allowed apps", () => {
     );
   });
 
-  test("revokes every connected app blocked under the new config in one write", async () => {
+  test("revokes every connected app blocked under the new config in one write, and reports how many", async () => {
     const { update, revokeActiveByOauthClientIds, tx } = setup({
       stored: { apps: { ...ALL_KNOWN, codex: false }, allowOtherApps: true },
       connectedClientIds: [CLAUDE, CHATGPT, CODEX, UNKNOWN]
     });
-    await update({ allowOtherApps: false });
+    revokeActiveByOauthClientIds.mockResolvedValueOnce(3);
+    const result = await update({ allowOtherApps: false });
+    expect(result.disconnectedAppSessionCount).toBe(3);
     expect(revokeActiveByOauthClientIds).toHaveBeenCalledTimes(1);
     expect(revokeActiveByOauthClientIds).toHaveBeenCalledWith(
       { projectId: PROJECT_ID, oauthClientIds: [CODEX, UNKNOWN] },

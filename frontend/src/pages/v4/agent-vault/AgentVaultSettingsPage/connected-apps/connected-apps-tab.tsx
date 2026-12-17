@@ -20,6 +20,7 @@ import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
+import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { UnplugIcon } from "lucide-react";
 
 import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
@@ -40,7 +41,7 @@ import {
 } from "../../AgentVaultConnectedAppsPage/connections";
 import {
   actorName,
-  actorSubtitle,
+  describeActor,
   useCanActOnSession
 } from "../../AgentVaultSessionsPage/sessions";
 import { AgentVaultDocs } from "../../resources/agent-vault-utils";
@@ -51,11 +52,11 @@ const memberColumn: DataTableColumn<TAgentVaultSession> = {
   header: "Member",
   minWidth: 180,
   text: (row) => actorName(row.actor),
-  render: (row) => actorName(row.actor),
-  secondary: (row) => {
-    const subtitle = actorSubtitle(row.actor);
-    return subtitle && subtitle !== actorName(row.actor) ? subtitle : undefined;
-  }
+  render: (row) => (
+    <Tooltip content={describeActor(row.actor)}>
+      <span>{actorName(row.actor)}</span>
+    </Tooltip>
+  )
 };
 
 const ConnectedApps = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
