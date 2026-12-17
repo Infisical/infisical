@@ -51,7 +51,6 @@ import { folderCommitDALFactory } from "@app/services/folder-commit/folder-commi
 import { folderCommitServiceFactory } from "@app/services/folder-commit/folder-commit-service";
 import { folderTreeCheckpointResourcesDALFactory } from "@app/services/folder-tree-checkpoint-resources/folder-tree-checkpoint-resources-dal";
 import { folderTreeCheckpointDALFactory } from "@app/services/folder-tree-checkpoint/folder-tree-checkpoint-dal";
-import { identityDALFactory } from "@app/services/identity/identity-dal";
 import { integrationAuthDALFactory } from "@app/services/integration-auth/integration-auth-dal";
 import {
   legacyProjectMigrationDALFactory,
@@ -208,8 +207,9 @@ const main = async () => {
     const folderDAL = secretFolderDALFactory(db);
     const secretVersionV2BridgeDAL = secretVersionV2BridgeDALFactory(db);
     const secretTagDAL = secretTagDALFactory(db);
-    // The upgrade only records commits and checkpoints. Permission checks, events, the license and the tree
-    // checkpoint queue are used by reads, rollbacks and the server, none of which run here.
+    // The upgrade only records commits and checkpoints, as the platform. Permission checks, events, the license and
+    // the tree checkpoint queue are used by reads, rollbacks and the server, and the identity lookup only by commits a
+    // machine identity makes, none of which run here.
     const folderCommitService = folderCommitServiceFactory({
       folderCommitDAL: folderCommitDALFactory(db),
       folderCommitChangesDAL: folderCommitChangesDALFactory(db),
@@ -218,7 +218,7 @@ const main = async () => {
       folderTreeCheckpointDAL: folderTreeCheckpointDALFactory(db),
       folderTreeCheckpointResourcesDAL: folderTreeCheckpointResourcesDALFactory(db),
       userDAL: userDALFactory(db),
-      identityDAL: identityDALFactory(db),
+      machineIdentityService: {} as never,
       folderDAL,
       folderVersionDAL: secretFolderVersionDALFactory(db),
       secretVersionV2BridgeDAL,
