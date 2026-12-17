@@ -42,7 +42,10 @@ export const useKeyDeleteView = ({
   });
   const selection = active.map((entry) => entry.id).join(",");
   const [choice, setChoice] = useState<{ selection: string; value: string[] }>();
-  if (!scope || !active.length) return undefined;
+  if (!scope || !active.length) {
+    if (choice) setChoice(undefined);
+    return undefined;
+  }
   const targets = keyTargets({
     entries: resolved ?? [],
     environments: scope.environments,
