@@ -230,6 +230,12 @@ export const registerAdminRouter = async (
         slackClientId: z.string().optional(),
         slackClientSecret: z.string().optional(),
         slackSigningSecret: z.string().trim().max(256).optional(),
+        slackCommandsEnabled: z
+          .boolean()
+          .optional()
+          .describe(
+            "Turn on after adding the /infisical slash command to the instance's Slack app. Needs the signing secret."
+          ),
         microsoftTeamsAppId: z.string().optional(),
         microsoftTeamsClientSecret: z.string().optional(),
         microsoftTeamsBotId: z.string().optional(),
@@ -463,7 +469,8 @@ export const registerAdminRouter = async (
           slack: z.object({
             clientId: z.string(),
             clientSecret: z.string(),
-            signingSecret: z.string()
+            signingSecret: z.string(),
+            commandsEnabled: z.boolean()
           }),
           microsoftTeams: z.object({
             appId: z.string(),
@@ -486,9 +493,15 @@ export const registerAdminRouter = async (
       });
     },
     handler: async () => {
-      const adminIntegrationsConfig = await server.services.instanceConfigService.getIntegrationCredentials();
+      const [credentials, settings] = await Promise.all([
+        server.services.instanceConfigService.getIntegrationCredentials(),
+        server.services.instanceConfigService.getSettings()
+      ]);
 
-      return adminIntegrationsConfig;
+      return {
+        ...credentials,
+        slack: { ...credentials.slack.toJSON(), commandsEnabled: settings.slackCommandsEnabled }
+      };
     }
   });
 

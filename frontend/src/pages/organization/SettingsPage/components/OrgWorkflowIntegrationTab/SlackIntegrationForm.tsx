@@ -2,26 +2,36 @@ import { useEffect } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import axios from "axios";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, TriangleAlert } from "lucide-react";
 import { z } from "zod";
 
 import { createNotification } from "@app/components/notifications";
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
   Button,
   DialogClose,
   DialogFooter,
   Field,
+  FieldContent,
+  FieldDescription,
   FieldError,
   FieldLabel,
-  Input
+  FieldTitle,
+  Input,
+  Toggle
 } from "@app/components/v3";
 import { useOrganization } from "@app/context";
 import { useScopeVariant, useToggle } from "@app/hooks";
 import {
   fetchSlackInstallUrl,
+  fetchSlackReinstallUrl,
   useGetSlackIntegrationById,
   useUpdateSlackIntegration
 } from "@app/hooks/api";
+import { SlackSlashCommandReadiness } from "@app/hooks/api/workflowIntegrations/types";
 import { slugSchema } from "@app/lib/schemas";
 
 type Props = {
@@ -32,7 +42,8 @@ type Props = {
 
 const slackFormSchema = z.object({
   slug: slugSchema({ min: 1, field: "Alias" }),
-  description: z.string().optional()
+  description: z.string().optional(),
+  slashCommandsEnabled: z.boolean().optional()
 });
 
 type TSlackFormData = z.infer<typeof slackFormSchema>;
@@ -42,7 +53,7 @@ export const SlackIntegrationForm = ({ id, onClose, onBack }: Props) => {
   const {
     control,
     handleSubmit,
-    setValue,
+    reset,
     formState: { isSubmitting, isDirty }
   } = useForm<TSlackFormData>({
     resolver: zodResolver(slackFormSchema)
@@ -55,10 +66,36 @@ export const SlackIntegrationForm = ({ id, onClose, onBack }: Props) => {
 
   useEffect(() => {
     if (slackIntegration) {
-      setValue("slug", slackIntegration.slug);
-      setValue("description", slackIntegration.description ?? "");
+      reset({
+        slug: slackIntegration.slug,
+        description: slackIntegration.description ?? "",
+        slashCommandsEnabled: slackIntegration.slashCommandsEnabled
+      });
     }
   }, [slackIntegration]);
+
+  const reconnect = async () => {
+    if (!id) return;
+    setIsConnectLoading.on();
+    try {
+      window.location.assign(
+        await fetchSlackReinstallUrl({
+          id,
+          returnTo: `${window.location.pathname}${window.location.search}`
+        })
+      );
+    } catch {
+      setIsConnectLoading.off();
+      createNotification({
+        type: "error",
+        text: "Couldn't start reconnecting Slack"
+      });
+    }
+  };
+
+  const readiness = slackIntegration?.slashCommandsReadiness;
+  const canUseSlashCommands =
+    readiness === SlackSlashCommandReadiness.Ready || slackIntegration?.slashCommandsEnabled;
 
   const triggerSlackInstall = async (slug: string, description?: string) => {
     setIsConnectLoading.on();
@@ -82,7 +119,11 @@ export const SlackIntegrationForm = ({ id, onClose, onBack }: Props) => {
     }
   };
 
-  const handleSlackFormSubmit = async ({ slug, description }: TSlackFormData) => {
+  const handleSlackFormSubmit = async ({
+    slug,
+    description,
+    slashCommandsEnabled
+  }: TSlackFormData) => {
     if (id && slackIntegration) {
       if (!currentOrg) {
         return;
@@ -92,7 +133,11 @@ export const SlackIntegrationForm = ({ id, onClose, onBack }: Props) => {
         id,
         orgId: currentOrg?.id,
         slug,
-        description
+        description,
+        slashCommandsEnabled:
+          slashCommandsEnabled === slackIntegration.slashCommandsEnabled
+            ? undefined
+            : slashCommandsEnabled
       });
 
       onClose();
@@ -140,6 +185,61 @@ export const SlackIntegrationForm = ({ id, onClose, onBack }: Props) => {
           <FieldLabel htmlFor="slack-integration-workspace">Connected Slack workspace</FieldLabel>
           <Input id="slack-integration-workspace" value={slackIntegration?.teamName} readOnly />
         </Field>
+      )}
+      {slackIntegration && (
+        <Controller
+          control={control}
+          name="slashCommandsEnabled"
+          render={({ field }) => (
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldTitle>Slash Commands</FieldTitle>
+                <FieldDescription>
+                  Members can request PAM account access with /infisical pam in this workspace.
+                </FieldDescription>
+              </FieldContent>
+              <Toggle
+                id="slack-integration-slash-commands"
+                variant={scopeVariant}
+                checked={Boolean(field.value)}
+                onCheckedChange={field.onChange}
+                disabled={!canUseSlashCommands}
+                aria-label="Slash commands"
+              />
+            </Field>
+          )}
+        />
+      )}
+      {slackIntegration && readiness === SlackSlashCommandReadiness.NeedsReconnect && (
+        <Alert variant="warning">
+          <TriangleAlert />
+          <AlertTitle>Reconnect Slack to use slash commands</AlertTitle>
+          <AlertDescription>
+            <span>Slack needs a new permission. Existing alerts keep working.</span>
+            <AlertAction>
+              <Button
+                type="button"
+                variant="warning"
+                size="sm"
+                isPending={isConnectLoading}
+                isDisabled={isDirty}
+                onClick={reconnect}
+              >
+                Reconnect
+              </Button>
+            </AlertAction>
+          </AlertDescription>
+        </Alert>
+      )}
+      {slackIntegration && readiness === SlackSlashCommandReadiness.InstanceNotConfigured && (
+        <Alert variant="warning">
+          <TriangleAlert />
+          <AlertTitle>Slash commands aren&apos;t set up on this instance</AlertTitle>
+          <AlertDescription>
+            An instance admin has to add the /infisical command to the Slack app under Server
+            Console &gt; Integrations &gt; Slack.
+          </AlertDescription>
+        </Alert>
       )}
       <DialogFooter>
         {onBack && (

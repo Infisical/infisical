@@ -1348,6 +1348,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     search,
     folderId,
     accountType,
+    accountId,
     actor: ctx
   }: TListAccessibleAccountsDTO & TActorInput & { offset?: number; limit?: number }) => {
     await verifyMembership(projectId, ctx);
@@ -1373,6 +1374,7 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
       search,
       folderId,
       accountType,
+      accountId,
       onlyAccessible: true
     });
 

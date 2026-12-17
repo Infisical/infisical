@@ -29,6 +29,7 @@ import type { TGatewayV2 } from "@app/hooks/api/gateways-v2/types";
 import type { TGitHubApp } from "@app/hooks/api/gitHubApps/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import {
+  SlackSlashCommandReadiness,
   type WorkflowIntegration,
   WorkflowIntegrationPlatform,
   WorkflowIntegrationStatus
@@ -488,7 +489,11 @@ const store = createFixtureStore<TAppConnection[]>([
   )
 ]);
 
-type DemoWorkflowIntegration = WorkflowIntegration & { teamName?: string; tenantId?: string };
+type DemoWorkflowIntegration = WorkflowIntegration & {
+  teamName?: string;
+  tenantId?: string;
+  slashCommandsEnabled?: boolean;
+};
 
 const workflowStore = createFixtureStore<DemoWorkflowIntegration[]>([
   {
@@ -522,16 +527,23 @@ const findWorkflow = (id?: string) => workflowStore.use().find((entry) => entry.
 const renameWorkflow = ({
   id,
   slug,
-  description
+  description,
+  slashCommandsEnabled
 }: {
   id: string;
   slug?: string;
   description?: string;
+  slashCommandsEnabled?: boolean;
 }) => {
   workflowStore.update((entries) =>
     entries.map((entry) =>
       entry.id === id
-        ? { ...entry, slug: slug ?? entry.slug, description: description ?? entry.description }
+        ? {
+            ...entry,
+            slug: slug ?? entry.slug,
+            description: description ?? entry.description,
+            slashCommandsEnabled: slashCommandsEnabled ?? entry.slashCommandsEnabled
+          }
         : entry
     )
   );
@@ -685,7 +697,9 @@ export const integrationsDemo: IntegrationsAdapter = {
         id: entry.id,
         slug: entry.slug,
         description: entry.description,
-        teamName: entry.teamName ?? ""
+        teamName: entry.teamName ?? "",
+        slashCommandsEnabled: entry.slashCommandsEnabled ?? false,
+        slashCommandsReadiness: SlackSlashCommandReadiness.Ready
       },
       isPending: false,
       error: null

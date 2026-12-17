@@ -113,12 +113,14 @@ export class SlackClient implements TSlackClient {
     botToken: string;
     channelId: string;
     message: TSlackMessage;
+    threadId?: string;
     limits?: TChatPostLimits;
   }): Promise<TSlackPostResult> {
     const client = webClient(input.botToken, input.limits);
     try {
       const posted = await client.chat.postMessage({
         channel: input.channelId,
+        thread_ts: input.threadId,
         text: input.message.text,
         blocks: input.message.blocks as never,
         attachments: input.message.attachments as never
@@ -171,6 +173,26 @@ export class SlackClient implements TSlackClient {
     }
   }
 
+  async findUserEmail(input: {
+    botToken: string;
+    slackUserId: string;
+    limits?: TChatPostLimits;
+  }): Promise<{ email: string | null } | { refused: TChatPostRefusal }> {
+    const client = webClient(input.botToken, input.limits);
+    try {
+      const { user } = await client.users.info({ user: input.slackUserId });
+      if (!user?.id || user.deleted || user.is_bot) return { email: null };
+      // Guests and unconfirmed emails don't prove the account belongs to the person with that email.
+      if (user.is_restricted || user.is_ultra_restricted || user.is_email_confirmed !== true) {
+        return { email: null };
+      }
+      return { email: user.profile?.email || null };
+    } catch (err) {
+      const refused = toChatPostRefusal(err);
+      return refused.providerError === "user_not_found" ? { email: null } : { refused };
+    }
+  }
+
   async openDirectMessage(input: {
     botToken: string;
     slackUserId: string;
@@ -207,10 +229,25 @@ export class SlackClient implements TSlackClient {
     triggerId: string;
     view: Record<string, unknown>;
     limits?: TChatPostLimits;
+  }): Promise<{ viewId: string | null } | { refused: TChatPostRefusal }> {
+    const client = webClient(input.botToken, input.limits);
+    try {
+      const opened = await client.views.open({ trigger_id: input.triggerId, view: input.view as never });
+      return { viewId: opened.view?.id ?? null };
+    } catch (err) {
+      return { refused: toChatPostRefusal(err) };
+    }
+  }
+
+  async updateModal(input: {
+    botToken: string;
+    viewId: string;
+    view: Record<string, unknown>;
+    limits?: TChatPostLimits;
   }): Promise<TChatPostRefusal | null> {
     const client = webClient(input.botToken, input.limits);
     try {
-      await client.views.open({ trigger_id: input.triggerId, view: input.view as never });
+      await client.views.update({ view_id: input.viewId, view: input.view as never });
       return null;
     } catch (err) {
       return toChatPostRefusal(err);

@@ -302,6 +302,49 @@ export const describeWorkflowIntegrationStoreContract = (name: string, setup: TS
       expect((await store.findById(second.id))?.slug).toBe("free");
     });
 
+    test("should find the one integration that answers slash commands for a Slack workspace", async () => {
+      // Setup
+      const { store, newOrgId } = await setup();
+      const teamId = `T${randomUUID()}`;
+      await store.create(slackIntegration({ orgId: await newOrgId(), installation: slackInstallation({ teamId }) }));
+      const answering = slackIntegration({
+        orgId: await newOrgId(),
+        installation: slackInstallation({ teamId, slashCommandsEnabled: true })
+      });
+      await store.create(answering);
+
+      // Action
+      const found = await store.findSlackWithSlashCommandsByTeamId(teamId);
+      const missing = await store.findSlackWithSlashCommandsByTeamId(`T${randomUUID()}`);
+
+      // Assert
+      expect(found?.id).toBe(answering.id);
+      expect(found?.slackInstallation().slashCommandsEnabled).toBe(true);
+      expect(missing).toBeNull();
+    });
+
+    test("should refuse a second integration answering slash commands for the same workspace", async () => {
+      // Setup
+      const { store, newOrgId } = await setup();
+      const teamId = `T${randomUUID()}`;
+      await store.create(
+        slackIntegration({
+          orgId: await newOrgId(),
+          installation: slackInstallation({ teamId, slashCommandsEnabled: true })
+        })
+      );
+      const second = slackIntegration({
+        orgId: await newOrgId(),
+        installation: slackInstallation({ teamId, slashCommandsEnabled: true })
+      });
+
+      // Action
+      const result = store.create(second);
+
+      // Assert
+      await expect(result).rejects.toBeInstanceOf(StateConflictError);
+    });
+
     test("should allow the same slug in another org", async () => {
       // Setup
       const { store, newOrgId } = await setup();

@@ -56,6 +56,7 @@ export enum TableName {
   AlertHistoryTarget = "alert_history_target",
   AlertSlackMessage = "alert_slack_messages",
   ApprovalRequestSlackMessage = "approval_request_slack_messages",
+  PamAccessRequestSlackMessage = "pam_access_request_slack_messages",
   EventOutbox = "event_outbox",
   Groups = "groups",
   GroupProjectMembership = "group_project_memberships",

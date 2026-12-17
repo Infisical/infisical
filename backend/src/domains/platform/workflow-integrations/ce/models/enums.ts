@@ -29,3 +29,11 @@ export enum SlackDirectMessageReadiness {
   // The instance's Slack app has no signing secret, so installs don't ask for the DM scopes yet.
   InstanceNotConfigured = "instance-not-configured"
 }
+
+export enum SlackSlashCommandReadiness {
+  Ready = "ready",
+  // The install predates the commands scope: an admin reconnects it.
+  NeedsReconnect = "needs-reconnect",
+  // The instance admin hasn't said the instance's Slack app defines /infisical, so installs don't ask for the scope.
+  InstanceNotConfigured = "instance-not-configured"
+}
