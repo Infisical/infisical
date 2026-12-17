@@ -8,4 +8,4 @@ permissions:
 
 jobs:
     check-action-pins:
-        uses: Infisical/common-actions/.github/workflows/check-action-pins.yml@1767ef33b82ea77cf6ae3877ad3c5172fa533f37 # v0.0.1
+        uses: Infisical/common-actions/.github/workflows/check-action-pins.yml@2b52a030650fbb81f86aa39172315e3d1b0082e8 # v0.0.2-beta
