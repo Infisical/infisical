@@ -245,6 +245,18 @@ tables:
       - createdAt
       - updatedAt
 
+  - name: agent_vault_skills
+    source: public.agent_vault_skills
+    columns:
+      - id
+      - projectId
+      - name
+      - sessionId
+      - position
+      - filesDeletedAt
+      - createdAt
+      - updatedAt
+
   - name: agent_vault_variables
     source: public.agent_vault_variables
     columns:
