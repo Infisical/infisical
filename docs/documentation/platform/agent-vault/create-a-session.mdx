@@ -5,6 +5,7 @@ description: "Create a session and start an agent with its token."
 ---
 
 import MachineIdentitySetup from "/snippets/agent-vault/MachineIdentitySetup.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 A [session](/documentation/platform/agent-vault/sessions) gives an agent access to services in an [Agent Vault project](/documentation/platform/agent-vault/projects) until the session expires or someone [revokes it](/documentation/platform/agent-vault/revoke-a-session).
 
@@ -438,11 +439,11 @@ In your Agent Vault project, go to **Sessions**. If you're an admin of the proje
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Revoke a session" icon="ban" href="/documentation/platform/agent-vault/revoke-a-session">
     End a session before it expires so its agent stops getting credentials.
   </Card>
   <Card title="Session logs" icon="list" href="/documentation/platform/agent-vault/session-logs">
     Keep an encrypted record of every request, statement, and command an AI agent makes, stored by Infisical or in your own Amazon S3 bucket.
   </Card>
-</CardGroup>
+</Columns>

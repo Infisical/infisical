@@ -6,6 +6,7 @@ description: "Run each AI agent in its own Nitro Sandbox on Amazon EKS with no c
 ---
 
 import SandboxAgentVaultSetup from "/snippets/agent-vault/SandboxAgentVaultSetup.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 [AWS Nitro Sandboxes](https://docs.aws.amazon.com/eks/latest/userguide/sandboxing.html) run each Kubernetes pod in its own lightweight virtual machine, with its own Linux kernel. This protects your nodes and other pods from the agent: if the agent runs code that escapes its container, it only reaches the virtual machine's kernel, so it can't read other pods' data and secrets (or use the node's AWS credentials).
 
@@ -866,11 +867,11 @@ When you're done, press Ctrl+C in the script's terminal. The script revokes the 
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Session logs" icon="list" href="/documentation/platform/agent-vault/session-logs">
     Record every request an agent makes during a session.
   </Card>
   <Card title="Proxies" icon="server" href="/documentation/platform/agent-vault/proxies">
     Change the proxy's traffic policy, exceptions, and poll interval.
   </Card>
-</CardGroup>
+</Columns>

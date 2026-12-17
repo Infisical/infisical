@@ -4,6 +4,8 @@ sidebarTitle: "SCEP"
 description: "Issue certificates using the Simple Certificate Enrollment Protocol (SCEP) for network devices, mobile devices, and MDM systems."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 <Tip>
   New to Infisical Certificate Management? Start with [Issue Your First Certificate](/documentation/platform/pki/quick-starts/issue-first-certificate).
 </Tip>
@@ -16,7 +18,7 @@ Use the SCEP enrollment method to provision certificates to network devices, mob
 
 ## When to use SCEP enrollment
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="MDM Systems" icon="smartphone">
     Jamf Pro, Ivanti, Microsoft Intune, Workspace ONE.
   </Card>
@@ -29,7 +31,7 @@ Use the SCEP enrollment method to provision certificates to network devices, mob
   <Card title="Legacy Systems" icon="history">
     Devices that only support SCEP (not ACME or EST).
   </Card>
-</CardGroup>
+</Columns>
 
 Infisical's SCEP service is based on [RFC 8894](https://datatracker.ietf.org/doc/html/rfc8894) and implements the following operations:
 
@@ -51,14 +53,14 @@ For self-hosted Infisical instances, replace `app.infisical.com` with your insta
 
 ## Guides
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Jamf Pro" icon="smartphone" href="/documentation/platform/pki/guides/applications/jamf-pro-scep">
     Distribute certificates to devices that Jamf Pro manages.
   </Card>
   <Card title="Microsoft Intune" icon="windows" iconType="brands" href="/documentation/platform/pki/guides/applications/microsoft-intune-scep">
     Issue certificates to Intune-managed devices, with Intune validating every request.
   </Card>
-</CardGroup>
+</Columns>
 
 ## Prerequisites
 
@@ -319,7 +321,7 @@ Infisical's SCEP server supports the following algorithms for the CMS message ex
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Jamf Pro Guide" icon="smartphone" href="/documentation/platform/pki/guides/applications/jamf-pro-scep">
     Set up SCEP enrollment with Jamf Pro MDM.
   </Card>
@@ -332,4 +334,4 @@ Infisical's SCEP server supports the following algorithms for the CMS message ex
   <Card title="Managing Certificates" icon="list" href="/documentation/platform/pki/applications/certificates">
     View and manage certificates in your Application.
   </Card>
-</CardGroup>
+</Columns>

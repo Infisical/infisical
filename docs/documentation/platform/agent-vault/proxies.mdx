@@ -3,6 +3,8 @@ title: "Proxies"
 description: "Run the proxy that attaches credentials to your agents' requests."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 A proxy intercepts your agents' requests to the APIs they call, then attaches the necessary API credential to each request that matches a [service](/documentation/platform/agent-vault/services). You can run one proxy on its own host that several agents share, or a separate proxy for each agent, such as in a sidecar container.
 
 You create a proxy in an [Agent Vault project](/documentation/platform/agent-vault/projects), start it with the proxy token that Infisical shows you, and change its settings in Infisical afterwards. You can run the same proxy on as many machines as you need with one token, such as several machines behind a [load balancer](#high-availability).

@@ -4,6 +4,8 @@ sidebarTitle: "EST"
 description: "Issue certificates using the Enrollment over Secure Transport (EST) protocol for enterprise devices."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 <Tip>
   New to Infisical Certificate Management? Start with [Issue Your First Certificate](/documentation/platform/pki/quick-starts/issue-first-certificate).
 </Tip>
@@ -16,7 +18,7 @@ Use the EST enrollment method to issue and renew certificates for enterprise dev
 
 ## When to use EST enrollment
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Enterprise Devices" icon="laptop">
     Managed corporate laptops, workstations, and mobile devices.
   </Card>
@@ -29,7 +31,7 @@ Use the EST enrollment method to issue and renew certificates for enterprise dev
   <Card title="Secure Environments" icon="shield-half">
     Environments requiring mutual TLS authentication for certificate requests.
   </Card>
-</CardGroup>
+</Columns>
 
 Infisical's EST service implements [RFC 7030](https://datatracker.ietf.org/doc/html/rfc7030) with the following endpoints:
 
@@ -157,7 +159,7 @@ Configure your EST client with the EST endpoint URL and passphrase.
 
 ## What's next?
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="SCEP Enrollment" icon="smartphone" href="/documentation/platform/pki/applications/enrollment-methods/scep">
     Use SCEP for network devices and MDM systems.
   </Card>
@@ -170,4 +172,4 @@ Configure your EST client with the EST endpoint URL and passphrase.
   <Card title="Managing Certificates" icon="list" href="/documentation/platform/pki/applications/certificates">
     View and manage certificates in your Application.
   </Card>
-</CardGroup>
+</Columns>

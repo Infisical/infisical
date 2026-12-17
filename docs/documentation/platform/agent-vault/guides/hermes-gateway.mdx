@@ -5,6 +5,7 @@ description: "Learn how to run the Hermes Agent gateway through Agent Vault so H
 ---
 
 import SeparateMachinesNote from "/snippets/agent-vault/SeparateMachinesNote.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 This guide walks you through running the [Hermes Agent](https://hermes-agent.nousresearch.com/docs/) [gateway](https://hermes-agent.nousresearch.com/docs/user-guide/messaging) through Agent Vault, so Hermes can make authenticated API calls without holding any real credentials. The gateway connects Hermes to a messaging platform such as Telegram.
 
@@ -435,7 +436,7 @@ Hermes writes the gateway's logs to `~/.hermes/logs/gateway.log`. On Linux, you 
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Services" icon="plug" href="/documentation/platform/agent-vault/services">
     Credential types, substitutions, and limits on the methods and paths an agent can use.
   </Card>
@@ -448,4 +449,4 @@ Hermes writes the gateway's logs to `~/.hermes/logs/gateway.log`. On Linux, you 
   <Card title="Session logs" icon="scroll-text" href="/documentation/platform/agent-vault/session-logs">
     Every request an agent makes during a session.
   </Card>
-</CardGroup>
+</Columns>

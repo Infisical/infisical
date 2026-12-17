@@ -3,6 +3,8 @@ title: "Sessions on behalf of users"
 description: "Let a machine identity create sessions on behalf of users, so each session uses the personal values of the user it's for."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 A delegation lets a [machine identity](/documentation/platform/identities/machine-identities) create [sessions](/documentation/platform/agent-vault/sessions) on behalf of users in an [Agent Vault project](/documentation/platform/agent-vault/projects). If the machine identity sends a user's email or ID in `onBehalfOf`, it creates the session on behalf of that user. Otherwise, it creates the session as itself.
 
 For a session created on behalf of a user, the [proxy](/documentation/platform/agent-vault/proxies) uses the user's own [personal values](/documentation/platform/agent-vault/http-apis#member-provided-values), not the machine identity's. The session can only use the [access bundles](#access-bundles-and-personal-values) that both the user and the machine identity have access to.
@@ -257,11 +259,11 @@ A delegation lets a machine identity use other people's personal values, so prot
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Create a session" icon="plus" href="/documentation/platform/agent-vault/create-a-session">
     Create a session and start an agent with its token.
   </Card>
   <Card title="HTTP APIs" icon="plug" href="/documentation/platform/agent-vault/http-apis#member-provided-values">
     Leave part of a service's credential to each member.
   </Card>
-</CardGroup>
+</Columns>

@@ -228,6 +228,12 @@ Use a callout for information the reader shouldn't miss:
 <Info>Additional context that's good to know.</Info>
 ```
 
+`<Tip>` is this site's own component, not Mintlify's, so a page that uses it imports it below the frontmatter:
+
+```mdx
+import { Tip } from "/snippets/Tip.jsx";
+```
+
 List page-level prerequisites under a `## Prerequisites` heading, not in a callout.
 
 ### Navigation

@@ -3,6 +3,8 @@ title: "Inline services"
 description: "Services and credentials that you configure when you create a session."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 An inline service is a [service](/documentation/platform/agent-vault/services) that you configure in the request that creates a [session](/documentation/platform/agent-vault/sessions), instead of adding the service to an [access bundle](/documentation/platform/agent-vault/access-bundles). Only that session can use the inline service, and its credentials are deleted when the session ends.
 
 We recommend using inline services when you create sessions from code that already has credentials for the services the agent needs to reach.
@@ -194,11 +196,11 @@ If you set `ttl` to `never`, revoke the session when the agent finishes, so that
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Session logs" icon="list" href="/documentation/platform/agent-vault/session-logs">
     Record every request an agent makes during a session.
   </Card>
   <Card title="HTTP APIs" icon="plug" href="/documentation/platform/agent-vault/http-apis">
     Limit an HTTP service's methods and paths, and add custom headers and substitutions.
   </Card>
-</CardGroup>
+</Columns>

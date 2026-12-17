@@ -6,6 +6,7 @@ description: "Give Cursor Cloud Agents in your Kubernetes cluster access to APIs
 ---
 
 import MachineIdentitySetup from "/snippets/agent-vault/MachineIdentitySetup.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 You can run [Cursor Cloud Agents](https://cursor.com/docs/cloud-agent/self-hosted) on your own Kubernetes cluster, where each run gets a worker: a pod that runs Cursor's worker process. Cursor still runs the model and decides what the agent does, while the worker runs the agent's commands and file edits.
 
@@ -773,11 +774,11 @@ The worker has no Kubernetes service account token, so it can't read the control
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Session logs" icon="list" href="/documentation/platform/agent-vault/session-logs">
     Record every request an agent makes during a session.
   </Card>
   <Card title="Services" icon="plug" href="/documentation/platform/agent-vault/services">
     Limit the methods and paths an agent can use.
   </Card>
-</CardGroup>
+</Columns>

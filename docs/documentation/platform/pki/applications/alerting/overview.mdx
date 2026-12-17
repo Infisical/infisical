@@ -6,7 +6,7 @@ description: "Get notified when certificates expire, are issued, renewed, or rev
 
 An alert notifies your team when a certificate is about to expire, or when a certificate is issued, renewed, or revoked. Each alert watches for one of these events and sends a notification to up to 10 channels. To create an alert, follow the guide for the channel you want to notify:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Email" icon="mail" href="/documentation/platform/pki/applications/alerting/email-alerts">
     Email organization members or addresses on your verified domains.
   </Card>
@@ -19,7 +19,7 @@ An alert notifies your team when a certificate is about to expire, or when a cer
   <Card title="Webhook" icon="webhook" href="/documentation/platform/pki/applications/alerting/webhook-alerts">
     Send a request to your own endpoint, optionally signed.
   </Card>
-</CardGroup>
+</Columns>
 
 Infisical checks for expiring certificates once a day, and sends issuance, renewal, and revocation alerts within seconds of the event. Importing a certificate into an application doesn't trigger an issuance alert, but the application's other alerts still cover the imported certificate.
 

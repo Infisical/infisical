@@ -5,6 +5,7 @@ description: "Deploy the Agent Vault proxy in your cluster, restrict agent pods 
 ---
 
 import SandboxAgentVaultSetup from "/snippets/agent-vault/SandboxAgentVaultSetup.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 This guide deploys an Agent Vault [proxy](/documentation/platform/agent-vault/proxies) in its own namespace, locks a namespace of agent pods to it, and starts each agent with its own [session](/documentation/platform/agent-vault/sessions).
 
@@ -472,11 +473,11 @@ When you're done, press Ctrl+C in the script's terminal. The script revokes the 
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Session logs" icon="list" href="/documentation/platform/agent-vault/session-logs">
     Record every request an agent makes during a session.
   </Card>
   <Card title="Proxies" icon="server" href="/documentation/platform/agent-vault/proxies">
     Change the proxy's traffic policy, exceptions, and poll interval.
   </Card>
-</CardGroup>
+</Columns>
