@@ -9,9 +9,6 @@ import { IntegrationsPage } from "./IntegrationsPage";
 export const Route = createFileRoute(
   "/organizations/$orgId/projects/secret-management/$projectId/integrations/"
 )({
-  staticData: {
-    readiness: "full"
-  },
   component: IntegrationsPage,
   validateSearch: zodValidator(
     z.object({

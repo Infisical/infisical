@@ -14,7 +14,6 @@ const AppConnectionCallbackPageQueryParamsSchema = z.object({
 export const Route = createFileRoute(
   "/organizations/$orgId/app-connections/$appConnection/callback"
 )({
-  staticData: { readiness: "full" },
   component: AppConnectionCallbackPage,
   validateSearch: zodValidator(AppConnectionCallbackPageQueryParamsSchema),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")

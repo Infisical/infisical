@@ -5,7 +5,6 @@ import { LegacyIntegrationAuthorizeRedirect } from "../LegacyIntegrationRedirect
 export const Route = createFileRoute(
   "/organizations/$orgId/projects/secret-management/$projectId/integrations/$provider/authorize"
 )({
-  staticData: { readiness: "full" },
   component: LegacyIntegrationAuthorizeRedirect,
   errorComponent: lazyRouteComponent(() => import("../../../V4ErrorPage"), "V4ErrorPage")
 });

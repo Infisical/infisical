@@ -5,7 +5,6 @@ import { z } from "zod";
 import { PamApprovalRequestsPage } from "./PamApprovalRequestsPage";
 
 export const Route = createFileRoute("/organizations/$orgId/pam/approval-requests")({
-  staticData: { readiness: "full" },
   component: PamApprovalRequestsPage,
   validateSearch: zodValidator(z.object({ requestId: z.string().optional().catch(undefined) })),
   search: { middlewares: [stripSearchParams({ requestId: undefined })] },

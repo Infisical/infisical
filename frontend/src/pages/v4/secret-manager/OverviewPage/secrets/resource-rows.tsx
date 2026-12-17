@@ -316,7 +316,8 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
       );
       const unsupported = isRotationTypeSupported(item)
         ? undefined
-        : notPorted(`${item.provider} rotations`);
+        : // v4-check-ignore not-ported -- GitLab rotations aren't ported yet
+          notPorted(`${item.provider} rotations`);
       const credentialsBlock =
         rotationGate(
           ProjectPermissionSecretRotationActions.ReadGeneratedCredentials,

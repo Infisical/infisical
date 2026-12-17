@@ -5,7 +5,6 @@ import { LegacyPkiCollectionRedirect } from "../LegacyCertManagerRedirect";
 export const Route = createFileRoute(
   "/organizations/$orgId/cert-manager/pki-collections/$collectionId"
 )({
-  staticData: { readiness: "full" },
   component: LegacyPkiCollectionRedirect,
   errorComponent: lazyRouteComponent(() => import("../../../V4ErrorPage"), "V4ErrorPage")
 });

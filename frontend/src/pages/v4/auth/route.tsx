@@ -1,9 +1,4 @@
-import {
-  createFileRoute,
-  lazyRouteComponent,
-  redirect,
-  stripSearchParams
-} from "@tanstack/react-router";
+import { createFileRoute, lazyRouteComponent, stripSearchParams } from "@tanstack/react-router";
 import { zodValidator } from "@tanstack/zod-adapter";
 import { z } from "zod";
 
@@ -23,9 +18,7 @@ export const Route = createFileRoute("/_v4-auth")({
   beforeLoad: async ({ context, location, search }) => {
     const { canPreviewV4States } = await import("../mode");
     if (search.preview && canPreviewV4States()) return { authPreview: search.preview };
-    await (
-      restrictLoginSignup({ context, location: location, search })
-    );
+    await restrictLoginSignup({ context, location, search });
     return { authPreview: undefined };
   },
   component: AuthLayout,

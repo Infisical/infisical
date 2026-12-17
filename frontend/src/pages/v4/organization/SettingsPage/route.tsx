@@ -5,7 +5,6 @@ import { z } from "zod";
 import { SettingsPage } from "./SettingsPage";
 
 export const Route = createFileRoute("/organizations/$orgId/settings")({
-  staticData: { readiness: "full" },
   component: SettingsPage,
   validateSearch: zodValidator(z.object({ selectedTab: z.string().catch("") })),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")

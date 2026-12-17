@@ -15,6 +15,7 @@ import { SessionStorageKeys } from "@app/const";
 import { isAccountBlockedError } from "@app/helpers/blocklist";
 import { isInfisicalCloud } from "@app/helpers/platform";
 import { consumeLoginRedirectUrl } from "@app/helpers/sessionStorage";
+import { getSsoEnforcementError } from "@app/helpers/ssoEnforcement";
 import { adminQueryKeys } from "@app/hooks/api/admin/queries";
 import { TServerConfig } from "@app/hooks/api/admin/types";
 import {
@@ -32,7 +33,6 @@ import {
 import { onRequestError, setAuthToken } from "@app/hooks/api/reactQuery";
 import { clearSession, fetchUserDetails, logoutUser } from "@app/hooks/api/users/queries";
 import { userKeys } from "@app/hooks/api/users/query-keys";
-import { getSsoEnforcementError } from "@app/helpers/ssoEnforcement";
 
 type TAuthRouteContext = {
   queryClient: QueryClient;

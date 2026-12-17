@@ -1,6 +1,5 @@
 import { type LinkOptions, Outlet, useRouterState } from "@tanstack/react-router";
 
-
 import { v4Path } from "../links";
 import type { V4ShellLevel } from "../shell/levels";
 import { V4Shell } from "../shell/V4Shell";

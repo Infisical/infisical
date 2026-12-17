@@ -35,8 +35,8 @@ export const CompleteStep = ({ orgId, products, projects, progress }: Props) => 
       const project = projects[type];
       if (project) {
         return getProjectHomePage(project.type, project.environments)
-            .replace("$orgId", orgId)
-            .replace("$projectId", project.id);
+          .replace("$orgId", orgId)
+          .replace("$projectId", project.id);
       }
     }
     return `/organizations/${orgId}/projects`;

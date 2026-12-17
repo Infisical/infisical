@@ -7,7 +7,6 @@ import { SelectIntegrationAuthRedirect } from "../LegacyIntegrationRedirect/Lega
 export const Route = createFileRoute(
   "/organizations/$orgId/projects/secret-management/$projectId/integrations/select-integration-auth"
 )({
-  staticData: { readiness: "full" },
   component: SelectIntegrationAuthRedirect,
   validateSearch: zodValidator(
     z.object({ integrationSlug: z.string().optional().catch(undefined) })

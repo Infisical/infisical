@@ -7,7 +7,6 @@ import { ProjectTemplateDetailsPage } from "./ProjectTemplateDetailsPage";
 export const Route = createFileRoute(
   "/organizations/$orgId/projects/product-settings/$type/project-templates/$templateId"
 )({
-  staticData: { readiness: "full" },
   component: ProjectTemplateDetailsPage,
   validateSearch: zodValidator(z.object({ role: z.string().optional().catch(undefined) })),
   errorComponent: lazyRouteComponent(() => import("../../../V4ErrorPage"), "V4ErrorPage")

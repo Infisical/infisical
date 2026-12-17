@@ -5,7 +5,6 @@ import { z } from "zod";
 import { LegacyPoliciesRedirect } from "../LegacyCertManagerRedirect";
 
 export const Route = createFileRoute("/organizations/$orgId/cert-manager/policies")({
-  staticData: { readiness: "full" },
   component: LegacyPoliciesRedirect,
   validateSearch: zodValidator(
     z.object({

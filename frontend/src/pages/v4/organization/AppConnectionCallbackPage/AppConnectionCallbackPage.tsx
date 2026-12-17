@@ -113,16 +113,7 @@ export const AppConnectionCallbackPage = () => {
         back(pending.returnTo, connection).then(() => saved(message));
       })
       .catch((error: unknown) => fail("", pending.returnTo, error));
-  }, [
-    appConnection,
-    callback,
-    createConnection,
-    navigate,
-    orgId,
-    resolve,
-    state,
-    updateConnection
-  ]);
+  }, [appConnection, callback, createConnection, navigate, orgId, state, updateConnection]);
 
   return (
     <>

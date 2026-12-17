@@ -9,7 +9,6 @@ import { SecretScanningDataSourceByIdPage } from "./SecretScanningDataSourceById
 export const Route = createFileRoute(
   "/organizations/$orgId/secret-scanning/data-sources/$type/$dataSourceId"
 )({
-  staticData: { readiness: "full" },
   component: SecretScanningDataSourceByIdPage,
   validateSearch: zodValidator(
     z.object({

@@ -9,9 +9,6 @@ import { AgentVaultAccessBundlesPage } from "./AgentVaultAccessBundlesPage";
 export const Route = createFileRoute(
   "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/"
 )({
-  staticData: {
-    readiness: "full"
-  },
   component: AgentVaultAccessBundlesPage,
   validateSearch: zodValidator(
     agentVaultCreateIntentSearchParams.merge(agentVaultResourceViewSearchParams)

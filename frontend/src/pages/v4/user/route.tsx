@@ -1,4 +1,4 @@
-import { createFileRoute, lazyRouteComponent, redirect } from "@tanstack/react-router";
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 import { zodValidator } from "@tanstack/zod-adapter";
 import { z } from "zod";
 
@@ -29,9 +29,7 @@ export const Route = createFileRoute("/personal-settings")({
         personal: personalDemo
       };
     }
-    const session = await (
-      authenticateSession({ context, location: location })
-    );
+    const session = await authenticateSession({ context, location });
     await context.queryClient.ensureQueryData({
       queryKey: organizationKeys.getUserOrganizations,
       queryFn: fetchOrganizations

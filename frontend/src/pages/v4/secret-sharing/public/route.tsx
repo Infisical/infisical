@@ -1,4 +1,4 @@
-import { createFileRoute, lazyRouteComponent, redirect } from "@tanstack/react-router";
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 import { zodValidator } from "@tanstack/zod-adapter";
 import { z } from "zod";
 
@@ -15,7 +15,7 @@ export const Route = createFileRoute("/_v4-public")({
         .catch(undefined)
     })
   ),
-  beforeLoad: async ({ context, location, search }) => {
+  beforeLoad: async ({ context, search }) => {
     const { canPreviewV4States } = await import("../../mode");
     if (search.preview && canPreviewV4States()) {
       const { secretSharingPublicDemo } = await import("../../data/secret-sharing/demo");

@@ -13,7 +13,6 @@ const SecretApprovalPageQueryParams = z.object({
 export const Route = createFileRoute(
   "/organizations/$orgId/projects/secret-management/$projectId/approval"
 )({
-  staticData: { readiness: "full" },
   component: SecretApprovalsPage,
   validateSearch: zodValidator(SecretApprovalPageQueryParams),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")

@@ -7,7 +7,6 @@ import { GroupDetailsByIDPage } from "./GroupDetailsByIDPage";
 export const Route = createFileRoute(
   "/organizations/$orgId/projects/secret-management/$projectId/groups/$groupId"
 )({
-  staticData: { readiness: "full" },
   component: GroupDetailsByIDPage,
   validateSearch: zodValidator(
     z.object({

@@ -32,6 +32,7 @@ import {
   readMcpAuthorizeOauth,
   type TMcpAuthorizeOauth
 } from "@app/helpers/agentVaultMcpAuthorize";
+import { getSsoEnforcementError } from "@app/helpers/ssoEnforcement";
 import {
   AgentVaultCredentialType,
   AgentVaultMcpAuthorizationRefusal,
@@ -44,7 +45,6 @@ import type {
   TGetAgentVaultMcpAuthorizationRequestDTO
 } from "@app/hooks/api/agentVault/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
-import { getSsoEnforcementError } from "@app/helpers/ssoEnforcement";
 
 import { failed, saved } from "../../access/toast";
 import { AuthPage } from "../../auth/components/AuthPage";

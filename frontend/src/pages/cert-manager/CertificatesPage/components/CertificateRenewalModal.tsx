@@ -858,14 +858,17 @@ export const CertificateRenewalModal = ({ popUp, applicationName, handlePopUpTog
     closeWizard();
 
     if (currentOrg?.id && currentProject?.id && result.certificateId && result.certificate) {
-      navigate({
-        to: "/organizations/$orgId/cert-manager/certificates/$certificateId",
-        params: {
-          orgId: currentOrg.id,
-          certificateId: result.certificateId
-        },
-        ...(applicationName && { search: { fromApplication: applicationName } })
-      });
+      navigate(
+        applicationName
+          ? {
+              to: "/organizations/$orgId/cert-manager/applications/$applicationName/certificates/$certificateId",
+              params: { orgId: currentOrg.id, applicationName, certificateId: result.certificateId }
+            }
+          : {
+              to: "/organizations/$orgId/cert-manager/certificates/$certificateId",
+              params: { orgId: currentOrg.id, certificateId: result.certificateId }
+            }
+      );
     }
   };
 

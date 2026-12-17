@@ -11,7 +11,6 @@ const QueryParamsSchema = z.object({
 });
 
 export const Route = createFileRoute("/_v4-auth/login/saml")({
-  staticData: { readiness: "full" },
   component: () => <SsoLoginPage type="SAML" />,
   validateSearch: zodValidator(QueryParamsSchema),
   search: {

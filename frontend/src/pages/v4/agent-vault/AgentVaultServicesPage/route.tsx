@@ -10,7 +10,6 @@ import { AgentVaultServicesPage } from "./AgentVaultServicesPage";
 export const Route = createFileRoute(
   "/organizations/$orgId/projects/agent-vault/$projectId/services"
 )({
-  staticData: { readiness: "full" },
   component: AgentVaultServicesPage,
   validateSearch: zodValidator(
     agentVaultCreateIntentSearchParams.merge(agentVaultResourceViewSearchParams).extend({

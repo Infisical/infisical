@@ -8,7 +8,6 @@ import { IdentityDetailsByIDPage } from "../IdentityDetailsByIDPage";
 export const Route = createFileRoute(
   "/organizations/$orgId/secret-scanning/identities/$identityId"
 )({
-  staticData: { readiness: "full" },
   component: withOrgProductScope(ProjectType.SecretScanning, IdentityDetailsByIDPage),
   errorComponent: lazyRouteComponent(() => import("../../../V4ErrorPage"), "V4ErrorPage")
 });

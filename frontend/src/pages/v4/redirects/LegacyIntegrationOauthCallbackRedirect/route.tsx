@@ -10,14 +10,15 @@ export const Route = createFileRoute("/integrations/$provider/oauth2/callback")(
     const { organizationId } = await authenticateSession({ context, location });
     const projectId = localStorageService.getIintegrationProjectId();
     if (!organizationId || !projectId) {
-      throw redirect({ href: organizationId ? `/organizations/${organizationId}/projects` : "/login" });
+      throw redirect({
+        href: organizationId ? `/organizations/${organizationId}/projects` : "/login"
+      });
     }
     throw redirect({
       href: `/organizations/${organizationId}/projects/secret-management/${projectId}/integrations/${encodeURIComponent(params.provider)}/oauth2/callback${location.searchStr}`,
       replace: true
     });
   },
-  staticData: { readiness: "full" },
   pendingComponent: lazyRouteComponent(() => import("../../V4PageLoader"), "V4PageLoader"),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
 });

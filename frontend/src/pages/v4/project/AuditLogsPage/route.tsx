@@ -7,7 +7,6 @@ import { ProjectAuditLogsPage } from "./AuditLogsPage";
 export const Route = createFileRoute(
   "/organizations/$orgId/projects/secret-management/$projectId/audit-logs"
 )({
-  staticData: { readiness: "full" },
   component: ProjectAuditLogsPage,
   validateSearch: zodValidator(z.object({ selectedTab: z.string().catch("audit-logs") })),
   beforeLoad: async (ctx) => {

@@ -67,9 +67,7 @@ export const CliRedirectPage = () => {
       >
         {orgId && (
           <Button asChild variant="outline" size="lg" className="w-full">
-            <Link to={orgHref(orgId, "/projects") as never}>
-              Open Infisical dashboard
-            </Link>
+            <Link to={orgHref(orgId, "/projects") as never}>Open Infisical dashboard</Link>
           </Button>
         )}
       </AuthPage>

@@ -9,7 +9,6 @@ import { withOrgProductScope } from "../../../access/project/product-scope";
 import { AccessControlPage } from "../AccessControlPage";
 
 export const Route = createFileRoute("/organizations/$orgId/pam/access-management")({
-  staticData: { readiness: "full" },
   component: withOrgProductScope(ProjectType.PAM, AccessControlPage),
   validateSearch: zodValidator(
     z.object({

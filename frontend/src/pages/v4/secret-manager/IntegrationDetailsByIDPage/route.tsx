@@ -5,7 +5,6 @@ import { IntegrationDetailsByIDPage } from "./IntegrationDetailsByIDPage";
 export const Route = createFileRoute(
   "/organizations/$orgId/projects/secret-management/$projectId/integrations/$integrationId"
 )({
-  staticData: { readiness: "full" },
   component: IntegrationDetailsByIDPage,
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
 });

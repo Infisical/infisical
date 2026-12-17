@@ -18,11 +18,8 @@ export const Route = createFileRoute("/_v4-auth/signupinvite")({
         error: context.authPreview === "invalid" ? "This invitation link is invalid." : undefined
       };
     }
-    return (
-      acceptSignupInvite({ context, search: SignupInvitePageQueryParamsSchema.parse(search) })
-    );
+    return acceptSignupInvite({ context, search: SignupInvitePageQueryParamsSchema.parse(search) });
   },
-  staticData: { readiness: "full" },
   component: SignUpInvitePage,
   pendingComponent: lazyRouteComponent(() => import("../../V4PageLoader"), "V4PageLoader"),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")

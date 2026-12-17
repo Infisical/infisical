@@ -21,14 +21,13 @@ export const useGo = () => {
   const scenario = useRouterState({
     select: (state) => (state.location.search as { scenario?: unknown }).scenario
   });
-  const resolve = (href: string) => {
-    const resolved = href;
-    if (typeof scenario !== "string" || /[?&]scenario=/.test(resolved)) return resolved;
-    return `${resolved}${resolved.includes("?") ? "&" : "?"}scenario=${encodeURIComponent(scenario)}`;
+  const withScenario = (href: string) => {
+    if (typeof scenario !== "string" || /[?&]scenario=/.test(href)) return href;
+    return `${href}${href.includes("?") ? "&" : "?"}scenario=${encodeURIComponent(scenario)}`;
   };
-  const go = (href: string) => navigate({ href: href });
+  const go = (href: string) => navigate({ href: withScenario(href) });
   const link = (href?: string) => {
-    const [path, query] = href ? href.split("?") : [];
+    const [path, query] = href ? withScenario(href).split("?") : [];
     return {
       to: path as never,
       search: (query ? Object.fromEntries(new URLSearchParams(query)) : undefined) as never,

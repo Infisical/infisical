@@ -10,9 +10,6 @@ import { AgentVaultVariablesPage } from "./AgentVaultVariablesPage";
 export const Route = createFileRoute(
   "/organizations/$orgId/projects/agent-vault/$projectId/variables"
 )({
-  staticData: {
-    readiness: "full"
-  },
   component: AgentVaultVariablesPage,
   validateSearch: zodValidator(
     agentVaultCreateIntentSearchParams.extend({

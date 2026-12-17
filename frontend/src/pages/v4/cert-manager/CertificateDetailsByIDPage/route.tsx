@@ -11,7 +11,6 @@ const CertificateDetailsByIDPageQuerySchema = z.object({
 export const Route = createFileRoute(
   "/organizations/$orgId/cert-manager/certificates/$certificateId"
 )({
-  staticData: { readiness: "full" },
   component: CertificateDetailsByIDPage,
   validateSearch: zodValidator(CertificateDetailsByIDPageQuerySchema),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")

@@ -5,7 +5,6 @@ import { ProductSettingsTabRedirect } from "../ProductSettingsTabRedirect";
 export const Route = createFileRoute(
   "/organizations/$orgId/projects/secret-scanning/product-settings"
 )({
-  staticData: { readiness: "full" },
   component: ProductSettingsTabRedirect,
   errorComponent: lazyRouteComponent(() => import("../../../V4ErrorPage"), "V4ErrorPage")
 });

@@ -5,7 +5,6 @@ import { z } from "zod";
 import { NetworkingPage } from "./NetworkingPage";
 
 export const Route = createFileRoute("/organizations/$orgId/networking/")({
-  staticData: { readiness: "full" },
   component: NetworkingPage,
   validateSearch: zodValidator(
     z.object({

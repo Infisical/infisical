@@ -273,7 +273,6 @@ export const CommandPalette = ({
     session,
     orgId,
     navigate,
-    resolve,
     setTheme,
     showValueSearch,
     openValueSearch

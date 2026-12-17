@@ -46,6 +46,7 @@ import { Route as v4OrganizationIntegrationsPageRouteImport } from './pages/v4/o
 import { Route as v4OrganizationBillingPageRouteImport } from './pages/v4/organization/BillingPage/route'
 import { Route as v4OrganizationAuditLogsPageRouteImport } from './pages/v4/organization/AuditLogsPage/route'
 import { Route as v4OrganizationAccessManagementPageRouteImport } from './pages/v4/organization/AccessManagementPage/route'
+import { Route as v4OrganizationNotFoundPageRouteImport } from './pages/v4/organization/NotFoundPage/route'
 import { Route as v4AgentVaultAgentVaultOAuthCallbackPageRouteImport } from './pages/v4/agent-vault/AgentVaultOAuthCallbackPage/route'
 import { Route as v4AgentVaultAgentVaultMcpAuthorizePageRouteImport } from './pages/v4/agent-vault/AgentVaultMcpAuthorizePage/route'
 import { Route as v4AdminIntegrationsPageRouteImport } from './pages/v4/admin/IntegrationsPage/route'
@@ -477,6 +478,13 @@ const v4OrganizationAccessManagementPageRouteRoute =
   v4OrganizationAccessManagementPageRouteImport.update({
     id: '/access-management',
     path: '/access-management',
+    getParentRoute: () => v4OrganizationRouteRoute,
+  } as any)
+
+const v4OrganizationNotFoundPageRouteRoute =
+  v4OrganizationNotFoundPageRouteImport.update({
+    id: '/$',
+    path: '/$',
     getParentRoute: () => v4OrganizationRouteRoute,
   } as any)
 
@@ -2072,6 +2080,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/agent-vault/oauth/callback'
       preLoaderRoute: typeof v4AgentVaultAgentVaultOAuthCallbackPageRouteImport
       parentRoute: typeof rootRoute
+    }
+    '/organizations/$orgId/$': {
+      id: '/organizations/$orgId/$'
+      path: '/$'
+      fullPath: '/organizations/$orgId/$'
+      preLoaderRoute: typeof v4OrganizationNotFoundPageRouteImport
+      parentRoute: typeof v4OrganizationRouteImport
     }
     '/organizations/$orgId/access-management': {
       id: '/organizations/$orgId/access-management'
@@ -3675,6 +3690,7 @@ const OrganizationsOrgIdProjectsRouteWithChildren =
   )
 
 interface v4OrganizationRouteRouteChildren {
+  v4OrganizationNotFoundPageRouteRoute: typeof v4OrganizationNotFoundPageRouteRoute
   v4OrganizationAccessManagementPageRouteRoute: typeof v4OrganizationAccessManagementPageRouteRoute
   v4OrganizationAuditLogsPageRouteRoute: typeof v4OrganizationAuditLogsPageRouteRoute
   v4OrganizationBillingPageRouteRoute: typeof v4OrganizationBillingPageRouteRoute
@@ -3766,6 +3782,7 @@ interface v4OrganizationRouteRouteChildren {
 }
 
 const v4OrganizationRouteRouteChildren: v4OrganizationRouteRouteChildren = {
+  v4OrganizationNotFoundPageRouteRoute: v4OrganizationNotFoundPageRouteRoute,
   v4OrganizationAccessManagementPageRouteRoute:
     v4OrganizationAccessManagementPageRouteRoute,
   v4OrganizationAuditLogsPageRouteRoute: v4OrganizationAuditLogsPageRouteRoute,
@@ -3970,6 +3987,7 @@ export interface FileRoutesByFullPath {
   '/admin/integrations': typeof v4AdminIntegrationsPageRouteRoute
   '/agent-vault/mcp/authorize': typeof v4AgentVaultAgentVaultMcpAuthorizePageRouteRoute
   '/agent-vault/oauth/callback': typeof v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute
+  '/organizations/$orgId/$': typeof v4OrganizationNotFoundPageRouteRoute
   '/organizations/$orgId/access-management': typeof v4OrganizationAccessManagementPageRouteRoute
   '/organizations/$orgId/audit-logs': typeof v4OrganizationAuditLogsPageRouteRoute
   '/organizations/$orgId/billing': typeof v4OrganizationBillingPageRouteRoute
@@ -4185,6 +4203,7 @@ export interface FileRoutesByTo {
   '/admin/integrations': typeof v4AdminIntegrationsPageRouteRoute
   '/agent-vault/mcp/authorize': typeof v4AgentVaultAgentVaultMcpAuthorizePageRouteRoute
   '/agent-vault/oauth/callback': typeof v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute
+  '/organizations/$orgId/$': typeof v4OrganizationNotFoundPageRouteRoute
   '/organizations/$orgId/access-management': typeof v4OrganizationAccessManagementPageRouteRoute
   '/organizations/$orgId/audit-logs': typeof v4OrganizationAuditLogsPageRouteRoute
   '/organizations/$orgId/billing': typeof v4OrganizationBillingPageRouteRoute
@@ -4406,6 +4425,7 @@ export interface FileRoutesById {
   '/admin/_v4-admin-shell/integrations': typeof v4AdminIntegrationsPageRouteRoute
   '/agent-vault/mcp/authorize': typeof v4AgentVaultAgentVaultMcpAuthorizePageRouteRoute
   '/agent-vault/oauth/callback': typeof v4AgentVaultAgentVaultOAuthCallbackPageRouteRoute
+  '/organizations/$orgId/$': typeof v4OrganizationNotFoundPageRouteRoute
   '/organizations/$orgId/access-management': typeof v4OrganizationAccessManagementPageRouteRoute
   '/organizations/$orgId/audit-logs': typeof v4OrganizationAuditLogsPageRouteRoute
   '/organizations/$orgId/billing': typeof v4OrganizationBillingPageRouteRoute
@@ -4627,6 +4647,7 @@ export interface FileRouteTypes {
     | '/admin/integrations'
     | '/agent-vault/mcp/authorize'
     | '/agent-vault/oauth/callback'
+    | '/organizations/$orgId/$'
     | '/organizations/$orgId/access-management'
     | '/organizations/$orgId/audit-logs'
     | '/organizations/$orgId/billing'
@@ -4841,6 +4862,7 @@ export interface FileRouteTypes {
     | '/admin/integrations'
     | '/agent-vault/mcp/authorize'
     | '/agent-vault/oauth/callback'
+    | '/organizations/$orgId/$'
     | '/organizations/$orgId/access-management'
     | '/organizations/$orgId/audit-logs'
     | '/organizations/$orgId/billing'
@@ -5060,6 +5082,7 @@ export interface FileRouteTypes {
     | '/admin/_v4-admin-shell/integrations'
     | '/agent-vault/mcp/authorize'
     | '/agent-vault/oauth/callback'
+    | '/organizations/$orgId/$'
     | '/organizations/$orgId/access-management'
     | '/organizations/$orgId/audit-logs'
     | '/organizations/$orgId/billing'
@@ -5432,6 +5455,7 @@ export const routeTree = rootRoute
     "/organizations/$orgId": {
       "filePath": "v4/organization/route.tsx",
       "children": [
+        "/organizations/$orgId/$",
         "/organizations/$orgId/access-management",
         "/organizations/$orgId/audit-logs",
         "/organizations/$orgId/billing",
@@ -5628,6 +5652,10 @@ export const routeTree = rootRoute
     },
     "/agent-vault/oauth/callback": {
       "filePath": "v4/agent-vault/AgentVaultOAuthCallbackPage/route.tsx"
+    },
+    "/organizations/$orgId/$": {
+      "filePath": "v4/organization/NotFoundPage/route.tsx",
+      "parent": "/organizations/$orgId"
     },
     "/organizations/$orgId/access-management": {
       "filePath": "v4/organization/AccessManagementPage/route.tsx",

@@ -212,7 +212,7 @@ export const V4Shell = ({
     (shown, itemId) => withoutNavItem(shown, itemId),
     located
   );
-  const go = (href: string) => navigate({ href: href });
+  const go = (href: string) => navigate({ href });
   const subOrgSwitcher = useSubOrgSwitcher({
     orgId,
     go,

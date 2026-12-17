@@ -7,7 +7,6 @@ import { OrgAccessControlTabSections } from "@app/types/org";
 import { AccessManagementPage } from "./AccessManagementPage";
 
 export const Route = createFileRoute("/organizations/$orgId/access-management")({
-  staticData: { readiness: "full" },
   component: AccessManagementPage,
   validateSearch: zodValidator(
     z.object({

@@ -16,7 +16,6 @@ const SearchSchema = z.object({
 export const Route = createFileRoute(
   "/organizations/$orgId/cert-manager/approvals/$approvalRequestId"
 )({
-  staticData: { readiness: "full" },
   component: ApprovalRequestDetailPage,
   validateSearch: zodValidator(SearchSchema),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")

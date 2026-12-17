@@ -7,7 +7,6 @@ import { SecretSharingPage } from "./SecretSharingPage";
 export const Route = createFileRoute(
   "/organizations/$orgId/projects/secret-management/secret-sharing"
 )({
-  staticData: { readiness: "full" },
   component: SecretSharingPage,
   validateSearch: zodValidator(
     z.object({

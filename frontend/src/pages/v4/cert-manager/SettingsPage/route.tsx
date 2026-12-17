@@ -7,7 +7,6 @@ import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { SettingsPage } from "./SettingsPage";
 
 export const Route = createFileRoute("/organizations/$orgId/cert-manager/settings")({
-  staticData: { readiness: "full" },
   component: SettingsPage,
   validateSearch: zodValidator(
     z.object({

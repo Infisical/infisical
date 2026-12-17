@@ -8,9 +8,6 @@ import { AgentVaultProxiesPage } from "./AgentVaultProxiesPage";
 export const Route = createFileRoute(
   "/organizations/$orgId/projects/agent-vault/$projectId/proxies"
 )({
-  staticData: {
-    readiness: "full"
-  },
   component: AgentVaultProxiesPage,
   validateSearch: zodValidator(agentVaultCreateIntentSearchParams),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")

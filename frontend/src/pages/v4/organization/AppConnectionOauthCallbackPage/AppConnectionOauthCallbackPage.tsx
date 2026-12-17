@@ -272,7 +272,7 @@ export const AppConnectionOauthCallbackPage = () => {
           failed(`Couldn't ${isUpdate ? "update" : "create"} this ${appName} connection`, error)
         )
       );
-  }, [createConnection, navigate, orgId, param, resolve, search, updateConnection]);
+  }, [createConnection, navigate, orgId, param, search, updateConnection]);
 
   return (
     <>

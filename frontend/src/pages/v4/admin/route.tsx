@@ -16,7 +16,7 @@ import { V4AdminRoot } from "./V4AdminRoot";
 export const Route = createFileRoute("/admin")({
   validateSearch: zodValidator(z.object({ demo: z.boolean().optional().catch(undefined) })),
   search: { middlewares: [retainSearchParams(["demo"])] },
-  beforeLoad: async ({ context, location, matches, search }) => {
+  beforeLoad: async ({ context, location, search }) => {
     const { assertDemoAvailable, V4_DEMO_ORG_ID } = await import("../mode");
     if (search.demo) {
       assertDemoAvailable();
@@ -29,15 +29,15 @@ export const Route = createFileRoute("/admin")({
         queryKey: adminQueryKeys.serverConfig(),
         queryFn: fetchServerConfig
       }));
-    const session = await (
-      authenticateSession({
-        context: { ...context, serverConfig },
-        location: location
-      })
-    );
-    const { organizationId } = await (
-      injectOrgDetails({ context: { ...context, ...session }, params: {}, location })
-    );
+    const session = await authenticateSession({
+      context: { ...context, serverConfig },
+      location
+    });
+    const { organizationId } = await injectOrgDetails({
+      context: { ...context, ...session },
+      params: {},
+      location
+    });
     if (!session.user.superAdmin) {
       throw redirect({
         href: `/organizations/${organizationId}/projects`,

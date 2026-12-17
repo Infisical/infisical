@@ -77,7 +77,7 @@ export const GitHubManifestCallbackPage = () => {
       );
     }
     back(true).then(() => saved("GitHub App created. Select it to finish the connection."));
-  }, [gitHubAppId, installState, navigate, orgId, resolve, slug]);
+  }, [gitHubAppId, installState, navigate, orgId, slug]);
 
   return (
     <>

@@ -270,11 +270,7 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
   return {
     account,
     help,
-    topBarActions: (
-      <>
-        {version.badge}
-      </>
-    ),
+    topBarActions: version.badge,
     announcements: latest && { unread, onClick: openAnnouncements },
     whatsNew:
       latest && unread > 0

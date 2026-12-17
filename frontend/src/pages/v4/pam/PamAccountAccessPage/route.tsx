@@ -7,7 +7,7 @@ import { PamAccountAccessPage } from "./PamAccountAccessPage";
 export const Route = createFileRoute(
   "/organizations/$orgId/pam/accounts/$accountType/$accountId/access"
 )({
-  staticData: { readiness: "full", fullScreen: true },
+  staticData: { fullScreen: true },
   component: PamAccountAccessPage,
   validateSearch: zodValidator(z.object({ host: z.string().optional() })),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")

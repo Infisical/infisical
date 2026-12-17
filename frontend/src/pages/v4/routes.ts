@@ -468,7 +468,8 @@ export const v4Routes: VirtualRouteNode[] = [
     route(
       "/secret-scanning/app-connections",
       "v4/project/AppConnectionsPage/secret-scanning/route.tsx"
-    )
+    ),
+    route("/$", "v4/organization/NotFoundPage/route.tsx")
   ]),
   route("/account-blocked", "v4/auth/AccountBlockedPage/route.tsx"),
   route(

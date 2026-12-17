@@ -31,7 +31,6 @@ export const Route = createFileRoute("/organization/oauth-consent")({
     const { liveAdapters } = await import("../../data/live");
     return { v4Mode: "live" as const, adapters: liveAdapters, organizationId };
   },
-  staticData: { readiness: "full" },
   component: OauthConsentRoutePage,
   pendingComponent: lazyRouteComponent(() => import("../../V4PageLoader"), "V4PageLoader"),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")

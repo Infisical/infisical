@@ -7,7 +7,6 @@ import { AppConnectionOauthCallbackPage } from "./AppConnectionOauthCallbackPage
 export const Route = createFileRoute(
   "/organizations/$orgId/app-connections/$appConnection/oauth/callback"
 )({
-  staticData: { readiness: "full" },
   component: AppConnectionOauthCallbackPage,
   validateSearch: zodValidator(
     z.object({

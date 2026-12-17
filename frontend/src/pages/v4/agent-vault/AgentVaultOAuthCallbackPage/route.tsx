@@ -1,4 +1,4 @@
-import { createFileRoute, lazyRouteComponent, redirect } from "@tanstack/react-router";
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 import { zodValidator } from "@tanstack/zod-adapter";
 import { z } from "zod";
 
@@ -32,11 +32,10 @@ export const Route = createFileRoute("/agent-vault/oauth/callback")({
       const { demoAdapters } = await import("../../data/demo");
       return { v4Mode: "demo" as const, adapters: demoAdapters };
     }
-    await ( authenticateSession({ context, location: location }));
+    await authenticateSession({ context, location });
     const { liveAdapters } = await import("../../data/live");
     return { v4Mode: "live" as const, adapters: liveAdapters };
   },
-  staticData: { readiness: "full" },
   component: AgentVaultOAuthCallbackPage,
   pendingComponent: lazyRouteComponent(() => import("../../V4PageLoader"), "V4PageLoader"),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")

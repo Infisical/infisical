@@ -22,9 +22,8 @@ export const Route = createFileRoute("/_v4-auth/login/select-organization")({
   },
   beforeLoad: async ({ context, search }) => {
     if (context.authPreview) return { autoSelectErrorMessage: undefined };
-    return ( autoSelectOrganization({ context, search }));
+    return autoSelectOrganization({ context, search });
   },
-  staticData: { readiness: "full" },
   component: SelectOrgPage,
   pendingComponent: lazyRouteComponent(() => import("../../V4PageLoader"), "V4PageLoader"),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")

@@ -583,14 +583,24 @@ export const CertificateIssuanceModal = ({
           resetAllState();
           handlePopUpToggle("issueCertificate", false);
           if (currentOrg?.id && currentProject?.id && response.certificate.certificateId) {
-            navigate({
-              to: "/organizations/$orgId/cert-manager/certificates/$certificateId",
-              params: {
-                orgId: currentOrg.id,
-                certificateId: response.certificate.certificateId
-              },
-              ...(applicationName && { search: { fromApplication: applicationName } })
-            });
+            navigate(
+              applicationName
+                ? {
+                    to: "/organizations/$orgId/cert-manager/applications/$applicationName/certificates/$certificateId",
+                    params: {
+                      orgId: currentOrg.id,
+                      applicationName,
+                      certificateId: response.certificate.certificateId
+                    }
+                  }
+                : {
+                    to: "/organizations/$orgId/cert-manager/certificates/$certificateId",
+                    params: {
+                      orgId: currentOrg.id,
+                      certificateId: response.certificate.certificateId
+                    }
+                  }
+            );
           }
         } else if (
           "status" in response &&

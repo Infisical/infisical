@@ -5,7 +5,6 @@ import { InfraVariablesPage } from "./InfraVariablesPage";
 export const Route = createFileRoute(
   "/organizations/$orgId/projects/infra-management/$projectId/variables"
 )({
-  staticData: { readiness: "full" },
   component: InfraVariablesPage,
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
 });

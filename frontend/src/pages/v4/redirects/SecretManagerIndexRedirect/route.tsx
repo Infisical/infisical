@@ -5,7 +5,6 @@ import { SecretManagerIndexRedirect } from "./SecretManagerIndexRedirect";
 export const Route = createFileRoute(
   "/organizations/$orgId/projects/secret-management/$projectId/"
 )({
-  staticData: { readiness: "full" },
   component: SecretManagerIndexRedirect,
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
 });

@@ -1,4 +1,4 @@
-import { createFileRoute, lazyRouteComponent, redirect } from "@tanstack/react-router";
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 
 import { authenticateSession, injectOrgDetails } from "@app/helpers/routeGuards";
 import { adminQueryKeys, fetchServerConfig } from "@app/hooks/api/admin/queries";
@@ -20,16 +20,12 @@ export const Route = createFileRoute("/organizations/$orgId")({
         queryKey: adminQueryKeys.serverConfig(),
         queryFn: fetchServerConfig
       }));
-    const session = await (
-      authenticateSession({ context: { ...context, serverConfig }, location })
-    );
-    const { organizationId } = await (
-      injectOrgDetails({
-        context: { ...context, ...session },
-        params,
-        location: location
-      })
-    );
+    const session = await authenticateSession({ context: { ...context, serverConfig }, location });
+    const { organizationId } = await injectOrgDetails({
+      context: { ...context, ...session },
+      params,
+      location
+    });
     await context.queryClient.ensureQueryData({
       queryKey: organizationKeys.getUserOrganizations,
       queryFn: fetchOrganizations

@@ -3,7 +3,6 @@ import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 import { AgentVaultIndexRedirect } from "./AgentVaultIndexRedirect";
 
 export const Route = createFileRoute("/organizations/$orgId/projects/agent-vault/$projectId/")({
-  staticData: { readiness: "full" },
   component: AgentVaultIndexRedirect,
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
 });

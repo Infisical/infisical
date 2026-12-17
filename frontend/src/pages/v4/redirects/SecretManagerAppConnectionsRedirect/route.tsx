@@ -9,7 +9,6 @@ import { SecretManagerAppConnectionsRedirect } from "./SecretManagerAppConnectio
 export const Route = createFileRoute(
   "/organizations/$orgId/projects/secret-management/$projectId/app-connections"
 )({
-  staticData: { readiness: "full" },
   component: SecretManagerAppConnectionsRedirect,
   validateSearch: zodValidator(
     z.object({

@@ -1,9 +1,7 @@
 import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 
-export const Route = createFileRoute(
-  "/organizations/$orgId/cert-manager/certificate-templates/"
-)({
-  staticData: { readiness: "full", picksCertManagerInstance: true },
+export const Route = createFileRoute("/organizations/$orgId/cert-manager/certificate-templates/")({
+  staticData: { picksCertManagerInstance: true },
   // Loaded lazily: the bundle fence keeps v4 modules other than route files out of main's bundle.
   beforeLoad: async (args) => {
     const { redirectRetiredLegacyPkiPageV4 } = await import("../retired-legacy-pki-redirect");

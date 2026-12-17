@@ -7,7 +7,6 @@ import { IntegrationOauthCallbackPage } from "./IntegrationOauthCallbackPage";
 export const Route = createFileRoute(
   "/organizations/$orgId/projects/secret-management/$projectId/integrations/$provider/oauth2/callback"
 )({
-  staticData: { readiness: "full" },
   component: IntegrationOauthCallbackPage,
   validateSearch: zodValidator(
     z.object({

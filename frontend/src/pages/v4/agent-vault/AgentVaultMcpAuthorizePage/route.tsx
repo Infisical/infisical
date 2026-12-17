@@ -1,10 +1,8 @@
-import { createFileRoute, lazyRouteComponent, redirect } from "@tanstack/react-router";
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 import { zodValidator } from "@tanstack/zod-adapter";
 import { z } from "zod";
 
-import {
-  McpAuthorizeOauthSearchSchema
-} from "@app/helpers/agentVaultMcpAuthorize";
+import { McpAuthorizeOauthSearchSchema } from "@app/helpers/agentVaultMcpAuthorize";
 import { authenticateSession } from "@app/helpers/routeGuards";
 import { fetchOrganizations, organizationKeys } from "@app/hooks/api/organization/queries";
 
@@ -31,9 +29,7 @@ export const Route = createFileRoute("/agent-vault/mcp/authorize")({
         organizations: []
       };
     }
-    const session = await (
-      authenticateSession({ context, location: location })
-    );
+    const session = await authenticateSession({ context, location });
     // The organization switch checks the target's SSO enforcement before handing over to the picker.
     const organizations = await context.queryClient.ensureQueryData({
       queryKey: organizationKeys.getUserOrganizations,
@@ -48,7 +44,6 @@ export const Route = createFileRoute("/agent-vault/mcp/authorize")({
       organizations
     };
   },
-  staticData: { readiness: "full" },
   component: AgentVaultMcpAuthorizePage,
   pendingComponent: lazyRouteComponent(() => import("../../V4PageLoader"), "V4PageLoader"),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")

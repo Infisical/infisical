@@ -7,11 +7,12 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // This product used to live under /projects/cert-manager/$projectId. Old links keep working: the
 // project they named becomes the active one, so a link to an earlier instance still opens it.
 export const Route = createFileRoute("/organizations/$orgId/projects/cert-manager/$projectId/$")({
-  staticData: { readiness: "full" },
   beforeLoad: ({ params, location }) => {
-    if (UUID_RE.test(params.projectId)) setCertManagerActiveProjectCookie(params.orgId, params.projectId);
+    if (UUID_RE.test(params.projectId))
+      setCertManagerActiveProjectCookie(params.orgId, params.projectId);
     // _splat arrives decoded, and a trailing slash leaves an empty segment behind.
-    const rest = (params._splat ?? "")
+    const { _splat: splat } = params;
+    const rest = (splat ?? "")
       .split("/")
       .filter(Boolean)
       .map((segment) => `/${encodeURIComponent(segment)}`)

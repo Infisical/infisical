@@ -8,7 +8,6 @@ import { withOrgProductScope } from "../../../access/project/product-scope";
 import { ProjectAuditLogsPage } from "../AuditLogsPage";
 
 export const Route = createFileRoute("/organizations/$orgId/secret-scanning/audit-logs")({
-  staticData: { readiness: "full" },
   component: withOrgProductScope(ProjectType.SecretScanning, ProjectAuditLogsPage),
   validateSearch: zodValidator(z.object({ selectedTab: z.string().catch("audit-logs") })),
   beforeLoad: async (ctx) => {

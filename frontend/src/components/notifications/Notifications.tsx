@@ -55,33 +55,33 @@ export const createNotification = (
   const notify = toastByType[type] ?? toast.message;
   const copy = copyActions?.[0];
   return notify(title || text, {
-      description:
-        children || callToAction ? (
-          <>
-            {bodyText}
-            {children}
-            {callToAction}
-          </>
-        ) : (
-          bodyText
-        ),
-      action: copy && {
-        label: `Copy ${copy.name}`,
-        onClick: (event) => {
-          event.preventDefault();
-          copyToClipboard(copy.value)
-            .then(() => toast.success(`Copied ${copy.name}`, { toasterId: CIPHER_TOASTER_ID }))
-            .catch(() =>
-              toast.error(`Couldn't copy ${copy.name}`, {
-                toasterId: CIPHER_TOASTER_ID,
-                duration: Infinity
-              })
-            );
-        }
-      },
-      duration,
-      toasterId: CIPHER_TOASTER_ID
-    });
+    description:
+      children || callToAction ? (
+        <>
+          {bodyText}
+          {children}
+          {callToAction}
+        </>
+      ) : (
+        bodyText
+      ),
+    action: copy && {
+      label: `Copy ${copy.name}`,
+      onClick: (event) => {
+        event.preventDefault();
+        copyToClipboard(copy.value)
+          .then(() => toast.success(`Copied ${copy.name}`, { toasterId: CIPHER_TOASTER_ID }))
+          .catch(() =>
+            toast.error(`Couldn't copy ${copy.name}`, {
+              toasterId: CIPHER_TOASTER_ID,
+              duration: Infinity
+            })
+          );
+      }
+    },
+    duration,
+    toasterId: CIPHER_TOASTER_ID
+  });
 };
 
 // Imperatively dismiss a toast by the id returned from `createNotification`. Keeps the

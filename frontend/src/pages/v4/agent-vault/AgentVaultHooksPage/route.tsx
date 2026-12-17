@@ -6,15 +6,12 @@ import { agentVaultHookSheetSearchParams } from "@app/hooks/useAgentVaultSheetSt
 
 import { AgentVaultHooksPage } from "./AgentVaultHooksPage";
 
-export const Route = createFileRoute(
-  "/organizations/$orgId/projects/agent-vault/$projectId/hooks"
-)({
-  staticData: {
-    readiness: "full"
-  },
-  component: AgentVaultHooksPage,
-  validateSearch: zodValidator(
-    agentVaultCreateIntentSearchParams.merge(agentVaultHookSheetSearchParams)
-  ),
-  errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
-});
+export const Route = createFileRoute("/organizations/$orgId/projects/agent-vault/$projectId/hooks")(
+  {
+    component: AgentVaultHooksPage,
+    validateSearch: zodValidator(
+      agentVaultCreateIntentSearchParams.merge(agentVaultHookSheetSearchParams)
+    ),
+    errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
+  }
+);
