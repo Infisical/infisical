@@ -1062,6 +1062,37 @@ const OverviewPageContent = () => {
   };
   const totalCount = Math.max((overview.data?.totalCount ?? 0) - unmatchedImports, ordered.length);
   const pageCount = Math.max(1, Math.ceil(totalCount / perPage));
+  const isProjectV3 = projectQuery.data?.version === ProjectVersion.V3;
+  const viewedProjectRef = useRef<string>(undefined);
+  const loadedProjectRef = useRef<string>(undefined);
+  useEffect(() => {
+    if (!isProjectV3 || viewedProjectRef.current === projectId) return;
+    viewedProjectRef.current = projectId;
+    loadedProjectRef.current = undefined;
+    overviewAnalytics.viewed();
+  }, [isProjectV3, projectId, overviewAnalytics]);
+  useEffect(() => {
+    if (
+      !isProjectV3 ||
+      !visibleEnvironments.length ||
+      failed ||
+      overview.isPending ||
+      !overview.data ||
+      loadedProjectRef.current === projectId
+    )
+      return;
+    loadedProjectRef.current = projectId;
+    overviewAnalytics.loaded(totalCount);
+  }, [
+    isProjectV3,
+    visibleEnvironments.length,
+    failed,
+    overview.isPending,
+    overview.data,
+    projectId,
+    overviewAnalytics,
+    totalCount
+  ]);
   const currentPage = Math.min(page, pageCount);
   const windowRows = ordered;
   const hadPending = useRef(false);
@@ -1084,6 +1115,32 @@ const OverviewPageContent = () => {
   const selectedEntries = scoped.filter((resource) => selected.includes(selectionKey(resource)));
   const report = (message: string, tone: "ok" | "bad") =>
     toast({ tone, title: message.replace(/\.$/, "") });
+  const trackedUpdate = (
+    resourceType: "secret" | "folder",
+    source: "row" | "form",
+    count: number,
+    apply: (options: ResourceApplyOptions) => Promise<boolean>
+  ) => {
+    const finish = overviewAnalytics.start(
+      { action: "update", resourceType, source },
+      { countBucket: countBucket(count) }
+    );
+    let approvalOnly = false;
+    return apply({
+      onApplied: (outcome) => {
+        ({ approvalOnly } = outcome);
+      }
+    }).then(
+      (saved) => {
+        finish(flowOutcome(saved, approvalOnly));
+        return saved;
+      },
+      (error: unknown) => {
+        finish("failed");
+        throw error;
+      }
+    );
+  };
   const stage = (shownResource: Secret | Of<"folder">, next: Secret | Of<"folder">) => {
     setPending((current) => stagePending(current, shownResource, next, resources));
     setSelected([]);
@@ -1342,8 +1399,32 @@ const OverviewPageContent = () => {
     if (updates.length) setSaveStage({ stage: "lookup", changes: updates, message });
     else saveUnsaved(message);
   };
+  const trackDiscard = (kinds: ("secret" | "folder")[], source: "row" | "bulk") => {
+    if (!kinds.length) return;
+    overviewAnalytics.flow(
+      {
+        action: "discard",
+        resourceType: new Set(kinds).size === 1 ? kinds[0] : "mixed",
+        source
+      },
+      "discarded",
+      { countBucket: countBucket(kinds.length), provenance: "pending" }
+    );
+  };
+  const discardPending = (changes: PendingChange[], source: "row" | "bulk") => {
+    const discarded = new Set(changes.map((change) => change.id));
+    trackDiscard(
+      changes.map((change) => pendingTarget(change).kind),
+      source
+    );
+    setPending((current) => current.filter((change) => !discarded.has(change.id)));
+  };
   const discardAllEdits = () => {
     if (unsavedEdits.committing) return;
+    trackDiscard(
+      unsavedEdits.changes().map(() => "secret" as const),
+      "bulk"
+    );
     unsavedEdits.registry.getEdits().forEach((edit) => edit.discard());
   };
   const discardUnsaved = (id: string) => {
@@ -1352,6 +1433,7 @@ const OverviewPageContent = () => {
       .getEdits()
       .find((entry) => entry.getChanges().some((change) => changeKey(change) === id));
     if (!edit) return;
+    trackDiscard(["secret"], "row");
     if (unsavedEdits.changes().length === 1) setUnsavedReviewOpen(false);
     const others = edit.getChanges().filter((change) => changeKey(change) !== id);
     edit.discard();
@@ -1435,7 +1517,10 @@ const OverviewPageContent = () => {
         "row"
       ),
     onRevertPending: (id) =>
-      setPending((current) => current.filter((change) => pendingTarget(change).id !== id))
+      discardPending(
+        pendingHere.filter((change) => pendingTarget(change).id === id),
+        "row"
+      )
   });
   const [tableNarrow, setTableNarrow] = useState(false);
   const tableRef = useRef<HTMLDivElement>(null);
@@ -1703,32 +1788,39 @@ const OverviewPageContent = () => {
     }
     if (single) {
       stage(folder, { ...folder, name, description });
+      overviewAnalytics.start(
+        { action: "update", resourceType: "folder", source: "form" },
+        { countBucket: "1" }
+      )("staged");
       return;
     }
     const timestamp = new Date().toISOString();
     const prefix = path === "/" ? "" : path;
     const oldPath = `${prefix}/${folder.name}`;
-    setResources(
-      (current) =>
-        current.map((resource): Resource => {
-          const target = targets.find((entry) => entry.id === resource.id);
-          if (target) return { ...target, name, description, updatedAt: timestamp };
-          if (
-            resource.project === project &&
-            targets.some((entry) => entry.environment === resource.environment) &&
-            (resource.path === oldPath || resource.path.startsWith(`${oldPath}/`))
-          )
-            return {
-              ...resource,
-              path: `${prefix}/${name}${resource.path.slice(oldPath.length)}`
-            };
-          return resource;
-        }),
-      {
-        title: single
-          ? `Folder "${name}" updated`
-          : "Successfully renamed folder across environments"
-      }
+    trackedUpdate("folder", "form", targets.length, (options) =>
+      setResources(
+        (current) =>
+          current.map((resource): Resource => {
+            const target = targets.find((entry) => entry.id === resource.id);
+            if (target) return { ...target, name, description, updatedAt: timestamp };
+            if (
+              resource.project === project &&
+              targets.some((entry) => entry.environment === resource.environment) &&
+              (resource.path === oldPath || resource.path.startsWith(`${oldPath}/`))
+            )
+              return {
+                ...resource,
+                path: `${prefix}/${name}${resource.path.slice(oldPath.length)}`
+              };
+            return resource;
+          }),
+        {
+          title: single
+            ? `Folder "${name}" updated`
+            : "Successfully renamed folder across environments"
+        },
+        options
+      )
     );
   };
   const remove = (selectedTargets: Editable[], title?: string) => {
@@ -1828,19 +1920,32 @@ const OverviewPageContent = () => {
     return typeof value === "string" ? value : undefined;
   };
   const exportEnv = async (environment: string, action: "clipboard" | "download") => {
+    const finish = overviewAnalytics.start({
+      action: "export",
+      resourceType: "secret",
+      source: "header",
+      destination: action
+    });
     const secrets = envSecrets(environment);
-    const values = await valueStore.loader.ensure(secrets);
-    const text = `${secrets
-      .flatMap((secret) => {
+    let lines: string[];
+    try {
+      const values = await valueStore.loader.ensure(secrets);
+      lines = secrets.flatMap((secret) => {
         const value = loadedValue(values, secret);
         return value === undefined ? [] : [`${secret.name}=${JSON.stringify(value)}`];
-      })
-      .join("\n")}\n`;
+      });
+    } catch (error) {
+      finish("failed");
+      throw error;
+    }
+    if (!lines.length) finish("empty", { countBucket: "0" });
+    const text = `${lines.join("\n")}\n`;
     try {
       if (action === "clipboard") {
         if (await copyText(text)) {
+          finish("clipboard-written", { countBucket: countBucket(lines.length) });
           toast({ tone: "ok", title: "Secrets copied to clipboard. They are ready to paste" });
-        }
+        } else finish("failed");
         return;
       }
       const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
@@ -1849,8 +1954,10 @@ const OverviewPageContent = () => {
       link.download = `${environment}.env`;
       link.click();
       URL.revokeObjectURL(url);
+      finish("download-started", { countBucket: countBucket(lines.length) });
       toast({ tone: "ok", title: `Downloaded ${environment}.env` });
     } catch {
+      finish("failed");
       toast({ tone: "bad", title: "Failed to export secrets. Please try again later" });
     }
   };
@@ -1966,18 +2073,25 @@ const OverviewPageContent = () => {
           ...patch,
           ...(value === undefined ? {} : { value: { status: "present", value } })
         });
+        overviewAnalytics.flow(
+          { action: "update", resourceType: "secret", source: "row" },
+          "staged",
+          { countBucket: "1" }
+        );
         return Promise.resolve(true);
       }
-      return setResources(
-        (current) =>
-          current.map((resource): Resource => {
-            if (resource.id !== secret.id || resource.kind !== "secret") return resource;
-            if (value === undefined) return { ...resource, ...patch };
-            return { ...resource, ...patch, value: { status: "present", value } };
-          }),
-        feedback,
-        undefined,
-        onFieldError
+      return trackedUpdate("secret", "row", 1, (options) =>
+        setResources(
+          (current) =>
+            current.map((resource): Resource => {
+              if (resource.id !== secret.id || resource.kind !== "secret") return resource;
+              if (value === undefined) return { ...resource, ...patch };
+              return { ...resource, ...patch, value: { status: "present", value } };
+            }),
+          feedback,
+          options,
+          onFieldError
+        )
       );
     },
     onNavigate: (environment, nextPath, key) => {
@@ -1989,17 +2103,19 @@ const OverviewPageContent = () => {
     onRename: (secrets, name, onFieldError) => {
       const ids = new Set(secrets.map((secret) => secret.id));
       let applied: Secret[] = [];
-      return setResources(
-        (current) =>
-          current.map((resource): Resource =>
-            resource.kind === "secret" && ids.has(resource.id) ? { ...resource, name } : resource
-          ),
-        (isHeld) => {
-          applied = secrets.filter((secret) => !isHeld(secret.environment, secret.path));
-          return { title: `Renamed ${secrets[0]?.name ?? "secret"} to ${name}` };
-        },
-        undefined,
-        onFieldError
+      return trackedUpdate("secret", "row", secrets.length, (options) =>
+        setResources(
+          (current) =>
+            current.map((resource): Resource =>
+              resource.kind === "secret" && ids.has(resource.id) ? { ...resource, name } : resource
+            ),
+          (isHeld) => {
+            applied = secrets.filter((secret) => !isHeld(secret.environment, secret.path));
+            return { title: `Renamed ${secrets[0]?.name ?? "secret"} to ${name}` };
+          },
+          options,
+          onFieldError
+        )
       ).then((ok) => {
         if (!ok) return ok;
         applied.forEach((secret) => {
@@ -3418,9 +3534,7 @@ const OverviewPageContent = () => {
             open={reviewOpen}
             pending={pendingHere}
             onOpenChange={setReviewOpen}
-            onDiscard={(change) =>
-              setPending((current) => current.filter((entry) => entry.id !== change.id))
-            }
+            onDiscard={(change) => discardPending([change], "row")}
             onCommit={(message) => commitChanges(pendingHere, message)}
           />
           <ReviewSheet
@@ -3472,10 +3586,7 @@ const OverviewPageContent = () => {
                 <AlertDialogCancel>Keep editing</AlertDialogCancel>
                 <AlertDialogAction
                   variant="destructive"
-                  onClick={() => {
-                    const discarded = new Set(pendingHere.map((change) => change.id));
-                    setPending((current) => current.filter((change) => !discarded.has(change.id)));
-                  }}
+                  onClick={() => discardPending(pendingHere, "bulk")}
                 >
                   Discard
                 </AlertDialogAction>
