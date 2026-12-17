@@ -39,13 +39,41 @@ export type TFnAssertPinnedImportNotCyclic = {
   source: TPinnedImportSource;
 };
 
+export type TFnResolveSourcePins = {
+  secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestSharedVersionsByFolderId">;
+  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "findPinsByImportFolderId">;
+  sourceFolderId: string;
+};
+
 export type TFnPinSourceVersions = {
   folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath">;
   secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestSharedVersionsByFolderId">;
-  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "batchInsert">;
+  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "batchInsert" | "findPinsByImportFolderId">;
   projectId: string;
   secretImportId: string;
   source: TPinnedImportSource;
+};
+
+export type TFnReconcileImportPins = {
+  secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestSharedVersionsByFolderId">;
+  secretImportVersionDAL: Pick<
+    TSecretImportVersionDALFactory,
+    "findPinsByImportFolderId" | "upsertNewerPins" | "find" | "delete"
+  >;
+  secretImportId: string;
+  sourceFolderId: string;
+};
+
+export type TReconcileImportPinsResult = {
+  upsertedCount: number;
+  deletedCount: number;
+};
+
+export type TFnHasPendingPinChanges = {
+  secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestSharedVersionsByFolderId">;
+  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "findPinsByImportFolderId" | "find">;
+  secretImportId: string;
+  sourceFolderId: string;
 };
 
 export type TFnFindPinnedImportOrThrow = {

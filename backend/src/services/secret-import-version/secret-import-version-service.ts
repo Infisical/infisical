@@ -45,7 +45,7 @@ type TSecretImportVersionServiceFactoryDep = {
     | "delete"
     | "updateAllPosition"
   >;
-  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "batchInsert" | "delete">;
+  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "batchInsert" | "delete" | "findPinsByImportFolderId">;
   secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestSharedVersionsByFolderId">;
   folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath" | "lockFoldersForUpdate">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "findBySlugs" | "findById">;

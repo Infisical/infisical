@@ -1,0 +1,447 @@
+import { describe, expect, test, vi } from "vitest";
+
+import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
+import { ActorType } from "@app/lib/auth/actor-types";
+import { QueueName } from "@app/queue";
+
+import {
+  PIN_RECONCILE_FAILED_STATUS,
+  PINS_HELD_BY_CHANGE_POLICY_STATUS,
+  secretImportVersionQueueFactory
+} from "./secret-import-version-queue";
+
+vi.mock("@app/lib/logger", () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
+}));
+
+const PROJECT_ID = "project-1";
+const ORG_ID = "org-1";
+const TX = { name: "reconcile-transaction" };
+const source = { id: "folder-dev", path: "/", envId: "env-dev" };
+
+type TStoredImport = {
+  id: string;
+  folderId: string;
+  importEnv: string;
+  importPath: string;
+  isPinned: boolean;
+  ignoreChangePolicy: boolean;
+  isReplicationSuccess?: boolean | null;
+  replicationStatus?: string | null;
+};
+type TPin = { id: string; secretImportId: string; secretId: string; secretVersionId: string };
+type TJob = { id: string; attemptsStarted: number; data: Record<string, unknown> };
+
+const stagingImport: TStoredImport = {
+  id: "import-staging",
+  folderId: "folder-staging",
+  importEnv: source.envId,
+  importPath: source.path,
+  isPinned: true,
+  ignoreChangePolicy: false
+};
+const prodImport: TStoredImport = { ...stagingImport, id: "import-prod", folderId: "folder-prod" };
+
+const destinations: Record<string, { id: string; path: string; environmentSlug: string; environmentName: string }> = {
+  "folder-staging": { id: "folder-staging", path: "/", environmentSlug: "staging", environmentName: "Staging" },
+  "folder-prod": { id: "folder-prod", path: "/", environmentSlug: "prod", environmentName: "Production" }
+};
+
+const createQueue = ({
+  imports = [stagingImport],
+  current = imports,
+  latestVersions = [],
+  importedPins = [],
+  pins = [],
+  policyByEnvironment = {},
+  upsertedCount = 0
+}: {
+  imports?: TStoredImport[];
+  current?: TStoredImport[];
+  latestVersions?: { id: string; secretId: string; version: number }[];
+  importedPins?: { secretId: string; secretVersionId: string; version: number }[];
+  pins?: TPin[];
+  policyByEnvironment?: Record<string, { bypassForMachineIdentities: boolean }>;
+  upsertedCount?: number;
+} = {}) => {
+  const queueService = { start: vi.fn(), listen: vi.fn() };
+  const folderDAL = {
+    findBySecretPath: vi.fn(async () => source),
+    findSecretPathByFolderIds: vi.fn(async (_projectId: string, folderIds: string[]) =>
+      folderIds.map((id) => destinations[id])
+    ),
+    lockFoldersForUpdate: vi.fn()
+  };
+  const secretImportDAL = {
+    find: vi.fn(async () => imports),
+    findOne: vi.fn(async ({ id }: { id?: string }) => current.find((imp) => imp.id === id)),
+    updateById: vi.fn(async () => undefined),
+    transaction: vi.fn(<T>(cb: (tx: unknown) => Promise<T>) => cb(TX))
+  };
+  const secretImportVersionDAL = {
+    findPinsByImportFolderId: vi.fn(async () => importedPins),
+    upsertNewerPins: vi.fn(async () => upsertedCount),
+    find: vi.fn(async ({ secretImportId }: { secretImportId: string }) =>
+      pins.filter((pin) => pin.secretImportId === secretImportId)
+    ),
+    delete: vi.fn()
+  };
+  const secretVersionV2BridgeDAL = { findLatestSharedVersionsByFolderId: vi.fn(async () => latestVersions) };
+  const secretChangePolicyService = {
+    getSecretApprovalPolicy: vi.fn(async (_projectId: string, environment: string) => policyByEnvironment[environment])
+  };
+  const secretQueueService = { syncSecrets: vi.fn() };
+  const secretV2BridgeDAL = { invalidateSecretCacheByProjectId: vi.fn() };
+
+  secretImportVersionQueueFactory({
+    queueService,
+    folderDAL,
+    secretImportDAL,
+    secretImportVersionDAL,
+    secretVersionV2BridgeDAL,
+    secretChangePolicyService,
+    secretQueueService,
+    secretV2BridgeDAL
+  } as never);
+
+  const handler = queueService.start.mock.calls[0][1] as (job: TJob) => Promise<void>;
+  const run = (data: Record<string, unknown> = {}, attemptsStarted = 1) =>
+    handler({
+      id: "job-1",
+      attemptsStarted,
+      data: {
+        projectId: PROJECT_ID,
+        orgId: ORG_ID,
+        secretPath: "/",
+        environmentSlug: "dev",
+        environmentName: "Dev",
+        actorId: "user-1",
+        actor: ActorType.USER,
+        ...data
+      }
+    });
+
+  return {
+    run,
+    queueService,
+    folderDAL,
+    secretImportDAL,
+    secretImportVersionDAL,
+    secretVersionV2BridgeDAL,
+    secretChangePolicyService,
+    secretQueueService,
+    secretV2BridgeDAL
+  };
+};
+
+describe("reconciling the pins of the imports that read a folder", () => {
+  test("registers the worker on the pin reconcile queue", () => {
+    // Setup and action
+    const { queueService } = createQueue();
+
+    // Assert
+    expect(queueService.start).toHaveBeenCalledWith(QueueName.SecretImportPinReconcile, expect.any(Function));
+  });
+
+  test("stops once the chain is deeper than the replication depth limit", async () => {
+    // Setup
+    const { run, folderDAL, secretImportDAL } = createQueue();
+
+    // Action
+    await run({ _depth: 6 });
+
+    // Assert
+    expect(folderDAL.findBySecretPath).not.toHaveBeenCalled();
+    expect(secretImportDAL.find).not.toHaveBeenCalled();
+  });
+
+  test("looks only for pinned imports and does nothing when none reads the folder", async () => {
+    // Setup
+    const { run, secretImportDAL, secretQueueService } = createQueue({ imports: [] });
+
+    // Action
+    await run();
+
+    // Assert
+    expect(secretImportDAL.find).toHaveBeenCalledWith({
+      importPath: source.path,
+      importEnv: source.envId,
+      isPinned: true
+    });
+    expect(secretImportDAL.transaction).not.toHaveBeenCalled();
+    expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
+  });
+
+  test("moves the pins under the destination folder lock, then syncs the destination one level deeper", async () => {
+    // Setup
+    const deDupeReplicationQueue = { "secret-queue-dedupe-dev-/": true };
+    const deDupeQueue = { "secret-queue-dedupe-dev-/": true };
+    const {
+      run,
+      folderDAL,
+      secretImportDAL,
+      secretImportVersionDAL,
+      secretVersionV2BridgeDAL,
+      secretQueueService,
+      secretV2BridgeDAL
+    } = createQueue({
+      latestVersions: [{ id: "version-a-2", secretId: "secret-a", version: 2 }],
+      importedPins: [{ secretId: "secret-upstream", secretVersionId: "version-upstream-4", version: 4 }],
+      pins: [{ id: "pin-a", secretImportId: "import-staging", secretId: "secret-a", secretVersionId: "version-a-1" }],
+      upsertedCount: 2
+    });
+
+    // Action
+    await run({ _depth: 1, _deDupeReplicationQueue: deDupeReplicationQueue, _deDupeQueue: deDupeQueue });
+
+    // Assert
+    expect(folderDAL.lockFoldersForUpdate).toHaveBeenCalledWith(["folder-staging"], TX);
+    expect(secretImportDAL.findOne).toHaveBeenCalledWith({ id: "import-staging", folderId: "folder-staging" }, TX);
+    expect(secretVersionV2BridgeDAL.findLatestSharedVersionsByFolderId).toHaveBeenCalledWith(source.id, TX);
+    expect(secretImportVersionDAL.findPinsByImportFolderId).toHaveBeenCalledWith(source.id, TX);
+    expect(secretImportVersionDAL.upsertNewerPins).toHaveBeenCalledWith(
+      [
+        { secretImportId: "import-staging", secretVersionId: "version-a-2", secretId: "secret-a" },
+        { secretImportId: "import-staging", secretVersionId: "version-upstream-4", secretId: "secret-upstream" }
+      ],
+      TX
+    );
+    expect(secretImportVersionDAL.find).toHaveBeenCalledWith({ secretImportId: "import-staging" }, { tx: TX });
+    expect(secretImportVersionDAL.delete).not.toHaveBeenCalled();
+    expect(secretQueueService.syncSecrets).toHaveBeenCalledTimes(1);
+    expect(secretQueueService.syncSecrets).toHaveBeenCalledWith({
+      projectId: PROJECT_ID,
+      orgId: ORG_ID,
+      secretPath: "/",
+      environmentSlug: "staging",
+      environmentName: "Staging",
+      actorId: "user-1",
+      actor: ActorType.USER,
+      _depth: 2,
+      _deDupeReplicationQueue: deDupeReplicationQueue,
+      _deDupeQueue: deDupeQueue,
+      events: [
+        { type: ProjectEvents.SecretImportMutation, projectId: PROJECT_ID, secretPath: "/", environment: "staging" }
+      ]
+    });
+    expect(secretImportDAL.updateById).toHaveBeenCalledWith("import-staging", {
+      lastReplicated: expect.any(Date) as Date,
+      replicationStatus: null,
+      isReplicationSuccess: true
+    });
+    expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledWith(PROJECT_ID);
+  });
+
+  test("keeps the newest version when a secret reaches the source both directly and through an import", async () => {
+    // Setup
+    const { run, secretImportVersionDAL } = createQueue({
+      latestVersions: [{ id: "version-a-2", secretId: "secret-a", version: 2 }],
+      importedPins: [
+        { secretId: "secret-a", secretVersionId: "version-a-1", version: 1 },
+        { secretId: "secret-b", secretVersionId: "version-b-3", version: 3 },
+        { secretId: "secret-b", secretVersionId: "version-b-5", version: 5 }
+      ],
+      upsertedCount: 2
+    });
+
+    // Action
+    await run();
+
+    // Assert
+    expect(secretImportVersionDAL.upsertNewerPins).toHaveBeenCalledWith(
+      [
+        { secretImportId: "import-staging", secretVersionId: "version-a-2", secretId: "secret-a" },
+        { secretImportId: "import-staging", secretVersionId: "version-b-5", secretId: "secret-b" }
+      ],
+      TX
+    );
+  });
+
+  test("removes the pins of secrets the source no longer resolves and syncs the destination", async () => {
+    // Setup
+    const { run, secretImportVersionDAL, secretQueueService } = createQueue({
+      latestVersions: [{ id: "version-a-1", secretId: "secret-a", version: 1 }],
+      pins: [
+        { id: "pin-a", secretImportId: "import-staging", secretId: "secret-a", secretVersionId: "version-a-1" },
+        { id: "pin-gone", secretImportId: "import-staging", secretId: "secret-gone", secretVersionId: "version-gone-1" }
+      ]
+    });
+
+    // Action
+    await run();
+
+    // Assert
+    expect(secretImportVersionDAL.delete).toHaveBeenCalledWith({ $in: { id: ["pin-gone"] } }, TX);
+    expect(secretQueueService.syncSecrets).toHaveBeenCalledTimes(1);
+  });
+
+  test("does not sync, write a status or clear the cache when no pin changed", async () => {
+    // Setup
+    const { run, secretImportDAL, secretQueueService, secretV2BridgeDAL } = createQueue({
+      latestVersions: [{ id: "version-a-1", secretId: "secret-a", version: 1 }],
+      pins: [{ id: "pin-a", secretImportId: "import-staging", secretId: "secret-a", secretVersionId: "version-a-1" }]
+    });
+
+    // Action
+    await run();
+
+    // Assert
+    expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
+    expect(secretImportDAL.updateById).not.toHaveBeenCalled();
+    expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).not.toHaveBeenCalled();
+  });
+
+  test("syncs every reconciled destination on a rerun, even when no pin changed this time", async () => {
+    // Setup
+    const { run, secretQueueService, secretV2BridgeDAL } = createQueue();
+
+    // Action
+    await run({}, 2);
+
+    // Assert
+    expect(secretQueueService.syncSecrets).toHaveBeenCalledTimes(1);
+    expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledWith(PROJECT_ID);
+  });
+
+  test("skips an import that was repointed to another source while the job waited", async () => {
+    // Setup
+    const { run, secretImportVersionDAL, secretQueueService } = createQueue({
+      current: [{ ...stagingImport, importPath: "/other" }],
+      upsertedCount: 1
+    });
+
+    // Action
+    await run();
+
+    // Assert
+    expect(secretImportVersionDAL.upsertNewerPins).not.toHaveBeenCalled();
+    expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
+  });
+});
+
+describe("destinations covered by a secret change policy", () => {
+  const policyByEnvironment = { staging: { bypassForMachineIdentities: false } };
+  const latestVersions = [{ id: "version-a-2", secretId: "secret-a", version: 2 }];
+  const behindPins = [
+    { id: "pin-a", secretImportId: "import-staging", secretId: "secret-a", secretVersionId: "version-a-1" }
+  ];
+
+  test("leaves the pins alone, does not sync and records why when the import is behind its source", async () => {
+    // Setup
+    const { run, secretImportDAL, secretImportVersionDAL, secretQueueService } = createQueue({
+      policyByEnvironment,
+      latestVersions,
+      pins: behindPins,
+      upsertedCount: 1
+    });
+
+    // Action
+    await run();
+
+    // Assert
+    expect(secretImportDAL.transaction).not.toHaveBeenCalled();
+    expect(secretImportVersionDAL.upsertNewerPins).not.toHaveBeenCalled();
+    expect(secretQueueService.syncSecrets).not.toHaveBeenCalled();
+    expect(secretImportDAL.updateById).toHaveBeenCalledWith("import-staging", {
+      lastReplicated: expect.any(Date) as Date,
+      replicationStatus: PINS_HELD_BY_CHANGE_POLICY_STATUS,
+      isReplicationSuccess: false
+    });
+  });
+
+  test("records nothing when the held import already matches its source", async () => {
+    // Setup
+    const { run, secretImportDAL } = createQueue({
+      policyByEnvironment,
+      latestVersions,
+      pins: [{ id: "pin-a", secretImportId: "import-staging", secretId: "secret-a", secretVersionId: "version-a-2" }]
+    });
+
+    // Action
+    await run();
+
+    // Assert
+    expect(secretImportDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  test("moves the pins of an import that ignores change policies", async () => {
+    // Setup
+    const { run, secretImportVersionDAL, secretQueueService } = createQueue({
+      imports: [{ ...stagingImport, ignoreChangePolicy: true }],
+      policyByEnvironment,
+      latestVersions,
+      pins: behindPins,
+      upsertedCount: 1
+    });
+
+    // Action
+    await run();
+
+    // Assert
+    expect(secretImportVersionDAL.upsertNewerPins).toHaveBeenCalledTimes(1);
+    expect(secretQueueService.syncSecrets).toHaveBeenCalledTimes(1);
+  });
+
+  test("still reconciles the other destinations of the same source", async () => {
+    // Setup
+    const { run, secretImportVersionDAL, secretQueueService } = createQueue({
+      imports: [stagingImport, prodImport],
+      policyByEnvironment,
+      latestVersions,
+      upsertedCount: 1
+    });
+
+    // Action
+    await run();
+
+    // Assert
+    expect(secretImportVersionDAL.upsertNewerPins).toHaveBeenCalledTimes(1);
+    expect(secretImportVersionDAL.upsertNewerPins).toHaveBeenCalledWith(
+      [{ secretImportId: "import-prod", secretVersionId: "version-a-2", secretId: "secret-a" }],
+      TX
+    );
+    expect(secretQueueService.syncSecrets).toHaveBeenCalledWith(expect.objectContaining({ environmentSlug: "prod" }));
+  });
+});
+
+describe("a destination that fails to reconcile", () => {
+  test("is marked failed with a readable status, the others still reconcile, and the job fails so it retries", async () => {
+    // Setup
+    const { run, secretImportDAL, secretImportVersionDAL, secretQueueService } = createQueue({
+      imports: [stagingImport, prodImport],
+      latestVersions: [{ id: "version-a-2", secretId: "secret-a", version: 2 }],
+      upsertedCount: 1
+    });
+    secretImportVersionDAL.upsertNewerPins.mockRejectedValueOnce(new Error("connection terminated"));
+
+    // Action
+    const result = run();
+
+    // Assert
+    await expect(result).rejects.toThrow("Failed to reconcile the pins of 1 secret import(s)");
+    expect(secretImportDAL.updateById).toHaveBeenCalledWith("import-staging", {
+      lastReplicated: expect.any(Date) as Date,
+      replicationStatus: PIN_RECONCILE_FAILED_STATUS,
+      isReplicationSuccess: false
+    });
+    expect(secretQueueService.syncSecrets).toHaveBeenCalledTimes(1);
+    expect(secretQueueService.syncSecrets).toHaveBeenCalledWith(expect.objectContaining({ environmentSlug: "prod" }));
+  });
+
+  test("clears the failed status once a later run reconciles it, even with nothing left to change", async () => {
+    // Setup
+    const { run, secretImportDAL } = createQueue({
+      imports: [{ ...stagingImport, isReplicationSuccess: false, replicationStatus: PIN_RECONCILE_FAILED_STATUS }]
+    });
+
+    // Action
+    await run();
+
+    // Assert
+    expect(secretImportDAL.updateById).toHaveBeenCalledWith("import-staging", {
+      lastReplicated: expect.any(Date) as Date,
+      replicationStatus: null,
+      isReplicationSuccess: true
+    });
+  });
+});

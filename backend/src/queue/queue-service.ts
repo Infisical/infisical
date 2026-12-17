@@ -97,6 +97,7 @@ export enum QueueName {
   CaLifecycle = "ca-lifecycle", // parent queue to ca-order-certificate-for-subscriber
   CertificateIssuance = "certificate-issuance",
   SecretReplication = "secret-replication",
+  SecretImportPinReconcile = "secret-import-pin-reconcile",
   SecretSync = "secret-sync", // parent queue to push integration sync, webhook, and secret replication
   PkiSync = "pki-sync",
   PkiSyncHealthCheck = "pki-sync-health-check",
@@ -164,6 +165,7 @@ export enum QueueJobs {
   DynamicSecretPruning = "dynamic-secret-pruning",
   CaCrlRotation = "ca-crl-rotation-job",
   SecretReplication = "secret-replication",
+  SecretImportPinReconcile = "secret-import-pin-reconcile",
   SecretSync = "secret-sync", // parent queue to push integration sync, webhook, and secret replication
   PkiSync = "pki-sync",
   ProjectV3Migration = "project-v3-migration",
@@ -377,6 +379,10 @@ export type TQueueJobTypes = {
       };
   [QueueName.SecretReplication]: {
     name: QueueJobs.SecretReplication;
+    payload: TSyncSecretsDTO;
+  };
+  [QueueName.SecretImportPinReconcile]: {
+    name: QueueJobs.SecretImportPinReconcile;
     payload: TSyncSecretsDTO;
   };
   [QueueName.SecretSync]: {

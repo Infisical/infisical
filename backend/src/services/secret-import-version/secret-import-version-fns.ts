@@ -2,14 +2,21 @@ import { Knex } from "knex";
 
 import { TSecretImports } from "@app/db/schemas";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { chunkArray } from "@app/lib/fn";
 
 import { SecretImportModifiedEventV1 } from "../secret-import/secret-import-events";
 import {
   TFnAssertPinnedImportNotCyclic,
   TFnEmitPinnedImportModified,
   TFnFindPinnedImportOrThrow,
-  TFnPinSourceVersions
+  TFnHasPendingPinChanges,
+  TFnPinSourceVersions,
+  TFnReconcileImportPins,
+  TFnResolveSourcePins,
+  TReconcileImportPinsResult
 } from "./secret-import-version-types";
+
+const STALE_PIN_DELETE_CHUNK_SIZE = 1000;
 
 export const emitPinnedImportModified = (
   { eventEmitter, secretImportId, projectId, environment, secretPath, modificationType }: TFnEmitPinnedImportModified,
@@ -40,6 +47,25 @@ export const assertPinnedImportNotCyclic = async ({
   if (reverseImport) throw new BadRequestError({ message: "Cyclic import not allowed" });
 };
 
+export const resolveSourcePins = async (
+  { secretVersionV2BridgeDAL, secretImportVersionDAL, sourceFolderId }: TFnResolveSourcePins,
+  tx?: Knex
+) => {
+  const latestVersions = await secretVersionV2BridgeDAL.findLatestSharedVersionsByFolderId(sourceFolderId, tx);
+  const importedPins = await secretImportVersionDAL.findPinsByImportFolderId(sourceFolderId, tx);
+
+  const newestBySecretId = new Map<string, { secretVersionId: string; version: number }>();
+  latestVersions.forEach(({ id, secretId, version }) => {
+    newestBySecretId.set(secretId, { secretVersionId: id, version });
+  });
+  importedPins.forEach(({ secretId, secretVersionId, version }) => {
+    const current = newestBySecretId.get(secretId);
+    if (!current || current.version < version) newestBySecretId.set(secretId, { secretVersionId, version });
+  });
+
+  return Array.from(newestBySecretId, ([secretId, { secretVersionId }]) => ({ secretId, secretVersionId }));
+};
+
 export const pinSourceVersions = async (
   {
     folderDAL,
@@ -53,11 +79,48 @@ export const pinSourceVersions = async (
 ) => {
   const sourceFolder = await folderDAL.findBySecretPath(projectId, source.environment, source.secretPath, tx);
   if (!sourceFolder) return;
-  const latestVersions = await secretVersionV2BridgeDAL.findLatestSharedVersionsByFolderId(sourceFolder.id, tx);
-  await secretImportVersionDAL.batchInsert(
-    latestVersions.map(({ id, secretId }) => ({ secretImportId, secretVersionId: id, secretId })),
+  const sourcePins = await resolveSourcePins(
+    { secretVersionV2BridgeDAL, secretImportVersionDAL, sourceFolderId: sourceFolder.id },
     tx
   );
+  await secretImportVersionDAL.batchInsert(
+    sourcePins.map(({ secretId, secretVersionId }) => ({ secretImportId, secretVersionId, secretId })),
+    tx
+  );
+};
+
+export const reconcileImportPins = async (
+  { secretVersionV2BridgeDAL, secretImportVersionDAL, secretImportId, sourceFolderId }: TFnReconcileImportPins,
+  tx: Knex
+): Promise<TReconcileImportPinsResult> => {
+  const sourcePins = await resolveSourcePins({ secretVersionV2BridgeDAL, secretImportVersionDAL, sourceFolderId }, tx);
+  const upsertedCount = await secretImportVersionDAL.upsertNewerPins(
+    sourcePins.map(({ secretId, secretVersionId }) => ({ secretImportId, secretVersionId, secretId })),
+    tx
+  );
+
+  const sourceSecretIds = new Set(sourcePins.map(({ secretId }) => secretId));
+  const currentPins = await secretImportVersionDAL.find({ secretImportId }, { tx });
+  const stalePinIds = currentPins.filter(({ secretId }) => !sourceSecretIds.has(secretId)).map(({ id }) => id);
+  for (const pinIds of chunkArray(stalePinIds, STALE_PIN_DELETE_CHUNK_SIZE)) {
+    // eslint-disable-next-line no-await-in-loop
+    await secretImportVersionDAL.delete({ $in: { id: pinIds } }, tx);
+  }
+
+  return { upsertedCount, deletedCount: stalePinIds.length };
+};
+
+export const hasPendingPinChanges = async ({
+  secretVersionV2BridgeDAL,
+  secretImportVersionDAL,
+  secretImportId,
+  sourceFolderId
+}: TFnHasPendingPinChanges) => {
+  const sourcePins = await resolveSourcePins({ secretVersionV2BridgeDAL, secretImportVersionDAL, sourceFolderId });
+  const currentPins = await secretImportVersionDAL.find({ secretImportId });
+  if (sourcePins.length !== currentPins.length) return true;
+  const currentVersionBySecretId = new Map(currentPins.map((pin) => [pin.secretId, pin.secretVersionId]));
+  return sourcePins.some(({ secretId, secretVersionId }) => currentVersionBySecretId.get(secretId) !== secretVersionId);
 };
 
 export const findPinnedImportOrThrow = async (

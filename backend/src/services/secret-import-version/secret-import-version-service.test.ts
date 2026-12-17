@@ -18,6 +18,7 @@ const actor = { principal: { type: ActorType.USER, id: "user-1" }, org: { id: OR
 const destination = { id: "folder-app", path: "/app", environment: { id: "env-dev", slug: "dev", name: "Dev" } };
 const sourceFolders: Record<string, { id: string }> = {
   "staging:/shared": { id: "folder-staging-shared" },
+  "staging:/chained": { id: "folder-staging-chained" },
   "prod:/shared": { id: "folder-prod-shared" }
 };
 const latestVersions: Record<string, { id: string; secretId: string }[]> = {
@@ -25,7 +26,11 @@ const latestVersions: Record<string, { id: string; secretId: string }[]> = {
     { id: "version-staging-a", secretId: "secret-staging-a" },
     { id: "version-staging-b", secretId: "secret-staging-b" }
   ],
+  "folder-staging-chained": [{ id: "version-chained-own", secretId: "secret-chained-own" }],
   "folder-prod-shared": [{ id: "version-prod-a", secretId: "secret-prod-a" }]
+};
+const importedPins: Record<string, { secretId: string; secretVersionId: string; version: number }[]> = {
+  "folder-staging-chained": [{ secretId: "secret-upstream", secretVersionId: "version-upstream-3", version: 3 }]
 };
 
 type TStoredImport = {
@@ -52,7 +57,8 @@ const createService = (stored: TStoredImport[]) => {
   };
   const secretImportVersionDAL = {
     batchInsert: vi.fn(),
-    delete: vi.fn()
+    delete: vi.fn(),
+    findPinsByImportFolderId: vi.fn(async (folderId: string) => importedPins[folderId] ?? [])
   };
   const secretVersionV2BridgeDAL = {
     findLatestSharedVersionsByFolderId: vi.fn(async (folderId: string) => latestVersions[folderId] ?? [])
@@ -148,6 +154,24 @@ describe("creating a pinned import", () => {
     );
     expect(secretQueueService.syncSecrets).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({ id: "new-import", importEnv: { slug: "staging" } });
+  });
+
+  test("pins what the source folder's own imports pin, alongside the source folder's secrets", async () => {
+    // Setup
+    const { service, secretImportVersionDAL } = createService([]);
+
+    // Action
+    await create(service, "staging", "/chained");
+
+    // Assert
+    expect(secretImportVersionDAL.findPinsByImportFolderId).toHaveBeenCalledWith("folder-staging-chained", TX);
+    expect(secretImportVersionDAL.batchInsert).toHaveBeenCalledWith(
+      [
+        { secretImportId: "new-import", secretVersionId: "version-chained-own", secretId: "secret-chained-own" },
+        { secretImportId: "new-import", secretVersionId: "version-upstream-3", secretId: "secret-upstream" }
+      ],
+      TX
+    );
   });
 
   test("creates the import with no pins when the source folder does not exist", async () => {

@@ -445,6 +445,7 @@ import { secretFolderDALFactory } from "@app/services/secret-folder/secret-folde
 import { secretFolderServiceFactory } from "@app/services/secret-folder/secret-folder-service";
 import { secretFolderVersionDALFactory } from "@app/services/secret-folder/secret-folder-version-dal";
 import { secretImportVersionDALFactory } from "@app/services/secret-import-version/secret-import-version-dal";
+import { secretImportVersionQueueFactory } from "@app/services/secret-import-version/secret-import-version-queue";
 import { secretImportVersionServiceFactory } from "@app/services/secret-import-version/secret-import-version-service";
 import { secretImportDALFactory } from "@app/services/secret-import/secret-import-dal";
 import { secretImportServiceFactory } from "@app/services/secret-import/secret-import-service";
@@ -2175,6 +2176,16 @@ export const registerRoutes = async (
     secretsPermissionService,
     licenseService,
     eventEmitter,
+    secretQueueService,
+    secretV2BridgeDAL
+  });
+  secretImportVersionQueueFactory({
+    queueService,
+    folderDAL,
+    secretImportDAL,
+    secretImportVersionDAL,
+    secretVersionV2BridgeDAL,
+    secretChangePolicyService,
     secretQueueService,
     secretV2BridgeDAL
   });

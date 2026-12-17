@@ -14,11 +14,28 @@ folder.
 - **The replication worker skips pinned imports** (`secret-replication-service.ts` drops `isPinned` destinations).
   Without that, the first write at the source builds a reserved folder and copies secrets for a pinned import.
   `resyncSecretImportReplication` refuses them for the same reason.
-- **Pins are written only inside the create and repoint transactions** (`pinSourceVersions`, which reads
-  `secretVersionV2BridgeDAL.findLatestSharedVersionsByFolderId` with the transaction). Nothing updates them when the
-  source changes yet, and no read path uses them yet: every import read still filters `isReplication = false`, so a
-  pinned import contributes no secrets.
-- **Pins cover the source folder's own shared secrets**: no personal overrides, and nothing the source folder imports.
+- **Pins are written in three places, all holding `folderDAL.lockFoldersForUpdate` on the destination folder**: the
+  create and repoint transactions (`pinSourceVersions`) and the `QueueName.SecretImportPinReconcile` worker
+  (`secret-import-version-queue.ts`, `reconcileImportPins`). A new writer must take the same lock, or a repoint and a
+  reconcile can interleave and leave pins from the old source. No read path uses pins yet: every import read still
+  filters `isReplication = false`, so a pinned import contributes no secrets.
+- **Pins cover every secret the source folder resolves** (`resolveSourcePins`): its own shared secrets at their latest
+  version, plus whatever the imports sitting in the source folder pin. No personal overrides. A direct import in the
+  source folder has no pins, so nothing chains through it.
+- **The reconcile worker runs from the `QueueName.SecretSync` worker for the folder that changed** and handles one hop:
+  it reconciles the pinned imports reading that folder, then calls `syncSecrets` on each destination whose pins
+  changed, which runs it again for the next folder in the chain. It carries `_depth` and the dedupe maps like
+  replication does, so keep passing them or a cycle of imports never stops.
+- **A pin only moves to a newer version.** `secretImportVersionDAL.upsertNewerPins` compares
+  `secret_versions_v2.version` on the conflict, so jobs running out of order cannot move a pin back. Write pins of an
+  existing import through it, never with a plain update. Removing a pin has no version to compare, which is why
+  `reconcileImportPins` removes pins under the folder lock from the same read it upserts from.
+- **A job that reruns syncs every destination it reconciles**, changed or not (`job.attemptsStarted > 1`). A run that
+  died after committing pins finds nothing left to change, and without this the rest of the chain would never hear
+  about it.
+- **A destination under a secret change policy is skipped** unless its import has `ignoreChangePolicy`: its pins stay,
+  nothing downstream is synced, and `replicationStatus` says why once the import is behind its source. Opening a change
+  request for the pin changes is not built yet.
 - **`ignoreChangePolicy`** is `false` on a pinned import and `true` on a direct import (`secretImportService.createImport`).
 - **`secret_import_versions.secretVersionId` is `ON DELETE RESTRICT`.** Code that hard-deletes `secret_versions_v2` rows
   must leave pinned versions alone or delete their pins first; `pruneOrphanedVersions` and the project and environment
