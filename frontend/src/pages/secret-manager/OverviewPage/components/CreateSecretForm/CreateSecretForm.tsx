@@ -61,7 +61,7 @@ import { PendingAction } from "@app/hooks/api/secretFolders/types";
 import { showSecretWriteErrors } from "@app/hooks/api/secrets/errors";
 import { useCreateCommit } from "@app/hooks/api/secrets/mutations";
 import { SecretType } from "@app/hooks/api/types";
-import { SECRET_NAME_DOLLAR_SIGN, slugSchema } from "@app/lib/schemas";
+import { slugSchema } from "@app/lib/schemas";
 import { useBatchStoreApi } from "@app/pages/secret-manager/SecretDashboardPage/SecretMainPage.store";
 
 import {
@@ -92,11 +92,7 @@ const formSchema = (enforceEncryptedMetadata: boolean) =>
       secrets: z
         .array(
           z.object({
-            key: z
-              .string()
-              .trim()
-              .min(1, "Key is required")
-              .refine((key) => !key.includes("$"), SECRET_NAME_DOLLAR_SIGN),
+            key: z.string().trim().min(1, "Key is required"),
             value: z.string().optional(),
             comment: z.string().optional(),
             skipMultilineEncoding: z.boolean().optional(),

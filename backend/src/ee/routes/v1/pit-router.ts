@@ -7,12 +7,7 @@ import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { isValidFolderName } from "@app/lib/validator";
 import { readLimit, secretsLimit } from "@app/server/config/rateLimiter";
-import {
-  BaseSecretNameSchema,
-  SECRET_COMMENT_MAX_LENGTH,
-  SECRET_COMMENT_TOO_LONG,
-  SecretNameSchema
-} from "@app/server/lib/schemas";
+import { SECRET_COMMENT_MAX_LENGTH, SECRET_COMMENT_TOO_LONG, SecretNameSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { booleanSchema, secretRawSchema } from "@app/server/routes/sanitizedSchemas";
@@ -592,7 +587,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
             update: limitSecretBatchSize(
               z.array(
                 z.object({
-                  secretKey: BaseSecretNameSchema,
+                  secretKey: SecretNameSchema,
                   newSecretName: SecretNameSchema.optional(),
                   secretValue: z
                     .string()
@@ -617,7 +612,7 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
             delete: z
               .array(
                 z.object({
-                  secretKey: BaseSecretNameSchema
+                  secretKey: SecretNameSchema
                 })
               )
               .optional()

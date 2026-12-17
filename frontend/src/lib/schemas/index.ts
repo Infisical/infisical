@@ -14,14 +14,10 @@ export const GenericResourceNameSchema = z
 
 export const BaseSecretNameSchema = z.string().trim().min(1);
 
-export const SECRET_NAME_DOLLAR_SIGN = "Secret name cannot contain a dollar sign ($).";
-
 export const SecretNameSchema = BaseSecretNameSchema.refine(
   (el) => !el.includes(" "),
   "Secret name cannot contain spaces."
-)
-  .refine((el) => !el.includes(":"), "Secret name cannot contain colon.")
-  .refine((el) => !el.includes("$"), SECRET_NAME_DOLLAR_SIGN);
+).refine((el) => !el.includes(":"), "Secret name cannot contain colon.");
 
 export const safeJWTSchema = z
   .string()

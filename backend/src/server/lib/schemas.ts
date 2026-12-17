@@ -66,12 +66,10 @@ export const BaseSecretNameSchema = z
 export const SECRET_COMMENT_MAX_LENGTH = 10000;
 export const SECRET_COMMENT_TOO_LONG = `Secret comment must be ${SECRET_COMMENT_MAX_LENGTH} or fewer characters`;
 
-export const SECRET_NAME_DOLLAR_SIGN = "Secret name cannot contain a dollar sign ($).";
-
 export const SecretNameSchema = BaseSecretNameSchema.refine(
   (el) => !el.includes(":") && !el.includes("/"),
   "Secret name cannot contain colon or forward slash."
-).refine((el) => !el.includes("$"), SECRET_NAME_DOLLAR_SIGN);
+);
 
 /**
  * Helper to hide a field from OpenAPI documentation while still accepting it in the API.

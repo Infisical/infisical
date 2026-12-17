@@ -328,24 +328,6 @@ func TestSecret_Create(t *testing.T) {
 		require.Empty(t, secretmanager.ListSecrets(t, proj, "dev"))
 	})
 
-	t.Run("should refuse a name with a dollar sign and create nothing", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		tn := h.NewTenant(t)
-		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
-
-		// Action
-		res, err := tn.Admin.API.CreateSecretV4WithResponse(t.Context(), "DB$URL",
-			api.CreateSecretV4JSONRequestBody{ProjectId: proj.ID, Environment: "dev", SecretValue: "value"})
-
-		// Assert
-		require.NoError(t, err)
-		require.Equalf(t, http.StatusUnprocessableEntity, res.StatusCode(), "creating returned %s", apierr.Body(res.Body))
-		require.Contains(t, string(res.Body), "Secret name cannot contain a dollar sign ($).")
-		require.Empty(t, secretmanager.ListSecrets(t, proj, "dev"))
-	})
-
 	t.Run("should refuse a lowercase name, naming the setting, and not upper-case it when the project turns on auto-capitalization", func(t *testing.T) {
 		t.Parallel()
 
