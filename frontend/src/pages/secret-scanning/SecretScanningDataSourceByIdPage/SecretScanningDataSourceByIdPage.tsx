@@ -7,7 +7,7 @@ import {
   ScanSearchIcon
 } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
@@ -137,8 +137,8 @@ const PageContent = () => {
       replace: true
     });
 
-  const handleCopyId = () => {
-    navigator.clipboard.writeText(dataSource.id);
+  const handleCopyId = async () => {
+    if (!(await copyToClipboardOrNotify(dataSource.id))) return;
     createNotification({ text: "Data source ID copied to clipboard", type: "info" });
   };
 

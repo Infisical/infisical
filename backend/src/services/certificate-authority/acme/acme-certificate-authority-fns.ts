@@ -7,12 +7,12 @@ import RE2 from "re2";
 
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { AcmeErrorType } from "@app/ee/services/pki-acme/pki-acme-errors";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { delay } from "@app/lib/delay";
@@ -36,7 +36,10 @@ import { TGcpConnection } from "@app/services/app-connection/gcp/gcp-connection-
 import { TPowerDnsConnection } from "@app/services/app-connection/powerdns/powerdns-connection-types";
 import { TRfc2136Connection } from "@app/services/app-connection/rfc2136/rfc2136-connection-types";
 import { TUltraDNSConnection } from "@app/services/app-connection/ultradns/ultradns-connection-types";
+import { CertSubjectAlternativeNameType } from "@app/services/certificate-common/certificate-constants";
+import type { TAltNameEntry } from "@app/services/certificate-common/certificate-constants";
 import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
+import { toAsciiSans } from "@app/services/certificate-common/certificate-idn-fns";
 import { toX509Certificate } from "@app/services/certificate-common/certificate-parse-utils";
 import { CertificateRequestCancelledError } from "@app/services/certificate-common/certificate-request-errors";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
@@ -54,7 +57,8 @@ import {
   CertKeyAlgorithm,
   CertKeyUsage,
   CertStatus,
-  CrlReason
+  CrlReason,
+  toAltNameMappings
 } from "@app/services/certificate/certificate-types";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TPkiSubscriberDALFactory } from "@app/services/pki-subscriber/pki-subscriber-dal";
@@ -70,7 +74,6 @@ import {
   duplicateCaNameError,
   externalCaNotSavedError
 } from "../certificate-authority-errors";
-import { keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
 import { DNS_TXT_RECORD_PROVIDERS, TDnsZoneLookupDeps } from "../dns-providers/dns-txt-records";
 import { route53DeleteRecord, route53UpsertRecord } from "../dns-providers/route53";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
@@ -194,8 +197,8 @@ type TAcmeCertificateAuthorityFnsDeps = {
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById">;
   certificateProfileDAL?: Pick<TCertificateProfileDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   instanceConfigService: TInstanceConfigService;
@@ -211,8 +214,8 @@ type TOrderCertificateDeps = {
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   certificateProfileDAL?: Pick<TCertificateProfileDALFactory, "findById">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock">;
   oidcIssuerService: Pick<TOidcIssuerServiceFactory, "signToken">;
   instanceConfigService: TInstanceConfigService;
@@ -440,6 +443,70 @@ const registerSsrfSafeAcmeInterceptor = () =>
     };
   });
 
+/**
+ * The CSR for an ACME order Infisical generates the key for. Subject values are written exactly as
+ * given (C as PrintableString, the rest as UTF8String), and SANs keep their types so the CA decides
+ * whether it accepts each one. The common name is added as a SAN when no SAN carries it.
+ */
+export const createAcmeOrderCsr = async ({
+  keys,
+  signingAlgorithm,
+  commonName,
+  altNames,
+  organization,
+  organizationalUnit,
+  country,
+  state,
+  locality
+}: {
+  keys: CryptoKeyPair;
+  signingAlgorithm: Algorithm;
+  commonName?: string | null;
+  altNames: TAltNameEntry[];
+  organization?: string | null;
+  organizationalUnit?: string | null;
+  country?: string | null;
+  state?: string | null;
+  locality?: string | null;
+}): Promise<string> => {
+  const sans = [...altNames];
+  if (commonName) {
+    // The SANs are already in punycode, so the common name is compared and added in that form.
+    const [commonNameSan] = toAsciiSans([
+      {
+        type: net.isIP(commonName)
+          ? CertSubjectAlternativeNameType.IP_ADDRESS
+          : CertSubjectAlternativeNameType.DNS_NAME,
+        value: commonName
+      }
+    ]);
+    if (!sans.some((san) => san.value === commonNameSan.value)) sans.unshift(commonNameSan);
+  }
+
+  const subject: x509.JsonAttributeAndObjectValue[] = [];
+  const pushAttribute = (type: string, value: string | null | undefined, isPrintable = false) => {
+    if (value) subject.push({ [type]: [isPrintable ? { printableString: value } : { utf8String: value }] });
+  };
+  pushAttribute("CN", commonName);
+  pushAttribute("C", country, true);
+  pushAttribute("ST", state);
+  pushAttribute("L", locality);
+  pushAttribute("O", organization);
+  pushAttribute("OU", organizationalUnit);
+
+  const csr = await x509.Pkcs10CertificateRequestGenerator.create({
+    keys,
+    signingAlgorithm,
+    name: new x509.Name(subject),
+    extensions: [
+      // eslint-disable-next-line no-bitwise
+      new x509.KeyUsagesExtension(x509.KeyUsageFlags.digitalSignature | x509.KeyUsageFlags.keyEncipherment),
+      new x509.SubjectAlternativeNameExtension(toAltNameMappings(sans))
+    ]
+  });
+  return csr.toString("pem");
+};
+
 export const executeAcmeOrder = async (
   {
     caId,
@@ -498,14 +565,14 @@ export const executeAcmeOrder = async (
     kmsDataKeyService,
     kmsKeyService,
     certificateProfileDAL,
-    gatewayV2Service,
-    gatewayPoolService,
+    gatewayConnectionService,
+    gatewayRoutingService,
     keyStore,
     oidcIssuerService,
     instanceConfigService
   } = deps;
 
-  const powerDnsDeps: TPowerDnsProviderDeps = { gatewayV2Service, gatewayPoolService, keyStore };
+  const powerDnsDeps: TPowerDnsProviderDeps = { gatewayConnectionService, gatewayRoutingService, keyStore };
 
   const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
   if (!ca.externalCa || ca.externalCa.type !== CaType.ACME) {
@@ -729,7 +796,7 @@ export const executeAcmeOrder = async (
             acmeCa.configuration.dnsProviderConfig.hostedZoneId,
             recordName,
             recordValue,
-            { gatewayV2Service, gatewayPoolService, abortSignal }
+            { gatewayConnectionService, gatewayRoutingService, abortSignal }
           );
           break;
         }
@@ -834,7 +901,7 @@ export const executeAcmeOrder = async (
             acmeCa.configuration.dnsProviderConfig.hostedZoneId,
             recordName,
             recordValue,
-            { gatewayV2Service, gatewayPoolService }
+            { gatewayConnectionService, gatewayRoutingService }
           );
           break;
         }
@@ -959,8 +1026,8 @@ export const AcmeCertificateAuthorityFns = ({
   pkiSyncDAL,
   pkiSyncQueue,
   certificateProfileDAL,
-  gatewayV2Service,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayRoutingService,
   keyStore,
   oidcIssuerService,
   instanceConfigService
@@ -1236,8 +1303,8 @@ export const AcmeCertificateAuthorityFns = ({
         certificateSecretDAL,
         kmsDataKeyService,
         kmsKeyService,
-        gatewayV2Service,
-        gatewayPoolService,
+        gatewayConnectionService,
+        gatewayRoutingService,
         keyStore,
         oidcIssuerService,
         instanceConfigService
@@ -1311,8 +1378,8 @@ export const AcmeCertificateAuthorityFns = ({
         kmsDataKeyService,
         kmsKeyService,
         certificateProfileDAL,
-        gatewayV2Service,
-        gatewayPoolService,
+        gatewayConnectionService,
+        gatewayRoutingService,
         keyStore,
         oidcIssuerService,
         instanceConfigService

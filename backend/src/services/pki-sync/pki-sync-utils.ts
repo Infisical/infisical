@@ -20,7 +20,7 @@ import {
   describePkiSyncApplication,
   TPkiSyncReconcileTarget
 } from "./pki-sync-filter-reconcile-fns";
-import { assertPkiSyncCanHoldCertificateCount } from "./pki-sync-fns";
+import { assertPkiSyncCanHoldCertificateCount, countLivePkiSyncCertificates } from "./pki-sync-fns";
 import {
   TPkiSyncFilters,
   TQueuePkiSyncRemoveCertificatesByIdDTO,
@@ -185,14 +185,20 @@ export const triggerSyncsForDeletedCertificate = async (
   }
 };
 
+export type TRenewedCertificateSyncDAL = Pick<
+  TCertificateSyncDALFactory,
+  | "findPkiSyncIdsByCertificateId"
+  | "addCertificates"
+  | "findByPkiSyncAndCertificate"
+  | "updateSyncMetadata"
+  | "clearSyncMetadataFlag"
+>;
+
 export const addRenewedCertificateToSyncs = async (
   oldCertificateId: string,
   newCertificateId: string,
   dependencies: {
-    certificateSyncDAL: Pick<
-      TCertificateSyncDALFactory,
-      "findPkiSyncIdsByCertificateId" | "addCertificates" | "findByPkiSyncAndCertificate" | "updateSyncMetadata"
-    >;
+    certificateSyncDAL: TRenewedCertificateSyncDAL;
   },
   tx?: Knex,
   allowedPkiSyncIds?: Set<string>
@@ -226,7 +232,7 @@ export const addRenewedCertificateToSyncs = async (
       const oldSyncMetadata = oldCertificateRecord?.syncMetadata as { isDefault?: boolean } | null;
       if (oldSyncMetadata?.isDefault) {
         await dependencies.certificateSyncDAL.updateSyncMetadata(pkiSyncId, newCertificateId, { isDefault: true }, tx);
-        await dependencies.certificateSyncDAL.updateSyncMetadata(pkiSyncId, oldCertificateId, null, tx);
+        await dependencies.certificateSyncDAL.clearSyncMetadataFlag(pkiSyncId, "isDefault", tx, [oldCertificateId]);
       }
     });
     await Promise.all(addPromises);
@@ -267,10 +273,7 @@ export const addRenewedCertificateToInheritedSyncs = async (
     lockedApplicationSyncIds: Set<string>;
   },
   dependencies: {
-    certificateSyncDAL: Pick<
-      TCertificateSyncDALFactory,
-      "findPkiSyncIdsByCertificateId" | "addCertificates" | "findByPkiSyncAndCertificate" | "updateSyncMetadata"
-    >;
+    certificateSyncDAL: TRenewedCertificateSyncDAL;
     pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
     certificateDAL: Pick<TCertificateDALFactory, "findCertificatesMatchingSyncFilters">;
   },
@@ -313,10 +316,7 @@ export const addRenewedCertificateToInheritedSyncs = async (
 
 type TLinkRenewedCertificateDeps = {
   certificateDAL: Pick<TCertificateDALFactory, "findById" | "updateById">;
-  certificateSyncDAL: Pick<
-    TCertificateSyncDALFactory,
-    "findPkiSyncIdsByCertificateId" | "addCertificates" | "findByPkiSyncAndCertificate" | "updateSyncMetadata"
-  >;
+  certificateSyncDAL: TRenewedCertificateSyncDAL;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany">;
 };
 
@@ -417,11 +417,8 @@ const $reconcileCertificateAgainstSync = async (
 
   if (isLinked) return;
 
-  const liveCertificates = await dependencies.certificateDAL.findActiveCertificatesByIds(
-    existingCertificateIds,
-    dependencies.certificateDAL.primaryNode()
-  );
-  const prospectiveCount = liveCertificates.length + 1;
+  const prospectiveCount =
+    (await countLivePkiSyncCertificates(existingCertificateIds, dependencies.certificateDAL)) + 1;
   try {
     assertPkiSyncCanHoldCertificateCount(
       pkiSync.destination as PkiSync,

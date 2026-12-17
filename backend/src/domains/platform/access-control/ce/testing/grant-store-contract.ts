@@ -336,7 +336,7 @@ export const describeGrantStoreContract = (name: string, setup: () => Promise<TG
     });
 
     describe("findResourceMembershipsForActor", () => {
-      test("should find an actor's memberships on one resource type, direct and through groups, active or not", async () => {
+      test("should find an actor's memberships on the resource types, direct and through groups, active or not", async () => {
         // Setup
         const { store, seed, orgId, projectId, userId, user, newProject } = await arrange();
         const otherProjectId = await newProject(orgId);
@@ -359,16 +359,23 @@ export const describeGrantStoreContract = (name: string, setup: () => Promise<TG
           resourceId: "f1",
           actor: { userId }
         });
+        await seed.membership({
+          ...bundle,
+          projectId,
+          resourceType: "agent-vault-service",
+          resourceId: "s1",
+          actor: { userId }
+        });
 
         // Action
         const memberships = await store.findResourceMembershipsForActor({
           actor: user,
           projectId,
-          resourceType: "agent-vault-access-bundle"
+          resourceTypes: ["agent-vault-access-bundle", "agent-vault-service"]
         });
 
         // Assert
-        expect(memberships.map((membership) => membership.resourceId).sort()).toEqual(["b1", "b2"]);
+        expect(memberships.map((membership) => membership.resourceId).sort()).toEqual(["b1", "b2", "s1"]);
       });
 
       test("should return the roles of each membership", async () => {
@@ -388,7 +395,7 @@ export const describeGrantStoreContract = (name: string, setup: () => Promise<TG
         const [membership] = await store.findResourceMembershipsForActor({
           actor: user,
           projectId,
-          resourceType: "agent-vault-access-bundle"
+          resourceTypes: ["agent-vault-access-bundle"]
         });
 
         // Assert

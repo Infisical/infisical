@@ -3005,17 +3005,20 @@ html.dark img[src*="/images/agent-vault-agents/daytona.svg"] {
   filter: invert(1);
 }
 
-/* Agent Vault's "By compute", "By agent", and "By use case" sidebar icons are a row of logos, so they keep their width. */
+/* Agent Vault's "By compute", "By agent", and "By use case" sidebar icons, and the apps guide's, are a row of logos, so
+   they keep their width. */
 img[src*="/stack-agents."],
 img[src*="/stack-compute."],
-img[src*="/stack-use-cases."] {
+img[src*="/stack-use-cases."],
+img[src*="/stack-apps."] {
   width: auto !important;
   height: 1.125rem !important;
 }
 
 span:has(> img[src*="/stack-agents."]),
 span:has(> img[src*="/stack-compute."]),
-span:has(> img[src*="/stack-use-cases."]) {
+span:has(> img[src*="/stack-use-cases."]),
+span:has(> img[src*="/stack-apps."]) {
   width: auto;
   flex: none;
 }
@@ -3023,12 +3026,25 @@ span:has(> img[src*="/stack-use-cases."]) {
 /* The row of logos goes after the page title, so the titles line up with the rest of the sidebar. */
 [data-layout-item="sidebar-group-trigger"] > span:has(> img[src*="/stack-agents."]),
 [data-layout-item="sidebar-group-trigger"] > span:has(> img[src*="/stack-compute."]),
-[data-layout-item="sidebar-group-trigger"] > span:has(> img[src*="/stack-use-cases."]) {
+[data-layout-item="sidebar-group-trigger"] > span:has(> img[src*="/stack-use-cases."]),
+[data-layout-item="sidebar-group-trigger"] > span:has(> img[src*="/stack-apps."]) {
   order: 1;
 }
 
 [data-layout-item="sidebar-group-trigger"]:has(> span > img[src*="/stack-"]) > span:last-child {
   order: 2;
+}
+
+/* The apps guide is a page, so it has no chevron after its logos: leave the chevron's space (its width plus the
+   gap before it) so they line up with the groups'. */
+[data-layout-item="sidebar-item"] > span:has(> img[src*="/stack-apps."]) {
+  order: 1;
+  margin-inline-end: 1.375rem;
+}
+
+/* As a Card icon (the Quickstart's app guide card), the row is as tall as the other cards' single logos. */
+[data-component-item="card-icon"] > img[src*="/stack-apps."] {
+  height: 1.25rem !important;
 }
 
 /* An expanded group already lists its pages with their own logos. */

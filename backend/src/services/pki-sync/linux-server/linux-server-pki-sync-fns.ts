@@ -5,8 +5,11 @@ import path from "node:path";
 import RE2 from "re2";
 import { Client, SFTPWrapper } from "ssh2";
 
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import {
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { logger } from "@app/lib/logger";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -25,6 +28,7 @@ import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certi
 import { TSyncMetadata } from "@app/services/certificate-sync/certificate-sync-schemas";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 
+import { findProtectedDeliveredCertificates, getSyncRecordDeliveredPaths } from "../pki-sync-delivered-files-fns";
 import { PkiSyncError } from "../pki-sync-errors";
 import {
   buildFileCollisionMessage,
@@ -44,15 +48,18 @@ import {
   THealthCheckCommandResult
 } from "../pki-sync-health-check-command-fns";
 import {
+  findCertificateThumbprint,
   HOST_COMMAND_TIMEOUT_MS,
   HostCommandKind,
   renderHostCommandContext,
+  THostCommandCertificate,
   THostCommandContext,
   toPosixShellLiteral
 } from "../pki-sync-host-command-fns";
 import { describeHostFailure, resolveGatewayLabel, withReachabilityDeadline } from "../pki-sync-host-error-fns";
 import { buildPostSyncCommandPlan, runPostSyncCommand, TPostSyncCommandPlan } from "../pki-sync-post-sync-command-fns";
 import { TCertificateMap, THealthCheckTarget, TPkiSyncSyncResult, TPkiSyncWithCredentials } from "../pki-sync-types";
+import { LINUX_SERVER_DEFAULT_EXPORT_FORMAT } from "./linux-server-pki-sync-constants";
 import { TLinuxServerPkiSyncConfig } from "./linux-server-pki-sync-types";
 
 type TLinuxServerPkiSyncFactoryDeps = {
@@ -60,9 +67,13 @@ type TLinuxServerPkiSyncFactoryDeps = {
     TCertificateSyncDALFactory,
     "findByPkiSyncId" | "findByPkiSyncAndCertificate" | "updateById" | "addCertificates" | "removeCertificates"
   >;
-  certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds">;
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId" | "getGatewayById">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds" | "find">;
+  gatewayConnectionService?: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+  gatewayReadService?: Pick<TGatewayReadService, "getGatewayById">;
   keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
 };
 
@@ -83,7 +94,10 @@ type TLinuxServerSyncOptions = {
   postSyncCommand?: string;
 };
 
-type TGatewayServices = Pick<TLinuxServerPkiSyncFactoryDeps, "gatewayV2Service" | "gatewayPoolService" | "keyStore">;
+type TGatewayServices = Pick<
+  TLinuxServerPkiSyncFactoryDeps,
+  "gatewayConnectionService" | "gatewayRoutingService" | "keyStore"
+>;
 
 const DEFAULT_SSH_PORT = 22;
 
@@ -94,7 +108,7 @@ const buildLdapBackedSshConfig = async (
   const { connection } = pkiSync;
   const { host, port } = pkiSync.destinationConfig as TLinuxServerPkiSyncConfig;
 
-  if (!gatewayServices.gatewayV2Service) {
+  if (!gatewayServices.gatewayConnectionService) {
     throw new PkiSyncError({
       shouldRetry: false,
       message: "Reading the directory for an LDAP-backed sync requires the Gateway service."
@@ -104,8 +118,8 @@ const buildLdapBackedSshConfig = async (
   const credentials = await resolveLdapBackedHostCredentials(
     { connection, host },
     {
-      gatewayV2Service: gatewayServices.gatewayV2Service,
-      gatewayPoolService: gatewayServices.gatewayPoolService,
+      gatewayConnectionService: gatewayServices.gatewayConnectionService,
+      gatewayRoutingService: gatewayServices.gatewayRoutingService,
       keyStore: gatewayServices.keyStore
     }
   ).catch((err: unknown) => {
@@ -268,13 +282,13 @@ const removeStaleTempFiles = (sftp: SFTPWrapper, dir: string): Promise<void> =>
 // Deletes files for tracked certificates that are no longer in the active set (revoked, expired, or
 // unlinked from the sync) and drops their tracking rows. Paths just (re)written this run are skipped
 // so a renewal that reuses a file name does not delete its own freshly delivered file.
-const reconcileLinuxServerRemovals = async (args: {
+export const reconcileLinuxServerRemovals = async (args: {
   sftp: SFTPWrapper;
   pkiSync: TPkiSyncWithCredentials;
   certificateMap: TCertificateMap;
   deliveredPaths: Set<string>;
   certificateSyncDAL: Pick<TCertificateSyncDALFactory, "findByPkiSyncId" | "removeCertificates">;
-  certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds">;
+  certificateDAL: Pick<TCertificateDALFactory, "findActiveCertificatesByIds" | "find">;
 }): Promise<{ removed: number; failedRemovals: Array<{ name: string; error: string }> }> => {
   const { sftp, pkiSync, certificateMap, deliveredPaths, certificateSyncDAL, certificateDAL } = args;
   const failedRemovals: Array<{ name: string; error: string }> = [];
@@ -287,27 +301,29 @@ const reconcileLinuxServerRemovals = async (args: {
   );
   const existingSyncRecords = await certificateSyncDAL.findByPkiSyncId(pkiSync.id);
 
-  const untrackCandidateIds = existingSyncRecords
-    .map((record) => record.certificateId)
-    .filter((id): id is string => Boolean(id) && !activeCertificateIds.has(id));
-  const stillActiveIds = new Set(
-    (await certificateDAL.findActiveCertificatesByIds(untrackCandidateIds)).map((cert) => cert.id)
-  );
+  const { protectedCertificateIds: stillActiveIds, protectedPaths } = await findProtectedDeliveredCertificates({
+    pkiSync,
+    syncRecords: existingSyncRecords,
+    activeCertificateIds,
+    certificateDAL
+  });
 
   for (const record of existingSyncRecords) {
     if (
       !record.certificateId ||
       activeCertificateIds.has(record.certificateId) ||
-      stillActiveIds.has(record.certificateId)
+      stillActiveIds.has(record.certificateId) ||
+      (record.externalIdentifier && pkiSync.retainedDestinationIdentifiers?.has(record.externalIdentifier))
     ) {
       // eslint-disable-next-line no-continue
       continue;
     }
-    const metadataFiles = (record.syncMetadata as TSyncMetadata)?.files;
-    const files = metadataFiles?.length
-      ? metadataFiles
-      : [record.externalIdentifier].filter((p): p is string => Boolean(p));
-    const filesToDelete = files.filter((filePath) => !deliveredPaths.has(filePath));
+    const filesToDelete = getSyncRecordDeliveredPaths(record).filter(
+      (filePath) =>
+        !deliveredPaths.has(filePath) &&
+        !protectedPaths.has(filePath) &&
+        !pkiSync.retainedDestinationIdentifiers?.has(filePath)
+    );
     try {
       for (const filePath of filesToDelete) {
         await unlinkIfExists(sftp, filePath);
@@ -329,7 +345,7 @@ const reconcileLinuxServerRemovals = async (args: {
 };
 
 const resolveLinuxExportOptions = (options: TLinuxServerSyncOptions) => ({
-  format: options.exportFormat ?? PkiSyncExportFormat.Pem,
+  format: options.exportFormat ?? LINUX_SERVER_DEFAULT_EXPORT_FORMAT,
   includePrivateKey: options.includePrivateKey ?? true,
   pemCertificateExtension: options.pemCertificateExtension,
   combineCertificateChain: options.combineCertificateChain,
@@ -340,7 +356,7 @@ const executeLinuxServerHostCommand = (
   kind: HostCommandKind,
   plan: { command: string; context: THostCommandContext },
   sshConfig: TSshConnectionConfig,
-  gatewayServices: Pick<TLinuxServerPkiSyncFactoryDeps, "gatewayV2Service" | "gatewayPoolService">,
+  gatewayServices: Pick<TLinuxServerPkiSyncFactoryDeps, "gatewayConnectionService" | "gatewayRoutingService">,
   pinOptions?: TSshConnectionOptions
 ) =>
   executeSshCommand(
@@ -406,7 +422,7 @@ const runLinuxServerPostSyncCommand = ({
   syncId: string;
   plan: TPostSyncCommandPlan;
   sshConfig: TSshConnectionConfig;
-  gatewayServices: Pick<TLinuxServerPkiSyncFactoryDeps, "gatewayV2Service" | "gatewayPoolService">;
+  gatewayServices: Pick<TLinuxServerPkiSyncFactoryDeps, "gatewayConnectionService" | "gatewayRoutingService">;
   pinOptions?: TSshConnectionOptions;
 }) =>
   runPostSyncCommand({
@@ -418,8 +434,9 @@ const runLinuxServerPostSyncCommand = ({
 export const linuxServerPkiSyncFactory = ({
   certificateSyncDAL,
   certificateDAL,
-  gatewayV2Service,
-  gatewayPoolService,
+  gatewayConnectionService,
+  gatewayRoutingService,
+  gatewayReadService,
   keyStore
 }: TLinuxServerPkiSyncFactoryDeps) => {
   const syncCertificates = async (
@@ -445,12 +462,12 @@ export const linuxServerPkiSyncFactory = ({
     // Paths confirmed on the host this run. Keeps the removal pass from deleting a file a renewal
     // just rewrote under the same name, and tells the post-sync command what landed.
     const deliveredPaths = new Set<string>();
-    const deliveredCertificates: Array<{ paths: string[]; commonName?: string }> = [];
+    const deliveredCertificates: THostCommandCertificate[] = [];
     let uploaded = 0;
     let removed = 0;
 
-    const sshConfig = await buildSshConfig(pkiSync, { gatewayV2Service, gatewayPoolService, keyStore });
-    const gatewayLabel = await resolveGatewayLabel(gatewayV2Service, sshConfig.gatewayId);
+    const sshConfig = await buildSshConfig(pkiSync, { gatewayConnectionService, gatewayRoutingService, keyStore });
+    const gatewayLabel = await resolveGatewayLabel(gatewayReadService, sshConfig.gatewayId);
     const describeFailure = (error: unknown) =>
       describeHostFailure({
         error,
@@ -463,7 +480,7 @@ export const linuxServerPkiSyncFactory = ({
       pkiSync,
       certificateMap,
       resolveSshConfig: async () => sshConfig,
-      gatewayServices: { gatewayV2Service, gatewayPoolService, keyStore }
+      gatewayServices: { gatewayConnectionService, gatewayRoutingService, keyStore }
     });
     if (healthCheck && didHealthCheckFail(healthCheck)) {
       logger.info(
@@ -474,7 +491,7 @@ export const linuxServerPkiSyncFactory = ({
 
     await withSshConnection(
       sshConfig,
-      { gatewayV2Service, gatewayPoolService },
+      { gatewayConnectionService, gatewayRoutingService },
       async (client) => {
         const sftp = await openSftp(client);
         await removeStaleTempFiles(sftp, config.destinationPath);
@@ -545,7 +562,11 @@ export const linuxServerPkiSyncFactory = ({
             }
 
             const primaryPath = writtenPaths[0];
-            deliveredCertificates.push({ paths: writtenPaths, commonName: certData.commonName ?? undefined });
+            deliveredCertificates.push({
+              paths: writtenPaths,
+              commonName: certData.commonName ?? undefined,
+              thumbprint: findCertificateThumbprint(cert)
+            });
             if (typeof certificateId === "string") {
               let record = await certificateSyncDAL.findByPkiSyncAndCertificate(pkiSync.id, certificateId);
               if (!record) {
@@ -603,7 +624,7 @@ export const linuxServerPkiSyncFactory = ({
           syncId: pkiSync.id,
           plan: postSyncCommandPlan,
           sshConfig,
-          gatewayServices: { gatewayV2Service, gatewayPoolService },
+          gatewayServices: { gatewayConnectionService, gatewayRoutingService },
           pinOptions: sshPinOptions(pkiSync)
         })
       : undefined;
@@ -654,10 +675,10 @@ export const linuxServerPkiSyncFactory = ({
     }
 
     if (pathsToRemove.size > 0) {
-      const sshConfig = await buildSshConfig(pkiSync, { gatewayV2Service, gatewayPoolService, keyStore });
+      const sshConfig = await buildSshConfig(pkiSync, { gatewayConnectionService, gatewayRoutingService, keyStore });
       await withSshConnection(
         sshConfig,
-        { gatewayV2Service, gatewayPoolService },
+        { gatewayConnectionService, gatewayRoutingService },
         async (client) => {
           const sftp = await openSftp(client);
           for (const filePath of pathsToRemove) {
@@ -679,25 +700,25 @@ export const linuxServerPkiSyncFactory = ({
     runLinuxServerHealthCheckCommand({
       pkiSync,
       certificateMap,
-      resolveSshConfig: () => buildSshConfig(pkiSync, { gatewayV2Service, gatewayPoolService, keyStore }),
-      gatewayServices: { gatewayV2Service, gatewayPoolService, keyStore }
+      resolveSshConfig: () => buildSshConfig(pkiSync, { gatewayConnectionService, gatewayRoutingService, keyStore }),
+      gatewayServices: { gatewayConnectionService, gatewayRoutingService, keyStore }
     });
 
   const testReachability = async (pkiSync: TPkiSyncWithCredentials): Promise<void> => {
-    const sshConfig = await buildSshConfig(pkiSync, { gatewayV2Service, gatewayPoolService, keyStore });
+    const sshConfig = await buildSshConfig(pkiSync, { gatewayConnectionService, gatewayRoutingService, keyStore });
     const { host } = pkiSync.destinationConfig as TLinuxServerPkiSyncConfig;
 
     try {
       await withReachabilityDeadline(() =>
         withSshConnection(
           sshConfig,
-          { gatewayV2Service, gatewayPoolService },
+          { gatewayConnectionService, gatewayRoutingService },
           async () => undefined,
           sshPinOptions(pkiSync)
         )
       );
     } catch (err) {
-      const gatewayLabel = await resolveGatewayLabel(gatewayV2Service, sshConfig.gatewayId);
+      const gatewayLabel = await resolveGatewayLabel(gatewayReadService, sshConfig.gatewayId);
       throw new PkiSyncError({
         shouldRetry: false,
         message: describeHostFailure({ error: err, host, gatewayLabel, transport: "SSH" })

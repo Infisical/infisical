@@ -1272,7 +1272,7 @@
                   "@app/components/v2/**",
                   "@app/components/v3",
                   "@app/components/v3/**",
-                  "!@app/components/v3/platform/ThemeProvider/ThemeProvider",
+                  "@app/components/license/UpgradeGate",
                   "@app/layouts/**",
                   "@app/views/**",
                   "@app/pages/**",

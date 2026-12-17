@@ -9,7 +9,7 @@ import {
   TrashIcon
 } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import { SecretScanningScanStatusBadge } from "@app/components/secret-scanning";
 import {
@@ -115,8 +115,8 @@ export const SecretScanningResourceRow = ({ resource, dataSource }: Props) => {
     });
   };
 
-  const handleCopyId = () => {
-    navigator.clipboard.writeText(id);
+  const handleCopyId = async () => {
+    if (!(await copyToClipboardOrNotify(id))) return;
     createNotification({ text: "Resource ID copied to clipboard", type: "info" });
   };
 

@@ -372,7 +372,7 @@ export const VaultPlatformModal = ({ onClose }: Props) => {
           >
             Import Data
           </Button>
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
         </div>

@@ -1,6 +1,8 @@
 import { EventType } from "../event-type";
 import type { TAuditLogObjectStorageType } from "./shared";
 
+export type TAgentVaultSessionClientAudit = { id: string; name: string; host: string | null; key: string | null };
+
 export interface AgentVaultProxyRegisterEvent {
   type: EventType.AGENT_VAULT_PROXY_REGISTER;
   metadata: {
@@ -64,6 +66,57 @@ export interface AgentVaultProxyDeleteEvent {
   };
 }
 
+export interface AgentVaultMcpGatewayCreateEvent {
+  type: EventType.AGENT_VAULT_MCP_GATEWAY_CREATE;
+  metadata: {
+    mcpGatewayId: string;
+    name: string;
+    description: string | null;
+    publicUrl: string;
+  };
+}
+
+// Only the fields the request changed, besides the ID and the name, which is the one the MCP gateway has after it.
+export interface AgentVaultMcpGatewayUpdateEvent {
+  type: EventType.AGENT_VAULT_MCP_GATEWAY_UPDATE;
+  metadata: {
+    mcpGatewayId: string;
+    name: string;
+    description?: string | null;
+    // As stored, the canonical spelling of what was sent.
+    publicUrl?: string;
+    pollInterval?: number;
+    // Only when the public URL changed, which disconnects every app connected through the MCP gateway.
+    disconnectedAppSessionCount?: number;
+  };
+}
+
+export interface AgentVaultMcpGatewayTokenRotateEvent {
+  type: EventType.AGENT_VAULT_MCP_GATEWAY_TOKEN_ROTATE;
+  metadata: {
+    mcpGatewayId: string;
+    name: string;
+  };
+}
+
+export interface AgentVaultMcpGatewayRevokeEvent {
+  type: EventType.AGENT_VAULT_MCP_GATEWAY_REVOKE;
+  metadata: {
+    mcpGatewayId: string;
+    name: string;
+  };
+}
+
+export interface AgentVaultMcpGatewayDeleteEvent {
+  type: EventType.AGENT_VAULT_MCP_GATEWAY_DELETE;
+  metadata: {
+    mcpGatewayId: string;
+    name: string;
+    // Apps connected through the MCP gateway, all disconnected by the delete.
+    disconnectedAppSessionCount: number;
+  };
+}
+
 export interface AgentVaultSessionLogSettingsUpdateEvent {
   type: EventType.AGENT_VAULT_SESSION_LOG_SETTINGS_UPDATE;
   metadata: {
@@ -121,6 +174,13 @@ export type TAgentVaultServiceHookAudit = {
   tools?: string[];
 };
 
+// Recorded whole: none of it is secret, and an admin reviewing the log needs to see what stopped being masked.
+export type TAgentVaultResponseMaskingAudit = {
+  presets: string[];
+  patterns: string[];
+  jsonKeys: string[];
+};
+
 export interface AgentVaultServiceCreateEvent {
   type: EventType.AGENT_VAULT_SERVICE_CREATE;
   metadata: {
@@ -148,15 +208,20 @@ export interface AgentVaultServiceCreateEvent {
     // Absent for a database or SSH service.
     hostPattern?: string;
     credentialType: string;
-    // OAuth credentials only. A service that sends an OAuth variable's sign-in names the variable instead.
+    // OAuth credentials only. A service that sends an OAuth variable's sign-in names the variable instead. One saved
+    // before it signed in has no issuer yet, only where its sign-in goes: oauthServerUrl or oauthTokenEndpoint.
     oauthIssuer?: string;
     oauthScopes?: string[];
+    oauthServerUrl?: string;
+    oauthTokenEndpoint?: string;
     oauthVariable?: { id: string; key: string };
     headerName?: string;
     headerPrefix?: string;
     allowedMethods?: string[] | null;
     allowedPathPrefixes?: string[] | null;
     allowedTools?: string[] | null;
+    // HTTP and MCP services only. Null when the service masks nothing.
+    responseMasking?: TAgentVaultResponseMaskingAudit | null;
     // The fields each member sets for themselves, such as credential-value or credential-username.
     memberProvidedFields?: string[];
     // Names and placeholders only. A sealed value must never reach an audit row.
@@ -205,16 +270,20 @@ export interface AgentVaultServiceUpdateEvent {
     hookSecretReplaced?: boolean;
     hostPattern?: string;
     credentialType?: string;
-    // Present when the update connected or reauthorized an OAuth credential, or the variable when it chose an OAuth
-    // variable.
+    // Present when the update sent an OAuth credential: the variable when it chose an OAuth variable, otherwise the
+    // issuer and scopes of the service's own sign-in, or where its sign-in goes while it isn't signed in.
     oauthIssuer?: string;
     oauthScopes?: string[];
+    oauthServerUrl?: string;
+    oauthTokenEndpoint?: string;
     oauthVariable?: { id: string; key: string };
     headerName?: string;
     headerPrefix?: string;
     allowedMethods?: string[] | null;
     allowedPathPrefixes?: string[] | null;
     allowedTools?: string[] | null;
+    // The masking after the update, present when the update set or cleared it.
+    responseMasking?: TAgentVaultResponseMaskingAudit | null;
     // The fields each member sets for themselves after the update, present when it touched the credential.
     memberProvidedFields?: string[];
     customHeaderNames?: string[];
@@ -311,6 +380,20 @@ export interface AgentVaultOauthVariableConnectEvent {
     variableId: string;
     key: string;
     method: "sign-in" | "reconnect" | "import";
+    oauthIssuer: string;
+    oauthScopes: string[];
+  };
+}
+
+// A service's own OAuth sign-in that finished after the service was saved: `sign-in` the first time, `reconnect` when it
+// replaced tokens. A sign-in or token import sent with a save is recorded on the service's create or update event.
+// Recorded only on success, and never with a token.
+export interface AgentVaultServiceOauthConnectEvent {
+  type: EventType.AGENT_VAULT_SERVICE_OAUTH_CONNECT;
+  metadata: {
+    serviceId: string;
+    name: string;
+    method: "sign-in" | "reconnect";
     oauthIssuer: string;
     oauthScopes: string[];
   };
@@ -593,6 +676,66 @@ export interface AgentVaultAccessBundleMemberRemoveEvent {
   };
 }
 
+export interface AgentVaultServiceMemberAddEvent {
+  type: EventType.AGENT_VAULT_SERVICE_MEMBER_ADD;
+  metadata: {
+    serviceId: string;
+    serviceName: string;
+    userId?: string;
+    userName?: string;
+    userEmail?: string;
+    groupId?: string;
+    groupName?: string;
+    machineIdentityId?: string;
+    machineIdentityName?: string;
+  };
+}
+
+export interface AgentVaultServiceMemberRemoveEvent {
+  type: EventType.AGENT_VAULT_SERVICE_MEMBER_REMOVE;
+  metadata: {
+    serviceId: string;
+    serviceName: string;
+    userId?: string;
+    userName?: string;
+    userEmail?: string;
+    groupId?: string;
+    groupName?: string;
+    machineIdentityId?: string;
+    machineIdentityName?: string;
+  };
+}
+
+export interface AgentVaultSkillMemberAddEvent {
+  type: EventType.AGENT_VAULT_SKILL_MEMBER_ADD;
+  metadata: {
+    skillId: string;
+    skillName: string;
+    userId?: string;
+    userName?: string;
+    userEmail?: string;
+    groupId?: string;
+    groupName?: string;
+    machineIdentityId?: string;
+    machineIdentityName?: string;
+  };
+}
+
+export interface AgentVaultSkillMemberRemoveEvent {
+  type: EventType.AGENT_VAULT_SKILL_MEMBER_REMOVE;
+  metadata: {
+    skillId: string;
+    skillName: string;
+    userId?: string;
+    userName?: string;
+    userEmail?: string;
+    groupId?: string;
+    groupName?: string;
+    machineIdentityId?: string;
+    machineIdentityName?: string;
+  };
+}
+
 export interface AgentVaultSessionMintEvent {
   type: EventType.AGENT_VAULT_SESSION_MINT;
   metadata: {
@@ -649,6 +792,8 @@ export interface AgentVaultSessionMintEvent {
           allowedPathPrefixes: string[] | null;
           // Absent for every type but MCP. Null when the agent can call every tool.
           allowedTools?: string[] | null;
+          // Absent for database and SSH services. Null when the service masks nothing.
+          responseMasking?: TAgentVaultResponseMaskingAudit | null;
           customHeaderNames: string[];
           substitutionPlaceholders: string[];
           // The saved hook the service was sent with and what it checks of the service.
@@ -661,6 +806,16 @@ export interface AgentVaultSessionMintEvent {
     onBehalfOfUserId?: string;
     onBehalfOfUserName?: string;
     onBehalfOfUserEmail?: string;
+    // How the session was created: "token" when minted, "app" when an app signed in through an MCP gateway.
+    // Absent on events recorded before app sessions existed, which were all minted.
+    source?: string;
+    // The app an "app" session was signed in from. host is the client ID's host, null for an OAuth application
+    // registered in the organization; key is the app Infisical recognises the client ID as ("claude", "chatgpt"), null
+    // when it recognises none.
+    client?: TAgentVaultSessionClientAudit;
+    // The MCP gateway the app signed in to, and its public address.
+    mcpGatewayName?: string;
+    publicUrl?: string;
   };
 }
 
@@ -674,6 +829,10 @@ export interface AgentVaultSessionUpdateEvent {
     metadata?: Record<string, string>;
     sessionOwner: string;
     accessBundleName: string | null;
+    // "token" or "app", as on the mint event. Absent on events recorded before app sessions existed.
+    source?: string;
+    // The app an "app" session was signed in from, as on the mint event.
+    client?: TAgentVaultSessionClientAudit;
     // Set when the machine identity in sessionOwner started the session on this user's behalf.
     onBehalfOfUserId?: string;
     onBehalfOfUserName?: string;
@@ -690,6 +849,10 @@ export interface AgentVaultSessionRevokeEvent {
     accessBundleName: string | null;
     // Set when the session was ended with its own token rather than by a signed-in user or identity.
     revokedWithToken?: boolean;
+    // "token" or "app", as on the mint event. Absent on events recorded before app sessions existed.
+    source?: string;
+    // The app an "app" session was signed in from, as on the mint event.
+    client?: TAgentVaultSessionClientAudit;
     // Set when the machine identity in sessionOwner started the session on this user's behalf.
     onBehalfOfUserId?: string;
     onBehalfOfUserName?: string;
@@ -773,6 +936,11 @@ export type TAgentVaultAuditLogEvent =
   | AgentVaultProxyUpdateEvent
   | AgentVaultProxyRevokeEvent
   | AgentVaultProxyDeleteEvent
+  | AgentVaultMcpGatewayCreateEvent
+  | AgentVaultMcpGatewayUpdateEvent
+  | AgentVaultMcpGatewayTokenRotateEvent
+  | AgentVaultMcpGatewayRevokeEvent
+  | AgentVaultMcpGatewayDeleteEvent
   | AgentVaultSessionLogSettingsUpdateEvent
   | AgentVaultAccessBundleCreateEvent
   | AgentVaultAccessBundleUpdateEvent
@@ -784,6 +952,7 @@ export type TAgentVaultAuditLogEvent =
   | AgentVaultVariableUpdateEvent
   | AgentVaultVariableDeleteEvent
   | AgentVaultOauthVariableConnectEvent
+  | AgentVaultServiceOauthConnectEvent
   | AgentVaultVariableValueViewEvent
   | AgentVaultPersonalValuesSetEvent
   | AgentVaultPersonalValuesDeleteEvent
@@ -806,6 +975,10 @@ export type TAgentVaultAuditLogEvent =
   | AgentVaultProductMemberRemoveEvent
   | AgentVaultAccessBundleMemberAddEvent
   | AgentVaultAccessBundleMemberRemoveEvent
+  | AgentVaultServiceMemberAddEvent
+  | AgentVaultServiceMemberRemoveEvent
+  | AgentVaultSkillMemberAddEvent
+  | AgentVaultSkillMemberRemoveEvent
   | AgentVaultSessionMintEvent
   | AgentVaultSessionUpdateEvent
   | AgentVaultSessionRevokeEvent

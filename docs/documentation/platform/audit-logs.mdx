@@ -1056,6 +1056,31 @@ Here are a few common patterns for filtering audit logs, grouped by product.
       </Tab>
     </Tabs>
   </Accordion>
+  <Accordion title="MCP gateway lifecycle events">
+    Find every MCP gateway creation, change, token rotation, revocation, and deletion in an Agent Vault project.
+
+    <Tabs>
+      <Tab title="Infisical UI">
+        <Steps>
+          <Step>
+            In your Agent Vault project, go to **Audit Logs**.
+          </Step>
+          <Step>
+            Select **Search audit logs** and add:
+            - `event`: `agent-vault-mcp-gateway-create`, `agent-vault-mcp-gateway-update`, `agent-vault-mcp-gateway-token-rotate`, `agent-vault-mcp-gateway-revoke`, `agent-vault-mcp-gateway-delete`
+          </Step>
+        </Steps>
+      </Tab>
+      <Tab title="API">
+        ```bash
+        curl -G "https://app.infisical.com/api/v1/organization/audit-logs" \
+          -H "Authorization: Bearer <your-access-token>" \
+          --data-urlencode "projectId=<project-id>" \
+          --data-urlencode "eventType=agent-vault-mcp-gateway-create,agent-vault-mcp-gateway-update,agent-vault-mcp-gateway-token-rotate,agent-vault-mcp-gateway-revoke,agent-vault-mcp-gateway-delete"
+        ```
+      </Tab>
+    </Tabs>
+  </Accordion>
 </AccordionGroup>
 
 ### Identities and authentication

@@ -9,14 +9,10 @@ import {
 import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { injectSecretScanningProjectId } from "@app/server/plugins/inject-secret-scanning-project-id";
 
-import { registerGatewayV2Router } from "./gateway-router";
-import { registerRelayV2Router } from "./relay-router";
 import { registerSecretApprovalPolicyRouter } from "./secret-approval-policy-router";
 import { registerSecretVersionRouter } from "./secret-version-router";
 
 export const registerV2EERoutes = async (server: FastifyZodProvider) => {
-  await server.register(registerGatewayV2Router, { prefix: "/gateways" });
-
   await server.register(registerSecretApprovalPolicyRouter, { prefix: "/secret-approvals" });
 
   await server.register(
@@ -48,6 +44,4 @@ export const registerV2EERoutes = async (server: FastifyZodProvider) => {
   );
 
   await server.register(registerSecretVersionRouter, { prefix: "/secret-versions" });
-
-  await server.register(registerRelayV2Router, { prefix: "/relays" });
 };

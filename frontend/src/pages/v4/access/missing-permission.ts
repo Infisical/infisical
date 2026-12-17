@@ -1,7 +1,10 @@
+import { type TPermissionRequestEntry } from "@app/helpers/permissionRequest";
+
 import {
   AGENT_VAULT_SUBJECTS,
   APPROVAL_SUBJECTS,
   CERT_MANAGER_SUBJECTS,
+  IAC_SUBJECTS,
   KMS_KEY_SUBJECTS,
   ORG_SUBJECTS,
   PROJECT_SUBJECTS,
@@ -19,8 +22,14 @@ const PROJECT_CATALOG: PermissionSubject[] = [
   ...CERT_MANAGER_SUBJECTS,
   ...SECRET_SCANNING_SUBJECTS,
   ...AGENT_VAULT_SUBJECTS,
+  ...IAC_SUBJECTS,
   ...APPROVAL_SUBJECTS
 ];
+
+const orgTitles = new Set(ORG_SUBJECTS.map((item) => item.title.toLowerCase()));
+const SHARED_TITLES = new Set(
+  PROJECT_CATALOG.map((item) => item.title.toLowerCase()).filter((title) => orgTitles.has(title))
+);
 
 const humanize = (value: string) => {
   const words = value.replace(/[-_]+/g, " ").trim();
@@ -55,5 +64,14 @@ export const permissionLabel = (missing: MissingPermission) => {
       entry?.actions.find((item) => item.value === missing.action)?.label ??
       humanize(missing.action),
     subject: entry?.title ?? humanize(missing.subject)
+  };
+};
+
+export const permissionRequestEntry = (missing: MissingPermission): TPermissionRequestEntry => {
+  const label = permissionLabel(missing);
+  if (missing.scope === "label") return { ...label, verbatim: true };
+  return {
+    ...label,
+    scope: SHARED_TITLES.has(label.subject.toLowerCase()) ? missing.scope : undefined
   };
 };

@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { ClipboardCheck, Copy, Eye, EyeOff, ShieldCheck } from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import {
   Alert,
   AlertDescription,
@@ -88,8 +89,8 @@ const CredentialField = ({
           <IconButton
             variant="outline"
             aria-label={`Copy ${label}`}
-            onClick={() => {
-              navigator.clipboard.writeText(value);
+            onClick={async () => {
+              if (!(await copyToClipboardOrNotify(value))) return;
               setCopied(true);
             }}
           >

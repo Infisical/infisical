@@ -11,7 +11,7 @@ A Certificate Authority (CA) signs and issues X.509 certificates. Before teams c
     Create root and intermediate CAs in Infisical for internal services, mTLS, and private networks.
   </Card>
   <Card title="External CA" icon="landmark" href="/documentation/platform/pki/ca/external-ca">
-    Issue from a public CA such as Let's Encrypt or DigiCert, or from enterprise PKI such as AWS Private CA, Microsoft ADCS, or Venafi.
+    Issue from a public CA such as Let's Encrypt or DigiCert, or from enterprise PKI such as AWS Private CA, Google Cloud CA Service, Microsoft ADCS, or Venafi.
   </Card>
   <Card title="HSM connectors" icon="shield-half" href="/documentation/platform/pki/settings/hsm-connectors">
     Keep internal CA and signer keys in your own HSM.
@@ -24,7 +24,7 @@ A Certificate Authority (CA) signs and issues X.509 certificates. Before teams c
 |----------|----------------|
 | Internal services, mTLS between microservices | Internal CA |
 | Public-facing websites needing browser trust | External CA (Let's Encrypt, DigiCert) |
-| Enterprise with existing PKI infrastructure | External CA (AWS Private CA, Microsoft ADCS, Venafi) |
+| Enterprise with existing PKI infrastructure | External CA (AWS Private CA, Google Cloud CA Service, Microsoft ADCS, Venafi) |
 | IoT devices, internal device fleet | Internal CA |
 | Regulated environments with specific CA requirements | External CA (your approved provider) |
 

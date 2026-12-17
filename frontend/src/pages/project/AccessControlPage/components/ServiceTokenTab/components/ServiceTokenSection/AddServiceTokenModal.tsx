@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ClipboardCheckIcon, Copy, Info, PlusIcon, TrashIcon } from "lucide-react";
 import { z } from "zod";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import {
   Alert,
   AlertDescription,
@@ -121,8 +121,8 @@ const ServiceTokenForm = () => {
   const createServiceToken = useCreateServiceToken();
   const hasServiceToken = Boolean(newToken);
 
-  const copyTokenToClipboard = () => {
-    navigator.clipboard.writeText(newToken);
+  const copyTokenToClipboard = async () => {
+    if (!(await copyToClipboardOrNotify(newToken))) return;
     setTokenCopied("copied");
   };
 
@@ -415,7 +415,7 @@ const ServiceTokenForm = () => {
         ) : (
           <>
             <SheetClose asChild>
-              <Button type="button" variant="outline" isDisabled={isSubmitting}>
+              <Button type="button" variant="ghost" isDisabled={isSubmitting}>
                 Cancel
               </Button>
             </SheetClose>

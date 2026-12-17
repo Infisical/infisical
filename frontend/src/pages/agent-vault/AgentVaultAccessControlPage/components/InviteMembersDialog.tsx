@@ -238,7 +238,7 @@ export const InviteMembersDialog = ({ isOpen, onOpenChange }: Props) => {
         )}
 
         <DialogFooter>
-          <Button variant="outline" onClick={handleClose}>
+          <Button variant="ghost" onClick={handleClose}>
             Cancel
           </Button>
           <Button

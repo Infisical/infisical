@@ -80,7 +80,7 @@ export const IdentityRoleModal = ({ identity, isOpen, onOpenChange }: Props) => 
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button

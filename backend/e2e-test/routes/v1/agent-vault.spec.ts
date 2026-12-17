@@ -5,10 +5,12 @@ import * as x509 from "@peculiar/x509";
 import { AccessScope, OrgMembershipRole, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
 import { startStandaloneKmsCore } from "@app/domains/domains";
+import { singleStoreConnection } from "@app/domains/lib/data-access";
 import { InstanceConfigCoreModule } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { Plan, TPlanFeatures } from "@app/domains/platform/license/ce/module";
 import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
+import { IdentityStore } from "@app/domains/platform/machine-identities/ce/data-access/identity-store";
 import { agentVaultServiceCustomHeaderDALFactory } from "@app/ee/services/agent-vault-access-bundle/agent-vault-service-custom-header-dal";
 import { agentVaultServiceDALFactory } from "@app/ee/services/agent-vault-access-bundle/agent-vault-service-dal";
 import { agentVaultServiceSubstitutionDALFactory } from "@app/ee/services/agent-vault-access-bundle/agent-vault-service-substitution-dal";
@@ -17,10 +19,8 @@ import { MAX_OAUTH_SCOPES } from "@app/ee/services/agent-vault-oauth/agent-vault
 import { AGENT_VAULT_SERVICE_MOVED_MESSAGE } from "@app/ee/services/agent-vault-oauth/agent-vault-oauth-service";
 import { agentVaultPersonalValueDALFactory } from "@app/ee/services/agent-vault-personal-value/agent-vault-personal-value-dal";
 import { agentVaultProxyDALFactory } from "@app/ee/services/agent-vault-proxy/agent-vault-proxy-dal";
-import {
-  AGENT_VAULT_MAX_PROXIES_PER_PROJECT,
-  agentVaultProxyServiceFactory
-} from "@app/ee/services/agent-vault-proxy/agent-vault-proxy-service";
+import { AGENT_VAULT_MAX_PROXIES_PER_PROJECT } from "@app/ee/services/agent-vault-proxy/agent-vault-proxy-fns";
+import { agentVaultProxyServiceFactory } from "@app/ee/services/agent-vault-proxy/agent-vault-proxy-service";
 import { agentVaultResolveDALFactory } from "@app/ee/services/agent-vault-proxy/agent-vault-resolve-dal";
 import { agentVaultSessionLogConfigDALFactory } from "@app/ee/services/agent-vault-session-log/agent-vault-session-log-config-dal";
 import { agentVaultSessionDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-dal";
@@ -31,12 +31,15 @@ import {
 import { agentVaultSessionInlineSkillDALFactory } from "@app/ee/services/agent-vault-session/agent-vault-session-inline-skill-dal";
 import { AGENT_VAULT_MAX_SKILLS } from "@app/ee/services/agent-vault-skill/agent-vault-skill-fns";
 import { agentVaultVariableDALFactory } from "@app/ee/services/agent-vault-variable/agent-vault-variable-dal";
+import {
+  AGENT_VAULT_OAUTH_VARIABLES_RETIRED_MESSAGE,
+  AGENT_VAULT_VARIABLES_RETIRED_MESSAGE
+} from "@app/ee/services/agent-vault/agent-vault-variable-fns";
 import { KeyStorePrefixes, PgSqlLock, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig, initEnvConfig } from "@app/lib/config/env";
 import { UnauthorizedError } from "@app/lib/errors";
 import { initLogger, logger } from "@app/lib/logger";
-import { identityDALFactory } from "@app/services/identity/identity-dal";
 import { orgDALFactory } from "@app/services/org/org-dal";
 import { projectDALFactory } from "@app/services/project/project-dal";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
@@ -47,7 +50,10 @@ import {
   agentVaultRequester,
   createAgentVaultProject,
   deleteAgentVaultProject,
-  markAgentVaultProjectOriginal
+  keepOAuthVariablesInUse,
+  keepVariablesInUse,
+  markAgentVaultProjectOriginal,
+  OAUTH_VARIABLE_IN_USE_KEY
 } from "e2e-test/testUtils/agent-vault";
 import { buildPermissionDomains } from "e2e-test/testUtils/domains";
 import { createIsolatedOrgAndProject, createSubOrgAndProject } from "e2e-test/testUtils/fixtures";
@@ -93,7 +99,7 @@ const deleteOrgIdentity = async (identityId: string) => {
 
 const buildProxyPermissionDeps = () => ({
   ...buildPermissionDomains(testDb, testKeyStore),
-  identityDAL: identityDALFactory(testDb)
+  machineIdentityService: new IdentityStore(singleStoreConnection(testDb))
 });
 
 const grantRows = (
@@ -298,6 +304,7 @@ describe("Agent Vault V1 Router", async () => {
       name: `agent-vault-e2e-${Date.now()}`
     });
     await markAgentVaultProjectOriginal({ orgId: seedData1.organization.id, projectId: agentVaultProjectId });
+    await keepVariablesInUse(agentVaultProjectId);
   });
 
   afterAll(async () => {
@@ -573,6 +580,7 @@ describe("Agent Vault V1 Router", async () => {
       const org = await createIsolatedOrgAndProject("av-cascade");
       try {
         const projectId = await createAgentVaultProject({ authToken: org.authToken, name: "cascade" });
+        await keepVariablesInUse(projectId);
         const asOrg = agentVaultRequester(org.authToken, () => projectId);
 
         const bundle = await asOrg("POST", "/api/v1/agent-vault/access-bundles", { name: "cascade-bundle" });
@@ -635,6 +643,7 @@ describe("Agent Vault V1 Router", async () => {
 
     beforeAll(async () => {
       secondProjectId = await createAgentVaultProject({ authToken: jwtAuthToken, name: `av-second-${Date.now()}` });
+      await keepVariablesInUse(secondProjectId);
     });
 
     afterAll(async () => {
@@ -2004,6 +2013,7 @@ describe("Agent Vault V1 Router", async () => {
       const variableIds = testDb("agent_vault_variables").where({ projectId: agentVaultProjectId }).select("id");
       await testDb("agent_vault_service_variable_references").whereIn("variableId", variableIds).del();
       await testDb("agent_vault_variables").where({ projectId: agentVaultProjectId }).del();
+      await keepVariablesInUse(agentVaultProjectId);
     });
 
     type TReference = {
@@ -2022,6 +2032,93 @@ describe("Agent Vault V1 Router", async () => {
 
     const referencesByField = (references: TReference[]) =>
       references.map((reference) => `${reference.field}:${reference.key}`).sort();
+
+    describe("while variables are being retired", async () => {
+      const withFreshProject = async (
+        run: (inFresh: ReturnType<typeof agentVaultRequester>, projectId: string) => Promise<void>
+      ) => {
+        const projectId = await createAgentVaultProject({
+          authToken: jwtAuthToken,
+          name: `av-retiring-${Date.now()}`
+        });
+        try {
+          await run(agentVaultRequester(jwtAuthToken, () => projectId), projectId);
+        } finally {
+          await deleteAgentVaultProject({ authToken: jwtAuthToken, projectId });
+        }
+      };
+
+      test("a project with no text variables can't add global or personal ones, even with an OAuth one", async () => {
+        await withFreshProject(async (inFresh, projectId) => {
+          const expectRefused = async (scope: string) => {
+            const refused = await inFresh("POST", variablesUrl, { scope, key: "NEW_TOKEN", value: "v" });
+            expect(refused.statusCode, refused.payload).toBe(400);
+            expect(refused.json().message).toBe(AGENT_VAULT_VARIABLES_RETIRED_MESSAGE);
+          };
+          await expectRefused("global");
+          await expectRefused("personal");
+
+          await keepOAuthVariablesInUse(projectId);
+          const oauth = await inFresh("POST", variablesUrl, {
+            scope: "global",
+            type: "oauth",
+            key: "DRIVE",
+            oauth: {
+              authorizationEndpoint: "https://auth.example.com/authorize",
+              tokenEndpoint: "https://auth.example.com/token",
+              clientId: "client-123",
+              scopes: ["read"]
+            }
+          });
+          expect(oauth.statusCode, oauth.payload).toBe(200);
+          await expectRefused("global");
+
+          expect(await testDb("agent_vault_variables").where({ projectId, type: "text" })).toHaveLength(0);
+        });
+      });
+
+      test("a project with no OAuth variables can't add one, even with text variables, until it has one", async () => {
+        await withFreshProject(async (inFresh, projectId) => {
+          const addOauth = (key: string) =>
+            inFresh("POST", variablesUrl, {
+              scope: "global",
+              type: "oauth",
+              key,
+              oauth: {
+                authorizationEndpoint: "https://auth.example.com/authorize",
+                tokenEndpoint: "https://auth.example.com/token",
+                clientId: "client-123",
+                scopes: ["read"]
+              }
+            });
+
+          const refused = await addOauth("DRIVE");
+          expect(refused.statusCode, refused.payload).toBe(400);
+          expect(refused.json().message).toBe(AGENT_VAULT_OAUTH_VARIABLES_RETIRED_MESSAGE);
+
+          await keepVariablesInUse(projectId);
+          const withText = await addOauth("DRIVE");
+          expect(withText.statusCode, withText.payload).toBe(400);
+          expect(withText.json().message).toBe(AGENT_VAULT_OAUTH_VARIABLES_RETIRED_MESSAGE);
+          expect(await testDb("agent_vault_variables").where({ projectId, type: "oauth" })).toHaveLength(0);
+
+          await keepOAuthVariablesInUse(projectId);
+          const allowed = await addOauth("DRIVE");
+          expect(allowed.statusCode, allowed.payload).toBe(200);
+        });
+      });
+
+      test("a project that has a text variable, whoever owns it, can still add global and personal ones", async () => {
+        await withFreshProject(async (inFresh, projectId) => {
+          await keepVariablesInUse(projectId);
+
+          const global = await inFresh("POST", variablesUrl, { scope: "global", key: "NEW_TOKEN", value: "v" });
+          expect(global.statusCode, global.payload).toBe(200);
+          const personal = await inFresh("POST", variablesUrl, { scope: "personal", key: "MY_TOKEN", value: "v" });
+          expect(personal.statusCode, personal.payload).toBe(200);
+        });
+      });
+    });
 
     type TResolved = {
       services: {
@@ -3001,6 +3098,10 @@ describe("Agent Vault V1 Router", async () => {
     });
 
     describe("OAuth variables", async () => {
+      beforeEach(async () => {
+        await keepOAuthVariablesInUse(agentVaultProjectId);
+      });
+
       const manualOauth = {
         authorizationEndpoint: "https://auth.example.com/authorize",
         tokenEndpoint: "https://auth.example.com/token",
@@ -3102,7 +3203,10 @@ describe("Agent Vault V1 Router", async () => {
 
         const oauthOnly = await inject("GET", `${variablesUrl}?type=oauth`);
         expect(oauthOnly.statusCode).toBe(200);
-        expect((oauthOnly.json().variables as TOauthVariable[]).map((row) => row.key)).toEqual(["FILTERED_OAUTH"]);
+        expect((oauthOnly.json().variables as TOauthVariable[]).map((row) => row.key)).toEqual([
+          "FILTERED_OAUTH",
+          OAUTH_VARIABLE_IN_USE_KEY
+        ]);
 
         const textOnly = await inject("GET", `${variablesUrl}?type=text`);
         expect(textOnly.statusCode).toBe(200);
@@ -3254,6 +3358,7 @@ describe("Agent Vault V1 Router", async () => {
         .select("id");
       await testDb("agent_vault_personal_value_references").whereIn("variableId", variableIds).del();
       await testDb("agent_vault_variables").whereIn("id", variableIds).del();
+      await keepVariablesInUse(agentVaultProjectId);
     });
 
     type TResolvedService = {
@@ -3306,6 +3411,183 @@ describe("Agent Vault V1 Router", async () => {
         }
       ).service;
     };
+
+    describe("an HTTP service's OAuth settings", async () => {
+      const oauthSettings = {
+        authorizationEndpoint: "https://auth.example.com/authorize",
+        tokenEndpoint: "https://auth.example.com/token",
+        clientId: "client-123",
+        clientSecret: "client-secret-value",
+        scopes: ["read"]
+      };
+      const memberOauth = { type: "oauth", memberProvidedFields: ["credential-value"], ...oauthSettings };
+
+      type TOauthServiceRead = { id: string; name: string; credential: Record<string, unknown> };
+
+      const createOauthService = async (name: string, credential: Record<string, unknown>) => {
+        const bundle = await createAccessBundle(name);
+        const res = await inject("POST", "/api/v1/agent-vault/services", {
+          accessBundleIds: [bundle.id],
+          type: "http",
+          name,
+          hostPattern: "api.example.com",
+          credential
+        });
+        return { bundle, res };
+      };
+
+      const startMemberSignIn = (serviceId: string, extra: Record<string, unknown> = {}) =>
+        injectRaw("POST", "/api/v1/agent-vault/oauth/authorizations", {
+          projectId: agentVaultProjectId,
+          serviceId,
+          personal: true,
+          ...extra
+        });
+
+      test("a service saved before its sign-in reads not connected, and the proxy refuses it", async () => {
+        const { bundle, res } = await createOauthService("own-oauth-later", { type: "oauth", ...oauthSettings });
+        expect(res.statusCode, res.payload).toBe(200);
+        expect(res.payload).not.toContain("client-secret-value");
+        const { service } = res.json() as { service: TOauthServiceRead };
+        expect(service.credential).toMatchObject({
+          type: "oauth",
+          source: "service",
+          status: "not-connected",
+          settings: {
+            authorizationEndpoint: oauthSettings.authorizationEndpoint,
+            tokenEndpoint: oauthSettings.tokenEndpoint,
+            clientId: "client-123",
+            scopes: ["read"]
+          }
+        });
+
+        const resolve = await enrollProxy("own-oauth-later");
+        const resolved = await resolve(await mintSession(inject, bundle.name), "own-oauth-later");
+        expect(resolved).toMatchObject({ personalValuesMissing: true, credentialNotConnected: true });
+      });
+
+      // Sign-ins that fall back to Infisical's own callback need SITE_URL, which the e2e environment leaves unset, so
+      // these name a redirect URI or stop before the link is built. The unit tests cover the callback fallback.
+      test("a service's own sign-in starts through the API with no body, links to its redirect URI, and refuses an unknown or denied completion", async () => {
+        const redirectUri = "https://app.example.com/oauth/callback";
+        const { res } = await createOauthService("own-oauth-api", { type: "oauth", ...oauthSettings, redirectUri });
+        expect(res.statusCode, res.payload).toBe(200);
+        const { service } = res.json() as { service: TOauthServiceRead };
+
+        const start = await injectRaw("POST", `/api/v1/agent-vault/services/${service.id}/authorizations`);
+        expect(start.statusCode, start.payload).toBe(200);
+        const link = new URL(start.json().authorization.authorizeUrl as string);
+        expect(`${link.origin}${link.pathname}`).toBe(oauthSettings.authorizationEndpoint);
+        expect(link.searchParams.get("client_id")).toBe("client-123");
+        expect(link.searchParams.get("redirect_uri")).toBe(redirectUri);
+        const state = link.searchParams.get("state")!;
+
+        const unknown = await inject("POST", `/api/v1/agent-vault/services/${service.id}/authorizations/complete`, {
+          state: "garbage",
+          code: "some-code"
+        });
+        expect(unknown.statusCode).toBe(404);
+
+        const denied = await inject("POST", `/api/v1/agent-vault/services/${service.id}/authorizations/complete`, {
+          state,
+          error: "access_denied"
+        });
+        expect(denied.statusCode).toBe(400);
+        expect(denied.json().message).toBe("Access to 'auth.example.com' was denied, so nothing was connected.");
+      });
+
+      test("a service that leaves OAuth to members shows its settings, and a member's sign-in reaches them", async () => {
+        const { res } = await createOauthService("member-oauth-http", memberOauth);
+        expect(res.statusCode, res.payload).toBe(200);
+        expect(res.payload).not.toContain("client-secret-value");
+        const { service } = res.json() as { service: TOauthServiceRead };
+        expect(service.credential).toMatchObject({
+          type: "oauth",
+          source: "member",
+          memberProvidedFields: ["credential-value"],
+          clientId: "client-123",
+          settings: {
+            serverUrl: null,
+            authorizationEndpoint: oauthSettings.authorizationEndpoint,
+            tokenEndpoint: oauthSettings.tokenEndpoint,
+            clientId: "client-123",
+            scopes: ["read"],
+            redirectUri: null
+          }
+        });
+
+        const withServer = await startMemberSignIn(service.id, { serverUrl: "https://auth.example.com" });
+        expect(withServer.statusCode).toBe(400);
+        expect(withServer.json().message).toBe("An HTTP service has no server URL. Leave 'serverUrl' out.");
+      });
+
+      test("a service's own sign-in through the member route is refused", async () => {
+        const { res } = await createOauthService("own-oauth-not-member", { type: "oauth", ...oauthSettings });
+        expect(res.statusCode, res.payload).toBe(200);
+        const { service } = res.json() as { service: TOauthServiceRead };
+
+        const start = await startMemberSignIn(service.id);
+        expect(start.statusCode).toBe(400);
+        expect(start.json().message).toContain("doesn't leave its OAuth sign-in to members");
+      });
+
+      test("a service that leaves OAuth to members refuses tokens, a redirect URI and a missing provider", async () => {
+        const tokens = await createOauthService("member-oauth-tokens", { ...memberOauth, accessToken: "at-123" });
+        expect(tokens.res.statusCode).toBe(422);
+        expect(tokens.res.payload).toContain("Leave 'accessToken' out");
+
+        const redirect = await createOauthService("member-oauth-redirect", {
+          ...memberOauth,
+          redirectUri: "https://app.example.com/oauth/callback"
+        });
+        expect(redirect.res.statusCode).toBe(422);
+        expect(redirect.res.payload).toContain("Leave 'redirectUri' out");
+
+        const noProvider = await createOauthService("member-oauth-no-provider", {
+          type: "oauth",
+          memberProvidedFields: ["credential-value"],
+          clientId: "client-123"
+        });
+        expect(noProvider.res.statusCode).toBe(400);
+      });
+
+      test("a new token endpoint signs every member out, and new scopes keep their connections", async () => {
+        const { res } = await createOauthService("member-oauth-rebind", memberOauth);
+        expect(res.statusCode, res.payload).toBe(200);
+        const { service } = res.json() as { service: TOauthServiceRead };
+        // Connecting needs a browser sign-in at the provider, so the member's connection is written directly.
+        await testDb("agent_vault_personal_values").insert({
+          serviceId: service.id,
+          field: "credential-value",
+          userId: seedData1.id,
+          encryptedValue: Buffer.from("sealed-member-tokens"),
+          oauthConfig: JSON.stringify({ status: "connected" })
+        });
+        const connections = () => testDb("agent_vault_personal_values").where({ serviceId: service.id });
+        const patchCredential = (credential: Record<string, unknown>) =>
+          inject("PATCH", `/api/v1/agent-vault/services/${service.id}`, {
+            type: "http",
+            credential: { type: "oauth", memberProvidedFields: ["credential-value"], ...credential }
+          });
+
+        const rescoped = await patchCredential({ scopes: ["read", "write"] });
+        expect(rescoped.statusCode, rescoped.payload).toBe(200);
+        expect(await connections()).toHaveLength(1);
+
+        // The stored client secret never goes to another token endpoint, so the move needs it sent again.
+        const movedWithoutSecret = await patchCredential({ tokenEndpoint: "https://auth2.example.com/token" });
+        expect(movedWithoutSecret.statusCode).toBe(400);
+        expect(movedWithoutSecret.json().message).toContain("won't be sent there");
+        expect(await connections()).toHaveLength(1);
+
+        const moved = await patchCredential({
+          tokenEndpoint: "https://auth2.example.com/token",
+          clientSecret: "client-secret-value"
+        });
+        expect(moved.statusCode, moved.payload).toBe(200);
+        expect(await connections()).toHaveLength(0);
+      });
+    });
 
     // The caller's status for each service, as the bundle read returns it.
     const statusesOf = async (
@@ -5299,12 +5581,12 @@ describe("Agent Vault V1 Router", async () => {
           const outside = await member.as("POST", sessionsUrl, { services: ["ns-outside"] });
           expect(outside.statusCode).toBe(400);
           expect(outside.json().message).toBe(
-            "You can't use a service called 'ns-outside'. Check the name, or ask an Agent Vault admin to grant you an access bundle that holds it."
+            "You can't use a service called 'ns-outside'. Check the name, or ask an Agent Vault admin to grant you the service or an access bundle that holds it."
           );
           // An unknown name reads exactly like one out of reach.
           const unknown = await member.as("POST", sessionsUrl, { services: ["ns-no-such-service"] });
           expect(unknown.json().message).toBe(
-            "You can't use a service called 'ns-no-such-service'. Check the name, or ask an Agent Vault admin to grant you an access bundle that holds it."
+            "You can't use a service called 'ns-no-such-service'. Check the name, or ask an Agent Vault admin to grant you the service or an access bundle that holds it."
           );
 
           const minted = await member.as("POST", sessionsUrl, { services: ["ns-granted"] });
@@ -7015,7 +7297,7 @@ describe("Agent Vault V1 Router", async () => {
         // Each reaches it, through different bundles, and resolve reaches only bundles granted to both.
         const split = await mintWith(`obo-ns-split-${stamp}`);
         expect(split.statusCode).toBe(400);
-        expect(split.json().message).toContain("isn't in an access bundle granted to both");
+        expect(split.json().message).toContain("the same way. A session on behalf of a user can use only");
       } finally {
         await bot.cleanup();
         await deleteUsers([alice.userId]);
@@ -7551,7 +7833,7 @@ describe("Agent Vault V1 Router", async () => {
           // Each reaches it, through different bundles, and an agent gets only skills in bundles granted to both.
           const split = await mintWith(`obo-sk-split-${stamp}`);
           expect(split.statusCode).toBe(400);
-          expect(split.json().message).toContain("isn't in an access bundle granted to both");
+          expect(split.json().message).toContain("the same way. A session on behalf of a user can use only");
 
           const { token } = minted.json().session as { token: string };
           expect(await deliveredNames(token)).toEqual([`obo-sk-shared-${stamp}`]);
@@ -7673,7 +7955,7 @@ describe("Agent Vault V1 Router", async () => {
           replies.forEach((reply) => {
             expect(reply.statusCode).toBe(400);
             expect(reply.json().message).toBe(
-              "No access bundle in this project is granted to this machine identity. A session on behalf of a user needs at least one, even when it sends its own services or skills, so ask an Agent Vault admin to grant the machine identity a bundle."
+              "Nothing in this project is granted to this machine identity. A session on behalf of a user needs at least one access bundle, service or skill granted to it, even when it sends its own services or skills, so ask an Agent Vault admin to grant the machine identity one."
             );
           });
 
@@ -7933,7 +8215,7 @@ describe("Agent Vault V1 Router", async () => {
 
         const relabel = await bot.as("PATCH", `${sessionsUrl}/${id}`, { label: "after" });
         expect(relabel.statusCode).toBe(400);
-        expect(relabel.json().message).toContain("the user it was started on behalf of, was deleted");
+        expect(relabel.json().message).toContain("the user it was started on behalf of was deleted");
       } finally {
         await bot.cleanup();
         await deleteUsers([alice.userId]);
@@ -9199,7 +9481,11 @@ describe("Agent Vault V1 Router", async () => {
         } as never,
         licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
         resourceAuthMethodService: {} as never,
+        resourceTokenService: {} as never,
         agentVaultOauthService: {} as never,
+        oauthResourceService: {} as never,
+        sessionService: {} as never,
+        blocklistService: {} as never,
         ...overrides
       });
 
@@ -9317,7 +9603,11 @@ describe("Agent Vault V1 Router", async () => {
         } as never,
         licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
         resourceAuthMethodService: {} as never,
-        agentVaultOauthService: {} as never
+        resourceTokenService: {} as never,
+        agentVaultOauthService: {} as never,
+        oauthResourceService: {} as never,
+        sessionService: {} as never,
+        blocklistService: {} as never
       });
 
       const resolved = await resolver.resolveSession({
@@ -9581,7 +9871,11 @@ describe("Agent Vault V1 Router", async () => {
         } as never,
         licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
         resourceAuthMethodService: {} as never,
-        agentVaultOauthService: {} as never
+        resourceTokenService: {} as never,
+        agentVaultOauthService: {} as never,
+        oauthResourceService: {} as never,
+        sessionService: {} as never,
+        blocklistService: {} as never
       });
       const resolve = () =>
         resolver.resolveSession({
@@ -10899,13 +11193,13 @@ describe("Agent Vault V1 Router", async () => {
           const outside = await member.as("POST", sessionsUrl, { skills: ["ss-outside"] });
           expect(outside.statusCode).toBe(400);
           expect(outside.json().message).toBe(
-            "You can't use a skill called 'ss-outside'. Check the name, or ask an Agent Vault admin to grant you an access bundle that holds it."
+            "You can't use a skill called 'ss-outside'. Check the name, or ask an Agent Vault admin to grant you the skill or an access bundle that holds it."
           );
           // An unknown name reads exactly like one out of reach.
           const unknown = await member.as("POST", sessionsUrl, { skills: ["ss-no-such-skill"] });
           expect(unknown.statusCode).toBe(400);
           expect(unknown.json().message).toBe(
-            "You can't use a skill called 'ss-no-such-skill'. Check the name, or ask an Agent Vault admin to grant you an access bundle that holds it."
+            "You can't use a skill called 'ss-no-such-skill'. Check the name, or ask an Agent Vault admin to grant you the skill or an access bundle that holds it."
           );
 
           // Unlike a service, a member may send a skill of its own.
@@ -11053,7 +11347,7 @@ describe("Agent Vault V1 Router", async () => {
         const refused = await inject("POST", sessionsUrl, { skills: ["ss-private"] });
         expect(refused.statusCode).toBe(400);
         expect(refused.json().message).toBe(
-          "You can't use a skill called 'ss-private'. Check the name, or ask an Agent Vault admin to grant you an access bundle that holds it."
+          "You can't use a skill called 'ss-private'. Check the name, or ask an Agent Vault admin to grant you the skill or an access bundle that holds it."
         );
       });
 
@@ -11223,6 +11517,777 @@ describe("Agent Vault V1 Router", async () => {
         expect((await rowOf(live.id)).encryptedFiles).not.toBeNull();
         expect(await deliveredNames(live.token)).toEqual(["ss-live-listed", "ss-live-own"]);
       });
+    });
+  });
+
+  describe("services and skills granted on their own", async () => {
+    const servicesUrl = "/api/v1/agent-vault/services";
+    const skillsUrl = "/api/v1/agent-vault/skills";
+    const sessionsUrl = "/api/v1/agent-vault/sessions";
+    const serviceMembersUrl = (serviceId: string) => `${servicesUrl}/${serviceId}/members`;
+    const skillMembersUrl = (skillId: string) => `${skillsUrl}/${skillId}/members`;
+    const grantsOn = (resourceType: "agent-vault-service" | "agent-vault-skill", resourceId: string) =>
+      testDb("memberships").where({ scope: "resource", scopeResourceType: resourceType, scopeResourceId: resourceId });
+
+    // Skill names are unique within a project, and every test here shares the spec's project.
+    beforeEach(async () => {
+      await testDb("agent_vault_skills").where({ projectId: agentVaultProjectId }).del();
+    });
+
+    type TRequester = ReturnType<typeof agentVaultRequester>;
+    type TCreateAuditLog = (dto: { actor: unknown; orgId?: string; event: unknown }) => Promise<void>;
+
+    // The e2e plan keeps no audit logs, so the route's calls are recorded as they are made.
+    const recordAuditLogs = () => {
+      const { auditLog } = (
+        globalThis as unknown as { testServices: { auditLog: { createAuditLog: TCreateAuditLog } } }
+      ).testServices;
+      return vi.spyOn(auditLog, "createAuditLog");
+    };
+
+    // An org member added to Agent Vault as a member, who can sign in.
+    const createMemberUser = async (label: string) => {
+      const { userId } = await createUser(label);
+      await addUserMembership({ userId, orgId: seedData1.organization.id, role: OrgMembershipRole.Member });
+      const added = await inject("POST", "/api/v1/agent-vault/members", { userIds: [userId], role: "member" });
+      expect(added.statusCode, added.payload).toBe(200);
+      const token = await createUserAccessToken({ userId, orgId: seedData1.organization.id });
+      return { userId, as: agentVaultRequester(token, () => agentVaultProjectId) };
+    };
+
+    const createLooseService = async (
+      name: string,
+      credential: Record<string, unknown>,
+      accessBundleIds?: string[]
+    ) => {
+      const res = await inject("POST", servicesUrl, {
+        type: "http",
+        name,
+        hostPattern: `${name}.example.com`,
+        credential,
+        ...(accessBundleIds ? { accessBundleIds } : {})
+      });
+      expect(res.statusCode, res.payload).toBe(200);
+      return res.json().service as { id: string; name: string };
+    };
+
+    const createSkill = async (name: string) => {
+      const res = await inject("POST", skillsUrl, {
+        files: [
+          {
+            path: "SKILL.md",
+            mode: "0644",
+            contentBase64: Buffer.from(`---\nname: ${name}\ndescription: Does ${name}.\n---\nDo it.\n`).toString(
+              "base64"
+            )
+          }
+        ]
+      });
+      expect(res.statusCode, res.payload).toBe(200);
+      return res.json().skill as { id: string; name: string };
+    };
+
+    const listed = async (as: TRequester, url: string, key: "services" | "skills") => {
+      const res = await as("GET", url);
+      expect(res.statusCode, res.payload).toBe(200);
+      return res.json()[key] as { id: string; name: string; isGranted: boolean; accessBundles: unknown[] }[];
+    };
+
+    const enrollProxy = async (name: string) => {
+      const proxy = await inject("POST", "/api/v1/agent-vault/proxies", { name });
+      expect(proxy.statusCode, proxy.payload).toBe(200);
+      const { proxyToken } = proxy.json() as { proxyToken: string };
+      return async (sessionToken: string) => {
+        const res = await testServer.inject({
+          method: "POST",
+          url: "/api/v1/agent-vault/proxy/resolve",
+          headers: { authorization: `Bearer ${proxyToken}`, "x-infisical-agent-session": sessionToken }
+        });
+        expect(res.statusCode, res.payload).toBe(200);
+        return (res.json().services as { name: string }[]).map((entry) => entry.name).sort();
+      };
+    };
+
+    const deliveredSkillNames = async (sessionToken: string) => {
+      const res = await testServer.inject({
+        method: "GET",
+        url: "/api/v1/agent-vault/session/skills?includeBuiltin=false",
+        headers: { authorization: `Bearer ${sessionToken}` }
+      });
+      expect(res.statusCode, res.payload).toBe(200);
+      return (res.json().skills as { name: string }[]).map((skill) => skill.name);
+    };
+
+    test("a member granted a service on its own lists it, reads it and uses it in a session, until the grant goes", async () => {
+      const service = await createLooseService("dg-github", { type: "bearer", value: "sk-dg-github" });
+      const member = await createMemberUser("dg-service");
+      const auditLogs = recordAuditLogs();
+      try {
+        expect((await listed(member.as, `${servicesUrl}?limit=100`, "services")).map((row) => row.id)).not.toContain(
+          service.id
+        );
+        expect((await member.as("GET", `${servicesUrl}/${service.id}`)).statusCode).toBe(404);
+
+        const granted = await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId] });
+        expect(granted.statusCode, granted.payload).toBe(200);
+        expect(granted.json()).toEqual({
+          members: [{ type: "user", id: member.userId, grantedAt: expect.any(String) }],
+          skipped: []
+        });
+        expect(auditLogs).toHaveBeenCalledWith(
+          expect.objectContaining({
+            event: {
+              type: "agent-vault-service-member-add",
+              metadata: expect.objectContaining({
+                serviceId: service.id,
+                serviceName: "dg-github",
+                userId: member.userId
+              })
+            }
+          })
+        );
+        const again = await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId] });
+        expect(again.json()).toEqual({ members: [], skipped: [{ type: "user", id: member.userId }] });
+
+        const members = await inject("GET", serviceMembersUrl(service.id));
+        expect(members.statusCode, members.payload).toBe(200);
+        expect(members.json()).toMatchObject({ totalCount: 1, members: [{ type: "user", id: member.userId }] });
+        const available = await inject("GET", `${serviceMembersUrl(service.id)}/available?actorType=user&limit=100`);
+        expect(available.statusCode, available.payload).toBe(200);
+        expect((available.json().members as { id: string }[]).map((row) => row.id)).not.toContain(member.userId);
+
+        const own = await listed(member.as, `${servicesUrl}?limit=100`, "services");
+        expect(own.find((row) => row.id === service.id)).toMatchObject({ isGranted: true, accessBundles: [] });
+        expect(
+          (await listed(member.as, `${servicesUrl}?limit=100&granted=true`, "services")).map((row) => row.id)
+        ).toContain(service.id);
+        const read = await member.as("GET", `${servicesUrl}/${service.id}`);
+        expect(read.statusCode, read.payload).toBe(200);
+        expect(read.json().service).toMatchObject({ id: service.id, isGranted: true });
+
+        const minted = await member.as("POST", sessionsUrl, { services: ["dg-github"], ttl: "1h" });
+        expect(minted.statusCode, minted.payload).toBe(200);
+        const { token } = minted.json().session as { token: string };
+        const resolve = await enrollProxy("dg-service-proxy");
+        expect(await resolve(token)).toEqual(["dg-github"]);
+
+        const revoked = await inject("DELETE", serviceMembersUrl(service.id), { userIds: [member.userId] });
+        expect(revoked.statusCode, revoked.payload).toBe(200);
+        expect(revoked.json()).toEqual({ members: [{ type: "user", id: member.userId }], skipped: [] });
+        expect(auditLogs).toHaveBeenCalledWith(
+          expect.objectContaining({
+            event: expect.objectContaining({ type: "agent-vault-service-member-remove" })
+          })
+        );
+        expect(await grantsOn("agent-vault-service", service.id)).toHaveLength(0);
+
+        expect(await resolve(token)).toEqual([]);
+        expect((await member.as("GET", `${servicesUrl}/${service.id}`)).statusCode).toBe(404);
+        const refused = await member.as("POST", sessionsUrl, { services: ["dg-github"], ttl: "1h" });
+        expect(refused.statusCode).toBe(400);
+        const notHeld = await inject("DELETE", serviceMembersUrl(service.id), { userIds: [member.userId] });
+        expect(notHeld.json()).toEqual({ members: [], skipped: [{ type: "user", id: member.userId }] });
+      } finally {
+        auditLogs.mockRestore();
+        await deleteUsers([member.userId]);
+      }
+    });
+
+    test("a member granted a skill on its own lists it and gets it in a session, until the grant goes", async () => {
+      const skill = await createSkill("dg-release-notes");
+      const member = await createMemberUser("dg-skill");
+      try {
+        const granted = await inject("POST", skillMembersUrl(skill.id), { userIds: [member.userId] });
+        expect(granted.statusCode, granted.payload).toBe(200);
+
+        const own = await listed(member.as, `${skillsUrl}?limit=100`, "skills");
+        expect(own.find((row) => row.id === skill.id)).toMatchObject({ isGranted: true, accessBundles: [] });
+        const read = await member.as("GET", `${skillsUrl}/${skill.id}`);
+        expect(read.statusCode, read.payload).toBe(200);
+        expect(read.json().skill).toMatchObject({ id: skill.id, isGranted: true });
+        const files = await member.as("GET", `${skillsUrl}/${skill.id}/versions/1`);
+        expect(files.statusCode, files.payload).toBe(200);
+
+        const minted = await member.as("POST", sessionsUrl, { skills: ["dg-release-notes"], ttl: "1h" });
+        expect(minted.statusCode, minted.payload).toBe(200);
+        const { token } = minted.json().session as { token: string };
+        expect(await deliveredSkillNames(token)).toEqual(["dg-release-notes"]);
+
+        const revoked = await inject("DELETE", skillMembersUrl(skill.id), { userIds: [member.userId] });
+        expect(revoked.statusCode, revoked.payload).toBe(200);
+        expect(await deliveredSkillNames(token)).toEqual([]);
+        expect((await member.as("GET", `${skillsUrl}/${skill.id}`)).statusCode).toBe(404);
+        expect((await member.as("GET", `${skillsUrl}/${skill.id}/versions/1`)).statusCode).toBe(404);
+      } finally {
+        await deleteUsers([member.userId]);
+      }
+    });
+
+    test("revoking a service grant clears a member's personal values only once no bundle gives them the service", async () => {
+      const bundle = await createAccessBundle(`dg-values-${Date.now()}`);
+      const service = await createLooseService("dg-openai", {
+        type: "bearer",
+        memberProvidedFields: ["credential-value"]
+      });
+      const member = await createMemberUser("dg-values");
+      const valueRows = () =>
+        testDb("agent_vault_personal_values").where({ serviceId: service.id, userId: member.userId });
+      const saveToken = async () => {
+        const res = await member.as("PATCH", `${servicesUrl}/${service.id}/personal-values`, {
+          values: [{ field: "credential-value", value: "sk-mine" }]
+        });
+        expect(res.statusCode, res.payload).toBe(200);
+      };
+      try {
+        expect((await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
+          200
+        );
+        await saveToken();
+        expect(await valueRows()).toHaveLength(1);
+
+        expect((await inject("DELETE", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
+          200
+        );
+        expect(await valueRows()).toHaveLength(0);
+
+        // Through a bundle as well, the direct grant's revoke leaves the values, and the bundle's takes them.
+        expect(
+          (
+            await inject("POST", `/api/v1/agent-vault/access-bundles/${bundle.id}/services`, {
+              serviceIds: [service.id]
+            })
+          ).statusCode
+        ).toBe(200);
+        expect(
+          (
+            await inject("POST", `/api/v1/agent-vault/access-bundles/${bundle.id}/members`, {
+              userIds: [member.userId]
+            })
+          ).statusCode
+        ).toBe(200);
+        expect((await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
+          200
+        );
+        await saveToken();
+        expect((await inject("DELETE", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
+          200
+        );
+        expect(await valueRows()).toHaveLength(1);
+        expect(
+          (
+            await inject("DELETE", `/api/v1/agent-vault/access-bundles/${bundle.id}/members`, {
+              userIds: [member.userId]
+            })
+          ).statusCode
+        ).toBe(200);
+        expect(await valueRows()).toHaveLength(0);
+      } finally {
+        await deleteUsers([member.userId]);
+      }
+    });
+
+    test("deleting a service or a skill deletes its grants", async () => {
+      const service = await createLooseService("dg-doomed", { type: "passthrough" });
+      const skill = await createSkill("dg-doomed-skill");
+      const member = await createMemberUser("dg-doomed");
+      try {
+        expect((await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
+          200
+        );
+        expect((await inject("POST", skillMembersUrl(skill.id), { userIds: [member.userId] })).statusCode).toBe(200);
+        expect(await grantsOn("agent-vault-service", service.id)).toHaveLength(1);
+        expect(await grantsOn("agent-vault-skill", skill.id)).toHaveLength(1);
+
+        expect((await inject("DELETE", `${servicesUrl}/${service.id}`)).statusCode).toBe(200);
+        expect((await inject("DELETE", `${skillsUrl}/${skill.id}`)).statusCode).toBe(200);
+        expect(await grantsOn("agent-vault-service", service.id)).toHaveLength(0);
+        expect(await grantsOn("agent-vault-skill", skill.id)).toHaveLength(0);
+      } finally {
+        await deleteUsers([member.userId]);
+      }
+    });
+
+    test("removing a member from the project deletes their service and skill grants and their personal values", async () => {
+      const service = await createLooseService("dg-removed", {
+        type: "bearer",
+        memberProvidedFields: ["credential-value"]
+      });
+      const skill = await createSkill("dg-removed-skill");
+      const member = await createMemberUser("dg-removed");
+      try {
+        expect((await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
+          200
+        );
+        expect((await inject("POST", skillMembersUrl(skill.id), { userIds: [member.userId] })).statusCode).toBe(200);
+        // An uppercase spelling of the id names the same service.
+        const saved = await member.as("PATCH", `${servicesUrl}/${service.id.toUpperCase()}/personal-values`, {
+          values: [{ field: "credential-value", value: "sk-mine" }]
+        });
+        expect(saved.statusCode, saved.payload).toBe(200);
+
+        const removed = await inject("DELETE", "/api/v1/agent-vault/members", { userIds: [member.userId] });
+        expect(removed.statusCode, removed.payload).toBe(200);
+
+        expect(await grantsOn("agent-vault-service", service.id)).toHaveLength(0);
+        expect(await grantsOn("agent-vault-skill", skill.id)).toHaveLength(0);
+        expect(
+          await testDb("agent_vault_personal_values").where({ serviceId: service.id, userId: member.userId })
+        ).toHaveLength(0);
+      } finally {
+        await deleteUsers([member.userId]);
+      }
+    });
+
+    test("only an admin manages these grants, and only for members of the project", async () => {
+      const service = await createLooseService("dg-guarded", { type: "passthrough" });
+      const member = await createMemberUser("dg-guarded");
+      const outsider = await createUser("dg-outsider");
+      try {
+        await addUserMembership({
+          userId: outsider.userId,
+          orgId: seedData1.organization.id,
+          role: OrgMembershipRole.Member
+        });
+
+        const byMember = await member.as("POST", serviceMembersUrl(service.id), { userIds: [member.userId] });
+        expect(byMember.statusCode).toBe(403);
+        expect((await member.as("GET", serviceMembersUrl(service.id))).statusCode).toBe(403);
+
+        const unknownId = crypto.randomUUID();
+        const unknown = await inject("POST", serviceMembersUrl(unknownId), { userIds: [member.userId] });
+        expect(unknown.statusCode).toBe(404);
+        expect(unknown.json().message).toBe(`Service with ID '${unknownId}' not found`);
+
+        const notInProject = await inject("POST", serviceMembersUrl(service.id), { userIds: [outsider.userId] });
+        expect(notInProject.statusCode).toBe(400);
+        expect(notInProject.json().message).toBe(
+          `The user '${outsider.userId}' is not a member of this Agent Vault project. Add them under Access Control first.`
+        );
+        expect(await grantsOn("agent-vault-service", service.id)).toHaveLength(0);
+      } finally {
+        await deleteUsers([member.userId, outsider.userId]);
+      }
+    });
+
+    test("a delegation lists the services and skills a user holds on their own that the identity doesn't", async () => {
+      const shared = await createLooseService("dg-obo-shared", { type: "bearer", value: "sk-shared" });
+      const alicesOwn = await createLooseService("dg-obo-alice", { type: "bearer", value: "sk-alice" });
+      const skill = await createSkill("dg-obo-skill");
+      const bot = await createMemberIdentity(`dg-obo-bot-${Date.now()}`);
+      const alice = await createMemberUser("dg-obo-alice");
+      const names = (rows: { name: string }[]) => rows.map((row) => row.name);
+      const read = async () => {
+        const res = await inject("GET", `/api/v1/agent-vault/delegations/${bot.id}`);
+        expect(res.statusCode, res.payload).toBe(200);
+        return res.json().delegation as {
+          missingServices: { name: string }[];
+          missingSkills: { name: string }[];
+          users: { id: string; missingServices: { name: string }[]; missingSkills: { name: string }[] }[];
+        };
+      };
+      try {
+        expect(
+          (
+            await inject("POST", serviceMembersUrl(shared.id), {
+              userIds: [alice.userId],
+              machineIdentityIds: [bot.id]
+            })
+          ).statusCode
+        ).toBe(200);
+        expect((await inject("POST", serviceMembersUrl(alicesOwn.id), { userIds: [alice.userId] })).statusCode).toBe(
+          200
+        );
+        expect((await inject("POST", skillMembersUrl(skill.id), { userIds: [alice.userId] })).statusCode).toBe(200);
+        const set = await inject("PUT", `/api/v1/agent-vault/delegations/${bot.id}`, {
+          scope: "selected",
+          userIds: [alice.userId]
+        });
+        expect(set.statusCode, set.payload).toBe(200);
+
+        const before = await read();
+        const aliceRow = before.users.find((row) => row.id === alice.userId)!;
+        expect(names(aliceRow.missingServices)).toEqual(["dg-obo-alice"]);
+        expect(names(aliceRow.missingSkills)).toEqual(["dg-obo-skill"]);
+        expect(names(before.missingServices)).toEqual(["dg-obo-alice"]);
+        expect(names(before.missingSkills)).toEqual(["dg-obo-skill"]);
+
+        // A service both hold on its own reaches a session on her behalf.
+        const minted = await bot.as("POST", sessionsUrl, {
+          services: ["dg-obo-shared"],
+          onBehalfOf: { userId: alice.userId },
+          ttl: "1h"
+        });
+        expect(minted.statusCode, minted.payload).toBe(200);
+        const resolve = await enrollProxy("dg-obo-proxy");
+        expect(await resolve((minted.json().session as { token: string }).token)).toEqual(["dg-obo-shared"]);
+
+        expect(
+          (await inject("POST", serviceMembersUrl(alicesOwn.id), { machineIdentityIds: [bot.id] })).statusCode
+        ).toBe(200);
+        expect((await inject("POST", skillMembersUrl(skill.id), { machineIdentityIds: [bot.id] })).statusCode).toBe(
+          200
+        );
+        const after = await read();
+        expect(after.missingServices).toEqual([]);
+        expect(after.missingSkills).toEqual([]);
+      } finally {
+        await bot.cleanup();
+        await deleteUsers([alice.userId]);
+      }
+    });
+
+    test("both grant lists say how each member reaches the service another way", async () => {
+      const bundle = await createAccessBundle("dg-reach-bundle");
+      const service = await createLooseService("dg-reach", { type: "bearer", value: "sk-dg-reach" }, [bundle.id]);
+      const withBundle = await createMemberUser("dg-reach-bundle-user");
+      const inGroup = await createMemberUser("dg-reach-group-user");
+      const group = await createProjectGroup(agentVaultProjectId, "dg-reach-group", ProjectMembershipRole.Member);
+      try {
+        await testDb("user_group_membership").insert({ groupId: group.id, userId: inGroup.userId });
+        expect(
+          (
+            await inject("POST", `/api/v1/agent-vault/access-bundles/${bundle.id}/members`, {
+              userIds: [withBundle.userId]
+            })
+          ).statusCode
+        ).toBe(200);
+        expect(
+          (
+            await inject("POST", serviceMembersUrl(service.id), {
+              userIds: [withBundle.userId],
+              groupIds: [group.id]
+            })
+          ).statusCode
+        ).toBe(200);
+
+        type TOtherAccessRow = {
+          id: string;
+          otherAccess: { isAdmin: boolean; accessBundles: unknown[]; groups: unknown[] };
+        };
+        const rowsOf = async (url: string) => {
+          const res = await inject("GET", url);
+          expect(res.statusCode, res.payload).toBe(200);
+          return new Map((res.json().members as TOtherAccessRow[]).map((row) => [row.id, row.otherAccess]));
+        };
+
+        const granted = await rowsOf(`${serviceMembersUrl(service.id)}?limit=100`);
+        expect(granted.get(withBundle.userId)).toEqual({
+          isAdmin: false,
+          accessBundles: [{ id: bundle.id, name: bundle.name }],
+          groups: []
+        });
+        expect(granted.get(group.id)).toEqual({ isAdmin: false, accessBundles: [], groups: [] });
+
+        const candidates = await rowsOf(`${serviceMembersUrl(service.id)}/available?search=dg-reach-group-user`);
+        expect(candidates.get(inGroup.userId)).toEqual({
+          isAdmin: false,
+          accessBundles: [],
+          groups: [{ id: group.id, name: "dg-reach-group" }]
+        });
+
+        // An admin who also holds a direct grant still shows as an admin in the granted list.
+        expect(
+          (await inject("POST", serviceMembersUrl(service.id), { userIds: [seedData1.id] })).statusCode
+        ).toBe(200);
+        expect((await rowsOf(`${serviceMembersUrl(service.id)}?limit=100`)).get(seedData1.id)?.isAdmin).toBe(true);
+
+        // A group whose project role has expired no longer gives its members the service.
+        const groupMembership = await testDb("memberships")
+          .where({ scope: AccessScope.Project, scopeProjectId: agentVaultProjectId, actorGroupId: group.id })
+          .first();
+        await testDb("membership_roles")
+          .where({ membershipId: groupMembership.id })
+          .update({ isTemporary: true, temporaryAccessEndTime: new Date(Date.now() - 60_000) });
+        const afterExpiry = await rowsOf(`${serviceMembersUrl(service.id)}/available?search=dg-reach-group-user`);
+        expect(afterExpiry.get(inGroup.userId)).toEqual({ isAdmin: false, accessBundles: [], groups: [] });
+      } finally {
+        await inject("DELETE", `${servicesUrl}/${service.id}`);
+        await inject("DELETE", `/api/v1/agent-vault/access-bundles/${bundle.id}`);
+        await group.cleanup();
+        await deleteUsers([withBundle.userId, inGroup.userId]);
+      }
+    });
+
+    test("ids sent in capitals grant, skip and revoke the same member, and never let a non-member through", async () => {
+      const service = await createLooseService("dg-caps", { type: "passthrough" });
+      const member = await createMemberUser("dg-caps");
+      const { userId: outsiderId } = await createUser("dg-caps-outsider");
+      try {
+        const mixed = await inject("POST", serviceMembersUrl(service.id), {
+          userIds: [member.userId.toUpperCase(), outsiderId]
+        });
+        expect(mixed.statusCode, mixed.payload).toBe(400);
+        expect(mixed.json().message).toContain(`The user '${outsiderId}' is not a member of this Agent Vault project`);
+        expect(await grantsOn("agent-vault-service", service.id)).toHaveLength(0);
+
+        const granted = await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId.toUpperCase()] });
+        expect(granted.statusCode, granted.payload).toBe(200);
+        expect(granted.json().members).toEqual([{ type: "user", id: member.userId, grantedAt: expect.any(String) }]);
+
+        const again = await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId.toUpperCase()] });
+        expect(again.statusCode, again.payload).toBe(200);
+        expect(again.json()).toEqual({ members: [], skipped: [{ type: "user", id: member.userId }] });
+
+        const revoked = await inject("DELETE", serviceMembersUrl(service.id), {
+          userIds: [member.userId.toUpperCase()]
+        });
+        expect(revoked.statusCode, revoked.payload).toBe(200);
+        expect(revoked.json()).toEqual({ members: [{ type: "user", id: member.userId }], skipped: [] });
+        expect(await grantsOn("agent-vault-service", service.id)).toHaveLength(0);
+      } finally {
+        await inject("DELETE", `${servicesUrl}/${service.id}`);
+        await deleteUsers([member.userId, outsiderId]);
+      }
+    });
+
+    test("revoking a bundle keeps a member's personal values for a service they still hold on its own", async () => {
+      const bundle = await createAccessBundle(`dg-keep-${Date.now()}`);
+      const service = await createLooseService(
+        "dg-keep",
+        { type: "bearer", memberProvidedFields: ["credential-value"] },
+        [bundle.id]
+      );
+      const member = await createMemberUser("dg-keep");
+      const valueRows = () =>
+        testDb("agent_vault_personal_values").where({ serviceId: service.id, userId: member.userId });
+      try {
+        expect(
+          (await inject("POST", `/api/v1/agent-vault/access-bundles/${bundle.id}/members`, { userIds: [member.userId] }))
+            .statusCode
+        ).toBe(200);
+        expect((await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
+          200
+        );
+        const saved = await member.as("PATCH", `${servicesUrl}/${service.id}/personal-values`, {
+          values: [{ field: "credential-value", value: "sk-mine" }]
+        });
+        expect(saved.statusCode, saved.payload).toBe(200);
+
+        expect(
+          (
+            await inject("DELETE", `/api/v1/agent-vault/access-bundles/${bundle.id}/members`, {
+              userIds: [member.userId]
+            })
+          ).statusCode
+        ).toBe(200);
+        expect(await valueRows()).toHaveLength(1);
+
+        expect((await inject("DELETE", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
+          200
+        );
+        expect(await valueRows()).toHaveLength(0);
+      } finally {
+        await inject("DELETE", `${servicesUrl}/${service.id}`);
+        await inject("DELETE", `/api/v1/agent-vault/access-bundles/${bundle.id}`);
+        await deleteUsers([member.userId]);
+      }
+    });
+
+    test("a group whose project role has expired no longer keeps a member's personal values when their own grant goes", async () => {
+      const service = await createLooseService("dg-expired-group", {
+        type: "bearer",
+        memberProvidedFields: ["credential-value"]
+      });
+      const member = await createMemberUser("dg-expired-group");
+      const group = await createProjectGroup(agentVaultProjectId, "dg-expired-group", ProjectMembershipRole.Member);
+      await testDb("user_group_membership").insert({ groupId: group.id, userId: member.userId });
+      const valueRows = () =>
+        testDb("agent_vault_personal_values").where({ serviceId: service.id, userId: member.userId });
+      const grantOwn = async () =>
+        expect((await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
+          200
+        );
+      const revokeOwn = async () =>
+        expect((await inject("DELETE", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
+          200
+        );
+      try {
+        expect((await inject("POST", serviceMembersUrl(service.id), { groupIds: [group.id] })).statusCode).toBe(200);
+        await grantOwn();
+        const saved = await member.as("PATCH", `${servicesUrl}/${service.id}/personal-values`, {
+          values: [{ field: "credential-value", value: "sk-mine" }]
+        });
+        expect(saved.statusCode, saved.payload).toBe(200);
+
+        await revokeOwn();
+        expect(await valueRows()).toHaveLength(1);
+
+        await grantOwn();
+        const groupMembership = await testDb("memberships")
+          .where({ scope: AccessScope.Project, scopeProjectId: agentVaultProjectId, actorGroupId: group.id })
+          .first();
+        await testDb("membership_roles")
+          .where({ membershipId: groupMembership.id })
+          .update({ isTemporary: true, temporaryAccessEndTime: new Date(Date.now() - 60_000) });
+
+        await revokeOwn();
+        expect(await valueRows()).toHaveLength(0);
+      } finally {
+        await inject("DELETE", `${servicesUrl}/${service.id}`);
+        await testDb("user_group_membership").where({ groupId: group.id }).delete();
+        await group.cleanup();
+        await deleteUsers([member.userId]);
+      }
+    });
+
+    test("a grant that reached the service after its member was removed refuses them instead of granting", async () => {
+      const service = await createLooseService("dg-grant-race", { type: "bearer", value: "sk-dg-grant-race" });
+      const member = await createMemberUser("dg-grant-race");
+      // Holding the service row stops the grant after its membership check, before it writes, while the removal runs.
+      const trx = await testDb.transaction();
+      let grant: ReturnType<typeof inject> | undefined;
+      try {
+        const { rows } = await trx.raw("select pg_backend_pid() as pid");
+        await trx("agent_vault_services").where({ id: service.id }).forUpdate().first();
+
+        grant = inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId] });
+        await waitUntilBlockedBy(rows[0].pid);
+
+        const removed = await inject("DELETE", "/api/v1/agent-vault/members", { userIds: [member.userId] });
+        expect(removed.statusCode, removed.payload).toBe(200);
+        await trx.rollback();
+
+        const res = await grant;
+        expect(res.statusCode, res.payload).toBe(400);
+        expect(res.json().message).toBe(
+          `The user '${member.userId}' is no longer a member of this Agent Vault project. Add them under Access Control first.`
+        );
+        expect(await grantsOn("agent-vault-service", service.id)).toHaveLength(0);
+      } catch (err) {
+        if (!trx.isCompleted()) await trx.rollback();
+        await grant?.catch(() => undefined);
+        throw err;
+      } finally {
+        await inject("DELETE", `${servicesUrl}/${service.id}`);
+        await deleteUsers([member.userId]);
+      }
+    });
+
+    test("a member's personal variable lists a service granted to them on its own under Used By", async () => {
+      const service = await createLooseService("dg-variable", {
+        type: "bearer",
+        memberProvidedFields: ["credential-value"]
+      });
+      const member = await createMemberUser("dg-variable");
+      try {
+        expect((await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
+          200
+        );
+        const created = await member.as("POST", "/api/v1/agent-vault/variables", {
+          scope: "personal",
+          key: "DG_TOKEN",
+          value: "sk-dg"
+        });
+        expect(created.statusCode, created.payload).toBe(200);
+        const saved = await member.as("PATCH", `${servicesUrl}/${service.id}/personal-values`, {
+          values: [{ field: "credential-value", value: "{{DG_TOKEN}}" }]
+        });
+        expect(saved.statusCode, saved.payload).toBe(200);
+
+        const list = await member.as("GET", "/api/v1/agent-vault/variables?scope=personal");
+        expect(list.statusCode, list.payload).toBe(200);
+        expect(list.json().variables).toEqual([
+          expect.objectContaining({
+            key: "DG_TOKEN",
+            usedByServices: [expect.objectContaining({ id: service.id, accessBundles: [] })]
+          })
+        ]);
+      } finally {
+        await inject("DELETE", `${servicesUrl}/${service.id}`);
+        await deleteUsers([member.userId]);
+      }
+    });
+
+    test("on a user's behalf, a service or skill one side holds on its own and the other through a bundle is refused", async () => {
+      const botBundle = await createAccessBundle(`dg-mixed-bot-${Date.now()}`);
+      const bobBundle = await createAccessBundle(`dg-mixed-bob-${Date.now()}`);
+      const userDirect = await createLooseService("dg-mixed-user-direct", { type: "passthrough" }, [botBundle.id]);
+      const identityDirect = await createLooseService("dg-mixed-identity-direct", { type: "passthrough" }, [
+        bobBundle.id
+      ]);
+      const skill = await createSkill("dg-mixed-skill");
+      const bot = await createMemberIdentity(`dg-mixed-bot-${Date.now()}`);
+      const alice = await createMemberUser("dg-mixed-alice");
+      const bob = await createMemberUser("dg-mixed-bob");
+      const grantBundle = async (bundleId: string, body: Record<string, string[]>) =>
+        expect((await inject("POST", `/api/v1/agent-vault/access-bundles/${bundleId}/members`, body)).statusCode).toBe(
+          200
+        );
+      try {
+        expect(
+          (await inject("POST", `/api/v1/agent-vault/access-bundles/${botBundle.id}/skills`, { skillIds: [skill.id] }))
+            .statusCode
+        ).toBe(200);
+        // The identity reaches the first service and the skill through its bundle, and Alice through grants on them.
+        await grantBundle(botBundle.id, { machineIdentityIds: [bot.id] });
+        expect((await inject("POST", serviceMembersUrl(userDirect.id), { userIds: [alice.userId] })).statusCode).toBe(
+          200
+        );
+        expect((await inject("POST", skillMembersUrl(skill.id), { userIds: [alice.userId] })).statusCode).toBe(200);
+        // Bob reaches the second service through his bundle, and the identity through a grant on it.
+        await grantBundle(bobBundle.id, { userIds: [bob.userId] });
+        expect(
+          (await inject("POST", serviceMembersUrl(identityDirect.id), { machineIdentityIds: [bot.id] })).statusCode
+        ).toBe(200);
+        expect(
+          (
+            await inject("PUT", `/api/v1/agent-vault/delegations/${bot.id}`, {
+              scope: "selected",
+              userIds: [alice.userId, bob.userId]
+            })
+          ).statusCode
+        ).toBe(200);
+
+        const mintFor = (userId: string, body: Record<string, unknown>) =>
+          bot.as("POST", sessionsUrl, { ...body, onBehalfOf: { userId }, ttl: "1h" });
+
+        const aliceService = await mintFor(alice.userId, { services: ["dg-mixed-user-direct"] });
+        expect(aliceService.statusCode, aliceService.payload).toBe(400);
+        const aliceSkill = await mintFor(alice.userId, { skills: ["dg-mixed-skill"] });
+        expect(aliceSkill.statusCode, aliceSkill.payload).toBe(400);
+        const bobService = await mintFor(bob.userId, { services: ["dg-mixed-identity-direct"] });
+        expect(bobService.statusCode, bobService.payload).toBe(400);
+
+        // Once the identity holds Bob's bundle too, both reach the service the same way.
+        await grantBundle(bobBundle.id, { machineIdentityIds: [bot.id] });
+        const bobShared = await mintFor(bob.userId, { services: ["dg-mixed-identity-direct"] });
+        expect(bobShared.statusCode, bobShared.payload).toBe(200);
+      } finally {
+        await inject("DELETE", `${servicesUrl}/${userDirect.id}`);
+        await inject("DELETE", `${servicesUrl}/${identityDirect.id}`);
+        await inject("DELETE", `/api/v1/agent-vault/access-bundles/${botBundle.id}`);
+        await inject("DELETE", `/api/v1/agent-vault/access-bundles/${bobBundle.id}`);
+        await bot.cleanup();
+        await deleteUsers([alice.userId, bob.userId]);
+      }
+    });
+
+    test("a member of a group with the Admin role shows as an admin in both grant lists", async () => {
+      const service = await createLooseService("dg-group-admin", { type: "passthrough" });
+      const member = await createMemberUser("dg-group-admin-user");
+      const group = await createProjectGroup(agentVaultProjectId, "dg-group-admin", ProjectMembershipRole.Admin);
+      try {
+        await testDb("user_group_membership").insert({ groupId: group.id, userId: member.userId });
+        const otherAccessOf = async (url: string) => {
+          const res = await inject("GET", url);
+          expect(res.statusCode, res.payload).toBe(200);
+          return (res.json().members as { id: string; otherAccess: { isAdmin: boolean } }[]).find(
+            (row) => row.id === member.userId
+          )?.otherAccess;
+        };
+
+        expect(
+          await otherAccessOf(`${serviceMembersUrl(service.id)}/available?search=dg-group-admin-user`)
+        ).toMatchObject({ isAdmin: true });
+        expect((await inject("POST", serviceMembersUrl(service.id), { userIds: [member.userId] })).statusCode).toBe(
+          200
+        );
+        expect(await otherAccessOf(`${serviceMembersUrl(service.id)}?limit=100`)).toMatchObject({ isAdmin: true });
+      } finally {
+        await inject("DELETE", `${servicesUrl}/${service.id}`);
+        await group.cleanup();
+        await deleteUsers([member.userId]);
+      }
     });
   });
 
@@ -12330,7 +13395,11 @@ describe("Agent Vault V1 Router", async () => {
           } as never,
           licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
           resourceAuthMethodService: {} as never,
-          agentVaultOauthService: {} as never
+          resourceTokenService: {} as never,
+          agentVaultOauthService: {} as never,
+          oauthResourceService: {} as never,
+          sessionService: {} as never,
+          blocklistService: {} as never
         });
         const resolve = () =>
           resolver.resolveSession({
@@ -12434,7 +13503,11 @@ describe("Agent Vault V1 Router", async () => {
           } as never,
           licenseService: { getPlan: () => Promise.resolve(planWith({ agentVaultByoS3: true })) } as never,
           resourceAuthMethodService: {} as never,
-          agentVaultOauthService: {} as never
+          resourceTokenService: {} as never,
+          agentVaultOauthService: {} as never,
+          oauthResourceService: {} as never,
+          sessionService: {} as never,
+          blocklistService: {} as never
         });
         const resolve = () =>
           resolver.resolveSession({

@@ -103,10 +103,11 @@ const DEFAULT_ROLE = "member";
 const useRoleChoices = (product: Product | undefined, targets: MembershipProject[]) => {
   const singleTarget = targets.length === 1 ? targets[0].id : "";
   const { data: singleRoles } = useV4Adapter("access").useProjectRoles(
-    product?.roles ? "" : singleTarget
+    product?.roles && !product.hasCustomRoles ? "" : singleTarget
   );
+  if (singleTarget && singleRoles && (!product?.roles || product.hasCustomRoles))
+    return roleOptions(singleRoles);
   if (product?.roles) return [...product.roles];
-  if (singleTarget && singleRoles) return roleOptions(singleRoles);
   return builtInProjectRoles(product?.type);
 };
 

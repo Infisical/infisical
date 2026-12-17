@@ -215,9 +215,7 @@ export const NotificationDropdown = () => {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel variant="outline" disabled={isClearingAll}>
-              Cancel
-            </AlertDialogCancel>
+            <AlertDialogCancel disabled={isClearingAll}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant="danger"
               isPending={isClearingAll}

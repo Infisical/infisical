@@ -1,0 +1,5 @@
+category: known-issue
+impactLevel: low
+title: Agent Vault services not yet signed in to OAuth on the previous version
+description: An Agent Vault service can now be saved with OAuth settings before anyone signs it in, and shows Not Connected until then. Pods still on the previous version, during the rolling deploy or after a rollback, forward requests to such a service without an OAuth token instead of refusing them.
+action: Wait until every pod runs the new version before saving Agent Vault services that aren't signed in yet. Before rolling back, sign in or delete any Agent Vault service that shows Not Connected.

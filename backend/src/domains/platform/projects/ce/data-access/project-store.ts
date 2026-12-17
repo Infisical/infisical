@@ -21,6 +21,7 @@ const UNCOUNTED_WORKSPACE_TYPES = [
   ProjectType.SecretScanning,
   ProjectType.PAM,
   ProjectType.AgentVault,
+  ProjectType.IacManagement,
   // Removed products, rows kept (see migration 20260729150000) but they shouldn't use workspace quota.
   "ssh",
   "ai"

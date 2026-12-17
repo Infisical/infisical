@@ -2,9 +2,12 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 
 import {
   AgentVaultCredentialType,
+  AgentVaultMcpTransport,
+  AgentVaultProxyType,
   AgentVaultServiceType,
   AgentVaultTrafficPolicy
 } from "../agent-vault/agent-vault-enums";
+import { TAgentVaultResolvedResponseMasking } from "../agent-vault/agent-vault-response-masking-schemas";
 
 export type TAgentVaultProxyScoped = { projectId: string; ctx: TActorContext };
 
@@ -13,6 +16,8 @@ export type TAgentVaultProxyConfig = {
   trafficPolicy: AgentVaultTrafficPolicy.AnyHost | AgentVaultTrafficPolicy.BundleHosts;
   allowedHosts: string | null;
   pollInterval: number;
+  // Set only for an MCP gateway, and null for one when Infisical has no SITE_URL to name as its authorization server.
+  mcp: { publicUrl: string; authorizationServer: string } | null;
 };
 
 export type TListProxiesDTO = TAgentVaultProxyScoped & {
@@ -48,6 +53,7 @@ export type TBootstrapProxyDTO = {
   proxyId: string;
   tokenVersion: number;
   servedCaCertificate?: string;
+  type?: AgentVaultProxyType;
 };
 
 export type TProxyRootCa = {
@@ -60,10 +66,16 @@ export type THeartbeatDTO = {
   tokenVersion: number;
 };
 
-export type TAuthorizeSessionDTO = {
+// The session a proxy asks about by its agv_ token, or an MCP gateway by the access token an app signed in for.
+// Exactly one is set.
+export type TAgentVaultSessionSelector = {
+  sessionToken?: string;
+  accessToken?: string;
+};
+
+export type TAuthorizeSessionDTO = TAgentVaultSessionSelector & {
   proxyId: string;
   orgId: string;
-  sessionToken: string;
 };
 
 export type TGetSessionSkillsDTO = {
@@ -87,12 +99,13 @@ export type TRevokeSessionByTokenDTO = {
 
 export type TResolveSessionDTO = TAuthorizeSessionDTO & {
   hasSessionLogKey: boolean;
+  // A proxy that doesn't mask responses gets every service with masking rules with no allowed methods.
+  supportsResponseMasking?: boolean;
 };
 
-export type TRefreshCredentialDTO = {
+export type TRefreshCredentialDTO = TAgentVaultSessionSelector & {
   proxyId: string;
   orgId: string;
-  sessionToken: string;
   serviceId: string;
   // The host pattern of the cached service the proxy injected the rejected token into.
   hostPattern: string;
@@ -123,6 +136,8 @@ export type TResolvedService = {
   allowedMethods: string[] | null;
   allowedPathPrefixes: string[] | null;
   allowedTools: string[] | null;
+  // Where an MCP service's server is and how to talk to it, for an MCP gateway. Null for other types.
+  mcp?: { serverUrl: string; transport: AgentVaultMcpTransport } | null;
   credential:
     | {
         type: AgentVaultCredentialType.Bearer;
@@ -144,9 +159,13 @@ export type TResolvedService = {
   // The OAuth variable a session's own service used was deleted. Sent with personalValuesMissing, so a proxy that
   // predates this flag refuses the service too.
   credentialRemoved?: boolean;
-  // The OAuth variable the service sends isn't signed in. Sent with personalValuesMissing, so a proxy that predates
-  // this flag refuses the service too.
+  // The OAuth sign-in the service sends, its own or an OAuth variable's, isn't signed in. Sent with
+  // personalValuesMissing, so a proxy that predates this flag refuses the service too.
   credentialNotConnected?: boolean;
+  // Set on every service resolve returns; absent only before its last step adds it. Null masks nothing.
+  responseMasking?: TAgentVaultResolvedResponseMasking | null;
+  // The stored masking rules couldn't be read. Only a proxy that masks gets it; any other gets no allowed methods.
+  responseMaskingUnavailable?: boolean;
   // Some of the credential is each member's own, so a rejection is theirs to fix, not the admin's.
   memberProvided: boolean;
   // The bundle the service came from. Null for a service sent inline with the session and for one it lists by name.

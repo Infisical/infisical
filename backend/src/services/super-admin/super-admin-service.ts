@@ -1,7 +1,9 @@
-import { AccessScope, IdentityAuthMethod, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
+import { AccessScope, OrgMembershipRole, OrgMembershipStatus } from "@app/db/schemas";
 import type { TEmailDomainService } from "@app/domains/domains";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { Actor } from "@app/domains/platform/access-control/ce/module";
+import { TAlertRecipientService } from "@app/domains/platform/alerting/ce/module";
+import type { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import {
   LoginMethod,
   ReadFrom,
@@ -16,6 +18,7 @@ import {
   TLicenseService,
   TUsageMeteringService
 } from "@app/domains/platform/license/ce/module";
+import { AccessTokenPolicy, TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TOrgUserMembershipService } from "@app/domains/platform/organizations/ce/module";
 import type { TAccountDeletionService, TSessionIssuanceService } from "@app/domains/platform/user-accounts/ce/module";
 import {
@@ -24,32 +27,27 @@ import {
   TokenType,
   UserAliasType
 } from "@app/domains/platform/user-accounts/ce/module";
+import { TMicrosoftTeamsIntegrationService } from "@app/domains/platform/workflow-integrations/ce/module";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { TEmailDomainDALFactory } from "@app/ee/services/email-domain/email-domain-dal";
 import { TEventBusService } from "@app/ee/services/event-bus/event-bus-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { TPamSessionDALFactory } from "@app/ee/services/pam-session/pam-session-dal";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { TIp } from "@app/lib/ip";
+import { IPType } from "@app/lib/ip";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { OrgServiceActor } from "@app/lib/types";
 import { isDisposableEmail, sanitizeEmail, validateEmail } from "@app/lib/validator";
 import { assertPasswordNotBreached } from "@app/lib/validator/breached-password";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 
-import { TAlertChannelRecipientDALFactory } from "../alert/alert-channel-recipient-dal";
-import { TIdentityAccessTokenServiceFactory } from "../identity-access-token/identity-access-token-service";
-import { TIdentityTokenAuthDALFactory } from "../identity-token-auth/identity-token-auth-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TProjectAccessRevokeServiceFactory } from "../membership/project-access-revoke-service";
-import { TMicrosoftTeamsServiceFactory } from "../microsoft-teams/microsoft-teams-service";
 import { TOrgDALFactory } from "../org/org-dal";
 import { deleteOrgMembershipsFn } from "../org/org-fns";
 import { TOrgServiceFactory } from "../org/org-service";
@@ -72,17 +70,15 @@ import {
 } from "./super-admin-types";
 
 type TSuperAdminServiceFactoryDep = {
-  identityDAL: TIdentityDALFactory;
-  identityTokenAuthDAL: TIdentityTokenAuthDALFactory;
-  identityAccessTokenService: Pick<TIdentityAccessTokenServiceFactory, "issueIdentityAccessToken">;
+  identityService: Pick<TIdentityService, "within" | "findById" | "searchByName">;
   orgDAL: TOrgDALFactory;
   instanceConfigService: TInstanceConfigService;
   userDAL: TUserDALFactory;
   membershipUserDAL: TMembershipUserDALFactory;
   membershipRoleDAL: TMembershipRoleDALFactory;
-  alertChannelRecipientDAL: Pick<TAlertChannelRecipientDALFactory, "pruneOutOfScopeRecipients" | "deleteByPrincipals">;
+  alertRecipientService: Pick<TAlertRecipientService, "within">;
   pamSessionDAL: Pick<TPamSessionDALFactory, "findLiveByOrgAndUserIds" | "update">;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPAMConnectionDetails">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPAMConnectionDetails" | "withProxy">;
   eventBusService: Pick<TEventBusService, "publish">;
   userAliasDAL: Pick<TUserAliasDALFactory, "findOne" | "delete">;
   projectAccessRevokeService: Pick<TProjectAccessRevokeServiceFactory, "revokeActorsInOrgs">;
@@ -99,7 +95,7 @@ type TSuperAdminServiceFactoryDep = {
   keyStore: Pick<TKeyStoreFactory, "getItem">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
-  microsoftTeamsService: Pick<TMicrosoftTeamsServiceFactory, "initializeTeamsBot">;
+  microsoftTeamsIntegrationService: TMicrosoftTeamsIntegrationService;
   invalidateCacheQueue: TInvalidateCacheQueueFactory;
   smtpService: Pick<TSmtpService, "sendMail">;
   oneTimeTokenService: Pick<TOneTimeTokenService, "issue">;
@@ -112,7 +108,6 @@ export type TSuperAdminServiceFactory = ReturnType<typeof superAdminServiceFacto
 export const superAdminServiceFactory = ({
   instanceConfigService,
   userDAL,
-  identityDAL,
   orgDAL,
   userAliasDAL,
   emailDomainDAL,
@@ -123,17 +118,16 @@ export const superAdminServiceFactory = ({
   kmsRootKeyService,
   licenseService,
   usageMeteringService,
-  identityAccessTokenService,
-  identityTokenAuthDAL,
-  microsoftTeamsService,
+  identityService,
+  microsoftTeamsIntegrationService,
   invalidateCacheQueue,
   smtpService,
   oneTimeTokenService,
   membershipUserDAL,
   membershipRoleDAL,
-  alertChannelRecipientDAL,
+  alertRecipientService,
   pamSessionDAL,
-  gatewayV2Service,
+  gatewayConnectionService,
   eventBusService,
   projectAccessRevokeService,
   orgUserMembershipService,
@@ -197,10 +191,10 @@ export const superAdminServiceFactory = ({
         readFrom: ReadFrom.Primary
       });
       if (credentials.isComplete()) {
-        await microsoftTeamsService.initializeTeamsBot({
-          botAppId: credentials.appId,
-          botAppPassword: credentials.clientSecret,
-          lastUpdatedAt: configUpdatedAt
+        microsoftTeamsIntegrationService.reinitializeBot({
+          appId: credentials.appId,
+          clientSecret: credentials.clientSecret,
+          configUpdatedAt
         });
       }
     }
@@ -335,7 +329,11 @@ export const superAdminServiceFactory = ({
         tx
       );
 
-      const newIdentity = await identityDAL.create({ name: "Instance Admin Identity", orgId: newOrganization.id }, tx);
+      const machineIdentities = identityService.within(sealKnexTransaction(tx));
+      const newIdentity = await machineIdentities.createIdentity({
+        name: "Instance Admin Identity",
+        orgId: newOrganization.id
+      });
       await orgUserMembershipService.within(sealKnexTransaction(tx)).addMember({
         orgId: newOrganization.id,
         actor: Actor.identity(newIdentity.id),
@@ -343,45 +341,22 @@ export const superAdminServiceFactory = ({
         customRoleIds: new Map()
       });
 
-      const tokenAuth = await identityTokenAuthDAL.create(
-        {
-          identityId: newIdentity.id,
-          accessTokenMaxTTL: 0,
+      const { accessToken } = await machineIdentities.attachTokenAuth({
+        identity: newIdentity,
+        policy: AccessTokenPolicy.restore({
           accessTokenTTL: 0,
+          accessTokenMaxTTL: 0,
           accessTokenNumUsesLimit: 0,
-          accessTokenTrustedIps: JSON.stringify([
-            {
-              type: "ipv4",
-              prefix: 0,
-              ipAddress: "0.0.0.0"
-            },
-            {
-              type: "ipv6",
-              prefix: 0,
-              ipAddress: "::"
-            }
-          ])
-        },
-        tx
-      );
-
-      // Issue through the standard path so the JWT carries an exp claim; a
-      // hand-rolled no-exp token is rejected as over max age since the legacy
-      // token cutoff (LEGACY_IDENTITY_ACCESS_TOKEN_EXPIRATION_ENFORCED_AT).
-      const { accessToken } = await identityAccessTokenService.issueIdentityAccessToken({
-        identityId: newIdentity.id,
-        identityName: newIdentity.name,
-        authMethod: IdentityAuthMethod.TOKEN_AUTH,
+          accessTokenPeriod: 0,
+          accessTokenTrustedIps: [
+            { type: IPType.IPV4, prefix: 0, ipAddress: "0.0.0.0" },
+            { type: IPType.IPV6, prefix: 0, ipAddress: "::" }
+          ]
+        }),
+        tokenName: "Instance Admin Token",
         orgId: newOrganization.id,
         rootOrgId: newOrganization.id,
-        parentOrgId: newOrganization.id,
-        subOrganizationId: newOrganization.id,
-        accessTokenTTL: Number(tokenAuth.accessTokenTTL),
-        accessTokenMaxTTL: Number(tokenAuth.accessTokenMaxTTL),
-        accessTokenNumUsesLimit: Number(tokenAuth.accessTokenNumUsesLimit),
-        accessTokenPeriod: 0,
-        accessTokenTrustedIps: tokenAuth.accessTokenTrustedIps as TIp[],
-        persistToPg: { tx, name: "Instance Admin Token" }
+        parentOrgId: newOrganization.id
       });
 
       await instanceConfig.completeSetup({ closeSignUp: !appCfg.isCloud, adminIdentityId: newIdentity.id });
@@ -389,7 +364,7 @@ export const superAdminServiceFactory = ({
       return {
         userInfo: { user: { ...newUser, hashedPassword: null }, enc: userEnc },
         organization: newOrganization,
-        identity: newIdentity,
+        identity: newIdentity.toJSON(),
         credentials: { token: accessToken }
       };
     });
@@ -428,7 +403,7 @@ export const superAdminServiceFactory = ({
 
     const user = await userDAL.transaction(async (tx) => {
       const deletion = await deleteUsersInTransaction(
-        { accountDeletionService, alertChannelRecipientDAL, pamSessionDAL, gatewayV2Service, eventBusService },
+        { accountDeletionService, alertRecipientService, pamSessionDAL, gatewayConnectionService, eventBusService },
         { userIds: [userId], orgIds: orgMemberships.map((m) => m.scopeOrgId), tx }
       );
       sendPamCancellations = deletion.sendPamCancellations;
@@ -453,7 +428,7 @@ export const superAdminServiceFactory = ({
 
     const users = await userDAL.transaction(async (tx) => {
       const deletion = await deleteUsersInTransaction(
-        { accountDeletionService, alertChannelRecipientDAL, pamSessionDAL, gatewayV2Service, eventBusService },
+        { accountDeletionService, alertRecipientService, pamSessionDAL, gatewayConnectionService, eventBusService },
         { userIds, orgIds: orgMemberships.map((m) => m.scopeOrgId), tx }
       );
       sendPamCancellations = deletion.sendPamCancellations;
@@ -467,8 +442,8 @@ export const superAdminServiceFactory = ({
   };
 
   const deleteIdentitySuperAdminAccess = async (identityId: string) => {
-    const identity = await requestMemoize(requestMemoKeys.identityFindById(identityId), () =>
-      identityDAL.findById(identityId)
+    const identity = await requestMemoize(requestMemoKeys.identityFindById(identityId), async () =>
+      (await identityService.findById(identityId))?.toJSON()
     );
     if (!identity) {
       throw new NotFoundError({ name: "Identity", message: "Identity not found" });
@@ -687,17 +662,12 @@ export const superAdminServiceFactory = ({
   };
 
   const getIdentities = async ({ offset, limit, searchTerm }: TAdminGetIdentitiesDTO) => {
-    const result = await identityDAL.getIdentitiesByFilter({
-      limit,
-      offset,
-      searchTerm,
-      sortBy: "name"
-    });
+    const result = await identityService.searchByName({ limit, offset, searchTerm });
     const { adminIdentityIds } = await instanceConfigService.getSettings();
 
     return {
       identities: result.identities.map((identity) => ({
-        ...identity,
+        ...identity.toJSON(),
         isInstanceAdmin: Boolean(adminIdentityIds?.includes(identity.id))
       })),
       total: result.total

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -59,6 +59,12 @@ import { useValueLoader } from "../../bridge/values";
 import { type LoadedValues, valueKey } from "../../bridge/view-model";
 import { readableValue, type Resource, type Secret } from "../../secrets-model";
 import { childPath, folderExists } from "../flows/shared";
+import {
+  countBucket,
+  flowOutcome,
+  type FlowSession,
+  useOverviewAnalytics
+} from "../overview-analytics";
 import { useManagedBlock } from "../row-actions/permissions";
 import type { OverlayHostProps } from "../row-actions/types";
 import { CopySecretsProperties } from "./copy-secrets-properties";
@@ -231,6 +237,24 @@ function CopySecretsSession({
   onCompleted
 }: Props & { invocation: CopySecretsInvocation }) {
   const { project } = scope;
+  const overviewAnalytics = useOverviewAnalytics();
+  const copySession = useRef<FlowSession>(undefined);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    copySession.current ??= overviewAnalytics.open({
+      action: "copy",
+      resourceType: "mixed",
+      source: invocation.origin === "toolbar" ? "menu" : invocation.origin,
+      destination: "environment"
+    });
+    return () => {
+      mounted.current = false;
+      queueMicrotask(() => {
+        if (!mounted.current) copySession.current?.cancel();
+      });
+    };
+  }, []);
   const blockFor = useManagedBlock(project);
   const loader = useValueLoader();
   const environments = scope.environments.map(({ value, label }) => ({
@@ -400,7 +424,6 @@ function CopySecretsSession({
     destinationSecrets,
     requestGroups
   });
-  const hasDestinationConflicts = conflictingSecrets.length > 0;
   const disabledReason = (() => {
     if (!sourceEnvironmentSlug || !destinationEnvironmentSlug)
       return "Choose source and destination environments";
@@ -433,6 +456,9 @@ function CopySecretsSession({
   }) => {
     const skippedIds = new Set(skippedSecretIds);
     const copiedSecretIds = selectedIds.filter((id) => !skippedIds.has(id));
+    const finish = copySession.current?.submit({
+      countBucket: countBucket(copiedSecretIds.length + selectedFolderPaths.length)
+    });
     const copyRequestGroups = requestGroups
       .map((group) => ({
         ...group,
@@ -452,6 +478,7 @@ function CopySecretsSession({
       (source) => valueOfSource(source, loadedValues) === undefined
     );
     if (unavailable) {
+      finish?.("failed");
       onToast("bad", {
         title: `Could not read ${unavailable.name}`,
         description: "Nothing was copied."
@@ -474,7 +501,8 @@ function CopySecretsSession({
       if (result.changed)
         onApply((current) => run(current).next, {
           title: "Some items were copied before the copy stopped"
-        });
+        }).then((saved) => finish?.(saved ? "partial-response" : "failed"));
+      else finish?.("failed");
       onToast("bad", { title: result.error, description: "No further items were copied." });
       return;
     }
@@ -494,11 +522,21 @@ function CopySecretsSession({
     if (skippedCount > 0 && copiedSecretIds.length > 0) {
       notificationText += `; ${skippedCount} ${skippedCount === 1 ? "conflict" : "conflicts"} skipped`;
     }
-    if (result.changed)
-      onApply((current) => run(current).next, {
-        title: notificationText
-      });
-    else onToast("neutral", { title: notificationText });
+    if (result.changed) {
+      let approvalOnly = false;
+      onApply(
+        (current) => run(current).next,
+        { title: notificationText },
+        {
+          onApplied: (outcome) => {
+            ({ approvalOnly } = outcome);
+          }
+        }
+      ).then((saved) => finish?.(flowOutcome(saved, approvalOnly)));
+    } else {
+      finish?.("empty", { countBucket: "0" });
+      onToast("neutral", { title: notificationText });
+    }
     onCompleted?.();
     onClose();
   };
@@ -643,13 +681,6 @@ function CopySecretsSession({
                       onChange={(event) => setDestinationPath(event.target.value)}
                     />
                   </div>
-                  {hasDestinationConflicts && (
-                    <SmallText muted aria-live="polite">
-                      {shouldOverwrite
-                        ? "Existing destination keys will be overwritten."
-                        : "Choose whether to overwrite or skip conflicting keys when you copy."}
-                    </SmallText>
-                  )}
                 </div>
                 <div className={styles.sideContent}>
                   {destinationEnvironmentSlug ? (

@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle
 } from "@app/components/v3";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { useTimedReset } from "@app/hooks";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 
@@ -45,7 +46,7 @@ const Content = ({ secretValue, onClose }: ContentProps) => {
           variant="project"
           onClick={async () => {
             try {
-              await navigator.clipboard.writeText(secretValue);
+              await copyToClipboard(secretValue);
               setCopyText("Copied");
             } catch {
               createNotification({

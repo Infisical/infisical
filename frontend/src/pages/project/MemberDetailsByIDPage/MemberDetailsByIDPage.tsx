@@ -13,7 +13,7 @@ import {
 
 import { AssumePrivilegesDialog } from "@app/components/assume-privileges";
 import { CustomRolesUpgradeIntent, UpgradeGate } from "@app/components/license/UpgradeGate";
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
@@ -223,8 +223,8 @@ export const Page = () => {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem
-                      onClick={() => {
-                        navigator.clipboard.writeText(membershipDetails.user.id);
+                      onClick={async () => {
+                        if (!(await copyToClipboardOrNotify(membershipDetails.user.id))) return;
                         createNotification({
                           text: "User ID copied to clipboard",
                           type: "info"

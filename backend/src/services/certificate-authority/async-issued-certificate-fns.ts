@@ -15,7 +15,8 @@ import { TPkiSyncQueueFactory } from "../pki-sync/pki-sync-queue";
 import {
   addRenewedCertificateToSyncs,
   queueCertificateFilterReconcile,
-  syncRenewedCertificate
+  syncRenewedCertificate,
+  TRenewedCertificateSyncDAL
 } from "../pki-sync/pki-sync-utils";
 
 export type TAsyncIssuedCertificateSettingsDeps = {
@@ -23,14 +24,7 @@ export type TAsyncIssuedCertificateSettingsDeps = {
   certificateProfileDAL?: Pick<TCertificateProfileDALFactory, "findByIdWithConfigs">;
   pkiApplicationProfileDAL?: Pick<TPkiApplicationProfileDALFactory, "findOneByApplicationAndProfile">;
   apiEnrollmentConfigDAL?: Pick<TApiEnrollmentConfigDALFactory, "findById">;
-  certificateSyncDAL: Pick<
-    TCertificateSyncDALFactory,
-    | "findPkiSyncIdsByCertificateId"
-    | "addCertificates"
-    | "findByPkiSyncAndCertificate"
-    | "updateSyncMetadata"
-    | "primaryNode"
-  >;
+  certificateSyncDAL: TRenewedCertificateSyncDAL & Pick<TCertificateSyncDALFactory, "primaryNode">;
   pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
 };
@@ -94,9 +88,10 @@ export const applyAsyncIssuedCertificateSettings = async (
         });
         const cert = await certificateDAL.findById(issuedCertificateId, certificateDAL.primaryNode());
         if (cert && !cert.renewBeforeDays) {
+          const actualTtl = certificateSpanToTtl(new Date(cert.notBefore), new Date(cert.notAfter)) ?? ttl;
           const finalRenewBeforeDays = calculateFinalRenewBeforeDays(
             { apiConfig: effectiveApiConfig },
-            ttl ?? certificateSpanToTtl(new Date(cert.notBefore), new Date(cert.notAfter)),
+            actualTtl,
             new Date(cert.notAfter)
           );
           if (finalRenewBeforeDays !== undefined) {
