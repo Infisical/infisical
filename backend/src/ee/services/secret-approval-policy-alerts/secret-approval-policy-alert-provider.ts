@@ -38,7 +38,8 @@ import { TSecretApprovalPolicyAlertDALFactory } from "./secret-approval-policy-a
 const EventConditionSchema = z.object({}).strict().nullish();
 
 // Every request event names the request's step. The requested event fires again as each later step starts.
-const RequestEventPayloadSchema = z.object({ stepNumber: z.number().int().min(1) });
+// Pods of the previous release name no step during a rolling deploy, and sent that event only for a new request.
+const RequestEventPayloadSchema = z.object({ stepNumber: z.number().int().min(1).default(1) });
 
 export type TApprovalRequestTarget = {
   requestId: string;

@@ -108,11 +108,21 @@ describe("secretAccessPolicyAlertProviderFactory", () => {
     ]);
   });
 
-  test("refuses an event that doesn't name the request's step", async () => {
+  test("reads an event without a step, as pods of the previous release emit, as step 1", async () => {
+    const [target] = await secretAccessPolicyAlertProviderFactory(buildDeps()).findEventTargets({
+      ...SCOPE,
+      payload: {},
+      eventType: SecretAccessRequestEvent.Requested,
+      targetIds: ["req-1"]
+    });
+    expect(target.stepNumber).toBe(1);
+  });
+
+  test("refuses an event whose step isn't a step number", async () => {
     await expect(
       secretAccessPolicyAlertProviderFactory(buildDeps()).findEventTargets({
         ...SCOPE,
-        payload: {},
+        payload: { stepNumber: 0 },
         eventType: SecretAccessRequestEvent.Requested,
         targetIds: ["req-1"]
       })

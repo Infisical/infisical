@@ -55,8 +55,8 @@ const buildApproversChannel = (projectId: string): TChannelForm => ({
   recipients: [{ principalType: AlertPrincipalType.Approvers, principalId: projectId }]
 });
 
-// Approvers are emailed only through alerts, so a new policy starts with them on.
-const newPolicyDrafts = (resourceType: AlertResourceType, projectId: string): EventDrafts =>
+// Approvers are emailed only through alerts, so a policy that gains approvers starts with them on.
+const approverDrafts = (resourceType: AlertResourceType, projectId: string): EventDrafts =>
   Object.fromEntries(
     ALERT_RESOURCE_EVENT_TYPES[resourceType]
       .filter((event) => APPROVER_ALERT_EVENT_TYPES.includes(event))
@@ -144,17 +144,20 @@ const PolicyAlertsReview = ({
 };
 
 // policyId is the policy being edited; without it the alerts belong to a policy that's still being created.
-// A delegated policy has no approvers in Infisical, so a new one starts with no alerts.
+// A delegated policy has no approvers in Infisical, so only a new policy, or one saved as delegated
+// (wasDelegated) and switched to Infisical approvers, gains approvers and starts with their alerts.
 export const usePolicyAlerts = ({
   projectId,
   resourceType,
   policyId,
-  isDelegated
+  isDelegated,
+  wasDelegated
 }: {
   projectId: string;
   resourceType: AlertResourceType;
   policyId?: string;
   isDelegated?: boolean;
+  wasDelegated?: boolean;
 }) => {
   const settings = useV4Adapter("certManagerSettings");
   const createAlert = settings.useCreateAlert();
@@ -173,9 +176,10 @@ export const usePolicyAlerts = ({
   const [errors, setErrors] = useState<Partial<Record<AlertEventType, TFieldErrors>>>({});
   // Someone who can't edit policies can't save their alerts, so they get no defaults. Memoized so the default
   // channels keep their uid between renders.
+  const gainsApprovers = !isDelegated && (!policyId || Boolean(wasDelegated));
   const defaults = useMemo(
-    () => (policyId || isDelegated || !canEdit ? {} : newPolicyDrafts(resourceType, projectId)),
-    [policyId, isDelegated, canEdit, resourceType, projectId]
+    () => (gainsApprovers && canEdit ? approverDrafts(resourceType, projectId) : {}),
+    [gainsApprovers, canEdit, resourceType, projectId]
   );
   // A cached list can predate another admin's change, and saving on top of it would undo that change, so the
   // query refetches on every open and the snapshot waits for that fetch.
@@ -358,8 +362,13 @@ export const usePolicyAlerts = ({
     ),
     isDirty,
     save,
+    // Saved alerts keep what was set, and every other event goes back to its default.
     reset: () => {
-      setDrafts({});
+      setDrafts(
+        Object.fromEntries(
+          eventTypes.filter((event) => baseline?.[event]).map((event) => [event, drafts[event]])
+        )
+      );
       setErrors({});
     }
   };

@@ -546,8 +546,17 @@ const Form = ({
     if (!isDelegated && !sequenceApproversFieldArray.fields.length) {
       sequenceApproversFieldArray.append(getEmptyApprovalStep());
     }
-    if (!isEditMode) {
-      setValue("alerts", newPolicyAlerts(PolicyType.AccessPolicy, isDelegated));
+    // A new policy, or one saved as delegated, takes its workflow's default for every event without a saved alert,
+    // so a policy switched to Infisical approvers emails them like a new one would. Saved alerts keep what was set.
+    if (!isEditMode || editValues?.delegatedApproval) {
+      const current = getValues("alerts");
+      setValue(
+        "alerts",
+        newPolicyAlerts(PolicyType.AccessPolicy, isDelegated).map(
+          (alert) =>
+            current.find((item) => item.saved && item.eventType === alert.eventType) ?? alert
+        )
+      );
     }
   };
 
