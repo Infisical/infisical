@@ -32,7 +32,7 @@ const productGates = {
 /** Opens the product's upgrade gate once per visit to a product the org's plan lacks, as main's product layouts do. */
 export const useProductUpgradeGate = (orgId: string, product?: ProjectType) => {
   const { data: subscription } = useV4Adapter("shell").useSubscription(orgId);
-  const { openUpgradeGate, upgradeGate } = useUpgradeGate();
+  const { openUpgradeGate, closeUpgradeGate, upgradeGate } = useUpgradeGate();
   const [gateProduct, setGateProduct] = useState<ProjectType>();
   const gate =
     product && product in productGates
@@ -41,11 +41,17 @@ export const useProductUpgradeGate = (orgId: string, product?: ProjectType) => {
   const gatedProduct = gate && subscription && gate.isGated(subscription) ? product : undefined;
 
   useEffect(() => {
+    if (!gateProduct || product === gateProduct) return;
+    setGateProduct(undefined);
+    closeUpgradeGate();
+  }, [product, gateProduct, closeUpgradeGate]);
+
+  useEffect(() => {
     if (!gatedProduct) return;
     const { intent, paywallKey } = productGates[gatedProduct as keyof typeof productGates];
     setGateProduct(gatedProduct);
     openUpgradeGate({ intent, paywallKey });
   }, [orgId, gatedProduct, openUpgradeGate]);
 
-  return product && product === gateProduct ? upgradeGate : null;
+  return product === gateProduct ? upgradeGate : null;
 };
