@@ -789,19 +789,24 @@ export const OverridesPanel = ({
   const update = pam.useUpdateAccount();
   const { data: projectId = "" } = useV4Adapter("access").usePamProjectId(orgId);
   const { data: connections = [] } = pam.useRecordingConnections(projectId);
-  const { data: template } = pam.useTemplate(account.templateId);
+  const {
+    data: template,
+    isPending: templatePending,
+    error: templateError
+  } = pam.useTemplate(account.templateId);
+  const templateLoading = Boolean(account.templateId) && templatePending && !templateError;
   const isAzure = isAzureTemplate(template);
   const stored: OverridesDraft = {
     gateway: gatewayOf(account),
     recording: recordingOf(account, isAzure)
   };
-  const [draft, setDraftState] = useState<OverridesDraft | null>(null);
+  const [draft, setDraftState] = useState<Partial<OverridesDraft> | null>(null);
   const [formKey, setFormKey] = useState(0);
-  const values = draft ?? stored;
-  const dirty = draft !== null && !same(draft, stored);
-  const setDraft = (next: OverridesDraft | null) => {
+  const values: OverridesDraft = { ...stored, ...draft };
+  const dirty = draft !== null && !same(values, stored);
+  const setDraft = (next: Partial<OverridesDraft> | null) => {
     setDraftState(next);
-    onDirtyChange(next !== null && !same(next, stored));
+    onDirtyChange(next !== null && !same({ ...stored, ...next }, stored));
   };
   const discard = () => {
     setDraft(null);
@@ -878,16 +883,28 @@ export const OverridesPanel = ({
             <GatewayOverride
               account={account}
               value={values.gateway}
-              onChange={(gateway) => setDraft({ ...values, gateway })}
+              onChange={(gateway) => setDraft({ ...draft, gateway })}
             />
           )}
-          {showRecording && (
+          {showRecording && templateLoading && (
+            <SettingsCard title="Recording">
+              <Skeleton height={96} />
+            </SettingsCard>
+          )}
+          {showRecording && !templateLoading && Boolean(templateError) && (
+            <SettingsCard title="Recording">
+              <Alert tone="bad" title="Couldn't load the template">
+                {errorMessage(templateError) || "Close the sheet and try again."}
+              </Alert>
+            </SettingsCard>
+          )}
+          {showRecording && !templateLoading && !templateError && (
             <RecordingOverride
               account={account}
               values={values.recording}
               isAzure={isAzure}
               error={recordingError}
-              onChange={(recording) => setDraft({ ...values, recording })}
+              onChange={(recording) => setDraft({ ...draft, recording })}
             />
           )}
         </Stack>
