@@ -1,9 +1,9 @@
 import { isAxiosError } from "axios";
 
 import { TDynamicSecrets } from "@app/db/schemas";
+import { OPEN_ROUTER_API_BASE_URL } from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
-import { OPEN_ROUTER_API_BASE_URL } from "@app/services/app-connection/open-router";
 
 import { ActorIdentityAttributes } from "../../dynamic-secret-lease/dynamic-secret-lease-types";
 import { DynamicSecretOpenRouterSchema, TDynamicProviderFns, TDynamicProviderValidateMetadata } from "./models";

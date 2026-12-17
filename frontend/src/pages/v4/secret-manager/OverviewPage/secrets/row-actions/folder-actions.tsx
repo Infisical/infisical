@@ -4,6 +4,7 @@ import {
   ProjectPermissionSecretFolderActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { normalizeFolderPath } from "@app/helpers/folderAccess";
 import type {
   TFolderAccess,
   TFolderAccessIdentity,
@@ -11,7 +12,6 @@ import type {
   TFolderGrantType
 } from "@app/hooks/api/folderAccess/types";
 import { wasErrorReported } from "@app/hooks/api/reactQuery";
-import { normalizeFolderPath } from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
 
 import { errorMessage } from "../../../../access/toast";
 import { useV4Adapter } from "../../../../data/adapters";

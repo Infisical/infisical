@@ -1,3 +1,4 @@
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import {
   TGatewayConnectionService,
   TGatewayReadService,
@@ -14,16 +15,10 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { resolveCoreMeter } from "@app/lib/telemetry/metrics";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
-import {
-  releaseAppConnectionConcurrency,
-  tryAdmitAppConnectionConcurrency
-} from "../app-connection/app-connection-concurrency-fns";
-import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
 import { TCertificateAuthorityCertDALFactory } from "../certificate-authority/certificate-authority-cert-dal";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority/certificate-authority-dal";
 import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
@@ -74,11 +69,11 @@ type TPkiSyncHealthCheckQueueFactoryDep = {
     | "recordHealthCheckOutcome"
     | "findById"
   >;
-  keyStore: Pick<
-    TKeyStoreFactory,
-    "acquireLock" | "incrementByAndRefreshExpiryIfUnderLimit" | "decrementByOrDelete" | "getItem" | "setItemWithExpiry"
+  keyStore: Pick<TKeyStoreFactory, "acquireLock" | "getItem" | "setItemWithExpiry">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "saveRefreshedCredentials" | "tryClaimJobSlot" | "releaseJobSlot"
   >;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
   projectDAL: TProjectDALFactory;
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
@@ -140,7 +135,7 @@ export const pkiSyncHealthCheckQueueFactory = ({
   queueService,
   pkiSyncDAL,
   keyStore,
-  appConnectionDAL,
+  connectionAccessService,
   projectDAL,
   kmsDataKeyService,
   kmsKeyService,
@@ -192,7 +187,7 @@ export const pkiSyncHealthCheckQueueFactory = ({
 
     let admittedSlot = false;
     try {
-      admittedSlot = await tryAdmitAppConnectionConcurrency(keyStore, connectionId, targetHost);
+      admittedSlot = await connectionAccessService.tryClaimJobSlot(connectionId, targetHost);
       if (!admittedSlot) {
         throw new HealthCheckBusyError("This connection is at its concurrency limit.");
       }
@@ -200,7 +195,7 @@ export const pkiSyncHealthCheckQueueFactory = ({
       return await run();
     } finally {
       await Promise.allSettled([
-        admittedSlot ? releaseAppConnectionConcurrency(keyStore, connectionId, targetHost) : undefined,
+        admittedSlot ? connectionAccessService.releaseJobSlot(connectionId, targetHost) : undefined,
         connectionLock.release()
       ]);
     }
@@ -351,7 +346,7 @@ export const pkiSyncHealthCheckQueueFactory = ({
 
     const pkiSyncWithCredentials = await hydratePkiSyncCredentials({
       pkiSync,
-      appConnectionDAL,
+      connectionAccessService,
       projectDAL,
       kmsDataKeyService
     });
@@ -434,17 +429,12 @@ export const pkiSyncHealthCheckQueueFactory = ({
     connectionId: string;
     destinationConfig: Record<string, unknown>;
   }) => {
-    const connection = await appConnectionDAL.findById(args.connectionId);
+    const connection = await connectionAccessService.reveal(args.connectionId);
     if (!connection) {
       throw new NotFoundError({ message: `App connection with ID '${args.connectionId}' not found` });
     }
 
-    const credentials = await decryptAppConnectionCredentials({
-      orgId: connection.orgId,
-      projectId: connection.projectId,
-      encryptedCredentials: connection.encryptedCredentials,
-      kmsDataKeyService
-    });
+    const { credentials } = connection;
 
     const target: THealthCheckTarget = {
       id: "unsaved-sync-reachability",
@@ -490,17 +480,12 @@ export const pkiSyncHealthCheckQueueFactory = ({
     const linkedCertificates = await $certificatesForTest(args);
     assertHealthCheckCommandIsTestable(args.syncOptions, args.destination, Object.keys(linkedCertificates).length > 0);
 
-    const connection = await appConnectionDAL.findById(args.connectionId);
+    const connection = await connectionAccessService.reveal(args.connectionId);
     if (!connection) {
       throw new NotFoundError({ message: `App connection with ID '${args.connectionId}' not found` });
     }
 
-    const credentials = await decryptAppConnectionCredentials({
-      orgId: connection.orgId,
-      projectId: connection.projectId,
-      encryptedCredentials: connection.encryptedCredentials,
-      kmsDataKeyService
-    });
+    const { credentials } = connection;
 
     const target: THealthCheckTarget = {
       id: "unsaved-sync-test",

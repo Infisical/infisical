@@ -1,3 +1,4 @@
+import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
 import { crypto } from "@app/lib/crypto/cryptography";
@@ -81,4 +82,16 @@ export const splitPemChain = (pemText: string) => {
   const re2Pattern = new RE2("-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----", "g");
 
   return re2Pattern.match(pemText) || [];
+};
+
+/** Null when any block in the chain is not a certificate. */
+export const parsePemCertificateChain = (chainPem: string): x509.X509Certificate[] | null => {
+  const chainBlocks = splitPemChain(chainPem);
+  if (chainBlocks.length !== (chainPem.match(/-----BEGIN /g) ?? []).length) return null;
+
+  try {
+    return chainBlocks.map((pem) => new x509.X509Certificate(pem));
+  } catch {
+    return null;
+  }
 };

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TDatabricksConnection, TDatabricksRequestConfig } from "@app/services/app-connection/databricks";
+import { TDatabricksConnection, TDatabricksRequestConfig } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateDatabricksSyncSchema,

@@ -1,6 +1,6 @@
 import snowflake from "snowflake-sdk";
 
-import { executeSnowflakeSql } from "@app/services/app-connection/snowflake";
+import { executeSnowflakeSql } from "@app/domains/platform/app-connections/ce/module";
 
 import { type OneShotOptions } from "../pam-data-explorer-session-handler";
 import { executeAllSnowflakeRows, SCHEMAS_QUERY, TABLES_QUERY } from "./pam-snowflake-data-explorer-metadata";

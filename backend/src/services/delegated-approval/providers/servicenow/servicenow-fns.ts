@@ -1,12 +1,15 @@
 import { AxiosError, AxiosRequestConfig } from "axios";
 import { UnrecoverableError } from "bullmq";
 
+import {
+  AppConnectionProvider,
+  TAppConnection,
+  TServiceNowConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger, sanitizeUrlForLog } from "@app/lib/logger";
 import { safeRequest } from "@app/lib/validator/safe-request";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
-import { TServiceNowConnection } from "@app/services/app-connection/servicenow";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { DelegatedApprovalCallbackEvent } from "@app/services/delegated-approval-callback/delegated-approval-callback-enums";
 import { DelegatedApprovalDecision } from "@app/services/delegated-approval-decision/delegated-approval-decision-enums";
@@ -47,7 +50,7 @@ const describeInstance = (instanceUrl: string) => {
 };
 
 function assertServiceNowConnection(connection: TAppConnection): asserts connection is TServiceNowConnection {
-  if (connection.app !== AppConnection.ServiceNow) {
+  if (connection.app !== AppConnectionProvider.ServiceNow) {
     throw new UnrecoverableError(`App Connection with ID '${connection.id}' is not a ServiceNow Connection.`);
   }
 }
@@ -223,7 +226,7 @@ const toLoggedServiceNowRequestError = (
     approvalRequestId
   }: TServiceNowRequestFailureContext
 ) => {
-  if (error instanceof BadRequestError) return error;
+  if (isBadRequestError(error)) return error;
 
   const responseStatus = error instanceof AxiosError ? error.response?.status : undefined;
   const code = error instanceof AxiosError ? error.code : undefined;

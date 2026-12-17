@@ -39,11 +39,8 @@ import {
   ProjectPermissionSecretFolderActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { formatExpirationTime, normalizeFolderPath } from "@app/helpers/folderAccess";
 import { SecretFolderRole, type TFolderAccess } from "@app/hooks/api/folderAccess/types";
-import {
-  formatExpirationTime,
-  normalizeFolderPath
-} from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
 
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";

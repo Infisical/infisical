@@ -18,6 +18,11 @@ import {
   ProjectPermissionSub,
   useProject
 } from "@app/context";
+import {
+  getCertificateDeletionTitle,
+  getCertificateDeletionToast,
+  getCertificateDeletionWarning
+} from "@app/helpers/certificateTable";
 import { useDeleteCert, useDownloadCertPkcs12 } from "@app/hooks/api";
 import {
   PkiApplicationResourceActions,
@@ -36,11 +41,6 @@ import { CertificateManageRenewalModal } from "./CertificateManageRenewalModal";
 import { CertificateRenewalModal } from "./CertificateRenewalModal";
 import { CertificateRevocationModal } from "./CertificateRevocationModal";
 import { CertificatesTable } from "./CertificatesTable";
-import {
-  getCertificateDeletionTitle,
-  getCertificateDeletionToast,
-  getCertificateDeletionWarning
-} from "./CertificatesTable.utils";
 import type { FilterRule } from "./inventory-types";
 import { useCertificateHoldingSyncs } from "./useCertificateHoldingSyncs";
 

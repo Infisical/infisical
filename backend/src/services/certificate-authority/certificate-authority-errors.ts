@@ -1,6 +1,4 @@
 import { BadRequestError, GatewayTransportError, InternalServerError, NotFoundError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
 import { RetryableCaError } from "@app/services/certificate-common/certificate-request-errors";
 
 import { CaStatus, CaType } from "./certificate-authority-enums";
@@ -13,11 +11,6 @@ export const caNotFoundError = (caId: string) =>
 export const unsupportedCaTypeError = (type: unknown) =>
   new BadRequestError({
     message: `Certificate authority type '${String(type)}' is not supported. Supported types: ${Object.values(CaType).join(", ")}.`
-  });
-
-export const caAppConnectionNotFoundError = (appConnectionId: string, app: AppConnection) =>
-  new NotFoundError({
-    message: `App connection with ID '${appConnectionId}' not found in this organization. Check the ID of the ${APP_CONNECTION_NAME_MAP[app]} connection under App Connections in Certificate Manager and try again.`
   });
 
 // The AWS SDK's default credential chain throws this, with no AWS response metadata, when it cannot load the

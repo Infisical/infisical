@@ -19,6 +19,7 @@ import type {
   TInvalidateCacheDTO,
   TResendOrgInviteDTO,
   TServerConfig,
+  TUpdateEncryptionKeyNameDTO,
   TUpdateServerConfigDTO,
   TUsageReportResponse
 } from "@app/hooks/api/admin/types";
@@ -81,6 +82,10 @@ export type AdminAdapter = {
   useCreateEncryptionKeyRotation: V4Mutation<
     { replaceStaged?: boolean } | undefined,
     TCreatedEncryptionKeyRotation
+  >;
+  useUpdateEncryptionKeyName: V4Mutation<
+    TUpdateEncryptionKeyNameDTO,
+    { label: string; name: string | null }
   >;
   useDeleteStagedEncryptionKey: V4Mutation<TDeleteStagedEncryptionKeyDTO, unknown>;
   useDeleteExpiringEncryptionKey: V4Mutation<TDeleteExpiringEncryptionKeyDTO, unknown>;

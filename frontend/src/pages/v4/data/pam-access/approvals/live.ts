@@ -5,9 +5,11 @@ import { approvalPolicyQuery } from "@app/hooks/api/approvalPolicies";
 import {
   pamKeys,
   useGetPamApprovalConfig,
+  useGetPamSlackApproverMatches,
   useListPamAccessRequests,
   useSetPamApprovalConfig
 } from "@app/hooks/api/pam";
+import { fetchSlackReinstallUrl } from "@app/hooks/api/workflowIntegrations/queries";
 
 import type { PamAccessApprovalsAdapter } from "./contract";
 
@@ -15,6 +17,8 @@ export const pamAccessApprovalsLive: PamAccessApprovalsAdapter = {
   useApprovalConfig: useGetPamApprovalConfig,
   useSetApprovalConfig: useSetPamApprovalConfig,
   useFolderAccessRequests: useListPamAccessRequests,
+  useSlackApproverMatches: useGetPamSlackApproverMatches,
+  fetchSlackReinstallUrl,
   useAutoApprovalCatalog: (params) => {
     const query = useQuery(approvalPolicyQuery.autoApprovalCatalog(params));
     return {

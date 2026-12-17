@@ -1,7 +1,6 @@
 import { z } from "zod";
 
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
+import { AppConnectionProvider, TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { THoneyTokenTriggeredEvent } from "@app/services/telemetry/telemetry-types";
 
 import type {
@@ -19,7 +18,7 @@ import type { THoneyTokenServiceFactoryDep } from "./honey-token-service";
 
 export type THoneyTokenProviderHooksDep = Pick<
   THoneyTokenServiceFactoryDep,
-  "kmsDataKeyService" | "appConnectionDAL" | "instanceConfigService"
+  "kmsDataKeyService" | "connectionAccessService" | "instanceConfigService"
 > & {
   honeyTokenDAL: Pick<THoneyTokenDALFactory, "findOneByTokenIdentifier" | "transaction">;
   honeyTokenConfigDAL: Pick<THoneyTokenServiceFactoryDep["honeyTokenConfigDAL"], "findOne">;
@@ -90,7 +89,7 @@ export type THoneyTokenProviderHooks = {
 export type THoneyTokenProviderDefinition<T extends HoneyTokenType = HoneyTokenType> = {
   type: T;
   name: string;
-  connectionApp: AppConnection;
+  connectionApp: AppConnectionProvider;
   configSchema: z.ZodType<THoneyTokenConfigByType[T], z.ZodTypeDef, unknown>;
   credentialsResponseSchema: z.ZodType<{
     type: T;

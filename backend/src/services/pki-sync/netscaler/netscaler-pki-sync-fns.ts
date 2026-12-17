@@ -3,10 +3,9 @@ import { AxiosError, AxiosRequestConfig } from "axios";
 import RE2 from "re2";
 
 import { TCertificateSyncs } from "@app/db/schemas";
+import { NetScalerClient, TNetScalerConnection } from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { logger } from "@app/lib/logger";
-import { executeNetScalerOperationWithGateway } from "@app/services/app-connection/netscaler/netscaler-connection-fns";
-import { TNetScalerConnection } from "@app/services/app-connection/netscaler/netscaler-connection-types";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -345,9 +344,7 @@ export const netScalerPkiSyncFactory = ({
 
     const effectiveGatewayId = await resolveGateway(pkiSync);
 
-    return executeNetScalerOperationWithGateway(
-      { gatewayId: effectiveGatewayId, credentials },
-      gatewayConnectionService,
+    return new NetScalerClient({ gatewayId: effectiveGatewayId, credentials }, gatewayConnectionService).execute(
       async (makeRequest) => {
         let uploaded = 0;
         let removed = 0;
@@ -682,9 +679,7 @@ export const netScalerPkiSyncFactory = ({
 
     const effectiveGatewayId = await resolveGateway(pkiSync);
 
-    await executeNetScalerOperationWithGateway(
-      { gatewayId: effectiveGatewayId, credentials },
-      gatewayConnectionService,
+    await new NetScalerClient({ gatewayId: effectiveGatewayId, credentials }, gatewayConnectionService).execute(
       async (makeRequest) => {
         const session = await createNetScalerSession(credentials, makeRequest);
 

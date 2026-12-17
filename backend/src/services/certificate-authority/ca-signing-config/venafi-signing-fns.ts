@@ -1,11 +1,11 @@
 /* eslint-disable no-await-in-loop */
 import { AxiosError } from "axios";
 
+import { VenafiRegion, venafiBaseUrl, venafiHeaders } from "@app/domains/platform/app-connections/ce/module";
 import { request } from "@app/lib/config/request";
 import { BadRequestError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
-import { VenafiRegion } from "@app/services/app-connection/venafi/venafi-connection-enums";
-import { getVenafiBaseUrl, getVenafiHeaders } from "@app/services/app-connection/venafi/venafi-connection-fns";
 
 import { TVenafiDestinationConfig } from "./ca-signing-config-types";
 
@@ -57,7 +57,7 @@ export const submitCsrToVenafi = async ({
   csr,
   destinationConfig
 }: TSubmitCsrToVenafiParams): Promise<string> => {
-  const baseUrl = getVenafiBaseUrl(region);
+  const baseUrl = venafiBaseUrl(region);
   try {
     const { data } = await request.post<TVenafiCertificateRequestResponse>(
       `${baseUrl}/outagedetection/v1/certificaterequests`,
@@ -70,7 +70,7 @@ export const submitCsrToVenafi = async ({
         })
       },
       {
-        headers: getVenafiHeaders(apiKey)
+        headers: venafiHeaders(apiKey)
       }
     );
 
@@ -80,7 +80,7 @@ export const submitCsrToVenafi = async ({
     }
     return certRequest.id;
   } catch (error: unknown) {
-    if (error instanceof BadRequestError) throw error;
+    if (isBadRequestError(error)) throw error;
     if (error instanceof AxiosError) {
       throw new BadRequestError({
         message: `Failed to submit CSR to Venafi: ${getVenafiErrorMessage(error)}`
@@ -97,13 +97,13 @@ export const checkVenafiRequestStatus = async ({
   region,
   requestId
 }: TVenafiApiParams & { requestId: string }): Promise<TVenafiCertificateRequestItem> => {
-  const baseUrl = getVenafiBaseUrl(region);
+  const baseUrl = venafiBaseUrl(region);
 
   try {
     const { data } = await request.get<TVenafiCertificateRequestItem>(
       `${baseUrl}/outagedetection/v1/certificaterequests/${requestId}`,
       {
-        headers: getVenafiHeaders(apiKey)
+        headers: venafiHeaders(apiKey)
       }
     );
 
@@ -125,7 +125,7 @@ export const downloadVenafiCertificate = async ({
   region,
   certificateId
 }: TVenafiApiParams & { certificateId: string }): Promise<string> => {
-  const baseUrl = getVenafiBaseUrl(region);
+  const baseUrl = venafiBaseUrl(region);
 
   try {
     const { data } = await request.get<string>(`${baseUrl}/outagedetection/v1/certificates/${certificateId}/contents`, {
@@ -197,7 +197,7 @@ export const renewVenafiCertificate = async ({
   csr: string;
   destinationConfig: TVenafiDestinationConfig;
 }): Promise<string> => {
-  const baseUrl = getVenafiBaseUrl(region);
+  const baseUrl = venafiBaseUrl(region);
 
   try {
     const { data } = await request.post<TVenafiCertificateRequestResponse>(
@@ -212,7 +212,7 @@ export const renewVenafiCertificate = async ({
         })
       },
       {
-        headers: getVenafiHeaders(apiKey)
+        headers: venafiHeaders(apiKey)
       }
     );
 
@@ -222,7 +222,7 @@ export const renewVenafiCertificate = async ({
     }
     return certRequest.id;
   } catch (error: unknown) {
-    if (error instanceof BadRequestError) throw error;
+    if (isBadRequestError(error)) throw error;
     if (error instanceof AxiosError) {
       throw new BadRequestError({
         message: `Failed to renew certificate via Venafi: ${getVenafiErrorMessage(error)}`

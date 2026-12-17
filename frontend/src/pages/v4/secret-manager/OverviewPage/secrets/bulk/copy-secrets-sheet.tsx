@@ -33,12 +33,6 @@ import {
   ProjectPermissionSecretActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import type {
-  CopySecretsAttributes,
-  CopySecretsFolder,
-  CopySecretsInvocation,
-  CopySecretsSource
-} from "@app/pages/secret-manager/OverviewPage/components/CopySecretsSheet/copySecrets.types";
 import {
   chunkCopySecretIds,
   type CopySecretsRequestGroup,
@@ -53,7 +47,13 @@ import {
   isCopySecretSelectable,
   joinCopyPath,
   normalizeCopyPath
-} from "@app/pages/secret-manager/OverviewPage/components/CopySecretsSheet/copySecrets.utils";
+} from "@app/helpers/copySecrets";
+import type {
+  CopySecretsAttributes,
+  CopySecretsFolder,
+  CopySecretsInvocation,
+  CopySecretsSource
+} from "@app/helpers/copySecrets.types";
 
 import { useValueLoader } from "../../bridge/values";
 import { type LoadedValues, valueKey } from "../../bridge/view-model";

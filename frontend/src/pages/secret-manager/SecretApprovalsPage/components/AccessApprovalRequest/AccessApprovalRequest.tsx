@@ -78,6 +78,13 @@ import {
   useUser
 } from "@app/context";
 import {
+  ENTIRE_SCOPE_PATH,
+  formatAccessDuration,
+  getAccessRequestState,
+  getRequestedSecretPath,
+  parseAccessDurationMs
+} from "@app/helpers/accessApprovalRequest";
+import {
   getUserTablePreference,
   PreferenceKey,
   setUserTablePreference
@@ -104,13 +111,6 @@ import { EnforcementLevel } from "@app/hooks/api/policies/enums";
 import { queryClient } from "@app/hooks/api/reactQuery";
 import { ApprovalStatus, TWorkspaceUser } from "@app/hooks/api/types";
 
-import {
-  ENTIRE_SCOPE_PATH,
-  formatAccessDuration,
-  getAccessRequestState,
-  getRequestedSecretPath,
-  parseAccessDurationMs
-} from "./AccessApprovalRequest.utils";
 import { RequestAccessModal } from "./components/RequestAccessModal";
 import { ReviewAccessRequestModal } from "./components/ReviewAccessModal";
 

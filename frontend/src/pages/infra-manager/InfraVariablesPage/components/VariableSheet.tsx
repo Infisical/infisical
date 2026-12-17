@@ -27,7 +27,6 @@ import {
   TextArea,
   Toggle
 } from "@app/components/v3";
-import { useProject } from "@app/context";
 import { useDiscardChangesGuard } from "@app/hooks";
 import {
   infraManagerActions,
@@ -38,6 +37,7 @@ import {
 } from "@app/hooks/api/infraManager";
 
 import { runInfraAction } from "../../components/runInfraAction";
+import { useInfraScope } from "../../components/useInfraScope";
 
 const schema = z.object({
   key: z.string().trim().min(1, "Enter a key"),
@@ -82,7 +82,7 @@ const VariableForm = ({
   onRequestClose: () => void;
   onBlockingChange: (state: { isDirty: boolean; isSubmitting: boolean }) => void;
 }) => {
-  const { projectId } = useProject();
+  const scope = useInfraScope();
   const {
     control,
     handleSubmit,
@@ -108,7 +108,7 @@ const VariableForm = ({
       return;
     }
     const isSaved = await runInfraAction(
-      infraManagerActions.upsertVariable(projectId, {
+      infraManagerActions.upsertVariable(scope, {
         id: variable?.id,
         key: data.key,
         category: data.category,

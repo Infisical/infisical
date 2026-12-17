@@ -1,6 +1,7 @@
 import { useRouterState } from "@tanstack/react-router";
 
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/context";
+import { getAccessRequestState } from "@app/helpers/accessApprovalRequest";
 import {
   ApproverType,
   BypasserType,
@@ -14,7 +15,6 @@ import {
 } from "@app/hooks/api/delegatedApprovals/enums";
 import { EnforcementLevel, PolicyType } from "@app/hooks/api/policies/enums";
 import { ApprovalStatus } from "@app/hooks/api/secretApprovalRequest/types";
-import { getAccessRequestState } from "@app/pages/secret-manager/SecretApprovalsPage/components/AccessApprovalRequest/AccessApprovalRequest.utils";
 
 import { resolveAccessPolicyForPath } from "../../secret-manager/SecretApprovalsPage/access-requests/scope";
 import { createFixtureStore } from "../fixture-store";

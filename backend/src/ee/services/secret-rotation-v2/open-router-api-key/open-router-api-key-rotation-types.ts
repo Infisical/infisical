@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TOpenRouterConnection } from "@app/services/app-connection/open-router";
+import { TOpenRouterConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateOpenRouterApiKeyRotationSchema,

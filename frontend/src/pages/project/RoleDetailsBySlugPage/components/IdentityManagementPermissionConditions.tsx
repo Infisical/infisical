@@ -5,13 +5,13 @@ import {
   ProjectPermissionIdentityActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-
-import { ConditionsFields } from "./ConditionsFields";
 import {
   ACTION_ALLOWED_CONDITIONS,
   getActionLabelsForSubject,
   TFormSchema
-} from "./ProjectRoleModifySection.utils";
+} from "@app/helpers/projectRolePermissions";
+
+import { ConditionsFields } from "./ConditionsFields";
 
 type Props = {
   position?: number;

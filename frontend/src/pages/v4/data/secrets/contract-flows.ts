@@ -34,6 +34,7 @@ import type {
   TUpdateSecretImportDTO,
   TResyncSecretReplicationDTO
 } from "@app/hooks/api/secretImports/types";
+import type { PendingChanges } from "@app/hooks/api/secrets/pendingChanges";
 import type {
   GetSecretVersionsDTO,
   SecretAccessListEntry,
@@ -52,7 +53,6 @@ import type {
   TCreatedSharedSecret,
   TCreateSharedSecretRequest
 } from "@app/hooks/api/secretSharing/types";
-import type { PendingChanges } from "@app/pages/secret-manager/SecretDashboardPage/SecretMainPage.store";
 
 import type { V4Mutation, V4QueryResult } from "../contract";
 import type { SecretsAccessAdapter } from "./contract-access";
