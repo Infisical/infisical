@@ -5,6 +5,7 @@ import { Checkbox } from "@infisical/cipher/ui/checkbox";
 import { Combobox } from "@infisical/cipher/ui/combobox";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -958,9 +959,9 @@ function MoveSecretsDialogContent({
                   </Tooltip>
                 </span>
               )}
-              <Button variant="ghost" onClick={close}>
-                Cancel
-              </Button>
+              <DialogClose asChild>
+                <Button variant="ghost">Cancel</Button>
+              </DialogClose>
               <Button
                 loading={pending}
                 disabledReason={
