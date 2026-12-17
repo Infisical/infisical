@@ -11,10 +11,12 @@ import { useGetCertificateCleanupConfig } from "@app/hooks/api/certificateCleanu
 import type { CertManagerSettingsAdapter } from "./contract";
 import { alertsLive } from "./live-alerts";
 import { hsmLive } from "./live-hsm";
+import { legacyLive } from "./live-legacy";
 
 export const certManagerSettingsLive: CertManagerSettingsAdapter = {
   ...hsmLive,
   ...alertsLive,
+  ...legacyLive,
   useConnections: useListAppConnections,
   useCreateConnection: useCreateAppConnection,
   useUpdateConnection: useUpdateAppConnection,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { subject } from "@casl/ability";
+import { useNavigate } from "@tanstack/react-router";
 import { format } from "date-fns";
 import {
   ArrowDownIcon,
@@ -19,10 +20,7 @@ import {
 } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
-import {
-  CertificateDisplayName,
-  getCertificateDisplayName
-} from "@app/components/utilities/certificateDisplayUtils";
+import { CertificateDisplayName } from "@app/components/utilities/certificateDisplayUtils";
 import { truncateSerialNumber } from "@app/components/utilities/serialNumberUtils";
 import {
   Badge,
@@ -63,6 +61,7 @@ import {
   useProjectPermission,
   useUser
 } from "@app/context";
+import { getCertificateDisplayName } from "@app/helpers/certificateDisplay";
 import {
   canRenewOnExistingKeyPair,
   canRevokeAfterDeletion,
@@ -223,6 +222,7 @@ export const CertificatesTable = ({
   applicationName
 }: Props) => {
   const isInventoryView = !applicationId;
+  const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(PER_PAGE_INIT);
   const [search, setSearch] = useState(externalFilter?.search || "");
@@ -1266,9 +1266,7 @@ export const CertificatesTable = ({
                                   isDisabled={!canReadCertificate}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    handlePopUpOpen("certificateCert", {
-                                      serialNumber: certificate.serialNumber
-                                    });
+                                    navigate(detailLink);
                                   }}
                                 >
                                   <EyeIcon />

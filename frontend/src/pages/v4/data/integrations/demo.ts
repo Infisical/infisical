@@ -2,6 +2,7 @@ import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import type { TAppConnection } from "@app/hooks/api/appConnections/types";
 import type { TAppConnectionOption } from "@app/hooks/api/appConnections/types/app-options";
 import { AwsConnectionMethod } from "@app/hooks/api/appConnections/types/aws-connection";
+import { AzureBlobStorageConnectionMethod } from "@app/hooks/api/appConnections/types/azure-blob-storage-connection";
 import { AzureDNSConnectionMethod } from "@app/hooks/api/appConnections/types/azure-dns-connection";
 import { AzureKeyVaultConnectionMethod } from "@app/hooks/api/appConnections/types/azure-key-vault-connection";
 import { BitbucketConnectionMethod } from "@app/hooks/api/appConnections/types/bitbucket-connection";
@@ -428,6 +429,21 @@ const store = createFixtureStore<TAppConnection[]>([
         region: "eu-central-1"
       },
       project: project("payments-api", ProjectType.SecretManager)
+    } as Partial<TAppConnection>
+  ),
+  connection(
+    "3e5a7c9b-1d2f-4b6a-8c0e-2f4a6c8e0b13",
+    AppConnection.AzureBlobStorage,
+    "pam-recordings-azure",
+    AzureBlobStorageConnectionMethod.ClientSecret,
+    "2026-11-12T14:25:00Z",
+    {
+      description: "Stores PAM session recordings",
+      credentials: {
+        accountName: "acmerecordings",
+        tenantId: "8b1e4c7a-2d5f-4a9e-b3c6-1f7d9e2a5b48",
+        clientId: "5d8a1f4c-7b2e-4d9a-a6c3-0e9b2d5f8a17"
+      }
     } as Partial<TAppConnection>
   ),
   connection(

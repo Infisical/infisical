@@ -50,7 +50,6 @@ import { providerMedia } from "@app/pages/v4/components/provider-label";
 
 import type { ScopeState } from "../../../data/secrets/contract";
 import { v4Path } from "../../../links";
-import { notPorted } from "../../../not-ported";
 import { nameLabel } from "../../../shell/resource-name";
 import { ResourceKindIcon } from "../../resource-kind-icon";
 import { withoutDefaults } from "../../search-defaults";
@@ -61,7 +60,6 @@ import {
   type Secret,
   selectionKey
 } from "../secrets-model";
-import { isRotationTypeSupported } from "./flows/secret-rotation/model";
 import { childPath } from "./flows/shared";
 import { useOverviewAnalytics } from "./overview-analytics";
 import {
@@ -314,17 +312,14 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
         ProjectPermissionSecretRotationActions.Read,
         "validate this rotation's credentials"
       );
-      const unsupported = isRotationTypeSupported(item)
-        ? undefined
-        : notPorted(`${item.provider} rotations`);
-      const credentialsBlock =
-        rotationGate(
-          ProjectPermissionSecretRotationActions.ReadGeneratedCredentials,
-          "view this rotation's generated credentials"
-        ) ?? unsupported;
-      const editBlock =
-        rotationGate(ProjectPermissionSecretRotationActions.Edit, "edit this rotation") ??
-        unsupported;
+      const credentialsBlock = rotationGate(
+        ProjectPermissionSecretRotationActions.ReadGeneratedCredentials,
+        "view this rotation's generated credentials"
+      );
+      const editBlock = rotationGate(
+        ProjectPermissionSecretRotationActions.Edit,
+        "edit this rotation"
+      );
       const block = rotationGate(
         ProjectPermissionSecretRotationActions.Delete,
         "delete this rotation"
@@ -415,7 +410,7 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
     },
     actions: (entry, ctx) => {
       const item = entry as Of<"honey">;
-      const run = (action: "details" | "edit" | "revoke") => () =>
+      const run = (action: "details" | "edit" | "revoke" | "delete") => () =>
         ctx.onAction({ kind: "honey", action, entry: item });
       const honeyGate = (action: ProjectPermissionHoneyTokenActions, verb: string) =>
         item.status === "revoked"
@@ -432,6 +427,13 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
         ProjectPermissionHoneyTokenActions.Revoke,
         "revoke this honey token"
       );
+      const deleteBlock = gate(
+        ctx,
+        ProjectPermissionSub.HoneyTokens,
+        ProjectPermissionHoneyTokenActions.Revoke,
+        { environment: item.environment, secretPath: item.path },
+        "delete this honey token"
+      );
       return {
         inline: [],
         menu: (
@@ -446,15 +448,25 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
               Edit
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              disabledReason={revokeBlock}
-
-              variant="destructive"
-              onSelect={run("revoke")}
-            >
-              <Icon name="alert" />
-              Revoke
-            </DropdownMenuItem>
+            {item.status === "revoked" ? (
+              <DropdownMenuItem
+                disabledReason={deleteBlock}
+                variant="destructive"
+                onSelect={run("delete")}
+              >
+                <Icon name="trash" />
+                Delete
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem
+                disabledReason={revokeBlock}
+                variant="destructive"
+                onSelect={run("revoke")}
+              >
+                <Icon name="alert" />
+                Revoke
+              </DropdownMenuItem>
+            )}
           </>
         )
       };

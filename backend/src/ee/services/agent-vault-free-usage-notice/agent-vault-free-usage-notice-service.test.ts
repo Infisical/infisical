@@ -31,7 +31,9 @@ const build = (admins = [admin("a@acme.com"), admin("b@acme.com")]) => {
     findOrgById: vi.fn(async () => ({ id: ROOT_ORG_ID, name: "Acme" })),
     findOrgMembersByRole: vi.fn(async () => admins)
   };
-  const smtpService = { sendMail: vi.fn<(mail: TSmtpSendMail) => Promise<void>>(async () => {}) };
+  const smtpService = {
+    sendMail: vi.fn<(mail: TSmtpSendMail) => Promise<{ rejected: string[] }>>(async () => ({ rejected: [] }))
+  };
   const telemetryService = { sendPostHogEvents: vi.fn(async () => {}) };
   const agentVaultUsageService = { completeNotice: vi.fn(async () => {}), releaseNotice: vi.fn(async () => {}) };
   const service = agentVaultFreeUsageNoticeServiceFactory({

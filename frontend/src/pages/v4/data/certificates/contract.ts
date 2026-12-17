@@ -44,10 +44,14 @@ import type {
 import type { useListWorkspaceCertificates } from "@app/hooks/api/projects/queries";
 import type { TGetUserProjectPermissionDTO } from "@app/hooks/api/roles/types";
 import type {
+  TGetSigningActivityBySignerDTO,
+  TGetSigningActivityTrendDTO,
   TListSignersDTO,
   TListSignersResponse,
   TListSigningOperationsDTO,
-  TListSigningOperationsResponse
+  TListSigningOperationsResponse,
+  TSigningActivityBySigner,
+  TSigningActivityPeriod
 } from "@app/hooks/api/signers/types";
 
 import type { V4Mutation, V4QueryResult } from "../contract";
@@ -91,6 +95,14 @@ export type CertificatesAdapter = {
   useSigningOperations: (
     dto: TListSigningOperationsDTO
   ) => V4QueryResult<TListSigningOperationsResponse>;
+  useSigningActivityTrend: (
+    dto: TGetSigningActivityTrendDTO,
+    options?: { enabled?: boolean }
+  ) => V4QueryResult<TSigningActivityPeriod[]>;
+  useSigningActivityBySigner: (
+    dto: TGetSigningActivityBySignerDTO,
+    options?: { enabled?: boolean }
+  ) => V4QueryResult<TSigningActivityBySigner>;
   useProjectPermission: (dto: TGetUserProjectPermissionDTO) => V4QueryResult<{
     permission: MongoAbility<ProjectPermissionSet>;
     memberships: { roles: { role: string }[] }[];

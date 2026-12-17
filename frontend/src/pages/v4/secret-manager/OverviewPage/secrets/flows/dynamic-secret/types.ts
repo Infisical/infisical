@@ -21,6 +21,7 @@ export type DynamicSecretEditContext = TEditDynamicSecretProviderFormContext;
 export type DynamicSecretRendererProps = {
   mode: TDynamicSecretProviderFormMode;
   context: DynamicSecretFlowContext;
+  dynamicSecretId?: string;
   setSubmitState: (state: { isDisabled?: boolean; isPending?: boolean }) => void;
 };
 

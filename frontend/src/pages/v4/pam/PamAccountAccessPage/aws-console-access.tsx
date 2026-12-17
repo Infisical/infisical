@@ -6,12 +6,14 @@ import { ProviderLabel } from "@app/pages/v4/components/provider-label";
 
 import { errorMessage } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
-import { AccessFailed, AccessPending, ReasonCard } from "./access-gate";
+import { isDeviceVerificationRequired } from "../device-verification";
+import { AccessFailed, AccessPending, ReasonCard, useDeviceVerification } from "./access-gate";
 import { MFA_FAILED, mfaSessionIdOf, requiresReason } from "./web-access";
 
 export const AwsConsoleAccess = ({ account }: { account: TPamAccount }) => {
   const accessAccount = useV4Adapter("pam").useAccessAccount();
   const runMfa = useV4Adapter("pamAccess").useMfaChallenge();
+  const { deviceVerificationId, requestDeviceCheck } = useDeviceVerification();
   const [step, setStep] = useState<"reason" | "mfa" | "loading" | "error">("reason");
   const [reason, setReason] = useState("");
   const [failure, setFailure] = useState("");
@@ -33,7 +35,8 @@ export const AwsConsoleAccess = ({ account }: { account: TPamAccount }) => {
         path: `${account.folderName}/${account.name}`,
         reason: reason.trim() || undefined,
         accessMethod: "web",
-        mfaSessionId
+        mfaSessionId,
+        deviceVerificationId
       });
       const consoleUrl = response.metadata?.consoleUrl;
       if (!consoleUrl) {
@@ -42,6 +45,10 @@ export const AwsConsoleAccess = ({ account }: { account: TPamAccount }) => {
       }
       window.location.href = consoleUrl;
     } catch (error) {
+      if (isDeviceVerificationRequired(error)) {
+        requestDeviceCheck();
+        return;
+      }
       const challenge = mfaSessionIdOf(error);
       if (!challenge) {
         fail(errorMessage(error) ?? "Failed to access AWS Console");
