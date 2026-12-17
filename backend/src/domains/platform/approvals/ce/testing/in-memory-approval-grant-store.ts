@@ -1,6 +1,7 @@
 import { StateConflictError } from "@app/domains/lib/errors";
 
 import { ApprovalGrant, TApprovalGrantRecord } from "../models/approval-grant";
+import { ApprovalRequestGrantStatus } from "../models/enums";
 import { TApprovalGrantStore, TGrantFilter } from "../services/dependencies";
 import { clone, InMemoryApprovalsState } from "./in-memory-approvals-state";
 
@@ -91,5 +92,16 @@ export class InMemoryApprovalGrantStore implements TApprovalGrantStore {
       revocationReason: record.revocationReason
     });
     return this.read(grant.id) as ApprovalGrant;
+  }
+
+  async expireOverdue(now: Date) {
+    let count = 0;
+    for (const [id, row] of this.rows) {
+      if (row.status === ApprovalRequestGrantStatus.Active && row.expiresAt && new Date(row.expiresAt) < now) {
+        this.rows.set(id, { ...row, status: ApprovalRequestGrantStatus.Expired });
+        count += 1;
+      }
+    }
+    return count;
   }
 }

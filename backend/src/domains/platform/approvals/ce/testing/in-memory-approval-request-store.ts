@@ -87,7 +87,10 @@ export class InMemoryApprovalRequestStore implements TApprovalRequestStore {
     );
   }
 
-  async listPage(filter: TRequestFilter & { scopeType: string; scopeId: string }, page: { offset?: number; limit?: number }) {
+  async listPage(
+    filter: TRequestFilter & { scopeType: string; scopeId: string },
+    page: { offset?: number; limit?: number }
+  ) {
     const matching = this.select((request) => matchesFilter(request, filter)).sort(newestFirst);
     const offset = page.offset ?? 0;
     const sliced = page.limit ? matching.slice(offset, offset + page.limit) : matching.slice(offset);
@@ -169,19 +172,23 @@ export class InMemoryApprovalRequestStore implements TApprovalRequestStore {
   }
 
   async hasApprovedRequestLinkingRecord(record: TLinkedRecord) {
-    return this.select(
-      (request) =>
-        request.policyId === record.policyId &&
-        request.status === ApprovalRequestStatus.Approved &&
-        linksRecord(request, record)
-    ).length > 0;
+    return (
+      this.select(
+        (request) =>
+          request.policyId === record.policyId &&
+          request.status === ApprovalRequestStatus.Approved &&
+          linksRecord(request, record)
+      ).length > 0
+    );
   }
 
   async hasAutoApprovedRequestLinkingRecord(record: TLinkedRecord) {
-    return this.select(
-      (request) =>
-        request.policyId === record.policyId && request.autoApprovedAt !== null && linksRecord(request, record)
-    ).length > 0;
+    return (
+      this.select(
+        (request) =>
+          request.policyId === record.policyId && request.autoApprovedAt !== null && linksRecord(request, record)
+      ).length > 0
+    );
   }
 
   private close(rows: TStoredRequest[], status: ApprovalRequestStatus): ApprovalRequest[] {

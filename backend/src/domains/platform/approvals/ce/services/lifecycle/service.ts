@@ -1,8 +1,9 @@
-import { StateConflictError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, StateConflictError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { logger } from "@app/lib/logger";
 
 import { ApprovalGrant } from "../../models/approval-grant";
+import { BypassReason } from "../../models/bypass-reason";
 import {
   ApprovalNotificationEvent,
   ApprovalPolicyScope,
@@ -11,7 +12,7 @@ import {
   ApprovalRequestGrantStatus,
   ApprovalRequestStatus
 } from "../../models/enums";
-import { TApprovalsStores } from "../dependencies";
+import { TApprovalGrantSpec, TApprovalGrantView, TApprovalsStores } from "../dependencies";
 import { ApprovalContext, TApprovalsPoolStores } from "../helpers/approval-context";
 
 const EXPIRE_BATCH_SIZE = 500;
@@ -26,6 +27,13 @@ export type TApprovalLifecycleTransaction = {
   // Cancels the pending requests and revokes the active grants for the thing the inputs name. Returns the grant
   // revocation follow-ups, which the caller runs after its own commit.
   reapSubject(policyType: ApprovalPolicyType, input: TReapSubjectInput): Promise<() => Promise<void>>;
+  // For a product that decides its own requests: issues the grant for a request it approved in this transaction,
+  // whose row it already holds locked. The caller runs the type's afterGrantIssued after its commit.
+  issueGrant(
+    request: { id: string },
+    spec: TApprovalGrantSpec,
+    breakGlass: { bypassReason: string } | null
+  ): Promise<TApprovalGrantView>;
 };
 
 export type TApprovalLifecycleService = {
@@ -35,6 +43,8 @@ export type TApprovalLifecycleService = {
   notifyApprovedActionFailed(request: { id: string; type: string }, failureReason: string): Promise<void>;
   // Returns how many requests it expired.
   expireOverdueRequests(): Promise<number>;
+  // Marks active grants past their expiry as expired; reads already treat them as expired. Returns how many.
+  expireOverdueGrants(): Promise<number>;
 };
 
 export class ApprovalLifecycleService implements TApprovalLifecycleService {
@@ -48,7 +58,17 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
     const transactionRunner = this.transactionRunner.within(tx);
     return {
       reapScope: (policyType, scopeType, scopeId) => this.reapScope(transactionRunner, policyType, scopeType, scopeId),
-      reapSubject: (policyType, input) => this.reapSubject(transactionRunner, policyType, input)
+      reapSubject: (policyType, input) => this.reapSubject(transactionRunner, policyType, input),
+      issueGrant: (request, spec, breakGlass) =>
+        transactionRunner.run(async ({ stores }) => {
+          const stored = await stores.approvalRequestStore.findById(request.id);
+          if (!stored) throw new EntityNotFoundError({ message: "Request not found" });
+          const bypass = breakGlass ? BypassReason.parse(breakGlass.bypassReason) : null;
+          const grant = await stores.approvalGrantStore.create(
+            ApprovalGrant.issue(spec, stored, bypass, this.context.now())
+          );
+          return grant.toJSON();
+        })
     };
   }
 
@@ -69,6 +89,10 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
         `Failed to notify that an approved action failed [requestId=${request.id}] [type=${request.type}]`
       );
     }
+  }
+
+  expireOverdueGrants() {
+    return this.transactionRunner.run(({ stores }) => stores.approvalGrantStore.expireOverdue(this.context.now()));
   }
 
   async expireOverdueRequests() {

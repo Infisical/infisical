@@ -74,6 +74,8 @@ export type TApprovalRequestService = {
     createRequestFromPolicy(
       input: TCreateRequestFromPolicyInput
     ): Promise<{ request: TApprovalRequestRecord; notifyApprovers: () => Promise<void> }>;
+    // Reads the requests through the caller's transaction, which may hold their row locks.
+    findUndecidablePendingRequestIds(requestIds: string[]): Promise<Set<string>>;
   };
   createRequestFromPolicy(
     input: TCreateRequestFromPolicyInput
@@ -153,7 +155,13 @@ export class ApprovalRequestService implements TApprovalRequestService {
 
   within(tx: TTransaction) {
     const runner = this.transactionRunner.within(tx);
-    return { createRequestFromPolicy: (input: TCreateRequestFromPolicyInput) => this.openPending(runner, input) };
+    return {
+      createRequestFromPolicy: (input: TCreateRequestFromPolicyInput) => this.openPending(runner, input),
+      findUndecidablePendingRequestIds: async (requestIds: string[]) =>
+        this.undecidableAmong(
+          requestIds.length ? await runner.run(({ stores }) => stores.approvalRequestStore.listByIds(requestIds)) : []
+        )
+    };
   }
 
   private async checkAgainstPolicy(
@@ -400,11 +408,14 @@ export class ApprovalRequestService implements TApprovalRequestService {
 
   // Reads the primary, so the flag on a listed or fetched request agrees with what revoking does.
   async findUndecidablePendingRequestIds(requestIds: string[]): Promise<Set<string>> {
-    const undecidable = new Set<string>();
-    if (requestIds.length === 0) return undecidable;
+    if (requestIds.length === 0) return new Set<string>();
+    return this.undecidableAmong(await this.stores.approvalRequestStore.listByIds(requestIds, PRIMARY));
+  }
 
+  private async undecidableAmong(requests: ApprovalRequest[]): Promise<Set<string>> {
+    const undecidable = new Set<string>();
     const now = this.context.now();
-    const pending = (await this.stores.approvalRequestStore.listByIds(requestIds, PRIMARY)).filter(
+    const pending = requests.filter(
       (request) =>
         request.status === ApprovalRequestStatus.Pending &&
         !request.isExpired(now) &&

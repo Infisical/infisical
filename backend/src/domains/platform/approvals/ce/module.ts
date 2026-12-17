@@ -182,6 +182,10 @@ export class ApprovalsModule {
     this.legacyPorts.register(ports);
   }
 
+  findType(type: string): TApprovalType | undefined {
+    return this.registry.find(type);
+  }
+
   // Products register before start(), which seals the registry.
   registerType(type: TApprovalType): void {
     this.registry.register(type);

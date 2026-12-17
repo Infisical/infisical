@@ -4,7 +4,10 @@ import { TAutoApprovalConfigInput, TAutoApprovalEngine, TAutoApprovalEvidence } 
 
 type TEvaluateArgs = Parameters<TAutoApprovalEngine["evaluate"]>[0];
 
-export const failedEvidence = (stored: TAutoApprovalConfigRecord, reason = "Ticket is not approved"): TAutoApprovalEvidence => ({
+export const failedEvidence = (
+  stored: TAutoApprovalConfigRecord,
+  reason = "Ticket is not approved"
+): TAutoApprovalEvidence => ({
   approvedByRuleId: null,
   inputs: [],
   rules: stored.rules.map((rule) => ({

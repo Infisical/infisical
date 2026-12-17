@@ -142,4 +142,17 @@ export class ApprovalGrantStore implements TApprovalGrantStore {
     if (!row) throw new StateConflictError({ message: "Grant is not active" });
     return toModel(row);
   }
+
+  async expireOverdue(now: Date): Promise<number> {
+    try {
+      return await this.connection
+        .writer()(G)
+        .where("status", ApprovalRequestGrantStatus.Active)
+        .whereNotNull("expiresAt")
+        .where("expiresAt", "<", now)
+        .update({ status: ApprovalRequestGrantStatus.Expired });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Mark expired approval grants" });
+    }
+  }
 }

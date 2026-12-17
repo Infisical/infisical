@@ -22,7 +22,8 @@ export class InMemoryAutoApprovalConfigStore implements TAutoApprovalConfigStore
     const byPolicyId = new Map<string, AutoApprovalConfig>();
     policyIds.forEach((policyId) => {
       const row = this.rows.get(policyId);
-      if (row && (row.inputs.length || row.rules.length)) byPolicyId.set(policyId, AutoApprovalConfig.restore(clone(row)));
+      if (row && (row.inputs.length || row.rules.length))
+        byPolicyId.set(policyId, AutoApprovalConfig.restore(clone(row)));
     });
     return byPolicyId;
   }

@@ -85,11 +85,16 @@ describe("InMemoryApprovalRequestStore", () => {
 
     // Action
     const expired = await stores.approvalRequestStore.closeOverdue(500);
-    const cancelled = await stores.approvalRequestStore.closePending({ policyId: policy.id }, ApprovalRequestStatus.Cancelled);
+    const cancelled = await stores.approvalRequestStore.closePending(
+      { policyId: policy.id },
+      ApprovalRequestStatus.Cancelled
+    );
 
     // Assert
     expect(expired.map((request) => request.id)).toEqual([overdue.id]);
-    expect(cancelled.map((request) => [request.id, request.status])).toEqual([[pending.id, ApprovalRequestStatus.Cancelled]]);
+    expect(cancelled.map((request) => [request.id, request.status])).toEqual([
+      [pending.id, ApprovalRequestStatus.Cancelled]
+    ]);
   });
 
   test("should list newest first", async () => {
@@ -112,7 +117,9 @@ describe("InMemoryApprovalGrantStore", () => {
     // Setup
     const { stores, seed } = setup();
     const request = await seed.request(await seed.policy());
-    const grant = await stores.approvalGrantStore.create(ApprovalGrant.issue({ attributes: {}, expiresAt: null }, request));
+    const grant = await stores.approvalGrantStore.create(
+      ApprovalGrant.issue({ attributes: {}, expiresAt: null }, request)
+    );
     const loaded = (await stores.approvalGrantStore.findById(grant.id))!;
     const stale = (await stores.approvalGrantStore.findById(grant.id))!;
     loaded.revoke("a", "done");
@@ -143,7 +150,9 @@ describe("InMemoryAutoApprovalConfigStore", () => {
 
     // Assert
     await expect(replaced).rejects.toThrow(
-      new RuleViolationError({ message: "Rule 'Ticket' checks 'issue', which is not in the policy's request form fields" })
+      new RuleViolationError({
+        message: "Rule 'Ticket' checks 'issue', which is not in the policy's request form fields"
+      })
     );
     const stored = (await stores.autoApprovalConfigStore.findByPolicyIds([policy.id])).get(policy.id);
     expect(stored?.rules.map((rule) => rule.conditions[0].subject)).toEqual([AutoApprovalBuiltInSubject.Requester]);

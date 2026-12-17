@@ -81,6 +81,8 @@ export class ApprovalContext {
         (await stores.approvalPolicyStore.listByScope(filter, options)).map((policy) => policy.toJSON()),
       findPolicy: async (policyId, options) =>
         (await stores.approvalPolicyStore.findById(policyId, options))?.toJSON() ?? null,
+      findRequest: async (requestId, options) =>
+        (await stores.approvalRequestStore.findById(requestId, options))?.toJSON() ?? null,
       listPendingRequests: async (filter, options) =>
         (await stores.approvalRequestStore.listPendingByRequester(filter, options)).map((request) => request.toJSON()),
       listActiveGrants: async ({ type, projectId, grantee }, options) =>

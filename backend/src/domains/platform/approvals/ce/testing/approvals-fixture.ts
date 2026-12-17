@@ -12,10 +12,12 @@ import { InMemoryApprovalsStores } from "./in-memory-approvals-stores";
 export const userApprover = (id: string) => ({ type: ApproverType.User, id });
 export const groupApprover = (id: string) => ({ type: ApproverType.Group, id });
 
-export const step = (
-  approvers: { type: ApproverType; id: string }[],
-  requiredApprovals = 1
-): TPolicyStepRecord => ({ name: null, requiredApprovals, notifyApprovers: true, approvers });
+export const step = (approvers: { type: ApproverType; id: string }[], requiredApprovals = 1): TPolicyStepRecord => ({
+  name: null,
+  requiredApprovals,
+  notifyApprovers: true,
+  approvers
+});
 
 export const policyFixture = (overrides: Partial<TCreateApprovalPolicyInput> = {}): ApprovalPolicy =>
   ApprovalPolicy.create({
@@ -44,7 +46,9 @@ export class ApprovalsSeeder {
       policyId,
       config ?? {
         inputs: [],
-        rules: [{ name: "Trusted requester", conditions: [{ subject: "requester", constraint: "is-one-of", values: [] }] }]
+        rules: [
+          { name: "Trusted requester", conditions: [{ subject: "requester", constraint: "is-one-of", values: [] }] }
+        ]
       }
     );
   }
@@ -80,8 +84,6 @@ export class ApprovalsSeeder {
   }
 
   grant(request: ApprovalRequest, attributes: unknown = request.payload): Promise<ApprovalGrant> {
-    return this.memory.stores.approvalGrantStore.create(
-      ApprovalGrant.issue({ attributes, expiresAt: null }, request)
-    );
+    return this.memory.stores.approvalGrantStore.create(ApprovalGrant.issue({ attributes, expiresAt: null }, request));
   }
 }

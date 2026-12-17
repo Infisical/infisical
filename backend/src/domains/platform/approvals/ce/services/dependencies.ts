@@ -135,6 +135,8 @@ export type TApprovalGrantStore = {
   listByRequestIds(requestIds: string[], options?: TReadOptions): Promise<ApprovalGrant[]>;
   create(grant: ApprovalGrant): Promise<ApprovalGrant>;
   save(grant: ApprovalGrant): Promise<ApprovalGrant>;
+  // Marks active grants past their expiry as expired. Returns how many it marked.
+  expireOverdue(now: Date): Promise<number>;
 };
 
 export type TAutoApprovalConfigInput = {
@@ -204,6 +206,8 @@ export type TApprovalReads = {
     options?: TReadOptions
   ): Promise<TApprovalPolicyView[]>;
   findPolicy(policyId: string, options?: TReadOptions): Promise<TApprovalPolicyView | null>;
+  // No permission check: for code that already decided the caller may see it.
+  findRequest(requestId: string, options?: TReadOptions): Promise<TApprovalRequestView | null>;
   listPendingRequests(
     filter: { type: string; projectId: string; requester: TRequesterFilter },
     options?: TReadOptions
@@ -448,12 +452,12 @@ export type TAutoApprovalEngine = {
   evaluate(args: {
     stored: TAutoApprovalConfigRecord;
     parsedInputs: unknown;
-    isRecordUsed(record: {
+    isRecordUsed: (record: {
       connectionId: string;
       subject: string;
       stableId: string;
       recordId: string;
-    }): Promise<boolean>;
+    }) => Promise<boolean>;
     orgId: string;
     projectId: string;
     requesterId: string;
