@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { useDeletePkiAlert, useUpdatePkiAlert } from "@app/hooks/api/pkiAlerts/mutations";
 import { useDeletePkiAlertV2 } from "@app/hooks/api/pkiAlertsV2/mutations";
-import { useGetPkiAlertsV2 } from "@app/hooks/api/pkiAlertsV2/queries";
+import { useGetAllPkiAlertsV2 } from "@app/hooks/api/pkiAlertsV2/queries";
 import {
   useDeletePkiCollection,
   useRemoveItemFromPkiCollection
@@ -18,9 +18,9 @@ import type { CertManagerLegacyAlertsAdapter } from "./contract-legacy";
 
 export const legacyLive: CertManagerLegacyAlertsAdapter = {
   useUnscopedLegacyAlerts: (projectId) => {
-    const query = useGetPkiAlertsV2({ limit: 100 }, { enabled: Boolean(projectId) });
+    const query = useGetAllPkiAlertsV2({ enabled: Boolean(projectId) });
     return {
-      data: query.data?.alerts.filter((alert) => !alert.applicationId),
+      data: query.data?.filter((alert) => !alert.applicationId),
       isPending: query.isPending,
       error: query.error
     };

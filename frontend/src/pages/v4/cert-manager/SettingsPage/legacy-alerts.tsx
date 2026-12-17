@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
+import { Alert, AlertDescription } from "@infisical/cipher/ui/alert";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,6 +29,7 @@ import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
+import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Select } from "@infisical/cipher/ui/select";
 import {
@@ -60,7 +62,7 @@ import { formatAlertBefore } from "../ApplicationDetailsByIDPage/shared";
 import { LastRun, LegacyAlertSheet, legacyEventLabel } from "./legacy-alert-sheet";
 import { RESTRICTED, useSettingsPermission } from "./shared";
 
-const ITEMS_LIMIT = 100;
+const ITEMS_PAGE_SIZE = 25;
 
 const DAY_UNITS = [
   { value: "years", label: "Years", days: 365 },
@@ -596,18 +598,19 @@ const ITEM_TYPE_LABELS: Record<string, string> = {
 
 const CollectionItemsSheet = ({
   collection,
-  canEdit,
+  canRemove,
   onClose
 }: {
   collection?: TPkiCollection;
-  canEdit: boolean;
+  canRemove: boolean;
   onClose: () => void;
 }) => {
   const settings = useV4Adapter("certManagerSettings");
+  const [page, setPage] = useState(1);
   const { data, isPending } = settings.useCollectionItems({
     collectionId: collection?.id ?? "",
-    offset: 0,
-    limit: ITEMS_LIMIT
+    offset: (page - 1) * ITEMS_PAGE_SIZE,
+    limit: ITEMS_PAGE_SIZE
   });
   const removeItem = settings.useRemoveCollectionItem();
   const [removing, setRemoving] = useState<TLegacyCollectionItem>();
@@ -642,40 +645,47 @@ const CollectionItemsSheet = ({
             )}
           </SheetHeader>
           <SheetBody>
-            <Stack gap={8}>
-              <DataTable
-                label="Collection items"
-                rows={items}
-                columns={columns}
-                getRowId={(item) => item.id}
-                rowLabel={(item) => item.friendlyName}
-                loading={Boolean(collection) && isPending}
-                loadingRows={3}
-                ghost={false}
-                empty={
-                  <EmptyState
-                    icon="file-key"
-                    title="No items"
-                    description="This collection holds no certificates or certificate authorities."
+            <DataTable
+              label="Collection items"
+              rows={items}
+              columns={columns}
+              getRowId={(item) => item.id}
+              rowLabel={(item) => item.friendlyName}
+              loading={Boolean(collection) && isPending}
+              loadingRows={3}
+              ghost={false}
+              pagination={
+                total > ITEMS_PAGE_SIZE ? (
+                  <Pagination
+                    label="Collection item pages"
+                    variant="compact"
+                    page={page}
+                    onPageChange={setPage}
+                    total={total}
+                    pageSize={ITEMS_PAGE_SIZE}
                   />
-                }
-                rowActions={{
-                  renderMenu: (item) => (
-                    <DropdownMenuItem
-                      variant="destructive"
-                      disabledReason={canEdit ? undefined : RESTRICTED}
-                      onSelect={() => setRemoving(item)}
-                    >
-                      <Icon name="x" />
-                      Remove
-                    </DropdownMenuItem>
-                  )
-                }}
-              />
-              {total > items.length && (
-                <Meta mono={false}>{`Showing ${items.length} of ${total} items`}</Meta>
-              )}
-            </Stack>
+                ) : undefined
+              }
+              empty={
+                <EmptyState
+                  icon="file-key"
+                  title="No items"
+                  description="This collection holds no certificates or certificate authorities."
+                />
+              }
+              rowActions={{
+                renderMenu: (item) => (
+                  <DropdownMenuItem
+                    variant="destructive"
+                    disabledReason={canRemove ? undefined : RESTRICTED}
+                    onSelect={() => setRemoving(item)}
+                  >
+                    <Icon name="x" />
+                    Remove
+                  </DropdownMenuItem>
+                )
+              }}
+            />
           </SheetBody>
           <SheetFooter>
             <Button variant="outline" onClick={onClose}>
@@ -709,19 +719,24 @@ const CollectionItemsSheet = ({
 const CollectionsCard = ({
   collections,
   alerts,
-  canEdit,
   canDelete
 }: {
   collections: TPkiCollection[];
-  alerts: TPkiAlert[];
-  canEdit: boolean;
+  alerts?: TPkiAlert[];
   canDelete: boolean;
 }) => {
   const remove = useV4Adapter("certManagerSettings").useDeleteCollection();
   const [viewing, setViewing] = useState<TPkiCollection>();
   const [deleting, setDeleting] = useState<TPkiCollection>();
-  const alertCount = (id: string) => alerts.filter((alert) => alert.pkiCollectionId === id).length;
+  const alertCount = (id: string) => alerts?.filter((alert) => alert.pkiCollectionId === id).length;
   const deletingAlerts = deleting ? alertCount(deleting.id) : 0;
+  const deleteDescription = () => {
+    if (deletingAlerts === undefined)
+      return "The collection and any alerts on it are deleted. Certificates in it aren't changed. You can't undo this.";
+    if (!deletingAlerts)
+      return "The collection is deleted. Certificates in it aren't changed. You can't undo this.";
+    return `The collection and its ${deletingAlerts === 1 ? "alert are" : `${deletingAlerts} alerts are`} deleted. Certificates in it aren't changed. You can't undo this.`;
+  };
 
   const columns: DataTableColumn<TPkiCollection>[] = [
     {
@@ -739,7 +754,7 @@ const CollectionsCard = ({
     {
       id: "alerts",
       header: "Alerts",
-      render: (collection) => alertCount(collection.id)
+      render: (collection) => alertCount(collection.id) ?? <Meta mono={false}>Unavailable</Meta>
     },
     {
       id: "created",
@@ -773,18 +788,15 @@ const CollectionsCard = ({
         />
       </Card>
       <CollectionItemsSheet
+        key={viewing?.id}
         collection={viewing}
-        canEdit={canEdit}
+        canRemove={canDelete}
         onClose={() => setViewing(undefined)}
       />
       <ConfirmDelete
         open={Boolean(deleting)}
         title={`Delete ${deleting?.name ?? "collection"}?`}
-        description={
-          deletingAlerts
-            ? `The collection and its ${deletingAlerts === 1 ? "alert are" : `${deletingAlerts} alerts are`} deleted. Certificates in it aren't changed. You can't undo this.`
-            : "The collection is deleted. Certificates in it aren't changed. You can't undo this."
-        }
+        description={deleteDescription()}
         actionLabel="Delete collection"
         onClose={() => setDeleting(undefined)}
         onConfirm={async () => {
@@ -806,31 +818,27 @@ const CollectionsCard = ({
 export const LegacyAlertsSection = ({ projectId }: { projectId: string }) => {
   const { permission } = useSettingsPermission();
   const settings = useV4Adapter("certManagerSettings");
+  const canReadAlerts = permission.can(
+    ProjectPermissionActions.Read,
+    ProjectPermissionSub.PkiAlerts
+  );
   const canReadCollections = permission.can(
     ProjectPermissionActions.Read,
     ProjectPermissionSub.PkiCollections
   );
-  const unscoped = settings.useUnscopedLegacyAlerts(projectId).data ?? [];
-  const collectionAlerts = settings.useCollectionAlerts(projectId).data ?? [];
-  const collections = settings.useCollections(canReadCollections ? projectId : "").data ?? [];
+  const unscoped = settings.useUnscopedLegacyAlerts(canReadAlerts ? projectId : "");
+  const collectionAlerts = settings.useCollectionAlerts(canReadAlerts ? projectId : "");
+  const collections = settings.useCollections(canReadCollections ? projectId : "");
 
-  if (!unscoped.length && !collectionAlerts.length && !collections.length) return null;
+  const isError = Boolean(unscoped.error || collectionAlerts.error || collections.error);
+  const unscopedRows = unscoped.data ?? [];
+  const alertRows = collectionAlerts.data ?? [];
+  const collectionRows = collections.data ?? [];
+  if (!isError && !unscopedRows.length && !alertRows.length && !collectionRows.length) return null;
 
-  const canEditAlerts = permission.can(
-    ProjectPermissionActions.Edit,
-    ProjectPermissionSub.PkiAlerts
-  );
   const canDeleteAlerts = permission.can(
     ProjectPermissionActions.Delete,
     ProjectPermissionSub.PkiAlerts
-  );
-  const canEditCollections = permission.can(
-    ProjectPermissionActions.Edit,
-    ProjectPermissionSub.PkiCollections
-  );
-  const canDeleteCollections = permission.can(
-    ProjectPermissionActions.Delete,
-    ProjectPermissionSub.PkiCollections
   );
 
   return (
@@ -844,21 +852,32 @@ export const LegacyAlertsSection = ({ projectId }: { projectId: string }) => {
           them here.
         </Text>
       </Stack>
-      {unscoped.length > 0 && <UnscopedAlertsCard alerts={unscoped} canDelete={canDeleteAlerts} />}
-      {collectionAlerts.length > 0 && (
+      {isError && (
+        <Alert tone="warn" title="Some legacy alerts couldn't be loaded">
+          <AlertDescription>
+            Reload the page to try again. Anything that failed to load isn&apos;t listed.
+          </AlertDescription>
+        </Alert>
+      )}
+      {unscopedRows.length > 0 && (
+        <UnscopedAlertsCard alerts={unscopedRows} canDelete={canDeleteAlerts} />
+      )}
+      {alertRows.length > 0 && (
         <CollectionAlertsCard
-          alerts={collectionAlerts}
-          collections={collections}
-          canEdit={canEditAlerts}
+          alerts={alertRows}
+          collections={collectionRows}
+          canEdit={permission.can(ProjectPermissionActions.Edit, ProjectPermissionSub.PkiAlerts)}
           canDelete={canDeleteAlerts}
         />
       )}
-      {collections.length > 0 && (
+      {collectionRows.length > 0 && (
         <CollectionsCard
-          collections={collections}
-          alerts={collectionAlerts}
-          canEdit={canEditCollections}
-          canDelete={canDeleteCollections}
+          collections={collectionRows}
+          alerts={canReadAlerts && !collectionAlerts.error ? collectionAlerts.data : undefined}
+          canDelete={permission.can(
+            ProjectPermissionActions.Delete,
+            ProjectPermissionSub.PkiCollections
+          )}
         />
       )}
     </Stack>
