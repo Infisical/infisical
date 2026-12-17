@@ -1,4 +1,4 @@
-import { type ComponentProps, useEffect, useMemo, useState } from "react";
+import { type ComponentProps, useMemo, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,13 +21,6 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
-import {
-  SheetBody,
-  SheetFooter,
-  SheetHeader,
-  SheetSections,
-  SheetTitle
-} from "@infisical/cipher/ui/sheet";
 import { useParams } from "@tanstack/react-router";
 import { SaveIcon } from "lucide-react";
 
@@ -348,9 +341,6 @@ export type RoleEditorProps = {
   update: (draft: RoleDraft) => Promise<boolean>;
   duplicate: (draft: RoleDraft) => Promise<boolean>;
   remove: () => Promise<void>;
-  // "sheet" renders inside a SheetContent, with the header actions in its footer; closing it is the caller's.
-  layout?: "page" | "sheet";
-  onDirtyChange?: (dirty: boolean) => void;
 };
 
 export const RoleEditor = ({
@@ -372,9 +362,7 @@ export const RoleEditor = ({
   savePermissions,
   update,
   duplicate,
-  remove,
-  layout = "page",
-  onDirtyChange
+  remove
 }: RoleEditorProps) => {
   const go = useGo();
   const [overlay, setOverlay] = useState<Overlay>();
@@ -383,10 +371,6 @@ export const RoleEditor = ({
     role,
     savePermissions
   );
-  useEffect(() => {
-    onDirtyChange?.(dirty);
-    return () => onDirtyChange?.(false);
-  }, [dirty, onDirtyChange]);
   const editable = isCustom && can.edit && !readOnlyReason;
   const reason = readOnlyReason ?? (isCustom ? RESTRICTED : BUILT_IN);
 
@@ -395,60 +379,69 @@ export const RoleEditor = ({
     if (await run(next)) setOverlay(undefined);
   };
 
-  const actions = (
-    <Inline gap={8}>
-      {scope === "project" && (
-        <ImportMenu
-          editable={editable}
-          reason={reason}
-          withVault={vaultConnections.length > 0}
-          onOpen={setOverlay}
-        />
-      )}
-      <Button
-        type="button"
-        variant="ghost"
-        disabledReason={
-          (saving && "Wait for the save to finish") || (dirty ? undefined : "No changes to discard")
+  return (
+    <Stack gap={24}>
+      <PageHeader
+        breadcrumb={[
+          {
+            label: backLabel ?? BACK_LABEL[scope],
+            link: go.link(backHref)
+          }
+        ]}
+        title={role.name}
+        description={role.description || undefined}
+        actions={
+          <Inline gap={8}>
+            {scope === "project" && (
+              <ImportMenu
+                editable={editable}
+                reason={reason}
+                withVault={vaultConnections.length > 0}
+                onOpen={setOverlay}
+              />
+            )}
+            <Button
+              type="button"
+              variant="ghost"
+              disabledReason={
+                (saving && "Wait for the save to finish") ||
+                (dirty ? undefined : "No changes to discard")
+              }
+              onClick={() => (scope === "project" ? setOverlay("discard") : discard())}
+            >
+              Discard
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabledReason={(!editable && reason) || (dirty ? undefined : "No changes to save")}
+              loading={saving}
+              onClick={save}
+            >
+              <Icon icon={SaveIcon} />
+              Save
+            </Button>
+            <RoleOptions
+              role={role}
+              isCustom={isCustom}
+              isDefault={isDefault}
+              can={can}
+              onOpen={setOverlay}
+            />
+          </Inline>
         }
-        onClick={() => (scope === "project" ? setOverlay("discard") : discard())}
-      >
-        Discard
-      </Button>
-      <Button
-        type="button"
-        variant="primary"
-        disabledReason={(!editable && reason) || (dirty ? undefined : "No changes to save")}
-        loading={saving}
-        onClick={save}
-      >
-        <Icon icon={SaveIcon} />
-        Save
-      </Button>
-      <RoleOptions
-        role={role}
-        isCustom={isCustom}
-        isDefault={isDefault}
-        can={can}
-        onOpen={setOverlay}
       />
-    </Inline>
-  );
-  const ruleTable = (
-    <RuleTable
-      scope={scope}
-      draft={current}
-      subjects={subjects ?? subjectsFor(scope, projectType)}
-      editable={editable}
-      reason={reason}
-      errors={errors}
-      references={references}
-      visualizeProjectId={visualizeProjectId}
-      onChange={change}
-    />
-  );
-  const overlays = (
-    <>
+      <RuleTable
+        scope={scope}
+        draft={current}
+        subjects={subjects ?? subjectsFor(scope, projectType)}
+        editable={editable}
+        reason={reason}
+        errors={errors}
+        references={references}
+        visualizeProjectId={visualizeProjectId}
+        onChange={change}
+      />
       {(overlay === "edit" || overlay === "duplicate") && (
         <RoleForm
           scope={scope}
@@ -493,47 +486,6 @@ export const RoleEditor = ({
           onApply={change}
         />
       )}
-    </>
-  );
-
-  if (layout === "sheet")
-    return (
-      <>
-        <SheetSections
-          header={
-            <SheetHeader>
-              <SheetTitle>{role.name}</SheetTitle>
-            </SheetHeader>
-          }
-          footer={
-            <SheetFooter>
-              <Inline gap={8} justify="end" style={{ flex: 1 }}>
-                {actions}
-              </Inline>
-            </SheetFooter>
-          }
-        >
-          <SheetBody>{ruleTable}</SheetBody>
-        </SheetSections>
-        {overlays}
-      </>
-    );
-
-  return (
-    <Stack gap={24}>
-      <PageHeader
-        breadcrumb={[
-          {
-            label: backLabel ?? BACK_LABEL[scope],
-            link: go.link(backHref)
-          }
-        ]}
-        title={role.name}
-        description={role.description || undefined}
-        actions={actions}
-      />
-      {ruleTable}
-      {overlays}
     </Stack>
   );
 };
