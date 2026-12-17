@@ -245,7 +245,7 @@ const RequestsTable = ({
               description={
                 isSigning
                   ? "Code signing requests from any signer appear here."
-                  : "Certificate issuance, renewal and revocation requests from any application appear here."
+                  : "Certificate issuance, renewal, revocation and deletion requests from any application appear here."
               }
             />
           )
@@ -273,9 +273,14 @@ const RequestsContent = () => {
     policyType: ApprovalPolicyType.CertRevocation,
     ...scope
   });
+  const deletionRequests = approvals.useRequests({
+    policyType: ApprovalPolicyType.CertDeletion,
+    ...scope
+  });
   const applicationRequests = [
     ...(certRequests.data ?? []),
-    ...(revocationRequests.data ?? [])
+    ...(revocationRequests.data ?? []),
+    ...(deletionRequests.data ?? [])
   ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   const signingRequests = approvals.useRequests({
     policyType: ApprovalPolicyType.CertCodeSigning,
@@ -322,7 +327,9 @@ const RequestsContent = () => {
             orgId={orgId}
             policyType={ApprovalPolicyType.CertRequest}
             requests={applicationRequests}
-            loading={certRequests.isPending || revocationRequests.isPending}
+            loading={
+              certRequests.isPending || revocationRequests.isPending || deletionRequests.isPending
+            }
           />
         )}
         {tab === "signing-requests" && (

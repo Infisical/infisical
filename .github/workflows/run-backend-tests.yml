@@ -10,6 +10,7 @@ on:
       - "backend/.oxlintrc.json"
       - "build-versions.env"
       - ".github/workflows/run-backend-tests.yml"
+      - ".github/actions/docker-hub-login/**"
   workflow_call:
 
 concurrency:
@@ -44,6 +45,11 @@ jobs:
       - name: Run unit tests
         run: npm run test:unit
         working-directory: backend
+      - name: 🐋 Log in to Docker Hub
+        uses: ./.github/actions/docker-hub-login
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKER_READ_ONLY_KEY }}
       - name: Run integration tests
         run: npm run test:integration
         working-directory: backend
@@ -59,17 +65,24 @@ jobs:
     permissions:
       contents: read
     steps:
-      # The job reads only backend/ and the compose files, Makefile and pins at the root.
+      # The job reads only backend/, the shared actions and the compose files, Makefile and pins at the root.
       - name: ☁️ Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-          sparse-checkout: backend
+          sparse-checkout: |
+            backend
+            .github/actions
       - uses: KengoTODA/actions-setup-docker-compose@477353946803dd64eaa44008b865b6bfc88cab4e # v1.2.4
         if: ${{ env.ACT }}
         name: Install `docker compose` for local simulations
         with:
           version: "2.14.2"
+      - name: 🐋 Log in to Docker Hub
+        uses: ./.github/actions/docker-hub-login
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKER_READ_ONLY_KEY }}
       - name: Start Secret Rotation testing databases
         run: docker compose -f docker-compose.e2e-dbs.yml up -d
       - name: Resolve FIPS toolchain image

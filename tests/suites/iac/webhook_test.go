@@ -56,10 +56,11 @@ func TestIacGitHubWebhook(t *testing.T) {
 			require.Equalf(t, http.StatusOK, assigned.StatusCode(), "choosing the executor: %s", apierr.Body(assigned.Body))
 			saved, err := tn.Admin.API.SaveIacVcsConnectionWithBodyWithResponse(t.Context(), other.project.ID, "application/json",
 				fixturepam.JSONBody(t, map[string]any{
-					"appConnectionId": proj.appConn, "repository": proj.repo, "branch": branch, "triggerPaths": paths,
+					"appConnectionId": proj.appConn, "repository": proj.repo, "branch": branch,
 				}))
 			require.NoError(t, err)
 			require.Equalf(t, http.StatusOK, saved.StatusCode(), "tracking the repository again: %s", apierr.Body(saved.Body))
+			other.stackID = other.newStack(t, map[string]any{"name": "default", "triggerPaths": paths})
 			return other
 		}
 		sibling := track([]string{})
@@ -107,7 +108,7 @@ func TestIacGitHubWebhook(t *testing.T) {
 		// Assert
 		require.NotNilf(t, res.JSON200, "the webhook returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 		require.Len(t, res.JSON200.RunIds, 1, "the watched change was left unplanned")
-		run, err := tn.Admin.API.GetIacRunWithResponse(t.Context(), proj.project.ID, uuid.MustParse(res.JSON200.RunIds[0]))
+		run, err := tn.Admin.API.GetIacRunWithResponse(t.Context(), proj.project.ID, proj.stackID, uuid.MustParse(res.JSON200.RunIds[0]))
 		require.NoError(t, err)
 		require.NotNilf(t, run.JSON200, "reading the run returned %d: %s", run.StatusCode(), apierr.Body(run.Body))
 		require.Equal(t, proj.head, run.JSON200.Run.CommitSha, "a superseded commit was queued instead of the head")
@@ -192,8 +193,8 @@ func TestIacGitHubWebhook(t *testing.T) {
 			return e.State == "success"
 		})
 		require.Equal(t, sha, status.SHA)
-		require.Equal(t, "infisical/iac/"+proj.project.ID, status.Context,
-			"projects tracking one repository would overwrite each other's status")
+		require.Equal(t, "infisical/iac/"+proj.stackID.String(), status.Context,
+			"stacks tracking one repository would overwrite each other's status")
 		comment := proj.gh.ExpectEvent[github.CommentPosted](t, nil)
 		require.Equal(t, 7, comment.Number)
 		require.True(t, strings.Contains(comment.Body, "1 to add"), "the comment does not summarise the plan: %s", comment.Body)

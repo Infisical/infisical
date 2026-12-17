@@ -13,6 +13,7 @@ import {
   TPkiResourcePermissionService
 } from "./services/pki-resource-permission/service";
 
+export * from "./models/cert-manager-connection-providers";
 export * from "./models/application-resource-roles";
 export * from "./models/permissions/application-roles";
 export * from "./models/pki-resource-roles";

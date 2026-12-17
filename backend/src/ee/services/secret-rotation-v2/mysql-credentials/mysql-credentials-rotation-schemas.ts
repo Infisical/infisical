@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   BaseCreateSecretRotationSchema,
@@ -11,7 +12,6 @@ import {
   SqlCredentialsRotationSecretsMappingSchema,
   SqlCredentialsRotationTemplateSchema
 } from "@app/ee/services/secret-rotation-v2/shared/sql-credentials";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 export const MySqlCredentialsRotationSchema = BaseSecretRotationSchema(SecretRotation.MySqlCredentials).extend({
   type: z.literal(SecretRotation.MySqlCredentials),
@@ -35,7 +35,7 @@ export const UpdateMySqlCredentialsRotationSchema = BaseUpdateSecretRotationSche
 
 export const MySqlCredentialsRotationListItemSchema = z.object({
   name: z.literal("MySQL Credentials"),
-  connection: z.literal(AppConnection.MySql),
+  connection: z.literal(AppConnectionProvider.MySql),
   type: z.literal(SecretRotation.MySqlCredentials),
   template: SqlCredentialsRotationTemplateSchema
 });

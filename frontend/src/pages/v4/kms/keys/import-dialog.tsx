@@ -471,7 +471,7 @@ export const ImportKeysDialog = ({
               </>
             )}
             {!failures && !parsed && (
-              <Button variant="outline" onClick={onClose}>
+              <Button variant="ghost" onClick={onClose}>
                 Cancel
               </Button>
             )}

@@ -1,5 +1,5 @@
+import { TWinRMGatewayDeps, WinRMClient } from "@app/domains/platform/app-connections/ce/module";
 import { WinRmRpcEndpoint, WinRmRunCommandResult } from "@app/domains/platform/gateway/ce/module";
-import { executeWinRMGatewayOperation } from "@app/services/app-connection/winrm";
 
 import { PkiSyncError } from "./pki-sync-errors";
 import {
@@ -18,19 +18,15 @@ export const executeWinRMHostCommand = async (
   kind: HostCommandKind,
   plan: { command: string; context: THostCommandContext },
   target: TWinRMSyncTarget,
-  gatewayDeps: Parameters<typeof executeWinRMGatewayOperation>[1]
+  gatewayDeps: TWinRMGatewayDeps
 ): Promise<THostCommandExecutionResult> => {
-  const result = await executeWinRMGatewayOperation<WinRmRunCommandResult>(
-    {
-      ...target,
-      endpoint: WinRmRpcEndpoint.RunCommand,
-      params: {
-        command: renderHostCommandContext(plan.command, plan.context, toPowerShellLiteral),
-        timeoutMs: HOST_COMMAND_TIMEOUT_MS[kind]
-      }
-    },
-    gatewayDeps
-  );
+  const result = await new WinRMClient(target, gatewayDeps).execute<WinRmRunCommandResult>({
+    endpoint: WinRmRpcEndpoint.RunCommand,
+    params: {
+      command: renderHostCommandContext(plan.command, plan.context, toPowerShellLiteral),
+      timeoutMs: HOST_COMMAND_TIMEOUT_MS[kind]
+    }
+  });
   return { stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode };
 };
 
@@ -43,7 +39,7 @@ export const testWinRMReachability = async (
 
   try {
     await withReachabilityDeadline(() =>
-      executeWinRMGatewayOperation({ ...target, endpoint: WinRmRpcEndpoint.Test }, gatewayDeps)
+      new WinRMClient(target, gatewayDeps).execute({ endpoint: WinRmRpcEndpoint.Test })
     );
   } catch (err) {
     const gatewayLabel = await resolveGatewayLabel(gatewayDeps.gatewayReadService, target.gatewayId);

@@ -136,7 +136,7 @@ export const OrgIdentityLinkForm = ({ onClose }: Props) => {
         />
       </div>
       <SheetFooter className="justify-end border-t">
-        <Button type="button" variant="outline" onClick={() => onClose()}>
+        <Button type="button" variant="ghost" onClick={() => onClose()}>
           Cancel
         </Button>
         <Button type="submit" variant="sub-org" isPending={isSubmitting} isDisabled={isSubmitting}>

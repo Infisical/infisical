@@ -22,7 +22,7 @@ Invariants for `pki-discovery-*` and `pki-installation-*` that the code doesn't 
 - The host types and Kubernetes share `executeHostScan`, `resolveScanConnection` and `runGatewayScan` in
   `pki-discovery-host-scan-fns.ts`; a new type supplies one `THostScanDefinition` (label, app, capability,
   schema, per-connection scan) and adds it to the service's `HOST_DISCOVERY_TYPES` and the queue.
-- Host scans take a per-connection slot (`tryAdmitAppConnectionConcurrency`), shared with PKI syncs.
+- Host scans take a per-connection slot (`connectionAccessService.tryClaimJobSlot`), shared with PKI syncs.
 - Nothing raw reaches users: gateway, transport and file errors map to product messages; raw text is logged.
 - Installation identity is `hostIdentifier` (connection host, plus `:port` unless it is the protocol default: 22 for SSH, 5985 or 5986 for WinRM over HTTP or HTTPS) + real path + gateway or
   pool id. The name is `<hostname>:<path>`, or `<hostIdentifier>:<path>` without a hostname, and never affects

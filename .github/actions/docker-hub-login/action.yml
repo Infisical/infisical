@@ -1,0 +1,28 @@
+name: "Docker Hub login (read-only)"
+description: >-
+  Logs in to Docker Hub so pulls avoid the anonymous rate limit. Use only the read-only key,
+  never DOCKERHUB_TOKEN, which can push our release images. Skips the login when the key is empty.
+
+inputs:
+  username:
+    description: "Docker Hub account the key belongs to (secrets.DOCKERHUB_USERNAME)."
+    required: false
+    default: ""
+  password:
+    description: "The read-only key (secrets.DOCKER_READ_ONLY_KEY)."
+    required: false
+    default: ""
+
+runs:
+  using: "composite"
+  steps:
+    - name: 🐋 Log in to Docker Hub
+      if: ${{ inputs.username != '' && inputs.password != '' }}
+      uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+      with:
+        username: ${{ inputs.username }}
+        password: ${{ inputs.password }}
+    - name: Note anonymous Docker Hub pulls
+      if: ${{ inputs.username == '' || inputs.password == '' }}
+      shell: bash
+      run: echo "::notice::No Docker Hub key in this run (fork PR or workflow_call without secrets), so pulls are anonymous and may hit Docker Hub's rate limit."

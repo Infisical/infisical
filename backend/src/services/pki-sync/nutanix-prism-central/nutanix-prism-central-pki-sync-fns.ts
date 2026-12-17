@@ -2,14 +2,14 @@
 import * as x509 from "@peculiar/x509";
 import { AxiosError } from "axios";
 
+import {
+  NutanixPrismCentralConnectionMethod,
+  NUTANIX_DEFAULT_PORT,
+  NutanixPrismCentralClient,
+  TNutanixPrismCentralConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { logger } from "@app/lib/logger";
-import { NutanixPrismCentralConnectionMethod } from "@app/services/app-connection/nutanix-prism-central/nutanix-prism-central-connection-enums";
-import {
-  executeNutanixOperationWithGateway,
-  NUTANIX_DEFAULT_PORT
-} from "@app/services/app-connection/nutanix-prism-central/nutanix-prism-central-connection-fns";
-import { TNutanixPrismCentralConnection } from "@app/services/app-connection/nutanix-prism-central/nutanix-prism-central-connection-types";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
@@ -209,126 +209,125 @@ export const nutanixPrismCentralPkiSyncFactory = ({
         `Nutanix Prism Central PKI sync [syncId=${pkiSync.id}]: uploading certificate [certName=${certName}] [clusterId=${clusterId}]`
       );
 
-      await executeNutanixOperationWithGateway(
+      await new NutanixPrismCentralClient(
         {
           gatewayId,
           credentials,
           method: pkiSync.connection.method as NutanixPrismCentralConnectionMethod
         },
-        gatewayConnectionService,
-        async (makeRequest) => {
-          const clusterPath = encodeURIComponent(clusterId);
+        gatewayConnectionService
+      ).execute(async (makeRequest) => {
+        const clusterPath = encodeURIComponent(clusterId);
 
-          // the ETag response header is required as If-Match on the subsequent PUT
-          const getResponse = await makeRequest<unknown>({
-            method: "GET",
-            url: `${baseUrl}/api/clustermgmt/v4.2/config/clusters/${clusterPath}/ssl-certificate`
-          });
+        // the ETag response header is required as If-Match on the subsequent PUT
+        const getResponse = await makeRequest<unknown>({
+          method: "GET",
+          url: `${baseUrl}/api/clustermgmt/v4.2/config/clusters/${clusterPath}/ssl-certificate`
+        });
 
-          const { etag } = getResponse.headers;
+        const { etag } = getResponse.headers;
 
-          logger.info(
-            { syncId: pkiSync.id, clusterId, hasEtag: Boolean(etag) },
-            `Nutanix Prism Central PKI sync [syncId=${pkiSync.id}]: fetched current SSL certificate for ETag [clusterId=${clusterId}]`
-          );
+        logger.info(
+          { syncId: pkiSync.id, clusterId, hasEtag: Boolean(etag) },
+          `Nutanix Prism Central PKI sync [syncId=${pkiSync.id}]: fetched current SSL certificate for ETag [clusterId=${clusterId}]`
+        );
 
-          const sslCertBody: Record<string, unknown> = {
-            privateKeyAlgorithm: algo,
-            privateKey: pemToNutanixFormat(privateKey),
-            publicCertificate: pemToNutanixFormat(cert),
-            $objectType: "clustermgmt.v4.config.SSLCertificate",
-            $reserved: { $fv: "v4.r2" }
+        const sslCertBody: Record<string, unknown> = {
+          privateKeyAlgorithm: algo,
+          privateKey: pemToNutanixFormat(privateKey),
+          publicCertificate: pemToNutanixFormat(cert),
+          $objectType: "clustermgmt.v4.config.SSLCertificate",
+          $reserved: { $fv: "v4.r2" }
+        };
+
+        if (certificateChain) {
+          sslCertBody.caChain = pemToNutanixFormat(certificateChain);
+        }
+
+        type TUpdateResponse = {
+          data: {
+            extId?: string;
           };
+        };
 
-          if (certificateChain) {
-            sslCertBody.caChain = pemToNutanixFormat(certificateChain);
+        const { data: updateBody } = await makeRequest<TUpdateResponse>({
+          method: "PUT",
+          url: `${baseUrl}/api/clustermgmt/v4.2/config/clusters/${clusterPath}/ssl-certificate`,
+          headers: {
+            "Content-Type": "application/json",
+            ...(etag ? { "If-Match": etag } : {})
+          },
+          data: sslCertBody
+        });
+
+        const taskExtId = updateBody?.data?.extId;
+
+        logger.info(
+          { syncId: pkiSync.id, clusterId, taskExtId },
+          `Nutanix Prism Central PKI sync [syncId=${pkiSync.id}]: certificate update task queued [taskExtId=${taskExtId}]`
+        );
+
+        if (taskExtId) {
+          let lastPollError: unknown;
+
+          for (let attempt = 0; attempt < MAX_POLL_ATTEMPTS; attempt += 1) {
+            await new Promise<void>((resolve) => {
+              setTimeout(resolve, POLL_INTERVAL_MS);
+            });
+
+            try {
+              type TTaskResponse = {
+                data: {
+                  status?: string;
+                  errorDetails?: unknown[];
+                };
+              };
+
+              const { data: taskBody } = await makeRequest<TTaskResponse>({
+                method: "GET",
+                url: `${baseUrl}/api/prism/v4.0/config/tasks/${encodeURIComponent(taskExtId)}`
+              });
+
+              lastPollError = undefined;
+              const status = taskBody?.data?.status;
+
+              logger.debug(
+                { syncId: pkiSync.id, taskExtId, status, attempt },
+                `Nutanix Prism Central PKI sync [syncId=${pkiSync.id}]: polling task status [taskExtId=${taskExtId}]`
+              );
+
+              if (status === "SUCCEEDED") return;
+
+              if (status === "FAILED" || status === "CANCELED" || status === "ABORTED") {
+                const details = JSON.stringify(taskBody?.data?.errorDetails ?? []);
+                throw new PkiSyncError({
+                  shouldRetry: false,
+                  message: `Nutanix certificate update task ${taskExtId} failed with status ${status}: ${details}`
+                });
+              }
+            } catch (err) {
+              if (err instanceof PkiSyncError) throw err;
+              lastPollError = err;
+              logger.warn(
+                { syncId: pkiSync.id, taskExtId, err },
+                `Nutanix Prism Central PKI sync [syncId=${pkiSync.id}]: transient error polling task, will retry [taskExtId=${taskExtId}]`
+              );
+            }
           }
 
-          type TUpdateResponse = {
-            data: {
-              extId?: string;
-            };
-          };
-
-          const { data: updateBody } = await makeRequest<TUpdateResponse>({
-            method: "PUT",
-            url: `${baseUrl}/api/clustermgmt/v4.2/config/clusters/${clusterPath}/ssl-certificate`,
-            headers: {
-              "Content-Type": "application/json",
-              ...(etag ? { "If-Match": etag } : {})
-            },
-            data: sslCertBody
-          });
-
-          const taskExtId = updateBody?.data?.extId;
-
-          logger.info(
-            { syncId: pkiSync.id, clusterId, taskExtId },
-            `Nutanix Prism Central PKI sync [syncId=${pkiSync.id}]: certificate update task queued [taskExtId=${taskExtId}]`
-          );
-
-          if (taskExtId) {
-            let lastPollError: unknown;
-
-            for (let attempt = 0; attempt < MAX_POLL_ATTEMPTS; attempt += 1) {
-              await new Promise<void>((resolve) => {
-                setTimeout(resolve, POLL_INTERVAL_MS);
-              });
-
-              try {
-                type TTaskResponse = {
-                  data: {
-                    status?: string;
-                    errorDetails?: unknown[];
-                  };
-                };
-
-                const { data: taskBody } = await makeRequest<TTaskResponse>({
-                  method: "GET",
-                  url: `${baseUrl}/api/prism/v4.0/config/tasks/${encodeURIComponent(taskExtId)}`
-                });
-
-                lastPollError = undefined;
-                const status = taskBody?.data?.status;
-
-                logger.debug(
-                  { syncId: pkiSync.id, taskExtId, status, attempt },
-                  `Nutanix Prism Central PKI sync [syncId=${pkiSync.id}]: polling task status [taskExtId=${taskExtId}]`
-                );
-
-                if (status === "SUCCEEDED") return;
-
-                if (status === "FAILED" || status === "CANCELED" || status === "ABORTED") {
-                  const details = JSON.stringify(taskBody?.data?.errorDetails ?? []);
-                  throw new PkiSyncError({
-                    shouldRetry: false,
-                    message: `Nutanix certificate update task ${taskExtId} failed with status ${status}: ${details}`
-                  });
-                }
-              } catch (err) {
-                if (err instanceof PkiSyncError) throw err;
-                lastPollError = err;
-                logger.warn(
-                  { syncId: pkiSync.id, taskExtId, err },
-                  `Nutanix Prism Central PKI sync [syncId=${pkiSync.id}]: transient error polling task, will retry [taskExtId=${taskExtId}]`
-                );
-              }
-            }
-
-            if (lastPollError) {
-              throw new PkiSyncError({
-                shouldRetry: false,
-                message: `Failed to poll Nutanix task status for ${taskExtId} -- verify the certificate was applied in Prism Central`
-              });
-            }
-
+          if (lastPollError) {
             throw new PkiSyncError({
               shouldRetry: false,
-              message: `Nutanix certificate update task ${taskExtId} did not complete within the polling window -- check Prism Central task status`
+              message: `Failed to poll Nutanix task status for ${taskExtId} -- verify the certificate was applied in Prism Central`
             });
           }
+
+          throw new PkiSyncError({
+            shouldRetry: false,
+            message: `Nutanix certificate update task ${taskExtId} did not complete within the polling window -- check Prism Central task status`
+          });
         }
-      );
+      });
 
       if (certificateId) {
         const existingSyncRecord = await certificateSyncDAL.findByPkiSyncAndCertificate(pkiSync.id, certificateId);

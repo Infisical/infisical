@@ -26,6 +26,9 @@ import {
   TextArea
 } from "@app/components/v3";
 import { ProjectPermissionSub, useOrganization } from "@app/context";
+import { TFormSchema } from "@app/helpers/projectRolePermissions";
+import { analyzeVaultPolicy, PolicyBlock, PolicyLine } from "@app/helpers/vaultPolicyAnalyzer";
+import { parseVaultPolicyToInfisical } from "@app/helpers/vaultPolicyImport";
 import { useScopeVariant } from "@app/hooks";
 import { TAvailableAppConnection } from "@app/hooks/api/appConnections/types";
 import {
@@ -34,9 +37,6 @@ import {
   useGetVaultPolicies
 } from "@app/hooks/api/migration/queries";
 
-import { TFormSchema } from "./ProjectRoleModifySection.utils";
-import { analyzeVaultPolicy, PolicyBlock, PolicyLine } from "./VaultPolicyAnalyzer.utils";
-import { parseVaultPolicyToInfisical } from "./VaultPolicyImportModal.utils";
 import { VaultPolicyPreview } from "./VaultPolicyPreview";
 
 type Props = {

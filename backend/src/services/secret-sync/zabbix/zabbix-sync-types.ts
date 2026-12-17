@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TZabbixConnection } from "@app/services/app-connection/zabbix";
+import { TZabbixConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateZabbixSyncSchema, ZabbixSyncListItemSchema, ZabbixSyncSchema } from "./zabbix-sync-schemas";
 

@@ -13,19 +13,19 @@ import {
   InfraEngine
 } from "@app/hooks/api/infraManager";
 
-import { useProjectScope } from "../../access/project/scope";
 import { useV4Adapter } from "../../data/adapters";
 import { GatewayPicker } from "../../networking/gateway-picker";
 import { InfraLoadError } from "../resources/load-error";
+import { useInfraScope } from "../resources/shared";
 
 const canRunIac = (gateway: TGatewayV2) =>
   gateway.capabilities?.[GatewayCapability.IacRuns] === true;
 
 const ExecutionSettingsForm = () => {
-  const { projectId } = useProjectScope();
+  const { projectId, stackId } = useInfraScope();
   const { useInfraProject, actions } = useV4Adapter("infraManager");
   const networking = useV4Adapter("networking");
-  const { settings } = useInfraProject(projectId);
+  const { settings } = useInfraProject(projectId, stackId);
   const { data: gateways } = networking.useGateways();
   const { data: pools } = networking.usePools();
   const initial = {
@@ -47,16 +47,23 @@ const ExecutionSettingsForm = () => {
     draft.gatewayId === settings.executor?.gatewayId &&
     !gateways?.some((gateway) => gateway.id === draft.gatewayId);
   const errors = {
-    executor: !draft.gatewayId && !draft.gatewayPoolId ? "Select a gateway to run on" : undefined,
-    customImage: isCustom && !draft.customImage.trim() ? "Required" : undefined,
-    customCommand: isCustom && !draft.customCommand.trim() ? "Required" : undefined
+    executor:
+      !stackId && !draft.gatewayId && !draft.gatewayPoolId
+        ? "Select a gateway to run on"
+        : undefined,
+    customImage: stackId && isCustom && !draft.customImage.trim() ? "Required" : undefined,
+    customCommand: stackId && isCustom && !draft.customCommand.trim() ? "Required" : undefined
   };
   const shown: Partial<typeof errors> = submitted ? errors : {};
 
   return (
     <SettingsCard
-      title="Execution"
-      description="Where runs execute and which engine plans and applies your configuration."
+      title={stackId ? "Engine" : "Execution"}
+      description={
+        stackId
+          ? "Which engine plans and applies this stack's configuration."
+          : "The gateway that runs every stack in this project."
+      }
       dirty={dirty}
       onDiscard={() => {
         setDraft(initial);
@@ -72,98 +79,108 @@ const ExecutionSettingsForm = () => {
           gateways?.find((gateway) => gateway.id === gatewayId)?.name ??
           settings.executor?.name ??
           "";
-        await actions.updateSettings(projectId, {
-          ...rest,
-          customImage: rest.customImage.trim(),
-          customCommand: rest.customCommand.trim(),
-          executor: { gatewayId, gatewayPoolId, name }
-        });
+        await actions.updateSettings(
+          { projectId, stackId },
+          stackId
+            ? {
+                ...rest,
+                customImage: rest.customImage.trim(),
+                customCommand: rest.customCommand.trim()
+              }
+            : { executor: { gatewayId, gatewayPoolId, name } }
+        );
         setSubmitted(false);
       }}
     >
       <FieldGroup>
-        <Field
-          label="Executor gateway"
-          description={
-            isSavedExecutorUnlisted
-              ? `Runs execute on ${settings.executor?.name ?? "the saved gateway"}. Pick another gateway or pool to change it.`
-              : "Runs execute on this gateway or gateway pool, inside your network. Only gateways started with --iac-runtime are listed."
-          }
-          error={shown.executor}
-        >
-          <GatewayPicker
+        {!stackId && (
+          <Field
             label="Executor gateway"
-            required
-            allowIndividualGateways
-            filterGateway={canRunIac}
-            invalid={Boolean(shown.executor)}
-            value={{
-              gatewayId: isSavedExecutorUnlisted ? null : draft.gatewayId,
-              gatewayPoolId: draft.gatewayPoolId
-            }}
-            onChange={(value) => set(value)}
-          />
-        </Field>
-        <Field label="Engine">
-          {/* v4-check-ignore select-option-count -- one entry per InfraEngine, which has three */}
-          <Select
-            aria-label="Engine"
-            value={draft.engine}
-            onChange={(value) => {
-              const engine = value as InfraEngine;
-              set({ engine, engineVersion: INFRA_ENGINE_DISPLAY[engine].versions[0] ?? "" });
-            }}
-            options={Object.values(InfraEngine).map((engine) => ({
-              value: engine,
-              label: INFRA_ENGINE_DISPLAY[engine].label,
-              description: INFRA_ENGINE_DISPLAY[engine].description,
-              ...(INFRA_ENGINES_COMING_SOON.includes(engine) && engine !== draft.engine
-                ? { meta: "Coming soon", disabledReason: "Coming soon" }
-                : {})
-            }))}
-          />
-        </Field>
-        {isCustom ? (
-          <>
-            <Field
-              label="Container image"
-              description="The gateway pulls this image for every run."
-              error={shown.customImage}
-            >
-              <Input
-                mono
-                value={draft.customImage}
-                placeholder="ghcr.io/acme/terragrunt:0.67.4"
-                invalid={Boolean(shown.customImage)}
-                onChange={(event) => set({ customImage: event.target.value })}
-              />
-            </Field>
-            <Field
-              label="Command"
-              description="Runs with plan and apply as its first argument."
-              error={shown.customCommand}
-            >
-              <Input
-                mono
-                value={draft.customCommand}
-                placeholder="terragrunt"
-                invalid={Boolean(shown.customCommand)}
-                onChange={(event) => set({ customCommand: event.target.value })}
-              />
-            </Field>
-          </>
-        ) : (
-          <Field label="Version">
-            <Combobox
-              label="Version"
-              value={draft.engineVersion}
-              onChange={(engineVersion) => set({ engineVersion })}
-              options={INFRA_ENGINE_DISPLAY[draft.engine].versions.map((version) => ({
-                value: version,
-                label: version
-              }))}
+            description={
+              isSavedExecutorUnlisted
+                ? `Runs execute on ${settings.executor?.name ?? "the saved gateway"}. Pick another gateway or pool to change it.`
+                : "Runs execute on this gateway or gateway pool, inside your network. Only gateways started with --iac-runtime are listed."
+            }
+            error={shown.executor}
+          >
+            <GatewayPicker
+              label="Executor gateway"
+              required
+              allowIndividualGateways
+              filterGateway={canRunIac}
+              invalid={Boolean(shown.executor)}
+              value={{
+                gatewayId: isSavedExecutorUnlisted ? null : draft.gatewayId,
+                gatewayPoolId: draft.gatewayPoolId
+              }}
+              onChange={(value) => set(value)}
             />
           </Field>
+        )}
+        {stackId && (
+          <>
+            <Field label="Engine">
+              {/* v4-check-ignore select-option-count -- one entry per InfraEngine, which has three */}
+              <Select
+                aria-label="Engine"
+                value={draft.engine}
+                onChange={(value) => {
+                  const engine = value as InfraEngine;
+                  set({ engine, engineVersion: INFRA_ENGINE_DISPLAY[engine].versions[0] ?? "" });
+                }}
+                options={Object.values(InfraEngine).map((engine) => ({
+                  value: engine,
+                  label: INFRA_ENGINE_DISPLAY[engine].label,
+                  description: INFRA_ENGINE_DISPLAY[engine].description,
+                  ...(INFRA_ENGINES_COMING_SOON.includes(engine) && engine !== draft.engine
+                    ? { meta: "Coming soon", disabledReason: "Coming soon" }
+                    : {})
+                }))}
+              />
+            </Field>
+            {isCustom ? (
+              <>
+                <Field
+                  label="Container image"
+                  description="The gateway pulls this image for every run."
+                  error={shown.customImage}
+                >
+                  <Input
+                    mono
+                    value={draft.customImage}
+                    placeholder="ghcr.io/acme/terragrunt:0.67.4"
+                    invalid={Boolean(shown.customImage)}
+                    onChange={(event) => set({ customImage: event.target.value })}
+                  />
+                </Field>
+                <Field
+                  label="Command"
+                  description="Runs with plan and apply as its first argument."
+                  error={shown.customCommand}
+                >
+                  <Input
+                    mono
+                    value={draft.customCommand}
+                    placeholder="terragrunt"
+                    invalid={Boolean(shown.customCommand)}
+                    onChange={(event) => set({ customCommand: event.target.value })}
+                  />
+                </Field>
+              </>
+            ) : (
+              <Field label="Version">
+                <Combobox
+                  label="Version"
+                  value={draft.engineVersion}
+                  onChange={(engineVersion) => set({ engineVersion })}
+                  options={INFRA_ENGINE_DISPLAY[draft.engine].versions.map((version) => ({
+                    value: version,
+                    label: version
+                  }))}
+                />
+              </Field>
+            )}
+          </>
         )}
       </FieldGroup>
     </SettingsCard>
@@ -172,9 +189,11 @@ const ExecutionSettingsForm = () => {
 
 // The form reads its initial values once, so it mounts only after the settings have loaded.
 export const ExecutionSettings = () => {
-  const { projectId } = useProjectScope();
-  const { isPending, settingsLoadError: loadError } =
-    useV4Adapter("infraManager").useInfraProject(projectId);
+  const { projectId, stackId } = useInfraScope();
+  const { isPending, settingsLoadError: loadError } = useV4Adapter("infraManager").useInfraProject(
+    projectId,
+    stackId
+  );
   if (isPending) return <Skeleton height={240} />;
   // A form built from settings that failed to load would save defaults over the real ones.
   return loadError ? <InfraLoadError message={loadError} /> : <ExecutionSettingsForm />;

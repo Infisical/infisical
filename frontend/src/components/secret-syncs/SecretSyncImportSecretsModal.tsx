@@ -25,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue
 } from "@app/components/v3";
+import { getSecretSyncDestinationColValues } from "@app/helpers/secretSyncDestination";
 import { SECRET_SYNC_IMPORT_BEHAVIOR_MAP, SECRET_SYNC_MAP } from "@app/helpers/secretSyncs";
 import {
   SecretSync,
@@ -33,7 +34,6 @@ import {
   useTriggerSecretSyncImportSecrets
 } from "@app/hooks/api/secretSyncs";
 import { AwsSecretsManagerSyncMappingBehavior } from "@app/hooks/api/secretSyncs/types/aws-secrets-manager-sync";
-import { getSecretSyncDestinationColValues } from "@app/pages/secret-manager/IntegrationsListPage/components/SecretSyncsTab/SecretSyncTable/helpers";
 
 type Props = {
   secretSync?: TSecretSync;
@@ -153,7 +153,7 @@ const Content = ({ secretSync, onComplete }: ContentProps) => {
       />
       <DialogFooter className="mt-6">
         <DialogClose asChild>
-          <Button variant="outline">Cancel</Button>
+          <Button variant="ghost">Cancel</Button>
         </DialogClose>
         <Button
           type="submit"

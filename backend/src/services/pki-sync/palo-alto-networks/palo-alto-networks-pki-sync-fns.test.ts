@@ -2,6 +2,8 @@ import * as x509 from "@peculiar/x509";
 import crypto from "crypto";
 import { vi } from "vitest";
 
+import { PaloAltoNetworksClient } from "@app/domains/platform/app-connections/ce/module";
+
 import { TPkiSyncWithCredentials } from "../pki-sync-types";
 import {
   assertPaloAltoNetworksUnlinkKeepsProfileCertificate,
@@ -11,17 +13,9 @@ import {
 
 const panOsMock = vi.hoisted(() => ({ client: undefined as unknown }));
 
-vi.mock("@app/services/app-connection/palo-alto-networks/palo-alto-networks-connection-fns", async (importOriginal) => {
-  const original =
-    await importOriginal<
-      typeof import("@app/services/app-connection/palo-alto-networks/palo-alto-networks-connection-fns")
-    >();
-  return {
-    ...original,
-    withPanOsClient: async (_connection: unknown, _deps: unknown, operation: (client: unknown) => Promise<unknown>) =>
-      operation(panOsMock.client)
-  };
-});
+vi.spyOn(PaloAltoNetworksClient.prototype, "withSession").mockImplementation(
+  async (operation: (session: never) => Promise<unknown>) => operation(panOsMock.client as never) as never
+);
 
 const PROFILE_NAME = "mgmt-profile";
 

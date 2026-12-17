@@ -5,6 +5,7 @@ import {
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import {
   TGatewayConnectionService,
   TGatewayReadService,
@@ -39,8 +40,6 @@ import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-app
 import { assertPkiResourceAccess } from "@app/services/pki-resource-access/assert-pki-resource-access";
 import type { TPkiResourceAccessService } from "@app/services/pki-resource-access/pki-resource-access-service";
 
-import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
-import { TAppConnectionServiceFactory } from "../app-connection/app-connection-service";
 import { TCertificateProfileDALFactory } from "../certificate-profile/certificate-profile-dal";
 import { TCertificateRequestDALFactory } from "../certificate-request/certificate-request-dal";
 import {
@@ -186,9 +185,11 @@ import {
 } from "./zerossl/zerossl-certificate-authority-types";
 
 type TCertificateAuthorityServiceFactoryDep = {
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "saveRefreshedCredentials" | "within" | "connectForProject"
+  >;
   alertLifecycleService: Pick<TAlertLifecycleService, "within">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "update" | "updateById" | "findExistingIdsForKeyShare">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     | "transaction"
@@ -285,8 +286,7 @@ export const certificateAuthorityServiceFactory = ({
   pkiResourcePermissionService,
   pkiResourceAccessService,
   internalCertificateAuthorityService,
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   externalCertificateAuthorityDAL,
   certificateDAL,
   certificateBodyDAL,
@@ -322,8 +322,7 @@ export const certificateAuthorityServiceFactory = ({
   apiEnrollmentConfigDAL
 }: TCertificateAuthorityServiceFactoryDep) => {
   const acmeFns = AcmeCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -343,8 +342,7 @@ export const certificateAuthorityServiceFactory = ({
   });
 
   const azureAdCsFns = AzureAdCsCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -359,8 +357,7 @@ export const certificateAuthorityServiceFactory = ({
   });
 
   const adcsFns = ADCSCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -375,8 +372,7 @@ export const certificateAuthorityServiceFactory = ({
   });
 
   const venafiTppFns = VenafiTppCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -390,8 +386,7 @@ export const certificateAuthorityServiceFactory = ({
   });
 
   const awsPcaFns = AwsPcaCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -404,8 +399,7 @@ export const certificateAuthorityServiceFactory = ({
   });
 
   const gcpCasFns = GcpCasCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -418,8 +412,7 @@ export const certificateAuthorityServiceFactory = ({
   });
 
   const digicertFns = DigiCertCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -437,8 +430,7 @@ export const certificateAuthorityServiceFactory = ({
     gatewayRoutingService
   });
   const godaddyFns = GoDaddyCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -448,8 +440,7 @@ export const certificateAuthorityServiceFactory = ({
     kmsKeyService
   });
   const zerosslFns = ZeroSslCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -465,8 +456,7 @@ export const certificateAuthorityServiceFactory = ({
     queueService
   });
   const awsAcmPublicCaFns = AwsAcmPublicCaCertificateAuthorityFns({
-    appConnectionDAL,
-    appConnectionService,
+    connectionAccessService,
     certificateAuthorityDAL,
     externalCertificateAuthorityDAL,
     certificateDAL,
@@ -1833,8 +1823,7 @@ export const certificateAuthorityServiceFactory = ({
         processGoDaddyPendingValidationRequest(
           {
             certificateAuthorityDAL,
-            appConnectionDAL,
-            kmsDataKeyService,
+            connectionAccessService,
             certificateRequestDAL,
             certificateRequestService,
             resourceMetadataDAL,
@@ -1850,8 +1839,7 @@ export const certificateAuthorityServiceFactory = ({
         processDigiCertPendingValidationRequest(
           {
             certificateAuthorityDAL,
-            appConnectionDAL,
-            kmsDataKeyService,
+            connectionAccessService,
             certificateRequestDAL,
             certificateRequestService,
             digicertFns,
@@ -1869,8 +1857,7 @@ export const certificateAuthorityServiceFactory = ({
         processZeroSslPendingValidationRequest(
           {
             certificateAuthorityDAL,
-            appConnectionDAL,
-            kmsDataKeyService,
+            connectionAccessService,
             certificateRequestDAL,
             certificateRequestService,
             resourceMetadataDAL,

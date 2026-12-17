@@ -41,6 +41,7 @@ import { SessionStorageKeys } from "@app/const";
 import { ROUTE_PATHS } from "@app/const/routes";
 import { isAccountBlockedError } from "@app/helpers/blocklist";
 import { getApiErrorMessage } from "@app/helpers/errors";
+import { getSsoEnforcementError } from "@app/helpers/ssoEnforcement";
 import { useToggle } from "@app/hooks";
 import {
   TOrgWithSubOrgs,
@@ -53,7 +54,6 @@ import { MfaMethod, UserAgentType } from "@app/hooks/api/auth/types";
 import { setAuthToken } from "@app/hooks/api/reactQuery";
 
 import { navigateUserToOrg } from "../LoginPage/Login.utils";
-import { getSsoEnforcementError } from "./SelectOrg.utils";
 
 type OrgCardProps = {
   name: string;

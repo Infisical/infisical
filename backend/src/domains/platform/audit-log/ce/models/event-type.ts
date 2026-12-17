@@ -689,6 +689,7 @@ export enum EventType {
   AGENT_VAULT_MCP_GATEWAY_REVOKE = "agent-vault-mcp-gateway-revoke",
   AGENT_VAULT_MCP_GATEWAY_DELETE = "agent-vault-mcp-gateway-delete",
   AGENT_VAULT_SESSION_LOG_SETTINGS_UPDATE = "agent-vault-session-log-settings-update",
+  AGENT_VAULT_ALLOWED_APPS_UPDATE = "agent-vault-allowed-apps-update",
   APPROVAL_POLICY_CREATE = "approval-policy-create",
   APPROVAL_POLICY_UPDATE = "approval-policy-update",
   APPROVAL_POLICY_DELETE = "approval-policy-delete",
@@ -876,6 +877,7 @@ export enum EventType {
   UPDATE_ALERT = "update-alert",
   DELETE_ALERT = "delete-alert",
   TEST_ALERT_CHANNEL = "test-alert-channel",
+  ALERT_DELIVERY_FAILED = "alert-delivery-failed",
 
   // Audit log streams
   CREATE_AUDIT_LOG_STREAM = "create-audit-log-stream",
@@ -889,5 +891,6 @@ export enum EventType {
   UPDATE_AUDIT_LOG_SETTINGS = "update-audit-log-settings",
 
   // Infrastructure Management
-  IAC_STATE_IMPORT = "iac-state-import"
+  IAC_STATE_IMPORT = "iac-state-import",
+  IAC_STACK_DELETE = "iac-stack-delete"
 }

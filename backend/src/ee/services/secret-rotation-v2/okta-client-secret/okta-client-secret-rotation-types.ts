@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TOktaConnection } from "@app/services/app-connection/okta";
+import { TOktaConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateOktaClientSecretRotationSchema,

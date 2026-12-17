@@ -14,7 +14,6 @@ const toModel = (row: TIacVcsConnections) =>
     appConnectionId: row.appConnectionId,
     repository: row.repository,
     branch: row.branch,
-    triggerPaths: row.triggerPaths,
     speculativePlansEnabled: row.speculativePlansEnabled,
     postPlanComments: row.postPlanComments
   });

@@ -6,6 +6,8 @@ export const AgentVaultDocsUrls = {
   accessBundles: `${AGENT_VAULT_DOCS_BASE_URL}/access-bundles`,
   services: `${AGENT_VAULT_DOCS_BASE_URL}/services`,
   hooks: `${AGENT_VAULT_DOCS_BASE_URL}/hooks`,
+  httpResponseMasking: `${AGENT_VAULT_DOCS_BASE_URL}/http-apis#response-masking`,
+  mcpResponseMasking: `${AGENT_VAULT_DOCS_BASE_URL}/mcp-servers#response-masking`,
   memberProvidedValues: `${AGENT_VAULT_DOCS_BASE_URL}/http-apis#member-provided-values`,
   httpMemberOAuthSignIn: `${AGENT_VAULT_DOCS_BASE_URL}/http-apis#oauth-sign-in-for-each-member`,
   mcpMemberProvidedCredential: `${AGENT_VAULT_DOCS_BASE_URL}/mcp-servers#member-provided-credentials`,

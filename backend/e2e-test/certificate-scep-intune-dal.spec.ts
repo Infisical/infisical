@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { TableName } from "@app/db/schemas";
 import { seedData1 } from "@app/db/seed-data";
 import { ScepChallengeType } from "@app/ee/services/pki-scep/challenge/scep-challenge-types";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { EnrollmentType } from "@app/services/certificate-profile/certificate-profile-types";
 import { certificateDALFactory } from "@app/services/certificate/certificate-dal";
 import { CertStatus } from "@app/services/certificate/certificate-types";
@@ -33,7 +33,7 @@ const insertConnection = async (name: string) => {
   const [row] = await testDb(TableName.AppConnection)
     .insert({
       name: `e2e-${tag}-${name}`,
-      app: AppConnection.MicrosoftIntune,
+      app: AppConnectionProvider.MicrosoftIntune,
       method: "client-secret",
       orgId: seedData1.organization.id,
       encryptedCredentials: Buffer.from("e2e")

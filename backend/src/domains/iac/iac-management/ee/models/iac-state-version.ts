@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 export type TIacStateVersionRecord = {
   id: string;
   projectId: string;
+  stackId: string;
   version: number;
   runId: string | null;
   createdByUserId: string | null;
@@ -18,9 +19,10 @@ export type TIacStateVersionRecord = {
 export class IacStateVersion {
   private constructor(private readonly record: TIacStateVersionRecord) {}
 
-  // `previousVersion` is read under the project lock, which is what keeps versions gapless and in write order.
+  // `previousVersion` is read under the stack's lock, which is what keeps versions gapless and in write order.
   static create(input: {
     projectId: string;
+    stackId: string;
     previousVersion: number;
     runId: string | null;
     createdByUserId: string | null;
@@ -44,6 +46,10 @@ export class IacStateVersion {
 
   get projectId() {
     return this.record.projectId;
+  }
+
+  get stackId() {
+    return this.record.stackId;
   }
 
   get version() {

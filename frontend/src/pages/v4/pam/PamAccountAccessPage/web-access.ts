@@ -11,6 +11,12 @@ export const requiresReason = (account: TPamAccount) =>
 export const requiresMfa = (account: TPamAccount) =>
   policyOf(account, PamPolicyType.RequireMfa) === true;
 
+export const requiresDevicePosture = (account: TPamAccount) =>
+  Boolean(policyOf(account, PamPolicyType.DevicePosture));
+
+export const requiresApproval = (account: TPamAccount) =>
+  policyOf(account, PamPolicyType.RequiresApproval) === true;
+
 type TAccessError = {
   response?: { data?: { error?: string; details?: { mfaSessionId?: string } } };
 };

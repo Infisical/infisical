@@ -5,6 +5,19 @@ import { useShallow } from "zustand/react/shallow";
 
 import { createNotification } from "@app/components/notifications";
 import { PendingAction } from "@app/hooks/api/secretFolders/types";
+import type {
+  BasePendingChange,
+  PendingSecretCreate,
+  PendingSecretUpdate,
+  PendingSecretDelete,
+  PendingFolderCreate,
+  PendingFolderUpdate,
+  PendingFolderDelete,
+  PendingSecretChange,
+  PendingFolderChange,
+  PendingChange,
+  PendingChanges
+} from "@app/hooks/api/secrets/pendingChanges";
 import { SecretV3RawSanitized } from "@app/hooks/api/secrets/types";
 
 import { mergePendingSecretChange } from "./pendingChangeState";
@@ -13,93 +26,19 @@ import { mergePendingSecretChange } from "./pendingChangeState";
 // This is first step and the whole secret crud will be moved to this global page scope state
 // this will allow more stuff like undo grouping stuffs etc
 
-// Base interface for all pending changes
-export interface BasePendingChange {
-  id: string;
-  timestamp: number;
-}
-
-// Secret-related change types
-export interface PendingSecretCreate extends BasePendingChange {
-  resourceType: "secret";
-  type: PendingAction.Create;
-  secretKey: string;
-  secretValue: string;
-  secretComment?: string;
-  skipMultilineEncoding?: boolean | null;
-  tags?: { id: string; slug: string }[];
-  secretMetadata?: { key: string; value: string; isEncrypted?: boolean }[];
-  originalKey?: string;
-}
-
-export interface PendingSecretUpdate extends BasePendingChange {
-  resourceType: "secret";
-  type: PendingAction.Update;
-  secretKey: string;
-  newSecretName?: string;
-  originalValue?: string;
-  secretValue?: string;
-  originalComment?: string;
-  secretComment?: string;
-  originalSkipMultilineEncoding?: boolean | null;
-  skipMultilineEncoding?: boolean | null;
-  originalTags?: { id: string; slug: string }[];
-  tags?: { id: string; slug: string }[];
-  originalSecretMetadata?: { key: string; value: string }[];
-  secretMetadata?: { key: string; value: string; isEncrypted?: boolean }[];
-  existingSecret: SecretV3RawSanitized;
-}
-
-export interface PendingSecretDelete extends BasePendingChange {
-  resourceType: "secret";
-  type: PendingAction.Delete;
-  secretKey: string;
-  secretValue: string;
-  secretValueHidden: boolean;
-  tags: { id: string; slug: string }[];
-  secretMetadata: { key: string; value: string; isEncrypted?: boolean }[];
-  skipMultilineEncoding: boolean | null;
-  comment: string;
-}
-
-// Folder-related change types
-export interface PendingFolderCreate extends BasePendingChange {
-  resourceType: "folder";
-  type: PendingAction.Create;
-  id: string;
-  folderName: string;
-  description?: string;
-  parentPath: string;
-}
-
-export interface PendingFolderUpdate extends BasePendingChange {
-  resourceType: "folder";
-  type: PendingAction.Update;
-  originalFolderName: string;
-  folderName: string;
-  id: string;
-  originalDescription?: string;
-  description?: string;
-}
-
-export interface PendingFolderDelete extends BasePendingChange {
-  resourceType: "folder";
-  type: PendingAction.Delete;
-  id: string;
-  folderName: string;
-  folderPath: string;
-}
-
-// Union types for each resource
-export type PendingSecretChange = PendingSecretCreate | PendingSecretUpdate | PendingSecretDelete;
-export type PendingFolderChange = PendingFolderCreate | PendingFolderUpdate | PendingFolderDelete;
-export type PendingChange = PendingSecretChange | PendingFolderChange;
-
-// Grouped changes for better processing
-export interface PendingChanges {
-  secrets: PendingSecretChange[];
-  folders: PendingFolderChange[];
-}
+export type {
+  BasePendingChange,
+  PendingSecretCreate,
+  PendingSecretUpdate,
+  PendingSecretDelete,
+  PendingFolderCreate,
+  PendingFolderUpdate,
+  PendingFolderDelete,
+  PendingSecretChange,
+  PendingFolderChange,
+  PendingChange,
+  PendingChanges
+};
 
 // Context interface for batch operations
 export interface BatchContext {

@@ -1,6 +1,6 @@
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import { TSecretRotationV2ListItem } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 /**
  * Every permission the Managed API Keys API accepts. There is no wildcard, no unrestricted key type
@@ -393,7 +393,7 @@ export const STRIPE_API_KEY_PERMISSION_GROUPS: TStripeApiKeyPermissionGroup[] = 
 export const STRIPE_API_KEY_ROTATION_LIST_OPTION: TSecretRotationV2ListItem = {
   name: "Stripe API Key",
   type: SecretRotation.StripeApiKey,
-  connection: AppConnection.Stripe,
+  connection: AppConnectionProvider.Stripe,
   template: {
     secretsMapping: {
       apiKey: "STRIPE_API_KEY"

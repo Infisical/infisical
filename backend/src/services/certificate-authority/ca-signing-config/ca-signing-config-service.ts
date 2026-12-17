@@ -4,11 +4,10 @@ import {
   TPkiResourcePermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { AppConnectionProvider, TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { isCompositeAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
 import { assertPkiResourceAccess } from "@app/services/pki-resource-access/assert-pki-resource-access";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -33,10 +32,10 @@ import {
   VenafiDestinationConfigSchema
 } from "./ca-signing-config-types";
 
-const CA_SIGNING_CONFIG_CONNECTION_MAP: Partial<Record<CaSigningConfigType, AppConnection>> = {
-  [CaSigningConfigType.Venafi]: AppConnection.Venafi,
-  [CaSigningConfigType.AzureAdCs]: AppConnection.AzureADCS,
-  [CaSigningConfigType.Adcs]: AppConnection.ADCS
+const CA_SIGNING_CONFIG_CONNECTION_MAP: Partial<Record<CaSigningConfigType, AppConnectionProvider>> = {
+  [CaSigningConfigType.Venafi]: AppConnectionProvider.Venafi,
+  [CaSigningConfigType.AzureAdCs]: AppConnectionProvider.AzureADCS,
+  [CaSigningConfigType.Adcs]: AppConnectionProvider.ADCS
 };
 
 // Signing through a third-party provider is the same capability as connecting one as an external CA.
@@ -52,7 +51,7 @@ type TCaSigningConfigServiceFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findById">;
   pkiResourcePermissionService: TPkiResourcePermissionService;
   licenseService: TLicenseService;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<TConnectionAccessService, "connectForProject">;
   caAutoRenewalQueue: Pick<
     TCaAutoRenewalQueueFactory,
     "queueVenafiInstall" | "queueAdcsInstall" | "queueNativeAdcsInstall"
@@ -68,7 +67,7 @@ export const caSigningConfigServiceFactory = ({
   projectDAL,
   pkiResourcePermissionService,
   licenseService,
-  appConnectionService,
+  connectionAccessService,
   caAutoRenewalQueue
 }: TCaSigningConfigServiceFactoryDep) => {
   const $assertCaAccess = ({
@@ -117,7 +116,7 @@ export const caSigningConfigServiceFactory = ({
     const app = CA_SIGNING_CONFIG_CONNECTION_MAP[type];
     if (!app || connectionId === undefined) return;
 
-    await appConnectionService.validateAppConnectionUsageById(app, { connectionId, projectId }, actor);
+    await connectionAccessService.connectForProject(app, { connectionId, projectId }, actor);
   };
 
   const createSigningConfig = async ({

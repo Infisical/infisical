@@ -7,7 +7,7 @@ import {
   TableHeader,
   TableRow
 } from "@app/components/v3";
-import { useOrganization, useProject } from "@app/context";
+import { useOrganization } from "@app/context";
 import {
   formatInfraRelativeTime,
   INFRA_RUN_KIND_LABELS,
@@ -16,9 +16,11 @@ import {
 } from "@app/hooks/api/infraManager";
 
 import { ChangeSummary, RunSource, RunStatusBadge } from "./RunBadges";
+import { useInfraStackRef } from "./useInfraScope";
 
 export const RunsTable = ({ runs }: { runs: TInfraRun[] }) => {
-  const { projectId } = useProject();
+  const stack = useInfraStackRef();
+  const { projectId, stackId } = stack;
   const { currentOrg } = useOrganization();
 
   return (
@@ -40,8 +42,8 @@ export const RunsTable = ({ runs }: { runs: TInfraRun[] }) => {
           <TableRow key={run.id} linked>
             <TableCell isTruncatable>
               <RowLink
-                to="/organizations/$orgId/projects/infra-management/$projectId/runs/$runId"
-                params={{ orgId: currentOrg.id, projectId, runId: run.id }}
+                to="/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/runs/$runId"
+                params={{ orgId: currentOrg.id, projectId, stackId, runId: run.id }}
                 className="flex flex-col gap-0.5"
               >
                 <span className="truncate" title={run.message}>

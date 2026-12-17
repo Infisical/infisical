@@ -15,6 +15,8 @@ const STEP_ICON = {
   [InfraSetupStep.FirstRun]: "list-checks"
 } as const;
 
+// The repository and gateway are set once on the project, for every stack.
+
 const SETTINGS_STEP = {
   [InfraSetupStep.Repository]: { tab: "tab-version-control", label: "Connect repository" },
   [InfraSetupStep.Executor]: { tab: "tab-execution", label: "Choose gateway" }

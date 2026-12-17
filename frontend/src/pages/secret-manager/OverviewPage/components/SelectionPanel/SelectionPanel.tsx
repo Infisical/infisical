@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { subject } from "@casl/ability";
+import { AxiosError } from "axios";
 import {
   ChevronDownIcon,
   ClipboardIcon,
@@ -38,12 +39,7 @@ import { ProjectEnv } from "@app/hooks/api/projects/types";
 import { PendingAction } from "@app/hooks/api/secretFolders/types";
 import { TSecretRotationV2 } from "@app/hooks/api/secretRotationsV2";
 import { useCreateCommit } from "@app/hooks/api/secrets/mutations";
-import {
-  SecretType,
-  SecretV3RawSanitized,
-  TDeleteSecretBatchDTO,
-  TSecretFolder
-} from "@app/hooks/api/types";
+import { SecretType, SecretV3RawSanitized, TSecretFolder } from "@app/hooks/api/types";
 import { hasSecretReadValueOrDescribePermission } from "@app/lib/fn/permission";
 import type {
   CopySecretsFolder,
@@ -52,6 +48,7 @@ import type {
 } from "@app/pages/secret-manager/OverviewPage/components/CopySecretsSheet";
 import {
   BulkDeleteDialog,
+  type BulkDeleteOutcome,
   BulkTagDialog,
   MoveSecretsModal
 } from "@app/pages/secret-manager/OverviewPage/components/SelectionPanel/components";
@@ -71,6 +68,9 @@ export enum EntryType {
 type Props = {
   secretPath: string;
   resetSelectedEntries: () => void;
+  keepSelectedEntries: (
+    keep: { type: EntryType.FOLDER | EntryType.SECRET; name: string; environment: string }[]
+  ) => void;
   selectedEntries: {
     [EntryType.FOLDER]: Record<string, Record<string, TSecretFolder>>;
     [EntryType.SECRET]: Record<string, Record<string, SecretV3RawSanitized>>;
@@ -87,6 +87,7 @@ type Props = {
 export const SelectionPanel = ({
   secretPath,
   resetSelectedEntries,
+  keepSelectedEntries,
   selectedEntries,
   importedBy,
   secretsToDeleteKeys,
@@ -100,6 +101,7 @@ export const SelectionPanel = ({
   const [isCopying, setIsCopying] = useState(false);
   const { subscription } = useSubscription();
 
+  const [deleteOutcomes, setDeleteOutcomes] = useState<BulkDeleteOutcome[]>([]);
   const { handlePopUpOpen, handlePopUpToggle, handlePopUpClose, popUp } = usePopUp([
     "bulkDeleteEntries",
     "bulkMoveSecrets",
@@ -117,9 +119,25 @@ export const SelectionPanel = ({
   );
 
   const selectedCount = selectedFolderCount + selectedKeysCount + selectedRotationCount;
+  const selectedEnvCount = new Set(
+    [selectedEntries.folder, selectedEntries.secret, selectedEntries.secretRotation].flatMap(
+      (entries) => Object.values(entries).flatMap((record) => Object.keys(record))
+    )
+  ).size;
+  let selectedNoun = "items";
+  if (selectedCount === selectedKeysCount)
+    selectedNoun = selectedCount === 1 ? "secret" : "secrets";
+  else if (selectedCount === selectedFolderCount)
+    selectedNoun = selectedCount === 1 ? "folder" : "folders";
+  const selectionLabel =
+    selectedEnvCount > 1
+      ? `${selectedCount} ${selectedNoun} in ${selectedEnvCount} environments`
+      : undefined;
 
   const { currentProject, projectId } = useProject();
   const userAvailableEnvs = currentProject?.environments || [];
+  const envName = (slug: string) =>
+    userAvailableEnvs.find((env) => env.slug === slug)?.name ?? slug;
   const { mutateAsync: deleteBatchSecretV3 } = useDeleteSecretBatch();
   const { mutateAsync: createCommit } = useCreateCommit();
 
@@ -202,159 +220,166 @@ export const SelectionPanel = ({
       ...flow,
       countBucket: overviewCountBucket(selectedFolderCount + selectedKeysCount)
     });
-    let responseCount = 0;
-    let approvalCount = 0;
-    let processedEntries = 0;
-    let hasApprovalRequest = false;
-    let hasDirectDelete = false;
-    const hasFolders = selectedFolderCount > 0;
-    const hasSecrets = selectedKeysCount > 0;
 
-    const promises = userAvailableEnvs.map(async (env) => {
-      // additional check: ensure that bulk delete is only executed on envs that user has access to
+    const operations = userAvailableEnvs.flatMap((env) => {
+      const canDeleteFolders = permission.can(
+        ProjectPermissionActions.Delete,
+        subject(ProjectPermissionSub.SecretFolders, { environment: env.slug, secretPath })
+      );
+      const folders = canDeleteFolders
+        ? Object.values(selectedEntries.folder)
+            .map((folderRecord) => folderRecord[env.slug])
+            .filter((folder): folder is TSecretFolder => Boolean(folder))
+        : [];
+      const secrets = Object.values(selectedEntries.secret)
+        .map((secretRecord) => secretRecord[env.slug])
+        .filter(
+          (entry): entry is SecretV3RawSanitized =>
+            Boolean(entry) &&
+            !entry.isRotatedSecret &&
+            !entry.isHoneyTokenSecret &&
+            permission.can(
+              ProjectPermissionSecretActions.Delete,
+              subject(ProjectPermissionSub.Secrets, {
+                environment: env.slug,
+                secretPath,
+                secretName: entry.key,
+                secretTags: (entry.tags || []).map((tag) => tag.slug)
+              })
+            )
+        );
 
-      if (
-        permission.can(
-          ProjectPermissionActions.Delete,
-          subject(ProjectPermissionSub.SecretFolders, { environment: env.slug, secretPath })
-        )
-      ) {
-        const folderDeletes = Object.values(selectedEntries.folder)
-          .map((folderRecord) => folderRecord[env.slug])
-          .filter((folder): folder is TSecretFolder => Boolean(folder))
-          .map((folder) => ({
-            id: folder.id,
-            timestamp: Date.now(),
-            resourceType: "folder" as const,
-            type: PendingAction.Delete as const,
-            folderName: folder.name,
-            folderPath: secretPath
-          }));
-
-        if (folderDeletes.length > 0) {
-          processedEntries += folderDeletes.length;
-          hasDirectDelete = true;
-          await createCommit({
-            projectId,
-            environment: env.slug,
-            secretPath,
-            pendingChanges: {
-              secrets: [],
-              folders: folderDeletes
-            },
-            message: `Deleted ${folderDeletes.length} folder${folderDeletes.length === 1 ? "" : "s"}`
-          });
-          responseCount += folderDeletes.length;
-        }
-      }
-
-      const secretsToDelete = Object.values(selectedEntries.secret).reduce(
-        (accum: TDeleteSecretBatchDTO["secrets"], secretRecord) => {
-          const entry = secretRecord[env.slug];
-          if (!entry) return accum;
-          const canDeleteSecret = permission.can(
-            ProjectPermissionSecretActions.Delete,
-            subject(ProjectPermissionSub.Secrets, {
+      return [
+        folders.length > 0 && {
+          environment: env.slug,
+          type: EntryType.FOLDER as const,
+          names: folders.map((folder) => folder.name),
+          run: async () => {
+            const result = await createCommit({
+              projectId,
               environment: env.slug,
               secretPath,
-              secretName: entry.key,
-              secretTags: (entry?.tags || []).map((i) => i.slug)
-            })
-          );
-
-          if (entry && canDeleteSecret && !entry.isRotatedSecret && !entry.isHoneyTokenSecret) {
-            return [
-              ...accum,
-              {
-                secretKey: entry.key,
-                type: SecretType.Shared
-              }
-            ];
+              pendingChanges: {
+                secrets: [],
+                folders: folders.map((folder) => ({
+                  id: folder.id,
+                  timestamp: Date.now(),
+                  resourceType: "folder" as const,
+                  type: PendingAction.Delete as const,
+                  folderName: folder.name,
+                  folderPath: secretPath
+                }))
+              },
+              message: `Deleted ${folders.length} folder${folders.length === 1 ? "" : "s"}`
+            });
+            return Boolean(result?.approval);
           }
-          return accum;
         },
-        []
-      );
-
-      if (secretsToDelete.length > 0) {
-        processedEntries += secretsToDelete.length;
-        const result = await deleteBatchSecretV3({
-          secretPath,
-          projectId,
+        secrets.length > 0 && {
           environment: env.slug,
-          secrets: secretsToDelete
-        });
-
-        if (result && "approval" in result) {
-          approvalCount += secretsToDelete.length;
-          hasApprovalRequest = true;
-        } else {
-          responseCount += secretsToDelete.length;
-          hasDirectDelete = true;
+          type: EntryType.SECRET as const,
+          names: secrets.map((secret) => secret.key),
+          run: async () => {
+            const result = await deleteBatchSecretV3({
+              secretPath,
+              projectId,
+              environment: env.slug,
+              secrets: secrets.map((secret) => ({ secretKey: secret.key, type: SecretType.Shared }))
+            });
+            return Boolean(result && "approval" in result);
+          }
         }
-      }
-
-      return {
-        environment: env.slug
-      };
+      ].filter((operation) => operation !== false);
     });
 
-    const results = await Promise.allSettled(promises);
-    const areAllEntriesDeleted = results.every((result) => result.status === "fulfilled");
-    const areSomeEntriesDeleted = results.some((result) => result.status === "fulfilled");
-    const failureCount = results.filter((result) => result.status === "rejected").length;
+    if (operations.length === 0) {
+      handlePopUpClose("bulkDeleteEntries");
+      createNotification({
+        type: "info",
+        text: "You don't have access to delete selected items"
+      });
+      return;
+    }
+
+    const outcomes = await Promise.all(
+      operations.map(async ({ run, ...operation }): Promise<BulkDeleteOutcome> => {
+        try {
+          return { ...operation, status: (await run()) ? "held" : "deleted" };
+        } catch (error) {
+          return {
+            ...operation,
+            status: "failed",
+            message: (error as AxiosError<{ message?: string }>)?.response?.data?.message
+          };
+        }
+      })
+    );
+
+    const countOf = (status: BulkDeleteOutcome["status"]) =>
+      outcomes
+        .filter((outcome) => outcome.status === status)
+        .reduce((total, outcome) => total + outcome.names.length, 0);
     attempt.flow({
       ...flow,
-      phase: overviewResponsePhase(responseCount, approvalCount, failureCount),
-      responseCountBucket: overviewCountBucket(responseCount),
-      approvalCountBucket: overviewCountBucket(approvalCount),
-      failureCountBucket: overviewCountBucket(failureCount)
+      phase: overviewResponsePhase(countOf("deleted"), countOf("held"), countOf("failed")),
+      responseCountBucket: overviewCountBucket(countOf("deleted")),
+      approvalCountBucket: overviewCountBucket(countOf("held")),
+      failureCountBucket: overviewCountBucket(countOf("failed"))
     });
 
+    const results = [
+      ...deleteOutcomes.filter(
+        (entry) =>
+          !outcomes.some(
+            (outcome) => outcome.environment === entry.environment && outcome.type === entry.type
+          )
+      ),
+      ...outcomes
+    ];
+    const failed = outcomes.filter((outcome) => outcome.status === "failed");
+
+    if (failed.length > 0) {
+      setDeleteOutcomes(results);
+      keepSelectedEntries(
+        failed.flatMap(({ type, environment, names }) =>
+          names.map((name) => ({ type, environment, name }))
+        )
+      );
+      return;
+    }
+
+    setDeleteOutcomes([]);
+    handlePopUpClose("bulkDeleteEntries");
+    resetSelectedEntries();
+
+    const hasFolders = results.some((outcome) => outcome.type === EntryType.FOLDER);
+    const hasSecrets = results.some((outcome) => outcome.type === EntryType.SECRET);
     let resourceLabel = "secrets";
     if (hasFolders && hasSecrets) {
       resourceLabel = "secrets and folders";
     } else if (hasFolders) {
       resourceLabel = "folders";
     }
-
-    const failedEnvs = userAvailableEnvs
-      .filter(
-        (env) =>
-          !results.some(
-            (result) => result.status === "fulfilled" && result.value.environment === env.slug
-          )
+    const hasDirectDelete = results.some((outcome) => outcome.status === "deleted");
+    const heldEnvs = [
+      ...new Set(
+        results
+          .filter((outcome) => outcome.status === "held")
+          .map((outcome) => envName(outcome.environment))
       )
-      .map((env) => env.name);
-    if (processedEntries === 0) {
-      handlePopUpClose("bulkDeleteEntries");
+    ];
+
+    if (heldEnvs.length > 0) {
       createNotification({
         type: "info",
-        text: "You don't have access to delete selected items"
+        text: hasDirectDelete
+          ? `Some ${resourceLabel} were deleted. An approval request was opened for ${heldEnvs.join(", ")}`
+          : `An approval request was opened for the selected ${resourceLabel} in ${heldEnvs.join(", ")}`
       });
-    } else if (areAllEntriesDeleted) {
-      handlePopUpClose("bulkDeleteEntries");
-      resetSelectedEntries();
-      if (hasDirectDelete && hasApprovalRequest) {
-        createNotification({
-          type: "info",
-          text: `Some ${resourceLabel} were deleted and an approval request was generated for protected environments`
-        });
-      } else if (hasApprovalRequest) {
-        createNotification({
-          type: "info",
-          text: `An approval request has been generated for the selected ${resourceLabel}`
-        });
-      } else {
-        createNotification({
-          type: "success",
-          text: `Successfully deleted selected ${resourceLabel}`
-        });
-      }
-    } else if (areSomeEntriesDeleted) {
+    } else {
       createNotification({
-        type: "warning",
-        text: `Deletion partially completed. The following environments could not be processed: ${failedEnvs.join(", ")}.`
+        type: "success",
+        text: `Successfully deleted selected ${resourceLabel}`
       });
     }
   };
@@ -571,6 +596,7 @@ export const SelectionPanel = ({
     <>
       <SelectedActionBar
         selectedCount={selectedCount}
+        selectionLabel={selectionLabel}
         onClearSelection={resetSelectedEntries}
         iconOnlyClear
       >
@@ -734,12 +760,16 @@ export const SelectionPanel = ({
               source: "bulk",
               phase: "canceled"
             });
+          if (!isOpen) setDeleteOutcomes([]);
           handlePopUpToggle("bulkDeleteEntries", isOpen);
         }}
         title={getDeleteModalTitle()}
         description={getDeleteModalDescription()}
         subTitle={getDeleteModalSubTitle()}
         onDeleteApproved={handleBulkDelete}
+        outcomes={deleteOutcomes}
+        projectId={projectId}
+        secretPath={secretPath}
         selectedEntries={selectedEntries}
         visibleEnvs={visibleEnvs}
         importedBy={importedBy}
