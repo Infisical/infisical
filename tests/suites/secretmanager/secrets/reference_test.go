@@ -407,7 +407,7 @@ func TestSecretReference_Rewrite(t *testing.T) {
 		require.Equal(t, "y-value", secretmanager.GetSecret(t, proj, "dev", "NESTED", secretmanager.WithPath("/app")).Value)
 	})
 
-	t.Run("should write the new name literally into references when it contains dollar sequences", func(t *testing.T) {
+	t.Run("should refuse to rename a referenced secret to a name with a dollar sign and leave its references unchanged", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -415,16 +415,17 @@ func TestSecretReference_Rewrite(t *testing.T) {
 		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
 		secretmanager.CreateSecret(t, proj, "dev", "OLD", "value")
 		secretmanager.CreateSecret(t, proj, "dev", "LOCAL", "x-${OLD}-y")
-		newName := "NEW$&$'$`$$X"
 
 		// Action
 		res, err := tn.Admin.API.UpdateSecretV4WithResponse(t.Context(), "OLD",
-			api.UpdateSecretV4JSONRequestBody{ProjectId: proj.ID, Environment: "dev", NewSecretName: &newName})
+			api.UpdateSecretV4JSONRequestBody{ProjectId: proj.ID, Environment: "dev", NewSecretName: new("NEW$&X")})
 		require.NoError(t, err)
-		require.Equalf(t, http.StatusOK, res.StatusCode(), "renaming returned %s", apierr.Body(res.Body))
 
 		// Assert
-		require.Equal(t, "x-${"+newName+"}-y", rawValue(t, proj, "dev", "/", "LOCAL"))
+		require.Equalf(t, http.StatusUnprocessableEntity, res.StatusCode(), "renaming returned %s", apierr.Body(res.Body))
+		require.Contains(t, string(res.Body), "Secret name cannot contain a dollar sign ($).")
+		require.Equal(t, "x-${OLD}-y", rawValue(t, proj, "dev", "/", "LOCAL"))
+		require.Equal(t, "value", secretmanager.GetSecret(t, proj, "dev", "OLD").Value)
 	})
 
 	t.Run("should rewrite a local reference into a nested one when the referenced secret is moved", func(t *testing.T) {

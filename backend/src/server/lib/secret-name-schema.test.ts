@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { BaseSecretNameSchema, SECRET_NAME_MAX_LENGTH, SecretNameSchema } from "./schemas";
+import { BaseSecretNameSchema, SECRET_NAME_DOLLAR_SIGN, SECRET_NAME_MAX_LENGTH, SecretNameSchema } from "./schemas";
 
 const EMOJI = "\u{1F511}";
 
@@ -23,5 +23,19 @@ describe("secret name length", () => {
 
   test("accepts a plain name at the limit", () => {
     expect(SecretNameSchema.safeParse("a".repeat(SECRET_NAME_MAX_LENGTH)).success).toBe(true);
+  });
+});
+
+describe("secret name characters", () => {
+  test("refuses a name with a dollar sign", () => {
+    for (const name of ["$DB", "DB$", "NEW$&X", "$'$'"]) {
+      const result = SecretNameSchema.safeParse(name);
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0].message).toBe(SECRET_NAME_DOLLAR_SIGN);
+    }
+  });
+
+  test("still accepts a dollar sign when looking up an existing name", () => {
+    expect(BaseSecretNameSchema.safeParse("LEGACY$NAME").success).toBe(true);
   });
 });

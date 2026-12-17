@@ -118,6 +118,7 @@ import { showSecretWriteErrors } from "@app/hooks/api/secrets/errors";
 import { ProjectEnv, SecretType, SecretV3RawSanitized, WsTag } from "@app/hooks/api/types";
 import { OverviewAnnotationEntryPoint, OverviewAnnotationType } from "@app/lib/analytics/events";
 import { hasSecretReadValueOrDescribePermission } from "@app/lib/fn/permission";
+import { SECRET_NAME_DOLLAR_SIGN } from "@app/lib/schemas";
 import { AddShareSecretModal } from "@app/pages/organization/SecretSharingPage/components/ShareSecret/AddShareSecretModal";
 import { CollapsibleSecretImports } from "@app/pages/secret-manager/SecretDashboardPage/components/SecretListView/CollapsibleSecretImports";
 import { useBatchStoreApi } from "@app/pages/secret-manager/SecretDashboardPage/SecretMainPage.store";
@@ -801,10 +802,11 @@ export const SecretEditTableRow = ({
                 (s.type === PendingAction.Create && s.secretKey === newKey))
           ) ||
           (Boolean(checkedKeyEnvironments?.length) && !isServerKeyFreed(newKey));
-        if (isTaken) {
+        const hasDollarSign = newKey.includes("$");
+        if (hasDollarSign || isTaken) {
           createNotification({
             type: "error",
-            text: "A secret with this name already exists"
+            text: hasDollarSign ? SECRET_NAME_DOLLAR_SIGN : "A secret with this name already exists"
           });
           effectiveKeyDirty = false;
           isKeyCheckPending = false;
@@ -1114,6 +1116,11 @@ export const SecretEditTableRow = ({
       ? sheetChanges.value !== undefined
       : getFieldState("value").isDirty;
     const isKeyDirty = !sheetChanges && isSingleEnvView && key && key !== secretName;
+
+    if (isKeyDirty && key.includes("$")) {
+      createNotification({ type: "error", text: SECRET_NAME_DOLLAR_SIGN });
+      return false;
+    }
 
     // If the value edit requires confirmation (importedBy references), defer everything
     // (including rename) to handleEditSecret so the rename isn't lost on re-render.

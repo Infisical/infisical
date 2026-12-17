@@ -42,6 +42,7 @@ import {
   useGetSecretKeyExistingEnvironments
 } from "@app/hooks/api/dashboard/queries";
 import { showSecretWriteErrors } from "@app/hooks/api/secrets/errors";
+import { SECRET_NAME_DOLLAR_SIGN } from "@app/lib/schemas";
 
 import { overviewCountBucket, useOverviewTelemetry } from "../../OverviewTelemetry";
 import type { EnvironmentSecretAction } from "../SecretTableRow/SecretEditTableRow";
@@ -210,6 +211,12 @@ export const QuickAddSecretRow = ({
 
     if (!normalizedKey) {
       setError("Secret name is required");
+      if (refocus) keyInputRef.current?.focus();
+      return;
+    }
+
+    if (normalizedKey.includes("$")) {
+      setError(SECRET_NAME_DOLLAR_SIGN);
       if (refocus) keyInputRef.current?.focus();
       return;
     }

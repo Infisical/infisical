@@ -28,6 +28,7 @@ import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
 import { parsePastedEnv } from "@app/components/utilities/parseSecrets";
 import { getKeyValue } from "@app/helpers/parseEnvVar";
+import { SECRET_NAME_DOLLAR_SIGN } from "@app/lib/schemas";
 import { slugSchema } from "@app/lib/schemas/slugSchema";
 
 import type { Scope } from "../../secrets-model";
@@ -459,6 +460,7 @@ export function CreateSecretFlow({
     entries.forEach((entry) => {
       const key = entry.key.trim();
       if (!key) issues[`${entry.id}.key`] = "Key is required";
+      else if (key.includes("$")) issues[`${entry.id}.key`] = SECRET_NAME_DOLLAR_SIGN;
       else if (seen.has(key)) issues[`${entry.id}.key`] = "Key must be unique";
       seen.add(key);
       entry.metadata.forEach((item) => {

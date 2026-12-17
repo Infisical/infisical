@@ -28,6 +28,7 @@ import { useUpdateSecretV3 } from "@app/hooks/api";
 import { showSecretWriteErrors } from "@app/hooks/api/secrets/errors";
 import { SecretType, SecretV3RawSanitized } from "@app/hooks/api/types";
 import { hasSecretReadValueOrDescribePermission } from "@app/lib/fn/permission";
+import { SECRET_NAME_DOLLAR_SIGN } from "@app/lib/schemas";
 
 import { useRenameHeldDraft, useUnsavedEdits } from "../UnsavedEditsBar";
 
@@ -45,7 +46,11 @@ type Props = {
 };
 
 export const formSchema = z.object({
-  key: z.string().trim().min(1, { message: "Secret key is required" })
+  key: z
+    .string()
+    .trim()
+    .min(1, { message: "Secret key is required" })
+    .refine((key) => !key.includes("$"), SECRET_NAME_DOLLAR_SIGN)
 });
 
 type TFormSchema = z.infer<typeof formSchema>;
