@@ -1967,10 +1967,11 @@ function SecretRowView({
     ctx,
     importedFrom: (environment) => handlers.importedFrom(environment, name)
   });
-  const deleteKeyBlock = eligibleTargets(visibleDeleteTargets).length
-    ? undefined
-    : (visibleDeleteTargets.find((target) => target.secret)?.block ??
-      "No environment can delete this secret");
+  const deleteKeyBlock =
+    handlers.tagFiltered || eligibleTargets(visibleDeleteTargets).length
+      ? ctx.writeBlock
+      : (visibleDeleteTargets.find((target) => target.secret)?.block ??
+        "No environment can delete this secret");
   const groupActions: RowActionProps = {
     label: name,
     menu: (
