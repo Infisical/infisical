@@ -170,12 +170,12 @@ in for schemas, and the explorer grid is read-only for every table (`supportsRow
 
 ## Approvals
 
-**PAM approvals run on the shared approval system** (`backend/src/services/approval-policy/`), which
-owns the whole lifecycle. PAM's contribution is one `TApprovalResource`
+**PAM approvals run on the Approvals domain** (`backend/src/domains/platform/approvals/`), which
+owns the whole lifecycle. PAM's contribution is one `TApprovalType`
 (`pam-access-request/pam-access-approval-resource.ts`), with its schemas under `approval-policy/pam-access/`.
 
 `pam-access-request-service.ts` is the product-facing entry point, not a second implementation: it
-resolves the account a CLI path names, delegates to `approvalPolicyService`, sends PAM's notifications,
+resolves the account a CLI path names, delegates to the Approvals services, sends PAM's notifications,
 and owns the access read models (`checkGrant`, `getAccessStatusBatch`, …). **A new PAM approval rule
 belongs in the resource, never in that service**, or the CLI, the dashboard and the shared API stop
 agreeing about what is allowed.
@@ -199,7 +199,7 @@ policies apply before the session starts; gateway-enforced ones flow to the gate
 template's `settings` column, not `policies`. Both are edited on the template detail sheet's "General" tab.
 
 **Max Access Duration caps the approved access window, not a session**: it resolves only with Require Approval
-on (`resolveAccessControls`), `assertCanCreateRequest` rejects longer requests, and `postApprovalTxRoutine`
+on (`resolveAccessControls`), `assertCanCreateRequest` rejects longer requests, and `prepareGrant`
 clamps every grant, break glass included, to the template's current max.
 
 **Output masking and Max Rows Returned fail closed**: an older gateway would silently ignore the rules, so
