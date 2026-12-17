@@ -2074,8 +2074,13 @@ export const secretServiceFactory = ({
     folder,
     secrets: inputSecrets = [],
     tx,
-    skipPostProcessing
-  }: TCreateManySecretRawDTO & { tx?: Knex; skipPostProcessing?: boolean }) => {
+    skipPostProcessing,
+    deferredClassifications
+  }: TCreateManySecretRawDTO & {
+    tx?: Knex;
+    skipPostProcessing?: boolean;
+    deferredClassifications?: { id: string; value?: string }[];
+  }) => {
     assertSecretReferencesWithinLimit(inputSecrets);
     if (!projectSlug && !optionalProjectId)
       throw new BadRequestError({
@@ -2153,7 +2158,8 @@ export const secretServiceFactory = ({
         folder,
         secrets: inputSecrets,
         tx,
-        skipPostProcessing
+        skipPostProcessing,
+        deferredClassifications
       });
       return { secrets, type: SecretProtectionType.Direct as const };
     }

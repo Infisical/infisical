@@ -4796,6 +4796,7 @@ export const registerRoutes = async (
     userDAL,
     appConnectionService,
     secretService,
+    secretClassificationQueue,
     auditLogService,
     folderService,
     folderDAL,
