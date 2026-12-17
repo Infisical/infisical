@@ -94,8 +94,21 @@ Enter the value as you want it read and Infisical encodes it. A few well-known e
 | AD SID security extension | A security identifier, such as `S-1-5-21-1004336348-1177238915-682003330-1103` |
 | Certificate template name | The template name, such as `Machine` |
 | Certificate template information | The template OID, a colon, then the version, such as `1.3.6.1.4.1.311.21.8.1.2:100.3` |
+| Application policies | The OIDs of the usages the certificate allows, separated by commas with no spaces, such as `1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.2` for Server Authentication and Client Authentication. List up to 20 OIDs, none of them twice, each at most 64 characters and with no number above 4294967295 |
 
 Any other OID takes whatever text you enter.
+
+A CSR that carries Application policies must list only OIDs. If an entry includes policy qualifiers, Infisical refuses the request. Generate a new CSR without them.
+
+<Note>
+Infisical used to store Application policies as text. If a profile still holds a text or hexadecimal value, replace it with a list of OIDs. Until you do, Infisical refuses requests that don't supply their own Application policies, and you can't save other changes to the profile.
+
+If the certificate policy's rule for Application policies matches only the old value or marks the extension critical, neither the profile nor the policy can be saved first. Make the changes in this order:
+
+1. Remove the Application policies default from the profile
+2. Update the policy's rule so it matches the list of OIDs, then save the policy, which also clears the rule's criticality setting
+3. Add the default back to the profile as a list of OIDs
+</Note>
 
 
 ## How profiles are used

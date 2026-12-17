@@ -1,3 +1,5 @@
+import { AsnConvert } from "@peculiar/asn1-schema";
+import { CertificatePolicies, PolicyInformation } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import * as asn1js from "asn1js";
 import RE2 from "re2";
@@ -10,8 +12,10 @@ import { matchesNormalizedPattern, quotePolicyValues } from "../certificate-poli
 import {
   CERT_EXTENSION_OID_PATTERN_SOURCE,
   CertExtensionCriticality,
+  certificateExtensionOidSchema,
   CUSTOM_EXTENSION_PRESET_OIDS,
   ISSUER_GENERATED_CERT_EXTENSION_OID_LABELS,
+  MAX_CERT_EXTENSION_OID_LENGTH,
   MAX_CUSTOM_EXTENSION_VALUE_BYTES,
   MAX_CUSTOM_EXTENSIONS_PER_AWS_PCA_PROFILE,
   RESERVED_CERT_EXTENSION_OID_MESSAGES,
@@ -165,6 +169,51 @@ const describeTlsFeature = (der: Buffer): string | null => {
   return features.map((entry) => (entry as asn1js.Integer).valueBlock.valueDec).join(",");
 };
 
+// Microsoft Application Policies use the Certificate Policies syntax, with one OID and no qualifiers per entry.
+const APPLICATION_POLICIES_PATTERN = new RE2(
+  `^${CERT_EXTENSION_OID_PATTERN_SOURCE}(,${CERT_EXTENSION_OID_PATTERN_SOURCE})*$`
+);
+const MAX_APPLICATION_POLICIES = 20;
+// asn1js encodes numbers from 2^49 up as an empty OID, so cap them at 32 bits, as node-forge does.
+const MAX_APPLICATION_POLICY_OID_NUMBER = 4294967295;
+
+const validateApplicationPolicies = (value: string): string | null => {
+  if (!APPLICATION_POLICIES_PATTERN.test(value)) {
+    return "Value must be a comma-separated list of object identifiers with no spaces, for example 1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.2";
+  }
+
+  const oids = value.split(",");
+  if (oids.length > MAX_APPLICATION_POLICIES) {
+    return `Application policies can list at most ${MAX_APPLICATION_POLICIES} object identifiers`;
+  }
+
+  if (oids.some((oid) => !certificateExtensionOidSchema.safeParse(oid).success)) {
+    return `Each object identifier must be at most ${MAX_CERT_EXTENSION_OID_LENGTH} characters, and its second number must be 39 or lower when it starts with 0 or 1`;
+  }
+
+  if (oids.some((oid) => oid.split(".").some((part) => Number(part) > MAX_APPLICATION_POLICY_OID_NUMBER))) {
+    return `Each number in an object identifier must be ${MAX_APPLICATION_POLICY_OID_NUMBER} or lower`;
+  }
+
+  const duplicate = oids.find((oid, index) => oids.indexOf(oid) !== index);
+  if (duplicate) return `Object identifier ${duplicate} is listed more than once`;
+
+  return null;
+};
+
+const encodeApplicationPolicies = (value: string): Buffer =>
+  Buffer.from(
+    AsnConvert.serialize(
+      new CertificatePolicies(value.split(",").map((policyIdentifier) => new PolicyInformation({ policyIdentifier })))
+    )
+  );
+
+const describeApplicationPolicies = (der: Buffer): string | null => {
+  const policies = AsnConvert.parse(der, CertificatePolicies);
+  if (!policies.length || policies.some((policy) => policy.policyQualifiers)) return null;
+  return policies.map((policy) => policy.policyIdentifier).join(",");
+};
+
 export const CUSTOM_EXTENSION_PRESETS_BY_OID: Record<string, TCustomExtensionPreset> = {
   [CUSTOM_EXTENSION_PRESET_OIDS.TLS_FEATURE]: {
     critical: false,
@@ -217,6 +266,12 @@ export const CUSTOM_EXTENSION_PRESETS_BY_OID: Record<string, TCustomExtensionPre
       );
     },
     describe: describeTemplateInformation
+  },
+  [CUSTOM_EXTENSION_PRESET_OIDS.MS_APPLICATION_POLICIES]: {
+    critical: false,
+    validateInput: validateApplicationPolicies,
+    encode: encodeApplicationPolicies,
+    describe: describeApplicationPolicies
   }
 };
 
@@ -242,6 +297,12 @@ export const validateCustomExtensionValue = (oid: string, value: string): string
     return `Value cannot exceed ${MAX_CUSTOM_EXTENSION_VALUE_BYTES} bytes`;
   }
   return null;
+};
+
+export const findPresetCriticalityError = ({ oid, critical }: TProfileCustomExtension): string | null => {
+  const preset = getCustomExtensionPreset(oid);
+  if (!preset || critical === undefined || critical === preset.critical) return null;
+  return `Custom extension '${oid}' is always emitted as ${preset.critical ? "critical" : "non-critical"}, so its criticality cannot be set.`;
 };
 
 export const encodeCustomExtensionValue = (oid: string, value: string): string => {
@@ -441,7 +502,19 @@ const resolveCriticality = ({
   };
 
   if (preset) {
-    return fixed(preset.critical, `is always emitted as ${preset.critical ? "critical" : "non-critical"}`);
+    const presetCriticality = preset.critical ? "critical" : "non-critical";
+    // Profiles and rules saved before this OID became a preset can still carry the opposite criticality.
+    // They only matter when the extension is emitted.
+    if ((requested?.value ?? declaration.value) === undefined) return { critical: preset.critical, errors: [] };
+    if (rule.critical && (rule.critical === CertExtensionCriticality.CRITICAL) !== preset.critical) {
+      return {
+        critical: preset.critical,
+        errors: [
+          `Custom extension '${oid}' is always emitted as ${presetCriticality}, but this policy's rule for it sets a different criticality. Save the policy again without a criticality on that rule.`
+        ]
+      };
+    }
+    return fixed(preset.critical, `is always emitted as ${presetCriticality}`);
   }
 
   if (rule.critical) {

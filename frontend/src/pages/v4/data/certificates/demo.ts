@@ -7,6 +7,7 @@ import {
   type ProjectPermissionSet,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { MS_APPLICATION_POLICIES_OID } from "@app/helpers/certificateConstants";
 import { ActorType } from "@app/hooks/api/auditLogs/enums";
 import { CaStatus, CaType, InternalCaType } from "@app/hooks/api/ca/enums";
 import {
@@ -445,6 +446,32 @@ const store = createFixtureStore<TCertificate[]>([
         issuerCommonName: "DigiCert Global G2 TLS RSA SHA256 2020 CA1",
         issuerOrganization: "DigiCert Inc"
       }
+    }
+  ),
+  certificate(
+    "c9fee334-9aed-4378-9332-48bd9a089e37",
+    "dc01.corp.acme.dev",
+    ["dc01.corp.acme.dev", "corp.acme.dev"],
+    "6A:D2:0F:93:4C:B1:E7:25",
+    45,
+    320,
+    tlsServer,
+    CertKeyAlgorithm.RSA_2048,
+    {
+      extendedKeyUsages: [
+        CertExtendedKeyUsage.KDC_AUTH,
+        CertExtendedKeyUsage.SMART_CARD_LOGON,
+        CertExtendedKeyUsage.SERVER_AUTH,
+        CertExtendedKeyUsage.CLIENT_AUTH
+      ],
+      customExtensions: [
+        {
+          oid: MS_APPLICATION_POLICIES_OID,
+          critical: false,
+          value: "MDEwCQYHKwYBBQIDBTAMBgorBgEEAYI3FAICMAoGCCsGAQUFBwMBMAoGCCsGAQUFBwMC",
+          displayValue: "1.3.6.1.5.2.3.5,1.3.6.1.4.1.311.20.2.2,1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.2"
+        }
+      ]
     }
   )
 ]);

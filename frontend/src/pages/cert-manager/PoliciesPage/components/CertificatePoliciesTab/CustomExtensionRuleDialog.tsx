@@ -25,9 +25,11 @@ import {
   CertExtensionCriticality,
   CertExtensionInclude,
   customExtensionLabelFor,
+  getCustomExtensionValuePlaceholder,
   getPresetExtensionCriticality,
   isPresetExtensionOid
 } from "@app/helpers/certificateConstants";
+import { validateCustomExtensionPattern } from "@app/helpers/certificatePolicyGuidance";
 import { CustomExtensionOidSelect } from "@app/pages/cert-manager/components/CustomExtensionOidSelect";
 
 export const ANY_CRITICALITY = "any";
@@ -99,6 +101,8 @@ export const CustomExtensionRuleDialog = ({
   }, [isOpen, initialRule]);
 
   const isPreset = isPresetExtensionOid(draft.oid);
+  const valuePattern = draft.value.trim() || "*";
+  const valueError = validateCustomExtensionPattern(draft.oid.trim(), valuePattern);
 
   const handleConfirm = () => {
     const oid = draft.oid.trim();
@@ -106,12 +110,13 @@ export const CustomExtensionRuleDialog = ({
       setError("Enter a valid object identifier, for example 1.3.6.1.4.1.311.25.2");
       return;
     }
+    if (valueError) return;
     onConfirm({
       ...draft,
       oid,
       label: isPreset ? "" : draft.label.trim(),
       critical: isPreset ? "" : draft.critical,
-      value: draft.value.trim() || "*"
+      value: valuePattern
     });
     onOpenChange(false);
   };
@@ -222,12 +227,15 @@ export const CustomExtensionRuleDialog = ({
             <FieldLabel>Value pattern</FieldLabel>
             <FieldContent>
               <Input
-                placeholder="*"
+                placeholder={isPreset ? getCustomExtensionValuePlaceholder(draft.oid) : "*"}
                 value={draft.value}
+                isError={Boolean(valueError)}
                 onChange={(e) => setDraft((current) => ({ ...current, value: e.target.value }))}
               />
+              {valueError && <FieldError>{valueError}</FieldError>}
               <FieldDescription>
-                One value this rule matches, with * as a wildcard. Use * alone for any value.
+                One value this rule matches, with * as a wildcard. Leave it empty or enter * alone
+                to match any value.
               </FieldDescription>
             </FieldContent>
           </Field>

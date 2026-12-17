@@ -21,6 +21,7 @@ import {
   ProjectPermissionCertificateProfileActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { validateCustomExtensionDefault } from "@app/helpers/certificateConstants";
 import { caSupportsCapability } from "@app/hooks/api/ca/constants";
 import { CaCapability, CaType } from "@app/hooks/api/ca/enums";
 import type { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
@@ -61,8 +62,7 @@ import {
   SUBJECT_SHORT_LABELS,
   SUBJECT_PLACEHOLDERS,
   type SubjectType,
-  usageLabel,
-  validateExtensionValue
+  usageLabel
 } from "./policy-model";
 import { CertificatePolicySheet, SanValueCombobox } from "./policy-sheet";
 import {
@@ -302,8 +302,7 @@ const ExtensionDefaults = ({
               "Active Directory rejects certificates that mark this extension differently.";
           else if (locked)
             lockReason = "The certificate policy pins the criticality for this object identifier.";
-          const valueError =
-            entry.oid && entry.value ? validateExtensionValue(entry.oid, entry.value) : undefined;
+          const valueError = validateCustomExtensionDefault(entry) ?? undefined;
           const others = taken(entry.key);
           return (
             <Stack key={entry.key} gap={4}>
@@ -1114,7 +1113,10 @@ export const CertificateProfileSheet = ({
           ? "Enter at least 1 day, or leave it empty."
           : undefined
     });
-    return isValid && !Object.keys(emptySans).length;
+    const hasInvalidExtension =
+      supportsCustomExtensions &&
+      draft.defaults.customExtensions.some((entry) => validateCustomExtensionDefault(entry));
+    return isValid && !Object.keys(emptySans).length && !hasInvalidExtension;
   };
 
   const save = async () => {

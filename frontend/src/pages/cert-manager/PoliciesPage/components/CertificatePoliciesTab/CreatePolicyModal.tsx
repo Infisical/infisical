@@ -71,7 +71,9 @@ import {
   EXTENDED_KEY_USAGE_OPTIONS,
   formatExtendedKeyUsage,
   formatKeyUsage,
+  getPresetExtensionCriticality,
   groupCustomExtensionRows,
+  isPresetExtensionOid,
   isRequestReference,
   KEY_USAGE_OPTIONS,
   POLICY_PRESET_IDS,
@@ -611,14 +613,18 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
         ? (() => {
             const maxValue = policyData.validity.max;
             if (maxValue.length < 2)
-              return { maxDuration: { value: 365, unit: CertDurationUnit.DAYS } };
+              return {
+                maxDuration: { value: 365, unit: CertDurationUnit.DAYS }
+              };
 
             const lastChar = maxValue.slice(-1);
             const numberPart = maxValue.slice(0, -1);
             const value = parseInt(numberPart, 10);
 
             if (Number.isNaN(value) || value <= 0 || numberPart !== value.toString()) {
-              return { maxDuration: { value: 365, unit: CertDurationUnit.DAYS } };
+              return {
+                maxDuration: { value: 365, unit: CertDurationUnit.DAYS }
+              };
             }
 
             let unit: CertDurationUnit = CertDurationUnit.DAYS;
@@ -654,7 +660,9 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
         const base = {
           oid: rule.oid,
           label: rule.label ?? "",
-          critical: (rule.critical ?? "") as CertExtensionCriticality | ""
+          critical: isPresetExtensionOid(rule.oid)
+            ? ""
+            : ((rule.critical ?? "") as CertExtensionCriticality | "")
         };
         (
           [
@@ -747,7 +755,10 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
 
     const watchedAttributes = watch("attributes") || [];
     const watchedSans = watch("subjectAlternativeNames") || [];
-    const watchedKeyUsages = watch("keyUsages") || { requiredUsages: [], optionalUsages: [] };
+    const watchedKeyUsages = watch("keyUsages") || {
+      requiredUsages: [],
+      optionalUsages: []
+    };
     const watchedExtendedKeyUsages = watch("extendedKeyUsages") || {
       requiredUsages: [],
       optionalUsages: []
@@ -1003,7 +1014,10 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
       const transformedData = transformToApiFormat(data);
 
       if (isEdit) {
-        await updatePolicy.mutateAsync({ policyId: policy.id, ...transformedData });
+        await updatePolicy.mutateAsync({
+          policyId: policy.id,
+          ...transformedData
+        });
       } else {
         if (!currentProject?.id) {
           throw new Error("Certificate Manager could not be loaded. Please refresh and try again.");
@@ -1048,7 +1062,11 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
     const addSan = () => {
       setValue("subjectAlternativeNames", [
         ...watchedSans,
-        { type: SAN_TYPE_OPTIONS[0], include: SAN_INCLUDE_OPTIONS[1], value: [] }
+        {
+          type: SAN_TYPE_OPTIONS[0],
+          include: SAN_INCLUDE_OPTIONS[1],
+          value: []
+        }
       ]);
       clearError("sans");
       markCustomPreset();
@@ -1073,7 +1091,10 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
       const optional = watchedKeyUsages.optionalUsages.filter((u) => u !== usage);
       if (policyValue === "require") required.push(usage);
       else if (policyValue === "allow") optional.push(usage);
-      setValue("keyUsages", { requiredUsages: required, optionalUsages: optional });
+      setValue("keyUsages", {
+        requiredUsages: required,
+        optionalUsages: optional
+      });
       clearError("keyUsages");
       markCustomPreset();
     };
@@ -1092,7 +1113,10 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
       const optional = watchedExtendedKeyUsages.optionalUsages.filter((u) => u !== usage);
       if (policyValue === "require") required.push(usage);
       else if (policyValue === "allow") optional.push(usage);
-      setValue("extendedKeyUsages", { requiredUsages: required, optionalUsages: optional });
+      setValue("extendedKeyUsages", {
+        requiredUsages: required,
+        optionalUsages: optional
+      });
       clearError("extendedKeyUsages");
       markCustomPreset();
     };
@@ -1419,7 +1443,10 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
                         value={attr.type}
                         onValueChange={(value) => {
                           const next = [...watchedAttributes];
-                          next[index] = { ...attr, type: value as CertSubjectAttributeType };
+                          next[index] = {
+                            ...attr,
+                            type: value as CertSubjectAttributeType
+                          };
                           setValue("attributes", next);
                           markCustomPreset();
                         }}
@@ -1679,7 +1706,11 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
               error={errors.keyUsages}
               onChange={(enabled) => {
                 setRestrictKeyUsages(enabled);
-                if (!enabled) setValue("keyUsages", { requiredUsages: [], optionalUsages: [] });
+                if (!enabled)
+                  setValue("keyUsages", {
+                    requiredUsages: [],
+                    optionalUsages: []
+                  });
                 clearError("keyUsages");
                 markCustomPreset();
               }}
@@ -1700,7 +1731,10 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
               onChange={(enabled) => {
                 setRestrictExtendedKeyUsages(enabled);
                 if (!enabled)
-                  setValue("extendedKeyUsages", { requiredUsages: [], optionalUsages: [] });
+                  setValue("extendedKeyUsages", {
+                    requiredUsages: [],
+                    optionalUsages: []
+                  });
                 clearError("extendedKeyUsages");
                 markCustomPreset();
               }}
@@ -1764,7 +1798,12 @@ export const CertificatePolicyWizard = forwardRef<CertificatePolicyWizardHandle,
                         </TableCell>
                         <TableCell>{CUSTOM_EXTENSION_INCLUDE_LABELS[extension.include]}</TableCell>
                         <TableCell>
-                          {CUSTOM_EXTENSION_CRITICALITY_LABELS[extension.critical || ""]}
+                          {
+                            CUSTOM_EXTENSION_CRITICALITY_LABELS[
+                              getPresetExtensionCriticality(extension.oid) ??
+                                (extension.critical || "")
+                            ]
+                          }
                         </TableCell>
                         <TableCell className="font-mono text-xs">{extension.value}</TableCell>
                         <TableCell>

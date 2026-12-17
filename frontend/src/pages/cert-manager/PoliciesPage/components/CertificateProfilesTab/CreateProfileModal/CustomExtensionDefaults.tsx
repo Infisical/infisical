@@ -3,6 +3,7 @@ import { Plus, Trash2 } from "lucide-react";
 import {
   Button,
   Checkbox,
+  FieldError,
   IconButton,
   Input,
   Select,
@@ -19,7 +20,7 @@ import {
   customExtensionLabelFor,
   getCustomExtensionValuePlaceholder,
   isPresetExtensionOid,
-  validateCustomExtensionValue
+  validateCustomExtensionDefault
 } from "@app/helpers/certificateConstants";
 import { TProfileCustomExtension } from "@app/hooks/api/certificateProfiles/types";
 import { CustomExtensionOidSelect } from "@app/pages/cert-manager/components/CustomExtensionOidSelect";
@@ -104,10 +105,8 @@ export const CustomExtensionDefaults = ({
               const isCritical = criticalityPinned
                 ? criticalityPinned === CertExtensionCriticality.CRITICAL
                 : Boolean(extension.critical);
-              const valueError =
-                extension.oid && extension.value
-                  ? validateCustomExtensionValue(extension.oid, extension.value)
-                  : null;
+              const valueError = validateCustomExtensionDefault(extension);
+              const valueErrorId = `profile-extension-${index}-value-error`;
 
               const criticalityCheckbox = (
                 <Checkbox
@@ -162,9 +161,12 @@ export const CustomExtensionDefaults = ({
                       placeholder={placeholder}
                       value={extension.value ?? ""}
                       isError={Boolean(valueError)}
+                      aria-describedby={valueError ? valueErrorId : undefined}
                       onChange={(e) => update(index, { value: e.target.value })}
                     />
-                    {valueError && <p className="mt-1 text-xs text-danger">{valueError}</p>}
+                    <FieldError id={valueErrorId} className="mt-1">
+                      {valueError}
+                    </FieldError>
                   </div>
 
                   <div className="flex h-9 shrink-0 items-center gap-2">

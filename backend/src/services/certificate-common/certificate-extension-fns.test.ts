@@ -1,3 +1,5 @@
+import { AsnConvert } from "@peculiar/asn1-schema";
+import { CertificatePolicies, id_qt_csp, PolicyInformation, PolicyQualifierInfo } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import * as asn1js from "asn1js";
 import { describe, expect, it } from "vitest";
@@ -5,7 +7,11 @@ import { describe, expect, it } from "vitest";
 import { asNonSharedBuffer } from "@app/lib/fn";
 
 import { joinPolicyViolations } from "../certificate-policy/certificate-policy-fns";
-import { CertExtensionCriticality, certificateExtensionOidSchema } from "./certificate-constants";
+import {
+  CertExtensionCriticality,
+  certificateExtensionOidSchema,
+  CUSTOM_EXTENSION_PRESET_OIDS
+} from "./certificate-constants";
 import {
   appendCustomExtensions,
   CUSTOM_EXTENSION_PRESETS_BY_OID,
@@ -13,6 +19,7 @@ import {
   encodeCustomExtensionValue,
   findCsrCustomExtensionMismatch,
   findMicrosoftAutoenrollmentRuleProblems,
+  findPresetCriticalityError,
   findUnsatisfiedCustomExtensionOids,
   isReservedExtensionOid,
   parseCustomExtensionsFromCertificate,
@@ -28,6 +35,10 @@ import {
 const SID_OID = "1.3.6.1.4.1.311.25.2";
 const TEMPLATE_NAME_OID = "1.3.6.1.4.1.311.20.2";
 const TEMPLATE_INFO_OID = "1.3.6.1.4.1.311.21.7";
+const APPLICATION_POLICIES_OID = CUSTOM_EXTENSION_PRESET_OIDS.MS_APPLICATION_POLICIES;
+const DOMAIN_CONTROLLER_POLICIES = "1.3.6.1.5.2.3.5,1.3.6.1.4.1.311.20.2.2,1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.2";
+const DOMAIN_CONTROLLER_POLICIES_DER =
+  "3031300906072b060105020305300c060a2b060104018237140202300a06082b06010505070301300a06082b06010505070302";
 const CUSTOM_OID = "1.3.6.1.4.1.99999.7.1";
 const OPAQUE_OID = "1.3.6.1.4.1.311.21.20";
 const SCT_LIST_OID = "1.3.6.1.4.1.11129.2.4.2";
@@ -104,9 +115,41 @@ describe("preset encoders", () => {
     expect(der.toString("hex")).toBe("3013060b2b06010401823715080102020164020103");
   });
 
+  it("encodes application policies to the bytes AD CS writes for a domain controller", () => {
+    const der = Buffer.from(encodeCustomExtensionValue(APPLICATION_POLICIES_OID, DOMAIN_CONTROLLER_POLICIES), "base64");
+
+    expect(der.toString("hex")).toBe(DOMAIN_CONTROLLER_POLICIES_DER);
+  });
+
+  it("reads application policies back from the bytes AD CS writes, keeping their order", () => {
+    const base64 = Buffer.from(DOMAIN_CONTROLLER_POLICIES_DER, "hex").toString("base64");
+
+    expect(describeCustomExtensionValue(APPLICATION_POLICIES_OID, base64)).toBe(DOMAIN_CONTROLLER_POLICIES);
+  });
+
+  it("does not read back application policies that carry qualifiers", () => {
+    const withQualifier = new CertificatePolicies([
+      new PolicyInformation({
+        policyIdentifier: "1.3.6.1.5.5.7.3.1",
+        policyQualifiers: [
+          new PolicyQualifierInfo({
+            policyQualifierId: id_qt_csp,
+            qualifier: new asn1js.IA5String({ value: "https://example.com/cps" }).toBER(false)
+          })
+        ]
+      })
+    ]);
+    const base64 = Buffer.from(AsnConvert.serialize(withQualifier)).toString("base64");
+
+    expect(describeCustomExtensionValue(APPLICATION_POLICIES_OID, base64)).toBeNull();
+  });
+
   it.each([
     [SID_OID, SID],
     [TEMPLATE_NAME_OID, "Machine"],
+    [APPLICATION_POLICIES_OID, "1.3.6.1.5.5.7.3.2,1.3.6.1.5.5.7.3.1"],
+    [APPLICATION_POLICIES_OID, "1.3.6.1.4.1.311.20.2.2"],
+    [APPLICATION_POLICIES_OID, "1.2.4294967295"],
     [TEMPLATE_INFO_OID, "1.3.6.1.4.1.311.21.8.1.2:100.3"],
     [TEMPLATE_INFO_OID, "1.3.6.1.4.1.311.21.8.1.2:100"]
   ])("round-trips %s", (oid, value) => {
@@ -118,8 +161,135 @@ describe("preset encoders", () => {
       false,
       false,
       false,
+      false,
       false
     ]);
+  });
+});
+
+describe("application policies validation", () => {
+  const MALFORMED =
+    "Value must be a comma-separated list of object identifiers with no spaces, for example 1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.2";
+  const BAD_OID =
+    "Each object identifier must be at most 64 characters, and its second number must be 39 or lower when it starts with 0 or 1";
+
+  it.each([
+    ["", MALFORMED],
+    ["1.3.6.1.5.5.7.3.1, 1.3.6.1.5.5.7.3.2", MALFORMED],
+    ["abc", MALFORMED],
+    ["1.3.6.1.5.5.7.3.1,", MALFORMED],
+    ["1.50.1", BAD_OID],
+    ["2.25.562949953421312", "Each number in an object identifier must be 4294967295 or lower"],
+    [`1.3.${"9".repeat(15)}.${"9".repeat(15)}.${"9".repeat(15)}.${"9".repeat(15)}`, BAD_OID],
+    [
+      "1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.2,1.3.6.1.5.5.7.3.1",
+      "Object identifier 1.3.6.1.5.5.7.3.1 is listed more than once"
+    ],
+    [
+      Array.from({ length: 21 }, (_, index) => `1.3.6.1.4.1.99999.${index}`).join(","),
+      "Application policies can list at most 20 object identifiers"
+    ]
+  ])("refuses %s", (value, message) => {
+    expect(validateCustomExtensionValue(APPLICATION_POLICIES_OID, value)).toBe(message);
+  });
+
+  it.each([
+    DOMAIN_CONTROLLER_POLICIES,
+    "2.999.1",
+    Array.from({ length: 20 }, (_, index) => `1.3.6.1.4.1.99999.${index}`).join(",")
+  ])("accepts %s", (value) => {
+    expect(validateCustomExtensionValue(APPLICATION_POLICIES_OID, value)).toBeNull();
+  });
+
+  it("refuses a request that marks application policies critical", () => {
+    const { errors } = resolveCustomExtensions({
+      declarations: [],
+      rules: null,
+      requestExtensions: [{ oid: APPLICATION_POLICIES_OID, value: DOMAIN_CONTROLLER_POLICIES, critical: true }]
+    });
+
+    expect(errors).toEqual([
+      `Custom extension '${APPLICATION_POLICIES_OID}' is always emitted as non-critical, so its criticality cannot be set.`
+    ]);
+  });
+
+  it("refuses a policy rule saved before the preset existed that pins application policies critical", () => {
+    const { extensions, errors } = resolveCustomExtensions({
+      rules: [{ oid: APPLICATION_POLICIES_OID, allowed: ["*"], critical: CertExtensionCriticality.CRITICAL }],
+      requestExtensions: [{ oid: APPLICATION_POLICIES_OID, value: DOMAIN_CONTROLLER_POLICIES }]
+    });
+
+    expect(extensions).toEqual([]);
+    expect(errors).toEqual([
+      `Custom extension '${APPLICATION_POLICIES_OID}' is always emitted as non-critical, but this policy's rule for it sets a different criticality. Save the policy again without a criticality on that rule.`
+    ]);
+  });
+
+  it("skips an old critical pin on application policies when nothing supplies a value", () => {
+    const { extensions, errors } = resolveCustomExtensions({
+      declarations: [{ oid: APPLICATION_POLICIES_OID }],
+      rules: [{ oid: APPLICATION_POLICIES_OID, allowed: ["*"], critical: CertExtensionCriticality.CRITICAL }]
+    });
+
+    expect(errors).toEqual([]);
+    expect(extensions).toEqual([]);
+  });
+
+  it("skips a profile saved critical under an old pin when nothing supplies a value", () => {
+    const { extensions, errors } = resolveCustomExtensions({
+      declarations: [{ oid: APPLICATION_POLICIES_OID, critical: true }],
+      rules: [{ oid: APPLICATION_POLICIES_OID, allowed: ["*"], critical: CertExtensionCriticality.CRITICAL }]
+    });
+
+    expect(errors).toEqual([]);
+    expect(extensions).toEqual([]);
+  });
+
+  it("refuses a profile saved critical under an old pin once a request supplies a value", () => {
+    const { errors } = resolveCustomExtensions({
+      declarations: [{ oid: APPLICATION_POLICIES_OID, critical: true }],
+      rules: [{ oid: APPLICATION_POLICIES_OID, allowed: ["*"] }],
+      requestExtensions: [{ oid: APPLICATION_POLICIES_OID, value: DOMAIN_CONTROLLER_POLICIES }]
+    });
+
+    expect(errors).toEqual([
+      `Custom extension '${APPLICATION_POLICIES_OID}' is always emitted as non-critical, so its criticality cannot be set.`
+    ]);
+  });
+
+  it("accepts a policy rule that pins application policies non-critical", () => {
+    const { extensions, errors } = resolveCustomExtensions({
+      rules: [{ oid: APPLICATION_POLICIES_OID, allowed: ["*"], critical: CertExtensionCriticality.NOT_CRITICAL }],
+      requestExtensions: [{ oid: APPLICATION_POLICIES_OID, value: DOMAIN_CONTROLLER_POLICIES }]
+    });
+
+    expect(errors).toEqual([]);
+    expect(extensions).toHaveLength(1);
+  });
+
+  it("refuses a profile default saved as text before the preset existed", () => {
+    const { errors } = resolveCustomExtensions({
+      declarations: [{ oid: APPLICATION_POLICIES_OID, value: DOMAIN_CONTROLLER_POLICIES_DER }],
+      rules: null
+    });
+
+    expect(errors).toEqual([`Custom extension '${APPLICATION_POLICIES_OID}' value is invalid. ${MALFORMED}`]);
+  });
+
+  it("matches a policy rule against the whole list in its order", () => {
+    const rules: TCustomExtensionRule[] = [{ oid: APPLICATION_POLICIES_OID, allowed: [DOMAIN_CONTROLLER_POLICIES] }];
+    const reordered = "1.3.6.1.4.1.311.20.2.2,1.3.6.1.5.2.3.5,1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.2";
+
+    expect(
+      resolveCustomExtensions({
+        rules,
+        requestExtensions: [{ oid: APPLICATION_POLICIES_OID, value: DOMAIN_CONTROLLER_POLICIES }]
+      }).errors
+    ).toEqual([]);
+    expect(
+      resolveCustomExtensions({ rules, requestExtensions: [{ oid: APPLICATION_POLICIES_OID, value: reordered }] })
+        .errors
+    ).toHaveLength(1);
   });
 });
 
@@ -703,6 +873,23 @@ describe("resolveCustomExtensions on the profile-save path", () => {
   });
 });
 
+describe("findPresetCriticalityError", () => {
+  it("refuses a preset declared with the opposite criticality and no value", () => {
+    expect(findPresetCriticalityError({ oid: APPLICATION_POLICIES_OID, critical: true })).toBe(
+      `Custom extension '${APPLICATION_POLICIES_OID}' is always emitted as non-critical, so its criticality cannot be set.`
+    );
+  });
+
+  it("accepts a preset declared with its own criticality or none", () => {
+    expect(findPresetCriticalityError({ oid: APPLICATION_POLICIES_OID, critical: false })).toBeNull();
+    expect(findPresetCriticalityError({ oid: APPLICATION_POLICIES_OID })).toBeNull();
+  });
+
+  it("ignores extensions that are not presets", () => {
+    expect(findPresetCriticalityError({ oid: CUSTOM_OID, critical: true })).toBeNull();
+  });
+});
+
 describe("appendCustomExtensions", () => {
   it("appends resolved extensions", () => {
     const extensions: x509.Extension[] = [];
@@ -868,7 +1055,8 @@ describe("preset registry", () => {
       "1.3.6.1.5.5.7.1.24": "5",
       [SID_OID]: SID,
       [TEMPLATE_NAME_OID]: "Machine",
-      [TEMPLATE_INFO_OID]: "1.3.6.1.4.1.311.21.8.1.2:100.3"
+      [TEMPLATE_INFO_OID]: "1.3.6.1.4.1.311.21.8.1.2:100.3",
+      [APPLICATION_POLICIES_OID]: DOMAIN_CONTROLLER_POLICIES
     };
 
     Object.keys(CUSTOM_EXTENSION_PRESETS_BY_OID).forEach((oid) => {

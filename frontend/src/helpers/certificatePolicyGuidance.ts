@@ -52,6 +52,9 @@ const patternClause = (verb: string, connector: string, patterns: string[]): str
 
 const isWildcardPattern = (pattern: string) => pattern.includes("*");
 
+export const validateCustomExtensionPattern = (oid: string, pattern: string) =>
+  isWildcardPattern(pattern) ? null : validateCustomExtensionValue(oid, pattern);
+
 // Mirrors matchesNormalizedPattern in backend/src/services/certificate-policy/certificate-policy-fns.ts.
 // Both sides must already be normalized by the caller.
 const matchesNormalizedPattern = (value: string, pattern: string): boolean => {
