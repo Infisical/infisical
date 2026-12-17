@@ -1,5 +1,7 @@
 export const Tip = ({ children }) => (
   <div className="ifx-tip">
-    <Callout>{children}</Callout>
+    <Callout title="Tip" icon="lightbulb">
+      {children}
+    </Callout>
   </div>
 );
