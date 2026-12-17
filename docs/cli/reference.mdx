@@ -2798,6 +2798,147 @@ If Infisical returned the error, the JSON also has `statusCode` and `requestId`.
 | `confirmation_required` | A delete ran without a terminal and without `--yes` |
 | `confirmation_declined` | What you typed didn't match what the question asked for, you cancelled the question, or the project, environment, or folder changed before you answered |
 
+## `secrets-manager airlock`
+
+```text
+infisical secrets-manager airlock
+```
+
+Run Airlock, a DNS server and a proxy that check a workload's outbound requests against an allowlist and add secrets from Infisical to the requests that need them. The workload, such as a CI job or a build, sends its requests without credentials and never holds the secrets. Start Airlock with [infisical secrets-manager airlock start](#secrets-manager-airlock-start).
+
+## `secrets-manager airlock start`
+
+```text
+infisical secrets-manager airlock start --config <file>
+```
+
+Start Airlock from a YAML config and run it until it's stopped with `Ctrl+C` or `SIGTERM`. Airlock runs two servers on the address in `dns.proxyIp`:
+
+- A DNS server that answers every lookup with Airlock's own address
+- A proxy on ports `80` and `443` that refuses requests the allowlist doesn't open and sets the mapped secrets as headers on the requests it forwards
+
+If the config has a `secrets` block, Airlock reads every mapped secret from Infisical before it opens its ports. Port `443` opens last, so an open port `443` means Airlock is ready. Airlock reads the secrets once, so restart it to pick up a changed secret.
+
+Airlock writes one JSON line to standard output for each request it allows, refuses, or changes. A request to a host that isn't open gets a `403` response that starts with `Blocked by Infisical Airlock`.
+
+### Set up the workload
+
+Airlock doesn't change anything on its machine. To route a workload through Airlock:
+
+1. Set the workload's DNS resolver to Airlock's address
+2. Make the workload trust the certificate in `tls.caCert`, because Airlock decrypts every allowed host except those in `allowedHosts.passthrough`
+3. Block other outbound traffic with a firewall, because Airlock doesn't check a workload that connects to an IP address or uses another resolver
+
+Ports `53`, `80`, and `443` need root, or the `CAP_NET_BIND_SERVICE` capability on Linux. Run Airlock as a different user than the workload, or on another machine, because the config, the CA key, and Airlock's memory hold what the workload must not read.
+
+### Config
+
+```yaml
+version: 1
+dns:
+  proxyIp: 10.0.0.5
+  upstream: 10.0.0.2:53
+tls:
+  caCert: /etc/airlock/ca.crt
+  caKey: /etc/airlock/ca.key
+allowedHosts:
+  domains:
+    - registry.npmjs.org
+    - "*.github.com"
+  passthrough:
+    - example.org
+  rules:
+    - domain: api.example.com
+      methods: [GET]
+      paths: [/v1/status]
+secrets:
+  infisical:
+    domain: https://app.infisical.com
+    projectId: <project-id>
+    environment: prod
+    auth:
+      method: oidc
+      oidc:
+        identityId: <identity-id>
+        jwt:
+          env: CI_OIDC_TOKEN
+  mappings:
+    - source:
+        username: /ci/DOCKER_USER
+        password: /ci/DOCKER_PASSWORD
+      replace:
+        headers: [Authorization]
+        format: 'Basic {{ base64 .username ":" .password }}'
+      rules:
+        - domain: auth.docker.io
+          methods: [GET]
+          paths: [/token]
+```
+
+| Key | Description |
+| --- | --- |
+| `version` | Required. Must be `1` |
+| `dns.proxyIp` | Required. The IPv4 address that workloads reach Airlock on. The proxy listens on ports `80` and `443` of this address |
+| `dns.listen` | The address and port of the DNS server, such as `127.0.0.1:53`, or `:53` for every address. Defaults to port `53` on `dns.proxyIp` |
+| `dns.upstream` | The DNS server, as IP address and port, that Airlock uses for its own lookups. Defaults to the machine's resolver. Required if the machine itself uses Airlock as its resolver |
+| `tls.caCert`, `tls.caKey` | The CA certificate and key that sign the certificates of decrypted hosts. If neither file exists, Airlock creates both. Required unless the config only has `allowedHosts.passthrough` hosts and no `secrets` block |
+| `allowedHosts.domains` | Hosts that are open for every method and path, and decrypted. A wildcard is allowed only as the first label, such as `*.example.com` |
+| `allowedHosts.passthrough` | Hosts that are open and not decrypted, for a client that can't trust the CA or that needs HTTP/2. Airlock sees only the server name of these connections, so rules and secrets can't apply to them |
+| `allowedHosts.rules` | Hosts that are open only for some requests. Each rule has a `domain` and `methods`, `paths`, or both. A host that a rule names is open only through rules, even if `allowedHosts.domains` covers it |
+| `allowedHosts.warn` | If `true`, Airlock logs and forwards requests to hosts the allowlist doesn't name, instead of refusing them |
+| `secrets` | Optional. Without it, Airlock only applies the allowlist and never contacts Infisical |
+| `secrets.infisical.domain` | The Infisical instance to read secrets from, as an `https://` URL (`http://` only for localhost). Defaults to `https://app.infisical.com` |
+| `secrets.infisical.projectId`, `secrets.infisical.environment` | Required. The project and environment slug that hold the mapped secrets |
+| `secrets.infisical.auth` | How Airlock logs in. The only `method` is `oidc`, with the machine identity's `oidc.identityId` and `oidc.jwt.env`, the environment variable that holds the OIDC token. Leave the block out to use an access token in `INFISICAL_TOKEN` instead |
+| `secrets.mappings` | Required in a `secrets` block. Each mapping has a `source`, a `replace`, and `rules` |
+| `secrets.mappings[].source` | The secrets to read, as `<name>: /<path>/<KEY>`. A name has only letters, digits, and `_` |
+| `secrets.mappings[].replace.headers` | The headers that Airlock sets on matching requests, replacing any value the workload sent |
+| `secrets.mappings[].replace.format` | A Go template that builds the header value from the sources, such as `Bearer {{ .token }}`. The only function is `base64`. Required if `source` has more than one secret, and must use every secret in `source` |
+| `secrets.mappings[].rules` | The requests that get the headers, in the same shape as `allowedHosts.rules` |
+
+Airlock refuses to start if the config has an unknown key, or if a host entry opens the Infisical instance in `secrets.infisical.domain`. Airlock reaches Infisical itself, and an open Infisical host would let the workload log in with its own token.
+
+A path in a rule matches whole segments: `/v1/users` covers `/v1/users` and `/v1/users/7`, but not `/v1/users-export`. A method in a rule is the method on the request line, and on a host with a method rule, Airlock refuses requests that override the method with a header or a `_method` query parameter.
+
+### Limits
+
+- Airlock speaks only HTTP/1.1 on decrypted hosts
+- A workload's client certificate doesn't reach a decrypted host, so put a host that needs one in `allowedHosts.passthrough`
+- On a passthrough host that serves many sites, such as a CDN, a workload can reach another site of that server
+- A rule can't limit a request's query, so a mapping on a token endpoint gives a token for every scope the credential has
+- A workload that uses Airlock as its resolver only reaches hosts on ports `80` and `443`
+- Airlock connects to upstream hosts over IPv4 only, and never to private, loopback, or cloud metadata addresses
+- Every request that reaches `dns.proxyIp` gets the mapped secrets, so keep that address out of reach of machines that must not use them
+- Airlock writes each decision to standard output before it acts on it, so a process that stops reading the output stalls requests, and one that exits stops Airlock
+
+A workload that can get an OIDC token for the same machine identity can log in to Infisical around Airlock. Restrict the identity to claims that only Airlock's token has, or set its trusted IPs.
+
+Airlock takes the Infisical instance only from `secrets.infisical.domain`. It doesn't read `.infisical.yaml`, and it refuses to start if `--domain`, `INFISICAL_DOMAIN`, or `INFISICAL_API_URL` names another instance.
+
+If Airlock can't start, such as after a failed login, a secret it can't read, a CA it can't use, or a port it can't open, it fails with the error code `airlock_start_failed`, and the error says what to fix.
+
+### Flags
+
+- `--config <string>` (required): The path to the Airlock config file, or `-` to read the config from standard input.
+
+### Environment variables
+
+- `INFISICAL_TOKEN`: An access token that Airlock reads secrets with. If it's set, Airlock doesn't log in, and the config needs no `secrets.infisical.auth` block.
+
+### Examples
+
+Start Airlock from a file
+
+```bash
+infisical secrets-manager airlock start --config airlock.yaml
+```
+
+Read the config from standard input
+
+```bash
+cat airlock.yaml | infisical secrets-manager airlock start --config -
+```
+
 ## `secrets-manager dynamic-secrets`
 
 ```text
@@ -6251,6 +6392,141 @@ If Infisical returned the error, the JSON also has `statusCode` and `requestId`.
 | `token_project_mismatch` | The service token belongs to a different project than the one you selected |
 | `confirmation_required` | A delete ran without a terminal and without `--yes` |
 | `confirmation_declined` | What you typed didn't match what the question asked for, you cancelled the question, or the project, environment, or folder changed before you answered |
+
+</CLICommand>
+
+<CLICommand
+  id="secrets-manager-airlock"
+  command="secrets-manager airlock"
+>
+
+Run Airlock, a DNS server and a proxy that check a workload's outbound requests against an allowlist and add secrets from Infisical to the requests that need them. The workload, such as a CI job or a build, sends its requests without credentials and never holds the secrets. Start Airlock with [infisical secrets-manager airlock start](/cli/reference#secrets-manager-airlock-start).
+
+</CLICommand>
+
+<CLICommand
+  id="secrets-manager-airlock-start"
+  command="secrets-manager airlock start"
+  usage={"--config <file>"}
+  flags={[
+    { name: "--config", value: "<string>", type: "string", required: true, description: "The path to the Airlock config file, or `-` to read the config from standard input." },
+  ]}
+  env={[
+    { name: "INFISICAL_TOKEN", description: "An access token that Airlock reads secrets with. If it's set, Airlock doesn't log in, and the config needs no `secrets.infisical.auth` block." },
+  ]}
+  examples={[
+    { title: "Start Airlock from a file", code: "infisical secrets-manager airlock start --config airlock.yaml" },
+    { title: "Read the config from standard input", code: "cat airlock.yaml | infisical secrets-manager airlock start --config -" },
+  ]}
+>
+
+Start Airlock from a YAML config and run it until it's stopped with `Ctrl+C` or `SIGTERM`. Airlock runs two servers on the address in `dns.proxyIp`:
+
+- A DNS server that answers every lookup with Airlock's own address
+- A proxy on ports `80` and `443` that refuses requests the allowlist doesn't open and sets the mapped secrets as headers on the requests it forwards
+
+If the config has a `secrets` block, Airlock reads every mapped secret from Infisical before it opens its ports. Port `443` opens last, so an open port `443` means Airlock is ready. Airlock reads the secrets once, so restart it to pick up a changed secret.
+
+Airlock writes one JSON line to standard output for each request it allows, refuses, or changes. A request to a host that isn't open gets a `403` response that starts with `Blocked by Infisical Airlock`.
+
+<br />
+### Set up the workload
+
+Airlock doesn't change anything on its machine. To route a workload through Airlock:
+
+1. Set the workload's DNS resolver to Airlock's address
+2. Make the workload trust the certificate in `tls.caCert`, because Airlock decrypts every allowed host except those in `allowedHosts.passthrough`
+3. Block other outbound traffic with a firewall, because Airlock doesn't check a workload that connects to an IP address or uses another resolver
+
+Ports `53`, `80`, and `443` need root, or the `CAP_NET_BIND_SERVICE` capability on Linux. Run Airlock as a different user than the workload, or on another machine, because the config, the CA key, and Airlock's memory hold what the workload must not read.
+
+<br />
+### Config
+
+```yaml
+version: 1
+dns:
+  proxyIp: 10.0.0.5
+  upstream: 10.0.0.2:53
+tls:
+  caCert: /etc/airlock/ca.crt
+  caKey: /etc/airlock/ca.key
+allowedHosts:
+  domains:
+    - registry.npmjs.org
+    - "*.github.com"
+  passthrough:
+    - example.org
+  rules:
+    - domain: api.example.com
+      methods: [GET]
+      paths: [/v1/status]
+secrets:
+  infisical:
+    domain: https://app.infisical.com
+    projectId: <project-id>
+    environment: prod
+    auth:
+      method: oidc
+      oidc:
+        identityId: <identity-id>
+        jwt:
+          env: CI_OIDC_TOKEN
+  mappings:
+    - source:
+        username: /ci/DOCKER_USER
+        password: /ci/DOCKER_PASSWORD
+      replace:
+        headers: [Authorization]
+        format: 'Basic {{ base64 .username ":" .password }}'
+      rules:
+        - domain: auth.docker.io
+          methods: [GET]
+          paths: [/token]
+```
+
+| Key | Description |
+| --- | --- |
+| `version` | Required. Must be `1` |
+| `dns.proxyIp` | Required. The IPv4 address that workloads reach Airlock on. The proxy listens on ports `80` and `443` of this address |
+| `dns.listen` | The address and port of the DNS server, such as `127.0.0.1:53`, or `:53` for every address. Defaults to port `53` on `dns.proxyIp` |
+| `dns.upstream` | The DNS server, as IP address and port, that Airlock uses for its own lookups. Defaults to the machine's resolver. Required if the machine itself uses Airlock as its resolver |
+| `tls.caCert`, `tls.caKey` | The CA certificate and key that sign the certificates of decrypted hosts. If neither file exists, Airlock creates both. Required unless the config only has `allowedHosts.passthrough` hosts and no `secrets` block |
+| `allowedHosts.domains` | Hosts that are open for every method and path, and decrypted. A wildcard is allowed only as the first label, such as `*.example.com` |
+| `allowedHosts.passthrough` | Hosts that are open and not decrypted, for a client that can't trust the CA or that needs HTTP/2. Airlock sees only the server name of these connections, so rules and secrets can't apply to them |
+| `allowedHosts.rules` | Hosts that are open only for some requests. Each rule has a `domain` and `methods`, `paths`, or both. A host that a rule names is open only through rules, even if `allowedHosts.domains` covers it |
+| `allowedHosts.warn` | If `true`, Airlock logs and forwards requests to hosts the allowlist doesn't name, instead of refusing them |
+| `secrets` | Optional. Without it, Airlock only applies the allowlist and never contacts Infisical |
+| `secrets.infisical.domain` | The Infisical instance to read secrets from, as an `https://` URL (`http://` only for localhost). Defaults to `https://app.infisical.com` |
+| `secrets.infisical.projectId`, `secrets.infisical.environment` | Required. The project and environment slug that hold the mapped secrets |
+| `secrets.infisical.auth` | How Airlock logs in. The only `method` is `oidc`, with the machine identity's `oidc.identityId` and `oidc.jwt.env`, the environment variable that holds the OIDC token. Leave the block out to use an access token in `INFISICAL_TOKEN` instead |
+| `secrets.mappings` | Required in a `secrets` block. Each mapping has a `source`, a `replace`, and `rules` |
+| `secrets.mappings[].source` | The secrets to read, as `<name>: /<path>/<KEY>`. A name has only letters, digits, and `_` |
+| `secrets.mappings[].replace.headers` | The headers that Airlock sets on matching requests, replacing any value the workload sent |
+| `secrets.mappings[].replace.format` | A Go template that builds the header value from the sources, such as `Bearer {{ .token }}`. The only function is `base64`. Required if `source` has more than one secret, and must use every secret in `source` |
+| `secrets.mappings[].rules` | The requests that get the headers, in the same shape as `allowedHosts.rules` |
+
+Airlock refuses to start if the config has an unknown key, or if a host entry opens the Infisical instance in `secrets.infisical.domain`. Airlock reaches Infisical itself, and an open Infisical host would let the workload log in with its own token.
+
+A path in a rule matches whole segments: `/v1/users` covers `/v1/users` and `/v1/users/7`, but not `/v1/users-export`. A method in a rule is the method on the request line, and on a host with a method rule, Airlock refuses requests that override the method with a header or a `_method` query parameter.
+
+<br />
+### Limits
+
+- Airlock speaks only HTTP/1.1 on decrypted hosts
+- A workload's client certificate doesn't reach a decrypted host, so put a host that needs one in `allowedHosts.passthrough`
+- On a passthrough host that serves many sites, such as a CDN, a workload can reach another site of that server
+- A rule can't limit a request's query, so a mapping on a token endpoint gives a token for every scope the credential has
+- A workload that uses Airlock as its resolver only reaches hosts on ports `80` and `443`
+- Airlock connects to upstream hosts over IPv4 only, and never to private, loopback, or cloud metadata addresses
+- Every request that reaches `dns.proxyIp` gets the mapped secrets, so keep that address out of reach of machines that must not use them
+- Airlock writes each decision to standard output before it acts on it, so a process that stops reading the output stalls requests, and one that exits stops Airlock
+
+A workload that can get an OIDC token for the same machine identity can log in to Infisical around Airlock. Restrict the identity to claims that only Airlock's token has, or set its trusted IPs.
+
+Airlock takes the Infisical instance only from `secrets.infisical.domain`. It doesn't read `.infisical.yaml`, and it refuses to start if `--domain`, `INFISICAL_DOMAIN`, or `INFISICAL_API_URL` names another instance.
+
+If Airlock can't start, such as after a failed login, a secret it can't read, a CA it can't use, or a port it can't open, it fails with the error code `airlock_start_failed`, and the error says what to fix.
 
 </CLICommand>
 
