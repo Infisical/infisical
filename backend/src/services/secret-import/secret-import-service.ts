@@ -559,19 +559,18 @@ export const secretImportServiceFactory = ({
         message: `Folder with path '${secretPath}' in environment with slug '${environment}' not found`
       });
 
-    const target = await secretImportDAL.findOne({ folderId: folder.id, id });
-    if (target?.isPinned) {
-      return secretImportVersionService.deleteImport({ path: secretPath, environment, projectId, actor, id });
-    }
-
     const secImport = await secretImportDAL.transaction(async (tx) => {
+      const target = await secretImportDAL.findOne({ folderId: folder.id, id }, tx);
+      if (target?.isPinned) return null;
+
       const [doc] = await secretImportDAL.delete({ folderId: folder.id, id }, tx);
       if (!doc) throw new NotFoundError({ message: `Secret import with folder ID '${id}' not found` });
       if (doc.isReplication) {
         const replicationFolderPath = path.join(secretPath, getReplicationFolderName(doc.id));
         const replicatedFolder = await folderDAL.findBySecretPath(projectId, environment, replicationFolderPath, tx);
+        let deletedReservedImports: unknown[] = [];
         if (replicatedFolder) {
-          await secretImportDAL.delete(
+          deletedReservedImports = await secretImportDAL.delete(
             {
               folderId: folder.id,
               importEnv: folder.environment.id,
@@ -594,7 +593,7 @@ export const secretImportServiceFactory = ({
             tx
           );
         }
-        await secretImportDAL.updateAllPosition(folder.id, doc.position, -1, 2, tx);
+        await secretImportDAL.updateAllPosition(folder.id, doc.position, -1, 1 + deletedReservedImports.length, tx);
       } else {
         await secretImportDAL.updateAllPosition(folder.id, doc.position, -1, 1, tx);
       }
@@ -614,6 +613,9 @@ export const secretImportServiceFactory = ({
       }
       return { ...doc, importEnv };
     });
+    if (!secImport) {
+      return secretImportVersionService.deleteImport({ path: secretPath, environment, projectId, actor, id });
+    }
 
     await secretQueueService.syncSecrets({
       secretPath,

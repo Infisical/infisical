@@ -386,6 +386,50 @@ const createReadService = ({
 
 const readRequest = { actor: actor as never, projectId: PROJECT_ID, path: "/app" };
 
+describe("deleting an import", () => {
+  const remove = (service: ReturnType<typeof createService>["service"]) =>
+    service.deleteImport({
+      actor: actor as never,
+      projectId: PROJECT_ID,
+      environment: "dev",
+      path: "/app",
+      id: "import-1"
+    });
+
+  test("hands a pinned import to the pinned import service, read inside the transaction, not a stale first read", async () => {
+    // Setup
+    const { service, secretImportDAL, secretImportVersionService } = createService([]);
+    const pinned = { id: "import-1", importEnv: "env-staging", importPath: "/shared", isReplication: true, isPinned: true };
+    secretImportDAL.findOne.mockImplementation(async (_filter: object, tx?: unknown) => (tx ? pinned : undefined));
+
+    // Action
+    await remove(service);
+
+    // Assert
+    expect(secretImportDAL.findOne).toHaveBeenCalledWith({ folderId: destination.id, id: "import-1" }, TX);
+    expect(secretImportVersionService.deleteImport).toHaveBeenCalledWith(expect.objectContaining({ id: "import-1" }));
+    expect(secretImportDAL.delete).not.toHaveBeenCalled();
+    expect(secretImportDAL.updateAllPosition).not.toHaveBeenCalled();
+  });
+
+  test("closes the gap of one row when a replicated import has no reserved import left", async () => {
+    // Setup
+    const { service, secretImportDAL, secretImportVersionService } = createService([
+      { id: "import-1", importEnv: "env-staging", importPath: "/shared", isReplication: true }
+    ]);
+    secretImportDAL.delete.mockResolvedValueOnce([
+      { id: "import-1", importEnv: "env-staging", importPath: "/shared", isReplication: true, position: 2 }
+    ]);
+
+    // Action
+    await remove(service);
+
+    // Assert
+    expect(secretImportVersionService.deleteImport).not.toHaveBeenCalled();
+    expect(secretImportDAL.updateAllPosition).toHaveBeenCalledWith(destination.id, 2, -1, 1, TX);
+  });
+});
+
 describe("reads of a folder that holds a pinned import", () => {
   test("counts a pinned import's secrets from its pins when every import in its chain is pinned", async () => {
     // Setup
