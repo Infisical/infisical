@@ -2033,6 +2033,10 @@ function SecretRowView({
               <Icon name="tag" />
               {entries.some((entry) => entry.tags.length) ? "Edit tags" : "Add tags"}
             </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setAnnotating("metadata")}>
+              <Icon icon={CodeXmlIcon} />
+              {entries.some((entry) => entry.metadata.length) ? "Edit metadata" : "Add metadata"}
+            </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         <DropdownMenuSeparator />
