@@ -1,8 +1,8 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { APPROVAL_POLICY_AUTO_APPROVAL as DOCS } from "@app/lib/api-docs";
 import { slugSchema } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 import { AutoApprovalConstraintValue } from "./auto-approval-types";
 
@@ -139,12 +139,12 @@ export const AutoApprovalInputDetailsSchema = z.object({
 });
 
 export const AutoApprovalCatalogSchema = z.object({
-  apps: z.nativeEnum(AppConnection).array(),
-  fieldApps: z.nativeEnum(AppConnection).array(),
-  requesterApps: z.nativeEnum(AppConnection).array(),
+  apps: z.nativeEnum(AppConnectionProvider).array(),
+  fieldApps: z.nativeEnum(AppConnectionProvider).array(),
+  requesterApps: z.nativeEnum(AppConnectionProvider).array(),
   ai: z.object({
     model: z.string().nullable(),
-    contextApps: z.nativeEnum(AppConnection).array(),
+    contextApps: z.nativeEnum(AppConnectionProvider).array(),
     contextConnections: z
       .object({
         id: z.string().uuid(),

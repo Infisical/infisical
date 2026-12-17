@@ -1,13 +1,13 @@
 import { AxiosError } from "axios";
 
-import { createRequestClient } from "@app/lib/config/request";
 import {
   assertZeroSslSuccessPayload,
   toZeroSslApiError,
   ZEROSSL_API_MAX_CONTENT_LENGTH,
   ZEROSSL_API_TIMEOUT_MS,
   ZeroSslApiError
-} from "@app/services/app-connection/zerossl";
+} from "@app/domains/platform/app-connections/ce/module";
+import { createRequestClient } from "@app/lib/config/request";
 import {
   CaOrderOutcomeUnknownError,
   RetryableCaError

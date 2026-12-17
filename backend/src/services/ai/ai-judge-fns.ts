@@ -1,14 +1,13 @@
 import { z } from "zod";
 
-import { RuleViolationError } from "@app/domains/lib/errors";
-import { BadRequestError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
 import {
   TAnthropicContentBlock,
   TAnthropicMessage,
   TAnthropicMessageRequest,
   TAnthropicMessageResponse
-} from "@app/services/app-connection/anthropic/anthropic-connection-types";
+} from "@app/domains/platform/app-connections/ce/module";
+import { isBadRequestError } from "@app/lib/errors/guards";
+import { logger } from "@app/lib/logger";
 
 import { TAiJudgeResult, TAiJudgeToolCall, TAiRequestContext, TAiTool } from "./ai-types";
 
@@ -184,13 +183,10 @@ export const runAiJudge = async ({
             content: truncate(toUntrustedJson(output.result), limits.maxToolResultLength)
           });
         } catch (error) {
-          if (!(error instanceof BadRequestError || error instanceof RuleViolationError)) {
+          if (!isBadRequestError(error)) {
             logger.error(error, `AI tool call failed [tool=${use.name}] [connectionId=${tool.connectionId}]`);
           }
-          call.error =
-            error instanceof BadRequestError || error instanceof RuleViolationError
-              ? error.message
-              : "The lookup failed";
+          call.error = isBadRequestError(error) ? error.message : "The lookup failed";
           results.push({ type: "tool_result", tool_use_id: use.id, content: call.error, is_error: true });
         }
         toolCalls.push(call);

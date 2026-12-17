@@ -10,6 +10,7 @@ import {
   AgentVaultMemberType,
   AgentVaultOauthAuthorizationStatus,
   AgentVaultOauthStatus,
+  AgentVaultResponseMaskingPreset,
   AgentVaultServiceType,
   AgentVaultSubstitutionSurface,
   AgentVaultTrafficPolicy,
@@ -182,10 +183,67 @@ const demoServiceHook = (state: State, hook?: TAgentVaultServiceHookInput | null
   return saved && hook ? { ...hook, id: saved.id, name: saved.name } : null;
 };
 
+// An MCP service each member signs in to with their own account, and where the current user's sign-in stands.
+const memberOauthMcp = (
+  index: number,
+  name: string,
+  description: string,
+  host: string,
+  { status, allowedTools }: { status: AgentVaultOauthStatus; allowedTools: string[] | null }
+): TAgentVaultService => {
+  const requiredScopes = ["read", "write"];
+  return {
+    ...base(index, name, description, index - 8),
+    type: AgentVaultServiceType.Mcp,
+    serverUrl: `https://${host}/mcp`,
+    transport: AgentVaultMcpTransport.StreamableHttp,
+    hostPattern: `${host}:443`,
+    responseMasking: null,
+    allowedTools,
+    credential: {
+      type: AgentVaultCredentialType.OAuth,
+      source: "member",
+      memberProvidedFields: [AgentVaultVariableReferenceField.CredentialValue],
+      issuer: `https://${host}`,
+      grantedScopes: [],
+      requiredScopes
+    },
+    customHeaders: [],
+    variableReferences: [],
+    personalValues: {
+      isConfigured: status !== AgentVaultOauthStatus.NeedsReauthorization,
+      fields: [
+        {
+          field: AgentVaultVariableReferenceField.CredentialValue,
+          isSet: true,
+          updatedAt: at(-(index - 8) * DAY),
+          variableReferences: [],
+          oauth: {
+            status,
+            issuer: `https://${host}`,
+            grantedScopes:
+              status === AgentVaultOauthStatus.NeedsAdditionalScopes ? ["read"] : requiredScopes,
+            requiredScopes,
+            expiresAt:
+              status === AgentVaultOauthStatus.NeedsReauthorization ? at(-1 * DAY) : at(20 * DAY),
+            authorizedAt: at(-(index - 8) * DAY),
+            lastError:
+              status === AgentVaultOauthStatus.NeedsReauthorization
+                ? "The refresh token was revoked. Connect again."
+                : null
+          }
+        }
+      ]
+    },
+    hook: null
+  };
+};
+
 const seedServices: TAgentVaultService[] = [
   {
     ...base(1, "github-api", "Read repositories and open pull requests", 58),
     type: AgentVaultServiceType.Http,
+    responseMasking: null,
     hostPattern: "api.github.com:443",
     allowedMethods: [AgentVaultHttpMethod.Get, AgentVaultHttpMethod.Post],
     allowedPathPrefixes: ["/repos", "/search"],
@@ -198,6 +256,7 @@ const seedServices: TAgentVaultService[] = [
   {
     ...base(2, "stripe-test", "Stripe in test mode for billing agents", 41),
     type: AgentVaultServiceType.Http,
+    responseMasking: null,
     hostPattern: "api.stripe.com:443",
     allowedMethods: null,
     allowedPathPrefixes: null,
@@ -222,6 +281,7 @@ const seedServices: TAgentVaultService[] = [
   {
     ...base(3, "internal-billing", null, 33),
     type: AgentVaultServiceType.Http,
+    responseMasking: null,
     hostPattern: "billing.internal.acme.dev:443, billing-admin.internal.acme.dev:443",
     allowedMethods: [AgentVaultHttpMethod.Get],
     allowedPathPrefixes: null,
@@ -234,6 +294,11 @@ const seedServices: TAgentVaultService[] = [
   {
     ...base(4, "zendesk", "Read and update support tickets", 30),
     type: AgentVaultServiceType.Http,
+    responseMasking: {
+      presets: [AgentVaultResponseMaskingPreset.Email, AgentVaultResponseMaskingPreset.PhoneNumber],
+      patterns: [],
+      jsonKeys: ["serialNumber"]
+    },
     hostPattern: "acme.zendesk.com:443",
     allowedMethods: null,
     allowedPathPrefixes: ["/api/v2/tickets"],
@@ -258,6 +323,7 @@ const seedServices: TAgentVaultService[] = [
   {
     ...base(5, "linear-mcp", "Create and triage issues for the platform team", 21),
     type: AgentVaultServiceType.Mcp,
+    responseMasking: null,
     serverUrl: "https://mcp.linear.app/mcp",
     transport: AgentVaultMcpTransport.StreamableHttp,
     hostPattern: "mcp.linear.app:443",
@@ -294,6 +360,7 @@ const seedServices: TAgentVaultService[] = [
   {
     ...base(6, "datadog-us5", "Query metrics and logs for the US5 site", 18),
     type: AgentVaultServiceType.Http,
+    responseMasking: null,
     hostPattern: "api.us5.datadoghq.com:443",
     allowedMethods: [AgentVaultHttpMethod.Get],
     allowedPathPrefixes: ["/api/v1/query", "/api/v2/logs"],
@@ -308,6 +375,7 @@ const seedServices: TAgentVaultService[] = [
   {
     ...base(7, "sentry", null, 12),
     type: AgentVaultServiceType.Http,
+    responseMasking: null,
     hostPattern: "sentry.io:443, *.sentry.io:443",
     allowedMethods: [AgentVaultHttpMethod.Get],
     allowedPathPrefixes: null,
@@ -345,6 +413,7 @@ const seedServices: TAgentVaultService[] = [
   {
     ...base(10, "notion-mcp", "Search and edit the team wiki", 2),
     type: AgentVaultServiceType.Mcp,
+    responseMasking: null,
     serverUrl: "https://mcp.notion.com/mcp",
     transport: AgentVaultMcpTransport.StreamableHttp,
     hostPattern: "mcp.notion.com:443",
@@ -380,6 +449,7 @@ const seedServices: TAgentVaultService[] = [
     transport: AgentVaultMcpTransport.Sse,
     hostPattern: "mcp.jira.acme.dev:443",
     allowedTools: null,
+    responseMasking: null,
     credential: {
       type: AgentVaultCredentialType.OAuth,
       source: "service",
@@ -403,6 +473,7 @@ const seedServices: TAgentVaultService[] = [
     transport: AgentVaultMcpTransport.StreamableHttp,
     hostPattern: "mcp.stripe.com:443",
     allowedTools: null,
+    responseMasking: null,
     credential: {
       type: AgentVaultCredentialType.Bearer,
       headerName: "Authorization",
@@ -428,6 +499,7 @@ const seedServices: TAgentVaultService[] = [
   {
     ...base(13, "google-drive", "Read shared design docs", 1),
     type: AgentVaultServiceType.Http,
+    responseMasking: null,
     hostPattern: "www.googleapis.com:443",
     allowedMethods: [AgentVaultHttpMethod.Get],
     allowedPathPrefixes: ["/drive/v3"],
@@ -464,6 +536,7 @@ const seedServices: TAgentVaultService[] = [
   {
     ...base(14, "github-api", "Open pull requests as the member who asked", 1),
     type: AgentVaultServiceType.Http,
+    responseMasking: null,
     hostPattern: "api.github.com:443",
     allowedMethods: null,
     allowedPathPrefixes: null,
@@ -505,6 +578,46 @@ const seedServices: TAgentVaultService[] = [
         }
       ]
     },
+    hook: null
+  },
+  memberOauthMcp(15, "gmail-mcp", "Read and draft email", "gmailmcp.googleapis.com", {
+    status: AgentVaultOauthStatus.Connected,
+    allowedTools: ["search_threads", "read_thread", "create_draft"]
+  }),
+  memberOauthMcp(
+    16,
+    "google-calendar",
+    "Check availability and book meetings",
+    "calendarmcp.googleapis.com",
+    {
+      status: AgentVaultOauthStatus.NeedsReauthorization,
+      allowedTools: null
+    }
+  ),
+  memberOauthMcp(17, "figma-mcp", "Read design files and comments", "mcp.figma.com", {
+    status: AgentVaultOauthStatus.NeedsAdditionalScopes,
+    allowedTools: null
+  }),
+  {
+    ...base(18, "jira-cloud", "File and update Jira issues", 1),
+    type: AgentVaultServiceType.Mcp,
+    serverUrl: "https://mcp.atlassian.com/v1/sse",
+    transport: AgentVaultMcpTransport.StreamableHttp,
+    responseMasking: null,
+    hostPattern: "mcp.atlassian.com:443",
+    allowedTools: null,
+    credential: {
+      type: AgentVaultCredentialType.OAuth,
+      source: "variable",
+      memberProvidedFields: [],
+      variable: { id: uuid("e1", 10), key: "ATLASSIAN_CLOUD" },
+      status: AgentVaultOauthStatus.NeedsReauthorization,
+      issuer: "https://mcp.atlassian.com",
+      grantedScopes: ["read:jira-work", "write:jira-work"],
+      requiredScopes: ["read:jira-work", "write:jira-work"]
+    },
+    customHeaders: [],
+    variableReferences: [],
     hook: null
   }
 ];
@@ -864,6 +977,12 @@ seedDemoProject("agent-platform", {
       member(actors[0], 6),
       member(actors[7], 5)
     ],
+    ...Object.fromEntries(
+      [5, 15, 16, 17, 18].map((index) => [
+        demoGrantKey({ type: AgentVaultGrantTargetType.Service, id: serviceId(index) }),
+        [member(actors[0], 3), member(actors[1], 3)]
+      ])
+    ),
     [demoGrantKey({ type: AgentVaultGrantTargetType.Skill, id: skillId(3) })]: [
       member(actors[0], 4),
       member(actors[6], 4)
@@ -1033,11 +1152,37 @@ const withOtherAccess =
 const isGrantedToViewer = (state: State, target: TAgentVaultGrantTarget) =>
   grantMembersOf(state, target).some((granted) => granted.id === CURRENT_USER_ID);
 
-const projectService = (state: State, service: TAgentVaultService): TAgentVaultProjectService => ({
-  ...service,
-  accessBundles: bundlesOf(state, service.id),
-  isGranted: isGrantedToViewer(state, { type: AgentVaultGrantTargetType.Service, id: service.id })
-});
+const projectService = (state: State, service: TAgentVaultService): TAgentVaultProjectService => {
+  const grants = grantMembersOf(state, { type: AgentVaultGrantTargetType.Service, id: service.id });
+  const countOf = (type: AgentVaultMemberType) =>
+    grants.filter((granted) => granted.type === type).length;
+  const holders = [
+    ...grants,
+    ...state.bundles
+      .filter((bundle) => bundle.serviceIds.includes(service.id))
+      .flatMap((bundle) => bundle.members)
+  ];
+  const holderCountOf = (type: AgentVaultMemberType) =>
+    new Set(holders.filter((holder) => holder.type === type).map((holder) => holder.id)).size;
+  return {
+    ...service,
+    accessBundles: bundlesOf(state, service.id),
+    isGranted: isGrantedToViewer(state, {
+      type: AgentVaultGrantTargetType.Service,
+      id: service.id
+    }),
+    directGrantCounts: {
+      users: countOf(AgentVaultMemberType.User),
+      groups: countOf(AgentVaultMemberType.Group),
+      machineIdentities: countOf(AgentVaultMemberType.MachineIdentity)
+    },
+    accessCounts: {
+      users: holderCountOf(AgentVaultMemberType.User),
+      groups: holderCountOf(AgentVaultMemberType.Group),
+      machineIdentities: holderCountOf(AgentVaultMemberType.MachineIdentity)
+    }
+  };
+};
 
 const servicesOf = demoBundleServices;
 
@@ -1290,6 +1435,7 @@ const createdService = (
       hostPattern: dto.hostPattern,
       allowedMethods: dto.allowedMethods ?? null,
       allowedPathPrefixes: dto.allowedPathPrefixes ?? null,
+      responseMasking: dto.responseMasking ?? null,
       credential: httpCredentialOf(state, credential),
       customHeaders: (dto.customHeaders ?? []).map((header, index) => ({
         id: uuid("c3", state.counter * 10 + index),
@@ -1312,6 +1458,7 @@ const createdService = (
       transport: dto.transport,
       hostPattern: `${url.hostname}:${url.port || 443}`,
       allowedTools: dto.allowedTools ?? null,
+      responseMasking: dto.responseMasking ?? null,
       credential: (() => {
         if (dto.credential.type === AgentVaultCredentialType.Bearer)
           return {

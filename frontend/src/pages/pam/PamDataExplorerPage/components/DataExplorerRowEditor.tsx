@@ -129,7 +129,7 @@ export const DataExplorerRowEditor = ({
           })}
         </div>
         <SheetFooter className="gap-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button variant="info" onClick={handleApply}>

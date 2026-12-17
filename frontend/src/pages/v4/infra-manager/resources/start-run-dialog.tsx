@@ -21,15 +21,17 @@ import {
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { useGo } from "../../links";
-import { attempt, infraHref } from "./shared";
+import { attempt, stackHref } from "./shared";
 
 export const StartRunDialog = ({
   orgId,
   projectId,
+  stackId,
   onOpenChange
 }: {
   orgId: string;
   projectId: string;
+  stackId: string;
   onOpenChange: (open: boolean) => void;
 }) => {
   const { actions } = useV4Adapter("infraManager");
@@ -56,6 +58,7 @@ export const StartRunDialog = ({
               actions
                 .startRun({
                   projectId,
+                  stackId,
                   kind,
                   message: message.trim() || `${INFRA_RUN_KIND_LABELS[kind]} from the dashboard`,
                   createdBy: user.name || user.email
@@ -69,7 +72,7 @@ export const StartRunDialog = ({
             setStarting(false);
             if (!isStarted) return;
             onOpenChange(false);
-            go(infraHref(orgId, projectId, `/runs/${runId}`));
+            go(stackHref(orgId, projectId, stackId, `/runs/${runId}`));
           }}
         >
           <Stack gap={16}>

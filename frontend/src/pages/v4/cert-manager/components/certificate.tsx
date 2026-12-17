@@ -23,6 +23,17 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import {
+  canRevokeAfterDeletion,
+  DELETED_CERTIFICATE_NO_ACTIONS,
+  getCertificateDeletionWarning,
+  getApplicationCertificateAccess,
+  getCertificateActionApproval,
+  getCertificateDisplayStatus,
+  isExpiringWithinOneDay,
+  isManagedCertificate,
+  RENEWAL_UNAVAILABLE_NO_PROFILE
+} from "@app/helpers/certificateTable";
+import {
   getTabCertManagerProjectId,
   resolveCertManagerProjectId
 } from "@app/helpers/certManagerActiveProject";
@@ -37,17 +48,6 @@ import {
   CertificateRevocationStatus,
   type TCertificate
 } from "@app/hooks/api/certificates/types";
-import {
-  canRevokeAfterDeletion,
-  DELETED_CERTIFICATE_NO_ACTIONS,
-  getCertificateDeletionWarning,
-  getApplicationCertificateAccess,
-  getCertificateActionApproval,
-  getCertificateDisplayStatus,
-  isExpiringWithinOneDay,
-  isManagedCertificate,
-  RENEWAL_UNAVAILABLE_NO_PROFILE
-} from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 import { useProjectPermission } from "../../access/permissions";
 import { failed, saved, toast } from "../../access/toast";

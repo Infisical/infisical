@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TDigitalOceanConnection, TDigitalOceanVariable } from "@app/services/app-connection/digital-ocean";
+import { TDigitalOceanConnection, TDigitalOceanVariable } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateDigitalOceanAppPlatformSyncSchema,

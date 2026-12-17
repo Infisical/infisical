@@ -5,6 +5,7 @@ import {
   AgentVaultHttpMethod,
   AgentVaultMcpTransport,
   AgentVaultOauthStatus,
+  AgentVaultResponseMaskingPreset,
   AgentVaultServiceType,
   AgentVaultSubstitutionSurface,
   AgentVaultVariableReferenceField
@@ -70,6 +71,11 @@ const form = (overrides: Partial<TServiceForm> = {}): TServiceForm => ({
   pathPrefixes: [],
   customHeaders: [],
   substitutions: [],
+  maskPresets: [],
+  maskPatterns: [],
+  maskPatternDraft: "",
+  maskJsonKeys: [],
+  maskJsonKeyDraft: "",
   hook: serviceHookDraftOf(null),
   ...overrides
 });
@@ -122,7 +128,8 @@ describe("buildCreateServiceRequest", () => {
       customHeaders: [{ name: "X-Org", prefix: "", value: "acme" }],
       substitutions: [
         { placeholder: "ACCOUNT", value: "acct_1", surfaces: [AgentVaultSubstitutionSurface.Path] }
-      ]
+      ],
+      responseMasking: null
     });
   });
 
@@ -189,6 +196,7 @@ describe("buildCreateServiceRequest", () => {
       transport: AgentVaultMcpTransport.StreamableHttp,
       allowedTools: null,
       customHeaders: [],
+      responseMasking: null,
       credential: { type: AgentVaultCredentialType.OAuth, authorizationId: "auth-1" }
     });
   });
@@ -280,6 +288,7 @@ const storedMcp = (credential: TStoredMcp["credential"]): TStoredMcp => ({
   allowedTools: null,
   credential,
   customHeaders: [],
+  responseMasking: null,
   createdAt: "2026-10-15T00:00:00.000Z",
   updatedAt: "2026-10-15T00:00:00.000Z"
 });
@@ -323,6 +332,7 @@ const storedHttp = {
   },
   customHeaders: [],
   substitutions: [],
+  responseMasking: null,
   createdAt: "2026-10-15T00:00:00.000Z",
   updatedAt: "2026-10-15T00:00:00.000Z"
 } satisfies TAgentVaultService;
@@ -363,7 +373,8 @@ describe("buildUpdateServiceRequest", () => {
       customHeaders: [{ id: "h-1", name: "X-Org", prefix: "" }],
       substitutions: [
         { id: "s-1", placeholder: "ACCOUNT", surfaces: [AgentVaultSubstitutionSurface.Path] }
-      ]
+      ],
+      responseMasking: null
     });
   });
 
@@ -394,6 +405,28 @@ describe("buildUpdateServiceRequest", () => {
     });
   });
 
+  it("sends the masking rules, and null once they are all removed", () => {
+    expect(
+      buildUpdateServiceRequest(
+        storedHttp,
+        form({ maskPresets: [AgentVaultResponseMaskingPreset.Email], maskJsonKeys: ["serial"] })
+      ).responseMasking
+    ).toEqual({
+      presets: [AgentVaultResponseMaskingPreset.Email],
+      patterns: [],
+      jsonKeys: ["serial"]
+    });
+    expect(
+      buildUpdateServiceRequest(
+        {
+          ...storedHttp,
+          responseMasking: { presets: [], patterns: ["a+"], jsonKeys: [] }
+        },
+        form()
+      ).responseMasking
+    ).toBeNull();
+  });
+
   it("leaves the OAuth credential out unless a new authorization matches the URL", () => {
     expect(buildUpdateServiceRequest(sharedOAuth, mcpForm())).toEqual({
       serviceId: "service-1",
@@ -403,7 +436,8 @@ describe("buildUpdateServiceRequest", () => {
       serverUrl: SERVER_URL,
       transport: AgentVaultMcpTransport.StreamableHttp,
       allowedTools: null,
-      customHeaders: []
+      customHeaders: [],
+      responseMasking: null
     });
     expect(
       buildUpdateServiceRequest(

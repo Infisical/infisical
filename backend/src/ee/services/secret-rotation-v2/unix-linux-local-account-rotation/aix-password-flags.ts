@@ -1,8 +1,8 @@
 import RE2 from "re2";
 import { Client } from "ssh2";
 
+import { execOverSshClient } from "@app/domains/platform/app-connections/ce/module";
 import { logger } from "@app/lib/logger";
-import { execOverSshClient } from "@app/services/app-connection/ssh";
 
 import { SHELL_TIMEOUT } from "./pty-expect-engine";
 

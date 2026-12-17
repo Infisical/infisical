@@ -2,9 +2,9 @@ import { useState } from "react";
 import { ChevronDownIcon, ClockIcon } from "lucide-react";
 
 import { Button, Input, Popover, PopoverContent, PopoverTrigger } from "@app/components/v3";
+import { isValidTemporaryRange } from "@app/helpers/folderAccess";
 
 import { DEFAULT_TEMPORARY_RANGE, TEMPORARY_RANGE_PRESETS } from "./folder-access.const";
-import { isValidTemporaryRange } from "./folder-access.utils";
 
 type Props = {
   isTemporary: boolean;

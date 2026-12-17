@@ -21,14 +21,6 @@ import { Button } from "@infisical/cipher/ui/button";
 import { ButtonGroup, ButtonGroupText } from "@infisical/cipher/ui/button-group";
 import { Checkbox } from "@infisical/cipher/ui/checkbox";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from "@infisical/cipher/ui/dialog";
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -83,6 +75,7 @@ import {
   ProjectPermissionSecretSyncActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { normalizeFolderPath } from "@app/helpers/folderAccess";
 import { useLocalStorageState } from "@app/hooks";
 import { DashboardSecretsOrderBy } from "@app/hooks/api/dashboard/types";
 import type { TCreateDynamicSecretDTO } from "@app/hooks/api/dynamicSecret/types";
@@ -99,8 +92,8 @@ import type {
 import type { SecretSync } from "@app/hooks/api/secretSyncs/enums";
 import type { TCreateSecretSyncDTO } from "@app/hooks/api/secretSyncs/types";
 import { type EnvironmentScrollProps, useEnvironmentScroll } from "@app/hooks/useEnvironmentScroll";
+import { groupBy } from "@app/lib/fn/array";
 import { hasSecretReadValueOrDescribePermission } from "@app/lib/fn/permission";
-import { normalizeFolderPath } from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
 
 import { useProjectPermission } from "../../access/permissions";
 import { dismissToast, errorMessage, toast, warned } from "../../access/toast";
@@ -152,6 +145,8 @@ import { MoveSecretsDialog } from "./secrets/bulk/move-secrets-dialog";
 import { useChangeRequestToast } from "./secrets/change-request-toast";
 import { CommitHistorySheet } from "./secrets/commits/commit-history-sheet";
 import { createdSecretsShare } from "./secrets/created-share";
+import { DeleteDialog } from "./secrets/delete-dialog";
+import { type DeleteOutcome, formatList, outcomeKey, targetNoun } from "./secrets/delete-targets";
 import { AddEnvironmentDialog, EnvironmentPicker } from "./secrets/environment-picker";
 import {
   type ExternalImportSource,
@@ -164,6 +159,13 @@ import {
   type ImportSecretsRequest,
   ImportSecretsSheet
 } from "./secrets/import-secrets/import-secrets-sheet";
+import {
+  countBucket,
+  flowOutcome,
+  type FlowSession,
+  OverviewAnalyticsProvider,
+  useOverviewAnalyticsScope
+} from "./secrets/overview-analytics";
 import {
   ROW_ACTION_SLOTS,
   type RowContext,
@@ -370,6 +372,8 @@ const OverviewPageContent = () => {
   const [editingFolder, setEditingFolder] = useState<Of<"folder">>();
   const [deletingFolder, setDeletingFolder] = useState<Of<"folder">>();
   const [deleting, setDeleting] = useState<Editable[]>();
+  const [deleteOutcomes, setDeleteOutcomes] = useState<DeleteOutcome[]>([]);
+  const [deleteRunning, setDeleteRunning] = useState(false);
   const [flow, setFlow] = useState<{
     kind: ResourceKind;
     session: number;
@@ -465,6 +469,13 @@ const OverviewPageContent = () => {
   );
   const single = visibleEnvironments.length === 1;
   const activeEnvironment = visibleEnvironments[0]?.value ?? "";
+  const overviewAnalytics = useOverviewAnalyticsScope({
+    orgId,
+    projectId,
+    environmentCount: visibleEnvironments.length,
+    path
+  });
+  const formSession = useRef<FlowSession>(undefined);
   const folderAccessBlockAt = (environment: string) =>
     blockFor(
       ProjectPermissionSub.SecretFolders,
@@ -547,30 +558,24 @@ const OverviewPageContent = () => {
     visibleEnvironments.some((entry) => entry.value === scope.environment);
   const visibleImports = (overview.data?.imports ?? []).filter((entry) => !entry.isReserved);
   const breadthScopes = [
-    ...visibleImports
-      .filter((entry) => !entry.importEnv.projectId || entry.importEnv.projectId === projectId)
-      .map((entry) => ({ environment: entry.importEnv.slug, path: entry.importPath })),
-    ...visibleImports
-      .filter((entry) =>
-        expandedRows.includes(
-          resourceKey({
-            kind: "import",
-            name: importName(
-              projectId,
-              entry.importEnv.projectId ?? projectId,
-              entry.importEnv.slug,
-              entry.importPath
-            )
-          })
+    ...new Set(
+      visibleImports
+        .filter((entry) =>
+          expandedRows.includes(
+            resourceKey({
+              kind: "import",
+              name: importName(
+                projectId,
+                entry.importEnv.projectId ?? projectId,
+                entry.importEnv.slug,
+                entry.importPath
+              )
+            })
+          )
         )
-      )
-      .map((entry) => ({ environment: entry.environment ?? "", path }))
-  ].filter(
-    (scope, index, all) =>
-      all.findIndex(
-        (entry) => entry.environment === scope.environment && entry.path === scope.path
-      ) === index
-  );
+        .map((entry) => entry.environment ?? "")
+    )
+  ].map((environment) => ({ environment, path }));
   const folderScopes = wide
     ? Object.values(folderTree ?? {})
         .flatMap((environment) =>
@@ -582,21 +587,10 @@ const OverviewPageContent = () => {
         .filter((scope) => !overviewHolds(scope))
     : [];
   const breadth = useScopeSecrets(projectId, breadthScopes, folderScopes);
-  const foreignImports = adapter.useImportedSecrets({
+  const importGroups = adapter.useImportedSecrets({
     projectId,
     path,
-    environments: [
-      ...new Set(
-        (overview.data?.imports ?? [])
-          .filter(
-            (entry) =>
-              !entry.isReserved &&
-              (Boolean(entry.isReplication) ||
-                (Boolean(entry.importEnv.projectId) && entry.importEnv.projectId !== projectId))
-          )
-          .map((entry) => entry.environment ?? "")
-      )
-    ]
+    environments: [...new Set(visibleImports.map((entry) => entry.environment ?? ""))]
   });
   const runningReplications = (overview.data?.imports ?? [])
     .filter((entry) => entry.isReplicationRunning)
@@ -605,7 +599,7 @@ const OverviewPageContent = () => {
   useEffect(() => {
     runningReplicationsRef.current
       .filter((entry) => !runningReplications.some((running) => running.id === entry.id))
-      .forEach((entry) => foreignImports[entry.environment]?.refetch?.());
+      .forEach((entry) => importGroups[entry.environment]?.refetch?.());
     runningReplicationsRef.current = runningReplications;
   });
   const resourcesRef = useRef<Resource[]>([]);
@@ -800,6 +794,7 @@ const OverviewPageContent = () => {
     const after = update([...before]);
     return runApply(before, after, { ...options, quiet: Boolean(onFieldError) }).then(
       ({ written, held }) => {
+        options?.onApplied?.({ approvalOnly: held.length > 0 && !written.length });
         if (!feedback) return true;
         if (held.length && !written.length) {
           notifyChangeRequest(held, "Change request opened");
@@ -1067,16 +1062,47 @@ const OverviewPageContent = () => {
     selectableKinds.includes(entries[0].kind) ? entries.map(selectionKey) : []
   );
   const selectedEntries = scoped.filter((resource) => selected.includes(selectionKey(resource)));
+  const selectableRowsOnPage = windowRows.filter(([, entries]) =>
+    selectableKinds.includes(entries[0].kind)
+  ).length;
+  const selectedRowCount = new Set(selectedEntries.map(resourceKey)).size;
+  const selectedByEnvironment = groupBy(selectedEntries, (entry) => entry.environment);
+  const selectedEnvironmentCount = Object.keys(selectedByEnvironment).length;
+  const selectionNoun =
+    selectedEnvironmentCount > 1
+      ? `${targetNoun(selectedEntries, selectedRowCount)} in ${selectedEnvironmentCount} environments`
+      : undefined;
+  const selectionDetail =
+    selectedEnvironmentCount > 1
+      ? Object.entries(selectedByEnvironment)
+          .map(([environment, entries]) => `${environmentLabel(environment)}: ${entries.length}`)
+          .join(", ")
+      : undefined;
   const report = (message: string, tone: "ok" | "bad") =>
     toast({ tone, title: message.replace(/\.$/, "") });
   const stage = (shownResource: Secret | Of<"folder">, next: Secret | Of<"folder">) => {
     setPending((current) => stagePending(current, shownResource, next, resources));
     setSelected([]);
   };
-  const commitChanges = (changes: PendingChange[], message: string) => {
+  const commitChanges = (
+    changes: PendingChange[],
+    message: string,
+    source: "bulk" | "row" = "bulk"
+  ) => {
     if (!changes.length) return;
     const [first] = changes;
     const target = pendingTarget(first);
+    const finish = overviewAnalytics.start(
+      {
+        action: "commit",
+        resourceType: changes.length === 1 ? target.kind : "mixed",
+        source
+      },
+      {
+        countBucket: countBucket(changes.length),
+        commitKind: changes.length === 1 ? "single" : "batch"
+      }
+    );
     const past = { create: "created", update: "updated", delete: "deleted" }[first.type];
     const title =
       changes.length === 1
@@ -1096,6 +1122,7 @@ const OverviewPageContent = () => {
       )
       .then(
         (response) => {
+          finish(response.approval ? "approval-requested" : "response-received");
           setPending((current) => current.filter((change) => !changes.includes(change)));
           setReviewOpen(false);
           if (
@@ -1117,6 +1144,7 @@ const OverviewPageContent = () => {
           else toast({ tone: "ok", title });
         },
         (error: unknown) => {
+          finish("failed");
           if (wasErrorReported(error)) return;
           toast({
             tone: "bad",
@@ -1140,6 +1168,19 @@ const OverviewPageContent = () => {
     const changes = edits.flatMap((entry) => entry.changes);
     if (!changes.length || unsavedEdits.committing) return;
     unsavedEdits.setCommitting(true);
+    if (changes.some((change) => change.isCreate))
+      overviewAnalytics.flow(
+        { action: "create", resourceType: "secret", source: "quick-add" },
+        "staged",
+        { countBucket: "1" }
+      );
+    const finish = overviewAnalytics.start(
+      { action: "commit", resourceType: changes.length === 1 ? "secret" : "mixed", source: "bulk" },
+      {
+        countBucket: countBucket(changes.length),
+        commitKind: changes.length === 1 ? "single" : "batch"
+      }
+    );
     try {
       const groupOf = (change: UnsavedChange) =>
         JSON.stringify([change.projectId, change.environment, change.secretPath]);
@@ -1214,6 +1255,15 @@ const OverviewPageContent = () => {
       const committed = targets.flatMap(([key], index) =>
         results[index].status === "fulfilled" ? inGroup(key) : []
       );
+      const approvals = results.filter(
+        (result) => result.status === "fulfilled" && result.value.approval
+      ).length;
+      const responses =
+        results.filter((result) => result.status === "fulfilled").length - approvals;
+      const failures = results.length - responses - approvals + unreadable.length;
+      if (failures) finish(responses + approvals ? "partial-response" : "failed");
+      else if (responses) finish("response-received");
+      else finish(approvals ? "approval-requested" : "empty");
       const reviewed = targets.flatMap(([key], index) => {
         const result = results[index];
         return result.status === "fulfilled" && result.value.approval ? inGroup(key) : [];
@@ -1275,6 +1325,7 @@ const OverviewPageContent = () => {
         activationNudge.checkActivation();
       }
     } catch (error) {
+      finish("failed");
       if (!wasErrorReported(error))
         toast({ tone: "bad", title: "Couldn't save changes", description: errorText(error) });
     } finally {
@@ -1363,18 +1414,21 @@ const OverviewPageContent = () => {
           ? [...current.filter((entry) => entry !== key), key]
           : current.filter((entry) => entry !== key)
       ),
-    onToggleSelect: (keys) =>
+    onToggleSelect: (keys) => {
+      overviewAnalytics.interaction({ action: "selection", source: "row" });
       setSelected(
         keys.every((key) => selected.includes(key))
           ? selected.filter((entry) => !keys.includes(entry))
           : [...new Set([...selected, ...keys])]
-      ),
+      );
+    },
     report,
     onAction: startRowAction,
     onSavePending: (id) =>
       commitChanges(
         pendingHere.filter((change) => pendingTarget(change).id === id),
-        ""
+        "",
+        "row"
       ),
     onRevertPending: (id) =>
       setPending((current) => current.filter((change) => pendingTarget(change).id !== id))
@@ -1417,59 +1471,34 @@ const OverviewPageContent = () => {
     selectionDisabled: pendingHere.length > 0,
     ...rowEvents
   };
-  // A replication import's secrets live in its reserved folder and only arrive there once the change request that
-  // copies them is approved, so they come from the imported secrets endpoint rather than the source folder.
-  const readsSourceScope = (entry: Of<"import">) =>
-    entry.source.project === projectId && !entry.replicated;
-  const sourceSecrets = (entry: Of<"import">) => {
-    if (readsSourceScope(entry))
-      return resources.filter(
-        (resource): resource is Secret =>
-          resource.kind === "secret" && scopeMatches(resource, entry.source)
-      );
-    const imported = foreignImports[entry.environment]?.groups ?? [];
-    const group =
-      imported.find((candidate) => candidate.importId === entry.id) ??
-      imported.find(
-        (candidate) =>
-          !entry.replicated &&
-          !candidate.importId &&
+  const importGroupOf = (entry: Of<"import">) =>
+    importGroups[entry.environment]?.groups.find((candidate) =>
+      candidate.importId
+        ? candidate.importId === entry.id
+        : !entry.replicated &&
           candidate.environment === entry.source.environment &&
           candidate.secretPath === entry.source.path
-      );
+    );
+  const importedSecrets = (entry: Of<"import">) =>
+    (importGroupOf(entry)?.secrets ?? []).map((secret) =>
+      toImportedSecret(projectId, entry.environment, entry.path, secret, valueStore.values)
+    );
+  const sourceSecrets = (entry: Of<"import">) => {
+    const group = importGroupOf(entry);
     const destination = { project: projectId, environment: entry.environment, path: entry.path };
     const shadowing = new Set([
       ...resources
-        .filter(
-          (resource) =>
-            (resource.kind === "secret" && scopeMatches(resource, destination)) ||
-            (resource.kind === "import" &&
-              resource.id !== entry.id &&
-              readsSourceScope(resource) &&
-              scopeMatches(resource, destination))
-        )
-        .flatMap((resource) =>
-          resource.kind === "import"
-            ? resources
-                .filter(
-                  (secret) => secret.kind === "secret" && scopeMatches(secret, resource.source)
-                )
-                .map((secret) => secret.name)
-            : [resource.name]
-        ),
-      ...imported
+        .filter((resource) => resource.kind === "secret" && scopeMatches(resource, destination))
+        .map((resource) => resource.name),
+      ...(importGroups[entry.environment]?.groups ?? [])
         .filter((candidate) => candidate !== group)
         .flatMap((candidate) => candidate.secrets.map((secret) => secret.key))
     ]);
-    return (group?.secrets ?? []).map((secret) => {
-      const resource = toImportedSecret(
-        projectId,
-        entry.environment,
-        entry.path,
-        secret,
-        valueStore.values
-      );
-      return shadowing.has(secret.key)
+    const seen = new Set<string>();
+    return importedSecrets(entry).map((resource) => {
+      const duplicate = seen.has(resource.name);
+      seen.add(resource.name);
+      return duplicate || shadowing.has(resource.name)
         ? {
             ...resource,
             value: {
@@ -1481,11 +1510,8 @@ const OverviewPageContent = () => {
         : resource;
     });
   };
-
-  const sourceState = (entry: Of<"import">): ScopeState => {
-    if (!readsSourceScope(entry)) return foreignImports[entry.environment]?.status ?? "loading";
-    return breadth.state(entry.source);
-  };
+  const sourceState = (entry: Of<"import">): ScopeState =>
+    importGroups[entry.environment]?.status ?? "loading";
   const importedFrom = (environment: string, key: string) =>
     resources
       .filter(
@@ -1496,16 +1522,8 @@ const OverviewPageContent = () => {
           resource.path === path &&
           resource.environment === environment
       )
-      .find((entry) =>
-        entry.replicated
-          ? sourceSecrets(entry).some((secret) => secret.name === key)
-          : resources.some(
-              (resource) =>
-                resource.kind === "secret" &&
-                resource.name === key &&
-                scopeMatches(resource, entry.source)
-            )
-      )?.source.environment;
+      .find((entry) => importGroupOf(entry)?.secrets.some((secret) => secret.key === key))?.source
+      .environment;
   const importSource: ImportSource = {
     secrets: sourceSecrets,
     state: sourceState,
@@ -1540,7 +1558,8 @@ const OverviewPageContent = () => {
   const insert = (
     created: NewResource[],
     feedback: FlowFeedback,
-    onFieldError?: (message: string) => void
+    onFieldError?: (message: string) => void,
+    options?: ResourceApplyOptions
   ) => {
     const timestamp = new Date().toISOString();
     const saved = setResources(
@@ -1557,7 +1576,7 @@ const OverviewPageContent = () => {
         )
       ],
       feedback,
-      undefined,
+      options,
       onFieldError
     );
     setRecent([
@@ -1569,7 +1588,16 @@ const OverviewPageContent = () => {
     ]);
     return saved;
   };
-  const openFlow = (kind: ResourceKind, initial?: { environments?: string[]; name?: string }) => {
+  const openFlow = (
+    kind: ResourceKind,
+    initial?: { environments?: string[]; name?: string },
+    source: "form" | "row" = "form"
+  ) => {
+    formSession.current?.cancel();
+    formSession.current =
+      kind === "secret" || kind === "folder"
+        ? overviewAnalytics.open({ action: "create", resourceType: kind, source })
+        : undefined;
     setFlow({ kind, session: (flow?.session ?? 0) + 1, initial });
     setFlowOpen(true);
     setRecent([]);
@@ -1579,7 +1607,8 @@ const OverviewPageContent = () => {
     value: string,
     targets: string[],
     annotations: QuickAddAnnotations,
-    onFieldError: (message: string) => void
+    onFieldError: (message: string) => void,
+    options?: ResourceApplyOptions
   ) =>
     insert(
       targets.map((environment) => ({
@@ -1593,7 +1622,8 @@ const OverviewPageContent = () => {
         ...annotations
       })),
       { title: `Created ${name}`, share: true },
-      onFieldError
+      onFieldError,
+      options
     );
   const folderTargets = (folder: Of<"folder">) =>
     resources.filter(
@@ -1661,28 +1691,31 @@ const OverviewPageContent = () => {
       }
     );
   };
-  const remove = (selectedTargets: Editable[], title?: string) => {
-    const targets = selectedTargets.map(
+  const deletedBy = (targets: Editable[]) => (resource: Resource) =>
+    targets.some((target) => {
+      const folderPath = `${target.path === "/" ? "" : target.path}/${target.name}`;
+      return (
+        resource.id === target.id ||
+        (target.kind === "folder" &&
+          resource.project === target.project &&
+          resource.environment === target.environment &&
+          (resource.path === folderPath || resource.path.startsWith(`${folderPath}/`)))
+      );
+    });
+  const currentTargets = (selectedTargets: Editable[]) =>
+    selectedTargets.map(
       (target) => (resources.find((resource) => resource.id === target.id) as Editable) ?? target
     );
+  const dropPending = (targets: Editable[]) =>
     setPending((current) =>
       current.filter((change) => !targets.some((target) => target.id === pendingTarget(change).id))
     );
+  const remove = (selectedTargets: Editable[], title?: string) => {
+    const targets = currentTargets(selectedTargets);
+    dropPending(targets);
+    const deleted = deletedBy(targets);
     setResources(
-      (current) =>
-        current.filter(
-          (resource) =>
-            !targets.some((target) => {
-              const folderPath = `${target.path === "/" ? "" : target.path}/${target.name}`;
-              return (
-                resource.id === target.id ||
-                (target.kind === "folder" &&
-                  resource.project === target.project &&
-                  resource.environment === target.environment &&
-                  (resource.path === folderPath || resource.path.startsWith(`${folderPath}/`)))
-              );
-            })
-        ),
+      (current) => current.filter((resource) => !deleted(resource)),
       (held) => ({
         title:
           title ??
@@ -1697,8 +1730,83 @@ const OverviewPageContent = () => {
           ].join(", ")}`
       })
     );
-    setDeleting(undefined);
     setSelected([]);
+  };
+  const closeDelete = () => {
+    setDeleting(undefined);
+    setDeleteOutcomes([]);
+  };
+  const deleteTargets = async (selectedTargets: Editable[]) => {
+    const targets = currentTargets(selectedTargets);
+    dropPending(targets);
+    setDeleteRunning(true);
+    const outcomes = await Promise.all(
+      Object.values(groupBy(targets, (target) => `${target.environment}:${target.kind}`)).map(
+        async (group): Promise<DeleteOutcome> => {
+          const { environment } = group[0];
+          const before = resourcesRef.current;
+          const deleted = deletedBy(group);
+          try {
+            const { held } = await runApply(
+              before,
+              before.filter((resource) => !deleted(resource))
+            );
+            return { environment, targets: group, status: held.length ? "held" : "deleted", held };
+          } catch (error) {
+            return { environment, targets: group, status: "failed", message: errorText(error) };
+          }
+        }
+      )
+    );
+    setDeleteRunning(false);
+    const results = [
+      ...deleteOutcomes.filter(
+        (entry) => !outcomes.some((outcome) => outcomeKey(outcome) === outcomeKey(entry))
+      ),
+      ...outcomes
+    ];
+    const failures = results.filter((outcome) => outcome.status === "failed");
+    if (failures.length) {
+      const failedTargets = failures.flatMap((outcome) => outcome.targets);
+      setDeleteOutcomes(results);
+      setDeleting(failedTargets);
+      setSelected(failedTargets.map(selectionKey));
+      return;
+    }
+    closeDelete();
+    setSelected([]);
+    const deletedTargets = results.flatMap((outcome) =>
+      outcome.status === "deleted" ? outcome.targets : []
+    );
+    const heldIn = [
+      ...new Set(
+        results
+          .filter((outcome) => outcome.status === "held")
+          .map((outcome) => environmentLabel(outcome.environment))
+      )
+    ];
+    if (!deletedTargets.length) {
+      notifyChangeRequest(
+        results.flatMap((outcome) => outcome.held ?? []),
+        "Change request opened"
+      );
+      return;
+    }
+    const names = [...new Set(deletedTargets.map((target) => target.name))];
+    const deletedIn = [
+      ...new Set(deletedTargets.map((target) => environmentLabel(target.environment)))
+    ];
+    toast({
+      tone: "ok",
+      title: `Deleted ${names.length > 3 ? `${names.length} ${targetNoun(deletedTargets, names.length)}` : formatList(names)}`,
+      description:
+        [
+          single ? "" : `From ${formatList(deletedIn)}`,
+          heldIn.length ? `Change request opened for ${formatList(heldIn)}` : ""
+        ]
+          .filter(Boolean)
+          .join(". ") || undefined
+    });
   };
   const deleteEnvironment = (environment: string) => {
     setDeletingEnvironment(undefined);
@@ -1741,7 +1849,7 @@ const OverviewPageContent = () => {
         (resource): resource is Of<"import"> =>
           resource.kind === "import" && !resource.revoked && scopeMatches(resource, scope)
       )
-      .flatMap(sourceSecrets);
+      .flatMap(importedSecrets);
     const seen = new Set<string>();
     return [...local, ...inherited].filter((secret) => {
       if (seen.has(secret.name) || secret.value.status === "unreadable") return false;
@@ -1880,8 +1988,8 @@ const OverviewPageContent = () => {
         () => false
       ),
     onCreateIn: (environment, key) =>
-      openFlow("secret", { environments: [environment], name: key }),
-    onDelete: (secret) => setDeleting([secret]),
+      openFlow("secret", { environments: [environment], name: key }, "row"),
+    onDeleteTargets: setDeleting,
     onCopySecret: (secret) =>
       setCopyInvocation({
         origin: "row",
@@ -2123,7 +2231,13 @@ const OverviewPageContent = () => {
               <Button variant="outline" onClick={clearFilters}>
                 Clear search
               </Button>
-              <Button variant="outline" onClick={() => setSearchAllOpen(true)}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  overviewAnalytics.interaction({ action: "search-all-folders", source: "search" });
+                  setSearchAllOpen(true);
+                }}
+              >
                 Search all folders
               </Button>
             </>
@@ -2146,14 +2260,32 @@ const OverviewPageContent = () => {
                   variant="outline"
                   icon="upload"
                   disabledReason={writeBlock}
-                  onClick={() => setImportRequest({ step: "upload" })}
+                  onClick={() => {
+                    overviewAnalytics.interaction({
+                      action: "import-entry",
+                      source: "empty-state",
+                      resourceType: "mixed"
+                    });
+                    setImportRequest({ step: "upload" });
+                  }}
                 >
                   Upload secrets
                 </Button>
               )}
               {gate(
                 writeBlock,
-                <Button icon="plus" disabledReason={writeBlock} onClick={() => openFlow("secret")}>
+                <Button
+                  icon="plus"
+                  disabledReason={writeBlock}
+                  onClick={() => {
+                    overviewAnalytics.interaction({
+                      action: "create-entry",
+                      source: "empty-state",
+                      resourceType: "secret"
+                    });
+                    openFlow("secret");
+                  }}
+                >
                   Add a new secret
                 </Button>
               )}
@@ -2242,6 +2374,7 @@ const OverviewPageContent = () => {
           onValueChange={(value) => {
             const option = sortOptions.find((entry) => entry.value === value);
             if (!option) return;
+            overviewAnalytics.interaction({ action: "sort", source: "header" });
             setSort({ field: option.field, direction: option.direction });
             setPage(1);
           }}
@@ -2294,6 +2427,7 @@ const OverviewPageContent = () => {
               onValueChange={(value) => {
                 const option = sortOptions.find((entry) => entry.value === value);
                 if (!option) return;
+                overviewAnalytics.interaction({ action: "sort", source: "header" });
                 setSort({
                   field: option.field,
                   direction: option.direction,
@@ -2327,7 +2461,12 @@ const OverviewPageContent = () => {
           <Icon name="download" />
           Download as .env
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => viewCommits(environment)}>
+        <DropdownMenuItem
+          onSelect={() => {
+            overviewAnalytics.interaction({ action: "history", source: "header" });
+            viewCommits(environment);
+          }}
+        >
           <Icon icon={GitCommitIcon} />
           View commit history
         </DropdownMenuItem>
@@ -2360,7 +2499,9 @@ const OverviewPageContent = () => {
     valueStore.provider(
       planGates.provider(
         <UnsavedEditsContext value={single ? undefined : unsavedEdits.context}>
-          {children}
+          <OverviewAnalyticsProvider value={overviewAnalytics}>
+            {children}
+          </OverviewAnalyticsProvider>
         </UnsavedEditsContext>
       )
     );
@@ -2370,7 +2511,13 @@ const OverviewPageContent = () => {
         <div ref={root}>
           <OverviewFileDrop
             disabled={Boolean(writeBlock || createBlock || importRequest)}
-            onFile={(file) => setImportRequest({ step: "upload", file })}
+            onFile={(file) => {
+              overviewAnalytics.flow(
+                { action: "import", resourceType: "mixed", source: "drop" },
+                "input-received"
+              );
+              setImportRequest({ step: "upload", file });
+            }}
           >
             <div className={styles.fileOverlay}>
               <div className={styles.fileOverlayCard}>
@@ -2420,7 +2567,10 @@ const OverviewPageContent = () => {
                         icon="history"
                         environments={visibleEnvironments}
                         disabledReason={writeBlock}
-                        onSelect={viewCommits}
+                        onSelect={(environment) => {
+                          overviewAnalytics.interaction({ action: "history", source: "header" });
+                          viewCommits(environment);
+                        }}
                       />
                       {addNewMenu()}
                     </>
@@ -2433,6 +2583,10 @@ const OverviewPageContent = () => {
                       environments={noEnvironments ? [] : projectEnvironments}
                       selected={noEnvironments ? [] : environmentIds}
                       onChange={(value) => {
+                        overviewAnalytics.interaction({
+                          action: "environment-selection",
+                          source: "header"
+                        });
                         setEnvironmentIds(value);
                         setSort({ field: "name", direction: "asc" });
                         resetView();
@@ -2447,17 +2601,32 @@ const OverviewPageContent = () => {
                       value={query}
                       disabled={unavailable}
                       onChange={(value) => {
+                        if (Boolean(value.trim()) !== Boolean(query.trim()))
+                          overviewAnalytics.interaction({
+                            action: value.trim() ? "search-started" : "search-cleared",
+                            source: "search"
+                          });
                         setQuery(value);
                         setPage(1);
                         setSelected([]);
                       }}
-                      onSearchAllFolders={() => setSearchAllOpen(true)}
+                      onSearchAllFolders={() => {
+                        overviewAnalytics.interaction({
+                          action: "search-all-folders",
+                          source: "search"
+                        });
+                        setSearchAllOpen(true);
+                      }}
                     />
                   </div>
                   <div className={styles.toolbarActions}>
                     <ResourceFilterMenu
                       types={types}
                       onToggleType={(kind) => {
+                        overviewAnalytics.interaction({
+                          action: "resource-filter",
+                          source: "header"
+                        });
                         setTypes(
                           types.includes(kind)
                             ? types.filter((entry) => entry !== kind)
@@ -2468,6 +2637,7 @@ const OverviewPageContent = () => {
                       tags={tagOptions}
                       selectedTags={tags}
                       onToggleTag={(tag) => {
+                        overviewAnalytics.interaction({ action: "tag-filter", source: "header" });
                         setTags(
                           tags.includes(tag)
                             ? tags.filter((entry) => entry !== tag)
@@ -2476,6 +2646,7 @@ const OverviewPageContent = () => {
                         resetView();
                       }}
                       onClearTags={() => {
+                        overviewAnalytics.interaction({ action: "clear-tags", source: "header" });
                         setTags([]);
                         resetView();
                       }}
@@ -2554,7 +2725,14 @@ const OverviewPageContent = () => {
                                     variant="ghost"
                                     size="xs"
                                     icon="eye"
-                                    onClick={() => setRevealAll(!revealAll)}
+                                    onClick={() => {
+                                      overviewAnalytics.interaction({
+                                        action: revealAll ? "hide" : "reveal",
+                                        source: "header",
+                                        resourceType: "secret"
+                                      });
+                                      setRevealAll(!revealAll);
+                                    }}
                                   >
                                     {revealAll ? "Hide values" : "Reveal all"}
                                   </Button>
@@ -2572,13 +2750,17 @@ const OverviewPageContent = () => {
                                       ? undefined
                                       : "No secrets on this page to open"
                                   }
-                                  onClick={() =>
+                                  onClick={() => {
+                                    overviewAnalytics.interaction({
+                                      action: allOpen ? "collapse-all" : "expand-all",
+                                      source: "header"
+                                    });
                                     setExpandedRows(
                                       allOpen
                                         ? []
                                         : [...new Set([...expandedRows, ...expandableKeysOnPage])]
-                                    )
-                                  }
+                                    );
+                                  }}
                                 >
                                   <Icon icon={allOpen ? ChevronsDownUpIcon : ChevronsUpDownIcon} />
                                   <span className={styles.bandLabel}>
@@ -2597,6 +2779,11 @@ const OverviewPageContent = () => {
                                     size="xs"
                                     aria-pressed={showValues}
                                     onClick={() => {
+                                      overviewAnalytics.interaction({
+                                        action: showValues ? "hide" : "reveal",
+                                        source: "header",
+                                        resourceType: "secret"
+                                      });
                                       if (showValues)
                                         localStorage.removeItem("overview-reveal-all-values");
                                       else
@@ -2731,18 +2918,46 @@ const OverviewPageContent = () => {
                               }
                               onCreate={(key, value, annotations, onFieldError) => {
                                 pinQuickAdded(key);
+                                const finish = overviewAnalytics.start(
+                                  { action: "create", resourceType: "secret", source: "quick-add" },
+                                  { countBucket: "1" }
+                                );
+                                let approvalOnly = false;
                                 return create(
                                   key,
                                   value,
                                   visibleEnvironments.map((environment) => environment.value),
                                   annotations,
-                                  onFieldError
+                                  onFieldError,
+                                  {
+                                    onApplied: (outcome) => {
+                                      ({ approvalOnly } = outcome);
+                                    }
+                                  }
+                                ).then(
+                                  (saved) => {
+                                    finish(flowOutcome(saved, approvalOnly));
+                                    return saved;
+                                  },
+                                  (error: unknown) => {
+                                    finish("failed");
+                                    throw error;
+                                  }
                                 );
                               }}
                               onQueue={
                                 single
                                   ? (key, value, annotations) => {
                                       pinQuickAdded(key);
+                                      overviewAnalytics.flow(
+                                        {
+                                          action: "create",
+                                          resourceType: "secret",
+                                          source: "quick-add"
+                                        },
+                                        "staged",
+                                        { countBucket: "1" }
+                                      );
                                       const timestamp = new Date().toISOString();
                                       setPending((current) => [
                                         ...current,
@@ -2768,9 +2983,14 @@ const OverviewPageContent = () => {
                                     }
                                   : undefined
                               }
-                              onPasteSecrets={(parsed) =>
-                                setImportRequest({ step: "paste", parsed })
-                              }
+                              onPasteSecrets={(parsed) => {
+                                overviewAnalytics.flow(
+                                  { action: "import", resourceType: "mixed", source: "paste" },
+                                  "input-received",
+                                  { countBucket: countBucket(Object.keys(parsed).length) }
+                                );
+                                setImportRequest({ step: "paste", parsed });
+                              }}
                             />
                           )}
                           {!loading &&
@@ -2836,6 +3056,10 @@ const OverviewPageContent = () => {
                             pageSize={perPage}
                             pageSizeOptions={[10, 20, 50, 100]}
                             onPageChange={(value) => {
+                              overviewAnalytics.interaction({
+                                action: "pagination",
+                                source: "header"
+                              });
                               setPage(value);
                               setSelected([]);
                             }}
@@ -2925,22 +3149,45 @@ const OverviewPageContent = () => {
                 />
               ) : (
                 <FloatingActionBar
-                  count={selected.length}
-                  total={selectableOnPage.length}
-                  onSelectAll={() => setSelected(selectableOnPage)}
+                  count={selectedRowCount}
+                  total={selectableRowsOnPage}
+                  noun={selectionNoun}
+                  countDetail={selectionDetail}
+                  onSelectAll={() => {
+                    overviewAnalytics.interaction({
+                      action: "select-page",
+                      source: "bulk",
+                      countBucket: countBucket(selectableOnPage.length)
+                    });
+                    setSelected(selectableOnPage);
+                  }}
                   onClear={() => setSelected([])}
                   actions={[
                     {
                       label: "Add tags",
                       icon: "plus",
                       disabledReason: tagBlock,
-                      onClick: () => setTagging(selectedSecrets)
+                      onClick: () => {
+                        overviewAnalytics.interaction({
+                          action: "bulk-tags",
+                          source: "bulk",
+                          countBucket: countBucket(selectedSecrets.length)
+                        });
+                        setTagging(selectedSecrets);
+                      }
                     },
                     {
                       label: "Move",
                       icon: "folder",
                       disabledReason: writeBlock ?? moveBlock,
-                      onClick: () => setMoving(selectedEntries)
+                      onClick: () => {
+                        overviewAnalytics.interaction({
+                          action: "bulk-move",
+                          source: "bulk",
+                          countBucket: countBucket(selectedEntries.length)
+                        });
+                        setMoving(selectedEntries);
+                      }
                     },
                     {
                       label: "Copy",
@@ -3042,33 +3289,16 @@ const OverviewPageContent = () => {
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-          <Dialog
-            open={Boolean(deleting)}
-            onOpenChange={(open) => {
-              if (!open) setDeleting(undefined);
-            }}
-          >
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>
-                  {deleting?.length === 1
-                    ? `Delete ${deleting[0].name}?`
-                    : `Delete ${deleting?.length} resources?`}
-                </DialogTitle>
-                <DialogDescription>
-                  Folders are deleted with everything inside them. This cannot be undone.
-                </DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setDeleting(undefined)}>
-                  Cancel
-                </Button>
-                <Button variant="destructive" onClick={() => deleting && remove(deleting)}>
-                  Delete
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+          <DeleteDialog
+            targets={deleting}
+            outcomes={deleteOutcomes}
+            running={deleteRunning}
+            single={single}
+            projectId={projectId}
+            path={path}
+            onClose={closeDelete}
+            onConfirm={deleteTargets}
+          />
           {(() => {
             const host = {
               onClose: () => setRowAction(undefined),
@@ -3309,7 +3539,13 @@ const OverviewPageContent = () => {
                   <Flow
                     key={flow.session}
                     open={flowOpen}
-                    onOpenChange={setFlowOpen}
+                    onOpenChange={(open) => {
+                      if (!open) {
+                        const session = formSession.current;
+                        queueMicrotask(() => session?.cancel());
+                      }
+                      setFlowOpen(open);
+                    }}
                     scope={{
                       project,
                       path,
@@ -3320,7 +3556,22 @@ const OverviewPageContent = () => {
                     initial={flow.initial}
                     onCreate={async (created, feedback) => {
                       const { location } = router.state;
-                      const saved = await insert(created, feedback);
+                      const finish = formSession.current?.submit({
+                        countBucket: countBucket(
+                          created.filter((resource) => resource.kind === flow.kind).length
+                        )
+                      });
+                      let saved = false;
+                      let approvalOnly = false;
+                      try {
+                        saved = await insert(created, feedback, undefined, {
+                          onApplied: (outcome) => {
+                            ({ approvalOnly } = outcome);
+                          }
+                        });
+                      } finally {
+                        finish?.(flowOutcome(saved, approvalOnly));
+                      }
                       const folder = created[0];
                       if (
                         saved &&

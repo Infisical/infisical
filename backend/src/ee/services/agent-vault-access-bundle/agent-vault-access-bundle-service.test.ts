@@ -97,6 +97,8 @@ const buildService = ({
     findByAccessBundleId: vi.fn().mockResolvedValue([]),
     findByNameInProject: vi.fn().mockResolvedValue(undefined),
     findBundlesForServices: vi.fn().mockResolvedValue(new Map([[SERVICE_ID, [{ id: BUNDLE_ID, name: "infra" }]]])),
+    countGrantsForServices: vi.fn().mockResolvedValue(new Map()),
+    countAccessForServices: vi.fn().mockResolvedValue(new Map()),
     updateById: vi.fn(async (_id: string, columns: Partial<TAgentVaultServices>) => ({ ...locked, ...columns })),
     create: vi.fn(async (columns: Partial<TAgentVaultServices>) => ({
       ...firstRead,

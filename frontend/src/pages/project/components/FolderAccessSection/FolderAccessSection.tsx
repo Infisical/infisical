@@ -56,6 +56,12 @@ import {
   useProjectPermission,
   useSubscription
 } from "@app/context";
+import { findInheritedGrant, formatExpirationTime } from "@app/helpers/folderAccess";
+import { toFolderAccessActor } from "@app/helpers/folderAccessSection";
+import {
+  folderAccessChangeSourceOf,
+  TFolderAccessSectionActor
+} from "@app/helpers/folderAccessSectionActor";
 import {
   TFolderAccess,
   useDeleteIdentityFolderAccess,
@@ -65,16 +71,10 @@ import {
 } from "@app/hooks/api/folderAccess";
 import { analytics, AnalyticsEvent, FolderAccessAddSheetSource } from "@app/lib/analytics";
 import { FOLDER_ROLE_TIER_LABELS } from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.const";
-import {
-  findInheritedGrant,
-  formatExpirationTime
-} from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
 import { RemoveFolderAccessDialog } from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/RemoveFolderAccessDialog";
 
 import { EditFolderAccessSheet } from "./EditFolderAccessSheet";
-import { toFolderAccessActor } from "./folder-access-section.utils";
 import { GrantFolderAccessSheet } from "./GrantFolderAccessSheet";
-import { folderAccessChangeSourceOf, TFolderAccessSectionActor } from "./types";
 
 const FOLDER_ACCESS_DOCS_URL =
   "https://infisical.com/docs/documentation/platform/access-controls/folder-rbac";

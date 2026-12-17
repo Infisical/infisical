@@ -1,8 +1,8 @@
 /* eslint-disable no-await-in-loop */
 import { HttpStatusCode, isAxiosError } from "axios";
 
+import { daytonaAuthHeaders } from "@app/domains/platform/app-connections/ce/module";
 import { safeRequest } from "@app/lib/validator/safe-request";
-import { getDaytonaAuthHeaders } from "@app/services/app-connection/daytona";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
@@ -26,7 +26,7 @@ const listDaytonaSecrets = async (apiKey: string): Promise<TDaytonaSecret[]> => 
       `${IntegrationUrls.DAYTONA_API_URL}/secret/paginated`,
       {
         params: { limit: DAYTONA_PAGE_SIZE, ...(currentCursor ? { cursor: currentCursor } : {}) },
-        headers: getDaytonaAuthHeaders(apiKey)
+        headers: daytonaAuthHeaders(apiKey)
       }
     );
 
@@ -47,19 +47,19 @@ const createDaytonaSecret = (apiKey: string, name: string, value: string) =>
   safeRequest.post(
     `${IntegrationUrls.DAYTONA_API_URL}/secret`,
     { name, value },
-    { headers: getDaytonaAuthHeaders(apiKey) }
+    { headers: daytonaAuthHeaders(apiKey) }
   );
 
 const updateDaytonaSecretValue = (apiKey: string, secretId: string, value: string) =>
   safeRequest.patch(
     `${IntegrationUrls.DAYTONA_API_URL}/secret/${encodeURIComponent(secretId)}`,
     { value },
-    { headers: getDaytonaAuthHeaders(apiKey) }
+    { headers: daytonaAuthHeaders(apiKey) }
   );
 
 const deleteDaytonaSecret = (apiKey: string, secretId: string) =>
   safeRequest.delete(`${IntegrationUrls.DAYTONA_API_URL}/secret/${encodeURIComponent(secretId)}`, {
-    headers: getDaytonaAuthHeaders(apiKey)
+    headers: daytonaAuthHeaders(apiKey)
   });
 
 export const DaytonaSyncFns = {

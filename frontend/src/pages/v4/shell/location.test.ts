@@ -7,9 +7,9 @@ const base = "/projects/agent-vault/av-1";
 const ADMIN_ROWS = [
   "sessions",
   "all-resources",
-  "all-access-bundles",
   "all-services",
   "all-skills",
+  "all-access-bundles",
   "infrastructure",
   "global-variables",
   "proxies",
@@ -113,5 +113,22 @@ describe("Agent Vault sidebar", () => {
       resolveShellLocation(`${base}/skills`, "all", false)
     );
     expect(location).toMatchObject({ current: { id: "all-resources" }, group: undefined });
+  });
+});
+
+describe("Infrastructure Management stacks", () => {
+  const project = "/projects/infra-management/project-1";
+
+  test("a stack's pages get their own level, with the project's kept above it", () => {
+    const at = resolveShellLocation(`${project}/stacks/stack-1/runs/run-1`, undefined, false);
+    expect(at).toMatchObject({ level: "infra-stack", stackId: "stack-1", current: { id: "runs" } });
+    expect(at.projectSections?.[0].items[0].id).toBe("stacks");
+  });
+
+  test("the stack list stays on the project's level", () => {
+    expect(resolveShellLocation(`${project}/stacks`, undefined, false)).toMatchObject({
+      level: "infra",
+      current: { id: "stacks" }
+    });
   });
 });

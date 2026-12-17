@@ -142,7 +142,7 @@ const runSync = async ({
     pkiAlertV2Queue,
     certificateDAL,
     certificateBodyDAL: { findOne: vi.fn().mockResolvedValue(storedBody) },
-    appConnectionDAL: {},
+    connectionAccessService: {},
     kmsDataKeyService: { getProjectCertificateKmsKeyId: vi.fn().mockResolvedValue("kms-1") },
     kmsKeyService: {
       decryptWithKmsKey: vi.fn().mockResolvedValue(({ cipherTextBlob }: { cipherTextBlob: Buffer }) => cipherTextBlob)

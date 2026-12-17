@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -65,7 +65,7 @@ export const UpdateZabbixSyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const ZabbixSyncListItemSchema = z
   .object({
     name: z.literal("Zabbix"),
-    connection: z.literal(AppConnection.Zabbix),
+    connection: z.literal(AppConnectionProvider.Zabbix),
     destination: z.literal(SecretSync.Zabbix),
     canImportSecrets: z.literal(true),
     canRemoveSecretsOnDeletion: z.literal(true)

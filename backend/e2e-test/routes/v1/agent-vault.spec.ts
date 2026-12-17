@@ -11693,6 +11693,111 @@ describe("Agent Vault V1 Router", async () => {
       }
     });
 
+    test("an admin's service reads count each kind of direct grant, and a member's leave the counts out", async () => {
+      const service = await createLooseService("dg-counts", { type: "bearer", value: "sk-dg-counts" });
+      const untouched = await createLooseService("dg-counts-none", { type: "bearer", value: "sk-dg-counts-none" });
+      const first = await createMemberUser("dg-counts-a");
+      const second = await createMemberUser("dg-counts-b");
+      const group = await createProjectGroup(agentVaultProjectId, "dg-counts", ProjectMembershipRole.Member);
+      const identity = await createMemberIdentity(`dg-counts-${Date.now()}`);
+      try {
+        const granted = await inject("POST", serviceMembersUrl(service.id), {
+          userIds: [first.userId, second.userId],
+          groupIds: [group.id],
+          machineIdentityIds: [identity.id]
+        });
+        expect(granted.statusCode, granted.payload).toBe(200);
+
+        const res = await inject("GET", `${servicesUrl}?search=dg-counts&limit=100`);
+        expect(res.statusCode, res.payload).toBe(200);
+        const rows = res.json().services as { id: string; directGrantCounts?: unknown }[];
+        expect(rows.find((row) => row.id === service.id)?.directGrantCounts).toEqual({
+          users: 2,
+          groups: 1,
+          machineIdentities: 1
+        });
+        expect(rows.find((row) => row.id === untouched.id)?.directGrantCounts).toEqual({
+          users: 0,
+          groups: 0,
+          machineIdentities: 0
+        });
+        const read = await inject("GET", `${servicesUrl}/${service.id}`);
+        expect(read.json().service.directGrantCounts).toEqual({ users: 2, groups: 1, machineIdentities: 1 });
+
+        const own = await first.as("GET", `${servicesUrl}?search=dg-counts&limit=100`);
+        expect(own.statusCode, own.payload).toBe(200);
+        const ownRow = (own.json().services as { id: string }[]).find((row) => row.id === service.id);
+        expect(ownRow).toBeDefined();
+        expect(ownRow).not.toHaveProperty("directGrantCounts");
+        expect((await first.as("GET", `${servicesUrl}/${service.id}`)).json().service).not.toHaveProperty(
+          "directGrantCounts"
+        );
+
+        expect(
+          (await inject("DELETE", serviceMembersUrl(service.id), { userIds: [second.userId] })).statusCode
+        ).toBe(200);
+        expect((await inject("GET", `${servicesUrl}/${service.id}`)).json().service.directGrantCounts).toEqual({
+          users: 1,
+          groups: 1,
+          machineIdentities: 1
+        });
+      } finally {
+        await identity.cleanup();
+        await group.cleanup();
+        await deleteUsers([first.userId, second.userId]);
+      }
+    });
+
+    test("an admin's service reads count everyone who can use it, directly or through a bundle, once each", async () => {
+      const service = await createLooseService("acc-counts", { type: "bearer", value: "sk-acc-counts" });
+      const bundle = await createAccessBundle(`acc-counts-${Date.now()}`);
+      const direct = await createMemberUser("acc-counts-a");
+      const both = await createMemberUser("acc-counts-b");
+      const group = await createProjectGroup(agentVaultProjectId, "acc-counts", ProjectMembershipRole.Member);
+      try {
+        expect(
+          (await inject("POST", `/api/v1/agent-vault/access-bundles/${bundle.id}/services`, { serviceIds: [service.id] }))
+            .statusCode
+        ).toBe(200);
+        expect(
+          (await inject("POST", serviceMembersUrl(service.id), { userIds: [direct.userId, both.userId] })).statusCode
+        ).toBe(200);
+        expect(
+          (
+            await inject("POST", `/api/v1/agent-vault/access-bundles/${bundle.id}/members`, {
+              userIds: [both.userId],
+              groupIds: [group.id]
+            })
+          ).statusCode
+        ).toBe(200);
+
+        const read = (await inject("GET", `${servicesUrl}/${service.id}`)).json().service;
+        expect(read.directGrantCounts).toEqual({ users: 2, groups: 0, machineIdentities: 0 });
+        // The admin who created the bundle is one of its members, so it counts alongside the two granted users.
+        expect(read.accessCounts).toEqual({ users: 3, groups: 1, machineIdentities: 0 });
+        const rows = (await inject("GET", `${servicesUrl}?search=acc-counts&limit=100`)).json().services as {
+          id: string;
+          accessCounts?: unknown;
+        }[];
+        expect(rows.find((row) => row.id === service.id)?.accessCounts).toEqual({ users: 3, groups: 1, machineIdentities: 0 });
+
+        const own = (await direct.as("GET", `${servicesUrl}/${service.id}`)).json().service;
+        expect(own).not.toHaveProperty("accessCounts");
+
+        expect(
+          (await inject("DELETE", `/api/v1/agent-vault/access-bundles/${bundle.id}/services/${service.id}`)).statusCode
+        ).toBe(200);
+        expect((await inject("GET", `${servicesUrl}/${service.id}`)).json().service.accessCounts).toEqual({
+          users: 2,
+          groups: 0,
+          machineIdentities: 0
+        });
+      } finally {
+        await group.cleanup();
+        await deleteUsers([direct.userId, both.userId]);
+      }
+    });
+
     test("a member granted a skill on its own lists it and gets it in a session, until the grant goes", async () => {
       const skill = await createSkill("dg-release-notes");
       const member = await createMemberUser("dg-skill");

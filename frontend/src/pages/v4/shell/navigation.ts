@@ -13,7 +13,8 @@ export type ShellLevel =
   | "scanning"
   | "pam"
   | "agent-vault"
-  | "infra";
+  | "infra"
+  | "infra-stack";
 
 export type ShellNavItem = {
   id: string;
@@ -154,11 +155,13 @@ export const productHome = (product: ShellProduct) => {
 export const projectBase = (type: ProjectType, projectId: string) =>
   `/projects/${productOf(type).slug}/${projectId}`;
 
+const HOME_PAGE: Partial<Record<ProjectType, string>> = { [ProjectType.InfraManager]: "stacks" };
+
 // Agent Vault's index route picks the page, since members and admins start in different places.
 export const projectHome = (type: ProjectType, projectId: string) =>
   type === ProjectType.AgentVault
     ? projectBase(type, projectId)
-    : `${projectBase(type, projectId)}/overview`;
+    : `${projectBase(type, projectId)}/${HOME_PAGE[type] ?? "overview"}`;
 
 const access = (path: string): ShellNavItem => ({
   id: "access",
@@ -375,22 +378,30 @@ export const projectSections = (base: string): readonly ShellNavSection[] => [
 
 export const infraSections = (base: string): readonly ShellNavSection[] => [
   {
-    items: [
-      { id: "overview", label: "Overview", icon: "layout-grid", path: `${base}/overview` },
-      { id: "runs", label: "Runs", icon: "list-checks", path: `${base}/runs` },
-      { id: "state", label: "State", icon: "layers", path: `${base}/state` },
-      { id: "variables", label: "Variables", icon: "braces", path: `${base}/variables` }
-    ]
+    items: [{ id: "stacks", label: "Stacks", icon: "layers", path: `${base}/stacks` }]
   },
   {
     label: "Administration",
     items: [
       access(base),
       settings(base, (tab) => [
+        tab("general", "General", "settings", "tab-project-general"),
         tab("execution", "Execution", "server", "tab-execution"),
         tab("version-control", "Version control", "git", "tab-version-control"),
-        tab("general", "General", "settings", "tab-project-general")
+        tab("shared-variables", "Shared variables", "braces", "tab-shared-variables")
       ])
+    ]
+  }
+];
+
+export const infraStackSections = (base: string): readonly ShellNavSection[] => [
+  {
+    items: [
+      { id: "overview", label: "Overview", icon: "layout-grid", path: `${base}/overview` },
+      { id: "runs", label: "Runs", icon: "activity", path: `${base}/runs` },
+      { id: "state", label: "State", icon: "archive", path: `${base}/state` },
+      { id: "variables", label: "Variables", icon: "braces", path: `${base}/variables` },
+      { id: "settings", label: "Settings", icon: "settings", path: `${base}/settings` }
     ]
   }
 ];
@@ -628,16 +639,9 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         id: "all-resources",
         label: "All resources",
         icon: "layers",
-        path: `${base}/access-bundles`,
+        path: `${base}/services`,
         search: allResourcesSearch,
         children: [
-          {
-            id: "all-access-bundles",
-            label: "Access bundles",
-            icon: "package",
-            path: `${base}/access-bundles`,
-            search: allResourcesSearch
-          },
           {
             id: "all-services",
             label: "Services",
@@ -650,6 +654,13 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
             label: "Skills",
             icon: "book",
             path: `${base}/skills`,
+            search: allResourcesSearch
+          },
+          {
+            id: "all-access-bundles",
+            label: "Access bundles",
+            icon: "package",
+            path: `${base}/access-bundles`,
             search: allResourcesSearch
           }
         ]
