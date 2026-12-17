@@ -111,12 +111,25 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     expect(creatorAccessRes.statusCode).toBe(200);
     const creatorAccess = JSON.parse(creatorAccessRes.payload) as {
       adminCount: number;
-      operatorCount: number;
-      callerCapabilities: { canEdit: boolean; canDelete: boolean; canManageAccess: boolean; role: string };
+      callerCapabilities: {
+        canRead: boolean;
+        canEdit: boolean;
+        canDelete: boolean;
+        canManageAccess: boolean;
+        isProjectAdmin: boolean;
+        isImplicitAdmin: boolean;
+      };
       grants: { id: string; role: string }[];
     };
     expect(creatorAccess.adminCount).toBe(1);
-    expect(creatorAccess.callerCapabilities.role).toBe("admin");
+    expect(creatorAccess.callerCapabilities).toEqual({
+      canRead: true,
+      canEdit: true,
+      canDelete: true,
+      canManageAccess: true,
+      isProjectAdmin: true,
+      isImplicitAdmin: false
+    });
 
     // 2. Member has implicit Read, cannot edit, cannot manage access.
     const memberRead = await testServer.inject({
@@ -191,7 +204,53 @@ describe("PKI per-resource access (PKI-618)", { timeout: 60_000 }, () => {
     expect(removeSoleDenied.statusCode).toBe(400);
     expect(removeSoleDenied.payload).toContain("At least one Admin must remain");
 
-    // 7. Removing Operator returns member to default Read.
+    // 7. POST on existing direct member refuses and directs caller to PATCH.
+    const duplicateGrantRes = await testServer.inject({
+      method: "POST",
+      url: `/api/v1/cert-manager/resource-access/certificate-authority/${ca.id}`,
+      headers: { authorization: `Bearer ${otherAdmin.token}` },
+      body: {
+        actorType: PkiResourceMemberKind.User,
+        actorId: member.userId,
+        role: ResourceMembershipRole.Admin
+      }
+    });
+    expect(duplicateGrantRes.statusCode).toBe(400);
+    expect(duplicateGrantRes.payload).toContain("Use PATCH to update their role");
+
+    // 8. Concurrent duplicate POST grants produce one 201 and one 400 (never 500).
+    const concurrentMember = await createProjectMemberUser({
+      label: "concurrent-member",
+      orgId,
+      projectId,
+      createdUserIds
+    });
+    const [raceA, raceB] = await Promise.all([
+      testServer.inject({
+        method: "POST",
+        url: `/api/v1/cert-manager/resource-access/certificate-authority/${ca.id}`,
+        headers: { authorization: `Bearer ${creatorToken}` },
+        body: {
+          actorType: PkiResourceMemberKind.User,
+          actorId: concurrentMember.userId,
+          role: ResourceMembershipRole.Operator
+        }
+      }),
+      testServer.inject({
+        method: "POST",
+        url: `/api/v1/cert-manager/resource-access/certificate-authority/${ca.id}`,
+        headers: { authorization: `Bearer ${creatorToken}` },
+        body: {
+          actorType: PkiResourceMemberKind.User,
+          actorId: concurrentMember.userId,
+          role: ResourceMembershipRole.Operator
+        }
+      })
+    ]);
+    const raceStatuses = [raceA.statusCode, raceB.statusCode].sort((a, b) => a - b);
+    expect(raceStatuses).toEqual([201, 400]);
+
+    // 9. Removing Operator returns member to default Read.
     const removeMember = await testServer.inject({
       method: "DELETE",
       url: `/api/v1/cert-manager/resource-access/certificate-authority/${ca.id}/${operatorGrantId}`,

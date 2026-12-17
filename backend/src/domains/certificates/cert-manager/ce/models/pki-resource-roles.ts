@@ -15,7 +15,6 @@ export enum PkiResourcePermissionActions {
   Read = "read",
   Edit = "edit",
   Delete = "delete",
-  Revoke = "revoke",
   ManageDeleteProtection = "manage-delete-protection",
   ManageAccess = "manage-access"
 }
@@ -59,14 +58,14 @@ const buildAdminRules = (resourceType: TPkiManagedResourceType): TPkiResourceRul
     PkiResourcePermissionActions.ManageAccess
   ];
   if (resourceType === ResourceType.CertificateAuthority) {
-    actions.push(PkiResourcePermissionActions.Revoke, PkiResourcePermissionActions.ManageDeleteProtection);
+    actions.push(PkiResourcePermissionActions.ManageDeleteProtection);
   }
   can(actions, subject);
   return rules;
 };
 
 // Product Admins can always view and open Manage Access (so they can add themselves as Admin or Operator),
-// but do not receive implicit Edit/Delete/Revoke on items they hold no grant on.
+// but do not receive implicit Edit/Delete on items they hold no grant on.
 const buildProjectAdminFallbackRules = (subject: PkiResourcePermissionSub): TPkiResourceRule[] => {
   const { can, rules } = new AbilityBuilder<MongoAbility<PkiResourcePermissionSet>>(createMongoAbility);
   can([PkiResourcePermissionActions.Read, PkiResourcePermissionActions.ManageAccess], subject);

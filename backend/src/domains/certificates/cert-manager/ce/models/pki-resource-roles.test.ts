@@ -21,7 +21,7 @@ describe("PkiResourceRoles", () => {
     ]);
   });
 
-  test("grants CA-specific Revoke and ManageDeleteProtection only on Admin for CertificateAuthority", () => {
+  test("grants CA-specific ManageDeleteProtection only on Admin for CertificateAuthority", () => {
     const caRoles = new PkiResourceRoles(ResourceType.CertificateAuthority);
     const adminGrant = Grant.restore({ slug: ResourceMembershipRole.Admin });
     const operatorGrant = Grant.restore({ slug: ResourceMembershipRole.Operator });
@@ -36,13 +36,14 @@ describe("PkiResourceRoles", () => {
       expect.arrayContaining([
         PkiResourcePermissionActions.Delete,
         PkiResourcePermissionActions.ManageAccess,
-        PkiResourcePermissionActions.Revoke,
         PkiResourcePermissionActions.ManageDeleteProtection
       ])
     );
 
     const policyRoles = new PkiResourceRoles(ResourceType.CertificatePolicy);
-    expect(policyRoles.rulesFor(adminGrant)[0]?.action).not.toContain(PkiResourcePermissionActions.Revoke);
+    expect(policyRoles.rulesFor(adminGrant)[0]?.action).not.toContain(
+      PkiResourcePermissionActions.ManageDeleteProtection
+    );
   });
 
   test("rejects custom roles and unknown built-in roles", () => {

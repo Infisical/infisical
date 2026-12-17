@@ -47,14 +47,11 @@ const PkiResourceCallerCapabilitiesSchema = z.object({
   canRead: z.boolean().describe("Whether the caller can read this resource."),
   canEdit: z.boolean().describe("Whether the caller can perform Operator-level edits on this resource."),
   canDelete: z.boolean().describe("Whether the caller can delete this resource."),
-  canRevoke: z.boolean().describe("Whether the caller can revoke this CA."),
-  canManageDeleteProtection: z.boolean().describe("Whether the caller can toggle delete protection on this CA."),
   canManageAccess: z.boolean().describe("Whether the caller can view and modify access grants on this resource."),
   isProjectAdmin: z.boolean().describe("Whether the caller is a Certificate Manager Product Admin."),
   isImplicitAdmin: z
     .boolean()
-    .describe("Whether the caller is a Product Admin without a direct Admin or Operator grant on this resource."),
-  role: z.enum(["read", "operator", "admin"]).describe("The caller's effective role on this resource.")
+    .describe("Whether the caller is a Product Admin with no grant on this resource (direct or through a group).")
 });
 
 const ResourceParamsSchema = z.object({
@@ -115,7 +112,6 @@ export const registerPkiResourceAccessRouter = async (server: FastifyZodProvider
       response: {
         200: z.object({
           adminCount: z.number().int().nonnegative().describe("Number of Admin grants on this resource."),
-          operatorCount: z.number().int().nonnegative().describe("Number of Operator grants on this resource."),
           callerCapabilities: PkiResourceCallerCapabilitiesSchema.describe("Caller permissions on this resource."),
           grants: z.array(PkiResourceAccessGrantSchema).describe("Direct Admin and Operator grants on this resource.")
         })
@@ -150,7 +146,7 @@ export const registerPkiResourceAccessRouter = async (server: FastifyZodProvider
       }),
       response: {
         201: z.object({
-          grant: PkiResourceAccessGrantSchema.describe("The created or updated resource access grant.")
+          grant: PkiResourceAccessGrantSchema.describe("The created resource access grant.")
         })
       }
     },
@@ -249,7 +245,8 @@ export const registerPkiResourceAccessRouter = async (server: FastifyZodProvider
     schema: {
       hide: false,
       operationId: "revokePkiResourceAccess",
-      description: "Remove an Admin or Operator role on a PKI resource, returning the member to default Read access.",
+      description:
+        "Remove a direct Admin or Operator grant on a PKI resource. If the member has no remaining role through a group, they fall back to default Read access.",
       tags: [ApiDocsTags.PkiCertificateAuthorities],
       params: MembershipParamsSchema,
       response: {

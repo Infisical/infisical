@@ -53,7 +53,8 @@ const buildService = (hasDeleteProtection: boolean) => {
       ),
       encryptWithKmsKey: vi.fn(async () => ({ plainText }: { plainText: Buffer }) => ({ cipherTextBlob: plainText }))
     },
-    orgPermissionService: { getOrgPermission: vi.fn(async () => ({ hasRole: () => true })) }
+    orgPermissionService: { getOrgPermission: vi.fn(async () => ({ hasRole: () => true })) },
+    pkiResourceAccessService: { grantCreatorFullAccess: vi.fn(async () => undefined) }
   } as never);
 
   return { service, createCa };

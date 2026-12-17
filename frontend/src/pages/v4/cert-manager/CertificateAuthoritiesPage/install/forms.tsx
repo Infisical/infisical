@@ -135,8 +135,8 @@ export const InternalInstallForm = ({
     parentMax === -1 ? PATH_LENGTH_OPTIONS : Array.from({ length: parentMax }, (_, index) => index);
 
   const emptyParentsDescription = isCompositeCa
-    ? "A composite CA needs a composite parent CA. Create a composite root CA first."
-    : "No active CA can sign this one. Create a root CA first.";
+    ? "No active composite parent CA available. You need Operator or Admin access on a composite parent CA, or create a composite root CA first."
+    : "No active parent CA available. You need Operator or Admin access on a parent CA, or create a root CA first.";
 
   return (
     <form

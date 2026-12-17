@@ -19,8 +19,10 @@ import {
 } from "@app/hooks/api/pkiResourceAccess/types";
 import type { SubscriptionPlan } from "@app/hooks/api/types";
 
+import { useDemoAccessState } from "../access/demo";
 import { demoCreatedCas } from "../certificate-authorities/demo";
 import { createFixtureStore, fixtureMutation } from "../fixture-store";
+import { demoMemberSeeds } from "../pki-applications/demo-store";
 import type { PkiPoliciesAdapter } from "./contract";
 
 const projectId = "internal-pki";
@@ -348,49 +350,81 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
     return ok({
       adminCount: grants.filter((g: TPkiResourceAccessGrant) => g.role === PkiResourceRole.Admin)
         .length,
-      operatorCount: grants.filter(
-        (g: TPkiResourceAccessGrant) => g.role === PkiResourceRole.Operator
-      ).length,
       callerCapabilities: {
         canRead: true,
         canEdit: true,
         canDelete: true,
-        canRevoke: true,
-        canManageDeleteProtection: true,
         canManageAccess: true,
         isProjectAdmin: true,
-        isImplicitAdmin: false,
-        role: "admin" as const
+        isImplicitAdmin: false
       },
       grants
     });
   },
-  useGrantResourceAccess: fixtureMutation((dto) => {
-    const now = new Date().toISOString();
-    let details: TPkiResourceAccessGrant["details"];
-    if (dto.actorType === PkiResourceMemberKind.User) {
-      details = { name: "Demo User", email: "member@acme.internal", username: "member" };
-    } else if (dto.actorType === PkiResourceMemberKind.Identity) {
-      details = { name: "terraform-pki", authMethod: "universal-auth" };
-    } else {
-      details = { name: "PKI Team", slug: "pki-team" };
-    }
-    const grant: TPkiResourceAccessGrant = {
-      id: crypto.randomUUID(),
-      actorType: dto.actorType,
-      actorId: dto.actorId,
-      role: dto.role,
-      details,
-      createdAt: now,
-      updatedAt: now
+  useGrantResourceAccess: () => {
+    const accessState = useDemoAccessState();
+    return {
+      isPending: false,
+      mutateAsync: async (dto) => {
+        const now = new Date().toISOString();
+        let details: TPkiResourceAccessGrant["details"] = null;
+        if (dto.actorType === PkiResourceMemberKind.User) {
+          const user = accessState.users.find((u) => u.id === dto.actorId);
+          if (user) {
+            const fullName = [user.firstName, user.lastName].filter(Boolean).join(" ");
+            details = {
+              name: fullName || user.email || user.username,
+              email: user.email,
+              username: user.username
+            };
+          } else {
+            const seedUser = demoMemberSeeds.users.find((u) => u.id === dto.actorId);
+            if (seedUser) {
+              details = { name: seedUser.name, email: seedUser.email, username: seedUser.email };
+            }
+          }
+        } else if (dto.actorType === PkiResourceMemberKind.Identity) {
+          const seedIdentity = demoMemberSeeds.identities.find((i) => i.id === dto.actorId);
+          const accessIdentity = accessState.identities.find((i) => i.id === dto.actorId);
+          const name = seedIdentity?.name ?? accessIdentity?.name;
+          if (name) {
+            details = {
+              name,
+              authMethod: accessIdentity?.authMethods[0] ?? null
+            };
+          }
+        } else {
+          const group = accessState.groups.find((g) => g.id === dto.actorId);
+          if (group) {
+            details = { name: group.name, slug: group.slug };
+          } else {
+            const seedGroup = demoMemberSeeds.groups.find((g) => g.id === dto.actorId);
+            if (seedGroup) {
+              details = {
+                name: seedGroup.name,
+                slug: seedGroup.name.toLowerCase().replace(/\s+/g, "-")
+              };
+            }
+          }
+        }
+        const grant: TPkiResourceAccessGrant = {
+          id: crypto.randomUUID(),
+          actorType: dto.actorType,
+          actorId: dto.actorId,
+          role: dto.role,
+          details,
+          createdAt: now,
+          updatedAt: now
+        };
+        const key = grantStoreKey(dto.resourceType, dto.resourceId);
+        demoResourceGrants.update((all) => {
+          const current = all[key] ?? [defaultDemoGrant()];
+          return { ...all, [key]: [...current, grant] };
+        });
+        return grant;
+      }
     };
-    const key = grantStoreKey(dto.resourceType, dto.resourceId);
-    demoResourceGrants.update((all) => {
-      const current = all[key] ?? [defaultDemoGrant()];
-      return { ...all, [key]: [...current, grant] };
-    });
-    return grant;
-  }),
+  },
   useUpdateResourceAccess: fixtureMutation((dto) => {
     const key = grantStoreKey(dto.resourceType, dto.resourceId);
     let updated: TPkiResourceAccessGrant | undefined;

@@ -17,7 +17,7 @@ import {
   userPrincipal
 } from "@app/domains/platform/organizations/ce/testing/actor-context-fixture";
 import { buildProjects } from "@app/domains/platform/projects/ce/testing/build-projects";
-import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
 
 import { pkiResourceAccessServiceFactory } from "./pki-resource-access-service";
 import { PkiResourceMemberKind } from "./pki-resource-access-types";
@@ -27,12 +27,14 @@ const arrange = () => {
   const org = actorOrg();
   const orgId = org.id;
   const projectId = projects.projectStore.add({ orgId, type: ProjectType.CertificateManager }).id;
+  const otherProjectId = projects.projectStore.add({ orgId, type: ProjectType.CertificateManager }).id;
   const adminUserId = randomUUID();
   const memberUserId = randomUUID();
   const secondMemberUserId = randomUUID();
   const identityId = randomUUID();
   const groupId = randomUUID();
   const caId = randomUUID();
+  const otherProjectCaId = randomUUID();
   const policyId = randomUUID();
   const profileId = randomUUID();
 
@@ -46,9 +48,12 @@ const arrange = () => {
     actorGrantsService: projects.actorGrantsService,
     pkiResourcePermissionService,
     certificateAuthorityDAL: {
-      findById: vi.fn(
-        async (id: string) => (id === caId ? { id: caId, projectId, name: "corp-root-ca" } : undefined) as never
-      )
+      findById: vi.fn(async (id: string) => {
+        if (id === caId) return { id: caId, projectId, name: "corp-root-ca" } as never;
+        if (id === otherProjectCaId)
+          return { id: otherProjectCaId, projectId: otherProjectId, name: "other-ca" } as never;
+        return undefined as never;
+      })
     },
     certificatePolicyDAL: {
       findById: vi.fn(
@@ -146,12 +151,14 @@ const arrange = () => {
     projects,
     orgId,
     projectId,
+    otherProjectId,
     adminUserId,
     memberUserId,
     secondMemberUserId,
     identityId,
     groupId,
     caId,
+    otherProjectCaId,
     policyId,
     profileId,
     accessService,
@@ -301,8 +308,17 @@ describe("pkiResourceAccessService", () => {
   });
 
   test("returns NotFoundError for cross-project or unknown resource IDs", async () => {
-    const { accessService, actorForUser, adminUserId, projectId, seedOrgAndProject } = arrange();
+    const { accessService, actorForUser, adminUserId, projectId, otherProjectCaId, seedOrgAndProject } = arrange();
     await seedOrgAndProject();
+
+    await expect(
+      accessService.listAccess({
+        actor: actorForUser(adminUserId),
+        projectId,
+        resourceType: ResourceType.CertificateAuthority,
+        resourceId: otherProjectCaId
+      })
+    ).rejects.toBeInstanceOf(NotFoundError);
 
     await expect(
       accessService.listAccess({
@@ -312,6 +328,93 @@ describe("pkiResourceAccessService", () => {
         resourceId: randomUUID()
       })
     ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  test("refuses POST grantAccess when the actor already has direct access and points to PATCH", async () => {
+    const { accessService, actorForUser, adminUserId, memberUserId, projectId, caId, seedOrgAndProject } = arrange();
+    await seedOrgAndProject();
+
+    await accessService.grantAccess({
+      actor: actorForUser(adminUserId),
+      projectId,
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: caId,
+      actorType: PkiResourceMemberKind.User,
+      actorId: memberUserId,
+      role: ResourceMembershipRole.Operator
+    });
+
+    await expect(
+      accessService.grantAccess({
+        actor: actorForUser(adminUserId),
+        projectId,
+        resourceType: ResourceType.CertificateAuthority,
+        resourceId: caId,
+        actorType: PkiResourceMemberKind.User,
+        actorId: memberUserId,
+        role: ResourceMembershipRole.Admin
+      })
+    ).rejects.toThrow(/already has direct access.*Use PATCH/);
+  });
+
+  test("translates Postgres 23505 unique violation on concurrent grantAccess into BadRequestError", async () => {
+    const { projects, accessService, actorForUser, adminUserId, memberUserId, projectId, caId, seedOrgAndProject } =
+      arrange();
+    await seedOrgAndProject();
+
+    vi.spyOn(projects.membershipService, "addMembers").mockRejectedValueOnce(
+      new DatabaseError({
+        name: "Insert membership",
+        error: Object.assign(new Error("duplicate key value violates unique constraint"), { code: "23505" })
+      })
+    );
+
+    await expect(
+      accessService.grantAccess({
+        actor: actorForUser(adminUserId),
+        projectId,
+        resourceType: ResourceType.CertificateAuthority,
+        resourceId: caId,
+        actorType: PkiResourceMemberKind.User,
+        actorId: memberUserId,
+        role: ResourceMembershipRole.Operator
+      })
+    ).rejects.toThrow(/already has direct access.*Use PATCH/);
+  });
+
+  test("refuses granting access to a group not in Certificate Manager with Product Admin guidance", async () => {
+    const { projects, accessService, actorForUser, adminUserId, groupId, orgId, projectId, caId } = arrange();
+    await projects.seed.membership({
+      scope: AccessScope.Organization,
+      orgId,
+      actor: { userId: adminUserId },
+      roles: [{ role: OrgMembershipRole.Member }]
+    });
+    await projects.seed.membership({
+      scope: AccessScope.Project,
+      orgId,
+      projectId,
+      actor: { userId: adminUserId },
+      roles: [{ role: ProjectMembershipRole.Admin }]
+    });
+    await projects.seed.membership({
+      scope: AccessScope.Organization,
+      orgId,
+      actor: { groupId },
+      roles: [{ role: OrgMembershipRole.Member }]
+    });
+
+    await expect(
+      accessService.grantAccess({
+        actor: actorForUser(adminUserId),
+        projectId,
+        resourceType: ResourceType.CertificateAuthority,
+        resourceId: caId,
+        actorType: PkiResourceMemberKind.Group,
+        actorId: groupId,
+        role: ResourceMembershipRole.Operator
+      })
+    ).rejects.toThrow(/Ask a Product Admin to add them to Certificate Manager under Access Control first/);
   });
 
   test("refuses re-granting access to a deactivated org member who still has a prior resource row", async () => {
@@ -452,7 +555,7 @@ describe("pkiResourceAccessService", () => {
         actorId: adminUserId,
         role: ResourceMembershipRole.Operator
       })
-    ).rejects.toThrow(/At least one Admin must remain/);
+    ).rejects.toThrow(/already has direct access.*Use PATCH/);
 
     await expect(
       accessService.updateAccess({

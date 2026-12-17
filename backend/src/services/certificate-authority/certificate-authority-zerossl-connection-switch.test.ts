@@ -39,6 +39,8 @@ const buildService = (storedType: CaType = CaType.ZEROSSL) => {
     },
     projectDAL: { findById: vi.fn(async () => ({ id: PROJECT_ID, orgId: ORG_ID })) },
     projectPermissionService: { getProjectPermission: vi.fn(async () => ({ assert: vi.fn() })) },
+    pkiResourcePermissionService: { getResourcePermission: vi.fn(async () => ({ can: () => true, assert: vi.fn() })) },
+    pkiResourceAccessService: { grantCreatorFullAccess: vi.fn(), deleteAllResourceGrants: vi.fn() },
     certificateRequestDAL: { hasPendingValidationRequestsForCa }
   } as never);
 };

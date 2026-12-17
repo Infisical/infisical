@@ -34,17 +34,13 @@ export type TPkiResourceCallerCapabilities = {
   canRead: boolean;
   canEdit: boolean;
   canDelete: boolean;
-  canRevoke: boolean;
-  canManageDeleteProtection: boolean;
   canManageAccess: boolean;
   isProjectAdmin: boolean;
   isImplicitAdmin: boolean;
-  role: "read" | "operator" | "admin";
 };
 
 export type TPkiResourceAccessSummary = {
   adminCount: number;
-  operatorCount: number;
   callerCapabilities: TPkiResourceCallerCapabilities;
   grants: TPkiResourceAccessGrant[];
 };

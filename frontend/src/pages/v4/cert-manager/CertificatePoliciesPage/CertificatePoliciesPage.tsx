@@ -54,7 +54,9 @@ const PolicyList = ({ orgId, projectId }: { orgId: string; projectId: string }) 
     limit: pageSize,
     offset: (page - 1) * pageSize
   });
-  const { data: myRoles } = pkiAdapter.useMyResourceRoles(PkiResourceType.CertificatePolicy);
+  const { data: myRoles, isPending: isLoadingRoles } = pkiAdapter.useMyResourceRoles(
+    PkiResourceType.CertificatePolicy
+  );
   const rows = data?.certificatePolicies ?? [];
   const total = data?.totalCount ?? 0;
   const canCreate = permission.can(
@@ -157,20 +159,26 @@ const PolicyList = ({ orgId, projectId }: { orgId: string; projectId: string }) 
           renderMenu: (policy) => {
             const role = myRoles?.rolesByResourceId[policy.id];
             const isProjectAdmin = Boolean(myRoles?.isProjectAdmin);
-            const editBlocked = myRoles
-              ? pkiRowEditBlock({
-                  resourceType: PkiResourceType.CertificatePolicy,
-                  role,
-                  isProjectAdmin
-                })
-              : blocked(ProjectPermissionCertificatePolicyActions.Edit, policy);
-            const deleteBlocked = myRoles
-              ? pkiRowDeleteBlock({
-                  resourceType: PkiResourceType.CertificatePolicy,
-                  role,
-                  isProjectAdmin
-                })
-              : blocked(ProjectPermissionCertificatePolicyActions.Delete, policy);
+            let editBlocked: string | undefined;
+            let deleteBlocked: string | undefined;
+            if (myRoles) {
+              editBlocked = pkiRowEditBlock({
+                resourceType: PkiResourceType.CertificatePolicy,
+                role,
+                isProjectAdmin
+              });
+              deleteBlocked = pkiRowDeleteBlock({
+                resourceType: PkiResourceType.CertificatePolicy,
+                role,
+                isProjectAdmin
+              });
+            } else if (isLoadingRoles) {
+              editBlocked = "Loading access...";
+              deleteBlocked = "Loading access...";
+            } else {
+              editBlocked = blocked(ProjectPermissionCertificatePolicyActions.Edit, policy);
+              deleteBlocked = blocked(ProjectPermissionCertificatePolicyActions.Delete, policy);
+            }
             return (
               <>
                 <DropdownMenuItem

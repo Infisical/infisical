@@ -1,13 +1,8 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { TPlanFeatures } from "@app/domains/platform/license/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
-import {
-  ProjectPermissionCertificateAuthorityActions,
-  ProjectPermissionSub
-} from "@app/domains/platform/projects/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { ForbiddenRequestError } from "@app/lib/errors";
 import { AppConnection } from "@app/services/app-connection/app-connection-enums";
@@ -93,17 +88,8 @@ const buildService = ({
     projectDAL: {
       findById: vi.fn(async () => ({ id: CA_PROJECT_ID, orgId: caProjectOrgId }))
     },
-    projectPermissionService: {
-      getProjectPermission: vi.fn(async () =>
-        Permission.fromRules({
-          rules: [
-            {
-              action: ProjectPermissionCertificateAuthorityActions.Edit,
-              subject: ProjectPermissionSub.CertificateAuthorities
-            }
-          ]
-        })
-      )
+    pkiResourcePermissionService: {
+      getResourcePermission: vi.fn(async () => ({ can: () => true, assert: vi.fn() }))
     },
     licenseService,
     appConnectionService,
@@ -120,13 +106,13 @@ const buildService = ({
     caSigningConfigDAL,
     appConnectionService,
     licenseService,
-    projectPermissionService: deps.projectPermissionService
+    pkiResourcePermissionService: deps.pkiResourcePermissionService
   };
 };
 
 describe("CA in another organization", () => {
   test("answers like a missing CA before checking permissions", async () => {
-    const { service, projectPermissionService, caSigningConfigDAL } = buildService({ caProjectOrgId: "org-2" });
+    const { service, pkiResourcePermissionService, caSigningConfigDAL } = buildService({ caProjectOrgId: "org-2" });
 
     await expect(
       service.createSigningConfig({
@@ -137,7 +123,7 @@ describe("CA in another organization", () => {
         ...actorFields
       })
     ).rejects.toThrow("Certificate authority with ID 'ca-1' not found.");
-    expect(projectPermissionService.getProjectPermission).not.toHaveBeenCalled();
+    expect(pkiResourcePermissionService.getResourcePermission).not.toHaveBeenCalled();
     expect(caSigningConfigDAL.create).not.toHaveBeenCalled();
   });
 });

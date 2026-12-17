@@ -84,7 +84,7 @@ export const registerGeneralCertificateAuthorityRouter = async (server: FastifyZ
           .enum(["true", "false"])
           .optional()
           .transform((val) => val === "true")
-          .describe("When true, return only certificate authorities the caller has Edit or Full Access on.")
+          .describe("When true, return only certificate authorities the caller has Admin or Operator on.")
       }),
       response: {
         200: z.object({

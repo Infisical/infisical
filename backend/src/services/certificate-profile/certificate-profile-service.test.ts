@@ -309,6 +309,17 @@ describe("CertificateProfileService", () => {
       externalCertificateAuthorityDAL: mockExternalCertificateAuthorityDAL,
       projectPermissionService: mockProjectPermissionService,
       applicationPermissionService: mockApplicationPermissionService,
+      pkiResourcePermissionService: {
+        getResourcePermission: vi.fn().mockResolvedValue(allowAll),
+        getEditableResourceIds: vi.fn().mockResolvedValue(new Set()),
+        getMyResourceRoles: vi.fn().mockResolvedValue({ isProjectAdmin: true, rolesByResourceId: {} }),
+        capabilitiesFromPermission: vi.fn(),
+        getCallerCapabilities: vi.fn()
+      },
+      pkiResourceAccessService: {
+        grantCreatorFullAccess: vi.fn(),
+        deleteAllResourceGrants: vi.fn()
+      },
       kmsDataKeyService: mockKmsService,
       kmsKeyService: mockKmsService,
       resourceMetadataDAL: mockResourceMetadataDAL,

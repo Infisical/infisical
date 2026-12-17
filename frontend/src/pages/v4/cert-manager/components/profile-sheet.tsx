@@ -990,7 +990,9 @@ export const CertificateProfileSheet = ({
   const { data: allAuthorities = [] } = useV4Adapter("certificates").useCertificateAuthorities();
   const { data: listedAuthorities = [] } = useV4Adapter("certificateAuthorities").useEditableCas();
   const [createdAuthorities, setCreatedAuthorities] = useState<TUnifiedCertificateAuthority[]>([]);
-  const currentCa = profile?.caId ? allAuthorities.find((ca) => ca.id === profile.caId) : undefined;
+  const isEdit = mode === "edit" && Boolean(profile);
+  const currentCa =
+    isEdit && profile?.caId ? allAuthorities.find((ca) => ca.id === profile.caId) : undefined;
   const authorities = [
     ...listedAuthorities,
     ...(currentCa && !listedAuthorities.some((listed) => listed.id === currentCa.id)
@@ -1008,9 +1010,10 @@ export const CertificateProfileSheet = ({
     editableOnly: true
   });
   const editablePolicies = editablePolicyList?.certificatePolicies ?? [];
-  const currentPolicy = profile?.certificatePolicyId
-    ? allPolicyList?.certificatePolicies.find((p) => p.id === profile.certificatePolicyId)
-    : undefined;
+  const currentPolicy =
+    isEdit && profile?.certificatePolicyId
+      ? allPolicyList?.certificatePolicies.find((p) => p.id === profile.certificatePolicyId)
+      : undefined;
   const policyList = {
     certificatePolicies: [
       ...editablePolicies,
@@ -1019,7 +1022,6 @@ export const CertificateProfileSheet = ({
         : [])
     ]
   };
-  const isEdit = mode === "edit" && Boolean(profile);
   const [initial] = useState(() =>
     profileDraftOf(profile, { clone: mode === "clone", initialSlug })
   );
@@ -1116,14 +1118,18 @@ export const CertificateProfileSheet = ({
   const validateIssuer = () =>
     report({
       caId:
-        draft.issuerType === IssuerType.CA && !draft.caId
+        draft.issuerType === IssuerType.CA &&
+        (!draft.caId || !authorities.some((ca) => ca.id === draft.caId))
           ? "Select a certificate authority."
           : undefined,
       template:
         externalAdcs && !draft.template.trim()
           ? `Select the ${isAzureAdcs ? "Azure ADCS" : "ADCS"} certificate template.`
           : undefined,
-      policyId: draft.policyId ? undefined : "Select a certificate policy."
+      policyId:
+        draft.policyId && policyList.certificatePolicies.some((p) => p.id === draft.policyId)
+          ? undefined
+          : "Select a certificate policy."
     });
   const validateDefaults = () => {
     const ttl = draft.defaults.ttlDays.trim();

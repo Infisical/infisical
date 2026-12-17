@@ -1,6 +1,16 @@
 import { useId, useMemo, useState } from "react";
 import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
-import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  DiscardChangesAlertDialog
+} from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
@@ -67,7 +77,7 @@ const ROLE_OPTIONS: Record<
       value: PkiResourceRole.Admin,
       label: "Admin",
       description:
-        "Everything in Operator, plus delete CA, toggle deletion protection, CA revocation, and Manage access."
+        "Everything in Operator, plus delete CA, toggle deletion protection, and Manage access."
     }
   ],
   [PkiResourceType.CertificatePolicy]: [
@@ -87,7 +97,7 @@ const ROLE_OPTIONS: Record<
     {
       value: PkiResourceRole.Operator,
       label: "Operator",
-      description: "Edit profile defaults, enrollment configuration, and rotate ACME EAB secrets."
+      description: "Edit profile defaults, enrollment configuration, and reveal ACME EAB secrets."
     },
     {
       value: PkiResourceRole.Admin,
@@ -212,6 +222,7 @@ const ManageResourceAccessSheet = ({
   const [adding, setAdding] = useState(false);
   const [selectedActorId, setSelectedActorId] = useState("");
   const [newRole, setNewRole] = useState<PkiResourceRole>(PkiResourceRole.Operator);
+  const [removingGrant, setRemovingGrant] = useState<TPkiResourceAccessGrant>();
 
   const { projectId } = useCertManagerProjectId(orgId);
   const { data: projectUsers = [], isPending: usersLoading } = accessAdapter.useProjectUsers(
@@ -316,14 +327,16 @@ const ManageResourceAccessSheet = ({
     }
   };
 
-  const handleRemove = async (grant: TPkiResourceAccessGrant) => {
+  const confirmRemove = async () => {
+    if (!removingGrant) return;
     try {
       await revokeMutation.mutateAsync({
         resourceType,
         resourceId,
-        membershipId: grant.id
+        membershipId: removingGrant.id
       });
       saved("Removed role");
+      setRemovingGrant(undefined);
     } catch (error) {
       failed("Could not remove role", error);
     }
@@ -456,6 +469,7 @@ const ManageResourceAccessSheet = ({
                         onClick={() => {
                           setAdding(false);
                           setSelectedActorId("");
+                          setNewRole(PkiResourceRole.Operator);
                         }}
                       >
                         Cancel
@@ -552,7 +566,7 @@ const ManageResourceAccessSheet = ({
                                 <DropdownMenuItem
                                   variant="destructive"
                                   disabledReason={soleReason}
-                                  onSelect={() => handleRemove(grant)}
+                                  onSelect={() => setRemovingGrant(grant)}
                                 >
                                   <Icon name="trash" />
                                   Remove
@@ -584,6 +598,36 @@ const ManageResourceAccessSheet = ({
         {...discardDialogProps}
         description="Your unsaved member selection will be lost."
       />
+      <AlertDialog
+        open={Boolean(removingGrant)}
+        onOpenChange={(nextOpen) =>
+          !nextOpen && !revokeMutation.isPending && setRemovingGrant(undefined)
+        }
+      >
+        <AlertDialogContent tone="danger" pending={revokeMutation.isPending}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {`Remove ${removingGrant ? grantTitle(removingGrant) : "member"}?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {`They will lose their ${removingGrant?.role === PkiResourceRole.Admin ? "Admin" : "Operator"} role on this ${RESOURCE_LABEL[resourceType]} and revert to Read access.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={revokeMutation.isPending}
+              onClick={(event) => {
+                event.preventDefault();
+                confirmRemove();
+              }}
+            >
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 };

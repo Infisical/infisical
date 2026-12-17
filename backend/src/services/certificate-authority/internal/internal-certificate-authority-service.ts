@@ -207,8 +207,8 @@ type TInternalCertificateAuthorityServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   projectPermissionService: TProjectPermissionService;
-  pkiResourcePermissionService?: TPkiResourcePermissionService;
-  pkiResourceAccessService?: Pick<TPkiResourceAccessService, "grantCreatorFullAccess" | "deleteAllResourceGrants">;
+  pkiResourcePermissionService: TPkiResourcePermissionService;
+  pkiResourceAccessService: Pick<TPkiResourceAccessService, "grantCreatorFullAccess" | "deleteAllResourceGrants">;
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   caSigningConfigDAL: Pick<TCaSigningConfigDALFactory, "findByCaId" | "create" | "deleteById" | "transaction">;
@@ -267,30 +267,21 @@ export const internalCertificateAuthorityServiceFactory = ({
     actor,
     ca,
     action,
-    legacyAction,
     deniedMessage
   }: {
     actor: TActorContext;
-    ca: { id: string; projectId: string; name: string };
+    ca: { id: string; projectId: string };
     action: PkiResourcePermissionActions;
-    legacyAction: ProjectPermissionCertificateAuthorityActions;
     deniedMessage?: string;
   }) =>
     assertPkiResourceAccess({
       pkiResourcePermissionService,
-      projectPermissionService,
       actor,
       projectId: ca.projectId,
       resourceType: ResourceType.CertificateAuthority,
       resourceId: ca.id,
       action,
-      deniedMessage,
-      legacyFallback: (permission) =>
-        permission.assert({
-          action: legacyAction,
-          subject: ProjectPermissionSub.CertificateAuthorities,
-          fields: { name: ca.name }
-        })
+      deniedMessage
     });
 
   const $validatePqcLicense = (keyAlgorithm: string, projectId: string) =>
@@ -734,18 +725,16 @@ export const internalCertificateAuthorityServiceFactory = ({
         );
 
         const creatorActor = dto.isInternal ? dto.creatorActor : dto.actor;
-        if (pkiResourceAccessService && creatorActor) {
-          await pkiResourceAccessService.grantCreatorFullAccess(
-            {
-              orgId: creatorActor.org.id,
-              projectId,
-              resourceType: ResourceType.CertificateAuthority,
-              resourceId: ca.id,
-              actor: creatorActor
-            },
-            tx
-          );
-        }
+        await pkiResourceAccessService.grantCreatorFullAccess(
+          {
+            orgId: creatorActor.org.id,
+            projectId,
+            resourceType: ResourceType.CertificateAuthority,
+            resourceId: ca.id,
+            actor: creatorActor
+          },
+          tx
+        );
 
         return certificateAuthorityDAL.findByIdWithAssociatedCa(ca.id, tx);
       });
@@ -771,8 +760,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     await $assertCaAccess({
       actor,
       ca,
-      action: PkiResourcePermissionActions.Read,
-      legacyAction: ProjectPermissionCertificateAuthorityActions.Read
+      action: PkiResourcePermissionActions.Read
     });
 
     return expandInternalCa(ca);
@@ -800,15 +788,13 @@ export const internalCertificateAuthorityServiceFactory = ({
       await $assertCaAccess({
         actor: dto.actor,
         ca,
-        action: PkiResourcePermissionActions.Edit,
-        legacyAction: ProjectPermissionCertificateAuthorityActions.Edit
+        action: PkiResourcePermissionActions.Edit
       });
       if (hasDeleteProtection !== undefined && hasDeleteProtection !== ca.hasDeleteProtection) {
         await $assertCaAccess({
           actor: dto.actor,
           ca,
-          action: PkiResourcePermissionActions.ManageDeleteProtection,
-          legacyAction: ProjectPermissionCertificateAuthorityActions.Edit
+          action: PkiResourcePermissionActions.ManageDeleteProtection
         });
       }
     }
@@ -899,8 +885,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     await $assertCaAccess({
       actor,
       ca,
-      action: PkiResourcePermissionActions.Delete,
-      legacyAction: ProjectPermissionCertificateAuthorityActions.Delete
+      action: PkiResourcePermissionActions.Delete
     });
 
     assertCaNotDeleteProtected(ca);
@@ -934,8 +919,7 @@ export const internalCertificateAuthorityServiceFactory = ({
       await $assertCaAccess({
         actor,
         ca,
-        action: PkiResourcePermissionActions.Edit,
-        legacyAction: ProjectPermissionCertificateAuthorityActions.Create
+        action: PkiResourcePermissionActions.Edit
       });
     }
     if (!ca.internalCa?.id) throw caTypeMismatchError(caId, CaType.INTERNAL);
@@ -995,8 +979,7 @@ export const internalCertificateAuthorityServiceFactory = ({
       await $assertCaAccess({
         actor: actor!,
         ca,
-        action: PkiResourcePermissionActions.Edit,
-        legacyAction: ProjectPermissionCertificateAuthorityActions.IssueCACertificate
+        action: PkiResourcePermissionActions.Edit
       });
     }
 
@@ -1265,8 +1248,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     await $assertCaAccess({
       actor,
       ca,
-      action: PkiResourcePermissionActions.Read,
-      legacyAction: ProjectPermissionCertificateAuthorityActions.Read
+      action: PkiResourcePermissionActions.Read
     });
 
     const caCertChains = await getCaCertChains({
@@ -1318,8 +1300,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     await $assertCaAccess({
       actor,
       ca,
-      action: PkiResourcePermissionActions.Read,
-      legacyAction: ProjectPermissionCertificateAuthorityActions.Read
+      action: PkiResourcePermissionActions.Read
     });
 
     const { caCert, caCertChain, serialNumber } = await getCaCertChain({
@@ -1403,8 +1384,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     await $assertCaAccess({
       actor,
       ca,
-      action: PkiResourcePermissionActions.Read,
-      legacyAction: ProjectPermissionCertificateAuthorityActions.Read
+      action: PkiResourcePermissionActions.Read
     });
 
     const caCert = await certificateAuthorityCertDAL.findOne({
@@ -1528,8 +1508,7 @@ export const internalCertificateAuthorityServiceFactory = ({
       await $assertCaAccess({
         actor,
         ca,
-        action: PkiResourcePermissionActions.Edit,
-        legacyAction: ProjectPermissionCertificateAuthorityActions.SignIntermediate
+        action: PkiResourcePermissionActions.Edit
       });
     }
 
@@ -1670,8 +1649,7 @@ export const internalCertificateAuthorityServiceFactory = ({
       await $assertCaAccess({
         actor,
         ca,
-        action: PkiResourcePermissionActions.Edit,
-        legacyAction: ProjectPermissionCertificateAuthorityActions.Create
+        action: PkiResourcePermissionActions.Edit
       });
     }
     if (!ca.internalCa?.id) throw caTypeMismatchError(caId, CaType.INTERNAL);
@@ -1930,7 +1908,6 @@ export const internalCertificateAuthorityServiceFactory = ({
       actor,
       ca: intermediateCa,
       action: PkiResourcePermissionActions.Edit,
-      legacyAction: ProjectPermissionCertificateAuthorityActions.IssueCACertificate,
       deniedMessage: `You need Admin or Operator access on intermediate certificate authority '${intermediateCa.name}' to generate its certificate. Request access or add yourself through Manage Access on '${intermediateCa.name}'.`
     });
 
@@ -1938,7 +1915,6 @@ export const internalCertificateAuthorityServiceFactory = ({
       actor,
       ca: parentCa,
       action: PkiResourcePermissionActions.Edit,
-      legacyAction: ProjectPermissionCertificateAuthorityActions.SignIntermediate,
       deniedMessage: `You need Admin or Operator access on parent certificate authority '${parentCa.name}' to sign an intermediate certificate. Request access or add yourself through Manage Access on '${parentCa.name}'.`
     });
 
@@ -2994,8 +2970,7 @@ export const internalCertificateAuthorityServiceFactory = ({
     await $assertCaAccess({
       actor,
       ca,
-      action: PkiResourcePermissionActions.Edit,
-      legacyAction: ProjectPermissionCertificateAuthorityActions.IssueCACertificate
+      action: PkiResourcePermissionActions.Edit
     });
 
     await $validatePqcLicense(ca.internalCa.keyAlgorithm, ca.projectId);

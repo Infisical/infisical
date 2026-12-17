@@ -4,6 +4,7 @@ import { AccessScope, RESOURCE_SCOPE, ResourceMembershipRole, ResourceType } fro
 import {
   PKI_RESOURCE_PERMISSION_SUB,
   PkiResourcePermissionActions,
+  PkiResourcePermissionService,
   TPkiManagedResourceType,
   TPkiResourcePermissionService,
   TPkiResourceRole
@@ -21,7 +22,9 @@ import {
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { ActorType } from "@app/lib/auth/actor-types";
+import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { TCertificatePolicyDALFactory } from "@app/services/certificate-policy/certificate-policy-dal";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
@@ -259,10 +262,7 @@ export const pkiResourceAccessServiceFactory = ({
       subject: PKI_RESOURCE_PERMISSION_SUB[resourceType]
     });
 
-    const callerCapabilities = await pkiResourcePermissionService.getCallerCapabilities(
-      { actor, projectId, resourceType, resourceId: normalizedResourceId },
-      { readFrom: ReadFrom.Primary }
-    );
+    const callerCapabilities = PkiResourcePermissionService.capabilitiesFromPermission(resourceType, permission);
 
     const memberships = await membershipService.listMembers(
       {
@@ -285,11 +285,9 @@ export const pkiResourceAccessServiceFactory = ({
     }
 
     const adminCount = grants.filter((g) => g.role === ResourceMembershipRole.Admin).length;
-    const operatorCount = grants.filter((g) => g.role === ResourceMembershipRole.Operator).length;
 
     return {
       adminCount,
-      operatorCount,
       callerCapabilities,
       grants
     };
@@ -350,7 +348,7 @@ export const pkiResourceAccessServiceFactory = ({
       );
       if (!groupProjectMembership?.isActive) {
         throw new BadRequestError({
-          message: `This group can't be added here yet. Grant them access under Access Control first, then assign them to this ${PKI_RESOURCE_LABELS[resourceType].singular}.`
+          message: `This group can't be added here yet. Ask a Product Admin to add them to Certificate Manager under Access Control first, then assign them to this ${PKI_RESOURCE_LABELS[resourceType].singular}.`
         });
       }
     } else {
@@ -383,19 +381,15 @@ export const pkiResourceAccessServiceFactory = ({
       }
     }
 
+    const alreadyDirectMemberMessage = `This member already has direct access to this ${PKI_RESOURCE_LABELS[resourceType].singular}. Use PATCH to update their role.`;
+
     const existing = await membershipService.getMember(scope, targetActor, { readFrom: ReadFrom.Primary });
-    let saved: Membership;
     if (existing) {
-      const res = await membershipService.changeMembership({
-        membershipId: existing.id,
-        roles: [roleInput],
-        builtInRoles: BUILTIN_PKI_RESOURCE_ROLES,
-        plan: { customRoles: false, temporaryAccess: false },
-        isActive: true,
-        mustRetainRole: buildRetainAdmin({ projectId, resourceType, resourceId: normalizedResourceId })
-      });
-      saved = res.membership;
-    } else {
+      throw new BadRequestError({ message: alreadyDirectMemberMessage });
+    }
+
+    let saved: Membership;
+    try {
       const { added } = await membershipService.addMembers({
         scope,
         actors: [targetActor],
@@ -407,6 +401,11 @@ export const pkiResourceAccessServiceFactory = ({
       });
       const [firstAdded] = added;
       saved = firstAdded;
+    } catch (err) {
+      if (hasPostgresErrorCode(err, DatabaseErrorCode.UniqueViolation)) {
+        throw new BadRequestError({ message: alreadyDirectMemberMessage });
+      }
+      throw err;
     }
 
     const details = await $buildDetailsMap([saved]);

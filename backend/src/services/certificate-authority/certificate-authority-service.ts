@@ -213,8 +213,8 @@ type TCertificateAuthorityServiceFactoryDep = {
   projectDAL: Pick<TProjectDALFactory, "findById">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   projectPermissionService: TProjectPermissionService;
-  pkiResourcePermissionService?: TPkiResourcePermissionService;
-  pkiResourceAccessService?: Pick<TPkiResourceAccessService, "grantCreatorFullAccess" | "deleteAllResourceGrants">;
+  pkiResourcePermissionService: TPkiResourcePermissionService;
+  pkiResourceAccessService: Pick<TPkiResourceAccessService, "grantCreatorFullAccess" | "deleteAllResourceGrants">;
   certificateDAL: Pick<
     TCertificateDALFactory,
     | "create"
@@ -481,28 +481,19 @@ export const certificateAuthorityServiceFactory = ({
   const $assertCaAccess = ({
     actor,
     ca,
-    action,
-    legacyAction
+    action
   }: {
     actor: TActorContext;
-    ca: { id: string; projectId: string; name: string };
+    ca: { id: string; projectId: string };
     action: PkiResourcePermissionActions;
-    legacyAction: ProjectPermissionCertificateAuthorityActions;
   }) =>
     assertPkiResourceAccess({
       pkiResourcePermissionService,
-      projectPermissionService,
       actor,
       projectId: ca.projectId,
       resourceType: ResourceType.CertificateAuthority,
       resourceId: ca.id,
-      action,
-      legacyFallback: (permission) =>
-        permission.assert({
-          action: legacyAction,
-          subject: ProjectPermissionSub.CertificateAuthorities,
-          fields: { name: ca.name }
-        })
+      action
     });
 
   const $grantExternalCaCreatorAccess = async <T extends { id: string }>(
@@ -510,20 +501,18 @@ export const certificateAuthorityServiceFactory = ({
     projectId: string,
     actor: TActorContext
   ): Promise<T> => {
-    if (pkiResourceAccessService) {
-      await certificateAuthorityDAL.transaction(async (tx) => {
-        await pkiResourceAccessService.grantCreatorFullAccess(
-          {
-            orgId: actor.org.id,
-            projectId,
-            resourceType: ResourceType.CertificateAuthority,
-            resourceId: created.id,
-            actor
-          },
-          tx
-        );
-      });
-    }
+    await certificateAuthorityDAL.transaction(async (tx) => {
+      await pkiResourceAccessService.grantCreatorFullAccess(
+        {
+          orgId: actor.org.id,
+          projectId,
+          resourceType: ResourceType.CertificateAuthority,
+          resourceId: created.id,
+          actor
+        },
+        tx
+      );
+    });
     return created;
   };
 
@@ -886,7 +875,7 @@ export const certificateAuthorityServiceFactory = ({
   };
 
   const listCertificateAuthoritiesByProjectId = async (
-    { projectId, type, editableOnly }: { projectId: string; type: CaType; editableOnly?: boolean },
+    { projectId, type }: { projectId: string; type: CaType },
     actor: TActorContext
   ) => {
     const permission = await projectPermissionService.getProjectPermission({
@@ -899,18 +888,6 @@ export const certificateAuthorityServiceFactory = ({
       action: ProjectPermissionCertificateAuthorityActions.Read,
       subject: ProjectPermissionSub.CertificateAuthorities
     });
-
-    const editableIds =
-      editableOnly && pkiResourcePermissionService
-        ? await pkiResourcePermissionService.getEditableResourceIds({
-            actor,
-            projectId,
-            resourceType: ResourceType.CertificateAuthority
-          })
-        : null;
-
-    const filterEditable = <T extends { id: string }>(items: T[]): T[] =>
-      editableIds ? items.filter((item) => editableIds.has(item.id)) : items;
 
     const permissionFilters = getProcessedPermissionRules(
       permission.toAbility(),
@@ -933,68 +910,66 @@ export const certificateAuthorityServiceFactory = ({
         : [];
       const secretByCaId = new Map(caSecrets.map((caSecret) => [caSecret.caId, caSecret]));
 
-      return filterEditable(
-        cas
-          .filter((ca): ca is typeof ca & { internalCa: NonNullable<typeof ca.internalCa> } => Boolean(ca.internalCa))
-          .map((ca) => {
-            const caSecret = secretByCaId.get(ca.id);
-            return {
-              id: ca.id,
-              type,
-              enableDirectIssuance: ca.enableDirectIssuance,
-              hasDeleteProtection: ca.hasDeleteProtection,
-              name: ca.name,
-              projectId: ca.projectId,
-              configuration: {
-                ...ca.internalCa,
-                keySource: caSecret?.keySource,
-                externalKeyId: caSecret?.externalKeyId ?? undefined,
-                postQuantumExternalKeyId: caSecret?.postQuantumExternalKeyId ?? undefined
-              },
-              status: ca.status
-            };
-          })
-      ) as TCertificateAuthority[];
+      return cas
+        .filter((ca): ca is typeof ca & { internalCa: NonNullable<typeof ca.internalCa> } => Boolean(ca.internalCa))
+        .map((ca) => {
+          const caSecret = secretByCaId.get(ca.id);
+          return {
+            id: ca.id,
+            type,
+            enableDirectIssuance: ca.enableDirectIssuance,
+            hasDeleteProtection: ca.hasDeleteProtection,
+            name: ca.name,
+            projectId: ca.projectId,
+            configuration: {
+              ...ca.internalCa,
+              keySource: caSecret?.keySource,
+              externalKeyId: caSecret?.externalKeyId ?? undefined,
+              postQuantumExternalKeyId: caSecret?.postQuantumExternalKeyId ?? undefined
+            },
+            status: ca.status
+          };
+        }) as TCertificateAuthority[];
     }
 
     if (type === CaType.ACME) {
-      return filterEditable(await acmeFns.listCertificateAuthorities({ projectId, permissionFilters }));
+      return acmeFns.listCertificateAuthorities({ projectId, permissionFilters });
     }
 
     if (type === CaType.AZURE_AD_CS) {
-      return filterEditable(await azureAdCsFns.listCertificateAuthorities({ projectId, permissionFilters }));
+      return azureAdCsFns.listCertificateAuthorities({ projectId, permissionFilters });
     }
 
     if (type === CaType.ADCS) {
-      return filterEditable(await adcsFns.listCertificateAuthorities({ projectId, permissionFilters }));
+      return adcsFns.listCertificateAuthorities({ projectId, permissionFilters });
     }
 
     if (type === CaType.AWS_PCA) {
-      return filterEditable(await awsPcaFns.listCertificateAuthorities({ projectId, permissionFilters }));
+      return awsPcaFns.listCertificateAuthorities({ projectId, permissionFilters });
     }
 
     if (type === CaType.GCP_CAS) {
-      return filterEditable(await gcpCasFns.listCertificateAuthorities({ projectId, permissionFilters }));
+      return gcpCasFns.listCertificateAuthorities({ projectId, permissionFilters });
     }
 
     if (type === CaType.DIGICERT) {
-      return filterEditable(await digicertFns.listCertificateAuthorities({ projectId, permissionFilters }));
+      return digicertFns.listCertificateAuthorities({ projectId, permissionFilters });
     }
 
     if (type === CaType.GODADDY) {
-      return filterEditable(await godaddyFns.listCertificateAuthorities({ projectId, permissionFilters }));
+      return godaddyFns.listCertificateAuthorities({ projectId, permissionFilters });
     }
 
     if (type === CaType.ZEROSSL) {
-      return filterEditable(await zerosslFns.listCertificateAuthorities({ projectId, permissionFilters }));
+      return zerosslFns.listCertificateAuthorities({ projectId, permissionFilters });
     }
 
     if (type === CaType.AWS_ACM_PUBLIC_CA) {
-      return filterEditable(await awsAcmPublicCaFns.listCertificateAuthorities({ projectId, permissionFilters }));
+      return awsAcmPublicCaFns.listCertificateAuthorities({ projectId, permissionFilters });
     }
 
     if (type === CaType.VENAFI_TPP) {
-      return filterEditable(await venafiTppFns.listCertificateAuthorities({ projectId, permissionFilters }));
+      return venafiTppFns.listCertificateAuthorities({ projectId, permissionFilters });
     }
 
     throw unsupportedCaTypeError(type);
@@ -1039,15 +1014,13 @@ export const certificateAuthorityServiceFactory = ({
     await $assertCaAccess({
       actor,
       ca: certificateAuthority,
-      action: PkiResourcePermissionActions.Edit,
-      legacyAction: ProjectPermissionCertificateAuthorityActions.Edit
+      action: PkiResourcePermissionActions.Edit
     });
     if (typeof hasDeleteProtection === "boolean" && hasDeleteProtection !== certificateAuthority.hasDeleteProtection) {
       await $assertCaAccess({
         actor,
         ca: certificateAuthority,
-        action: PkiResourcePermissionActions.ManageDeleteProtection,
-        legacyAction: ProjectPermissionCertificateAuthorityActions.Edit
+        action: PkiResourcePermissionActions.ManageDeleteProtection
       });
     }
 
@@ -1235,8 +1208,7 @@ export const certificateAuthorityServiceFactory = ({
     await $assertCaAccess({
       actor,
       ca: certificateAuthority,
-      action: PkiResourcePermissionActions.Delete,
-      legacyAction: ProjectPermissionCertificateAuthorityActions.Delete
+      action: PkiResourcePermissionActions.Delete
     });
 
     if (!certificateAuthority.internalCa?.id && type === CaType.INTERNAL) {
@@ -1340,8 +1312,7 @@ export const certificateAuthorityServiceFactory = ({
     await $assertCaAccess({
       actor,
       ca: certificateAuthority,
-      action: PkiResourcePermissionActions.Edit,
-      legacyAction: ProjectPermissionCertificateAuthorityActions.Edit
+      action: PkiResourcePermissionActions.Edit
     });
 
     if (type === CaType.INTERNAL) {
@@ -1501,8 +1472,7 @@ export const certificateAuthorityServiceFactory = ({
     await $assertCaAccess({
       actor,
       ca: certificateAuthority,
-      action: PkiResourcePermissionActions.Delete,
-      legacyAction: ProjectPermissionCertificateAuthorityActions.Delete
+      action: PkiResourcePermissionActions.Delete
     });
 
     if (!certificateAuthority.internalCa?.id && type === CaType.INTERNAL) {

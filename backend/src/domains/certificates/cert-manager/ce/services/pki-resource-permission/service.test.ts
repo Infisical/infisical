@@ -123,16 +123,13 @@ describe("PkiResourcePermissionService", () => {
       canRead: true,
       canEdit: false,
       canDelete: false,
-      canRevoke: false,
-      canManageDeleteProtection: false,
       canManageAccess: false,
       isProjectAdmin: false,
-      isImplicitAdmin: false,
-      role: "read"
+      isImplicitAdmin: false
     });
   });
 
-  test("gives an unowned Product Admin Read + ManageAccess only (no implicit Edit/Delete/Revoke)", async () => {
+  test("gives an unowned Product Admin Read + ManageAccess only (no implicit Edit/Delete)", async () => {
     const { service, userActor, userId, projectId, addProjectRole } = arrange();
     await addProjectRole({ userId }, ProjectMembershipRole.Admin);
     const resourceId = randomUUID();
@@ -148,16 +145,13 @@ describe("PkiResourcePermissionService", () => {
       canRead: true,
       canEdit: false,
       canDelete: false,
-      canRevoke: false,
-      canManageDeleteProtection: false,
       canManageAccess: true,
       isProjectAdmin: true,
-      isImplicitAdmin: true,
-      role: "read"
+      isImplicitAdmin: true
     });
   });
 
-  test("gives a Member with Operator role Read + Edit, not Delete/Revoke/DeleteProtection/ManageAccess", async () => {
+  test("gives a Member with Operator role Read + Edit, not Delete/ManageAccess", async () => {
     const { service, userActor, userId, projectId, addProjectRole, addResourceGrant } = arrange();
     await addProjectRole({ userId }, ProjectMembershipRole.Member);
     const resourceId = randomUUID();
@@ -175,13 +169,14 @@ describe("PkiResourcePermissionService", () => {
       resourceId
     });
 
-    expect(caps.canRead).toBe(true);
-    expect(caps.canEdit).toBe(true);
-    expect(caps.canDelete).toBe(false);
-    expect(caps.canRevoke).toBe(false);
-    expect(caps.canManageDeleteProtection).toBe(false);
-    expect(caps.canManageAccess).toBe(false);
-    expect(caps.role).toBe("operator");
+    expect(caps).toEqual({
+      canRead: true,
+      canEdit: true,
+      canDelete: false,
+      canManageAccess: false,
+      isProjectAdmin: false,
+      isImplicitAdmin: false
+    });
   });
 
   test("grants a user Admin capabilities and editable IDs through a Group resource grant", async () => {
@@ -205,7 +200,6 @@ describe("PkiResourcePermissionService", () => {
     expect(caps.canEdit).toBe(true);
     expect(caps.canDelete).toBe(true);
     expect(caps.canManageAccess).toBe(true);
-    expect(caps.role).toBe("admin");
 
     const editableIds = await service.getEditableResourceIds({
       actor: userActor(),
@@ -236,10 +230,7 @@ describe("PkiResourcePermissionService", () => {
     expect(caps.canRead).toBe(true);
     expect(caps.canEdit).toBe(true);
     expect(caps.canDelete).toBe(true);
-    expect(caps.canRevoke).toBe(true);
-    expect(caps.canManageDeleteProtection).toBe(true);
     expect(caps.canManageAccess).toBe(true);
-    expect(caps.role).toBe("admin");
   });
 
   test("refuses an org member who is not in the Certificate Manager project and has no resource grant", async () => {

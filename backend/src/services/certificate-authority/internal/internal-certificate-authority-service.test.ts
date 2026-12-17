@@ -87,6 +87,8 @@ const buildService = ({
     internalCertificateAuthorityDAL,
     projectDAL: { findById: vi.fn(async () => ({ id: PROJECT_ID, orgId: "org-1" })) },
     projectPermissionService: { getProjectPermission: vi.fn(async () => ({ assert: vi.fn() })) },
+    pkiResourcePermissionService: { getResourcePermission: vi.fn(async () => ({ can: () => true, assert: vi.fn() })) },
+    pkiResourceAccessService: { grantCreatorFullAccess: vi.fn(), deleteAllResourceGrants: vi.fn() },
     certificateProfileDAL: { findByCaId: vi.fn(async () => []) },
     licenseService: new FakeLicenseService().setPlan("org-1", {
       caCrl,

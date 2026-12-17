@@ -181,6 +181,17 @@ describe("CertificatePolicyService", () => {
       certificatePolicyDAL: mockCertificatePolicyDAL as TCertificatePolicyDALFactory,
       projectPermissionService: mockProjectPermissionService as never,
       applicationPermissionService: mockCertManagerDomain as never,
+      pkiResourcePermissionService: {
+        getResourcePermission: vi.fn().mockResolvedValue(mockPermission),
+        getEditableResourceIds: vi.fn().mockResolvedValue(new Set()),
+        getMyResourceRoles: vi.fn().mockResolvedValue({ isProjectAdmin: true, rolesByResourceId: {} }),
+        capabilitiesFromPermission: vi.fn(),
+        getCallerCapabilities: vi.fn()
+      },
+      pkiResourceAccessService: {
+        grantCreatorFullAccess: vi.fn(),
+        deleteAllResourceGrants: vi.fn()
+      },
       projectDAL: mockProjectDAL
     });
   });
@@ -254,6 +265,7 @@ describe("CertificatePolicyService", () => {
     });
 
     it("allows signature-only keys with signing usages, and mixed allowlists with encipherment", async () => {
+      mockCertificatePolicyDAL.create.mockResolvedValue(sampleTemplate);
       await expect(
         service.createPolicy({
           ...mockActor,

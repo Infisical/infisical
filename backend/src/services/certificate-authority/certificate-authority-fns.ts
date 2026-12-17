@@ -1139,7 +1139,7 @@ export const deleteCaAndReleaseExternalKey = async ({
   caId: string;
   caName: string;
   projectId: string;
-  orgId?: string;
+  orgId: string;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     "delete" | "find" | "findById" | "primaryNode" | "transaction"
@@ -1147,7 +1147,7 @@ export const deleteCaAndReleaseExternalKey = async ({
   certificateAuthoritySecretDAL: Pick<TCertificateAuthoritySecretDALFactory, "findOne" | "primaryNode">;
   caKeySourceService: Pick<TCaKeySourceServiceFactory, "describeKey" | "prepareKeyReleases">;
   alertLifecycleService: Pick<TAlertLifecycleService, "within">;
-  pkiResourceAccessService?: Pick<TPkiResourceAccessService, "deleteAllResourceGrants">;
+  pkiResourceAccessService: Pick<TPkiResourceAccessService, "deleteAllResourceGrants">;
 }) => {
   const caSecret = await certificateAuthoritySecretDAL.findOne({ caId }, certificateAuthoritySecretDAL.primaryNode());
   const keyDetails = await caKeySourceService.describeKey(caSecret);
@@ -1161,17 +1161,15 @@ export const deleteCaAndReleaseExternalKey = async ({
       .delete({ id: caId, hasDeleteProtection: false }, tx)
       .catch(rethrowCaDeleteError);
     if (deleted) {
-      if (pkiResourceAccessService && orgId) {
-        await pkiResourceAccessService.deleteAllResourceGrants(
-          {
-            orgId,
-            projectId,
-            resourceType: ResourceType.CertificateAuthority,
-            resourceId: caId
-          },
-          tx
-        );
-      }
+      await pkiResourceAccessService.deleteAllResourceGrants(
+        {
+          orgId,
+          projectId,
+          resourceType: ResourceType.CertificateAuthority,
+          resourceId: caId
+        },
+        tx
+      );
       await deleteAlertsTargetingOnlyResource(alertLifecycleService.within(sealKnexTransaction(tx)), {
         resourceType: CERT_MANAGER_CA_RESOURCE_TYPE,
         projectId,

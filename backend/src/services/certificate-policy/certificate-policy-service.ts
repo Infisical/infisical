@@ -82,8 +82,8 @@ type TCertificatePolicyServiceFactoryDep = {
   certificatePolicyDAL: TCertificatePolicyDALFactory;
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
-  pkiResourcePermissionService?: TPkiResourcePermissionService;
-  pkiResourceAccessService?: Pick<TPkiResourceAccessService, "grantCreatorFullAccess" | "deleteAllResourceGrants">;
+  pkiResourcePermissionService: TPkiResourcePermissionService;
+  pkiResourceAccessService: Pick<TPkiResourceAccessService, "grantCreatorFullAccess" | "deleteAllResourceGrants">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
 };
 
@@ -121,28 +121,19 @@ export const certificatePolicyServiceFactory = ({
   const $assertPolicyAccess = ({
     actor,
     policy,
-    action,
-    legacyAction
+    action
   }: {
     actor: TActorContext;
-    policy: { id: string; projectId: string; name: string };
+    policy: { id: string; projectId: string };
     action: PkiResourcePermissionActions;
-    legacyAction: ProjectPermissionCertificatePolicyActions;
   }) =>
     assertPkiResourceAccess({
       pkiResourcePermissionService,
-      projectPermissionService,
       actor,
       projectId: policy.projectId,
       resourceType: ResourceType.CertificatePolicy,
       resourceId: policy.id,
-      action,
-      legacyFallback: (permission) =>
-        permission.assert({
-          action: legacyAction,
-          subject: ProjectPermissionSub.CertificatePolicies,
-          fields: { name: policy.name }
-        })
+      action
     });
   const consolidateAttributeArray = <T extends { type: string }>(attributes: T[]): T[] => {
     const consolidated = new Map<string, T>();
@@ -910,18 +901,16 @@ export const certificatePolicyServiceFactory = ({
         },
         tx
       );
-      if (pkiResourceAccessService) {
-        await pkiResourceAccessService.grantCreatorFullAccess(
-          {
-            orgId: actor.org.id,
-            projectId,
-            resourceType: ResourceType.CertificatePolicy,
-            resourceId: created.id,
-            actor
-          },
-          tx
-        );
-      }
+      await pkiResourceAccessService.grantCreatorFullAccess(
+        {
+          orgId: actor.org.id,
+          projectId,
+          resourceType: ResourceType.CertificatePolicy,
+          resourceId: created.id,
+          actor
+        },
+        tx
+      );
       return created;
     });
 
@@ -951,8 +940,7 @@ export const certificatePolicyServiceFactory = ({
     await $assertPolicyAccess({
       actor,
       policy: existingTemplate,
-      action: PkiResourcePermissionActions.Edit,
-      legacyAction: ProjectPermissionCertificatePolicyActions.Edit
+      action: PkiResourcePermissionActions.Edit
     });
 
     const consolidatedData = {
@@ -1206,16 +1194,15 @@ export const certificatePolicyServiceFactory = ({
       subject: ProjectPermissionSub.CertificatePolicies
     });
 
-    const policyIds =
-      editableOnly && pkiResourcePermissionService
-        ? Array.from(
-            await pkiResourcePermissionService.getEditableResourceIds({
-              actor,
-              projectId,
-              resourceType: ResourceType.CertificatePolicy
-            })
-          )
-        : undefined;
+    const policyIds = editableOnly
+      ? Array.from(
+          await pkiResourcePermissionService.getEditableResourceIds({
+            actor,
+            projectId,
+            resourceType: ResourceType.CertificatePolicy
+          })
+        )
+      : undefined;
 
     const processedRules = getProcessedPermissionRules(
       permission.toAbility(),
@@ -1257,8 +1244,7 @@ export const certificatePolicyServiceFactory = ({
     await $assertPolicyAccess({
       actor,
       policy: template,
-      action: PkiResourcePermissionActions.Delete,
-      legacyAction: ProjectPermissionCertificatePolicyActions.Delete
+      action: PkiResourcePermissionActions.Delete
     });
 
     const isInUse = await certificatePolicyDAL.isPolicyInUse(policyId);
@@ -1277,17 +1263,15 @@ export const certificatePolicyServiceFactory = ({
     }
 
     const deletedTemplate = await certificatePolicyDAL.transaction(async (tx) => {
-      if (pkiResourceAccessService) {
-        await pkiResourceAccessService.deleteAllResourceGrants(
-          {
-            orgId: actor.org.id,
-            projectId: template.projectId,
-            resourceType: ResourceType.CertificatePolicy,
-            resourceId: policyId
-          },
-          tx
-        );
-      }
+      await pkiResourceAccessService.deleteAllResourceGrants(
+        {
+          orgId: actor.org.id,
+          projectId: template.projectId,
+          resourceType: ResourceType.CertificatePolicy,
+          resourceId: policyId
+        },
+        tx
+      );
       return certificatePolicyDAL.deleteById(policyId, tx);
     });
     if (!deletedTemplate) {

@@ -26,6 +26,15 @@ export type TGetEditableResourceIdsInput = {
   resourceType: TPkiManagedResourceType;
 };
 
+export type TPkiResourceCallerCapabilities = {
+  canRead: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  canManageAccess: boolean;
+  isProjectAdmin: boolean;
+  isImplicitAdmin: boolean;
+};
+
 export type TPkiResourcePermissionService = {
   getResourcePermission(
     input: TGetPkiResourcePermissionInput,
@@ -39,17 +48,7 @@ export type TPkiResourcePermissionService = {
   getCallerCapabilities(
     input: TGetPkiResourcePermissionInput,
     options?: TReadOptions
-  ): Promise<{
-    canRead: boolean;
-    canEdit: boolean;
-    canDelete: boolean;
-    canRevoke: boolean;
-    canManageDeleteProtection: boolean;
-    canManageAccess: boolean;
-    isProjectAdmin: boolean;
-    isImplicitAdmin: boolean;
-    role: "read" | "operator" | "admin";
-  }>;
+  ): Promise<TPkiResourceCallerCapabilities>;
 };
 
 export class PkiResourcePermissionService implements TPkiResourcePermissionService {
@@ -123,35 +122,23 @@ export class PkiResourcePermissionService implements TPkiResourcePermissionServi
     return new Set(Object.keys(rolesByResourceId));
   }
 
+  static capabilitiesFromPermission(
+    resourceType: TPkiManagedResourceType,
+    permission: ProjectResourcePermission<PkiResourcePermissionSet>
+  ): TPkiResourceCallerCapabilities {
+    const subject = PKI_RESOURCE_PERMISSION_SUB[resourceType];
+    return {
+      canRead: permission.can({ action: PkiResourcePermissionActions.Read, subject }),
+      canEdit: permission.can({ action: PkiResourcePermissionActions.Edit, subject }),
+      canDelete: permission.can({ action: PkiResourcePermissionActions.Delete, subject }),
+      canManageAccess: permission.can({ action: PkiResourcePermissionActions.ManageAccess, subject }),
+      isProjectAdmin: permission.isProjectAdmin,
+      isImplicitAdmin: permission.isImplicitAdmin
+    };
+  }
+
   async getCallerCapabilities(input: TGetPkiResourcePermissionInput, options?: TReadOptions) {
     const permission = await this.getResourcePermission(input, options);
-    const subject = PKI_RESOURCE_PERMISSION_SUB[input.resourceType];
-    const canRead = permission.can({ action: PkiResourcePermissionActions.Read, subject });
-    const canEdit = permission.can({ action: PkiResourcePermissionActions.Edit, subject });
-    const canDelete = permission.can({ action: PkiResourcePermissionActions.Delete, subject });
-    const canRevoke = permission.can({ action: PkiResourcePermissionActions.Revoke, subject });
-    const canManageDeleteProtection = permission.can({
-      action: PkiResourcePermissionActions.ManageDeleteProtection,
-      subject
-    });
-    const canManageAccess = permission.can({ action: PkiResourcePermissionActions.ManageAccess, subject });
-    let role: "read" | "operator" | "admin" = "read";
-    if (permission.hasRole({ slug: ResourceMembershipRole.Admin })) {
-      role = "admin";
-    } else if (permission.hasRole({ slug: ResourceMembershipRole.Operator })) {
-      role = "operator";
-    }
-
-    return {
-      canRead,
-      canEdit,
-      canDelete,
-      canRevoke,
-      canManageDeleteProtection,
-      canManageAccess,
-      isProjectAdmin: permission.isProjectAdmin,
-      isImplicitAdmin: permission.isImplicitAdmin,
-      role
-    };
+    return PkiResourcePermissionService.capabilitiesFromPermission(input.resourceType, permission);
   }
 }

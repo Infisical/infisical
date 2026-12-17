@@ -36,7 +36,7 @@ type TCertManagerExportServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   kmsKeyService: TKmsKeyService;
   orgPermissionService: TOrgPermissionService;
-  pkiResourceAccessService?: Pick<TPkiResourceAccessService, "grantCreatorFullAccess">;
+  pkiResourceAccessService: Pick<TPkiResourceAccessService, "grantCreatorFullAccess">;
 };
 
 export type TCertManagerExportServiceFactory = ReturnType<typeof certManagerExportServiceFactory>;
@@ -215,18 +215,16 @@ export const certManagerExportServiceFactory = ({
           tx
         );
         caIdMap.set(sourceCa.id, newCa.id);
-        if (pkiResourceAccessService) {
-          await pkiResourceAccessService.grantCreatorFullAccess(
-            {
-              orgId: actor.org.id,
-              projectId: destinationProjectId,
-              resourceType: ResourceType.CertificateAuthority,
-              resourceId: newCa.id,
-              actor
-            },
-            tx
-          );
-        }
+        await pkiResourceAccessService.grantCreatorFullAccess(
+          {
+            orgId: actor.org.id,
+            projectId: destinationProjectId,
+            resourceType: ResourceType.CertificateAuthority,
+            resourceId: newCa.id,
+            actor
+          },
+          tx
+        );
 
         const sourceSecrets = sourceSecretsByCaId.get(sourceCa.id) ?? [];
         for (const sourceSecret of sourceSecrets) {
@@ -344,18 +342,16 @@ export const certManagerExportServiceFactory = ({
           })
           .returning("id");
         policyIdMap.set(sourcePolicy.id, insertedPolicy.id);
-        if (pkiResourceAccessService) {
-          await pkiResourceAccessService.grantCreatorFullAccess(
-            {
-              orgId: actor.org.id,
-              projectId: destinationProjectId,
-              resourceType: ResourceType.CertificatePolicy,
-              resourceId: insertedPolicy.id,
-              actor
-            },
-            tx
-          );
-        }
+        await pkiResourceAccessService.grantCreatorFullAccess(
+          {
+            orgId: actor.org.id,
+            projectId: destinationProjectId,
+            resourceType: ResourceType.CertificatePolicy,
+            resourceId: insertedPolicy.id,
+            actor
+          },
+          tx
+        );
       }
 
       const sourceProfiles = await certificateProfileDAL.find({ projectId: sourceProjectId }, { tx });
@@ -405,7 +401,7 @@ export const certManagerExportServiceFactory = ({
             scepConfigId: null
           })
           .returning("id");
-        if (pkiResourceAccessService && insertedProfile?.id) {
+        if (insertedProfile?.id) {
           await pkiResourceAccessService.grantCreatorFullAccess(
             {
               orgId: actor.org.id,

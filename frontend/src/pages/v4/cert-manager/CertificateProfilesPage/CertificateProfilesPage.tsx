@@ -65,7 +65,9 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
     offset: (page - 1) * pageSize,
     includeConfigs: true
   });
-  const { data: myRoles } = pki.useMyResourceRoles(PkiResourceType.CertificateProfile);
+  const { data: myRoles, isPending: isLoadingRoles } = pki.useMyResourceRoles(
+    PkiResourceType.CertificateProfile
+  );
   const { data: authorities = [] } = useV4Adapter("certificates").useCertificateAuthorities();
   const rows = data?.certificateProfiles ?? [];
   const total = data?.totalCount ?? 0;
@@ -195,20 +197,26 @@ const ProfileList = ({ orgId, projectId }: { orgId: string; projectId: string })
           renderMenu: (profile) => {
             const role = myRoles?.rolesByResourceId[profile.id];
             const isProjectAdmin = Boolean(myRoles?.isProjectAdmin);
-            const editBlocked = myRoles
-              ? pkiRowEditBlock({
-                  resourceType: PkiResourceType.CertificateProfile,
-                  role,
-                  isProjectAdmin
-                })
-              : blocked(ProjectPermissionCertificateProfileActions.Edit, profile);
-            const deleteBlocked = myRoles
-              ? pkiRowDeleteBlock({
-                  resourceType: PkiResourceType.CertificateProfile,
-                  role,
-                  isProjectAdmin
-                })
-              : blocked(ProjectPermissionCertificateProfileActions.Delete, profile);
+            let editBlocked: string | undefined;
+            let deleteBlocked: string | undefined;
+            if (myRoles) {
+              editBlocked = pkiRowEditBlock({
+                resourceType: PkiResourceType.CertificateProfile,
+                role,
+                isProjectAdmin
+              });
+              deleteBlocked = pkiRowDeleteBlock({
+                resourceType: PkiResourceType.CertificateProfile,
+                role,
+                isProjectAdmin
+              });
+            } else if (isLoadingRoles) {
+              editBlocked = "Loading access...";
+              deleteBlocked = "Loading access...";
+            } else {
+              editBlocked = blocked(ProjectPermissionCertificateProfileActions.Edit, profile);
+              deleteBlocked = blocked(ProjectPermissionCertificateProfileActions.Delete, profile);
+            }
             return (
               <>
                 <DropdownMenuItem
