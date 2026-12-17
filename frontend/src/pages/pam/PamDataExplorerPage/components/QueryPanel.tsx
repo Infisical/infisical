@@ -129,6 +129,7 @@ export function QueryPanel({
         }
         const original = editorRef.current?.getRange(true)?.doc;
         if (original !== range.doc) {
+          setPrompt(null);
           createNotification({
             type: "info",
             text: "The query changed while the AI was working, so nothing was inserted. Try again."

@@ -191,6 +191,7 @@ export const QueryPanel = ({
     if (!editor) return false;
     const contents = sqlRef.current;
     if (contents !== range.contents) {
+      setPrompt(null);
       toast({
         title: "Nothing inserted",
         description: "The query changed while the AI was working. Try again."
