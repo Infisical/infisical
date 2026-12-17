@@ -7,9 +7,14 @@ import { countCertManagerRowsInOrgTree } from "./cert-manager-resource-limit-fns
 
 const countDb = (used: number) => {
   const db = knex({ client: "pg" });
-  vi.spyOn(db.client, "acquireConnection").mockResolvedValue({});
-  vi.spyOn(db.client, "releaseConnection").mockResolvedValue(undefined);
-  const query = vi.spyOn(db.client, "query").mockImplementation(async (_connection, statement) => ({
+  const client = db.client as {
+    acquireConnection: () => Promise<unknown>;
+    releaseConnection: (connection: unknown) => Promise<unknown>;
+    query: (connection: unknown, statement: unknown) => Promise<unknown>;
+  };
+  vi.spyOn(client, "acquireConnection").mockResolvedValue({});
+  vi.spyOn(client, "releaseConnection").mockResolvedValue(undefined);
+  const query = vi.spyOn(client, "query").mockImplementation(async (_connection, statement) => ({
     ...(statement as object),
     response: { rows: [{ count: String(used) }], command: "SELECT" }
   }));
