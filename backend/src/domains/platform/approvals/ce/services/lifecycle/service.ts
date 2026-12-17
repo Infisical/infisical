@@ -1,0 +1,154 @@
+import { StateConflictError } from "@app/domains/lib/errors";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
+import { logger } from "@app/lib/logger";
+
+import { ApprovalGrant } from "../../models/approval-grant";
+import {
+  ApprovalNotificationEvent,
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  ApprovalRequestClosure,
+  ApprovalRequestGrantStatus,
+  ApprovalRequestStatus
+} from "../../models/enums";
+import { TApprovalRequestView, TApprovalsStores } from "../dependencies";
+import { ApprovalContext, TApprovalsPoolStores } from "../helpers/approval-context";
+
+const EXPIRE_BATCH_SIZE = 500;
+const EXPIRE_MAX_BATCHES = 20;
+
+export type TReapSubjectInput = { projectId: string; inputs: unknown; actorId: string; reason: string };
+
+// What a product that owns an approval scope or subject runs inside its own transaction when it deletes one.
+export type TApprovalLifecycleTransaction = {
+  // Deletes the scope's policy and cancels its pending requests.
+  reapScope(policyType: ApprovalPolicyType, scopeType: ApprovalPolicyScope, scopeId: string): Promise<void>;
+  // Cancels the pending requests and revokes the active grants for the thing the inputs name. Returns the grant
+  // revocation follow-ups, which the caller runs after its own commit.
+  reapSubject(policyType: ApprovalPolicyType, input: TReapSubjectInput): Promise<() => Promise<void>>;
+};
+
+export type TApprovalLifecycleService = {
+  within(tx: TTransaction): TApprovalLifecycleTransaction;
+  // For a caller whose post-approval routine failed after the approval committed. Never throws.
+  notifyApprovedActionFailed(request: TApprovalRequestView, failureReason: string): Promise<void>;
+  // Returns how many requests it expired.
+  expireOverdueRequests(): Promise<number>;
+};
+
+export class ApprovalLifecycleService implements TApprovalLifecycleService {
+  constructor(
+    private readonly transactionRunner: TTransactionRunner<TApprovalsStores>,
+    private readonly stores: TApprovalsPoolStores,
+    private readonly context: ApprovalContext
+  ) {}
+
+  within(tx: TTransaction): TApprovalLifecycleTransaction {
+    const transactionRunner = this.transactionRunner.within(tx);
+    return {
+      reapScope: (policyType, scopeType, scopeId) => this.reapScope(transactionRunner, policyType, scopeType, scopeId),
+      reapSubject: (policyType, input) => this.reapSubject(transactionRunner, policyType, input)
+    };
+  }
+
+  // Nothing waits on it, so it logs instead of throwing.
+  async notifyApprovedActionFailed(request: TApprovalRequestView, failureReason: string) {
+    try {
+      const stored = await this.stores.approvalRequestStore.findById(request.id);
+      await this.context.notify({
+        event: ApprovalNotificationEvent.ApprovedActionFailed,
+        request,
+        approvers: stored?.allApprovers() ?? [],
+        failureReason
+      });
+    } catch (err) {
+      logger.error(
+        err,
+        `Failed to notify that an approved action failed [requestId=${request.id}] [type=${request.type}]`
+      );
+    }
+  }
+
+  async expireOverdueRequests() {
+    let total = 0;
+    for (let batch = 0; batch < EXPIRE_MAX_BATCHES; batch += 1) {
+      // eslint-disable-next-line no-await-in-loop -- each batch commits before the next one starts
+      const count = await this.transactionRunner.run(async ({ stores, tx }) => {
+        const expired = await stores.approvalRequestStore.closeOverdue(EXPIRE_BATCH_SIZE);
+        await this.context.emitWithin(tx, ApprovalRequestClosure.Expired, expired);
+        return expired.length;
+      });
+      total += count;
+      if (count < EXPIRE_BATCH_SIZE) break;
+    }
+    return total;
+  }
+
+  private reapScope(
+    transactionRunner: TTransactionRunner<TApprovalsStores>,
+    policyType: ApprovalPolicyType,
+    scopeType: ApprovalPolicyScope,
+    scopeId: string
+  ) {
+    return transactionRunner.run(async ({ stores, tx }) => {
+      const policy = await stores.approvalPolicyStore.findOneInScope({ type: policyType, scopeType, scopeId });
+      if (policy) await stores.approvalPolicyStore.deleteById(policy.id);
+
+      const cancelled = await stores.approvalRequestStore.closePending(
+        { type: policyType, scopeType, scopeId },
+        ApprovalRequestStatus.Cancelled
+      );
+      await this.context.emitWithin(tx, ApprovalRequestClosure.Cancelled, cancelled);
+    });
+  }
+
+  private reapSubject(
+    transactionRunner: TTransactionRunner<TApprovalsStores>,
+    policyType: ApprovalPolicyType,
+    { projectId, inputs, actorId, reason }: TReapSubjectInput
+  ) {
+    const type = this.context.type(policyType);
+    const matches = (payload: unknown) => Boolean(type.matchesInputs?.(payload, inputs));
+
+    return transactionRunner.run(async ({ stores, tx }) => {
+      const pending = await stores.approvalRequestStore.list({
+        type: policyType,
+        projectId,
+        status: ApprovalRequestStatus.Pending
+      });
+      const staleIds = pending.filter((request) => matches(request.payload)).map((request) => request.id);
+      if (staleIds.length > 0) {
+        const cancelled = await stores.approvalRequestStore.closePending(
+          { ids: staleIds },
+          ApprovalRequestStatus.Cancelled
+        );
+        await this.context.emitWithin(tx, ApprovalRequestClosure.Cancelled, cancelled);
+      }
+
+      const activeGrants = await stores.approvalGrantStore.list({
+        type: policyType,
+        projectId,
+        status: ApprovalRequestGrantStatus.Active
+      });
+
+      const revoked: ApprovalGrant[] = [];
+      for (const grant of activeGrants.filter((candidate) => matches(candidate.attributes))) {
+        grant.revoke(actorId, reason, this.context.now());
+        try {
+          // eslint-disable-next-line no-await-in-loop
+          revoked.push(await stores.approvalGrantStore.save(grant));
+        } catch (error) {
+          // Another writer closed the grant since it was read, so there is nothing left to revoke.
+          if (!(error instanceof StateConflictError)) throw error;
+        }
+      }
+
+      return async () => {
+        for (const grant of revoked) {
+          // eslint-disable-next-line no-await-in-loop
+          await type.afterGrantRevoked?.({ grant: grant.toJSON(), actorId });
+        }
+      };
+    });
+  }
+}

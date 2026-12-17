@@ -160,7 +160,10 @@ export type TAutoApprovalConfigStore = {
 
 export type TApprovalsLocks = TStoreLocks & {
   // Frozen key and hash: pods of the previous release claim the same records during a deploy.
-  linkedRecords(keys: string[]): Promise<void>;
+  linkedRecords(
+    policyId: string,
+    records: { connectionId: string; subject: string; stableId: string }[]
+  ): Promise<void>;
 };
 
 export type TApprovalsStores = {

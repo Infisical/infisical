@@ -23,8 +23,12 @@ export class PostgresApprovalsLocks implements TApprovalsLocks {
   }
 
   // Sorted, so two claims over the same records always lock them in the same order.
-  async linkedRecords(keys: string[]): Promise<void> {
-    if (!keys.length) return;
+  async linkedRecords(
+    policyId: string,
+    records: { connectionId: string; subject: string; stableId: string }[]
+  ): Promise<void> {
+    if (!records.length) return;
+    const keys = records.map((record) => linkedRecordLockKey(policyId, record));
     try {
       await this.knex.raw("SELECT pg_advisory_xact_lock(hashtext(key)) FROM unnest(?::text[]) AS key ORDER BY key", [
         keys
