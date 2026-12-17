@@ -13,7 +13,7 @@ import {
   ApprovalRequestStatus
 } from "@app/services/approval-policy/approval-policy-enums";
 import { approvalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
-import { isLiveCertificate } from "@app/services/certificate-common/certificate-quota-fns";
+import { isLiveCertificate, replacesLiveCertificate } from "@app/services/certificate-common/certificate-quota-fns";
 import { validateCertificateRequestLicense } from "@app/services/certificate-common/certificate-utils";
 import { certificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
 import { certificateProfileServiceFactory } from "@app/services/certificate-profile/certificate-profile-service";
@@ -320,6 +320,46 @@ test.each([
     notAfter: new Date(Date.now() + 60_000)
   };
   expect(isLiveCertificate({ ...live, ...overrides })).toBe(expected);
+});
+
+describe("a renewal replaces the certificate at the end of its renewal chain", () => {
+  const future = new Date(Date.now() + 60_000);
+  const past = new Date(Date.now() - 1000);
+  const cert = (id: string, overrides: Record<string, unknown> = {}) => ({
+    id,
+    status: "active",
+    revokedAt: null,
+    renewedByCertificateId: null,
+    notAfter: future,
+    ...overrides
+  });
+  const dalOf = (certs: ReturnType<typeof cert>[]) => ({
+    primaryNode: () => undefined,
+    findById: async (id: string) => certs.find((c) => c.id === id)
+  });
+
+  test.each([
+    ["a live certificate with no successor", [cert("a")], true],
+    ["an expired certificate with no successor", [cert("a", { notAfter: past })], false],
+    ["a certificate already renewed to a live one", [cert("a", { renewedByCertificateId: "b" }), cert("b")], true],
+    [
+      "a certificate renewed twice, ending in a live one",
+      [cert("a", { renewedByCertificateId: "b" }), cert("b", { renewedByCertificateId: "c" }), cert("c")],
+      true
+    ],
+    [
+      "a certificate already renewed to an expired one",
+      [cert("a", { renewedByCertificateId: "b" }), cert("b", { notAfter: past })],
+      false
+    ],
+    [
+      "a renewal chain that loops",
+      [cert("a", { renewedByCertificateId: "b" }), cert("b", { renewedByCertificateId: "a" })],
+      false
+    ]
+  ])("%s", async (_title, certs, expected) => {
+    expect(await replacesLiveCertificate(dalOf(certs) as never, "a")).toBe(expected);
+  });
 });
 
 describe("certificates per application cap", () => {

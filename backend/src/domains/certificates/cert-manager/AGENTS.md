@@ -34,7 +34,8 @@ A new path that creates one of these rows calls the same check, or it is uncappe
   worker before it submits a new order. It counts live certificates only (active, not revoked, renewed away or
   expired), and a certificate with no application counts against its profile under the same limit. A renewal of a
   certificate that still counts is never checked, because a refused renewal lets a live certificate expire and the
-  original drops out of the count once replaced; a renewal of one that no longer counts (an expired self-signed
+  original drops out of the count once replaced. The certificate replaced is the end of the original's renewal chain,
+  since an EST or SCEP client can renew from an already renewed certificate; a renewal of one that no longer counts (an expired self-signed
   certificate, or one that expired while its approval or queued order waited) is checked like a new one
   (`replacesLiveCertificate`, `$assertRenewalOfNonLiveCertificateWithinLimit`). Imports and
   assignments of a certificate that does not count skip it (`isLiveCertificate`).

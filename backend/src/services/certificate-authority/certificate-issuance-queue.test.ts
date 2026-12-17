@@ -585,6 +585,36 @@ describe("certificate issuance queue, an application at its certificate cap", ()
     expect(digicertFns.orderCertificate, "the CA is never called").not.toHaveBeenCalled();
   });
 
+  test("renews an original already renewed to a live successor in a full application without counting it", async () => {
+    const runJob = buildQueue({ licenseService });
+    runJob.certificateDAL.countByApplication.mockResolvedValue(1);
+    const live = new Date(Date.now() + 86_400_000);
+    runJob.certificateDAL.findById.mockImplementation(async (id: string) =>
+      id === ORIGINAL_CERTIFICATE_ID
+        ? { ...originalCertificate(live), renewedByCertificateId: "successor-cert" }
+        : { ...originalCertificate(live), id: "successor-cert" }
+    );
+
+    await runJob({ applicationId: "app-1" });
+
+    expect(runJob.certificateDAL.countByApplication).not.toHaveBeenCalled();
+    expect(digicertFns.orderCertificate).toHaveBeenCalled();
+  });
+
+  test("refuses a renewal of an original whose successor no longer counts once the application filled", async () => {
+    const runJob = buildQueue({ licenseService });
+    runJob.certificateDAL.countByApplication.mockResolvedValue(1);
+    runJob.certificateDAL.findById.mockImplementation(async (id: string) =>
+      id === ORIGINAL_CERTIFICATE_ID
+        ? { ...originalCertificate(new Date(Date.now() + 86_400_000)), renewedByCertificateId: "successor-cert" }
+        : { ...originalCertificate(new Date(Date.now() - 1000)), id: "successor-cert" }
+    );
+
+    await expect(runJob({ applicationId: "app-1" })).rejects.toThrow("maximum of 1 active certificates");
+
+    expect(digicertFns.orderCertificate, "the CA is never called").not.toHaveBeenCalled();
+  });
+
   test("refuses a certificate with no application once its profile holds the cap outside an application", async () => {
     const runJob = buildQueue({ licenseService });
     runJob.certificateDAL.countByProfileWithoutApplication.mockResolvedValue(1);

@@ -8,6 +8,7 @@ import { logger } from "@app/lib/logger";
 import { ResourceLimit, TResourceLimits } from "@app/lib/resource-limits";
 import { TCertificateRequestDALFactory } from "@app/services/certificate-request/certificate-request-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
+import { findEndOfRenewalChain } from "@app/services/certificate/certificate-fns";
 import { CertStatus } from "@app/services/certificate/certificate-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
@@ -194,8 +195,10 @@ export const replacesLiveCertificate = async (
   originalCertificateId?: string | null
 ) => {
   if (!originalCertificateId) return false;
-  const original = await certificateDAL.findById(originalCertificateId, certificateDAL.primaryNode());
-  return Boolean(original && isLiveCertificate(original));
+  const primary = certificateDAL.primaryNode();
+  const replacedCertificateId = await findEndOfRenewalChain(certificateDAL, originalCertificateId, { tx: primary });
+  const replaced = await certificateDAL.findById(replacedCertificateId, primary);
+  return Boolean(replaced && isLiveCertificate(replaced));
 };
 
 export const assertCertificatesPerApplicationLimit = async ({

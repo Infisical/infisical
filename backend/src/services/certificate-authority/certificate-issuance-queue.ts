@@ -21,7 +21,7 @@ import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 import { TResolvedCustomExtension } from "@app/services/certificate-common/certificate-extension-fns";
 import {
   assertCertificatesPerApplicationLimit,
-  isLiveCertificate
+  replacesLiveCertificate
 } from "@app/services/certificate-common/certificate-quota-fns";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
 import { EnrollmentType } from "@app/services/certificate-profile/certificate-profile-types";
@@ -643,7 +643,9 @@ export const certificateIssuanceQueueFactory = ({
         const originalCertificate = await findOriginalCertificate();
         if (originalCertificate) await assertOriginalUnchangedSinceRequest(originalCertificate);
         admittedApplicationId = data.applicationId ?? originalCertificate?.applicationId;
-        replacesCountedCertificate = Boolean(originalCertificate && isLiveCertificate(originalCertificate));
+        replacesCountedCertificate = Boolean(
+          originalCertificate && (await replacesLiveCertificate(certificateDAL, originalCertificate.id))
+        );
       }
 
       const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
