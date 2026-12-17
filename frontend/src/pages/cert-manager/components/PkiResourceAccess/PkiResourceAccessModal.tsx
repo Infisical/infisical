@@ -119,7 +119,11 @@ export const PkiResourceAccessModal = ({
   const [newRole, setNewRole] = useState<PkiResourceRole>(PkiResourceRole.Operator);
   const [removingGrant, setRemovingGrant] = useState<TPkiResourceAccessGrant | null>(null);
 
-  const { data: summary, isPending: isSummaryPending } = useGetPkiResourceAccess({
+  const {
+    data: summary,
+    isPending: isSummaryPending,
+    isError: isSummaryError
+  } = useGetPkiResourceAccess({
     resourceType,
     resourceId,
     enabled: isOpen && Boolean(resourceId)
@@ -410,7 +414,12 @@ export const PkiResourceAccessModal = ({
             )}
 
             {isSummaryPending && <p className="py-4 text-sm text-muted">Loading access roles...</p>}
-            {!isSummaryPending && tabGrants.length === 0 && (
+            {isSummaryError && (
+              <p className="py-4 text-sm text-danger">
+                Could not load access roles. Close and try again.
+              </p>
+            )}
+            {!isSummaryPending && !isSummaryError && tabGrants.length === 0 && (
               <Empty className="border">
                 <EmptyHeader>
                   <EmptyTitle>{`No ${actorPluralLabel(tab)} assigned`}</EmptyTitle>
@@ -420,7 +429,7 @@ export const PkiResourceAccessModal = ({
                 </EmptyHeader>
               </Empty>
             )}
-            {!isSummaryPending && tabGrants.length > 0 && (
+            {!isSummaryPending && !isSummaryError && tabGrants.length > 0 && (
               <Table>
                 <TableHeader>
                   <TableRow>

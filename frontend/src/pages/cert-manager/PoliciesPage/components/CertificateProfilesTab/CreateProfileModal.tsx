@@ -595,17 +595,23 @@ export const CreateProfileForm = ({
 
   // Pickers offer only CAs and policies the caller holds Admin or Operator on. The full lists
   // are read only to keep an edited profile's existing CA and policy, never a clone's source.
-  const { data: allCaData } = useListCasByProjectId();
-  const { data: editableCaData } = useListCasByProjectId({ editableOnly: true });
-  const { data: allPolicyData } = useListCertificatePolicies({
+  const { data: allCaData, isError: isAllCasError } = useListCasByProjectId();
+  const { data: editableCaData, isError: isEditableCasError } = useListCasByProjectId({
+    editableOnly: true
+  });
+  const { data: allPolicyData, isError: isAllPoliciesError } = useListCertificatePolicies({
     limit: 100,
     offset: 0
   });
-  const { data: editablePolicyData } = useListCertificatePolicies({
-    limit: 100,
-    offset: 0,
-    editableOnly: true
-  });
+  const { data: editablePolicyData, isError: isEditablePoliciesError } = useListCertificatePolicies(
+    {
+      limit: 100,
+      offset: 0,
+      editableOnly: true
+    }
+  );
+  const isCasError = isEditableCasError || Boolean(isEdit && isAllCasError);
+  const isPoliciesError = isEditablePoliciesError || Boolean(isEdit && isAllPoliciesError);
   const [createdCas, setCreatedCas] = useState<TUnifiedCertificateAuthority[]>([]);
   const [createdPolicies, setCreatedPolicies] = useState<TCertificatePolicy[]>([]);
 
@@ -1383,11 +1389,20 @@ export const CreateProfileForm = ({
                                   getGroupHeaderLabel(ca.groupType as "internal" | "external")
                                 }
                                 placeholder="Select a certificate authority"
-                                isError={Boolean(error)}
+                                isError={Boolean(error) || isCasError}
                                 creation={!isEdit ? caCreation : undefined}
                               />
-                              <FieldError errors={[error]} />
-                              {!hasCas && (
+                              <FieldError
+                                errors={[
+                                  isCasError
+                                    ? {
+                                        message:
+                                          "Could not load certificate authorities. Try refreshing."
+                                      }
+                                    : error
+                                ]}
+                              />
+                              {!hasCas && !isCasError && (
                                 <FieldDescription className="text-warning">
                                   No certificate authorities available.{" "}
                                   <Link
@@ -1450,11 +1465,13 @@ export const CreateProfileForm = ({
                             getOptionLabel={(option) => option.name}
                             getOptionValue={(option) => option.id}
                             placeholder={
-                              certificatePolicies.length === 0 && !canCreatePolicy
+                              certificatePolicies.length === 0 &&
+                              !canCreatePolicy &&
+                              !isPoliciesError
                                 ? "No certificate policies available"
                                 : "Select a certificate policy"
                             }
-                            isError={Boolean(error)}
+                            isError={Boolean(error) || isPoliciesError}
                             creation={
                               canCreatePolicy && !isEdit
                                 ? {
@@ -1471,7 +1488,15 @@ export const CreateProfileForm = ({
                             key/signature algorithms, key usages, TTL bounds, and subject
                             constraints.
                           </FieldDescription>
-                          <FieldError errors={[error]} />
+                          <FieldError
+                            errors={[
+                              isPoliciesError
+                                ? {
+                                    message: "Could not load certificate policies. Try refreshing."
+                                  }
+                                : error
+                            ]}
+                          />
                         </FieldContent>
                       </Field>
                     )}

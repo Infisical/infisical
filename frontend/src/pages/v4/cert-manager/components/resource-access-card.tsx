@@ -659,13 +659,24 @@ export const PkiResourceAccessCard = ({
 }) => {
   const { user } = useV4Session();
   const pkiAdapter = useV4Adapter("pkiPolicies");
-  const { data: summary, isPending } = pkiAdapter.useResourceAccess({
+  const {
+    data: summary,
+    isPending,
+    error: accessError
+  } = pkiAdapter.useResourceAccess({
     resourceType,
     resourceId
   });
   const grantMutation = pkiAdapter.useGrantResourceAccess();
   const [open, setOpen] = useState(false);
 
+  if (accessError) {
+    return (
+      <Card variant="framed" title="Access">
+        <SmallText muted>Could not load access roles.</SmallText>
+      </Card>
+    );
+  }
   if (isPending || !summary) return null;
 
   const handleAddMyselfAsAdmin = async () => {

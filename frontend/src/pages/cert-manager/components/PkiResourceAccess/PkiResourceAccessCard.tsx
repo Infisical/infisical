@@ -34,12 +34,29 @@ type Props = {
 
 export const PkiResourceAccessCard = ({ resourceType, resourceId, resourceName }: Props) => {
   const { user } = useUser();
-  const { data: summary, isPending } = useGetPkiResourceAccess({
+  const {
+    data: summary,
+    isPending,
+    isError
+  } = useGetPkiResourceAccess({
     resourceType,
     resourceId
   });
   const grantAccess = useGrantPkiResourceAccess();
   const [isModalOpen, setIsModalOpen] = useState(false);
+
+  if (isError) {
+    return (
+      <Card className="w-full">
+        <CardHeader className="border-b">
+          <CardTitle>Access</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="text-sm text-muted">Could not load access roles.</p>
+        </CardContent>
+      </Card>
+    );
+  }
 
   if (isPending || !summary) return null;
 

@@ -64,12 +64,15 @@ type Props = {
 
 export const InternalCaInstallForm = ({ caId, handlePopUpToggle }: Props) => {
   const { currentProject } = useProject();
-  const { data: cas } = useListWorkspaceCas({
+  const { data: cas, isError: isCasError } = useListWorkspaceCas({
     projectId: currentProject.id,
     status: CaStatus.ACTIVE
   });
   // Signing an intermediate needs Admin or Operator on the parent CA.
-  const { data: editableCas } = useListCasByProjectId({ editableOnly: true });
+  const { data: editableCas, isError: isEditableCasError } = useListCasByProjectId({
+    editableOnly: true
+  });
+  const isParentCasError = isCasError || isEditableCasError;
   const { data: ca } = useGetInternalCaById(caId);
 
   const { mutateAsync: generateCaCertificate } = useGenerateCaCertificate();
@@ -120,7 +123,7 @@ export const InternalCaInstallForm = ({ caId, handlePopUpToggle }: Props) => {
     setValue("parentCaId", parentCaOptions[0]?.id ?? "");
   }, [parentCaOptions, parentCaId, setValue]);
 
-  const areParentCasLoaded = Boolean(cas && editableCas);
+  const areParentCasLoaded = Boolean(cas && editableCas) && !isParentCasError;
 
   const { data: parentCa } = useGetInternalCaById(parentCaId);
 
@@ -187,7 +190,7 @@ export const InternalCaInstallForm = ({ caId, handlePopUpToggle }: Props) => {
                 Parent CA <span className="text-danger">*</span>
               </FieldLabel>
               <Select value={field.value} onValueChange={onChange}>
-                <SelectTrigger className="w-full" isError={Boolean(error)}>
+                <SelectTrigger className="w-full" isError={Boolean(error) || isParentCasError}>
                   <SelectValue placeholder="Select a parent CA..." />
                 </SelectTrigger>
                 <SelectContent position="popper">
@@ -212,7 +215,15 @@ export const InternalCaInstallForm = ({ caId, handlePopUpToggle }: Props) => {
                     A composite CA needs a composite parent CA. Create a composite root CA first.
                   </FieldDescription>
                 )}
-              <FieldError errors={[error]} />
+              <FieldError
+                errors={[
+                  isParentCasError
+                    ? {
+                        message: "Could not load parent certificate authorities. Try refreshing."
+                      }
+                    : error
+                ]}
+              />
             </Field>
           )}
         />

@@ -450,7 +450,9 @@ const IssuerFields = ({
   policies,
   canCreatePolicy,
   onCreatePolicy,
-  caCreation
+  caCreation,
+  caLoadError,
+  policyLoadError
 }: {
   draft: ProfileDraft;
   errors: ProfileErrors;
@@ -461,6 +463,8 @@ const IssuerFields = ({
   canCreatePolicy: boolean;
   onCreatePolicy: () => void;
   caCreation: ReturnType<typeof useCaCreation>["creation"];
+  caLoadError?: string;
+  policyLoadError?: string;
 }) => {
   const adapter = useV4Adapter("pkiPolicies");
   const { isAzureAdcs, isAdcs, externalAdcs } = issuerTraitsOf(draft, authorities);
@@ -511,9 +515,9 @@ const IssuerFields = ({
       {draft.issuerType === IssuerType.CA && (
         <Field
           label="Certificate authority"
-          error={errors.caId}
+          error={errors.caId ?? caLoadError}
           description={
-            caOptions.length === 0 ? (
+            caOptions.length === 0 && !caLoadError ? (
               <>
                 No certificate authorities yet.{" "}
                 <a href={orgHref(orgId, "/cert-manager/certificate-authorities")}>
@@ -527,7 +531,7 @@ const IssuerFields = ({
           <Combobox
             label="Certificate authority"
             placeholder="Select a certificate authority"
-            invalid={Boolean(errors.caId)}
+            invalid={Boolean(errors.caId ?? caLoadError)}
             options={caOptions}
             value={draft.caId}
             onChange={(caId) =>
@@ -556,7 +560,7 @@ const IssuerFields = ({
       <Field
         label="Certificate policy"
         description="The rules every certificate from this profile must satisfy."
-        error={errors.policyId}
+        error={errors.policyId ?? policyLoadError}
         wide
       >
         <Inline gap={8} align="center" wrap={false}>
@@ -565,7 +569,7 @@ const IssuerFields = ({
               label="Certificate policy"
               placeholder="Select a certificate policy"
               emptyText="No certificate policies"
-              invalid={Boolean(errors.policyId)}
+              invalid={Boolean(errors.policyId ?? policyLoadError)}
               options={policyOptions}
               value={draft.policyId}
               onChange={(policyId) =>
@@ -987,8 +991,10 @@ export const CertificateProfileSheet = ({
   const create = adapter.useCreateProfile();
   const update = adapter.useUpdateProfile();
   const { permission } = useProjectPermission(projectId);
-  const { data: allAuthorities = [] } = useV4Adapter("certificates").useCertificateAuthorities();
-  const { data: listedAuthorities = [] } = useV4Adapter("certificateAuthorities").useEditableCas();
+  const { data: allAuthorities = [], error: allCasError } =
+    useV4Adapter("certificates").useCertificateAuthorities();
+  const { data: listedAuthorities = [], error: editableCasError } =
+    useV4Adapter("certificateAuthorities").useEditableCas();
   const [createdAuthorities, setCreatedAuthorities] = useState<TUnifiedCertificateAuthority[]>([]);
   const isEdit = mode === "edit" && Boolean(profile);
   const currentCa =
@@ -1000,15 +1006,23 @@ export const CertificateProfileSheet = ({
       : []),
     ...createdAuthorities.filter((ca) => !listedAuthorities.some((listed) => listed.id === ca.id))
   ];
-  const { data: allPolicyList } = adapter.usePolicies({
+  const { data: allPolicyList, error: allPoliciesError } = adapter.usePolicies({
     limit: 100,
     offset: 0
   });
-  const { data: editablePolicyList } = adapter.usePolicies({
+  const { data: editablePolicyList, error: editablePoliciesError } = adapter.usePolicies({
     limit: 100,
     offset: 0,
     editableOnly: true
   });
+  const caLoadError =
+    editableCasError || (isEdit && allCasError)
+      ? "Could not load certificate authorities."
+      : undefined;
+  const policyLoadError =
+    editablePoliciesError || (isEdit && allPoliciesError)
+      ? "Could not load certificate policies."
+      : undefined;
   const [createdPolicies, setCreatedPolicies] = useState<TCertificatePolicy[]>([]);
   const editablePolicies = editablePolicyList?.certificatePolicies ?? [];
   const currentPolicy =
@@ -1248,6 +1262,8 @@ export const CertificateProfileSheet = ({
         canCreatePolicy={canCreatePolicy}
         onCreatePolicy={() => setCreatingPolicy(true)}
         caCreation={caCreation.creation}
+        caLoadError={caLoadError}
+        policyLoadError={policyLoadError}
       />
     )
   };
