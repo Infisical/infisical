@@ -5602,6 +5602,18 @@ export const AGENT_VAULT = {
     createdAt: "When the MCP gateway was created.",
     updatedAt: "When the MCP gateway was last changed."
   },
+  ALLOWED_APPS: {
+    apps: "Each app Infisical recognizes, and whether members can connect it to this project.",
+    key: "The app's key, such as `claude` or `chatgpt`.",
+    name: "The app's name.",
+    allowed: "Whether members can connect the app.",
+    allowOtherApps:
+      "Whether members can connect apps Infisical doesn't recognize, including OAuth applications registered in your organization. An app Infisical starts recognizing later follows this setting until you set it.",
+    updateApps:
+      'The apps to allow or block, by key, such as `{ "chatgpt": false }`. Apps you leave out keep their setting. Blocking an app disconnects every member\'s connection to it.',
+    updateAllowOtherApps:
+      "Whether members can connect apps Infisical doesn't recognize. Turning this off disconnects every connection to those apps."
+  },
   SESSION_LOGS: {
     chunkId: "The ID of the chunk.",
     proxyId: "The ID of the proxy that uploaded the chunk.",
