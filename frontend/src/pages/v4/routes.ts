@@ -228,6 +228,14 @@ export const v4Routes: VirtualRouteNode[] = [
         "/infra-management/$projectId/roles/$roleSlug",
         "v4/project/RoleDetailsBySlugPage/infra-management/route.tsx"
       ),
+      route(
+        "/infra-management/$projectId/audit-logs",
+        "v4/project/AuditLogsPage/infra-management/route.tsx"
+      ),
+      route(
+        "/infra-management/$projectId/identities/$identityId",
+        "v4/project/IdentityDetailsByIDPage/infra-management/route.tsx"
+      ),
       route("/secret-management/$projectId/", "v4/redirects/SecretManagerIndexRedirect/route.tsx"),
       route("/secret-management/$projectId/insights", "v4/secret-manager/InsightsPage/route.tsx"),
       route(
@@ -275,14 +283,6 @@ export const v4Routes: VirtualRouteNode[] = [
       route(
         "/agent-vault/$projectId/mcp-gateways",
         "v4/agent-vault/AgentVaultMcpGatewaysPage/route.tsx"
-      ),
-      route(
-        "/infra-management/$projectId/audit-logs",
-        "v4/project/AuditLogsPage/infra-management/route.tsx"
-      ),
-      route(
-        "/infra-management/$projectId/identities/$identityId",
-        "v4/project/IdentityDetailsByIDPage/infra-management/route.tsx"
       ),
       route(
         "/cert-manager/$projectId/$",

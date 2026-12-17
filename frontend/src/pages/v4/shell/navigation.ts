@@ -499,6 +499,13 @@ export const pkiSections: readonly ShellNavSection[] = [
         label: "Certificate profiles",
         icon: "file-badge",
         path: `${pki}/certificate-profiles`
+      },
+      {
+        id: "approval-policies",
+        label: "Approval policies",
+        icon: "list-checks",
+        path: `${pki}/approvals`,
+        search: { selectedTab: "policies" }
       }
     ]
   },

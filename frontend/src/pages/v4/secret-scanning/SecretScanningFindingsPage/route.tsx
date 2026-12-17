@@ -12,6 +12,7 @@ export const Route = createFileRoute("/organizations/$orgId/secret-scanning/find
     z.object({
       dataSourceId: z.string().uuid().optional().catch(undefined),
       resourceId: z.string().uuid().optional().catch(undefined),
+      scanId: z.string().uuid().optional().catch(undefined),
       status: z
         .union([z.nativeEnum(SecretScanningFindingStatus), z.literal("all")])
         .optional()

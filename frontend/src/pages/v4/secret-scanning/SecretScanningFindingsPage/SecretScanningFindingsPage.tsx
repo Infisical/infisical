@@ -90,7 +90,8 @@ const Findings = ({ projectId }: { projectId: string }) => {
         filters={{
           status: search.status ?? SecretScanningFindingStatus.Unresolved,
           dataSourceId: search.dataSourceId,
-          resourceId: search.resourceId
+          resourceId: search.resourceId,
+          scanId: search.scanId
         }}
         onFiltersChange={(change) =>
           navigate({ search: (prev) => ({ ...prev, ...change }), replace: true })

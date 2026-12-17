@@ -104,6 +104,13 @@ const ProjectAuditLogsBody = () => {
   return <ProjectAuditLogs key={projectId} projectId={projectId} projectType={projectType} />;
 };
 
+const InfraAuditLogsBody = () => {
+  const { projectId, projectType } = useProjectScope();
+  return (
+    <ProjectAuditLogs key={projectId} projectId={projectId} projectType={projectType} settingsTab />
+  );
+};
+
 const CertManagerAuditLogsBody = () => {
   const { orgId } = useParams({ from: "/organizations/$orgId" });
   const { projectId, isPending } = useCertManagerProjectId(orgId);
@@ -129,3 +136,4 @@ const withAuditLogsTitle = (Body: () => React.JSX.Element) => () => (
 export const ProjectAuditLogsPage = withAuditLogsTitle(ProjectAuditLogsBody);
 export const CertManagerAuditLogsPage = withAuditLogsTitle(CertManagerAuditLogsBody);
 export const PamAuditLogsPage = withAuditLogsTitle(PamAuditLogsBody);
+export const InfraAuditLogsPage = withAuditLogsTitle(InfraAuditLogsBody);
