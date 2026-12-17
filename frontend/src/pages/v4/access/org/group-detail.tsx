@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { Alert } from "@infisical/cipher/ui/alert";
 import {
   AlertDialog,
@@ -8,22 +9,17 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
-  AlertDialogTitle
+  AlertDialogTitle,
+  DiscardChangesAlertDialog
 } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import {
   DataTable,
   type DataTableColumn,
   type DataTableRowActions
 } from "@infisical/cipher/ui/data-table";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from "@infisical/cipher/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,7 +33,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { DetailLayout, Stack, Inline } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
-import { MultiSelect } from "@infisical/cipher/ui/multi-select";
+import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
@@ -51,12 +47,13 @@ import {
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import {
   FilterMemberType,
+  FilterReturnedMachineIdentities,
+  FilterReturnedUsers,
   GroupMembersOrderBy,
   GroupMemberType,
   type TGroup,
   type TGroupMember
 } from "@app/hooks/api/groups/types";
-import { SearchIdentitiesScope } from "@app/hooks/api/identities/types";
 import { OrgAccessControlTabSections } from "@app/types/org";
 
 import { copyText } from "../../clipboard";
@@ -95,6 +92,9 @@ const memberEmail = (member: TGroupMember) =>
     ? member.user.email || member.user.username
     : undefined;
 
+const MEMBER_SEARCH_LIMIT = 100;
+const MEMBER_PREVIEW_LIMIT = 10;
+
 const AddMembersDialog = ({
   group,
   oidcManaged,
@@ -105,53 +105,65 @@ const AddMembersDialog = ({
   onOpenChange: (open: boolean) => void;
 }) => {
   const access = useV4Adapter("access");
-  const orgId = useOrgId();
   const addUser = access.useAddUserToGroup();
   const addIdentity = access.useAddIdentityToGroup();
-  const { data: users = [] } = access.useOrgUsers(orgId);
-  const { data: identities } = access.useSearchOrgIdentities({
-    orgId,
-    offset: 0,
-    limit: 100,
-    scope: [SearchIdentitiesScope.OrganizationScope],
-    search: {}
-  });
-  const { data: identityMembers } = access.useGroupMembers({
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounced(search.trim());
+  const limit = debouncedSearch ? MEMBER_SEARCH_LIMIT : MEMBER_PREVIEW_LIMIT;
+  const { data: usersData, isFetching: usersFetching } = access.useGroupUsers({
     id: group.id,
-    groupSlug: group.slug,
+    groupSlug: oidcManaged ? "" : group.slug,
     offset: 0,
-    limit: 100,
-    search: "",
-    memberTypeFilter: [FilterMemberType.MACHINE_IDENTITIES]
+    limit,
+    search: debouncedSearch,
+    filter: FilterReturnedUsers.NON_MEMBERS
   });
+  const { data: identitiesData, isFetching: identitiesFetching } = access.useGroupMachineIdentities(
+    {
+      id: group.id,
+      groupSlug: group.slug,
+      offset: 0,
+      limit,
+      search: debouncedSearch,
+      filter: FilterReturnedMachineIdentities.NON_ASSIGNED_MACHINE_IDENTITIES
+    }
+  );
   const [selected, setSelected] = useState<string[]>([]);
-  const [pending, setPending] = useState(false);
-  const memberIdentityIds = new Set(identityMembers?.members.map((member) => member.id));
+  const [seenLabels, setSeenLabels] = useState<Record<string, string>>({});
+  const completed = useRef(false);
+  const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
+    isDirty: selected.length > 0,
+    onDiscard: () => onOpenChange(false)
+  });
   const options = [
-    ...(oidcManaged ? [] : users)
-      .filter(
-        (member) => member.membership && !member.groups.some((entry) => entry.id === group.id)
-      )
-      .map((member) => ({
-        value: `user:${member.user.username}`,
-        label: displayName(member.user) ?? member.user.username,
-        description: member.user.email ?? undefined,
+    ...(oidcManaged ? [] : (usersData?.users ?? [])).map((user) => {
+      const name = [user.firstName, user.lastName].filter(Boolean).join(" ").trim();
+      const label = name || user.username;
+      return {
+        value: `user:${user.username}`,
+        label,
+        description: user.email && user.email !== label ? user.email : undefined,
         group: "Users"
-      })),
-    ...(identities?.identities ?? [])
-      .filter((row) => !memberIdentityIds.has(row.identity.id))
-      .map((row) => ({
-        value: `identity:${row.identity.id}`,
-        label: row.identity.name,
-        group: "Machine identities"
-      }))
+      };
+    }),
+    ...(identitiesData?.machineIdentities ?? []).map((identity) => ({
+      value: `identity:${identity.id}`,
+      label: identity.name,
+      group: "Machine identities"
+    }))
   ];
+  const loading =
+    search.trim() !== debouncedSearch || (!oidcManaged && usersFetching) || identitiesFetching;
   const count = selected.length;
   const plural = (n: number) => `${n} member${n === 1 ? "" : "s"}`;
-  const noun = oidcManaged ? "machine identities" : "members";
+
+  const select = (values: string[]) => {
+    const labels = Object.fromEntries(options.map((option) => [option.value, option.label]));
+    setSeenLabels((current) => ({ ...current, ...labels }));
+    setSelected(values);
+  };
 
   const assign = async () => {
-    setPending(true);
     const results = await Promise.allSettled(
       selected.map((value) => {
         const [kind, id] = value.split(/:(.*)/s);
@@ -160,57 +172,69 @@ const AddMembersDialog = ({
           : addIdentity.mutateAsync({ groupId: group.id, slug: group.slug, identityId: id });
       })
     );
-    setPending(false);
-    const succeeded = results.filter((result) => result.status === "fulfilled").length;
-    const failure = results.find((result) => result.status === "rejected");
+    const failedValues = selected.filter((_, index) => results[index].status === "rejected");
+    const succeeded = results.length - failedValues.length;
     if (succeeded) saved(`Successfully assigned ${plural(succeeded)} to the group`);
-    if (failure)
-      failed(`Failed to assign ${plural(results.length - succeeded)} to the group`, failure.reason);
+    const failure = results.find((result) => result.status === "rejected");
+    if (failure) {
+      failed(`Failed to assign ${plural(failedValues.length)} to the group`, failure.reason);
+      setSelected(failedValues);
+      setSearch("");
+      return false;
+    }
+    completed.current = true;
     onOpenChange(false);
+    return true;
   };
 
   return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent pending={pending}>
-        <DialogHeader>
-          <DialogTitle>Add group members</DialogTitle>
-        </DialogHeader>
-        {oidcManaged && (
-          <Alert tone="info">
-            Users in this group come from your OIDC provider. Only machine identities can be added
-            here.
-          </Alert>
-        )}
-        <Field label={oidcManaged ? "Machine identities" : "Members"}>
-          <MultiSelect
-            label={oidcManaged ? "Machine identities" : "Members"}
-            searchable
-            placeholder={
-              options.length
-                ? `Search and select ${oidcManaged ? "machine identities" : "users or machine identities"}...`
-                : `All ${noun} are already in the group`
-            }
-            disabled={!options.length}
-            options={options}
-            value={selected}
-            onChange={setSelected}
-          />
-        </Field>
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            disabledReason={count ? undefined : "Select at least one member first"}
-            loading={pending}
-            onClick={assign}
-          >
-            {count ? `Assign ${plural(count)}` : "Assign members"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <>
+      <MultiStep
+        variant="dialog"
+        open
+        onOpenChange={(open) => {
+          if (open) return;
+          if (completed.current) onOpenChange(false);
+          else requestDiscard();
+        }}
+        title="Add group members"
+        completeLabel={count ? `Assign ${plural(count)}` : "Assign members"}
+        onComplete={assign}
+        steps={[
+          {
+            title: "Members",
+            disabledReason: count ? undefined : "Select at least one member first",
+            content: (
+              <Stack gap={16}>
+                {oidcManaged && (
+                  <Alert tone="info">
+                    Users in this group come from your OIDC provider. Only machine identities can be
+                    added here.
+                  </Alert>
+                )}
+                <Field label={oidcManaged ? "Machine identities" : "Members"}>
+                  <Combobox
+                    multiple
+                    label={oidcManaged ? "Machine identities" : "Members"}
+                    placeholder={`Search and select ${oidcManaged ? "machine identities" : "users or machine identities"}...`}
+                    searchPlaceholder="Search members"
+                    options={options}
+                    value={selected}
+                    onChange={select}
+                    onSearch={setSearch}
+                    selectedLabels={seenLabels}
+                    loading={loading}
+                    emptyText={`All ${oidcManaged ? "machine identities" : "members"} are already in the group`}
+                    noMatchText="No members match your search"
+                  />
+                </Field>
+              </Stack>
+            )
+          }
+        ]}
+      />
+      <DiscardChangesAlertDialog {...discardDialogProps} />
+    </>
   );
 };
 
