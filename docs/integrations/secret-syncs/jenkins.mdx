@@ -4,6 +4,7 @@ description: "Learn how to configure a Jenkins sync for Infisical."
 ---
 
 import ConnectionFormFields from "/snippets/app-connections/jenkins/form-fields.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 A Jenkins Secret Sync pushes secrets from Infisical into Jenkins credentials, where your pipelines read them with the `withCredentials` step. Each Infisical secret becomes a Secret text credential whose ID is the secret's name, unless you customize key names to add a prefix or suffix.
 
@@ -153,11 +154,11 @@ Replace `DB_PASSWORD` in `credentialsId` with the credential's ID. Inside the bl
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
     <Card title="Jenkins" icon="plug" href="/integrations/app-connections/jenkins">
         Create an organization-level Jenkins connection to share across projects.
     </Card>
     <Card title="Secret syncs" icon="refresh-cw" href="/integrations/secret-syncs/overview">
         Learn how secret syncs work and how to manage them.
     </Card>
-</CardGroup>
+</Columns>

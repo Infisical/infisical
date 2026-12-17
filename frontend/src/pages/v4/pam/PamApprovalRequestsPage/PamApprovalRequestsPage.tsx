@@ -13,6 +13,7 @@ import { StatusText } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import { PamAccessType, type TPamAccessRequest } from "@app/hooks/api/pam";
 import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
@@ -77,7 +78,7 @@ export const PamApprovalRequestsPage = () => {
       render: (request) => (
         <RowLink
           link={{ to: route, params: { orgId }, search: { requestId: request.id } }}
-          chevron={false}
+          opens="panel"
         >
           {request.requesterName}
         </RowLink>
@@ -155,6 +156,7 @@ export const PamApprovalRequestsPage = () => {
   return (
     <TooltipProvider>
       <Stack gap={24}>
+        <PageTitle title="Approval requests" />
         <PageHeader title="Approval requests" />
         <FilterBar
           label="Approval request filters"

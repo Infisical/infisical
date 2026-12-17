@@ -4,6 +4,8 @@ sidebarTitle: "Quickstart"
 description: "Store your credentials in an access bundle and connect the agents that use them."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 This quickstart walks you through the setup shared by every Agent Vault workflow. You'll create an [Agent Vault project](/documentation/platform/agent-vault/projects), create an [access bundle](/documentation/platform/agent-vault/access-bundles), add a [service](/documentation/platform/agent-vault/services) for each key your agent uses, and then continue with the guide for where your agent runs.
 
 ## Prerequisites
@@ -268,7 +270,7 @@ Pick the guide for the agent you run, the platform it runs on, or the app you us
 If you're not sure which guide fits, [plan your setup](/documentation/platform/agent-vault/plan-your-setup) to get a recommendation.
 </Tip>
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="AWS Nitro Sandboxes" icon="/images/agent-vault-agents/aws.png" href="/documentation/platform/agent-vault/guides/aws-nitro-sandboxes">
     Run each AI agent in its own Nitro Sandbox on Amazon EKS with no credentials in its pod.
   </Card>
@@ -320,4 +322,4 @@ If you're not sure which guide fits, [plan your setup](/documentation/platform/a
   <Card title="Any MCP client" icon="plug" href="/documentation/platform/agent-vault/guides/apps">
     Let any MCP client use your Agent Vault MCP services without holding their credentials.
   </Card>
-</CardGroup>
+</Columns>

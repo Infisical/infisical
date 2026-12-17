@@ -9,6 +9,14 @@
   border-radius: 0 !important;
 }
 
+/* Theme v2 draws many borders and focus rings on a rounded ::before or ::after overlay (cards, callouts, code
+   blocks, tabs), which `*` doesn't match. List bullets and the code block scrollbar thumb are dots, not borders,
+   so they stay round, as they were in v1. */
+:not([data-component-item="list-item"], [data-component-item="code-block-scrollbar-thumb"])::before,
+*::after {
+  border-radius: 0 !important;
+}
+
 :root {
   --ifx-page: rgb(var(--background-light, 255 255 255));
   /* Mintlify's heading color is Tailwind Typography's --tw-prose-headings, which exists only
@@ -95,50 +103,67 @@
    depend on Mintlify's markup, so recheck them after a Mintlify upgrade.
    ========================================================================== */
 
-.chat-assistant-floating-input {
+[data-layout-item="assistant-bar"] {
   visibility: hidden !important;
 }
 
-#content-container {
-  margin-top: 2rem;
+/* The CLI reference and the Agent Vault setup page offset their anchors by the measured header
+   height themselves, so Mintlify's scroll padding would push every jump that much further down. */
+html:has(.cli-ref, .ifx-avsp) {
+  scroll-padding-top: 0;
 }
 
-#content-area h1,
-#content-area h2,
-#content-area h3,
-#content-area h4,
-#content-area h5,
-#content-area h6 {
+/* These pages draw their own header and navigation, so they drop Mintlify's page header, table of
+   contents and pagination and take the full content width. */
+html:is([data-current-path="/cli/reference"], [data-current-path="/documentation/getting-started/quickstarts"], [data-current-path="/documentation/platform/agent-vault/plan-your-setup"]) [data-layout-item="layout"] {
+  --rail-width: 0px;
+}
+
+html:is([data-current-path="/cli/reference"], [data-current-path="/documentation/getting-started/quickstarts"], [data-current-path="/documentation/platform/agent-vault/plan-your-setup"]) :is([data-rail="toc"], [data-layout-item="page-header"], [data-layout-item="pagination"]) {
+  display: none;
+}
+
+html:is([data-current-path="/cli/reference"], [data-current-path="/documentation/getting-started/quickstarts"], [data-current-path="/documentation/platform/agent-vault/plan-your-setup"]) [data-layout-item="article"] {
+  width: auto;
+  margin-inline: 0;
+  padding: 0 var(--spacing-gutter);
+}
+
+[data-layout-item="content"] h1,
+[data-layout-item="content"] h2,
+[data-layout-item="content"] h3,
+[data-layout-item="content"] h4,
+[data-layout-item="content"] h5,
+[data-layout-item="content"] h6 {
   font-weight: 600 !important;
 }
 
-#content-area div.my-4{
-  border-width: 1px;
+/* Mintlify underlines every content link through an inner label span, which the link styles of this
+   site's own components can't reach, so links that carry one of their classes drop it. */
+a:is([class*="cli-"], [class*="ifx-"], [class*="qs-"]) [data-component-item="link-label"] {
+  border-bottom: 0;
 }
 
-#content-area div.card {
+[data-layout-item="content"] [data-component-item="card"] {
   background-color: var(--ifx-card-bg);
   border-color: var(--ifx-card-line);
 }
 
-#header {
+[data-layout-item="page-header"] {
   border-left: 2px solid var(--ifx-accent);
-  padding-left: 16px;
-  padding-right: 16px;
+  padding: 10px 16px;
   background-color: var(--ifx-surface-soft);
-  padding-bottom: 10px;
-  padding-top: 10px;
 }
 
-#page-context-menu button:hover {
+[data-layout-item="page-actions"] button:hover {
   background-color: #F3F4F6;
 }
 
-.dark #page-context-menu button:hover {
+.dark [data-layout-item="page-actions"] button:hover {
   background-color: var(--ifx-accent-soft);
 }
 
-.dark #navbar .max-w-8xl {
+.dark [data-layout-item="navbar"] {
   border-bottom-color: #1e1f24;
   background-color: #08090b;
 }
@@ -149,48 +174,35 @@
   filter: invert(1) hue-rotate(180deg);
 }
 
-#topbar-cta-button .group .absolute {
+[data-layout-item="navbar-primary"] {
   background-color: black;
+  color: #ffffff;
 }
 
-.dark #topbar-cta-button .group,
-.dark #topbar-cta-button .group .absolute,
-.dark #topbar-cta-button .group .flex {
-  background-color: #ffffff !important;
+.dark [data-layout-item="navbar-primary"] {
+  background-color: #ffffff;
+  color: #0e1014;
 }
 
-.dark #topbar-cta-button .group .flex,
-.dark #topbar-cta-button .group .flex > * {
-  color: #0e1014 !important;
-}
-
-html[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"] {
+html[data-current-path="/"] [data-layout-item="tabs-item"][data-active] {
   color: #515151;
   text-shadow: none;
 }
 
-html.dark[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"] {
+html.dark[data-current-path="/"] [data-layout-item="tabs-item"][data-active] {
   color: #9f9f9f;
 }
 
-html[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"]:hover {
+html[data-current-path="/"] [data-layout-item="tabs-item"][data-active]:hover {
   color: #262626;
 }
 
-html.dark[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"]:hover {
+html.dark[data-current-path="/"] [data-layout-item="tabs-item"][data-active]:hover {
   color: #cfcfcf;
 }
 
-html[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"] > div {
-  background-color: transparent;
-}
-
-html[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"]:hover > div {
-  background-color: #dfdfdf;
-}
-
-html.dark[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"]:hover > div {
-  background-color: #3f3f3f;
+html[data-current-path="/"] [data-layout-item="tabs"] li:has(> [data-active])::after {
+  display: none;
 }
 
 ::selection {
@@ -203,26 +215,22 @@ html.dark[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"]:hove
   color: #000000;
 }
 
-#sidebar-content .sidebar-title {
-  font-weight: inherit;
-}
-
 /* Section header in the sidebar.
    Each dropdown item hoists its landing page above every group in docs.json, so
-   it renders as the first <ul class="sidebar-group"> with a single <li> and no
-   collapse <button>. It reads as a section label; when the reader is actually on
-   that page it takes the #header treatment from doc pages, so the yellow rule
-   keeps meaning "you are here". SDK sidebars are left out, because their
-   dropdown already names the section. Depends on Mintlify's sidebar markup;
-   recheck after an upgrade. */
+   it renders as the first entry of the sidebar's leading list. It reads as a
+   section label; when the reader is actually on that page it takes the page
+   header treatment, so the yellow rule keeps meaning "you are here". SDK
+   sidebars are left out, because their dropdown already names the section.
+   Depends on Mintlify's sidebar markup; recheck after an upgrade. */
 
-#sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) {
+[data-layout-item="sidebar"]:not(:has(a[href*="/sdks/languages/"])) [data-sidebar-section="items"] > ul:first-child > li:first-child {
   margin-bottom: 1rem;
 }
 
-#sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a {
+[data-layout-item="sidebar"]:not(:has(a[href*="/sdks/languages/"])) [data-sidebar-section="items"] > ul:first-child > li:first-child > a {
   /* transparent rule reserves the 2px so nothing shifts when it becomes active */
   border-left: 2px solid transparent;
+  border-radius: 0;
   padding: 10px 16px !important;
   font-family: var(--font-family-headings-custom, inherit);
   font-size: 0.9375rem;
@@ -231,27 +239,29 @@ html.dark[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"]:hove
   color: #101114;
 }
 
-#sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a.text-primary {
+[data-layout-item="sidebar"]:not(:has(a[href*="/sdks/languages/"])) [data-sidebar-section="items"] > ul:first-child > li:first-child > a[aria-current="page"] {
   border-left-color: var(--ifx-accent);
   background-color: var(--ifx-surface-soft);
 }
 
-#sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a svg {
+[data-layout-item="sidebar"]:not(:has(a[href*="/sdks/languages/"])) [data-sidebar-section="items"] > ul:first-child > li:first-child > a svg {
   width: 1.0625rem;
   height: 1.0625rem;
   color: #101114;
 }
 
-.dark #sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a {
+.dark [data-layout-item="sidebar"]:not(:has(a[href*="/sdks/languages/"])) [data-sidebar-section="items"] > ul:first-child > li:first-child > a,
+.dark [data-layout-item="sidebar"]:not(:has(a[href*="/sdks/languages/"])) [data-sidebar-section="items"] > ul:first-child > li:first-child > a svg {
   color: #f3f3f4;
 }
 
-.dark #sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a.text-primary {
-  color: #f3f3f4;
-}
+/* Top-level group headings. Mintlify sets them at 500 against 400 for their pages, too close to
+   tell apart at sidebar size. Nested groups render as links inside a <li>, not as a section's
+   <h2>, so they keep the page style. */
 
-.dark #sidebar-content:not(:has(a[href*="/sdks/languages/"])) ul[aria-hidden="true"] + ul.sidebar-group:not(:has(button)) > li > a svg {
-  color: #f3f3f4;
+[data-layout-item="sidebar"] section > h2 > [data-layout-item="sidebar-group-trigger"] {
+  font-weight: 600;
+  color: var(--text-main-strong);
 }
 
 /* The Rust logo is a single black shape, and Mintlify shows icon images as
@@ -266,21 +276,13 @@ html.dark[data-current-path="/"] #navbar .nav-tabs-item[data-active="true"]:hove
    `hidden: true` keeps the page in search, and keeps Mintlify from dropping the
    option. */
 
-#sidebar-content li:has(> a[href$="/sdks/overview"]) {
+[data-layout-item="sidebar"] li:has(> a[href$="/sdks/overview"]) {
   display: none;
 }
 
-div:has(> .nav-dropdown-item) {
-  width: max-content;
-}
-
-.nav-dropdown-item {
-  white-space: nowrap;
-}
-
 .ifx-card__tag,
-.nav-dropdown-item[href$="/documentation/platform/agent-vault/overview"]::after,
-.mobile-nav-tabs-item[href$="/documentation/platform/agent-vault/overview"]::after {
+[data-layout-item="tabs-item-popup"] a[href$="/documentation/platform/agent-vault/overview"]::after,
+[data-layout-item="phone-nav"] a[href$="/documentation/platform/agent-vault/overview"]::after {
   flex: none;
   padding: 0.125rem 0.25rem;
   font-size: 0.65rem;
@@ -290,29 +292,55 @@ div:has(> .nav-dropdown-item) {
   color: var(--ifx-tag-text);
 }
 
-.nav-dropdown-item[href$="/documentation/platform/agent-vault/overview"]::after,
-.mobile-nav-tabs-item[href$="/documentation/platform/agent-vault/overview"]::after {
+[data-layout-item="tabs-item-popup"] a[href$="/documentation/platform/agent-vault/overview"]::after,
+[data-layout-item="phone-nav"] a[href$="/documentation/platform/agent-vault/overview"]::after {
   content: "PREVIEW";
 }
 
-.nav-dropdown-item[href$="/documentation/platform/agent-vault/overview"] > div {
-  flex-grow: 0;
-}
-
-.mobile-nav-tabs-item[href$="/documentation/platform/agent-vault/overview"] {
-  justify-content: flex-start;
-}
-
-.mobile-nav-tabs-item[href$="/documentation/platform/agent-vault/overview"] > svg {
+/* Mintlify puts an empty span after the label, which would push the tag away from it. */
+[data-layout-item="tabs-item-popup"] a[href$="/documentation/platform/agent-vault/overview"] > span[aria-hidden="true"] {
   order: 1;
-  margin-left: auto;
 }
 
-[data-component-part="field-name"] {
+/* Tip (snippets/Tip.jsx). Theme v2 dropped Tip, so the snippet renders an untitled Callout, colored
+   here like a Check (v1's Tip matched Check in color) with v1's lightbulb. Without an icon prop the
+   Callout keeps its body as regular text with paragraph spacing; with one, the body moves into the
+   bold title row, so the icon is drawn here instead. */
+
+.ifx-tip [data-component-item="alert"] {
+  --alert-icon: var(--icon-alert-success);
+  --alert-ink: var(--text-alert-success);
+  --alert-stroke: var(--stroke-alert-success);
+  --alert-stroke-strong: var(--stroke-alert-success-strong);
+  --folium-code: var(--text-alert-success);
+  --folium-code-stroke: var(--stroke-alert-success);
+  --folium-heading: var(--text-alert-success);
+  --folium-marker: var(--text-alert-success);
+  --folium-strong: var(--text-alert-success);
+  --kbd-stroke: var(--stroke-alert-success);
+  --kbd-text: var(--text-alert-success);
+  --link-icon: var(--icon-alert-success);
+  --link-stroke: var(--stroke-alert-success-strong);
+  --link-text: var(--text-alert-success);
+  background-color: var(--surface-alert-success);
+  color: var(--text-alert-success);
+}
+
+.ifx-tip [data-component-item="alert"]::before {
+  content: "";
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-block: 0.125rem;
+  background-color: var(--icon-alert-success);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2.17 0 18 18'%3E%3Cpath d='M 4.0216 15.9727 C 4.0216 16.1941 4.0855 16.4101 4.2074 16.5947 L 4.81 17.4979 C 4.9946 17.7747 5.4137 18 5.7467 18 H 7.9149 C 8.2468 18 8.6659 17.775 8.8505 17.4979 L 9.451 16.5951 C 9.5543 16.439 9.6391 16.1601 9.6391 15.9727 L 9.6436 14.5945 H 4.0181 L 4.0216 15.9727 Z M 6.8308 0 C 3.2453 0.0113 0.6429 2.9171 0.6429 6.1563 C 0.6429 7.7167 1.2209 9.1392 2.1744 10.2278 C 2.7556 10.8901 3.663 12.2751 4.0104 13.443 C 4.0115 13.4518 4.0137 13.4612 4.0148 13.4706 H 9.6473 C 9.6483 13.4612 9.6505 13.4524 9.6517 13.443 C 9.9988 12.2751 10.9065 10.8901 11.4877 10.2278 C 12.4422 9.1695 13.0189 7.749 13.0189 6.1563 C 13.0189 2.7705 10.2483 0.0001 6.8308 0 Z M 10.2202 9.1449 C 9.6696 9.7724 8.9882 10.7727 8.4956 11.8131 H 5.1692 C 4.6766 10.7727 3.9953 9.7724 3.445 9.1452 C 2.7257 8.3257 2.3305 7.2463 2.3305 6.1563 C 2.3305 3.9835 4.0216 1.6964 6.7992 1.6876 C 9.3131 1.6876 11.3312 3.7058 11.3312 6.1563 C 11.3312 7.2463 10.9374 8.3257 10.2202 9.1449 Z M 6.2683 2.8127 C 4.7178 2.8127 3.4556 4.0749 3.4556 5.6254 C 3.4556 5.9364 3.7072 6.188 4.0181 6.188 C 4.3291 6.188 4.5807 5.9348 4.5807 5.6254 C 4.5807 4.6948 5.3376 3.9378 6.2683 3.9378 C 6.5792 3.9378 6.8308 3.6865 6.8308 3.3756 C 6.8308 3.0647 6.5777 2.8127 6.2683 2.8127 Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+[data-component-item="field-name"] {
   position: relative;
 }
 
-[data-component-part="field-name"]::after {
+[data-component-item="field-name"]::after {
   content: "Click to copy";
   position: absolute;
   bottom: calc(100% + 0.5rem);
@@ -329,12 +357,12 @@ div:has(> .nav-dropdown-item) {
   pointer-events: none;
 }
 
-[data-component-part="field-name"]:hover::after,
-[data-component-part="field-name"]:focus-visible::after {
+[data-component-item="field-name"]:hover::after,
+[data-component-item="field-name"]:focus-visible::after {
   visibility: visible;
 }
 
-[data-component-part="field-name"][data-copy-state="copied"]::after {
+[data-component-item="field-name"][data-copy-state="copied"]::after {
   content: "Copied";
   visibility: visible;
 }
@@ -1171,7 +1199,6 @@ a.ifx-card__title:hover .ifx-card__chevron {
 }
 
 .qs-index__section h2 {
-  scroll-margin-top: 9rem;
   font-size: 1.1875rem;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -1265,6 +1292,10 @@ a.ifx-card__title:hover .ifx-card__chevron {
   text-decoration: none;
   border-bottom: 1px solid rgb(var(--primary));
   word-wrap: break-word;
+}
+
+.qs-index td a [data-component-item="link-label"] {
+  border-bottom: 0;
 }
 
 .qs-index td a:hover {
@@ -1427,10 +1458,7 @@ a.ifx-card__title:hover .ifx-card__chevron {
   }
 }
 
-/* Mintlify tags every content anchor with .link, and `.dark .link` recolors its bottom
-   border, so the dark rules need the extra class to win. */
-.ifx-catalog__card,
-.dark .ifx-catalog__card.link {
+.ifx-catalog__card {
   display: block;
   padding: 1.25rem 1.5rem;
   border: 1px solid var(--ifx-card-line);
@@ -1439,8 +1467,7 @@ a.ifx-card__title:hover .ifx-card__chevron {
   text-decoration: none;
 }
 
-.ifx-catalog__card:hover,
-.dark .ifx-catalog__card.link:hover {
+.ifx-catalog__card:hover {
   border-color: var(--ifx-card-hover-line);
 }
 
@@ -1510,8 +1537,6 @@ a.ifx-card__title:hover .ifx-card__chevron {
   padding: 1rem 1.25rem;
   border: 1px solid var(--ifx-card-line);
   background-color: var(--ifx-card-bg);
-  /* Matches Mintlify's heading scroll margin, so a link to the picker clears the sticky navbar. */
-  scroll-margin-top: 136px;
 }
 
 .ifx-avqs__sentence {
@@ -1872,8 +1897,8 @@ a.ifx-card__title:hover .ifx-card__chevron {
   }
 }
 
-/* Matches the #header block that Mintlify renders on regular pages, including this site's left
-   rule and background from the #header override above. */
+/* Matches the page header that Mintlify renders on regular pages, including this site's left
+   rule and background from the page header override above. */
 .ifx-avsp__hero {
   margin: 4.5rem 0 2rem;
   padding: 10px 16px;
@@ -2865,6 +2890,12 @@ a.ifx-card__title:hover .ifx-card__chevron {
   text-underline-offset: 2px;
 }
 
+.cli-row__doc a [data-component-item="link-label"],
+.cli-cmd__description a [data-component-item="link-label"],
+.cli-subs__list a [data-component-item="link-label"] {
+  border-bottom: 0;
+}
+
 .cli-example {
   margin: 0;
   background-color: #101114;
@@ -2950,30 +2981,25 @@ a.ifx-card__title:hover .ifx-card__chevron {
   color: #707174;
 }
 
-/* CLI command stubs in the sidebar (cli-reference-nav.js) link to headings on /cli/reference.
-   Mintlify marks them as external links; they are not. */
-#sidebar-content a[href*="/cli/reference#"] > div > div + div {
-  display: none;
-}
-
-#sidebar-content li > a.cli-nav-active {
+/* CLI command stubs in the sidebar (cli-reference-nav.js) link to headings on /cli/reference. */
+[data-layout-item="sidebar"] li > a.cli-nav-active {
   background-color: rgb(38 39 43 / 0.1);
   color: #26272b;
   text-shadow: -0.2px 0 0 currentColor, 0.2px 0 0 currentColor;
 }
 
-.dark #sidebar-content li > a.cli-nav-active {
+.dark [data-layout-item="sidebar"] li > a.cli-nav-active {
   background-color: var(--ifx-accent-soft);
   color: rgb(var(--primary-light));
 }
 
-html[data-cli-nav] #sidebar-content li > a[aria-current="page"] {
+html[data-cli-nav] [data-layout-item="sidebar"] li > a[aria-current="page"] {
   background-color: transparent;
   color: #3f3f3f;
   text-shadow: none;
 }
 
-html.dark[data-cli-nav] #sidebar-content li > a[aria-current="page"] {
+html.dark[data-cli-nav] [data-layout-item="sidebar"] li > a[aria-current="page"] {
   color: #9f9f9f;
 }
 
@@ -2997,39 +3023,40 @@ img[src*="/stack-apps."] {
   height: 1.125rem !important;
 }
 
+span:has(> img[src*="/stack-agents."]),
+span:has(> img[src*="/stack-compute."]),
+span:has(> img[src*="/stack-use-cases."]),
+span:has(> img[src*="/stack-apps."]) {
+  width: auto;
+  flex: none;
+}
+
 /* The row of logos goes after the page title, so the titles line up with the rest of the sidebar. */
-div:has(> img[src*="/stack-agents."]),
-div:has(> img[src*="/stack-compute."]),
-div:has(> img[src*="/stack-use-cases."]),
-div:has(> img[src*="/stack-apps."]) {
+[data-layout-item="sidebar-group-trigger"] > span:has(> img[src*="/stack-agents."]),
+[data-layout-item="sidebar-group-trigger"] > span:has(> img[src*="/stack-compute."]),
+[data-layout-item="sidebar-group-trigger"] > span:has(> img[src*="/stack-use-cases."]),
+[data-layout-item="sidebar-group-trigger"] > span:has(> img[src*="/stack-apps."]) {
   order: 1;
 }
 
-button:has(> div > img[src*="/stack-agents."]) > div:last-child,
-button:has(> div > img[src*="/stack-compute."]) > div:last-child,
-button:has(> div > img[src*="/stack-use-cases."]) > div:last-child {
+[data-layout-item="sidebar-group-trigger"]:has(> span > img[src*="/stack-"]) > span:last-child {
   order: 2;
 }
 
-/* The apps guide is a page, so it has no chevron after its logos: leave the chevron's space so they line up with the groups'. */
-a > div:has(> img[src*="/stack-apps."]) {
-  margin-right: 1.125rem;
+/* The apps guide is a page, so it has no chevron after its logos: leave the chevron's space (its width plus the
+   gap before it) so they line up with the groups'. */
+[data-layout-item="sidebar-item"] > span:has(> img[src*="/stack-apps."]) {
+  order: 1;
+  margin-inline-end: 1.375rem;
 }
 
 /* As a Card icon (the Quickstart's app guide card), the row is as tall as the other cards' single logos. */
-div.size-6:has(> img[src*="/stack-apps."]) {
-  width: auto;
-  margin-right: 0;
-}
-
-img.size-6[src*="/stack-apps."] {
-  height: 1.5rem !important;
+[data-component-item="card-icon"] > img[src*="/stack-apps."] {
+  height: 1.25rem !important;
 }
 
 /* An expanded group already lists its pages with their own logos. */
-button[aria-expanded="true"] > div:has(> img[src*="/stack-agents."]),
-button[aria-expanded="true"] > div:has(> img[src*="/stack-compute."]),
-button[aria-expanded="true"] > div:has(> img[src*="/stack-use-cases."]) {
+[data-layout-item="sidebar-group-trigger"][aria-expanded="true"] > span:has(> img[src*="/stack-"]) {
   display: none;
 }
 

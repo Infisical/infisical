@@ -17,10 +17,12 @@ export type TOrgSsoSettingsRecord = {
   googleSsoAuthLastUsed: Date | null;
   bypassOrgAuthEnabled: boolean;
   ssoMfaTrust: SsoMfaTrust;
+  trustSsoEmails: boolean;
 };
 
 // How an org's members must sign in: SAML/OIDC or Google SSO enforced, SCIM provisioning, whether admins may bypass
-// enforcement, and whether the identity provider's MFA counts. Stored on the org's row (see ../../AGENTS.md).
+// enforcement, whether the identity provider's MFA counts, and whether the email addresses it sends are taken as
+// verified. Stored on the org's row (see ../../AGENTS.md).
 export class OrgSsoSettings {
   private constructor(
     readonly orgId: string,
@@ -29,7 +31,8 @@ export class OrgSsoSettings {
     private googleSsoAuthEnforced: boolean,
     private googleSsoAuthLastUsed: Date | null,
     private bypassOrgAuthEnabled: boolean,
-    private mfaTrust: SsoMfaTrust
+    private mfaTrust: SsoMfaTrust,
+    private emailTrust: boolean
   ) {}
 
   static restore(record: TOrgSsoSettingsRecord): OrgSsoSettings {
@@ -40,7 +43,8 @@ export class OrgSsoSettings {
       record.googleSsoAuthEnforced,
       asDate(record.googleSsoAuthLastUsed) ?? null,
       record.bypassOrgAuthEnabled,
-      record.ssoMfaTrust
+      record.ssoMfaTrust,
+      Boolean(record.trustSsoEmails)
     );
   }
 
@@ -73,6 +77,12 @@ export class OrgSsoSettings {
     return this.mfaTrust;
   }
 
+  // Whether a first SAML or OIDC sign-in takes the email address the identity provider sends as verified, without
+  // emailing a code. The caller says whether the instance allows that at all (never on Infisical Cloud).
+  trustsSsoEmails(emailTrustAllowed: boolean): boolean {
+    return emailTrustAllowed && this.emailTrust;
+  }
+
   // activeMethods: the org's active SSO configs and when each was last signed in through. Enforcing a method needs a
   // sign-in through it first, so a misconfigured provider can't lock every member out. Plan checks are the caller's.
   changeSignInSettings(
@@ -81,6 +91,7 @@ export class OrgSsoSettings {
       googleSsoAuthEnforced?: boolean;
       bypassOrgAuthEnabled?: boolean;
       ssoMfaTrust?: SsoMfaTrust;
+      trustSsoEmails?: boolean;
     },
     activeMethods: { method: SsoProvider; lastUsed: Date | null }[]
   ): void {
@@ -154,6 +165,7 @@ export class OrgSsoSettings {
     this.googleSsoAuthEnforced = willEnforceGoogleSso;
     this.bypassOrgAuthEnabled = change.bypassOrgAuthEnabled ?? this.bypassOrgAuthEnabled;
     this.mfaTrust = change.ssoMfaTrust ?? this.mfaTrust;
+    this.emailTrust = change.trustSsoEmails ?? this.emailTrust;
   }
 
   // SCIM provisions members for an SSO provider, so it needs an active SAML or OIDC config to turn on.
@@ -188,7 +200,8 @@ export class OrgSsoSettings {
       googleSsoAuthEnforced: this.googleSsoAuthEnforced,
       googleSsoAuthLastUsed: this.googleSsoAuthLastUsed,
       bypassOrgAuthEnabled: this.bypassOrgAuthEnabled,
-      ssoMfaTrust: this.mfaTrust
+      ssoMfaTrust: this.mfaTrust,
+      trustSsoEmails: this.emailTrust
     };
   }
 }

@@ -41,7 +41,9 @@ import {
   HTTP_METHODS,
   isAllMethods,
   isCredentialMemberProvided,
+  isOAuthSettingsCredential,
   isOAuthAuthorizationMissing,
+  isOAuthAuthorizationRejected,
   isOAuthVariableCredential,
   MCP_SERVICE_STEP_FIELDS,
   McpToolScope,
@@ -60,11 +62,15 @@ import {
   TRANSPORT_LABELS,
   UNCHANGED_SECRET
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
-import { AgentVaultHooksUpgradeIntent } from "@app/components/license/UpgradeGate";
+import { AgentVaultHooksUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
 import {
   ProjectPermissionAgentVaultHookActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import {
+  buildResponseMasking,
+  responseMaskingSummary
+} from "@app/helpers/agentVaultResponseMasking";
 import {
   type AgentVaultTemplate,
   guessServiceTypeForRequest
@@ -75,6 +81,7 @@ import {
   AgentVaultMcpTransport,
   AgentVaultServiceType,
   AgentVaultVariableReferenceField,
+  AgentVaultVariableScope,
   AgentVaultVariableType,
   isNativeServiceType
 } from "@app/hooks/api/agentVault/enums";
@@ -87,7 +94,7 @@ import { useDebounce } from "@app/hooks/useDebounce";
 import { ProviderLabel } from "@app/pages/v4/components/provider-label";
 
 import { useOrgId, useProjectPermission } from "../../access/permissions";
-import { failed, readableFailure, saved } from "../../access/toast";
+import { failed, readableFailure, saved, toast } from "../../access/toast";
 import { useMultiStepClose } from "../../components/use-multi-step-close";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
@@ -104,7 +111,8 @@ import {
   type TServiceFormApi
 } from "./service-form";
 import { CustomHeaderFields, SubstitutionFields } from "./service-headers";
-import { OAuthAuthorizeCard } from "./service-oauth";
+import { MaskingFields } from "./service-masking";
+import { ServiceOAuthSignIn } from "./service-oauth-settings";
 import { OAuthVariableField } from "./service-oauth-variable";
 import { ServiceTemplatePicker } from "./service-templates";
 import { McpToolsFields, type TLoadedMcpTools } from "./service-tools";
@@ -272,6 +280,13 @@ export const ServiceSheet = ({
     debouncedKeys ? debouncedKeys.split(",") : [],
     { type: AgentVaultVariableType.Text }
   );
+  // Only a project that already has an OAuth variable can still pick one. A service that uses one keeps it.
+  const { data: oauthVariables } = resources.useVariables(
+    projectId,
+    { scope: AgentVaultVariableScope.Global, type: AgentVaultVariableType.OAuth, limit: 1 },
+    { enabled: form.credentialType === AgentVaultCredentialType.OAuth }
+  );
+  const canPickOAuthVariable = (oauthVariables?.totalCount ?? 0) > 0 || form.oauthUsesVariable;
   const schema = useMemo(
     () =>
       buildServiceSchema(
@@ -382,6 +397,7 @@ export const ServiceSheet = ({
     ServiceStep.Details,
     ServiceStep.Credential,
     ...(isMcp ? [ServiceStep.Tools] : []),
+    ...(nativeType ? [] : [ServiceStep.Masking]),
     ...(canReadHooks ? [ServiceStep.Hook] : []),
     ServiceStep.Review
   ];
@@ -428,8 +444,7 @@ export const ServiceSheet = ({
       return false;
     }
 
-    const isMemberOAuthSave =
-      isMcp && form.credentialType === AgentVaultCredentialType.OAuth && isMemberProvided;
+    const isMemberOAuthSave = isOAuthSettingsCredential(form) && isMemberProvided;
     const isOwnAppRequired = isMemberOAuthSave && isRegistrationRequired(error);
     const memberSetupError =
       isOwnAppRequired || (isMemberOAuthSave && isMemberOAuthSetupError(error))
@@ -454,8 +469,20 @@ export const ServiceSheet = ({
       return false;
     }
 
+    const refusedField = isBadRequest
+      ? ((response.details as { field?: string } | undefined)?.field ?? "")
+      : "";
+    const refusedSetting = refusedField.startsWith("credential.")
+      ? refusedField.slice("credential.".length)
+      : "";
+    if (isOAuthSettingsCredential(form) && refusedSetting in form.oauthSettings) {
+      setErrors({ [`oauthSettings.${refusedSetting}`]: message });
+      goTo(ServiceStep.Credential);
+      return false;
+    }
+
     const rejection =
-      isMcp && form.credentialType === AgentVaultCredentialType.OAuth && !form.oauthUsesVariable
+      form.credentialType === AgentVaultCredentialType.OAuth && !form.oauthUsesVariable
         ? rejectedAuthorizationMessage(error)
         : null;
     if (rejection) {
@@ -498,7 +525,8 @@ export const ServiceSheet = ({
         allowedTools: ServiceStep.Tools,
         credential: ServiceStep.Credential,
         customHeaders: ServiceStep.Credential,
-        substitutions: ServiceStep.Credential
+        substitutions: ServiceStep.Credential,
+        responseMasking: ServiceStep.Masking
       };
       const FORM_FIELD_OF: Record<string, keyof TServiceForm> = {
         hostPattern: isMcp ? "serverUrl" : "hosts",
@@ -533,10 +561,13 @@ export const ServiceSheet = ({
         }
         const credentialPart =
           root === "credential" ? FORM_FIELD_OF_CREDENTIAL_PART[String(issue.path[1])] : undefined;
-        const target =
-          issue.path.length > 1 && (root === "customHeaders" || root === "substitutions")
-            ? issue.path.join(".")
-            : (credentialPart ?? FORM_FIELD_OF[root] ?? root);
+        const target = (() => {
+          if (issue.path.length > 1 && (root === "customHeaders" || root === "substitutions"))
+            return issue.path.join(".");
+          if (root === "responseMasking")
+            return issue.path[1] === "jsonKeys" ? "maskJsonKeys" : "maskPatterns";
+          return credentialPart ?? FORM_FIELD_OF[root] ?? root;
+        })();
         if (
           target === "secret" &&
           memberProvides(AgentVaultVariableReferenceField.CredentialValue)
@@ -878,29 +909,29 @@ export const ServiceSheet = ({
           />
         </Field>
       )}
-      {isMcp && form.credentialType === AgentVaultCredentialType.OAuth && !isMemberProvided && (
-        <Field label="Sign-in">
-          <Select
-            label="Sign-in"
-            value={form.oauthUsesVariable ? OAuthSource.Variable : OAuthSource.ConnectHere}
-            options={OAUTH_SOURCE_OPTIONS}
-            onChange={(next) => selectOAuthSource(next as OAuthSource)}
-          />
-        </Field>
-      )}
+      {form.credentialType === AgentVaultCredentialType.OAuth &&
+        !isMemberProvided &&
+        canPickOAuthVariable && (
+          <Field label="Sign-in">
+            <Select
+              label="Sign-in"
+              value={form.oauthUsesVariable ? OAuthSource.Variable : OAuthSource.ConnectHere}
+              options={OAUTH_SOURCE_OPTIONS}
+              onChange={(next) => selectOAuthSource(next as OAuthSource)}
+            />
+          </Field>
+        )}
       {isOAuthVariableCredential(form) && (
         <OAuthVariableField projectId={projectId} service={service} api={api} />
       )}
-      {isMcp &&
-        form.credentialType === AgentVaultCredentialType.OAuth &&
-        !form.oauthUsesVariable && (
-          <OAuthAuthorizeCard
-            projectId={projectId}
-            service={service}
-            api={api}
-            onWaitingChange={setSigningIn}
-          />
-        )}
+      {isOAuthSettingsCredential(form) && (
+        <ServiceOAuthSignIn
+          projectId={projectId}
+          service={service}
+          api={api}
+          onWaitingChange={setSigningIn}
+        />
+      )}
       {form.credentialType === AgentVaultCredentialType.Passthrough && (
         <Field label="Pass-through">
           <span>The proxy sends requests as the agent made them, with no credential added.</span>
@@ -1166,7 +1197,7 @@ export const ServiceSheet = ({
       const key = form.oauthVariableKey || storedOAuthVariableKey(service);
       return key ? `OAuth, uses the ${key} variable` : "OAuth, uses an OAuth variable";
     }
-    if (isMcp && form.credentialType === AgentVaultCredentialType.OAuth)
+    if (form.credentialType === AgentVaultCredentialType.OAuth)
       return `OAuth, ${oauthStatusLabel(form, service).toLowerCase()}`;
     return credentialLabel(form.serviceType, form.credentialType);
   })();
@@ -1225,6 +1256,15 @@ export const ServiceSheet = ({
   const toolsSummary =
     form.toolScope === McpToolScope.All ? "All tools" : `${form.allowedTools.length} selected`;
 
+  const maskingSummary =
+    responseMaskingSummary(
+      buildResponseMasking({
+        presets: form.maskPresets,
+        patterns: form.maskPatterns,
+        jsonKeys: form.maskJsonKeys
+      })
+    ).join(", ") || "Off";
+
   const reviewItems: [string, string][] = [
     ["Type", SERVICE_TYPE_LABELS[form.serviceType]],
     ["Name", form.name],
@@ -1259,17 +1299,13 @@ export const ServiceSheet = ({
           ] as [string, string]
         ]
       : []),
+    ...(nativeType ? [] : [["Masking", maskingSummary] as [string, string]]),
     ...(canReadHooks ? [["Hook", form.hook.hookName || "Off"] as [string, string]] : []),
     ...(canReadHooks && form.hook.hookId ? [["Hook checks", hookChecks] as [string, string]] : [])
   ];
 
   const isAuthorizationMissing = isOAuthAuthorizationMissing(form, service);
-  const isAuthorizationRejected =
-    isMcp &&
-    form.credentialType === AgentVaultCredentialType.OAuth &&
-    !form.oauthUsesVariable &&
-    !isMemberProvided &&
-    Boolean(form.oauthAuthorizationRejection);
+  const isAuthorizationRejected = isOAuthAuthorizationRejected(form, service);
   const signingInReason = signingIn ? "Finish or cancel signing in first." : undefined;
 
   const customName = (() => {
@@ -1371,6 +1407,16 @@ export const ServiceSheet = ({
           }
         ]
       : []),
+    ...(nativeType
+      ? []
+      : [
+          {
+            title: "Masking",
+            summary: maskingSummary,
+            validate: () => validateStep(ServiceStep.Masking),
+            content: <MaskingFields form={form} set={set} err={err} />
+          }
+        ]),
     ...(canReadHooks
       ? [
           {
@@ -1430,6 +1476,11 @@ export const ServiceSheet = ({
         navigable={!isCreate}
         step={step}
         onStepChange={stepClose.step((next) => {
+          // Leaving the Credential step unmounts it, which drops a sign-in still open.
+          if (signingInReason) {
+            toast({ title: signingInReason });
+            return;
+          }
           if (hasTemplateStep && next === 0) {
             if (JSON.stringify(form) !== JSON.stringify(pickedForm)) {
               setLeavingTemplate(true);

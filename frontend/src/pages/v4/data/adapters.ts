@@ -19,6 +19,7 @@ import type { CertificatesAdapter } from "./certificates/contract";
 import type { CodeSigningAdapter } from "./code-signing/contract";
 import type { HomeAdapter } from "./home/contract";
 import type { HsmConnectorsAdapter } from "./hsm-connectors/contract";
+import type { InfraManagerAdapter } from "./infra-manager/contract";
 import type { IntegrationsAdapter } from "./integrations/contract";
 import type { KmipAdapter } from "./kmip/contract";
 import type { KmsAdapter } from "./kms/contract";
@@ -46,6 +47,7 @@ import type { ShellAdapter } from "./shell/contract";
 import type { SsoAdapter } from "./sso/contract";
 
 export type V4Adapters = {
+  infraManager: InfraManagerAdapter;
   kms: KmsAdapter;
   kmip: KmipAdapter;
   org: OrgAdapter;

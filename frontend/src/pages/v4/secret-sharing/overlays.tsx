@@ -242,7 +242,7 @@ export const RequestSecretDialog = ({
             <Button onClick={() => setResult(undefined)}>Request another secret</Button>
           ) : (
             <>
-              <Button variant="outline" onClick={() => close(false)}>
+              <Button variant="ghost" onClick={() => close(false)}>
                 Cancel
               </Button>
               <Button type="submit" form={formId} loading={pending}>

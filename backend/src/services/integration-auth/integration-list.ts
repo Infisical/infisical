@@ -118,6 +118,8 @@ export enum IntegrationUrls {
   GCP_CERTIFICATE_MANAGER_URL = `https://${GCP_CERTIFICATE_MANAGER_SERVICE_NAME}`,
   GCP_CLOUD_DNS_SERVICE_NAME = "dns.googleapis.com",
   GCP_CLOUD_DNS_URL = `https://${GCP_CLOUD_DNS_SERVICE_NAME}`,
+  GCP_PRIVATE_CA_SERVICE_NAME = "privateca.googleapis.com",
+  GCP_PRIVATE_CA_URL = `https://${GCP_PRIVATE_CA_SERVICE_NAME}`,
   GCP_SERVICE_USAGE_URL = "https://serviceusage.googleapis.com",
   GCP_IAM_URL = "https://iam.googleapis.com",
   GCP_CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform",

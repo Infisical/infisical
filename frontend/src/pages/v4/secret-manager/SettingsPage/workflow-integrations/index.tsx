@@ -20,6 +20,7 @@ import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Select } from "@infisical/cipher/ui/select";
 import { Sheet, SheetContent } from "@infisical/cipher/ui/sheet";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
@@ -217,9 +218,7 @@ export const WorkflowIntegrationsSettings = () => {
       render: (row) => (
         <ProviderLabel provider={platformOf(row.platform)}>
           {canEdit ? (
-            <Button variant="link" underline="hover" onClick={() => edit(row)}>
-              {PLATFORM_LABELS[row.platform]}
-            </Button>
+            <RowButton onClick={() => edit(row)}>{PLATFORM_LABELS[row.platform]}</RowButton>
           ) : undefined}
         </ProviderLabel>
       )
@@ -292,7 +291,6 @@ export const WorkflowIntegrationsSettings = () => {
             rowActions={rowActions}
             getRowId={(row) => row.platform}
             rowLabel={(row) => PLATFORM_LABELS[row.platform]}
-            onRowActivate={canEdit ? edit : undefined}
             loading={loading}
             loadingRows={2}
           />

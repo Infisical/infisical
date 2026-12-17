@@ -1,4 +1,3 @@
-import acme from "acme-client";
 import { DelayedError, Job, UnrecoverableError } from "bullmq";
 
 import { TCertificateRequests, TCertificates } from "@app/db/schemas";
@@ -27,7 +26,8 @@ import { assertCertificateNotDeleted } from "@app/services/certificate/certifica
 import {
   CertExtendedKeyUsage,
   CertKeyUsage,
-  CertSubjectAlternativeNameType
+  CertSubjectAlternativeNameType,
+  toAltNameMappings
 } from "@app/services/certificate/certificate-types";
 import { TOidcIssuerServiceFactory } from "@app/services/oidc-issuer/oidc-issuer-service";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -40,6 +40,7 @@ import {
   CertificateIssuanceOperation,
   CertKeyAlgorithm
 } from "../certificate-common/certificate-constants";
+import type { TAltNameEntry } from "../certificate-common/certificate-constants";
 import {
   CaOrderOutcomeUnknownError,
   CertificateRequestCancelledError,
@@ -80,7 +81,7 @@ import {
   isAcmeRateLimitError,
   runWithAcmeOrderTimeout
 } from "./acme/acme-certificate-authority-errors";
-import { AcmeCertificateAuthorityFns } from "./acme/acme-certificate-authority-fns";
+import { AcmeCertificateAuthorityFns, createAcmeOrderCsr } from "./acme/acme-certificate-authority-fns";
 import { ADCSCertificateAuthorityFns } from "./adcs/adcs-certificate-authority-fns";
 import { applyAsyncIssuedCertificateSettings } from "./async-issued-certificate-fns";
 import { AcmPendingError, AcmTerminalError } from "./aws-acm-public-ca/aws-acm-public-ca-certificate-authority-errors";
@@ -94,7 +95,11 @@ import { TAzureAdCsCertificateOrderResume } from "./azure-ad-cs/azure-ad-cs-cert
 import { TCertificateAuthorityDALFactory } from "./certificate-authority-dal";
 import { CaStatus, CaType } from "./certificate-authority-enums";
 import { awsTransientCaError, isAwsTransientError } from "./certificate-authority-errors";
-import { assertCaSupportsCustomExtensions, caIssuanceRequiresQueuedTtl } from "./certificate-authority-maps";
+import {
+  assertCaSupportsCustomExtensions,
+  caGeneratesCsrWithSans,
+  caIssuanceRequiresQueuedTtl
+} from "./certificate-authority-maps";
 import {
   DigiCertCertificateAuthorityFns,
   TDigiCertBeforeOrderHook
@@ -108,6 +113,9 @@ import {
   digiCertDomainValidationFactory
 } from "./digicert/digicert-domain-validation";
 import { TExternalCertificateAuthorityDALFactory } from "./external-certificate-authority-dal";
+import { GcpCasCertificateAuthorityFns } from "./gcp-cas/gcp-cas-certificate-authority-fns";
+import { GcpCasCertificateRequestMetadataSchema } from "./gcp-cas/gcp-cas-certificate-authority-schemas";
+import { TGcpCasCertificateOrderResume } from "./gcp-cas/gcp-cas-certificate-authority-types";
 import { GoDaddyCertificateAuthorityFns } from "./godaddy/godaddy-certificate-authority-fns";
 import { VenafiTppCertificateAuthorityFns } from "./venafi-tpp/venafi-tpp-certificate-authority-fns";
 import { VenafiTppCertificateRequestMetadataSchema } from "./venafi-tpp/venafi-tpp-certificate-authority-schemas";
@@ -179,7 +187,7 @@ export type TIssueCertificateFromProfileJobData = {
   caId: string;
   caType?: CaType;
   commonName?: string;
-  altNames?: Array<{ type: string; value: string }>;
+  altNames?: TAltNameEntry[];
   ttl?: string;
   signatureAlgorithm: string;
   keyAlgorithm: string;
@@ -354,6 +362,20 @@ export const certificateIssuanceQueueFactory = ({
     certificateProfileDAL
   });
 
+  const gcpCasFns = GcpCasCertificateAuthorityFns({
+    appConnectionDAL,
+    appConnectionService,
+    certificateAuthorityDAL,
+    externalCertificateAuthorityDAL,
+    certificateDAL,
+    certificateBodyDAL,
+    certificateSecretDAL,
+    kmsDataKeyService,
+    instanceConfigService,
+    kmsKeyService,
+    oidcIssuerService
+  });
+
   const digicertFns = DigiCertCertificateAuthorityFns({
     appConnectionDAL,
     appConnectionService,
@@ -520,6 +542,7 @@ export const certificateIssuanceQueueFactory = ({
       basicConstraints,
       customExtensions
     } = data;
+    const altNameEntries = altNames ?? [];
     const issuanceOperation = isRenewal ? CertificateIssuanceOperation.RENEW : CertificateIssuanceOperation.ORDER;
 
     const setPending = async (message: string) => {
@@ -580,13 +603,17 @@ export const certificateIssuanceQueueFactory = ({
       const venafiTppResume = VenafiTppCertificateRequestMetadataSchema.safeParse(requestMetadata).data?.venafiTpp;
       const awsPcaResume = AwsPcaCertificateRequestMetadataSchema.safeParse(requestMetadata).data?.awsPca;
       const azureAdCsResume = AzureAdCsCertificateRequestMetadataSchema.safeParse(requestMetadata).data?.azureAdCs;
-      const externalCaResume = venafiTppResume ?? awsPcaResume ?? azureAdCsResume;
+      const gcpCasResume = GcpCasCertificateRequestMetadataSchema.safeParse(requestMetadata).data?.gcpCas;
+      const externalCaResume = venafiTppResume ?? awsPcaResume ?? azureAdCsResume ?? gcpCasResume;
       const digicertDcvResume = DigiCertDcvRecheckMetadataSchema.safeParse(requestMetadata).data?.digicertDcv;
       if (externalCaResume) externalCaWaitStartedAt = new Date(externalCaResume.waitStartedAt);
 
-      const resumesSubmittedOrder = Boolean(
-        venafiTppResume?.certificateDN ?? awsPcaResume?.certificateArn ?? azureAdCsResume?.requestId
-      );
+      const savedUpstreamOrderId =
+        venafiTppResume?.certificateDN ??
+        awsPcaResume?.certificateArn ??
+        azureAdCsResume?.requestId ??
+        gcpCasResume?.certificateName;
+      const resumesSubmittedOrder = Boolean(savedUpstreamOrderId ?? gcpCasResume?.sentToPool);
       const isAcmValidationRetry = Boolean(data.acmOrderAccepted);
       const assertOriginalUnchangedSinceRequest = async (originalCertificate: TCertificates) => {
         assertCertificateNotDeleted(originalCertificate);
@@ -650,26 +677,49 @@ export const certificateIssuanceQueueFactory = ({
         return;
       }
 
+      // A SAN stored before names were written in punycode can't go into the CSR Infisical generates.
+      // That fails at Infisical, not at the CA, so it is checked before the stage switches.
+      if (
+        !csr &&
+        !resumesSubmittedOrder &&
+        !digicertDcvResume &&
+        caGeneratesCsrWithSans(ca.externalCa?.type as CaType | undefined)
+      ) {
+        toAltNameMappings(altNameEntries);
+      }
+
       failureStage = CaOperationFailureStage.Ca;
       if (!externalCaResume) await setPending("Starting certificate issuance");
 
       const renewalLink = isRenewal && originalCertificateId ? { isRenewal: true, originalCertificateId } : {};
-      let upstreamOrderSaved = resumesSubmittedOrder;
+      let upstreamOrderSaved = Boolean(savedUpstreamOrderId);
+      const trySaveExternalCaResumeState = async (
+        buildMetadataPatch: (waitStartedAt: string) => Record<string, unknown>,
+        privateKey?: string,
+        upstreamOrderId?: string,
+        onlyIfMetadataPath?: { path: string; is: string | null }
+      ) => {
+        if (!certificateRequestId || !certificateRequestDAL) return true;
+        const startsWait = Boolean(upstreamOrderId) && !upstreamOrderSaved;
+        const waitStartedAt = (!startsWait && externalCaWaitStartedAt) || new Date();
+        const saved = await certificateRequestDAL.saveExternalCaResumeState(certificateRequestId, {
+          metadataPatch: buildMetadataPatch(waitStartedAt.toISOString()),
+          ...(privateKey && { encryptedPrivateKey: await encryptPrivateKey(ca.projectId, privateKey) }),
+          ...(onlyIfMetadataPath && { onlyIfMetadataPath })
+        });
+        if (!saved) return false;
+        externalCaWaitStartedAt = waitStartedAt;
+        if (upstreamOrderId) upstreamOrderSaved = true;
+        return true;
+      };
       const saveExternalCaResumeState = async (
         buildMetadataPatch: (waitStartedAt: string) => Record<string, unknown>,
         privateKey?: string,
         upstreamOrderId?: string
       ) => {
-        if (!certificateRequestId || !certificateRequestDAL) return;
-        const startsWait = Boolean(upstreamOrderId) && !upstreamOrderSaved;
-        const waitStartedAt = (!startsWait && externalCaWaitStartedAt) || new Date();
-        const saved = await certificateRequestDAL.saveExternalCaResumeState(certificateRequestId, {
-          metadataPatch: buildMetadataPatch(waitStartedAt.toISOString()),
-          ...(privateKey && { encryptedPrivateKey: await encryptPrivateKey(ca.projectId, privateKey) })
-        });
-        if (!saved) throw new CertificateRequestCancelledError();
-        externalCaWaitStartedAt = waitStartedAt;
-        if (upstreamOrderId) upstreamOrderSaved = true;
+        if (!(await trySaveExternalCaResumeState(buildMetadataPatch, privateKey, upstreamOrderId))) {
+          throw new CertificateRequestCancelledError();
+        }
       };
 
       if (ca.externalCa?.type === CaType.ACME) {
@@ -685,19 +735,17 @@ export const certificateIssuanceQueueFactory = ({
           const skLeafObj = crypto.nativeCrypto.KeyObject.from(leafKeys.privateKey);
           skLeaf = skLeafObj.export({ format: "pem", type: "pkcs8" }) as string;
 
-          const [, generatedCsr] = await acme.crypto.createCsr(
-            {
-              altNames: altNames ? altNames.map((san) => san.value) : [],
-              commonName: commonName || "",
-              organization: organization || undefined,
-              organizationUnit: organizationalUnit || undefined,
-              country: country || undefined,
-              state: state || undefined,
-              locality: locality || undefined
-            },
-            skLeaf
-          );
-          certificateCsr = generatedCsr.toString();
+          certificateCsr = await createAcmeOrderCsr({
+            keys: leafKeys,
+            signingAlgorithm: keyAlg,
+            commonName,
+            altNames: altNameEntries,
+            organization,
+            organizationalUnit,
+            country,
+            state,
+            locality
+          });
         }
 
         if (await isCancelled()) {
@@ -814,7 +862,7 @@ export const certificateIssuanceQueueFactory = ({
           caId,
           profileId,
           commonName: commonName || "",
-          altNames: altNames?.map((san) => san.value) || [],
+          altNames: altNameEntries,
           keyUsages: keyUsages as CertKeyUsage[],
           extendedKeyUsages: extendedKeyUsages as CertExtendedKeyUsage[],
           validity: { ttl },
@@ -897,7 +945,7 @@ export const certificateIssuanceQueueFactory = ({
           caId,
           profileId,
           commonName: commonName || "",
-          altNames: altNames?.map((san) => san.value) || [],
+          altNames: altNameEntries,
           keyUsages: keyUsages as CertKeyUsage[],
           extendedKeyUsages: extendedKeyUsages as CertExtendedKeyUsage[],
           validity: { ttl },
@@ -970,7 +1018,7 @@ export const certificateIssuanceQueueFactory = ({
           profileId,
           certificateId,
           commonName: commonName || "",
-          altNames: (altNames || []) as Array<{ type: CertSubjectAlternativeNameType; value: string }>,
+          altNames: altNameEntries,
           keyUsages,
           extendedKeyUsages,
           validity: { ttl },
@@ -1058,7 +1106,7 @@ export const certificateIssuanceQueueFactory = ({
           profileId,
           idempotencyKey: certificateId,
           commonName: commonName || "",
-          altNames: (altNames || []) as Array<{ type: CertSubjectAlternativeNameType; value: string }>,
+          altNames: altNameEntries,
           keyUsages: keyUsages as CertKeyUsage[],
           extendedKeyUsages: extendedKeyUsages as CertExtendedKeyUsage[],
           validity: { ttl: requiredTtl },
@@ -1139,6 +1187,147 @@ export const certificateIssuanceQueueFactory = ({
             }
           }
         }
+      } else if (ca.externalCa?.type === CaType.GCP_CAS) {
+        if (!externalCaResume) await setPending("Submitting the request to Google Cloud CA Service");
+        const gcpCasRunId = crypto.nativeCrypto.randomUUID();
+        const gcpCasParams = {
+          caId,
+          profileId,
+          idempotencyKey: certificateRequestId ?? certificateId,
+          commonName: commonName || "",
+          altNames: (altNames || []) as Array<{ type: CertSubjectAlternativeNameType; value: string }>,
+          keyUsages: keyUsages as CertKeyUsage[],
+          extendedKeyUsages: extendedKeyUsages as CertExtendedKeyUsage[],
+          validity: { ttl: requiredTtl },
+          signatureAlgorithm,
+          keyAlgorithm: keyAlgorithm as CertKeyAlgorithm,
+          isRenewal,
+          originalCertificateId,
+          ...(csr && { csr }),
+          organization,
+          organizationalUnit,
+          country,
+          state,
+          locality,
+          basicConstraints,
+          isCancelled,
+          ...(gcpCasResume && {
+            resume: gcpCasResume.sentToPool
+              ? {
+                  privateKey: resumePrivateKey,
+                  sentToPool: gcpCasResume.sentToPool,
+                  certificateName: gcpCasResume.certificateName
+                }
+              : { privateKey: resumePrivateKey }
+          }),
+          // A save with sentToPool marks the claim as this run's. A run releases the claim only while it still holds
+          // it, since a run that took it over may have sent the create.
+          onSubmitted: async ({
+            sentToPool,
+            certificateName,
+            privateKey,
+            recheckOriginal
+          }: TGcpCasCertificateOrderResume) => {
+            const gcpCasPatch = (waitStartedAt: string) => ({
+              gcpCas: {
+                sentToPool,
+                certificateName,
+                ...(sentToPool && { claimedBy: gcpCasRunId }),
+                waitStartedAt,
+                ...renewalLink
+              }
+            });
+
+            if (!sentToPool) {
+              await trySaveExternalCaResumeState(gcpCasPatch, privateKey, certificateName, {
+                path: "gcpCas.claimedBy",
+                is: gcpCasRunId
+              });
+              return;
+            }
+            if (certificateName || (gcpCasResume?.sentToPool && !recheckOriginal)) {
+              await saveExternalCaResumeState(gcpCasPatch, privateKey, certificateName);
+              return;
+            }
+            if (recheckOriginal) {
+              const originalCertificate = await findOriginalCertificate();
+              if (originalCertificate) {
+                failureStage = CaOperationFailureStage.Infisical;
+                await assertOriginalUnchangedSinceRequest(originalCertificate);
+                failureStage = CaOperationFailureStage.Ca;
+              }
+              await saveExternalCaResumeState(gcpCasPatch, privateKey, certificateName);
+              return;
+            }
+
+            const originalCertificate = await findOriginalCertificate();
+            if (originalCertificate) {
+              failureStage = CaOperationFailureStage.Infisical;
+              await assertOriginalUnchangedSinceRequest(originalCertificate);
+              failureStage = CaOperationFailureStage.Ca;
+            }
+            const claimed = await trySaveExternalCaResumeState(gcpCasPatch, privateKey, certificateName, {
+              path: "gcpCas.claimedBy",
+              is: null
+            });
+            if (claimed) return;
+            if (await isCancelled()) throw new CertificateRequestCancelledError();
+            failureStage = CaOperationFailureStage.Infisical;
+            throw new RetryableCaError(
+              "Another attempt was already sending the certificate request to Google Cloud CA Service, so this attempt didn't send it."
+            );
+          }
+        };
+
+        if (await isCancelled()) {
+          logger.info(`Cancelled before Google Cloud CA Service order [certificateRequestId=${certificateRequestId}]`);
+          return;
+        }
+
+        const gcpCasResult = await gcpCasFns.orderCertificate(gcpCasParams);
+
+        if (await isCancelled()) {
+          logger.info(`Cancelled after Google Cloud CA Service order [certificateRequestId=${certificateRequestId}]`);
+          return;
+        }
+
+        if (certificateRequestId && certificateRequestService && gcpCasResult?.certificateId) {
+          try {
+            await certificateRequestService.attachCertificateToRequest({
+              certificateRequestId,
+              certificateId: gcpCasResult.certificateId
+            });
+            issuedCertificateId = gcpCasResult.certificateId;
+
+            await copyMetadataFromRequestToCertificate(resourceMetadataDAL, {
+              certificateRequestId,
+              certificateId: gcpCasResult.certificateId
+            });
+
+            logger.info(`Certificate attached to request [certificateRequestId=${certificateRequestId}]`);
+          } catch (attachError) {
+            logger.error(
+              attachError,
+              `Failed to attach certificate to request [certificateRequestId=${certificateRequestId}]`
+            );
+            try {
+              await certificateRequestService.updateCertificateRequestStatus({
+                certificateRequestId,
+                status: CertificateRequestStatus.FAILED,
+                operation: issuanceOperation,
+                originalCertificateId,
+                error: attachError,
+                failureStage: CaOperationFailureStage.AttachingIssuedCertificate,
+                errorMessage: `Failed to attach certificate: ${attachError instanceof Error ? attachError.message : String(attachError)}`
+              });
+            } catch (statusUpdateError) {
+              logger.error(
+                statusUpdateError,
+                `Failed to update certificate request status [certificateRequestId=${certificateRequestId}]`
+              );
+            }
+          }
+        }
       } else if (ca.externalCa?.type === CaType.DIGICERT) {
         if (!certificateRequestId || !certificateRequestDAL) {
           throw new NotFoundError({
@@ -1173,7 +1362,7 @@ export const certificateIssuanceQueueFactory = ({
         const digicertRequest = {
           caId,
           commonName: commonName || "",
-          altNames: altNames?.map((san) => san.value) || [],
+          altNames: altNameEntries,
           signatureAlgorithm,
           keyAlgorithm: keyAlgorithm as CertKeyAlgorithm,
           ...(csr && { csr })
@@ -1417,7 +1606,7 @@ export const certificateIssuanceQueueFactory = ({
         const godaddyResult = await godaddyFns.orderCertificate({
           caId,
           commonName: commonName || "",
-          altNames: altNames?.map((san) => san.value) || [],
+          altNames: altNameEntries,
           signatureAlgorithm,
           keyAlgorithm: keyAlgorithm as CertKeyAlgorithm,
           ttl: requiredTtl,
@@ -1480,7 +1669,7 @@ export const certificateIssuanceQueueFactory = ({
         const zerosslResult = await zerosslFns.orderCertificate({
           caId,
           commonName: commonName || "",
-          altNames: (altNames || []) as Array<{ type: CertSubjectAlternativeNameType; value: string }>,
+          altNames: altNameEntries,
           keyAlgorithm: keyAlgorithm as CertKeyAlgorithm,
           ttl: requiredTtl,
           ...(csr && { csr })
@@ -1551,7 +1740,7 @@ export const certificateIssuanceQueueFactory = ({
           caId,
           profileId,
           commonName: commonName || "",
-          altNames: (altNames || []) as Array<{ type: CertSubjectAlternativeNameType; value: string }>,
+          altNames: altNameEntries,
           keyUsages: keyUsages as CertKeyUsage[],
           extendedKeyUsages: extendedKeyUsages as CertExtendedKeyUsage[],
           validity: { ttl: requiredTtl },

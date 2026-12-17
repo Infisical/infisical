@@ -529,20 +529,7 @@ export const LDAPModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
                 )}
               </Button>
             </div>
-            <SheetFooter className="justify-between border-t">
-              <div className="flex gap-2">
-                <Button
-                  type="submit"
-                  variant="org"
-                  isPending={isPending}
-                  isDisabled={isPending || testIsLoading}
-                >
-                  {isExistingConfig ? "Update" : "Configure LDAP"}
-                </Button>
-                <Button type="button" variant="ghost" onClick={() => handlePopUpClose("addLDAP")}>
-                  Cancel
-                </Button>
-              </div>
+            <SheetFooter className="border-t">
               {!hideDelete && (
                 <OrgPermissionCan I={OrgPermissionActions.Delete} a={OrgPermissionSubjects.Ldap}>
                   {(isAllowed) => (
@@ -557,6 +544,19 @@ export const LDAPModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDele
                   )}
                 </OrgPermissionCan>
               )}
+              <div className="ml-auto flex gap-2">
+                <Button type="button" variant="ghost" onClick={() => handlePopUpClose("addLDAP")}>
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant="org"
+                  isPending={isPending}
+                  isDisabled={isPending || testIsLoading}
+                >
+                  {isExistingConfig ? "Update" : "Configure LDAP"}
+                </Button>
+              </div>
             </SheetFooter>
           </form>
         </SheetContent>

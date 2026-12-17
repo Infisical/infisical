@@ -5,6 +5,7 @@ description: "Learn how to run the OpenClaw gateway through Agent Vault so OpenC
 ---
 
 import SeparateMachinesNote from "/snippets/agent-vault/SeparateMachinesNote.mdx";
+import { Tip } from "/snippets/Tip.jsx";
 
 This guide walks you through running the [OpenClaw](https://docs.openclaw.ai/) [gateway](https://docs.openclaw.ai/gateway) through Agent Vault, so OpenClaw can make authenticated API calls without holding any real credentials. The gateway connects OpenClaw to a messaging platform such as Telegram.
 
@@ -447,7 +448,7 @@ To follow the gateway's logs, run `openclaw logs --follow`. To check the gateway
 
 ## Next steps
 
-<CardGroup cols={2}>
+<Columns cols={2}>
   <Card title="Services" icon="plug" href="/documentation/platform/agent-vault/services">
     Credential types, substitutions, and limits on the methods and paths an agent can use.
   </Card>
@@ -460,4 +461,4 @@ To follow the gateway's logs, run `openclaw logs --follow`. To check the gateway
   <Card title="Session logs" icon="scroll-text" href="/documentation/platform/agent-vault/session-logs">
     Every request an agent makes during a session.
   </Card>
-</CardGroup>
+</Columns>

@@ -58,6 +58,7 @@ import { MetadataEditor } from "../../access/org/metadata-editor";
 import { useProjectPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
 import { copyText } from "../../clipboard";
+import { PickerBackTitle } from "../../components/picker-back-title";
 import { ProviderIcon } from "../../components/provider-icon";
 import { useV4Adapter } from "../../data/adapters";
 import { isNoUniversalAuthError } from "../../data/agent-vault/contract";
@@ -1166,8 +1167,16 @@ const NoProxyAlert = ({ orgId, projectId }: { orgId: string; projectId: string }
   </Alert>
 );
 
-const PlatformHeader = ({ platform }: { platform: (typeof PLATFORMS)[ScriptProvider] | null }) => (
-  <SheetHeader>
+const PlatformHeader = ({
+  platform,
+  isPending,
+  onBack
+}: {
+  platform: (typeof PLATFORMS)[ScriptProvider] | null;
+  isPending: boolean;
+  onBack?: () => void;
+}) => {
+  const title = (
     <SheetTitle
       badges={
         platform && (
@@ -1180,12 +1189,27 @@ const PlatformHeader = ({ platform }: { platform: (typeof PLATFORMS)[ScriptProvi
         {platform?.name ?? "Your own sandbox"}
       </Inline>
     </SheetTitle>
-    <SheetDescription>
-      {platform?.description ??
-        "Create sessions from your own code, wherever your agent runs, or create one here to try it out."}
-    </SheetDescription>
-  </SheetHeader>
-);
+  );
+  return (
+    <SheetHeader>
+      {onBack ? (
+        <PickerBackTitle
+          label="Choose another platform"
+          disabledReason={isPending ? "Wait for the session to be created" : undefined}
+          onBack={onBack}
+        >
+          {title}
+        </PickerBackTitle>
+      ) : (
+        title
+      )}
+      <SheetDescription>
+        {platform?.description ??
+          "Create sessions from your own code, wherever your agent runs, or create one here to try it out."}
+      </SheetDescription>
+    </SheetHeader>
+  );
+};
 
 const GuideActions = ({
   platform,
@@ -1289,7 +1313,6 @@ const CreateSessionFooter = ({
   created,
   isPending,
   prompt,
-  onBack,
   onDone
 }: {
   platform: TPlatform;
@@ -1298,33 +1321,21 @@ const CreateSessionFooter = ({
   created: boolean;
   isPending: boolean;
   prompt: React.ComponentProps<typeof GuideActions>["prompt"];
-  onBack: () => void;
   onDone: () => void;
 }) => (
   <SheetFooter>
     <Inline gap={8} justify="end">
-      {!created && (
-        <Button
-          variant="ghost"
-          disabledReason={isPending ? "Wait for the session to be created" : undefined}
-          onClick={onBack}
-        >
-          Back
+      {platform !== OWN_SANDBOX && <GuideActions platform={platform} prompt={prompt} />}
+      {isCreateNow && !created && (
+        <Button variant="accent" type="submit" form={FORM_ID} loading={isPending}>
+          Create session
         </Button>
       )}
-      <Inline gap={8} justify="end">
-        {platform !== OWN_SANDBOX && <GuideActions platform={platform} prompt={prompt} />}
-        {isCreateNow && !created && (
-          <Button variant="accent" type="submit" form={FORM_ID} loading={isPending}>
-            Create session
-          </Button>
-        )}
-        {isOwnSandbox && (!isCreateNow || created) && (
-          <Button variant="accent" onClick={onDone}>
-            Done
-          </Button>
-        )}
-      </Inline>
+      {isOwnSandbox && (!isCreateNow || created) && (
+        <Button variant="accent" onClick={onDone}>
+          Done
+        </Button>
+      )}
     </Inline>
   </SheetFooter>
 );
@@ -1567,7 +1578,11 @@ export const CreateSessionSheet = ({
           <PlatformPicker onPick={setPlatform} />
         ) : (
           <>
-            <PlatformHeader platform={platformDetails} />
+            <PlatformHeader
+              platform={platformDetails}
+              isPending={createSession.isPending}
+              onBack={created ? undefined : () => setPlatform(null)}
+            />
             <SheetBody>
               <Stack gap={16}>
                 {hasNoProxy && <NoProxyAlert orgId={orgId} projectId={projectId} />}
@@ -1602,7 +1617,6 @@ export const CreateSessionSheet = ({
                 accessBundle: accessBundleName,
                 clientId
               }}
-              onBack={() => setPlatform(null)}
               onDone={() => onOpenChange(false)}
             />
           </>

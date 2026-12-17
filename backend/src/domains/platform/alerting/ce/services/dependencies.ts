@@ -266,6 +266,11 @@ export type TPagerDutyClient = {
   sendEvent(input: { event: Record<string, unknown> }): Promise<TDeliveryResult>;
 };
 
+export type TIncidentIoClient = {
+  // One event to an HTTP alert source, with the source token as a bearer header.
+  sendEvent(input: { url: string; token: string; event: Record<string, unknown> }): Promise<TDeliveryResult>;
+};
+
 export type TAlertingMetrics = {
   recordDispatchOutcome(input: { resourceType: string; outcome: AlertDispatchOutcome }): void;
 };

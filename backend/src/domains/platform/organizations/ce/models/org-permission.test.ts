@@ -296,3 +296,24 @@ describe("Org roles and identity auth configuration", () => {
     expect(canEdit).toBe(true);
   });
 });
+
+describe("Org member gateway pool defaults", () => {
+  const member = createMongoAbility<MongoAbility<OrgPermissionSet>>(orgMemberPermissions);
+
+  test("should let an org member list and attach gateway pools but not create, edit or delete them", () => {
+    // Action
+    const allowed = [
+      OrgPermissionGatewayPoolActions.ListGatewayPools,
+      OrgPermissionGatewayPoolActions.AttachGatewayPools
+    ].map((action) => member.can(action, OrgPermissionSubjects.GatewayPool));
+    const denied = [
+      OrgPermissionGatewayPoolActions.CreateGatewayPools,
+      OrgPermissionGatewayPoolActions.EditGatewayPools,
+      OrgPermissionGatewayPoolActions.DeleteGatewayPools
+    ].map((action) => member.can(action, OrgPermissionSubjects.GatewayPool));
+
+    // Assert
+    expect(allowed).toEqual([true, true]);
+    expect(denied).toEqual([false, false, false]);
+  });
+});

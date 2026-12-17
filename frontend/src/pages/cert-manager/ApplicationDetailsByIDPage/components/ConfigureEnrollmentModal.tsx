@@ -21,7 +21,7 @@ import {
   CertificateEnrollmentUpgradeIntent,
   useUpgradeGate
 } from "@app/components/license/UpgradeGate";
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import {
   Alert,
   AlertDescription,
@@ -184,8 +184,8 @@ const CopyableField = ({
         <InputGroupAddon align="inline-end">
           <InputGroupButton
             aria-label={`copy ${label || "value"}`}
-            onClick={() => {
-              navigator.clipboard.writeText(value);
+            onClick={async () => {
+              if (!(await copyToClipboardOrNotify(value))) return;
               setCopied.on();
               setTimeout(() => setCopied.off(), COPY_RESET_MS);
             }}

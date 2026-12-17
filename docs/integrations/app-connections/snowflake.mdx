@@ -27,47 +27,49 @@ Infisical needs a Snowflake user with a programmatic access token, a network pol
 
 Next, create the app connection in Infisical.
 
-<View title="Organization-level">
-    <Steps>
-        <Step>
-            In the sidebar, select **Organization Settings**, then open the **App Connections** tab.
+<Tabs>
+    <Tab title="Organization-level">
+        <Steps>
+            <Step>
+                In the sidebar, select **Organization Settings**, then open the **App Connections** tab.
 
-            ![App Connections Tab](/images/app-connections/general/add-connection.png)
-        </Step>
-        <Step>
-            Select **+ Add Connection** and choose **Snowflake Connection**.
+                ![App Connections Tab](/images/app-connections/general/add-connection.png)
+            </Step>
+            <Step>
+                Select **+ Add Connection** and choose **Snowflake Connection**.
 
-            ![Select Snowflake Connection](/images/app-connections/snowflake/snowflake-app-connection-option.png)
-        </Step>
-        <Step>
-            Fill out the form's fields:
+                ![Select Snowflake Connection](/images/app-connections/snowflake/snowflake-app-connection-option.png)
+            </Step>
+            <Step>
+                Fill out the form's fields:
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to Snowflake**.
+                Then, select **Connect to Snowflake**.
 
-            ![Snowflake Connection Form](/images/app-connections/snowflake/snowflake-app-connection-form.png)
-        </Step>
-    </Steps>
-</View>
+                ![Snowflake Connection Form](/images/app-connections/snowflake/snowflake-app-connection-form.png)
+            </Step>
+        </Steps>
+    </Tab>
 
-<View title="Project-level">
-    <Steps>
-        <Step>
-            In your Secrets Management project, select **Integrations** from the sidebar, then open the **App Connections** tab.
-        </Step>
-        <Step>
-            Select **Add Connection** and choose **Snowflake Connection**.
-        </Step>
-        <Step>
-            Fill out the form's fields:
+    <Tab title="Project-level">
+        <Steps>
+            <Step>
+                In your Secrets Management project, select **Integrations** from the sidebar, then open the **App Connections** tab.
+            </Step>
+            <Step>
+                Select **Add Connection** and choose **Snowflake Connection**.
+            </Step>
+            <Step>
+                Fill out the form's fields:
 
-            <ConnectionFormFields />
+                <ConnectionFormFields />
 
-            Then, select **Connect to Snowflake**.
-        </Step>
-    </Steps>
-</View>
+                Then, select **Connect to Snowflake**.
+            </Step>
+        </Steps>
+    </Tab>
+</Tabs>
 
 When you submit the form, Infisical signs in to Snowflake with the account identifier, username, and token, and shows Snowflake's error if the sign-in fails.
 
@@ -99,11 +101,11 @@ When you submit the form, Infisical signs in to Snowflake with the account ident
 
 Now that your Snowflake app connection is configured, you can use it to set up the following integrations:
 
-<CardGroup cols={2}>
+<Columns cols={2}>
     <Card title="Snowflake secret sync" icon="refresh-cw" href="/integrations/secret-syncs/snowflake">
         Sync secrets from Infisical to Snowflake secrets in a schema.
     </Card>
     <Card title="Snowflake user key pair rotation" icon="key" href="/documentation/platform/secret-rotation/snowflake-user-key-pair">
         Rotate the RSA key pair of a Snowflake user.
     </Card>
-</CardGroup>
+</Columns>

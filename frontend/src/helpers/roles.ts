@@ -58,6 +58,29 @@ export const AGENT_VAULT_PRODUCT_ROLE_OPTIONS = [
   }
 ];
 
+export const IAC_PRODUCT_ROLE_OPTIONS = [
+  {
+    value: ProjectMembershipRole.Admin,
+    label: "Admin",
+    description: "Full administrative access over this project"
+  },
+  {
+    value: ProjectMembershipRole.IacOperator,
+    label: "Operator",
+    description: "Start, confirm and cancel runs, and manage Terraform variables and state locks"
+  },
+  {
+    value: ProjectMembershipRole.IacPlanner,
+    label: "Planner",
+    description: "Start plans and read their results, without applying them"
+  },
+  {
+    value: ProjectMembershipRole.Viewer,
+    label: "Viewer",
+    description: "Read runs, state and settings"
+  }
+];
+
 export const formatProjectRoleName = (role: string, customRoleName?: string) => {
   switch (role) {
     case ProjectMembershipRole.Admin:
@@ -72,6 +95,10 @@ export const formatProjectRoleName = (role: string, customRoleName?: string) => 
       return customRoleName ?? role;
     case ProjectMembershipRole.KmsCryptographicOperator:
       return "Cryptographic Operator";
+    case ProjectMembershipRole.IacOperator:
+      return "Operator";
+    case ProjectMembershipRole.IacPlanner:
+      return "Planner";
     default:
       return role;
   }

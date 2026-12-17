@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ChevronLeftIcon, CopyIcon, EllipsisIcon, PencilIcon, TrashIcon } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import { OrgPermissionCan } from "@app/components/permissions";
 import {
@@ -100,9 +100,8 @@ export const Page = () => {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem
-                    onClick={() => {
-                      navigator.clipboard.writeText(data.id);
-
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(data.id))) return;
                       createNotification({
                         text: "Copied ID to clipboard",
                         type: "info"
@@ -113,9 +112,8 @@ export const Page = () => {
                     Copy ID
                   </DropdownMenuItem>
                   <DropdownMenuItem
-                    onClick={() => {
-                      navigator.clipboard.writeText(data.slug);
-
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(data.slug))) return;
                       createNotification({
                         text: "Copied slug to clipboard",
                         type: "info"

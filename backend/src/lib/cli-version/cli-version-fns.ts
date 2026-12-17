@@ -34,13 +34,23 @@ export const isCliUserAgent = (userAgent?: string) =>
 
 export const isDevelopmentCli = (userAgent?: string) => getCliVersionSegment(userAgent) === DEVELOPMENT_VERSION;
 
-export const parseCliVersion = (userAgent?: string): [number, number, number] | null => {
+export type TCliVersion = [number, number, number];
+
+export const parseCliVersion = (userAgent?: string): TCliVersion | null => {
   const segment = getCliVersionSegment(userAgent);
   if (!segment) return null;
 
   const match = VERSION_REGEX.exec(segment);
   return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
 };
+
+// A plain major.minor.patch release; a build from source ("devel") or a snapshot ("0.43.131-devel") isn't one.
+export const parseCliReleaseVersion = (version: string): TCliVersion | null => {
+  const match = STRICT_VERSION_REGEX.exec(version);
+  return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
+};
+
+export const compareCliVersions = (a: TCliVersion, b: TCliVersion) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 
 /**
  * `fromCli` is true when the caller is certainly the Infisical CLI: an accepted version, or the bare
@@ -57,11 +67,11 @@ export const getReportedCliVersion = (userAgent?: string): { cliVersion: string 
   return { cliVersion: null, fromCli: false };
 };
 
-const parseMinimum = (minimum: string): [number, number, number] => {
-  const match = STRICT_VERSION_REGEX.exec(minimum);
+const parseMinimum = (minimum: string): TCliVersion => {
+  const version = parseCliReleaseVersion(minimum);
   // Every minimum is a literal we control, so a malformed one is a bug rather than bad input.
-  if (!match) throw new Error(`Invalid CLI version '${minimum}': expected the major.minor.patch format`);
-  return [Number(match[1]), Number(match[2]), Number(match[3])];
+  if (!version) throw new Error(`Invalid CLI version '${minimum}': expected the major.minor.patch format`);
+  return version;
 };
 
 export const isCliAtLeastVersion = (userAgent: string | undefined, minimum: string) => {
@@ -69,12 +79,7 @@ export const isCliAtLeastVersion = (userAgent: string | undefined, minimum: stri
   if (isDevelopmentCli(userAgent)) return true;
 
   const version = parseCliVersion(userAgent);
-  if (!version) return false;
-
-  for (let i = 0; i < floor.length; i += 1) {
-    if (version[i] !== floor[i]) return version[i] > floor[i];
-  }
-  return true;
+  return version ? compareCliVersions(version, floor) >= 0 : false;
 };
 
 export const cliSupports = (userAgent: string | undefined, capability: CliCapability) =>

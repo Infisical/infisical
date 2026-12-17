@@ -18,12 +18,14 @@ vi.mock("@app/services/app-connection/microsoft-intune", () => ({
   intuneValidateScepRequest: vi.fn()
 }));
 vi.mock("@peculiar/x509", () => ({
-  X509Certificate: vi.fn().mockImplementation(() => ({
-    serialNumber: "aa",
-    issuer: "CN=Test",
-    notAfter: new Date("2099-01-01T00:00:00.000Z"),
-    getThumbprint: vi.fn().mockResolvedValue(new ArrayBuffer(20))
-  }))
+  X509Certificate: vi.fn(function MockX509Certificate() {
+    return {
+      serialNumber: "aa",
+      issuer: "CN=Test",
+      notAfter: new Date("2099-01-01T00:00:00.000Z"),
+      getThumbprint: vi.fn().mockResolvedValue(new ArrayBuffer(20))
+    };
+  })
 }));
 
 describe("intuneDelegatedHandler.reportIssued", () => {

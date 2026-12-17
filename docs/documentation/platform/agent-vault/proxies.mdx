@@ -3,6 +3,8 @@ title: "Proxies"
 description: "Run the proxy that attaches credentials to your agents' requests."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 A proxy intercepts your agents' requests to the APIs they call, then attaches the necessary API credential to each request that matches a [service](/documentation/platform/agent-vault/services). You can run one proxy on its own host that several agents share, or a separate proxy for each agent, such as in a sidecar container.
 
 You create a proxy in an [Agent Vault project](/documentation/platform/agent-vault/projects), start it with the proxy token that Infisical shows you, and change its settings in Infisical afterwards. You can run the same proxy on as many machines as you need with one token, such as several machines behind a [load balancer](#high-availability).
@@ -222,6 +224,8 @@ For an [MCP service that allows only some tools](/documentation/platform/agent-v
 - A call to a tool the service doesn't allow. The agent gets an MCP error that names the tool
 - A request the proxy can't read to check which tools it calls, such as a compressed body, a body in a character set other than UTF-8, or JSON that isn't a valid MCP message or doesn't match its `Mcp-Method` and `Mcp-Name` headers. The proxy also blocks a request with a body that isn't a `POST`. The agent gets a 400
 - A request with a body larger than 32 MiB. The agent gets a 413
+
+For a service with response masking ([HTTP](/documentation/platform/agent-vault/http-apis#response-masking), [MCP](/documentation/platform/agent-vault/mcp-servers#response-masking)), the proxy also withholds a response it can't mask, such as one larger than 32 MiB. The agent gets a 502 with the `response_unmaskable` error code.
 
 ### Exceptions
 

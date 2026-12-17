@@ -4,6 +4,8 @@ sidebarTitle: "Security"
 description: "Infisical's security model includes many considerations and initiatives."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 As a security infrastructure platform dealing with highly-sensitive data, Infisical follows a robust security model with the goal of ensuring the security and integrity of all its managed data and associated components.
 
 As part of the security model, data at rest and in transit must be secure from eavesdropping or tampering, clients must be authenticated and authorized to access data, and all operations in the platform are audited and can be traced back to their source.
@@ -81,25 +83,6 @@ Infisical employs a multilayer encryption architecture where keys are organized 
 The following diagram illustrates Infisical's key hierarchy, showing how encryption keys are organized and how they protect data at different levels of the platform.
 
 ```mermaid
-%%{init: {
-  'theme': 'base',
-  'themeVariables': {
-    'primaryColor': '#ECF26D',
-    'primaryTextColor': '#000000',
-    'primaryBorderColor': '#000000',
-    'lineColor': '#000000',
-    'secondaryColor': '#F5F5F5',
-    'tertiaryColor': '#FFFFFF',
-    'background': '#FFFFFF',
-    'mainBkg': '#FFFFFF',
-    'nodeBorder': '#000000',
-    'clusterBkg': '#FAFAFA',
-    'clusterBorder': '#000000',
-    'titleColor': '#000000',
-    'edgeLabelBackground': '#FFFFFF'
-  }
-}}%%
-
 flowchart LR
     subgraph INSTANCE["Infisical Instance"]
         direction LR

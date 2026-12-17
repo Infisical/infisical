@@ -1,10 +1,11 @@
 import opentelemetry, { diag, type DiagLogger, DiagLogLevel } from "@opentelemetry/api";
 import { MeterProvider, PeriodicExportingMetricReader, type PushMetricExporter } from "@opentelemetry/sdk-metrics";
+import type { MockInstance } from "vitest";
 
 import { DEFAULT_DIAG_LOG_LEVEL, parseDiagLogLevel } from "./telemetry-attributes";
 
 describe("parseDiagLogLevel", () => {
-  let warn: ReturnType<typeof vi.spyOn>;
+  let warn: MockInstance<typeof console.warn>;
 
   beforeEach(() => {
     warn = vi.spyOn(console, "warn").mockImplementation(() => {});

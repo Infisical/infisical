@@ -268,6 +268,7 @@ const Dependencies = ({ accountId }: { accountId: string }) => {
         getRowId={(dependency) => dependency.id}
         rowLabel={(dependency) => dependency.name}
         focusedRowId={expanded ?? undefined}
+        // v4-check-ignore row-activate -- toggles the dependency editor under the table in place, not a sheet or dialog
         onRowActivate={(dependency) =>
           setExpanded((current) => (current === dependency.id ? null : dependency.id))
         }

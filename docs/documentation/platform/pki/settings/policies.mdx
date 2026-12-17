@@ -4,6 +4,8 @@ sidebarTitle: "Certificate policies"
 description: "Define rules and constraints for certificates issued across your organization."
 ---
 
+import { Tip } from "/snippets/Tip.jsx";
+
 A certificate policy defines the rules that certificates must follow — allowed domains, validity periods, key algorithms, and more. Policies ensure that every certificate issued through Infisical Certificate Management meets your organization's security and compliance requirements.
 
 <Info>
@@ -120,12 +122,14 @@ Control which SANs can appear on certificates:
 | SAN Type | Example Pattern | Use Case |
 |----------|-----------------|----------|
 | DNS | `*.example.com` | Web servers, APIs |
-| IP | `10.0.0.0/8` | Internal services |
+| IP | `10.0.0.*` | Internal services |
 | Email | `*@example.com` | S/MIME certificates |
 | URI | `spiffe://example.com/*` | SPIFFE identities |
 | UPN | `*@example.com` | Active Directory user authentication |
 
 Each SAN rule specifies the type, a pattern (fixed or wildcard), and whether to **allow** or **deny** it.
+
+An IP address rule takes an address or a wildcard pattern such as `10.0.0.*`. Infisical refuses to save a policy whose IP address rule uses CIDR notation, such as `10.0.0.0/8`. A wildcard IP rule matches the address in its standard compressed or fully expanded form, so write `2001:db8::1*` rather than `2001:db8:0::1*`. Leading zeros are ignored only in the parts of a pattern that don't contain `*`.
 
 Once you define SAN rules, only the SAN types you explicitly include are permitted — any other SAN type in a request will be rejected. An empty SAN configuration forbids all SANs; leave the section unconfigured to allow any SAN type.
 
@@ -143,7 +147,7 @@ To add the common name to the SANs without asking requesters to enter it, set a 
 
 **Allow wildcards in the common name and DNS SANs**, on the **Subject** step, is on by default. Turn it off to stop teams that use this policy from getting wildcard certificates, while still letting them request any hostname your subject and SAN rules allow.
 
-If the setting is off, Infisical refuses a request when its common name or any DNS SAN contains `*`, such as `*.example.com` or `web*.example.com`, even if a rule allows that value. A `*` in a rule value still matches specific names, so a DNS SAN rule that allows `*.example.com` still accepts `api.example.com`. A `*` in an email, URI, or UPN SAN isn't affected. The common name and DNS SANs must also use ASCII characters, so write internationalized domain names in their ASCII `xn--` form, such as `xn--bcher-kva.example.com`.
+If the setting is off, Infisical refuses a request when its common name or any DNS SAN contains `*`, such as `*.example.com` or `web*.example.com`, even if a rule allows that value. A `*` in a rule value still matches specific names, so a DNS SAN rule that allows `*.example.com` still accepts `api.example.com`. A `*` in an email, URI, or UPN SAN isn't affected. The common name must also use ASCII characters. Write an internationalized domain name in its ASCII `xn--` form, such as `xn--bcher-kva.example.com`. Infisical converts the DNS SANs you enter in a request to this form, but the DNS SANs in a CSR you supply must already use it.
 
 The setting also applies to:
 
