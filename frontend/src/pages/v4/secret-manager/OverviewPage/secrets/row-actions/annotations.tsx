@@ -178,7 +178,7 @@ export function MetadataEntries({
   onEdit
 }: {
   entries: MetadataEntry[];
-  errors: string[];
+  errors: Record<string, string>;
   canEdit: boolean;
   onChange: (entries: MetadataEntry[]) => void;
   onEdit?: (id: string) => void;
@@ -187,7 +187,6 @@ export function MetadataEntries({
     onChange(entries.map((entry) => (entry.id === id ? { ...entry, ...value } : entry)));
     onEdit?.(id);
   };
-  const invalid = new Set(errors);
   return (
     <>
       <div className={styles.metadataList} data-scroll-fade="y">
@@ -200,7 +199,7 @@ export function MetadataEntries({
           <div
             key={entry.id}
             className={styles.metadataRow}
-            data-invalid={invalid.has(entry.id) || undefined}
+            data-invalid={Boolean(errors[entry.id]) || undefined}
           >
             <div className={styles.grow}>
               {index === 0 && <span className={styles.columnLabel}>Key</span>}
@@ -209,10 +208,10 @@ export function MetadataEntries({
                 value={entry.key}
                 placeholder="Enter key"
                 disabled={!canEdit}
-                invalid={invalid.has(entry.id)}
+                invalid={Boolean(errors[entry.id])}
                 onChange={(event) => update(entry.id, { key: event.target.value })}
               />
-              {invalid.has(entry.id) && <FieldError>Key is required</FieldError>}
+              {errors[entry.id] && <FieldError>{errors[entry.id]}</FieldError>}
             </div>
             <div className={styles.grow}>
               {index === 0 && <span className={styles.columnLabel}>Value</span>}
@@ -313,7 +312,7 @@ export function MetadataForm({
       </div>
       <MetadataEntries
         entries={entries}
-        errors={errors}
+        errors={Object.fromEntries(errors.map((id) => [id, "Key is required"]))}
         canEdit={canEdit}
         onChange={(next) => setEntries(next)}
         onEdit={(id) => setErrors((current) => current.filter((entry) => entry !== id))}

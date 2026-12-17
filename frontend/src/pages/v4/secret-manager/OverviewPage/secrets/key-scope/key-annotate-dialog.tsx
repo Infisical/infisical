@@ -50,12 +50,21 @@ const mergeMetadata = (current: Metadata, set: Metadata, replace: boolean): Meta
   return [...kept, ...set.filter((entry) => !known.has(entry.key))];
 };
 
-const metadataBlock = (entries: MetadataEntry[]) => {
-  if (entries.some((entry) => !entry.key.trim() && entry.value))
-    return "Enter a key for every entry";
-  const keys = entries.map((entry) => entry.key.trim()).filter(Boolean);
-  if (!keys.length) return "Add at least one entry first";
-  if (new Set(keys).size < keys.length) return "Use each key once";
+const metadataErrors = (entries: MetadataEntry[]) => {
+  const seen = new Set<string>();
+  const errors: Record<string, string> = {};
+  entries.forEach((entry) => {
+    const key = entry.key.trim();
+    if (!key && entry.value) errors[entry.id] = "Key is required";
+    else if (key && seen.has(key)) errors[entry.id] = "Duplicate key";
+    seen.add(key);
+  });
+  return errors;
+};
+
+const metadataBlock = (entries: MetadataEntry[], errors: Record<string, string>) => {
+  if (Object.keys(errors).length) return "Fix the highlighted entries";
+  if (!entries.some((entry) => entry.key.trim())) return "Add at least one entry first";
   return undefined;
 };
 
@@ -231,7 +240,8 @@ function useMetadataChange({
         .map((entry) => entry.key)
     }))
     .filter((entry) => entry.keys.length);
-  const block = metadataBlock(entries);
+  const errors = metadataErrors(entries);
+  const block = metadataBlock(entries, errors);
   return {
     block,
     dirty: entries.some((entry) => entry.key || entry.value),
@@ -252,7 +262,7 @@ function useMetadataChange({
           label="Metadata"
           description="Entries with a key that already exists replace its value. Encrypted metadata is not searchable in the UI or API."
         >
-          <MetadataEntries entries={entries} errors={[]} canEdit onChange={setEntries} />
+          <MetadataEntries entries={entries} errors={errors} canEdit onChange={setEntries} />
         </Field>
         <Switch checked={replace} onCheckedChange={setReplace} label="Replace existing metadata" />
         {overwrites.length > 0 && !block && (
