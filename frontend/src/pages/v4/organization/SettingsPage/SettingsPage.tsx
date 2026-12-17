@@ -544,7 +544,7 @@ const GeneralTab = () => {
 };
 
 const SubOrgsUpgrade = () => {
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId/settings" });
+  const { orgId } = useParams({ from: "/organizations/$orgId/settings" });
   return (
     <Stack gap={24}>
       <PageHeader title="Sub-organizations" />
@@ -572,9 +572,9 @@ const MOVED_SETTINGS_TABS: Record<string, string> = {
 };
 
 export const SettingsPage = () => {
-  const { selectedTab } = useSearch({ from: "/v4/organizations/$orgId/settings" });
+  const { selectedTab } = useSearch({ from: "/organizations/$orgId/settings" });
   const moved = MOVED_SETTINGS_TABS[selectedTab];
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId/settings" });
+  const { orgId } = useParams({ from: "/organizations/$orgId/settings" });
   const navigate = useNavigate();
   useEffect(() => {
     if (moved) navigate({ href: orgHref(orgId, moved), replace: true });

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { GitHubManifestCallbackPage } from "./GitHubManifestCallbackPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/app-connections/github/manifest/callback"
+  "/organizations/$orgId/app-connections/github/manifest/callback"
 )({
   staticData: { readiness: "full" },
   component: GitHubManifestCallbackPage,

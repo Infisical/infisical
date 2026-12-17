@@ -12,7 +12,7 @@ const AppConnectionCallbackPageQueryParamsSchema = z.object({
 });
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/app-connections/$appConnection/callback"
+  "/organizations/$orgId/app-connections/$appConnection/callback"
 )({
   staticData: { readiness: "full" },
   component: AppConnectionCallbackPage,

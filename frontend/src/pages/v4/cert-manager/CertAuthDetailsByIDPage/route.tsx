@@ -11,7 +11,7 @@ const SearchSchema = z.object({
   profileApplicationName: z.string().optional()
 });
 
-export const Route = createFileRoute("/v4/organizations/$orgId/cert-manager/ca/$caId")({
+export const Route = createFileRoute("/organizations/$orgId/cert-manager/ca/$caId")({
   staticData: { readiness: "full" },
   component: CertAuthDetailsByIDPage,
   validateSearch: zodValidator(SearchSchema),

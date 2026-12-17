@@ -26,7 +26,6 @@ import {
   stateWithoutAppSuffix
 } from "../../data/integrations/connection-redirect";
 import { orgHref, v4Path } from "../../links";
-import { useResolveV4Href } from "../../resolveV4Href";
 
 const ROUTE = v4Path("/organizations/$orgId/app-connections/$appConnection/oauth/callback");
 
@@ -162,7 +161,6 @@ export const AppConnectionOauthCallbackPage = () => {
   const createConnection = integrations.useCreateConnection();
   const updateConnection = integrations.useUpdateConnection();
   const navigate = useNavigate();
-  const resolve = useResolveV4Href();
   const started = useRef(false);
 
   useEffect(() => {
@@ -187,7 +185,7 @@ export const AppConnectionOauthCallbackPage = () => {
     const go = (path: string, query?: Record<string, string>) => {
       const url = new URL(path, window.location.origin);
       Object.entries(query ?? {}).forEach(([key, value]) => url.searchParams.set(key, value));
-      return navigate({ href: resolve(`${url.pathname}${url.search}`), replace: true });
+      return navigate({ href: `${url.pathname}${url.search}`, replace: true });
     };
     const home = () => go(orgHref(orgId, "/integrations"));
     const flow = MAIN_FLOWS[app];

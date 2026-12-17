@@ -12,16 +12,12 @@ const QueryParamsSchema = z.object({
   preview: z.string().optional().catch(undefined)
 });
 
-export const Route = createFileRoute("/v4/password-setup")({
+export const Route = createFileRoute("/password-setup")({
   validateSearch: zodValidator(QueryParamsSchema),
   beforeLoad: async ({ context, location, search }) => {
-    const { canPreviewV4States, isV4AppEnabled } = await import("../../mode");
+    const { canPreviewV4States } = await import("../../mode");
     if (search.preview && canPreviewV4States()) return;
-    if (!isV4AppEnabled()) {
-      throw redirect({ href: location.href.replace(/^\/v4/, ""), replace: true });
-    }
-    const { toV3Location, withV4Redirects } = await import("../paths");
-    await withV4Redirects(() => authenticateSession({ context, location: toV3Location(location) }));
+    await ( authenticateSession({ context, location: location }));
   },
   staticData: { readiness: "full" },
   component: PasswordSetupPage,

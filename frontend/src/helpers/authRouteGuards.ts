@@ -32,7 +32,7 @@ import {
 import { onRequestError, setAuthToken } from "@app/hooks/api/reactQuery";
 import { clearSession, fetchUserDetails, logoutUser } from "@app/hooks/api/users/queries";
 import { userKeys } from "@app/hooks/api/users/query-keys";
-import { getSsoEnforcementError } from "@app/pages/auth/SelectOrgPage/SelectOrg.utils";
+import { getSsoEnforcementError } from "@app/helpers/ssoEnforcement";
 
 type TAuthRouteContext = {
   queryClient: QueryClient;

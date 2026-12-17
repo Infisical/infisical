@@ -8,7 +8,7 @@ const QueryParamsSchema = z.object({
   reason: z.enum(["expired", "already_member"]).optional()
 });
 
-export const Route = createFileRoute("/v4/_v4-auth/requestnewinvite")({
+export const Route = createFileRoute("/_v4-auth/requestnewinvite")({
   staticData: { readiness: "full" },
   component: RequestNewInvitePage,
   validateSearch: zodValidator(QueryParamsSchema),

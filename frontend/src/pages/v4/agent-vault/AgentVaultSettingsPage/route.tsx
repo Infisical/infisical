@@ -5,7 +5,7 @@ import { z } from "zod";
 import { AgentVaultSettingsPage } from "./AgentVaultSettingsPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/agent-vault/$projectId/settings"
+  "/organizations/$orgId/projects/agent-vault/$projectId/settings"
 )({
   staticData: { readiness: "full" },
   component: AgentVaultSettingsPage,

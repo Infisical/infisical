@@ -13,7 +13,6 @@ import { IntegrationsListPageTabs } from "@app/types/integrations";
 
 import { failed, saved } from "../../access/toast";
 import { orgHref, v4Path } from "../../links";
-import { useResolveV4Href } from "../../resolveV4Href";
 
 const ROUTE = v4Path("/organizations/$orgId/app-connections/github/manifest/callback");
 
@@ -31,7 +30,6 @@ export const GitHubManifestCallbackPage = () => {
   const { orgId } = useParams({ from: ROUTE });
   const { gitHubAppId, slug, installState } = useSearch({ from: ROUTE });
   const navigate = useNavigate();
-  const resolve = useResolveV4Href();
   const started = useRef(false);
 
   useEffect(() => {
@@ -50,7 +48,7 @@ export const GitHubManifestCallbackPage = () => {
       if (reopen) url.searchParams.set("addConnectionApp", AppConnection.GitHub);
       if (url.pathname.includes("integrations"))
         url.searchParams.set("selectedTab", IntegrationsListPageTabs.AppConnections);
-      return navigate({ href: resolve(`${url.pathname}${url.search}`), replace: true });
+      return navigate({ href: `${url.pathname}${url.search}`, replace: true });
     };
 
     if (!gitHubAppId || !slug || !installState) {

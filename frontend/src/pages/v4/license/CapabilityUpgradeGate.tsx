@@ -18,13 +18,11 @@ import {
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import { isAgentVaultProjectPath } from "@app/helpers/project";
-import { toV3Href } from "@app/helpers/v4Bridge";
 import { analytics, AnalyticsEvent } from "@app/lib/analytics";
 
 import { useOrgId, useOrgPermission } from "../access/permissions";
 import { useV4Adapter, useV4Mode } from "../data/adapters";
 import { orgHref } from "../links";
-import { useResolveV4Href } from "../resolveV4Href";
 import { productHue } from "./product-hue";
 import { ProductPlanSummaryList } from "./ProductPlanSummaryList";
 import { PlanFeatureList } from "./ProductUpgradeDialog";
@@ -59,7 +57,6 @@ const CapabilityUpgradeDialog = ({
 }: Props) => {
   const orgId = useOrgId();
   const mode = useV4Mode();
-  const resolve = useResolveV4Href();
   const { data: currentOrg } = useV4Adapter("org").useOrganization(orgId);
   const { data: subscription } = useV4Adapter("billing").useSubscription(orgId);
   const { permission } = useOrgPermission();
@@ -72,7 +69,7 @@ const CapabilityUpgradeDialog = ({
   const isSubOrganization = Boolean(rootOrgId) && rootOrgId !== orgId;
   const isAgentVault =
     intent.productName === "Agent Vault" ||
-    (intent.featureKey.startsWith("audit_log") && isAgentVaultProjectPath(toV3Href(pathname)));
+    (intent.featureKey.startsWith("audit_log") && isAgentVaultProjectPath(pathname));
   const isAgentVaultSalesLed = isAgentVault && intent.isEnterpriseFeature;
   const canManageBilling =
     !isInstance &&
@@ -122,7 +119,7 @@ const CapabilityUpgradeDialog = ({
     const search = intent.productKey
       ? `?${new URLSearchParams({ upgradeProduct: intent.productKey }).toString()}`
       : "";
-    window.location.assign(resolve(orgHref(rootOrgId ?? orgId, `/billing${search}`)));
+    window.location.assign(orgHref(rootOrgId ?? orgId, `/billing${search}`));
   };
 
   let scopeName = intent.productName ?? "Infisical Platform";

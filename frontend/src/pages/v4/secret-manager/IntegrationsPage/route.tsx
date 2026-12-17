@@ -7,7 +7,7 @@ import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { IntegrationsPage } from "./IntegrationsPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/secret-management/$projectId/integrations/"
+  "/organizations/$orgId/projects/secret-management/$projectId/integrations/"
 )({
   staticData: {
     readiness: "full"

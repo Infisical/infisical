@@ -5,7 +5,7 @@ import { z } from "zod";
 import { PamAccountAccessPage } from "./PamAccountAccessPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/pam/accounts/$accountType/$accountId/access"
+  "/organizations/$orgId/pam/accounts/$accountType/$accountId/access"
 )({
   staticData: { readiness: "full", fullScreen: true },
   component: PamAccountAccessPage,

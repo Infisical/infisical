@@ -18,7 +18,7 @@ const SecretOverviewPageQuerySchema = z.object({
 });
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/secret-management/$projectId/overview"
+  "/organizations/$orgId/projects/secret-management/$projectId/overview"
 )({
   staticData: { readiness: "partial", missing: ["GitLab secret rotations"] },
   component: OverviewPage,

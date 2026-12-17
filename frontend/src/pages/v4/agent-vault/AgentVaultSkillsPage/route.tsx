@@ -8,7 +8,7 @@ import { agentVaultSkillSheetSearchParams } from "@app/hooks/useAgentVaultSheetS
 import { AgentVaultSkillsPage } from "./AgentVaultSkillsPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/agent-vault/$projectId/skills"
+  "/organizations/$orgId/projects/agent-vault/$projectId/skills"
 )({
   staticData: {
     readiness: "full"

@@ -8,7 +8,7 @@ import {
 
 import { SelectOrgPage } from "./SelectOrgPage";
 
-export const Route = createFileRoute("/v4/_v4-auth/login/select-organization")({
+export const Route = createFileRoute("/_v4-auth/login/select-organization")({
   validateSearch: zodValidator(SelectOrganizationPageQueryParams),
   search: {
     middlewares: [
@@ -22,8 +22,7 @@ export const Route = createFileRoute("/v4/_v4-auth/login/select-organization")({
   },
   beforeLoad: async ({ context, search }) => {
     if (context.authPreview) return { autoSelectErrorMessage: undefined };
-    const { withV4Redirects } = await import("../paths");
-    return withV4Redirects(() => autoSelectOrganization({ context, search }));
+    return ( autoSelectOrganization({ context, search }));
   },
   staticData: { readiness: "full" },
   component: SelectOrgPage,

@@ -9,7 +9,7 @@ const QueryParamsSchema = z.object({
   to: z.string().catch("")
 });
 
-export const Route = createFileRoute("/v4/_v4-auth/account-recovery-reset")({
+export const Route = createFileRoute("/_v4-auth/account-recovery-reset")({
   staticData: { readiness: "full" },
   component: AccountRecoveryResetPage,
   validateSearch: zodValidator(QueryParamsSchema),

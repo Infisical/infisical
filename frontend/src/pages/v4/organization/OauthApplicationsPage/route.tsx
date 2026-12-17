@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { OauthApplicationsPage } from "./OauthApplicationsPage";
 
-export const Route = createFileRoute("/v4/organizations/$orgId/oauth-applications")({
+export const Route = createFileRoute("/organizations/$orgId/oauth-applications")({
   staticData: { readiness: "full" },
   component: OauthApplicationsPage,
   validateSearch: zodValidator(z.object({ selectedTab: z.string().catch("") })),

@@ -2,7 +2,7 @@ import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 
 import { PersonalSettingsPage } from "./PersonalSettingsPage";
 
-export const Route = createFileRoute("/v4/personal-settings/")({
+export const Route = createFileRoute("/personal-settings/")({
   staticData: { readiness: "full" },
   component: PersonalSettingsPage,
   pendingComponent: lazyRouteComponent(() => import("../../V4PageLoader"), "V4PageLoader"),

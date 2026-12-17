@@ -10,7 +10,7 @@ const SearchSchema = z.object({
   legacy: z.enum(["true"]).optional()
 });
 
-export const Route = createFileRoute("/v4/organizations/$orgId/cert-manager/approvals/")({
+export const Route = createFileRoute("/organizations/$orgId/cert-manager/approvals/")({
   staticData: { readiness: "full" },
   component: ApprovalsPage,
   validateSearch: zodValidator(SearchSchema),

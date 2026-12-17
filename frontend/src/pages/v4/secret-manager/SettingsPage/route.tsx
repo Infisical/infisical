@@ -5,7 +5,7 @@ import { z } from "zod";
 import { SettingsPage } from "./SettingsPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/secret-management/$projectId/settings"
+  "/organizations/$orgId/projects/secret-management/$projectId/settings"
 )({
   staticData: { readiness: "full" },
   component: SettingsPage,

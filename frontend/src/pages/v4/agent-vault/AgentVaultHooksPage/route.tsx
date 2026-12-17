@@ -7,7 +7,7 @@ import { agentVaultHookSheetSearchParams } from "@app/hooks/useAgentVaultSheetSt
 import { AgentVaultHooksPage } from "./AgentVaultHooksPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/agent-vault/$projectId/hooks"
+  "/organizations/$orgId/projects/agent-vault/$projectId/hooks"
 )({
   staticData: {
     readiness: "full"

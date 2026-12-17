@@ -9,7 +9,7 @@ const SearchSchema = z.object({
 });
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/cert-manager/code-signing/$signerId/"
+  "/organizations/$orgId/cert-manager/code-signing/$signerId/"
 )({
   staticData: { readiness: "full" },
   component: SignerDetailPage,

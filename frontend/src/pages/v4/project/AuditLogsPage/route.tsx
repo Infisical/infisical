@@ -5,7 +5,7 @@ import { z } from "zod";
 import { ProjectAuditLogsPage } from "./AuditLogsPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/secret-management/$projectId/audit-logs"
+  "/organizations/$orgId/projects/secret-management/$projectId/audit-logs"
 )({
   staticData: { readiness: "full" },
   component: ProjectAuditLogsPage,

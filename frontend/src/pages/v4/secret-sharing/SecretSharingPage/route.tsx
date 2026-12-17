@@ -5,7 +5,7 @@ import { z } from "zod";
 import { SecretSharingPage } from "./SecretSharingPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/secret-management/secret-sharing"
+  "/organizations/$orgId/projects/secret-management/secret-sharing"
 )({
   staticData: { readiness: "full" },
   component: SecretSharingPage,

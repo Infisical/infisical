@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { SecretSharingRedirect } from "./SecretSharingRedirect";
 
-export const Route = createFileRoute("/v4/organizations/$orgId/secret-sharing")({
+export const Route = createFileRoute("/organizations/$orgId/secret-sharing")({
   validateSearch: zodValidator(z.object({ selectedTab: z.string().optional().catch(undefined) })),
   staticData: { readiness: "full" },
   component: SecretSharingRedirect,

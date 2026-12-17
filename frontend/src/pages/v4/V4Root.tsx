@@ -11,7 +11,7 @@ import "@infisical/cipher/fonts.css";
 
 export const V4Root = () => {
   // Public sharing pages can carry custom branding, so they never fall back to an Infisical title.
-  const isPublic = Boolean(useMatch({ from: "/v4/_v4-public", shouldThrow: false }));
+  const isPublic = Boolean(useMatch({ from: "/_v4-public", shouldThrow: false }));
   return (
     <CipherScope className="flex h-dvh flex-col overflow-clip" theme={useV4AppTheme()}>
       {!isPublic && <PageTitleFallback />}

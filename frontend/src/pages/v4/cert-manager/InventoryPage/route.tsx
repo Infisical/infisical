@@ -14,7 +14,7 @@ const inventoryPageSearchSchema = z.object({
   viewId: z.string().optional()
 });
 
-export const Route = createFileRoute("/v4/organizations/$orgId/cert-manager/inventory")({
+export const Route = createFileRoute("/organizations/$orgId/cert-manager/inventory")({
   staticData: { readiness: "full" },
   component: InventoryPage,
   validateSearch: zodValidator(inventoryPageSearchSchema),

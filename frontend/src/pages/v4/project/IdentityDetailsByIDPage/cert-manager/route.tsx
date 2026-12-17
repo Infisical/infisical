@@ -6,7 +6,7 @@ import { withOrgProductScope } from "../../../access/project/product-scope";
 import { IdentityDetailsByIDPage } from "../IdentityDetailsByIDPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/cert-manager/identities/$identityId"
+  "/organizations/$orgId/cert-manager/identities/$identityId"
 )({
   staticData: { readiness: "full" },
   component: withOrgProductScope(ProjectType.CertificateManager, IdentityDetailsByIDPage),

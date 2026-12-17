@@ -5,7 +5,7 @@ import { z } from "zod";
 import { IntegrationOauthCallbackPage } from "./IntegrationOauthCallbackPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/secret-management/$projectId/integrations/$provider/oauth2/callback"
+  "/organizations/$orgId/projects/secret-management/$projectId/integrations/$provider/oauth2/callback"
 )({
   staticData: { readiness: "full" },
   component: IntegrationOauthCallbackPage,

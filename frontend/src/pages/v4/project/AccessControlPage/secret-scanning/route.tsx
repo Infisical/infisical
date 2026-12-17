@@ -8,7 +8,7 @@ import { ProjectAccessControlTabs } from "@app/types/project";
 import { withOrgProductScope } from "../../../access/project/product-scope";
 import { AccessControlPage } from "../AccessControlPage";
 
-export const Route = createFileRoute("/v4/organizations/$orgId/secret-scanning/access-management")({
+export const Route = createFileRoute("/organizations/$orgId/secret-scanning/access-management")({
   staticData: { readiness: "full" },
   component: withOrgProductScope(ProjectType.SecretScanning, AccessControlPage),
   validateSearch: zodValidator(

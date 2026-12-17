@@ -16,7 +16,6 @@ import {
   takeConnectionRedirect
 } from "../../data/integrations/connection-redirect";
 import { orgHref, v4Path } from "../../links";
-import { useResolveV4Href } from "../../resolveV4Href";
 
 const ROUTE = v4Path("/organizations/$orgId/app-connections/$appConnection/callback");
 
@@ -29,7 +28,6 @@ export const AppConnectionCallbackPage = () => {
   const createConnection = integrations.useCreateConnection();
   const updateConnection = integrations.useUpdateConnection();
   const navigate = useNavigate();
-  const resolve = useResolveV4Href();
   const started = useRef(false);
 
   useEffect(() => {
@@ -46,7 +44,7 @@ export const AppConnectionCallbackPage = () => {
         url.searchParams.set("connectionId", connection.id);
         url.searchParams.set("connectionName", connection.name);
       }
-      return navigate({ href: resolve(`${url.pathname}${url.search}${url.hash}`), replace: true });
+      return navigate({ href: `${url.pathname}${url.search}${url.hash}`, replace: true });
     };
     const fail = (message: string, returnTo?: string, error?: unknown) => {
       back(returnTo).then(() =>

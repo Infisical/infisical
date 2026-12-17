@@ -77,7 +77,7 @@ export const FilterValue = ({
   name?: string;
   linked: boolean;
 }) => {
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId" });
+  const { orgId } = useParams({ from: "/organizations/$orgId" });
   const label = getFilterName(kind, id, name ? { [id]: name } : {});
   const stop = (event: MouseEvent) => event.stopPropagation();
   let link;

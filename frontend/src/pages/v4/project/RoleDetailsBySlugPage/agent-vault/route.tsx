@@ -3,7 +3,7 @@ import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 import { RoleDetailsBySlugPage } from "../RoleDetailsBySlugPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug"
+  "/organizations/$orgId/projects/agent-vault/$projectId/roles/$roleSlug"
 )({
   staticData: { readiness: "full" },
   component: RoleDetailsBySlugPage,

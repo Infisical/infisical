@@ -212,7 +212,7 @@ import type { V4QueryResult } from "../contract";
 import { useProjectById } from "../projectQuery";
 import type { AccessAdapter } from "./contract";
 
-const useOrgId = () => useParams({ from: "/v4/organizations/$orgId" }).orgId;
+const useOrgId = () => useParams({ from: "/organizations/$orgId" }).orgId;
 
 type IdentityAuthMutationHook = () => { mutateAsync: (variables: never) => Promise<unknown> };
 

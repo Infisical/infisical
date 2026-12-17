@@ -65,7 +65,7 @@ import {
 } from "@app/hooks/api/agentVault/types";
 import { useGetOrganizationsWithSubOrgs } from "@app/hooks/api/organization/queries";
 import { useImplicitProjectId } from "@app/hooks/useImplicitProjectId";
-import { getSsoEnforcementError } from "@app/pages/auth/SelectOrgPage/SelectOrg.utils";
+import { getSsoEnforcementError } from "@app/helpers/ssoEnforcement";
 
 import { toAuthorizationRequestParams } from "./authorizeSearch";
 

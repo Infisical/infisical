@@ -14,7 +14,7 @@ const SearchSchema = z.object({
 });
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/cert-manager/approvals/$approvalRequestId"
+  "/organizations/$orgId/cert-manager/approvals/$approvalRequestId"
 )({
   staticData: { readiness: "full" },
   component: ApprovalRequestDetailPage,

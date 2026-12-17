@@ -76,8 +76,8 @@ const tabs: ProjectSettingsTab[] = [
 ];
 
 export const SettingsPage = () => {
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId/cert-manager/settings" });
-  const { selectedTab } = useSearch({ from: "/v4/organizations/$orgId/cert-manager/settings" });
+  const { orgId } = useParams({ from: "/organizations/$orgId/cert-manager/settings" });
+  const { selectedTab } = useSearch({ from: "/organizations/$orgId/cert-manager/settings" });
   const { projectId, isPending } = useCertManagerProjectId(orgId);
   if (isPending) return <Loader size="page" label="Loading settings" />;
   if (!projectId) return <CertManagerNotSetUp orgId={orgId} />;

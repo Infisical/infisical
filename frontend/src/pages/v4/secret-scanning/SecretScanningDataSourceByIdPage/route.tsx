@@ -7,7 +7,7 @@ import { SecretScanningFindingStatus } from "@app/hooks/api/secretScanningV2/enu
 import { SecretScanningDataSourceByIdPage } from "./SecretScanningDataSourceByIdPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/secret-scanning/data-sources/$type/$dataSourceId"
+  "/organizations/$orgId/secret-scanning/data-sources/$type/$dataSourceId"
 )({
   staticData: { readiness: "full" },
   component: SecretScanningDataSourceByIdPage,

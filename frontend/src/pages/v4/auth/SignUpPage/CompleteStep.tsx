@@ -6,7 +6,6 @@ import { Text } from "@infisical/cipher/ui/text";
 
 import { SIGNUP_PRODUCTS, SignupProductType } from "@app/components/auth/signupProducts";
 import { getProjectHomePage } from "@app/helpers/project";
-import { toV4Href } from "@app/helpers/v4Bridge";
 import { submitSignupOnboarding } from "@app/hooks/api/auth/queries";
 import { Project, ProjectType } from "@app/hooks/api/projects/types";
 import { analytics, AnalyticsEvent, OnboardingResource } from "@app/lib/analytics";
@@ -31,18 +30,16 @@ type Props = {
 
 export const CompleteStep = ({ orgId, products, projects, progress }: Props) => {
   const destinationHref = (type: SignupProductType | typeof ORG_OVERVIEW) => {
-    if (type === ProjectType.PAM) return toV4Href(`/organizations/${orgId}/pam/access`);
+    if (type === ProjectType.PAM) return `/organizations/${orgId}/pam/access`;
     if (type !== ORG_OVERVIEW) {
       const project = projects[type];
       if (project) {
-        return toV4Href(
-          getProjectHomePage(project.type, project.environments)
+        return getProjectHomePage(project.type, project.environments)
             .replace("$orgId", orgId)
-            .replace("$projectId", project.id)
-        );
+            .replace("$projectId", project.id);
       }
     }
-    return toV4Href(`/organizations/${orgId}/projects`);
+    return `/organizations/${orgId}/projects`;
   };
 
   const destinations: {

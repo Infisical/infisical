@@ -9,7 +9,7 @@ const SecretScanningDataSourcesPageQueryParamsSchema = z.object({
   connectionName: z.string().optional()
 });
 
-export const Route = createFileRoute("/v4/organizations/$orgId/secret-scanning/data-sources/")({
+export const Route = createFileRoute("/organizations/$orgId/secret-scanning/data-sources/")({
   staticData: { readiness: "full" },
   component: SecretScanningDataSourcesPage,
   validateSearch: zodValidator(SecretScanningDataSourcesPageQueryParamsSchema),

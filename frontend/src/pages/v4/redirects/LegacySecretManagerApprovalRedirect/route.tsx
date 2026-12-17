@@ -2,7 +2,7 @@ import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 
 import { LegacySecretManagerApprovalRedirect } from "./LegacySecretManagerApprovalRedirect";
 
-export const Route = createFileRoute("/v4/organizations/$orgId/secret-manager/$projectId/approval")(
+export const Route = createFileRoute("/organizations/$orgId/secret-manager/$projectId/approval")(
   {
     staticData: { readiness: "full" },
     component: LegacySecretManagerApprovalRedirect,

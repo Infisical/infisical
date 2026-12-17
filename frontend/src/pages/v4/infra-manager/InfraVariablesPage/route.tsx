@@ -3,7 +3,7 @@ import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 import { InfraVariablesPage } from "./InfraVariablesPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/infra-management/$projectId/variables"
+  "/organizations/$orgId/projects/infra-management/$projectId/variables"
 )({
   staticData: { readiness: "full" },
   component: InfraVariablesPage,

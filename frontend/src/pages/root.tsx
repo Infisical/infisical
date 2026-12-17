@@ -1,13 +1,11 @@
 import { useLayoutEffect } from "react";
 import type { QueryClient } from "@tanstack/react-query";
-import { createRootRouteWithContext, Outlet, useRouterState } from "@tanstack/react-router";
-
-import { NotificationContainer } from "@app/components/notifications";
-import { TooltipProvider } from "@app/components/v3";
 import {
-  RootCommandMenu,
-  type RootCommandMenuShell
-} from "@app/components/v3/platform/RootCommandMenu";
+  createRootRouteWithContext,
+  lazyRouteComponent,
+  useRouterState
+} from "@tanstack/react-router";
+
 import { ThemeProvider } from "@app/context/ThemeContext";
 import { adminQueryKeys, fetchServerConfig } from "@app/hooks/api/admin/queries";
 import { TServerConfig } from "@app/hooks/api/admin/types";
@@ -15,6 +13,7 @@ import { authKeys } from "@app/hooks/api/auth/queries";
 import { fetchAuthToken, shouldRetryAuthTokenFetch } from "@app/hooks/api/auth/refresh";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { useActiveProduct } from "@app/hooks/useActiveProduct";
+import { V4Root } from "@app/pages/v4/V4Root";
 
 type TRouterContext = {
   serverConfig: TServerConfig | null;
@@ -26,29 +25,6 @@ type TRouterContext = {
   implicitProductType?: ProjectType;
   // Published by every product's layout and org-level pages; see useActiveProduct.
   productType?: ProjectType;
-};
-
-const RootCommandMenuMount = () => {
-  const shell = useRouterState({
-    select: (state): RootCommandMenuShell | null => {
-      const routeIds = new Set(state.matches.map((match) => match.routeId));
-
-      if (routeIds.has("/_authenticate/_inject-org-details/admin/_admin-layout")) {
-        return "admin";
-      }
-      if (routeIds.has("/_authenticate/_inject-org-details/_org-layout")) {
-        return "organization";
-      }
-      if (routeIds.has("/_authenticate/personal-settings/_layout")) {
-        return "personal-settings";
-      }
-      return null;
-    }
-  });
-
-  if (!shell) return null;
-
-  return <RootCommandMenu shell={shell} />;
 };
 
 const RootPage = () => {
@@ -63,11 +39,7 @@ const RootPage = () => {
 
   return (
     <ThemeProvider pathname={pathname}>
-      <TooltipProvider delayDuration={700} skipDelayDuration={300}>
-        <Outlet />
-        <RootCommandMenuMount />
-        <NotificationContainer />
-      </TooltipProvider>
+      <V4Root />
     </ThemeProvider>
   );
 };
@@ -75,6 +47,9 @@ const RootPage = () => {
 export const Route = createRootRouteWithContext<TRouterContext>()({
   component: RootPage,
   pendingMs: Infinity,
+  pendingComponent: lazyRouteComponent(() => import("./v4/V4PageLoader"), "V4PageLoader"),
+  errorComponent: lazyRouteComponent(() => import("./v4/V4ErrorPage"), "V4ErrorPage"),
+  notFoundComponent: lazyRouteComponent(() => import("./v4/V4NotFoundPage"), "V4NotFoundPage"),
   beforeLoad: async ({ context }) => {
     const authToken = await context.queryClient
       .fetchQuery({

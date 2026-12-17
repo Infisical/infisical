@@ -12,7 +12,7 @@ const CertificatePolicyDetailsByIDPageQuerySchema = z.object({
 });
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/cert-manager/certificate-policies/$policyId"
+  "/organizations/$orgId/cert-manager/certificate-policies/$policyId"
 )({
   staticData: { readiness: "full" },
   component: CertificatePolicyDetailsByIDPage,

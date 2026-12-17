@@ -53,7 +53,7 @@ import { MfaMethod, UserAgentType } from "@app/hooks/api/auth/types";
 import { setAuthToken } from "@app/hooks/api/reactQuery";
 
 import { navigateUserToOrg } from "../LoginPage/Login.utils";
-import { getSsoEnforcementError } from "./SelectOrg.utils";
+import { getSsoEnforcementError } from "@app/helpers/ssoEnforcement";
 
 type OrgCardProps = {
   name: string;

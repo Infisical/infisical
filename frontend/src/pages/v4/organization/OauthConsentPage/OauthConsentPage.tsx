@@ -66,7 +66,7 @@ const ClientDetails = ({ info }: { info: TOauthAuthorizeInfo }) => {
 const OauthConsent = () => {
   const mode = useV4Mode();
   const sso = useV4Adapter("sso");
-  const search = useSearch({ from: "/v4/organization/oauth-consent" });
+  const search = useSearch({ from: "/organization/oauth-consent" });
   const [isRedirecting, setIsRedirecting] = useState(false);
   const info = sso.useOauthAuthorizeInfo(
     search.client_id,

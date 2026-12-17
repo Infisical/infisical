@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { SettingsPage } from "./SettingsPage";
 
-export const Route = createFileRoute("/v4/organizations/$orgId/projects/kms/$projectId/settings")({
+export const Route = createFileRoute("/organizations/$orgId/projects/kms/$projectId/settings")({
   staticData: { readiness: "full" },
   component: SettingsPage,
   validateSearch: zodValidator(z.object({ selectedTab: z.string().catch("tab-project-general") })),

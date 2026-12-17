@@ -8,7 +8,7 @@ const SearchSchema = z.object({
   search: z.string().optional()
 });
 
-export const Route = createFileRoute("/v4/organizations/$orgId/cert-manager/applications/")({
+export const Route = createFileRoute("/organizations/$orgId/cert-manager/applications/")({
   staticData: { readiness: "full" },
   component: ApplicationsPage,
   validateSearch: zodValidator(SearchSchema),

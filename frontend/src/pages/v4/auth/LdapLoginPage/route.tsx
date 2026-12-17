@@ -11,7 +11,7 @@ const QueryParamsSchema = z.object({
   username: z.string().optional().catch(undefined)
 });
 
-export const Route = createFileRoute("/v4/_v4-auth/login/ldap")({
+export const Route = createFileRoute("/_v4-auth/login/ldap")({
   staticData: { readiness: "full" },
   component: LdapLoginPage,
   validateSearch: zodValidator(QueryParamsSchema),

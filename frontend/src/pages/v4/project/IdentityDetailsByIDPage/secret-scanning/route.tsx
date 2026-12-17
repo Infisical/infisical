@@ -6,7 +6,7 @@ import { withOrgProductScope } from "../../../access/project/product-scope";
 import { IdentityDetailsByIDPage } from "../IdentityDetailsByIDPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/secret-scanning/identities/$identityId"
+  "/organizations/$orgId/secret-scanning/identities/$identityId"
 )({
   staticData: { readiness: "full" },
   component: withOrgProductScope(ProjectType.SecretScanning, IdentityDetailsByIDPage),

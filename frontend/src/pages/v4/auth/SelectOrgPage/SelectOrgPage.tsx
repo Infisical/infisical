@@ -11,7 +11,6 @@ import { addSeconds, format, formatISO } from "date-fns";
 import SecurityClient from "@app/components/utilities/SecurityClient";
 import { SessionStorageKeys } from "@app/const";
 import { isAccountBlockedError } from "@app/helpers/blocklist";
-import { toV4Href } from "@app/helpers/v4Bridge";
 import {
   TOrgWithSubOrgs,
   useGetOrganizationsWithSubOrgs,
@@ -21,7 +20,7 @@ import {
 } from "@app/hooks/api";
 import { MfaMethod, UserAgentType } from "@app/hooks/api/auth/types";
 import { setAuthToken } from "@app/hooks/api/reactQuery";
-import { getSsoEnforcementError } from "@app/pages/auth/SelectOrgPage/SelectOrg.utils";
+import { getSsoEnforcementError } from "@app/helpers/ssoEnforcement";
 
 import { v4Path } from "../../links";
 import { AuthPage } from "../components/AuthPage";
@@ -307,7 +306,7 @@ const LiveSelectOrg = () => {
       return;
     }
     if (redirectTo?.startsWith(`/organizations/${targetOrgId}/`)) {
-      navigate({ href: toV4Href(redirectTo) });
+      navigate({ href: redirectTo });
       return;
     }
     localStorage.setItem("orgData.id", targetOrgId);

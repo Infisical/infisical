@@ -7,7 +7,7 @@ import { agentVaultCreateIntentSearchParams } from "@app/hooks/useAgentVaultCrea
 import { AgentVaultAccessBundlesPage } from "./AgentVaultAccessBundlesPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/"
+  "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/"
 )({
   staticData: {
     readiness: "full"

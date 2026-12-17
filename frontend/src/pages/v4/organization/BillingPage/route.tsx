@@ -2,7 +2,7 @@ import { createFileRoute, lazyRouteComponent, redirect } from "@tanstack/react-r
 
 import { BillingPage } from "./BillingPage";
 
-export const Route = createFileRoute("/v4/organizations/$orgId/billing")({
+export const Route = createFileRoute("/organizations/$orgId/billing")({
   staticData: { readiness: "full" },
   beforeLoad: ({ search, params }) => {
     if ("subOrganization" in search && search.subOrganization) {

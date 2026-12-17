@@ -8,7 +8,7 @@ const SearchSchema = z.object({
   selectedTab: z.enum(["application-requests", "signing-requests"]).optional().catch(undefined)
 });
 
-export const Route = createFileRoute("/v4/organizations/$orgId/cert-manager/requests")({
+export const Route = createFileRoute("/organizations/$orgId/cert-manager/requests")({
   staticData: { readiness: "full" },
   component: RequestsPage,
   validateSearch: zodValidator(SearchSchema),

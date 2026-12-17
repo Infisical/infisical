@@ -9,14 +9,11 @@ const SearchSchema = z.object({
   preview: z.enum(["token", "done"]).optional().catch(undefined)
 });
 
-export const Route = createFileRoute("/v4/cli-redirect")({
+export const Route = createFileRoute("/cli-redirect")({
   validateSearch: zodValidator(SearchSchema),
   beforeLoad: async ({ location, search }) => {
-    const { canPreviewV4States, isV4AppEnabled } = await import("../../mode");
+    const { canPreviewV4States } = await import("../../mode");
     if (search.preview && canPreviewV4States()) return;
-    if (!isV4AppEnabled()) {
-      throw redirect({ href: location.href.replace(/^\/v4/, ""), replace: true });
-    }
     const { pushCliTokenToTerminal } = await import("./cli-token");
     await pushCliTokenToTerminal();
   },

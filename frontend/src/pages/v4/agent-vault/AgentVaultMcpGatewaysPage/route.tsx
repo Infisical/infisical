@@ -6,7 +6,7 @@ import { agentVaultCreateIntentSearchParams } from "@app/hooks/useAgentVaultCrea
 import { AgentVaultMcpGatewaysPage } from "./AgentVaultMcpGatewaysPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways"
+  "/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways"
 )({
   staticData: {
     readiness: "full"

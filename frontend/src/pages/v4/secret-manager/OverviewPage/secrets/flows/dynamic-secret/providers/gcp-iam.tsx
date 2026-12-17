@@ -20,7 +20,7 @@ import { fieldError, ProviderGroup } from "../fields";
 import { defineFlowProvider } from "../types";
 
 function GcpIamFields() {
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId" });
+  const { orgId } = useParams({ from: "/organizations/$orgId" });
   const suffix = orgId.split("-").slice(0, 2).join("-");
   const { control } = useFormContext<TGcpIamFormValues>();
   const scopes = useFieldArray({ control, name: "inputs.tokenScopes" });

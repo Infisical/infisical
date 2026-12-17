@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { PamAuditLogsPage } from "../AuditLogsPage";
 
-export const Route = createFileRoute("/v4/organizations/$orgId/pam/audit-logs")({
+export const Route = createFileRoute("/organizations/$orgId/pam/audit-logs")({
   staticData: { readiness: "full" },
   component: PamAuditLogsPage,
   validateSearch: zodValidator(z.object({ selectedTab: z.string().catch("audit-logs") })),

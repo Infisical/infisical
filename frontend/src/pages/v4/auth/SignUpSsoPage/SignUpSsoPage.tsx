@@ -33,7 +33,7 @@ const decodeEmail = (token: string) => {
 export const SignUpSsoPage = () => {
   const navigate = useNavigate();
   const preview = useAuthPreview();
-  const { token, callback_port: callbackPort } = useSearch({ from: "/v4/_v4-auth/signup/sso" });
+  const { token, callback_port: callbackPort } = useSearch({ from: "/_v4-auth/signup/sso" });
   const email = preview ? "ada@acme.dev" : decodeEmail(token);
   const [code, setCode] = useState("");
   const [resendDelayEnd, setResendDelayEnd] = useState(

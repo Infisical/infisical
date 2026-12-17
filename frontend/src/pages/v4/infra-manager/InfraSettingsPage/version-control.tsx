@@ -59,7 +59,7 @@ const VersionControlSettingsForm = () => {
     workingDirectory: settings.workingDirectory
   };
   const created = useSearch({
-    from: "/v4/organizations/$orgId/projects/infra-management/$projectId/settings"
+    from: "/organizations/$orgId/projects/infra-management/$projectId/settings"
   });
   // Returning from the GitHub authorization flow selects the connection it just created.
   const [draft, setDraft] = useState(

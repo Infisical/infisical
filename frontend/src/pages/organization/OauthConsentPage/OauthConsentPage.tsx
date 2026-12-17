@@ -51,7 +51,7 @@ import {
   useGetOrganizationById,
   useGetOrganizationsWithSubOrgs
 } from "@app/hooks/api/organization/queries";
-import { getSsoEnforcementError } from "@app/pages/auth/SelectOrgPage/SelectOrg.utils";
+import { getSsoEnforcementError } from "@app/helpers/ssoEnforcement";
 
 // The user picks one access level per product rather than individual scopes. A level is offered when the application
 // asked for the scope it is named by (`requires`), and only scopes the application asked for are ever granted.
@@ -116,13 +116,11 @@ export const OauthConsentPage = () => {
   const navigate = useNavigate();
   const { user } = useUser();
 
-  const search = useSearch({
-    from: "/_authenticate/organization/oauth-consent"
-  });
+  const search = useSearch({ from: "/organization/oauth-consent" });
 
   const organizationId = useRouteContext({
-    from: "/_authenticate",
-    select: (el) => el.organizationId
+    from: "/organization/oauth-consent",
+    select: (el) => ("organizationId" in el ? el.organizationId : undefined)
   });
 
   const {

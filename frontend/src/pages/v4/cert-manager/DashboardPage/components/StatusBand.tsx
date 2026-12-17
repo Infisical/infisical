@@ -77,7 +77,7 @@ export const StatusBand = ({
   history?: TCertStatusHistory;
   issuedThisWeek?: number;
 }) => {
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId" });
+  const { orgId } = useParams({ from: "/organizations/$orgId" });
   const { total } = stats.totals;
   return (
     <StatGroup>

@@ -8,7 +8,7 @@ import {
 
 import { SignUpInvitePage } from "./SignUpInvitePage";
 
-export const Route = createFileRoute("/v4/_v4-auth/signupinvite")({
+export const Route = createFileRoute("/_v4-auth/signupinvite")({
   validateSearch: zodValidator(SignupInvitePageQueryParamsSchema.partial()),
   beforeLoad: async ({ context, search }) => {
     if (context.authPreview) {
@@ -18,8 +18,7 @@ export const Route = createFileRoute("/v4/_v4-auth/signupinvite")({
         error: context.authPreview === "invalid" ? "This invitation link is invalid." : undefined
       };
     }
-    const { withV4Redirects } = await import("../paths");
-    return withV4Redirects(() =>
+    return (
       acceptSignupInvite({ context, search: SignupInvitePageQueryParamsSchema.parse(search) })
     );
   },

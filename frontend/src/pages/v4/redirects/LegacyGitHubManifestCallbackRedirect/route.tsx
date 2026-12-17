@@ -4,15 +4,10 @@ import { authenticateSession } from "@app/helpers/routeGuards";
 
 import { LegacyGitHubManifestCallbackRedirect } from "./LegacyGitHubManifestCallbackRedirect";
 
-export const Route = createFileRoute("/v4/organization/app-connections/github/manifest/callback")({
+export const Route = createFileRoute("/organization/app-connections/github/manifest/callback")({
   beforeLoad: async ({ context, location }) => {
-    const { isV4AppEnabled } = await import("../../mode");
-    if (!isV4AppEnabled()) {
-      throw redirect({ href: location.href.replace(/^\/v4/, ""), replace: true });
-    }
-    const { toV3Location, withV4Redirects } = await import("../../auth/paths");
-    const { organizationId } = await withV4Redirects(() =>
-      authenticateSession({ context, location: toV3Location(location) })
+    const { organizationId } = await (
+      authenticateSession({ context, location: location })
     );
     return { organizationId: organizationId! };
   },

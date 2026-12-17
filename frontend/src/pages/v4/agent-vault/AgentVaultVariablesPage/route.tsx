@@ -8,7 +8,7 @@ import { agentVaultCreateIntentSearchParams } from "@app/hooks/useAgentVaultCrea
 import { AgentVaultVariablesPage } from "./AgentVaultVariablesPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/agent-vault/$projectId/variables"
+  "/organizations/$orgId/projects/agent-vault/$projectId/variables"
 )({
   staticData: {
     readiness: "full"

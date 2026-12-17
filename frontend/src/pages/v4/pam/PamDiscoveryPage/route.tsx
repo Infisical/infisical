@@ -5,7 +5,7 @@ import { pamSheetSearchParams } from "@app/hooks/usePamSheetState";
 
 import { PamDiscoveryPage } from "./PamDiscoveryPage";
 
-export const Route = createFileRoute("/v4/organizations/$orgId/pam/discovery")({
+export const Route = createFileRoute("/organizations/$orgId/pam/discovery")({
   staticData: { readiness: "full" },
   component: PamDiscoveryPage,
   validateSearch: zodValidator(pamSheetSearchParams),
