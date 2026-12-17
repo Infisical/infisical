@@ -50,6 +50,7 @@ import {
   DEMO_ROOT_ORG_USERS,
   DEMO_SELF_USER_ID,
   DEMO_VAULT_CONNECTIONS,
+  DEMO_VAULT_KUBERNETES_AUTH,
   DEMO_VAULT_NAMESPACES,
   defaultAliCloudAuth,
   defaultAwsAuth,
@@ -2543,6 +2544,22 @@ export const accessDemo: AccessAdapter = {
     data:
       enabled !== false && connectionId && namespace
         ? DEMO_VAULT_NAMESPACES[namespace]?.mounts
+        : undefined,
+    isPending: false,
+    error: null
+  }),
+  useVaultAuthMounts: (enabled, namespace, _authType, connectionId) => ({
+    data:
+      enabled !== false && connectionId && namespace
+        ? DEMO_VAULT_KUBERNETES_AUTH[namespace]?.mounts
+        : undefined,
+    isPending: false,
+    error: null
+  }),
+  useVaultKubernetesAuthRoles: (enabled, namespace, mountPath, connectionId) => ({
+    data:
+      enabled !== false && connectionId && namespace && mountPath
+        ? (DEMO_VAULT_KUBERNETES_AUTH[namespace]?.roles[mountPath] ?? [])
         : undefined,
     isPending: false,
     error: null

@@ -115,6 +115,8 @@ import {
   useListIdentityProjectPrivileges
 } from "@app/hooks/api/identityProjectAdditionalPrivilege/queries";
 import {
+  useGetVaultAuthMounts,
+  useGetVaultKubernetesAuthRoles,
   useGetVaultMounts,
   useGetVaultNamespaces,
   useGetVaultPolicies
@@ -488,5 +490,7 @@ export const accessLive: AccessAdapter = {
   useAvailableAppConnections: useListAvailableAppConnections,
   useVaultNamespaces: useGetVaultNamespaces,
   useVaultPolicies: useGetVaultPolicies,
-  useVaultMounts: useGetVaultMounts
+  useVaultMounts: useGetVaultMounts,
+  useVaultAuthMounts: useGetVaultAuthMounts,
+  useVaultKubernetesAuthRoles: useGetVaultKubernetesAuthRoles
 };
