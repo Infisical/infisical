@@ -639,16 +639,9 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         id: "all-resources",
         label: "All resources",
         icon: "layers",
-        path: `${base}/access-bundles`,
+        path: `${base}/services`,
         search: allResourcesSearch,
         children: [
-          {
-            id: "all-access-bundles",
-            label: "Access bundles",
-            icon: "package",
-            path: `${base}/access-bundles`,
-            search: allResourcesSearch
-          },
           {
             id: "all-services",
             label: "Services",
@@ -661,6 +654,13 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
             label: "Skills",
             icon: "book",
             path: `${base}/skills`,
+            search: allResourcesSearch
+          },
+          {
+            id: "all-access-bundles",
+            label: "Access bundles",
+            icon: "package",
+            path: `${base}/access-bundles`,
             search: allResourcesSearch
           }
         ]

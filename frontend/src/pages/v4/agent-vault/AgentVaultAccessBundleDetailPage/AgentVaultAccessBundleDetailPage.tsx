@@ -470,7 +470,6 @@ const AccessBundleDetail = ({
               }
             >
               <ServicesTable
-                orgId={orgId}
                 projectId={projectId}
                 accessBundleId={accessBundle.id}
                 services={services}
@@ -505,6 +504,7 @@ const AccessBundleDetail = ({
                 }
                 onEdit={(service) => setSheet({ service })}
                 onSetUp={setSettingUp}
+                showsSetupBadge
               />
             </Card>
             {canReadSkills && (
