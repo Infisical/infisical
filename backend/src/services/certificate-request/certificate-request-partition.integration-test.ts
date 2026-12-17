@@ -7,7 +7,7 @@ import { TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 
 import { certificateRequestDALFactory } from "./certificate-request-dal";
-import { certificateRequestPartitionDALFactory } from "./certificate-request-partition-dal";
+import { certificateRequestPartitionDALFactory, PartitionDropResult } from "./certificate-request-partition-dal";
 import { certificateRequestPartitionQueueFactory } from "./certificate-request-partition-queue";
 
 vi.mock("@app/lib/config/env", async (importOriginal) => ({
@@ -126,8 +126,9 @@ describe("certificate request partition maintenance on Postgres", () => {
 
   const removeMonthPartition = async (offset: number) => {
     const partition = (await rangePartitions()).find(({ from }) => from?.getTime() === MONTH_START(offset).getTime());
-    await h.db.raw(`ALTER TABLE ?? DETACH PARTITION ${partition?.name ?? ""}`, [TableName.CertificateRequests]);
-    await h.db.raw(`DROP TABLE ${partition?.name ?? ""}`);
+    const name = `${partition?.schema}.${partition?.table}`;
+    await h.db.raw(`ALTER TABLE ?? DETACH PARTITION ??`, [TableName.CertificateRequests, name]);
+    await h.db.raw(`DROP TABLE ??`, [name]);
   };
 
   test("drops the empty far-future partitions 50 a run, keeps occupied ones and the current month and 3 after it", async () => {
@@ -143,7 +144,7 @@ describe("certificate request partition maintenance on Postgres", () => {
     });
     const emptyPartitionName = (await rangePartitions()).find(
       ({ from }) => from?.getTime() === MONTH_START(11).getTime()
-    )?.name;
+    )?.table;
     const farFuture = (await rangePartitions()).filter(({ from }) => from && from >= horizon).length;
     expect(farFuture).toBeGreaterThan(50);
 
@@ -195,7 +196,7 @@ describe("certificate request partition maintenance on Postgres", () => {
           dropPartitionIfEmpty: failingDrop
         })
       ).rejects.toThrow("create failed");
-      expect(failingDrop).toHaveBeenCalledWith(`public.${farFutureName}`);
+      expect(failingDrop).toHaveBeenCalledWith({ schema: "public", table: farFutureName });
       await expect(
         runMaintenance({
           ...partitionDAL,
@@ -209,6 +210,57 @@ describe("certificate request partition maintenance on Postgres", () => {
     } finally {
       await runMaintenance();
     }
+  });
+
+  test("defers an empty partition while a table its drop must lock is in use, then drops it once free", async () => {
+    const partition = { schema: "public", table: `${TableName.CertificateRequests}_busy_reference_test` };
+    const partitionDAL = certificateRequestPartitionDALFactory(h.db);
+    await h.db.raw(
+      `CREATE TABLE ?? PARTITION OF ?? FOR VALUES FROM ('${MONTH_START(302).toISOString()}') TO ('${MONTH_START(303).toISOString()}')`,
+      [partition.table, TableName.CertificateRequests]
+    );
+
+    const projectReader = await h.db.transaction();
+    try {
+      await projectReader(TableName.Project).first("id");
+      expect(await partitionDAL.dropPartitionIfEmpty(partition)).toBe(PartitionDropResult.Busy);
+    } finally {
+      await projectReader.rollback();
+    }
+    expect((await rangePartitions()).some(({ table }) => table === partition.table)).toBe(true);
+
+    const monthPartition = (await rangePartitions()).find(({ from }) => from?.getTime() === MONTH_START(1).getTime());
+    const monthReader = await h.db.transaction();
+    try {
+      await monthReader.raw(`SELECT 1 FROM ??`, [`${monthPartition?.schema}.${monthPartition?.table}`]);
+      expect(await partitionDAL.dropPartitionIfEmpty(partition)).toBe(PartitionDropResult.Dropped);
+    } finally {
+      await monthReader.rollback();
+    }
+    expect((await rangePartitions()).some(({ table }) => table === partition.table)).toBe(false);
+  });
+
+  test("leaves a missing month for the next run while a table the create must lock is being written", async () => {
+    await removeMonthPartition(2);
+    const projectWriter = await h.db.transaction();
+    try {
+      await projectWriter.raw(`LOCK TABLE ?? IN ROW EXCLUSIVE MODE`, [TableName.Project]);
+      await runMaintenance();
+      expect((await rangePartitions()).map(({ from }) => from?.getTime())).not.toContain(MONTH_START(2).getTime());
+    } finally {
+      await projectWriter.rollback();
+    }
+    const metadataWriter = await h.db.transaction();
+    try {
+      await metadataWriter.raw(`LOCK TABLE ?? IN ROW EXCLUSIVE MODE`, [TableName.ResourceMetadata]);
+      await runMaintenance();
+      expect((await rangePartitions()).map(({ from }) => from?.getTime())).not.toContain(MONTH_START(2).getTime());
+    } finally {
+      await metadataWriter.rollback();
+    }
+
+    await runMaintenance();
+    expect((await rangePartitions()).map(({ from }) => from?.getTime())).toContain(MONTH_START(2).getTime());
   });
 
   test("skips a month whose requests already sit in the default partition and retries it on the next run", async () => {

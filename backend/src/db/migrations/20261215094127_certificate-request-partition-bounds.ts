@@ -1,6 +1,7 @@
 import { Knex } from "knex";
 
 import { TableName } from "../schemas";
+import { dropConstraintIfExists } from "./utils/dropConstraintIfExists";
 
 const V7_ID_CHECK = "certificate_requests_v7_id_matches_created_at";
 const ALTER_LOCK_TIMEOUT = 10 * 1000;
@@ -27,5 +28,5 @@ export async function up(knex: Knex): Promise<void> {
 
 export async function down(knex: Knex): Promise<void> {
   await knex.raw(`SET LOCAL lock_timeout = ${ALTER_LOCK_TIMEOUT}`);
-  await knex.raw(`ALTER TABLE ?? DROP CONSTRAINT IF EXISTS ??`, [TableName.CertificateRequests, V7_ID_CHECK]);
+  await dropConstraintIfExists(TableName.CertificateRequests, V7_ID_CHECK, knex);
 }

@@ -4,6 +4,8 @@ import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { logger } from "@app/lib/logger";
 
 import {
+  PartitionCreateResult,
+  PartitionDropResult,
   TCertificateRequestPartition,
   TCertificateRequestPartitionDALFactory
 } from "./certificate-request-partition-dal";
@@ -24,6 +26,7 @@ export const certificateRequestPartitionQueueFactory = ({
 }: TCertificateRequestPartitionQueueFactoryDep) => {
   const $createMissingPartitions = async (partitions: TCertificateRequestPartition[], horizon: Date) => {
     let created = 0;
+    let deferred = 0;
     let cursor = getUtcMonthStart(new Date());
     try {
       while (cursor < horizon) {
@@ -38,8 +41,12 @@ export const certificateRequestPartitionQueueFactory = ({
             .filter((from): from is Date => Boolean(from && from > rangeStart))
             .reduce((earliest, from) => (from < earliest ? from : earliest), getUtcMonthStart(rangeStart, 1));
           // eslint-disable-next-line no-await-in-loop
-          const isCreated = await certificateRequestPartitionDAL.createPartition({ from: rangeStart, to: nextStart });
-          if (isCreated) {
+          const result = await certificateRequestPartitionDAL.createPartition({ from: rangeStart, to: nextStart });
+          if (result === PartitionCreateResult.Busy) {
+            deferred += 1;
+            break;
+          }
+          if (result === PartitionCreateResult.Created) {
             created += 1;
           } else {
             logger.error(
@@ -50,38 +57,44 @@ export const certificateRequestPartitionQueueFactory = ({
         }
       }
     } catch (error) {
-      return { created, error: error as Error };
+      return { created, deferred, error: error as Error };
     }
-    return { created };
+    return { created, deferred };
   };
 
   const $dropFarFuturePartitions = async (partitions: TCertificateRequestPartition[], horizon: Date) => {
     let dropped = 0;
+    let deferred = 0;
     const droppable = partitions
       .filter(({ from, isAnalyticsViewSource }) => !isAnalyticsViewSource && from && from >= horizon)
       .sort((a, b) => (b.from as Date).getTime() - (a.from as Date).getTime())
       .slice(0, PARTITION_DROPS_PER_RUN);
     try {
-      for (const { name } of droppable) {
+      for (const { schema, table } of droppable) {
         // eslint-disable-next-line no-await-in-loop
-        const isDropped = await certificateRequestPartitionDAL.dropPartitionIfEmpty(name);
-        if (isDropped) dropped += 1;
+        const result = await certificateRequestPartitionDAL.dropPartitionIfEmpty({ schema, table });
+        if (result === PartitionDropResult.Dropped) dropped += 1;
+        if (result === PartitionDropResult.Busy) deferred += 1;
       }
     } catch (error) {
-      return { dropped, error: error as Error };
+      return { dropped, deferred, error: error as Error };
     }
-    return { dropped };
+    return { dropped, deferred };
   };
 
   const $maintainPartitions = async () => {
     const horizon = getUtcMonthStart(new Date(), PARTITION_MONTHS_AHEAD + 1);
     const partitions = (await certificateRequestPartitionDAL.listPartitions()).filter(({ isDefault }) => !isDefault);
 
-    const { created, error: createError } = await $createMissingPartitions(partitions, horizon);
-    const { dropped, error: dropError } = await $dropFarFuturePartitions(partitions, horizon);
+    const {
+      created,
+      deferred: createDeferred,
+      error: createError
+    } = await $createMissingPartitions(partitions, horizon);
+    const { dropped, deferred: dropDeferred, error: dropError } = await $dropFarFuturePartitions(partitions, horizon);
 
     logger.info(
-      `cron[${CronJobName.CertificateRequestPartitionMaintenance}]: Maintained partitions [created=${created}] [dropped=${dropped}]`
+      `cron[${CronJobName.CertificateRequestPartitionMaintenance}]: Maintained partitions [created=${created}] [dropped=${dropped}] [deferredWhileTablesBusy=${createDeferred + dropDeferred}]`
     );
     if (createError && dropError) {
       logger.error(
