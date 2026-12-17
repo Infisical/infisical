@@ -20,7 +20,11 @@ import {
   targetNoun
 } from "./delete-targets";
 import { environmentLabel } from "./flows/shared";
-import { KeyDeleteContent, type KeyDeleteScope } from "./key-scope/key-delete-content";
+import {
+  type DeleteView,
+  type KeyDeleteScope,
+  useKeyDeleteView
+} from "./key-scope/key-delete-view";
 
 const STATUS_TEXT: Record<DeleteOutcome["status"], string> = {
   deleted: "Deleted",
@@ -81,15 +85,14 @@ type DeleteDialogProps = {
   onConfirm: (targets: DeleteTarget[]) => void;
 };
 
-function TargetsContent({
+const targetsView = ({
   targets,
   outcomes,
-  running,
   single,
   projectId,
   path,
   onConfirm
-}: Omit<DeleteDialogProps, "keyScope" | "onClose">) {
+}: Omit<DeleteDialogProps, "keyScope" | "onClose" | "running">): DeleteView => {
   const pending = targets ?? [];
   const names = [...new Set(pending.map((target) => target.name))];
   const environments = [...new Set(pending.map((target) => target.environment))];
@@ -120,16 +123,12 @@ function TargetsContent({
         environment,
         targets: pending.filter((target) => target.environment === environment)
       }));
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>{failed ? "Some deletes failed" : `Delete ${subject}${scope}?`}</DialogTitle>
-        <DialogDescription>
-          {failed
-            ? "Retry sends only the deletes that failed."
-            : `${pending.some((target) => target.kind === "folder") ? "Folders are deleted with everything inside them. " : ""}This cannot be undone.`}
-        </DialogDescription>
-      </DialogHeader>
+  return {
+    title: failed ? "Some deletes failed" : `Delete ${subject}${scope}?`,
+    description: failed
+      ? "Retry sends only the deletes that failed."
+      : `${pending.some((target) => target.kind === "folder") ? "Folders are deleted with everything inside them. " : ""}This cannot be undone.`,
+    body: (
       <List label="Environments" variant="divided" size="sm">
         {lines.map((line) => (
           <EnvironmentLine
@@ -143,30 +142,28 @@ function TargetsContent({
           />
         ))}
       </List>
-      <DialogFooter>
-        <DialogClose asChild>
-          <Button variant="ghost">{failed ? "Close" : "Cancel"}</Button>
-        </DialogClose>
-        <Button
-          variant="destructive"
-          loading={running}
-          disabledReason={
-            managed
-              ? "Rotated secrets are managed by their secret rotation. Delete the rotation instead."
-              : undefined
-          }
-          onClick={() => onConfirm(pending)}
-        >
-          {failed ? "Retry" : "Delete"}
-        </Button>
-      </DialogFooter>
-    </>
-  );
-}
+    ),
+    confirm: {
+      label: failed ? "Retry" : "Delete",
+      block: managed
+        ? "Rotated secrets are managed by their secret rotation. Delete the rotation instead."
+        : undefined,
+      onClick: () => onConfirm(pending)
+    }
+  };
+};
 
 export function DeleteDialog(props: DeleteDialogProps) {
   const { targets, keyScope, outcomes, running, projectId, path, onClose, onConfirm } = props;
-  const secrets = (targets ?? []).flatMap((target) => (target.kind === "secret" ? [target] : []));
+  const keyView = useKeyDeleteView({
+    entries: (targets ?? []).flatMap((target) => (target.kind === "secret" ? [target] : [])),
+    scope: outcomes.length ? undefined : keyScope,
+    projectId,
+    path,
+    onConfirm
+  });
+  const view = keyView ?? targetsView(props);
+  const failed = outcomes.some((outcome) => outcome.status === "failed");
   return (
     <Dialog
       open={Boolean(targets)}
@@ -175,18 +172,24 @@ export function DeleteDialog(props: DeleteDialogProps) {
       }}
     >
       <DialogContent pending={running}>
-        {keyScope && secrets.length && !outcomes.length ? (
-          <KeyDeleteContent
-            entries={secrets}
-            scope={keyScope}
-            projectId={projectId}
-            path={path}
-            running={running}
-            onConfirm={onConfirm}
-          />
-        ) : (
-          <TargetsContent {...props} />
-        )}
+        <DialogHeader>
+          <DialogTitle>{view.title}</DialogTitle>
+          <DialogDescription>{view.description}</DialogDescription>
+        </DialogHeader>
+        {view.body}
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="ghost">{failed ? "Close" : "Cancel"}</Button>
+          </DialogClose>
+          <Button
+            variant="destructive"
+            loading={running || view.confirm.loading}
+            disabledReason={view.confirm.block}
+            onClick={view.confirm.onClick}
+          >
+            {view.confirm.label}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -15,8 +15,10 @@ export const useKeyEntries = ({
   environments: readonly string[];
   complete: boolean;
 }): Secret[] | undefined => {
-  const { project, path, name } = entries[0];
-  const [page, setPage] = useState<{ offset: number; after?: object }>({ offset: 0 });
+  const { project = "", path = "", name = "" } = entries[0] ?? {};
+  const lookup = JSON.stringify([project, path, name, environments]);
+  const [paging, setPaging] = useState<{ lookup: string; offset: number; after?: object }>();
+  const page = paging?.lookup === lookup ? paging : { offset: 0, after: undefined };
   const overview = useV4Adapter("secrets").useOverview(
     {
       projectId: project,
@@ -33,9 +35,9 @@ export const useKeyEntries = ({
       limit: PAGE,
       offset: page.offset
     },
-    { enabled: !complete }
+    { enabled: !complete && entries.length > 0 }
   );
-  if (complete || overview.error) return entries;
+  if (complete || !entries.length || overview.error) return entries;
   if (!overview.data || overview.data === page.after) return undefined;
   const found = buildResources({
     projectId: project,
@@ -45,7 +47,7 @@ export const useKeyEntries = ({
     values: {}
   }).filter((resource): resource is Secret => resource.kind === "secret" && resource.name === name);
   if (!found.length && page.offset + PAGE < (overview.data.totalSecretCount ?? 0)) {
-    setPage({ offset: page.offset + PAGE, after: overview.data });
+    setPaging({ lookup, offset: page.offset + PAGE, after: overview.data });
     return undefined;
   }
   return [
