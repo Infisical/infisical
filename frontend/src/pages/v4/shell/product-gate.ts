@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import {
   CertificateManagementUpgradeIntent,
@@ -33,6 +33,7 @@ const productGates = {
 export const useProductUpgradeGate = (orgId: string, product?: ProjectType) => {
   const { data: subscription } = useV4Adapter("shell").useSubscription(orgId);
   const { openUpgradeGate, upgradeGate } = useUpgradeGate();
+  const [gateProduct, setGateProduct] = useState<ProjectType>();
   const gate =
     product && product in productGates
       ? productGates[product as keyof typeof productGates]
@@ -42,8 +43,9 @@ export const useProductUpgradeGate = (orgId: string, product?: ProjectType) => {
   useEffect(() => {
     if (!gatedProduct) return;
     const { intent, paywallKey } = productGates[gatedProduct as keyof typeof productGates];
+    setGateProduct(gatedProduct);
     openUpgradeGate({ intent, paywallKey });
   }, [orgId, gatedProduct, openUpgradeGate]);
 
-  return gatedProduct ? upgradeGate : null;
+  return product && product === gateProduct ? upgradeGate : null;
 };
