@@ -160,3 +160,8 @@ export const compareServiceNames = (a: TAgentVaultService, b: TAgentVaultService
 // An admin can fix a shared sign-in themselves, so they get how; anyone else is told to ask one.
 export const unavailableReasonOf = (service: TAgentVaultService, canManage: boolean) =>
   (canManage && orgConnectionReasonOf(service, orgConnectionOf(service))) || UNAVAILABLE_REASON;
+
+// Whether the caller has saved a connection, working or not, so there is one to manage or disconnect.
+export const hasOwnConnection = (service: TAgentVaultService) =>
+  Boolean(service.personalValues) &&
+  serviceConnectionOf(service) !== ServiceConnection.NotConnected;

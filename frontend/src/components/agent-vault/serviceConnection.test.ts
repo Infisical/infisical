@@ -10,6 +10,7 @@ import {
 import { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 
 import {
+  hasOwnConnection,
   OrgConnection,
   orgConnectionOf,
   orgConnectionReasonOf,
@@ -150,5 +151,49 @@ describe("serviceTargetText", () => {
       "mcp.linear.app/mcp"
     );
     expect(serviceTargetText(bearer([]))).toBe("api.github.com, uploads.github.com");
+  });
+});
+
+describe("hasOwnConnection", () => {
+  const withOwnSignIn = (isConfigured: boolean, status: AgentVaultOauthStatus | null) => ({
+    ...bearer([AgentVaultVariableReferenceField.CredentialValue]),
+    personalValues: {
+      isConfigured,
+      fields: [
+        {
+          field: AgentVaultVariableReferenceField.CredentialValue as const,
+          isSet: status !== null,
+          updatedAt: null,
+          variableReferences: [],
+          oauth: status && {
+            status,
+            issuer: "https://idp.example.com",
+            grantedScopes: [],
+            requiredScopes: [],
+            expiresAt: null,
+            authorizedAt: null,
+            lastError: null
+          }
+        }
+      ]
+    }
+  });
+
+  it("is false before the caller has connected", () => {
+    expect(hasOwnConnection(withOwnSignIn(false, null))).toBe(false);
+  });
+
+  it("is true for a saved sign-in that needs renewing, so it can still be disconnected", () => {
+    expect(hasOwnConnection(withOwnSignIn(false, AgentVaultOauthStatus.NeedsReauthorization))).toBe(
+      true
+    );
+  });
+
+  it("is true for a working connection", () => {
+    expect(hasOwnConnection(withOwnSignIn(true, AgentVaultOauthStatus.Connected))).toBe(true);
+  });
+
+  it("is false for a service the caller has no values on", () => {
+    expect(hasOwnConnection(bearer([]))).toBe(false);
   });
 });

@@ -14,6 +14,7 @@ import { StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
 
 import {
+  hasOwnConnection,
   missingScopesReasonOf,
   reconnectReasonOf,
   ServiceConnection,
@@ -230,14 +231,14 @@ export const MyServicesTable = ({
   const rowActions: DataTableRowActions<TListedService> = {
     menuLabel: "Service options",
     menuDisabledReason: (service) => {
-      if (canManage || service.personalValues?.isConfigured || onManageAccess) return undefined;
+      if (canManage || hasOwnConnection(service) || onManageAccess) return undefined;
       return service.personalValues
         ? "Connect the service first"
         : "An admin manages this service's credential";
     },
     renderMenu: (service) => (
       <>
-        {service.personalValues?.isConfigured && (
+        {hasOwnConnection(service) && (
           <DropdownMenuItem onSelect={() => onManageConnection(service)}>
             <Icon name="key" />
             Manage my connection

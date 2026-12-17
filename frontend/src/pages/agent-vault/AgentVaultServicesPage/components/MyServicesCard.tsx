@@ -16,6 +16,7 @@ import {
 } from "@app/components/agent-vault/mcpAppAvailability";
 import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import {
+  hasOwnConnection,
   missingScopesReasonOf,
   reconnectReasonOf,
   ServiceConnection,
@@ -367,7 +368,7 @@ export const MyServicesCard = ({
                           </Tooltip>
                         </TableCell>
                         <TableCell variant="action">
-                          {service.personalValues?.isConfigured && (
+                          {hasOwnConnection(service) && (
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
                                 <IconButton
