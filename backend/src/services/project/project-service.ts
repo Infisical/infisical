@@ -463,14 +463,9 @@ export const projectServiceFactory = ({
         templateV2.groups.forEach((group) =>
           templateMembers.push({ actor: Actor.group(group.groupId), roles: group.roles })
         );
-        templateV2.identities.forEach((identity) => {
-          // An identity creating the project joins as admin below unless the template already makes it one.
-          if (identity.identityId === actor.principal.id) {
-            if (!identity.roles.includes(ProjectMembershipRole.Admin)) return;
-            creatorAddedViaTemplate = true;
-          }
-          templateMembers.push({ actor: Actor.identity(identity.identityId), roles: identity.roles });
-        });
+        templateV2.identities.forEach((identity) =>
+          templateMembers.push({ actor: Actor.identity(identity.identityId), roles: identity.roles })
+        );
       }
 
       // The creator becomes the project's admin, unless the template already added it with the roles it gives.
@@ -481,7 +476,7 @@ export const projectServiceFactory = ({
           throw new Error("User not found");
         }
         creator = Actor.user(user.id);
-      } else if (actor.principal.type === ActorType.IDENTITY && !creatorAddedViaTemplate) {
+      } else if (actor.principal.type === ActorType.IDENTITY) {
         const identityOrgMembership = await orgDAL.findEffectiveOrgMembership({
           actorType: ActorType.IDENTITY,
           actorId: actor.principal.id,
