@@ -26,7 +26,7 @@ type TLegacyProjectMigrationQueueFactoryDep = {
   >;
   legacyProjectMigrationService: Pick<TLegacyProjectMigrationServiceFactory, "migrateProject">;
   queueService: Pick<TQueueServiceFactory, "queue" | "start">;
-  keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry" | "setItemWithExpiryNX" | "getItem" | "deleteItem">;
+  keyStore: Pick<TKeyStoreFactory, "setItemWithExpiry" | "setItemWithExpiryNX" | "getItemPrimary" | "deleteItem">;
   cronJob: TCronJobFactory;
 };
 
@@ -70,7 +70,8 @@ export const legacyProjectMigrationQueueFactory = ({
   };
 
   const $runStep = async ({ runId, phase, afterId, stats }: TLegacyProjectMigrationSweepPayload) => {
-    const activeRunId = await keyStore.getItem(KeyStorePrefixes.LegacyProjectMigrationSweepRun);
+    // From the primary: the step that queued this one just wrote the key there, and a read replica may not have it yet.
+    const activeRunId = await keyStore.getItemPrimary(KeyStorePrefixes.LegacyProjectMigrationSweepRun);
     if (activeRunId !== runId) {
       logger.info(`LegacyProjectMigration: sweep superseded, stopping [runId=${runId}]`);
       return;
