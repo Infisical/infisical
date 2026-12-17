@@ -2,11 +2,15 @@ import { useListAvailableAppConnections } from "@app/hooks/api/appConnections/qu
 import { useListAwsHoneyTokenDeploymentOptions } from "@app/hooks/api/honeyToken/queries";
 import {
   useCreateHoneyToken,
+  useDeleteHoneyToken,
   useResetHoneyToken,
   useRevokeHoneyToken,
   useUpdateHoneyToken
 } from "@app/hooks/api/honeyTokens/mutations";
-import { useGetHoneyTokenCredentials } from "@app/hooks/api/honeyTokens/queries";
+import {
+  useGetHoneyTokenCredentials,
+  useGetHoneyTokenEvents
+} from "@app/hooks/api/honeyTokens/queries";
 import {
   useDeleteProxiedService,
   useUpdateProxiedService
@@ -69,6 +73,8 @@ export const secretsManagedLive: SecretsManagedAdapter = {
   useUpdateHoneyToken,
   useResetHoneyToken,
   useRevokeHoneyToken,
+  useDeleteHoneyToken,
+  useHoneyTokenEvents: useGetHoneyTokenEvents,
   useUpdateProxiedService,
   useDeleteProxiedService,
   useSecretSyncs: (projectId, options) =>

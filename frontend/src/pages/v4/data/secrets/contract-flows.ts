@@ -81,6 +81,11 @@ export type SecretsFlowsAdapter = SecretsManagedAdapter &
     useCreateDynamicSecret: V4Mutation<TCreateDynamicSecretDTO>;
     useUpdateDynamicSecret: V4Mutation<TUpdateDynamicSecretDTO>;
     useDeleteDynamicSecret: V4Mutation<TDeleteDynamicSecretDTO>;
+    useSshCaPublicKey: (dto: {
+      dynamicSecretId: string;
+      enabled?: boolean;
+    }) => V4QueryResult<string>;
+    useSshCaSetupCommand: (dynamicSecretId: string) => string;
     useDynamicSecretLeases: (
       dto: TListDynamicSecretLeaseDTO
     ) => V4QueryResult<TDynamicSecretLease[]>;

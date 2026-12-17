@@ -21,6 +21,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline } from "@infisical/cipher/ui/layout";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
+import { Pagination } from "@infisical/cipher/ui/pagination";
 import { SecretValue } from "@infisical/cipher/ui/sensitive-editor";
 import {
   Sheet,
@@ -30,6 +31,7 @@ import {
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
+import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -41,14 +43,16 @@ import {
 import { SmallText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { format, formatDistanceToNow } from "date-fns";
-import { ActivityIcon, BanIcon, MapPinIcon, RotateCcwIcon } from "lucide-react";
+import { ActivityIcon, BanIcon, MapPinIcon, RotateCcwIcon, TrashIcon } from "lucide-react";
 
 import {
   ProjectPermissionHoneyTokenActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { AlertResourceType } from "@app/hooks/api/alerts/types";
+import type { THoneyTokenEvent } from "@app/hooks/api/honeyTokens/types";
 
+import { failed } from "../../../../access/toast";
 import { useV4Adapter } from "../../../../data/adapters";
 import type { Resource } from "../../secrets-model";
 import {
@@ -74,7 +78,13 @@ import type { RowActionHostProps } from "./types";
 
 import styles from "./honey-token-actions.module.css";
 
-type HoneyBlocks = { credentials?: string; edit?: string; reset?: string; revoke?: string };
+type HoneyBlocks = {
+  credentials?: string;
+  edit?: string;
+  reset?: string;
+  revoke?: string;
+  delete?: string;
+};
 
 type HoneyToken = Extract<Resource, { kind: "honey" }>;
 
@@ -84,6 +94,7 @@ const CREDENTIAL_FIELDS = [
   { key: "accessKeyId", label: "Access Key ID" },
   { key: "secretAccessKey", label: "Secret Access Key" }
 ] as const;
+const EVENT_PAGE_SIZES = [25, 50, 100] as const;
 const STATUS: Record<HoneyToken["status"], { label: string; tone: BadgeTone }> = {
   active: { label: "Active", tone: "ok" },
   triggered: { label: "Triggered", tone: "bad" },
@@ -302,8 +313,86 @@ function RevokeHoneyTokenDialog({
   );
 }
 
-function HoneyTokenEvents({ token }: { token: HoneyToken }) {
-  const events = token.events ?? [];
+function DeleteHoneyTokenDialog({
+  token,
+  open,
+  onOpenChange,
+  onDelete,
+  block
+}: {
+  token: HoneyToken;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDelete: () => void;
+  block?: string;
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent tone="danger" confirmText={token.name}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{`Are you sure you want to delete ${token.name}?`}</AlertDialogTitle>
+          <AlertDialogDescription>
+            Removes the revoked honey token and permanently deletes its event history.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" disabledReason={block} onClick={onDelete}>
+            Delete
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+type HoneyTokenEventsPage = {
+  events: THoneyTokenEvent[];
+  totalCount: number;
+  isPending: boolean;
+  error: unknown;
+  refetch: () => unknown;
+  page: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
+};
+
+function HoneyTokenEvents({
+  events,
+  totalCount,
+  isPending,
+  error,
+  refetch,
+  page,
+  pageSize,
+  onPageChange,
+  onPageSizeChange
+}: HoneyTokenEventsPage) {
+  let body;
+  if (isPending)
+    body = (
+      <>
+        <span role="status" className="sr-only">
+          Loading honey token events
+        </span>
+        <Skeleton lines={3} height={32} />
+      </>
+    );
+  else if (error)
+    body = (
+      <EmptyState
+        icon="alert"
+        title="Couldn't load honey token events"
+        description="Check your connection and try again."
+        actions={
+          <Button variant="outline" onClick={() => refetch()}>
+            Retry
+          </Button>
+        }
+      />
+    );
+  else if (events.length === 0) body = <EmptyState icon="inbox" title="No events recorded yet" />;
   return (
     <section className={styles.section}>
       <div className={styles.sectionHead}>
@@ -311,58 +400,69 @@ function HoneyTokenEvents({ token }: { token: HoneyToken }) {
           <Icon icon={ActivityIcon} />
         </span>
         <p className={styles.sectionTitle}>Events</p>
-        {events.length > 0 && <Badge tone="outline">{events.length}</Badge>}
+        {totalCount > 0 && <Badge tone="outline">{totalCount}</Badge>}
       </div>
-      {events.length === 0 ? (
-        <EmptyState icon="inbox" title="No events recorded yet" />
-      ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Timestamp</TableHead>
-              <TableHead>Action</TableHead>
-              <TableHead>Region</TableHead>
-              <TableHead>IP address</TableHead>
-              <TableHead>User agent</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {events.map((event) => {
-              const date = new Date(event.createdAt);
-              return (
-                <TableRow key={event.id}>
-                  <TableCell className={styles.nowrap}>
-                    <Tooltip content={format(date, "MMMM do, yyyy 'at' h:mm:ss a")}>
-                      <span>{formatDistanceToNow(date, { addSuffix: true })}</span>
-                    </Tooltip>
-                  </TableCell>
-                  <TableCell>
-                    {event.eventName ? (
-                      <Badge tone="outline">{event.eventName}</Badge>
-                    ) : (
-                      <span className={styles.muted}>None</span>
-                    )}
-                  </TableCell>
-                  <TableCell className={styles.nowrap}>
-                    {event.awsRegion ?? <span className={styles.muted}>None</span>}
-                  </TableCell>
-                  <TableCell className={styles.mono}>
-                    {event.sourceIp ?? <span className={styles.muted}>None</span>}
-                  </TableCell>
-                  <TableCell>
-                    {event.userAgent ? (
-                      <span className={styles.agent} title={event.userAgent}>
-                        {event.userAgent}
-                      </span>
-                    ) : (
-                      <span className={styles.muted}>None</span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+      {body ?? (
+        <>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Timestamp</TableHead>
+                <TableHead>Action</TableHead>
+                <TableHead>Region</TableHead>
+                <TableHead>IP address</TableHead>
+                <TableHead>User agent</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {events.map((event) => {
+                const meta = event.metadata;
+                const date = new Date(meta?.eventTime ?? event.createdAt);
+                return (
+                  <TableRow key={event.id}>
+                    <TableCell className={styles.nowrap}>
+                      <Tooltip content={format(date, "MMMM do, yyyy 'at' h:mm:ss a")}>
+                        <span>{formatDistanceToNow(date, { addSuffix: true })}</span>
+                      </Tooltip>
+                    </TableCell>
+                    <TableCell>
+                      {meta?.eventName ? (
+                        <Badge tone="outline">{meta.eventName}</Badge>
+                      ) : (
+                        <span className={styles.muted}>None</span>
+                      )}
+                    </TableCell>
+                    <TableCell className={styles.nowrap}>
+                      {meta?.awsRegion ?? <span className={styles.muted}>None</span>}
+                    </TableCell>
+                    <TableCell className={styles.mono}>
+                      {meta?.sourceIp ?? <span className={styles.muted}>None</span>}
+                    </TableCell>
+                    <TableCell>
+                      {meta?.userAgent ? (
+                        <span className={styles.agent} title={meta.userAgent}>
+                          {meta.userAgent}
+                        </span>
+                      ) : (
+                        <span className={styles.muted}>None</span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+          <Pagination
+            label="Honey token events pages"
+            variant="compact"
+            page={page}
+            onPageChange={onPageChange}
+            total={totalCount}
+            pageSize={pageSize}
+            pageSizeOptions={EVENT_PAGE_SIZES}
+            onPageSizeChange={onPageSizeChange}
+          />
+        </>
       )}
     </section>
   );
@@ -375,6 +475,7 @@ function HoneyTokenDetailsSheet({
   onOpenChange,
   onReset,
   onRevoke,
+  onDelete,
   blocks
 }: {
   token: HoneyToken;
@@ -383,13 +484,23 @@ function HoneyTokenDetailsSheet({
   onOpenChange: (open: boolean) => void;
   onReset: () => void;
   onRevoke: () => void;
+  onDelete: () => void;
   blocks: HoneyBlocks;
 }) {
-  const [confirm, setConfirm] = useState<"reset" | "revoke">();
+  const [confirm, setConfirm] = useState<"reset" | "revoke" | "delete">();
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(EVENT_PAGE_SIZES[0]);
   const isTriggered = token.status === "triggered";
   const isRevoked = token.status === "revoked";
   const created = new Date(token.createdAt);
-  const openEvents = token.events?.length ?? 0;
+  const eventsQuery = useV4Adapter("secrets").useHoneyTokenEvents({
+    honeyTokenId: token.id,
+    projectId: token.project,
+    offset: (page - 1) * pageSize,
+    limit: pageSize,
+    enabled: open
+  });
+  const openEvents = eventsQuery.data?.totalCount ?? 0;
   return (
     <>
       <Sheet open={open} onOpenChange={onOpenChange}>
@@ -468,9 +579,36 @@ function HoneyTokenDetailsSheet({
                 ) : (
                   <SmallText muted>{blocks.credentials ?? "No credentials available."}</SmallText>
                 ))}
-              <HoneyTokenEvents token={token} />
+              <HoneyTokenEvents
+                events={eventsQuery.data?.events ?? []}
+                totalCount={openEvents}
+                isPending={eventsQuery.isPending}
+                error={eventsQuery.error}
+                refetch={eventsQuery.refetch}
+                page={page}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
+              />
             </div>
           </SheetBody>
+          {isRevoked && (
+            <SheetFooter
+              start={
+                <Button
+                  variant="destructive"
+                  disabledReason={blocks.delete}
+                  onClick={() => setConfirm("delete")}
+                >
+                  <Icon icon={TrashIcon} />
+                  Delete
+                </Button>
+              }
+            />
+          )}
           {!isRevoked && (
             <SheetFooter>
               <Inline justify="between">
@@ -538,6 +676,18 @@ function HoneyTokenDetailsSheet({
         }}
         block={blocks.revoke}
       />
+      <DeleteHoneyTokenDialog
+        token={token}
+        open={confirm === "delete"}
+        onOpenChange={(next) => {
+          if (!next) setConfirm(undefined);
+        }}
+        onDelete={() => {
+          setConfirm(undefined);
+          onDelete();
+        }}
+        block={blocks.delete}
+      />
     </>
   );
 }
@@ -547,7 +697,8 @@ export function HoneyTokenActions({
   onClose,
   scope,
   resources,
-  onApply
+  onApply,
+  onToast
 }: RowActionHostProps<"honey">) {
   const [shown, setShown] = useState(action);
   const [session, setSession] = useState(0);
@@ -572,8 +723,10 @@ export function HoneyTokenActions({
     ),
     edit: honeyBlock(ProjectPermissionHoneyTokenActions.Edit, "edit this honey token"),
     reset: honeyBlock(ProjectPermissionHoneyTokenActions.Reset, "reset this honey token"),
-    revoke: honeyBlock(ProjectPermissionHoneyTokenActions.Revoke, "revoke this honey token")
+    revoke: honeyBlock(ProjectPermissionHoneyTokenActions.Revoke, "revoke this honey token"),
+    delete: honeyBlock(ProjectPermissionHoneyTokenActions.Revoke, "delete this honey token")
   };
+  const deleteHoneyToken = useV4Adapter("secrets").useDeleteHoneyToken();
   const { data: loadedCredentials } = useV4Adapter("secrets").useHoneyTokenCredentials({
     honeyTokenId: shown?.entry.id ?? "",
     projectId: scope.project,
@@ -603,6 +756,14 @@ export function HoneyTokenActions({
         title: `Successfully revoked honey token "${token.name}"`
       }
     );
+
+  const remove = () => {
+    deleteHoneyToken.mutateAsync({ honeyTokenId: token.id, projectId: token.project }).then(
+      () => onToast("ok", { title: `Successfully deleted honey token "${token.name}"` }),
+      (error: unknown) => failed("Couldn't delete honey token", error)
+    );
+    onClose();
+  };
 
   if (shown.action === "edit")
     return (
@@ -646,6 +807,17 @@ export function HoneyTokenActions({
       />
     );
 
+  if (shown.action === "delete")
+    return (
+      <DeleteHoneyTokenDialog
+        token={token}
+        open={open}
+        onOpenChange={onOpenChange}
+        block={blocks.delete}
+        onDelete={remove}
+      />
+    );
+
   const credentials = Object.fromEntries(
     CREDENTIAL_FIELDS.map(({ key }) => [key, loadedCredentials?.[key]])
   );
@@ -657,13 +829,14 @@ export function HoneyTokenActions({
       open={open}
       onOpenChange={onOpenChange}
       onRevoke={revoke}
+      onDelete={remove}
       blocks={blocks}
       onReset={() =>
         onApply(
           (current) =>
             current.map((resource) =>
               resource.kind === "honey" && resource.id === token.id
-                ? { ...resource, status: "active" as const, events: [] }
+                ? { ...resource, status: "active" as const }
                 : resource
             ),
           { title: `Honey token "${token.name}" has been reset` }

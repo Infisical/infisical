@@ -3,6 +3,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState
@@ -637,6 +638,46 @@ const OverviewPageContent = () => {
   useLayoutEffect(() => {
     resourcesRef.current = resources;
   });
+  const linkedHoneyToken = search.honeyTokenId
+    ? resources.find(
+        (resource): resource is Of<"honey"> =>
+          resource.kind === "honey" && resource.id === search.honeyTokenId
+      )
+    : undefined;
+  const linkedDynamicSecret = search.dynamicSecretId
+    ? resources.find(
+        (resource): resource is Of<"dynamic"> =>
+          resource.kind === "dynamic" && resource.id === search.dynamicSecretId
+      )
+    : undefined;
+  const openLinked = useEffectEvent(() => {
+    if (linkedHoneyToken)
+      setRowAction({ kind: "honey", action: "details", entry: linkedHoneyToken });
+    else if (linkedDynamicSecret)
+      setRowAction({ kind: "dynamic", action: "leases", entry: linkedDynamicSecret });
+    routerNavigate({
+      replace: true,
+      search: (previous) => ({
+        ...previous,
+        honeyTokenId: linkedHoneyToken ? undefined : previous.honeyTokenId,
+        dynamicSecretId: linkedDynamicSecret ? undefined : previous.dynamicSecretId
+      })
+    });
+  });
+  const linkedResourceId = linkedHoneyToken?.id ?? linkedDynamicSecret?.id;
+  useEffect(() => {
+    if (linkedResourceId) openLinked();
+  }, [linkedResourceId]);
+  const clearSearch = Boolean(search.clearSearch);
+  useEffect(() => {
+    if (!clearSearch) return;
+    setQuery("");
+    setDebounced("");
+    routerNavigate({
+      replace: true,
+      search: (previous) => ({ ...previous, clearSearch: undefined, search: "" })
+    });
+  }, [clearSearch, routerNavigate]);
   const projectSlug = projectQuery.data?.slug ?? projectId;
   const createDynamicSecret = adapter.useCreateDynamicSecret();
   const updateDynamicSecret = adapter.useUpdateDynamicSecret();

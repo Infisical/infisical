@@ -180,6 +180,8 @@ const dynamicAt =
     entry.path === path &&
     entry.name === name;
 
+const DEMO_ACCESS_TOKEN = "demo-token";
+
 export const secretsFlowsDemo: SecretsFlowsAdapter = {
   ...secretsManagedDemo,
   ...secretsCommitsDemo,
@@ -249,6 +251,16 @@ export const secretsFlowsDemo: SecretsFlowsAdapter = {
     }));
     return {};
   }),
+  useSshCaPublicKey: ({ dynamicSecretId, enabled = true }) => {
+    if (!dynamicSecretId || !enabled) return { data: undefined, isPending: true, error: null };
+    return {
+      data: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeDemoCaKeyForPreviewOnly0000000000000 infisical-demo-ca",
+      isPending: false,
+      error: null
+    };
+  },
+  useSshCaSetupCommand: (dynamicSecretId) =>
+    `curl -H "Authorization: Bearer ${DEMO_ACCESS_TOKEN}" "${window.location.origin}/api/v1/dynamic-secrets/ssh-ca-setup/${dynamicSecretId}" | sudo bash`,
   useDynamicSecretLeases: ({ projectSlug, environmentSlug, path, dynamicSecretName, enabled }) => {
     const state = useStore().use();
     const entry = state.dynamicSecrets.find(
