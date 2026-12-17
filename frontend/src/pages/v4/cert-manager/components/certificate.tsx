@@ -37,7 +37,11 @@ import {
   getTabCertManagerProjectId,
   resolveCertManagerProjectId
 } from "@app/helpers/certManagerActiveProject";
-import { ApprovalPolicyScope, ApprovalPolicyType } from "@app/hooks/api/approvalPolicies/types";
+import {
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  type TCertificateActionPolicyType
+} from "@app/hooks/api/approvalPolicies/types";
 import { ApprovalRequestStatus } from "@app/hooks/api/approvalRequests/types";
 import { CA_CANNOT_REVOKE_REASON, getCaRevokeBlockedReason } from "@app/hooks/api/ca/constants";
 import type { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
@@ -78,69 +82,107 @@ const statusTone: Record<CertStatus, "ok" | "bad" | "soft" | "outline"> = {
   [CertStatus.DELETED]: "outline"
 };
 
-export const useRevocationApprovals = (applicationId?: string | null) => {
+const useCertificateActionApproval = (
+  policyType: TCertificateActionPolicyType,
+  applicationId?: string | null
+) => {
   const approvals = useV4Adapter("approvalRequests");
-  const { data: pending } = approvals.usePendingRevocations(applicationId);
-  const { data: profileNames } = approvals.useRevocationPolicyProfileNames(applicationId);
+  const { data: pending } = approvals.usePendingCertificateActions(policyType, applicationId);
+  const { data: profileNames } = approvals.useCertificateActionPolicyProfileNames(
+    policyType,
+    applicationId
+  );
   return (cert: TCertificate) => {
     const pendingRequest = pending?.get(cert.id);
     const approval = getCertificateActionApproval({
-      policyType: ApprovalPolicyType.CertRevocation,
+      policyType,
       certificate: cert,
       pendingRequest,
       policyProfileNames: profileNames
     });
     return {
-      isRevocationApprovalRequired: approval.isApprovalRequired,
+      policyType,
+      isApprovalRequired: approval.isApprovalRequired,
       requestId: pendingRequest?.id,
       isPending: approval.isPending,
-      revokeBlockedReason: approval.blockedReason,
-      revokeReplacesRequestReason: approval.replacesRequestReason
+      showsPendingNote: approval.showsPendingNote,
+      blockedReason: approval.blockedReason,
+      replacesRequestReason: approval.replacesRequestReason
     };
   };
 };
 
-export type CertificateRevocation = ReturnType<ReturnType<typeof useRevocationApprovals>>;
+export const useCertificateApprovals = (applicationId?: string | null) => {
+  const revocationOf = useCertificateActionApproval(ApprovalPolicyType.CertRevocation, applicationId);
+  const deletionOf = useCertificateActionApproval(ApprovalPolicyType.CertDeletion, applicationId);
+  return (cert: TCertificate) => ({ revocation: revocationOf(cert), deletion: deletionOf(cert) });
+};
+
+export type CertificateActionApproval = ReturnType<
+  ReturnType<typeof useCertificateActionApproval>
+>;
+export type CertificateApprovals = ReturnType<ReturnType<typeof useCertificateApprovals>>;
+
+const pendingLabels: Record<TCertificateActionPolicyType, string> = {
+  [ApprovalPolicyType.CertRevocation]: "Revocation pending",
+  [ApprovalPolicyType.CertDeletion]: "Deletion pending"
+};
+
+export const approvalRequestHref = (
+  orgId: string,
+  { policyType, requestId }: CertificateActionApproval,
+  applicationName?: string
+) =>
+  orgHref(
+    orgId,
+    `/cert-manager/approvals/${requestId}?policyType=${policyType}&${applicationName ? `applicationName=${encodeURIComponent(applicationName)}` : "from=root-requests"}`
+  );
 
 export const CertificateStatusBadge = ({
   cert,
-  revocation,
+  approvals,
   size
 }: {
   cert: TCertificate;
-  revocation?: CertificateRevocation;
+  approvals?: CertificateApprovals;
   size?: "control-sm";
 }) => {
   const { status, label } = getCertificateDisplayStatus(cert);
-  const statusBadge = (
-    <Badge
-      tone={statusTone[status]}
-      dot={status !== CertStatus.RENEWED}
-      size={size}
-      collapse={Boolean(size)}
-    >
-      {label}
-    </Badge>
-  );
-  if (!revocation?.isPending) return statusBadge;
-  const detail = [
-    status !== CertStatus.ACTIVE && `This certificate is ${label.toLowerCase()}.`,
-    revocation.revokeReplacesRequestReason
-  ]
-    .filter(Boolean)
-    .join(" ");
-  const pendingBadge = (
-    <Badge tone="warn" dot size={size} collapse={Boolean(size)}>
-      Revocation pending
-    </Badge>
-  );
-  return detail ? (
-    <Tooltip content={detail}>
-      <span>{pendingBadge}</span>
-    </Tooltip>
-  ) : (
-    pendingBadge
-  );
+  const pendingActions = approvals
+    ? [approvals.revocation, approvals.deletion].filter((approval) => approval.isPending)
+    : [];
+  if (!pendingActions.length)
+    return (
+      <Badge
+        tone={statusTone[status]}
+        dot={status !== CertStatus.RENEWED}
+        size={size}
+        collapse={Boolean(size)}
+      >
+        {label}
+      </Badge>
+    );
+  const pendingBadges = pendingActions.map((approval) => {
+    const detail = [
+      status !== CertStatus.ACTIVE && `This certificate is ${label.toLowerCase()}.`,
+      approval.replacesRequestReason
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const badge = (
+      <Badge key={approval.policyType} tone="warn" dot size={size} collapse={Boolean(size)}>
+        {pendingLabels[approval.policyType]}
+      </Badge>
+    );
+    return detail ? (
+      <Tooltip key={approval.policyType} content={detail}>
+        <span>{badge}</span>
+      </Tooltip>
+    ) : (
+      badge
+    );
+  });
+  return pendingBadges.length === 1 ? pendingBadges[0] : <>{pendingBadges}</>;
 };
 
 export const expiresSoon = (cert: TCertificate) =>
@@ -190,10 +232,10 @@ const revokeBlock = (
   cert: TCertificate,
   isInventoryView: boolean,
   ca?: TUnifiedCertificateAuthority,
-  revocation?: CertificateRevocation
+  revocation?: CertificateActionApproval
 ) => {
   if (cert.status === CertStatus.REVOKED) return "Already revoked";
-  if (revocation?.revokeBlockedReason) return revocation.revokeBlockedReason;
+  if (revocation?.blockedReason) return revocation.blockedReason;
   if (!cert.caId) return CA_CANNOT_REVOKE_REASON;
   const caBlockedReason = ca && getCaRevokeBlockedReason(ca);
   if (caBlockedReason) return caBlockedReason;
@@ -203,10 +245,14 @@ const revokeBlock = (
   return undefined;
 };
 
-const deleteBlock = (cert: TCertificate, isInventoryView: boolean) => {
+const deleteBlock = (
+  cert: TCertificate,
+  isInventoryView: boolean,
+  deletion?: CertificateActionApproval
+) => {
   if (cert.deletedAt) return DELETED_CERTIFICATE_NO_ACTIONS;
   if (isInventoryView && cert.applicationId) return "Delete it from its application";
-  return undefined;
+  return deletion?.blockedReason;
 };
 
 export const certificateBlocks = (
@@ -214,19 +260,19 @@ export const certificateBlocks = (
   {
     isInventoryView,
     ca,
-    revocation
+    approvals
   }: {
     isInventoryView: boolean;
     ca?: TUnifiedCertificateAuthority;
-    revocation?: CertificateRevocation;
+    approvals?: CertificateApprovals;
   }
 ) => ({
   export: cert.deletedAt ? DELETED_CERTIFICATE_NO_ACTIONS : undefined,
   renew: renewBlock(cert, isInventoryView),
   autoRenew: autoRenewBlock(cert, isInventoryView),
   sync: syncBlock(cert, isInventoryView),
-  revoke: revokeBlock(cert, isInventoryView, ca, revocation),
-  delete: deleteBlock(cert, isInventoryView)
+  revoke: revokeBlock(cert, isInventoryView, ca, approvals?.revocation),
+  delete: deleteBlock(cert, isInventoryView, approvals?.deletion)
 });
 
 export const useCertManagerProjectId = (orgId: string, options?: { enabled?: boolean }) => {
@@ -270,6 +316,19 @@ export const useHasProjectCertificateSyncs = (orgId: string, enabled: boolean) =
   return Boolean(data?.some((sync) => !sync.applicationId));
 };
 
+export const useHasProjectApprovalPolicies = (orgId: string, enabled: boolean) => {
+  const { projectId } = useCertManagerProjectId(orgId, { enabled });
+  const { data } = useV4Adapter("approvalRequests").usePolicies(
+    {
+      policyType: ApprovalPolicyType.CertRequest,
+      scope: ApprovalPolicyScope.Project,
+      scopeId: projectId ?? ""
+    },
+    { enabled: enabled && Boolean(projectId) }
+  );
+  return Boolean(data?.some((policy) => !policy.scopeType));
+};
+
 export const usePendingRequestCount = (orgId: string, enabled: boolean) => {
   const { projectId } = useCertManagerProjectId(orgId, { enabled });
   const approvals = useV4Adapter("approvalRequests");
@@ -280,6 +339,7 @@ export const usePendingRequestCount = (orgId: string, enabled: boolean) => {
   const requests = [
     approvals.useRequests({ policyType: ApprovalPolicyType.CertRequest, ...scope }).data,
     approvals.useRequests({ policyType: ApprovalPolicyType.CertRevocation, ...scope }).data,
+    approvals.useRequests({ policyType: ApprovalPolicyType.CertDeletion, ...scope }).data,
     approvals.useRequests({ policyType: ApprovalPolicyType.CertCodeSigning, ...scope }).data
   ];
   return requests
@@ -383,12 +443,14 @@ export const DeleteCertificateDialog = ({
   cert,
   ca,
   projectId,
+  isDeletionApprovalRequired = false,
   onClose,
   onDeleted
 }: {
   cert?: TCertificate;
   ca?: TUnifiedCertificateAuthority;
   projectId: string;
+  isDeletionApprovalRequired?: boolean;
   onClose: () => void;
   onDeleted?: () => void;
 }) => {
@@ -409,7 +471,8 @@ export const DeleteCertificateDialog = ({
             {getCertificateDeletionWarning(
               cert,
               canRevoke,
-              cert ? canRevokeAfterDeletion(cert, ca?.type) : true
+              cert ? canRevokeAfterDeletion(cert, ca?.type) : true,
+              isDeletionApprovalRequired
             )}
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -439,7 +502,7 @@ export const DeleteCertificateDialog = ({
               onDeleted?.();
             }}
           >
-            Delete
+            {isDeletionApprovalRequired ? "Request deletion" : "Delete"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -450,11 +513,10 @@ export const DeleteCertificateDialog = ({
 const reasonFor = (allowed: boolean, blocked?: string) =>
   allowed ? undefined : (blocked ?? RESTRICTED);
 
-export const useCertificateReasons = (
+export const useCertificatePermissions = (
   cert: TCertificate,
   projectId: string,
-  blocks: ReturnType<typeof certificateBlocks>,
-  revocation: CertificateRevocation
+  approvals?: CertificateApprovals
 ) => {
   const { data: appAccess } = useV4Adapter("pkiApplications").useApplicationPermissions(
     cert.applicationId ?? ""
@@ -464,7 +526,8 @@ export const useCertificateReasons = (
     ? getApplicationCertificateAccess({
         applicationName: cert.applicationName ?? "this application",
         permission: appAccess?.permission,
-        isRevocationApprovalRequired: revocation.isRevocationApprovalRequired
+        isRevocationApprovalRequired: approvals?.revocation.isApprovalRequired,
+        isDeletionApprovalRequired: approvals?.deletion.isApprovalRequired
       })
     : undefined;
   const certSubject = subject(ProjectPermissionSub.Certificates, {
@@ -476,20 +539,37 @@ export const useCertificateReasons = (
   });
   const canEdit =
     access?.canEdit ?? permission.can(ProjectPermissionCertificateActions.Edit, certSubject);
-  const canDelete =
-    access?.canDelete ?? permission.can(ProjectPermissionCertificateActions.Delete, certSubject);
-  const canManageSyncs =
-    access?.canManagePkiSyncs ??
-    permission.can(ProjectPermissionPkiSyncActions.Edit, ProjectPermissionSub.PkiSyncs);
+  const hasDeletePermission =
+    access?.hasDeletePermission ??
+    permission.can(ProjectPermissionCertificateActions.Delete, certSubject);
+  return {
+    access,
+    canEdit,
+    hasDeletePermission,
+    canDelete: access?.canDelete ?? hasDeletePermission,
+    canRevoke: access?.canRevoke ?? hasDeletePermission,
+    canManageSyncs:
+      access?.canManagePkiSyncs ??
+      permission.can(ProjectPermissionPkiSyncActions.Edit, ProjectPermissionSub.PkiSyncs)
+  };
+};
+
+export const useCertificateReasons = (
+  cert: TCertificate,
+  projectId: string,
+  blocks: ReturnType<typeof certificateBlocks>,
+  approvals: CertificateApprovals
+) => {
+  const { access, canEdit, hasDeletePermission, canDelete, canRevoke, canManageSyncs } =
+    useCertificatePermissions(cert, projectId, approvals);
   const editReason = reasonFor(canEdit, access?.editBlockedReason);
   return {
-    canDelete,
+    hasDeletePermission,
     editReason,
     renewReason: blocks.renew ?? reasonFor(access?.canRenew ?? canEdit, access?.renewBlockedReason),
     autoRenewReason: blocks.autoRenew ?? editReason,
     syncReason: blocks.sync ?? reasonFor(canManageSyncs, access?.managePkiSyncsBlockedReason),
-    revokeReason:
-      blocks.revoke ?? reasonFor(access?.canRevoke ?? canDelete, access?.revokeBlockedReason),
+    revokeReason: blocks.revoke ?? reasonFor(canRevoke, access?.revokeBlockedReason),
     deleteReason: blocks.delete ?? reasonFor(canDelete, access?.deleteBlockedReason),
     metadataReason: cert.deletedAt
       ? DELETED_CERTIFICATE_NO_ACTIONS

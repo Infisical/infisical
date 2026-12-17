@@ -35,10 +35,12 @@ import {
   CertStatus
 } from "@app/hooks/api/certificates/enums";
 import {
+  CertificateDeletionStatus,
   CertificateRevocationStatus,
   type TCertificate,
   type TDashboardDistribution,
   type TDashboardStats,
+  type TDeleteCertResponse,
   type TRevokeCertResponse
 } from "@app/hooks/api/certificates/types";
 import { SigningAlgorithm } from "@app/hooks/api/cmeks/types";
@@ -56,7 +58,7 @@ import {
   type TSigningOperation
 } from "@app/hooks/api/signers/types";
 
-import { requestDemoRevocation } from "../approval-requests/demo";
+import { requestDemoDeletion, requestDemoRevocation } from "../approval-requests/demo";
 import { useDemoCreatedCas } from "../certificate-authorities/demo";
 import { createFixtureStore, fixtureMutation } from "../fixture-store";
 import { demoApplications, demoCertificateRequests } from "../pki-applications/demo-store";
@@ -1057,15 +1059,27 @@ export const certificatesDemo: CertificatesAdapter = {
         : [];
     return result({ installations: found, totalCount: found.length });
   },
-  useDeleteCertificate: fixtureMutation(({ id }) => ({
-    certificate: change(id, {
-      deletedAt: new Date().toISOString(),
-      deletedByActorType: demoChangeByMe.actorType,
-      deletedByActorId: demoChangeByMe.actorId,
-      deletedByActorName: demoChangeByMe.actorName,
-      deletedVia: demoChangeByMe.via
-    })
-  })),
+  useDeleteCertificate: fixtureMutation(({ id }): TDeleteCertResponse => {
+    const current = store.get().find((cert) => cert.id === id);
+    if (!current) throw new Error("Certificate not found");
+    const approvalRequestId = requestDemoDeletion(current);
+    if (approvalRequestId)
+      return {
+        message: "Deletion request submitted for approval",
+        status: CertificateDeletionStatus.PendingApproval,
+        serialNumber: current.serialNumber,
+        approvalRequestId
+      };
+    return {
+      certificate: change(id, {
+        deletedAt: new Date().toISOString(),
+        deletedByActorType: demoChangeByMe.actorType,
+        deletedByActorId: demoChangeByMe.actorId,
+        deletedByActorName: demoChangeByMe.actorName,
+        deletedVia: demoChangeByMe.via
+      })
+    };
+  }),
   useRevokeCertificate: fixtureMutation(({ id, revocationReason }): TRevokeCertResponse => {
     const current = store.get().find((cert) => cert.id === id);
     if (!current) throw new Error("Certificate not found");

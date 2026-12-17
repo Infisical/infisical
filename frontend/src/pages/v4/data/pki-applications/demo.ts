@@ -206,13 +206,39 @@ const policies = createFixtureStore<TApprovalPolicy[]>([
     scopeId: PAYMENTS,
     createdAt: ago(24 * 6),
     updatedAt: ago(24 * 6)
+  },
+  {
+    id: "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e74",
+    projectId: DEMO_PROJECT_ID,
+    name: "Production TLS deletion",
+    isActive: true,
+    maxRequestTtl: "3d",
+    type: ApprovalPolicyType.CertDeletion,
+    conditions: { version: 1, conditions: [{ profileNames: ["tls-server"] }] },
+    constraints: { version: 1, constraints: {} },
+    steps: [
+      {
+        name: "Security review",
+        requiredApprovals: 1,
+        notifyApprovers: true,
+        approvers: [{ type: ApproverType.Group, id: "group-platform-security" }]
+      }
+    ],
+    bypassForMachineIdentities: false,
+    enforcementLevel: EnforcementLevel.Hard,
+    bypassers: [],
+    scopeType: ApprovalPolicyScope.PkiApplication,
+    scopeId: PAYMENTS,
+    createdAt: ago(24 * 3),
+    updatedAt: ago(24 * 3)
   }
 ]);
 
 const policyApplication: Record<string, string> = {
   "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e71": PAYMENTS,
   "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e72": PAYMENTS,
-  "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e73": PAYMENTS
+  "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e73": PAYMENTS,
+  "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e74": PAYMENTS
 };
 
 const legacyAlerts = createFixtureStore<TPkiAlertV2[]>([
