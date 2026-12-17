@@ -6,7 +6,7 @@ import type {
   TGroupService,
   TMembershipService
 } from "@app/domains/platform/access-control/ce/module";
-import type { TEventEmitterService } from "@app/domains/platform/events/ce/module";
+import type { TEventConsumer, TEventEmitterService } from "@app/domains/platform/events/ce/module";
 import type { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import type { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
@@ -17,6 +17,7 @@ import { ApprovalRequestStore } from "./data-access/approval-request-store";
 import { PostgresApprovalsLocks } from "./data-access/approvals-locks";
 import { AutoApprovalConfigStore } from "./data-access/auto-approval-config-store";
 import { ApprovalAccessService, TApprovalAccessService } from "./services/access/service";
+import { PrivilegeGrantsDeletedConsumer } from "./services/consumers/privilege-grants-deleted-consumer";
 import { ApprovalDecisionService, TApprovalDecisionService } from "./services/decisions/service";
 import {
   TApprovalReads,
@@ -134,6 +135,8 @@ export class ApprovalsModule {
 
   readonly approvalAccessService: TApprovalAccessService;
 
+  readonly privilegeGrantsDeletedConsumer: TEventConsumer<unknown>;
+
   // What an approval type's hooks read, for a product service that needs the same view.
   readonly reads: TApprovalReads;
 
@@ -180,6 +183,7 @@ export class ApprovalsModule {
     this.approvalGrantService = new ApprovalGrantService(transactionRunner, stores, context);
     this.approvalLifecycleService = new ApprovalLifecycleService(transactionRunner, stores, context);
     this.approvalAccessService = new ApprovalAccessService(stores, context);
+    this.privilegeGrantsDeletedConsumer = new PrivilegeGrantsDeletedConsumer(this.approvalLifecycleService);
   }
 
   registerLegacyPorts(ports: TApprovalsLegacyPorts): void {

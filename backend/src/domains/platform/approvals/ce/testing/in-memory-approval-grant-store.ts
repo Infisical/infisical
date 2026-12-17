@@ -108,4 +108,16 @@ export class InMemoryApprovalGrantStore implements TApprovalGrantStore {
   async findByIdForUpdate(id: string) {
     return this.read(id);
   }
+
+  async revokeActiveByIds(ids: string[], now: Date) {
+    let count = 0;
+    for (const id of ids) {
+      const row = this.rows.get(id);
+      if (row?.status === ApprovalRequestGrantStatus.Active) {
+        this.rows.set(id, { ...row, status: ApprovalRequestGrantStatus.Revoked, revokedAt: now });
+        count += 1;
+      }
+    }
+    return count;
+  }
 }

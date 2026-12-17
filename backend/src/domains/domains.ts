@@ -568,6 +568,7 @@ export const createDomains = async (deps: TDomainDeps) => {
     membershipService: accessControl.membershipService,
     userService: userAccounts.userService
   });
+  events.registerConsumer(approvals.privilegeGrantsDeletedConsumer);
   const machineIdentities = new MachineIdentitiesModule({
     db: deps.db,
     keyStore: deps.keyStore,

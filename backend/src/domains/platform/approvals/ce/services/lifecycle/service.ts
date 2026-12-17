@@ -1,5 +1,6 @@
 import { EntityNotFoundError, StateConflictError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
+import { chunkArray } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
 
 import { ApprovalGrant } from "../../models/approval-grant";
@@ -18,6 +19,7 @@ import { ApprovalContext, TApprovalsPoolStores } from "../helpers/approval-conte
 
 const EXPIRE_BATCH_SIZE = 500;
 const EXPIRE_MAX_BATCHES = 20;
+const REVOKE_BATCH_SIZE = 500;
 
 export type TReapSubjectInput = { projectId: string; inputs: unknown; actorId: string; reason: string };
 
@@ -56,6 +58,8 @@ export type TApprovalLifecycleService = {
   cancelPendingRequest(requestId: string): Promise<TApprovalRequestRecord | null>;
   // Marks active grants past their expiry as expired; reads already treat them as expired. Returns how many.
   expireOverdueGrants(): Promise<number>;
+  // Access Control deleted the privileges these grants created, so the access they recorded is gone.
+  revokeGrantsOfDeletedPrivileges(grantIds: string[]): Promise<void>;
 };
 
 export class ApprovalLifecycleService implements TApprovalLifecycleService {
@@ -105,6 +109,14 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
           return revoked;
         })
     };
+  }
+
+  async revokeGrantsOfDeletedPrivileges(grantIds: string[]) {
+    const now = this.context.now();
+    for (const chunk of chunkArray(grantIds, REVOKE_BATCH_SIZE)) {
+      // eslint-disable-next-line no-await-in-loop
+      await this.transactionRunner.run(({ stores }) => stores.approvalGrantStore.revokeActiveByIds(chunk, now));
+    }
   }
 
   async expireRequestIfOverdue(requestId: string) {

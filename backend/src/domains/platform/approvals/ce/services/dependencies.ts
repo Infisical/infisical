@@ -143,6 +143,8 @@ export type TApprovalGrantStore = {
   save(grant: ApprovalGrant): Promise<ApprovalGrant>;
   // Marks active grants past their expiry as expired. Returns how many it marked.
   expireOverdue(now: Date): Promise<number>;
+  // Revokes, with no revoking user, the ones still active.
+  revokeActiveByIds(ids: string[], now: Date): Promise<number>;
 };
 
 export type TAutoApprovalConfigInput = {

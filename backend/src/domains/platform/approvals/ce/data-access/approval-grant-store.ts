@@ -166,4 +166,16 @@ export class ApprovalGrantStore implements TApprovalGrantStore {
       throw new DatabaseError({ error, name: "Mark expired approval grants" });
     }
   }
+
+  async revokeActiveByIds(ids: string[], now: Date): Promise<number> {
+    try {
+      return await this.connection
+        .writer()(G)
+        .whereIn("id", ids)
+        .where("status", ApprovalRequestGrantStatus.Active)
+        .update({ status: ApprovalRequestGrantStatus.Revoked, revokedAt: now });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Revoke approval grants" });
+    }
+  }
 }
