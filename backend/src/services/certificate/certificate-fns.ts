@@ -160,17 +160,6 @@ export const normalizePemText = (pemText: string) => {
   return blocks.length && blocks.length === beginMarkerCount ? blocks.join("\n") : pemText.trim();
 };
 
-export const parsePemCertificateChain = (chainPem: string): x509.X509Certificate[] | null => {
-  const chainBlocks = splitPemChain(chainPem);
-  if (chainBlocks.length !== (chainPem.match(/-----BEGIN /g) ?? []).length) return null;
-
-  try {
-    return chainBlocks.map((pem) => new x509.X509Certificate(pem));
-  } catch {
-    return null;
-  }
-};
-
 /**
  * Return the public and private key of certificate
  * Note: credentials are returned as PEM strings

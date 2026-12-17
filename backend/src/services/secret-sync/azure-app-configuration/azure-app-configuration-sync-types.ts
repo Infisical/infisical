@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TAzureAppConfigurationConnection } from "@app/services/app-connection/azure-app-configuration";
+import { TAzureAppConfigurationConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   AzureAppConfigurationSyncListItemSchema,

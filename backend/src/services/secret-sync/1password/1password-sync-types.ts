@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TOnePassConnection } from "@app/services/app-connection/1password";
+import { TOnePassConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateOnePassSyncSchema, OnePassSyncListItemSchema, OnePassSyncSchema } from "./1password-sync-schemas";
 

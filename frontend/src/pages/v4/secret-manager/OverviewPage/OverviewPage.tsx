@@ -569,30 +569,24 @@ const OverviewPageContent = () => {
     visibleEnvironments.some((entry) => entry.value === scope.environment);
   const visibleImports = (overview.data?.imports ?? []).filter((entry) => !entry.isReserved);
   const breadthScopes = [
-    ...visibleImports
-      .filter((entry) => !entry.importEnv.projectId || entry.importEnv.projectId === projectId)
-      .map((entry) => ({ environment: entry.importEnv.slug, path: entry.importPath })),
-    ...visibleImports
-      .filter((entry) =>
-        expandedRows.includes(
-          resourceKey({
-            kind: "import",
-            name: importName(
-              projectId,
-              entry.importEnv.projectId ?? projectId,
-              entry.importEnv.slug,
-              entry.importPath
-            )
-          })
+    ...new Set(
+      visibleImports
+        .filter((entry) =>
+          expandedRows.includes(
+            resourceKey({
+              kind: "import",
+              name: importName(
+                projectId,
+                entry.importEnv.projectId ?? projectId,
+                entry.importEnv.slug,
+                entry.importPath
+              )
+            })
+          )
         )
-      )
-      .map((entry) => ({ environment: entry.environment ?? "", path }))
-  ].filter(
-    (scope, index, all) =>
-      all.findIndex(
-        (entry) => entry.environment === scope.environment && entry.path === scope.path
-      ) === index
-  );
+        .map((entry) => entry.environment ?? "")
+    )
+  ].map((environment) => ({ environment, path }));
   const folderScopes = wide
     ? Object.values(folderTree ?? {})
         .flatMap((environment) =>
@@ -604,21 +598,10 @@ const OverviewPageContent = () => {
         .filter((scope) => !overviewHolds(scope))
     : [];
   const breadth = useScopeSecrets(projectId, breadthScopes, folderScopes);
-  const foreignImports = adapter.useImportedSecrets({
+  const importGroups = adapter.useImportedSecrets({
     projectId,
     path,
-    environments: [
-      ...new Set(
-        (overview.data?.imports ?? [])
-          .filter(
-            (entry) =>
-              !entry.isReserved &&
-              (Boolean(entry.isReplication) ||
-                (Boolean(entry.importEnv.projectId) && entry.importEnv.projectId !== projectId))
-          )
-          .map((entry) => entry.environment ?? "")
-      )
-    ]
+    environments: [...new Set(visibleImports.map((entry) => entry.environment ?? ""))]
   });
   const runningReplications = (overview.data?.imports ?? [])
     .filter((entry) => entry.isReplicationRunning)
@@ -627,7 +610,7 @@ const OverviewPageContent = () => {
   useEffect(() => {
     runningReplicationsRef.current
       .filter((entry) => !runningReplications.some((running) => running.id === entry.id))
-      .forEach((entry) => foreignImports[entry.environment]?.refetch?.());
+      .forEach((entry) => importGroups[entry.environment]?.refetch?.());
     runningReplicationsRef.current = runningReplications;
   });
   const resourcesRef = useRef<Resource[]>([]);
@@ -1489,59 +1472,34 @@ const OverviewPageContent = () => {
     selectionDisabled: pendingHere.length > 0,
     ...rowEvents
   };
-  // A replication import's secrets live in its reserved folder and only arrive there once the change request that
-  // copies them is approved, so they come from the imported secrets endpoint rather than the source folder.
-  const readsSourceScope = (entry: Of<"import">) =>
-    entry.source.project === projectId && !entry.replicated;
-  const sourceSecrets = (entry: Of<"import">) => {
-    if (readsSourceScope(entry))
-      return resources.filter(
-        (resource): resource is Secret =>
-          resource.kind === "secret" && scopeMatches(resource, entry.source)
-      );
-    const imported = foreignImports[entry.environment]?.groups ?? [];
-    const group =
-      imported.find((candidate) => candidate.importId === entry.id) ??
-      imported.find(
-        (candidate) =>
-          !entry.replicated &&
-          !candidate.importId &&
+  const importGroupOf = (entry: Of<"import">) =>
+    importGroups[entry.environment]?.groups.find((candidate) =>
+      candidate.importId
+        ? candidate.importId === entry.id
+        : !entry.replicated &&
           candidate.environment === entry.source.environment &&
           candidate.secretPath === entry.source.path
-      );
+    );
+  const importedSecrets = (entry: Of<"import">) =>
+    (importGroupOf(entry)?.secrets ?? []).map((secret) =>
+      toImportedSecret(projectId, entry.environment, entry.path, secret, valueStore.values)
+    );
+  const sourceSecrets = (entry: Of<"import">) => {
+    const group = importGroupOf(entry);
     const destination = { project: projectId, environment: entry.environment, path: entry.path };
     const shadowing = new Set([
       ...resources
-        .filter(
-          (resource) =>
-            (resource.kind === "secret" && scopeMatches(resource, destination)) ||
-            (resource.kind === "import" &&
-              resource.id !== entry.id &&
-              readsSourceScope(resource) &&
-              scopeMatches(resource, destination))
-        )
-        .flatMap((resource) =>
-          resource.kind === "import"
-            ? resources
-                .filter(
-                  (secret) => secret.kind === "secret" && scopeMatches(secret, resource.source)
-                )
-                .map((secret) => secret.name)
-            : [resource.name]
-        ),
-      ...imported
+        .filter((resource) => resource.kind === "secret" && scopeMatches(resource, destination))
+        .map((resource) => resource.name),
+      ...(importGroups[entry.environment]?.groups ?? [])
         .filter((candidate) => candidate !== group)
         .flatMap((candidate) => candidate.secrets.map((secret) => secret.key))
     ]);
-    return (group?.secrets ?? []).map((secret) => {
-      const resource = toImportedSecret(
-        projectId,
-        entry.environment,
-        entry.path,
-        secret,
-        valueStore.values
-      );
-      return shadowing.has(secret.key)
+    const seen = new Set<string>();
+    return importedSecrets(entry).map((resource) => {
+      const duplicate = seen.has(resource.name);
+      seen.add(resource.name);
+      return duplicate || shadowing.has(resource.name)
         ? {
             ...resource,
             value: {
@@ -1553,11 +1511,8 @@ const OverviewPageContent = () => {
         : resource;
     });
   };
-
-  const sourceState = (entry: Of<"import">): ScopeState => {
-    if (!readsSourceScope(entry)) return foreignImports[entry.environment]?.status ?? "loading";
-    return breadth.state(entry.source);
-  };
+  const sourceState = (entry: Of<"import">): ScopeState =>
+    importGroups[entry.environment]?.status ?? "loading";
   const importedFrom = (environment: string, key: string) =>
     resources
       .filter(
@@ -1568,16 +1523,8 @@ const OverviewPageContent = () => {
           resource.path === path &&
           resource.environment === environment
       )
-      .find((entry) =>
-        entry.replicated
-          ? sourceSecrets(entry).some((secret) => secret.name === key)
-          : resources.some(
-              (resource) =>
-                resource.kind === "secret" &&
-                resource.name === key &&
-                scopeMatches(resource, entry.source)
-            )
-      )?.source.environment;
+      .find((entry) => importGroupOf(entry)?.secrets.some((secret) => secret.key === key))?.source
+      .environment;
   const importSource: ImportSource = {
     secrets: sourceSecrets,
     state: sourceState,

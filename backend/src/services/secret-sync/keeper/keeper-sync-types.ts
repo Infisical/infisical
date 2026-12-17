@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TKeeperConnection } from "@app/services/app-connection/keeper";
+import { TKeeperConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateKeeperSyncSchema, KeeperSyncListItemSchema, KeeperSyncSchema } from "./keeper-sync-schemas";
 

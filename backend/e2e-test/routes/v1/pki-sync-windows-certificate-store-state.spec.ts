@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 
 import { TableName } from "@app/db/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { CertStatus } from "@app/services/certificate/certificate-types";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { CertificateSyncStatus } from "@app/services/certificate-sync/certificate-sync-enums";
+import { CertStatus } from "@app/services/certificate/certificate-types";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 import { WindowsCertificateStoreName } from "@app/services/pki-sync/windows-certificate-store";
 
@@ -34,7 +34,7 @@ const createWinRmConnectionRow = async (orgId: string) => {
     .insert({
       orgId,
       name: `winrm-${randomUUID().slice(0, 8)}`,
-      app: AppConnection.WinRM,
+      app: AppConnectionProvider.WinRM,
       method: "ntlm",
       encryptedCredentials: Buffer.from("e2e-placeholder"),
       gatewayId
@@ -149,7 +149,9 @@ describe("Windows Server Certificate Store PKI sync state decisions", async () =
   });
 
   test("partial PATCH of syncOptions preserves stored iisBindings and privateKeyAccess", async () => {
-    const bindings = [{ siteName: "Default Web Site", port: 443, ipAddress: "*", hostname: "app.win-state.example.com", sni: true }];
+    const bindings = [
+      { siteName: "Default Web Site", port: 443, ipAddress: "*", hostname: "app.win-state.example.com", sni: true }
+    ];
     const accounts = [{ identity: "IIS_IUSRS" }];
 
     const created = await createWindowsStoreSyncRow({
@@ -211,7 +213,9 @@ describe("Windows Server Certificate Store PKI sync state decisions", async () =
       syncOptions: { canRemoveCertificates: true }
     });
 
-    const iisBindings = [{ siteName: "Default Web Site", port: 443, ipAddress: "*", hostname: "cap.win-state.example.com", sni: true }];
+    const iisBindings = [
+      { siteName: "Default Web Site", port: 443, ipAddress: "*", hostname: "cap.win-state.example.com", sni: true }
+    ];
 
     const refusedRes = await patchWindowsStoreSync({
       authToken,
@@ -250,16 +254,22 @@ describe("Windows Server Certificate Store PKI sync state decisions", async () =
       filters: { certificateOrderIds: [certRow.orderId] },
       syncOptions: {
         canRemoveCertificates: true,
-        iisBindings: [{ siteName: "Default Web Site", port: 443, ipAddress: "*", hostname: "unlink.win-state.example.com", sni: true }]
+        iisBindings: [
+          {
+            siteName: "Default Web Site",
+            port: 443,
+            ipAddress: "*",
+            hostname: "unlink.win-state.example.com",
+            sni: true
+          }
+        ]
       }
     });
 
-    await testDb(TableName.CertificateSync)
-      .where({ pkiSyncId: sync.id, certificateId: certId })
-      .update({
-        syncStatus: CertificateSyncStatus.Succeeded,
-        externalIdentifier: "AABBCCDD00112233445566778899AABBCCDD0011"
-      });
+    await testDb(TableName.CertificateSync).where({ pkiSyncId: sync.id, certificateId: certId }).update({
+      syncStatus: CertificateSyncStatus.Succeeded,
+      externalIdentifier: "AABBCCDD00112233445566778899AABBCCDD0011"
+    });
 
     const res = await unlinkCertificates({
       authToken,

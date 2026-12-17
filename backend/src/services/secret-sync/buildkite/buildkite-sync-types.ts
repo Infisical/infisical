@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TBuildkiteConnection } from "@app/services/app-connection/buildkite";
+import { TBuildkiteConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { BuildkiteSyncListItemSchema, BuildkiteSyncSchema, CreateBuildkiteSyncSchema } from "./buildkite-sync-schemas";
 
