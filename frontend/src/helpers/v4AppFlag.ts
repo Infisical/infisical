@@ -51,14 +51,11 @@ export const readV4Flags = (): V4Flags => {
   return lastFlags;
 };
 
-// The default-to-v4 cohort only applies to someone who never chose a UI in this browser.
-export const isDefaultedToV4 = () =>
-  readPreference() === undefined && !isPreviewDeploy() && readV4Flags().defaultCohort;
+// Someone who never chose a UI in this browser opens v4.
+export const isDefaultedToV4 = () => readPreference() === undefined && !isPreviewDeploy();
 
-// v3 is the default: v4 renders for someone who turned it on in this browser, or who never chose
-// and is in the default-to-v4 cohort. Preview deploys start in v4 so a pull request can be reviewed there.
-export const isV4AppEnabled = () =>
-  (readPreference() ?? (isPreviewDeploy() || readV4Flags().defaultCohort ? "on" : "off")) === "on";
+// v4 is the default. Classic renders only for someone who switched back to it in this browser.
+export const isV4AppEnabled = () => (readPreference() ?? "on") === "on";
 
 export const setV4Preference = (
   enabled: boolean,
