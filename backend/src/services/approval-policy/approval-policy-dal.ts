@@ -14,14 +14,6 @@ export type TApprovalPolicyDALFactory = ReturnType<typeof approvalPolicyDALFacto
 export const approvalPolicyDALFactory = (db: TDbClient) => {
   const orm = ormify(db, TableName.ApprovalPolicies);
 
-  const findByIdForUpdate = async (id: string, tx: Knex) => {
-    try {
-      return await tx(TableName.ApprovalPolicies).where({ id }).forUpdate().first();
-    } catch (error) {
-      throw new DatabaseError({ error, name: "FindApprovalPolicyByIdForUpdate" });
-    }
-  };
-
   const findBypassersByPolicyId = async (policyId: string, tx?: Knex): Promise<PolicyBypasser[]> => {
     try {
       const dbInstance = tx || db.replicaNode();
@@ -566,7 +558,6 @@ export const approvalPolicyDALFactory = (db: TDbClient) => {
   return {
     ...orm,
     primaryNode: () => db.primaryNode(),
-    findByIdForUpdate,
     findBypassersByPolicyId,
     findBypassersByPolicyIds,
     findByProjectId,
@@ -580,27 +571,6 @@ export const approvalPolicyDALFactory = (db: TDbClient) => {
     deleteUserStepApproversInOrgs,
     deleteUserBypassersInOrgs
   };
-};
-
-// Approval Policy Steps
-export type TApprovalPolicyStepsDALFactory = ReturnType<typeof approvalPolicyStepsDALFactory>;
-export const approvalPolicyStepsDALFactory = (db: TDbClient) => {
-  const orm = ormify(db, TableName.ApprovalPolicySteps);
-  return orm;
-};
-
-// Approval Policy Step Approvers
-export type TApprovalPolicyStepApproversDALFactory = ReturnType<typeof approvalPolicyStepApproversDALFactory>;
-export const approvalPolicyStepApproversDALFactory = (db: TDbClient) => {
-  const orm = ormify(db, TableName.ApprovalPolicyStepApprovers);
-  return orm;
-};
-
-// Approval Policy Bypassers
-export type TApprovalPolicyBypassersDALFactory = ReturnType<typeof approvalPolicyBypassersDALFactory>;
-export const approvalPolicyBypassersDALFactory = (db: TDbClient) => {
-  const orm = ormify(db, TableName.ApprovalPolicyBypassers);
-  return orm;
 };
 
 // Approval Policy Secret Environments

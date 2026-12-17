@@ -1,9 +1,11 @@
 import { Knex } from "knex";
 
 import { ProjectVersion } from "@app/db/schemas";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { assertPolicyTypeSupportsDelegatedApproval } from "@app/domains/platform/approvals/ce/module";
 import { PlanFeature } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { getResourceLimits } from "@app/lib/resource-limits";
@@ -14,11 +16,12 @@ import {
   TAutoApprovalConfig
 } from "@app/services/approval-policy/auto-approval/auto-approval-types";
 
-import { RequestState } from "../secret-change-request/secret-change-request-types";
 import {
   resolvePolicyForPath,
   secretChangePolicyFnsFactory,
   splitApprovers,
+  toPolicyApprovers,
+  toPolicyEnforcementLevel,
   toSecretChangePolicy
 } from "./secret-change-policy-fns";
 import {
@@ -33,12 +36,9 @@ import {
 export type TSecretChangePolicyServiceFactory = ReturnType<typeof secretChangePolicyServiceFactory>;
 
 export const secretChangePolicyServiceFactory = ({
-  approvalPolicyDAL,
-  approvalPolicyStepsDAL,
-  approvalPolicyStepApproversDAL,
-  approvalPolicyBypassersDAL,
+  approvalPolicyService,
+  approvalLifecycleService,
   approvalPolicySecretEnvironmentDAL,
-  approvalRequestDAL,
   secretChangePolicyDAL,
   projectEnvDAL,
   projectDAL,
@@ -60,10 +60,7 @@ export const secretChangePolicyServiceFactory = ({
     updatePolicy,
     withAutoApproval
   } = secretChangePolicyFnsFactory({
-    approvalPolicyDAL,
-    approvalPolicyStepsDAL,
-    approvalPolicyStepApproversDAL,
-    approvalPolicyBypassersDAL,
+    approvalPolicyService,
     approvalPolicySecretEnvironmentDAL,
     secretChangePolicyDAL,
     projectDAL,
@@ -167,7 +164,7 @@ export const secretChangePolicyServiceFactory = ({
     const resourceLimits = await getResourceLimits(licenseService, actor.org.id);
     const autoApprovalConfig = await $validateAutoApproval(projectId, actor, autoApproval);
 
-    const policy = await approvalPolicyDAL.transaction(async (tx) => {
+    const policy = await approvalPolicySecretEnvironmentDAL.transaction(async (tx) => {
       await assertApprovalPolicyEnvironmentCapacity(
         {
           approvalPolicySecretEnvironmentDAL,
@@ -179,46 +176,27 @@ export const secretChangePolicyServiceFactory = ({
         tx
       );
 
-      const doc = await approvalPolicyDAL.create(
-        {
-          projectId,
-          organizationId: actor.org.id,
-          type: ApprovalPolicyType.SecretChange,
-          name,
-          enforcementLevel,
-          bypassForMachineIdentities,
-          conditions: { version: 1, conditions: [] },
-          constraints: { version: 1, constraints: { allowedSelfApprovals, enforceOnSecretImports } },
-          scopeType: null,
-          scopeId: null
-        },
-        tx
-      );
-
-      const step = await approvalPolicyStepsDAL.create(
-        {
-          policyId: doc.id,
-          stepNumber: 1,
-          requiredApprovals: approvals
-        },
-        tx
-      );
-
-      await approvalPolicyStepApproversDAL.insertMany(
-        [
-          ...userApproverIds.map((userId) => ({ policyStepId: step.id, userId, groupId: null })),
-          ...groupApprovers.map((groupId) => ({ policyStepId: step.id, userId: null, groupId }))
+      const doc = await approvalPolicyService.within(sealKnexTransaction(tx)).createScopePolicy({
+        projectId,
+        organizationId: actor.org.id,
+        type: ApprovalPolicyType.SecretChange,
+        name,
+        enforcementLevel: toPolicyEnforcementLevel(enforcementLevel),
+        bypassForMachineIdentities,
+        conditions: [],
+        constraints: { allowedSelfApprovals, enforceOnSecretImports },
+        scopeType: null,
+        scopeId: null,
+        steps: [
+          {
+            name: null,
+            requiredApprovals: approvals,
+            notifyApprovers: false,
+            approvers: toPolicyApprovers(userApproverIds, groupApprovers)
+          }
         ],
-        tx
-      );
-
-      await approvalPolicyBypassersDAL.insertMany(
-        [
-          ...bypasserUserIds.map((userId) => ({ policyId: doc.id, userId, groupId: null })),
-          ...groupBypassers.map((groupId) => ({ policyId: doc.id, userId: null, groupId }))
-        ],
-        tx
-      );
+        bypassers: toPolicyApprovers(bypasserUserIds, groupBypassers)
+      });
 
       await approvalPolicySecretEnvironmentDAL.insertMany(
         envs.map((env) => ({ policyId: doc.id, envId: env.id, secretPath })),
@@ -327,17 +305,15 @@ export const secretChangePolicyServiceFactory = ({
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId: policy.projectId });
     permission.assert({ action: ProjectPermissionActions.Delete, subject: ProjectPermissionSub.SecretApproval });
 
-    await approvalPolicyDAL.transaction(async (tx) => {
-      const lockedPolicy = await approvalPolicyDAL.findByIdForUpdate(policy.id, tx);
+    await approvalPolicySecretEnvironmentDAL.transaction(async (tx) => {
+      const sealed = sealKnexTransaction(tx);
+      const lockedPolicy = await approvalPolicyService.within(sealed).lockForUpdate(policy.id);
       if (!lockedPolicy) {
         throw new NotFoundError({ message: `Secret approval policy with ID '${policy.id}' not found` });
       }
-      await approvalRequestDAL.update(
-        { policyId: policy.id, status: RequestState.Open },
-        { status: RequestState.Closed },
-        tx
-      );
-      await approvalPolicyDAL.deleteById(policy.id, tx);
+      await approvalLifecycleService.within(sealed).deletePolicy(policy.id, {
+        revokedByUserId: actor.principal.type === ActorType.USER ? actor.principal.id : null
+      });
     });
 
     return { ...policy, deletedAt: new Date() };

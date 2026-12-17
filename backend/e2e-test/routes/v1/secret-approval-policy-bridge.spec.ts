@@ -243,10 +243,8 @@ describe("Secret approval policy routing", () => {
     expect(await bridgeEnvRows(bridgeId)).toHaveLength(0);
     expect(await bridgeStep(bridgeId)).toBeUndefined();
 
-    // Pins the current gap: the bridge does not cancel pending requests the way legacy closes open ones.
-    // Flip this to expect "cancelled" when secret change requests move onto the global approval system.
     expect(await getDb()(TableName.ApprovalRequests).where({ id: requestId }).first()).toMatchObject({
-      status: "pending",
+      status: "cancelled",
       policyId: null
     });
 

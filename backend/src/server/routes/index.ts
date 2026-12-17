@@ -245,11 +245,8 @@ import { additionalPrivilegeDALFactory } from "@app/services/additional-privileg
 import { aiServiceFactory } from "@app/services/ai/ai-service";
 import { announcementServiceFactory } from "@app/services/announcement/announcement-service";
 import {
-  approvalPolicyBypassersDALFactory,
   approvalPolicyDALFactory,
-  approvalPolicySecretEnvironmentDALFactory,
-  approvalPolicyStepApproversDALFactory,
-  approvalPolicyStepsDALFactory
+  approvalPolicySecretEnvironmentDALFactory
 } from "@app/services/approval-policy/approval-policy-dal";
 import { approvalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { buildApprovalsLegacyPorts } from "@app/services/approval-policy/approvals-legacy-ports";
@@ -704,9 +701,6 @@ export const registerRoutes = async (
   const folderPermissionDAL = folderPermissionDALFactory(db);
   const membershipRoleDAL = membershipRoleDALFactory(db);
   const approvalPolicyDAL = approvalPolicyDALFactory(db);
-  const approvalPolicyStepsDAL = approvalPolicyStepsDALFactory(db);
-  const approvalPolicyStepApproversDAL = approvalPolicyStepApproversDALFactory(db);
-  const approvalPolicyBypassersDAL = approvalPolicyBypassersDALFactory(db);
   const approvalPolicyAutoApprovalDAL = approvalPolicyAutoApprovalDALFactory(db);
   const approvalPolicySecretEnvironmentDAL = approvalPolicySecretEnvironmentDALFactory(db);
   const approvalRequestDAL = approvalRequestDALFactory(db);
@@ -1864,12 +1858,9 @@ export const registerRoutes = async (
 
   const secretChangePolicyService = secretChangePolicyServiceFactory({
     secretsPermissionService,
-    approvalPolicyDAL,
-    approvalPolicyStepsDAL,
-    approvalPolicyStepApproversDAL,
-    approvalPolicyBypassersDAL,
+    approvalPolicyService: domains.approvals.approvalPolicyService,
+    approvalLifecycleService: domains.approvals.approvalLifecycleService,
     approvalPolicySecretEnvironmentDAL,
-    approvalRequestDAL,
     secretChangePolicyDAL,
     projectEnvDAL,
     projectDAL,

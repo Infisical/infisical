@@ -1,18 +1,15 @@
 import { Knex } from "knex";
 
 import { TProjectEnvironments, TSecretApprovalPolicies } from "@app/db/schemas";
-import { TDelegatedApprovalPolicyInput } from "@app/domains/platform/approvals/ce/module";
+import {
+  TApprovalLifecycleService,
+  TApprovalPolicyService,
+  TDelegatedApprovalPolicyInput
+} from "@app/domains/platform/approvals/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { EnforcementLevel, TActorInput } from "@app/lib/types";
-import {
-  TApprovalPolicyBypassersDALFactory,
-  TApprovalPolicyDALFactory,
-  TApprovalPolicySecretEnvironmentDALFactory,
-  TApprovalPolicyStepApproversDALFactory,
-  TApprovalPolicyStepsDALFactory
-} from "@app/services/approval-policy/approval-policy-dal";
-import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
+import { TApprovalPolicySecretEnvironmentDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { TAutoApprovalServiceFactory } from "@app/services/approval-policy/auto-approval/auto-approval-service";
 import {
   TAutoApprovalConfig,
@@ -153,18 +150,12 @@ export type TSecretChangePolicyMethods = {
 };
 
 export type TSecretChangePolicyServiceFactoryDep = {
-  approvalPolicyDAL: Pick<
-    TApprovalPolicyDALFactory,
-    "findByIdForUpdate" | "create" | "updateById" | "deleteById" | "transaction"
-  >;
-  approvalPolicyStepsDAL: Pick<TApprovalPolicyStepsDALFactory, "create" | "updateById">;
-  approvalPolicyStepApproversDAL: Pick<TApprovalPolicyStepApproversDALFactory, "insertMany" | "delete">;
-  approvalPolicyBypassersDAL: Pick<TApprovalPolicyBypassersDALFactory, "insertMany" | "delete">;
+  approvalPolicyService: Pick<TApprovalPolicyService, "within">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
   approvalPolicySecretEnvironmentDAL: Pick<
     TApprovalPolicySecretEnvironmentDALFactory,
-    "insertMany" | "delete" | "findSecretChangePolicyByEnvIdsAndSecretPath" | "countPoliciesByEnvIds"
+    "insertMany" | "delete" | "findSecretChangePolicyByEnvIdsAndSecretPath" | "countPoliciesByEnvIds" | "transaction"
   >;
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "update">;
   secretChangePolicyDAL: Pick<TSecretChangePolicyDALFactory, "findSecretChangePolicies">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "find" | "findOne">;
   projectDAL: Pick<TProjectDALFactory, "findById" | "findEffectiveProjectSubjectsMembership">;

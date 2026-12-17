@@ -82,6 +82,22 @@ describe("ApprovalRequestService.within(tx) pending requests", () => {
   });
 });
 
+describe("ApprovalPolicyService.within(tx).changePolicy", () => {
+  test("should change only the machine identity bypass when that is all it is given", async () => {
+    // Setup
+    const { h, policy } = await setup();
+
+    // Action
+    await h.memory.transactionRunner.run(async ({ tx }) =>
+      h.policies.within(tx).changePolicy(policy.id, { bypassForMachineIdentities: true })
+    );
+
+    // Assert
+    const stored = (await h.stores.approvalPolicyStore.findById(policy.id))!.toJSON();
+    expect([stored.bypassForMachineIdentities, stored.name, stored.steps]).toEqual([true, policy.name, policy.steps]);
+  });
+});
+
 describe("product-authorized closures", () => {
   test("should revoke an active grant once", async () => {
     // Setup

@@ -85,6 +85,6 @@ the ports: new behavior goes into the domain.
 
 ## Still outside the module
 
-The legacy approval DALs in `services/approval-policy/` remain for code not yet moved: secret change policies, the
-secret change request list (steps and bypassers read in batches), secret access's own step engine and membership
+The legacy approval DALs in `services/approval-policy/` remain for code not yet moved: secret change policies' own
+environment rows (`approvalPolicySecretEnvironmentDAL`), the secret change request list (steps and bypassers read in batches), secret access's own step engine and membership
 reaping (`privilege-store.ts` revokes grants directly). Oxlint refuses new imports of them.

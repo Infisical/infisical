@@ -69,6 +69,7 @@ export type TApprovalPolicyTransaction = {
 export type TPolicyChangesInput = {
   name?: string;
   enforcementLevel?: EnforcementLevel;
+  bypassForMachineIdentities?: boolean;
   constraints?: unknown;
   steps?: TPolicyStepRecord[];
   bypassers?: TApprovalApprover[];
@@ -242,12 +243,13 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
         ),
       lockForUpdate: (policyId) =>
         runner.run(async ({ stores }) => Boolean(await stores.approvalPolicyStore.findByIdForUpdate(policyId))),
-      changePolicy: (policyId, { name, enforcementLevel, constraints, steps, bypassers }) =>
+      changePolicy: (policyId, { name, enforcementLevel, bypassForMachineIdentities, constraints, steps, bypassers }) =>
         runner.run(async ({ stores }) => {
           const policy = await stores.approvalPolicyStore.findByIdForUpdate(policyId);
           if (!policy) throw new EntityNotFoundError({ message: "Policy not found" });
           if (name !== undefined) policy.rename(name);
           if (enforcementLevel !== undefined) policy.changeEnforcement(enforcementLevel);
+          if (bypassForMachineIdentities !== undefined) policy.changeMachineIdentityBypass(bypassForMachineIdentities);
           if (constraints !== undefined) policy.changeConstraints(constraints);
           if (steps !== undefined) policy.changeSteps(steps);
           if (bypassers !== undefined) policy.changeBypassers(bypassers);
