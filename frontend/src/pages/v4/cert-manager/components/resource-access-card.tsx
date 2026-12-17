@@ -17,7 +17,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import { List, ListRow } from "@infisical/cipher/ui/list";
+import { DataList, List, ListRow } from "@infisical/cipher/ui/list";
 import { RadioGroup, RadioGroupCard } from "@infisical/cipher/ui/radio-group";
 import { Separator } from "@infisical/cipher/ui/separator";
 import {
@@ -749,6 +749,13 @@ export const PkiResourceAccessCard = ({
   };
 
   const canManage = summary.callerCapabilities.canManageAccess;
+  let roleBadge = <Badge tone="neutral">Read</Badge>;
+  if (summary.callerCapabilities.canDelete) {
+    roleBadge = <Badge tone="accent">Admin</Badge>;
+  } else if (summary.callerCapabilities.canEdit) {
+    roleBadge = <Badge tone="neutral">Operator</Badge>;
+  }
+  const membersSummary = summary.grants.length === 0 ? "None" : `${summary.grants.length} assigned`;
 
   return (
     <>
@@ -762,11 +769,14 @@ export const PkiResourceAccessCard = ({
         }
       >
         <Stack gap={12}>
-          <SmallText muted>
-            {canManage
-              ? `Use Manage access to assign Admin or Operator roles. All Certificate Manager members can view this ${RESOURCE_LABEL[resourceType]}.`
-              : `All Certificate Manager members can view this ${RESOURCE_LABEL[resourceType]}. Admins can assign Admin or Operator roles.`}
-          </SmallText>
+          <DataList
+            variant="props"
+            density="compact"
+            items={[
+              ["Your access", roleBadge],
+              ["Members", membersSummary]
+            ]}
+          />
           {summary.callerCapabilities.isImplicitAdmin && user?.id && (
             <Inline>
               <Button

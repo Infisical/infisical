@@ -376,7 +376,15 @@ const ExternalCas = ({ orgId, projectId }: { orgId: string; projectId: string })
       text: (ca) => ca.name,
       render: (ca) => (
         <RowButton
-          disabled={Boolean(block(ProjectPermissionCertificateAuthorityActions.Edit, ca.name))}
+          disabled={Boolean(
+            myRoles
+              ? pkiRowEditBlock({
+                  resourceType: PkiResourceType.CertificateAuthority,
+                  role: myRoles.rolesByResourceId[ca.id],
+                  isProjectAdmin: myRoles.isProjectAdmin
+                })
+              : block(ProjectPermissionCertificateAuthorityActions.Edit, ca.name)
+          )}
           onClick={() => setSheet({ ca })}
         >
           {ca.name}

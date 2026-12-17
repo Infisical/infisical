@@ -246,11 +246,12 @@ export const pkiResourceAccessServiceFactory = ({
     resourceType,
     resourceId
   }: TListPkiResourceAccessDTO): Promise<TPkiResourceAccessSummary> => {
-    await $assertResourceExistsInProject({ resourceType, resourceId, projectId });
+    const normalizedResourceId = resourceId.toLowerCase();
+    await $assertResourceExistsInProject({ resourceType, resourceId: normalizedResourceId, projectId });
 
     // Assert Read on primary before loading the access roster (blocks delegated OAuth tokens that get none()).
     const permission = await pkiResourcePermissionService.getResourcePermission(
-      { actor, projectId, resourceType, resourceId },
+      { actor, projectId, resourceType, resourceId: normalizedResourceId },
       { readFrom: ReadFrom.Primary }
     );
     permission.assert({
@@ -259,7 +260,7 @@ export const pkiResourceAccessServiceFactory = ({
     });
 
     const callerCapabilities = await pkiResourcePermissionService.getCallerCapabilities(
-      { actor, projectId, resourceType, resourceId },
+      { actor, projectId, resourceType, resourceId: normalizedResourceId },
       { readFrom: ReadFrom.Primary }
     );
 
@@ -269,7 +270,7 @@ export const pkiResourceAccessServiceFactory = ({
         orgId: actor.org.id,
         projectId,
         resourceType,
-        resourceId
+        resourceId: normalizedResourceId
       },
       undefined,
       { readFrom: ReadFrom.Primary }
@@ -391,7 +392,7 @@ export const pkiResourceAccessServiceFactory = ({
         builtInRoles: BUILTIN_PKI_RESOURCE_ROLES,
         plan: { customRoles: false, temporaryAccess: false },
         isActive: true,
-        mustRetainRole: buildRetainAdmin({ projectId, resourceType, resourceId })
+        mustRetainRole: buildRetainAdmin({ projectId, resourceType, resourceId: normalizedResourceId })
       });
       saved = res.membership;
     } else {
@@ -424,10 +425,15 @@ export const pkiResourceAccessServiceFactory = ({
     membershipId,
     role
   }: TUpdatePkiResourceAccessDTO) => {
-    const resource = await $assertResourceExistsInProject({ resourceType, resourceId, projectId });
+    const normalizedResourceId = resourceId.toLowerCase();
+    const resource = await $assertResourceExistsInProject({
+      resourceType,
+      resourceId: normalizedResourceId,
+      projectId
+    });
 
     const permission = await pkiResourcePermissionService.getResourcePermission(
-      { actor, projectId, resourceType, resourceId },
+      { actor, projectId, resourceType, resourceId: normalizedResourceId },
       { readFrom: ReadFrom.Primary }
     );
     permission.assert({
@@ -440,7 +446,7 @@ export const pkiResourceAccessServiceFactory = ({
       orgId: actor.org.id,
       projectId,
       resourceType,
-      resourceId
+      resourceId: normalizedResourceId
     } as const;
     const existing = await membershipService.getMemberById(membershipId, { readFrom: ReadFrom.Primary });
     if (!existing || !existing.isInScope(scope)) {
@@ -453,7 +459,7 @@ export const pkiResourceAccessServiceFactory = ({
       roles: [roleInput],
       builtInRoles: BUILTIN_PKI_RESOURCE_ROLES,
       plan: { customRoles: false, temporaryAccess: false },
-      mustRetainRole: buildRetainAdmin({ projectId, resourceType, resourceId })
+      mustRetainRole: buildRetainAdmin({ projectId, resourceType, resourceId: normalizedResourceId })
     });
 
     const details = await $buildDetailsMap([saved]);
@@ -471,10 +477,15 @@ export const pkiResourceAccessServiceFactory = ({
     resourceId,
     membershipId
   }: TRevokePkiResourceAccessDTO) => {
-    const resource = await $assertResourceExistsInProject({ resourceType, resourceId, projectId });
+    const normalizedResourceId = resourceId.toLowerCase();
+    const resource = await $assertResourceExistsInProject({
+      resourceType,
+      resourceId: normalizedResourceId,
+      projectId
+    });
 
     const permission = await pkiResourcePermissionService.getResourcePermission(
-      { actor, projectId, resourceType, resourceId },
+      { actor, projectId, resourceType, resourceId: normalizedResourceId },
       { readFrom: ReadFrom.Primary }
     );
     permission.assert({
@@ -487,7 +498,7 @@ export const pkiResourceAccessServiceFactory = ({
       orgId: actor.org.id,
       projectId,
       resourceType,
-      resourceId
+      resourceId: normalizedResourceId
     } as const;
 
     const existing = await membershipService.getMemberById(membershipId, { readFrom: ReadFrom.Primary });
@@ -503,7 +514,7 @@ export const pkiResourceAccessServiceFactory = ({
     const { removed } = await membershipService.removeMembers({
       scope,
       membershipIds: [membershipId],
-      mustRetainRole: buildRetainAdmin({ projectId, resourceType, resourceId })
+      mustRetainRole: buildRetainAdmin({ projectId, resourceType, resourceId: normalizedResourceId })
     });
     if (!removed.length) {
       throw new NotFoundError({ message: `Access grant with ID '${membershipId}' not found.` });
@@ -522,6 +533,7 @@ export const pkiResourceAccessServiceFactory = ({
     { orgId, rootOrgId, projectId, resourceType, resourceId, userIds = [], identityIds = [], groupIds = [] },
     tx
   ) => {
+    const normalizedResourceId = resourceId.toLowerCase();
     const actors: Actor[] = [
       ...[...new Set(userIds)].map((id) => Actor.user(id)),
       ...[...new Set(identityIds)].map((id) => Actor.identity(id)),
@@ -529,7 +541,7 @@ export const pkiResourceAccessServiceFactory = ({
     ];
     if (!actors.length) return;
     await membershipService.within(sealKnexTransaction(tx)).addMembers({
-      scope: { scope: RESOURCE_SCOPE, orgId, projectId, resourceType, resourceId },
+      scope: { scope: RESOURCE_SCOPE, orgId, projectId, resourceType, resourceId: normalizedResourceId },
       actors,
       roles: [{ role: ResourceMembershipRole.Admin, isTemporary: false }],
       customRoleIds: new Map(),

@@ -426,4 +426,78 @@ describe("pkiResourceAccessService", () => {
       })
     ).rejects.toThrow(/Grant them access under Access Control first/);
   });
+
+  test("normalizes uppercase resourceId across grantAccess, listAccess, and updateAccess", async () => {
+    const { accessService, actorForUser, adminUserId, memberUserId, projectId, caId, seedOrgAndProject } = arrange();
+    await seedOrgAndProject();
+    const upperCaId = caId.toUpperCase();
+
+    const { grant: firstAdmin } = await accessService.grantAccess({
+      actor: actorForUser(adminUserId),
+      projectId,
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: upperCaId,
+      actorType: PkiResourceMemberKind.User,
+      actorId: adminUserId,
+      role: ResourceMembershipRole.Admin
+    });
+
+    await expect(
+      accessService.grantAccess({
+        actor: actorForUser(adminUserId),
+        projectId,
+        resourceType: ResourceType.CertificateAuthority,
+        resourceId: upperCaId,
+        actorType: PkiResourceMemberKind.User,
+        actorId: adminUserId,
+        role: ResourceMembershipRole.Operator
+      })
+    ).rejects.toThrow(/At least one Admin must remain/);
+
+    await expect(
+      accessService.updateAccess({
+        actor: actorForUser(adminUserId),
+        projectId,
+        resourceType: ResourceType.CertificateAuthority,
+        resourceId: upperCaId,
+        membershipId: firstAdmin.id,
+        role: ResourceMembershipRole.Operator
+      })
+    ).rejects.toThrow(/At least one Admin must remain/);
+
+    const listedUpper = await accessService.listAccess({
+      actor: actorForUser(adminUserId),
+      projectId,
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: upperCaId
+    });
+    const listedLower = await accessService.listAccess({
+      actor: actorForUser(adminUserId),
+      projectId,
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: caId
+    });
+    expect(listedUpper.grants.map((g) => g.id)).toEqual([firstAdmin.id]);
+    expect(listedLower.grants.map((g) => g.id)).toEqual([firstAdmin.id]);
+
+    await accessService.grantAccess({
+      actor: actorForUser(adminUserId),
+      projectId,
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: upperCaId,
+      actorType: PkiResourceMemberKind.User,
+      actorId: memberUserId,
+      role: ResourceMembershipRole.Admin
+    });
+
+    const { grant: demoted } = await accessService.updateAccess({
+      actor: actorForUser(adminUserId),
+      projectId,
+      resourceType: ResourceType.CertificateAuthority,
+      resourceId: upperCaId,
+      membershipId: firstAdmin.id,
+      role: ResourceMembershipRole.Operator
+    });
+    expect(demoted.role).toBe(ResourceMembershipRole.Operator);
+  });
 });
