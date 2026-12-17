@@ -45,13 +45,13 @@ func TestRateLimit_Read(t *testing.T) {
 		tn := h.NewTenant(t, harness.WithPlan(license.Enterprise().With(license.ReadRateLimit, 2)))
 		before := tn.Client(t, tn.Admin.Token, infisical.ForwardedFor(sourceIP()))
 		require.Equal(t, []int{200, 200, 429}, readOrg(t, tn, before, 3))
-		identity := tn.NewMachineIdentity(t, harness.OrgRole("admin"))
+		member := tn.NewUser(t, harness.OrgRole("admin"))
 
 		// Action
 		tn.SetPlan(t, license.Enterprise().With(license.ReadRateLimit, 5))
 
 		// Assert
-		after := tn.Client(t, identity.Token, infisical.ForwardedFor(sourceIP()))
+		after := tn.Client(t, member.Token, infisical.ForwardedFor(sourceIP()))
 		require.Equal(t, []int{200, 200, 200, 200, 200, 429}, readOrg(t, tn, after, 6))
 	})
 
@@ -80,8 +80,8 @@ func TestRateLimit_Read(t *testing.T) {
 		ip := sourceIP()
 		exhausted := tn.Client(t, tn.Admin.Token, infisical.ForwardedFor(ip))
 		require.Equal(t, []int{200, 200, 429}, readOrg(t, tn, exhausted, 3))
-		identity := tn.NewMachineIdentity(t, harness.OrgRole("admin"))
-		other := tn.Client(t, identity.Token, infisical.ForwardedFor(ip))
+		member := tn.NewUser(t, harness.OrgRole("admin"))
+		other := tn.Client(t, member.Token, infisical.ForwardedFor(ip))
 
 		// Action
 		res, err := other.GetOrganizationByIdWithResponse(t.Context(), tn.OrgID.String())
