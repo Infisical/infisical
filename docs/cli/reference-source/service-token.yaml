@@ -1,0 +1,50 @@
+commands:
+  - id: service-token
+    command: service-token
+    body: Manage service tokens. Service tokens are deprecated and will be removed in a future release. Use a [machine identity](/documentation/platform/identities/machine-identities) instead, and log in as it with [infisical login](/cli/reference#login).
+  - id: service-token-create
+    command: service-token create
+    usage: "[flags]"
+    body: |-
+      Create a service token for a project with your user login. Service tokens are deprecated; create a [machine identity](/documentation/platform/identities/machine-identities) instead.
+
+      Without `--token-only`, the command prints the token's name, project, access, scopes, and the token itself to standard error, so capturing standard output gets nothing.
+    flags:
+      - name: --access-level
+        short: -a
+        value: <stringSlice>
+        type: stringSlice
+        required: true
+        description: "What the token can do: `read`, `write`, or both. Repeat the flag or separate the values with commas."
+      - name: --expiry-seconds
+        short: -e
+        value: <int>
+        type: int
+        default: "86400"
+        description: How long the token lasts, in seconds from now. Pass `0` for a token that never expires.
+      - name: --name
+        short: -n
+        value: <string>
+        type: string
+        default: Service token generated via CLI
+        description: The token's name.
+      - name: --projectId
+        value: <string>
+        type: string
+        description: The project to create the token for. Without it, the CLI uses the project in `.infisical.yaml`. Can also be set with `INFISICAL_PROJECT_ID`.
+      - name: --scope
+        short: -s
+        value: <stringSlice>
+        type: stringSlice
+        required: true
+        description: An environment and folder the token can access, as `<env-slug>:<folder-path>`, such as `dev:/backend`. The folder path can be a glob pattern. Repeat the flag for several scopes.
+      - name: --token-only
+        type: bool
+        description: Print only the token, to standard output, with no other details.
+    examples:
+      - title: Create a read-only token for two folders
+        code: infisical service-token create --scope=dev:/global --scope=dev:/backend --access-level=read
+      - title: Create a read and write token that never expires
+        code: infisical service-token create --scope='prod:/**' --access-level=read,write --expiry-seconds=0
+      - title: Capture the token in a variable
+        code: TOKEN=$(infisical service-token create --scope=dev:/ --access-level=read --token-only)

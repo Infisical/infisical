@@ -527,7 +527,7 @@ export const EnforcementSection = ({
           </Stack>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">Cancel</Button>
+              <Button variant="ghost">Cancel</Button>
             </DialogClose>
             <Button loading={confirmPending} onClick={handleEnforceSsoConfirm}>
               Enable enforcement

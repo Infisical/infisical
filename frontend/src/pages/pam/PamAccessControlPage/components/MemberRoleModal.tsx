@@ -93,7 +93,7 @@ export const MemberRoleModal = ({ member, isOpen, onOpenChange }: Props) => {
 
         {!isSelf && (
           <DialogFooter>
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
+            <Button variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
             <Button

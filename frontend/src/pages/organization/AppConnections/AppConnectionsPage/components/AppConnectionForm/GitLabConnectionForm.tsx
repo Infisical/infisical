@@ -356,6 +356,14 @@ export const GitLabConnectionForm = ({ appConnection, onSubmit: formSubmit, proj
 
         <SheetFooter className="sticky bottom-0 -mx-4 items-center border-t bg-popover">
           <Button
+            type="button"
+            variant="ghost"
+            onClick={onCancel}
+            isDisabled={isSubmitting || isRedirecting}
+          >
+            Cancel
+          </Button>
+          <Button
             type="submit"
             variant={scopeVariant}
             isPending={isSubmitting || isRedirecting}
@@ -371,14 +379,6 @@ export const GitLabConnectionForm = ({ appConnection, onSubmit: formSubmit, proj
               : isUpdate
                 ? "Reconnect to GitLab"
                 : "Connect to GitLab"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onCancel}
-            isDisabled={isSubmitting || isRedirecting}
-          >
-            Cancel
           </Button>
         </SheetFooter>
       </form>

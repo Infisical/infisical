@@ -152,7 +152,7 @@ export function DeleteDialog({
         </List>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">{failed ? "Close" : "Cancel"}</Button>
+            <Button variant="ghost">{failed ? "Close" : "Cancel"}</Button>
           </DialogClose>
           <Button
             variant="destructive"

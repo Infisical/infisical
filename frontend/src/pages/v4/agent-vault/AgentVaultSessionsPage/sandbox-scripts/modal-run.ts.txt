@@ -1,6 +1,6 @@
 // runAgent.ts
 import { InfisicalSDK } from "@infisical/sdk";
-import type { Sandbox } from "modal";
+import { OutboundPolicy, OutboundRoute, type Sandbox } from "modal";
 
 import { app, image, modal } from "./sandboxImage.js";
 
@@ -53,8 +53,10 @@ export async function runAgent(prompt: string): Promise<string> {
     sandbox = await modal.sandboxes.create(app, image, {
       command: ["sleep", "infinity"],
       timeoutMs: 15 * 60 * 1000,
-      // An empty allowlist blocks the internet but not the sidecar.
-      outboundCidrAllowlist: [],
+      // Blocks the internet but not the sidecar.
+      outboundPolicy: new OutboundPolicy({
+        routes: [OutboundRoute.any().block()],
+      }),
     });
     // The agent reaches the proxy at agent-proxy:17323. Nothing outside the
     // sandbox can reach it.
