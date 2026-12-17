@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
+
 import { packRules } from "@casl/ability/extra";
 import { Knex } from "knex";
 import isEqual from "lodash.isequal";
+import pLimit from "p-limit";
 
 import { ProjectType, TProjectTemplatesV2 } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
@@ -9,6 +12,7 @@ import { PlanFeature, PlanLimit, TLicenseService } from "@app/domains/platform/l
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermissionActions,
+  OrgPermissionProjectTemplateActions,
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
@@ -16,25 +20,35 @@ import { getPredefinedProjectRoles, ProjectProductPolicy } from "@app/domains/pl
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { TGroupDALFactory } from "../group/group-dal";
+import { summarizeApplyPlan } from "./project-template-v2-apply-fns";
+import { TProjectTemplateV2ApplyServiceFactory } from "./project-template-v2-apply-service";
 import { TProjectTemplateV2DALFactory } from "./project-template-v2-dal";
+import { buildLinkedProjectApplyRequested, ProjectTemplateApplyRequestedEventV1 } from "./project-template-v2-events";
 import { resolveProjectTemplateV2 } from "./project-template-v2-fns";
 import {
   ProjectTemplateV2LinkStatus,
+  TApplyProjectTemplateV2DTO,
   TCreateProjectTemplateV2DTO,
   TDeleteProjectTemplateV2DTO,
   TGetProjectTemplateV2DTO,
   TGetProjectTemplateV2ForProjectDTO,
   TLinkProjectToTemplateV2DTO,
   TListProjectTemplatesV2DTO,
+  TListProjectTemplateV2LinkedProjectsDTO,
+  TPreviewProjectTemplateV2ApplyDTO,
   TProjectTemplateV2Definition,
   TProjectTemplateV2Input,
   TProjectTemplateV2View,
   TUpdateProjectTemplateV2DTO
 } from "./project-template-v2-types";
+
+const PREVIEW_PAGE_SIZE = 100;
+const PREVIEW_CONCURRENCY = 5;
 
 type TProjectTemplateV2ServiceFactoryDep = {
   licenseService: Pick<TLicenseService, "getPlan">;
@@ -43,6 +57,8 @@ type TProjectTemplateV2ServiceFactoryDep = {
   groupDAL: Pick<TGroupDALFactory, "findByOrgId">;
   orgDAL: Pick<TOrgDALFactory, "findActorsWithActiveOrgAccess" | "primaryNode">;
   machineIdentityService: Pick<TIdentityService, "findByIds">;
+  projectTemplateV2ApplyService: Pick<TProjectTemplateV2ApplyServiceFactory, "previewProject">;
+  eventEmitter: TEventEmitter;
 };
 
 export type TProjectTemplateV2ServiceFactory = ReturnType<typeof projectTemplateV2ServiceFactory>;
@@ -53,9 +69,11 @@ export const projectTemplateV2ServiceFactory = ({
   projectTemplateV2DAL,
   groupDAL,
   orgDAL,
-  machineIdentityService
+  machineIdentityService,
+  projectTemplateV2ApplyService,
+  eventEmitter
 }: TProjectTemplateV2ServiceFactoryDep) => {
-  const $getPlanAllowingTemplates = async (actor: TActorContext, verb: "create" | "update" | "use") => {
+  const $getPlanAllowingTemplates = async (actor: TActorContext, verb: "create" | "update" | "use" | "apply") => {
     const plan = await licenseService.getPlan(actor.org.id);
     if (!plan.has(PlanFeature.ProjectTemplates))
       throw new BadRequestError({
@@ -182,6 +200,12 @@ export const projectTemplateV2ServiceFactory = ({
     return definition;
   };
 
+  const EMPTY_SYNC_SUMMARY = { upToDate: 0, behind: 0, applying: 0, failed: 0 };
+  const $syncSummary = async (templateId: string) => {
+    const [summary] = await projectTemplateV2DAL.countSyncStatuses([templateId]);
+    return summary ? { ...EMPTY_SYNC_SUMMARY, ...summary, templateId: undefined } : EMPTY_SYNC_SUMMARY;
+  };
+
   const $toView = async (template: TProjectTemplatesV2): Promise<TProjectTemplateV2View> => {
     const definition = template.definition as TProjectTemplateV2Definition;
     const userIds = definition.users.items.map((user) => user.userId);
@@ -239,7 +263,8 @@ export const projectTemplateV2ServiceFactory = ({
               : identity.identityName
           }))
         }
-      }
+      },
+      syncSummary: await $syncSummary(template.id)
     };
   };
 
@@ -271,7 +296,25 @@ export const projectTemplateV2ServiceFactory = ({
     const permission = await orgPermissionService.getOrgPermission({ actor });
     permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.ProjectTemplates });
 
-    return projectTemplateV2DAL.findByOrgPaginated({ orgId: actor.org.id, offset, limit, search, type });
+    const { templates, totalCount } = await projectTemplateV2DAL.findByOrgPaginated({
+      orgId: actor.org.id,
+      offset,
+      limit,
+      search,
+      type
+    });
+    const summaries = new Map(
+      (await projectTemplateV2DAL.countSyncStatuses(templates.map((template) => template.id))).map(
+        ({ templateId, ...summary }) => [templateId, summary]
+      )
+    );
+    return {
+      templates: templates.map((template) => ({
+        ...template,
+        syncSummary: summaries.get(template.id) ?? EMPTY_SYNC_SUMMARY
+      })),
+      totalCount
+    };
   };
 
   const getTemplateById = async ({ actor, templateId }: TGetProjectTemplateV2DTO) => {
@@ -446,7 +489,121 @@ export const projectTemplateV2ServiceFactory = ({
       tx
     );
 
+  // Starts applying the revision the caller reviewed. A full run supersedes any earlier one; a retry queues one project
+  // and leaves a running fan-out alone. Applying writes into every linked project without that project's own permission
+  // checks, so it takes its own permission.
+  const applyTemplate = async ({ actor, templateId, revision, projectId }: TApplyProjectTemplateV2DTO) => {
+    await $getPlanAllowingTemplates(actor, "apply");
+    const permission = await orgPermissionService.getOrgPermission({ actor });
+    permission.assert({
+      action: OrgPermissionProjectTemplateActions.Apply,
+      subject: OrgPermissionSubjects.ProjectTemplates
+    });
+    const template = await $getOrgTemplate(actor, templateId);
+    const runId = randomUUID();
+
+    return projectTemplateV2DAL.transaction(async (tx) => {
+      const locked = await projectTemplateV2DAL.lockTemplate(template.id, "update", tx);
+      if (!locked) throw new NotFoundError({ message: `Could not find project template with ID "${templateId}"` });
+      if (locked.revision !== revision)
+        throw new ConflictError({
+          message: `Project template "${locked.name}" was changed after you reviewed it. Reload it, review the changes, then apply again.`
+        });
+
+      if (projectId) {
+        const queued = await projectTemplateV2DAL.queueProjectForRetry({ templateId, projectId, runId, revision }, tx);
+        if (!queued)
+          throw new NotFoundError({
+            message: `Project "${projectId}" is not linked to project template "${locked.name}".`
+          });
+        await eventEmitter.emit([buildLinkedProjectApplyRequested({ templateId, projectId, runId, revision })], tx);
+        return { template: locked, runId, revision, retriedProject: queued };
+      }
+
+      await projectTemplateV2DAL.updateById(
+        template.id,
+        {
+          lastApplyRunId: runId,
+          lastAppliedRevision: revision,
+          lastAppliedAt: new Date(),
+          lastAppliedByActorType: actor.principal.type,
+          lastAppliedByActorId: actor.principal.id
+        },
+        tx
+      );
+      await eventEmitter.emit([ProjectTemplateApplyRequestedEventV1.build({ templateId, runId, revision })], tx);
+      return { template: locked, runId, revision, retriedProject: null };
+    });
+  };
+
+  // What applying the reviewed revision would change in each linked project. Reads only, so it needs neither a lock nor
+  // the plan; the apply itself checks the plan.
+  const previewApply = async ({ actor, templateId, revision }: TPreviewProjectTemplateV2ApplyDTO) => {
+    const permission = await orgPermissionService.getOrgPermission({ actor });
+    permission.assert({
+      action: OrgPermissionProjectTemplateActions.Apply,
+      subject: OrgPermissionSubjects.ProjectTemplates
+    });
+    const template = await $getOrgTemplate(actor, templateId);
+    if (template.revision !== revision)
+      throw new ConflictError({
+        message: `Project template "${template.name}" was changed after you loaded it. Reload it to preview the latest version.`
+      });
+
+    const projects: Awaited<ReturnType<typeof projectTemplateV2DAL.listLinkedProjects>>["projects"] = [];
+    for (let offset = 0; ; offset += PREVIEW_PAGE_SIZE) {
+      // eslint-disable-next-line no-await-in-loop
+      const page = await projectTemplateV2DAL.listLinkedProjects({ templateId, offset, limit: PREVIEW_PAGE_SIZE });
+      projects.push(...page.projects);
+      if (page.projects.length < PREVIEW_PAGE_SIZE) break;
+    }
+
+    const limit = pLimit(PREVIEW_CONCURRENCY);
+    const previews = await Promise.all(
+      projects.map((project) =>
+        limit(async () => {
+          const plan = await projectTemplateV2ApplyService.previewProject({
+            definition: template.definition as TProjectTemplateV2Definition,
+            type: template.type as ProjectType,
+            project: { id: project.projectId, orgId: template.orgId }
+          });
+          return {
+            projectId: project.projectId,
+            projectName: project.projectName,
+            projectSlug: project.projectSlug,
+            status: project.status,
+            appliedRevision: project.appliedRevision,
+            changes: summarizeApplyPlan(plan),
+            hasChanges: plan.operations.length > 0 || plan.environmentPositions.length > 0,
+            problems: plan.problems,
+            warnings: plan.warnings
+          };
+        })
+      )
+    );
+    return { template, revision, projects: previews };
+  };
+
+  const listLinkedProjects = async ({
+    actor,
+    templateId,
+    offset,
+    limit,
+    search
+  }: TListProjectTemplateV2LinkedProjectsDTO) => {
+    const template = await $getOrgTemplate(actor, templateId);
+    const permission = await orgPermissionService.getOrgPermission({ actor });
+    permission.assert({ action: OrgPermissionActions.Read, subject: OrgPermissionSubjects.ProjectTemplates });
+    return {
+      template,
+      ...(await projectTemplateV2DAL.listLinkedProjects({ templateId: template.id, offset, limit, search }))
+    };
+  };
+
   return {
+    applyTemplate,
+    previewApply,
+    listLinkedProjects,
     getTemplateForProject,
     linkProjectToTemplate,
     listTemplates,

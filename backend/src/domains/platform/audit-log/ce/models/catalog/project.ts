@@ -361,6 +361,30 @@ export interface UpdateProjectTemplateV2Event {
   metadata: TAuditLogProjectTemplateV2;
 }
 
+export interface ApplyProjectTemplateV2Event {
+  type: EventType.APPLY_PROJECT_TEMPLATE_V2;
+  metadata: {
+    templateId: string;
+    templateName: string;
+    revision: number;
+    // Set when only one project was retried.
+    project?: { projectId: string; projectName: string };
+  };
+}
+
+export interface ApplyProjectTemplateV2ToProjectEvent {
+  type: EventType.APPLY_PROJECT_TEMPLATE_V2_TO_PROJECT;
+  metadata: {
+    templateId: string;
+    templateName: string;
+    revision: number;
+    outcome: string;
+    reason?: string;
+    changes?: Record<string, unknown>;
+    warnings?: string[];
+  };
+}
+
 export interface DeleteProjectTemplateV2Event {
   type: EventType.DELETE_PROJECT_TEMPLATE_V2;
   metadata: {
@@ -853,6 +877,8 @@ export type TProjectAuditLogEvent =
   | GetProjectTemplateV2Event
   | CreateProjectTemplateV2Event
   | UpdateProjectTemplateV2Event
+  | ApplyProjectTemplateV2Event
+  | ApplyProjectTemplateV2ToProjectEvent
   | DeleteProjectTemplateV2Event
   | GetProjectPitCommitsEvent
   | GetProjectPitCommitAuthorsEvent

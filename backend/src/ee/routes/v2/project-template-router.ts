@@ -95,6 +95,12 @@ const ProjectTemplateV2Schema = z.object({
   lastAppliedAt: z.date().nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
+  syncSummary: z.object({
+    upToDate: z.number(),
+    behind: z.number(),
+    applying: z.number(),
+    failed: z.number()
+  }),
   environments: z.object({
     strict: z.boolean(),
     items: z.object({ id: z.string().uuid(), name: z.string(), slug: z.string(), position: z.number() }).array()
@@ -158,7 +164,8 @@ const ProjectTemplateV2SummarySchema = ProjectTemplateV2Schema.pick({
   lastAppliedRevision: true,
   lastAppliedAt: true,
   createdAt: true,
-  updatedAt: true
+  updatedAt: true,
+  syncSummary: true
 }).extend({ linkedProjectCount: z.number() });
 
 // Spreads every access control section, so a new section reaches the audit log without another change here.
@@ -429,6 +436,164 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
       });
 
       return { projectTemplate };
+    }
+  });
+
+  const applyProjectSchema = z.object({
+    projectId: z.string(),
+    projectName: z.string(),
+    projectSlug: z.string(),
+    status: z.string(),
+    appliedRevision: z.number().nullable()
+  });
+
+  server.route({
+    method: "GET",
+    url: "/:templateId/projects",
+    config: {
+      rateLimit: readLimit
+    },
+    schema: {
+      hide: false,
+      operationId: "listProjectTemplateV2LinkedProjects",
+      tags: [ApiDocsTags.ProjectTemplates],
+      description: "List the projects linked to a project template, with the result of each one's latest apply.",
+      params: z.object({
+        templateId: z.string().uuid().describe(ProjectTemplatesV2.LIST_PROJECTS.templateId)
+      }),
+      querystring: z.object({
+        offset: z.coerce.number().int().min(0).default(0).describe(ProjectTemplatesV2.LIST_PROJECTS.offset),
+        limit: z.coerce.number().int().min(1).max(100).default(100).describe(ProjectTemplatesV2.LIST_PROJECTS.limit),
+        search: z.string().trim().max(64).optional().describe(ProjectTemplatesV2.LIST_PROJECTS.search)
+      }),
+      response: {
+        200: z.object({
+          projects: applyProjectSchema
+            .extend({
+              lastAttemptedRevision: z.number().nullable(),
+              lastError: z.string().nullable(),
+              updatedAt: z.date()
+            })
+            .array(),
+          totalCount: z.number()
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req) => {
+      const { projects, totalCount } = await server.services.projectTemplateV2.listLinkedProjects({
+        actor: req.actor,
+        templateId: req.params.templateId,
+        ...req.query
+      });
+      return { projects, totalCount };
+    }
+  });
+
+  server.route({
+    method: "POST",
+    url: "/:templateId/apply/preview",
+    config: {
+      rateLimit: readLimit
+    },
+    schema: {
+      hide: false,
+      operationId: "previewProjectTemplateV2Apply",
+      tags: [ApiDocsTags.ProjectTemplates],
+      description:
+        "Show what applying a project template would change in each linked project, without changing anything.",
+      params: z.object({
+        templateId: z.string().uuid().describe(ProjectTemplatesV2.APPLY.templateId)
+      }),
+      body: z.object({
+        revision: z.number().int().min(1).describe(ProjectTemplatesV2.APPLY.revision)
+      }),
+      response: {
+        200: z.object({
+          applyPreview: z.object({
+            revision: z.number(),
+            projects: applyProjectSchema
+              .extend({
+                hasChanges: z.boolean(),
+                changes: z.object({
+                  environments: z.object({
+                    created: z.number(),
+                    updated: z.number(),
+                    adopted: z.number(),
+                    reordered: z.boolean()
+                  }),
+                  roles: z.object({ created: z.number(), updated: z.number(), adopted: z.number() }),
+                  members: z.object({ added: z.number(), updated: z.number(), adopted: z.number() }),
+                  unlinked: z.number()
+                }),
+                problems: z.string().array(),
+                warnings: z.string().array()
+              })
+              .array()
+          })
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req) => {
+      const { revision, projects } = await server.services.projectTemplateV2.previewApply({
+        actor: req.actor,
+        templateId: req.params.templateId,
+        revision: req.body.revision
+      });
+      return { applyPreview: { revision, projects } };
+    }
+  });
+
+  server.route({
+    method: "POST",
+    url: "/:templateId/apply",
+    config: {
+      rateLimit: writeLimit
+    },
+    schema: {
+      hide: false,
+      operationId: "applyProjectTemplateV2",
+      tags: [ApiDocsTags.ProjectTemplates],
+      description:
+        "Start applying a project template to its linked projects. Each project applies on its own; follow the results in the template's linked projects.",
+      params: z.object({
+        templateId: z.string().uuid().describe(ProjectTemplatesV2.APPLY.templateId)
+      }),
+      body: z.object({
+        revision: z.number().int().min(1).describe(ProjectTemplatesV2.APPLY.revision),
+        projectId: z.string().trim().min(1).optional().describe(ProjectTemplatesV2.APPLY.projectId)
+      }),
+      response: {
+        202: z.object({
+          applyRun: z.object({ runId: z.string().uuid(), revision: z.number() })
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req, res) => {
+      const { template, runId, revision, retriedProject } = await server.services.projectTemplateV2.applyTemplate({
+        actor: req.actor,
+        templateId: req.params.templateId,
+        revision: req.body.revision,
+        projectId: req.body.projectId
+      });
+
+      await server.services.auditLog.createAuditLog({
+        ...req.auditLogInfo,
+        orgId: req.actor.orgId,
+        event: {
+          type: EventType.APPLY_PROJECT_TEMPLATE_V2,
+          metadata: {
+            templateId: template.id,
+            templateName: template.name,
+            revision,
+            ...(retriedProject && { project: retriedProject })
+          }
+        }
+      });
+
+      return res.status(202).send({ applyRun: { runId, revision } });
     }
   });
 };

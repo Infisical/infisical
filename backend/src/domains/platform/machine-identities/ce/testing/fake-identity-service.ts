@@ -71,6 +71,13 @@ export class FakeIdentityService implements TIdentityService {
         await this.identityStore.insert(identity);
         return identity;
       },
+      renameIdentity: async ({ identityId, name }) => {
+        const identity = await this.identityStore.findById(identityId);
+        if (!identity) return null;
+        identity.rename(name);
+        await this.identityStore.update(identity);
+        return identity;
+      },
       attachTokenAuth: async ({ identity, policy, tokenName, orgId, rootOrgId, parentOrgId }) => {
         this.tokenAuths.set(identity.id, policy.toJSON());
         return this.accessTokenService.within(tx).issuePersisted({

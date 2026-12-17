@@ -154,6 +154,12 @@ export enum OrgPermissionCertManagerActions {
   ManageSettings = "manage-settings"
 }
 
+// Project templates also take the generic OrgPermissionActions. Applying is separate from editing because it changes
+// every linked project without the project's own permission checks.
+export enum OrgPermissionProjectTemplateActions {
+  Apply = "apply"
+}
+
 export enum OrgPermissionHoneyTokenActions {
   Setup = "setup"
 }
@@ -232,6 +238,7 @@ export type OrgPermissionSet =
   | [OrgPermissionAuditLogsActions, OrgPermissionSubjects.AuditLogs]
   | [OrgPermissionAuditLogsActions, OrgPermissionSubjects.AuditLogStreams]
   | [OrgPermissionActions, OrgPermissionSubjects.ProjectTemplates]
+  | [OrgPermissionProjectTemplateActions, OrgPermissionSubjects.ProjectTemplates]
   | [OrgPermissionGatewayActions, OrgPermissionSubjects.Gateway]
   | [OrgPermissionGatewayPoolActions, OrgPermissionSubjects.GatewayPool]
   | [OrgPermissionRelayActions, OrgPermissionSubjects.Relay]
@@ -363,7 +370,10 @@ export const OrgPermissionSchema = z.discriminatedUnion("subject", [
   }),
   z.object({
     subject: z.literal(OrgPermissionSubjects.ProjectTemplates).describe("The entity this permission pertains to."),
-    action: CASL_ACTION_SCHEMA_NATIVE_ENUM(OrgPermissionActions).describe("Describe what action an entity can take.")
+    action: CASL_ACTION_SCHEMA_ENUM([
+      ...Object.values(OrgPermissionActions),
+      ...Object.values(OrgPermissionProjectTemplateActions)
+    ] as [string, ...string[]]).describe("Describe what action an entity can take.")
   }),
   z.object({
     subject: z.literal(OrgPermissionSubjects.AppConnections).describe("The entity this permission pertains to."),
@@ -561,6 +571,7 @@ const buildAdminPermission = () => {
   can(OrgPermissionActions.Create, OrgPermissionSubjects.ProjectTemplates);
   can(OrgPermissionActions.Edit, OrgPermissionSubjects.ProjectTemplates);
   can(OrgPermissionActions.Delete, OrgPermissionSubjects.ProjectTemplates);
+  can(OrgPermissionProjectTemplateActions.Apply, OrgPermissionSubjects.ProjectTemplates);
 
   can(OrgPermissionAppConnectionActions.Read, OrgPermissionSubjects.AppConnections);
   can(OrgPermissionAppConnectionActions.Create, OrgPermissionSubjects.AppConnections);

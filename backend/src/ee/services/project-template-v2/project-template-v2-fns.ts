@@ -287,6 +287,13 @@ const resolveEnvironments = (
   { previous, generateId }: TSectionContext
 ) => {
   const { items, problems } = assignItemIds("Environment", environments, previous?.environments, generateId);
+  // Secret references, integrations and syncs name an environment by its slug, so a saved one keeps it.
+  const previousSlugsById = new Map(previous?.environments.items.map((env) => [env.id, env.slug]) ?? []);
+  environments.items.forEach((env) => {
+    const previousSlug = env.id ? previousSlugsById.get(env.id) : undefined;
+    if (previousSlug && previousSlug !== env.slug)
+      problems.push(`Environment "${previousSlug}" can't change its slug once saved.`);
+  });
   return {
     section: {
       strict: environments.strict,

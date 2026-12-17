@@ -249,6 +249,15 @@ describe("resolveProjectTemplateV2", () => {
     expect(definition.groups.items[0].groupId).toBe("group-linked");
   });
 
+  test("refuses changing a saved environment's slug", () => {
+    const { problems } = resolve(
+      template({ environments: { strict: false, items: [{ id: ENV_ID, name: "Development", slug: "develop", position: 1 }] } }),
+      { previous }
+    );
+
+    expect(problems).toEqual(['Environment "dev" can\'t change its slug once saved.']);
+  });
+
   test("refuses strict sections until strict mode is available", () => {
     const { problems } = resolve(
       template({

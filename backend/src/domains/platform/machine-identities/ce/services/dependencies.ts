@@ -587,6 +587,8 @@ export type TIdentityTransaction = {
     projectId?: string | null;
     hasDeleteProtection?: boolean;
   }): Promise<Identity>;
+  // For a project template applying a new name to an identity it created. Null when the identity is gone.
+  renameIdentity(input: { identityId: string; name: string }): Promise<Identity | null>;
   // Attaches Token Auth with the policy and issues its first token, named.
   attachTokenAuth(input: {
     identity: Identity;

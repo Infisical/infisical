@@ -67,6 +67,8 @@ export type TProjectTemplateV2Input = {
   };
 };
 
+export type TProjectTemplateV2SyncSummary = { upToDate: number; behind: number; applying: number; failed: number };
+
 export type TProjectTemplateV2View = {
   id: string;
   orgId: string;
@@ -86,6 +88,7 @@ export type TProjectTemplateV2View = {
     groups: TProjectTemplateV2Section<TProjectTemplateV2Group & { slug: string | null; name: string | null }>;
     identities: TProjectTemplateV2Section<TProjectTemplateV2Identity>;
   };
+  syncSummary: TProjectTemplateV2SyncSummary;
 };
 
 export type TProjectTemplateV2Summary = Pick<
@@ -100,7 +103,7 @@ export type TProjectTemplateV2Summary = Pick<
   | "lastAppliedAt"
   | "createdAt"
   | "updatedAt"
-> & { linkedProjectCount: number };
+> & { linkedProjectCount: number; syncSummary: TProjectTemplateV2SyncSummary };
 
 export type TListProjectTemplatesV2DTO = {
   actor: TActorContext;
@@ -138,13 +141,19 @@ export type TDeleteProjectTemplateV2DTO = {
 };
 
 export enum ProjectTemplateV2LinkStatus {
-  Applied = "applied"
+  Pending = "pending",
+  Applied = "applied",
+  Failed = "failed",
+  Skipped = "skipped"
 }
 
 export enum ProjectTemplateV2ResourceType {
   Environment = "environment",
   Role = "role",
-  Identity = "identity"
+  // A project-managed identity the template created; its project membership is found through it.
+  Identity = "identity",
+  // A user's, group's or org identity's project membership.
+  Membership = "membership"
 }
 
 export type TGetProjectTemplateV2ForProjectDTO = {
@@ -158,4 +167,26 @@ export type TLinkProjectToTemplateV2DTO = {
   revision: number;
   projectId: string;
   resources: { resourceType: ProjectTemplateV2ResourceType; resourceId: string; templateItemId: string }[];
+};
+
+export type TApplyProjectTemplateV2DTO = {
+  actor: TActorContext;
+  templateId: string;
+  revision: number;
+  // Applies to just this linked project, for a retry.
+  projectId?: string;
+};
+
+export type TPreviewProjectTemplateV2ApplyDTO = {
+  actor: TActorContext;
+  templateId: string;
+  revision: number;
+};
+
+export type TListProjectTemplateV2LinkedProjectsDTO = {
+  actor: TActorContext;
+  templateId: string;
+  offset: number;
+  limit: number;
+  search?: string;
 };

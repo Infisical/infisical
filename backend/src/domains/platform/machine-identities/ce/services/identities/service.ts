@@ -102,6 +102,14 @@ export class IdentityService implements TIdentityService {
           await stores.identityStore.insert(identity);
           return identity;
         }),
+      renameIdentity: async ({ identityId, name }) =>
+        runner.run(async ({ stores }) => {
+          const identity = await stores.identityStore.findById(identityId);
+          if (!identity) return null;
+          identity.rename(name);
+          await stores.identityStore.update(identity);
+          return identity;
+        }),
       attachTokenAuth: async ({ identity, policy, tokenName, orgId, rootOrgId, parentOrgId }) =>
         runner.run(async ({ stores }) => {
           await stores.tokenAuthStore.insert(TokenAuth.create({ identityId: identity.id, policy }));

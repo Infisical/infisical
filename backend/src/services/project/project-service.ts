@@ -580,6 +580,17 @@ export const projectServiceFactory = ({
             templateItemId: string,
             resourceId?: string
           ) => (resourceId ? [{ resourceType, resourceId, templateItemId }] : []);
+          // Only members the template itself added are linked: a creator it left out joined as admin on their own.
+          const addedActors = new Set(templateMembers.map((member) => `${member.actor.type}:${member.actor.id}`));
+          const projectMemberships = await membershipService
+            .within(sealKnexTransaction(tx))
+            .listMembers({ scope: AccessScope.Project, orgId: project.orgId, projectId: project.id });
+          const membershipIdOf = (actorType: string, actorId: string) =>
+            addedActors.has(`${actorType}:${actorId}`)
+              ? projectMemberships.find(
+                  (membership) => membership.actor.type === actorType && membership.actor.id === actorId
+                )?.id
+              : undefined;
           await projectTemplateV2Service.linkProjectToTemplate(
             {
               templateId: templateV2.id,
@@ -594,6 +605,19 @@ export const projectServiceFactory = ({
                 ),
                 ...[...createdIdentityIdsByItemId].flatMap(([itemId, identityId]) =>
                   resource(ProjectTemplateV2ResourceType.Identity, itemId, identityId)
+                ),
+                ...templateV2.users.flatMap((user) =>
+                  resource(ProjectTemplateV2ResourceType.Membership, user.id, membershipIdOf("user", user.userId))
+                ),
+                ...templateV2.groups.flatMap((group) =>
+                  resource(ProjectTemplateV2ResourceType.Membership, group.id, membershipIdOf("group", group.groupId))
+                ),
+                ...templateV2.identities.flatMap((identity) =>
+                  resource(
+                    ProjectTemplateV2ResourceType.Membership,
+                    identity.id,
+                    membershipIdOf("identity", identity.identityId)
+                  )
                 )
               ]
             },
