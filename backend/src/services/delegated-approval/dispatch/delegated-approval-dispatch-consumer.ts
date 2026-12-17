@@ -2,7 +2,9 @@ import { UnrecoverableError } from "bullmq";
 
 import { ProjectType } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
+import { TApprovalLifecycleService, TApprovalReads } from "@app/domains/platform/approvals/ce/module";
 import {
   EventResultStatus,
   MAX_OUTBOX_ATTEMPTS,
@@ -14,7 +16,6 @@ import {
 } from "@app/domains/platform/events/ce/module";
 import { logger } from "@app/lib/logger";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
-import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { TDelegatedApprovalCallbackServiceFactory } from "@app/services/delegated-approval-callback/delegated-approval-callback-service";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 
@@ -67,7 +68,8 @@ type TDelegatedApprovalDispatchConsumerDep = {
     TDelegatedApprovalCallbackServiceFactory,
     "getCallbackUrl" | "getOrIssueCallbackToken"
   >;
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findById" | "update">;
+  approvalReads: Pick<TApprovalReads, "findRequest">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   connectionAccessService: Pick<TConnectionAccessService, "revealMany">;
 };
@@ -78,7 +80,8 @@ export const delegatedApprovalDispatchConsumerFactory = ({
   delegatedApprovalRequestDAL,
   delegatedApprovalPolicyDAL,
   delegatedApprovalCallbackService,
-  approvalRequestDAL,
+  approvalReads,
+  approvalLifecycleService,
   projectDAL,
   connectionAccessService
 }: TDelegatedApprovalDispatchConsumerDep): TEventConsumer<TDelegatedApprovalDispatchRequestedPayload> => {
@@ -112,6 +115,8 @@ export const delegatedApprovalDispatchConsumerFactory = ({
   }) => {
     try {
       await delegatedApprovalRequestDAL.transaction(async (tx) => {
+        const lifecycle = approvalLifecycleService.within(sealKnexTransaction(tx));
+        await lifecycle.lockRequest(approvalRequestId);
         const [closed] = await delegatedApprovalRequestDAL.updateWithDetails(
           { id: delegatedRequestId, status: DelegatedApprovalRequestStatus.PendingDispatch, dispatchEventId: eventId },
           {
@@ -122,11 +127,7 @@ export const delegatedApprovalDispatchConsumerFactory = ({
         );
         if (!closed) return;
 
-        await approvalRequestDAL.update(
-          { id: approvalRequestId, status: ApprovalRequestStatus.Pending },
-          { status: ApprovalRequestStatus.Cancelled },
-          tx
-        );
+        await lifecycle.closePendingRequest(approvalRequestId, ApprovalRequestStatus.Cancelled);
       });
     } catch (error) {
       logger.error(
@@ -143,7 +144,7 @@ export const delegatedApprovalDispatchConsumerFactory = ({
   ): Promise<Omit<TEventConsumerResult, "id">> => {
     const context = await loadDelegatedApprovalContext(delegatedRequestId, {
       delegatedApprovalRequestDAL,
-      approvalRequestDAL,
+      approvalReads,
       delegatedApprovalPolicyDAL
     });
     if (!context) {

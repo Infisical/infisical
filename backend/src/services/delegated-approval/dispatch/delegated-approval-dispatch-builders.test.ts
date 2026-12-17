@@ -9,7 +9,7 @@ vi.mock("@app/lib/logger", () => ({
 }));
 
 // eslint-disable-next-line import/first
-import { TApprovalRequests } from "@app/db/schemas";
+import { TApprovalRequestView } from "@app/domains/platform/approvals/ce/module";
 // eslint-disable-next-line import/first
 import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 
@@ -22,7 +22,7 @@ const makeRule = (action: string, env: string, secretPath: string, subject = "se
   conditions: { environment: env, secretPath: { $glob: secretPath } }
 });
 
-const makeRequest = (requestData: unknown): TApprovalRequests => ({
+const makeRequest = (requestData: unknown): TApprovalRequestView => ({
   id: "request-1",
   projectId: "project-1",
   organizationId: "org-1",
@@ -34,8 +34,11 @@ const makeRequest = (requestData: unknown): TApprovalRequests => ({
   status: ApprovalRequestStatus.Pending,
   justification: null,
   currentStep: 1,
-  requestData,
+  requestData: requestData as TApprovalRequestView["requestData"],
   expiresAt: null,
+  autoApprovedAt: null,
+  autoApprovalEvidence: null,
+  steps: [],
   createdAt: new Date(),
   updatedAt: new Date(),
   machineIdentityId: null,

@@ -1,9 +1,6 @@
-import type { TTransaction } from "@app/domains/lib/transactions";
 import type {
   TApprovalDecisionService,
   TApprovalGrantService,
-  TApprovalGrantSpec,
-  TApprovalGrantView,
   TApprovalLifecycleService,
   TApprovalPolicyService,
   TApprovalReads,
@@ -80,18 +77,6 @@ export type TListApprovalRequestsDTO = {
 
 export type TNotifyDelegatedDecisionDTO = {
   requestId: string;
-};
-
-// Writes the grant for a request the caller approved inside its own transaction, which already holds the request's
-// row lock. The type's prepareGrant runs before that transaction and its afterGrantIssued after the commit.
-export type TApprovalGrantIssuer = {
-  within(tx: TTransaction): {
-    issueGrant(
-      request: { id: string },
-      spec: TApprovalGrantSpec,
-      breakGlass: { bypassReason: string } | null
-    ): Promise<TApprovalGrantView>;
-  };
 };
 
 export type TSecretAccessApprovalRequestServiceFactoryDep = {

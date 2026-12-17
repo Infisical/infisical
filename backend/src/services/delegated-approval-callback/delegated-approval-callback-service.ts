@@ -1,3 +1,5 @@
+import { ReadFrom } from "@app/domains/lib/data-access";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { logger } from "@app/lib/logger";
@@ -26,7 +28,8 @@ export type TDelegatedApprovalCallbackServiceFactory = ReturnType<typeof delegat
 
 export const delegatedApprovalCallbackServiceFactory = ({
   delegatedApprovalRequestDAL,
-  approvalRequestDAL,
+  approvalReads,
+  approvalLifecycleService,
   kmsDataKeyService,
   eventEmitter
 }: TDelegatedApprovalCallbackServiceFactoryDep) => {
@@ -36,8 +39,7 @@ export const delegatedApprovalCallbackServiceFactory = ({
   };
 
   const getOrIssueCallbackToken = async ({ delegatedRequest }: TGetOrIssueCallbackTokenDTO) => {
-    const primary = delegatedApprovalRequestDAL.primaryNode();
-    const approvalRequest = await approvalRequestDAL.findById(delegatedRequest.requestId, primary);
+    const approvalRequest = await approvalReads.findRequest(delegatedRequest.requestId, { readFrom: ReadFrom.Primary });
     if (!approvalRequest) return null;
 
     const { encryptor, decryptor } = await kmsDataKeyService.createCipherPairWithDataKey({
@@ -51,6 +53,7 @@ export const delegatedApprovalCallbackServiceFactory = ({
 
     const token = generateCallbackToken();
     const encryptedCallbackToken = encryptor({ plainText: Buffer.from(token) }).cipherTextBlob;
+    const primary = delegatedApprovalRequestDAL.primaryNode();
     const [issued] = await delegatedApprovalRequestDAL.update(
       { id: delegatedRequest.id, encryptedCallbackToken: null },
       { encryptedCallbackToken }
@@ -104,7 +107,7 @@ export const delegatedApprovalCallbackServiceFactory = ({
     // A read-back already in flight will see the decision this callback announces, so a repeat only
     // starts another once that one has had time to finish.
     const outcome = await delegatedApprovalRequestDAL.transaction(async (tx) => {
-      await approvalRequestDAL.findByIdForUpdate(delegatedRequest.requestId, tx);
+      await approvalLifecycleService.within(sealKnexTransaction(tx)).lockRequest(delegatedRequest.requestId);
       const claimed = await delegatedApprovalRequestDAL.claimDecisionRead(
         { id: delegatedRequest.id, staleBefore: new Date(Date.now() - DELEGATED_APPROVAL_DECISION_READ_CLAIM_TTL_MS) },
         tx
@@ -128,7 +131,7 @@ export const delegatedApprovalCallbackServiceFactory = ({
             requestId: delegatedRequest.requestId,
             reason: DELEGATED_APPROVAL_CALLBACK_ATTEMPTS_EXHAUSTED_REASON
           },
-          { approvalRequestDAL, delegatedApprovalRequestDAL },
+          { approvalLifecycleService, delegatedApprovalRequestDAL },
           tx
         );
         return { status: "exhausted", attempts } as const;

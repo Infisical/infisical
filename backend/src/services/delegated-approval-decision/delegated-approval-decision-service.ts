@@ -1,6 +1,5 @@
 import { UnrecoverableError } from "bullmq";
 
-import { TApprovalRequests } from "@app/db/schemas";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import type { TApprovalGrantView, TApprovalRequestView } from "@app/domains/platform/approvals/ce/module";
@@ -54,15 +53,11 @@ import {
 
 export type TDelegatedApprovalDecisionServiceFactory = ReturnType<typeof delegatedApprovalDecisionServiceFactory>;
 
-// The secret access hooks read only the request's id, project, requester and request data, which the legacy row holds.
-const toRequestView = (request: TApprovalRequests) => request as unknown as TApprovalRequestView;
-
 export const delegatedApprovalDecisionServiceFactory = ({
   delegatedApprovalRequestDAL,
   delegatedApprovalPolicyDAL,
   approvalReads,
-  approvalGrantIssuer,
-  approvalRequestDAL,
+  approvalLifecycleService,
   connectionAccessService,
   membershipDAL,
   auditLogService,
@@ -146,7 +141,7 @@ export const delegatedApprovalDecisionServiceFactory = ({
     try {
       await failDelegatedApprovalRequest(
         { id: context.delegatedRequestId, requestId: context.approvalRequest.id, reason },
-        { approvalRequestDAL, delegatedApprovalRequestDAL }
+        { approvalLifecycleService, delegatedApprovalRequestDAL }
       );
     } catch (error) {
       logger.error(
@@ -166,14 +161,15 @@ export const delegatedApprovalDecisionServiceFactory = ({
     context: TDelegatedApprovalDecisionContext,
     decided: TDecidedDelegatedApprovalReadResult,
     approvalType: TDelegatedApprovalDecisionApprovalType | undefined,
-    approvalRequest: TApprovalRequests
+    approvalRequest: TApprovalRequestView
   ): Promise<TDelegatedApprovalFinalizeOutcome> => {
     const isApproved = decided.decision === DelegatedApprovalDecision.Approved;
-    const grantSpec = isApproved ? await approvalType?.prepareGrant?.(toRequestView(approvalRequest), null) : null;
+    const grantSpec = isApproved ? await approvalType?.prepareGrant?.(approvalRequest, null) : null;
 
-    const { outcome, grant } = await approvalRequestDAL.transaction(
+    const { outcome, grant } = await delegatedApprovalRequestDAL.transaction(
       async (tx): Promise<{ outcome: TDelegatedApprovalFinalizeOutcome; grant: TApprovalGrantView | null }> => {
-        const approvalRequestLocked = await approvalRequestDAL.findByIdForUpdate(context.approvalRequest.id, tx);
+        const lifecycle = approvalLifecycleService.within(sealKnexTransaction(tx));
+        const approvalRequestLocked = await lifecycle.lockRequest(context.approvalRequest.id);
         if (!approvalRequestLocked) return { outcome: { kind: "gone" }, grant: null };
 
         const isExpired = isApprovalRequestExpired(approvalRequestLocked);
@@ -188,7 +184,7 @@ export const delegatedApprovalDecisionServiceFactory = ({
               reason,
               closeAs: ApprovalRequestStatus.Expired
             },
-            { approvalRequestDAL, delegatedApprovalRequestDAL },
+            { approvalLifecycleService, delegatedApprovalRequestDAL },
             tx
           );
           return { outcome: failed ? { kind: "late", reason } : { kind: "raced" }, grant: null };
@@ -204,20 +200,14 @@ export const delegatedApprovalDecisionServiceFactory = ({
         );
         if (!finalized) return { outcome: { kind: "raced" }, grant: null };
 
-        await approvalRequestDAL.updateById(
-          approvalRequestLocked.id,
-          { status: isApproved ? ApprovalRequestStatus.Approved : ApprovalRequestStatus.Rejected },
-          tx
-        );
-        const issued = grantSpec
-          ? await approvalGrantIssuer
-              .within(sealKnexTransaction(tx))
-              .issueGrant({ id: approvalRequestLocked.id }, grantSpec, null)
-          : null;
+        const { grant: issued } = await lifecycle.closeByDelegate(approvalRequestLocked.id, {
+          decision: isApproved ? ApprovalRequestStatus.Approved : ApprovalRequestStatus.Rejected,
+          grant: grantSpec ?? null
+        });
         return { outcome: { kind: "applied" }, grant: issued };
       }
     );
-    if (grant) await approvalType?.afterGrantIssued?.({ request: toRequestView(approvalRequest), grant });
+    if (grant) await approvalType?.afterGrantIssued?.({ request: approvalRequest, grant });
 
     switch (outcome.kind) {
       case "applied":
@@ -250,7 +240,7 @@ export const delegatedApprovalDecisionServiceFactory = ({
   }: TApplyDelegatedApprovalDecisionDTO): Promise<TApplyDelegatedApprovalDecisionResult> => {
     const delegatedApprovalContext = await loadDelegatedApprovalContext(delegatedRequestId, {
       delegatedApprovalRequestDAL,
-      approvalRequestDAL,
+      approvalReads,
       delegatedApprovalPolicyDAL
     });
     if (!delegatedApprovalContext) {

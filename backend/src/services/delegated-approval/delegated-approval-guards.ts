@@ -1,6 +1,6 @@
 import { UnrecoverableError } from "bullmq";
 
-import { TAppConnections, TApprovalRequests } from "@app/db/schemas";
+import { TAppConnections } from "@app/db/schemas";
 import { APP_CONNECTION_NAME_MAP } from "@app/domains/platform/app-connections/ce/module";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 import { isApprovalRequestExpired } from "@app/services/approval-policy/approval-policy-fns";
@@ -19,7 +19,7 @@ export enum DelegatedApprovalRequestBlocker {
 // Why a request can no longer be handed to, or decided by, a delegated approval system, in the order
 // the callers check it. Each caller words the refusal for its own audience.
 export const getDelegatedApprovalRequestBlocker = (
-  approvalRequest: Pick<TApprovalRequests, "status" | "expiresAt"> | null | undefined,
+  approvalRequest: { status: string; expiresAt?: Date | null } | null | undefined,
   delegatedPolicy: object | null | undefined
 ): DelegatedApprovalRequestBlocker | null => {
   if (!approvalRequest) return DelegatedApprovalRequestBlocker.Missing;

@@ -2617,7 +2617,8 @@ export const registerRoutes = async (
 
   const delegatedApprovalCallbackService = delegatedApprovalCallbackServiceFactory({
     delegatedApprovalRequestDAL,
-    approvalRequestDAL,
+    approvalReads,
+    approvalLifecycleService,
     kmsDataKeyService,
     eventEmitter
   });
@@ -2627,7 +2628,8 @@ export const registerRoutes = async (
       delegatedApprovalRequestDAL,
       delegatedApprovalPolicyDAL,
       delegatedApprovalCallbackService,
-      approvalRequestDAL,
+      approvalReads,
+      approvalLifecycleService,
       projectDAL,
       connectionAccessService
     })
@@ -2636,7 +2638,8 @@ export const registerRoutes = async (
   const delegatedApprovalService = delegatedApprovalServiceFactory({
     delegatedApprovalPolicyDAL,
     delegatedApprovalRequestDAL,
-    approvalPolicyDAL,
+    approvalReads,
+    approvalPolicyService,
     connectionAccessService,
     eventEmitter
   });
@@ -2674,8 +2677,7 @@ export const registerRoutes = async (
     delegatedApprovalRequestDAL,
     delegatedApprovalPolicyDAL,
     approvalReads,
-    approvalGrantIssuer: approvalLifecycleService,
-    approvalRequestDAL,
+    approvalLifecycleService,
     connectionAccessService,
     membershipDAL,
     auditLogService,

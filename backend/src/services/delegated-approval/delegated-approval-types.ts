@@ -1,12 +1,11 @@
-import {
-  TAppConnections,
-  TApprovalRequests,
-  TDelegatedApprovalPolicies,
-  TDelegatedApprovalRequests
-} from "@app/db/schemas";
+import { TAppConnections, TDelegatedApprovalPolicies, TDelegatedApprovalRequests } from "@app/db/schemas";
 import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
+import {
+  TApprovalLifecycleService,
+  TApprovalReads,
+  TApprovalRequestView
+} from "@app/domains/platform/approvals/ce/module";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
-import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 
 import { DelegatedApprovalPolicyType, DelegatedApprovalRequestStatus } from "./delegated-approval-enums";
 import { TDelegatedApprovalPolicyDALFactory } from "./delegated-approval-policy-dal";
@@ -53,17 +52,17 @@ export type TUpdateDelegatedApprovalPolicyDTO = {
 };
 
 export type TCreateDelegatedApprovalRequestDTO = {
-  approvalRequest: Pick<TApprovalRequests, "id" | "type">;
+  approvalRequest: Pick<TApprovalRequestView, "id" | "type">;
   delegatedPolicy: Pick<TDelegatedApprovalPolicy, "type">;
 };
 
 export type TRetryDelegatedApprovalRequestDispatchDTO = {
-  approvalRequest: Pick<TApprovalRequests, "id" | "policyId" | "status" | "expiresAt">;
+  approvalRequest: { id: string; policyId?: string | null; status: string; expiresAt?: Date | null };
 };
 
 export type TLoadDelegatedApprovalContextDeps = {
   delegatedApprovalRequestDAL: Pick<TDelegatedApprovalRequestDALFactory, "findById" | "primaryNode">;
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findById">;
+  approvalReads: Pick<TApprovalReads, "findRequest">;
   delegatedApprovalPolicyDAL: Pick<TDelegatedApprovalPolicyDALFactory, "findOne">;
 };
 
@@ -74,8 +73,8 @@ export type TRequireDelegatedApprovalConnectionDTO<T extends Pick<TAppConnection
 };
 
 export type TFailDelegatedApprovalRequestDeps = {
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "transaction" | "findByIdForUpdate" | "updateById">;
-  delegatedApprovalRequestDAL: Pick<TDelegatedApprovalRequestDALFactory, "updateWithDetails">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
+  delegatedApprovalRequestDAL: Pick<TDelegatedApprovalRequestDALFactory, "transaction" | "updateWithDetails">;
 };
 
 export type TFailDelegatedApprovalRequestDTO = {

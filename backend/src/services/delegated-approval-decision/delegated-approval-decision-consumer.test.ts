@@ -128,12 +128,10 @@ const buildConsumer = ({
     }
   );
 
-  const updateById = vi.fn(async (_id: string, patch: Partial<TApprovalRow>) => {
-    approval = approval ? { ...approval, ...patch } : approval;
-    return approval;
-  });
   const prepareGrant = vi.fn(async () => GRANT_SPEC);
-  const issueGrant = vi.fn(async () => GRANT);
+  const issueGrant = vi.fn<(request: { id: string }, spec: unknown, breakGlass: null) => Promise<typeof GRANT>>(
+    async () => GRANT
+  );
   const afterGrantIssued = vi.fn(async () => {});
   const createAuditLog = vi.fn(async () => {});
   const notify = vi.fn(async () => {});
@@ -142,15 +140,7 @@ const buildConsumer = ({
     delegatedApprovalRequestDAL: {
       findById: vi.fn(async () => row),
       primaryNode: () => PRIMARY,
-      updateWithDetails
-    },
-    delegatedApprovalPolicyDAL: { findOne: vi.fn().mockResolvedValue(policy) },
-    approvalReads: { findPolicy: vi.fn().mockResolvedValue({ id: "policy-1", name: POLICY_NAME }) },
-    approvalGrantIssuer: { within: () => ({ issueGrant }) },
-    approvalRequestDAL: {
-      findById: vi.fn(async () => approval),
-      findByIdForUpdate: vi.fn(async () => approval),
-      updateById,
+      updateWithDetails,
       // Rolls back on a throw, as Postgres would, so a failed finalize leaves both rows as they were.
       transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => {
         const snapshot = { row, approval };
@@ -160,6 +150,28 @@ const buildConsumer = ({
           ({ row, approval } = snapshot);
           throw error;
         }
+      })
+    },
+    delegatedApprovalPolicyDAL: { findOne: vi.fn().mockResolvedValue(policy) },
+    approvalReads: {
+      findPolicy: vi.fn().mockResolvedValue({ id: "policy-1", name: POLICY_NAME }),
+      findRequest: vi.fn(async () => approval)
+    },
+    approvalLifecycleService: {
+      within: () => ({
+        lockRequest: vi.fn(async () => approval),
+        closePendingRequest: vi.fn(async (_id: string, status: ApprovalRequestStatus) => {
+          if (approval?.status !== ApprovalRequestStatus.Pending) return false;
+          approval = { ...approval, status };
+          return true;
+        }),
+        closeByDelegate: vi.fn(
+          async (id: string, { decision, grant }: { decision: ApprovalRequestStatus; grant: unknown }) => {
+            approval = approval ? { ...approval, status: decision } : approval;
+            const issued = grant ? await issueGrant({ id }, grant, null) : null;
+            return { request: approval, grant: issued };
+          }
+        )
       })
     },
     connectionAccessService: {
@@ -182,8 +194,7 @@ const buildConsumer = ({
     issueGrant,
     afterGrantIssued,
     createAuditLog,
-    notify,
-    updateById
+    notify
   };
 };
 

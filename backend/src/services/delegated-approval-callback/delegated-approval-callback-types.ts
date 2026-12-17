@@ -1,7 +1,7 @@
 import { TDelegatedApprovalRequests } from "@app/db/schemas";
+import { TApprovalLifecycleService, TApprovalReads } from "@app/domains/platform/approvals/ce/module";
 import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
-import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { TDelegatedApprovalRequestDALFactory } from "@app/services/delegated-approval/delegated-approval-request-dal";
 
 import { DelegatedApprovalCallbackEvent } from "./delegated-approval-callback-enums";
@@ -17,7 +17,8 @@ export type TDelegatedApprovalCallbackServiceFactoryDep = {
     | "update"
     | "updateWithDetails"
   >;
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findById" | "transaction" | "findByIdForUpdate" | "updateById">;
+  approvalReads: Pick<TApprovalReads, "findRequest">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
   kmsDataKeyService: TKmsDataKeyService;
   eventEmitter: Pick<TEventEmitter, "emit">;
 };

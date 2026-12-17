@@ -1,9 +1,11 @@
 import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
-import type { TApprovalReads, TApprovalType } from "@app/domains/platform/approvals/ce/module";
+import type {
+  TApprovalLifecycleService,
+  TApprovalReads,
+  TApprovalType
+} from "@app/domains/platform/approvals/ce/module";
 import { EventResultStatus } from "@app/domains/platform/events/ce/module";
-import type { TApprovalGrantIssuer } from "@app/ee/services/access-approval-request/access-approval-request-types";
 import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { DelegatedApprovalSupportedPolicyType } from "@app/services/delegated-approval/delegated-approval-maps";
 import { TDelegatedApprovalPolicyDALFactory } from "@app/services/delegated-approval/delegated-approval-policy-dal";
 import { TDelegatedApprovalRequestDALFactory } from "@app/services/delegated-approval/delegated-approval-request-dal";
@@ -51,12 +53,11 @@ export type TDelegatedApprovalDecisionApprovalType = Pick<TApprovalType, "prepar
 export type TDelegatedApprovalDecisionServiceFactoryDep = {
   delegatedApprovalRequestDAL: Pick<
     TDelegatedApprovalRequestDALFactory,
-    "findById" | "primaryNode" | "updateWithDetails"
+    "findById" | "primaryNode" | "transaction" | "updateWithDetails"
   >;
   delegatedApprovalPolicyDAL: Pick<TDelegatedApprovalPolicyDALFactory, "findOne">;
-  approvalReads: Pick<TApprovalReads, "findPolicy">;
-  approvalGrantIssuer: TApprovalGrantIssuer;
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "findById" | "findByIdForUpdate" | "updateById" | "transaction">;
+  approvalReads: Pick<TApprovalReads, "findPolicy" | "findRequest">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
   connectionAccessService: Pick<TConnectionAccessService, "revealMany">;
   membershipDAL: Pick<TMembershipDALFactory, "isUserProjectMember">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;

@@ -2,6 +2,8 @@ import { UnrecoverableError } from "bullmq";
 import { Knex } from "knex";
 
 import { TDelegatedApprovalRequests } from "@app/db/schemas";
+import { ReadFrom } from "@app/domains/lib/data-access";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { logger } from "@app/lib/logger";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 
@@ -57,11 +59,12 @@ export const toDelegatedApprovalFailure = (error: unknown) => {
 // moved: a row that was already decided keeps its outcome.
 export const failDelegatedApprovalRequest = (
   { id, requestId, reason, closeAs = ApprovalRequestStatus.Cancelled }: TFailDelegatedApprovalRequestDTO,
-  { approvalRequestDAL, delegatedApprovalRequestDAL }: TFailDelegatedApprovalRequestDeps,
+  { approvalLifecycleService, delegatedApprovalRequestDAL }: TFailDelegatedApprovalRequestDeps,
   tx?: Knex
 ) => {
   const run = async (trx: Knex) => {
-    const approvalRequest = await approvalRequestDAL.findByIdForUpdate(requestId, trx);
+    const lifecycle = approvalLifecycleService.within(sealKnexTransaction(trx));
+    await lifecycle.lockRequest(requestId);
     const [failed] = await delegatedApprovalRequestDAL.updateWithDetails(
       { id, status: DelegatedApprovalRequestStatus.WaitingApproval },
       {
@@ -70,20 +73,18 @@ export const failDelegatedApprovalRequest = (
       },
       trx
     );
-    if (failed && approvalRequest?.status === ApprovalRequestStatus.Pending) {
-      await approvalRequestDAL.updateById(requestId, { status: closeAs }, trx);
-    }
+    if (failed) await lifecycle.closePendingRequest(requestId, closeAs);
     return Boolean(failed);
   };
 
-  return tx ? run(tx) : approvalRequestDAL.transaction(run);
+  return tx ? run(tx) : delegatedApprovalRequestDAL.transaction(run);
 };
 
 // The rows a worker needs to act on a delegated request, read from the primary because they were
 // committed together with the event that woke the worker.
 export const loadDelegatedApprovalContext = async (
   delegatedRequestId: string,
-  { delegatedApprovalRequestDAL, approvalRequestDAL, delegatedApprovalPolicyDAL }: TLoadDelegatedApprovalContextDeps
+  { delegatedApprovalRequestDAL, approvalReads, delegatedApprovalPolicyDAL }: TLoadDelegatedApprovalContextDeps
 ) => {
   const primary = delegatedApprovalRequestDAL.primaryNode();
 
@@ -91,7 +92,7 @@ export const loadDelegatedApprovalContext = async (
   if (!row) return null;
 
   const delegatedRequest = toDelegatedApprovalRequest(row);
-  const approvalRequest = await approvalRequestDAL.findById(delegatedRequest.requestId, primary);
+  const approvalRequest = await approvalReads.findRequest(delegatedRequest.requestId, { readFrom: ReadFrom.Primary });
   const delegatedPolicy = approvalRequest?.policyId
     ? await delegatedApprovalPolicyDAL.findOne({ policyId: approvalRequest.policyId }, primary)
     : null;

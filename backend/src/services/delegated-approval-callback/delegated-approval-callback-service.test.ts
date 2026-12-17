@@ -10,6 +10,8 @@ vi.mock("@app/lib/logger", () => ({
 }));
 
 // eslint-disable-next-line import/first
+import { ReadFrom } from "@app/domains/lib/data-access";
+// eslint-disable-next-line import/first
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 // eslint-disable-next-line import/first
 import { ForbiddenRequestError } from "@app/lib/errors";
@@ -36,7 +38,7 @@ const CIPHER_PREFIX = Buffer.from("enc:");
 const encrypt = (plainText: Buffer) => Buffer.concat([CIPHER_PREFIX, plainText]);
 const decrypt = (cipherTextBlob: Buffer) => cipherTextBlob.subarray(CIPHER_PREFIX.length);
 
-const TX = { isTx: true };
+const TX = { isTx: true, executionPromise: Promise.resolve() };
 const PRIMARY = { isPrimary: true };
 
 const makeService = ({
@@ -65,22 +67,22 @@ const makeService = ({
       decryptor: ({ cipherTextBlob }: { cipherTextBlob: Buffer }) => decrypt(cipherTextBlob)
     }))
   };
-  const approvalRequestDAL = {
-    findById: vi.fn(async () => approvalRequest),
-    transaction: vi.fn(async (cb: (tx: unknown) => Promise<unknown>) => cb(TX)),
-    findByIdForUpdate: vi.fn(async (): Promise<unknown> => null),
-    updateById: vi.fn(async () => null)
+  const approvalReads = { findRequest: vi.fn(async () => approvalRequest) };
+  const lifecycle = {
+    lockRequest: vi.fn(async (): Promise<unknown> => null),
+    closePendingRequest: vi.fn(async () => true)
   };
   const eventEmitter = { emit: vi.fn(async () => {}) };
 
   const service = delegatedApprovalCallbackServiceFactory({
     delegatedApprovalRequestDAL: delegatedApprovalRequestDAL as never,
-    approvalRequestDAL: approvalRequestDAL as never,
+    approvalReads: approvalReads as never,
+    approvalLifecycleService: { within: () => lifecycle } as never,
     kmsDataKeyService: kmsDataKeyService as never,
     eventEmitter
   });
 
-  return { service, delegatedApprovalRequestDAL, approvalRequestDAL, kmsDataKeyService, eventEmitter };
+  return { service, delegatedApprovalRequestDAL, approvalReads, lifecycle, kmsDataKeyService, eventEmitter };
 };
 
 describe("getCallbackUrl", () => {
@@ -95,12 +97,12 @@ describe("getOrIssueCallbackToken", () => {
   const delegatedRequest = { id: "delegated-1", requestId: "req-1", encryptedCallbackToken: null };
 
   test("issues a token once and stores it encrypted under the project key", async () => {
-    const { service, delegatedApprovalRequestDAL, approvalRequestDAL, kmsDataKeyService } = makeService();
+    const { service, delegatedApprovalRequestDAL, approvalReads, kmsDataKeyService } = makeService();
 
     const token = await service.getOrIssueCallbackToken({ delegatedRequest });
 
     expect(token).toBeTruthy();
-    expect(approvalRequestDAL.findById).toHaveBeenCalledWith("req-1", PRIMARY);
+    expect(approvalReads.findRequest).toHaveBeenCalledWith("req-1", { readFrom: ReadFrom.Primary });
     expect(kmsDataKeyService.createCipherPairWithDataKey).toHaveBeenCalledWith({
       type: KmsDataKey.SecretManager,
       projectId: "project-1"
@@ -184,7 +186,10 @@ describe("handleCallback", () => {
     built.delegatedApprovalRequestDAL.update.mockResolvedValue([
       { ...delegatedRequest, callbackAttempts: attemptsAfterIncrement }
     ] as never);
-    built.approvalRequestDAL.findByIdForUpdate.mockResolvedValue(lockedApprovalRequest);
+    built.lifecycle.lockRequest.mockResolvedValue(lockedApprovalRequest);
+    built.lifecycle.closePendingRequest.mockResolvedValue(
+      lockedApprovalRequest?.status === ApprovalRequestStatus.Pending
+    );
     return built;
   };
 
@@ -209,7 +214,7 @@ describe("handleCallback", () => {
     ["unprefixed", "stored-token"],
     ["mismatched", "inf_ext_other-token"]
   ])("rejects a %s token without counting it, even when it would pass the limit", async (_label, token) => {
-    const { service, delegatedApprovalRequestDAL, approvalRequestDAL, eventEmitter } = makeCallbackService({
+    const { service, delegatedApprovalRequestDAL, lifecycle, eventEmitter } = makeCallbackService({
       delegatedRequest: makeDelegatedRequest({ callbackAttempts: DELEGATED_APPROVAL_CALLBACK_MAX_ATTEMPTS }),
       attemptsAfterIncrement: DELEGATED_APPROVAL_CALLBACK_MAX_ATTEMPTS + 1
     });
@@ -217,7 +222,7 @@ describe("handleCallback", () => {
     await expect(service.handleCallback(callback({ token }))).rejects.toBeInstanceOf(ForbiddenRequestError);
     expect(delegatedApprovalRequestDAL.update).not.toHaveBeenCalled();
     expect(delegatedApprovalRequestDAL.updateWithDetails).not.toHaveBeenCalled();
-    expect(approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(lifecycle.closePendingRequest).not.toHaveBeenCalled();
     expect(eventEmitter.emit).not.toHaveBeenCalled();
   });
 
@@ -237,12 +242,12 @@ describe("handleCallback", () => {
   });
 
   test("locks the approval request before claiming the read-back", async () => {
-    const { service, delegatedApprovalRequestDAL, approvalRequestDAL } = makeCallbackService();
+    const { service, delegatedApprovalRequestDAL, lifecycle } = makeCallbackService();
 
     await service.handleCallback(callback());
 
-    expect(approvalRequestDAL.findByIdForUpdate).toHaveBeenCalledWith("request-1", TX);
-    expect(approvalRequestDAL.findByIdForUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(lifecycle.lockRequest).toHaveBeenCalledWith("request-1");
+    expect(lifecycle.lockRequest.mock.invocationCallOrder[0]).toBeLessThan(
       delegatedApprovalRequestDAL.claimDecisionRead.mock.invocationCallOrder[0]
     );
   });
@@ -258,18 +263,14 @@ describe("handleCallback", () => {
   });
 
   test("fails the request and cancels its approval request on the callback past the limit", async () => {
-    const { service, delegatedApprovalRequestDAL, approvalRequestDAL, eventEmitter } = makeCallbackService({
+    const { service, delegatedApprovalRequestDAL, lifecycle, eventEmitter } = makeCallbackService({
       attemptsAfterIncrement: DELEGATED_APPROVAL_CALLBACK_MAX_ATTEMPTS + 1
     });
 
     await expect(service.handleCallback(callback())).rejects.toBeInstanceOf(ForbiddenRequestError);
 
-    expect(approvalRequestDAL.findByIdForUpdate).toHaveBeenCalledWith("request-1", TX);
-    expect(approvalRequestDAL.updateById).toHaveBeenCalledWith(
-      "request-1",
-      { status: ApprovalRequestStatus.Cancelled },
-      TX
-    );
+    expect(lifecycle.lockRequest).toHaveBeenCalledWith("request-1");
+    expect(lifecycle.closePendingRequest).toHaveBeenCalledWith("request-1", ApprovalRequestStatus.Cancelled);
     const [filter, patch, tx] = delegatedApprovalRequestDAL.updateWithDetails.mock.lastCall as unknown as [
       unknown,
       { status: string; details: { statusReason: string } },
@@ -282,15 +283,14 @@ describe("handleCallback", () => {
     expect(eventEmitter.emit).not.toHaveBeenCalled();
   });
 
-  test("leaves an approval request that is no longer pending alone when attempts run out", async () => {
-    const { service, delegatedApprovalRequestDAL, approvalRequestDAL } = makeCallbackService({
+  test("fails the delegated request even when its approval request is no longer pending", async () => {
+    const { service, delegatedApprovalRequestDAL } = makeCallbackService({
       attemptsAfterIncrement: DELEGATED_APPROVAL_CALLBACK_MAX_ATTEMPTS + 1,
       lockedApprovalRequest: { id: "request-1", status: ApprovalRequestStatus.Expired }
     });
 
     await expect(service.handleCallback(callback())).rejects.toBeInstanceOf(ForbiddenRequestError);
 
-    expect(approvalRequestDAL.updateById).not.toHaveBeenCalled();
     const [, patch] = delegatedApprovalRequestDAL.updateWithDetails.mock.lastCall as unknown as [
       unknown,
       { status: string }
@@ -361,7 +361,7 @@ describe("handleCallback", () => {
 
   test("does not count a repeat while another read-back holds the claim, even at the limit", async () => {
     const atLimit = makeDelegatedRequest({ callbackAttempts: DELEGATED_APPROVAL_CALLBACK_MAX_ATTEMPTS });
-    const { service, delegatedApprovalRequestDAL, approvalRequestDAL } = makeCallbackService({
+    const { service, delegatedApprovalRequestDAL, lifecycle } = makeCallbackService({
       delegatedRequest: atLimit,
       attemptsAfterIncrement: DELEGATED_APPROVAL_CALLBACK_MAX_ATTEMPTS + 1
     });
@@ -371,7 +371,7 @@ describe("handleCallback", () => {
     await expect(service.handleCallback(callback())).resolves.toEqual({ delegatedRequestId: "delegated-1" });
     expect(delegatedApprovalRequestDAL.update).not.toHaveBeenCalled();
     expect(delegatedApprovalRequestDAL.updateWithDetails).not.toHaveBeenCalled();
-    expect(approvalRequestDAL.updateById).not.toHaveBeenCalled();
+    expect(lifecycle.closePendingRequest).not.toHaveBeenCalled();
   });
 
   test("rejects a callback whose request stopped awaiting a decision before the claim", async () => {

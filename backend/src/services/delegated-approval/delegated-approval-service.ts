@@ -9,11 +9,11 @@ import {
   AppConnectionProvider,
   APP_CONNECTION_NAME_MAP
 } from "@app/domains/platform/app-connections/ce/module";
+import { TApprovalPolicyService, TApprovalReads } from "@app/domains/platform/approvals/ce/module";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
-import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 
 import { DelegatedApprovalPolicyType, DelegatedApprovalRequestStatus } from "./delegated-approval-enums";
 import { emitDelegatedApprovalDispatchRequested } from "./delegated-approval-events";
@@ -35,7 +35,8 @@ import {
 type TDelegatedApprovalServiceFactoryDep = {
   delegatedApprovalPolicyDAL: TDelegatedApprovalPolicyDALFactory;
   delegatedApprovalRequestDAL: TDelegatedApprovalRequestDALFactory;
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findById">;
+  approvalReads: Pick<TApprovalReads, "findPolicy">;
+  approvalPolicyService: Pick<TApprovalPolicyService, "within">;
   connectionAccessService: Pick<
     TConnectionAccessService,
     "findById" | "connectForProject" | "within" | "assertProviderOnPlan"
@@ -56,10 +57,16 @@ export type TDelegatedApprovalServiceFactory = ReturnType<typeof delegatedApprov
 export const delegatedApprovalServiceFactory = ({
   delegatedApprovalPolicyDAL,
   delegatedApprovalRequestDAL,
-  approvalPolicyDAL,
+  approvalReads,
+  approvalPolicyService,
   connectionAccessService,
   eventEmitter
 }: TDelegatedApprovalServiceFactoryDep) => {
+  const $findApprovalPolicy = (policyId: string, tx?: Knex) =>
+    tx
+      ? approvalPolicyService.within(sealKnexTransaction(tx)).findPolicy(policyId)
+      : approvalReads.findPolicy(policyId);
+
   const $assertConnectionMatches = async (
     {
       type,
@@ -106,7 +113,7 @@ export const delegatedApprovalServiceFactory = ({
   };
 
   const createPolicy = async ({ policyId, type, connectionId }: TCreateDelegatedApprovalPolicyDTO, tx?: Knex) => {
-    const approvalPolicy = await approvalPolicyDAL.findById(policyId, tx);
+    const approvalPolicy = await $findApprovalPolicy(policyId, tx);
     if (!approvalPolicy) {
       throw new NotFoundError({ message: `Approval policy with ID '${policyId}' not found` });
     }
@@ -147,7 +154,7 @@ export const delegatedApprovalServiceFactory = ({
       return existing as TDelegatedApprovalPolicy;
     }
 
-    const approvalPolicy = await approvalPolicyDAL.findById(policyId, tx);
+    const approvalPolicy = await $findApprovalPolicy(policyId, tx);
     if (!approvalPolicy) {
       throw new NotFoundError({ message: `Approval policy with ID '${policyId}' not found` });
     }

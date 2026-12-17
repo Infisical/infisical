@@ -73,7 +73,7 @@ const delegatedPolicy = {
 };
 
 const PRIMARY = { primary: true } as never;
-const TX = { tx: true } as never;
+const TX = { tx: true, executionPromise: Promise.resolve() } as never;
 
 const buildConsumer = ({
   delegatedRequest = pendingDelegatedRequest as TRow | null,
@@ -95,7 +95,7 @@ const buildConsumer = ({
     }
   );
 
-  const approvalUpdate = vi.fn(async () => [approval]);
+  const closePendingRequest = vi.fn(async () => true);
 
   const consumer = delegatedApprovalDispatchConsumerFactory({
     delegatedApprovalRequestDAL: {
@@ -109,14 +109,15 @@ const buildConsumer = ({
       getCallbackUrl: () => "https://infisical.example.com/api/v1/delegated-approvals/callback",
       getOrIssueCallbackToken: vi.fn().mockResolvedValue("callback-token")
     },
-    approvalRequestDAL: { findById: vi.fn().mockResolvedValue(approval), update: approvalUpdate },
+    approvalReads: { findRequest: vi.fn().mockResolvedValue(approval) },
+    approvalLifecycleService: { within: () => ({ lockRequest: vi.fn(), closePendingRequest }) },
     projectDAL: { findById: vi.fn().mockResolvedValue({ id: "project-1", name: "Project", type: "secret-manager" }) },
     connectionAccessService: {
       revealMany: vi.fn().mockResolvedValue([{ id: "connection-1", orgId: ORG_ID, app: "servicenow" }])
     }
   } as never);
 
-  return { consumer, row: () => row, updateWithDetails, approvalUpdate };
+  return { consumer, row: () => row, updateWithDetails, closePendingRequest };
 };
 
 const makeEvent = (overrides?: Partial<TEvent>): TEvent => ({
@@ -201,7 +202,7 @@ describe("delegatedApprovalDispatchConsumer", () => {
 
   test("closes the request when a transient failure lands on the last attempt", async () => {
     dispatch.mockRejectedValueOnce(new Error("ServiceNow did not respond."));
-    const { consumer, row, approvalUpdate } = buildConsumer();
+    const { consumer, row, closePendingRequest } = buildConsumer();
 
     const results = await consumer.handle([makeEvent({ isFinalAttempt: true })]);
 
@@ -214,16 +215,12 @@ describe("delegatedApprovalDispatchConsumer", () => {
         statusReason: `ServiceNow did not respond. Infisical could not send this request after ${MAX_OUTBOX_ATTEMPTS} attempts and closed it. Create a new request.`
       }
     });
-    expect(approvalUpdate).toHaveBeenCalledWith(
-      { id: "req-1", status: ApprovalRequestStatus.Pending },
-      { status: ApprovalRequestStatus.Cancelled },
-      TX
-    );
+    expect(closePendingRequest).toHaveBeenCalledWith("req-1", ApprovalRequestStatus.Cancelled);
   });
 
   test("keeps a terminal failure on the last attempt resendable", async () => {
     dispatch.mockRejectedValueOnce(new UnrecoverableError("ServiceNow rejected the credentials."));
-    const { consumer, row, approvalUpdate } = buildConsumer();
+    const { consumer, row, closePendingRequest } = buildConsumer();
 
     const [result] = await consumer.handle([makeEvent({ isFinalAttempt: true })]);
 
@@ -232,7 +229,7 @@ describe("delegatedApprovalDispatchConsumer", () => {
       status: DelegatedApprovalRequestStatus.FailedDispatch,
       details: { statusReason: "ServiceNow rejected the credentials." }
     });
-    expect(approvalUpdate).not.toHaveBeenCalled();
+    expect(closePendingRequest).not.toHaveBeenCalled();
   });
 
   test("fails terminally when the approval request is no longer pending", async () => {
@@ -376,14 +373,14 @@ describe("delegatedApprovalDispatchConsumer", () => {
         details: { statusReason: RETRY_REASON },
         dispatchEventId: "event-2"
       };
-      const { consumer, row, updateWithDetails, approvalUpdate } = buildConsumer({ delegatedRequest: resent });
+      const { consumer, row, updateWithDetails, closePendingRequest } = buildConsumer({ delegatedRequest: resent });
 
       const results = await consumer.handle([makeEvent({ id: "event-1", isFinalAttempt })]);
 
       expect(results).toEqual([{ id: "event-1", status: EventResultStatus.Delivered }]);
       expect(dispatch).not.toHaveBeenCalled();
       expect(updateWithDetails).not.toHaveBeenCalled();
-      expect(approvalUpdate).not.toHaveBeenCalled();
+      expect(closePendingRequest).not.toHaveBeenCalled();
       expect(row()).toEqual(resent);
     }
   );
@@ -481,7 +478,7 @@ describe("delegatedApprovalDispatchConsumer through the outbox", () => {
 
   test("closes the request once the outbox has used up its attempts", async () => {
     dispatch.mockRejectedValue(new Error("ServiceNow did not respond."));
-    const { consumer, row, approvalUpdate } = buildConsumer({ delegatedRequest: outboxDelegatedRequest });
+    const { consumer, row, closePendingRequest } = buildConsumer({ delegatedRequest: outboxDelegatedRequest });
     const { service, rows, elapseBackoff } = buildOutbox(consumer);
 
     await service.emit([
@@ -497,7 +494,7 @@ describe("delegatedApprovalDispatchConsumer through the outbox", () => {
       await service.drain(consumer.name);
       expect(rows()[0].status).toBe(EventOutboxStatus.Retry);
       expect(row()?.status).toBe(DelegatedApprovalRequestStatus.FailedDispatch);
-      expect(approvalUpdate).not.toHaveBeenCalled();
+      expect(closePendingRequest).not.toHaveBeenCalled();
       elapseBackoff();
     }
 
@@ -506,12 +503,12 @@ describe("delegatedApprovalDispatchConsumer through the outbox", () => {
     expect(dispatch).toHaveBeenCalledTimes(MAX_OUTBOX_ATTEMPTS);
     expect(rows()[0]).toMatchObject({ status: EventOutboxStatus.Failed, attempts: MAX_OUTBOX_ATTEMPTS });
     expect(row()?.status).toBe(DelegatedApprovalRequestStatus.Failed);
-    expect(approvalUpdate).toHaveBeenCalledTimes(1);
+    expect(closePendingRequest).toHaveBeenCalledTimes(1);
   });
 
   test("lets a resend replace the event still retrying, so its last attempt neither dispatches nor closes", async () => {
     dispatch.mockRejectedValue(new Error("ServiceNow did not respond."));
-    const { consumer, row, updateWithDetails, approvalUpdate } = buildConsumer({
+    const { consumer, row, updateWithDetails, closePendingRequest } = buildConsumer({
       delegatedRequest: outboxDelegatedRequest
     });
     const { service, rows, elapseBackoff } = buildOutbox(consumer);
@@ -541,7 +538,7 @@ describe("delegatedApprovalDispatchConsumer through the outbox", () => {
     expect(dispatch).toHaveBeenCalledTimes(MAX_OUTBOX_ATTEMPTS);
     expect(rows()[0]).toMatchObject({ status: EventOutboxStatus.Delivered, attempts: MAX_OUTBOX_ATTEMPTS - 1 });
     expect(rows()[1]).toMatchObject({ status: EventOutboxStatus.Delivered, attempts: 0 });
-    expect(approvalUpdate).not.toHaveBeenCalled();
+    expect(closePendingRequest).not.toHaveBeenCalled();
     expect(row()).toMatchObject({
       status: DelegatedApprovalRequestStatus.WaitingApproval,
       providerRequestId: "snow-1",

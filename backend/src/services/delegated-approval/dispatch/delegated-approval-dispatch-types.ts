@@ -1,5 +1,6 @@
-import { ProjectType, TApprovalRequests } from "@app/db/schemas";
+import { ProjectType } from "@app/db/schemas";
 import { TAppConnection } from "@app/domains/platform/app-connections/ce/module";
+import { TApprovalRequestView } from "@app/domains/platform/approvals/ce/module";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import {
   TDelegatedApprovalDecisionReadResult,
@@ -51,5 +52,5 @@ export type TDelegatedApprovalProvider = {
 };
 
 export type TDelegatedApprovalDispatchDetailsBuilder = (
-  request: TApprovalRequests
+  request: TApprovalRequestView
 ) => TDelegatedApprovalDispatchDetails;
