@@ -43,6 +43,22 @@ export type TApprovalLifecycleTransaction = {
   // Deletes a policy a product authorized deleting: cancels its pending requests and revokes the active grants of
   // all its requests. Returns the revoked grants, for the product to undo their access in the same transaction.
   deletePolicy(policyId: string, input: { revokedByUserId: string | null }): Promise<TApprovalGrantView[]>;
+  // Locks the request until the caller commits. Code that also locks other rows for the request locks this first.
+  lockRequest(requestId: string): Promise<TApprovalRequestRecord | null>;
+  // Closes the request the caller locked, if it is still pending. False when it was not.
+  closePendingRequest(
+    requestId: string,
+    status: ApprovalRequestStatus.Cancelled | ApprovalRequestStatus.Expired
+  ): Promise<boolean>;
+  // Records a delegated approval system's decision on the pending request the caller locked, and issues the grant
+  // the type prepared for an approval. The caller runs the type's afterGrantIssued after its commit.
+  closeByDelegate(
+    requestId: string,
+    input: {
+      decision: ApprovalRequestStatus.Approved | ApprovalRequestStatus.Rejected;
+      grant: TApprovalGrantSpec | null;
+    }
+  ): Promise<{ request: TApprovalRequestRecord; grant: TApprovalGrantView | null }>;
 };
 
 export type TApprovalLifecycleService = {
@@ -107,6 +123,45 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
           }
           await stores.approvalPolicyStore.deleteById(policyId);
           return revoked;
+        }),
+      lockRequest: (requestId) =>
+        transactionRunner.run(
+          async ({ stores }) => (await stores.approvalRequestStore.findByIdForUpdate(requestId))?.toJSON() ?? null
+        ),
+      closePendingRequest: (requestId, status) =>
+        transactionRunner.run(async ({ stores }) => {
+          const request = await stores.approvalRequestStore.findByIdForUpdate(requestId);
+          if (!request?.isPending) return false;
+          const now = this.context.now();
+          if (status === ApprovalRequestStatus.Expired) request.expire(now);
+          else request.cancel();
+          const closed = await stores.approvalRequestStore.save(request);
+          await this.context.emitWithin(
+            tx,
+            status === ApprovalRequestStatus.Expired
+              ? ApprovalRequestClosure.Expired
+              : ApprovalRequestClosure.Cancelled,
+            [closed]
+          );
+          return true;
+        }),
+      closeByDelegate: (requestId, { decision, grant: spec }) =>
+        transactionRunner.run(async ({ stores }) => {
+          const request = await stores.approvalRequestStore.findByIdForUpdate(requestId);
+          if (!request) throw new EntityNotFoundError({ message: "Request not found" });
+          request.closeByDelegate(decision);
+          const closed = await stores.approvalRequestStore.save(request);
+          const grant = spec
+            ? await stores.approvalGrantStore.create(ApprovalGrant.issue(spec, closed, null, this.context.now()))
+            : null;
+          await this.context.emitWithin(
+            tx,
+            decision === ApprovalRequestStatus.Approved
+              ? ApprovalNotificationEvent.Approved
+              : ApprovalNotificationEvent.Rejected,
+            [closed]
+          );
+          return { request: closed.toJSON(), grant: grant?.toJSON() ?? null };
         })
     };
   }

@@ -22,7 +22,7 @@ import {
   TAutoApprovalConfigInput,
   TRequestableScope
 } from "../dependencies";
-import { ApprovalContext, TApprovalsPoolStores } from "../helpers/approval-context";
+import { ApprovalContext, PRIMARY, TApprovalsPoolStores } from "../helpers/approval-context";
 import { presentPolicy, TPolicyResponse } from "../helpers/presenters";
 
 export type TPolicyStepInput = {
@@ -56,6 +56,8 @@ export type TScopeConfiguration = {
 
 export type TApprovalPolicyTransaction = {
   createScopePolicy(input: TCreateApprovalPolicyInput): Promise<TApprovalPolicyView>;
+  // Reads through the caller's transaction, without a lock.
+  findPolicy(policyId: string): Promise<TApprovalPolicyView | null>;
   // Takes a share lock that a policy update waits out, for a request checked against the policy as it stands.
   lockForShare(policyId: string): Promise<TApprovalPolicyView | null>;
   // Takes the row lock an update holds; false when the policy is gone.
@@ -229,6 +231,10 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
       createScopePolicy: (input) =>
         runner.run(async ({ stores }) =>
           (await stores.approvalPolicyStore.create(ApprovalPolicy.create(input))).toJSON()
+        ),
+      findPolicy: (policyId) =>
+        runner.run(
+          async ({ stores }) => (await stores.approvalPolicyStore.findById(policyId, PRIMARY))?.toJSON() ?? null
         ),
       lockForShare: (policyId) =>
         runner.run(

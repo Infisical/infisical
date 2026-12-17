@@ -317,6 +317,13 @@ export class ApprovalRequest {
     this.currentStatus = ApprovalRequestStatus.Cancelled;
   }
 
+  // A delegated approval system (ServiceNow) decided the request. Its policy has no steps in Infisical, so nothing
+  // is recorded on one.
+  closeByDelegate(decision: ApprovalRequestStatus.Approved | ApprovalRequestStatus.Rejected): void {
+    this.assertPending();
+    this.currentStatus = decision;
+  }
+
   // Ends a request and the access it granted, pending or approved. The type decides when that is allowed.
   withdraw(): void {
     if (this.currentStatus !== ApprovalRequestStatus.Pending && this.currentStatus !== ApprovalRequestStatus.Approved) {
