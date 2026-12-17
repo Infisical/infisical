@@ -203,7 +203,8 @@ const subOrganizationPermissionSchema = z
       [OrgPermissionSubOrgActions.Edit]: z.boolean().optional(),
       [OrgPermissionSubOrgActions.Delete]: z.boolean().optional(),
       [OrgPermissionSubOrgActions.DirectAccess]: z.boolean().optional(),
-      [OrgPermissionSubOrgActions.LinkGroup]: z.boolean().optional()
+      [OrgPermissionSubOrgActions.LinkGroup]: z.boolean().optional(),
+      [OrgPermissionSubOrgActions.LinkIdentity]: z.boolean().optional()
     })
   )
   .optional();
@@ -839,7 +840,7 @@ export const ORG_PERMISSION_OBJECT: Record<string, TOrgPermissionConfig> = {
       {
         value: OrgGatewayPoolPermissionActions.EditGatewayPools,
         label: "Edit Gateway Pools",
-        description: "Update gateway pool configuration"
+        description: "Rename gateway pools and add or remove their gateways"
       },
       {
         value: OrgGatewayPoolPermissionActions.DeleteGatewayPools,
@@ -1100,6 +1101,11 @@ export const ORG_PERMISSION_OBJECT: Record<string, TOrgPermissionConfig> = {
         value: OrgPermissionSubOrgActions.LinkGroup,
         label: "Link Group",
         description: "Link organization groups to sub-organizations"
+      },
+      {
+        value: OrgPermissionSubOrgActions.LinkIdentity,
+        label: "Link Identity",
+        description: "Link organization machine identities to sub-organizations"
       }
     ]
   }

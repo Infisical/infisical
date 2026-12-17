@@ -22,7 +22,8 @@ export const IacStateVersionsSchema = z.object({
   resourceCount: z.number().default(0),
   sizeBytes: z.number().default(0),
   createdAt: z.date(),
-  updatedAt: z.date()
+  updatedAt: z.date(),
+  stackId: z.string().uuid()
 });
 
 export type TIacStateVersions = z.infer<typeof IacStateVersionsSchema>;

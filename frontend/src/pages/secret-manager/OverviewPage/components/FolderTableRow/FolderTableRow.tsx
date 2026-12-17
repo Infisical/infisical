@@ -22,6 +22,7 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { ROUTE_PATHS } from "@app/const/routes";
+import { followRowLink } from "@app/helpers/rowLink";
 import { PendingAction } from "@app/hooks/api/secretFolders/types";
 
 import { pendingActionBorderClass, pendingActionRowClass } from "../pendingActionStyles";
@@ -84,6 +85,8 @@ export const FolderTableRow = ({
   return (
     <TableRow
       linked
+      onClick={followRowLink}
+      onAuxClick={followRowLink}
       className={twMerge(
         "group hover:z-10",
         isSelected && TABLE_ROW_ACTIVE_FILTER_CLASS_NAME,
@@ -98,7 +101,6 @@ export const FolderTableRow = ({
             : "sticky left-0 z-10 bg-container transition-colors duration-75 group-hover:bg-container-hover",
           pendingActionBorderClass(pendingAction)
         )}
-        onClick={isNavigationDisabled ? undefined : () => onClick(folderName)}
       >
         <div className="flex h-full items-center justify-center [&>svg]:size-4">
           <Checkbox

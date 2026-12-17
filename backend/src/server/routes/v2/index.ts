@@ -1,6 +1,8 @@
 import { registerIdentityProjectPrivilegeV2Router, TDomains } from "@app/domains/domains";
 import {
+  registerIdentityListingV2Router,
   registerOrganizationV2Router,
+  registerOrgIdentityMembershipsRouter,
   registerUserOrganizationsRouter
 } from "@app/domains/platform/org-management/ce/module";
 import {
@@ -21,8 +23,6 @@ import { registerDeprecatedIdentityProjectRouter } from "./deprecated-identity-p
 import { registerDeprecatedProjectMembershipRouter } from "./deprecated-project-membership-router";
 import { registerDeprecatedProjectRouter } from "./deprecated-project-router";
 import { registerGatewayV2Routers } from "./gateway-routers";
-import { registerIdentityOrgRouter } from "./identity-org-router";
-import { registerIdentityRouter } from "./identity-router";
 import { registerOrgRouter } from "./organization-router";
 import { registerPkiAlertRouter } from "./pki-alert-router";
 import { registerPkiTemplatesRouter } from "./pki-templates-router";
@@ -95,12 +95,17 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
         organizationsService,
         auditLogSettingsCache: { invalidate: (orgId) => server.services.auditLogSettings.invalidateCache(orgId) }
       });
-      await orgRouter.register(registerIdentityOrgRouter);
+      await orgRouter.register(registerOrgIdentityMembershipsRouter, {
+        identityListingService: domains.orgManagement.identityListingService
+      });
     },
     { prefix: "/organizations" }
   );
 
-  await server.register(registerIdentityRouter, { prefix: "/identities" });
+  await server.register(registerIdentityListingV2Router, {
+    prefix: "/identities",
+    identityListingService: domains.orgManagement.identityListingService
+  });
 
   await server.register(registerSecretFolderRouter, { prefix: "/folders" });
   await server.register(registerSecretImportRouter, { prefix: "/secret-imports" });
@@ -109,7 +114,9 @@ export const registerV2Routes = async (server: FastifyZodProvider, { domains }: 
   await server.register(
     async (projectServer) => {
       await projectServer.register(registerDeprecatedProjectRouter);
-      await projectServer.register(registerDeprecatedIdentityProjectRouter);
+      await projectServer.register(registerDeprecatedIdentityProjectRouter, {
+        identityProjectMembershipService: domains.projectManagement.identityProjectMembershipService
+      });
       await projectServer.register(registerDeprecatedGroupProjectRouter);
       await projectServer.register(registerDeprecatedProjectMembershipRouter, {
         invitationService: domains.orgManagement.invitationService

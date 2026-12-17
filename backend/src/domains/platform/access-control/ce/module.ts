@@ -45,7 +45,7 @@ export * from "./models/rule-identity";
 export * from "./models/rule-set";
 export * from "./models/temporary-access";
 export type { TActorGrantsService, TActorGrantsTransaction } from "./services/actor-grants/service";
-export type { TActorMembership, TGrantScope, TReachableProjectsPage } from "./services/dependencies";
+export type { TActorAttribute, TActorMembership, TGrantScope, TReachableProjectsPage } from "./services/dependencies";
 export { GroupMembershipOrderBy } from "./services/dependencies";
 export type {
   TGroupMembershipFilter,
@@ -53,6 +53,7 @@ export type {
   TGroupMembershipScope,
   TGroupMembershipView
 } from "./services/dependencies";
+export type { TIdentityMembershipDetail, TIdentityMembershipScopeQuery } from "./services/dependencies";
 export type { TGroupService } from "./services/groups/service";
 export type { TGroupMemberService } from "./services/group-members/service";
 export type { TGroupMembersTransaction, TGroupMemberToAdd } from "./services/group-members/group-members-transaction";
@@ -160,6 +161,12 @@ export class AccessControlModule {
       eventEmitterService
     );
     this.privilegeService = new PrivilegeService(new PrivilegeStore(connection), transactionRunner);
-    this.membershipService = new MembershipService(membershipStore, grantStore, transactionRunner, eventEmitterService);
+    this.membershipService = new MembershipService(
+      membershipStore,
+      grantStore,
+      transactionRunner,
+      eventEmitterService,
+      new IdentityAttributeStore(connection)
+    );
   }
 }

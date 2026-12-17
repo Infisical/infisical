@@ -26,6 +26,7 @@ const facts = (overrides: Partial<TSessionServiceFacts> = {}): TSessionServiceFa
   allowedMethods: null,
   allowedPathPrefixes: null,
   allowedTools: null,
+  responsesMasked: false,
   credential: { type: "bearer", headerName: null },
   customHeaderNames: [],
   substitutions: [],
@@ -356,6 +357,7 @@ describe("a bundle service's facts", () => {
     allowedMethods: null,
     allowedPathPrefixes: null,
     allowedTools: null,
+    responseMasking: null,
     memberProvidedFields: null,
     hookId: null,
     hookMethods: null,
@@ -429,6 +431,23 @@ describe("a bundle service's facts", () => {
       'Not usable yet: the sign-in "github" uses isn\'t connected in Agent Vault or was removed. An Agent Vault admin has to sign it in, or, if it was removed, a new session is needed. The proxy refuses requests to it until then.'
     );
     expect(described.howToUse).not.toMatch(/personal values|connect their account/);
+  });
+
+  test("a service not signed in to OAuth yet is not ready, and an admin has to sign it in", () => {
+    const notSignedIn = toBundleServiceFacts(
+      row({
+        credentialType: AgentVaultCredentialType.OAuth,
+        credentialConfig: { type: AgentVaultCredentialType.OAuth, status: "not-connected", settings: {} },
+        encryptedCredential: null
+      }),
+      context()
+    );
+    expect(notSignedIn).toMatchObject({
+      personalValuesMissing: true,
+      credentialNotConnected: true,
+      credential: { type: "none" }
+    });
+    expect(describeSessionService(notSignedIn).howToUse).toMatch(/isn't connected in Agent Vault/);
   });
 
   test("a field left to members counts only once the member has set every one of them", () => {

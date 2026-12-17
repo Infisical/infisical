@@ -33,8 +33,12 @@ import {
   TInfraResource,
   TInfraResourceChange,
   TInfraRun,
+  TInfraProject,
+  TInfraScope,
   TInfraSettings,
-  TInfraProject
+  TInfraStack,
+  TInfraStackRef,
+  TInfraVariable
 } from "./types";
 
 type TApiLock =
@@ -43,15 +47,8 @@ type TApiLock =
 
 type TApiSettings = {
   projectId: string;
-  engine: InfraEngine;
-  engineVersion: string;
-  customImage: string | null;
-  customCommand: string | null;
-  workingDirectory: string;
-  autoApply: boolean;
   gatewayId: string | null;
   gatewayPoolId: string | null;
-  lock: TApiLock | null;
 };
 
 type TApiRun = {
@@ -75,6 +72,23 @@ type TApiRun = {
   startedAt: string | null;
   finishedAt: string | null;
   createdAt: string;
+};
+
+type TApiStack = {
+  id: string;
+  name: string;
+  description: string;
+  engine: InfraEngine;
+  engineVersion: string;
+  customImage: string | null;
+  customCommand: string | null;
+  workingDirectory: string;
+  autoApply: boolean;
+  branch: string | null;
+  triggerPaths: string[];
+  lock: TApiLock | null;
+  createdAt: string;
+  latestRun: TApiRun | null;
 };
 
 type TApiVariable = {
@@ -107,7 +121,6 @@ type TApiVcsConnection = {
   appConnectionId: string;
   repository: string;
   branch: string;
-  triggerPaths: string[];
   speculativePlansEnabled: boolean;
   postPlanComments: boolean;
 };
@@ -140,18 +153,28 @@ type TPlanJson = {
   }[];
 };
 
-const base = (projectId: string) => `/api/v1/iac/projects/${projectId}`;
+const projectBase = (projectId: string) => `/api/v1/iac/projects/${projectId}`;
+const stackBase = ({ projectId, stackId }: TInfraStackRef) =>
+  `${projectBase(projectId)}/stacks/${stackId}`;
+const scopeBase = ({ projectId, stackId }: TInfraScope) =>
+  stackId ? stackBase({ projectId, stackId }) : projectBase(projectId);
 
 export const infraManagerKeys = {
   project: (projectId: string) => ["infra-manager", projectId] as const,
   settings: (projectId: string) => [...infraManagerKeys.project(projectId), "settings"] as const,
-  runs: (projectId: string) => [...infraManagerKeys.project(projectId), "runs"] as const,
-  run: (projectId: string, runId: string) => [...infraManagerKeys.runs(projectId), runId] as const,
-  variables: (projectId: string) => [...infraManagerKeys.project(projectId), "variables"] as const,
-  state: (projectId: string) => [...infraManagerKeys.project(projectId), "state"] as const,
-  stateVersions: (projectId: string) =>
-    [...infraManagerKeys.project(projectId), "state-versions"] as const,
-  vcs: (projectId: string) => [...infraManagerKeys.project(projectId), "vcs"] as const
+  vcs: (projectId: string) => [...infraManagerKeys.project(projectId), "vcs"] as const,
+  stacks: (projectId: string) => [...infraManagerKeys.project(projectId), "stacks"] as const,
+  stack: ({ projectId, stackId }: TInfraStackRef) =>
+    [...infraManagerKeys.stacks(projectId), stackId] as const,
+  runs: (stack: TInfraStackRef) => [...infraManagerKeys.stack(stack), "runs"] as const,
+  run: (stack: TInfraStackRef, runId: string) => [...infraManagerKeys.runs(stack), runId] as const,
+  state: (stack: TInfraStackRef) => [...infraManagerKeys.stack(stack), "state"] as const,
+  stateVersions: (stack: TInfraStackRef) =>
+    [...infraManagerKeys.stack(stack), "state-versions"] as const,
+  variables: ({ projectId, stackId }: TInfraScope) =>
+    stackId
+      ? ([...infraManagerKeys.stack({ projectId, stackId }), "variables"] as const)
+      : ([...infraManagerKeys.project(projectId), "variables"] as const)
 };
 
 const ACTIVE_POLL_MS = 3000;
@@ -172,6 +195,38 @@ const errorMessage = (error: unknown) => {
   return typeof message === "string" && message
     ? message
     : "Couldn't load this project's infrastructure data. Try again.";
+};
+
+const STACK_NOT_FOUND = "This stack doesn't exist. It may have been deleted.";
+
+const toVariable = (variable: TApiVariable): TInfraVariable => ({
+  id: variable.id,
+  key: variable.key,
+  category: variable.category,
+  value: variable.value ?? "",
+  sensitive: variable.isSensitive,
+  hcl: variable.isHcl,
+  description: variable.description,
+  updatedAt: variable.updatedAt
+});
+
+const fetchVariables = async (scope: TInfraScope) =>
+  (await apiRequest.get<{ variables: TApiVariable[] }>(`${scopeBase(scope)}/variables`)).data
+    .variables;
+
+const stackPatch = (patch: Partial<TInfraSettings>) => {
+  const body: Record<string, unknown> = {};
+  if (patch.engine !== undefined) body.engine = patch.engine;
+  if (patch.engineVersion !== undefined) body.engineVersion = patch.engineVersion;
+  if (patch.customImage !== undefined) body.customImage = patch.customImage || null;
+  if (patch.customCommand !== undefined) body.customCommand = patch.customCommand || null;
+  if (patch.workingDirectory !== undefined) body.workingDirectory = patch.workingDirectory;
+  if (patch.autoApply !== undefined) body.autoApply = patch.autoApply;
+  if (patch.branch !== undefined) body.branch = patch.branch || null;
+  if (patch.triggerPaths !== undefined || patch.triggerMode !== undefined) {
+    body.triggerPaths = patch.triggerMode === InfraTriggerMode.Always ? [] : patch.triggerPaths;
+  }
+  return body;
 };
 // A role may read some subjects and not others: what it cannot read stays empty instead of failing every page.
 const isForbidden = (error: unknown) => isAxiosError(error) && error.response?.status === 403;
@@ -301,11 +356,11 @@ type TRunDetail = {
 
 // `previous` is the last result for this run: its log is kept and only what was added since is downloaded.
 const fetchRunDetail = async (
-  projectId: string,
+  stack: TInfraStackRef,
   runId: string,
   previous?: TRunDetail
 ): Promise<TRunDetail> => {
-  const url = `${base(projectId)}/runs/${runId}`;
+  const url = `${stackBase(stack)}/runs/${runId}`;
   const [{ data: detail }, { data: plan }] = await Promise.all([
     apiRequest.get<{ run: TApiRun }>(url),
     apiRequest.get<{ plan: TPlanJson | null }>(`${url}/plan`)
@@ -349,6 +404,9 @@ const DEFAULT_SETTINGS: TInfraSettings = {
   customCommand: "",
   executor: null,
   workingDirectory: "",
+  branch: "",
+  triggerMode: InfraTriggerMode.Always,
+  triggerPaths: [],
   autoApply: false,
   autoApplyRunTriggers: false,
   vcs: null,
@@ -393,17 +451,40 @@ export const useInfraAvailableConnections = (app: AppConnection, projectId: stri
   return isProjectUnreadable ? orgOnly : withProject;
 };
 
-export const useInfraProject = (projectId: string, detailRunId?: string): TInfraProject => {
+const stacksQueryOptions = (projectId: string) => ({
+  queryKey: infraManagerKeys.stacks(projectId),
+  queryFn: async () =>
+    (await apiRequest.get<{ stacks: TApiStack[] }>(`${projectBase(projectId)}/stacks`)).data.stacks
+});
+
+// For the navigation around a stack's pages, which needs its name and nothing else.
+export const useInfraStackName = (projectId: string, stackId: string | null) =>
+  useQuery({
+    ...stacksQueryOptions(projectId),
+    enabled: Boolean(projectId && stackId),
+    select: (stacks) => stacks.find(({ id }) => id === stackId)?.name
+  }).data;
+
+export const useInfraProject = (
+  projectId: string,
+  stackId: string | null,
+  detailRunId?: string
+): TInfraProject => {
+  const isStack = Boolean(stackId);
+  const stackRef = useMemo(() => ({ projectId, stackId: stackId ?? "" }), [projectId, stackId]);
+
   const runsQuery = useInfiniteQuery({
-    queryKey: infraManagerKeys.runs(projectId),
+    queryKey: infraManagerKeys.runs(stackRef),
     initialPageParam: 0,
     queryFn: async ({ pageParam }) =>
       (
-        await apiRequest.get<{ runs: TApiRun[]; totalCount: number }>(`${base(projectId)}/runs`, {
-          params: { limit: PAGE_SIZE, offset: pageParam }
-        })
+        await apiRequest.get<{ runs: TApiRun[]; totalCount: number }>(
+          `${stackBase(stackRef)}/runs`,
+          { params: { limit: PAGE_SIZE, offset: pageParam } }
+        )
       ).data,
     getNextPageParam: (last, pages) => nextOffset(pages.length, last.runs.length, last.totalCount),
+    enabled: isStack,
     refetchInterval: (query) =>
       query.state.data?.pages.some((page) => page.runs.some(isInfraRunActive))
         ? ACTIVE_POLL_MS
@@ -416,38 +497,50 @@ export const useInfraProject = (projectId: string, detailRunId?: string): TInfra
   );
   const hasActiveRun = apiRuns.some(isInfraRunActive);
   const latestRunMark = apiRuns[0] ? `${apiRuns[0].id}:${apiRuns[0].status}` : "";
-  const activePoll = hasActiveRun ? ACTIVE_POLL_MS : false;
 
+  const stacksQuery = useQuery({
+    ...stacksQueryOptions(projectId),
+    refetchInterval: (query) =>
+      hasActiveRun ||
+      query.state.data?.some(({ latestRun }) => latestRun && isInfraRunActive(latestRun))
+        ? ACTIVE_POLL_MS
+        : IDLE_POLL_MS
+  });
   const settingsQuery = useQuery({
     queryKey: infraManagerKeys.settings(projectId),
     queryFn: async () =>
-      (await apiRequest.get<{ settings: TApiSettings }>(`${base(projectId)}/settings`)).data
-        .settings,
-    refetchInterval: activePoll
+      (await apiRequest.get<{ settings: TApiSettings }>(`${projectBase(projectId)}/settings`)).data
+        .settings
   });
-  const variablesQuery = useQuery({
-    queryKey: infraManagerKeys.variables(projectId),
-    queryFn: async () =>
-      (await apiRequest.get<{ variables: TApiVariable[] }>(`${base(projectId)}/variables`)).data
-        .variables
+  const projectVariablesQuery = useQuery({
+    queryKey: infraManagerKeys.variables({ projectId, stackId: null }),
+    queryFn: () => fetchVariables({ projectId, stackId: null })
+  });
+  const stackVariablesQuery = useQuery({
+    queryKey: infraManagerKeys.variables(stackRef),
+    queryFn: () => fetchVariables(stackRef),
+    enabled: isStack
   });
   const stateQuery = useQuery({
-    queryKey: infraManagerKeys.state(projectId),
+    queryKey: infraManagerKeys.state(stackRef),
     queryFn: async () =>
-      (await apiRequest.get<{ state: TApiState | null }>(`${base(projectId)}/state`)).data.state
+      (await apiRequest.get<{ state: TApiState | null }>(`${stackBase(stackRef)}/state`)).data
+        .state,
+    enabled: isStack
   });
   const stateVersionsQuery = useInfiniteQuery({
-    queryKey: infraManagerKeys.stateVersions(projectId),
+    queryKey: infraManagerKeys.stateVersions(stackRef),
     initialPageParam: 0,
     queryFn: async ({ pageParam }) =>
       (
         await apiRequest.get<{ versions: TApiStateVersion[]; totalCount: number }>(
-          `${base(projectId)}/state-versions`,
+          `${stackBase(stackRef)}/state-versions`,
           { params: { limit: PAGE_SIZE, offset: pageParam } }
         )
       ).data,
     getNextPageParam: (last, pages) =>
-      nextOffset(pages.length, last.versions.length, last.totalCount)
+      nextOffset(pages.length, last.versions.length, last.totalCount),
+    enabled: isStack
   });
   const apiStateVersions = useMemo(
     () => uniqueById(stateVersionsQuery.data?.pages.flatMap((page) => page.versions) ?? []),
@@ -458,19 +551,19 @@ export const useInfraProject = (projectId: string, detailRunId?: string): TInfra
     queryFn: async () =>
       (
         await apiRequest.get<{ connection: TApiVcsConnection | null }>(
-          `${base(projectId)}/vcs-connection`
+          `${projectBase(projectId)}/vcs-connection`
         )
       ).data.connection
   });
   const detailQuery = useQuery({
-    queryKey: infraManagerKeys.run(projectId, detailRunId ?? ""),
+    queryKey: infraManagerKeys.run(stackRef, detailRunId ?? ""),
     queryFn: () =>
       fetchRunDetail(
-        projectId,
+        stackRef,
         detailRunId as string,
-        queryClient.getQueryData<TRunDetail>(infraManagerKeys.run(projectId, detailRunId ?? ""))
+        queryClient.getQueryData<TRunDetail>(infraManagerKeys.run(stackRef, detailRunId ?? ""))
       ),
-    enabled: Boolean(detailRunId),
+    enabled: isStack && Boolean(detailRunId),
     refetchInterval: (query) => {
       const status = query.state.data?.run.status;
       if (!status || isInfraRunActive({ status })) return ACTIVE_POLL_MS;
@@ -483,13 +576,13 @@ export const useInfraProject = (projectId: string, detailRunId?: string): TInfra
 
   // A run that just finished may have written state and released the lock.
   useEffect(() => {
-    if (hasActiveRun) return undefined;
+    if (!isStack || hasActiveRun) return undefined;
     // `latestRunMark` reruns this for a run that started and finished between two polls.
-    queryClient.invalidateQueries({ queryKey: infraManagerKeys.state(projectId) });
-    queryClient.invalidateQueries({ queryKey: infraManagerKeys.stateVersions(projectId) });
-    queryClient.invalidateQueries({ queryKey: infraManagerKeys.settings(projectId) });
+    queryClient.invalidateQueries({ queryKey: infraManagerKeys.state(stackRef) });
+    queryClient.invalidateQueries({ queryKey: infraManagerKeys.stateVersions(stackRef) });
+    queryClient.invalidateQueries({ queryKey: infraManagerKeys.stacks(projectId), exact: true });
     return undefined;
-  }, [hasActiveRun, latestRunMark, projectId]);
+  }, [isStack, hasActiveRun, latestRunMark, projectId, stackRef]);
 
   const { user: caller } = useUser();
   const { data: members, isError: isMembersUnavailable } = useGetWorkspaceUsers(projectId);
@@ -498,17 +591,25 @@ export const useInfraProject = (projectId: string, detailRunId?: string): TInfra
   const { data: connections } = useInfraAvailableConnections(AppConnection.GitHubIac, projectId);
 
   const failed = [
+    stacksQuery,
     settingsQuery,
     runsQuery,
-    variablesQuery,
+    projectVariablesQuery,
+    stackVariablesQuery,
     stateQuery,
     stateVersionsQuery,
     vcsQuery,
     detailQuery
   ].find((query) => query.isError && !isForbidden(query.error));
-  const loadError = failed ? errorMessage(failed.error) : null;
-  const failedSettings = [settingsQuery, vcsQuery].find((query) => query.isLoadingError);
-  const settingsLoadError = failedSettings ? errorMessage(failedSettings.error) : null;
+  const isStackMissing =
+    isStack && Boolean(stacksQuery.data) && !stacksQuery.data?.some(({ id }) => id === stackId);
+  let loadError = failed ? errorMessage(failed.error) : null;
+  if (isStackMissing) loadError = STACK_NOT_FOUND;
+  const failedSettings = [stacksQuery, settingsQuery, vcsQuery].find(
+    (query) => query.isLoadingError
+  );
+  let settingsLoadError = failedSettings ? errorMessage(failedSettings.error) : null;
+  if (isStackMissing) settingsLoadError = STACK_NOT_FOUND;
   const { fetchNextPage: fetchMoreRuns, isFetchingNextPage: isLoadingMoreRuns } = runsQuery;
   const hasMoreRuns = runsQuery.hasNextPage;
   const { fetchNextPage: fetchMoreStateVersions, isFetchingNextPage: isLoadingMoreStateVersions } =
@@ -539,56 +640,6 @@ export const useInfraProject = (projectId: string, detailRunId?: string): TInfra
         name: gateways?.find((gateway) => gateway.id === apiSettings.gatewayId)?.name ?? "Gateway"
       };
     }
-
-    let lock: TInfraSettings["lock"] = null;
-    if (apiSettings?.lock?.kind === "run") {
-      lock = {
-        heldBy: "run",
-        lockedBy: `Run ${apiSettings.lock.runId.slice(0, 8)}`,
-        lockedAt: apiSettings.lock.lockedAt,
-        reason: "Held while the run is in progress"
-      };
-    } else if (apiSettings?.lock?.kind === "user") {
-      lock = {
-        heldBy: apiSettings.lock.userId === caller?.id ? "caller" : "member",
-        lockedBy: userName(apiSettings.lock.userId, "A member"),
-        lockedAt: apiSettings.lock.lockedAt,
-        reason: apiSettings.lock.reason
-      };
-    }
-
-    const vcs = vcsQuery.data;
-    const settings: TInfraSettings = apiSettings
-      ? {
-          ...DEFAULT_SETTINGS,
-          engine: apiSettings.engine,
-          engineVersion: apiSettings.engineVersion,
-          customImage: apiSettings.customImage ?? "",
-          customCommand: apiSettings.customCommand ?? "",
-          workingDirectory: apiSettings.workingDirectory,
-          autoApply: apiSettings.autoApply,
-          executor,
-          lock,
-          vcs: vcs
-            ? {
-                provider: InfraVcsProvider.GitHub,
-                connectionId: vcs.appConnectionId,
-                connectionName:
-                  connections?.find((connection) => connection.id === vcs.appConnectionId)?.name ??
-                  "GitHub connection",
-                repository: vcs.repository,
-                branch: vcs.branch,
-                triggerMode: vcs.triggerPaths.length
-                  ? InfraTriggerMode.Paths
-                  : InfraTriggerMode.Always,
-                triggerPaths: vcs.triggerPaths,
-                tagPattern: "",
-                speculativePlansEnabled: vcs.speculativePlansEnabled,
-                postPlanComments: vcs.postPlanComments
-              }
-            : null
-        }
-      : DEFAULT_SETTINGS;
 
     const toRun = (run: TApiRun): TInfraRun => ({
       id: run.id,
@@ -626,6 +677,73 @@ export const useInfraProject = (projectId: string, detailRunId?: string): TInfra
       errorMessage: run.errorMessage ?? undefined
     });
 
+    const vcs = vcsQuery.data;
+    const toStack = (stack: TApiStack): TInfraStack => ({
+      id: stack.id,
+      name: stack.name,
+      description: stack.description,
+      engineLabel: getInfraEngineLabel({ ...stack, customImage: stack.customImage ?? "" }),
+      workingDirectory: stack.workingDirectory,
+      branch: stack.branch ?? vcs?.branch ?? "",
+      isBranchInherited: !stack.branch,
+      triggerPaths: stack.triggerPaths,
+      isLocked: Boolean(stack.lock),
+      latestRun: stack.latestRun ? toRun(stack.latestRun) : null,
+      createdAt: stack.createdAt
+    });
+    const apiStack = stacksQuery.data?.find(({ id }) => id === stackId);
+
+    let lock: TInfraSettings["lock"] = null;
+    if (apiStack?.lock?.kind === "run") {
+      lock = {
+        heldBy: "run",
+        lockedBy: `Run ${apiStack.lock.runId.slice(0, 8)}`,
+        lockedAt: apiStack.lock.lockedAt,
+        reason: "Held while the run is in progress"
+      };
+    } else if (apiStack?.lock?.kind === "user") {
+      lock = {
+        heldBy: apiStack.lock.userId === caller?.id ? "caller" : "member",
+        lockedBy: userName(apiStack.lock.userId, "A member"),
+        lockedAt: apiStack.lock.lockedAt,
+        reason: apiStack.lock.reason
+      };
+    }
+
+    const settings: TInfraSettings = {
+      ...DEFAULT_SETTINGS,
+      ...(apiStack
+        ? {
+            engine: apiStack.engine,
+            engineVersion: apiStack.engineVersion,
+            customImage: apiStack.customImage ?? "",
+            customCommand: apiStack.customCommand ?? "",
+            workingDirectory: apiStack.workingDirectory,
+            branch: apiStack.branch ?? "",
+            triggerMode: apiStack.triggerPaths.length
+              ? InfraTriggerMode.Paths
+              : InfraTriggerMode.Always,
+            triggerPaths: apiStack.triggerPaths,
+            autoApply: apiStack.autoApply
+          }
+        : {}),
+      executor,
+      lock,
+      vcs: vcs
+        ? {
+            provider: InfraVcsProvider.GitHub,
+            connectionId: vcs.appConnectionId,
+            connectionName:
+              connections?.find((connection) => connection.id === vcs.appConnectionId)?.name ??
+              "GitHub connection",
+            repository: vcs.repository,
+            branch: vcs.branch,
+            speculativePlansEnabled: vcs.speculativePlansEnabled,
+            postPlanComments: vcs.postPlanComments
+          }
+        : null
+    };
+
     let runs = apiRuns.map(toRun);
     const detail = detailQuery.data;
     if (detail) {
@@ -643,14 +761,21 @@ export const useInfraProject = (projectId: string, detailRunId?: string): TInfra
         : [detailed, ...runs];
     }
 
+    const stacks = (stacksQuery.data ?? []).map(toStack);
+    const projectVariables = (projectVariablesQuery.data ?? []).map(toVariable);
+    const stackVariables = (stackVariablesQuery.data ?? []).map(toVariable);
     const state = stateQuery.data;
     return {
       projectId,
+      stackId,
+      stack: stacks.find(({ id }) => id === stackId) ?? null,
+      stacks,
       isPending:
+        stacksQuery.isPending ||
         settingsQuery.isPending ||
         vcsQuery.isPending ||
-        runsQuery.isPending ||
-        (Boolean(detailRunId) && detailQuery.isPending),
+        (isStack && runsQuery.isPending) ||
+        (isStack && Boolean(detailRunId) && detailQuery.isPending),
       loadError,
       settingsLoadError,
       runs,
@@ -678,22 +803,25 @@ export const useInfraProject = (projectId: string, detailRunId?: string): TInfra
       })),
       resourceCount: state?.version.resourceCount,
       outputs: state?.outputs ?? [],
-      variables: (variablesQuery.data ?? []).map((variable) => ({
-        id: variable.id,
-        key: variable.key,
-        category: variable.category,
-        value: variable.value ?? "",
-        sensitive: variable.isSensitive,
-        hcl: variable.isHcl,
-        description: variable.description,
-        updatedAt: variable.updatedAt
-      })),
+      variables: isStack ? stackVariables : projectVariables,
+      inheritedVariables: isStack
+        ? projectVariables.map((variable) => ({
+            ...variable,
+            isOverridden: stackVariables.some(
+              (own) => own.category === variable.category && own.key === variable.key
+            )
+          }))
+        : [],
       credentials: [],
       settings
     };
   }, [
     projectId,
+    stackId,
+    isStack,
     detailRunId,
+    stacksQuery.data,
+    stacksQuery.isPending,
     settingsQuery.data,
     settingsQuery.isPending,
     apiRuns,
@@ -710,7 +838,8 @@ export const useInfraProject = (projectId: string, detailRunId?: string): TInfra
     caller?.id,
     detailQuery.data,
     detailQuery.isPending,
-    variablesQuery.data,
+    projectVariablesQuery.data,
+    stackVariablesQuery.data,
     stateQuery.data,
     apiStateVersions,
     vcsQuery.data,
@@ -725,48 +854,75 @@ export const useInfraProject = (projectId: string, detailRunId?: string): TInfra
 const refresh = (projectId: string) =>
   queryClient.invalidateQueries({ queryKey: infraManagerKeys.project(projectId) });
 
-const runAction = async (projectId: string, runId: string, action: string) => {
-  await apiRequest.post(`${base(projectId)}/runs/${runId}/${action}`, {});
-  await refresh(projectId);
+const runAction = async (stack: TInfraStackRef, runId: string, action: string) => {
+  await apiRequest.post(`${stackBase(stack)}/runs/${runId}/${action}`, {});
+  await refresh(stack.projectId);
 };
 
 export const infraManagerActions: TInfraManagerActions = {
-  startRun: async ({ projectId, message, kind }) => {
-    const { data } = await apiRequest.post<{ run: TApiRun }>(`${base(projectId)}/runs`, {
-      kind,
-      message: message || undefined
-    });
+  createStack: async (projectId, { name, description }) => {
+    const { data } = await apiRequest.post<{ stack: TApiStack }>(
+      `${projectBase(projectId)}/stacks`,
+      { name, description }
+    );
     await refresh(projectId);
-    return { id: data.run.id } as TInfraRun;
+    // The list is read from a replica, which may not have the new stack yet. Its page must not report it missing.
+    queryClient.setQueryData<TApiStack[]>(infraManagerKeys.stacks(projectId), (stacks) =>
+      stacks && !stacks.some(({ id }) => id === data.stack.id)
+        ? [...stacks, { ...data.stack, latestRun: null }]
+        : stacks
+    );
+    return { id: data.stack.id };
   },
-  confirmRun: (projectId, runId) => runAction(projectId, runId, "confirm"),
-  discardRun: (projectId, runId) => runAction(projectId, runId, "discard"),
-  cancelRun: (projectId, runId) => runAction(projectId, runId, "cancel"),
-  retryRun: async (projectId, runId) => {
+  updateStack: async (stack, patch) => {
+    await apiRequest.patch(stackBase(stack), patch);
+    await refresh(stack.projectId);
+  },
+  deleteStack: async (stack) => {
+    await apiRequest.delete(stackBase(stack));
+    // The page that deleted the stack is still mounted on it, so refetching its queries would 404.
+    await queryClient.invalidateQueries({
+      queryKey: infraManagerKeys.stacks(stack.projectId),
+      exact: true
+    });
+    queryClient.removeQueries({ queryKey: infraManagerKeys.stack(stack) });
+  },
+  startRun: async ({ projectId, stackId, message, kind }) => {
     const { data } = await apiRequest.post<{ run: TApiRun }>(
-      `${base(projectId)}/runs/${runId}/retry`,
-      {}
+      `${stackBase({ projectId, stackId })}/runs`,
+      { kind, message: message || undefined }
     );
     await refresh(projectId);
     return { id: data.run.id } as TInfraRun;
   },
-  lock: async (projectId, _lockedBy, reason) => {
-    await apiRequest.post(`${base(projectId)}/state/lock`, { reason });
-    await refresh(projectId);
+  confirmRun: (stack, runId) => runAction(stack, runId, "confirm"),
+  discardRun: (stack, runId) => runAction(stack, runId, "discard"),
+  cancelRun: (stack, runId) => runAction(stack, runId, "cancel"),
+  retryRun: async (stack, runId) => {
+    const { data } = await apiRequest.post<{ run: TApiRun }>(
+      `${stackBase(stack)}/runs/${runId}/retry`,
+      {}
+    );
+    await refresh(stack.projectId);
+    return { id: data.run.id } as TInfraRun;
   },
-  unlock: async (projectId, { force }) => {
-    await apiRequest.post(`${base(projectId)}/state/unlock`, { force });
-    await refresh(projectId);
+  lock: async (stack, _lockedBy, reason) => {
+    await apiRequest.post(`${stackBase(stack)}/state/lock`, { reason });
+    await refresh(stack.projectId);
   },
-  importState: async (projectId, file) => {
+  unlock: async (stack, { force }) => {
+    await apiRequest.post(`${stackBase(stack)}/state/unlock`, { force });
+    await refresh(stack.projectId);
+  },
+  importState: async (stack, file) => {
     // Sent as the file's own bytes: the server stores exactly what it receives.
-    await apiRequest.post(`${base(projectId)}/state-versions`, file, {
+    await apiRequest.post(`${stackBase(stack)}/state-versions`, file, {
       headers: { "Content-Type": "application/json" },
       transformRequest: (data) => data
     });
-    await refresh(projectId);
+    await refresh(stack.projectId);
   },
-  upsertVariable: async (projectId, variable) => {
+  upsertVariable: async (scope, variable) => {
     const body = {
       key: variable.key,
       category: variable.category,
@@ -777,47 +933,40 @@ export const infraManagerActions: TInfraManagerActions = {
     if (variable.id) {
       // A sensitive value is never sent back to the browser, so an empty one means "keep what is stored".
       const keepsValue = variable.sensitive && variable.value === "";
-      await apiRequest.patch(`${base(projectId)}/variables/${variable.id}`, {
+      await apiRequest.patch(`${scopeBase(scope)}/variables/${variable.id}`, {
         ...body,
         ...(keepsValue ? {} : { value: variable.value })
       });
     } else {
-      await apiRequest.post(`${base(projectId)}/variables`, { ...body, value: variable.value });
+      await apiRequest.post(`${scopeBase(scope)}/variables`, { ...body, value: variable.value });
     }
-    await refresh(projectId);
+    await refresh(scope.projectId);
   },
-  deleteVariable: async (projectId, variableId) => {
-    await apiRequest.delete(`${base(projectId)}/variables/${variableId}`);
-    await refresh(projectId);
+  deleteVariable: async (scope, variableId) => {
+    await apiRequest.delete(`${scopeBase(scope)}/variables/${variableId}`);
+    await refresh(scope.projectId);
   },
-  updateSettings: async (projectId, patch) => {
-    const { vcs, executor, lock: _lock, stateBackend: _backend, ...rest } = patch;
-    const settingsPatch: Record<string, unknown> = {};
-    if (rest.engine !== undefined) settingsPatch.engine = rest.engine;
-    if (rest.engineVersion !== undefined) settingsPatch.engineVersion = rest.engineVersion;
-    if (rest.customImage !== undefined) settingsPatch.customImage = rest.customImage || null;
-    if (rest.customCommand !== undefined) settingsPatch.customCommand = rest.customCommand || null;
-    if (rest.workingDirectory !== undefined) settingsPatch.workingDirectory = rest.workingDirectory;
-    if (rest.autoApply !== undefined) settingsPatch.autoApply = rest.autoApply;
-    if (executor !== undefined) {
-      settingsPatch.gatewayId = executor?.gatewayPoolId ? null : (executor?.gatewayId ?? null);
-      settingsPatch.gatewayPoolId = executor?.gatewayPoolId ?? null;
-    }
-    if (vcs === null) await apiRequest.delete(`${base(projectId)}/vcs-connection`);
+  updateSettings: async ({ projectId, stackId }, patch) => {
+    const { vcs, executor } = patch;
+    if (vcs === null) await apiRequest.delete(`${projectBase(projectId)}/vcs-connection`);
     if (vcs) {
-      await apiRequest.put(`${base(projectId)}/vcs-connection`, {
+      await apiRequest.put(`${projectBase(projectId)}/vcs-connection`, {
         appConnectionId: vcs.connectionId,
         repository: vcs.repository,
         branch: vcs.branch,
-        triggerPaths: vcs.triggerMode === InfraTriggerMode.Paths ? vcs.triggerPaths : [],
         speculativePlansEnabled: vcs.speculativePlansEnabled,
         postPlanComments: vcs.postPlanComments
       });
     }
-    // The repository is saved first: it is the call a provider can refuse, and a refused save must not leave a new
-    // working directory behind with the old repository.
-    if (Object.keys(settingsPatch).length) {
-      await apiRequest.patch(`${base(projectId)}/settings`, settingsPatch);
+    if (executor !== undefined) {
+      await apiRequest.patch(`${projectBase(projectId)}/settings`, {
+        gatewayId: executor?.gatewayPoolId ? null : (executor?.gatewayId ?? null),
+        gatewayPoolId: executor?.gatewayPoolId ?? null
+      });
+    }
+    const stack = stackPatch(patch);
+    if (stackId && Object.keys(stack).length) {
+      await apiRequest.patch(stackBase({ projectId, stackId }), stack);
     }
     await refresh(projectId);
   }

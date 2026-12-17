@@ -1,6 +1,6 @@
 import { CertificateStatus } from "@aws-sdk/client-acm";
 
-import { AWSRegion } from "@app/services/app-connection/app-connection-enums";
+import { AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { CrlReason } from "@app/services/certificate/certificate-types";
 
 import { CaStatus, CaType } from "../certificate-authority-enums";

@@ -1,8 +1,10 @@
 import { TCertificateRequests } from "@app/db/schemas";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import {
+  TConnectionAccessService,
+  ZEROSSL_ERROR_CODES,
+  ZeroSslApiError
+} from "@app/domains/platform/app-connections/ce/module";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { ZEROSSL_ERROR_CODES, ZeroSslApiError } from "@app/services/app-connection/zerossl";
 import {
   CertificateIssuanceOperation,
   CertificateRequestStatus
@@ -50,8 +52,7 @@ export type TZeroSslCertificateRequestServiceDep = {
 
 export type TProcessZeroSslRequestDeps = {
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  kmsDataKeyService: TKmsDataKeyService;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   certificateRequestDAL: Pick<
     TCertificateRequestDALFactory,
     "findByIdForUpdate" | "attachCertificateIfUnlinked" | "updateMetadataIfPending" | "setPendingMessage"
@@ -78,7 +79,7 @@ export type TProcessZeroSslRequestResult =
 
 const getOrCreateClient = async (
   request: TCertificateRequests,
-  deps: Pick<TProcessZeroSslRequestDeps, "certificateAuthorityDAL" | "appConnectionDAL" | "kmsDataKeyService">,
+  deps: Pick<TProcessZeroSslRequestDeps, "certificateAuthorityDAL" | "connectionAccessService">,
   clientCache?: Map<string, TZeroSslApiClient>
 ): Promise<TZeroSslApiClient> => {
   if (!request.caId) {
@@ -90,8 +91,7 @@ const getOrCreateClient = async (
   const { client } = await getZeroSslClientForCa({
     caId: request.caId,
     certificateAuthorityDAL: deps.certificateAuthorityDAL,
-    appConnectionDAL: deps.appConnectionDAL,
-    kmsDataKeyService: deps.kmsDataKeyService
+    connectionAccessService: deps.connectionAccessService
   });
   clientCache?.set(request.caId, client);
   return client;

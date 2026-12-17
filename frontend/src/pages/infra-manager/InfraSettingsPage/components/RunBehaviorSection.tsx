@@ -9,15 +9,15 @@ import {
   CardHeader,
   CardTitle
 } from "@app/components/v3";
-import { useProject } from "@app/context";
 import { infraManagerActions, useInfraProject } from "@app/hooks/api/infraManager";
 
 import { runInfraAction } from "../../components/runInfraAction";
+import { useInfraScope } from "../../components/useInfraScope";
 import { ToggleRow } from "./SettingRow";
 
 export const RunBehaviorSection = () => {
-  const { projectId } = useProject();
-  const { settings } = useInfraProject(projectId);
+  const scope = useInfraScope();
+  const { settings } = useInfraProject(scope.projectId, scope.stackId);
   const [autoApply, setAutoApply] = useState(settings.autoApply);
 
   return (
@@ -43,7 +43,7 @@ export const RunBehaviorSection = () => {
           isDisabled={autoApply === settings.autoApply}
           onClick={() =>
             runInfraAction(
-              infraManagerActions.updateSettings(projectId, { autoApply }),
+              infraManagerActions.updateSettings(scope, { autoApply }),
               "Run behavior saved",
               "Couldn't save run behavior"
             )

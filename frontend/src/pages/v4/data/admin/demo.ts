@@ -134,6 +134,7 @@ const organization = (id: string, name: string, slug: string, createdAt: string)
   defaultMembershipRole: "member",
   enforceMfa: false,
   ssoMfaTrust: SsoMfaTrust.None,
+  trustSsoEmails: false,
   shouldUseNewPrivilegeSystem: true,
   userRole: "admin",
   userJoinedAt: createdAt,

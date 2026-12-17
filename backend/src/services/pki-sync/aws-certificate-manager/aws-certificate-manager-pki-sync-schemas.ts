@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider, AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { openApiHidden } from "@app/server/lib/schemas";
-import { AppConnection, AWSRegion } from "@app/services/app-connection/app-connection-enums";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
 import { buildCertificateNameSchemaTestName } from "@app/services/pki-sync/pki-sync-certificate-name-fns";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
@@ -90,7 +90,7 @@ export const UpdateAwsCertificateManagerPkiSyncSchema = z.object({
 
 export const AwsCertificateManagerPkiSyncListItemSchema = z.object({
   name: z.literal("AWS Certificate Manager"),
-  connection: z.literal(AppConnection.AWS),
+  connection: z.literal(AppConnectionProvider.AWS),
   destination: z.literal(PkiSync.AwsCertificateManager),
   canImportCertificates: z.literal(false),
   canRemoveCertificates: z.literal(true)

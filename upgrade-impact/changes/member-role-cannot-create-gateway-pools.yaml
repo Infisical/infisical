@@ -1,0 +1,5 @@
+category: breaking
+impactLevel: medium
+title: The Member role can no longer create gateway pools
+description: POST /api/v1/gateway-pools now returns a 403 for users and machine identities with the built-in Member organization role. Members can still list gateway pools and attach them to resources, and pools they created in the previous version stay in place.
+action: Give users or machine identities that create gateway pools a custom organization role with Create Gateway Pools, and Edit Gateway Pools to add gateways to them. Custom roles copied from Member keep the permission until you remove it.

@@ -1,5 +1,0 @@
-category: breaking
-impactLevel: low
-title: IP address SANs must be valid addresses
-description: Certificate requests, renewals and profile default SANs with an IP address SAN that isn't a valid IPv4 or IPv6 address, such as `2001:db8::99zz` or `fe80::1%eth0`, now fail with a 400 instead of being signed as a different address. Valid addresses are written in their standard form, so `010.000.000.001` is issued as `10.0.0.1`, as before.
-action: Send IP address SANs as plain IPv4 or IPv6 addresses, without zone IDs.

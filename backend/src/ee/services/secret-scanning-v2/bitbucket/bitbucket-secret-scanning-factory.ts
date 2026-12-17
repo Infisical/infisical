@@ -1,6 +1,7 @@
 import { join } from "path";
 import RE2 from "re2";
 
+import { BitbucketClient, TBitbucketConnection } from "@app/domains/platform/app-connections/ce/module";
 import { SecretScanningFindingSeverity } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
 import {
   assertProviderRepositorySizeWithinLimit,
@@ -29,11 +30,6 @@ import { request } from "@app/lib/config/request";
 import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { BasicRepositoryRegex } from "@app/lib/regex";
-import {
-  getBitbucketUser,
-  listBitbucketRepositories,
-  TBitbucketConnection
-} from "@app/services/app-connection/bitbucket";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
 import {
@@ -152,7 +148,7 @@ export const BitbucketSecretScanningFactory = () => {
       config: { workspaceSlug }
     } = dataSource;
 
-    const repos = await listBitbucketRepositories(connection, workspaceSlug);
+    const repos = await new BitbucketClient(connection).listRepositories(workspaceSlug);
 
     return repos.map(({ full_name, uuid }) => ({
       name: full_name,
@@ -177,7 +173,7 @@ export const BitbucketSecretScanningFactory = () => {
       throw new Error("Invalid Bitbucket repository name");
     }
 
-    const { username } = await getBitbucketUser({ email, apiToken });
+    const { username } = await new BitbucketClient(dataSource.connection).getUser();
 
     // Checked before the clone: measuring afterwards means the network, wall clock and ephemeral
     // disk have already been spent. Bitbucket reports `size` in bytes.
@@ -288,7 +284,9 @@ export const BitbucketSecretScanningFactory = () => {
                 headers: {
                   Authorization: authHeader
                 },
-                responseType: "text"
+                responseType: "text",
+                // A file's diff can legitimately exceed the default response cap, and failing on it drops the whole push's findings.
+                maxContentLength: -1
               }
             );
 

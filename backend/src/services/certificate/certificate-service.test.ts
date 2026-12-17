@@ -2,7 +2,7 @@ import { AsnConvert } from "@peculiar/asn1-schema";
 import { AlgorithmIdentifier, Certificate } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 import { Knex } from "knex";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 import {
   ApplicationCertificatePermissionActions,
@@ -12,6 +12,7 @@ import type { TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { Identity } from "@app/domains/platform/machine-identities/ce/module";
 import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { COMPOSITE_COMBINATIONS, generateCompositeKeyPair } from "@app/lib/crypto/pqc/composite";
@@ -47,6 +48,19 @@ vi.mock("@app/lib/config/env", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@app/lib/config/env")>();
   return { ...actual, getConfig: () => ({ ...actual.getConfig(), isCloud: false }) };
 });
+
+const deployBot = () =>
+  Identity.restore({
+    id: "identity-1",
+    name: "deploy-bot",
+    orgId: "org-1",
+    projectId: null,
+    hasDeleteProtection: false,
+    authMethod: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    version: "1"
+  });
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
@@ -197,7 +211,7 @@ describe("certificateService.deleteCert", () => {
   });
 });
 
-type TMock = ReturnType<typeof vi.fn>;
+type TMock = Mock<(...args: never[]) => unknown>;
 
 // Revocation and deletion open, refuse and replace approval requests through the same code, so they share these rules.
 type TPermissionRules = { action: string | string[]; subject: string }[];
@@ -675,7 +689,7 @@ describe("certificate deletion behind an approval policy", () => {
     requesterEmail: "requester@example.com",
     machineIdentityId: null,
     policyId: "policy-1",
-    requestData: { version: 1, requestData: deletionRequestData }
+    requestData: { version: "1", requestData: deletionRequestData }
   } as unknown as TApprovalRequest;
 
   type TAuditLog = { event: { type: EventType; metadata: Record<string, unknown> } };
@@ -717,7 +731,7 @@ describe("certificate deletion behind an approval policy", () => {
           type: ApprovalPolicyType.CertDeletion,
           requesterName: "Grace Hopper",
           requesterEmail: "grace@example.com",
-          requestData: { version: 1, requestData: deletionRequestData },
+          requestData: { version: "1", requestData: deletionRequestData },
           ...data
         }
       ]),
@@ -752,7 +766,7 @@ describe("certificate deletion behind an approval policy", () => {
           identityIds: new Set(identityIds)
         }))
     };
-    const identityDAL = { findById: vi.fn().mockResolvedValue({ id: "identity-1", name: "deploy-bot" }) };
+    const machineIdentityService = { findById: vi.fn().mockResolvedValue(deployBot()) };
     const actorContextService = {
       forPrincipal: vi.fn().mockImplementation(async ({ principal, orgId }: { principal: unknown; orgId: string }) => ({
         principal,
@@ -784,7 +798,7 @@ describe("certificate deletion behind an approval policy", () => {
       pkiSyncQueue,
       resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]) },
       userDAL,
-      identityDAL,
+      machineIdentityService,
       actorContextService,
       orgDAL,
       usageMeteringService,
@@ -796,7 +810,7 @@ describe("certificate deletion behind an approval policy", () => {
     return {
       service: certificateServiceFactory(deps),
       userDAL,
-      identityDAL,
+      machineIdentityService,
       actorContextService,
       orgDAL,
       applicationPermissionService,
@@ -2026,7 +2040,7 @@ describe("certificate revocation behind an approval policy", () => {
     requesterEmail: "requester@example.com",
     machineIdentityId: null,
     requestData: {
-      version: 1,
+      version: "1",
       requestData: {
         certificateId: "cert-1",
         serialNumber: applicationCertificate.serialNumber,
@@ -2103,7 +2117,7 @@ describe("certificate revocation behind an approval policy", () => {
           identityIds: new Set(identityIds)
         }))
     };
-    const identityDAL = { findById: vi.fn().mockResolvedValue({ id: "identity-1", name: "deploy-bot" }) };
+    const machineIdentityService = { findById: vi.fn().mockResolvedValue(deployBot()) };
     const actorContextService = {
       forPrincipal: vi.fn().mockImplementation(async ({ principal, orgId }: { principal: unknown; orgId: string }) => ({
         principal,
@@ -2136,7 +2150,7 @@ describe("certificate revocation behind an approval policy", () => {
       resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]) },
       signerDAL,
       userDAL,
-      identityDAL,
+      machineIdentityService,
       actorContextService,
       orgDAL,
       usageMeteringService: { emit: vi.fn() },
@@ -2149,7 +2163,7 @@ describe("certificate revocation behind an approval policy", () => {
     return {
       service: certificateServiceFactory(deps),
       userDAL,
-      identityDAL,
+      machineIdentityService,
       actorContextService,
       orgDAL,
       applicationPermissionService,
@@ -2220,6 +2234,44 @@ describe("certificate revocation behind an approval policy", () => {
 
       await expect(ctx.service.revokeCert(revokeRequest)).rejects.toThrow("is already revoked.");
       expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+    });
+
+    describe("from a Google Cloud CA Service CA", () => {
+      const gcpCasCa = (tier: string) => ({
+        ...externalCa,
+        name: "gcp-cas",
+        externalCa: {
+          id: "external-ca-1",
+          type: CaType.GCP_CAS,
+          configuration: { caPoolName: "projects/my-project/locations/us-central1/caPools/my-pool", tier }
+        }
+      });
+
+      it("refuses a DevOps tier pool's certificate before opening a request or calling Google", async () => {
+        const ctx = buildRevocationService({ ca: gcpCasCa("devops") });
+
+        await expect(ctx.service.revokeCert(revokeRequest)).rejects.toThrow(
+          new BadRequestError({
+            message:
+              "Certificates issued from a DevOps tier pool can't be revoked. Google Cloud CA Service supports revoking only in Enterprise tier pools."
+          })
+        );
+        expect(ctx.approvalPolicyService.createRequestFromPolicy).not.toHaveBeenCalled();
+        expect(ctx.certificateAuthorityService.revokeCertificate).not.toHaveBeenCalled();
+        expect(ctx.storedCertificate().status).toBe(CertStatus.ACTIVE);
+      });
+
+      it("revokes an Enterprise tier pool's certificate at Google", async () => {
+        const ctx = buildRevocationService({ ca: gcpCasCa("enterprise") });
+        ctx.approvalPolicyService.matchPolicy.mockResolvedValue(null);
+
+        const result = await ctx.service.revokeCert(revokeRequest);
+
+        expect(result.status).toBe(CertificateRevocationStatus.Revoked);
+        expect(ctx.certificateAuthorityService.revokeCertificate).toHaveBeenCalledWith(
+          expect.objectContaining({ caId: "ca-1", reason: CrlReason.KEY_COMPROMISE })
+        );
+      });
     });
 
     it("refuses a certificate a code signing signer uses, even while the replica hasn't seen the signer", async () => {
@@ -3193,7 +3245,7 @@ describe("certificate revocation behind an approval policy", () => {
       const { requestData } = approvedRevocation.requestData as { requestData: Record<string, unknown> };
       const unnamedRevocation = {
         ...approvedRevocation,
-        requestData: { version: 1, requestData: { ...requestData, commonName: "" } }
+        requestData: { version: "1", requestData: { ...requestData, commonName: "" } }
       } as unknown as TApprovalRequest;
 
       await ctx.service.revokeApprovedCertificate(unnamedRevocation);
@@ -3528,7 +3580,7 @@ describe("certificateService.getCert status changes", () => {
       certificateDAL,
       certificateRequestDAL,
       userDAL,
-      identityDAL: { findById: vi.fn() },
+      machineIdentityService: { findById: vi.fn() },
       projectDAL: { findById: vi.fn().mockResolvedValue({ id: "project-1", orgId: "org-1" }) },
       resourceMetadataDAL: { find: vi.fn().mockResolvedValue([]) },
       projectPermissionService: {

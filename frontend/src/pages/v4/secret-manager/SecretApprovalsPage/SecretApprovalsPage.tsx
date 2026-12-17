@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { Stack } from "@infisical/cipher/ui/layout";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Tabs } from "@infisical/cipher/ui/tabs";
@@ -105,6 +106,19 @@ const SecretApprovalsPageContent = () => {
     <Stack gap={24}>
       <PageHeader
         title="Approval workflows"
+        badges={
+          tab === TabSection.ResourceApprovalRequests ? (
+            <DocumentationLink
+              href="https://infisical.com/docs/documentation/platform/access-controls/access-requests"
+              subject="access requests"
+            />
+          ) : (
+            <DocumentationLink
+              href="https://infisical.com/docs/documentation/platform/pr-workflows"
+              subject="approval workflows"
+            />
+          )
+        }
         description="Require review before secrets change in sensitive environments and folders."
         tabs={
           <Tabs

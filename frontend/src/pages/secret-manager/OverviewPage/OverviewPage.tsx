@@ -33,6 +33,7 @@ import {
   DownloadIcon,
   EyeIcon,
   EyeOffIcon,
+  FileTextIcon,
   GitCommitIcon,
   InfoIcon,
   LockIcon,
@@ -79,6 +80,7 @@ import { RotateSecretRotationV2Modal } from "@app/components/secret-rotations-v2
 import { ViewSecretRotationV2GeneratedCredentialsModal } from "@app/components/secret-rotations-v2/ViewSecretRotationV2GeneratedCredentials";
 import { CreateSecretSyncModal } from "@app/components/secret-syncs";
 import { CommitHistorySheet } from "@app/components/secrets/CommitHistorySheet";
+import { OverviewFileDrop } from "@app/components/secrets/OverviewFileDrop";
 import {
   Alert,
   AlertDialog,
@@ -1946,6 +1948,19 @@ const OverviewPageContent = () => {
     });
   };
 
+  const enterFolder = (path: string) => {
+    setSearchFilter("");
+    return navigate({
+      search: (prev) => ({
+        ...prev,
+        secretPath: `${secretPath === "/" ? "" : secretPath}/${path}`
+      })
+    }).then(() => {
+      setFilter(DEFAULT_FILTER_STATE);
+      setSearchFilter("");
+    });
+  };
+
   const handleFolderCreate = async (folderName: string, description: string | null) => {
     const flow = {
       action: "create" as const,
@@ -1953,6 +1968,7 @@ const OverviewPageContent = () => {
       source: "form" as const
     };
     const attempt = overviewTelemetry.startFlow(flow);
+    const { location } = router.state;
     const promises = visibleEnvs
       .map((env) => {
         const environment = env.slug;
@@ -1998,6 +2014,9 @@ const OverviewPageContent = () => {
         type: "success",
         text: "Successfully created folder"
       });
+      if (router.state.location === location && responseCount === promises.length) {
+        await enterFolder(folderName);
+      }
     } else {
       createNotification({
         type: "error",
@@ -3565,16 +3584,7 @@ const OverviewPageContent = () => {
       resourceType: "folder"
     });
 
-    setSearchFilter("");
-    navigate({
-      search: (prev) => ({
-        ...prev,
-        secretPath: `${routerSearch.secretPath === "/" ? "" : routerSearch.secretPath}/${path}`
-      })
-    }).then(() => {
-      setFilter(DEFAULT_FILTER_STATE);
-      setSearchFilter("");
-    });
+    enterFolder(path);
   };
 
   const handleClearTags = useCallback(() => {
@@ -4307,6 +4317,32 @@ const OverviewPageContent = () => {
   return withOverviewTelemetry(
     overviewTelemetry,
     <div className="mx-auto flex max-w-8xl flex-col">
+      <OverviewFileDrop
+        disabled={
+          isOverviewPending ||
+          isOverviewError ||
+          !visibleEnvs.length ||
+          popUp.importSecrets.isOpen ||
+          !canCreateSecrets
+        }
+        onFile={(file) => {
+          overviewTelemetry.flow({
+            action: "import",
+            resourceType: "mixed",
+            source: "drop",
+            phase: "input-received"
+          });
+          setImportSecretsInitialFile(file);
+          handlePopUpOpen("importSecrets");
+        }}
+      >
+        <div className="pointer-events-none fixed inset-0 z-50 grid animate-in place-items-center bg-black/50 p-4 duration-150 fade-in-0">
+          <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-popover px-8 py-6 text-foreground shadow-md">
+            <FileTextIcon className="size-6 text-muted" />
+            <p className="text-sm font-medium">Drop to import secrets</p>
+          </div>
+        </div>
+      </OverviewFileDrop>
       <PageTitle title={t("dashboard.title")} />
       <meta property="og:title" content={String(t("dashboard.og-title"))} />
       <meta name="og:description" content={String(t("dashboard.og-description"))} />
@@ -5338,16 +5374,6 @@ const OverviewPageContent = () => {
                                 source: "empty-state"
                               });
                               setImportSecretsInitialStep(step);
-                              handlePopUpOpen("importSecrets");
-                            }}
-                            onImportFile={(file) => {
-                              overviewTelemetry.flow({
-                                action: "import",
-                                resourceType: "mixed",
-                                source: "drop",
-                                phase: "input-received"
-                              });
-                              setImportSecretsInitialFile(file);
                               handlePopUpOpen("importSecrets");
                             }}
                             onAddSecret={() => {

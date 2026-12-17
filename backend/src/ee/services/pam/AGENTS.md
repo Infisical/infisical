@@ -202,8 +202,11 @@ template's `settings` column, not `policies`. Both are edited on the template de
 on (`resolveAccessControls`), `assertCanCreateRequest` rejects longer requests, and `postApprovalTxRoutine`
 clamps every grant, break glass included, to the template's current max.
 
-**Output masking fails closed**: an older gateway would silently ignore the rule, so
-`assertGatewayEnforcesOutputMasking` refuses the session unless the gateway advertises `outputMasking`. A new
+**Output masking and Max Rows Returned fail closed**: an older gateway would silently ignore the rules, so
+`assertGatewayEnforcesResultPolicies` refuses the session unless the gateway advertises every capability
+`resultPolicyGatewayOptions` requires (`outputMasking`; `columnMasking` for column rules and for any Snowflake or
+MongoDB masking; `maxRowsReturned`). Column rules match a value's source column (Postgres table OID, Snowflake
+`rowtype` table), not its name in the result, so an alias can't skip them. A new
 gateway capability must also be added to the heartbeat body schema in
 `domains/platform/gateway/ee/router/gateway-v2-router.ts`, which
 strips unknown keys, so a capability missing there is never stored and every check on it fails.
@@ -264,7 +267,7 @@ scan over a cap still completes and records what it skipped in the run's `skippe
 
 `pam-account-rotation/`: scheduled + on-demand SQL password rotation (Postgres/MySQL/MSSQL). Rotation
 config lives on the template; `rotationAccountId` (self or delegated) is per-account. Per-dialect SQL facts
-are reused from `app-connection/shared/sql`, and rotation is brokered through the gateway.
+are reused from `domains/platform/app-connections/ce/clients/shared-sql`, and rotation is brokered through the gateway.
 
 ## Sessions
 

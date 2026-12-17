@@ -15,6 +15,7 @@ import {
 import { AWS_ACM_CERTIFICATE_VALIDITY_DAYS } from "../certificate-authority/aws-acm-public-ca/aws-acm-public-ca-certificate-authority-enums";
 import { CaType } from "../certificate-authority/certificate-authority-enums";
 import { createDistinguishedName } from "../certificate-authority/certificate-authority-fns";
+import { validateGcpCasIssuanceInputs } from "../certificate-authority/gcp-cas/gcp-cas-certificate-authority-fns";
 import { validateGoDaddyIssuanceInputs } from "../certificate-authority/godaddy/godaddy-certificate-authority-validators";
 import {
   ZEROSSL_VALIDITY_DAYS_200,
@@ -444,11 +445,21 @@ type TExternalCaIssuancePreflightInput = {
   ttl?: string | null;
 };
 
-const EXTERNAL_CA_ISSUANCE_INPUT_VALIDATORS: Partial<
-  Record<CaType, (input: TExternalCaIssuancePreflightInput) => void>
+const EXTERNAL_CA_ISSUANCE_INPUT_VALIDATORS: Record<
+  CaType,
+  ((input: TExternalCaIssuancePreflightInput) => void) | null
 > = {
+  [CaType.INTERNAL]: null,
+  [CaType.ACME]: null,
+  [CaType.AZURE_AD_CS]: null,
+  [CaType.AWS_PCA]: null,
+  [CaType.ADCS]: null,
+  [CaType.DIGICERT]: null,
+  [CaType.VENAFI_TPP]: null,
+  [CaType.AWS_ACM_PUBLIC_CA]: null,
   [CaType.GODADDY]: validateGoDaddyIssuanceInputs,
-  [CaType.ZEROSSL]: validateZeroSslIssuanceInputs
+  [CaType.ZEROSSL]: validateZeroSslIssuanceInputs,
+  [CaType.GCP_CAS]: validateGcpCasIssuanceInputs
 };
 
 export const validateExternalCaIssuanceInputs = (

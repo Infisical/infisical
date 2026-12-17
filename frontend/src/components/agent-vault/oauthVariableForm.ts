@@ -4,13 +4,14 @@ import {
   AgentVaultVariableType
 } from "@app/hooks/api/agentVault";
 import {
+  TAgentVaultOauthServiceSettings,
   TAgentVaultOauthVariable,
   TAgentVaultOauthVariableSettingsInput,
   TAgentVaultOauthVariableSettingsUpdate,
   TAgentVaultOauthVariableSignInStart
 } from "@app/hooks/api/agentVault/types";
 
-import { oauthClientIdSchema, oauthClientSecretSchema } from "./service-sheet/serviceSchema";
+import { oauthClientIdSchema, oauthClientSecretSchema } from "./oauthClientSchemas";
 
 export const CREATE_OAUTH_VARIABLE_TITLE = "Create OAuth Variable";
 
@@ -26,6 +27,9 @@ export type TOAuthVariableFormValues = {
   tokenEndpointAuthMethod: AgentVaultOauthClientAuthMethod | "";
   clientName: string;
   redirectUri: string;
+  // Set only through the API, with endpoints set up by hand. The form has no field for it, and carries it so a sign-in
+  // or save from the form keeps it.
+  resource: string;
 };
 
 /** The whole variable form: a text variable uses key and value, an OAuth variable key and the OAuth fields. */
@@ -45,11 +49,12 @@ export const BLANK_OAUTH_VARIABLE_FORM: TOAuthVariableFormValues = {
   issuer: "",
   tokenEndpointAuthMethod: "",
   clientName: "",
-  redirectUri: ""
+  redirectUri: "",
+  resource: ""
 };
 
 export const oauthVariableFormValuesOf = (
-  oauth: TAgentVaultOauthVariable | null | undefined
+  oauth: TAgentVaultOauthServiceSettings | null | undefined
 ): TOAuthVariableFormValues =>
   oauth
     ? {
@@ -62,7 +67,8 @@ export const oauthVariableFormValuesOf = (
         issuer: oauth.issuer ?? "",
         tokenEndpointAuthMethod: oauth.tokenEndpointAuthMethod ?? "",
         clientName: oauth.clientName ?? "",
-        redirectUri: oauth.redirectUri ?? ""
+        redirectUri: oauth.redirectUri ?? "",
+        resource: oauth.resource ?? ""
       }
     : BLANK_OAUTH_VARIABLE_FORM;
 
@@ -115,7 +121,11 @@ export const oauthUrlError = (value: string, label: string): string | null => {
 type TIssue = { field: keyof TOAuthVariableFormValues; message: string };
 
 /** Every rule the API applies to an OAuth variable's settings, worded for the field it concerns. */
-export const oauthVariableFormIssues = (values: TOAuthVariableFormValues): TIssue[] => {
+// An MCP service discovers from its own server URL, so its OAuth settings need no server URL of their own.
+export const oauthVariableFormIssues = (
+  values: TOAuthVariableFormValues,
+  { serverUrlOfService = false }: { serverUrlOfService?: boolean } = {}
+): TIssue[] => {
   const issues: TIssue[] = [];
   const add = (field: TIssue["field"], message: string | null) => {
     if (message && !issues.some((issue) => issue.field === field)) issues.push({ field, message });
@@ -139,10 +149,10 @@ export const oauthVariableFormIssues = (values: TOAuthVariableFormValues): TIssu
     add("authorizationEndpoint", "Enter the authorization URL too, or clear the token URL.");
   }
   if (!manual && !hasTokenEndpoint) {
-    if (!values.serverUrl.trim()) {
+    if (!values.serverUrl.trim() && !serverUrlOfService) {
       add(
         "serverUrl",
-        "Enter the server URL, or the authorization and token URLs under Advanced Options."
+        "Enter the server URL, or the authorization and token URLs under Advanced OAuth Options."
       );
     }
     if (values.issuer.trim()) {
@@ -205,7 +215,9 @@ export const buildOAuthVariableSettings = (
     tokenEndpointAuthMethod: values.tokenEndpointAuthMethod || undefined,
     scopes: scopes.length ? scopes : undefined,
     clientName: text(values.clientName),
-    redirectUri: text(values.redirectUri)
+    redirectUri: text(values.redirectUri),
+    // The API takes a resource only with endpoints set up by hand, so switching to discovery clears it.
+    resource: manual ? text(values.resource) : undefined
   };
   return Object.fromEntries(
     Object.entries(settings).filter(([, value]) => value !== undefined)
@@ -214,7 +226,7 @@ export const buildOAuthVariableSettings = (
 
 /** The settings an edit changes, with null for a setting cleared, or undefined when nothing changed. */
 export const buildOAuthVariableSettingsUpdate = (
-  current: TAgentVaultOauthVariable,
+  current: TAgentVaultOauthServiceSettings,
   values: TOAuthVariableFormValues
 ): TAgentVaultOauthVariableSettingsUpdate | undefined => {
   const next = buildOAuthVariableSettings(values);
@@ -227,7 +239,8 @@ export const buildOAuthVariableSettingsUpdate = (
     "clientId",
     "tokenEndpointAuthMethod",
     "clientName",
-    "redirectUri"
+    "redirectUri",
+    "resource"
   ] as const;
   textFields.forEach((field) => {
     const before = current[field] ?? null;
@@ -236,10 +249,6 @@ export const buildOAuthVariableSettingsUpdate = (
   });
   const scopes = next.scopes ?? [];
   if (scopes.join(" ") !== current.scopes.join(" ")) update.scopes = scopes;
-  // The form has no resource field, and the API takes one only with endpoints set by hand, so switching to discovery
-  // has to clear it too.
-  if (current.resource && !next.authorizationEndpoint && !next.tokenEndpoint)
-    update.resource = null;
   return Object.keys(update).length ? update : undefined;
 };
 
@@ -255,7 +264,7 @@ export const SIGN_IN_FIELDS = [
 ] as const;
 
 export const isOAuthVariableSignInChanged = (
-  current: TAgentVaultOauthVariable,
+  current: TAgentVaultOauthServiceSettings,
   values: TOAuthVariableFormValues
 ) => {
   const update = buildOAuthVariableSettingsUpdate(current, values);

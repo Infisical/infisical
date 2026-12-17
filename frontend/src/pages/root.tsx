@@ -8,7 +8,7 @@ import {
   RootCommandMenu,
   type RootCommandMenuShell
 } from "@app/components/v3/platform/RootCommandMenu";
-import { ThemeProvider } from "@app/components/v3/platform/ThemeProvider";
+import { ThemeProvider } from "@app/context/ThemeContext";
 import { adminQueryKeys, fetchServerConfig } from "@app/hooks/api/admin/queries";
 import { TServerConfig } from "@app/hooks/api/admin/types";
 import { authKeys } from "@app/hooks/api/auth/queries";

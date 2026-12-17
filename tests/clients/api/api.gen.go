@@ -360,6 +360,7 @@ const (
 // Defines values for CreateAlertJSONBodyChannelsChannelType.
 const (
 	CreateAlertJSONBodyChannelsChannelTypeEmail          CreateAlertJSONBodyChannelsChannelType = "email"
+	CreateAlertJSONBodyChannelsChannelTypeIncidentIo     CreateAlertJSONBodyChannelsChannelType = "incident-io"
 	CreateAlertJSONBodyChannelsChannelTypeMicrosoftTeams CreateAlertJSONBodyChannelsChannelType = "microsoft-teams"
 	CreateAlertJSONBodyChannelsChannelTypePagerduty      CreateAlertJSONBodyChannelsChannelType = "pagerduty"
 	CreateAlertJSONBodyChannelsChannelTypeSlack          CreateAlertJSONBodyChannelsChannelType = "slack"
@@ -386,6 +387,7 @@ const (
 // Defines values for TestAlertChannelJSONBodyChannelType.
 const (
 	TestAlertChannelJSONBodyChannelTypeEmail          TestAlertChannelJSONBodyChannelType = "email"
+	TestAlertChannelJSONBodyChannelTypeIncidentIo     TestAlertChannelJSONBodyChannelType = "incident-io"
 	TestAlertChannelJSONBodyChannelTypeMicrosoftTeams TestAlertChannelJSONBodyChannelType = "microsoft-teams"
 	TestAlertChannelJSONBodyChannelTypePagerduty      TestAlertChannelJSONBodyChannelType = "pagerduty"
 	TestAlertChannelJSONBodyChannelTypeSlack          TestAlertChannelJSONBodyChannelType = "slack"
@@ -412,6 +414,7 @@ const (
 // Defines values for UpdateAlertJSONBodyChannelsChannelType.
 const (
 	UpdateAlertJSONBodyChannelsChannelTypeEmail          UpdateAlertJSONBodyChannelsChannelType = "email"
+	UpdateAlertJSONBodyChannelsChannelTypeIncidentIo     UpdateAlertJSONBodyChannelsChannelType = "incident-io"
 	UpdateAlertJSONBodyChannelsChannelTypeMicrosoftTeams UpdateAlertJSONBodyChannelsChannelType = "microsoft-teams"
 	UpdateAlertJSONBodyChannelsChannelTypePagerduty      UpdateAlertJSONBodyChannelsChannelType = "pagerduty"
 	UpdateAlertJSONBodyChannelsChannelTypeSlack          UpdateAlertJSONBodyChannelsChannelType = "slack"
@@ -7425,6 +7428,7 @@ const (
 	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeAwsPca         GetPkiApplicationEnrollment200JSONResponseBodyCaType = "aws-pca"
 	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeAzureAdCs      GetPkiApplicationEnrollment200JSONResponseBodyCaType = "azure-ad-cs"
 	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeDigicert       GetPkiApplicationEnrollment200JSONResponseBodyCaType = "digicert"
+	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeGcpCas         GetPkiApplicationEnrollment200JSONResponseBodyCaType = "gcp-cas"
 	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeGodaddy        GetPkiApplicationEnrollment200JSONResponseBodyCaType = "godaddy"
 	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeInternal       GetPkiApplicationEnrollment200JSONResponseBodyCaType = "internal"
 	GetPkiApplicationEnrollment200JSONResponseBodyCaTypeVenafiTpp      GetPkiApplicationEnrollment200JSONResponseBodyCaType = "venafi-tpp"
@@ -7767,6 +7771,24 @@ const (
 // Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Type.
 const (
 	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9TypeVenafiTpp ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Type = "venafi-tpp"
+)
+
+// Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10ConfigurationTier.
+const (
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10ConfigurationTierDevops     ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10ConfigurationTier = "devops"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10ConfigurationTierEnterprise ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10ConfigurationTier = "enterprise"
+)
+
+// Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Status.
+const (
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10StatusActive             ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Status = "active"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10StatusDisabled           ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Status = "disabled"
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10StatusPendingCertificate ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Status = "pending-certificate"
+)
+
+// Defines values for ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Type.
+const (
+	ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10TypeGcpCas ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Type = "gcp-cas"
 )
 
 // Defines values for CreateAcmeCertificateAuthorityV1JSONBodyConfigurationDnsProviderConfigProvider.
@@ -8429,6 +8451,110 @@ const (
 // Defines values for UpdateDigicertCertificateAuthorityV1200JSONResponseBodyType.
 const (
 	UpdateDigicertCertificateAuthorityV1200JSONResponseBodyTypeDigicert UpdateDigicertCertificateAuthorityV1200JSONResponseBodyType = "digicert"
+)
+
+// Defines values for ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyConfigurationTier.
+const (
+	ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyConfigurationTierDevops     ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyConfigurationTier = "devops"
+	ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyConfigurationTierEnterprise ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyConfigurationTier = "enterprise"
+)
+
+// Defines values for ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatus.
+const (
+	ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatusActive             ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatus = "active"
+	ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatusDisabled           ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatus = "disabled"
+	ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatusPendingCertificate ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatus = "pending-certificate"
+)
+
+// Defines values for ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyType.
+const (
+	ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyTypeGcpCas ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyType = "gcp-cas"
+)
+
+// Defines values for CreateGcpCasCertificateAuthorityV1JSONBodyStatus.
+const (
+	CreateGcpCasCertificateAuthorityV1JSONBodyStatusActive             CreateGcpCasCertificateAuthorityV1JSONBodyStatus = "active"
+	CreateGcpCasCertificateAuthorityV1JSONBodyStatusDisabled           CreateGcpCasCertificateAuthorityV1JSONBodyStatus = "disabled"
+	CreateGcpCasCertificateAuthorityV1JSONBodyStatusPendingCertificate CreateGcpCasCertificateAuthorityV1JSONBodyStatus = "pending-certificate"
+)
+
+// Defines values for CreateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier.
+const (
+	CreateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTierDevops     CreateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier = "devops"
+	CreateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTierEnterprise CreateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier = "enterprise"
+)
+
+// Defines values for CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus.
+const (
+	CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatusActive             CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "active"
+	CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatusDisabled           CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "disabled"
+	CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatusPendingCertificate CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "pending-certificate"
+)
+
+// Defines values for CreateGcpCasCertificateAuthorityV1200JSONResponseBodyType.
+const (
+	CreateGcpCasCertificateAuthorityV1200JSONResponseBodyTypeGcpCas CreateGcpCasCertificateAuthorityV1200JSONResponseBodyType = "gcp-cas"
+)
+
+// Defines values for DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier.
+const (
+	DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTierDevops     DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier = "devops"
+	DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTierEnterprise DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier = "enterprise"
+)
+
+// Defines values for DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatus.
+const (
+	DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatusActive             DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "active"
+	DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatusDisabled           DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "disabled"
+	DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatusPendingCertificate DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "pending-certificate"
+)
+
+// Defines values for DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyType.
+const (
+	DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyTypeGcpCas DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyType = "gcp-cas"
+)
+
+// Defines values for GetGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier.
+const (
+	GetGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTierDevops     GetGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier = "devops"
+	GetGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTierEnterprise GetGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier = "enterprise"
+)
+
+// Defines values for GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatus.
+const (
+	GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatusActive             GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "active"
+	GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatusDisabled           GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "disabled"
+	GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatusPendingCertificate GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "pending-certificate"
+)
+
+// Defines values for GetGcpCasCertificateAuthorityV1200JSONResponseBodyType.
+const (
+	GetGcpCasCertificateAuthorityV1200JSONResponseBodyTypeGcpCas GetGcpCasCertificateAuthorityV1200JSONResponseBodyType = "gcp-cas"
+)
+
+// Defines values for UpdateGcpCasCertificateAuthorityV1JSONBodyStatus.
+const (
+	UpdateGcpCasCertificateAuthorityV1JSONBodyStatusActive             UpdateGcpCasCertificateAuthorityV1JSONBodyStatus = "active"
+	UpdateGcpCasCertificateAuthorityV1JSONBodyStatusDisabled           UpdateGcpCasCertificateAuthorityV1JSONBodyStatus = "disabled"
+	UpdateGcpCasCertificateAuthorityV1JSONBodyStatusPendingCertificate UpdateGcpCasCertificateAuthorityV1JSONBodyStatus = "pending-certificate"
+)
+
+// Defines values for UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier.
+const (
+	UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTierDevops     UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier = "devops"
+	UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTierEnterprise UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier = "enterprise"
+)
+
+// Defines values for UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus.
+const (
+	UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatusActive             UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "active"
+	UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatusDisabled           UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "disabled"
+	UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatusPendingCertificate UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus = "pending-certificate"
+)
+
+// Defines values for UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyType.
+const (
+	UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyTypeGcpCas UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyType = "gcp-cas"
 )
 
 // Defines values for CreateGodaddyCertificateAuthorityV1JSONBodyConfigurationProductType.
@@ -11215,17 +11341,22 @@ const (
 
 // Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type.
 const (
-	GetCertificate200JSONResponseBodyCertificateExternalMetadata3TypeZerossl GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type = "zerossl"
+	GetCertificate200JSONResponseBodyCertificateExternalMetadata3TypeGcpCas GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type = "gcp-cas"
 )
 
-// Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0.
+// Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata4Type.
 const (
-	GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0N90 GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 = 90
+	GetCertificate200JSONResponseBodyCertificateExternalMetadata4TypeZerossl GetCertificate200JSONResponseBodyCertificateExternalMetadata4Type = "zerossl"
 )
 
-// Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1.
+// Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0.
 const (
-	GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1N200 GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 = 200
+	GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0N90 GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0 = 90
+)
+
+// Defines values for GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1.
+const (
+	GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1N200 GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1 = 200
 )
 
 // Defines values for GetCertificate200JSONResponseBodyCertificateRenewedByActorType.
@@ -11741,6 +11872,7 @@ const (
 	GetSignerById200JSONResponseBodyCaTypeAwsPca         GetSignerById200JSONResponseBodyCaType = "aws-pca"
 	GetSignerById200JSONResponseBodyCaTypeAzureAdCs      GetSignerById200JSONResponseBodyCaType = "azure-ad-cs"
 	GetSignerById200JSONResponseBodyCaTypeDigicert       GetSignerById200JSONResponseBodyCaType = "digicert"
+	GetSignerById200JSONResponseBodyCaTypeGcpCas         GetSignerById200JSONResponseBodyCaType = "gcp-cas"
 	GetSignerById200JSONResponseBodyCaTypeGodaddy        GetSignerById200JSONResponseBodyCaType = "godaddy"
 	GetSignerById200JSONResponseBodyCaTypeInternal       GetSignerById200JSONResponseBodyCaType = "internal"
 	GetSignerById200JSONResponseBodyCaTypeVenafiTpp      GetSignerById200JSONResponseBodyCaType = "venafi-tpp"
@@ -11762,6 +11894,7 @@ const (
 	GetSignerById200JSONResponseBodyCertificateAuthorityTypeAwsPca         GetSignerById200JSONResponseBodyCertificateAuthorityType = "aws-pca"
 	GetSignerById200JSONResponseBodyCertificateAuthorityTypeAzureAdCs      GetSignerById200JSONResponseBodyCertificateAuthorityType = "azure-ad-cs"
 	GetSignerById200JSONResponseBodyCertificateAuthorityTypeDigicert       GetSignerById200JSONResponseBodyCertificateAuthorityType = "digicert"
+	GetSignerById200JSONResponseBodyCertificateAuthorityTypeGcpCas         GetSignerById200JSONResponseBodyCertificateAuthorityType = "gcp-cas"
 	GetSignerById200JSONResponseBodyCertificateAuthorityTypeGodaddy        GetSignerById200JSONResponseBodyCertificateAuthorityType = "godaddy"
 	GetSignerById200JSONResponseBodyCertificateAuthorityTypeInternal       GetSignerById200JSONResponseBodyCertificateAuthorityType = "internal"
 	GetSignerById200JSONResponseBodyCertificateAuthorityTypeVenafiTpp      GetSignerById200JSONResponseBodyCertificateAuthorityType = "venafi-tpp"
@@ -14432,6 +14565,144 @@ const (
 	ClaimIacJob200JSONResponseBodyJobSpecTypePlan  ClaimIacJob200JSONResponseBodyJobSpecType = "plan"
 )
 
+// Defines values for ListIacStacks200JSONResponseBodyStacksEngine.
+const (
+	ListIacStacks200JSONResponseBodyStacksEngineCustom    ListIacStacks200JSONResponseBodyStacksEngine = "custom"
+	ListIacStacks200JSONResponseBodyStacksEngineOpentofu  ListIacStacks200JSONResponseBodyStacksEngine = "opentofu"
+	ListIacStacks200JSONResponseBodyStacksEngineTerraform ListIacStacks200JSONResponseBodyStacksEngine = "terraform"
+)
+
+// Defines values for ListIacStacks200JSONResponseBodyStacksLatestRunEngine.
+const (
+	ListIacStacks200JSONResponseBodyStacksLatestRunEngineCustom    ListIacStacks200JSONResponseBodyStacksLatestRunEngine = "custom"
+	ListIacStacks200JSONResponseBodyStacksLatestRunEngineOpentofu  ListIacStacks200JSONResponseBodyStacksLatestRunEngine = "opentofu"
+	ListIacStacks200JSONResponseBodyStacksLatestRunEngineTerraform ListIacStacks200JSONResponseBodyStacksLatestRunEngine = "terraform"
+)
+
+// Defines values for ListIacStacks200JSONResponseBodyStacksLatestRunKind.
+const (
+	ListIacStacks200JSONResponseBodyStacksLatestRunKindDestroy      ListIacStacks200JSONResponseBodyStacksLatestRunKind = "destroy"
+	ListIacStacks200JSONResponseBodyStacksLatestRunKindPlanAndApply ListIacStacks200JSONResponseBodyStacksLatestRunKind = "plan-and-apply"
+	ListIacStacks200JSONResponseBodyStacksLatestRunKindSpeculative  ListIacStacks200JSONResponseBodyStacksLatestRunKind = "speculative"
+)
+
+// Defines values for ListIacStacks200JSONResponseBodyStacksLatestRunStatus.
+const (
+	ListIacStacks200JSONResponseBodyStacksLatestRunStatusApplied            ListIacStacks200JSONResponseBodyStacksLatestRunStatus = "applied"
+	ListIacStacks200JSONResponseBodyStacksLatestRunStatusApplying           ListIacStacks200JSONResponseBodyStacksLatestRunStatus = "applying"
+	ListIacStacks200JSONResponseBodyStacksLatestRunStatusCanceled           ListIacStacks200JSONResponseBodyStacksLatestRunStatus = "canceled"
+	ListIacStacks200JSONResponseBodyStacksLatestRunStatusDiscarded          ListIacStacks200JSONResponseBodyStacksLatestRunStatus = "discarded"
+	ListIacStacks200JSONResponseBodyStacksLatestRunStatusErrored            ListIacStacks200JSONResponseBodyStacksLatestRunStatus = "errored"
+	ListIacStacks200JSONResponseBodyStacksLatestRunStatusNeedsConfirmation  ListIacStacks200JSONResponseBodyStacksLatestRunStatus = "needs-confirmation"
+	ListIacStacks200JSONResponseBodyStacksLatestRunStatusPending            ListIacStacks200JSONResponseBodyStacksLatestRunStatus = "pending"
+	ListIacStacks200JSONResponseBodyStacksLatestRunStatusPlannedAndFinished ListIacStacks200JSONResponseBodyStacksLatestRunStatus = "planned-and-finished"
+	ListIacStacks200JSONResponseBodyStacksLatestRunStatusPlanning           ListIacStacks200JSONResponseBodyStacksLatestRunStatus = "planning"
+)
+
+// Defines values for ListIacStacks200JSONResponseBodyStacksLatestRunTrigger.
+const (
+	ListIacStacks200JSONResponseBodyStacksLatestRunTriggerManual      ListIacStacks200JSONResponseBodyStacksLatestRunTrigger = "manual"
+	ListIacStacks200JSONResponseBodyStacksLatestRunTriggerPullRequest ListIacStacks200JSONResponseBodyStacksLatestRunTrigger = "pull-request"
+	ListIacStacks200JSONResponseBodyStacksLatestRunTriggerVcsPush     ListIacStacks200JSONResponseBodyStacksLatestRunTrigger = "vcs-push"
+)
+
+// Defines values for ListIacStacks200JSONResponseBodyStacksLatestRunVcsProvider.
+const (
+	ListIacStacks200JSONResponseBodyStacksLatestRunVcsProviderGithub ListIacStacks200JSONResponseBodyStacksLatestRunVcsProvider = "github"
+)
+
+// Defines values for ListIacStacks200JSONResponseBodyStacksLock0Kind.
+const (
+	ListIacStacks200JSONResponseBodyStacksLock0KindRun ListIacStacks200JSONResponseBodyStacksLock0Kind = "run"
+)
+
+// Defines values for ListIacStacks200JSONResponseBodyStacksLock1Kind.
+const (
+	ListIacStacks200JSONResponseBodyStacksLock1KindUser ListIacStacks200JSONResponseBodyStacksLock1Kind = "user"
+)
+
+// Defines values for CreateIacStackJSONBodyEngine.
+const (
+	CreateIacStackJSONBodyEngineCustom    CreateIacStackJSONBodyEngine = "custom"
+	CreateIacStackJSONBodyEngineOpentofu  CreateIacStackJSONBodyEngine = "opentofu"
+	CreateIacStackJSONBodyEngineTerraform CreateIacStackJSONBodyEngine = "terraform"
+)
+
+// Defines values for CreateIacStack200JSONResponseBodyStackEngine.
+const (
+	CreateIacStack200JSONResponseBodyStackEngineCustom    CreateIacStack200JSONResponseBodyStackEngine = "custom"
+	CreateIacStack200JSONResponseBodyStackEngineOpentofu  CreateIacStack200JSONResponseBodyStackEngine = "opentofu"
+	CreateIacStack200JSONResponseBodyStackEngineTerraform CreateIacStack200JSONResponseBodyStackEngine = "terraform"
+)
+
+// Defines values for CreateIacStack200JSONResponseBodyStackLock0Kind.
+const (
+	CreateIacStack200JSONResponseBodyStackLock0KindRun CreateIacStack200JSONResponseBodyStackLock0Kind = "run"
+)
+
+// Defines values for CreateIacStack200JSONResponseBodyStackLock1Kind.
+const (
+	CreateIacStack200JSONResponseBodyStackLock1KindUser CreateIacStack200JSONResponseBodyStackLock1Kind = "user"
+)
+
+// Defines values for DeleteIacStack200JSONResponseBodyStackEngine.
+const (
+	DeleteIacStack200JSONResponseBodyStackEngineCustom    DeleteIacStack200JSONResponseBodyStackEngine = "custom"
+	DeleteIacStack200JSONResponseBodyStackEngineOpentofu  DeleteIacStack200JSONResponseBodyStackEngine = "opentofu"
+	DeleteIacStack200JSONResponseBodyStackEngineTerraform DeleteIacStack200JSONResponseBodyStackEngine = "terraform"
+)
+
+// Defines values for DeleteIacStack200JSONResponseBodyStackLock0Kind.
+const (
+	DeleteIacStack200JSONResponseBodyStackLock0KindRun DeleteIacStack200JSONResponseBodyStackLock0Kind = "run"
+)
+
+// Defines values for DeleteIacStack200JSONResponseBodyStackLock1Kind.
+const (
+	DeleteIacStack200JSONResponseBodyStackLock1KindUser DeleteIacStack200JSONResponseBodyStackLock1Kind = "user"
+)
+
+// Defines values for GetIacStack200JSONResponseBodyStackEngine.
+const (
+	GetIacStack200JSONResponseBodyStackEngineCustom    GetIacStack200JSONResponseBodyStackEngine = "custom"
+	GetIacStack200JSONResponseBodyStackEngineOpentofu  GetIacStack200JSONResponseBodyStackEngine = "opentofu"
+	GetIacStack200JSONResponseBodyStackEngineTerraform GetIacStack200JSONResponseBodyStackEngine = "terraform"
+)
+
+// Defines values for GetIacStack200JSONResponseBodyStackLock0Kind.
+const (
+	GetIacStack200JSONResponseBodyStackLock0KindRun GetIacStack200JSONResponseBodyStackLock0Kind = "run"
+)
+
+// Defines values for GetIacStack200JSONResponseBodyStackLock1Kind.
+const (
+	GetIacStack200JSONResponseBodyStackLock1KindUser GetIacStack200JSONResponseBodyStackLock1Kind = "user"
+)
+
+// Defines values for UpdateIacStackJSONBodyEngine.
+const (
+	UpdateIacStackJSONBodyEngineCustom    UpdateIacStackJSONBodyEngine = "custom"
+	UpdateIacStackJSONBodyEngineOpentofu  UpdateIacStackJSONBodyEngine = "opentofu"
+	UpdateIacStackJSONBodyEngineTerraform UpdateIacStackJSONBodyEngine = "terraform"
+)
+
+// Defines values for UpdateIacStack200JSONResponseBodyStackEngine.
+const (
+	UpdateIacStack200JSONResponseBodyStackEngineCustom    UpdateIacStack200JSONResponseBodyStackEngine = "custom"
+	UpdateIacStack200JSONResponseBodyStackEngineOpentofu  UpdateIacStack200JSONResponseBodyStackEngine = "opentofu"
+	UpdateIacStack200JSONResponseBodyStackEngineTerraform UpdateIacStack200JSONResponseBodyStackEngine = "terraform"
+)
+
+// Defines values for UpdateIacStack200JSONResponseBodyStackLock0Kind.
+const (
+	UpdateIacStack200JSONResponseBodyStackLock0KindRun UpdateIacStack200JSONResponseBodyStackLock0Kind = "run"
+)
+
+// Defines values for UpdateIacStack200JSONResponseBodyStackLock1Kind.
+const (
+	UpdateIacStack200JSONResponseBodyStackLock1KindUser UpdateIacStack200JSONResponseBodyStackLock1Kind = "user"
+)
+
 // Defines values for ListIacRunsParamsStatus.
 const (
 	ListIacRunsParamsStatusApplied            ListIacRunsParamsStatus = "applied"
@@ -14740,47 +15011,6 @@ const (
 	RetryIacRun200JSONResponseBodyRunVcsProviderGithub RetryIacRun200JSONResponseBodyRunVcsProvider = "github"
 )
 
-// Defines values for GetIacSettings200JSONResponseBodySettingsEngine.
-const (
-	GetIacSettings200JSONResponseBodySettingsEngineCustom    GetIacSettings200JSONResponseBodySettingsEngine = "custom"
-	GetIacSettings200JSONResponseBodySettingsEngineOpentofu  GetIacSettings200JSONResponseBodySettingsEngine = "opentofu"
-	GetIacSettings200JSONResponseBodySettingsEngineTerraform GetIacSettings200JSONResponseBodySettingsEngine = "terraform"
-)
-
-// Defines values for GetIacSettings200JSONResponseBodySettingsLock0Kind.
-const (
-	GetIacSettings200JSONResponseBodySettingsLock0KindRun GetIacSettings200JSONResponseBodySettingsLock0Kind = "run"
-)
-
-// Defines values for GetIacSettings200JSONResponseBodySettingsLock1Kind.
-const (
-	GetIacSettings200JSONResponseBodySettingsLock1KindUser GetIacSettings200JSONResponseBodySettingsLock1Kind = "user"
-)
-
-// Defines values for UpdateIacSettingsJSONBodyEngine.
-const (
-	UpdateIacSettingsJSONBodyEngineCustom    UpdateIacSettingsJSONBodyEngine = "custom"
-	UpdateIacSettingsJSONBodyEngineOpentofu  UpdateIacSettingsJSONBodyEngine = "opentofu"
-	UpdateIacSettingsJSONBodyEngineTerraform UpdateIacSettingsJSONBodyEngine = "terraform"
-)
-
-// Defines values for UpdateIacSettings200JSONResponseBodySettingsEngine.
-const (
-	UpdateIacSettings200JSONResponseBodySettingsEngineCustom    UpdateIacSettings200JSONResponseBodySettingsEngine = "custom"
-	UpdateIacSettings200JSONResponseBodySettingsEngineOpentofu  UpdateIacSettings200JSONResponseBodySettingsEngine = "opentofu"
-	UpdateIacSettings200JSONResponseBodySettingsEngineTerraform UpdateIacSettings200JSONResponseBodySettingsEngine = "terraform"
-)
-
-// Defines values for UpdateIacSettings200JSONResponseBodySettingsLock0Kind.
-const (
-	UpdateIacSettings200JSONResponseBodySettingsLock0KindRun UpdateIacSettings200JSONResponseBodySettingsLock0Kind = "run"
-)
-
-// Defines values for UpdateIacSettings200JSONResponseBodySettingsLock1Kind.
-const (
-	UpdateIacSettings200JSONResponseBodySettingsLock1KindUser UpdateIacSettings200JSONResponseBodySettingsLock1Kind = "user"
-)
-
 // Defines values for LockIacState200JSONResponseBodyLock0Kind.
 const (
 	LockIacState200JSONResponseBodyLock0KindRun LockIacState200JSONResponseBodyLock0Kind = "run"
@@ -14799,6 +15029,42 @@ const (
 // Defines values for UnlockIacState200JSONResponseBodyLock1Kind.
 const (
 	UnlockIacState200JSONResponseBodyLock1KindUser UnlockIacState200JSONResponseBodyLock1Kind = "user"
+)
+
+// Defines values for ListIacStackVariables200JSONResponseBodyVariablesCategory.
+const (
+	ListIacStackVariables200JSONResponseBodyVariablesCategoryEnv       ListIacStackVariables200JSONResponseBodyVariablesCategory = "env"
+	ListIacStackVariables200JSONResponseBodyVariablesCategoryTerraform ListIacStackVariables200JSONResponseBodyVariablesCategory = "terraform"
+)
+
+// Defines values for CreateIacStackVariableJSONBodyCategory.
+const (
+	CreateIacStackVariableJSONBodyCategoryEnv       CreateIacStackVariableJSONBodyCategory = "env"
+	CreateIacStackVariableJSONBodyCategoryTerraform CreateIacStackVariableJSONBodyCategory = "terraform"
+)
+
+// Defines values for CreateIacStackVariable200JSONResponseBodyVariableCategory.
+const (
+	CreateIacStackVariable200JSONResponseBodyVariableCategoryEnv       CreateIacStackVariable200JSONResponseBodyVariableCategory = "env"
+	CreateIacStackVariable200JSONResponseBodyVariableCategoryTerraform CreateIacStackVariable200JSONResponseBodyVariableCategory = "terraform"
+)
+
+// Defines values for DeleteIacStackVariable200JSONResponseBodyVariableCategory.
+const (
+	DeleteIacStackVariable200JSONResponseBodyVariableCategoryEnv       DeleteIacStackVariable200JSONResponseBodyVariableCategory = "env"
+	DeleteIacStackVariable200JSONResponseBodyVariableCategoryTerraform DeleteIacStackVariable200JSONResponseBodyVariableCategory = "terraform"
+)
+
+// Defines values for UpdateIacStackVariableJSONBodyCategory.
+const (
+	UpdateIacStackVariableJSONBodyCategoryEnv       UpdateIacStackVariableJSONBodyCategory = "env"
+	UpdateIacStackVariableJSONBodyCategoryTerraform UpdateIacStackVariableJSONBodyCategory = "terraform"
+)
+
+// Defines values for UpdateIacStackVariable200JSONResponseBodyVariableCategory.
+const (
+	UpdateIacStackVariable200JSONResponseBodyVariableCategoryEnv       UpdateIacStackVariable200JSONResponseBodyVariableCategory = "env"
+	UpdateIacStackVariable200JSONResponseBodyVariableCategoryTerraform UpdateIacStackVariable200JSONResponseBodyVariableCategory = "terraform"
 )
 
 // Defines values for ListIacVariables200JSONResponseBodyVariablesCategory.
@@ -15487,6 +15753,21 @@ const (
 	CountOrganizationAuditLogsParamsUserAgentTypeSlack              CountOrganizationAuditLogsParamsUserAgentType = "slack"
 	CountOrganizationAuditLogsParamsUserAgentTypeTerraform          CountOrganizationAuditLogsParamsUserAgentType = "terraform"
 	CountOrganizationAuditLogsParamsUserAgentTypeWeb                CountOrganizationAuditLogsParamsUserAgentType = "web"
+)
+
+// Defines values for UpdateOrganizationIdentityMembershipJSONBodyRoles0IsTemporary.
+const (
+	UpdateOrganizationIdentityMembershipJSONBodyRoles0IsTemporaryFalse UpdateOrganizationIdentityMembershipJSONBodyRoles0IsTemporary = false
+)
+
+// Defines values for UpdateOrganizationIdentityMembershipJSONBodyRoles1IsTemporary.
+const (
+	UpdateOrganizationIdentityMembershipJSONBodyRoles1IsTemporaryTrue UpdateOrganizationIdentityMembershipJSONBodyRoles1IsTemporary = true
+)
+
+// Defines values for UpdateOrganizationIdentityMembershipJSONBodyRoles1TemporaryMode.
+const (
+	UpdateOrganizationIdentityMembershipJSONBodyRoles1TemporaryModeRelative UpdateOrganizationIdentityMembershipJSONBodyRoles1TemporaryMode = "relative"
 )
 
 // Defines values for CreateOrganizationIdentityMembershipJSONBodyRoles0IsTemporary.
@@ -17067,6 +17348,7 @@ const (
 	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyCommandBlocking    ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "command-blocking"
 	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyDevicePosture      ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "device-posture"
 	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyMaxAccessDuration  ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "max-access-duration"
+	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyMaxRowsReturned    ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "max-rows-returned"
 	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyMaxSessionDuration ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "max-session-duration"
 	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyOutputMasking      ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "output-masking"
 	ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKeyRequireMfa         ListPamAccountTypes200JSONResponseBodyAccountTypesApplicablePoliciesKey = "require-mfa"
@@ -18661,6 +18943,12 @@ const (
 	PamSessionChunkPresignedPut200JSONResponseBodyMethodPUT PamSessionChunkPresignedPut200JSONResponseBodyMethod = "PUT"
 )
 
+// Defines values for GetPamSessionCredentials200JSONResponseBodyPolicyRulesOutputMaskingColumnsMode.
+const (
+	GetPamSessionCredentials200JSONResponseBodyPolicyRulesOutputMaskingColumnsModeAllow GetPamSessionCredentials200JSONResponseBodyPolicyRulesOutputMaskingColumnsMode = "allow"
+	GetPamSessionCredentials200JSONResponseBodyPolicyRulesOutputMaskingColumnsModeDeny  GetPamSessionCredentials200JSONResponseBodyPolicyRulesOutputMaskingColumnsMode = "deny"
+)
+
 // Defines values for GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackend.
 const (
 	GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackendAwsS3     GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackend = "aws-s3"
@@ -19277,6 +19565,7 @@ const (
 // Defines values for CreateSecretReminderJSONBodyChannelsChannelType.
 const (
 	CreateSecretReminderJSONBodyChannelsChannelTypeEmail          CreateSecretReminderJSONBodyChannelsChannelType = "email"
+	CreateSecretReminderJSONBodyChannelsChannelTypeIncidentIo     CreateSecretReminderJSONBodyChannelsChannelType = "incident-io"
 	CreateSecretReminderJSONBodyChannelsChannelTypeMicrosoftTeams CreateSecretReminderJSONBodyChannelsChannelType = "microsoft-teams"
 	CreateSecretReminderJSONBodyChannelsChannelTypePagerduty      CreateSecretReminderJSONBodyChannelsChannelType = "pagerduty"
 	CreateSecretReminderJSONBodyChannelsChannelTypeSlack          CreateSecretReminderJSONBodyChannelsChannelType = "slack"
@@ -22784,7 +23073,7 @@ type ListAlerts200JSONResponseBodyAlertsLastRunStatus string
 
 // CreateAlertJSONBody defines parameters for CreateAlert.
 type CreateAlertJSONBody struct {
-	// Channels The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `microsoft-teams` (incoming webhook), `webhook`, or `pagerduty`.
+	// Channels The channels the alert notifies. `channelType` is `email`, `slack-app` (posts through a Slack integration; set `config.workflowIntegrationId` and `config.channels`, 1 to 20 `{ id, name }` Slack channels), `slack` (incoming webhook), `microsoft-teams` (incoming webhook), `webhook`, `pagerduty`, or `incident-io` (posts to an incident.io HTTP alert source; set `config.url` to the source URL and `config.token` to the source token).
 	Channels []struct {
 		ChannelType CreateAlertJSONBodyChannelsChannelType `json:"channelType"`
 		Config      *map[string]interface{}                `json:"config,omitempty"`
@@ -41694,6 +41983,23 @@ type LoginWithTlsCertAuthJSONBody struct {
 // LoginWithTlsCertAuth200JSONResponseBodyTokenType defines parameters for LoginWithTlsCertAuth.
 type LoginWithTlsCertAuth200JSONResponseBodyTokenType string
 
+// UpdateTokenAuthJSONBody defines parameters for UpdateTokenAuth.
+type UpdateTokenAuthJSONBody struct {
+	// AccessTokenMaxTTL The new maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
+	AccessTokenMaxTTL *int `json:"accessTokenMaxTTL,omitempty"`
+
+	// AccessTokenNumUsesLimit The new maximum number of times that an access token can be used.
+	AccessTokenNumUsesLimit *int `json:"accessTokenNumUsesLimit,omitempty"`
+
+	// AccessTokenTTL The new lifetime for an access token in seconds. Set to 0 to use the max TTL instead, or the instance's maximum token age if the max TTL is also 0.
+	AccessTokenTTL *int `json:"accessTokenTTL,omitempty"`
+
+	// AccessTokenTrustedIps The new IPs or CIDR ranges that access tokens can be used from.
+	AccessTokenTrustedIps *[]struct {
+		IpAddress string `json:"ipAddress"`
+	} `json:"accessTokenTrustedIps,omitempty"`
+}
+
 // AttachTokenAuthJSONBody defines parameters for AttachTokenAuth.
 type AttachTokenAuthJSONBody struct {
 	// AccessTokenMaxTTL The maximum lifetime for an access token in seconds. Set to 0 for no maximum: the token can be renewed indefinitely.
@@ -42732,6 +43038,36 @@ type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthoritie
 // ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Type defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities9Type string
 
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10 defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10 struct {
+	Configuration struct {
+		// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
+		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+		// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
+		CaPoolName string `json:"caPoolName"`
+
+		// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a DevOps tier pool can't be revoked.
+		Tier ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10ConfigurationTier `json:"tier"`
+	} `json:"configuration"`
+	EnableDirectIssuance *bool                                                                                `json:"enableDirectIssuance,omitempty"`
+	HasDeleteProtection  *bool                                                                                `json:"hasDeleteProtection,omitempty"`
+	Id                   openapi_types.UUID                                                                   `json:"id"`
+	Name                 string                                                                               `json:"name"`
+	ProjectId            string                                                                               `json:"projectId"`
+	Status               ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Status `json:"status"`
+	Type                 ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Type   `json:"type"`
+}
+
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10ConfigurationTier defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10ConfigurationTier string
+
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Status defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Status string
+
+// ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Type defines parameters for ListCertificateAuthoritiesV1General.
+type ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10Type string
+
 // ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item defines parameters for ListCertificateAuthoritiesV1General.
 type ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item struct {
 	union json.RawMessage
@@ -43188,6 +43524,105 @@ type UpdateDigicertCertificateAuthorityV1200JSONResponseBodyStatus string
 
 // UpdateDigicertCertificateAuthorityV1200JSONResponseBodyType defines parameters for UpdateDigicertCertificateAuthorityV1.
 type UpdateDigicertCertificateAuthorityV1200JSONResponseBodyType string
+
+// ListGcpCasCertificateAuthoritiesV1Params defines parameters for ListGcpCasCertificateAuthoritiesV1.
+type ListGcpCasCertificateAuthoritiesV1Params struct {
+	ProjectId *openapi_types.UUID `form:"projectId,omitempty" json:"projectId,omitempty"`
+}
+
+// ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyConfigurationTier defines parameters for ListGcpCasCertificateAuthoritiesV1.
+type ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyConfigurationTier string
+
+// ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatus defines parameters for ListGcpCasCertificateAuthoritiesV1.
+type ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatus string
+
+// ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyType defines parameters for ListGcpCasCertificateAuthoritiesV1.
+type ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyType string
+
+// CreateGcpCasCertificateAuthorityV1JSONBody defines parameters for CreateGcpCasCertificateAuthorityV1.
+type CreateGcpCasCertificateAuthorityV1JSONBody struct {
+	// Configuration Settings for a certificate authority of type Google Cloud CA Service.
+	Configuration struct {
+		// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
+		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+		// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
+		CaPoolName string `json:"caPoolName"`
+	} `json:"configuration"`
+
+	// HasDeleteProtection Prevents deletion of the certificate authority when enabled. Defaults to false.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
+
+	// Name The name of the certificate authority to create. A slug of lowercase letters, numbers and hyphens, unique in the organization.
+	Name      string              `json:"name"`
+	ProjectId *openapi_types.UUID `json:"projectId,omitempty"`
+
+	// Status The status of the certificate authority: active to issue certificates, or disabled.
+	Status CreateGcpCasCertificateAuthorityV1JSONBodyStatus `json:"status"`
+}
+
+// CreateGcpCasCertificateAuthorityV1JSONBodyStatus defines parameters for CreateGcpCasCertificateAuthorityV1.
+type CreateGcpCasCertificateAuthorityV1JSONBodyStatus string
+
+// CreateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier defines parameters for CreateGcpCasCertificateAuthorityV1.
+type CreateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier string
+
+// CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus defines parameters for CreateGcpCasCertificateAuthorityV1.
+type CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus string
+
+// CreateGcpCasCertificateAuthorityV1200JSONResponseBodyType defines parameters for CreateGcpCasCertificateAuthorityV1.
+type CreateGcpCasCertificateAuthorityV1200JSONResponseBodyType string
+
+// DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier defines parameters for DeleteGcpCasCertificateAuthorityV1.
+type DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier string
+
+// DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatus defines parameters for DeleteGcpCasCertificateAuthorityV1.
+type DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatus string
+
+// DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyType defines parameters for DeleteGcpCasCertificateAuthorityV1.
+type DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyType string
+
+// GetGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier defines parameters for GetGcpCasCertificateAuthorityV1.
+type GetGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier string
+
+// GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatus defines parameters for GetGcpCasCertificateAuthorityV1.
+type GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatus string
+
+// GetGcpCasCertificateAuthorityV1200JSONResponseBodyType defines parameters for GetGcpCasCertificateAuthorityV1.
+type GetGcpCasCertificateAuthorityV1200JSONResponseBodyType string
+
+// UpdateGcpCasCertificateAuthorityV1JSONBody defines parameters for UpdateGcpCasCertificateAuthorityV1.
+type UpdateGcpCasCertificateAuthorityV1JSONBody struct {
+	// Configuration Settings to change on a certificate authority of type Google Cloud CA Service. Send the full configuration object.
+	Configuration *struct {
+		// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
+		AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+		// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
+		CaPoolName string `json:"caPoolName"`
+	} `json:"configuration,omitempty"`
+
+	// HasDeleteProtection Enable or disable delete protection for the certificate authority.
+	HasDeleteProtection *bool `json:"hasDeleteProtection,omitempty"`
+
+	// Name The updated name of the certificate authority. A slug of lowercase letters, numbers and hyphens, unique in the organization.
+	Name *string `json:"name,omitempty"`
+
+	// Status The updated status of the certificate authority: active to issue certificates, or disabled to stop issuing.
+	Status *UpdateGcpCasCertificateAuthorityV1JSONBodyStatus `json:"status,omitempty"`
+}
+
+// UpdateGcpCasCertificateAuthorityV1JSONBodyStatus defines parameters for UpdateGcpCasCertificateAuthorityV1.
+type UpdateGcpCasCertificateAuthorityV1JSONBodyStatus string
+
+// UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier defines parameters for UpdateGcpCasCertificateAuthorityV1.
+type UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier string
+
+// UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus defines parameters for UpdateGcpCasCertificateAuthorityV1.
+type UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus string
+
+// UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyType defines parameters for UpdateGcpCasCertificateAuthorityV1.
+type UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyType string
 
 // CreateGodaddyCertificateAuthorityV1JSONBody defines parameters for CreateGodaddyCertificateAuthorityV1.
 type CreateGodaddyCertificateAuthorityV1JSONBody struct {
@@ -44591,6 +45026,9 @@ type ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfig
 // ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9 defines parameters for ListCertificateProfiles.
 type ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs9 = map[string]interface{}
 
+// ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10 defines parameters for ListCertificateProfiles.
+type ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10 = map[string]interface{}
+
 // ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs defines parameters for ListCertificateProfiles.
 type ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs struct {
 	union json.RawMessage
@@ -44767,6 +45205,9 @@ type CreateCertificateProfileJSONBodyExternalConfigs8 = map[string]interface{}
 // CreateCertificateProfileJSONBodyExternalConfigs9 defines parameters for CreateCertificateProfile.
 type CreateCertificateProfileJSONBodyExternalConfigs9 = map[string]interface{}
 
+// CreateCertificateProfileJSONBodyExternalConfigs10 defines parameters for CreateCertificateProfile.
+type CreateCertificateProfileJSONBodyExternalConfigs10 = map[string]interface{}
+
 // CreateCertificateProfileJSONBody_ExternalConfigs defines parameters for CreateCertificateProfile.
 type CreateCertificateProfileJSONBody_ExternalConfigs struct {
 	union json.RawMessage
@@ -44829,6 +45270,9 @@ type CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfig
 // CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for CreateCertificateProfile.
 type CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
 
+// CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 defines parameters for CreateCertificateProfile.
+type CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 = map[string]interface{}
+
 // CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for CreateCertificateProfile.
 type CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
 	union json.RawMessage
@@ -44884,6 +45328,9 @@ type GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalCon
 
 // GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for GetCertificateProfileBySlug.
 type GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
+
+// GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10 defines parameters for GetCertificateProfileBySlug.
+type GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10 = map[string]interface{}
 
 // GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for GetCertificateProfileBySlug.
 type GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
@@ -44941,6 +45388,9 @@ type DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfig
 // DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for DeleteCertificateProfile.
 type DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
 
+// DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 defines parameters for DeleteCertificateProfile.
+type DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 = map[string]interface{}
+
 // DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for DeleteCertificateProfile.
 type DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
 	union json.RawMessage
@@ -44996,6 +45446,9 @@ type GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs8 
 
 // GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for GetCertificateProfile.
 type GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
+
+// GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 defines parameters for GetCertificateProfile.
+type GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 = map[string]interface{}
 
 // GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for GetCertificateProfile.
 type GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
@@ -45166,6 +45619,9 @@ type UpdateCertificateProfileJSONBodyExternalConfigs8 = map[string]interface{}
 // UpdateCertificateProfileJSONBodyExternalConfigs9 defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfileJSONBodyExternalConfigs9 = map[string]interface{}
 
+// UpdateCertificateProfileJSONBodyExternalConfigs10 defines parameters for UpdateCertificateProfile.
+type UpdateCertificateProfileJSONBodyExternalConfigs10 = map[string]interface{}
+
 // UpdateCertificateProfileJSONBody_ExternalConfigs defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfileJSONBody_ExternalConfigs struct {
 	union json.RawMessage
@@ -45227,6 +45683,9 @@ type UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfig
 
 // UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 = map[string]interface{}
+
+// UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 defines parameters for UpdateCertificateProfile.
+type UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 = map[string]interface{}
 
 // UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs defines parameters for UpdateCertificateProfile.
 type UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs struct {
@@ -45637,22 +46096,31 @@ type GetCertificate200JSONResponseBodyCertificateExternalMetadata2Type string
 
 // GetCertificate200JSONResponseBodyCertificateExternalMetadata3 defines parameters for GetCertificate.
 type GetCertificate200JSONResponseBodyCertificateExternalMetadata3 struct {
-	CertificateId string                                                                        `json:"certificateId"`
-	Type          GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type             `json:"type"`
-	ValidityDays  GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays `json:"validityDays"`
+	CertificateName string                                                            `json:"certificateName"`
+	Type            GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type `json:"type"`
 }
 
 // GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type defines parameters for GetCertificate.
 type GetCertificate200JSONResponseBodyCertificateExternalMetadata3Type string
 
-// GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 defines parameters for GetCertificate.
-type GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 float32
+// GetCertificate200JSONResponseBodyCertificateExternalMetadata4 defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateExternalMetadata4 struct {
+	CertificateId string                                                                        `json:"certificateId"`
+	Type          GetCertificate200JSONResponseBodyCertificateExternalMetadata4Type             `json:"type"`
+	ValidityDays  GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays `json:"validityDays"`
+}
 
-// GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 defines parameters for GetCertificate.
-type GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 float32
+// GetCertificate200JSONResponseBodyCertificateExternalMetadata4Type defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateExternalMetadata4Type string
 
-// GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays defines parameters for GetCertificate.
-type GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays struct {
+// GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0 defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0 float32
+
+// GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1 defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1 float32
+
+// GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays defines parameters for GetCertificate.
+type GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays struct {
 	union json.RawMessage
 }
 
@@ -51928,6 +52396,307 @@ type ClaimIacJob200JSONResponseBodyJobSpecEngine string
 // ClaimIacJob200JSONResponseBodyJobSpecType defines parameters for ClaimIacJob.
 type ClaimIacJob200JSONResponseBodyJobSpecType string
 
+// UpdateIacSettingsJSONBody defines parameters for UpdateIacSettings.
+type UpdateIacSettingsJSONBody struct {
+	// GatewayId The ID of the gateway to execute runs. Sending gatewayId or gatewayPoolId replaces the executor, and null for both removes it.
+	GatewayId *openapi_types.UUID `json:"gatewayId,omitempty"`
+
+	// GatewayPoolId The ID of the gateway pool to execute runs. Sending gatewayId or gatewayPoolId replaces the executor, and null for both removes it.
+	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
+}
+
+// ListIacStacks200JSONResponseBodyStacksEngine defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksEngine string
+
+// ListIacStacks200JSONResponseBodyStacksLatestRunEngine defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksLatestRunEngine string
+
+// ListIacStacks200JSONResponseBodyStacksLatestRunKind defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksLatestRunKind string
+
+// ListIacStacks200JSONResponseBodyStacksLatestRunStatus defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksLatestRunStatus string
+
+// ListIacStacks200JSONResponseBodyStacksLatestRunTrigger defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksLatestRunTrigger string
+
+// ListIacStacks200JSONResponseBodyStacksLatestRunVcsProvider defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksLatestRunVcsProvider string
+
+// ListIacStacks200JSONResponseBodyStacksLock0 defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksLock0 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind ListIacStacks200JSONResponseBodyStacksLock0Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// RunId The ID of the run that holds the lock.
+	RunId string `json:"runId"`
+}
+
+// ListIacStacks200JSONResponseBodyStacksLock0Kind defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksLock0Kind string
+
+// ListIacStacks200JSONResponseBodyStacksLock1 defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksLock1 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind ListIacStacks200JSONResponseBodyStacksLock1Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// Reason Why the user locked the stack.
+	Reason string `json:"reason"`
+
+	// UserId The ID of the user who locked the stack.
+	UserId string `json:"userId"`
+}
+
+// ListIacStacks200JSONResponseBodyStacksLock1Kind defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBodyStacksLock1Kind string
+
+// ListIacStacks200JSONResponseBody_Stacks_Lock defines parameters for ListIacStacks.
+type ListIacStacks200JSONResponseBody_Stacks_Lock struct {
+	union json.RawMessage
+}
+
+// CreateIacStackJSONBody defines parameters for CreateIacStack.
+type CreateIacStackJSONBody struct {
+	// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
+	AutoApply *bool `json:"autoApply,omitempty"`
+
+	// Branch The branch the stack tracks. Send null to track the branch of the project's repository connection.
+	Branch *string `json:"branch,omitempty"`
+
+	// CustomCommand The shell command runs execute in the custom image. Required for the custom engine.
+	CustomCommand *string `json:"customCommand,omitempty"`
+
+	// CustomImage The container image to run, such as registry.example.com/team/image:tag. Required for the custom engine.
+	CustomImage *string `json:"customImage,omitempty"`
+
+	// Description A note on what the stack manages.
+	Description *string `json:"description,omitempty"`
+
+	// Engine The engine runs use. Switching engine without an engineVersion selects the new engine's default version.
+	Engine *CreateIacStackJSONBodyEngine `json:"engine,omitempty"`
+
+	// EngineVersion The engine version runs install, such as 1.10.6. Ignored for the custom engine.
+	EngineVersion *string `json:"engineVersion,omitempty"`
+
+	// Name The stack's name, unique in its project: 1 to 64 letters, digits, hyphens and underscores, starting with a letter or digit.
+	Name string `json:"name"`
+
+	// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+	TriggerPaths *[]string `json:"triggerPaths,omitempty"`
+
+	// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration.
+	WorkingDirectory *string `json:"workingDirectory,omitempty"`
+}
+
+// CreateIacStackJSONBodyEngine defines parameters for CreateIacStack.
+type CreateIacStackJSONBodyEngine string
+
+// CreateIacStack200JSONResponseBodyStackEngine defines parameters for CreateIacStack.
+type CreateIacStack200JSONResponseBodyStackEngine string
+
+// CreateIacStack200JSONResponseBodyStackLock0 defines parameters for CreateIacStack.
+type CreateIacStack200JSONResponseBodyStackLock0 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind CreateIacStack200JSONResponseBodyStackLock0Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// RunId The ID of the run that holds the lock.
+	RunId string `json:"runId"`
+}
+
+// CreateIacStack200JSONResponseBodyStackLock0Kind defines parameters for CreateIacStack.
+type CreateIacStack200JSONResponseBodyStackLock0Kind string
+
+// CreateIacStack200JSONResponseBodyStackLock1 defines parameters for CreateIacStack.
+type CreateIacStack200JSONResponseBodyStackLock1 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind CreateIacStack200JSONResponseBodyStackLock1Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// Reason Why the user locked the stack.
+	Reason string `json:"reason"`
+
+	// UserId The ID of the user who locked the stack.
+	UserId string `json:"userId"`
+}
+
+// CreateIacStack200JSONResponseBodyStackLock1Kind defines parameters for CreateIacStack.
+type CreateIacStack200JSONResponseBodyStackLock1Kind string
+
+// CreateIacStack200JSONResponseBody_Stack_Lock defines parameters for CreateIacStack.
+type CreateIacStack200JSONResponseBody_Stack_Lock struct {
+	union json.RawMessage
+}
+
+// DeleteIacStack200JSONResponseBodyStackEngine defines parameters for DeleteIacStack.
+type DeleteIacStack200JSONResponseBodyStackEngine string
+
+// DeleteIacStack200JSONResponseBodyStackLock0 defines parameters for DeleteIacStack.
+type DeleteIacStack200JSONResponseBodyStackLock0 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind DeleteIacStack200JSONResponseBodyStackLock0Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// RunId The ID of the run that holds the lock.
+	RunId string `json:"runId"`
+}
+
+// DeleteIacStack200JSONResponseBodyStackLock0Kind defines parameters for DeleteIacStack.
+type DeleteIacStack200JSONResponseBodyStackLock0Kind string
+
+// DeleteIacStack200JSONResponseBodyStackLock1 defines parameters for DeleteIacStack.
+type DeleteIacStack200JSONResponseBodyStackLock1 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind DeleteIacStack200JSONResponseBodyStackLock1Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// Reason Why the user locked the stack.
+	Reason string `json:"reason"`
+
+	// UserId The ID of the user who locked the stack.
+	UserId string `json:"userId"`
+}
+
+// DeleteIacStack200JSONResponseBodyStackLock1Kind defines parameters for DeleteIacStack.
+type DeleteIacStack200JSONResponseBodyStackLock1Kind string
+
+// DeleteIacStack200JSONResponseBody_Stack_Lock defines parameters for DeleteIacStack.
+type DeleteIacStack200JSONResponseBody_Stack_Lock struct {
+	union json.RawMessage
+}
+
+// GetIacStack200JSONResponseBodyStackEngine defines parameters for GetIacStack.
+type GetIacStack200JSONResponseBodyStackEngine string
+
+// GetIacStack200JSONResponseBodyStackLock0 defines parameters for GetIacStack.
+type GetIacStack200JSONResponseBodyStackLock0 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind GetIacStack200JSONResponseBodyStackLock0Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// RunId The ID of the run that holds the lock.
+	RunId string `json:"runId"`
+}
+
+// GetIacStack200JSONResponseBodyStackLock0Kind defines parameters for GetIacStack.
+type GetIacStack200JSONResponseBodyStackLock0Kind string
+
+// GetIacStack200JSONResponseBodyStackLock1 defines parameters for GetIacStack.
+type GetIacStack200JSONResponseBodyStackLock1 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind GetIacStack200JSONResponseBodyStackLock1Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// Reason Why the user locked the stack.
+	Reason string `json:"reason"`
+
+	// UserId The ID of the user who locked the stack.
+	UserId string `json:"userId"`
+}
+
+// GetIacStack200JSONResponseBodyStackLock1Kind defines parameters for GetIacStack.
+type GetIacStack200JSONResponseBodyStackLock1Kind string
+
+// GetIacStack200JSONResponseBody_Stack_Lock defines parameters for GetIacStack.
+type GetIacStack200JSONResponseBody_Stack_Lock struct {
+	union json.RawMessage
+}
+
+// UpdateIacStackJSONBody defines parameters for UpdateIacStack.
+type UpdateIacStackJSONBody struct {
+	// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
+	AutoApply *bool `json:"autoApply,omitempty"`
+
+	// Branch The branch the stack tracks. Send null to track the branch of the project's repository connection.
+	Branch *string `json:"branch,omitempty"`
+
+	// CustomCommand The shell command runs execute in the custom image. Required for the custom engine.
+	CustomCommand *string `json:"customCommand,omitempty"`
+
+	// CustomImage The container image to run, such as registry.example.com/team/image:tag. Required for the custom engine.
+	CustomImage *string `json:"customImage,omitempty"`
+
+	// Description A note on what the stack manages.
+	Description *string `json:"description,omitempty"`
+
+	// Engine The engine runs use. Switching engine without an engineVersion selects the new engine's default version.
+	Engine *UpdateIacStackJSONBodyEngine `json:"engine,omitempty"`
+
+	// EngineVersion The engine version runs install, such as 1.10.6. Ignored for the custom engine.
+	EngineVersion *string `json:"engineVersion,omitempty"`
+
+	// Name The stack's name, unique in its project: 1 to 64 letters, digits, hyphens and underscores, starting with a letter or digit.
+	Name *string `json:"name,omitempty"`
+
+	// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+	TriggerPaths *[]string `json:"triggerPaths,omitempty"`
+
+	// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration.
+	WorkingDirectory *string `json:"workingDirectory,omitempty"`
+}
+
+// UpdateIacStackJSONBodyEngine defines parameters for UpdateIacStack.
+type UpdateIacStackJSONBodyEngine string
+
+// UpdateIacStack200JSONResponseBodyStackEngine defines parameters for UpdateIacStack.
+type UpdateIacStack200JSONResponseBodyStackEngine string
+
+// UpdateIacStack200JSONResponseBodyStackLock0 defines parameters for UpdateIacStack.
+type UpdateIacStack200JSONResponseBodyStackLock0 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind UpdateIacStack200JSONResponseBodyStackLock0Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// RunId The ID of the run that holds the lock.
+	RunId string `json:"runId"`
+}
+
+// UpdateIacStack200JSONResponseBodyStackLock0Kind defines parameters for UpdateIacStack.
+type UpdateIacStack200JSONResponseBodyStackLock0Kind string
+
+// UpdateIacStack200JSONResponseBodyStackLock1 defines parameters for UpdateIacStack.
+type UpdateIacStack200JSONResponseBodyStackLock1 struct {
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
+	Kind UpdateIacStack200JSONResponseBodyStackLock1Kind `json:"kind"`
+
+	// LockedAt When the lock was taken.
+	LockedAt time.Time `json:"lockedAt"`
+
+	// Reason Why the user locked the stack.
+	Reason string `json:"reason"`
+
+	// UserId The ID of the user who locked the stack.
+	UserId string `json:"userId"`
+}
+
+// UpdateIacStack200JSONResponseBodyStackLock1Kind defines parameters for UpdateIacStack.
+type UpdateIacStack200JSONResponseBodyStackLock1Kind string
+
+// UpdateIacStack200JSONResponseBody_Stack_Lock defines parameters for UpdateIacStack.
+type UpdateIacStack200JSONResponseBody_Stack_Lock struct {
+	union json.RawMessage
+}
+
 // ListIacRunsParams defines parameters for ListIacRuns.
 type ListIacRunsParams struct {
 	// Offset How many items to skip.
@@ -51960,7 +52729,7 @@ type ListIacRuns200JSONResponseBodyRunsVcsProvider string
 
 // CreateIacRunJSONBody defines parameters for CreateIacRun.
 type CreateIacRunJSONBody struct {
-	// Branch The branch to run from. Defaults to the branch the project tracks.
+	// Branch The branch to run from. Defaults to the branch the stack tracks.
 	Branch *string `json:"branch,omitempty"`
 
 	// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource. Defaults to `plan-and-apply`.
@@ -52075,118 +52844,6 @@ type RetryIacRun200JSONResponseBodyRunTrigger string
 // RetryIacRun200JSONResponseBodyRunVcsProvider defines parameters for RetryIacRun.
 type RetryIacRun200JSONResponseBodyRunVcsProvider string
 
-// GetIacSettings200JSONResponseBodySettingsEngine defines parameters for GetIacSettings.
-type GetIacSettings200JSONResponseBodySettingsEngine string
-
-// GetIacSettings200JSONResponseBodySettingsLock0 defines parameters for GetIacSettings.
-type GetIacSettings200JSONResponseBodySettingsLock0 struct {
-	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
-	Kind GetIacSettings200JSONResponseBodySettingsLock0Kind `json:"kind"`
-
-	// LockedAt When the lock was taken.
-	LockedAt time.Time `json:"lockedAt"`
-
-	// RunId The ID of the run that holds the lock.
-	RunId string `json:"runId"`
-}
-
-// GetIacSettings200JSONResponseBodySettingsLock0Kind defines parameters for GetIacSettings.
-type GetIacSettings200JSONResponseBodySettingsLock0Kind string
-
-// GetIacSettings200JSONResponseBodySettingsLock1 defines parameters for GetIacSettings.
-type GetIacSettings200JSONResponseBodySettingsLock1 struct {
-	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
-	Kind GetIacSettings200JSONResponseBodySettingsLock1Kind `json:"kind"`
-
-	// LockedAt When the lock was taken.
-	LockedAt time.Time `json:"lockedAt"`
-
-	// Reason Why the user locked the project.
-	Reason string `json:"reason"`
-
-	// UserId The ID of the user who locked the project.
-	UserId string `json:"userId"`
-}
-
-// GetIacSettings200JSONResponseBodySettingsLock1Kind defines parameters for GetIacSettings.
-type GetIacSettings200JSONResponseBodySettingsLock1Kind string
-
-// GetIacSettings200JSONResponseBody_Settings_Lock defines parameters for GetIacSettings.
-type GetIacSettings200JSONResponseBody_Settings_Lock struct {
-	union json.RawMessage
-}
-
-// UpdateIacSettingsJSONBody defines parameters for UpdateIacSettings.
-type UpdateIacSettingsJSONBody struct {
-	// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
-	AutoApply *bool `json:"autoApply,omitempty"`
-
-	// CustomCommand The shell command runs execute in the custom image. Required for the custom engine.
-	CustomCommand *string `json:"customCommand,omitempty"`
-
-	// CustomImage The container image to run, such as registry.example.com/team/image:tag. Required for the custom engine.
-	CustomImage *string `json:"customImage,omitempty"`
-
-	// Engine The engine runs use. Switching engine without an engineVersion selects the new engine's default version.
-	Engine *UpdateIacSettingsJSONBodyEngine `json:"engine,omitempty"`
-
-	// EngineVersion The engine version runs install, such as 1.10.6. Ignored for the custom engine.
-	EngineVersion *string `json:"engineVersion,omitempty"`
-
-	// GatewayId The ID of the gateway to execute runs. Sending gatewayId or gatewayPoolId replaces the executor, and null for both removes it.
-	GatewayId *openapi_types.UUID `json:"gatewayId,omitempty"`
-
-	// GatewayPoolId The ID of the gateway pool to execute runs. Sending gatewayId or gatewayPoolId replaces the executor, and null for both removes it.
-	GatewayPoolId *openapi_types.UUID `json:"gatewayPoolId,omitempty"`
-
-	// WorkingDirectory The directory, relative to the repository root, that holds the configuration.
-	WorkingDirectory *string `json:"workingDirectory,omitempty"`
-}
-
-// UpdateIacSettingsJSONBodyEngine defines parameters for UpdateIacSettings.
-type UpdateIacSettingsJSONBodyEngine string
-
-// UpdateIacSettings200JSONResponseBodySettingsEngine defines parameters for UpdateIacSettings.
-type UpdateIacSettings200JSONResponseBodySettingsEngine string
-
-// UpdateIacSettings200JSONResponseBodySettingsLock0 defines parameters for UpdateIacSettings.
-type UpdateIacSettings200JSONResponseBodySettingsLock0 struct {
-	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
-	Kind UpdateIacSettings200JSONResponseBodySettingsLock0Kind `json:"kind"`
-
-	// LockedAt When the lock was taken.
-	LockedAt time.Time `json:"lockedAt"`
-
-	// RunId The ID of the run that holds the lock.
-	RunId string `json:"runId"`
-}
-
-// UpdateIacSettings200JSONResponseBodySettingsLock0Kind defines parameters for UpdateIacSettings.
-type UpdateIacSettings200JSONResponseBodySettingsLock0Kind string
-
-// UpdateIacSettings200JSONResponseBodySettingsLock1 defines parameters for UpdateIacSettings.
-type UpdateIacSettings200JSONResponseBodySettingsLock1 struct {
-	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
-	Kind UpdateIacSettings200JSONResponseBodySettingsLock1Kind `json:"kind"`
-
-	// LockedAt When the lock was taken.
-	LockedAt time.Time `json:"lockedAt"`
-
-	// Reason Why the user locked the project.
-	Reason string `json:"reason"`
-
-	// UserId The ID of the user who locked the project.
-	UserId string `json:"userId"`
-}
-
-// UpdateIacSettings200JSONResponseBodySettingsLock1Kind defines parameters for UpdateIacSettings.
-type UpdateIacSettings200JSONResponseBodySettingsLock1Kind string
-
-// UpdateIacSettings200JSONResponseBody_Settings_Lock defines parameters for UpdateIacSettings.
-type UpdateIacSettings200JSONResponseBody_Settings_Lock struct {
-	union json.RawMessage
-}
-
 // ListIacStateVersionsParams defines parameters for ListIacStateVersions.
 type ListIacStateVersionsParams struct {
 	// Offset How many items to skip.
@@ -52201,13 +52858,13 @@ type ImportIacStateJSONBody = interface{}
 
 // LockIacStateJSONBody defines parameters for LockIacState.
 type LockIacStateJSONBody struct {
-	// Reason Why you are locking the project, shown to others while it stays locked.
+	// Reason Why you are locking the stack, shown to others while it stays locked.
 	Reason *string `json:"reason,omitempty"`
 }
 
 // LockIacState200JSONResponseBodyLock0 defines parameters for LockIacState.
 type LockIacState200JSONResponseBodyLock0 struct {
-	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
 	Kind LockIacState200JSONResponseBodyLock0Kind `json:"kind"`
 
 	// LockedAt When the lock was taken.
@@ -52222,16 +52879,16 @@ type LockIacState200JSONResponseBodyLock0Kind string
 
 // LockIacState200JSONResponseBodyLock1 defines parameters for LockIacState.
 type LockIacState200JSONResponseBodyLock1 struct {
-	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
 	Kind LockIacState200JSONResponseBodyLock1Kind `json:"kind"`
 
 	// LockedAt When the lock was taken.
 	LockedAt time.Time `json:"lockedAt"`
 
-	// Reason Why the user locked the project.
+	// Reason Why the user locked the stack.
 	Reason string `json:"reason"`
 
-	// UserId The ID of the user who locked the project.
+	// UserId The ID of the user who locked the stack.
 	UserId string `json:"userId"`
 }
 
@@ -52251,7 +52908,7 @@ type UnlockIacStateJSONBody struct {
 
 // UnlockIacState200JSONResponseBodyLock0 defines parameters for UnlockIacState.
 type UnlockIacState200JSONResponseBodyLock0 struct {
-	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
 	Kind UnlockIacState200JSONResponseBodyLock0Kind `json:"kind"`
 
 	// LockedAt When the lock was taken.
@@ -52266,16 +52923,16 @@ type UnlockIacState200JSONResponseBodyLock0Kind string
 
 // UnlockIacState200JSONResponseBodyLock1 defines parameters for UnlockIacState.
 type UnlockIacState200JSONResponseBodyLock1 struct {
-	// Kind `run` when a run holds the lock, or `user` when someone locked the project by hand.
+	// Kind `run` when a run holds the lock, or `user` when someone locked the stack by hand.
 	Kind UnlockIacState200JSONResponseBodyLock1Kind `json:"kind"`
 
 	// LockedAt When the lock was taken.
 	LockedAt time.Time `json:"lockedAt"`
 
-	// Reason Why the user locked the project.
+	// Reason Why the user locked the stack.
 	Reason string `json:"reason"`
 
-	// UserId The ID of the user who locked the project.
+	// UserId The ID of the user who locked the stack.
 	UserId string `json:"userId"`
 }
 
@@ -52286,6 +52943,66 @@ type UnlockIacState200JSONResponseBodyLock1Kind string
 type UnlockIacState200JSONResponseBody_Lock struct {
 	union json.RawMessage
 }
+
+// ListIacStackVariables200JSONResponseBodyVariablesCategory defines parameters for ListIacStackVariables.
+type ListIacStackVariables200JSONResponseBodyVariablesCategory string
+
+// CreateIacStackVariableJSONBody defines parameters for CreateIacStackVariable.
+type CreateIacStackVariableJSONBody struct {
+	// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
+	Category CreateIacStackVariableJSONBodyCategory `json:"category"`
+
+	// Description A note on what the variable is for.
+	Description *string `json:"description,omitempty"`
+
+	// IsHcl Parses the value as HCL instead of a string.
+	IsHcl *bool `json:"isHcl,omitempty"`
+
+	// IsSensitive Hides the value from API responses and masks it in run logs.
+	IsSensitive *bool `json:"isSensitive,omitempty"`
+
+	// Key The variable's name, unique within its category among the project's variables or among one stack's.
+	Key string `json:"key"`
+
+	// Value The value runs receive.
+	Value string `json:"value"`
+}
+
+// CreateIacStackVariableJSONBodyCategory defines parameters for CreateIacStackVariable.
+type CreateIacStackVariableJSONBodyCategory string
+
+// CreateIacStackVariable200JSONResponseBodyVariableCategory defines parameters for CreateIacStackVariable.
+type CreateIacStackVariable200JSONResponseBodyVariableCategory string
+
+// DeleteIacStackVariable200JSONResponseBodyVariableCategory defines parameters for DeleteIacStackVariable.
+type DeleteIacStackVariable200JSONResponseBodyVariableCategory string
+
+// UpdateIacStackVariableJSONBody defines parameters for UpdateIacStackVariable.
+type UpdateIacStackVariableJSONBody struct {
+	// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
+	Category *UpdateIacStackVariableJSONBodyCategory `json:"category,omitempty"`
+
+	// Description A note on what the variable is for.
+	Description *string `json:"description,omitempty"`
+
+	// IsHcl Parses the value as HCL instead of a string.
+	IsHcl *bool `json:"isHcl,omitempty"`
+
+	// IsSensitive Hides the value from API responses and masks it in run logs.
+	IsSensitive *bool `json:"isSensitive,omitempty"`
+
+	// Key The variable's name, unique within its category among the project's variables or among one stack's.
+	Key *string `json:"key,omitempty"`
+
+	// Value The value runs receive.
+	Value *string `json:"value,omitempty"`
+}
+
+// UpdateIacStackVariableJSONBodyCategory defines parameters for UpdateIacStackVariable.
+type UpdateIacStackVariableJSONBodyCategory string
+
+// UpdateIacStackVariable200JSONResponseBodyVariableCategory defines parameters for UpdateIacStackVariable.
+type UpdateIacStackVariable200JSONResponseBodyVariableCategory string
 
 // ListIacVariables200JSONResponseBodyVariablesCategory defines parameters for ListIacVariables.
 type ListIacVariables200JSONResponseBodyVariablesCategory string
@@ -52304,7 +53021,7 @@ type CreateIacVariableJSONBody struct {
 	// IsSensitive Hides the value from API responses and masks it in run logs.
 	IsSensitive *bool `json:"isSensitive,omitempty"`
 
-	// Key The variable's name, unique within its category.
+	// Key The variable's name, unique within its category among the project's variables or among one stack's.
 	Key string `json:"key"`
 
 	// Value The value runs receive.
@@ -52334,7 +53051,7 @@ type UpdateIacVariableJSONBody struct {
 	// IsSensitive Hides the value from API responses and masks it in run logs.
 	IsSensitive *bool `json:"isSensitive,omitempty"`
 
-	// Key The variable's name, unique within its category.
+	// Key The variable's name, unique within its category among the project's variables or among one stack's.
 	Key *string `json:"key,omitempty"`
 
 	// Value The value runs receive.
@@ -52358,7 +53075,7 @@ type SaveIacVcsConnectionJSONBody struct {
 	// AppConnectionId The ID of the App Connection used to reach the repository.
 	AppConnectionId openapi_types.UUID `json:"appConnectionId"`
 
-	// Branch The branch the project tracks. Pushes to it start runs.
+	// Branch The branch stacks track unless they name their own. Pushes to a stack's branch start runs on it.
 	Branch string `json:"branch"`
 
 	// PostPlanComments Whether a speculative plan's result is posted as a comment on its pull request.
@@ -52369,9 +53086,6 @@ type SaveIacVcsConnectionJSONBody struct {
 
 	// SpeculativePlansEnabled Whether pull requests into the tracked branch start speculative plans. Pull requests from forks never do.
 	SpeculativePlansEnabled *bool `json:"speculativePlansEnabled,omitempty"`
-
-	// TriggerPaths Files or directories, such as modules/network, that a push must change to start a run. Empty means any change starts one.
-	TriggerPaths *[]string `json:"triggerPaths,omitempty"`
 }
 
 // SaveIacVcsConnection200JSONResponseBodyConnectionProvider defines parameters for SaveIacVcsConnection.
@@ -53641,6 +54355,68 @@ type CountOrganizationAuditLogsParamsActorType string
 // CountOrganizationAuditLogsParamsUserAgentType defines parameters for CountOrganizationAuditLogs.
 type CountOrganizationAuditLogsParamsUserAgentType string
 
+// ListOrganizationIdentityMembershipsParams defines parameters for ListOrganizationIdentityMemberships.
+type ListOrganizationIdentityMembershipsParams struct {
+	// Offset The offset to start from. If you enter 10, it will start from the 10th identity membership.
+	Offset *int `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Limit The number of identity memberships to return.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IdentityName The text that machine identity names are filtered by.
+	IdentityName *string `form:"identityName,omitempty" json:"identityName,omitempty"`
+
+	// Roles The role slugs to filter identity memberships by.
+	Roles *string `form:"roles,omitempty" json:"roles,omitempty"`
+}
+
+// UpdateOrganizationIdentityMembershipJSONBody defines parameters for UpdateOrganizationIdentityMembership.
+type UpdateOrganizationIdentityMembershipJSONBody struct {
+	// Roles A list of role slugs to assign to the identity organization membership.
+	Roles []UpdateOrganizationIdentityMembershipJSONBody_Roles_Item `json:"roles"`
+}
+
+// UpdateOrganizationIdentityMembershipJSONBodyRoles0 defines parameters for UpdateOrganizationIdentityMembership.
+type UpdateOrganizationIdentityMembershipJSONBodyRoles0 struct {
+	// IsTemporary Whether the assigned role is temporary. If isTemporary is set true, must provide temporaryMode, temporaryRange and temporaryAccessStartTime.
+	IsTemporary *UpdateOrganizationIdentityMembershipJSONBodyRoles0IsTemporary `json:"isTemporary,omitempty"`
+
+	// Role The role slug to assign to the identity organization membership.
+	Role string `json:"role"`
+}
+
+// UpdateOrganizationIdentityMembershipJSONBodyRoles0IsTemporary defines parameters for UpdateOrganizationIdentityMembership.
+type UpdateOrganizationIdentityMembershipJSONBodyRoles0IsTemporary bool
+
+// UpdateOrganizationIdentityMembershipJSONBodyRoles1 defines parameters for UpdateOrganizationIdentityMembership.
+type UpdateOrganizationIdentityMembershipJSONBodyRoles1 struct {
+	// IsTemporary Whether the assigned role is temporary. If isTemporary is set true, must provide temporaryMode, temporaryRange and temporaryAccessStartTime.
+	IsTemporary UpdateOrganizationIdentityMembershipJSONBodyRoles1IsTemporary `json:"isTemporary"`
+
+	// Role The role slug to assign to the identity organization membership.
+	Role string `json:"role"`
+
+	// TemporaryAccessStartTime Time to which the temporary access starts.
+	TemporaryAccessStartTime time.Time `json:"temporaryAccessStartTime"`
+
+	// TemporaryMode Type of temporary expiry.
+	TemporaryMode UpdateOrganizationIdentityMembershipJSONBodyRoles1TemporaryMode `json:"temporaryMode"`
+
+	// TemporaryRange Expiry time for temporary access. In relative mode it could be 1s, 2m, 3h, etc.
+	TemporaryRange string `json:"temporaryRange"`
+}
+
+// UpdateOrganizationIdentityMembershipJSONBodyRoles1IsTemporary defines parameters for UpdateOrganizationIdentityMembership.
+type UpdateOrganizationIdentityMembershipJSONBodyRoles1IsTemporary bool
+
+// UpdateOrganizationIdentityMembershipJSONBodyRoles1TemporaryMode defines parameters for UpdateOrganizationIdentityMembership.
+type UpdateOrganizationIdentityMembershipJSONBodyRoles1TemporaryMode string
+
+// UpdateOrganizationIdentityMembershipJSONBody_Roles_Item defines parameters for UpdateOrganizationIdentityMembership.
+type UpdateOrganizationIdentityMembershipJSONBody_Roles_Item struct {
+	union json.RawMessage
+}
+
 // CreateOrganizationIdentityMembershipJSONBody defines parameters for CreateOrganizationIdentityMembership.
 type CreateOrganizationIdentityMembershipJSONBody struct {
 	// Roles A list of role slugs to assign to the identity organization membership.
@@ -53825,6 +54601,9 @@ type UpdateOrganizationSsoSettingsJSONBody struct {
 
 	// SsoMfaTrust Whether MFA performed at the identity provider satisfies the organization's MFA requirement: 'none' or 'signal'. Has no effect unless MFA is enforced.
 	SsoMfaTrust *UpdateOrganizationSsoSettingsJSONBodySsoMfaTrust `json:"ssoMfaTrust,omitempty"`
+
+	// TrustSsoEmails Whether members signing in through SAML or OIDC for the first time skip email verification, so the instance doesn't need SMTP for them. Only addresses on the organization's verified email domains can sign in either way, and an OIDC sign-in still gets a verification code when the identity provider marks the address unverified. Turn this on only if your identity provider verifies every address it sends. Not available on Infisical Cloud.
+	TrustSsoEmails *bool `json:"trustSsoEmails,omitempty"`
 }
 
 // UpdateOrganizationSsoSettingsJSONBodySsoMfaTrust defines parameters for UpdateOrganizationSsoSettings.
@@ -59089,6 +59868,9 @@ type PamSessionChunkPresignedPutJSONBody struct {
 // PamSessionChunkPresignedPut200JSONResponseBodyMethod defines parameters for PamSessionChunkPresignedPut.
 type PamSessionChunkPresignedPut200JSONResponseBodyMethod string
 
+// GetPamSessionCredentials200JSONResponseBodyPolicyRulesOutputMaskingColumnsMode defines parameters for GetPamSessionCredentials.
+type GetPamSessionCredentials200JSONResponseBodyPolicyRulesOutputMaskingColumnsMode string
+
 // GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackend defines parameters for GetPamSessionCredentials.
 type GetPamSessionCredentials200JSONResponseBodyRecordingStorageBackend string
 
@@ -63982,6 +64764,9 @@ type OidcCallbackParams struct {
 
 // UpdateOidcConfigJSONBody defines parameters for UpdateOidcConfig.
 type UpdateOidcConfigJSONBody struct {
+	// AdditionalScopes Scopes to request in addition to openid, profile and email, such as a custom scope your identity provider releases the groups claim under. At most 20. Changing them turns SSO enforcement off; it can be turned back on once someone signs in through OIDC again.
+	AdditionalScopes *[]string `json:"additionalScopes,omitempty"`
+
 	// AllowedEmailDomains A list of allowed email domains that users can use to authenticate with. This field is comma separated. Supports wildcards (e.g. *.example.com). Example: 'example.com, *.acme.com'
 	AllowedEmailDomains *string `json:"allowedEmailDomains,omitempty"`
 
@@ -63999,6 +64784,9 @@ type UpdateOidcConfigJSONBody struct {
 
 	// DiscoveryURL The URL of the OIDC discovery endpoint.
 	DiscoveryURL *string `json:"discoveryURL,omitempty"`
+
+	// GroupsClaimName The claim that lists the groups a user belongs to, used when group memberships are managed. Defaults to groups. Read from the ID token, or from the userinfo endpoint when the ID token doesn't include it.
+	GroupsClaimName *string `json:"groupsClaimName,omitempty"`
 
 	// IsActive Whether to enable or disable this OIDC configuration.
 	IsActive *bool `json:"isActive,omitempty"`
@@ -64036,6 +64824,9 @@ type UpdateOidcConfigJSONBodyJwtSignatureAlgorithm string
 
 // CreateOidcConfigJSONBody defines parameters for CreateOidcConfig.
 type CreateOidcConfigJSONBody struct {
+	// AdditionalScopes Scopes to request in addition to openid, profile and email, such as a custom scope your identity provider releases the groups claim under. At most 20. Changing them turns SSO enforcement off; it can be turned back on once someone signs in through OIDC again.
+	AdditionalScopes *[]string `json:"additionalScopes,omitempty"`
+
 	// AllowedEmailDomains A list of allowed email domains that users can use to authenticate with. This field is comma separated. Supports wildcards (e.g. *.example.com).
 	AllowedEmailDomains *string `json:"allowedEmailDomains,omitempty"`
 
@@ -64053,6 +64844,9 @@ type CreateOidcConfigJSONBody struct {
 
 	// DiscoveryURL The URL of the OIDC discovery endpoint.
 	DiscoveryURL *string `json:"discoveryURL,omitempty"`
+
+	// GroupsClaimName The claim that lists the groups a user belongs to, used when group memberships are managed. Defaults to groups. Read from the ID token, or from the userinfo endpoint when the ID token doesn't include it.
+	GroupsClaimName *string `json:"groupsClaimName,omitempty"`
 
 	// IsActive Whether to enable or disable this OIDC configuration.
 	IsActive bool `json:"isActive"`
@@ -64660,8 +65454,10 @@ type GatewayHeartbeatJSONBody1 struct {
 		AzureBlobRecording                *bool     `json:"azureBlobRecording,omitempty"`
 		CertificateScan                   *bool     `json:"certificateScan,omitempty"`
 		ClickhouseNativeProtocol          *bool     `json:"clickhouseNativeProtocol,omitempty"`
+		ColumnMasking                     *bool     `json:"columnMasking,omitempty"`
 		IacRuns                           *bool     `json:"iacRuns,omitempty"`
 		KubernetesCertificateScan         *bool     `json:"kubernetesCertificateScan,omitempty"`
+		MaxRowsReturned                   *bool     `json:"maxRowsReturned,omitempty"`
 		OutputMasking                     *bool     `json:"outputMasking,omitempty"`
 		Pkcs11                            *bool     `json:"pkcs11,omitempty"`
 		Pkcs11MlDsa                       *bool     `json:"pkcs11MlDsa,omitempty"`
@@ -67530,6 +68326,9 @@ type AttachTlsCertAuthJSONRequestBody AttachTlsCertAuthJSONBody
 // LoginWithTlsCertAuthJSONRequestBody defines body for LoginWithTlsCertAuth for application/json ContentType.
 type LoginWithTlsCertAuthJSONRequestBody LoginWithTlsCertAuthJSONBody
 
+// UpdateTokenAuthJSONRequestBody defines body for UpdateTokenAuth for application/json ContentType.
+type UpdateTokenAuthJSONRequestBody UpdateTokenAuthJSONBody
+
 // AttachTokenAuthJSONRequestBody defines body for AttachTokenAuth for application/json ContentType.
 type AttachTokenAuthJSONRequestBody AttachTokenAuthJSONBody
 
@@ -67661,6 +68460,12 @@ type CreateDigicertCertificateAuthorityV1JSONRequestBody CreateDigicertCertifica
 
 // UpdateDigicertCertificateAuthorityV1JSONRequestBody defines body for UpdateDigicertCertificateAuthorityV1 for application/json ContentType.
 type UpdateDigicertCertificateAuthorityV1JSONRequestBody UpdateDigicertCertificateAuthorityV1JSONBody
+
+// CreateGcpCasCertificateAuthorityV1JSONRequestBody defines body for CreateGcpCasCertificateAuthorityV1 for application/json ContentType.
+type CreateGcpCasCertificateAuthorityV1JSONRequestBody CreateGcpCasCertificateAuthorityV1JSONBody
+
+// UpdateGcpCasCertificateAuthorityV1JSONRequestBody defines body for UpdateGcpCasCertificateAuthorityV1 for application/json ContentType.
+type UpdateGcpCasCertificateAuthorityV1JSONRequestBody UpdateGcpCasCertificateAuthorityV1JSONBody
 
 // CreateGodaddyCertificateAuthorityV1JSONRequestBody defines body for CreateGodaddyCertificateAuthorityV1 for application/json ContentType.
 type CreateGodaddyCertificateAuthorityV1JSONRequestBody CreateGodaddyCertificateAuthorityV1JSONBody
@@ -67944,11 +68749,17 @@ type WriteIacJobStateJSONRequestBody = WriteIacJobStateJSONBody
 // LockIacJobStateJSONRequestBody defines body for LockIacJobState for application/json ContentType.
 type LockIacJobStateJSONRequestBody LockIacJobStateJSONBody
 
-// CreateIacRunJSONRequestBody defines body for CreateIacRun for application/json ContentType.
-type CreateIacRunJSONRequestBody CreateIacRunJSONBody
-
 // UpdateIacSettingsJSONRequestBody defines body for UpdateIacSettings for application/json ContentType.
 type UpdateIacSettingsJSONRequestBody UpdateIacSettingsJSONBody
+
+// CreateIacStackJSONRequestBody defines body for CreateIacStack for application/json ContentType.
+type CreateIacStackJSONRequestBody CreateIacStackJSONBody
+
+// UpdateIacStackJSONRequestBody defines body for UpdateIacStack for application/json ContentType.
+type UpdateIacStackJSONRequestBody UpdateIacStackJSONBody
+
+// CreateIacRunJSONRequestBody defines body for CreateIacRun for application/json ContentType.
+type CreateIacRunJSONRequestBody CreateIacRunJSONBody
 
 // ImportIacStateJSONRequestBody defines body for ImportIacState for application/json ContentType.
 type ImportIacStateJSONRequestBody = ImportIacStateJSONBody
@@ -67958,6 +68769,12 @@ type LockIacStateJSONRequestBody LockIacStateJSONBody
 
 // UnlockIacStateJSONRequestBody defines body for UnlockIacState for application/json ContentType.
 type UnlockIacStateJSONRequestBody UnlockIacStateJSONBody
+
+// CreateIacStackVariableJSONRequestBody defines body for CreateIacStackVariable for application/json ContentType.
+type CreateIacStackVariableJSONRequestBody CreateIacStackVariableJSONBody
+
+// UpdateIacStackVariableJSONRequestBody defines body for UpdateIacStackVariable for application/json ContentType.
+type UpdateIacStackVariableJSONRequestBody UpdateIacStackVariableJSONBody
 
 // CreateIacVariableJSONRequestBody defines body for CreateIacVariable for application/json ContentType.
 type CreateIacVariableJSONRequestBody CreateIacVariableJSONBody
@@ -68072,6 +68889,9 @@ type UpdateOrganizationAiConfigJSONRequestBody UpdateOrganizationAiConfigJSONBod
 
 // UpdateOrganizationAuditLogSettingsJSONRequestBody defines body for UpdateOrganizationAuditLogSettings for application/json ContentType.
 type UpdateOrganizationAuditLogSettingsJSONRequestBody UpdateOrganizationAuditLogSettingsJSONBody
+
+// UpdateOrganizationIdentityMembershipJSONRequestBody defines body for UpdateOrganizationIdentityMembership for application/json ContentType.
+type UpdateOrganizationIdentityMembershipJSONRequestBody UpdateOrganizationIdentityMembershipJSONBody
 
 // CreateOrganizationIdentityMembershipJSONRequestBody defines body for CreateOrganizationIdentityMembership for application/json ContentType.
 type CreateOrganizationIdentityMembershipJSONRequestBody CreateOrganizationIdentityMembershipJSONBody
@@ -87769,6 +88589,32 @@ func (t *ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAutho
 	return err
 }
 
+// AsListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10 returns the union data inside the ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item as a ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10
+func (t ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item) AsListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10() (ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10, error) {
+	var body ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10 overwrites any union data inside the ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item as the provided ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10
+func (t *ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item) FromListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10(v ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10 performs a merge with any union data inside the ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item, using the provided ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10
+func (t *ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item) MergeListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10(v ListCertificateAuthoritiesV1General200JSONResponseBodyCertificateAuthorities10) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t ListCertificateAuthoritiesV1General200JSONResponseBody_CertificateAuthorities_Item) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -88949,6 +89795,32 @@ func (t *ListCertificateProfiles200JSONResponseBody_CertificateProfiles_External
 	return err
 }
 
+// AsListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10 returns the union data inside the ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs as a ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10
+func (t ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs) AsListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10() (ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10, error) {
+	var body ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10 overwrites any union data inside the ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs as the provided ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10
+func (t *ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs) FromListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10(v ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10 performs a merge with any union data inside the ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs, using the provided ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10
+func (t *ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs) MergeListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10(v ListCertificateProfiles200JSONResponseBodyCertificateProfilesExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t ListCertificateProfiles200JSONResponseBody_CertificateProfiles_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -89209,6 +90081,32 @@ func (t *CreateCertificateProfileJSONBody_ExternalConfigs) FromCreateCertificate
 
 // MergeCreateCertificateProfileJSONBodyExternalConfigs9 performs a merge with any union data inside the CreateCertificateProfileJSONBody_ExternalConfigs, using the provided CreateCertificateProfileJSONBodyExternalConfigs9
 func (t *CreateCertificateProfileJSONBody_ExternalConfigs) MergeCreateCertificateProfileJSONBodyExternalConfigs9(v CreateCertificateProfileJSONBodyExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCreateCertificateProfileJSONBodyExternalConfigs10 returns the union data inside the CreateCertificateProfileJSONBody_ExternalConfigs as a CreateCertificateProfileJSONBodyExternalConfigs10
+func (t CreateCertificateProfileJSONBody_ExternalConfigs) AsCreateCertificateProfileJSONBodyExternalConfigs10() (CreateCertificateProfileJSONBodyExternalConfigs10, error) {
+	var body CreateCertificateProfileJSONBodyExternalConfigs10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateCertificateProfileJSONBodyExternalConfigs10 overwrites any union data inside the CreateCertificateProfileJSONBody_ExternalConfigs as the provided CreateCertificateProfileJSONBodyExternalConfigs10
+func (t *CreateCertificateProfileJSONBody_ExternalConfigs) FromCreateCertificateProfileJSONBodyExternalConfigs10(v CreateCertificateProfileJSONBodyExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateCertificateProfileJSONBodyExternalConfigs10 performs a merge with any union data inside the CreateCertificateProfileJSONBody_ExternalConfigs, using the provided CreateCertificateProfileJSONBodyExternalConfigs10
+func (t *CreateCertificateProfileJSONBody_ExternalConfigs) MergeCreateCertificateProfileJSONBodyExternalConfigs10(v CreateCertificateProfileJSONBodyExternalConfigs10) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -89489,6 +90387,32 @@ func (t *CreateCertificateProfile200JSONResponseBody_CertificateProfile_External
 	return err
 }
 
+// AsCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 returns the union data inside the CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as a CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) AsCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10() (CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10, error) {
+	var body CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 overwrites any union data inside the CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) FromCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10(v CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 performs a merge with any union data inside the CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeCreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10(v CreateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t CreateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -89749,6 +90673,32 @@ func (t *GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_Exter
 
 // MergeGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9 performs a merge with any union data inside the GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9
 func (t *GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9(v GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10 returns the union data inside the GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs as a GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs) AsGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10() (GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10, error) {
+	var body GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10 overwrites any union data inside the GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs) FromGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10(v GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10 performs a merge with any union data inside the GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *GetCertificateProfileBySlug200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeGetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10(v GetCertificateProfileBySlug200JSONResponseBodyCertificateProfileExternalConfigs10) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -90029,6 +90979,32 @@ func (t *DeleteCertificateProfile200JSONResponseBody_CertificateProfile_External
 	return err
 }
 
+// AsDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 returns the union data inside the DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as a DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) AsDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10() (DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10, error) {
+	var body DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 overwrites any union data inside the DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) FromDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10(v DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 performs a merge with any union data inside the DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeDeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10(v DeleteCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t DeleteCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -90289,6 +91265,32 @@ func (t *GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalCon
 
 // MergeGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9 performs a merge with any union data inside the GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9
 func (t *GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9(v GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs9) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 returns the union data inside the GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as a GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) AsGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10() (GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10, error) {
+	var body GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 overwrites any union data inside the GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) FromGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10(v GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 performs a merge with any union data inside the GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *GetCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeGetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10(v GetCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -90569,6 +91571,32 @@ func (t *UpdateCertificateProfileJSONBody_ExternalConfigs) MergeUpdateCertificat
 	return err
 }
 
+// AsUpdateCertificateProfileJSONBodyExternalConfigs10 returns the union data inside the UpdateCertificateProfileJSONBody_ExternalConfigs as a UpdateCertificateProfileJSONBodyExternalConfigs10
+func (t UpdateCertificateProfileJSONBody_ExternalConfigs) AsUpdateCertificateProfileJSONBodyExternalConfigs10() (UpdateCertificateProfileJSONBodyExternalConfigs10, error) {
+	var body UpdateCertificateProfileJSONBodyExternalConfigs10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateCertificateProfileJSONBodyExternalConfigs10 overwrites any union data inside the UpdateCertificateProfileJSONBody_ExternalConfigs as the provided UpdateCertificateProfileJSONBodyExternalConfigs10
+func (t *UpdateCertificateProfileJSONBody_ExternalConfigs) FromUpdateCertificateProfileJSONBodyExternalConfigs10(v UpdateCertificateProfileJSONBodyExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateCertificateProfileJSONBodyExternalConfigs10 performs a merge with any union data inside the UpdateCertificateProfileJSONBody_ExternalConfigs, using the provided UpdateCertificateProfileJSONBodyExternalConfigs10
+func (t *UpdateCertificateProfileJSONBody_ExternalConfigs) MergeUpdateCertificateProfileJSONBodyExternalConfigs10(v UpdateCertificateProfileJSONBodyExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t UpdateCertificateProfileJSONBody_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -90839,6 +91867,32 @@ func (t *UpdateCertificateProfile200JSONResponseBody_CertificateProfile_External
 	return err
 }
 
+// AsUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 returns the union data inside the UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as a UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) AsUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10() (UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10, error) {
+	var body UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 overwrites any union data inside the UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs as the provided UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) FromUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10(v UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10 performs a merge with any union data inside the UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs, using the provided UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10
+func (t *UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MergeUpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10(v UpdateCertificateProfile200JSONResponseBodyCertificateProfileExternalConfigs10) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t UpdateCertificateProfile200JSONResponseBody_CertificateProfile_ExternalConfigs) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -90947,22 +92001,22 @@ func (t *ImportCertificateJSONBody_ExternalMetadata) UnmarshalJSON(b []byte) err
 	return err
 }
 
-// AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 returns the union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays as a GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0
-func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0() (GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0, error) {
-	var body GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0
+// AsGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0 returns the union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays as a GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0
+func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays) AsGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0() (GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0, error) {
+	var body GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 overwrites any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays as the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0
-func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0) error {
+// FromGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0 overwrites any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays as the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays) FromGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0(v GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0
-func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays0) error {
+// MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0(v GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays0) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -90973,22 +92027,22 @@ func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_Validi
 	return err
 }
 
-// AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 returns the union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays as a GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1
-func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) AsGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1() (GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1, error) {
-	var body GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1
+// AsGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1 returns the union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays as a GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1
+func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays) AsGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1() (GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1, error) {
+	var body GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 overwrites any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays as the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1
-func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) FromGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1) error {
+// FromGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1 overwrites any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays as the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays) FromGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1(v GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1
-func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3ValidityDays1) error {
+// MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1(v GetCertificate200JSONResponseBodyCertificateExternalMetadata4ValidityDays1) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -90999,12 +92053,12 @@ func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_Validi
 	return err
 }
 
-func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) MarshalJSON() ([]byte, error) {
+func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
 }
 
-func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_3_ValidityDays) UnmarshalJSON(b []byte) error {
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata_4_ValidityDays) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -91103,6 +92157,32 @@ func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) FromGet
 
 // MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata3
 func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata3(v GetCertificate200JSONResponseBodyCertificateExternalMetadata3) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetCertificate200JSONResponseBodyCertificateExternalMetadata4 returns the union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata as a GetCertificate200JSONResponseBodyCertificateExternalMetadata4
+func (t GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) AsGetCertificate200JSONResponseBodyCertificateExternalMetadata4() (GetCertificate200JSONResponseBodyCertificateExternalMetadata4, error) {
+	var body GetCertificate200JSONResponseBodyCertificateExternalMetadata4
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetCertificate200JSONResponseBodyCertificateExternalMetadata4 overwrites any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata as the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata4
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) FromGetCertificate200JSONResponseBodyCertificateExternalMetadata4(v GetCertificate200JSONResponseBodyCertificateExternalMetadata4) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata4 performs a merge with any union data inside the GetCertificate200JSONResponseBody_Certificate_ExternalMetadata, using the provided GetCertificate200JSONResponseBodyCertificateExternalMetadata4
+func (t *GetCertificate200JSONResponseBody_Certificate_ExternalMetadata) MergeGetCertificate200JSONResponseBodyCertificateExternalMetadata4(v GetCertificate200JSONResponseBodyCertificateExternalMetadata4) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -94479,22 +95559,22 @@ func (t *UpdateAwsExternalKms200JSONResponseBody_ExternalKms_Configuration) Unma
 	return err
 }
 
-// AsGetIacSettings200JSONResponseBodySettingsLock0 returns the union data inside the GetIacSettings200JSONResponseBody_Settings_Lock as a GetIacSettings200JSONResponseBodySettingsLock0
-func (t GetIacSettings200JSONResponseBody_Settings_Lock) AsGetIacSettings200JSONResponseBodySettingsLock0() (GetIacSettings200JSONResponseBodySettingsLock0, error) {
-	var body GetIacSettings200JSONResponseBodySettingsLock0
+// AsListIacStacks200JSONResponseBodyStacksLock0 returns the union data inside the ListIacStacks200JSONResponseBody_Stacks_Lock as a ListIacStacks200JSONResponseBodyStacksLock0
+func (t ListIacStacks200JSONResponseBody_Stacks_Lock) AsListIacStacks200JSONResponseBodyStacksLock0() (ListIacStacks200JSONResponseBodyStacksLock0, error) {
+	var body ListIacStacks200JSONResponseBodyStacksLock0
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromGetIacSettings200JSONResponseBodySettingsLock0 overwrites any union data inside the GetIacSettings200JSONResponseBody_Settings_Lock as the provided GetIacSettings200JSONResponseBodySettingsLock0
-func (t *GetIacSettings200JSONResponseBody_Settings_Lock) FromGetIacSettings200JSONResponseBodySettingsLock0(v GetIacSettings200JSONResponseBodySettingsLock0) error {
+// FromListIacStacks200JSONResponseBodyStacksLock0 overwrites any union data inside the ListIacStacks200JSONResponseBody_Stacks_Lock as the provided ListIacStacks200JSONResponseBodyStacksLock0
+func (t *ListIacStacks200JSONResponseBody_Stacks_Lock) FromListIacStacks200JSONResponseBodyStacksLock0(v ListIacStacks200JSONResponseBodyStacksLock0) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeGetIacSettings200JSONResponseBodySettingsLock0 performs a merge with any union data inside the GetIacSettings200JSONResponseBody_Settings_Lock, using the provided GetIacSettings200JSONResponseBodySettingsLock0
-func (t *GetIacSettings200JSONResponseBody_Settings_Lock) MergeGetIacSettings200JSONResponseBodySettingsLock0(v GetIacSettings200JSONResponseBodySettingsLock0) error {
+// MergeListIacStacks200JSONResponseBodyStacksLock0 performs a merge with any union data inside the ListIacStacks200JSONResponseBody_Stacks_Lock, using the provided ListIacStacks200JSONResponseBodyStacksLock0
+func (t *ListIacStacks200JSONResponseBody_Stacks_Lock) MergeListIacStacks200JSONResponseBodyStacksLock0(v ListIacStacks200JSONResponseBodyStacksLock0) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -94505,22 +95585,22 @@ func (t *GetIacSettings200JSONResponseBody_Settings_Lock) MergeGetIacSettings200
 	return err
 }
 
-// AsGetIacSettings200JSONResponseBodySettingsLock1 returns the union data inside the GetIacSettings200JSONResponseBody_Settings_Lock as a GetIacSettings200JSONResponseBodySettingsLock1
-func (t GetIacSettings200JSONResponseBody_Settings_Lock) AsGetIacSettings200JSONResponseBodySettingsLock1() (GetIacSettings200JSONResponseBodySettingsLock1, error) {
-	var body GetIacSettings200JSONResponseBodySettingsLock1
+// AsListIacStacks200JSONResponseBodyStacksLock1 returns the union data inside the ListIacStacks200JSONResponseBody_Stacks_Lock as a ListIacStacks200JSONResponseBodyStacksLock1
+func (t ListIacStacks200JSONResponseBody_Stacks_Lock) AsListIacStacks200JSONResponseBodyStacksLock1() (ListIacStacks200JSONResponseBodyStacksLock1, error) {
+	var body ListIacStacks200JSONResponseBodyStacksLock1
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromGetIacSettings200JSONResponseBodySettingsLock1 overwrites any union data inside the GetIacSettings200JSONResponseBody_Settings_Lock as the provided GetIacSettings200JSONResponseBodySettingsLock1
-func (t *GetIacSettings200JSONResponseBody_Settings_Lock) FromGetIacSettings200JSONResponseBodySettingsLock1(v GetIacSettings200JSONResponseBodySettingsLock1) error {
+// FromListIacStacks200JSONResponseBodyStacksLock1 overwrites any union data inside the ListIacStacks200JSONResponseBody_Stacks_Lock as the provided ListIacStacks200JSONResponseBodyStacksLock1
+func (t *ListIacStacks200JSONResponseBody_Stacks_Lock) FromListIacStacks200JSONResponseBodyStacksLock1(v ListIacStacks200JSONResponseBodyStacksLock1) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeGetIacSettings200JSONResponseBodySettingsLock1 performs a merge with any union data inside the GetIacSettings200JSONResponseBody_Settings_Lock, using the provided GetIacSettings200JSONResponseBodySettingsLock1
-func (t *GetIacSettings200JSONResponseBody_Settings_Lock) MergeGetIacSettings200JSONResponseBodySettingsLock1(v GetIacSettings200JSONResponseBodySettingsLock1) error {
+// MergeListIacStacks200JSONResponseBodyStacksLock1 performs a merge with any union data inside the ListIacStacks200JSONResponseBody_Stacks_Lock, using the provided ListIacStacks200JSONResponseBodyStacksLock1
+func (t *ListIacStacks200JSONResponseBody_Stacks_Lock) MergeListIacStacks200JSONResponseBodyStacksLock1(v ListIacStacks200JSONResponseBodyStacksLock1) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -94531,32 +95611,32 @@ func (t *GetIacSettings200JSONResponseBody_Settings_Lock) MergeGetIacSettings200
 	return err
 }
 
-func (t GetIacSettings200JSONResponseBody_Settings_Lock) MarshalJSON() ([]byte, error) {
+func (t ListIacStacks200JSONResponseBody_Stacks_Lock) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
 }
 
-func (t *GetIacSettings200JSONResponseBody_Settings_Lock) UnmarshalJSON(b []byte) error {
+func (t *ListIacStacks200JSONResponseBody_Stacks_Lock) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
 
-// AsUpdateIacSettings200JSONResponseBodySettingsLock0 returns the union data inside the UpdateIacSettings200JSONResponseBody_Settings_Lock as a UpdateIacSettings200JSONResponseBodySettingsLock0
-func (t UpdateIacSettings200JSONResponseBody_Settings_Lock) AsUpdateIacSettings200JSONResponseBodySettingsLock0() (UpdateIacSettings200JSONResponseBodySettingsLock0, error) {
-	var body UpdateIacSettings200JSONResponseBodySettingsLock0
+// AsCreateIacStack200JSONResponseBodyStackLock0 returns the union data inside the CreateIacStack200JSONResponseBody_Stack_Lock as a CreateIacStack200JSONResponseBodyStackLock0
+func (t CreateIacStack200JSONResponseBody_Stack_Lock) AsCreateIacStack200JSONResponseBodyStackLock0() (CreateIacStack200JSONResponseBodyStackLock0, error) {
+	var body CreateIacStack200JSONResponseBodyStackLock0
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromUpdateIacSettings200JSONResponseBodySettingsLock0 overwrites any union data inside the UpdateIacSettings200JSONResponseBody_Settings_Lock as the provided UpdateIacSettings200JSONResponseBodySettingsLock0
-func (t *UpdateIacSettings200JSONResponseBody_Settings_Lock) FromUpdateIacSettings200JSONResponseBodySettingsLock0(v UpdateIacSettings200JSONResponseBodySettingsLock0) error {
+// FromCreateIacStack200JSONResponseBodyStackLock0 overwrites any union data inside the CreateIacStack200JSONResponseBody_Stack_Lock as the provided CreateIacStack200JSONResponseBodyStackLock0
+func (t *CreateIacStack200JSONResponseBody_Stack_Lock) FromCreateIacStack200JSONResponseBodyStackLock0(v CreateIacStack200JSONResponseBodyStackLock0) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeUpdateIacSettings200JSONResponseBodySettingsLock0 performs a merge with any union data inside the UpdateIacSettings200JSONResponseBody_Settings_Lock, using the provided UpdateIacSettings200JSONResponseBodySettingsLock0
-func (t *UpdateIacSettings200JSONResponseBody_Settings_Lock) MergeUpdateIacSettings200JSONResponseBodySettingsLock0(v UpdateIacSettings200JSONResponseBodySettingsLock0) error {
+// MergeCreateIacStack200JSONResponseBodyStackLock0 performs a merge with any union data inside the CreateIacStack200JSONResponseBody_Stack_Lock, using the provided CreateIacStack200JSONResponseBodyStackLock0
+func (t *CreateIacStack200JSONResponseBody_Stack_Lock) MergeCreateIacStack200JSONResponseBodyStackLock0(v CreateIacStack200JSONResponseBodyStackLock0) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -94567,22 +95647,22 @@ func (t *UpdateIacSettings200JSONResponseBody_Settings_Lock) MergeUpdateIacSetti
 	return err
 }
 
-// AsUpdateIacSettings200JSONResponseBodySettingsLock1 returns the union data inside the UpdateIacSettings200JSONResponseBody_Settings_Lock as a UpdateIacSettings200JSONResponseBodySettingsLock1
-func (t UpdateIacSettings200JSONResponseBody_Settings_Lock) AsUpdateIacSettings200JSONResponseBodySettingsLock1() (UpdateIacSettings200JSONResponseBodySettingsLock1, error) {
-	var body UpdateIacSettings200JSONResponseBodySettingsLock1
+// AsCreateIacStack200JSONResponseBodyStackLock1 returns the union data inside the CreateIacStack200JSONResponseBody_Stack_Lock as a CreateIacStack200JSONResponseBodyStackLock1
+func (t CreateIacStack200JSONResponseBody_Stack_Lock) AsCreateIacStack200JSONResponseBodyStackLock1() (CreateIacStack200JSONResponseBodyStackLock1, error) {
+	var body CreateIacStack200JSONResponseBodyStackLock1
 	err := json.Unmarshal(t.union, &body)
 	return body, err
 }
 
-// FromUpdateIacSettings200JSONResponseBodySettingsLock1 overwrites any union data inside the UpdateIacSettings200JSONResponseBody_Settings_Lock as the provided UpdateIacSettings200JSONResponseBodySettingsLock1
-func (t *UpdateIacSettings200JSONResponseBody_Settings_Lock) FromUpdateIacSettings200JSONResponseBodySettingsLock1(v UpdateIacSettings200JSONResponseBodySettingsLock1) error {
+// FromCreateIacStack200JSONResponseBodyStackLock1 overwrites any union data inside the CreateIacStack200JSONResponseBody_Stack_Lock as the provided CreateIacStack200JSONResponseBodyStackLock1
+func (t *CreateIacStack200JSONResponseBody_Stack_Lock) FromCreateIacStack200JSONResponseBodyStackLock1(v CreateIacStack200JSONResponseBodyStackLock1) error {
 	b, err := json.Marshal(v)
 	t.union = b
 	return err
 }
 
-// MergeUpdateIacSettings200JSONResponseBodySettingsLock1 performs a merge with any union data inside the UpdateIacSettings200JSONResponseBody_Settings_Lock, using the provided UpdateIacSettings200JSONResponseBodySettingsLock1
-func (t *UpdateIacSettings200JSONResponseBody_Settings_Lock) MergeUpdateIacSettings200JSONResponseBodySettingsLock1(v UpdateIacSettings200JSONResponseBodySettingsLock1) error {
+// MergeCreateIacStack200JSONResponseBodyStackLock1 performs a merge with any union data inside the CreateIacStack200JSONResponseBody_Stack_Lock, using the provided CreateIacStack200JSONResponseBodyStackLock1
+func (t *CreateIacStack200JSONResponseBody_Stack_Lock) MergeCreateIacStack200JSONResponseBodyStackLock1(v CreateIacStack200JSONResponseBodyStackLock1) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -94593,12 +95673,198 @@ func (t *UpdateIacSettings200JSONResponseBody_Settings_Lock) MergeUpdateIacSetti
 	return err
 }
 
-func (t UpdateIacSettings200JSONResponseBody_Settings_Lock) MarshalJSON() ([]byte, error) {
+func (t CreateIacStack200JSONResponseBody_Stack_Lock) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
 }
 
-func (t *UpdateIacSettings200JSONResponseBody_Settings_Lock) UnmarshalJSON(b []byte) error {
+func (t *CreateIacStack200JSONResponseBody_Stack_Lock) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsDeleteIacStack200JSONResponseBodyStackLock0 returns the union data inside the DeleteIacStack200JSONResponseBody_Stack_Lock as a DeleteIacStack200JSONResponseBodyStackLock0
+func (t DeleteIacStack200JSONResponseBody_Stack_Lock) AsDeleteIacStack200JSONResponseBodyStackLock0() (DeleteIacStack200JSONResponseBodyStackLock0, error) {
+	var body DeleteIacStack200JSONResponseBodyStackLock0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteIacStack200JSONResponseBodyStackLock0 overwrites any union data inside the DeleteIacStack200JSONResponseBody_Stack_Lock as the provided DeleteIacStack200JSONResponseBodyStackLock0
+func (t *DeleteIacStack200JSONResponseBody_Stack_Lock) FromDeleteIacStack200JSONResponseBodyStackLock0(v DeleteIacStack200JSONResponseBodyStackLock0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteIacStack200JSONResponseBodyStackLock0 performs a merge with any union data inside the DeleteIacStack200JSONResponseBody_Stack_Lock, using the provided DeleteIacStack200JSONResponseBodyStackLock0
+func (t *DeleteIacStack200JSONResponseBody_Stack_Lock) MergeDeleteIacStack200JSONResponseBodyStackLock0(v DeleteIacStack200JSONResponseBodyStackLock0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDeleteIacStack200JSONResponseBodyStackLock1 returns the union data inside the DeleteIacStack200JSONResponseBody_Stack_Lock as a DeleteIacStack200JSONResponseBodyStackLock1
+func (t DeleteIacStack200JSONResponseBody_Stack_Lock) AsDeleteIacStack200JSONResponseBodyStackLock1() (DeleteIacStack200JSONResponseBodyStackLock1, error) {
+	var body DeleteIacStack200JSONResponseBodyStackLock1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDeleteIacStack200JSONResponseBodyStackLock1 overwrites any union data inside the DeleteIacStack200JSONResponseBody_Stack_Lock as the provided DeleteIacStack200JSONResponseBodyStackLock1
+func (t *DeleteIacStack200JSONResponseBody_Stack_Lock) FromDeleteIacStack200JSONResponseBodyStackLock1(v DeleteIacStack200JSONResponseBodyStackLock1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDeleteIacStack200JSONResponseBodyStackLock1 performs a merge with any union data inside the DeleteIacStack200JSONResponseBody_Stack_Lock, using the provided DeleteIacStack200JSONResponseBodyStackLock1
+func (t *DeleteIacStack200JSONResponseBody_Stack_Lock) MergeDeleteIacStack200JSONResponseBodyStackLock1(v DeleteIacStack200JSONResponseBodyStackLock1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t DeleteIacStack200JSONResponseBody_Stack_Lock) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *DeleteIacStack200JSONResponseBody_Stack_Lock) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsGetIacStack200JSONResponseBodyStackLock0 returns the union data inside the GetIacStack200JSONResponseBody_Stack_Lock as a GetIacStack200JSONResponseBodyStackLock0
+func (t GetIacStack200JSONResponseBody_Stack_Lock) AsGetIacStack200JSONResponseBodyStackLock0() (GetIacStack200JSONResponseBodyStackLock0, error) {
+	var body GetIacStack200JSONResponseBodyStackLock0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetIacStack200JSONResponseBodyStackLock0 overwrites any union data inside the GetIacStack200JSONResponseBody_Stack_Lock as the provided GetIacStack200JSONResponseBodyStackLock0
+func (t *GetIacStack200JSONResponseBody_Stack_Lock) FromGetIacStack200JSONResponseBodyStackLock0(v GetIacStack200JSONResponseBodyStackLock0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetIacStack200JSONResponseBodyStackLock0 performs a merge with any union data inside the GetIacStack200JSONResponseBody_Stack_Lock, using the provided GetIacStack200JSONResponseBodyStackLock0
+func (t *GetIacStack200JSONResponseBody_Stack_Lock) MergeGetIacStack200JSONResponseBodyStackLock0(v GetIacStack200JSONResponseBodyStackLock0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsGetIacStack200JSONResponseBodyStackLock1 returns the union data inside the GetIacStack200JSONResponseBody_Stack_Lock as a GetIacStack200JSONResponseBodyStackLock1
+func (t GetIacStack200JSONResponseBody_Stack_Lock) AsGetIacStack200JSONResponseBodyStackLock1() (GetIacStack200JSONResponseBodyStackLock1, error) {
+	var body GetIacStack200JSONResponseBodyStackLock1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromGetIacStack200JSONResponseBodyStackLock1 overwrites any union data inside the GetIacStack200JSONResponseBody_Stack_Lock as the provided GetIacStack200JSONResponseBodyStackLock1
+func (t *GetIacStack200JSONResponseBody_Stack_Lock) FromGetIacStack200JSONResponseBodyStackLock1(v GetIacStack200JSONResponseBodyStackLock1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeGetIacStack200JSONResponseBodyStackLock1 performs a merge with any union data inside the GetIacStack200JSONResponseBody_Stack_Lock, using the provided GetIacStack200JSONResponseBodyStackLock1
+func (t *GetIacStack200JSONResponseBody_Stack_Lock) MergeGetIacStack200JSONResponseBodyStackLock1(v GetIacStack200JSONResponseBodyStackLock1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetIacStack200JSONResponseBody_Stack_Lock) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetIacStack200JSONResponseBody_Stack_Lock) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateIacStack200JSONResponseBodyStackLock0 returns the union data inside the UpdateIacStack200JSONResponseBody_Stack_Lock as a UpdateIacStack200JSONResponseBodyStackLock0
+func (t UpdateIacStack200JSONResponseBody_Stack_Lock) AsUpdateIacStack200JSONResponseBodyStackLock0() (UpdateIacStack200JSONResponseBodyStackLock0, error) {
+	var body UpdateIacStack200JSONResponseBodyStackLock0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateIacStack200JSONResponseBodyStackLock0 overwrites any union data inside the UpdateIacStack200JSONResponseBody_Stack_Lock as the provided UpdateIacStack200JSONResponseBodyStackLock0
+func (t *UpdateIacStack200JSONResponseBody_Stack_Lock) FromUpdateIacStack200JSONResponseBodyStackLock0(v UpdateIacStack200JSONResponseBodyStackLock0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateIacStack200JSONResponseBodyStackLock0 performs a merge with any union data inside the UpdateIacStack200JSONResponseBody_Stack_Lock, using the provided UpdateIacStack200JSONResponseBodyStackLock0
+func (t *UpdateIacStack200JSONResponseBody_Stack_Lock) MergeUpdateIacStack200JSONResponseBodyStackLock0(v UpdateIacStack200JSONResponseBodyStackLock0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateIacStack200JSONResponseBodyStackLock1 returns the union data inside the UpdateIacStack200JSONResponseBody_Stack_Lock as a UpdateIacStack200JSONResponseBodyStackLock1
+func (t UpdateIacStack200JSONResponseBody_Stack_Lock) AsUpdateIacStack200JSONResponseBodyStackLock1() (UpdateIacStack200JSONResponseBodyStackLock1, error) {
+	var body UpdateIacStack200JSONResponseBodyStackLock1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateIacStack200JSONResponseBodyStackLock1 overwrites any union data inside the UpdateIacStack200JSONResponseBody_Stack_Lock as the provided UpdateIacStack200JSONResponseBodyStackLock1
+func (t *UpdateIacStack200JSONResponseBody_Stack_Lock) FromUpdateIacStack200JSONResponseBodyStackLock1(v UpdateIacStack200JSONResponseBodyStackLock1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateIacStack200JSONResponseBodyStackLock1 performs a merge with any union data inside the UpdateIacStack200JSONResponseBody_Stack_Lock, using the provided UpdateIacStack200JSONResponseBodyStackLock1
+func (t *UpdateIacStack200JSONResponseBody_Stack_Lock) MergeUpdateIacStack200JSONResponseBodyStackLock1(v UpdateIacStack200JSONResponseBodyStackLock1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateIacStack200JSONResponseBody_Stack_Lock) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateIacStack200JSONResponseBody_Stack_Lock) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -95681,6 +96947,68 @@ func (t UpdateKmipServer200JSONResponseBody_AuthMethod) MarshalJSON() ([]byte, e
 }
 
 func (t *UpdateKmipServer200JSONResponseBody_AuthMethod) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsUpdateOrganizationIdentityMembershipJSONBodyRoles0 returns the union data inside the UpdateOrganizationIdentityMembershipJSONBody_Roles_Item as a UpdateOrganizationIdentityMembershipJSONBodyRoles0
+func (t UpdateOrganizationIdentityMembershipJSONBody_Roles_Item) AsUpdateOrganizationIdentityMembershipJSONBodyRoles0() (UpdateOrganizationIdentityMembershipJSONBodyRoles0, error) {
+	var body UpdateOrganizationIdentityMembershipJSONBodyRoles0
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateOrganizationIdentityMembershipJSONBodyRoles0 overwrites any union data inside the UpdateOrganizationIdentityMembershipJSONBody_Roles_Item as the provided UpdateOrganizationIdentityMembershipJSONBodyRoles0
+func (t *UpdateOrganizationIdentityMembershipJSONBody_Roles_Item) FromUpdateOrganizationIdentityMembershipJSONBodyRoles0(v UpdateOrganizationIdentityMembershipJSONBodyRoles0) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateOrganizationIdentityMembershipJSONBodyRoles0 performs a merge with any union data inside the UpdateOrganizationIdentityMembershipJSONBody_Roles_Item, using the provided UpdateOrganizationIdentityMembershipJSONBodyRoles0
+func (t *UpdateOrganizationIdentityMembershipJSONBody_Roles_Item) MergeUpdateOrganizationIdentityMembershipJSONBodyRoles0(v UpdateOrganizationIdentityMembershipJSONBodyRoles0) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsUpdateOrganizationIdentityMembershipJSONBodyRoles1 returns the union data inside the UpdateOrganizationIdentityMembershipJSONBody_Roles_Item as a UpdateOrganizationIdentityMembershipJSONBodyRoles1
+func (t UpdateOrganizationIdentityMembershipJSONBody_Roles_Item) AsUpdateOrganizationIdentityMembershipJSONBodyRoles1() (UpdateOrganizationIdentityMembershipJSONBodyRoles1, error) {
+	var body UpdateOrganizationIdentityMembershipJSONBodyRoles1
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromUpdateOrganizationIdentityMembershipJSONBodyRoles1 overwrites any union data inside the UpdateOrganizationIdentityMembershipJSONBody_Roles_Item as the provided UpdateOrganizationIdentityMembershipJSONBodyRoles1
+func (t *UpdateOrganizationIdentityMembershipJSONBody_Roles_Item) FromUpdateOrganizationIdentityMembershipJSONBodyRoles1(v UpdateOrganizationIdentityMembershipJSONBodyRoles1) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeUpdateOrganizationIdentityMembershipJSONBodyRoles1 performs a merge with any union data inside the UpdateOrganizationIdentityMembershipJSONBody_Roles_Item, using the provided UpdateOrganizationIdentityMembershipJSONBodyRoles1
+func (t *UpdateOrganizationIdentityMembershipJSONBody_Roles_Item) MergeUpdateOrganizationIdentityMembershipJSONBodyRoles1(v UpdateOrganizationIdentityMembershipJSONBodyRoles1) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t UpdateOrganizationIdentityMembershipJSONBody_Roles_Item) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *UpdateOrganizationIdentityMembershipJSONBody_Roles_Item) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -110201,6 +111529,7 @@ type ListAdminOrganizationsResponse struct {
 			ShouldUseNewPrivilegeSystem *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                        string              `json:"slug"`
 			SsoMfaTrust                 *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails              *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                   time.Time           `json:"updatedAt"`
 			UserTokenExpiration         *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organizations"`
@@ -110264,6 +111593,7 @@ type DeleteAdminOrganizationResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organization"`
@@ -116108,6 +117438,64 @@ func (c *ClientWithResponses) RefreshAuthTokenWithResponse(ctx context.Context, 
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// DeleteTokenAuthResponse is the answer to DeleteTokenAuth.
+type DeleteTokenAuthResponse struct {
+	Response
+	JSON200 *struct {
+		IdentityTokenAuth struct {
+			AccessTokenMaxTTL       *float32           `json:"accessTokenMaxTTL,omitempty"`
+			AccessTokenNumUsesLimit *float32           `json:"accessTokenNumUsesLimit,omitempty"`
+			AccessTokenPeriod       *float32           `json:"accessTokenPeriod,omitempty"`
+			AccessTokenTTL          *float32           `json:"accessTokenTTL,omitempty"`
+			AccessTokenTrustedIps   interface{}        `json:"accessTokenTrustedIps,omitempty"`
+			CreatedAt               time.Time          `json:"createdAt"`
+			Id                      openapi_types.UUID `json:"id"`
+			IdentityId              openapi_types.UUID `json:"identityId"`
+			UpdatedAt               time.Time          `json:"updatedAt"`
+		} `json:"identityTokenAuth"`
+	}
+}
+
+// DeleteTokenAuthWithResponse calls DELETE /api/v1/auth/token-auth/identities/{identityId}.
+func (c *ClientWithResponses) DeleteTokenAuthWithResponse(ctx context.Context, identityId string, reqEditors ...RequestEditorFn) (*DeleteTokenAuthResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/auth/token-auth/identities/{identityId}")
+	req.pathParam("identityId", identityId)
+	res := new(DeleteTokenAuthResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateTokenAuthResponse is the answer to UpdateTokenAuth.
+type UpdateTokenAuthResponse struct {
+	Response
+	JSON200 *struct {
+		IdentityTokenAuth struct {
+			AccessTokenMaxTTL       *float32           `json:"accessTokenMaxTTL,omitempty"`
+			AccessTokenNumUsesLimit *float32           `json:"accessTokenNumUsesLimit,omitempty"`
+			AccessTokenPeriod       *float32           `json:"accessTokenPeriod,omitempty"`
+			AccessTokenTTL          *float32           `json:"accessTokenTTL,omitempty"`
+			AccessTokenTrustedIps   interface{}        `json:"accessTokenTrustedIps,omitempty"`
+			CreatedAt               time.Time          `json:"createdAt"`
+			Id                      openapi_types.UUID `json:"id"`
+			IdentityId              openapi_types.UUID `json:"identityId"`
+			UpdatedAt               time.Time          `json:"updatedAt"`
+		} `json:"identityTokenAuth"`
+	}
+}
+
+// UpdateTokenAuthWithResponse calls PATCH /api/v1/auth/token-auth/identities/{identityId} with a typed body.
+func (c *ClientWithResponses) UpdateTokenAuthWithResponse(ctx context.Context, identityId string, body UpdateTokenAuthJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTokenAuthResponse, error) {
+	return c.UpdateTokenAuthWithBodyWithResponse(ctx, identityId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateTokenAuthWithBodyWithResponse calls PATCH /api/v1/auth/token-auth/identities/{identityId}.
+func (c *ClientWithResponses) UpdateTokenAuthWithBodyWithResponse(ctx context.Context, identityId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateTokenAuthResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/auth/token-auth/identities/{identityId}")
+	req.pathParam("identityId", identityId)
+	req.setBody(contentType, body)
+	res := new(UpdateTokenAuthResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // AttachTokenAuthResponse is the answer to AttachTokenAuth.
 type AttachTokenAuthResponse struct {
 	Response
@@ -119029,6 +120417,179 @@ func (c *ClientWithResponses) UpdateDigicertCertificateAuthorityV1WithBodyWithRe
 	req.pathParam("id", id)
 	req.setBody(contentType, body)
 	res := new(UpdateDigicertCertificateAuthorityV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListGcpCasCertificateAuthoritiesV1Response is the answer to ListGcpCasCertificateAuthoritiesV1.
+type ListGcpCasCertificateAuthoritiesV1Response struct {
+	Response
+	JSON200 *[]struct {
+		Configuration struct {
+			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
+			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
+			CaPoolName string `json:"caPoolName"`
+
+			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a DevOps tier pool can't be revoked.
+			Tier ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyConfigurationTier `json:"tier"`
+		} `json:"configuration"`
+		EnableDirectIssuance *bool                                                       `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                       `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID                                          `json:"id"`
+		Name                 string                                                      `json:"name"`
+		ProjectId            string                                                      `json:"projectId"`
+		Status               ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyStatus `json:"status"`
+		Type                 ListGcpCasCertificateAuthoritiesV1200JSONResponseBodyType   `json:"type"`
+	}
+}
+
+// ListGcpCasCertificateAuthoritiesV1WithResponse calls GET /api/v1/cert-manager/ca/gcp-cas.
+func (c *ClientWithResponses) ListGcpCasCertificateAuthoritiesV1WithResponse(ctx context.Context, params *ListGcpCasCertificateAuthoritiesV1Params, reqEditors ...RequestEditorFn) (*ListGcpCasCertificateAuthoritiesV1Response, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/cert-manager/ca/gcp-cas")
+	if params != nil {
+		req.queryParam("projectId", params.ProjectId)
+	}
+	res := new(ListGcpCasCertificateAuthoritiesV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateGcpCasCertificateAuthorityV1Response is the answer to CreateGcpCasCertificateAuthorityV1.
+type CreateGcpCasCertificateAuthorityV1Response struct {
+	Response
+	JSON200 *struct {
+		Configuration struct {
+			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
+			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
+			CaPoolName string `json:"caPoolName"`
+
+			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a DevOps tier pool can't be revoked.
+			Tier CreateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier `json:"tier"`
+		} `json:"configuration"`
+		EnableDirectIssuance *bool                                                       `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                       `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID                                          `json:"id"`
+		Name                 string                                                      `json:"name"`
+		ProjectId            string                                                      `json:"projectId"`
+		Status               CreateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus `json:"status"`
+		Type                 CreateGcpCasCertificateAuthorityV1200JSONResponseBodyType   `json:"type"`
+	}
+}
+
+// CreateGcpCasCertificateAuthorityV1WithResponse calls POST /api/v1/cert-manager/ca/gcp-cas with a typed body.
+func (c *ClientWithResponses) CreateGcpCasCertificateAuthorityV1WithResponse(ctx context.Context, body CreateGcpCasCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*CreateGcpCasCertificateAuthorityV1Response, error) {
+	return c.CreateGcpCasCertificateAuthorityV1WithBodyWithResponse(ctx, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateGcpCasCertificateAuthorityV1WithBodyWithResponse calls POST /api/v1/cert-manager/ca/gcp-cas.
+func (c *ClientWithResponses) CreateGcpCasCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateGcpCasCertificateAuthorityV1Response, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/cert-manager/ca/gcp-cas")
+	req.setBody(contentType, body)
+	res := new(CreateGcpCasCertificateAuthorityV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteGcpCasCertificateAuthorityV1Response is the answer to DeleteGcpCasCertificateAuthorityV1.
+type DeleteGcpCasCertificateAuthorityV1Response struct {
+	Response
+	JSON200 *struct {
+		Configuration struct {
+			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
+			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
+			CaPoolName string `json:"caPoolName"`
+
+			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a DevOps tier pool can't be revoked.
+			Tier DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier `json:"tier"`
+		} `json:"configuration"`
+		EnableDirectIssuance *bool                                                       `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                       `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID                                          `json:"id"`
+		Name                 string                                                      `json:"name"`
+		ProjectId            string                                                      `json:"projectId"`
+		Status               DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyStatus `json:"status"`
+		Type                 DeleteGcpCasCertificateAuthorityV1200JSONResponseBodyType   `json:"type"`
+	}
+}
+
+// DeleteGcpCasCertificateAuthorityV1WithResponse calls DELETE /api/v1/cert-manager/ca/gcp-cas/{id}.
+func (c *ClientWithResponses) DeleteGcpCasCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteGcpCasCertificateAuthorityV1Response, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/cert-manager/ca/gcp-cas/{id}")
+	req.pathParam("id", id)
+	res := new(DeleteGcpCasCertificateAuthorityV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetGcpCasCertificateAuthorityV1Response is the answer to GetGcpCasCertificateAuthorityV1.
+type GetGcpCasCertificateAuthorityV1Response struct {
+	Response
+	JSON200 *struct {
+		Configuration struct {
+			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
+			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
+			CaPoolName string `json:"caPoolName"`
+
+			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a DevOps tier pool can't be revoked.
+			Tier GetGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier `json:"tier"`
+		} `json:"configuration"`
+		EnableDirectIssuance *bool                                                    `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                    `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID                                       `json:"id"`
+		Name                 string                                                   `json:"name"`
+		ProjectId            string                                                   `json:"projectId"`
+		Status               GetGcpCasCertificateAuthorityV1200JSONResponseBodyStatus `json:"status"`
+		Type                 GetGcpCasCertificateAuthorityV1200JSONResponseBodyType   `json:"type"`
+	}
+}
+
+// GetGcpCasCertificateAuthorityV1WithResponse calls GET /api/v1/cert-manager/ca/gcp-cas/{id}.
+func (c *ClientWithResponses) GetGcpCasCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetGcpCasCertificateAuthorityV1Response, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/cert-manager/ca/gcp-cas/{id}")
+	req.pathParam("id", id)
+	res := new(GetGcpCasCertificateAuthorityV1Response)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateGcpCasCertificateAuthorityV1Response is the answer to UpdateGcpCasCertificateAuthorityV1.
+type UpdateGcpCasCertificateAuthorityV1Response struct {
+	Response
+	JSON200 *struct {
+		Configuration struct {
+			// AppConnectionId The ID of the GCP App Connection to call Google Cloud CA Service with. Its service account needs privateca.caPools.get, privateca.certificateAuthorities.list, and privateca.certificates.create on the CA pool, plus privateca.certificates.get and privateca.certificates.update for an Enterprise tier pool.
+			AppConnectionId openapi_types.UUID `json:"appConnectionId"`
+
+			// CaPoolName The full resource name of the CA pool to issue from, in the format projects/{project}/locations/{location}/caPools/{pool}. Infisical reads the pool when the certificate authority is created, and on update when caPoolName or appConnectionId changes. It refuses a pool with no enabled certificate authorities, a pool whose issuance policy does not allow config-based issuance, or a pool whose tier differs from the tier the certificate authority was created on.
+			CaPoolName string `json:"caPoolName"`
+
+			// Tier The CA pool's tier (enterprise or devops), read from Google Cloud CA Service when the pool is checked. Not user-supplied. Certificates from a DevOps tier pool can't be revoked.
+			Tier UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyConfigurationTier `json:"tier"`
+		} `json:"configuration"`
+		EnableDirectIssuance *bool                                                       `json:"enableDirectIssuance,omitempty"`
+		HasDeleteProtection  *bool                                                       `json:"hasDeleteProtection,omitempty"`
+		Id                   openapi_types.UUID                                          `json:"id"`
+		Name                 string                                                      `json:"name"`
+		ProjectId            string                                                      `json:"projectId"`
+		Status               UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyStatus `json:"status"`
+		Type                 UpdateGcpCasCertificateAuthorityV1200JSONResponseBodyType   `json:"type"`
+	}
+}
+
+// UpdateGcpCasCertificateAuthorityV1WithResponse calls PATCH /api/v1/cert-manager/ca/gcp-cas/{id} with a typed body.
+func (c *ClientWithResponses) UpdateGcpCasCertificateAuthorityV1WithResponse(ctx context.Context, id openapi_types.UUID, body UpdateGcpCasCertificateAuthorityV1JSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateGcpCasCertificateAuthorityV1Response, error) {
+	return c.UpdateGcpCasCertificateAuthorityV1WithBodyWithResponse(ctx, id, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateGcpCasCertificateAuthorityV1WithBodyWithResponse calls PATCH /api/v1/cert-manager/ca/gcp-cas/{id}.
+func (c *ClientWithResponses) UpdateGcpCasCertificateAuthorityV1WithBodyWithResponse(ctx context.Context, id openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateGcpCasCertificateAuthorityV1Response, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/cert-manager/ca/gcp-cas/{id}")
+	req.pathParam("id", id)
+	req.setBody(contentType, body)
+	res := new(UpdateGcpCasCertificateAuthorityV1Response)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -128364,6 +129925,9 @@ type ClaimIacJobResponse struct {
 				// RunId The ID of the run the job belongs to.
 				RunId string `json:"runId"`
 
+				// StackId The ID of the stack the job belongs to.
+				StackId string `json:"stackId"`
+
 				// Type Whether the job plans or applies.
 				Type ClaimIacJob200JSONResponseBodyJobSpecType `json:"type"`
 
@@ -128381,6 +129945,479 @@ type ClaimIacJobResponse struct {
 func (c *ClientWithResponses) ClaimIacJobWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ClaimIacJobResponse, error) {
 	req := c.newRequest(http.MethodPost, "/api/v1/iac/executor/jobs/claim")
 	res := new(ClaimIacJobResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetIacSettingsResponse is the answer to GetIacSettings.
+type GetIacSettingsResponse struct {
+	Response
+	JSON200 *struct {
+		// Settings The project's Infrastructure Management settings, which every stack in the project shares.
+		Settings struct {
+			// GatewayId The ID of the gateway that executes runs. Null when a gateway pool or no executor is set.
+			GatewayId *string `json:"gatewayId"`
+
+			// GatewayPoolId The ID of the gateway pool whose gateways execute runs. Null when a gateway or no executor is set.
+			GatewayPoolId *string `json:"gatewayPoolId"`
+
+			// ProjectId The ID of the project the settings belong to.
+			ProjectId string `json:"projectId"`
+		} `json:"settings"`
+	}
+}
+
+// GetIacSettingsWithResponse calls GET /api/v1/iac/projects/{projectId}/settings.
+func (c *ClientWithResponses) GetIacSettingsWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*GetIacSettingsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/settings")
+	req.pathParam("projectId", projectId)
+	res := new(GetIacSettingsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateIacSettingsResponse is the answer to UpdateIacSettings.
+type UpdateIacSettingsResponse struct {
+	Response
+	JSON200 *struct {
+		// Settings The project's Infrastructure Management settings, which every stack in the project shares.
+		Settings struct {
+			// GatewayId The ID of the gateway that executes runs. Null when a gateway pool or no executor is set.
+			GatewayId *string `json:"gatewayId"`
+
+			// GatewayPoolId The ID of the gateway pool whose gateways execute runs. Null when a gateway or no executor is set.
+			GatewayPoolId *string `json:"gatewayPoolId"`
+
+			// ProjectId The ID of the project the settings belong to.
+			ProjectId string `json:"projectId"`
+		} `json:"settings"`
+	}
+}
+
+// UpdateIacSettingsWithResponse calls PATCH /api/v1/iac/projects/{projectId}/settings with a typed body.
+func (c *ClientWithResponses) UpdateIacSettingsWithResponse(ctx context.Context, projectId string, body UpdateIacSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIacSettingsResponse, error) {
+	return c.UpdateIacSettingsWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateIacSettingsWithBodyWithResponse calls PATCH /api/v1/iac/projects/{projectId}/settings.
+func (c *ClientWithResponses) UpdateIacSettingsWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIacSettingsResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/iac/projects/{projectId}/settings")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(UpdateIacSettingsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListIacStacksResponse is the answer to ListIacStacks.
+type ListIacStacksResponse struct {
+	Response
+	JSON200 *struct {
+		// Stacks The project's stacks, in name order.
+		Stacks []struct {
+			// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
+			AutoApply bool `json:"autoApply"`
+
+			// Branch The branch the stack tracks. Null tracks the branch of the project's repository connection.
+			Branch *string `json:"branch"`
+
+			// CreatedAt When the stack was created.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// CurrentStateVersionId The ID of the state version runs start from. Null before the stack has state.
+			CurrentStateVersionId *string `json:"currentStateVersionId"`
+
+			// CustomCommand The shell command runs execute in the custom image. Null for other engines.
+			CustomCommand *string `json:"customCommand"`
+
+			// CustomImage The container image runs use with the custom engine. Null for other engines.
+			CustomImage *string `json:"customImage"`
+
+			// Description A note on what the stack manages.
+			Description string `json:"description"`
+
+			// Engine The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.
+			Engine ListIacStacks200JSONResponseBodyStacksEngine `json:"engine"`
+
+			// EngineVersion The engine version runs install, such as 1.10.6. Empty for the custom engine.
+			EngineVersion string `json:"engineVersion"`
+
+			// Id The ID of the stack.
+			Id string `json:"id"`
+
+			// LatestRun The stack's most recently queued run, or null when it has none.
+			LatestRun *struct {
+				// AutoApply Whether the run applies its plan without waiting for confirmation.
+				AutoApply bool `json:"autoApply"`
+
+				// Branch The branch the run's commit was taken from.
+				Branch string `json:"branch"`
+
+				// CommitSha The SHA of the commit the run executes.
+				CommitSha string `json:"commitSha"`
+
+				// ConfirmedByUserId The ID of the user who confirmed the plan. Null until someone confirms it, or when it applied automatically.
+				ConfirmedByUserId *string `json:"confirmedByUserId"`
+
+				// CreatedAt When the run was queued.
+				CreatedAt time.Time `json:"createdAt"`
+
+				// CreatedByUserId The ID of the user who started the run. Null when a repository event or a machine identity started it.
+				CreatedByUserId *string `json:"createdByUserId"`
+
+				// Engine The engine the run uses.
+				Engine ListIacStacks200JSONResponseBodyStacksLatestRunEngine `json:"engine"`
+
+				// EngineVersion The engine version the run uses. Empty for the custom engine.
+				EngineVersion string `json:"engineVersion"`
+
+				// ErrorMessage Why the run failed, or null when it has not failed.
+				ErrorMessage *string `json:"errorMessage"`
+
+				// FinishedAt When the run ended, or null while it is in progress.
+				FinishedAt *time.Time `json:"finishedAt"`
+
+				// Id The ID of the run.
+				Id string `json:"id"`
+
+				// Kind `plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.
+				Kind ListIacStacks200JSONResponseBodyStacksLatestRunKind `json:"kind"`
+
+				// Links Links to the run's commit, branch and pull request on the repository host. Null when the run has no repository.
+				Links *struct {
+					// Branch A link to the run's branch, or null when it is unknown.
+					Branch *string `json:"branch"`
+
+					// Commit A link to the run's commit, or null when it is unknown.
+					Commit *string `json:"commit"`
+
+					// PullRequest A link to the pull request that started the run, or null when no pull request did.
+					PullRequest *string `json:"pullRequest"`
+				} `json:"links"`
+
+				// Message A note on the run, by default the first line of the commit message.
+				Message string `json:"message"`
+
+				// ProjectId The ID of the project the run belongs to.
+				ProjectId string `json:"projectId"`
+
+				// PullRequestNumber The number of the pull request that started the run, or null when no pull request did.
+				PullRequestNumber *float32 `json:"pullRequestNumber"`
+
+				// Repository The repository the commit belongs to, as owner/name. Null when no repository was connected.
+				Repository *string `json:"repository"`
+
+				// ResourcesToAdd How many resources the plan creates. Null until the plan finishes.
+				ResourcesToAdd *float32 `json:"resourcesToAdd"`
+
+				// ResourcesToChange How many resources the plan changes in place. Null until the plan finishes.
+				ResourcesToChange *float32 `json:"resourcesToChange"`
+
+				// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
+				ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
+
+				// StackId The ID of the stack the run belongs to.
+				StackId string `json:"stackId"`
+
+				// StartedAt When the run started planning, or null before then.
+				StartedAt *time.Time `json:"startedAt"`
+
+				// Status Where the run is in its lifecycle, such as `planning`, `needs-confirmation` or `applied`.
+				Status ListIacStacks200JSONResponseBodyStacksLatestRunStatus `json:"status"`
+
+				// Trigger What started the run: `manual`, `vcs-push` for a push to the tracked branch, or `pull-request`.
+				Trigger ListIacStacks200JSONResponseBodyStacksLatestRunTrigger `json:"trigger"`
+
+				// VcsProvider The repository host, such as `github`. Null when no repository was connected.
+				VcsProvider *ListIacStacks200JSONResponseBodyStacksLatestRunVcsProvider `json:"vcsProvider"`
+
+				// WorkingDirectory The directory, relative to the repository root, the run executes in.
+				WorkingDirectory string `json:"workingDirectory"`
+			} `json:"latestRun"`
+
+			// Lock Who holds the stack's state lock, or null when the stack is unlocked.
+			Lock *ListIacStacks200JSONResponseBody_Stacks_Lock `json:"lock"`
+
+			// Name The stack's name, unique in its project: 1 to 64 letters, digits, hyphens and underscores, starting with a letter or digit.
+			Name string `json:"name"`
+
+			// ProjectId The ID of the project the stack belongs to.
+			ProjectId string `json:"projectId"`
+
+			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+			TriggerPaths []string `json:"triggerPaths"`
+
+			// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration. Empty for the root.
+			WorkingDirectory string `json:"workingDirectory"`
+		} `json:"stacks"`
+	}
+}
+
+// ListIacStacksWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks.
+func (c *ClientWithResponses) ListIacStacksWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*ListIacStacksResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks")
+	req.pathParam("projectId", projectId)
+	res := new(ListIacStacksResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateIacStackResponse is the answer to CreateIacStack.
+type CreateIacStackResponse struct {
+	Response
+	JSON200 *struct {
+		// Stack The created stack.
+		Stack struct {
+			// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
+			AutoApply bool `json:"autoApply"`
+
+			// Branch The branch the stack tracks. Null tracks the branch of the project's repository connection.
+			Branch *string `json:"branch"`
+
+			// CreatedAt When the stack was created.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// CurrentStateVersionId The ID of the state version runs start from. Null before the stack has state.
+			CurrentStateVersionId *string `json:"currentStateVersionId"`
+
+			// CustomCommand The shell command runs execute in the custom image. Null for other engines.
+			CustomCommand *string `json:"customCommand"`
+
+			// CustomImage The container image runs use with the custom engine. Null for other engines.
+			CustomImage *string `json:"customImage"`
+
+			// Description A note on what the stack manages.
+			Description string `json:"description"`
+
+			// Engine The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.
+			Engine CreateIacStack200JSONResponseBodyStackEngine `json:"engine"`
+
+			// EngineVersion The engine version runs install, such as 1.10.6. Empty for the custom engine.
+			EngineVersion string `json:"engineVersion"`
+
+			// Id The ID of the stack.
+			Id string `json:"id"`
+
+			// Lock Who holds the stack's state lock, or null when the stack is unlocked.
+			Lock *CreateIacStack200JSONResponseBody_Stack_Lock `json:"lock"`
+
+			// Name The stack's name, unique in its project: 1 to 64 letters, digits, hyphens and underscores, starting with a letter or digit.
+			Name string `json:"name"`
+
+			// ProjectId The ID of the project the stack belongs to.
+			ProjectId string `json:"projectId"`
+
+			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+			TriggerPaths []string `json:"triggerPaths"`
+
+			// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration. Empty for the root.
+			WorkingDirectory string `json:"workingDirectory"`
+		} `json:"stack"`
+	}
+}
+
+// CreateIacStackWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks with a typed body.
+func (c *ClientWithResponses) CreateIacStackWithResponse(ctx context.Context, projectId string, body CreateIacStackJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIacStackResponse, error) {
+	return c.CreateIacStackWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateIacStackWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks.
+func (c *ClientWithResponses) CreateIacStackWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIacStackResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks")
+	req.pathParam("projectId", projectId)
+	req.setBody(contentType, body)
+	res := new(CreateIacStackResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteIacStackResponse is the answer to DeleteIacStack.
+type DeleteIacStackResponse struct {
+	Response
+	JSON200 *struct {
+		// Stack The deleted stack. Its state, runs and variables were deleted with it.
+		Stack struct {
+			// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
+			AutoApply bool `json:"autoApply"`
+
+			// Branch The branch the stack tracks. Null tracks the branch of the project's repository connection.
+			Branch *string `json:"branch"`
+
+			// CreatedAt When the stack was created.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// CurrentStateVersionId The ID of the state version runs start from. Null before the stack has state.
+			CurrentStateVersionId *string `json:"currentStateVersionId"`
+
+			// CustomCommand The shell command runs execute in the custom image. Null for other engines.
+			CustomCommand *string `json:"customCommand"`
+
+			// CustomImage The container image runs use with the custom engine. Null for other engines.
+			CustomImage *string `json:"customImage"`
+
+			// Description A note on what the stack manages.
+			Description string `json:"description"`
+
+			// Engine The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.
+			Engine DeleteIacStack200JSONResponseBodyStackEngine `json:"engine"`
+
+			// EngineVersion The engine version runs install, such as 1.10.6. Empty for the custom engine.
+			EngineVersion string `json:"engineVersion"`
+
+			// Id The ID of the stack.
+			Id string `json:"id"`
+
+			// Lock Who holds the stack's state lock, or null when the stack is unlocked.
+			Lock *DeleteIacStack200JSONResponseBody_Stack_Lock `json:"lock"`
+
+			// Name The stack's name, unique in its project: 1 to 64 letters, digits, hyphens and underscores, starting with a letter or digit.
+			Name string `json:"name"`
+
+			// ProjectId The ID of the project the stack belongs to.
+			ProjectId string `json:"projectId"`
+
+			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+			TriggerPaths []string `json:"triggerPaths"`
+
+			// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration. Empty for the root.
+			WorkingDirectory string `json:"workingDirectory"`
+		} `json:"stack"`
+	}
+}
+
+// DeleteIacStackWithResponse calls DELETE /api/v1/iac/projects/{projectId}/stacks/{stackId}.
+func (c *ClientWithResponses) DeleteIacStackWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteIacStackResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/iac/projects/{projectId}/stacks/{stackId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
+	res := new(DeleteIacStackResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetIacStackResponse is the answer to GetIacStack.
+type GetIacStackResponse struct {
+	Response
+	JSON200 *struct {
+		// Stack The stack.
+		Stack struct {
+			// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
+			AutoApply bool `json:"autoApply"`
+
+			// Branch The branch the stack tracks. Null tracks the branch of the project's repository connection.
+			Branch *string `json:"branch"`
+
+			// CreatedAt When the stack was created.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// CurrentStateVersionId The ID of the state version runs start from. Null before the stack has state.
+			CurrentStateVersionId *string `json:"currentStateVersionId"`
+
+			// CustomCommand The shell command runs execute in the custom image. Null for other engines.
+			CustomCommand *string `json:"customCommand"`
+
+			// CustomImage The container image runs use with the custom engine. Null for other engines.
+			CustomImage *string `json:"customImage"`
+
+			// Description A note on what the stack manages.
+			Description string `json:"description"`
+
+			// Engine The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.
+			Engine GetIacStack200JSONResponseBodyStackEngine `json:"engine"`
+
+			// EngineVersion The engine version runs install, such as 1.10.6. Empty for the custom engine.
+			EngineVersion string `json:"engineVersion"`
+
+			// Id The ID of the stack.
+			Id string `json:"id"`
+
+			// Lock Who holds the stack's state lock, or null when the stack is unlocked.
+			Lock *GetIacStack200JSONResponseBody_Stack_Lock `json:"lock"`
+
+			// Name The stack's name, unique in its project: 1 to 64 letters, digits, hyphens and underscores, starting with a letter or digit.
+			Name string `json:"name"`
+
+			// ProjectId The ID of the project the stack belongs to.
+			ProjectId string `json:"projectId"`
+
+			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+			TriggerPaths []string `json:"triggerPaths"`
+
+			// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration. Empty for the root.
+			WorkingDirectory string `json:"workingDirectory"`
+		} `json:"stack"`
+	}
+}
+
+// GetIacStackWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}.
+func (c *ClientWithResponses) GetIacStackWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacStackResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
+	res := new(GetIacStackResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateIacStackResponse is the answer to UpdateIacStack.
+type UpdateIacStackResponse struct {
+	Response
+	JSON200 *struct {
+		// Stack The updated stack.
+		Stack struct {
+			// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
+			AutoApply bool `json:"autoApply"`
+
+			// Branch The branch the stack tracks. Null tracks the branch of the project's repository connection.
+			Branch *string `json:"branch"`
+
+			// CreatedAt When the stack was created.
+			CreatedAt time.Time `json:"createdAt"`
+
+			// CurrentStateVersionId The ID of the state version runs start from. Null before the stack has state.
+			CurrentStateVersionId *string `json:"currentStateVersionId"`
+
+			// CustomCommand The shell command runs execute in the custom image. Null for other engines.
+			CustomCommand *string `json:"customCommand"`
+
+			// CustomImage The container image runs use with the custom engine. Null for other engines.
+			CustomImage *string `json:"customImage"`
+
+			// Description A note on what the stack manages.
+			Description string `json:"description"`
+
+			// Engine The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.
+			Engine UpdateIacStack200JSONResponseBodyStackEngine `json:"engine"`
+
+			// EngineVersion The engine version runs install, such as 1.10.6. Empty for the custom engine.
+			EngineVersion string `json:"engineVersion"`
+
+			// Id The ID of the stack.
+			Id string `json:"id"`
+
+			// Lock Who holds the stack's state lock, or null when the stack is unlocked.
+			Lock *UpdateIacStack200JSONResponseBody_Stack_Lock `json:"lock"`
+
+			// Name The stack's name, unique in its project: 1 to 64 letters, digits, hyphens and underscores, starting with a letter or digit.
+			Name string `json:"name"`
+
+			// ProjectId The ID of the project the stack belongs to.
+			ProjectId string `json:"projectId"`
+
+			// TriggerPaths Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.
+			TriggerPaths []string `json:"triggerPaths"`
+
+			// WorkingDirectory The directory, relative to the repository root, that holds the stack's configuration. Empty for the root.
+			WorkingDirectory string `json:"workingDirectory"`
+		} `json:"stack"`
+	}
+}
+
+// UpdateIacStackWithResponse calls PATCH /api/v1/iac/projects/{projectId}/stacks/{stackId} with a typed body.
+func (c *ClientWithResponses) UpdateIacStackWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, body UpdateIacStackJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIacStackResponse, error) {
+	return c.UpdateIacStackWithBodyWithResponse(ctx, projectId, stackId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateIacStackWithBodyWithResponse calls PATCH /api/v1/iac/projects/{projectId}/stacks/{stackId}.
+func (c *ClientWithResponses) UpdateIacStackWithBodyWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIacStackResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/iac/projects/{projectId}/stacks/{stackId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
+	req.setBody(contentType, body)
+	res := new(UpdateIacStackResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -128459,6 +130496,9 @@ type ListIacRunsResponse struct {
 			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
 			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
 
+			// StackId The ID of the stack the run belongs to.
+			StackId string `json:"stackId"`
+
 			// StartedAt When the run started planning, or null before then.
 			StartedAt *time.Time `json:"startedAt"`
 
@@ -128480,10 +130520,11 @@ type ListIacRunsResponse struct {
 	}
 }
 
-// ListIacRunsWithResponse calls GET /api/v1/iac/projects/{projectId}/runs.
-func (c *ClientWithResponses) ListIacRunsWithResponse(ctx context.Context, projectId string, params *ListIacRunsParams, reqEditors ...RequestEditorFn) (*ListIacRunsResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/runs")
+// ListIacRunsWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs.
+func (c *ClientWithResponses) ListIacRunsWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, params *ListIacRunsParams, reqEditors ...RequestEditorFn) (*ListIacRunsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/runs")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	if params != nil {
 		req.queryParam("offset", params.Offset)
 		req.queryParam("limit", params.Limit)
@@ -128568,6 +130609,9 @@ type CreateIacRunResponse struct {
 			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
 			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
 
+			// StackId The ID of the stack the run belongs to.
+			StackId string `json:"stackId"`
+
 			// StartedAt When the run started planning, or null before then.
 			StartedAt *time.Time `json:"startedAt"`
 
@@ -128586,15 +130630,16 @@ type CreateIacRunResponse struct {
 	}
 }
 
-// CreateIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/runs with a typed body.
-func (c *ClientWithResponses) CreateIacRunWithResponse(ctx context.Context, projectId string, body CreateIacRunJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIacRunResponse, error) {
-	return c.CreateIacRunWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+// CreateIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs with a typed body.
+func (c *ClientWithResponses) CreateIacRunWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, body CreateIacRunJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIacRunResponse, error) {
+	return c.CreateIacRunWithBodyWithResponse(ctx, projectId, stackId, "application/json", jsonBody(body), reqEditors...)
 }
 
-// CreateIacRunWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/runs.
-func (c *ClientWithResponses) CreateIacRunWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIacRunResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/runs")
+// CreateIacRunWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs.
+func (c *ClientWithResponses) CreateIacRunWithBodyWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIacRunResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/runs")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.setBody(contentType, body)
 	res := new(CreateIacRunResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -128708,6 +130753,9 @@ type GetIacRunResponse struct {
 			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
 			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
 
+			// StackId The ID of the stack the run belongs to.
+			StackId string `json:"stackId"`
+
 			// StartedAt When the run started planning, or null before then.
 			StartedAt *time.Time `json:"startedAt"`
 
@@ -128726,10 +130774,11 @@ type GetIacRunResponse struct {
 	}
 }
 
-// GetIacRunWithResponse calls GET /api/v1/iac/projects/{projectId}/runs/{runId}.
-func (c *ClientWithResponses) GetIacRunWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacRunResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/runs/{runId}")
+// GetIacRunWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}.
+func (c *ClientWithResponses) GetIacRunWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacRunResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.pathParam("runId", runId)
 	res := new(GetIacRunResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -128810,6 +130859,9 @@ type CancelIacRunResponse struct {
 			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
 			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
 
+			// StackId The ID of the stack the run belongs to.
+			StackId string `json:"stackId"`
+
 			// StartedAt When the run started planning, or null before then.
 			StartedAt *time.Time `json:"startedAt"`
 
@@ -128828,10 +130880,11 @@ type CancelIacRunResponse struct {
 	}
 }
 
-// CancelIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/runs/{runId}/cancel.
-func (c *ClientWithResponses) CancelIacRunWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*CancelIacRunResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/runs/{runId}/cancel")
+// CancelIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/cancel.
+func (c *ClientWithResponses) CancelIacRunWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*CancelIacRunResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/cancel")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.pathParam("runId", runId)
 	res := new(CancelIacRunResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -128912,6 +130965,9 @@ type ConfirmIacRunResponse struct {
 			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
 			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
 
+			// StackId The ID of the stack the run belongs to.
+			StackId string `json:"stackId"`
+
 			// StartedAt When the run started planning, or null before then.
 			StartedAt *time.Time `json:"startedAt"`
 
@@ -128930,10 +130986,11 @@ type ConfirmIacRunResponse struct {
 	}
 }
 
-// ConfirmIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/runs/{runId}/confirm.
-func (c *ClientWithResponses) ConfirmIacRunWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ConfirmIacRunResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/runs/{runId}/confirm")
+// ConfirmIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/confirm.
+func (c *ClientWithResponses) ConfirmIacRunWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ConfirmIacRunResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/confirm")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.pathParam("runId", runId)
 	res := new(ConfirmIacRunResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -129014,6 +131071,9 @@ type DiscardIacRunResponse struct {
 			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
 			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
 
+			// StackId The ID of the stack the run belongs to.
+			StackId string `json:"stackId"`
+
 			// StartedAt When the run started planning, or null before then.
 			StartedAt *time.Time `json:"startedAt"`
 
@@ -129032,10 +131092,11 @@ type DiscardIacRunResponse struct {
 	}
 }
 
-// DiscardIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/runs/{runId}/discard.
-func (c *ClientWithResponses) DiscardIacRunWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DiscardIacRunResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/runs/{runId}/discard")
+// DiscardIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/discard.
+func (c *ClientWithResponses) DiscardIacRunWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DiscardIacRunResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/discard")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.pathParam("runId", runId)
 	res := new(DiscardIacRunResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -129056,10 +131117,11 @@ type GetIacRunLogsResponse struct {
 	}
 }
 
-// GetIacRunLogsWithResponse calls GET /api/v1/iac/projects/{projectId}/runs/{runId}/logs.
-func (c *ClientWithResponses) GetIacRunLogsWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, params *GetIacRunLogsParams, reqEditors ...RequestEditorFn) (*GetIacRunLogsResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/runs/{runId}/logs")
+// GetIacRunLogsWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/logs.
+func (c *ClientWithResponses) GetIacRunLogsWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, runId openapi_types.UUID, params *GetIacRunLogsParams, reqEditors ...RequestEditorFn) (*GetIacRunLogsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/logs")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.pathParam("runId", runId)
 	if params != nil {
 		req.queryParam("cursor", params.Cursor)
@@ -129104,10 +131166,11 @@ type GetIacRunPlanResponse struct {
 	}
 }
 
-// GetIacRunPlanWithResponse calls GET /api/v1/iac/projects/{projectId}/runs/{runId}/plan.
-func (c *ClientWithResponses) GetIacRunPlanWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacRunPlanResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/runs/{runId}/plan")
+// GetIacRunPlanWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/plan.
+func (c *ClientWithResponses) GetIacRunPlanWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacRunPlanResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/plan")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.pathParam("runId", runId)
 	res := new(GetIacRunPlanResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -129188,6 +131251,9 @@ type RetryIacRunResponse struct {
 			// ResourcesToDestroy How many resources the plan destroys. Null until the plan finishes.
 			ResourcesToDestroy *float32 `json:"resourcesToDestroy"`
 
+			// StackId The ID of the stack the run belongs to.
+			StackId string `json:"stackId"`
+
 			// StartedAt When the run started planning, or null before then.
 			StartedAt *time.Time `json:"startedAt"`
 
@@ -129206,118 +131272,13 @@ type RetryIacRunResponse struct {
 	}
 }
 
-// RetryIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/runs/{runId}/retry.
-func (c *ClientWithResponses) RetryIacRunWithResponse(ctx context.Context, projectId string, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RetryIacRunResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/runs/{runId}/retry")
+// RetryIacRunWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/retry.
+func (c *ClientWithResponses) RetryIacRunWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, runId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RetryIacRunResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/runs/{runId}/retry")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.pathParam("runId", runId)
 	res := new(RetryIacRunResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// GetIacSettingsResponse is the answer to GetIacSettings.
-type GetIacSettingsResponse struct {
-	Response
-	JSON200 *struct {
-		// Settings The project's Infrastructure Management settings.
-		Settings struct {
-			// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
-			AutoApply bool `json:"autoApply"`
-
-			// CurrentStateVersionId The ID of the state version runs start from. Null before the project has state.
-			CurrentStateVersionId *string `json:"currentStateVersionId"`
-
-			// CustomCommand The shell command runs execute in the custom image. Null for other engines.
-			CustomCommand *string `json:"customCommand"`
-
-			// CustomImage The container image runs use with the custom engine. Null for other engines.
-			CustomImage *string `json:"customImage"`
-
-			// Engine The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.
-			Engine GetIacSettings200JSONResponseBodySettingsEngine `json:"engine"`
-
-			// EngineVersion The engine version runs install, such as 1.10.6. Empty for the custom engine.
-			EngineVersion string `json:"engineVersion"`
-
-			// GatewayId The ID of the gateway that executes runs. Null when a gateway pool or no executor is set.
-			GatewayId *string `json:"gatewayId"`
-
-			// GatewayPoolId The ID of the gateway pool whose gateways execute runs. Null when a gateway or no executor is set.
-			GatewayPoolId *string `json:"gatewayPoolId"`
-
-			// Lock Who holds the project's state lock, or null when the project is unlocked.
-			Lock *GetIacSettings200JSONResponseBody_Settings_Lock `json:"lock"`
-
-			// ProjectId The ID of the project the settings belong to.
-			ProjectId string `json:"projectId"`
-
-			// WorkingDirectory The directory, relative to the repository root, that holds the configuration. Empty for the root.
-			WorkingDirectory string `json:"workingDirectory"`
-		} `json:"settings"`
-	}
-}
-
-// GetIacSettingsWithResponse calls GET /api/v1/iac/projects/{projectId}/settings.
-func (c *ClientWithResponses) GetIacSettingsWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*GetIacSettingsResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/settings")
-	req.pathParam("projectId", projectId)
-	res := new(GetIacSettingsResponse)
-	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
-}
-
-// UpdateIacSettingsResponse is the answer to UpdateIacSettings.
-type UpdateIacSettingsResponse struct {
-	Response
-	JSON200 *struct {
-		// Settings The project's Infrastructure Management settings.
-		Settings struct {
-			// AutoApply Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.
-			AutoApply bool `json:"autoApply"`
-
-			// CurrentStateVersionId The ID of the state version runs start from. Null before the project has state.
-			CurrentStateVersionId *string `json:"currentStateVersionId"`
-
-			// CustomCommand The shell command runs execute in the custom image. Null for other engines.
-			CustomCommand *string `json:"customCommand"`
-
-			// CustomImage The container image runs use with the custom engine. Null for other engines.
-			CustomImage *string `json:"customImage"`
-
-			// Engine The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.
-			Engine UpdateIacSettings200JSONResponseBodySettingsEngine `json:"engine"`
-
-			// EngineVersion The engine version runs install, such as 1.10.6. Empty for the custom engine.
-			EngineVersion string `json:"engineVersion"`
-
-			// GatewayId The ID of the gateway that executes runs. Null when a gateway pool or no executor is set.
-			GatewayId *string `json:"gatewayId"`
-
-			// GatewayPoolId The ID of the gateway pool whose gateways execute runs. Null when a gateway or no executor is set.
-			GatewayPoolId *string `json:"gatewayPoolId"`
-
-			// Lock Who holds the project's state lock, or null when the project is unlocked.
-			Lock *UpdateIacSettings200JSONResponseBody_Settings_Lock `json:"lock"`
-
-			// ProjectId The ID of the project the settings belong to.
-			ProjectId string `json:"projectId"`
-
-			// WorkingDirectory The directory, relative to the repository root, that holds the configuration. Empty for the root.
-			WorkingDirectory string `json:"workingDirectory"`
-		} `json:"settings"`
-	}
-}
-
-// UpdateIacSettingsWithResponse calls PATCH /api/v1/iac/projects/{projectId}/settings with a typed body.
-func (c *ClientWithResponses) UpdateIacSettingsWithResponse(ctx context.Context, projectId string, body UpdateIacSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIacSettingsResponse, error) {
-	return c.UpdateIacSettingsWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
-}
-
-// UpdateIacSettingsWithBodyWithResponse calls PATCH /api/v1/iac/projects/{projectId}/settings.
-func (c *ClientWithResponses) UpdateIacSettingsWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIacSettingsResponse, error) {
-	req := c.newRequest(http.MethodPatch, "/api/v1/iac/projects/{projectId}/settings")
-	req.pathParam("projectId", projectId)
-	req.setBody(contentType, body)
-	res := new(UpdateIacSettingsResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -129325,7 +131286,7 @@ func (c *ClientWithResponses) UpdateIacSettingsWithBodyWithResponse(ctx context.
 type GetIacStateResponse struct {
 	Response
 	JSON200 *struct {
-		// State A summary of the project's current state, or null before the project has state.
+		// State A summary of the stack's current state, or null before the stack has state.
 		State *struct {
 			// Outputs The state's outputs.
 			Outputs []struct {
@@ -129392,17 +131353,21 @@ type GetIacStateResponse struct {
 				// SizeBytes The size of the state file in bytes.
 				SizeBytes float32 `json:"sizeBytes"`
 
-				// Version The version's number. Numbers count up from 1 in the order versions were saved.
+				// StackId The ID of the stack the state version belongs to.
+				StackId string `json:"stackId"`
+
+				// Version The version's number. Numbers count up from 1 in the order a stack's versions were saved.
 				Version float32 `json:"version"`
 			} `json:"version"`
 		} `json:"state"`
 	}
 }
 
-// GetIacStateWithResponse calls GET /api/v1/iac/projects/{projectId}/state.
-func (c *ClientWithResponses) GetIacStateWithResponse(ctx context.Context, projectId string, reqEditors ...RequestEditorFn) (*GetIacStateResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/state")
+// GetIacStateWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/state.
+func (c *ClientWithResponses) GetIacStateWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacStateResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/state")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	res := new(GetIacStateResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
@@ -129411,13 +131376,13 @@ func (c *ClientWithResponses) GetIacStateWithResponse(ctx context.Context, proje
 type ListIacStateVersionsResponse struct {
 	Response
 	JSON200 *struct {
-		// CurrentStateVersionId The ID of the state version runs start from, or null before the project has state.
+		// CurrentStateVersionId The ID of the state version runs start from, or null before the stack has state.
 		CurrentStateVersionId *string `json:"currentStateVersionId"`
 
-		// TotalCount How many state versions the project has.
+		// TotalCount How many state versions the stack has.
 		TotalCount float32 `json:"totalCount"`
 
-		// Versions The project's state versions, newest first.
+		// Versions The stack's state versions, newest first.
 		Versions []struct {
 			// Checksum The SHA-256 checksum of the state file, in hex.
 			Checksum string `json:"checksum"`
@@ -129446,16 +131411,20 @@ type ListIacStateVersionsResponse struct {
 			// SizeBytes The size of the state file in bytes.
 			SizeBytes float32 `json:"sizeBytes"`
 
-			// Version The version's number. Numbers count up from 1 in the order versions were saved.
+			// StackId The ID of the stack the state version belongs to.
+			StackId string `json:"stackId"`
+
+			// Version The version's number. Numbers count up from 1 in the order a stack's versions were saved.
 			Version float32 `json:"version"`
 		} `json:"versions"`
 	}
 }
 
-// ListIacStateVersionsWithResponse calls GET /api/v1/iac/projects/{projectId}/state-versions.
-func (c *ClientWithResponses) ListIacStateVersionsWithResponse(ctx context.Context, projectId string, params *ListIacStateVersionsParams, reqEditors ...RequestEditorFn) (*ListIacStateVersionsResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/state-versions")
+// ListIacStateVersionsWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions.
+func (c *ClientWithResponses) ListIacStateVersionsWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, params *ListIacStateVersionsParams, reqEditors ...RequestEditorFn) (*ListIacStateVersionsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	if params != nil {
 		req.queryParam("offset", params.Offset)
 		req.queryParam("limit", params.Limit)
@@ -129497,21 +131466,25 @@ type ImportIacStateResponse struct {
 			// SizeBytes The size of the state file in bytes.
 			SizeBytes float32 `json:"sizeBytes"`
 
-			// Version The version's number. Numbers count up from 1 in the order versions were saved.
+			// StackId The ID of the stack the state version belongs to.
+			StackId string `json:"stackId"`
+
+			// Version The version's number. Numbers count up from 1 in the order a stack's versions were saved.
 			Version float32 `json:"version"`
 		} `json:"stateVersion"`
 	}
 }
 
-// ImportIacStateWithResponse calls POST /api/v1/iac/projects/{projectId}/state-versions with a typed body.
-func (c *ClientWithResponses) ImportIacStateWithResponse(ctx context.Context, projectId string, body ImportIacStateJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportIacStateResponse, error) {
-	return c.ImportIacStateWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+// ImportIacStateWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions with a typed body.
+func (c *ClientWithResponses) ImportIacStateWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, body ImportIacStateJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportIacStateResponse, error) {
+	return c.ImportIacStateWithBodyWithResponse(ctx, projectId, stackId, "application/json", jsonBody(body), reqEditors...)
 }
 
-// ImportIacStateWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/state-versions.
-func (c *ClientWithResponses) ImportIacStateWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportIacStateResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/state-versions")
+// ImportIacStateWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions.
+func (c *ClientWithResponses) ImportIacStateWithBodyWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportIacStateResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.setBody(contentType, body)
 	res := new(ImportIacStateResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -129588,17 +131561,21 @@ type GetIacStateVersionResponse struct {
 				// SizeBytes The size of the state file in bytes.
 				SizeBytes float32 `json:"sizeBytes"`
 
-				// Version The version's number. Numbers count up from 1 in the order versions were saved.
+				// StackId The ID of the stack the state version belongs to.
+				StackId string `json:"stackId"`
+
+				// Version The version's number. Numbers count up from 1 in the order a stack's versions were saved.
 				Version float32 `json:"version"`
 			} `json:"version"`
 		} `json:"state"`
 	}
 }
 
-// GetIacStateVersionWithResponse calls GET /api/v1/iac/projects/{projectId}/state-versions/{stateVersionId}.
-func (c *ClientWithResponses) GetIacStateVersionWithResponse(ctx context.Context, projectId string, stateVersionId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacStateVersionResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/state-versions/{stateVersionId}")
+// GetIacStateVersionWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions/{stateVersionId}.
+func (c *ClientWithResponses) GetIacStateVersionWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, stateVersionId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetIacStateVersionResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions/{stateVersionId}")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.pathParam("stateVersionId", stateVersionId)
 	res := new(GetIacStateVersionResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -129609,10 +131586,11 @@ type DownloadIacStateVersionResponse struct {
 	Response
 }
 
-// DownloadIacStateVersionWithResponse calls GET /api/v1/iac/projects/{projectId}/state-versions/{stateVersionId}/raw.
-func (c *ClientWithResponses) DownloadIacStateVersionWithResponse(ctx context.Context, projectId string, stateVersionId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DownloadIacStateVersionResponse, error) {
-	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/state-versions/{stateVersionId}/raw")
+// DownloadIacStateVersionWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions/{stateVersionId}/raw.
+func (c *ClientWithResponses) DownloadIacStateVersionWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, stateVersionId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DownloadIacStateVersionResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions/{stateVersionId}/raw")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.pathParam("stateVersionId", stateVersionId)
 	res := new(DownloadIacStateVersionResponse)
 	return send(ctx, req, reqEditors, res)
@@ -129622,20 +131600,21 @@ func (c *ClientWithResponses) DownloadIacStateVersionWithResponse(ctx context.Co
 type LockIacStateResponse struct {
 	Response
 	JSON200 *struct {
-		// Lock Who holds the project's state lock, or null when the project is unlocked.
+		// Lock Who holds the stack's state lock, or null when the stack is unlocked.
 		Lock *LockIacState200JSONResponseBody_Lock `json:"lock"`
 	}
 }
 
-// LockIacStateWithResponse calls POST /api/v1/iac/projects/{projectId}/state/lock with a typed body.
-func (c *ClientWithResponses) LockIacStateWithResponse(ctx context.Context, projectId string, body LockIacStateJSONRequestBody, reqEditors ...RequestEditorFn) (*LockIacStateResponse, error) {
-	return c.LockIacStateWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+// LockIacStateWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/state/lock with a typed body.
+func (c *ClientWithResponses) LockIacStateWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, body LockIacStateJSONRequestBody, reqEditors ...RequestEditorFn) (*LockIacStateResponse, error) {
+	return c.LockIacStateWithBodyWithResponse(ctx, projectId, stackId, "application/json", jsonBody(body), reqEditors...)
 }
 
-// LockIacStateWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/state/lock.
-func (c *ClientWithResponses) LockIacStateWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LockIacStateResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/state/lock")
+// LockIacStateWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/state/lock.
+func (c *ClientWithResponses) LockIacStateWithBodyWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LockIacStateResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/state/lock")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.setBody(contentType, body)
 	res := new(LockIacStateResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
@@ -129645,22 +131624,229 @@ func (c *ClientWithResponses) LockIacStateWithBodyWithResponse(ctx context.Conte
 type UnlockIacStateResponse struct {
 	Response
 	JSON200 *struct {
-		// Lock Who holds the project's state lock, or null when the project is unlocked.
+		// Lock Who holds the stack's state lock, or null when the stack is unlocked.
 		Lock *UnlockIacState200JSONResponseBody_Lock `json:"lock"`
 	}
 }
 
-// UnlockIacStateWithResponse calls POST /api/v1/iac/projects/{projectId}/state/unlock with a typed body.
-func (c *ClientWithResponses) UnlockIacStateWithResponse(ctx context.Context, projectId string, body UnlockIacStateJSONRequestBody, reqEditors ...RequestEditorFn) (*UnlockIacStateResponse, error) {
-	return c.UnlockIacStateWithBodyWithResponse(ctx, projectId, "application/json", jsonBody(body), reqEditors...)
+// UnlockIacStateWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/state/unlock with a typed body.
+func (c *ClientWithResponses) UnlockIacStateWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, body UnlockIacStateJSONRequestBody, reqEditors ...RequestEditorFn) (*UnlockIacStateResponse, error) {
+	return c.UnlockIacStateWithBodyWithResponse(ctx, projectId, stackId, "application/json", jsonBody(body), reqEditors...)
 }
 
-// UnlockIacStateWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/state/unlock.
-func (c *ClientWithResponses) UnlockIacStateWithBodyWithResponse(ctx context.Context, projectId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UnlockIacStateResponse, error) {
-	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/state/unlock")
+// UnlockIacStateWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/state/unlock.
+func (c *ClientWithResponses) UnlockIacStateWithBodyWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UnlockIacStateResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/state/unlock")
 	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
 	req.setBody(contentType, body)
 	res := new(UnlockIacStateResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListIacStackVariablesResponse is the answer to ListIacStackVariables.
+type ListIacStackVariablesResponse struct {
+	Response
+	JSON200 *struct {
+		// Variables The stack's own variables. A stack's runs also receive the project's variables, except those a stack variable with the same key and category replaces.
+		Variables []struct {
+			// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
+			Category ListIacStackVariables200JSONResponseBodyVariablesCategory `json:"category"`
+
+			// Description A note on what the variable is for.
+			Description string `json:"description"`
+
+			// Id The ID of the variable.
+			Id string `json:"id"`
+
+			// IsHcl Parses the value as HCL instead of a string.
+			IsHcl bool `json:"isHcl"`
+
+			// IsSensitive Hides the value from API responses and masks it in run logs.
+			IsSensitive bool `json:"isSensitive"`
+
+			// Key The variable's name, unique within its category among the project's variables or among one stack's.
+			Key string `json:"key"`
+
+			// ProjectId The ID of the project the variable belongs to.
+			ProjectId string `json:"projectId"`
+
+			// StackId The ID of the stack the variable belongs to. Null for a project variable.
+			StackId *string `json:"stackId"`
+
+			// UpdatedAt When the variable was last changed.
+			UpdatedAt time.Time `json:"updatedAt"`
+
+			// Value The value runs receive. Null for a sensitive variable, and for callers who may change but not read variables.
+			Value *string `json:"value"`
+		} `json:"variables"`
+	}
+}
+
+// ListIacStackVariablesWithResponse calls GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/variables.
+func (c *ClientWithResponses) ListIacStackVariablesWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, reqEditors ...RequestEditorFn) (*ListIacStackVariablesResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/variables")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
+	res := new(ListIacStackVariablesResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// CreateIacStackVariableResponse is the answer to CreateIacStackVariable.
+type CreateIacStackVariableResponse struct {
+	Response
+	JSON200 *struct {
+		// Variable The created variable.
+		Variable struct {
+			// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
+			Category CreateIacStackVariable200JSONResponseBodyVariableCategory `json:"category"`
+
+			// Description A note on what the variable is for.
+			Description string `json:"description"`
+
+			// Id The ID of the variable.
+			Id string `json:"id"`
+
+			// IsHcl Parses the value as HCL instead of a string.
+			IsHcl bool `json:"isHcl"`
+
+			// IsSensitive Hides the value from API responses and masks it in run logs.
+			IsSensitive bool `json:"isSensitive"`
+
+			// Key The variable's name, unique within its category among the project's variables or among one stack's.
+			Key string `json:"key"`
+
+			// ProjectId The ID of the project the variable belongs to.
+			ProjectId string `json:"projectId"`
+
+			// StackId The ID of the stack the variable belongs to. Null for a project variable.
+			StackId *string `json:"stackId"`
+
+			// UpdatedAt When the variable was last changed.
+			UpdatedAt time.Time `json:"updatedAt"`
+
+			// Value The value runs receive. Null for a sensitive variable, and for callers who may change but not read variables.
+			Value *string `json:"value"`
+		} `json:"variable"`
+	}
+}
+
+// CreateIacStackVariableWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/variables with a typed body.
+func (c *ClientWithResponses) CreateIacStackVariableWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, body CreateIacStackVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateIacStackVariableResponse, error) {
+	return c.CreateIacStackVariableWithBodyWithResponse(ctx, projectId, stackId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// CreateIacStackVariableWithBodyWithResponse calls POST /api/v1/iac/projects/{projectId}/stacks/{stackId}/variables.
+func (c *ClientWithResponses) CreateIacStackVariableWithBodyWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateIacStackVariableResponse, error) {
+	req := c.newRequest(http.MethodPost, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/variables")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
+	req.setBody(contentType, body)
+	res := new(CreateIacStackVariableResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteIacStackVariableResponse is the answer to DeleteIacStackVariable.
+type DeleteIacStackVariableResponse struct {
+	Response
+	JSON200 *struct {
+		// Variable The deleted variable. Its value is always null.
+		Variable struct {
+			// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
+			Category DeleteIacStackVariable200JSONResponseBodyVariableCategory `json:"category"`
+
+			// Description A note on what the variable is for.
+			Description string `json:"description"`
+
+			// Id The ID of the variable.
+			Id string `json:"id"`
+
+			// IsHcl Parses the value as HCL instead of a string.
+			IsHcl bool `json:"isHcl"`
+
+			// IsSensitive Hides the value from API responses and masks it in run logs.
+			IsSensitive bool `json:"isSensitive"`
+
+			// Key The variable's name, unique within its category among the project's variables or among one stack's.
+			Key string `json:"key"`
+
+			// ProjectId The ID of the project the variable belongs to.
+			ProjectId string `json:"projectId"`
+
+			// StackId The ID of the stack the variable belongs to. Null for a project variable.
+			StackId *string `json:"stackId"`
+
+			// UpdatedAt When the variable was last changed.
+			UpdatedAt time.Time `json:"updatedAt"`
+
+			// Value The value runs receive. Null for a sensitive variable, and for callers who may change but not read variables.
+			Value *string `json:"value"`
+		} `json:"variable"`
+	}
+}
+
+// DeleteIacStackVariableWithResponse calls DELETE /api/v1/iac/projects/{projectId}/stacks/{stackId}/variables/{variableId}.
+func (c *ClientWithResponses) DeleteIacStackVariableWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, variableId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteIacStackVariableResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/variables/{variableId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
+	req.pathParam("variableId", variableId)
+	res := new(DeleteIacStackVariableResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateIacStackVariableResponse is the answer to UpdateIacStackVariable.
+type UpdateIacStackVariableResponse struct {
+	Response
+	JSON200 *struct {
+		// Variable The updated variable.
+		Variable struct {
+			// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
+			Category UpdateIacStackVariable200JSONResponseBodyVariableCategory `json:"category"`
+
+			// Description A note on what the variable is for.
+			Description string `json:"description"`
+
+			// Id The ID of the variable.
+			Id string `json:"id"`
+
+			// IsHcl Parses the value as HCL instead of a string.
+			IsHcl bool `json:"isHcl"`
+
+			// IsSensitive Hides the value from API responses and masks it in run logs.
+			IsSensitive bool `json:"isSensitive"`
+
+			// Key The variable's name, unique within its category among the project's variables or among one stack's.
+			Key string `json:"key"`
+
+			// ProjectId The ID of the project the variable belongs to.
+			ProjectId string `json:"projectId"`
+
+			// StackId The ID of the stack the variable belongs to. Null for a project variable.
+			StackId *string `json:"stackId"`
+
+			// UpdatedAt When the variable was last changed.
+			UpdatedAt time.Time `json:"updatedAt"`
+
+			// Value The value runs receive. Null for a sensitive variable, and for callers who may change but not read variables.
+			Value *string `json:"value"`
+		} `json:"variable"`
+	}
+}
+
+// UpdateIacStackVariableWithResponse calls PATCH /api/v1/iac/projects/{projectId}/stacks/{stackId}/variables/{variableId} with a typed body.
+func (c *ClientWithResponses) UpdateIacStackVariableWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, variableId openapi_types.UUID, body UpdateIacStackVariableJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateIacStackVariableResponse, error) {
+	return c.UpdateIacStackVariableWithBodyWithResponse(ctx, projectId, stackId, variableId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateIacStackVariableWithBodyWithResponse calls PATCH /api/v1/iac/projects/{projectId}/stacks/{stackId}/variables/{variableId}.
+func (c *ClientWithResponses) UpdateIacStackVariableWithBodyWithResponse(ctx context.Context, projectId string, stackId openapi_types.UUID, variableId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateIacStackVariableResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/iac/projects/{projectId}/stacks/{stackId}/variables/{variableId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("stackId", stackId)
+	req.pathParam("variableId", variableId)
+	req.setBody(contentType, body)
+	res := new(UpdateIacStackVariableResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -129668,7 +131854,7 @@ func (c *ClientWithResponses) UnlockIacStateWithBodyWithResponse(ctx context.Con
 type ListIacVariablesResponse struct {
 	Response
 	JSON200 *struct {
-		// Variables The project's variables.
+		// Variables The project's variables, which every stack in the project receives.
 		Variables []struct {
 			// Category `terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.
 			Category ListIacVariables200JSONResponseBodyVariablesCategory `json:"category"`
@@ -129685,11 +131871,14 @@ type ListIacVariablesResponse struct {
 			// IsSensitive Hides the value from API responses and masks it in run logs.
 			IsSensitive bool `json:"isSensitive"`
 
-			// Key The variable's name, unique within its category.
+			// Key The variable's name, unique within its category among the project's variables or among one stack's.
 			Key string `json:"key"`
 
 			// ProjectId The ID of the project the variable belongs to.
 			ProjectId string `json:"projectId"`
+
+			// StackId The ID of the stack the variable belongs to. Null for a project variable.
+			StackId *string `json:"stackId"`
 
 			// UpdatedAt When the variable was last changed.
 			UpdatedAt time.Time `json:"updatedAt"`
@@ -129729,11 +131918,14 @@ type CreateIacVariableResponse struct {
 			// IsSensitive Hides the value from API responses and masks it in run logs.
 			IsSensitive bool `json:"isSensitive"`
 
-			// Key The variable's name, unique within its category.
+			// Key The variable's name, unique within its category among the project's variables or among one stack's.
 			Key string `json:"key"`
 
 			// ProjectId The ID of the project the variable belongs to.
 			ProjectId string `json:"projectId"`
+
+			// StackId The ID of the stack the variable belongs to. Null for a project variable.
+			StackId *string `json:"stackId"`
 
 			// UpdatedAt When the variable was last changed.
 			UpdatedAt time.Time `json:"updatedAt"`
@@ -129779,11 +131971,14 @@ type DeleteIacVariableResponse struct {
 			// IsSensitive Hides the value from API responses and masks it in run logs.
 			IsSensitive bool `json:"isSensitive"`
 
-			// Key The variable's name, unique within its category.
+			// Key The variable's name, unique within its category among the project's variables or among one stack's.
 			Key string `json:"key"`
 
 			// ProjectId The ID of the project the variable belongs to.
 			ProjectId string `json:"projectId"`
+
+			// StackId The ID of the stack the variable belongs to. Null for a project variable.
+			StackId *string `json:"stackId"`
 
 			// UpdatedAt When the variable was last changed.
 			UpdatedAt time.Time `json:"updatedAt"`
@@ -129824,11 +132019,14 @@ type UpdateIacVariableResponse struct {
 			// IsSensitive Hides the value from API responses and masks it in run logs.
 			IsSensitive bool `json:"isSensitive"`
 
-			// Key The variable's name, unique within its category.
+			// Key The variable's name, unique within its category among the project's variables or among one stack's.
 			Key string `json:"key"`
 
 			// ProjectId The ID of the project the variable belongs to.
 			ProjectId string `json:"projectId"`
+
+			// StackId The ID of the stack the variable belongs to. Null for a project variable.
+			StackId *string `json:"stackId"`
 
 			// UpdatedAt When the variable was last changed.
 			UpdatedAt time.Time `json:"updatedAt"`
@@ -129863,7 +132061,7 @@ type DeleteIacVcsConnectionResponse struct {
 			// AppConnectionId The ID of the App Connection used to reach the repository.
 			AppConnectionId string `json:"appConnectionId"`
 
-			// Branch The branch the project tracks. Pushes to it start runs.
+			// Branch The branch stacks track unless they name their own. Pushes to a stack's branch start runs on it.
 			Branch string `json:"branch"`
 
 			// Id The ID of the repository connection.
@@ -129883,9 +132081,6 @@ type DeleteIacVcsConnectionResponse struct {
 
 			// SpeculativePlansEnabled Whether pull requests into the tracked branch start speculative plans. Pull requests from forks never do.
 			SpeculativePlansEnabled bool `json:"speculativePlansEnabled"`
-
-			// TriggerPaths Files or directories, such as modules/network, that a push must change to start a run. Empty means any change starts one.
-			TriggerPaths []string `json:"triggerPaths"`
 		} `json:"connection"`
 	}
 }
@@ -129907,7 +132102,7 @@ type GetIacVcsConnectionResponse struct {
 			// AppConnectionId The ID of the App Connection used to reach the repository.
 			AppConnectionId string `json:"appConnectionId"`
 
-			// Branch The branch the project tracks. Pushes to it start runs.
+			// Branch The branch stacks track unless they name their own. Pushes to a stack's branch start runs on it.
 			Branch string `json:"branch"`
 
 			// Id The ID of the repository connection.
@@ -129927,9 +132122,6 @@ type GetIacVcsConnectionResponse struct {
 
 			// SpeculativePlansEnabled Whether pull requests into the tracked branch start speculative plans. Pull requests from forks never do.
 			SpeculativePlansEnabled bool `json:"speculativePlansEnabled"`
-
-			// TriggerPaths Files or directories, such as modules/network, that a push must change to start a run. Empty means any change starts one.
-			TriggerPaths []string `json:"triggerPaths"`
 		} `json:"connection"`
 	}
 }
@@ -129951,7 +132143,7 @@ type SaveIacVcsConnectionResponse struct {
 			// AppConnectionId The ID of the App Connection used to reach the repository.
 			AppConnectionId string `json:"appConnectionId"`
 
-			// Branch The branch the project tracks. Pushes to it start runs.
+			// Branch The branch stacks track unless they name their own. Pushes to a stack's branch start runs on it.
 			Branch string `json:"branch"`
 
 			// Id The ID of the repository connection.
@@ -129971,9 +132163,6 @@ type SaveIacVcsConnectionResponse struct {
 
 			// SpeculativePlansEnabled Whether pull requests into the tracked branch start speculative plans. Pull requests from forks never do.
 			SpeculativePlansEnabled bool `json:"speculativePlansEnabled"`
-
-			// TriggerPaths Files or directories, such as modules/network, that a push must change to start a run. Empty means any change starts one.
-			TriggerPaths []string `json:"triggerPaths"`
 		} `json:"connection"`
 	}
 }
@@ -131839,6 +134028,7 @@ type ListOrganizationsResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserJoinedAt                          time.Time           `json:"userJoinedAt"`
 			UserRole                              string              `json:"userRole"`
@@ -131966,6 +134156,7 @@ type ListAccessibleOrganizationsWithSubOrgsResponse struct {
 				Slug         string             `json:"slug"`
 				UserJoinedAt *time.Time         `json:"userJoinedAt,omitempty"`
 			} `json:"subOrganizations"`
+			TrustSsoEmails      *bool      `json:"trustSsoEmails,omitempty"`
 			UpdatedAt           time.Time  `json:"updatedAt"`
 			UserJoinedAt        *time.Time `json:"userJoinedAt,omitempty"`
 			UserTokenExpiration *string    `json:"userTokenExpiration,omitempty"`
@@ -132173,6 +134364,83 @@ func (c *ClientWithResponses) ListAvailableOrganizationGroupsWithResponse(ctx co
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
+// DeleteOrganizationMachineIdentityResponse is the answer to DeleteOrganizationMachineIdentity.
+type DeleteOrganizationMachineIdentityResponse struct {
+	Response
+	JSON200 *struct {
+		Identity struct {
+			AuthMethods         *[]string          `json:"authMethods,omitempty"`
+			CreatedAt           time.Time          `json:"createdAt"`
+			HasDeleteProtection *bool              `json:"hasDeleteProtection,omitempty"`
+			Id                  openapi_types.UUID `json:"id"`
+			Metadata            *[]struct {
+				Key   string `json:"key"`
+				Value string `json:"value"`
+			} `json:"metadata,omitempty"`
+			Name      string             `json:"name"`
+			OrgId     openapi_types.UUID `json:"orgId"`
+			ProjectId *string            `json:"projectId,omitempty"`
+			UpdatedAt time.Time          `json:"updatedAt"`
+		} `json:"identity"`
+	}
+}
+
+// DeleteOrganizationMachineIdentityWithResponse calls DELETE /api/v1/organization/identities/{identityId}.
+func (c *ClientWithResponses) DeleteOrganizationMachineIdentityWithResponse(ctx context.Context, identityId string, reqEditors ...RequestEditorFn) (*DeleteOrganizationMachineIdentityResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/organization/identities/{identityId}")
+	req.pathParam("identityId", identityId)
+	res := new(DeleteOrganizationMachineIdentityResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// ListOrganizationIdentityMembershipsResponse is the answer to ListOrganizationIdentityMemberships.
+type ListOrganizationIdentityMembershipsResponse struct {
+	Response
+	JSON200 *struct {
+		IdentityMemberships []struct {
+			CreatedAt time.Time `json:"createdAt"`
+			Id        string    `json:"id"`
+			Identity  struct {
+				ActiveLockoutAuthMethods []string           `json:"activeLockoutAuthMethods"`
+				AuthMethods              []string           `json:"authMethods"`
+				Id                       openapi_types.UUID `json:"id"`
+				Name                     string             `json:"name"`
+
+				// OrgId The ID of the organization that owns the machine identity. For an identity linked into a sub-organization, this is the root organization.
+				OrgId     string  `json:"orgId"`
+				ProjectId *string `json:"projectId,omitempty"`
+			} `json:"identity"`
+			Roles []struct {
+				CustomRoleId             *string    `json:"customRoleId,omitempty"`
+				CustomRoleName           *string    `json:"customRoleName,omitempty"`
+				CustomRoleSlug           *string    `json:"customRoleSlug,omitempty"`
+				Id                       string     `json:"id"`
+				IsTemporary              bool       `json:"isTemporary"`
+				Role                     string     `json:"role"`
+				TemporaryAccessEndTime   *time.Time `json:"temporaryAccessEndTime,omitempty"`
+				TemporaryAccessStartTime *time.Time `json:"temporaryAccessStartTime,omitempty"`
+				TemporaryMode            *string    `json:"temporaryMode,omitempty"`
+				TemporaryRange           *string    `json:"temporaryRange,omitempty"`
+			} `json:"roles"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"identityMemberships"`
+		TotalCount float32 `json:"totalCount"`
+	}
+}
+
+// ListOrganizationIdentityMembershipsWithResponse calls GET /api/v1/organization/identity-memberships.
+func (c *ClientWithResponses) ListOrganizationIdentityMembershipsWithResponse(ctx context.Context, params *ListOrganizationIdentityMembershipsParams, reqEditors ...RequestEditorFn) (*ListOrganizationIdentityMembershipsResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/organization/identity-memberships")
+	if params != nil {
+		req.queryParam("offset", params.Offset)
+		req.queryParam("limit", params.Limit)
+		req.queryParam("identityName", params.IdentityName)
+		req.queryParam("roles", params.Roles)
+	}
+	res := new(ListOrganizationIdentityMembershipsResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
 // DeleteOrganizationIdentityMembershipResponse is the answer to DeleteOrganizationIdentityMembership.
 type DeleteOrganizationIdentityMembershipResponse struct {
 	Response
@@ -132188,10 +134456,80 @@ type DeleteOrganizationIdentityMembershipResponse struct {
 }
 
 // DeleteOrganizationIdentityMembershipWithResponse calls DELETE /api/v1/organization/identity-memberships/{identityId}.
-func (c *ClientWithResponses) DeleteOrganizationIdentityMembershipWithResponse(ctx context.Context, identityId string, reqEditors ...RequestEditorFn) (*DeleteOrganizationIdentityMembershipResponse, error) {
+func (c *ClientWithResponses) DeleteOrganizationIdentityMembershipWithResponse(ctx context.Context, identityId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteOrganizationIdentityMembershipResponse, error) {
 	req := c.newRequest(http.MethodDelete, "/api/v1/organization/identity-memberships/{identityId}")
 	req.pathParam("identityId", identityId)
 	res := new(DeleteOrganizationIdentityMembershipResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// GetOrganizationIdentityMembershipByIdResponse is the answer to GetOrganizationIdentityMembershipById.
+type GetOrganizationIdentityMembershipByIdResponse struct {
+	Response
+	JSON200 *struct {
+		IdentityMembership struct {
+			CreatedAt time.Time `json:"createdAt"`
+			Id        string    `json:"id"`
+			Identity  struct {
+				ActiveLockoutAuthMethods []string           `json:"activeLockoutAuthMethods"`
+				AuthMethods              []string           `json:"authMethods"`
+				Id                       openapi_types.UUID `json:"id"`
+				Name                     string             `json:"name"`
+
+				// OrgId The ID of the organization that owns the machine identity. For an identity linked into a sub-organization, this is the root organization.
+				OrgId     string  `json:"orgId"`
+				ProjectId *string `json:"projectId,omitempty"`
+			} `json:"identity"`
+			Roles []struct {
+				CustomRoleId             *string    `json:"customRoleId,omitempty"`
+				CustomRoleName           *string    `json:"customRoleName,omitempty"`
+				CustomRoleSlug           *string    `json:"customRoleSlug,omitempty"`
+				Id                       string     `json:"id"`
+				IsTemporary              bool       `json:"isTemporary"`
+				Role                     string     `json:"role"`
+				TemporaryAccessEndTime   *time.Time `json:"temporaryAccessEndTime,omitempty"`
+				TemporaryAccessStartTime *time.Time `json:"temporaryAccessStartTime,omitempty"`
+				TemporaryMode            *string    `json:"temporaryMode,omitempty"`
+				TemporaryRange           *string    `json:"temporaryRange,omitempty"`
+			} `json:"roles"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"identityMembership"`
+	}
+}
+
+// GetOrganizationIdentityMembershipByIdWithResponse calls GET /api/v1/organization/identity-memberships/{identityId}.
+func (c *ClientWithResponses) GetOrganizationIdentityMembershipByIdWithResponse(ctx context.Context, identityId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetOrganizationIdentityMembershipByIdResponse, error) {
+	req := c.newRequest(http.MethodGet, "/api/v1/organization/identity-memberships/{identityId}")
+	req.pathParam("identityId", identityId)
+	res := new(GetOrganizationIdentityMembershipByIdResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// UpdateOrganizationIdentityMembershipResponse is the answer to UpdateOrganizationIdentityMembership.
+type UpdateOrganizationIdentityMembershipResponse struct {
+	Response
+	JSON200 *struct {
+		IdentityMembership struct {
+			CreatedAt  time.Time          `json:"createdAt"`
+			Id         openapi_types.UUID `json:"id"`
+			IdentityId openapi_types.UUID `json:"identityId"`
+			OrgId      string             `json:"orgId"`
+			UpdatedAt  time.Time          `json:"updatedAt"`
+		} `json:"identityMembership"`
+	}
+}
+
+// UpdateOrganizationIdentityMembershipWithResponse calls PATCH /api/v1/organization/identity-memberships/{identityId} with a typed body.
+func (c *ClientWithResponses) UpdateOrganizationIdentityMembershipWithResponse(ctx context.Context, identityId openapi_types.UUID, body UpdateOrganizationIdentityMembershipJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOrganizationIdentityMembershipResponse, error) {
+	return c.UpdateOrganizationIdentityMembershipWithBodyWithResponse(ctx, identityId, "application/json", jsonBody(body), reqEditors...)
+}
+
+// UpdateOrganizationIdentityMembershipWithBodyWithResponse calls PATCH /api/v1/organization/identity-memberships/{identityId}.
+func (c *ClientWithResponses) UpdateOrganizationIdentityMembershipWithBodyWithResponse(ctx context.Context, identityId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateOrganizationIdentityMembershipResponse, error) {
+	req := c.newRequest(http.MethodPatch, "/api/v1/organization/identity-memberships/{identityId}")
+	req.pathParam("identityId", identityId)
+	req.setBody(contentType, body)
+	res := new(UpdateOrganizationIdentityMembershipResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -132210,12 +134548,12 @@ type CreateOrganizationIdentityMembershipResponse struct {
 }
 
 // CreateOrganizationIdentityMembershipWithResponse calls POST /api/v1/organization/identity-memberships/{identityId} with a typed body.
-func (c *ClientWithResponses) CreateOrganizationIdentityMembershipWithResponse(ctx context.Context, identityId string, body CreateOrganizationIdentityMembershipJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationIdentityMembershipResponse, error) {
+func (c *ClientWithResponses) CreateOrganizationIdentityMembershipWithResponse(ctx context.Context, identityId openapi_types.UUID, body CreateOrganizationIdentityMembershipJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrganizationIdentityMembershipResponse, error) {
 	return c.CreateOrganizationIdentityMembershipWithBodyWithResponse(ctx, identityId, "application/json", jsonBody(body), reqEditors...)
 }
 
 // CreateOrganizationIdentityMembershipWithBodyWithResponse calls POST /api/v1/organization/identity-memberships/{identityId}.
-func (c *ClientWithResponses) CreateOrganizationIdentityMembershipWithBodyWithResponse(ctx context.Context, identityId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationIdentityMembershipResponse, error) {
+func (c *ClientWithResponses) CreateOrganizationIdentityMembershipWithBodyWithResponse(ctx context.Context, identityId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrganizationIdentityMembershipResponse, error) {
 	req := c.newRequest(http.MethodPost, "/api/v1/organization/identity-memberships/{identityId}")
 	req.pathParam("identityId", identityId)
 	req.setBody(contentType, body)
@@ -132451,6 +134789,9 @@ type GetOrganizationSsoSettingsResponse struct {
 
 			// SsoMfaTrust Whether MFA performed at the identity provider satisfies the organization's MFA requirement: 'none' or 'signal'. Has no effect unless MFA is enforced.
 			SsoMfaTrust GetOrganizationSsoSettings200JSONResponseBodySsoSettingsSsoMfaTrust `json:"ssoMfaTrust"`
+
+			// TrustSsoEmails Whether members signing in through SAML or OIDC for the first time skip email verification, so the instance doesn't need SMTP for them. Only addresses on the organization's verified email domains can sign in either way, and an OIDC sign-in still gets a verification code when the identity provider marks the address unverified. Turn this on only if your identity provider verifies every address it sends. Not available on Infisical Cloud.
+			TrustSsoEmails bool `json:"trustSsoEmails"`
 		} `json:"ssoSettings"`
 	}
 }
@@ -132481,6 +134822,9 @@ type UpdateOrganizationSsoSettingsResponse struct {
 
 			// SsoMfaTrust Whether MFA performed at the identity provider satisfies the organization's MFA requirement: 'none' or 'signal'. Has no effect unless MFA is enforced.
 			SsoMfaTrust UpdateOrganizationSsoSettings200JSONResponseBodySsoSettingsSsoMfaTrust `json:"ssoMfaTrust"`
+
+			// TrustSsoEmails Whether members signing in through SAML or OIDC for the first time skip email verification, so the instance doesn't need SMTP for them. Only addresses on the organization's verified email domains can sign in either way, and an OIDC sign-in still gets a verification code when the identity provider marks the address unverified. Turn this on only if your identity provider verifies every address it sends. Not available on Infisical Cloud.
+			TrustSsoEmails bool `json:"trustSsoEmails"`
 		} `json:"ssoSettings"`
 	}
 }
@@ -132536,6 +134880,7 @@ type GetOrganizationByIdResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organization"`
@@ -132588,6 +134933,7 @@ type UpdateOrganizationResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organization"`
@@ -138431,10 +140777,17 @@ type GetPamSessionCredentialsResponse struct {
 			CommandBlocking *struct {
 				Patterns []string `json:"patterns"`
 			} `json:"command-blocking,omitempty"`
+			MaxRowsReturned *struct {
+				MaxRows int `json:"maxRows"`
+			} `json:"max-rows-returned,omitempty"`
 			OutputMasking *struct {
-				AccountCredentials bool     `json:"accountCredentials"`
-				CreditCards        bool     `json:"creditCards"`
-				Patterns           []string `json:"patterns"`
+				AccountCredentials bool `json:"accountCredentials"`
+				Columns            *struct {
+					Mode  GetPamSessionCredentials200JSONResponseBodyPolicyRulesOutputMaskingColumnsMode `json:"mode"`
+					Rules []string                                                                       `json:"rules"`
+				} `json:"columns,omitempty"`
+				CreditCards bool     `json:"creditCards"`
+				Patterns    []string `json:"patterns"`
 			} `json:"output-masking,omitempty"`
 			SessionLogMasking *struct {
 				BuiltInDetection bool     `json:"builtInDetection"`
@@ -140235,6 +142588,38 @@ func (c *ClientWithResponses) CreateProjectMachineIdentityWithBodyWithResponse(c
 	req.pathParam("projectId", projectId)
 	req.setBody(contentType, body)
 	res := new(CreateProjectMachineIdentityResponse)
+	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
+}
+
+// DeleteProjectMachineIdentityResponse is the answer to DeleteProjectMachineIdentity.
+type DeleteProjectMachineIdentityResponse struct {
+	Response
+	JSON200 *struct {
+		Identity struct {
+			ActiveLockoutAuthMethods *[]string          `json:"activeLockoutAuthMethods,omitempty"`
+			AuthMethods              *[]string          `json:"authMethods,omitempty"`
+			CreatedAt                time.Time          `json:"createdAt"`
+			HasDeleteProtection      *bool              `json:"hasDeleteProtection,omitempty"`
+			Id                       openapi_types.UUID `json:"id"`
+			Metadata                 *[]struct {
+				Id    string `json:"id"`
+				Key   string `json:"key"`
+				Value string `json:"value"`
+			} `json:"metadata,omitempty"`
+			Name      string             `json:"name"`
+			OrgId     openapi_types.UUID `json:"orgId"`
+			ProjectId *string            `json:"projectId,omitempty"`
+			UpdatedAt time.Time          `json:"updatedAt"`
+		} `json:"identity"`
+	}
+}
+
+// DeleteProjectMachineIdentityWithResponse calls DELETE /api/v1/projects/{projectId}/identities/{identityId}.
+func (c *ClientWithResponses) DeleteProjectMachineIdentityWithResponse(ctx context.Context, projectId string, identityId string, reqEditors ...RequestEditorFn) (*DeleteProjectMachineIdentityResponse, error) {
+	req := c.newRequest(http.MethodDelete, "/api/v1/projects/{projectId}/identities/{identityId}")
+	req.pathParam("projectId", projectId)
+	req.pathParam("identityId", identityId)
+	res := new(DeleteProjectMachineIdentityResponse)
 	return send(ctx, req, reqEditors, res, decodeJSON("200", &res.JSON200))
 }
 
@@ -146593,10 +148978,12 @@ func (c *ClientWithResponses) OidcCallbackWithResponse(ctx context.Context, para
 type DeleteOidcConfigResponse struct {
 	Response
 	JSON200 *struct {
+		AdditionalScopes       *[]string          `json:"additionalScopes,omitempty"`
 		AllowedEmailDomains    *string            `json:"allowedEmailDomains,omitempty"`
 		AuthorizationEndpoint  *string            `json:"authorizationEndpoint,omitempty"`
 		ConfigurationType      string             `json:"configurationType"`
 		DiscoveryURL           *string            `json:"discoveryURL,omitempty"`
+		GroupsClaimName        *string            `json:"groupsClaimName,omitempty"`
 		Id                     openapi_types.UUID `json:"id"`
 		IsActive               bool               `json:"isActive"`
 		Issuer                 *string            `json:"issuer,omitempty"`
@@ -146622,12 +149009,14 @@ func (c *ClientWithResponses) DeleteOidcConfigWithResponse(ctx context.Context, 
 type GetOidcConfigResponse struct {
 	Response
 	JSON200 *struct {
+		AdditionalScopes       *[]string          `json:"additionalScopes,omitempty"`
 		AllowedEmailDomains    *string            `json:"allowedEmailDomains,omitempty"`
 		AuthorizationEndpoint  *string            `json:"authorizationEndpoint,omitempty"`
 		ClientId               string             `json:"clientId"`
 		ClientSecret           string             `json:"clientSecret"`
 		ConfigurationType      string             `json:"configurationType"`
 		DiscoveryURL           *string            `json:"discoveryURL,omitempty"`
+		GroupsClaimName        *string            `json:"groupsClaimName,omitempty"`
 		Id                     openapi_types.UUID `json:"id"`
 		IsActive               bool               `json:"isActive"`
 		Issuer                 *string            `json:"issuer,omitempty"`
@@ -146653,10 +149042,12 @@ func (c *ClientWithResponses) GetOidcConfigWithResponse(ctx context.Context, req
 type UpdateOidcConfigResponse struct {
 	Response
 	JSON200 *struct {
+		AdditionalScopes       *[]string          `json:"additionalScopes,omitempty"`
 		AllowedEmailDomains    *string            `json:"allowedEmailDomains,omitempty"`
 		AuthorizationEndpoint  *string            `json:"authorizationEndpoint,omitempty"`
 		ConfigurationType      string             `json:"configurationType"`
 		DiscoveryURL           *string            `json:"discoveryURL,omitempty"`
+		GroupsClaimName        *string            `json:"groupsClaimName,omitempty"`
 		Id                     openapi_types.UUID `json:"id"`
 		IsActive               bool               `json:"isActive"`
 		Issuer                 *string            `json:"issuer,omitempty"`
@@ -146688,10 +149079,12 @@ func (c *ClientWithResponses) UpdateOidcConfigWithBodyWithResponse(ctx context.C
 type CreateOidcConfigResponse struct {
 	Response
 	JSON200 *struct {
+		AdditionalScopes       *[]string          `json:"additionalScopes,omitempty"`
 		AllowedEmailDomains    *string            `json:"allowedEmailDomains,omitempty"`
 		AuthorizationEndpoint  *string            `json:"authorizationEndpoint,omitempty"`
 		ConfigurationType      string             `json:"configurationType"`
 		DiscoveryURL           *string            `json:"discoveryURL,omitempty"`
+		GroupsClaimName        *string            `json:"groupsClaimName,omitempty"`
 		Id                     openapi_types.UUID `json:"id"`
 		IsActive               bool               `json:"isActive"`
 		Issuer                 *string            `json:"issuer,omitempty"`
@@ -148190,8 +150583,11 @@ type ListGatewaysResponse struct {
 		} `json:"identity"`
 		IdentityId *openapi_types.UUID `json:"identityId,omitempty"`
 		Name       string              `json:"name"`
-		RelayId    *openapi_types.UUID `json:"relayId,omitempty"`
-		UpdatedAt  time.Time           `json:"updatedAt"`
+
+		// RecommendedCliVersion Newest Infisical CLI release, such as 0.46.0, when Infisical recommends updating the gateway to it: as soon as a newer minor or major version or a newer release marked urgent is out, or once a newer patch release has been out for 30 days. Null when no update is recommended, the gateway runs a build from source, or Infisical's update check is off or hasn't read the CLI releases from GitHub in the last 7 days.
+		RecommendedCliVersion *string             `json:"recommendedCliVersion"`
+		RelayId               *openapi_types.UUID `json:"relayId,omitempty"`
+		UpdatedAt             time.Time           `json:"updatedAt"`
 	}
 }
 
@@ -148535,6 +150931,7 @@ type CreateOrganizationResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organization"`
@@ -148591,6 +150988,7 @@ type UpgradePrivilegeSystemResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organization"`
@@ -148689,6 +151087,7 @@ type DeleteOrganizationResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organization"`
@@ -151099,6 +153498,7 @@ type ListUserOrganizationsResponse struct {
 			ShouldUseNewPrivilegeSystem           *bool               `json:"shouldUseNewPrivilegeSystem,omitempty"`
 			Slug                                  string              `json:"slug"`
 			SsoMfaTrust                           *string             `json:"ssoMfaTrust,omitempty"`
+			TrustSsoEmails                        *bool               `json:"trustSsoEmails,omitempty"`
 			UpdatedAt                             time.Time           `json:"updatedAt"`
 			UserTokenExpiration                   *string             `json:"userTokenExpiration,omitempty"`
 		} `json:"organizations"`
@@ -151493,8 +153893,11 @@ type GetGatewayResponse struct {
 		Id                   openapi_types.UUID  `json:"id"`
 		IdentityId           *openapi_types.UUID `json:"identityId,omitempty"`
 		Name                 string              `json:"name"`
-		RelayId              *openapi_types.UUID `json:"relayId,omitempty"`
-		UpdatedAt            time.Time           `json:"updatedAt"`
+
+		// RecommendedCliVersion Newest Infisical CLI release, such as 0.46.0, when Infisical recommends updating the gateway to it: as soon as a newer minor or major version or a newer release marked urgent is out, or once a newer patch release has been out for 30 days. Null when no update is recommended, the gateway runs a build from source, or Infisical's update check is off or hasn't read the CLI releases from GitHub in the last 7 days.
+		RecommendedCliVersion *string             `json:"recommendedCliVersion"`
+		RelayId               *openapi_types.UUID `json:"relayId,omitempty"`
+		UpdatedAt             time.Time           `json:"updatedAt"`
 	}
 }
 

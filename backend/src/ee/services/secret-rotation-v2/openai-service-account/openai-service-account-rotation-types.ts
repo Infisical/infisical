@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TOpenAIConnection } from "@app/services/app-connection/openai";
+import { TOpenAIConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateOpenAIServiceAccountRotationSchema,

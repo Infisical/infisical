@@ -7,6 +7,7 @@ import { TApplicationPermissionService } from "@app/domains/certificates/cert-ma
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   ProjectPermissionCertificateProfileActions,
   ProjectPermissionSub,
@@ -87,7 +88,6 @@ import {
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import { CertKeyAlgorithm, CertSignatureAlgorithm, CertStatus } from "@app/services/certificate/certificate-types";
 import { TApiEnrollmentConfigDALFactory } from "@app/services/enrollment-config/api-enrollment-config-dal";
-import { TIdentityDALFactory } from "@app/services/identity/identity-dal";
 import { TPkiAlertV2QueueServiceFactory } from "@app/services/pki-alert-v2/pki-alert-v2-queue";
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -258,7 +258,7 @@ type TCertificateRenewalServiceFactoryDep = {
   approvalPolicyService: Pick<TApprovalPolicyServiceFactory, "matchPolicy" | "createRequestFromPolicy">;
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findStepsByPolicyId">;
   userDAL: Pick<TUserDALFactory, "findById">;
-  identityDAL: Pick<TIdentityDALFactory, "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
 };
 
 // An imported or discovered certificate was never reviewed by Infisical, so every renewal of it is held.
@@ -377,7 +377,7 @@ export const certificateRenewalServiceFactory = ({
   approvalPolicyService,
   approvalPolicyDAL,
   userDAL,
-  identityDAL
+  machineIdentityService
 }: TCertificateRenewalServiceFactoryDep) => {
   const $openRenewalRequest = async (
     request: Parameters<TCertificateRequestServiceFactory["createCertificateRequest"]>[0],
@@ -1725,14 +1725,20 @@ export const certificateRenewalServiceFactory = ({
       actorName: null
     };
     if (approvedRenewal) {
-      platformRequestedBy = await toStoredCertificateChange({ userDAL, identityDAL }, approvedRenewal.requestedBy);
+      platformRequestedBy = await toStoredCertificateChange(
+        { userDAL, machineIdentityService },
+        approvedRenewal.requestedBy
+      );
     }
     const actorCtx: TRenewalActor = actor
       ? {
           actor: actor.principal.type,
           actorId: actor.principal.id,
           actorOrgId: actor.org.id,
-          requestedBy: await toStoredCertificateChange({ userDAL, identityDAL }, attributeChangeToActor(actor))
+          requestedBy: await toStoredCertificateChange(
+            { userDAL, machineIdentityService },
+            attributeChangeToActor(actor)
+          )
         }
       : {
           actor: ActorType.PLATFORM,

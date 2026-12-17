@@ -2,6 +2,7 @@ import { Camelize, GitbeakerRequestError, GroupHookSchema, ProjectHookSchema } f
 import pLimit from "p-limit";
 import { join } from "path";
 
+import { TGitLabConnection, GitLabClient, getGitLabInstanceUrl } from "@app/domains/platform/app-connections/ce/module";
 import { SecretScanningFindingSeverity } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
 import {
   assertProviderRepositorySizeWithinLimit,
@@ -32,11 +33,6 @@ import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { GitLabProjectRegex } from "@app/lib/regex";
-import { TGitLabConnection } from "@app/services/app-connection/gitlab";
-import {
-  getGitLabConnectionClient,
-  getGitLabInstanceUrl
-} from "@app/services/app-connection/gitlab/gitlab-connection-fns";
 
 import { GitLabDataSourceScope } from "./gitlab-secret-scanning-enums";
 import {
@@ -51,11 +47,10 @@ const PROJECT_HOOK_CONCURRENCY = 5;
 type TGitLabProjectHook = { projectId: number; projectName: string; hookId: number };
 
 export const GitLabSecretScanningFactory = ({
-  appConnectionDAL,
-  kmsDataKeyService,
+  connectionAccessService,
   instanceConfigService
 }: TSecretScanningFactoryParams) => {
-  type TGitLabClient = Awaited<ReturnType<typeof getGitLabConnectionClient>>;
+  type TGitLabClient = Awaited<ReturnType<GitLabClient["createSdkClient"]>>;
   type THookableConfig = Exclude<TGitLabDataSourceInput["config"], { scope: GitLabDataSourceScope.Account }>;
 
   const getHookUrl = () => `${getConfig().SITE_URL}/secret-scanning/webhooks/gitlab`;
@@ -216,12 +211,10 @@ export const GitLabSecretScanningFactory = ({
     // An account data source starts with no projects; each one gets its hook as it is added.
     if (config.scope === GitLabDataSourceScope.Account) return callback({});
 
-    const client = await getGitLabConnectionClient(
-      connection,
-      appConnectionDAL,
-      kmsDataKeyService,
+    const client = await new GitLabClient(connection, {
+      connectionAccessService,
       instanceConfigService
-    );
+    }).createSdkClient();
     const token = alphaNumericNanoId(64);
     const hookId = await createHook(client, config, token, name);
 
@@ -240,12 +233,10 @@ export const GitLabSecretScanningFactory = ({
   > = async ({ connection, dataSourceId, credentials, payload: { config } }) => {
     if (!credentials || !("hookId" in credentials) || config.scope === GitLabDataSourceScope.Account) return;
 
-    const client = await getGitLabConnectionClient(
-      connection,
-      appConnectionDAL,
-      kmsDataKeyService,
+    const client = await new GitLabClient(connection, {
+      connectionAccessService,
       instanceConfigService
-    );
+    }).createSdkClient();
     await bindHookToDataSource(client, config, credentials.hookId, dataSourceId);
   };
 
@@ -256,24 +247,20 @@ export const GitLabSecretScanningFactory = ({
     if (config.scope === GitLabDataSourceScope.Account) {
       if (!resourceNames.length) return undefined;
 
-      const accountClient = await getGitLabConnectionClient(
-        connection,
-        appConnectionDAL,
-        kmsDataKeyService,
+      const accountClient = await new GitLabClient(connection, {
+        connectionAccessService,
         instanceConfigService
-      );
+      }).createSdkClient();
       const accountToken = alphaNumericNanoId(64);
       const projectHooks = await addProjectHooks(accountClient, resourceNames, accountToken, id);
 
       return { token: accountToken, projectHooks };
     }
 
-    const client = await getGitLabConnectionClient(
-      connection,
-      appConnectionDAL,
-      kmsDataKeyService,
+    const client = await new GitLabClient(connection, {
+      connectionAccessService,
       instanceConfigService
-    );
+    }).createSdkClient();
     const token = alphaNumericNanoId(64);
     const hookId = await createHook(client, config, token, name);
     await bindHookToDataSource(client, config, hookId, id);
@@ -293,12 +280,10 @@ export const GitLabSecretScanningFactory = ({
 
     if (!stale.length && !missing.length) return undefined;
 
-    const client = await getGitLabConnectionClient(
-      connection,
-      appConnectionDAL,
-      kmsDataKeyService,
+    const client = await new GitLabClient(connection, {
+      connectionAccessService,
       instanceConfigService
-    );
+    }).createSdkClient();
     const added = await addProjectHooks(client, missing, credentials.token, id);
 
     return {
@@ -313,12 +298,10 @@ export const GitLabSecretScanningFactory = ({
   ) => {
     const { connection, config } = dataSource;
 
-    const client = await getGitLabConnectionClient(
-      connection,
-      appConnectionDAL,
-      kmsDataKeyService,
+    const client = await new GitLabClient(connection, {
+      connectionAccessService,
       instanceConfigService
-    );
+    }).createSdkClient();
 
     if (config.scope === GitLabDataSourceScope.Project) {
       const { projectId } = config;
@@ -358,12 +341,10 @@ export const GitLabSecretScanningFactory = ({
 
     const instanceUrl = await getGitLabInstanceUrl(connection.credentials.instanceUrl);
 
-    const client = await getGitLabConnectionClient(
-      connection,
-      appConnectionDAL,
-      kmsDataKeyService,
+    const client = await new GitLabClient(connection, {
+      connectionAccessService,
       instanceConfigService
-    );
+    }).createSdkClient();
 
     const user = await client.Users.showCurrentUser();
 
@@ -397,12 +378,10 @@ export const GitLabSecretScanningFactory = ({
   > = async ({ dataSource: { connection, config }, credentials }) => {
     if (!credentials) return;
 
-    const client = await getGitLabConnectionClient(
-      connection,
-      appConnectionDAL,
-      kmsDataKeyService,
+    const client = await new GitLabClient(connection, {
+      connectionAccessService,
       instanceConfigService
-    );
+    }).createSdkClient();
 
     if ("projectHooks" in credentials) {
       await removeProjectHooks(client, credentials.projectHooks);
@@ -429,12 +408,10 @@ export const GitLabSecretScanningFactory = ({
   > = async ({ dataSource, payload, resourceName, configPath }) => {
     const { connection } = dataSource;
 
-    const client = await getGitLabConnectionClient(
-      connection,
-      appConnectionDAL,
-      kmsDataKeyService,
+    const client = await new GitLabClient(connection, {
+      connectionAccessService,
       instanceConfigService
-    );
+    }).createSdkClient();
 
     const { commits, project } = payload;
     const { isScanMergeCommitsEnabled } = getSecretScanningSharedConfig(dataSource);

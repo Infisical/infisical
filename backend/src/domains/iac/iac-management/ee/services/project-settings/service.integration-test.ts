@@ -31,27 +31,18 @@ describe("IaC project settings", () => {
     const settings = await iac.iacProjectSettingsService.getProjectSettings({ actor: admin, projectId });
 
     expect(settings.hasExecutor).toBe(false);
-    expect(settings.lock).toBeNull();
     expect(await storedSettings()).toBeUndefined();
-  });
-
-  test("should store the settings on the first lock of a project that never saved them", async () => {
-    const { iac, admin, projectId, storedSettings } = await setup();
-
-    await iac.iacProjectSettingsService.lock({ actor: admin, projectId, reason: "maintenance" });
-
-    expect(await storedSettings()).toBeDefined();
-    const settings = await iac.iacProjectSettingsService.getProjectSettings({ actor: admin, projectId });
-    expect(settings.lock).toMatchObject({ kind: "user", reason: "maintenance" });
   });
 
   test("should ask for an executor when a run starts on a project that never saved settings", async () => {
     const { iac, admin, projectId } = await setup();
+    const stack = await iac.iacStackService.createStack({ actor: admin, projectId, name: "prod" });
 
     await expect(
       iac.iacRunService.startRun({
         actor: admin,
         projectId,
+        stackId: stack.id,
         kind: IacRunKind.PlanAndApply,
         message: "run",
         branch: "main",

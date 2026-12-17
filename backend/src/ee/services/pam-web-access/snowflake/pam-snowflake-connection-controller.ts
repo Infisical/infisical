@@ -1,7 +1,10 @@
 import snowflake from "snowflake-sdk";
 
+import {
+  assertNotSnowflakeFileTransferStatement,
+  executeSnowflakeSql
+} from "@app/domains/platform/app-connections/ce/module";
 import { logger } from "@app/lib/logger";
-import { assertNotSnowflakeFileTransferStatement, executeSnowflakeSql } from "@app/services/app-connection/snowflake";
 
 import { type ControllerParams } from "../pam-data-explorer-session-handler";
 import {
@@ -11,9 +14,15 @@ import {
   type TTabScopedMessage
 } from "../pam-data-explorer-ws-types";
 import { DATA_EXPLORER_MAX_RESULT_BYTES, estimateRowBytes } from "../pam-web-access-fns";
-import { extractCommand, nextTransactionState, splitSnowflakeStatements } from "./pam-snowflake-data-explorer-fns";
+import {
+  extractCommand,
+  nextTransactionState,
+  rowCapMessages,
+  splitSnowflakeStatements
+} from "./pam-snowflake-data-explorer-fns";
 import {
   COLUMNS_QUERY,
+  executeAllSnowflakeRows,
   showImportedKeysQuery,
   showPrimaryKeysQuery,
   TColumnRow,
@@ -128,7 +137,13 @@ export const createSnowflakeConnectionController = async (params: ControllerPara
   };
 
   const runTableDetail = async (schema: string, table: string) => {
-    const columns = await executeSnowflakeSql<TColumnRow>(client, COLUMNS_QUERY, [schema, table]);
+    const columns = await executeAllSnowflakeRows<TColumnRow>(
+      client,
+      COLUMNS_QUERY,
+      [schema, table],
+      '"position"',
+      params.maxRowsReturned
+    );
     if (columns.length === 0) return null;
 
     const primaryKeyRows = await executeSnowflakeSql(client, showPrimaryKeysQuery(schema, table));
@@ -136,7 +151,7 @@ export const createSnowflakeConnectionController = async (params: ControllerPara
 
     return {
       columns: toColumns(columns),
-      primaryKeys: toPrimaryKeys(primaryKeyRows),
+      primaryKeys: toPrimaryKeys(primaryKeyRows, params.maxRowsReturned),
       foreignKeys: toForeignKeys(importedKeyRows)
     };
   };
@@ -149,6 +164,7 @@ export const createSnowflakeConnectionController = async (params: ControllerPara
     let lastRowCount: number | null = null;
     let lastCommand = "";
     let lastIsTruncated = false;
+    let lastReturnsRows = false;
 
     try {
       for (const statementSql of splitSnowflakeStatements(sql)) {
@@ -167,9 +183,10 @@ export const createSnowflakeConnectionController = async (params: ControllerPara
         lastFields = columns.map((column) => ({ name: column.getName() }));
         // The driver reports -1, not undefined, when nothing was updated, so a SELECT falls through
         const updatedRows = statement.getNumUpdatedRows();
-        lastRowCount =
-          typeof updatedRows === "number" && updatedRows >= 0 ? updatedRows : (statement.getNumRows() ?? null);
+        const isUpdate = typeof updatedRows === "number" && updatedRows >= 0;
+        lastRowCount = isUpdate ? updatedRows : (statement.getNumRows() ?? null);
         lastIsTruncated = truncated;
+        lastReturnsRows = !isUpdate;
       }
     } finally {
       runningStatement = null;
@@ -181,7 +198,8 @@ export const createSnowflakeConnectionController = async (params: ControllerPara
       rowCount: lastRowCount,
       isTruncated: lastIsTruncated,
       command: lastCommand,
-      executionTimeMs: Math.round(performance.now() - startTime)
+      executionTimeMs: Math.round(performance.now() - startTime),
+      messages: lastReturnsRows ? rowCapMessages(lastRows.length, params.maxRowsReturned) : undefined
     };
   };
 

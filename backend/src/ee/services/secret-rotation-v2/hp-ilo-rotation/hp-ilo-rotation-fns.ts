@@ -1,6 +1,12 @@
 import RE2 from "re2";
 import { Client, ClientChannel } from "ssh2";
 
+import {
+  AppConnectionProvider,
+  SshClient,
+  SshConnectionMethod,
+  TSshConnectionConfig
+} from "@app/domains/platform/app-connections/ce/module";
 import { TGatewayConnectionService } from "@app/domains/platform/gateway/ce/module";
 import {
   TRotationFactory,
@@ -11,13 +17,6 @@ import {
   TRotationFactoryRotateCredentials
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import {
-  executeWithPotentialGateway,
-  getSshConnectionClient,
-  SshConnectionMethod,
-  TSshConnectionConfig
-} from "@app/services/app-connection/ssh";
 
 import { generatePassword } from "../shared/utils";
 import { hpIloRedfishClientFactory } from "./hp-ilo-redfish-client";
@@ -131,7 +130,7 @@ const createIloConnection = (
   targetPort: number,
   targetAddresses?: string[]
 ): Promise<Client> => {
-  return getSshConnectionClient(config, targetHost, targetPort, { targetAddresses });
+  return new SshClient(config).connect(targetHost, targetPort, { targetAddresses });
 };
 
 const rotateIloPasswordAsTarget = async (
@@ -154,9 +153,7 @@ const rotateIloPasswordAsTarget = async (
     }
   };
 
-  await executeWithPotentialGateway(
-    targetConfig,
-    gatewayConnectionService,
+  await new SshClient(targetConfig, { gatewayConnectionService }).executeWithPotentialGateway(
     async (targetHost, targetPort, addresses) => {
       const conn = await createIloConnection(targetConfig, targetHost, targetPort, addresses);
       try {
@@ -175,15 +172,17 @@ const rotateIloPasswordAsAdmin = async (
   targetUsername: string,
   newPassword: string
 ): Promise<void> => {
-  await executeWithPotentialGateway(config, gatewayConnectionService, async (targetHost, targetPort, addresses) => {
-    const conn = await createIloConnection(config, targetHost, targetPort, addresses);
-    try {
-      const command = `set /map1/accounts1/${targetUsername} password=${newPassword}`;
-      await executeIloShell(conn, command);
-    } finally {
-      conn.end();
+  await new SshClient(config, { gatewayConnectionService }).executeWithPotentialGateway(
+    async (targetHost, targetPort, addresses) => {
+      const conn = await createIloConnection(config, targetHost, targetPort, addresses);
+      try {
+        const command = `set /map1/accounts1/${targetUsername} password=${newPassword}`;
+        await executeIloShell(conn, command);
+      } finally {
+        conn.end();
+      }
     }
-  });
+  );
 };
 
 const verifyIloPassword = async (
@@ -206,9 +205,7 @@ const verifyIloPassword = async (
   };
 
   try {
-    await executeWithPotentialGateway(
-      verifyConfig,
-      gatewayConnectionService,
+    await new SshClient(verifyConfig, { gatewayConnectionService }).executeWithPotentialGateway(
       async (targetHost, targetPort, addresses) => {
         const conn = await createIloConnection(verifyConfig, targetHost, targetPort, addresses);
         conn.end();
@@ -223,7 +220,7 @@ export const hpIloRotationFactory: TRotationFactory<
   THpIloRotationWithConnection,
   THpIloRotationGeneratedCredentials,
   THpIloRotationInput["temporaryParameters"]
-> = (secretRotation, appConnectionDAL, kmsDataKeyService, gatewayConnectionService, gatewayRoutingService) => {
+> = (secretRotation, connectionAccessService, gatewayConnectionService, gatewayRoutingService) => {
   const { connection, parameters, secretsMapping, activeIndex } = secretRotation;
   const { username, passwordRequirements, rotationMethod = HpIloRotationMethod.LoginAsRoot } = parameters;
 
@@ -233,7 +230,7 @@ export const hpIloRotationFactory: TRotationFactory<
       gatewayPoolId: connection.gatewayPoolId
     });
 
-    if (connection.app === AppConnection.Redfish) {
+    if (connection.app === AppConnectionProvider.Redfish) {
       if (rotationMethod === HpIloRotationMethod.LoginAsTarget)
         throw new BadRequestError({
           message:

@@ -21,9 +21,8 @@ import { TAgentVaultService } from "@app/hooks/api/agentVault/types";
 import { AgentVaultDocsUrls } from "@app/pages/agent-vault/agent-vault-docs-urls";
 
 import { MemberProvidedInput, MemberProvidedToggle, SecretInput } from "./CredentialFields";
-import { OAuthAuthorizeCard } from "./OAuthAuthorizeCard";
-import { OAuthVariableField } from "./OAuthVariableField";
 import { SendsPreview } from "./SendsPreview";
+import { ServiceOAuthFields } from "./ServiceOAuthFields";
 import {
   isCredentialMemberProvided,
   memberFieldsAfterTypeSwitch,
@@ -38,16 +37,6 @@ const AUTH_METHOD_LABELS = {
   [AgentVaultCredentialType.OAuth]: "OAuth",
   [AgentVaultCredentialType.Bearer]: "Bearer Token"
 } as const;
-
-enum OAuthSource {
-  ConnectHere = "connect-here",
-  Variable = "variable"
-}
-
-const OAUTH_SOURCE_LABELS: Record<OAuthSource, string> = {
-  [OAuthSource.ConnectHere]: "Connect Here",
-  [OAuthSource.Variable]: "Use an OAuth Variable"
-};
 
 const DEFAULT_HEADER_NAME = "Authorization";
 const DEFAULT_HEADER_PREFIX = "Bearer";
@@ -79,7 +68,6 @@ export const McpCredentialFields = ({
   const isOAuth = credentialType === AgentVaultCredentialType.OAuth;
   const isMemberProvided = isCredentialMemberProvided({ memberProvidedFields });
   const authMethodLabelId = useId();
-  const oauthSourceLabelId = useId();
   const headerNameInputId = useId();
   const headerPrefixInputId = useId();
   const storedType = service?.credential.type;
@@ -93,7 +81,14 @@ export const McpCredentialFields = ({
       memberFieldsAfterTypeSwitch(type, service, Boolean(oauthUsesVariable)),
       { shouldDirty: true }
     );
-    clearErrors(["secret", "oauthAuthorizationId", "headerName", "headerPrefix"]);
+    clearErrors([
+      "secret",
+      "oauthAuthorizationId",
+      "oauthSettings",
+      "oauthVariableKey",
+      "headerName",
+      "headerPrefix"
+    ]);
   };
 
   // Nothing is stored behind a token each member used to set.
@@ -105,18 +100,8 @@ export const McpCredentialFields = ({
       isOn ? [AgentVaultVariableReferenceField.CredentialValue] : [],
       { shouldDirty: true }
     );
-    if (!isOAuth) {
-      setValue("secret", !isOn && hasStoredSecret ? UNCHANGED_SECRET : "", { shouldDirty: true });
-    }
-    clearErrors(["secret", "oauthAuthorizationId", "oauthClientId", "oauthClientSecret"]);
-  };
-  // An OAuth variable's sign-in is shared, so choosing one turns member-provided off.
-  const selectOAuthSource = (source: OAuthSource) => {
-    const usesVariable = source === OAuthSource.Variable;
-    if (usesVariable === oauthUsesVariable) return;
-    setValue("oauthUsesVariable", usesVariable, { shouldDirty: true });
-    if (usesVariable) setValue("memberProvidedFields", [], { shouldDirty: true });
-    clearErrors(["oauthAuthorizationId", "oauthVariableKey", "oauthClientId", "oauthClientSecret"]);
+    setValue("secret", !isOn && hasStoredSecret ? UNCHANGED_SECRET : "", { shouldDirty: true });
+    clearErrors("secret");
   };
 
   const trimmedHeaderName = (headerName ?? "").trim();
@@ -150,40 +135,11 @@ export const McpCredentialFields = ({
         </FieldContent>
       </Field>
 
-      {isOAuth && !isMemberProvided && (
-        <Field>
-          <FieldLabel id={oauthSourceLabelId}>Sign-in</FieldLabel>
-          <FieldContent>
-            <Select
-              value={oauthUsesVariable ? OAuthSource.Variable : OAuthSource.ConnectHere}
-              onValueChange={(value) => selectOAuthSource(value as OAuthSource)}
-            >
-              <SelectTrigger aria-labelledby={oauthSourceLabelId} className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper">
-                {Object.values(OAuthSource).map((source) => (
-                  <SelectItem key={source} value={source}>
-                    {OAUTH_SOURCE_LABELS[source]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </FieldContent>
-        </Field>
-      )}
-
-      {isOAuth && oauthUsesVariable && (
-        <OAuthVariableField projectId={projectId} service={service} />
-      )}
-
-      {isOAuth && !oauthUsesVariable && (
-        <OAuthAuthorizeCard
+      {isOAuth && (
+        <ServiceOAuthFields
           projectId={projectId}
           service={service}
           onSignInChange={onSignInChange}
-          isMemberProvided={isMemberProvided}
-          onMemberProvidedChange={setMemberProvided}
         />
       )}
 

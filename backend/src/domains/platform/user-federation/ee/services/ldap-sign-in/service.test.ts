@@ -36,14 +36,20 @@ const UNOWNED_DOMAIN_MESSAGE =
 const arrange = ({
   authEnforced = false,
   trustLdapEmails = false,
+  trustSsoEmails = false,
   enabledLoginMethods
-}: { authEnforced?: boolean; trustLdapEmails?: boolean; enabledLoginMethods?: string[] } = {}) => {
+}: {
+  authEnforced?: boolean;
+  trustLdapEmails?: boolean;
+  trustSsoEmails?: boolean;
+  enabledLoginMethods?: string[];
+} = {}) => {
   const kms = new FakeKmsCore();
   const ldapConfigStore = new InMemoryLdapConfigStore();
   const ldapGroupMapStore = new InMemoryLdapGroupMapStore();
   const organizations = new FakeOrganizationsService();
   const orgSsoSettingsStore = new InMemoryOrgSsoSettingsStore();
-  orgSsoSettingsStore.addOrg(ORG_ID, { authEnforced });
+  orgSsoSettingsStore.addOrg(ORG_ID, { authEnforced, trustSsoEmails });
   const usageMetering = new FakeUsageMeteringService();
   const verifiedEmailDomains = new FakeVerifiedEmailDomains().own(ORG_ID, "example.com");
   const accounts = new FakeFederatedAccountService();
@@ -69,7 +75,8 @@ const arrange = ({
       organizations,
       orgSsoSettingsStore,
       orgMemberships,
-      usageMetering
+      usageMetering,
+      { isCloud: false }
     ),
     organizations,
     kms.kmsDataKeyService,
@@ -393,6 +400,18 @@ describe("LdapSignInService.signIn", () => {
       );
     }
   );
+
+  test("should send a code when only the org trusts its SAML and OIDC identity provider's emails", async () => {
+    // Setup
+    const { service, accounts } = arrange({ trustSsoEmails: true });
+
+    // Action
+    await service.signIn(signInInput());
+
+    // Assert
+    expect(accounts.resolved[0].mailboxTrust).toBe(false);
+    expect(accounts.signedIn[0].markVerified).toBe(false);
+  });
 
   test("should hand the port the sanitized address and the LDAP alias, then admit the user as invited", async () => {
     // Setup

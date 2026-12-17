@@ -90,11 +90,12 @@ import {
   useUnsavedEditsState
 } from "./batch/unsaved-edits";
 import { environmentLabel } from "./flows/shared";
+import { annotationChange, useOverviewAnalytics } from "./overview-analytics";
 import {
   ChildSelectCell,
   ChildSelectHead,
   type EnvironmentStatus,
-  ExpandCell,
+  ExpandToggle,
   PendingMenuItems,
   ROW_ACTION_SLOTS,
   type RowActionProps,
@@ -401,7 +402,7 @@ export function Annotations({
   onOpen
 }: {
   secret: Pick<Secret, "name" | "comment" | "tags" | "metadata">;
-  onOpen: (overlay: Annotation) => void;
+  onOpen: (overlay: Annotation, origin: HTMLElement) => void;
 }) {
   const marks = [
     secret.comment && {
@@ -437,9 +438,10 @@ export function Annotations({
             variant="ghost"
             size="icon-xs"
             iconOnly
+            data-annotation={mark.overlay}
             onClick={(event) => {
               event.stopPropagation();
-              onOpen(mark.overlay);
+              onOpen(mark.overlay, event.currentTarget);
             }}
           >
             <Icon icon={mark.icon} size="var(--cipher-size-icon-caption)" />
@@ -471,9 +473,10 @@ export function AnnotateMenu({
   reminderBlock?: string;
   revealed?: boolean;
   onOpenChange?: (open: boolean) => void;
-  onChoose: (kind: AnnotationKind | undefined) => void;
+  onChoose: (kind: AnnotationKind | undefined, origin: HTMLElement | null) => void;
 }) {
   const chosen = useRef<AnnotationKind>(undefined);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   return (
     <span
@@ -493,6 +496,7 @@ export function AnnotateMenu({
         <Tooltip content="Annotate">
           <DropdownMenuTrigger asChild>
             <Button
+              ref={trigger}
               variant="ghost"
               size="icon-xs"
               iconOnly
@@ -508,7 +512,7 @@ export function AnnotateMenu({
           align="start"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            onChoose(chosen.current);
+            onChoose(chosen.current, trigger.current);
           }}
         >
           <DropdownMenuLabel>Annotate</DropdownMenuLabel>
@@ -797,6 +801,7 @@ function SecretActionsRow({
   handlers,
   onAddOverride,
   open,
+  origin,
   setOpen,
   row,
   children
@@ -806,13 +811,71 @@ function SecretActionsRow({
   handlers: SecretRowHandlers;
   onAddOverride: () => void;
   open: Overlay | undefined;
-  setOpen: (overlay: Overlay | undefined) => void;
+  origin?: HTMLElement;
+  setOpen: (overlay: Overlay | undefined, origin?: HTMLElement) => void;
   row: ComponentProps<typeof TableRow> & { [key: `data-${string}`]: unknown };
   children: ReactNode;
 }) {
   const pending = useRef<() => void>(undefined);
+  const rowRef = useRef<HTMLTableRowElement>(null);
+  const actions = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState<Overlay[]>([]);
   if (open && !seen.includes(open)) setSeen([...seen, open]);
+  const overviewAnalytics = useOverviewAnalytics();
+  const annotationSession = useRef<{
+    type: AnnotationKind;
+    entryPoint: "name-cell-icon" | "annotate-menu";
+  }>(undefined);
+  const annotationValue = (
+    type: AnnotationKind,
+    from: Partial<Pick<Secret, AnnotationKind>> = secret
+  ) => JSON.stringify(type === "reminder" ? (from.reminder ?? null) : (from[type] ?? null));
+  const isEmptyAnnotation = (
+    type: AnnotationKind,
+    from: Partial<Pick<Secret, AnnotationKind>> = secret
+  ) => {
+    if (type === "comment") return !from.comment;
+    if (type === "reminder") return !from.reminder;
+    return !from[type]?.length;
+  };
+  const closeAnnotation = (saved?: Partial<Pick<Secret, AnnotationKind>>) => {
+    const session = annotationSession.current;
+    if (!session) return;
+    annotationSession.current = undefined;
+    const change =
+      saved &&
+      session.type in saved &&
+      annotationValue(session.type, saved) !== annotationValue(session.type)
+        ? annotationChange(isEmptyAnnotation(session.type), isEmptyAnnotation(session.type, saved))
+        : undefined;
+    let phase: "submitted" | "staged" | "canceled" = "canceled";
+    if (change) phase = ctx.single && session.type !== "reminder" ? "staged" : "submitted";
+    overviewAnalytics.annotation({
+      annotationType: session.type,
+      entryPoint: session.entryPoint,
+      phase,
+      change
+    });
+  };
+  const annotationOpen =
+    open === "comment" || open === "tags" || open === "metadata" || open === "reminder"
+      ? open
+      : undefined;
+  useEffect(() => {
+    if (annotationSession.current?.type === annotationOpen) return;
+    closeAnnotation();
+    if (!annotationOpen) return;
+    annotationSession.current = {
+      type: annotationOpen,
+      entryPoint: origin?.hasAttribute("data-annotation") ? "name-cell-icon" : "annotate-menu"
+    };
+    overviewAnalytics.annotation({
+      annotationType: annotationOpen,
+      entryPoint: annotationSession.current.entryPoint,
+      phase: "opened"
+    });
+  }, [annotationOpen]);
+  useEffect(() => () => closeAnnotation(), []);
   const loader = useValueLoader();
   const adapter = useV4Adapter("secrets");
   const createReminder = adapter.useCreateReminder(secret.id);
@@ -879,6 +942,7 @@ function SecretActionsRow({
   const overrideBlock =
     secret.override !== undefined ? "Override already exists" : describeDenied(["*"]);
   const update: SecretUpdate = (target, patch, feedback) => {
+    closeAnnotation(patch);
     const saved = handlers.onUpdate(target, patch, feedback);
     setOpen(undefined);
     return saved;
@@ -907,6 +971,17 @@ function SecretActionsRow({
   if (unreadable) referencesBlock = "You need permission to read this value";
   else if (value === "") referencesBlock = "Create secret to view references";
   const popover = open && popovers.includes(open) ? open : undefined;
+  const anchored = Boolean(popover && origin);
+  const anchor = {
+    get current() {
+      if (!popover || !origin) return actions.current;
+      if (origin.isConnected) return origin;
+      return (
+        rowRef.current?.querySelector<HTMLElement>(`[data-annotation="${popover}"]`) ??
+        actions.current
+      );
+    }
+  };
   const later = (action: () => void) => () => {
     pending.current = action;
   };
@@ -1071,6 +1146,7 @@ function SecretActionsRow({
     <RowContextMenu {...rowActions}>
       <TableRow
         {...row}
+        ref={rowRef}
         focused={Boolean(popover)}
         onFocus={(event) => {
           const run = pending.current;
@@ -1087,26 +1163,26 @@ function SecretActionsRow({
               if (!next) setOpen(undefined);
             }}
           >
-            <PopoverAnchor asChild>
-              <RowActions
-                lazy
-                {...rowActions}
-                menuLabel="More secret actions"
-                onOpenChange={(next) => {
-                  if (next) pending.current = undefined;
-                }}
-                onMenuCloseAutoFocus={(event) => {
-                  const run = pending.current;
-                  pending.current = undefined;
-                  if (!run) return;
-                  event.preventDefault();
-                  run();
-                }}
-              />
-            </PopoverAnchor>
+            <RowActions
+              ref={actions}
+              lazy
+              {...rowActions}
+              menuLabel="More secret actions"
+              onOpenChange={(next) => {
+                if (next) pending.current = undefined;
+              }}
+              onMenuCloseAutoFocus={(event) => {
+                const run = pending.current;
+                pending.current = undefined;
+                if (!run) return;
+                event.preventDefault();
+                run();
+              }}
+            />
+            <PopoverAnchor virtualRef={anchor} />
             <PopoverContent
               draggable
-              align="end"
+              align={anchored ? "start" : "end"}
               className={(popover && popoverClass[popover]) ?? styles.annotationPopover}
               onCloseAutoFocus={(event) => event.preventDefault()}
             >
@@ -1183,6 +1259,7 @@ function SecretActionsRow({
                 if (!next) setOpen(undefined);
               }}
               onSave={(reminder, channels) => {
+                closeAnnotation({ reminder });
                 const request = reminder
                   ? createReminder.mutateAsync({
                       secretId: secret.id,
@@ -1605,7 +1682,9 @@ function SingleSecretRowView({
   revealAll: boolean;
   handlers: SecretRowHandlers;
 }) {
-  const [overlay, setOverlay] = useState<Overlay>();
+  const [opened, setOpened] = useState<{ overlay: Overlay; origin?: HTMLElement }>();
+  const setOverlay = (overlay: Overlay | undefined, origin?: HTMLElement) =>
+    setOpened(overlay && { overlay, origin });
   const [creatingOverride, setCreatingOverride] = useState(false);
   const loader = useValueLoader();
   const first = entries[0];
@@ -1640,7 +1719,8 @@ function SingleSecretRowView({
         ctx={ctx}
         handlers={handlers}
         onAddOverride={() => setCreatingOverride(true)}
-        open={overlay}
+        open={opened?.overlay}
+        origin={opened?.origin}
         setOpen={setOverlay}
         row={{
           "data-recent": ctx.recent.includes(rowKey) || undefined,
@@ -1688,12 +1768,13 @@ function SingleSecretRowView({
               <AnnotateMenu
                 label={name}
                 annotations={first}
+                revealed={Boolean(opened?.origin && popovers.includes(opened.overlay))}
                 tagsBlock={tagsBlock}
                 reminderBlock={
                   pendingType === "create" ? "Commit the secret to add a reminder" : undefined
                 }
-                onChoose={(kind) => {
-                  if (kind) setOverlay(kind);
+                onChoose={(kind, origin) => {
+                  if (kind) setOverlay(kind, origin ?? undefined);
                 }}
               />
             )
@@ -1777,9 +1858,11 @@ function SecretRowView({
   const [visibleOverride, setVisibleOverride] = useState<{ base: boolean; value: boolean }>();
   const rowVisible = visibleOverride?.base === revealAll ? visibleOverride.value : revealAll;
   const setRowVisible = (value: boolean) => setVisibleOverride({ base: revealAll, value });
-  const [overlays, setOverlays] = useState<Record<string, Overlay | undefined>>({});
-  const overlayFor = (environment: string) => (next: Overlay | undefined) =>
-    setOverlays((current) => ({ ...current, [environment]: next }));
+  const [overlays, setOverlays] = useState<
+    Record<string, { overlay: Overlay; origin?: HTMLElement } | undefined>
+  >({});
+  const overlayFor = (environment: string) => (next: Overlay | undefined, origin?: HTMLElement) =>
+    setOverlays((current) => ({ ...current, [environment]: next && { overlay: next, origin } }));
   const [renaming, setRenaming] = useState(false);
   const [creatingOverride, setCreatingOverride] = useState<string[]>([]);
   const first = entries[0];
@@ -1862,16 +1945,25 @@ function SecretRowView({
           }
           onClick={() => setExpanded(!expanded)}
         >
-          <ExpandCell
-            expanded={expanded}
-            label={name}
-            onToggle={() => setExpanded(!expanded)}
+          <SelectCell
             kind="secret"
+            keys={entries.map(selectionKey)}
+            label={`${name} in every environment`}
+            ctx={ctx}
+            selectable
           />
           <TableCell pin="start" pinOffset="var(--cipher-size-row)" className={styles.nameCell}>
             <div className={styles.nameLine}>
               <span className={styles.name} title={name}>
                 {name}
+              </span>
+              <span className={styles.expandTrail}>
+                <ExpandToggle
+                  size="icon-xs"
+                  expanded={expanded}
+                  label={name}
+                  onToggle={() => setExpanded(!expanded)}
+                />
               </span>
               <RowStateBadges rowKey={rowKey} ctx={ctx} />
             </div>
@@ -1889,9 +1981,9 @@ function SecretRowView({
                   secret && (
                     <Annotations
                       secret={secret}
-                      onOpen={(next) => {
+                      onOpen={(next, origin) => {
                         setExpanded(true);
-                        overlayFor(environment.value)(next);
+                        overlayFor(environment.value)(next, origin);
                       }}
                     />
                   )
@@ -2023,7 +2115,8 @@ function SecretRowView({
                         ctx={ctx}
                         handlers={handlers}
                         onAddOverride={() => startCreating(environment.value)}
-                        open={overlays[environment.value]}
+                        open={overlays[environment.value]?.overlay}
+                        origin={overlays[environment.value]?.origin}
                         setOpen={overlayFor(environment.value)}
                         row={{ className: styles.row }}
                       >

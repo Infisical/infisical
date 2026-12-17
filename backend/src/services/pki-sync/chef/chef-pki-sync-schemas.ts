@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { openApiHidden } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
 import { buildCertificateNameSchemaTestName } from "@app/services/pki-sync/pki-sync-certificate-name-fns";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
@@ -106,7 +106,7 @@ export const UpdateChefPkiSyncSchema = z.object({
 
 export const ChefPkiSyncListItemSchema = z.object({
   name: z.literal("Chef"),
-  connection: z.literal(AppConnection.Chef),
+  connection: z.literal(AppConnectionProvider.Chef),
   destination: z.literal(PkiSync.Chef),
   canImportCertificates: z.literal(false),
   canRemoveCertificates: z.literal(true)
