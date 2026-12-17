@@ -115,8 +115,9 @@ const BulkDeleteDialogContent = ({
   }, [selectedEntries]);
 
   const targetEnvs = visibleEnvs.filter((env) =>
-    selectedResources.some((item) => item.envSlugs.has(env.slug))
+    selectedResources.some((item) => item.type === "secret" && item.envSlugs.has(env.slug))
   );
+  const hasFolders = selectedResources.some((item) => item.type === "folder");
   const policies = useQueries({
     queries: targetEnvs.map((env) => ({
       queryKey: secretApprovalKeys.getApprovalPolicyOfABoard(projectId, env.slug, secretPath),
@@ -124,6 +125,12 @@ const BulkDeleteDialogContent = ({
     }))
   });
   const approvalEnvs = targetEnvs.filter((_, index) => Boolean(policies[index]?.data));
+  const approvalNotice = [
+    `Secret deletes in ${approvalEnvs.map((env) => env.name).join(", ")} need approval, so a change request is opened instead.`,
+    hasFolders && "Folders are deleted right away."
+  ]
+    .filter(Boolean)
+    .join(" ");
   const hasFailed = outcomes.some((outcome) => outcome.status === "failed");
   const envName = (slug: string) => visibleEnvs.find((env) => env.slug === slug)?.name ?? slug;
 
@@ -138,10 +145,7 @@ const BulkDeleteDialogContent = ({
         </AlertDialogDescription>
         {!hasFailed && approvalEnvs.length > 0 && (
           <Alert variant="info">
-            <AlertDescription>
-              Deletes in {approvalEnvs.map((env) => env.name).join(", ")} need approval. A change
-              request is opened instead of deleting right away.
-            </AlertDescription>
+            <AlertDescription>{approvalNotice}</AlertDescription>
           </Alert>
         )}
         {subTitle && (
