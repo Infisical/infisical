@@ -585,6 +585,38 @@ const OverviewPageContent = () => {
     });
   }, []);
 
+  const keepSelectedEntries = useCallback(
+    (keep: { type: EntryType.FOLDER | EntryType.SECRET; name: string; environment: string }[]) => {
+      lastSelectedEntryRef.current = null;
+      setSelectedEntries((currentSelections) => {
+        const next: typeof currentSelections = {
+          [EntryType.FOLDER]: {},
+          [EntryType.SECRET]: {},
+          [EntryType.SECRET_ROTATION]: {}
+        };
+        keep.forEach(({ type, name, environment }) => {
+          if (type === EntryType.FOLDER) {
+            const folder = currentSelections[EntryType.FOLDER][name]?.[environment];
+            if (folder)
+              next[EntryType.FOLDER][name] = {
+                ...next[EntryType.FOLDER][name],
+                [environment]: folder
+              };
+            return;
+          }
+          const secret = currentSelections[EntryType.SECRET][name]?.[environment];
+          if (secret)
+            next[EntryType.SECRET][name] = {
+              ...next[EntryType.SECRET][name],
+              [environment]: secret
+            };
+        });
+        return next;
+      });
+    },
+    []
+  );
+
   // These are keyed by secret key, which is arbitrary user input, so they must not be plain
   // objects: a secret named "toString"/"constructor"/"__proto__" would otherwise read back a
   // truthy value inherited from Object.prototype and render a row as expanded/revealed before
@@ -5428,6 +5460,7 @@ const OverviewPageContent = () => {
         secretPath={secretPath}
         selectedEntries={selectedEntries}
         resetSelectedEntries={resetSelectedEntries}
+        keepSelectedEntries={keepSelectedEntries}
         importedBy={importedBy}
         secretsToDeleteKeys={secretsToDeleteKeys}
         usedBySecretSyncs={usedBySecretSyncs}
