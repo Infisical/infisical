@@ -1,5 +1,5 @@
 import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import {
   ProjectPermissionApprovalRequestGrantActions,
   ProjectPermissionSub
@@ -7,8 +7,8 @@ import {
 
 import { ApprovalGrant, TApprovalGrantRecord } from "../../models/approval-grant";
 import { TApprovalRequestRecord } from "../../models/approval-request";
-import { ApprovalPolicyScope, ApprovalPolicyType } from "../../models/enums";
-import { TApprovalActor, TApprovalsStores } from "../dependencies";
+import { ApprovalPolicyScope, ApprovalPolicyType, ApprovalRequestGrantStatus } from "../../models/enums";
+import { TApprovalActor, TApprovalGrantView, TApprovalsStores, TRequesterFilter } from "../dependencies";
 import { ApprovalContext, PRIMARY, TApprovalsPoolStores } from "../helpers/approval-context";
 
 export type TApprovalGrantService = {
@@ -25,6 +25,23 @@ export type TApprovalGrantService = {
     actor: TApprovalActor,
     policyType: ApprovalPolicyType
   ): Promise<{ grant: TApprovalGrantRecord; request: TApprovalRequestRecord | null }>;
+  // Cancels a pending or approved request and revokes its active grants, as one decision. The caller has already
+  // authorized the actor; the type's assertCanWithdraw decides whether the request still has anything to withdraw.
+  withdrawRequest(
+    requestId: string,
+    input: { policyType: ApprovalPolicyType; actorId: string; revokedByUserId: string | null }
+  ): Promise<{ request: TApprovalRequestRecord }>;
+  // For a product that consumes a grant in its own transaction (a code signing operation).
+  within(tx: TTransaction): TApprovalGrantTransaction;
+};
+
+export type TApprovalGrantTransaction = {
+  // Active by stored status; one past its expiry is included, for the caller to judge and expire.
+  listActive(filter: { type: string; projectId: string; grantee: TRequesterFilter }): Promise<TApprovalGrantView[]>;
+  // Locks the grant until the caller commits. Null when it is gone or no longer active.
+  lockActive(grantId: string): Promise<TApprovalGrantView | null>;
+  // Marks an active grant expired: used up, or past its window. A grant another writer already closed is left as is.
+  expire(grantId: string): Promise<void>;
 };
 
 const INSUFFICIENT_PRIVILEGES = "User has insufficient privileges";
@@ -130,6 +147,70 @@ export class ApprovalGrantService implements TApprovalGrantService {
     await type?.afterGrantRevoked?.({ grant: revoked.toJSON(), actorId: actor.id });
 
     return { grant: revoked.toJSON(), request: request?.toJSON() ?? null };
+  }
+
+  async withdrawRequest(
+    requestId: string,
+    {
+      policyType,
+      actorId,
+      revokedByUserId
+    }: { policyType: ApprovalPolicyType; actorId: string; revokedByUserId: string | null }
+  ) {
+    const type = this.context.type(policyType);
+    const now = this.context.now();
+    const { request, revoked } = await this.transactionRunner.run(async ({ stores }) => {
+      const locked = await stores.approvalRequestStore.findByIdForUpdate(requestId);
+      if (!locked || !locked.isOfType(policyType)) throw new EntityNotFoundError({ message: "Request not found" });
+
+      const grants = await stores.approvalGrantStore.listByRequestIds([requestId]);
+      const active: ApprovalGrant[] = [];
+      for (const grant of grants.filter((candidate) => candidate.status === ApprovalRequestGrantStatus.Active)) {
+        // eslint-disable-next-line no-await-in-loop
+        const lockedGrant = await stores.approvalGrantStore.findByIdForUpdate(grant.id);
+        if (lockedGrant?.status === ApprovalRequestGrantStatus.Active) active.push(lockedGrant);
+      }
+      type.assertCanWithdraw?.({ request: locked.toJSON(), activeGrants: active.map((grant) => grant.toJSON()), now });
+
+      const revokedGrants: ApprovalGrant[] = [];
+      for (const grant of active) {
+        grant.revoke(revokedByUserId, null, now);
+        // eslint-disable-next-line no-await-in-loop
+        revokedGrants.push(await stores.approvalGrantStore.save(grant));
+      }
+      locked.withdraw();
+      return { request: await stores.approvalRequestStore.save(locked), revoked: revokedGrants };
+    });
+
+    for (const grant of revoked) {
+      // eslint-disable-next-line no-await-in-loop
+      await type.afterGrantRevoked?.({ grant: grant.toJSON(), actorId });
+    }
+    return { request: request.toJSON() };
+  }
+
+  within(tx: TTransaction): TApprovalGrantTransaction {
+    const runner = this.transactionRunner.within(tx);
+    return {
+      listActive: (filter) =>
+        runner.run(async ({ stores }) =>
+          (await stores.approvalGrantStore.list({ ...filter, status: ApprovalRequestGrantStatus.Active })).map(
+            (grant) => grant.toJSON()
+          )
+        ),
+      lockActive: (grantId) =>
+        runner.run(async ({ stores }) => {
+          const grant = await stores.approvalGrantStore.findByIdForUpdate(grantId);
+          return grant?.status === ApprovalRequestGrantStatus.Active ? grant.toJSON() : null;
+        }),
+      expire: (grantId) =>
+        runner.run(async ({ stores }) => {
+          const grant = await stores.approvalGrantStore.findByIdForUpdate(grantId);
+          if (grant?.status !== ApprovalRequestGrantStatus.Active) return;
+          grant.expire();
+          await stores.approvalGrantStore.save(grant);
+        })
+    };
   }
 
   // Project-level revoke covers every grant; without it, a grant on a registered scope (an Application) falls back to

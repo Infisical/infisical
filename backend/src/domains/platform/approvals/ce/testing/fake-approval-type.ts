@@ -35,6 +35,8 @@ export class FakeApprovalType implements TApprovalType {
 
   noMatchingPolicyMessage?: string;
 
+  assertCanWithdraw?: TApprovalType["assertCanWithdraw"];
+
   cancelRefusedMessage?: string;
 
   revokeRefusedMessage?: string;

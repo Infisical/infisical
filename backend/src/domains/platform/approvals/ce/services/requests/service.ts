@@ -21,7 +21,14 @@ import {
 } from "../../models/enums";
 import { TPolicyStepRecord } from "../../models/policy-step";
 import { Requester } from "../../models/requester";
-import { TApprovalActor, TApprovalsStores, TApprovalType, TAutoApprovalEvidence } from "../dependencies";
+import {
+  TApprovalActor,
+  TApprovalGrantSpec,
+  TApprovalGrantView,
+  TApprovalsStores,
+  TApprovalType,
+  TAutoApprovalEvidence
+} from "../dependencies";
 import { ApprovalContext, PRIMARY, TApprovalsPoolStores } from "../helpers/approval-context";
 import { RequestDecorator, TDecoratedRequest } from "../helpers/request-decorator";
 import { ReviewChecks } from "../helpers/review-checks";
@@ -61,6 +68,14 @@ export type TCreateRequestFromPolicyInput = {
   autoApprovalEvidence?: TAutoApprovalEvidence | null;
 };
 
+export type TPreApproveInput = Omit<
+  TCreateRequestFromPolicyInput,
+  "policy" | "skipApproverNotification" | "deferApproverNotification" | "autoApprovalEvidence" | "expiresAt"
+> & {
+  policy: { id: string; type: string; scopeType: string | null; scopeId: string | null };
+  grant: TApprovalGrantSpec;
+};
+
 export type TRequestView = TDecoratedRequest & { canReview?: boolean; approversCanNoLongerApprove?: boolean };
 
 export type TApprovalRequestService = {
@@ -70,6 +85,9 @@ export type TApprovalRequestService = {
     actor: TApprovalActor
   ): Promise<{ request: TDecoratedRequest; grantId?: string }>;
   // For a product bridge that opens a request inside its own transaction.
+  // Opens a request already approved, with its grant, for a grantee someone with the right to grant access chose
+  // (code signing pre-approval). The caller has authorized that; no policy step is asked.
+  preApprove(input: TPreApproveInput): Promise<{ request: TApprovalRequestRecord; grant: TApprovalGrantView }>;
   within(tx: TTransaction): {
     createRequestFromPolicy(
       input: TCreateRequestFromPolicyInput
@@ -151,6 +169,32 @@ export class ApprovalRequestService implements TApprovalRequestService {
 
   createRequestFromPolicy(input: TCreateRequestFromPolicyInput) {
     return this.openPending(this.transactionRunner, input);
+  }
+
+  async preApprove(input: TPreApproveInput) {
+    const now = this.context.now();
+    const request = ApprovalRequest.openPreApproved(
+      {
+        projectId: input.projectId,
+        organizationId: input.organizationId,
+        policy: input.policy,
+        requester: Requester.create({
+          requesterId: input.requesterUserId ?? null,
+          machineIdentityId: input.machineIdentityId ?? null,
+          requesterName: input.requesterName,
+          requesterEmail: input.requesterEmail
+        }),
+        payload: input.requestData,
+        justification: input.justification
+      },
+      now
+    );
+    return this.transactionRunner.run(async ({ stores, tx }) => {
+      const created = await stores.approvalRequestStore.create(request);
+      const grant = await stores.approvalGrantStore.create(ApprovalGrant.issue(input.grant, created, null, now));
+      await this.context.emitWithin(tx, ApprovalNotificationEvent.Approved, [created]);
+      return { request: created.toJSON(), grant: grant.toJSON() };
+    });
   }
 
   within(tx: TTransaction) {

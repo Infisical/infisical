@@ -83,6 +83,20 @@ export class ApprovalRequest {
     return ApprovalRequest.build(input, ApprovalRequestStatus.Approved, now, now);
   }
 
+  // A request someone with the right to grant access approved for the requester up front (code signing
+  // pre-approval): approved with no steps, and not an auto-approval.
+  static openPreApproved(
+    input: Omit<TOpenApprovalRequestInput, "policy"> & { policy: Omit<TOpenApprovalRequestInput["policy"], "steps"> },
+    now: Date = new Date()
+  ): ApprovalRequest {
+    return ApprovalRequest.build(
+      { ...input, policy: { ...input.policy, steps: [] } },
+      ApprovalRequestStatus.Approved,
+      null,
+      now
+    );
+  }
+
   private static build(
     input: TOpenApprovalRequestInput,
     status: ApprovalRequestStatus,
@@ -92,11 +106,11 @@ export class ApprovalRequest {
     const id = randomUUID();
     const steps = input.policy.steps.map((step, index) => {
       const stepNumber = index + 1;
-      if (autoApprovedAt) {
+      if (status === ApprovalRequestStatus.Approved) {
         return RequestStep.fromPolicyStep(id, step, stepNumber, {
           status: ApprovalRequestStepStatus.Completed,
-          startedAt: autoApprovedAt,
-          completedAt: autoApprovedAt
+          startedAt: now,
+          completedAt: now
         });
       }
       return RequestStep.fromPolicyStep(id, step, stepNumber, {
@@ -265,6 +279,14 @@ export class ApprovalRequest {
 
   cancel(): void {
     if (!this.isPending) throw new RuleViolationError({ message: NOT_PENDING });
+    this.currentStatus = ApprovalRequestStatus.Cancelled;
+  }
+
+  // Ends a request and the access it granted, pending or approved. The type decides when that is allowed.
+  withdraw(): void {
+    if (this.currentStatus !== ApprovalRequestStatus.Pending && this.currentStatus !== ApprovalRequestStatus.Approved) {
+      throw new RuleViolationError({ message: "Only a pending or approved request can be withdrawn" });
+    }
     this.currentStatus = ApprovalRequestStatus.Cancelled;
   }
 

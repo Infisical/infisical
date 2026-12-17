@@ -65,6 +65,7 @@ export type TApprovalPolicyStore = {
   // Writes the policy row and replaces its steps and bypassers.
   save(policy: ApprovalPolicy): Promise<ApprovalPolicy>;
   deleteById(id: string): Promise<void>;
+  deleteInScope(scope: { type: string; scopeType: string; scopeId: string }): Promise<void>;
 };
 
 export type TRequestFilter = {
@@ -88,6 +89,8 @@ export type TRequesterFilter = { id: string; isMachineIdentity: boolean };
 export type TApprovalRequestStore = {
   findById(id: string, options?: TReadOptions): Promise<ApprovalRequest | null>;
   findByIdForUpdate(id: string): Promise<ApprovalRequest | null>;
+  // Deletes the scope's requests with their steps and decisions; their grants stay, with no request.
+  deleteInScope(scope: { type: string; scopeType: string; scopeId: string }): Promise<void>;
   listByIds(ids: string[], options?: TReadOptions): Promise<ApprovalRequest[]>;
   // Newest first, as every list page shows them.
   list(filter: TRequestFilter, options?: TReadOptions): Promise<ApprovalRequest[]>;
@@ -133,6 +136,7 @@ export type TApprovalGrantStore = {
     options?: TReadOptions
   ): Promise<ApprovalGrant[]>;
   listByRequestIds(requestIds: string[], options?: TReadOptions): Promise<ApprovalGrant[]>;
+  findByIdForUpdate(id: string): Promise<ApprovalGrant | null>;
   create(grant: ApprovalGrant): Promise<ApprovalGrant>;
   save(grant: ApprovalGrant): Promise<ApprovalGrant>;
   // Marks active grants past their expiry as expired. Returns how many it marked.
@@ -384,6 +388,9 @@ export type TApprovalType = {
   }): Promise<void>;
   // After a revocation commits. Must not throw.
   afterGrantRevoked?(args: { grant: TApprovalGrantView; actorId: string }): Promise<void>;
+  // Under the request's lock, before withdrawRequest cancels it and revokes its active grants: throws when the
+  // product doesn't allow it (code signing refuses a request with no access left).
+  assertCanWithdraw?(args: { request: TApprovalRequestView; activeGrants: TApprovalGrantView[]; now: Date }): void;
 };
 
 // A scope kind other than a project that policies of several types live on (a PKI Application). The product that owns

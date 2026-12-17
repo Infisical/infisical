@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { poolStoreConnection, ReadFrom, singleStoreConnection } from "@app/domains/lib/data-access";
 import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
@@ -239,5 +241,34 @@ describe("Approval stores", () => {
     expect((await ctx.autoApproval.findByPolicyIds([policy.id], primary)).get(policy.id)?.hasRules ?? false).toBe(
       false
     );
+  });
+
+  test("should delete a scope's requests and policy, keeping its grants, and lock a grant", async () => {
+    const ctx = await setup();
+    const scopeId = randomUUID();
+    const scoped = ApprovalPolicy.restore({ ...newPolicy(ctx).toJSON(), scopeType: "signer", scopeId });
+    const policy = await ctx.policies.create(scoped);
+    const request = await ctx.requests.create(
+      ApprovalRequest.open({
+        projectId: ctx.project.id,
+        organizationId: ctx.org.id,
+        policy: { id: policy.id, type: policy.type, scopeType: "signer", scopeId, steps: policy.snapshotSteps() },
+        requester: Requester.user(ctx.requester.id, { name: "Rae", email: "rae@example.com" }),
+        payload: { signerId: scopeId }
+      })
+    );
+    const grant = await ctx.grants.create(ApprovalGrant.issue({ attributes: {}, expiresAt: null }, request));
+
+    await h.db.transaction(async (trx) => {
+      const grants = new ApprovalGrantStore(singleStoreConnection(trx));
+      expect((await grants.findByIdForUpdate(grant.id))?.id).toBe(grant.id);
+    });
+    const scope = { type: policy.type, scopeType: "signer", scopeId };
+    await ctx.requests.deleteInScope(scope);
+    await ctx.policies.deleteInScope(scope);
+
+    expect(await ctx.requests.findById(request.id, primary)).toBeNull();
+    expect(await ctx.policies.findById(policy.id, primary)).toBeNull();
+    expect((await ctx.grants.findById(grant.id, primary))?.requestId).toBeNull();
   });
 });

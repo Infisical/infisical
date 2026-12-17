@@ -44,6 +44,17 @@ export class ApprovalGrantStore implements TApprovalGrantStore {
     }
   }
 
+  async findByIdForUpdate(id: string): Promise<ApprovalGrant | null> {
+    try {
+      const row = (await this.connection.writer()(G).where({ id }).forUpdate().first()) as
+        | TApprovalRequestGrants
+        | undefined;
+      return row ? toModel(row) : null;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find approval grant for update" });
+    }
+  }
+
   async list(filter: TGrantFilter, options?: TReadOptions): Promise<ApprovalGrant[]> {
     try {
       const query = this.connection.reader(options)(G).where({ type: filter.type, projectId: filter.projectId });

@@ -66,11 +66,11 @@ export type {
   TAutoApprovalDevice
 } from "./services/dependencies";
 
-export type { TApprovalPolicyService } from "./services/policies/service";
-export type { TApprovalRequestService } from "./services/requests/service";
+export type { TApprovalPolicyService, TApprovalPolicyTransaction } from "./services/policies/service";
+export type { TApprovalRequestService, TPreApproveInput } from "./services/requests/service";
 export type { TApprovalAccessService, TApproverRoster, TAccessStatusResult } from "./services/access/service";
 export type { TApprovalDecisionService } from "./services/decisions/service";
-export type { TApprovalGrantService } from "./services/grants/service";
+export type { TApprovalGrantService, TApprovalGrantTransaction } from "./services/grants/service";
 export type { TApprovalLifecycleService, TApprovalLifecycleTransaction } from "./services/lifecycle/service";
 export type {
   TApprovalNotifier,

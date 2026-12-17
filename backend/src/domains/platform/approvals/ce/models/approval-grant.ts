@@ -122,7 +122,8 @@ export class ApprovalGrant {
 
   // Revoking only checks the stored status, as it always has: a grant past expiry that the job has not marked yet can
   // still be revoked.
-  revoke(by: string, reason: string | null | undefined, now: Date = new Date()): void {
+  // A machine identity revoking leaves no user, so by is null.
+  revoke(by: string | null, reason: string | null | undefined, now: Date = new Date()): void {
     if (this.currentStatus !== ApprovalRequestGrantStatus.Active) {
       throw new RuleViolationError({ message: "Grant is not active" });
     }
@@ -130,6 +131,14 @@ export class ApprovalGrant {
     this.currentRevokedAt = now;
     this.currentRevokedByUserId = by;
     this.currentRevocationReason = reason ?? null;
+  }
+
+  // Used up before its window ends (code signing's signing count), or past its expiry.
+  expire(): void {
+    if (this.currentStatus !== ApprovalRequestGrantStatus.Active) {
+      throw new RuleViolationError({ message: "Grant is not active" });
+    }
+    this.currentStatus = ApprovalRequestGrantStatus.Expired;
   }
 
   private isPastExpiry(now: Date): boolean {

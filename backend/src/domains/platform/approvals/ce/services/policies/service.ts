@@ -1,8 +1,8 @@
-import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
-import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "@app/domains/lib/errors";
+import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { DatabaseError } from "@app/lib/errors";
 
-import { ApprovalPolicy } from "../../models/approval-policy";
+import { ApprovalPolicy, TCreateApprovalPolicyInput } from "../../models/approval-policy";
 import { ApproverIdentity } from "../../models/approver-identity";
 import {
   ApprovalPolicyScope,
@@ -13,6 +13,7 @@ import {
   EnforcementLevel,
   PolicyManagementAction
 } from "../../models/enums";
+import { TPolicyStepRecord } from "../../models/policy-step";
 import {
   TApprovalActor,
   TApprovalApprover,
@@ -51,6 +52,11 @@ export type TScopeConfiguration = {
   steps: { requiredApprovals: number; approvers: TApprovalApprover[] }[];
   bypassers: TApprovalApprover[];
   autoApproval: unknown;
+};
+
+export type TApprovalPolicyTransaction = {
+  createScopePolicy(input: TCreateApprovalPolicyInput): Promise<{ id: string }>;
+  changeScopePolicyRules(policyId: string, rules: { steps: TPolicyStepRecord[]; constraints: unknown }): Promise<void>;
 };
 
 export type TApprovalPolicyService = {
@@ -133,6 +139,9 @@ export type TApprovalPolicyService = {
     },
     actor: TApprovalActor
   ): Promise<unknown>;
+  // For a product that owns one policy per resource and edits it inside its own transaction (a code signing
+  // signer). The caller has authorized the actor and checked the approvers.
+  within(tx: TTransaction): TApprovalPolicyTransaction;
 };
 
 const toStepRecord = (step: TPolicyStepInput) => ({
@@ -199,6 +208,24 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
       throw new RuleViolationError({ message: `Policy type mismatch: expected ${policyType}, got ${policy.type}` });
     }
     return policy;
+  }
+
+  within(tx: TTransaction): TApprovalPolicyTransaction {
+    const runner = this.transactionRunner.within(tx);
+    return {
+      createScopePolicy: (input) =>
+        runner.run(async ({ stores }) => ({
+          id: (await stores.approvalPolicyStore.create(ApprovalPolicy.create(input))).id
+        })),
+      changeScopePolicyRules: (policyId, { steps, constraints }) =>
+        runner.run(async ({ stores }) => {
+          const policy = await stores.approvalPolicyStore.findByIdForUpdate(policyId);
+          if (!policy) throw new EntityNotFoundError({ message: "Policy not found" });
+          policy.changeSteps(steps);
+          policy.changeConstraints(constraints);
+          await stores.approvalPolicyStore.save(policy);
+        })
+    };
   }
 
   async create(policyType: ApprovalPolicyType, input: TCreatePolicyInput, actor: TApprovalActor) {

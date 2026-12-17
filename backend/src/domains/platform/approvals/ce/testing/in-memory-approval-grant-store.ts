@@ -104,4 +104,8 @@ export class InMemoryApprovalGrantStore implements TApprovalGrantStore {
     }
     return count;
   }
+
+  async findByIdForUpdate(id: string) {
+    return this.read(id);
+  }
 }

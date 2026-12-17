@@ -164,6 +164,14 @@ export class ApprovalRequestStore implements TApprovalRequestStore {
     }
   }
 
+  async deleteInScope(scope: { type: string; scopeType: string; scopeId: string }): Promise<void> {
+    try {
+      await this.connection.writer()(Q).where(scope).delete();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete approval requests in scope" });
+    }
+  }
+
   async listByIds(ids: string[], options?: TReadOptions): Promise<ApprovalRequest[]> {
     if (!ids.length) return [];
     try {

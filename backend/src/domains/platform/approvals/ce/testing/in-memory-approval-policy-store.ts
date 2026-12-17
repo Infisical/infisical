@@ -150,4 +150,11 @@ export class InMemoryApprovalPolicyStore implements TApprovalPolicyStore {
       if (request.policyId === id) Object.assign(request, { policyId: null });
     });
   }
+
+  async deleteInScope(scope: { type: string; scopeType: string; scopeId: string }) {
+    const ids = [...this.rows.values()]
+      .filter((row) => row.type === scope.type && row.scopeType === scope.scopeType && row.scopeId === scope.scopeId)
+      .map((row) => row.id);
+    await Promise.all(ids.map((id) => this.deleteById(id)));
+  }
 }

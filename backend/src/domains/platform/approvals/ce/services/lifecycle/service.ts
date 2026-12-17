@@ -24,6 +24,9 @@ export type TReapSubjectInput = { projectId: string; inputs: unknown; actorId: s
 export type TApprovalLifecycleTransaction = {
   // Deletes the scope's policy and cancels its pending requests.
   reapScope(policyType: ApprovalPolicyType, scopeType: ApprovalPolicyScope, scopeId: string): Promise<void>;
+  // Deletes the scope's policies and requests outright, for a resource deleted with its history (a code signing
+  // signer). Grants stay, with no request.
+  purgeScope(policyType: ApprovalPolicyType, scopeType: ApprovalPolicyScope, scopeId: string): Promise<void>;
   // Cancels the pending requests and revokes the active grants for the thing the inputs name. Returns the grant
   // revocation follow-ups, which the caller runs after its own commit.
   reapSubject(policyType: ApprovalPolicyType, input: TReapSubjectInput): Promise<() => Promise<void>>;
@@ -59,6 +62,12 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
     return {
       reapScope: (policyType, scopeType, scopeId) => this.reapScope(transactionRunner, policyType, scopeType, scopeId),
       reapSubject: (policyType, input) => this.reapSubject(transactionRunner, policyType, input),
+      purgeScope: (policyType, scopeType, scopeId) =>
+        transactionRunner.run(async ({ stores }) => {
+          const scope = { type: policyType, scopeType, scopeId };
+          await stores.approvalRequestStore.deleteInScope(scope);
+          await stores.approvalPolicyStore.deleteInScope(scope);
+        }),
       issueGrant: (request, spec, breakGlass) =>
         transactionRunner.run(async ({ stores }) => {
           const stored = await stores.approvalRequestStore.findById(request.id);

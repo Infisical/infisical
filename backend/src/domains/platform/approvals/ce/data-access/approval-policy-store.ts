@@ -347,4 +347,12 @@ export class ApprovalPolicyStore implements TApprovalPolicyStore {
       throw new DatabaseError({ error, name: "Delete approval policy" });
     }
   }
+
+  async deleteInScope(scope: { type: string; scopeType: string; scopeId: string }): Promise<void> {
+    try {
+      await this.connection.writer()(P).where(scope).delete();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete approval policies in scope" });
+    }
+  }
 }
