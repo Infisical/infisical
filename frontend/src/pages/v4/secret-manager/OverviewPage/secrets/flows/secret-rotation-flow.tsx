@@ -277,12 +277,20 @@ function ConfigurationFields({
               label={connectionLabel}
               value={field.value?.id ?? ""}
               selectedLabel={field.value?.name}
-              onValueChange={(id) =>
+              onValueChange={(id) => {
                 field.onChange(
                   available.find((entry) => entry.id === id) ??
                     (getValues("connection")?.id === id ? getValues("connection") : undefined)
+                );
+                if (
+                  type !== SecretRotation.GitLabServiceAccountToken &&
+                  type !== SecretRotation.GitLabGroupAccessToken
                 )
-              }
+                  return;
+                setValue("parameters.groupId", "");
+                if (type === SecretRotation.GitLabServiceAccountToken)
+                  setValue("parameters.serviceAccountId", "");
+              }}
               options={available.map((connection) => ({
                 value: connection.id,
                 label: connection.name,
