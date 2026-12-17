@@ -25,7 +25,7 @@ import {
 import { getProjectTitle } from "@app/helpers/project";
 import {
   countTemplateV2Changes,
-  draftToTemplateV2Document,
+  draftToTemplateV2Input,
   isTemplateV2ConflictError,
   templateV2EnvironmentErrors,
   platformTemplateRoles,
@@ -137,7 +137,7 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
         revision: template.revision,
         name: draft.name,
         description: draft.description.trim() || null,
-        ...draftToTemplateV2Document(draft, { withEnvironments })
+        ...draftToTemplateV2Input(draft, { withEnvironments })
       });
       createNotification({ text: `Saved project template "${draft.name}"`, type: "success" });
     } catch (error) {

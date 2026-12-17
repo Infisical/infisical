@@ -10,7 +10,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import type { TProjectTemplate } from "@app/hooks/api/projectTemplates";
 import type {
   TProjectTemplateV2,
-  TProjectTemplateV2Document,
+  TProjectTemplateV2Input,
   TProjectTemplateV2Summary
 } from "@app/hooks/api/projectTemplatesV2";
 import type { TProjectPermission } from "@app/hooks/api/roles/types";
@@ -431,15 +431,15 @@ const summaryOf = ({
 const viewOf = ({ linkedProjectCount: _count, ...view }: TemplateV2Fixture): TProjectTemplateV2 =>
   view;
 
-const resolveDocument = (
-  document: Partial<TProjectTemplateV2Document>
+const resolveTemplateInput = (
+  input: Partial<TProjectTemplateV2Input>
 ): Pick<TProjectTemplateV2, "environments" | "accessControl"> => {
   const id = (existing?: string) => existing ?? crypto.randomUUID();
-  const access = document.accessControl;
+  const access = input.accessControl;
   return {
     environments: section(
-      (document.environments?.items ?? []).map((env) => ({ ...env, id: id(env.id) })),
-      document.environments?.strict
+      (input.environments?.items ?? []).map((env) => ({ ...env, id: id(env.id) })),
+      input.environments?.strict
     ),
     accessControl: {
       roles: section(
@@ -571,7 +571,7 @@ export const productSettingsDemo: ProductSettingsAdapter = {
       }
     };
   },
-  useCreateProjectTemplateV2: fixtureMutation(({ name, description, type, ...document }) => {
+  useCreateProjectTemplateV2: fixtureMutation(({ name, description, type, ...input }) => {
     assertTemplateV2NameFree(name);
     const created: TemplateV2Fixture = {
       id: `template-v2-${crypto.randomUUID()}`,
@@ -585,10 +585,10 @@ export const productSettingsDemo: ProductSettingsAdapter = {
       createdAt: at(0),
       updatedAt: at(0),
       linkedProjectCount: 0,
-      ...resolveDocument({
-        ...document,
+      ...resolveTemplateInput({
+        ...input,
         environments:
-          document.environments ??
+          input.environments ??
           (type === ProjectType.SecretManager
             ? {
                 strict: false,
@@ -605,7 +605,7 @@ export const productSettingsDemo: ProductSettingsAdapter = {
     return viewOf(created);
   }),
   useUpdateProjectTemplateV2: fixtureMutation(
-    ({ templateId, revision, name, description, ...document }) => {
+    ({ templateId, revision, name, description, ...input }) => {
       const current = templatesV2.get().find((item) => item.id === templateId);
       if (!current) throw refused(400, "Project template not found.");
       if (conflictPending.delete(templateId)) {
@@ -630,7 +630,7 @@ export const productSettingsDemo: ProductSettingsAdapter = {
         description: description ?? null,
         revision: latest.revision + 1,
         updatedAt: at(0),
-        ...resolveDocument(document)
+        ...resolveTemplateInput(input)
       };
       templatesV2.update((list) => list.map((item) => (item.id === templateId ? updated : item)));
       return viewOf(updated);

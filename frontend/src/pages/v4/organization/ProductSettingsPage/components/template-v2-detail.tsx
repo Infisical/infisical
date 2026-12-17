@@ -27,7 +27,7 @@ import {
 } from "@app/context/OrgPermissionContext/types";
 import {
   countTemplateV2Changes,
-  draftToTemplateV2Document,
+  draftToTemplateV2Input,
   isTemplateV2ConflictError,
   newDraftKey,
   type TProjectTemplateV2Draft,
@@ -242,7 +242,7 @@ const TemplateV2Editor = ({
         revision: base.revision,
         name: draft.name,
         description: draft.description || null,
-        ...draftToTemplateV2Document(draft, { withEnvironments })
+        ...draftToTemplateV2Input(draft, { withEnvironments })
       });
       reset(next);
       setConflict(false);

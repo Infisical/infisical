@@ -3,7 +3,7 @@ import { isAxiosError } from "axios";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import type {
   TProjectTemplateV2,
-  TProjectTemplateV2Document,
+  TProjectTemplateV2Input,
   TProjectTemplateV2Section
 } from "@app/hooks/api/projectTemplatesV2/types";
 import { ProjectMembershipRole, type TProjectPermission } from "@app/hooks/api/roles/types";
@@ -130,10 +130,10 @@ export const EMPTY_TEMPLATE_V2_DRAFT: TProjectTemplateV2Draft = {
   identities: { strict: false, items: [] }
 };
 
-export const draftToTemplateV2Document = (
+export const draftToTemplateV2Input = (
   draft: TProjectTemplateV2Draft,
   { withEnvironments }: { withEnvironments: boolean }
-): TProjectTemplateV2Document => ({
+): TProjectTemplateV2Input => ({
   environments: {
     strict: draft.environments.strict,
     items: withEnvironments

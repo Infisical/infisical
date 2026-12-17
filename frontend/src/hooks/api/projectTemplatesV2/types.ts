@@ -82,7 +82,7 @@ export type TProjectTemplateV2Summary = Pick<
 type TWithOptionalId<T extends { id: string }> = Omit<T, "id"> & { id?: string };
 
 // Items keep their id across saves; an item without one is new.
-export type TProjectTemplateV2Document = {
+export type TProjectTemplateV2Input = {
   environments: TProjectTemplateV2Section<TWithOptionalId<TProjectTemplateV2Environment>>;
   accessControl: {
     roles: TProjectTemplateV2Section<TWithOptionalId<TProjectTemplateV2Role>>;
@@ -115,14 +115,14 @@ export type TCreateProjectTemplateV2DTO = {
   name: string;
   description?: string | null;
   type: ProjectType;
-} & Partial<TProjectTemplateV2Document>;
+} & Partial<TProjectTemplateV2Input>;
 
 export type TUpdateProjectTemplateV2DTO = {
   templateId: string;
   revision: number;
   name: string;
   description?: string | null;
-} & TProjectTemplateV2Document;
+} & TProjectTemplateV2Input;
 
 export type TDeleteProjectTemplateV2DTO = {
   templateId: string;
