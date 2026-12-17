@@ -1,5 +1,5 @@
 import { poolStoreConnection, ReadFrom, singleStoreConnection } from "@app/domains/lib/data-access";
-import { StateConflictError } from "@app/domains/lib/errors";
+import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 
 import { ApprovalGrant } from "../models/approval-grant";
@@ -11,12 +11,15 @@ import {
   ApprovalRequestStatus,
   ApprovalRequestStepStatus,
   ApproverType,
+  AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT,
+  AutoApprovalBuiltInSubject,
   EnforcementLevel
 } from "../models/enums";
 import { Requester } from "../models/requester";
 import { ApprovalGrantStore } from "./approval-grant-store";
 import { ApprovalPolicyStore } from "./approval-policy-store";
 import { ApprovalRequestStore } from "./approval-request-store";
+import { AutoApprovalConfigStore } from "./auto-approval-config-store";
 
 const h = setupIntegration();
 const primary = { readFrom: ReadFrom.Primary };
@@ -38,7 +41,8 @@ const setup = async () => {
     requester,
     policies: new ApprovalPolicyStore(connection),
     requests: new ApprovalRequestStore(connection),
-    grants: new ApprovalGrantStore(connection)
+    grants: new ApprovalGrantStore(connection),
+    autoApproval: new AutoApprovalConfigStore(connection)
   };
 };
 
@@ -187,5 +191,53 @@ describe("Approval stores", () => {
       const created = await policies.create(newPolicy(ctx));
       expect((await policies.findByIdForUpdate(created.id))?.name).toBe("Prod");
     });
+  });
+
+  test("should replace a policy's auto-approval rules and refuse a subject with no form field", async () => {
+    const ctx = await setup();
+    const policy = await ctx.policies.create(newPolicy(ctx));
+
+    await ctx.autoApproval.replace(policy.id, {
+      inputs: [],
+      rules: [
+        {
+          name: "Trusted",
+          conditions: [
+            { subject: AutoApprovalBuiltInSubject.Requester, constraint: "is-one-of", values: ["rae@example.com"] },
+            {
+              subject: AutoApprovalBuiltInSubject.DevicePosture,
+              constraint: AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT,
+              values: []
+            }
+          ]
+        }
+      ]
+    });
+    const stored = (await ctx.autoApproval.findByPolicyIds([policy.id], primary)).get(policy.id)!;
+    const [rule] = stored.toJSON().rules;
+
+    expect(stored.hasRules).toBe(true);
+    expect(stored.hasRule(rule.id)).toBe(true);
+    expect(rule.conditions.map((condition) => [condition.subject, condition.values])).toEqual([
+      [AutoApprovalBuiltInSubject.Requester, ["rae@example.com"]],
+      [AutoApprovalBuiltInSubject.DevicePosture, []]
+    ]);
+
+    await expect(
+      ctx.autoApproval.replace(policy.id, {
+        inputs: [],
+        rules: [
+          {
+            name: "Ticket",
+            conditions: [{ connectionId: policy.id, subject: "issue", constraint: "status-is", values: ["Done"] }]
+          }
+        ]
+      })
+    ).rejects.toThrow(RuleViolationError);
+
+    await ctx.autoApproval.replace(policy.id, { inputs: [], rules: [] });
+    expect((await ctx.autoApproval.findByPolicyIds([policy.id], primary)).get(policy.id)?.hasRules ?? false).toBe(
+      false
+    );
   });
 });

@@ -68,7 +68,7 @@ export type TApprovalRequestService = {
     policyType: ApprovalPolicyType,
     input: TCreateRequestInput,
     actor: TApprovalActor
-  ): Promise<{ request: TDecoratedRequest }>;
+  ): Promise<{ request: TDecoratedRequest; grantId?: string }>;
   // For a product bridge that opens a request inside its own transaction.
   within(tx: TTransaction): {
     createRequestFromPolicy(
@@ -235,7 +235,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
     input: TCreateRequestInput,
     evidence: TAutoApprovalEvidence,
     actor: TApprovalActor
-  ): Promise<ApprovalRequest> {
+  ): Promise<{ approved: ApprovalRequest; grantId?: string }> {
     const { policy } = check;
     const engine = this.context.ports.autoApprovalEngine;
     const claimed = engine.claimedRecords(evidence);
@@ -315,7 +315,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
       approvers: approved.allApprovers(),
       actorId: actor.id
     });
-    return approved;
+    return { approved, grantId: grant?.id };
   }
 
   async createRequest(policyType: ApprovalPolicyType, input: TCreateRequestInput, actor: TApprovalActor) {
@@ -349,8 +349,8 @@ export class ApprovalRequestService implements TApprovalRequestService {
     }
 
     if (evidence?.approvedByRuleId) {
-      const approved = await this.createAutoApproved(type, projectId, check, input, evidence, actor);
-      return { request: await this.decorator.decorate(approved.toJSON(), actor) };
+      const { approved, grantId } = await this.createAutoApproved(type, projectId, check, input, evidence, actor);
+      return { request: await this.decorator.decorate(approved.toJSON(), actor), grantId };
     }
 
     // With rules and no approvers, only a rule can grant the request, so one no rule approves is refused now.
