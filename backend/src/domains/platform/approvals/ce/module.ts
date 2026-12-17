@@ -16,6 +16,7 @@ import { ApprovalPolicyStore } from "./data-access/approval-policy-store";
 import { ApprovalRequestStore } from "./data-access/approval-request-store";
 import { PostgresApprovalsLocks } from "./data-access/approvals-locks";
 import { AutoApprovalConfigStore } from "./data-access/auto-approval-config-store";
+import { ApprovalAccessService, TApprovalAccessService } from "./services/access/service";
 import { ApprovalDecisionService, TApprovalDecisionService } from "./services/decisions/service";
 import {
   TApprovalReads,
@@ -67,6 +68,7 @@ export type {
 
 export type { TApprovalPolicyService } from "./services/policies/service";
 export type { TApprovalRequestService } from "./services/requests/service";
+export type { TApprovalAccessService, TApproverRoster, TAccessStatusResult } from "./services/access/service";
 export type { TApprovalDecisionService } from "./services/decisions/service";
 export type { TApprovalGrantService } from "./services/grants/service";
 export type { TApprovalLifecycleService, TApprovalLifecycleTransaction } from "./services/lifecycle/service";
@@ -126,6 +128,8 @@ export class ApprovalsModule {
 
   readonly approvalLifecycleService: TApprovalLifecycleService;
 
+  readonly approvalAccessService: TApprovalAccessService;
+
   // What an approval type's hooks read, for a product service that needs the same view.
   readonly reads: TApprovalReads;
 
@@ -171,6 +175,7 @@ export class ApprovalsModule {
     );
     this.approvalGrantService = new ApprovalGrantService(transactionRunner, stores, context);
     this.approvalLifecycleService = new ApprovalLifecycleService(transactionRunner, stores, context);
+    this.approvalAccessService = new ApprovalAccessService(stores, context);
   }
 
   registerLegacyPorts(ports: TApprovalsLegacyPorts): void {

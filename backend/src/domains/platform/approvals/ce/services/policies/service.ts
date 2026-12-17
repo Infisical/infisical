@@ -460,7 +460,8 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
     return this.context.type(policyType).matchPolicy(this.context.reads, projectId, inputs);
   }
 
-  getRequestableScopes(policyType: ApprovalPolicyType, scopeType: ApprovalPolicyScope, scopeIds: string[]) {
+  async getRequestableScopes(policyType: ApprovalPolicyType, scopeType: ApprovalPolicyScope, scopeIds: string[]) {
+    if (scopeIds.length === 0) return [];
     return this.stores.approvalPolicyStore.listRequestableScopes({ type: policyType, scopeType, scopeIds });
   }
 
