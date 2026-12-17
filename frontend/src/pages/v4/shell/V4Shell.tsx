@@ -25,6 +25,7 @@ import { useAgentVaultSetupSidebar } from "../agent-vault/setup-checklist/SetupC
 import {
   useCertManagerAdminAccess,
   useCertManagerProjectId,
+  useHasProjectApprovalPolicies,
   useHasProjectCertificateSyncs,
   usePendingRequestCount
 } from "../cert-manager/components/certificate";
@@ -74,7 +75,15 @@ const RoutePageEndMarks = () => {
   return shown ? <PageEndMarks /> : null;
 };
 
-const adminOnlyPkiPages = ["authorities", "policies", "profiles", "access", "audit", "settings"];
+const adminOnlyPkiPages = [
+  "authorities",
+  "policies",
+  "profiles",
+  "approval-policies",
+  "access",
+  "audit",
+  "settings"
+];
 
 const routeInternalLinks = (event: MouseEvent<HTMLElement>, go: (href: string) => void) => {
   const anchor = (event.target as HTMLElement).closest("a");
@@ -241,8 +250,13 @@ export const V4Shell = ({
   const needsPkiNav = located.level === "pki" || paletteOpen;
   const hasCertificateSyncs = useHasProjectCertificateSyncs(orgId, needsPkiNav);
   const certManagerAdmin = useCertManagerAdminAccess(orgId, needsPkiNav);
+  const hasLegacyApprovalPolicies = useHasProjectApprovalPolicies(
+    orgId,
+    needsPkiNav && !certManagerAdmin.isPending && !certManagerAdmin.denied
+  );
   const pkiHidden = [
     ...(hasCertificateSyncs ? [] : ["syncs"]),
+    ...(hasLegacyApprovalPolicies ? [] : ["approval-policies"]),
     ...(certManagerAdmin.denied
       ? ["dashboard", "inventory", "discovery", ...adminOnlyPkiPages]
       : [])

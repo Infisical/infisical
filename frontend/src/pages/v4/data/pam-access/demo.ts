@@ -1,5 +1,6 @@
 import ms from "ms";
 
+import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   PamAccessGrantStatus,
   PamAccessRequestStatus,
@@ -7,6 +8,7 @@ import {
   PamAccessType,
   PamAccountType,
   PamApproverType,
+  PamDeviceVerificationStatus,
   PamHeartbeatStatus,
   PamRotationStatus,
   type TPamAccessRequest,
@@ -16,7 +18,7 @@ import {
 
 import { DEMO_PAM_PROJECT_ID } from "../access/fixtures";
 import { createFixtureStore } from "../fixture-store";
-import { accessRequestStore, accountStore } from "../pam/demo";
+import { accessRequestStore, accountStore, DEMO_SENTINELONE_CONNECTION_ID } from "../pam/demo";
 import {
   evaluateDemoAutoApproval,
   pamAccessApprovalsDemo,
@@ -140,6 +142,9 @@ const removeMember = (
 const mutation =
   <TVariables, TData>(run: (variables: TVariables) => TData) =>
   () => ({ isPending: false, mutateAsync: async (variables: TVariables) => run(variables) });
+
+const DEMO_DEVICE_CHECK_POLLS = 3;
+const deviceCheckPolls = new Map<string, number>();
 
 const rotationStore = createFixtureStore<Record<string, TPamAccountRotation>>({});
 const rotationOf = (accountId: string): TPamAccountRotation => {
@@ -496,6 +501,26 @@ export const pamAccessDemo: PamAccessAdapter = {
       })
     );
     return {};
+  }),
+  useStartDeviceVerification: mutation(() => {
+    const id = crypto.randomUUID();
+    deviceCheckPolls.set(id, 0);
+    return { id, code: "KQ7M-4XPD", expiresAt: new Date(Date.now() + 5 * 60_000).toISOString() };
+  }),
+  useDeviceVerificationStatus: () => async (verificationId) => {
+    const polls = (deviceCheckPolls.get(verificationId) ?? 0) + 1;
+    deviceCheckPolls.set(verificationId, polls);
+    return polls < DEMO_DEVICE_CHECK_POLLS
+      ? { id: verificationId, status: PamDeviceVerificationStatus.Pending }
+      : { id: verificationId, status: PamDeviceVerificationStatus.Passed, validForSeconds: 300 };
+  },
+  useDevicePostureConnections: (app) => ({
+    data:
+      app === AppConnection.SentinelOne
+        ? [{ id: DEMO_SENTINELONE_CONNECTION_ID, name: "sentinelone-prod", projectId: null }]
+        : [],
+    isPending: false,
+    error: null
   }),
   useHasEnterpriseAlerting: () => ({ data: true, isPending: false, error: null })
 };

@@ -7,6 +7,7 @@ export type TWebAccessTicketInput = {
   reason?: string;
   mfaSessionId?: string;
   selectedHost?: string;
+  deviceVerificationId?: string;
 };
 
 export type TWebAccessChannel = {

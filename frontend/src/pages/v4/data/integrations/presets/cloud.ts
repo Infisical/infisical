@@ -6,6 +6,7 @@ import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { AdcsConnectionMethod } from "@app/hooks/api/appConnections/types/adcs-connection";
 import { AzureADCSConnectionMethod } from "@app/hooks/api/appConnections/types/azure-adcs-connection";
 import { AzureAppConfigurationConnectionMethod } from "@app/hooks/api/appConnections/types/azure-app-configuration-connection";
+import { AzureBlobStorageConnectionMethod } from "@app/hooks/api/appConnections/types/azure-blob-storage-connection";
 import { AzureClientSecretsConnectionMethod } from "@app/hooks/api/appConnections/types/azure-client-secrets-connection";
 import { AzureDevOpsConnectionMethod } from "@app/hooks/api/appConnections/types/azure-devops-connection";
 import { AzureDNSConnectionMethod } from "@app/hooks/api/appConnections/types/azure-dns-connection";
@@ -25,6 +26,7 @@ import {
   adcsConnectionBaseFormSchema,
   azureAdcsConnectionFormSchema,
   azureAppConfigurationConnectionFormSchema,
+  azureBlobStorageConnectionFormSchema,
   azureClientSecretsConnectionFormSchema,
   azureDevOpsConnectionFormSchema,
   azureDnsConnectionFormSchema,
@@ -96,6 +98,14 @@ const azureCertificateFields: readonly AppConnectionFieldPreset[] = [
     description: "Used only to sign the client assertion; it is never sent to Azure."
   }
 ];
+
+const azureStorageAccountNameField: AppConnectionFieldPreset = {
+  name: "credentials.accountName",
+  label: "Storage account name",
+  mono: true,
+  placeholder: "mystorageaccount",
+  description: "The name in https://<account>.blob.core.windows.net."
+};
 
 const AZURE_SCOPES = {
   vault: "https://vault.azure.net/.default openid offline_access",
@@ -821,6 +831,37 @@ export const CLOUD_PRESETS: Partial<Record<AppConnection, AppConnectionPreset>> 
     ]
   },
   [AppConnection.S3Compatible]: s3CompatiblePreset([]),
+  [AppConnection.AzureBlobStorage]: {
+    app: AppConnection.AzureBlobStorage,
+    name: APP_CONNECTION_MAP[AppConnection.AzureBlobStorage].name,
+    schema: azureBlobStorageConnectionFormSchema,
+    methods: [
+      {
+        value: AzureBlobStorageConnectionMethod.ClientSecret,
+        label: methodLabel(AzureBlobStorageConnectionMethod.ClientSecret),
+        credentials: { accountName: "", tenantId: "", clientId: "", clientSecret: "" },
+        fields: [
+          azureStorageAccountNameField,
+          tenantIdField,
+          clientIdField,
+          {
+            ...clientSecretField,
+            description:
+              "The app registration needs the Storage Blob Delegator role on the storage account and the Storage Blob Data Contributor role on the recordings container."
+          }
+        ]
+      },
+      {
+        value: AzureBlobStorageConnectionMethod.AccessKey,
+        label: methodLabel(AzureBlobStorageConnectionMethod.AccessKey),
+        credentials: { accountName: "", accountKey: "" },
+        fields: [
+          azureStorageAccountNameField,
+          { name: "credentials.accountKey", label: "Account key", kind: "secret" }
+        ]
+      }
+    ]
+  },
   [AppConnection.DigitalOcean]: {
     app: AppConnection.DigitalOcean,
     name: APP_CONNECTION_MAP[AppConnection.DigitalOcean].name,

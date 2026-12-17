@@ -228,6 +228,14 @@ export const v4Routes = route("/v4", "v4/route.tsx", [
         "/infra-management/$projectId/roles/$roleSlug",
         "v4/project/RoleDetailsBySlugPage/infra-management/route.tsx"
       ),
+      route(
+        "/infra-management/$projectId/audit-logs",
+        "v4/project/AuditLogsPage/infra-management/route.tsx"
+      ),
+      route(
+        "/infra-management/$projectId/identities/$identityId",
+        "v4/project/IdentityDetailsByIDPage/infra-management/route.tsx"
+      ),
       route("/secret-management/$projectId/", "v4/redirects/SecretManagerIndexRedirect/route.tsx"),
       route("/secret-management/$projectId/insights", "v4/secret-manager/InsightsPage/route.tsx"),
       route(
@@ -365,6 +373,9 @@ export const v4Routes = route("/v4", "v4/route.tsx", [
     ),
     route("/pam/access-management", "v4/project/AccessControlPage/pam/route.tsx"),
     route("/pam/identities/$identityId", "v4/project/IdentityDetailsByIDPage/pam/route.tsx"),
+    route("/pam/members/$membershipId", "v4/project/MemberDetailsByIDPage/pam/route.tsx"),
+    route("/pam/groups/$groupId", "v4/project/GroupDetailsByIDPage/pam/route.tsx"),
+    route("/pam/roles/$roleSlug", "v4/project/RoleDetailsBySlugPage/pam/route.tsx"),
     route("/secret-scanning/", "v4/redirects/SecretScanningIndexRedirect/route.tsx"),
     route("/app-connections/", "v4/organization/AppConnectionsPage/route.tsx"),
     route(
