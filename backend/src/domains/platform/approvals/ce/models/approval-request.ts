@@ -1,0 +1,300 @@
+import { randomUUID } from "node:crypto";
+
+import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+
+import { Approver, TApproverRecord } from "./approver";
+import { ApproverIdentity } from "./approver-identity";
+import { ApprovalRequestStatus, ApprovalRequestStepStatus } from "./enums";
+import { TPolicyStepRecord } from "./policy-step";
+import { RequestStep, TRequestStepRecord } from "./request-step";
+import { Requester, TRequesterRecord } from "./requester";
+import { ReviewOutcome } from "./review-outcome";
+
+export type TRequestPayloadEnvelope = { version: number; requestData: unknown };
+
+export type TApprovalRequestRecord = TRequesterRecord & {
+  id: string;
+  projectId: string;
+  organizationId: string;
+  policyId: string | null;
+  type: string;
+  status: ApprovalRequestStatus;
+  justification: string | null;
+  currentStep: number;
+  requestData: TRequestPayloadEnvelope;
+  expiresAt: Date | null;
+  scopeType: string | null;
+  scopeId: string | null;
+  autoApprovedAt: Date | null;
+  // What the auto-approval engine found when the request was submitted, or null when it never ran.
+  autoApprovalEvidence: unknown;
+  createdAt: Date;
+  updatedAt: Date;
+  steps: TRequestStepRecord[];
+};
+
+export type TOpenApprovalRequestInput = {
+  projectId: string;
+  organizationId: string;
+  policy: { id: string; type: string; scopeType: string | null; scopeId: string | null; steps: TPolicyStepRecord[] };
+  requester: Requester;
+  payload: unknown;
+  justification?: string | null;
+  expiresAt?: Date | null;
+  autoApprovalEvidence?: unknown;
+};
+
+const CURRENT_PAYLOAD_VERSION = 1;
+
+const NOT_PENDING = "Request is not pending";
+
+// A request for something a policy guards, moving through the policy's steps until it is approved, rejected,
+// cancelled or expired. Stored across approval_requests, its steps, eligible approvers and decisions.
+export class ApprovalRequest {
+  private constructor(
+    readonly id: string,
+    readonly projectId: string,
+    readonly organizationId: string,
+    readonly policyId: string | null,
+    readonly type: string,
+    private currentStatus: ApprovalRequestStatus,
+    // The status the store read, so a save that races another writer is refused instead of overwriting it.
+    readonly persistedStatus: ApprovalRequestStatus | null,
+    readonly requester: Requester,
+    readonly justification: string | null,
+    private currentStepNumber: number,
+    private readonly payloadEnvelope: TRequestPayloadEnvelope,
+    readonly expiresAt: Date | null,
+    readonly scopeType: string | null,
+    readonly scopeId: string | null,
+    readonly autoApprovedAt: Date | null,
+    readonly autoApprovalEvidence: unknown,
+    readonly createdAt: Date,
+    readonly updatedAt: Date,
+    private readonly requestSteps: RequestStep[]
+  ) {}
+
+  static open(input: TOpenApprovalRequestInput, now: Date = new Date()): ApprovalRequest {
+    return ApprovalRequest.build(input, ApprovalRequestStatus.Pending, null, now);
+  }
+
+  // A request a rule approved on submission: every step is complete and nobody is asked to review it.
+  static openApproved(input: TOpenApprovalRequestInput, now: Date = new Date()): ApprovalRequest {
+    return ApprovalRequest.build(input, ApprovalRequestStatus.Approved, now, now);
+  }
+
+  private static build(
+    input: TOpenApprovalRequestInput,
+    status: ApprovalRequestStatus,
+    autoApprovedAt: Date | null,
+    now: Date
+  ): ApprovalRequest {
+    const id = randomUUID();
+    const steps = input.policy.steps.map((step, index) => {
+      const stepNumber = index + 1;
+      if (autoApprovedAt) {
+        return RequestStep.fromPolicyStep(id, step, stepNumber, {
+          status: ApprovalRequestStepStatus.Completed,
+          startedAt: autoApprovedAt,
+          completedAt: autoApprovedAt
+        });
+      }
+      return RequestStep.fromPolicyStep(id, step, stepNumber, {
+        status: stepNumber === 1 ? ApprovalRequestStepStatus.InProgress : ApprovalRequestStepStatus.Pending,
+        startedAt: stepNumber === 1 ? now : null,
+        completedAt: null
+      });
+    });
+    return new ApprovalRequest(
+      id,
+      input.projectId,
+      input.organizationId,
+      input.policy.id,
+      input.policy.type,
+      status,
+      null,
+      input.requester,
+      input.justification ?? null,
+      1,
+      { version: CURRENT_PAYLOAD_VERSION, requestData: input.payload },
+      input.expiresAt ?? null,
+      input.policy.scopeType,
+      input.policy.scopeId,
+      autoApprovedAt,
+      input.autoApprovalEvidence ?? null,
+      now,
+      now,
+      steps
+    );
+  }
+
+  static restore(record: TApprovalRequestRecord): ApprovalRequest {
+    return new ApprovalRequest(
+      record.id,
+      record.projectId,
+      record.organizationId,
+      record.policyId,
+      record.type,
+      record.status,
+      record.status,
+      Requester.restore(record),
+      record.justification,
+      record.currentStep,
+      record.requestData,
+      record.expiresAt,
+      record.scopeType,
+      record.scopeId,
+      record.autoApprovedAt,
+      record.autoApprovalEvidence,
+      record.createdAt,
+      record.updatedAt,
+      record.steps.map((step) => RequestStep.restore(step))
+    );
+  }
+
+  get status(): ApprovalRequestStatus {
+    return this.currentStatus;
+  }
+
+  get currentStepNumber(): number {
+    return this.currentStepNumber;
+  }
+
+  // The type's own payload, validated by its schema when the request was opened.
+  get payload(): unknown {
+    return this.payloadEnvelope.requestData;
+  }
+
+  get steps(): TRequestStepRecord[] {
+    return this.requestSteps.map((step) => step.toJSON());
+  }
+
+  get isPending(): boolean {
+    return this.currentStatus === ApprovalRequestStatus.Pending;
+  }
+
+  get isNew(): boolean {
+    return this.persistedStatus === null;
+  }
+
+  get statusChanged(): boolean {
+    return this.persistedStatus !== this.currentStatus;
+  }
+
+  isExpired(now: Date = new Date()): boolean {
+    return Boolean(this.expiresAt && this.expiresAt < now);
+  }
+
+  isRequestedBy(actor: { id: string; orgId: string; isMachineIdentity: boolean }): boolean {
+    return this.organizationId === actor.orgId && this.requester.is(actor);
+  }
+
+  isOfType(type: string): boolean {
+    return this.type === type;
+  }
+
+  currentStep(): RequestStep | null {
+    return this.requestSteps.find((step) => step.stepNumber === this.currentStepNumber) ?? null;
+  }
+
+  // Whether the identity is named on any step, for read access to a request it may decide.
+  namesApprover(identity: ApproverIdentity): boolean {
+    return this.requestSteps.some((step) => step.namesApprover(identity));
+  }
+
+  // The approvers of every step, for the notice that the request was decided without them.
+  allApprovers(): TApproverRecord[] {
+    return this.requestSteps.flatMap((step) => step.approvers);
+  }
+
+  firstStepApprovers(): TApproverRecord[] {
+    return this.requestSteps[0]?.approvers ?? [];
+  }
+
+  bypassedApproverCount(): number {
+    return Approver.distinctCount(this.allApprovers());
+  }
+
+  assertPending(): void {
+    if (!this.isPending) throw new RuleViolationError({ message: NOT_PENDING });
+  }
+
+  // The step being decided, refusing a request that is not waiting on one.
+  stepInProgress(): RequestStep {
+    const step = this.currentStep();
+    if (!step) throw new RuleViolationError({ message: "Current step not found" });
+    return step;
+  }
+
+  // The caller has authorized the identity for this request's type; the step decides whether it is named.
+  approve(identity: ApproverIdentity, comment: string | null | undefined, now: Date = new Date()): ReviewOutcome {
+    this.assertPending();
+    const step = this.stepInProgress();
+    step.assertNamesApprover(identity);
+    const { completesStep } = step.recordApproval(identity.userId, comment ?? null, now);
+    if (!completesStep) return ReviewOutcome.recorded();
+
+    step.complete(now);
+    const next = this.requestSteps.find((candidate) => candidate.stepNumber === step.stepNumber + 1);
+    if (next) {
+      this.currentStepNumber += 1;
+      next.start(now);
+      return ReviewOutcome.stepAdvanced(next.approvers);
+    }
+    this.currentStatus = ApprovalRequestStatus.Approved;
+    return ReviewOutcome.approved();
+  }
+
+  reject(identity: ApproverIdentity, comment: string | null | undefined, now: Date = new Date()): ReviewOutcome {
+    this.assertPending();
+    const step = this.stepInProgress();
+    step.assertNamesApprover(identity);
+    step.recordRejection(identity.userId, comment ?? null, now);
+    this.currentStatus = ApprovalRequestStatus.Rejected;
+    return ReviewOutcome.rejected();
+  }
+
+  // Break-glass: the requester approves their own request past every step. The caller checked eligibility, and the
+  // bypass reason goes on the grant the bypass issues.
+  bypass(userId: string, now: Date = new Date()): void {
+    this.assertPending();
+    this.requestSteps.forEach((step) => step.complete(now));
+    this.currentStep()?.recordBypass(userId, now);
+    this.currentStatus = ApprovalRequestStatus.Approved;
+  }
+
+  cancel(): void {
+    if (!this.isPending) throw new RuleViolationError({ message: NOT_PENDING });
+    this.currentStatus = ApprovalRequestStatus.Cancelled;
+  }
+
+  expire(now: Date = new Date()): void {
+    if (!this.isPending || !this.isExpired(now)) {
+      throw new StateConflictError({ message: "Only a pending request past its expiry can expire" });
+    }
+    this.currentStatus = ApprovalRequestStatus.Expired;
+  }
+
+  toJSON(): TApprovalRequestRecord {
+    return {
+      ...this.requester.toJSON(),
+      id: this.id,
+      projectId: this.projectId,
+      organizationId: this.organizationId,
+      policyId: this.policyId,
+      type: this.type,
+      status: this.currentStatus,
+      justification: this.justification,
+      currentStep: this.currentStepNumber,
+      requestData: this.payloadEnvelope,
+      expiresAt: this.expiresAt,
+      scopeType: this.scopeType,
+      scopeId: this.scopeId,
+      autoApprovedAt: this.autoApprovedAt,
+      autoApprovalEvidence: this.autoApprovalEvidence,
+      createdAt: this.createdAt,
+      updatedAt: this.updatedAt,
+      steps: this.steps
+    };
+  }
+}
