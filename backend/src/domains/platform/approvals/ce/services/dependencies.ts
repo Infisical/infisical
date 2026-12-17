@@ -11,6 +11,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { ApprovalGrant, TApprovalGrantRecord } from "../models/approval-grant";
 import { ApprovalPolicy, TApprovalPolicyRecord } from "../models/approval-policy";
 import { ApprovalRequest, TApprovalRequestRecord } from "../models/approval-request";
+import { AutoApprovalConfig, TAutoApprovalConfigRecord } from "../models/auto-approval-config";
 import {
   ApprovalAccessStatus,
   ApprovalAuditAction,
@@ -135,6 +136,28 @@ export type TApprovalGrantStore = {
   save(grant: ApprovalGrant): Promise<ApprovalGrant>;
 };
 
+export type TAutoApprovalConfigInput = {
+  inputs: { connectionId: string; subject: string }[];
+  rules: {
+    name: string;
+    conditions: {
+      connectionId?: string | null;
+      subject: string;
+      constraint: string;
+      values: string[];
+      prompt?: string | null;
+      contextConnectionIds?: string[];
+    }[];
+  }[];
+};
+
+export type TAutoApprovalConfigStore = {
+  // Only policies with stored inputs or rules are in the map.
+  findByPolicyIds(policyIds: string[], options?: TReadOptions): Promise<Map<string, AutoApprovalConfig>>;
+  // Throws RuleViolationError when a rule checks a request form field the config doesn't declare.
+  replace(policyId: string, config: TAutoApprovalConfigInput): Promise<void>;
+};
+
 export type TApprovalsLocks = TStoreLocks & {
   // Frozen key and hash: pods of the previous release claim the same records during a deploy.
   linkedRecords(keys: string[]): Promise<void>;
@@ -144,6 +167,7 @@ export type TApprovalsStores = {
   approvalPolicyStore: TApprovalPolicyStore;
   approvalRequestStore: TApprovalRequestStore;
   approvalGrantStore: TApprovalGrantStore;
+  autoApprovalConfigStore: TAutoApprovalConfigStore;
   locks: TApprovalsLocks;
 };
 
@@ -176,6 +200,10 @@ export type TApprovalReads = {
     options?: TReadOptions
   ): Promise<TApprovalPolicyView[]>;
   findPolicy(policyId: string, options?: TReadOptions): Promise<TApprovalPolicyView | null>;
+  listPendingRequests(
+    filter: { type: string; projectId: string; requester: TRequesterFilter },
+    options?: TReadOptions
+  ): Promise<TApprovalRequestView[]>;
   listActiveGrants(
     filter: { type: string; projectId: string; grantee: TRequesterFilter },
     options?: TReadOptions
@@ -369,4 +397,104 @@ export type TApprovalScope = {
   assertCanRevokeGrants(args: { projectId: string; scopeId: string; actor: TApprovalActor }): Promise<void>;
   // Refuses approvers that aren't members of the scope.
   verifyApprovers(args: { projectId: string; scopeId: string; approvers: TApprovalApprover[] }): Promise<void>;
+};
+
+// The part of an auto-approval outcome Approvals reads. The engine owns the rest of the shape.
+export type TAutoApprovalEvidence = {
+  approvedByRuleId: string | null;
+  inputs: { connectionId: string; subject: string; stableId: string; id: string; label: string }[];
+  rules: {
+    id: string;
+    name: string;
+    passed: boolean;
+    conditions: { connectionId: string | null; subject: string; constraint: string; reason: string | null }[];
+  }[];
+};
+
+export type TAutoApprovalRequestContext = {
+  device: TAutoApprovalDevice;
+  requester: { email: string | null };
+  request: {
+    policyType: string;
+    policyName: string;
+    requester: { name: string | null; email: string | null };
+    justification: string | null;
+    duration: string | null;
+    details: unknown;
+  };
+};
+
+// Declared exception until the auto-approval engine moves into this domain: its evaluation, catalog and config
+// validation stay in legacy code and come in through registerLegacyPorts. Approvals owns the stored config.
+export type TAutoApprovalEngine = {
+  validateConfig(args: {
+    projectId: string;
+    config: unknown;
+    actor: TApprovalActor;
+    policyType: ApprovalPolicyType;
+  }): Promise<TAutoApprovalConfigInput>;
+  toPolicyResponse(config?: TAutoApprovalConfigRecord): unknown;
+  getInputDetails(config: TAutoApprovalConfigRecord): Promise<unknown[]>;
+  parseInputValues(args: {
+    stored: TAutoApprovalConfigRecord;
+    values: unknown[];
+    orgId: string;
+    projectId: string;
+  }): Promise<unknown>;
+  evaluate(args: {
+    stored: TAutoApprovalConfigRecord;
+    parsedInputs: unknown;
+    isRecordUsed(record: {
+      connectionId: string;
+      subject: string;
+      stableId: string;
+      recordId: string;
+    }): Promise<boolean>;
+    orgId: string;
+    projectId: string;
+    requesterId: string;
+    ctx: TAutoApprovalRequestContext;
+  }): Promise<TAutoApprovalEvidence>;
+  getCatalog(args: { projectId: string; actor: TApprovalActor; policyType: ApprovalPolicyType }): Promise<object>;
+  listOptions(args: {
+    projectId: string;
+    actor: TApprovalActor;
+    policyType: ApprovalPolicyType;
+    connectionId: string;
+    subject: string;
+    constraint: string;
+    search?: string;
+    siblings: Record<string, string[]>;
+    selected: string[];
+  }): Promise<unknown>;
+  // The outcome a response carries: which rules passed, without the fetched evidence.
+  toOutcome(
+    request: { autoApprovedAt: Date | null; autoApprovalEvidence: unknown },
+    options?: { hideAi?: boolean }
+  ): unknown;
+  closestFailedRule(evidence: TAutoApprovalEvidence): { ruleName: string; reason: string | null } | null;
+  // The linked records an approval by this evidence claims, which no other approved request on the policy may reuse.
+  claimedRecords(
+    evidence: TAutoApprovalEvidence
+  ): { connectionId: string; subject: string; stableId: string; id: string; label: string }[];
+};
+
+// Declared exception until approval notifications move into this domain: delivery (in-app, email, chat, Slack DMs)
+// stays in legacy code and comes in through registerLegacyPorts. It catches its own errors.
+export type TApprovalNotifier = {
+  notify(args: {
+    type: TApprovalType;
+    event: ApprovalNotificationEvent;
+    request: TApprovalRequestView;
+    approvers: TApprovalApprover[];
+    actorId?: string;
+    comment?: string;
+    bypassReason?: string;
+    failureReason?: string;
+  }): Promise<void>;
+};
+
+export type TApprovalsLegacyPorts = {
+  autoApprovalEngine: TAutoApprovalEngine;
+  notifier: TApprovalNotifier;
 };

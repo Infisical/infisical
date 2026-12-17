@@ -107,3 +107,13 @@ export enum PolicyManagementAction {
   Edit = "edit",
   Delete = "delete"
 }
+
+// Subjects and the one constraint the auto-approval tables store without a request form field. Same values as the
+// auto-approval engine's constants.
+export enum AutoApprovalBuiltInSubject {
+  Requester = "requester",
+  Ai = "ai",
+  DevicePosture = "device-posture"
+}
+
+export const AUTO_APPROVAL_DEVICE_POSTURE_CONSTRAINT = "passes";
