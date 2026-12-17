@@ -48,12 +48,25 @@ export const globalRateLimiterCfg = (): RateLimitPluginOptions => {
   };
 };
 
+type TRateLimitRequest = Parameters<NonNullable<RateLimitOptions["keyGenerator"]>>[0];
+
+// Authenticated routes count per caller, not per IP: the budget is the caller's org plan, many callers share NAT and
+// sandbox egress addresses, and an IP can be rotated or (without TRUSTED_PROXY_CIDRS) forged. The auth plugins set
+// req.actor in onRequest, so this only sees it from a preValidation limiter; anything without one falls back to IP.
+// The org is part of the key because the max comes from that org's plan.
+export const actorOrIpKey =
+  (bucket: string) =>
+  (req: TRateLimitRequest): string => {
+    const { actor } = req;
+    return actor?.id ? `${bucket}:${actor.orgId ?? ""}:${actor.type}:${actor.id}` : req.realIp;
+  };
+
 // GET endpoints
 export const readLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: (req) => req.rateLimits.readLimit,
-  keyGenerator: (req) => req.realIp
+  keyGenerator: actorOrIpKey("read")
 };
 
 // POST, PATCH, PUT, DELETE endpoints
@@ -61,7 +74,7 @@ export const writeLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: (req) => req.rateLimits.writeLimit,
-  keyGenerator: (req) => req.realIp
+  keyGenerator: actorOrIpKey("write")
 };
 
 // Machine identity logins carry no token, so this per-IP ceiling is the only limit before the route's
@@ -74,13 +87,13 @@ export const identityLoginLimit: RateLimitOptions = {
   keyGenerator: (req) => req.realIp
 };
 
-// Each request to a bulk endpoint can carry up to 50 writes, so writeLimit would let one address
+// Each request to a bulk endpoint can carry up to 50 writes, so writeLimit would let one caller
 // run thousands per minute.
 export const bulkWriteLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: 20,
-  keyGenerator: (req) => req.realIp
+  keyGenerator: actorOrIpKey("bulk-write")
 };
 
 // OCSP is per-handshake traffic, so readLimit is the wrong budget: a mutual TLS fleet behind one NAT
@@ -140,13 +153,8 @@ export const gatewayMetricsReportLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: 10,
-  keyGenerator: (req) => {
-    const actorId = (req as { permission?: { id?: string } }).permission?.id;
-    return actorId ? `gateway-metrics:${actorId}` : req.realIp;
-  }
+  keyGenerator: actorOrIpKey("gateway-metrics")
 };
-
-type TRateLimitRequest = Parameters<NonNullable<RateLimitOptions["keyGenerator"]>>[0];
 
 // The Agent Vault proxy routes key on the proxy the auth plugin authenticated (onRequest, before these preValidation
 // limiters run), not on the source IP, so many proxies behind one NAT or tunnel do not share a bucket.
@@ -239,7 +247,7 @@ export const secretsLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: (req) => req.rateLimits.secretsLimit,
-  keyGenerator: (req) => req.realIp
+  keyGenerator: actorOrIpKey("secrets")
 };
 
 // The secrets budget, counted per caller: claude.ai and ChatGPT call the MCP endpoint from a few shared addresses, so
@@ -248,10 +256,7 @@ export const mcpLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: (req) => req.rateLimits.secretsLimit,
-  keyGenerator: (req) => {
-    const actorId = (req as { permission?: { id?: string } }).permission?.id;
-    return actorId ? `mcp:${actorId}` : req.realIp;
-  }
+  keyGenerator: actorOrIpKey("mcp")
 };
 
 // Each PAM device check calls the org's endpoint security provider with its token; real use is a few per session
@@ -259,10 +264,7 @@ export const pamDeviceCheckLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: 10,
-  keyGenerator: (req) => {
-    const actorId = req.actor?.id;
-    return actorId ? `pam-device-check:${actorId}` : req.realIp;
-  }
+  keyGenerator: actorOrIpKey("pam-device-check")
 };
 
 export const authRateLimit: RateLimitOptions = {
@@ -276,15 +278,18 @@ export const inviteUserRateLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: (req) => req.rateLimits.inviteUserRateLimit,
-  keyGenerator: (req) => req.realIp
+  keyGenerator: actorOrIpKey("invite-user")
 };
 
 export const mfaRateLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: (req) => req.rateLimits.mfaRateLimit,
+  // The MFA token is verified in the router's preValidation hook, before this route-level limiter runs. Keyed on its
+  // user, not the token, because every password sign-in issues a new token and would reset the count.
   keyGenerator: (req) => {
-    return req.headers.authorization?.split(" ")[1] || req.realIp;
+    const { mfa } = req;
+    return mfa?.userId ? `mfa:${mfa.userId}` : req.realIp;
   }
 };
 
@@ -314,14 +319,14 @@ export const invalidateCacheLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: 2,
-  keyGenerator: (req) => req.realIp
+  keyGenerator: actorOrIpKey("invalidate-cache")
 };
 
 export const auditLogCountLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: 10,
-  keyGenerator: (req) => req.realIp
+  keyGenerator: actorOrIpKey("audit-log-count")
 };
 
 // Each request calls the organization's AI model, which bills the organization's own AI account
@@ -329,7 +334,7 @@ export const aiPromptLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: 20,
-  keyGenerator: (req) => req.realIp
+  keyGenerator: actorOrIpKey("ai-prompt")
 };
 
 // Makes spamming "request access" harder, preventing email DDoS
@@ -337,11 +342,11 @@ export const requestAccessLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: 10,
-  keyGenerator: (req) => req.realIp
+  keyGenerator: actorOrIpKey("request-access")
 };
 
 export const smtpRateLimit = ({
-  keyGenerator = (req) => req.realIp
+  keyGenerator = actorOrIpKey("smtp")
 }: Pick<RateLimitOptions, "keyGenerator"> = {}): RateLimitOptions => ({
   timeWindow: 40 * 1000,
   hook: "preValidation",
@@ -353,12 +358,12 @@ export const identityCreationLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: (req) => req.rateLimits.identityCreationLimit,
-  keyGenerator: (req) => req.realIp
+  keyGenerator: actorOrIpKey("identity-creation")
 };
 
 export const projectCreationLimit: RateLimitOptions = {
   timeWindow: 60 * 1000,
   hook: "preValidation",
   max: (req) => req.rateLimits.projectCreationLimit,
-  keyGenerator: (req) => req.realIp
+  keyGenerator: actorOrIpKey("project-creation")
 };
