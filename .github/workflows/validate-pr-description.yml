@@ -181,25 +181,48 @@ jobs:
 
               files.splice(0, files.length, ...files.filter((file) => outsideFolder(file.filename)));
               const added = [...after].filter(([path]) => !before.has(path));
-              // Without the files API's rename detection, a fragment that was moved and edited looks like a delete
-              // plus an add, so any removed fragment is paired with an added one and treated as a rename.
-              const unpaired = [...removed];
+              // Without the files API's rename detection, an added fragment counts as a moved removed one when their
+              // wording mostly matches. The enum fields are left out, since unrelated notes often share them.
+              const blobWords = async (sha) => {
+                const { data } = await github.rest.git.getBlob({ owner: context.repo.owner, repo: context.repo.repo, file_sha: sha });
+                return Buffer.from(data.content, 'base64')
+                  .toString('utf8')
+                  .split('\n')
+                  .filter((line) => !/^\s*(category|impactLevel)\s*:/.test(line))
+                  .join(' ')
+                  .toLowerCase()
+                  .split(/\W+/)
+                  .filter(Boolean);
+              };
+              const similarity = (a, b) => {
+                const pairs = (words) => words.slice(1).map((word, index) => `${words[index]} ${word}`);
+                const pool = pairs(b);
+                const sourcePairs = pairs(a);
+                const shared = sourcePairs.filter((pair) => {
+                  const index = pool.indexOf(pair);
+                  if (index === -1) return false;
+                  pool.splice(index, 1);
+                  return true;
+                }).length;
+                return (2 * shared) / Math.max(sourcePairs.length + pairs(b).length, 1);
+              };
+              const unpaired = await Promise.all(removed.map(async ([path, sha]) => ({ path, sha, words: await blobWords(sha) })));
               for (const [path, sha] of added) {
-                const sourceIndex = Math.max(
-                  unpaired.findIndex(([, removedSha]) => removedSha === sha),
-                  unpaired.length ? 0 : -1
+                const words = await blobWords(sha);
+                const sourceIndex = unpaired.findIndex(
+                  (source) => source.sha === sha || similarity(source.words, words) >= 0.6
                 );
                 if (sourceIndex === -1) {
                   files.push({ filename: path, status: 'added' });
                 } else {
                   const [source] = unpaired.splice(sourceIndex, 1);
-                  files.push({ filename: path, status: 'renamed', previous_filename: source[0] });
+                  files.push({ filename: path, status: 'renamed', previous_filename: source.path });
                 }
               }
               for (const [path, sha] of after) {
                 if (before.has(path) && before.get(path) !== sha) files.push({ filename: path, status: 'modified' });
               }
-              for (const [path] of unpaired) files.push({ filename: path, status: 'removed' });
+              for (const { path } of unpaired) files.push({ filename: path, status: 'removed' });
             }
 
             const isFragment = (name) => /^upgrade-impact\/changes\/[^/]+\.yaml$/.test(name);
