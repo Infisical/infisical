@@ -246,7 +246,7 @@ export const agentVaultServiceDALFactory = (db: TDbClient) => {
     const byService = new Map<string, TAgentVaultServiceGrantCounts>();
     if (!serviceIds.length) return byService;
     try {
-      const rows = (await (tx || db.replicaNode())(TableName.Membership)
+      const rows = (await (tx || db)(TableName.Membership)
         .where({
           scope: RESOURCE_SCOPE,
           scopeProjectId: projectId,
@@ -283,7 +283,7 @@ export const agentVaultServiceDALFactory = (db: TDbClient) => {
     const byService = new Map<string, TAgentVaultServiceGrantCounts>();
     if (!serviceIds.length) return byService;
     try {
-      const { rows } = (await (tx || db.replicaNode()).raw(
+      const { rows } = (await (tx || db).raw(
         `SELECT "serviceId",
                 COUNT(DISTINCT "actorUserId")::int AS "users",
                 COUNT(DISTINCT "actorGroupId")::int AS "groups",

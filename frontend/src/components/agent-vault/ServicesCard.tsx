@@ -1,5 +1,5 @@
 import { ReactNode, useMemo, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { linkOptions, useNavigate } from "@tanstack/react-router";
 import { format } from "date-fns";
 import {
   BotIcon,
@@ -61,6 +61,7 @@ import {
   EmptyHeader,
   EmptyTitle,
   IconButton,
+  OverflowBadgeList,
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
@@ -130,8 +131,34 @@ const countLabel = (count: number, one: string, many: string) =>
   `${count} ${count === 1 ? one : many}`;
 
 // Everyone who can use the service, whether granted directly or through a bundle.
-const AccessCell = ({ service }: { service: TListedService }) => {
-  const { users = 0, groups = 0, machineIdentities = 0 } = service.access ?? {};
+const AccessCell = ({
+  service,
+  orgId,
+  projectId
+}: {
+  service: TListedService;
+  orgId: string;
+  projectId: string;
+}) => {
+  // The API leaves the counts out for whoever can't manage members, who can still see the bundles.
+  if (!service.access) {
+    const bundles = service.accessBundles ?? [];
+    if (!bundles.length) return <EmptyCell />;
+    return (
+      <OverflowBadgeList
+        items={bundles}
+        getKey={(bundle) => bundle.id}
+        getLabel={(bundle) => bundle.name}
+        getLinkProps={(bundle) =>
+          linkOptions({
+            to: "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId",
+            params: { orgId, projectId, accessBundleId: bundle.id }
+          })
+        }
+      />
+    );
+  }
+  const { users, groups, machineIdentities } = service.access;
   const counts = [
     { key: "users", Icon: UserIcon, label: countLabel(users, "User", "Users"), count: users },
     { key: "groups", Icon: UsersIcon, label: countLabel(groups, "Group", "Groups"), count: groups },
@@ -716,7 +743,7 @@ export const ServicesCard = ({
                         />
                       </TableCell>
                       <TableCell>
-                        <AccessCell service={service} />
+                        <AccessCell service={service} orgId={currentOrg.id} projectId={projectId} />
                       </TableCell>
                     </>
                   )}

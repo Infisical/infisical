@@ -53,6 +53,7 @@ import { targetOf } from "./agent-vault-utils";
 import { OAuthStatusBadge } from "./service-oauth";
 import {
   AppAvailabilityBadge,
+  BadgeList,
   DateCell,
   descriptionLine,
   ServiceNameCell,
@@ -76,7 +77,19 @@ const countLabel = (count: number, one: string, many: string) =>
 
 // Everyone who can use the service, whether granted directly or through a bundle.
 const AccessCell = ({ service }: { service: TListedService }) => {
-  const { users = 0, groups = 0, machineIdentities = 0 } = service.access ?? {};
+  // The API leaves the counts out for whoever can't manage members, who can still see the bundles.
+  if (!service.access) {
+    const bundles = service.accessBundles ?? [];
+    if (!bundles.length) return <EmptyCell />;
+    return (
+      <BadgeList
+        label={`Access bundles with ${service.name}`}
+        caption="Access bundles"
+        items={bundles.map((bundle) => ({ id: bundle.id, name: bundle.name, icon: "package" }))}
+      />
+    );
+  }
+  const { users, groups, machineIdentities } = service.access;
   const counts = [
     { key: "users", icon: "user", label: countLabel(users, "user", "users"), count: users },
     { key: "groups", icon: "users", label: countLabel(groups, "group", "groups"), count: groups },
