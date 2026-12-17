@@ -723,6 +723,52 @@ describe("AlertDispatchService one email to all recipients", () => {
     expect(channels.map((channel) => channel.refusedRecipientCount)).toEqual([19, 19, 19, 19, 19, 19]);
   });
 
+  test("redacts a quoted address from the reported error", async () => {
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      recordsDeliveryFailures: true,
+      recipients: [{ email: "external@example.com" }],
+      send: () => ({ success: false, error: '550 <"alice smith"@example.com> mailbox unavailable' })
+    });
+    const { alert } = await h.seed([{}]);
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.deliveryFailures[0].channels[0].error).toBe("550 <[address]> mailbox unavailable");
+  });
+
+  test("redacts a quoted address containing an escaped quote from the reported error", async () => {
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      recordsDeliveryFailures: true,
+      recipients: [{ email: "external@example.com" }],
+      send: () => ({ success: false, error: '550 <"john\\" alias"@example.com> mailbox unavailable' })
+    });
+    const { alert } = await h.seed([{}]);
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.deliveryFailures[0].channels[0].error).toBe("550 <[address]> mailbox unavailable");
+  });
+
+  test("never reports part of an address cut off by the length limit", async () => {
+    const filler = Array.from({ length: 20 }, (_, index) => `<recipient-with-a-long-name-${index}@example.com>`).join(
+      " "
+    );
+    const error = `550 ${filler} ${"x".repeat(1000 - filler.length - 11)} john.smith@example.com tail`;
+    const h = buildHarness({
+      targets: [{ id: "t1" }],
+      recordsDeliveryFailures: true,
+      recipients: [{ email: "external@example.com" }],
+      send: () => ({ success: false, error })
+    });
+    const { alert } = await h.seed([{}]);
+
+    await h.service.runAlert(alert, { asOf: new Date() });
+
+    expect(h.deliveryFailures[0].channels[0].error).not.toMatch(/john|smith/);
+  });
+
   test("redacts an address with an apostrophe from the reported error", async () => {
     const h = buildHarness({
       targets: [{ id: "t1" }],

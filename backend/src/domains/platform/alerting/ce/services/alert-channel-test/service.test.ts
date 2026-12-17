@@ -680,6 +680,25 @@ describe("AlertChannelTestService.testChannel", () => {
     });
   });
 
+  test("should count only the refused recipient when each gets a separate email", async () => {
+    // Setup
+    const { service, resolveTo, mailer } = setup();
+    const [kept, refused, alsoKept] = recipients(3);
+    resolveTo([kept, refused, alsoKept]);
+    mailer.rejectedAddresses = [refused.email];
+
+    // Action
+    const result = await service.testChannel(emailTest());
+
+    // Assert
+    expect(result).toMatchObject({
+      success: true,
+      deliveredTo: 2,
+      error: "1 of 3 recipients didn't receive the test"
+    });
+    expect(mailer.sent.map((mail) => mail.recipients)).toEqual([[kept.email], [alsoKept.email]]);
+  });
+
   test("should report the first error when no recipient received the test", async () => {
     // Setup
     const { service, resolveTo, mailer } = setup();

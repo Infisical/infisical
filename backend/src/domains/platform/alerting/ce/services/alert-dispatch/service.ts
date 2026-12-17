@@ -112,8 +112,12 @@ const sleep = (ms: number) =>
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : "Unknown error");
 
 const summarizeReportedError = (error: string) => {
-  const redacted = error.replace(/[^\s<>"(),;:]+@[^\s<>"(),;:]+/g, "[address]");
-  return redacted.length > MAX_REPORTED_ERROR_LENGTH ? `${redacted.slice(0, MAX_REPORTED_ERROR_LENGTH)}...` : redacted;
+  const isCut = error.length > MAX_REPORTED_ERROR_LENGTH * 2;
+  const scanned = isCut ? error.slice(0, MAX_REPORTED_ERROR_LENGTH * 2).replace(/\S*$/, "") : error;
+  const redacted = scanned.replace(/(?:"(?:[^"\\]|\\.)*"|[^\s<>"(),;:]+)@[^\s<>"(),;:]+/g, "[address]");
+  return redacted.length > MAX_REPORTED_ERROR_LENGTH || isCut
+    ? `${redacted.slice(0, MAX_REPORTED_ERROR_LENGTH)}...`
+    : redacted;
 };
 
 const joinDistinctErrors = (failures: TChannelSendResult[]) =>
