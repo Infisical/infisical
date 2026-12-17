@@ -1,3 +1,4 @@
+import type { TItemMove } from "@app/helpers/secretSyncCoverage";
 import type { AppConnection } from "@app/hooks/api/appConnections/enums";
 import type { TAvailableAppConnection } from "@app/hooks/api/appConnections/types";
 import type { TAwsHoneyTokenDeploymentOption } from "@app/hooks/api/honeyToken/types";
@@ -18,6 +19,7 @@ import type {
   TCheckSecretRotationV2CredentialsDTO,
   TCreateSecretRotationV2DTO,
   TDeleteSecretRotationV2DTO,
+  TMoveSecretRotationV2DTO,
   TReconcileLocalAccountRotationDTO,
   TReconcileLocalAccountRotationResponse,
   TRotateSecretRotationV2DTO,
@@ -67,6 +69,7 @@ export type SecretsManagedAdapter = SecretsOptionsAdapter &
     useUpdateSecretRotation: V4Mutation<TUpdateSecretRotationV2DTO>;
     useRotateSecretRotation: V4Mutation<TRotateSecretRotationV2DTO>;
     useDeleteSecretRotation: V4Mutation<TDeleteSecretRotationV2DTO>;
+    useMoveSecretRotation: V4Mutation<TMoveSecretRotationV2DTO>;
     useReconcileSecretRotation: V4Mutation<
       TReconcileLocalAccountRotationDTO,
       TReconcileLocalAccountRotationResponse
@@ -101,6 +104,11 @@ export type SecretsManagedAdapter = SecretsOptionsAdapter &
       options?: { refetchInterval?: number }
     ) => V4QueryResult<TSecretSync[]>;
     useSecretSync: (destination: SecretSync, syncId: string) => V4QueryResult<TSecretSync>;
+    useSecretSyncsCoveringMove: (
+      projectId: string,
+      moves: TItemMove[],
+      options: { enabled: boolean }
+    ) => V4QueryResult<TSecretSync[]> & { isLoading: boolean };
     useSecretSyncOptions: () => V4QueryResult<TSecretSyncOption[]> & { refetch: () => unknown };
     useSecretSyncDuplicate: (
       dto: {

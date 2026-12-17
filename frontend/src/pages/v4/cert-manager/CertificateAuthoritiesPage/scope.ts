@@ -3,7 +3,7 @@ import type { MongoAbility } from "@casl/ability";
 import { useParams } from "@tanstack/react-router";
 
 import {
-  type ProjectPermissionCertificateAuthorityActions,
+  ProjectPermissionCertificateAuthorityActions,
   type ProjectPermissionSet,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
@@ -23,6 +23,12 @@ export const CA_DOCS = {
 };
 
 export const RESTRICTED = "Your role doesn't allow this";
+
+export const CA_DELETE_PROTECTION_DESCRIPTION =
+  "Prevents this certificate authority from being deleted until turned off.";
+
+const CA_DELETE_PROTECTED =
+  "Turn off delete protection on this certificate authority before deleting it";
 
 export const useCaScope = () => {
   const { orgId } = useParams({ strict: false }) as { orgId: string };
@@ -50,3 +56,10 @@ export const caBlock = (
   )
     ? undefined
     : RESTRICTED;
+
+export const caDeleteBlock = (
+  permission: MongoAbility<ProjectPermissionSet>,
+  ca: { name: string; hasDeleteProtection: boolean }
+) =>
+  caBlock(permission, ProjectPermissionCertificateAuthorityActions.Delete, ca.name) ??
+  (ca.hasDeleteProtection ? CA_DELETE_PROTECTED : undefined);

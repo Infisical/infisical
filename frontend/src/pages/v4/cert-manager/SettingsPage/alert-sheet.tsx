@@ -496,6 +496,7 @@ export const AlertWizard = ({
                 members={members}
                 hasEnterprise={hasEnterprise}
                 resource={resource}
+                allowsOneEmailToAllRecipients
                 alertDescription={draft.description}
               />
             )
