@@ -37,6 +37,9 @@ export const assertNotSnowflakeFileTransferStatement = (
 
 export const quoteSnowflakeIdent = (name: string) => `"${name.replace(/"/g, '""')}"`;
 
+// Snowflake reads backslash as an escape inside single-quoted literals, so it is escaped before quotes are doubled.
+export const escapeSnowflakeStringLiteral = (value: string) => value.replace(/\\/g, "\\\\").replace(/'/g, "''");
+
 export const snowflakeConnectionOption = () => {
   return {
     name: "Snowflake" as const,
@@ -66,10 +69,6 @@ export const executeSnowflakeSql = <TRow = Record<string, unknown>>(
 export class SnowflakeClient {
   constructor(private readonly connection: Pick<TSnowflakeConnection, "credentials">) {}
 
-  private static escapeSnowflakeStringLiteral(value: string) {
-    return value.replace(/'/g, "''");
-  }
-
   private static async withTimeout<T>(promise: Promise<T>, ms: number, onTimeout: () => Error): Promise<T> {
     let timeoutHandle: NodeJS.Timeout | undefined;
     try {
@@ -93,7 +92,7 @@ export class SnowflakeClient {
 
     while (true) {
       const sqlText = cursor
-        ? `${baseQuery} LIMIT ${pageSize} FROM '${SnowflakeClient.escapeSnowflakeStringLiteral(cursor)}'`
+        ? `${baseQuery} LIMIT ${pageSize} FROM '${escapeSnowflakeStringLiteral(cursor)}'`
         : `${baseQuery} LIMIT ${pageSize}`;
 
       // eslint-disable-next-line no-await-in-loop
