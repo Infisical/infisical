@@ -27,6 +27,7 @@ import {
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
+import { Switch } from "@infisical/cipher/ui/switch";
 import { Heading, SmallText } from "@infisical/cipher/ui/text";
 import slugify from "@sindresorhus/slugify";
 import { z } from "zod";
@@ -66,7 +67,7 @@ import { RegionCombobox } from "../../components/region-combobox";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license/useUpgradeGate";
 import { ConnectionField } from "./install/forms";
-import { CA_DOCS } from "./scope";
+import { CA_DELETE_PROTECTION_DESCRIPTION, CA_DOCS } from "./scope";
 
 const UNCHANGED_CREDENTIAL = "__INFISICAL_UNCHANGED__";
 
@@ -238,6 +239,7 @@ const blank = (type: ExternalCaType) => ({
   type,
   name: "",
   status: CaStatus.ACTIVE,
+  hasDeleteProtection: false,
   connectionId: "",
   dnsProvider: AcmeDnsProvider.ROUTE53,
   hostedZoneId: "",
@@ -1555,6 +1557,15 @@ const ExternalCaForm = ({
         patch={form.patch}
         csRequiresContact={requiresContact}
       />
+      {!ca && (
+        <Switch
+          layout="row"
+          label="Delete protection"
+          description={CA_DELETE_PROTECTION_DESCRIPTION}
+          checked={draft.hasDeleteProtection}
+          onCheckedChange={(checked) => form.set("hasDeleteProtection", checked)}
+        />
+      )}
     </Stack>
   </form>
 );
@@ -1575,7 +1586,10 @@ const useSaveExternalCa = (
         saved(`CA ${draft.name} updated`);
         return true;
       }
-      const created = await create.mutateAsync(body as TCreateCertificateAuthorityDTO);
+      const created = await create.mutateAsync({
+        ...body,
+        hasDeleteProtection: draft.hasDeleteProtection
+      } as TCreateCertificateAuthorityDTO);
       saved(`CA ${draft.name} created`);
       onCreated?.(created);
       return true;
