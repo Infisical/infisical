@@ -26,8 +26,14 @@ import { Textarea } from "@infisical/cipher/ui/textarea";
 import { useParams } from "@tanstack/react-router";
 import { format } from "date-fns";
 
+import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
 import { cleanOutputMasking, parseOutputMasking } from "@app/helpers/pamColumnMasking";
 import { hasPolicyNumberError } from "@app/helpers/pamPolicies";
+import {
+  getAzureContainerNameError,
+  PAM_RECORDING_BACKEND_CONNECTION_APPS,
+  type TPamExternalRecordingBackend
+} from "@app/helpers/pamRecordingStorage";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   accountTypeRequiresRecording,
@@ -52,7 +58,9 @@ import { SaveFooterSlot, SheetSaveFooter, useSheetDiscardGuard } from "../sheet-
 import {
   BooleanPolicyEditor,
   CommandBlockingEditor,
+  DevicePosturePolicyEditor,
   DurationPolicyEditor,
+  MaxAccessDurationEditor,
   MaxRowsReturnedEditor,
   OutputMaskingPolicyEditor,
   type PolicyEditorProps
@@ -67,14 +75,17 @@ const POLICY_EDITORS: Partial<
   [PamPolicyType.RequireMfa]: BooleanPolicyEditor,
   [PamPolicyType.RequireReason]: BooleanPolicyEditor,
   [PamPolicyType.MaxSessionDuration]: DurationPolicyEditor,
+  [PamPolicyType.MaxAccessDuration]: MaxAccessDurationEditor,
   [PamPolicyType.CommandBlocking]: CommandBlockingEditor,
   [PamPolicyType.OutputMasking]: OutputMaskingPolicyEditor,
-  [PamPolicyType.MaxRowsReturned]: MaxRowsReturnedEditor
+  [PamPolicyType.MaxRowsReturned]: MaxRowsReturnedEditor,
+  [PamPolicyType.DevicePosture]: DevicePosturePolicyEditor
 };
 
 const APPROVAL_DEPENDENT_POLICIES = [
   PamPolicyType.AllowAutoApproval,
-  PamPolicyType.AllowBreakGlass
+  PamPolicyType.AllowBreakGlass,
+  PamPolicyType.MaxAccessDuration
 ];
 const DEFAULT_INTERVAL = 86400;
 
@@ -216,24 +227,35 @@ const RotationImpact = ({ template }: { template: TPamAccountTemplateDetail }) =
 };
 
 type Recording = {
-  backend: "postgres" | "aws-s3";
+  backend: "postgres" | TPamExternalRecordingBackend;
   connectionId: string | null;
   bucket: string;
   region: string;
   keyPrefix: string;
+  container: string;
+  blobPrefix: string;
 };
+
+const STORAGE_SWITCH_WARNING =
+  "Recordings made before switching storage backends can't be viewed in Infisical, even if you copy them.";
 
 const recordingOf = (template: TPamAccountTemplateDetail): Recording => {
   const settings = settingsOf(template);
   const s3 = (settings.recordingS3Config ?? {}) as Record<string, string>;
+  const azure = (settings.recordingAzureBlobConfig ?? {}) as Record<string, string>;
   return {
     backend: (settings.recordingStorageBackend as Recording["backend"] | undefined) ?? "postgres",
     connectionId: template.recordingConnectionId ?? null,
     bucket: s3.bucket ?? "",
     region: s3.region ?? "",
-    keyPrefix: s3.keyPrefix ?? ""
+    keyPrefix: s3.keyPrefix ?? "",
+    container: azure.container ?? "",
+    blobPrefix: azure.keyPrefix ?? ""
   };
 };
+
+const backendApps = (backend: Recording["backend"]): AppConnection[] =>
+  backend === "postgres" ? [] : PAM_RECORDING_BACKEND_CONNECTION_APPS[backend];
 
 const probeCors = async (url: string) => {
   try {
@@ -462,24 +484,28 @@ const GatewayCard = ({
   </SettingsCard>
 );
 
-const recordingErrors = (values: Recording) => {
-  const isS3 = values.backend === "aws-s3";
-  return {
-    connectionId: isS3 && !values.connectionId ? "Select a connection" : undefined,
-    bucket: isS3 && !values.bucket.trim() ? "Bucket is required" : undefined
-  };
-};
+const recordingErrors = (values: Recording) => ({
+  connectionId:
+    values.backend !== "postgres" && !values.connectionId ? "Select a connection" : undefined,
+  bucket: values.backend === "aws-s3" && !values.bucket.trim() ? "Bucket is required" : undefined,
+  container:
+    values.backend === "azure-blob"
+      ? (getAzureContainerNameError(values.container.trim()) ?? undefined)
+      : undefined
+});
 
 const RecordingCard = ({
   template,
   typeName,
   values,
+  storedBackend,
   showErrors,
   onChange
 }: {
   template: TPamAccountTemplateDetail;
   typeName: string;
   values: Recording;
+  storedBackend: Recording["backend"];
   showErrors: boolean;
   onChange: (values: Recording) => void;
 }) => {
@@ -487,10 +513,20 @@ const RecordingCard = ({
   const { data: projectId = "" } = useV4Adapter("access").usePamProjectId(orgId);
   const { data: connections = [] } = useV4Adapter("pam").useRecordingConnections(projectId);
   const edit = (patch: Partial<Recording>) => onChange({ ...values, ...patch });
+  const isExternal = values.backend !== "postgres";
   const isS3 = values.backend === "aws-s3";
+  const isAzure = values.backend === "azure-blob";
+  const storageNoun = isAzure ? "container" : "bucket";
+  const apps = backendApps(values.backend);
+  const appNames = apps.map((app) => APP_CONNECTION_MAP[app].name).join(" or ");
+  const backendConnections = connections.filter((connection) => apps.includes(connection.app));
   const connectionApp = connections.find(
     (connection) => connection.id === values.connectionId
   )?.app;
+  const changeBackend = (backend: Recording["backend"]) => {
+    const fits = connectionApp !== undefined && backendApps(backend).includes(connectionApp);
+    edit({ backend, ...(fits ? {} : { connectionId: null }) });
+  };
   const errors: Partial<ReturnType<typeof recordingErrors>> = showErrors
     ? recordingErrors(values)
     : {};
@@ -504,29 +540,34 @@ const RecordingCard = ({
             value={values.backend}
             options={[
               { value: "postgres", label: "Internal database" },
-              { value: "aws-s3", label: "S3 bucket" }
+              { value: "aws-s3", label: "S3 bucket" },
+              { value: "azure-blob", label: "Azure Blob Storage" }
             ]}
-            onValueChange={(backend) => edit({ backend: backend as Recording["backend"] })}
+            onValueChange={(backend) => changeBackend(backend as Recording["backend"])}
           />
         </Field>
-        {accountTypeRequiresRecording(template.type) && !isS3 && (
+        {accountTypeRequiresRecording(template.type) && !isExternal && (
           <Alert tone="warn" title="Accounts cannot be launched">
             {`${typeName} accounts need external recording storage. Accounts using this template can still be created, but sessions can't launch until it is configured.`}
           </Alert>
         )}
-        {isS3 && (
+        {!isExternal && values.backend !== storedBackend && (
+          <Alert tone="warn" title="Changing storage backend affects existing recordings">
+            {STORAGE_SWITCH_WARNING}
+          </Alert>
+        )}
+        {isExternal && (
           <>
-            <Alert tone="warn" title="Changing the bucket affects existing recordings">
-              Recordings stay in the old bucket and become inaccessible unless you migrate each
-              object. Keep the same bucket and key prefix when rotating credentials.
+            <Alert tone="warn" title={`Changing ${storageNoun} affects existing recordings`}>
+              {`Existing recordings stay in the old ${storageNoun}. Copy them over under the same names to keep playing them back. ${STORAGE_SWITCH_WARNING}`}
             </Alert>
             <Field
               label="Connection"
               error={errors.connectionId}
               description={
-                connections.length
-                  ? undefined
-                  : "No AWS or S3-Compatible Storage connections found. Create one from the App Connections page."
+                backendConnections.length
+                  ? `The ${appNames} connection used to access the ${storageNoun}.`
+                  : `No ${appNames} connections found. Create one from the App Connections page.`
               }
             >
               <Combobox
@@ -534,7 +575,7 @@ const RecordingCard = ({
                 placeholder="Select a connection"
                 value={values.connectionId ?? ""}
                 invalid={Boolean(errors.connectionId)}
-                options={connections.map((connection) => ({
+                options={backendConnections.map((connection) => ({
                   value: connection.id,
                   label: connection.name,
                   meta: connection.providerName,
@@ -543,6 +584,35 @@ const RecordingCard = ({
                 onValueChange={(connectionId) => edit({ connectionId: connectionId || null })}
               />
             </Field>
+          </>
+        )}
+        {isAzure && (
+          <>
+            <Field label="Container" error={errors.container}>
+              <Input
+                mono
+                placeholder="pam-recordings"
+                value={values.container}
+                invalid={Boolean(errors.container)}
+                onChange={(event) => edit({ container: event.target.value })}
+              />
+            </Field>
+            <Field
+              label="Blob name prefix"
+              optional
+              description="Prefix for blob names in the container."
+            >
+              <Input
+                mono
+                placeholder="pam-recordings/"
+                value={values.blobPrefix}
+                onChange={(event) => edit({ blobPrefix: event.target.value })}
+              />
+            </Field>
+          </>
+        )}
+        {isS3 && (
+          <>
             <Field label="Bucket" error={errors.bucket}>
               <Input
                 mono
@@ -649,6 +719,12 @@ const generalSettings = (
         ...(recording.keyPrefix ? { keyPrefix: recording.keyPrefix } : {})
       };
     else delete settings.recordingS3Config;
+    if (recording.backend === "azure-blob" && recording.container)
+      settings.recordingAzureBlobConfig = {
+        container: recording.container.trim(),
+        ...(recording.blobPrefix ? { keyPrefix: recording.blobPrefix } : {})
+      };
+    else delete settings.recordingAzureBlobConfig;
   }
   if (changed.masking) {
     settings.sessionLogMaskingBuiltInDetection = masking.builtIn;
@@ -716,7 +792,7 @@ const GeneralTab = ({
       ...(changed.recording
         ? {
             recordingConnectionId:
-              values.recording.backend === "aws-s3" ? values.recording.connectionId : null
+              values.recording.backend === "postgres" ? null : values.recording.connectionId
           }
         : {})
     });
@@ -774,6 +850,7 @@ const GeneralTab = ({
                 template={template}
                 typeName={typeName}
                 values={values.recording}
+                storedBackend={stored.recording.backend}
                 showErrors={changed.recording}
                 onChange={(recording) => edit({ recording })}
               />

@@ -1,6 +1,6 @@
+import { getSecretSyncDestinationColValues } from "@app/helpers/secretSyncDestination";
 import { TExternalInfisicalSync } from "@app/hooks/api/secretSyncs/types/external-infisical-sync";
 
-import { getSecretSyncDestinationColValues } from "../helpers";
 import { SecretSyncTableCell } from "../SecretSyncTableCell";
 
 type Props = {

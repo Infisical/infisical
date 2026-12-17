@@ -1,9 +1,9 @@
+import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { GatewayUsageKind, TGatewayUsageProvider } from "@app/domains/platform/gateway/ce/module";
 import { TDynamicSecretDALFactory } from "@app/ee/services/dynamic-secret/dynamic-secret-dal";
 import { TPamAccountTemplateDALFactory } from "@app/ee/services/pam-account-template/pam-account-template-dal";
 import { TPamAccountDALFactory } from "@app/ee/services/pam-account/pam-account-dal";
 import { TPkiDiscoveryConfigDALFactory } from "@app/ee/services/pki-discovery/pki-discovery-config-dal";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
 
 type TPerIdCount = (id: string) => Promise<number>;
 type TGroupedCount = (ids: string[]) => Promise<{ id: string; count: number }[]>;
@@ -21,10 +21,7 @@ const countGrouped =
   };
 
 type TGatewayUsageProviderDeps = {
-  appConnectionDAL: Pick<
-    TAppConnectionDALFactory,
-    "findByGatewayId" | "countByGatewayId" | "findByGatewayPoolId" | "countByGatewayPoolId"
-  >;
+  connectionAccessService: Pick<TConnectionAccessService, "listByGateway" | "countByGateway">;
   dynamicSecretDAL: Pick<
     TDynamicSecretDALFactory,
     "findByGatewayId" | "countByGatewayId" | "findByGatewayPoolId" | "countByGatewayPoolId"
@@ -40,7 +37,7 @@ type TGatewayUsageProviderDeps = {
 // The gateway delete guard and "connected resources" views read these tables through the Gateway usage registry.
 // Counts run per id where the legacy DALs count one gateway at a time, as the legacy list did.
 export const buildGatewayUsageProviders = ({
-  appConnectionDAL,
+  connectionAccessService,
   dynamicSecretDAL,
   pkiDiscoveryConfigDAL,
   pamAccountDAL,
@@ -48,10 +45,10 @@ export const buildGatewayUsageProviders = ({
 }: TGatewayUsageProviderDeps): TGatewayUsageProvider[] => {
   const appConnections: TGatewayUsageProvider<GatewayUsageKind.AppConnections> = {
     kind: GatewayUsageKind.AppConnections,
-    findByGateway: (gatewayId) => appConnectionDAL.findByGatewayId(gatewayId),
-    countByGateways: countEach((id) => appConnectionDAL.countByGatewayId(id)),
-    findByPool: (poolId) => appConnectionDAL.findByGatewayPoolId(poolId),
-    countByPools: countEach((id) => appConnectionDAL.countByGatewayPoolId(id))
+    findByGateway: (gatewayId) => connectionAccessService.listByGateway({ gatewayId }),
+    countByGateways: countEach((gatewayId) => connectionAccessService.countByGateway({ gatewayId })),
+    findByPool: (gatewayPoolId) => connectionAccessService.listByGateway({ gatewayPoolId }),
+    countByPools: countEach((gatewayPoolId) => connectionAccessService.countByGateway({ gatewayPoolId }))
   };
   const dynamicSecrets: TGatewayUsageProvider<GatewayUsageKind.DynamicSecrets> = {
     kind: GatewayUsageKind.DynamicSecrets,

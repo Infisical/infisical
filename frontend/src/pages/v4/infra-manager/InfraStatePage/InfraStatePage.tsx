@@ -61,9 +61,11 @@ import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { useGo, v4Path } from "../../links";
 import { InfraLoadError } from "../resources/load-error";
-import { attempt, infraHref } from "../resources/shared";
+import { attempt, stackHref } from "../resources/shared";
 
-const route = v4Path("/organizations/$orgId/projects/infra-management/$projectId/state");
+const route = v4Path(
+  "/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/state"
+);
 
 const LockDialog = ({
   onLock,
@@ -119,10 +121,11 @@ const versionBadges = (currentId?: string) => (version: TInfraStateVersion) =>
   version.id === currentId ? <Badge tone="ok">Current</Badge> : null;
 
 export const InfraStatePage = () => {
-  const { orgId, projectId } = useParams({ from: route });
+  const { orgId, projectId, stackId } = useParams({ from: route });
+  const stack = { projectId, stackId };
   const go = useGo();
   const { useInfraProject, actions } = useV4Adapter("infraManager");
-  const infraProject = useInfraProject(projectId);
+  const infraProject = useInfraProject(projectId, stackId);
   const { resources, outputs, stateVersions, settings } = infraProject;
   const resourceCount = infraProject.resourceCount ?? resources.length;
   const resourceListNotice = getInfraResourceListNotice(infraProject);
@@ -140,7 +143,7 @@ export const InfraStatePage = () => {
   const importState = async (file: File) => {
     setImporting(true);
     await attempt(
-      actions.importState(projectId, file, actor),
+      actions.importState(stack, file, actor),
       INFRA_STATE_IMPORT_COPY.success,
       INFRA_STATE_IMPORT_COPY.failure
     );
@@ -165,11 +168,7 @@ export const InfraStatePage = () => {
           setForcing(true);
           return;
         }
-        attempt(
-          actions.unlock(projectId, { force: false }),
-          "State unlocked",
-          "Couldn't unlock state"
-        );
+        attempt(actions.unlock(stack, { force: false }), "State unlocked", "Couldn't unlock state");
       }}
     >
       Unlock state
@@ -252,7 +251,7 @@ export const InfraStatePage = () => {
       text: (version) => version.runId ?? "-",
       render: (version) =>
         version.runId ? (
-          <Link {...go.link(infraHref(orgId, projectId, `/runs/${version.runId}`))}>
+          <Link {...go.link(stackHref(orgId, projectId, stackId, `/runs/${version.runId}`))}>
             {version.runId}
           </Link>
         ) : (
@@ -279,7 +278,7 @@ export const InfraStatePage = () => {
       <Stack gap={24}>
         <PageHeader
           title="State"
-          description="The resources this project manages, its outputs, and every stored state version."
+          description="The resources this stack manages, its outputs, and every stored state version."
           actions={
             <>
               <input
@@ -451,7 +450,7 @@ export const InfraStatePage = () => {
         <LockDialog
           onOpenChange={setLocking}
           onLock={(reason) => {
-            attempt(actions.lock(projectId, actor, reason), "State locked", "Couldn't lock state");
+            attempt(actions.lock(stack, actor, reason), "State locked", "Couldn't lock state");
             setLocking(false);
           }}
         />
@@ -497,7 +496,7 @@ export const InfraStatePage = () => {
               variant="destructive"
               onClick={() => {
                 attempt(
-                  actions.unlock(projectId, { force: true }),
+                  actions.unlock(stack, { force: true }),
                   "State unlocked",
                   "Couldn't force unlock state"
                 );

@@ -31,6 +31,7 @@ agent-vault-oauth/           OAuth sign-ins for services and OAuth variables: di
 agent-vault-session-log/     storage settings, chunk ingest, playback
 agent-vault-mcp-gateway/     MCP gateway admin: list, create, update (public URL under the org lock), rotate, revoke, delete
 agent-vault-mcp-endpoint/    MCP gateways' sign-in: public URL rules, the approval page API, the OAuth resource provider
+agent-vault-allowed-apps/    which apps members may connect to a project through its MCP gateways, and revoking the rest
 agent-vault-llm-usage/       LLM token usage from chunk uploads, the list price table and the estimate
 agent-vault-project/         project resolver: projectId lookup and the temporary fallback
 ```
@@ -111,8 +112,8 @@ Read `src/domains/agent-vault/agent-vault/AGENTS.md`, which owns the free tier, 
 - **Every gate checks a CASL action, never the role.** The actions that stand in for what used to be role checks:
   `read-any`, `edit-any` and `revoke-any` on sessions (other actors' sessions and their session logs; plain `read`,
   `edit` and `revoke` reach only your own), `create-with-inline-services` on sessions, the `agent-vault-variables`
-  subject (global variables), the project's `Settings` subject (session log settings, `read` to view and `edit` to
-  change), `edit` on proxies (the proxy list carries a proxy's settings only for it), `manage-members` on access bundles
+  subject (global variables), the project's `Settings` subject (session log settings and allowed apps, `read` to view and
+  `edit` to change), `edit` on proxies (the proxy list carries a proxy's settings only for it), `manage-members` on access bundles
   (grants on bundles, services and skills, and what a delegation's subjects are missing), and `create`, `edit` and `delete` on members, groups or identities, for only the
   kinds a membership change names. Typing a global variable reference into a service or an MCP tool load also takes
   `read-value` on `agent-vault-variables`, checked before the key lookup so a missing key can't be told apart.
@@ -358,8 +359,9 @@ keyed by the service, so a member sets them once however many bundles give them 
 - **A session's inline service wins over a bundle service with the same name, except an override.** Resolve and
   `GET /session/services` both pick one service per name through `withoutShadowedServices`, so the agent, the proxy
   and the session logs see the same set. Use that helper in any new path that lists a session's services. An override
-  (`isOverride`) wins over an inline service of its name instead, because it only narrows a listed service's hosts and
-  the session's sender must not be able to switch it off; a mint refuses that name (`assertNoOverrideConflicts`). Admins can
+  (`isOverride`) wins over an inline service of its name instead, because it narrows the methods and paths a listed
+  service allows on its hosts (its own masking and hook apply there instead, as for any more specific host) and the
+  session's sender must not be able to switch it off; a mint refuses that name (`assertNoOverrideConflicts`). Admins can
   add or rename bundle services while sessions are live; a mint still refuses an inline service that clashes with its
   bundle, re-checked in its transaction under `AgentVaultServiceNames`, because the caller can rename it right there.
   Adding and removing a link take that lock too, so `updateService` can read a service's bundles and lock them.
@@ -603,7 +605,8 @@ don't run (Claude, ChatGPT, VS Code, Codex), which sign in through Infisical's O
   `FOR SHARE`, and refuses if the gateway is gone or its URL changed. The OAuth Server calls it after committing the
   sign-in's session and before issuing a code, and revokes that session if it throws, so the two never commit together:
   the OAuth Server is a domain and does not share its transaction. Do the KMS work and every read before calling
-  `authorizeResourceConsent`.
+  `authorizeResourceConsent`, except the re-reads `recordSignIn` makes under its locks (the MCP gateway row and the
+  project's allowed apps), which have to happen in its transaction to mean anything.
 - **Status rule**: an MCP session has ended when `revokedAt` is set or `oauthTokenSessionId IS NULL`
   (`isEndedOauthSession`, inside `isOrphanedSession`). Every write guard, status filter and the late-chunk window use
   it; a new write to sessions needs the same guard. Core deleting the sign-in (password change, sign out everywhere, a
@@ -652,9 +655,30 @@ don't run (Claude, ChatGPT, VS Code, Codex), which sign in through Infisical's O
 - Root orgs only, and creating a gateway needs `SITE_URL`. The approval routes (`/mcp/authorization-requests`,
   `/mcp/authorizations`, `/mcp/authorizations/deny`) are JWT only and hidden from the API reference; the GET answers 200
   with a `refusal` once the client and redirect URI check out, so the page can always send the user back.
-- Apps are always shown as their self-reported name plus the client ID's host; `agent-vault-known-mcp-apps.ts` only adds
-  `key` (null when not recognised). The client block is `{ id, name, host, key }` everywhere: the sessions API, resolve,
-  audit events and the CLI's hook payload and session log.
+- Apps are always shown as their self-reported name plus the client ID's host; `agent-vault-known-mcp-apps.ts` adds
+  `key` (null when not recognized), which also picks the allowed-apps switch (below). The client block is
+  `{ id, name, host, key }` everywhere: the sessions API, resolve, audit events and the CLI's hook payload and session
+  log.
+- **Allowed apps** (`agent-vault-allowed-apps/`, `agent_vault_allowed_app_configs`, one row per project) decide which
+  apps members may connect. `isAppAllowed` is the one rule: no row allows everything; a recognized key present in the
+  row uses its switch; anything else (an unrecognized client ID, an OAuth application registered in the org, a key
+  recognized in a later release) follows `allowOtherApps`. The first save stores every key known then (all on unless
+  the request says otherwise) and later saves write only the keys they send, so turning off Other apps never turns off
+  an app that was listed when the project saved. Reading the row drops anything that isn't a boolean and never throws,
+  since sign-in and refresh read it.
+- A save revokes, in its own transaction, the live app sessions in the project of every client blocked under the new
+  config (not only the switches it changed, which also catches a sign-in an older pod let through), with the guards of
+  `revokeActiveByMcpGatewayId` and only the rows, like an MCP gateway delete. Locks go allowed-apps advisory lock
+  (`PgSqlLock.AgentVaultAllowedApps`, exclusive for a save, shared in `recordSignIn`), then the project's MCP gateway
+  rows (`FOR SHARE` in id order for a save, the one MCP gateway in `recordSignIn`), then session rows. Keep that order:
+  a save and an MCP gateway delete or URL change both write many session rows, and the MCP gateway lock keeps them from
+  deadlocking. The approval page refuses a blocked app after the membership check (`app-not-allowed`, naming the
+  project and app), `submitAuthorization` refuses it before the KMS work, `recordSignIn` refuses it under the lock,
+  and `checkRefresh` refuses it as a backstop. A save is project `Settings` edit plus sessions `revoke-any`, and is
+  refused in a sub-org, where apps never sign in.
+- A recognized key proves the app only when its redirect is https on the vendor's own domain (Claude, ChatGPT).
+  Claude Code, Codex and VS Code redirect to loopback on any port (RFC 8252 section 7.3, `RedirectUri.isRegisteredIn`),
+  so any local program can present their client ID. Treat those keys as the app's claim, not proof.
 
 ## Host and path grammar
 
@@ -788,6 +812,31 @@ header" is the name in every layer; unqualified "header" means the credential's 
   error text is both the 403 body and the log line.
 - A PATCH replaces the whole list. Omitting a row's `value` keeps what is sealed; every other field
   replaces.
+
+## Response masking
+
+`responseMasking` (jsonb on the service row, HTTP and MCP only, inline services too) names presets, RE2 patterns and
+JSON keys whose matches the proxy replaces with `[MASKED]` in response bodies. NULL masks nothing; a rule set naming
+nothing is refused rather than stored. Rules live in `agent-vault-response-masking-schemas.ts`.
+
+- **Masking fails closed, end to end.** A proxy that masks says so in resolve's `capabilities`
+  (`AGENT_VAULT_PROXY_CAPABILITY_RESPONSE_MASKING`). For any proxy that didn't, `withResolvedResponseMasking` sends a
+  masked service with `allowedMethods: []`, which every released proxy since v0.43.133 refuses every request on, and
+  with a passthrough credential and no custom headers or substitutions, since v0.43.132 has no `allowedMethods` and
+  would otherwise forward the request with the admin's credential. Never use `personalValuesMissing` for this, because
+  proxies before v0.44.9 ignore it and its refusal tells the agent to set up a credential. The services list tells the
+  agent the refusal means the CLI needs upgrading. A masking proxy gets `responseMaskingUnavailable` for a stored value
+  that doesn't parse. Any new path that sends a service to a proxy goes through it. The proxy refuses a text response
+  it can't mask (too large, an encoding it can't decode) and passes through any response whose Content-Type isn't a
+  text type.
+- **Presets are expanded on the server.** Resolve sends `{ patterns, jsonKeys, cardNumbers }`, so a proxy that masks
+  at all masks every pattern preset, including one added after its release. Card numbers are the exception: they need
+  a Luhn checksum, so the proxy finds them itself when `cardNumbers` is set. Patterns are validated with `re2` and then
+  refused if they use syntax node-re2 rewrites but Go doesn't accept (`goIncompatibleSyntax`), so a pattern that saves
+  also compiles in the proxy; one that doesn't makes the proxy refuse the service.
+- **An update replaces the whole rule set**, so `presets`, `patterns` and `jsonKeys` are each required in
+  `responseMasking`: a part left out would otherwise clear what it masked.
+- The rules are not secret and the audit log records them whole.
 
 ## Variables
 

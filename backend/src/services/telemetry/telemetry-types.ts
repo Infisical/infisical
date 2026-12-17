@@ -1,4 +1,5 @@
 import { IdentityAuthMethod, ProjectType, SecretFolderRole } from "@app/db/schemas";
+import type { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { TSettableAuthMethod } from "@app/domains/platform/resource-auth/ce/module";
 import {
   AgentVaultCredentialType,
@@ -34,7 +35,6 @@ import {
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { PostHogEventTypes } from "@app/lib/telemetry/posthog-event-types";
 import { EnforcementLevel, SecretSharingAccessType } from "@app/lib/types";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { CertificateIssuanceOperation } from "@app/services/certificate-common/certificate-constants";
 import { ObjectStorageType } from "@app/services/object-storage/object-storage-types";
 import { WebhookType } from "@app/services/webhook/webhook-types";
@@ -762,7 +762,7 @@ export type TAppConnectionCreatedEvent = {
   event: PostHogEventTypes.AppConnectionCreated;
   properties: {
     appConnectionId: string;
-    app: AppConnection;
+    app: AppConnectionProvider;
     method: string;
   };
 };
@@ -771,7 +771,7 @@ export type TAppConnectionDeletedEvent = {
   event: PostHogEventTypes.AppConnectionDeleted;
   properties: {
     appConnectionId: string;
-    app: AppConnection;
+    app: AppConnectionProvider;
   };
 };
 
@@ -2070,7 +2070,7 @@ export type TAppConnectionUpdatedEvent = {
   event: PostHogEventTypes.AppConnectionUpdated;
   properties: {
     appConnectionId: string;
-    app: AppConnection;
+    app: AppConnectionProvider;
   };
 };
 

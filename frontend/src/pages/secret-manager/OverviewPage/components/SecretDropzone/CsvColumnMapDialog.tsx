@@ -29,8 +29,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-
-import { TParsedEnv } from "./types";
+import { TParsedEnv } from "@app/helpers/parsedEnv";
 
 type SecretMatrixMap = {
   key: number;

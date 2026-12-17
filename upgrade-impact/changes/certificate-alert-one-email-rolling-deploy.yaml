@@ -1,0 +1,5 @@
+category: known-issue
+impactLevel: low
+title: Certificate alert "Send one email to all recipients" during a rolling deploy
+description: While pods of the previous version still run, saving a certificate alert's email channels on one of them drops the "Send one email to all recipients" setting, and alerts those pods send go out as one email per recipient.
+action: Wait until every pod runs the new version before creating or editing certificate alerts. If some were saved during the rollout, reopen them afterwards and turn the setting on where you want it.

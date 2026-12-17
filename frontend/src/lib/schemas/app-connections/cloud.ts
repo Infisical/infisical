@@ -1,10 +1,12 @@
 import { z } from "zod";
 
 import { getS3CompatibleProviderName } from "@app/helpers/appConnections";
+import { isAzureStorageAccountName } from "@app/helpers/pamRecordingStorage";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { AdcsConnectionMethod } from "@app/hooks/api/appConnections/types/adcs-connection";
 import { AzureADCSConnectionMethod } from "@app/hooks/api/appConnections/types/azure-adcs-connection";
 import { AzureAppConfigurationConnectionMethod } from "@app/hooks/api/appConnections/types/azure-app-configuration-connection";
+import { AzureBlobStorageConnectionMethod } from "@app/hooks/api/appConnections/types/azure-blob-storage-connection";
 import { AzureClientSecretsConnectionMethod } from "@app/hooks/api/appConnections/types/azure-client-secrets-connection";
 import { AzureDevOpsConnectionMethod } from "@app/hooks/api/appConnections/types/azure-devops-connection";
 import { AzureDNSConnectionMethod } from "@app/hooks/api/appConnections/types/azure-dns-connection";
@@ -439,6 +441,37 @@ export const buildS3CompatibleConnectionFormSchema = (allowedStorageHostnames: s
   ]);
 
 export const s3CompatibleConnectionFormSchema = buildS3CompatibleConnectionFormSchema([]);
+
+const azureStorageAccountNameSchema = z
+  .string()
+  .trim()
+  .min(3, "Storage account name must be at least 3 characters")
+  .max(24, "Storage account name cannot exceed 24 characters")
+  .refine(
+    isAzureStorageAccountName,
+    "Storage account name can only contain lowercase letters and numbers"
+  );
+
+export const azureBlobStorageConnectionFormSchema = z.discriminatedUnion("method", [
+  genericAppConnectionFieldsSchema.extend({
+    app: z.literal(AppConnection.AzureBlobStorage),
+    method: z.literal(AzureBlobStorageConnectionMethod.ClientSecret),
+    credentials: z.object({
+      accountName: azureStorageAccountNameSchema,
+      tenantId: z.string().trim().uuid("Tenant ID must be a UUID"),
+      clientId: z.string().trim().uuid("Client ID must be a UUID"),
+      clientSecret: z.string().trim().min(1, "Client Secret required")
+    })
+  }),
+  genericAppConnectionFieldsSchema.extend({
+    app: z.literal(AppConnection.AzureBlobStorage),
+    method: z.literal(AzureBlobStorageConnectionMethod.AccessKey),
+    credentials: z.object({
+      accountName: azureStorageAccountNameSchema,
+      accountKey: z.string().trim().min(1, "Account Key required")
+    })
+  })
+]);
 
 export const digitalOceanConnectionFormSchema = z.discriminatedUnion("method", [
   genericAppConnectionFieldsSchema.extend({

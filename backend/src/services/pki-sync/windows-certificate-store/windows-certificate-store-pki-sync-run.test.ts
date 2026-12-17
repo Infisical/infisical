@@ -3,7 +3,7 @@ import nodeCrypto from "node:crypto";
 import * as x509 from "@peculiar/x509";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { executeWinRMGatewayOperation } from "@app/services/app-connection/winrm";
+import { WinRMClient } from "@app/domains/platform/app-connections/ce/module";
 import { generatePkcs12FromCertificate } from "@app/services/certificate/certificate-fns";
 
 import { PkiSyncStatus } from "../pki-sync-enums";
@@ -15,7 +15,11 @@ import { WindowsCertificateStorePkiSyncOptionsSchema } from "./windows-certifica
 import { STORE_SYNC_RESULT_MARKER } from "./windows-certificate-store-pki-sync-script";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/services/app-connection/winrm", () => ({ executeWinRMGatewayOperation: vi.fn() }));
+const executeWinRM = vi.fn<(operation: unknown) => Promise<unknown>>();
+
+beforeEach(() => {
+  vi.spyOn(WinRMClient.prototype, "execute").mockImplementation((operation) => executeWinRM(operation) as never);
+});
 vi.mock("../pki-sync-winrm-target-fns", () => ({
   buildWinRMTarget: vi.fn(async () => ({ credentials: { host: "web-01" }, gatewayId: "gateway" }))
 }));
@@ -146,7 +150,7 @@ const harness = ({
   const keyRequests: string[] = [];
   const keyInputs: TScriptInput[] = [];
 
-  vi.mocked(executeWinRMGatewayOperation).mockImplementation(async (operation) => {
+  vi.mocked(executeWinRM).mockImplementation(async (operation) => {
     const { command } = (operation as unknown as { params: { command: string } }).params;
     commands.push(command);
     if (!command.includes("$In = ConvertFrom-Json")) {
@@ -245,6 +249,11 @@ const harness = ({
     })),
     getProjectCertificateKmsKeyId: vi.fn(async () => "kms")
   };
+  const connectionAccessService = {
+    revealStored: vi.fn(async ({ encryptedCredentials }: { encryptedCredentials: Buffer }) => ({
+      credentials: JSON.parse(encryptedCredentials.toString()) as Record<string, unknown>
+    }))
+  };
   const factory = windowsCertificateStorePkiSyncFactory({
     certificateSyncDAL,
     certificateDAL,
@@ -253,6 +262,7 @@ const harness = ({
     gatewayReadService: { getGatewayById: vi.fn(async () => ({ name: "gateway" })) },
     keyStore: {},
     kmsDataKeyService,
+    connectionAccessService,
     certificateSecretDAL: {
       findOne: vi.fn(async ({ certId }: { certId: string }) => {
         if (certId === "unreadable") throw new Error("KMS unavailable");
@@ -297,7 +307,7 @@ const harness = ({
     certificateDAL,
     pkiSyncDAL,
     savedRecord,
-    kmsDataKeyService
+    connectionAccessService
   };
 };
 
@@ -318,7 +328,7 @@ describe("Windows Server Certificate Store sync run", () => {
   });
 
   beforeEach(() => {
-    vi.mocked(executeWinRMGatewayOperation).mockReset();
+    vi.mocked(executeWinRM).mockReset();
   });
 
   test("installs a first certificate and records it, reading what it decides from on the primary", async () => {
@@ -384,7 +394,7 @@ describe("Windows Server Certificate Store sync run", () => {
     );
     expect(removal.certificateSyncDAL.removeCertificates).not.toHaveBeenCalled();
     expect(removal.pkiSyncDAL.updateDestinationState).not.toHaveBeenCalled();
-    expect(executeWinRMGatewayOperation).not.toHaveBeenCalled();
+    expect(executeWinRM).not.toHaveBeenCalled();
   });
 
   test("removing the certificate the bindings serve is refused while the only other linked one was renewed", async () => {
@@ -409,7 +419,7 @@ describe("Windows Server Certificate Store sync run", () => {
       "The sync's IIS bindings serve this certificate (https *:443 on site 'shop'), and no other linked certificate is an active, unrenewed RSA certificate"
     );
     expect(removal.certificateSyncDAL.removeCertificates).not.toHaveBeenCalled();
-    expect(executeWinRMGatewayOperation).not.toHaveBeenCalled();
+    expect(executeWinRM).not.toHaveBeenCalled();
   });
 
   test("removing the certificate the bindings serve is refused while the only other linked one can't be imported", async () => {
@@ -542,7 +552,7 @@ describe("Windows Server Certificate Store sync run", () => {
         rows: linked(),
         record
       });
-      vi.mocked(executeWinRMGatewayOperation).mockRejectedValueOnce(new Error("connect ETIMEDOUT"));
+      vi.mocked(executeWinRM).mockRejectedValueOnce(new Error("connect ETIMEDOUT"));
       await expect(remove(removal)).rejects.toThrow();
       expectNothingChanged(removal, record);
     });
@@ -696,7 +706,7 @@ describe("Windows Server Certificate Store sync run", () => {
     test("a certificate larger than the sync sends is refused before the server is reached, even with no bindings", async () => {
       const { result } = await runWith({ bindings: [], pfxBytes: PFX_BYTES.rsa4096, intermediates: 3 });
 
-      expect(executeWinRMGatewayOperation).not.toHaveBeenCalled();
+      expect(executeWinRM).not.toHaveBeenCalled();
       const error = result.details?.failedUploads?.[0].error ?? "";
       expect(error).toMatch(
         /^The certificate and its 3 intermediate CA certificates are too long to send through the Gateway: they take \d+ characters of the command to the server, and the sync leaves room for 12500\. Use a certificate with a smaller key, fewer subject alternative names or fewer intermediate CA certificates\.$/
@@ -726,7 +736,7 @@ describe("Windows Server Certificate Store sync run", () => {
         const bindings = Array.from({ length: count }, (_, i) => sniBinding(i, siteNameLength, hostname(i)));
         const shape = shapes[random(shapes.length)];
 
-        vi.mocked(executeWinRMGatewayOperation).mockReset();
+        vi.mocked(executeWinRM).mockReset();
         // eslint-disable-next-line no-await-in-loop
         const { run, result } = await runWith({ bindings, accounts, ...shape });
 
@@ -749,7 +759,7 @@ describe("Windows Server Certificate Store sync run", () => {
       asMap({ shop: { issued: newCert, certificateId: "c1" } })
     );
 
-    expect(executeWinRMGatewayOperation).not.toHaveBeenCalled();
+    expect(executeWinRM).not.toHaveBeenCalled();
     expect(result.details?.failedUploads?.[0].error).toContain("too long to send through the Gateway");
   });
 
@@ -916,7 +926,7 @@ describe("Windows Server Certificate Store sync run", () => {
       ]
     });
     await run.factory.syncCertificates(run.pkiSync, asMap({ shop: { issued: oldCert, certificateId: "c1" } }));
-    expect(run.kmsDataKeyService.createCipherPairWithDataKey).toHaveBeenCalledTimes(1);
+    expect(run.connectionAccessService.revealStored).toHaveBeenCalledTimes(1);
   });
 
   test("a binding another sync on the same server also lists is refused, on any connection, without naming that sync", async () => {
@@ -940,7 +950,7 @@ describe("Windows Server Certificate Store sync run", () => {
       "Binding https *:443 on site 'shop' uses the same SSL certificate entry as a binding of another sync on this server"
     );
     expect(clash.pkiSyncDAL.findByDestinationAndOrgId).toHaveBeenCalledWith("windows-certificate-store", "org");
-    expect(executeWinRMGatewayOperation).not.toHaveBeenCalled();
+    expect(executeWinRM).not.toHaveBeenCalled();
 
     const elsewhere = harness({
       bindings: [shop],

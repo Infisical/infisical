@@ -58,8 +58,8 @@ How code outside the domain adds a provider, reaps alerts and cleans up recipien
   an outbox retry never sends twice.
 - **Every event-path read goes to the primary**: `listEnabledAlertsForEvent`, the channel and history lookups in
   `dispatchEvent`, and the provider's `findEventTargets`. An empty read there marks the event delivered for good,
-  so a lagging replica would lose the notification. The scheduled path reads the replica because tomorrow's scan asks
-  again.
+  so a lagging replica would lose the notification. The scheduled path reads the alert and its channels from the primary too, so a run
+  never works from a lagging replica's copy of them.
 - **An event only reaches channels created at or before its `occurredAt`**, because the outbox retries an event for
   about an hour and each retry looks the alerts up again; without the cut, a channel added meanwhile hears about
   something that happened before it existed.
@@ -68,6 +68,11 @@ How code outside the domain adds a provider, reaps alerts and cleans up recipien
 - **The history write is retried, then logged, never thrown** (`recordHistory`). The channels already sent, so a
   throw can't undo anything and would re-notify on the event path. A channel that reached only some destinations is
   recorded as delivered.
+- **A provider with `recordDeliveryFailure` hears about every run whose email channels missed someone**, as `partial`
+  or `failed`, after the history write is attempted. Only email channels count, only plain email addresses are listed (at most
+  `MAX_REPORTED_ADDRESSES` failed and as many refused per audit entry, with the full counts beside them), and SMTP errors have addresses redacted to `[address]`.
+  The call is caught and logged, so a failing recorder never fails the run. `recordDeliveryFailureAuditLog` builds it
+  as the `alert-delivery-failed` audit event.
 - **Every read that serves alerts or channels drops projects pending deletion through `dropPendingDeletion` or
   `findLiveAlert`** (`ce/services/helpers/pending-deletion.ts`), because stores never join `projects`.
 - **The daily cron prunes** `alert_history` in paced batches and stored Slack messages older than
@@ -77,7 +82,12 @@ How code outside the domain adds a provider, reaps alerts and cleans up recipien
 
 - **A new delivery medium is a `TAlertChannelSender`** under `ce/services/channels/<type>/`, added to
   `buildAlertChannelSenders`, never a provider. `directed: true` means it addresses recipients (email) and is skipped
-  without any; undirected channels carry their destination in config.
+  without any; undirected channels carry their destination in config. A directed sender addresses every entry in
+  `recipients` in one message and returns the addresses the server refused in `rejectedRecipients`.
+- **Email sends one message per recipient** unless the channel config sets `sendOneEmailToAllRecipients` and the
+  provider sets `allowsOneEmailToAllRecipients`; then `getRecipientBatches` puts up to `MAX_RECIPIENTS_PER_MESSAGE`
+  recipients on each message. Create, update and test sends refuse the setting for any other provider
+  (`assertChannelConfigsAllowed`), because one message shows every recipient's address to the others.
 - **`secretFields` drive redaction on read and keep-from-stored on update** (`ce/services/helpers/channel-config.ts`): a secret
   field left out keeps its stored value, one sent empty clears it. A sender whose config points somewhere new
   implements `assertStoredSecretsReusable`, so a stored secret is never sent to a new destination.
@@ -121,12 +131,15 @@ How code outside the domain adds a provider, reaps alerts and cleans up recipien
   scope-wide provider hear another provider's events: the consumer runs the source resource's alerts plus the
   resource-less alerts of every event sourced from it (`findEventsBySource`).
 - **`triggerType` comes from the provider's event definition** when an alert is written, never from a request.
-- **The only permission check the domain makes itself** is the `slack-app` channel's org Settings read
-  (`requiredOrgPermission`); everything else is the provider's `assertPermission`.
+- **The only permission checks the domain makes itself** are the `slack-app` channel's org Settings read
+  (`requiredOrgPermission`) and `assertActorMayGroupRecipients`: a grouped email channel that lists users or groups
+  needs org Member read (and Groups read for a group), checked on create, on test sends, and on update when grouping
+  turns on or a recipient is added. Everything else is the provider's `assertPermission`.
 - **Every provider hook is opt-in, and its absence must keep the default behaviour.** Don't branch on a resource type
   in the router or services; add a hook to `TResourceAlertProvider` instead. Audit logs are not a hook: the router
   records `CREATE_ALERT`, `UPDATE_ALERT`, `DELETE_ALERT` and `TEST_ALERT_CHANNEL` with `resourceType`, `resourceId`
-  and `resourceName` for every type.
+  and `resourceName` for every type. The one domain-side audit event, `alert-delivery-failed`, comes through the
+  `recordDeliveryFailure` hook because only the provider's wiring holds an audit recorder.
 
 ## Provider hooks
 
@@ -144,6 +157,8 @@ How code outside the domain adds a provider, reaps alerts and cleans up recipien
 | `getTelemetryEvent`                   | Maps alert create, update and delete to the provider's own PostHog event                                                                            |
 | `sendsAlertDescription`               | Puts the alert's description in notifications and tests                                                                                             |
 | `getWebhookSource`                    | Sets the webhook `source`; test sends then pass the caller's alert id                                                                               |
+| `allowsOneEmailToAllRecipients`       | Accepts `sendOneEmailToAllRecipients` on email channels, so one message reaches every recipient                                                     |
+| `recordDeliveryFailure`               | Called with the email recipients a run missed (see "Dispatch"); the cert-manager providers record the `alert-delivery-failed` audit event          |
 | `messageResolver`                     | Lets `slack-app` edit a request message once it closes (see "Slack app messages")                                                                   |
 
 Certificate Manager-wide (`cert-manager`) and signer (`cert-manager.signer`) alerts are scope-wide, and their

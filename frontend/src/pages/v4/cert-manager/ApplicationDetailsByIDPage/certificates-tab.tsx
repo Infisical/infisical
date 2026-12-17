@@ -26,7 +26,7 @@ import {
   CertificateStatusBadge,
   ExpiryBadge,
   shortDate,
-  useRevocationApprovals
+  useCertificateApprovals
 } from "../components/certificate";
 import { ImportCertificatesSheet } from "../components/certificate-requests/import-sheet";
 import {
@@ -55,7 +55,7 @@ export const CertificatesTab = ({
   const go = useGo();
   const adapter = useV4Adapter("pkiApplications");
   const { data: authorities = [] } = useV4Adapter("certificates").useCertificateAuthorities();
-  const revocationOf = useRevocationApprovals(application.id);
+  const approvalsOf = useCertificateApprovals(application.id);
   const { data: profiles = [] } = adapter.useApplicationProfiles(application.id);
   const [query, setQuery] = useState(initialSearch ?? "");
   const [filters, setFilters] = useState<FilterBarFilter[]>([]);
@@ -115,7 +115,7 @@ export const CertificatesTab = ({
       id: "status",
       header: "Status",
       width: 176,
-      render: (cert) => <CertificateStatusBadge cert={cert} revocation={revocationOf(cert)} />
+      render: (cert) => <CertificateStatusBadge cert={cert} approvals={approvalsOf(cert)} />
     },
     {
       id: "issued",

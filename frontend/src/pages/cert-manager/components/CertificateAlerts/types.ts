@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { getCertSourceLabel } from "@app/helpers/certificateTable";
 import {
   alertDescriptionFormSchema,
   AlertPrincipalType,
@@ -18,7 +19,6 @@ import {
   toChannelForm
 } from "@app/hooks/api/alerts";
 import { CertSource } from "@app/hooks/api/certificates/enums";
-import { getCertSourceLabel } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 export enum CertificateAlertScopeKind {
   Application = "application",

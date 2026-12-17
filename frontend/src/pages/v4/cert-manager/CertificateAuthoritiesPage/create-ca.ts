@@ -44,6 +44,7 @@ const tenYears = () => {
 export const initialDraft = (plan?: CaPlan) => ({
   name: "",
   type: InternalCaType.ROOT,
+  hasDeleteProtection: false,
   commonName: "",
   organization: "",
   ou: "",
@@ -119,6 +120,7 @@ export const toCreateCaDto = (draft: CaDraft) => ({
   name: draft.name,
   type: CaType.INTERNAL,
   status: CaStatus.ACTIVE,
+  hasDeleteProtection: draft.hasDeleteProtection,
   configuration: {
     type: draft.type,
     commonName: draft.commonName.trim(),

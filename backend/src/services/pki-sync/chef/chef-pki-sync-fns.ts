@@ -1,13 +1,8 @@
 /* eslint-disable no-continue */
 /* eslint-disable no-await-in-loop */
 import { TCertificateSyncs } from "@app/db/schemas";
+import { ChefClient } from "@app/domains/domains";
 import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
-import {
-  createChefDataBagItem,
-  listChefDataBagItems,
-  removeChefDataBagItem,
-  updateChefDataBagItem
-} from "@app/ee/services/app-connections/chef";
 import { TChefDataBagItemContent } from "@app/ee/services/secret-sync/chef";
 import { logger } from "@app/lib/logger";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
@@ -107,14 +102,13 @@ export const chefPkiSyncFactory = ({
 
     const dataBagItems = await withRateLimitRetry(
       () =>
-        listChefDataBagItems(
+        new ChefClient(
           {
             credentials: { serverUrl, userName, privateKey, orgName },
             gatewayId
           },
-          dataBagName,
           gatewayConnectionService
-        ),
+        ).listDataBagItems(dataBagName),
       {
         operation: "list-chef-data-bag-items",
         syncId
@@ -305,19 +299,14 @@ export const chefPkiSyncFactory = ({
         if (itemExists) {
           await withRateLimitRetry(
             () =>
-              updateChefDataBagItem(
-                {
-                  serverUrl,
-                  userName,
-                  privateKey,
-                  orgName,
-                  dataBagName,
-                  dataBagItemName: targetItemName,
-                  data: chefDataBagItem as unknown as TChefDataBagItemContent,
-                  gatewayId: effectiveGatewayId
-                },
+              new ChefClient(
+                { credentials: { serverUrl, userName, privateKey, orgName }, gatewayId: effectiveGatewayId },
                 gatewayConnectionService
-              ),
+              ).updateDataBagItem({
+                dataBagName,
+                dataBagItemName: targetItemName,
+                data: chefDataBagItem as unknown as TChefDataBagItemContent
+              }),
             {
               operation: "update-chef-data-bag-item",
               syncId: pkiSync.id
@@ -326,18 +315,13 @@ export const chefPkiSyncFactory = ({
         } else {
           await withRateLimitRetry(
             () =>
-              createChefDataBagItem(
-                {
-                  serverUrl,
-                  userName,
-                  privateKey,
-                  orgName,
-                  dataBagName,
-                  data: chefDataBagItem as unknown as TChefDataBagItemContent,
-                  gatewayId: effectiveGatewayId
-                },
+              new ChefClient(
+                { credentials: { serverUrl, userName, privateKey, orgName }, gatewayId: effectiveGatewayId },
                 gatewayConnectionService
-              ),
+              ).createDataBagItem({
+                dataBagName,
+                data: chefDataBagItem as unknown as TChefDataBagItemContent
+              }),
             {
               operation: "create-chef-data-bag-item",
               syncId: pkiSync.id
@@ -401,18 +385,10 @@ export const chefPkiSyncFactory = ({
           try {
             await withRateLimitRetry(
               () =>
-                removeChefDataBagItem(
-                  {
-                    serverUrl,
-                    userName,
-                    privateKey,
-                    orgName,
-                    dataBagName,
-                    dataBagItemName: itemName,
-                    gatewayId: effectiveGatewayId
-                  },
+                new ChefClient(
+                  { credentials: { serverUrl, userName, privateKey, orgName }, gatewayId: effectiveGatewayId },
                   gatewayConnectionService
-                ),
+                ).removeDataBagItem({ dataBagName, dataBagItemName: itemName }),
               {
                 operation: "remove-chef-data-bag-item",
                 syncId: pkiSync.id
@@ -603,18 +579,10 @@ export const chefPkiSyncFactory = ({
       try {
         await withRateLimitRetry(
           () =>
-            removeChefDataBagItem(
-              {
-                serverUrl,
-                userName,
-                privateKey,
-                orgName,
-                dataBagName,
-                dataBagItemName: itemName,
-                gatewayId: effectiveGatewayId
-              },
+            new ChefClient(
+              { credentials: { serverUrl, userName, privateKey, orgName }, gatewayId: effectiveGatewayId },
               gatewayConnectionService
-            ),
+            ).removeDataBagItem({ dataBagName, dataBagItemName: itemName }),
           {
             operation: "remove-chef-data-bag-item",
             syncId: sync.id

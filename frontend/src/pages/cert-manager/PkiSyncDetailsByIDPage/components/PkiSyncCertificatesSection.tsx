@@ -14,7 +14,6 @@ import {
 import { createNotification } from "@app/components/notifications";
 import { getPkiSyncCertificateCap } from "@app/components/pki-syncs/forms/pki-sync-filter-fns";
 import { buildPkiSyncFilterSummary } from "@app/components/pki-syncs/PkiSyncFilterBadges";
-import { getCertificateDisplayName } from "@app/components/utilities/certificateDisplayUtils";
 import {
   Badge,
   Card,
@@ -42,6 +41,7 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
+import { getCertificateDisplayName } from "@app/helpers/certificateDisplay";
 import {
   useClearDefaultCertificate,
   useListPkiSyncCertificates,

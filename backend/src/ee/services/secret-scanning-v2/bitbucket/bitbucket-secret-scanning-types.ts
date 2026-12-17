@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { TBitbucketConnection } from "@app/domains/platform/app-connections/ce/module";
 import { SecretScanningDataSource } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
-import { TBitbucketConnection } from "@app/services/app-connection/bitbucket";
 
 import {
   BitbucketDataSourceCredentialsSchema,
