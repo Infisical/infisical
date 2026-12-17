@@ -98,3 +98,12 @@ export enum ReviewOutcomeKind {
   Approved = "approved",
   Rejected = "rejected"
 }
+
+// What a caller does to a policy, which a type's assertCanManagePolicy authorizes. Same values as the Application
+// approval policy permission actions, so a type passes it straight through.
+export enum PolicyManagementAction {
+  Read = "read",
+  Create = "create",
+  Edit = "edit",
+  Delete = "delete"
+}
