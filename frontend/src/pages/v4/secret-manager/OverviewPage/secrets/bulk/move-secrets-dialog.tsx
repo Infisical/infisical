@@ -299,21 +299,34 @@ function MoveSecretsDialogContent({
           "create secrets in this destination"
         ))
       : undefined;
-  const rotationMoveBlock =
-    rotations.size > 0
-      ? (blockFor(
+  const rotationMoveBlock = targets
+    .filter(
+      (resource): resource is Of<"rotation"> =>
+        resource.kind === "rotation" &&
+        (!isSingleEnvMode || resource.environment === sourceEnv.value)
+    )
+    .map((rotation) => {
+      const connection = rotation.connectionId ? { connectionId: rotation.connectionId } : {};
+      return (
+        blockFor(
           ProjectPermissionSub.SecretRotation,
           ProjectPermissionSecretRotationActions.Delete,
-          { environment: sourceEnv.value, secretPath: sourcePath },
+          { ...connection, environment: rotation.environment, secretPath: sourcePath },
           "move secret rotations out of this folder"
         ) ??
         blockFor(
           ProjectPermissionSub.SecretRotation,
           ProjectPermissionSecretRotationActions.Create,
-          { environment: destinationEnv, secretPath: selectedPath },
+          {
+            ...connection,
+            environment: isSingleEnvMode ? destinationEnv : rotation.environment,
+            secretPath: selectedPath
+          },
           "create secret rotations in this destination"
-        ))
-      : undefined;
+        )
+      );
+    })
+    .find(Boolean);
   const moveBlock = secretMoveBlock ?? rotationMoveBlock;
 
   const hasFolders = folders.size > 0;
