@@ -23,29 +23,29 @@ export type TOvhRequestOptions = {
   headers?: Record<string, string>;
 };
 
-const normalizeOvhOkmsDomain = (okmsDomain: string) => {
-  const normalized = removeTrailingSlash(okmsDomain.trim());
-
-  let url: URL;
-  try {
-    url = new URL(normalized);
-  } catch {
-    throw new RuleViolationError({
-      message: "OVHcloud KMS domain must be a valid URL "
-    });
-  }
-
-  if (url.protocol !== "https:") {
-    throw new RuleViolationError({ message: "OVHcloud KMS domain must use https" });
-  }
-
-  return normalized;
-};
-
 export class OvhClient {
   constructor(
     private readonly connection: DiscriminativePick<TOvhConnection, "method" | "credentials"> | TOvhConnectionConfig
   ) {}
+
+  private static normalizeOvhOkmsDomain(okmsDomain: string) {
+    const normalized = removeTrailingSlash(okmsDomain.trim());
+
+    let url: URL;
+    try {
+      url = new URL(normalized);
+    } catch {
+      throw new RuleViolationError({
+        message: "OVHcloud KMS domain must be a valid URL "
+      });
+    }
+
+    if (url.protocol !== "https:") {
+      throw new RuleViolationError({ message: "OVHcloud KMS domain must use https" });
+    }
+
+    return normalized;
+  }
 
   requestOptions(): TOvhRequestOptions {
     const { connection } = this;
@@ -78,7 +78,7 @@ export class OvhClient {
   }
 
   async validateCredentials() {
-    const okmsDomain = normalizeOvhOkmsDomain(this.connection.credentials.okmsDomain);
+    const okmsDomain = OvhClient.normalizeOvhOkmsDomain(this.connection.credentials.okmsDomain);
     const { okmsId } = this.connection.credentials;
 
     await validateSsrfUrl(okmsDomain);

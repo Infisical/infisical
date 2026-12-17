@@ -41,11 +41,6 @@ export const linearConnectionOption = () => ({
 });
 
 const BEARER_PREFIX = "bearer ";
-const toAuthorizationHeader = (apiKey: string) => {
-  const trimmed = apiKey.trim();
-  return trimmed.toLowerCase().startsWith(BEARER_PREFIX) ? trimmed.slice(BEARER_PREFIX.length).trim() : trimmed;
-};
-
 const ISSUE_FIELDS = `
   id
   identifier
@@ -65,12 +60,6 @@ const ISSUE_FIELDS = `
   labels(first: 100) { nodes { name } }
 `;
 
-const newestFirst = <T extends { id?: string | null; createdAt?: string | null }>(pages: T[][]) => {
-  const byId = new Map<string, T>();
-  pages.flat().forEach((node, index) => byId.set(node.id ?? `index-${index}`, node));
-  return [...byId.values()].sort((a, b) => Date.parse(b.createdAt ?? "") - Date.parse(a.createdAt ?? ""));
-};
-
 const HISTORY_PAGE_SIZE = 50;
 
 const filterTypeByField: Record<string, string> = {
@@ -80,10 +69,23 @@ const filterTypeByField: Record<string, string> = {
   issueLabels: "IssueLabelFilter"
 };
 
-const nameFilter = (search?: string) => (search ? { name: { containsIgnoreCase: search } } : null);
-
 export class LinearClient {
   constructor(private readonly connection: Pick<TLinearConnectionConfig, "credentials">) {}
+
+  private static toAuthorizationHeader(apiKey: string) {
+    const trimmed = apiKey.trim();
+    return trimmed.toLowerCase().startsWith(BEARER_PREFIX) ? trimmed.slice(BEARER_PREFIX.length).trim() : trimmed;
+  }
+
+  private static newestFirst<T extends { id?: string | null; createdAt?: string | null }>(pages: T[][]) {
+    const byId = new Map<string, T>();
+    pages.flat().forEach((node, index) => byId.set(node.id ?? `index-${index}`, node));
+    return [...byId.values()].sort((a, b) => Date.parse(b.createdAt ?? "") - Date.parse(a.createdAt ?? ""));
+  }
+
+  private static nameFilter(search?: string) {
+    return search ? { name: { containsIgnoreCase: search } } : null;
+  }
 
   async validateCredentials() {
     const config = this.connection as TLinearConnectionConfig;
@@ -129,7 +131,7 @@ export class LinearClient {
     const { commentsFirst, commentsLast, ...issue } = data.issue;
     if (!commentCount) return issue as TLinearIssue;
 
-    const merged = newestFirst<TLinearComment>([commentsFirst?.nodes ?? [], commentsLast?.nodes ?? []]);
+    const merged = LinearClient.newestFirst<TLinearComment>([commentsFirst?.nodes ?? [], commentsLast?.nodes ?? []]);
     return {
       ...issue,
       comments: { nodes: merged.slice(0, commentCount) },
@@ -158,12 +160,12 @@ export class LinearClient {
     const last = data.issue.historyLast?.nodes ?? [];
     const firstIds = new Set(first.map(({ id }) => id));
     const complete = !data.issue.historyFirst?.pageInfo?.hasNextPage || last.some(({ id }) => id && firstIds.has(id));
-    if (complete) return { entries: newestFirst([first, last]), complete };
+    if (complete) return { entries: LinearClient.newestFirst([first, last]), complete };
 
     // Entries between the two pages are missing, so only the newer page is read
     const latest = (nodes: TLinearHistoryEntry[]) =>
       Math.max(0, ...nodes.map(({ createdAt }) => Date.parse(createdAt ?? "") || 0));
-    return { entries: newestFirst([latest(first) >= latest(last) ? first : last]), complete };
+    return { entries: LinearClient.newestFirst([latest(first) >= latest(last) ? first : last]), complete };
   }
 
   async searchIssues({ term, first }: { term: string; first: number }, signal?: AbortSignal) {
@@ -211,7 +213,7 @@ export class LinearClient {
     const filter = ids?.length
       ? { id: { in: ids } }
       : {
-          ...nameFilter(search),
+          ...LinearClient.nameFilter(search),
           ...(teamKeys.length ? { team: { key: { in: teamKeys.map((key) => key.toUpperCase()) } } } : {})
         };
     const states = await this.listAllPages<TLinearWorkflowState>(
@@ -227,7 +229,7 @@ export class LinearClient {
     const labels = await this.listAllPages<{ name: string }>(
       "issueLabels",
       "name",
-      { ...nameFilter(search), isGroup: { eq: false } },
+      { ...LinearClient.nameFilter(search), isGroup: { eq: false } },
       signal
     );
     return [...new Set(labels.map(({ name }) => name))].sort((a, b) => a.localeCompare(b));
@@ -258,7 +260,7 @@ export class LinearClient {
         {
           // Personal API keys go in the header as is, without a Bearer prefix
           headers: {
-            Authorization: toAuthorizationHeader(this.connection.credentials.apiKey),
+            Authorization: LinearClient.toAuthorizationHeader(this.connection.credentials.apiKey),
             "Content-Type": "application/json"
           },
           timeout: LINEAR_REQUEST_TIMEOUT_MS,

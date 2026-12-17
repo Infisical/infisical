@@ -1,5 +1,6 @@
 import { isAxiosError } from "axios";
 
+import { RuleViolationError } from "@app/domains/lib/errors";
 import { isResponseTooLargeError } from "@app/lib/config/request";
 import { isBadRequestError } from "@app/lib/errors/guards";
 
@@ -59,4 +60,11 @@ export const linearErrorMessage = (error: unknown) => {
   }
 
   return "Couldn't reach Linear";
+};
+
+export const toLinearToolError = (error: unknown, identifier?: string) => {
+  if (identifier && isLinearNotFoundError(error)) {
+    return new RuleViolationError({ message: `${identifier} doesn't exist, or the Linear connection can't see it` });
+  }
+  return new RuleViolationError({ message: linearErrorMessage(error) });
 };

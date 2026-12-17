@@ -25,27 +25,6 @@ export const nutanixPrismCentralConnectionOption = () => {
   };
 };
 
-const buildNutanixAuthHeaders = (
-  credentials: TNutanixPrismCentralConnectionConfig["credentials"],
-  method: NutanixPrismCentralConnectionMethod
-): Record<string, string> => {
-  // Nutanix uses NTNX-Request-Id for idempotency; must be unique per request
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-    "NTNX-Request-Id": crypto.randomUUID()
-  };
-
-  if (method === NutanixPrismCentralConnectionMethod.ApiKey) {
-    const { apiKey } = credentials as { apiKey: string };
-    headers["X-ntnx-api-key"] = apiKey;
-  } else {
-    const { username, password } = credentials as { username: string; password: string };
-    headers.Authorization = `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`;
-  }
-
-  return headers;
-};
-
 export type TNutanixResponse<R> = {
   data: R;
   headers: Record<string, string | undefined>;
@@ -128,6 +107,27 @@ export class NutanixPrismCentralClient {
   }
 
   /** Runs `operation` with a request function bound to Prism Central, opening the gateway proxy once for all of it. */
+  private static buildNutanixAuthHeaders(
+    credentials: TNutanixPrismCentralConnectionConfig["credentials"],
+    method: NutanixPrismCentralConnectionMethod
+  ): Record<string, string> {
+    // Nutanix uses NTNX-Request-Id for idempotency; must be unique per request
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+      "NTNX-Request-Id": crypto.randomUUID()
+    };
+
+    if (method === NutanixPrismCentralConnectionMethod.ApiKey) {
+      const { apiKey } = credentials as { apiKey: string };
+      headers["X-ntnx-api-key"] = apiKey;
+    } else {
+      const { username, password } = credentials as { username: string; password: string };
+      headers.Authorization = `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`;
+    }
+
+    return headers;
+  }
+
   async execute<T>(operation: (makeRequest: TNutanixMakeRequest) => Promise<T>): Promise<T> {
     const { gatewayId, credentials, method } = this.connection;
     const { gatewayConnectionService } = this;
@@ -153,7 +153,10 @@ export class NutanixPrismCentralClient {
           operation(async <R>(requestCfg: AxiosRequestConfig) => {
             const resp = await send<R>({
               ...requestCfg,
-              headers: { ...buildNutanixAuthHeaders(credentials, method), ...requestCfg.headers },
+              headers: {
+                ...NutanixPrismCentralClient.buildNutanixAuthHeaders(credentials, method),
+                ...requestCfg.headers
+              },
               maxRedirects: 0
             });
             return { data: resp.data, headers: resp.headers as Record<string, string | undefined> };
@@ -171,7 +174,7 @@ export class NutanixPrismCentralClient {
       const resp = await request.request<R>({
         ...requestCfg,
         headers: {
-          ...buildNutanixAuthHeaders(credentials, method),
+          ...NutanixPrismCentralClient.buildNutanixAuthHeaders(credentials, method),
           ...requestCfg.headers
         },
         httpsAgent,

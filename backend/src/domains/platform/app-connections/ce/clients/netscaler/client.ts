@@ -10,11 +10,6 @@ import { NetScalerConnectionMethod } from "../../models/providers/netscaler/nets
 import { TNetScalerConnectionConfig } from "../../models/providers/netscaler/netscaler-connection-types";
 import { withGatewayHttpsProxy } from "../shared-gateway/gateway-request";
 
-const netScalerTlsOptions = (credentials: { sslRejectUnauthorized?: boolean; sslCertificate?: string }) => ({
-  rejectUnauthorized: credentials.sslRejectUnauthorized,
-  ca: credentials.sslCertificate ? [credentials.sslCertificate] : undefined
-});
-
 export const netScalerConnectionOption = () => {
   return {
     name: "NetScaler" as const,
@@ -123,12 +118,19 @@ export class NetScalerClient {
       const resp = await safeRequest.request<R>({
         ...requestCfg,
         url: requestCfg.url as string,
-        ...netScalerTlsOptions(credentials)
+        ...NetScalerClient.netScalerTlsOptions(credentials)
       });
       return resp.data;
     };
 
     return operation(makeRequest);
+  }
+
+  private static netScalerTlsOptions(credentials: { sslRejectUnauthorized?: boolean; sslCertificate?: string }) {
+    return {
+      rejectUnauthorized: credentials.sslRejectUnauthorized,
+      ca: credentials.sslCertificate ? [credentials.sslCertificate] : undefined
+    };
   }
 
   /** Sends one request, opening the gateway proxy for it alone. */

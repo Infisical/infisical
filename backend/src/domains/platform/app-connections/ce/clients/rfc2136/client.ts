@@ -26,61 +26,6 @@ export const rfc2136ConnectionOption = () => {
   };
 };
 
-// One DNS message over TCP: a 2-byte length prefix each way (RFC 1035 §4.2.2), then the connection is closed.
-const createTcpTransport =
-  ({ host, port, abortSignal }: { host: string; port: number; abortSignal?: AbortSignal }): TDnsTransport =>
-  (message) =>
-    new Promise<Buffer>((resolve, reject) => {
-      let received = Buffer.alloc(0);
-      let settled = false;
-      let onAbort = () => {};
-      const socket = net.connect({ host, port });
-
-      // socket.setTimeout only catches silence, so a server trickling bytes needs a fixed deadline too
-      let deadline: NodeJS.Timeout | undefined;
-
-      const finish = (error: Error | null, reply?: Buffer) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(deadline);
-        abortSignal?.removeEventListener("abort", onAbort);
-        socket.destroy();
-        if (error) reject(error);
-        else resolve(reply as Buffer);
-      };
-
-      onAbort = () => finish(new Error("the request was cancelled"));
-
-      if (abortSignal?.aborted) {
-        onAbort();
-        return;
-      }
-      abortSignal?.addEventListener("abort", onAbort);
-
-      const onTimeout = () => finish(new Error("the DNS server did not answer in time"));
-      deadline = setTimeout(onTimeout, RFC2136_REQUEST_TIMEOUT_MS);
-      socket.setTimeout(RFC2136_REQUEST_TIMEOUT_MS, onTimeout);
-      socket.on("connect", () => {
-        const length = Buffer.alloc(2);
-        length.writeUInt16BE(message.length, 0);
-        socket.write(Buffer.concat([length, message]));
-      });
-      socket.on("data", (chunk: Buffer) => {
-        received = Buffer.concat([received, chunk]);
-        if (received.length > MAX_DNS_MESSAGE_LENGTH + 2) {
-          finish(new Error("the DNS server sent a reply larger than a DNS message can be"));
-          return;
-        }
-        if (received.length >= 2 && received.length >= 2 + received.readUInt16BE(0)) {
-          finish(null, received.subarray(2, 2 + received.readUInt16BE(0)));
-        }
-      });
-      socket.on("error", (error: NodeJS.ErrnoException) =>
-        finish(new Error(`could not connect to the DNS server (${error.code ?? error.message})`))
-      );
-      socket.on("close", () => finish(new Error("the DNS server closed the connection without answering")));
-    });
-
 export class Rfc2136Client {
   constructor(
     private readonly connection: TRfc2136ClientTarget,
@@ -106,7 +51,7 @@ export class Rfc2136Client {
         isGateway: false,
         isDynamicSecret: false
       });
-      const transport = createTcpTransport({ host: address, port: credentials.port, abortSignal });
+      const transport = Rfc2136Client.createTcpTransport({ host: address, port: credentials.port, abortSignal });
       return operation(createDnsUpdateClient({ transport, key }));
     }
 
@@ -134,11 +79,74 @@ export class Rfc2136Client {
 
     return gatewayConnectionService.withProxy(
       (proxyPort) => {
-        const transport = createTcpTransport({ host: LOOPBACK_HOST, port: proxyPort, abortSignal });
+        const transport = Rfc2136Client.createTcpTransport({ host: LOOPBACK_HOST, port: proxyPort, abortSignal });
         return operation(createDnsUpdateClient({ transport, key }));
       },
       { protocol: GatewayProxyProtocol.Tcp, ...platformConnectionDetails }
     );
+  }
+
+  // One DNS message over TCP: a 2-byte length prefix each way (RFC 1035 §4.2.2), then the connection is closed.
+  private static createTcpTransport({
+    host,
+    port,
+    abortSignal
+  }: {
+    host: string;
+    port: number;
+    abortSignal?: AbortSignal;
+  }): TDnsTransport {
+    return (message) =>
+      new Promise<Buffer>((resolve, reject) => {
+        let received = Buffer.alloc(0);
+        let settled = false;
+        let onAbort = () => {};
+        const socket = net.connect({ host, port });
+
+        // socket.setTimeout only catches silence, so a server trickling bytes needs a fixed deadline too
+        let deadline: NodeJS.Timeout | undefined;
+
+        const finish = (error: Error | null, reply?: Buffer) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(deadline);
+          abortSignal?.removeEventListener("abort", onAbort);
+          socket.destroy();
+          if (error) reject(error);
+          else resolve(reply as Buffer);
+        };
+
+        onAbort = () => finish(new Error("the request was cancelled"));
+
+        if (abortSignal?.aborted) {
+          onAbort();
+          return;
+        }
+        abortSignal?.addEventListener("abort", onAbort);
+
+        const onTimeout = () => finish(new Error("the DNS server did not answer in time"));
+        deadline = setTimeout(onTimeout, RFC2136_REQUEST_TIMEOUT_MS);
+        socket.setTimeout(RFC2136_REQUEST_TIMEOUT_MS, onTimeout);
+        socket.on("connect", () => {
+          const length = Buffer.alloc(2);
+          length.writeUInt16BE(message.length, 0);
+          socket.write(Buffer.concat([length, message]));
+        });
+        socket.on("data", (chunk: Buffer) => {
+          received = Buffer.concat([received, chunk]);
+          if (received.length > MAX_DNS_MESSAGE_LENGTH + 2) {
+            finish(new Error("the DNS server sent a reply larger than a DNS message can be"));
+            return;
+          }
+          if (received.length >= 2 && received.length >= 2 + received.readUInt16BE(0)) {
+            finish(null, received.subarray(2, 2 + received.readUInt16BE(0)));
+          }
+        });
+        socket.on("error", (error: NodeJS.ErrnoException) =>
+          finish(new Error(`could not connect to the DNS server (${error.code ?? error.message})`))
+        );
+        socket.on("close", () => finish(new Error("the DNS server closed the connection without answering")));
+      });
   }
 
   async validateCredentials() {

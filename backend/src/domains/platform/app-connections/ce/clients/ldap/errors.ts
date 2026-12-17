@@ -1,6 +1,7 @@
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { GatewayTimeoutError } from "@app/lib/errors";
 import { isBadRequestError } from "@app/lib/errors/guards";
+import { isLdapSearchTimeout } from "@app/lib/ldap/ldap-search-fns";
 import { logger } from "@app/lib/logger";
 
 export type LdapReferralError = Error & {
@@ -48,3 +49,17 @@ export const withActiveDirectoryErrors =
       message: `Could not search Active Directory with the LDAP connection '${connection.name}'. Check that the directory is reachable and the connection's credentials are valid.${details}`
     });
   };
+
+export const mapDirectorySearchError =
+  (timeLimitSeconds: number) =>
+  ({ err, status }: { err?: Error; status?: number }) =>
+    isLdapSearchTimeout({ err, status })
+      ? new GatewayTimeoutError({
+          message: `The directory did not answer within ${timeLimitSeconds} seconds.`,
+          error: err
+        })
+      : new RuleViolationError({
+          message: err
+            ? `Unable to read from the directory: ${err.message}`
+            : `Unable to read from the directory: the LDAP server returned status ${status}`
+        });

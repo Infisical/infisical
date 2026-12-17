@@ -25,47 +25,6 @@ export const netlifyConnectionOption = () => {
   };
 };
 
-function netlifyAuthHeaders(connection: TNetlifyConnectionConfig): Record<string, string> {
-  switch (connection.method) {
-    case NetlifyConnectionMethod.AccessToken:
-      return {
-        Authorization: `Bearer ${connection.credentials.accessToken}`
-      };
-    default:
-      throw new Error(`Unsupported Netlify connection method`);
-  }
-}
-
-function netlifyRatelimiter(response: AxiosResponse): {
-  maxAttempts: number;
-  isRatelimited: boolean;
-  wait: () => Promise<void>;
-} {
-  const wait = (seconds: number = 60) => {
-    return new Promise<void>((res) => {
-      setTimeout(res, seconds * 1000);
-    });
-  };
-
-  let remaining = parseInt(response.headers["X-RateLimit-Remaining"] as string, 10);
-  let isRatelimited = response.status === HttpStatusCode.TooManyRequests;
-
-  if (isRatelimited) {
-    if (Math.round(remaining) > 0) {
-      isRatelimited = true;
-      remaining += 1; // Jitter to ensure we wait at least 1 second
-    } else {
-      remaining = 60;
-    }
-  }
-
-  return {
-    isRatelimited,
-    wait: () => wait(remaining),
-    maxAttempts: 3
-  };
-}
-
 type NetlifyParams = {
   account_id: string;
   context_name?: string;
@@ -107,14 +66,55 @@ export class NetlifyClient {
     return this.connection.credentials;
   }
 
+  private static netlifyAuthHeaders(connection: TNetlifyConnectionConfig): Record<string, string> {
+    switch (connection.method) {
+      case NetlifyConnectionMethod.AccessToken:
+        return {
+          Authorization: `Bearer ${connection.credentials.accessToken}`
+        };
+      default:
+        throw new Error(`Unsupported Netlify connection method`);
+    }
+  }
+
+  private static netlifyRatelimiter(response: AxiosResponse): {
+    maxAttempts: number;
+    isRatelimited: boolean;
+    wait: () => Promise<void>;
+  } {
+    const wait = (seconds: number = 60) => {
+      return new Promise<void>((res) => {
+        setTimeout(res, seconds * 1000);
+      });
+    };
+
+    let remaining = parseInt(response.headers["X-RateLimit-Remaining"] as string, 10);
+    let isRatelimited = response.status === HttpStatusCode.TooManyRequests;
+
+    if (isRatelimited) {
+      if (Math.round(remaining) > 0) {
+        isRatelimited = true;
+        remaining += 1; // Jitter to ensure we wait at least 1 second
+      } else {
+        remaining = 60;
+      }
+    }
+
+    return {
+      isRatelimited,
+      wait: () => wait(remaining),
+      maxAttempts: 3
+    };
+  }
+
   private async send<T>(config: AxiosRequestConfig, retryAttempt = 0): Promise<T> {
     const response = await netlifyRequestClient.request<T>({
       ...config,
       timeout: 1000 * 60, // 60 seconds timeout
       validateStatus: (status) => (status >= 200 && status < 300) || status === HttpStatusCode.TooManyRequests,
-      headers: netlifyAuthHeaders(this.connection)
+      headers: NetlifyClient.netlifyAuthHeaders(this.connection)
     });
-    const limiter = netlifyRatelimiter(response);
+    const limiter = NetlifyClient.netlifyRatelimiter(response);
 
     if (limiter.isRatelimited) {
       if (retryAttempt >= limiter.maxAttempts) {

@@ -11,7 +11,6 @@ import {
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { withCache } from "@app/lib/cache/with-cache";
 import { getConfig } from "@app/lib/config/env";
-import { GatewayTimeoutError } from "@app/lib/errors";
 import {
   buildDomainBaseDN,
   buildSidEqualityFilter,
@@ -19,7 +18,6 @@ import {
   getLdapAttribute,
   getLdapAttributeBuffer,
   getLdapAttributeBuffers,
-  isLdapSearchTimeout,
   netbiosFromDomainFqdn,
   searchLdap,
   TLdapSearchOptions
@@ -38,7 +36,13 @@ import {
   DIRECTORY_MACHINE_LIST_MAX_LIMIT
 } from "../../models/providers/ldap/ldap-directory-limits";
 import { resolveRequestGatewayId } from "../shared-gateway/gateway-request";
-import { isLdapReferral, isLdapReferralError, LdapReferralError, LdapTargetConfigurationError } from "./errors";
+import {
+  isLdapReferral,
+  isLdapReferralError,
+  LdapReferralError,
+  LdapTargetConfigurationError,
+  mapDirectorySearchError
+} from "./errors";
 
 const LDAP_TIMEOUT = 15_000;
 
@@ -56,131 +60,6 @@ export const extractDomainFromDN = (dn: string): string | null => {
     .map((part) => part.substring(3).toLowerCase());
 
   return dcComponents.length > 0 ? dcComponents.join(".") : null;
-};
-
-/**
- * Extracts the hostname from an LDAP referral URL.
- * e.g. "ldap://dc2.americas.test.com:389/CN=user,DC=americas,DC=test,DC=com" → "dc2.americas.test.com"
- */
-const extractHostFromReferralUrl = (referralUrl: string): string | null => {
-  try {
-    const url = new URL(referralUrl);
-    return url.hostname || null;
-  } catch {
-    return null;
-  }
-};
-
-const parseLdapUrl = (url: string): { protocol: string; host: string; port: number } => {
-  const urlObj = new URL(url);
-  const isSSL = urlObj.protocol === "ldaps:";
-  const defaultPort = isSSL ? 636 : 389;
-
-  return {
-    protocol: urlObj.protocol.replace(":", ""),
-    host: urlObj.hostname,
-    port: urlObj.port ? parseInt(urlObj.port, 10) : defaultPort
-  };
-};
-
-const constructLdapUrl = (protocol: string, host: string, port: number): string => {
-  return `${protocol}://${host}:${port}`;
-};
-
-/**
- * Normalizes an LDAP URL to always include an explicit port.
- * e.g. "ldaps://dc1.test.com" → "ldaps://dc1.test.com:636"
- */
-const normalizeLdapUrl = (url: string): string => {
-  const { protocol, host, port } = parseLdapUrl(url);
-  return constructLdapUrl(protocol, host, port);
-};
-
-/**
- * Extracts the root domain (last two labels) from a hostname.
- * e.g. "dc1.test.com" → "test.com", "americas.infisical.local" → "infisical.local"
- * Returns null for IPs or single-label hostnames where a suffix check isn't meaningful.
- */
-const getRootDomain = (hostname: string): string | null => {
-  const parts = hostname.split(".");
-  if (parts.length < 2) return null;
-  if (isIP(hostname) !== 0) return null;
-  return parts.slice(-2).join(".").toLowerCase();
-};
-
-/**
- * Constructs a new LDAP URL targeting a different domain/host,
- * preserving the protocol and port from the original URL.
- *
- * Validates that the target domain shares the same root domain as the original
- * host to prevent credential forwarding to attacker-controlled servers via
- * a crafted referral response.
- */
-const buildReferralUrl = (originalUrl: string, targetDomain: string): string => {
-  const { protocol, host, port } = parseLdapUrl(originalUrl);
-
-  if (isIP(targetDomain) !== 0) {
-    throw new Error(
-      `Referral target '${targetDomain}' is an IP address — legitimate AD referrals use FQDNs. Refusing to forward credentials`
-    );
-  }
-
-  const originalRoot = getRootDomain(host);
-  const targetRoot = getRootDomain(targetDomain);
-
-  if (!originalRoot) {
-    throw new Error(
-      `Cannot validate referral domain boundary — original LDAP URL '${host}' is not a FQDN. Refusing to forward credentials to '${targetDomain}'`
-    );
-  } else if (!targetRoot || originalRoot !== targetRoot) {
-    throw new Error(
-      `Referral domain '${targetDomain}' is outside the trust boundary of '${host}' — refusing to forward credentials`
-    );
-  }
-
-  return constructLdapUrl(protocol, targetDomain, port);
-};
-
-const setupLdapClientHandlers = <T>(
-  client: ldap.Client,
-  dn: string,
-  password: string,
-  onSuccess: (client: ldap.Client) => T | Promise<T>
-): Promise<T> => {
-  return new Promise<T>((resolve, reject) => {
-    const handleError = (errorType: string, err: Error) => {
-      logger.error(err, errorType);
-      client.destroy();
-      reject(new Error(`${errorType.replace("LDAP ", "")} - ${err.message}`));
-    };
-
-    client.on("error", (err: Error) => handleError("LDAP Error", err));
-    client.on("connectError", (err: Error) => handleError("LDAP Connection Error", err));
-    client.on("connectRefused", (err: Error) => handleError("LDAP Connection Refused", err));
-    client.on("connectTimeout", (err: Error) => handleError("LDAP Connection Timeout", err));
-
-    client.on("connect", () => {
-      client.bind(dn, password, (err) => {
-        if (err) {
-          logger.error(err, "LDAP Bind Error");
-          client.destroy();
-          reject(new Error(`Bind Error: ${err.message}`));
-          return;
-        }
-
-        try {
-          const result = onSuccess(client);
-          if (result instanceof Promise) {
-            result.then((value) => resolve(value)).catch(reject);
-          } else {
-            resolve(result);
-          }
-        } catch (error) {
-          reject(error);
-        }
-      });
-    });
-  });
 };
 
 export type TDirectoryMachine = {
@@ -202,29 +81,6 @@ const LDAP_SEARCH_TIME_LIMIT_SECONDS = 15;
 const DIRECTORY_GROUP_LIST_LIMIT = 50;
 const USER_ACCOUNT_CONTROL_ACCOUNT_DISABLED = 0x2;
 const SECURITY_GROUP_FILTER = "(objectCategory=group)(groupType:1.2.840.113556.1.4.803:=2147483648)";
-
-const searchDirectory = (
-  client: ldap.Client,
-  baseDN: string,
-  options: Pick<TLdapSearchOptions, "filter" | "attributes" | "scope" | "sizeLimit">
-) =>
-  searchLdap(client, {
-    ...options,
-    baseDN,
-    timeLimitSeconds: LDAP_SEARCH_TIME_LIMIT_SECONDS,
-    acceptSizeLimitExceeded: true,
-    mapError: ({ err, status }) =>
-      isLdapSearchTimeout({ err, status })
-        ? new GatewayTimeoutError({
-            message: `The directory did not answer within ${LDAP_SEARCH_TIME_LIMIT_SECONDS} seconds.`,
-            error: err
-          })
-        : new RuleViolationError({
-            message: err
-              ? `Unable to read from the directory: ${err.message}`
-              : `Unable to read from the directory: the LDAP server returned status ${status}`
-          })
-  });
 
 type TBindIdentity = {
   domainFqdn: string;
@@ -253,63 +109,10 @@ export const parseLdapBindIdentity = (dn: string): TBindIdentity => {
   return { domainFqdn, accountName: null };
 };
 
-const readNetbiosDomainName = async (client: ldap.Client, baseDN: string): Promise<string | null> => {
-  const entries = await searchDirectory(client, `CN=Partitions,CN=Configuration,${baseDN}`, {
-    filter: `(&(objectClass=crossRef)(nETBIOSName=*)(nCName=${escapeLdapFilterValue(baseDN)}))`,
-    attributes: ["nETBIOSName"],
-    sizeLimit: 1
-  });
-
-  return entries.length ? getLdapAttribute(entries[0], "nETBIOSName") || null : null;
-};
-
-const readDefaultNamingContext = async (client: ldap.Client): Promise<string | null> => {
-  const entries = await searchDirectory(client, "", {
-    filter: "(objectClass=*)",
-    attributes: ["defaultNamingContext"],
-    scope: "base",
-    sizeLimit: 1
-  });
-
-  return entries.length ? getLdapAttribute(entries[0], "defaultNamingContext") || null : null;
-};
-
-const netbiosFromBaseDN = (baseDN: string): string => baseDN.split(",")[0]?.split("=")[1]?.toUpperCase() || "";
-
-const readAccountName = async (client: ldap.Client, dn: string): Promise<string | null> => {
-  const entries = await searchDirectory(client, dn, {
-    filter: "(objectClass=*)",
-    attributes: ["sAMAccountName"],
-    scope: "base",
-    sizeLimit: 1
-  });
-
-  return entries.length ? getLdapAttribute(entries[0], "sAMAccountName") || null : null;
-};
-
-const readAccountNameByUpn = async (client: ldap.Client, baseDN: string, upn: string): Promise<string | null> => {
-  const entries = await searchDirectory(client, baseDN, {
-    filter: `(&(objectCategory=person)(userPrincipalName=${escapeLdapFilterValue(upn)}))`,
-    attributes: ["sAMAccountName"],
-    sizeLimit: 1
-  });
-
-  return entries.length ? getLdapAttribute(entries[0], "sAMAccountName") || null : null;
-};
-
 type TLdapHostLogin = {
   username: string;
   isGuessed: boolean;
 };
-
-const buildHostLoginFingerprint = (config: TLdapConnectionConfig) =>
-  [
-    config.orgId,
-    config.credentials.dn.trim().toLowerCase(),
-    config.credentials.url.trim().toLowerCase(),
-    config.gatewayId ?? "",
-    config.gatewayPoolId ?? ""
-  ].join("|");
 
 export const assertLdapProviderIsSupported = (
   provider: string | undefined,
@@ -321,11 +124,6 @@ export const assertLdapProviderIsSupported = (
       message: `The LDAP connection '${connectionName}' uses the '${provider}' provider. ${requirement}`
     });
   }
-};
-
-const toDirectoryGroup = (entry: ldap.SearchEntry): TDirectoryGroup[] => {
-  const sid = getLdapAttributeBuffer(entry, "objectSid");
-  return sid ? [{ sid: sidBufferToString(sid), name: getLdapAttribute(entry, "cn") }] : [];
 };
 
 export const readAccountDisabledFlag = (userAccountControl: string) => {
@@ -424,82 +222,6 @@ export type TLdapPasswordModifyTrace = {
   ) => void;
 };
 
-const resolveReferralTarget = (referralErr: LdapReferralError): TReferralTarget | null => {
-  if (referralErr.referrals.length > 0) {
-    const target = extractHostFromReferralUrl(referralErr.referrals[0]);
-    if (target) return { target, source: "referral URL" };
-  }
-
-  const domainFromDn = extractDomainFromDN(referralErr.dn);
-  if (domainFromDn) return { target: domainFromDn, source: "matched DN" };
-
-  return null;
-};
-
-const resolveUserDn = async (client: ldap.Client, dn: string, trace: TLdapPasswordModifyTrace): Promise<string> => {
-  if (DistinguishedNameRegex.test(dn)) return dn;
-
-  const opts: ldap.SearchOptions = {
-    filter: `(userPrincipalName=${dn})`,
-    scope: "sub",
-    attributes: ["dn"]
-  };
-
-  const searchBase = dn
-    .split("@")[1]
-    .split(".")
-    .map((dc) => `dc=${dc}`)
-    .join(",");
-
-  return new Promise((resolve, reject) => {
-    const handleSearchError = (error: Error) => {
-      if (isLdapReferral(error)) {
-        const ldapErr = error as Partial<LdapReferralError> & Error;
-        // Search referrals from AD often have an empty matchedDN.
-        // Set dn to the search base so extractDomainFromDN has a fallback.
-        if (!ldapErr.dn) {
-          (ldapErr as { dn: string }).dn = searchBase;
-        }
-        if (!Array.isArray((ldapErr as { referrals?: unknown }).referrals)) {
-          (ldapErr as { referrals: string[] }).referrals = [];
-        }
-        (ldapErr as { referralSource: string }).referralSource = "search";
-        trace.onSearchReferral?.(ldapErr as LdapReferralError, { searchBase, upn: dn });
-        reject(error);
-        return;
-      }
-
-      trace.onResolveDnError?.(error);
-      reject(new Error(`Provider Resolve DN Error: ${error.message}`));
-    };
-
-    client.search(searchBase, opts, (err, res) => {
-      if (err) {
-        handleSearchError(err);
-        return;
-      }
-
-      let userDn: string | null = null;
-
-      res.on("searchEntry", (entry) => {
-        userDn = entry.objectName;
-      });
-
-      res.on("error", (error) => {
-        handleSearchError(error);
-      });
-
-      res.on("end", () => {
-        if (userDn) {
-          resolve(userDn);
-        } else {
-          reject(new Error(`Unable to resolve DN for ${dn}.`));
-        }
-      });
-    });
-  });
-};
-
 export type TLdapClientDeps = {
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
@@ -510,6 +232,286 @@ export class LdapClient {
     private readonly connection: TLdapConnectionConfig,
     private readonly deps: TLdapClientDeps
   ) {}
+
+  /**
+   * Extracts the hostname from an LDAP referral URL.
+   * e.g. "ldap://dc2.americas.test.com:389/CN=user,DC=americas,DC=test,DC=com" → "dc2.americas.test.com"
+   */
+  private static extractHostFromReferralUrl(referralUrl: string): string | null {
+    try {
+      const url = new URL(referralUrl);
+      return url.hostname || null;
+    } catch {
+      return null;
+    }
+  }
+
+  private static parseLdapUrl(url: string): { protocol: string; host: string; port: number } {
+    const urlObj = new URL(url);
+    const isSSL = urlObj.protocol === "ldaps:";
+    const defaultPort = isSSL ? 636 : 389;
+
+    return {
+      protocol: urlObj.protocol.replace(":", ""),
+      host: urlObj.hostname,
+      port: urlObj.port ? parseInt(urlObj.port, 10) : defaultPort
+    };
+  }
+
+  private static constructLdapUrl(protocol: string, host: string, port: number): string {
+    return `${protocol}://${host}:${port}`;
+  }
+
+  /**
+   * Normalizes an LDAP URL to always include an explicit port.
+   * e.g. "ldaps://dc1.test.com" → "ldaps://dc1.test.com:636"
+   */
+  private static normalizeLdapUrl(url: string): string {
+    const { protocol, host, port } = LdapClient.parseLdapUrl(url);
+    return LdapClient.constructLdapUrl(protocol, host, port);
+  }
+
+  /**
+   * Extracts the root domain (last two labels) from a hostname.
+   * e.g. "dc1.test.com" → "test.com", "americas.infisical.local" → "infisical.local"
+   * Returns null for IPs or single-label hostnames where a suffix check isn't meaningful.
+   */
+  private static getRootDomain(hostname: string): string | null {
+    const parts = hostname.split(".");
+    if (parts.length < 2) return null;
+    if (isIP(hostname) !== 0) return null;
+    return parts.slice(-2).join(".").toLowerCase();
+  }
+
+  /**
+   * Constructs a new LDAP URL targeting a different domain/host,
+   * preserving the protocol and port from the original URL.
+   *
+   * Validates that the target domain shares the same root domain as the original
+   * host to prevent credential forwarding to attacker-controlled servers via
+   * a crafted referral response.
+   */
+  private static buildReferralUrl(originalUrl: string, targetDomain: string): string {
+    const { protocol, host, port } = LdapClient.parseLdapUrl(originalUrl);
+
+    if (isIP(targetDomain) !== 0) {
+      throw new Error(
+        `Referral target '${targetDomain}' is an IP address — legitimate AD referrals use FQDNs. Refusing to forward credentials`
+      );
+    }
+
+    const originalRoot = LdapClient.getRootDomain(host);
+    const targetRoot = LdapClient.getRootDomain(targetDomain);
+
+    if (!originalRoot) {
+      throw new Error(
+        `Cannot validate referral domain boundary — original LDAP URL '${host}' is not a FQDN. Refusing to forward credentials to '${targetDomain}'`
+      );
+    } else if (!targetRoot || originalRoot !== targetRoot) {
+      throw new Error(
+        `Referral domain '${targetDomain}' is outside the trust boundary of '${host}' — refusing to forward credentials`
+      );
+    }
+
+    return LdapClient.constructLdapUrl(protocol, targetDomain, port);
+  }
+
+  private static setupLdapClientHandlers<T>(
+    client: ldap.Client,
+    dn: string,
+    password: string,
+    onSuccess: (client: ldap.Client) => T | Promise<T>
+  ): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const handleError = (errorType: string, err: Error) => {
+        logger.error(err, errorType);
+        client.destroy();
+        reject(new Error(`${errorType.replace("LDAP ", "")} - ${err.message}`));
+      };
+
+      client.on("error", (err: Error) => handleError("LDAP Error", err));
+      client.on("connectError", (err: Error) => handleError("LDAP Connection Error", err));
+      client.on("connectRefused", (err: Error) => handleError("LDAP Connection Refused", err));
+      client.on("connectTimeout", (err: Error) => handleError("LDAP Connection Timeout", err));
+
+      client.on("connect", () => {
+        client.bind(dn, password, (err) => {
+          if (err) {
+            logger.error(err, "LDAP Bind Error");
+            client.destroy();
+            reject(new Error(`Bind Error: ${err.message}`));
+            return;
+          }
+
+          try {
+            const result = onSuccess(client);
+            if (result instanceof Promise) {
+              result.then((value) => resolve(value)).catch(reject);
+            } else {
+              resolve(result);
+            }
+          } catch (error) {
+            reject(error);
+          }
+        });
+      });
+    });
+  }
+
+  private static searchDirectory(
+    client: ldap.Client,
+    baseDN: string,
+    options: Pick<TLdapSearchOptions, "filter" | "attributes" | "scope" | "sizeLimit">
+  ) {
+    return searchLdap(client, {
+      ...options,
+      baseDN,
+      timeLimitSeconds: LDAP_SEARCH_TIME_LIMIT_SECONDS,
+      acceptSizeLimitExceeded: true,
+      mapError: mapDirectorySearchError(LDAP_SEARCH_TIME_LIMIT_SECONDS)
+    });
+  }
+
+  private static async readNetbiosDomainName(client: ldap.Client, baseDN: string): Promise<string | null> {
+    const entries = await LdapClient.searchDirectory(client, `CN=Partitions,CN=Configuration,${baseDN}`, {
+      filter: `(&(objectClass=crossRef)(nETBIOSName=*)(nCName=${escapeLdapFilterValue(baseDN)}))`,
+      attributes: ["nETBIOSName"],
+      sizeLimit: 1
+    });
+
+    return entries.length ? getLdapAttribute(entries[0], "nETBIOSName") || null : null;
+  }
+
+  private static async readDefaultNamingContext(client: ldap.Client): Promise<string | null> {
+    const entries = await LdapClient.searchDirectory(client, "", {
+      filter: "(objectClass=*)",
+      attributes: ["defaultNamingContext"],
+      scope: "base",
+      sizeLimit: 1
+    });
+
+    return entries.length ? getLdapAttribute(entries[0], "defaultNamingContext") || null : null;
+  }
+
+  private static netbiosFromBaseDN(baseDN: string): string {
+    return baseDN.split(",")[0]?.split("=")[1]?.toUpperCase() || "";
+  }
+
+  private static async readAccountName(client: ldap.Client, dn: string): Promise<string | null> {
+    const entries = await LdapClient.searchDirectory(client, dn, {
+      filter: "(objectClass=*)",
+      attributes: ["sAMAccountName"],
+      scope: "base",
+      sizeLimit: 1
+    });
+
+    return entries.length ? getLdapAttribute(entries[0], "sAMAccountName") || null : null;
+  }
+
+  private static async readAccountNameByUpn(client: ldap.Client, baseDN: string, upn: string): Promise<string | null> {
+    const entries = await LdapClient.searchDirectory(client, baseDN, {
+      filter: `(&(objectCategory=person)(userPrincipalName=${escapeLdapFilterValue(upn)}))`,
+      attributes: ["sAMAccountName"],
+      sizeLimit: 1
+    });
+
+    return entries.length ? getLdapAttribute(entries[0], "sAMAccountName") || null : null;
+  }
+
+  private static buildHostLoginFingerprint(config: TLdapConnectionConfig) {
+    return [
+      config.orgId,
+      config.credentials.dn.trim().toLowerCase(),
+      config.credentials.url.trim().toLowerCase(),
+      config.gatewayId ?? "",
+      config.gatewayPoolId ?? ""
+    ].join("|");
+  }
+
+  private static toDirectoryGroup(entry: ldap.SearchEntry): TDirectoryGroup[] {
+    const sid = getLdapAttributeBuffer(entry, "objectSid");
+    return sid ? [{ sid: sidBufferToString(sid), name: getLdapAttribute(entry, "cn") }] : [];
+  }
+
+  private static resolveReferralTarget(referralErr: LdapReferralError): TReferralTarget | null {
+    if (referralErr.referrals.length > 0) {
+      const target = LdapClient.extractHostFromReferralUrl(referralErr.referrals[0]);
+      if (target) return { target, source: "referral URL" };
+    }
+
+    const domainFromDn = extractDomainFromDN(referralErr.dn);
+    if (domainFromDn) return { target: domainFromDn, source: "matched DN" };
+
+    return null;
+  }
+
+  private static async resolveUserDn(
+    client: ldap.Client,
+    dn: string,
+    trace: TLdapPasswordModifyTrace
+  ): Promise<string> {
+    if (DistinguishedNameRegex.test(dn)) return dn;
+
+    const opts: ldap.SearchOptions = {
+      filter: `(userPrincipalName=${dn})`,
+      scope: "sub",
+      attributes: ["dn"]
+    };
+
+    const searchBase = dn
+      .split("@")[1]
+      .split(".")
+      .map((dc) => `dc=${dc}`)
+      .join(",");
+
+    return new Promise((resolve, reject) => {
+      const handleSearchError = (error: Error) => {
+        if (isLdapReferral(error)) {
+          const ldapErr = error as Partial<LdapReferralError> & Error;
+          // Search referrals from AD often have an empty matchedDN.
+          // Set dn to the search base so extractDomainFromDN has a fallback.
+          if (!ldapErr.dn) {
+            (ldapErr as { dn: string }).dn = searchBase;
+          }
+          if (!Array.isArray((ldapErr as { referrals?: unknown }).referrals)) {
+            (ldapErr as { referrals: string[] }).referrals = [];
+          }
+          (ldapErr as { referralSource: string }).referralSource = "search";
+          trace.onSearchReferral?.(ldapErr as LdapReferralError, { searchBase, upn: dn });
+          reject(error);
+          return;
+        }
+
+        trace.onResolveDnError?.(error);
+        reject(new Error(`Provider Resolve DN Error: ${error.message}`));
+      };
+
+      client.search(searchBase, opts, (err, res) => {
+        if (err) {
+          handleSearchError(err);
+          return;
+        }
+
+        let userDn: string | null = null;
+
+        res.on("searchEntry", (entry) => {
+          userDn = entry.objectName;
+        });
+
+        res.on("error", (error) => {
+          handleSearchError(error);
+        });
+
+        res.on("end", () => {
+          if (userDn) {
+            resolve(userDn);
+          } else {
+            reject(new Error(`Unable to resolve DN for ${dn}.`));
+          }
+        });
+      });
+    });
+  }
 
   /** Binds directly to the directory, without a gateway. The caller destroys the client. */
   async connect() {
@@ -534,13 +536,13 @@ export class LdapClient {
         : undefined
     });
 
-    return setupLdapClientHandlers<ldap.Client>(client, dn, password, (ldapClient) => ldapClient);
+    return LdapClient.setupLdapClientHandlers<ldap.Client>(client, dn, password, (ldapClient) => ldapClient);
   }
 
   async execute<T>(operation: (client: ldap.Client) => Promise<T>): Promise<T> {
     const { gatewayConnectionService } = this.deps;
     const { credentials } = this.connection;
-    const { protocol, host, port } = parseLdapUrl(credentials.url);
+    const { protocol, host, port } = LdapClient.parseLdapUrl(credentials.url);
     const appCfg = getConfig();
     const gatewayId = await resolveRequestGatewayId("LDAP", this.connection, this.deps);
 
@@ -558,7 +560,7 @@ export class LdapClient {
 
       return gatewayConnectionService.withProxy(
         async (proxyPort) => {
-          const proxyUrl = constructLdapUrl(protocol, "localhost", proxyPort);
+          const proxyUrl = LdapClient.constructLdapUrl(protocol, "localhost", proxyPort);
           const isSSL = protocol === "ldaps";
 
           const client = ldap.createClient({
@@ -576,13 +578,18 @@ export class LdapClient {
               : undefined
           });
 
-          return setupLdapClientHandlers<T>(client, credentials.dn, credentials.password, async (ldapClient) => {
-            try {
-              return await operation(ldapClient);
-            } finally {
-              ldapClient.destroy();
+          return LdapClient.setupLdapClientHandlers<T>(
+            client,
+            credentials.dn,
+            credentials.password,
+            async (ldapClient) => {
+              try {
+                return await operation(ldapClient);
+              } finally {
+                ldapClient.destroy();
+              }
             }
-          });
+          );
         },
         {
           protocol: GatewayProxyProtocol.Tcp,
@@ -645,7 +652,7 @@ export class LdapClient {
 
     for (let hop = 0; hop <= MAX_REFERRAL_HOPS; hop += 1) {
       const currentUrl = currentConfig.credentials.url;
-      visitedUrls.add(normalizeLdapUrl(currentUrl));
+      visitedUrls.add(LdapClient.normalizeLdapUrl(currentUrl));
       try {
         // eslint-disable-next-line no-await-in-loop
         await new LdapClient(currentConfig, this.deps).modifyEntry(dn, changes, trace);
@@ -668,7 +675,7 @@ export class LdapClient {
           );
         }
 
-        const resolved = resolveReferralTarget(caughtErr);
+        const resolved = LdapClient.resolveReferralTarget(caughtErr);
         trace.onReferral?.(caughtErr, { hop: hop + 1, resolved, currentUrl });
 
         if (!resolved) {
@@ -677,7 +684,7 @@ export class LdapClient {
           );
         }
 
-        referredUrl = buildReferralUrl(credentials.url, resolved.target);
+        referredUrl = LdapClient.buildReferralUrl(credentials.url, resolved.target);
 
         if (visitedUrls.has(referredUrl)) {
           trace.onReferralLoop?.(caughtErr, { referredUrl, visitedUrls: [...visitedUrls], resolved });
@@ -765,7 +772,7 @@ export class LdapClient {
     });
 
     return {
-      groups: entries.slice(0, DIRECTORY_GROUP_LIST_LIMIT).flatMap(toDirectoryGroup),
+      groups: entries.slice(0, DIRECTORY_GROUP_LIST_LIMIT).flatMap((entry) => LdapClient.toDirectoryGroup(entry)),
       isTruncated: entries.length > DIRECTORY_GROUP_LIST_LIMIT
     };
   }
@@ -781,7 +788,9 @@ export class LdapClient {
       attributes: ["cn", "objectSid"],
       sizeLimit: sids.length
     });
-    const namesBySid = new Map(entries.flatMap(toDirectoryGroup).map((group) => [group.sid, group.name]));
+    const namesBySid = new Map(
+      entries.flatMap((entry) => LdapClient.toDirectoryGroup(entry)).map((group) => [group.sid, group.name])
+    );
 
     return Object.fromEntries(sids.map((sid) => [sid, namesBySid.get(sid) ?? null]));
   }
@@ -791,12 +800,12 @@ export class LdapClient {
 
     return this.execute(async (client) => {
       const baseDN =
-        (await readDefaultNamingContext(client).catch((err: unknown) => {
+        (await LdapClient.readDefaultNamingContext(client).catch((err: unknown) => {
           logger.warn({ err }, `Unable to read the directory's naming context [domain=${domainFqdn}]`);
           return null;
         })) ?? buildDomainBaseDN(domainFqdn);
 
-      const [computer] = await searchDirectory(client, baseDN, {
+      const [computer] = await LdapClient.searchDirectory(client, baseDN, {
         filter: new ldap.AndFilter({
           filters: [
             new ldap.EqualityFilter({ attribute: "objectCategory", value: "computer" }),
@@ -809,7 +818,7 @@ export class LdapClient {
       const distinguishedName = computer ? getLdapAttribute(computer, "distinguishedName") : "";
       if (!distinguishedName) return null;
 
-      const [groups] = await searchDirectory(client, distinguishedName, {
+      const [groups] = await LdapClient.searchDirectory(client, distinguishedName, {
         filter: "(objectClass=*)",
         attributes: ["tokenGroups"],
         scope: "base",
@@ -833,7 +842,7 @@ export class LdapClient {
       await this.execute(async (client) => {
         let userDn: string;
         try {
-          userDn = await resolveUserDn(client, dn, trace);
+          userDn = await LdapClient.resolveUserDn(client, dn, trace);
         } catch (getDnErr) {
           if (isLdapReferralError(getDnErr)) {
             trace.onSearchReferralCaptured?.(getDnErr, { url });
@@ -881,7 +890,7 @@ export class LdapClient {
   private async resolveHostLogin(keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">): Promise<string> {
     const { username } = await withCache<TLdapHostLogin>({
       keyStore,
-      key: KeyStorePrefixes.LdapHostLogin(buildHostLoginFingerprint(this.connection)),
+      key: KeyStorePrefixes.LdapHostLogin(LdapClient.buildHostLoginFingerprint(this.connection)),
       ttlSeconds: (result) =>
         result.isGuessed ? KeyStoreTtls.LdapGuessedHostLoginInSeconds : KeyStoreTtls.LdapHostLoginInSeconds,
       fetcher: () => this.resolveHostLoginFromDirectory()
@@ -897,25 +906,25 @@ export class LdapClient {
 
     const resolved = await this.execute(async (client) => {
       const baseDN =
-        (await readDefaultNamingContext(client).catch((err: unknown) => {
+        (await LdapClient.readDefaultNamingContext(client).catch((err: unknown) => {
           logger.warn({ err }, `Unable to read the directory's naming context [domain=${domainFqdn}]`);
           return null;
         })) ?? fallbackBaseDN;
 
       const [resolvedAccountName, netbiosDomainName] = await Promise.all([
         accountName
-          ? readAccountNameByUpn(client, baseDN, credentials.dn).catch((err: unknown) => {
+          ? LdapClient.readAccountNameByUpn(client, baseDN, credentials.dn).catch((err: unknown) => {
               logger.warn(
                 { err },
                 `Unable to read the account name for the bind UPN, using its local part [domain=${domainFqdn}]`
               );
               return null;
             })
-          : readAccountName(client, credentials.dn).catch((err: unknown) => {
+          : LdapClient.readAccountName(client, credentials.dn).catch((err: unknown) => {
               logger.warn({ err }, `Unable to read the account name from the directory [domain=${domainFqdn}]`);
               return null;
             }),
-        readNetbiosDomainName(client, baseDN).catch((err: unknown) => {
+        LdapClient.readNetbiosDomainName(client, baseDN).catch((err: unknown) => {
           logger.warn({ err }, `Unable to read the NetBIOS domain name from the directory [domain=${domainFqdn}]`);
           return null;
         })
@@ -932,7 +941,7 @@ export class LdapClient {
     }
 
     return {
-      username: `${resolved.netbiosDomainName ?? netbiosFromBaseDN(resolved.baseDN) ?? netbiosFromDomainFqdn(domainFqdn)}\\${loginAccountName}`,
+      username: `${resolved.netbiosDomainName ?? LdapClient.netbiosFromBaseDN(resolved.baseDN) ?? netbiosFromDomainFqdn(domainFqdn)}\\${loginAccountName}`,
       isGuessed: !resolved.netbiosDomainName || !resolved.resolvedAccountName
     };
   }
@@ -943,12 +952,12 @@ export class LdapClient {
 
     return this.execute(async (client) => {
       const baseDN =
-        (await readDefaultNamingContext(client).catch((err: unknown) => {
+        (await LdapClient.readDefaultNamingContext(client).catch((err: unknown) => {
           logger.warn({ err }, `Unable to read the directory's naming context [domain=${domainFqdn}]`);
           return null;
         })) ?? fallbackBaseDN;
 
-      return searchDirectory(client, baseDN, options);
+      return LdapClient.searchDirectory(client, baseDN, options);
     });
   }
 }

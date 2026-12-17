@@ -29,49 +29,6 @@ export const railwayConnectionOption = () => {
   };
 };
 
-function railwayAuthHeaders(method: RailwayConnectionMethod, token: string): Record<string, string> {
-  switch (method) {
-    case RailwayConnectionMethod.AccountToken:
-    case RailwayConnectionMethod.TeamToken:
-      return {
-        Authorization: token
-      };
-    case RailwayConnectionMethod.ProjectToken:
-      return {
-        "Project-Access-Token": token
-      };
-    default:
-      throw new Error(`Unsupported Railway connection method`);
-  }
-}
-
-function railwayRatelimiter(headers: AxiosResponse["headers"]): {
-  isRatelimited: boolean;
-  maxAttempts: number;
-  wait: () => Promise<void>;
-} {
-  const retryAfter: number | undefined = headers["Retry-After"] as number | undefined;
-  const requestsLeft = parseInt(headers["X-RateLimit-Remaining"] as string, 10);
-  const limitResetAt = headers["X-RateLimit-Reset"] as string;
-
-  const now = +new Date();
-  const nextReset = +new Date(limitResetAt);
-
-  const remaining = Math.max(0, nextReset - now);
-
-  const wait = () => {
-    return new Promise<void>((res) => {
-      setTimeout(res, remaining);
-    });
-  };
-
-  return {
-    isRatelimited: Boolean(retryAfter || requestsLeft === 0),
-    wait,
-    maxAttempts: 3
-  };
-}
-
 // One Axios instance serves every Railway connection; the per-connection token goes in each request's headers
 const railwayRequestClient = createRequestClient({
   method: "POST",
@@ -138,7 +95,7 @@ export class RailwayClient {
 
     const response = await railwayRequestClient.request<T>({
       data: body,
-      headers: railwayAuthHeaders(this.connection.method, this.connection.credentials.apiToken)
+      headers: RailwayClient.railwayAuthHeaders(this.connection.method, this.connection.credentials.apiToken)
     });
 
     const { errors } = response.data;
@@ -147,7 +104,7 @@ export class RailwayClient {
       throw new AxiosError(errors[0].message);
     }
 
-    const limiter = railwayRatelimiter(response.headers);
+    const limiter = RailwayClient.railwayRatelimiter(response.headers);
 
     if (limiter.isRatelimited && retryAttempt <= limiter.maxAttempts) {
       await limiter.wait();
@@ -155,6 +112,49 @@ export class RailwayClient {
     }
 
     return response.data.data;
+  }
+
+  private static railwayAuthHeaders(method: RailwayConnectionMethod, token: string): Record<string, string> {
+    switch (method) {
+      case RailwayConnectionMethod.AccountToken:
+      case RailwayConnectionMethod.TeamToken:
+        return {
+          Authorization: token
+        };
+      case RailwayConnectionMethod.ProjectToken:
+        return {
+          "Project-Access-Token": token
+        };
+      default:
+        throw new Error(`Unsupported Railway connection method`);
+    }
+  }
+
+  private static railwayRatelimiter(headers: AxiosResponse["headers"]): {
+    isRatelimited: boolean;
+    maxAttempts: number;
+    wait: () => Promise<void>;
+  } {
+    const retryAfter: number | undefined = headers["Retry-After"] as number | undefined;
+    const requestsLeft = parseInt(headers["X-RateLimit-Remaining"] as string, 10);
+    const limitResetAt = headers["X-RateLimit-Reset"] as string;
+
+    const now = +new Date();
+    const nextReset = +new Date(limitResetAt);
+
+    const remaining = Math.max(0, nextReset - now);
+
+    const wait = () => {
+      return new Promise<void>((res) => {
+        setTimeout(res, remaining);
+      });
+    };
+
+    return {
+      isRatelimited: Boolean(retryAfter || requestsLeft === 0),
+      wait,
+      maxAttempts: 3
+    };
   }
 
   private healthcheck() {
