@@ -104,3 +104,35 @@ describe("codeSigningApprovalResourceFactory.canAccess", () => {
     });
   });
 });
+
+describe("codeSigningApprovalResourceFactory.assertCanWithdraw", () => {
+  const resource = codeSigningApprovalResourceFactory({
+    projectPermissionService: { getProjectPermission: vi.fn() }
+  });
+  const now = new Date("2026-06-01T00:00:00Z");
+
+  it("allows withdrawing a pending request or an approved one with access left", () => {
+    expect(() =>
+      resource.assertCanWithdraw!({ request: { id: "r", status: "pending" } as never, activeGrants: [], now })
+    ).not.toThrow();
+    expect(() =>
+      resource.assertCanWithdraw!({
+        request: { id: "r", status: "approved" } as never,
+        activeGrants: [{ status: "active", expiresAt: new Date("2026-06-02T00:00:00Z") }] as never,
+        now
+      })
+    ).not.toThrow();
+  });
+
+  it("refuses an approved request whose access already ended", () => {
+    expect(() =>
+      resource.assertCanWithdraw!({
+        request: { id: "r-1", status: "approved" } as never,
+        activeGrants: [{ status: "active", expiresAt: new Date("2026-05-01T00:00:00Z") }] as never,
+        now
+      })
+    ).toThrow(
+      "Request 'r-1' has no signing access left to revoke. Its access already expired, was revoked, or was never approved."
+    );
+  });
+});

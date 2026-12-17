@@ -1,11 +1,17 @@
-import { RESOURCE_SCOPE, ResourceMembershipRole, ResourceType, TApprovalRequestGrants } from "@app/db/schemas";
+import { RESOURCE_SCOPE, ResourceMembershipRole, ResourceType } from "@app/db/schemas";
 import {
   SignerPermissionActions,
   SignerPermissionSub,
   TSignerPermissionService
 } from "@app/domains/certificates/code-signing/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { TApprovalRequestService } from "@app/domains/platform/approvals/ce/module";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import {
+  TApprovalGrantService,
+  TApprovalPolicyService,
+  TApprovalReads,
+  TApprovalRequestService
+} from "@app/domains/platform/approvals/ce/module";
 import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
@@ -14,17 +20,10 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
 
 import {
-  TApprovalPolicyDALFactory,
-  TApprovalPolicyStepApproversDALFactory,
-  TApprovalPolicyStepsDALFactory
-} from "../approval-policy/approval-policy-dal";
-import {
   ApprovalPolicyScope,
   ApprovalPolicyType,
-  ApprovalRequestGrantStatus,
   ApprovalRequestStatus
 } from "../approval-policy/approval-policy-enums";
-import { TApprovalRequestDALFactory, TApprovalRequestGrantsDALFactory } from "../approval-policy/approval-request-dal";
 import { CodeSigningScopeField } from "../approval-policy/code-signing/code-signing-policy-enums";
 import { normalizeCodeSigningScope } from "../approval-policy/code-signing/code-signing-policy-fns";
 import {
@@ -36,9 +35,8 @@ import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TUserDALFactory } from "../user/user-dal";
 import { TSignerDALFactory } from "./signer-dal";
-import { assertSignerInActorOrg } from "./signer-fns";
+import { assertSignerInActorOrg, toSignerPolicySteps } from "./signer-fns";
 import { TSignerRequestDALFactory } from "./signer-request-dal";
-import { isSignerRequestRevocable } from "./signer-request-fns";
 import {
   TGetSignerPolicyDTO,
   TListSignerRequestsDTO,
@@ -51,22 +49,14 @@ import {
 
 type TSignerPolicyServiceFactoryDep = {
   signerDAL: Pick<TSignerDALFactory, "findByIdWithOwnerOrgId">;
-  approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findById" | "updateById" | "findStepsByPolicyId">;
-  approvalPolicyStepsDAL: Pick<TApprovalPolicyStepsDALFactory, "create" | "delete" | "find">;
-  approvalPolicyStepApproversDAL: Pick<TApprovalPolicyStepApproversDALFactory, "create" | "delete">;
-  approvalRequestDAL: Pick<
-    TApprovalRequestDALFactory,
-    "create" | "find" | "findById" | "findByIdForUpdate" | "findStepsByRequestId" | "updateById" | "transaction"
-  >;
   signerRequestDAL: TSignerRequestDALFactory;
-  approvalRequestGrantsDAL: Pick<
-    TApprovalRequestGrantsDALFactory,
-    "create" | "find" | "findByIdForUpdate" | "updateById"
-  >;
   membershipDAL: Pick<TMembershipDALFactory, "find" | "transaction">;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "find">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
-  approvalRequestService: Pick<TApprovalRequestService, "createRequestFromPolicy">;
+  approvalPolicyService: Pick<TApprovalPolicyService, "within">;
+  approvalRequestService: Pick<TApprovalRequestService, "createRequestFromPolicy" | "preApprove">;
+  approvalGrantService: Pick<TApprovalGrantService, "withdrawRequest">;
+  approvalReads: Pick<TApprovalReads, "findPolicy" | "findRequest" | "listPendingRequests">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
   userDAL: Pick<TUserDALFactory, "findById" | "find">;
   machineIdentityService: Pick<TIdentityService, "findById">;
@@ -123,16 +113,14 @@ const $resolveRequestedScope = (
 
 export const signerPolicyServiceFactory = ({
   signerDAL,
-  approvalPolicyDAL,
-  approvalPolicyStepsDAL,
-  approvalPolicyStepApproversDAL,
-  approvalRequestDAL,
   signerRequestDAL,
-  approvalRequestGrantsDAL,
   membershipDAL,
   membershipRoleDAL,
   userGroupMembershipDAL,
+  approvalPolicyService,
   approvalRequestService,
+  approvalGrantService,
+  approvalReads,
   identityGroupMembershipDAL,
   userDAL,
   machineIdentityService,
@@ -219,6 +207,7 @@ export const signerPolicyServiceFactory = ({
 
   const $findDuplicatePendingRequest = async ({
     policyId,
+    projectId,
     signerId,
     actor,
     scope,
@@ -226,22 +215,27 @@ export const signerPolicyServiceFactory = ({
     effectiveWindowDuration
   }: {
     policyId: string;
+    projectId: string;
     signerId: string;
     actor: TActorContext;
     scope: TCodeSigningScope;
     effectiveSignings?: number;
     effectiveWindowDuration?: string;
   }) => {
-    const isHumanRequester = actor.principal.type === ActorType.USER;
-    const pendingRequests = await approvalRequestDAL.find({
-      policyId,
-      status: ApprovalRequestStatus.Pending,
-      scopeType: ApprovalPolicyScope.Signer,
-      scopeId: signerId,
-      ...(isHumanRequester ? { requesterId: actor.principal.id } : { machineIdentityId: actor.principal.id })
+    const pendingRequests = await approvalReads.listPendingRequests({
+      type: ApprovalPolicyType.CertCodeSigning,
+      projectId,
+      requester: { id: actor.principal.id, isMachineIdentity: actor.principal.type !== ActorType.USER }
     });
 
     return pendingRequests.find((request) => {
+      if (
+        request.policyId !== policyId ||
+        request.scopeType !== ApprovalPolicyScope.Signer ||
+        request.scopeId !== signerId
+      ) {
+        return false;
+      }
       const requestData = (request.requestData as { requestData?: TCodeSigningRequestData } | null)?.requestData;
       const pendingScope = requestData?.scope;
       if (!pendingScope) return false;
@@ -306,17 +300,21 @@ export const signerPolicyServiceFactory = ({
     if (!signer.approvalPolicyId) {
       throw new NotFoundError({ message: `Signer '${signer.name}' has no approval policy.` });
     }
-    const policy = await approvalPolicyDAL.findById(signer.approvalPolicyId);
+    const policy = await approvalReads.findPolicy(signer.approvalPolicyId);
     if (!policy) {
       throw new NotFoundError({ message: `Policy for signer '${signer.name}' has been removed.` });
     }
-    const steps = await approvalPolicyDAL.findStepsByPolicyId(policy.id);
     const blob = (policy.constraints as TConstraintsBlob) ?? {};
     return {
       id: policy.id,
       signerId: signer.id,
-      hasSteps: steps.length > 0,
-      steps,
+      hasSteps: policy.steps.length > 0,
+      steps: policy.steps.map((step) => ({
+        requiredApprovals: step.requiredApprovals,
+        approvers: step.approvers,
+        ...(step.name ? { name: step.name } : {}),
+        ...(typeof step.notifyApprovers === "boolean" ? { notifyApprovers: step.notifyApprovers } : {})
+      })),
       constraints: {
         maxSignings: blob.constraints?.maxSignings ?? null,
         maxWindowDuration: blob.constraints?.maxWindowDuration ?? null
@@ -443,40 +441,13 @@ export const signerPolicyServiceFactory = ({
     const policyId = signer.approvalPolicyId;
 
     await membershipDAL.transaction(async (tx) => {
-      const existingSteps = await approvalPolicyStepsDAL.find({ policyId }, { tx });
-      if (existingSteps.length > 0) {
-        await approvalPolicyStepApproversDAL.delete({ $in: { policyStepId: existingSteps.map((s) => s.id) } }, tx);
-        await approvalPolicyStepsDAL.delete({ $in: { id: existingSteps.map((s) => s.id) } }, tx);
-      }
-
-      for (const step of dto.steps) {
-        // eslint-disable-next-line no-await-in-loop
-        const created = await approvalPolicyStepsDAL.create(
-          {
-            policyId,
-            stepNumber: step.stepNumber,
-            name: step.name?.trim() || null,
-            requiredApprovals: step.requiredApprovals
-          },
-          tx
-        );
-        for (const userId of step.approverUserIds) {
-          // eslint-disable-next-line no-await-in-loop
-          await approvalPolicyStepApproversDAL.create({ policyStepId: created.id, userId }, tx);
-        }
-        for (const groupId of step.approverGroupIds ?? []) {
-          // eslint-disable-next-line no-await-in-loop
-          await approvalPolicyStepApproversDAL.create({ policyStepId: created.id, groupId }, tx);
-        }
-      }
-
-      const blob: TConstraintsBlob = {
+      await approvalPolicyService.within(sealKnexTransaction(tx)).changeScopePolicyRules(policyId, {
+        steps: toSignerPolicySteps(dto.steps),
         constraints: {
           maxSignings: effectiveConstraints.maxSignings ?? null,
           maxWindowDuration: effectiveConstraints.maxWindowDuration ?? null
         }
-      };
-      await approvalPolicyDAL.updateById(policyId, { constraints: blob }, tx);
+      });
     });
 
     return getPolicy({
@@ -537,8 +508,8 @@ export const signerPolicyServiceFactory = ({
         message: "This signer does not require approval."
       });
     }
-    const steps = await approvalPolicyDAL.findStepsByPolicyId(signer.approvalPolicyId);
-    if (steps.length === 0) {
+    const policy = await approvalReads.findPolicy(signer.approvalPolicyId);
+    if (!policy || policy.steps.length === 0) {
       throw new BadRequestError({
         message: "This signer does not require approval. You can sign directly."
       });
@@ -546,11 +517,6 @@ export const signerPolicyServiceFactory = ({
 
     if (!dto.requestedSignings && !dto.requestedWindowDuration) {
       throw new BadRequestError({ message: "Provide at least one of requestedSignings or requestedWindowDuration." });
-    }
-
-    const policy = await approvalPolicyDAL.findById(signer.approvalPolicyId);
-    if (!policy) {
-      throw new NotFoundError({ message: `Policy for signer '${signer.name}' has been removed.` });
     }
 
     const { effectiveSignings, effectiveWindowDuration } = $resolveRequestEffectiveLimits(policy.constraints, {
@@ -562,15 +528,14 @@ export const signerPolicyServiceFactory = ({
     if (scope) {
       const duplicate = await $findDuplicatePendingRequest({
         policyId: policy.id,
+        projectId: signer.projectId,
         signerId: signer.id,
         actor: dto.actor,
         scope,
         effectiveSignings,
         effectiveWindowDuration
       });
-      if (duplicate) {
-        return { ...duplicate, steps: await approvalRequestDAL.findStepsByRequestId(duplicate.id) };
-      }
+      if (duplicate) return duplicate;
     }
 
     const requester = await $resolveActorDisplay({
@@ -587,12 +552,7 @@ export const signerPolicyServiceFactory = ({
         type: ApprovalPolicyType.CertCodeSigning,
         scopeType: ApprovalPolicyScope.Signer,
         scopeId: signer.id,
-        steps: steps.map((step) => ({
-          name: step.name ?? null,
-          requiredApprovals: step.requiredApprovals,
-          notifyApprovers: step.notifyApprovers ?? null,
-          approvers: step.approvers
-        }))
+        steps: policy.steps
       },
       requestData: {
         signerId: signer.id,
@@ -610,12 +570,7 @@ export const signerPolicyServiceFactory = ({
       requesterEmail: requester.email
     });
 
-    // The route has no response schema, so return the stored row and steps as the duplicate branch does. Read in a
-    // transaction, which goes to the primary: the replica may not have the request yet.
-    return approvalRequestDAL.transaction(async (tx) => ({
-      ...(await approvalRequestDAL.findById(request.id, tx)),
-      steps: await approvalRequestDAL.findStepsByRequestId(request.id, tx)
-    }));
+    return request;
   };
 
   const preApproveSigning = async (dto: TPreApproveSigningDTO) => {
@@ -634,7 +589,7 @@ export const signerPolicyServiceFactory = ({
         message: `Signer '${signer.name}' has no approval policy.`
       });
     }
-    const policy = await approvalPolicyDAL.findById(signer.approvalPolicyId);
+    const policy = await approvalReads.findPolicy(signer.approvalPolicyId);
     if (!policy) {
       throw new NotFoundError({ message: `Policy for signer '${signer.name}' has been removed.` });
     }
@@ -666,108 +621,60 @@ export const signerPolicyServiceFactory = ({
     const orgId = dto.actor.org.id;
     const windowStart = new Date();
     const windowDurationMs = effectiveWindowDuration ? $parseDurationMs(effectiveWindowDuration) : null;
-    const result = await membershipDAL.transaction(async (tx) => {
-      const request = await approvalRequestDAL.create(
-        {
-          projectId: signer.projectId,
-          organizationId: orgId,
-          policyId: signer.approvalPolicyId,
-          type: ApprovalPolicyType.CertCodeSigning,
-          status: ApprovalRequestStatus.Approved,
-          justification: dto.justification,
-          currentStep: 1,
-          requesterId: dto.granteeUserId ?? null,
-          machineIdentityId: dto.granteeIdentityId ?? null,
-          requesterName: grantee.name,
-          requesterEmail: grantee.email,
-          scopeType: ApprovalPolicyScope.Signer,
-          scopeId: signer.id,
-          requestData: {
-            version: 1,
-            requestData: {
-              signerId: signer.id,
-              signerName: signer.name,
-              approvalPolicyId: signer.approvalPolicyId,
-              justification: dto.justification,
-              requestedSignings: effectiveSignings,
-              requestedWindowDuration: effectiveWindowDuration,
-              scope
-            }
-          }
+    const {
+      request: { steps, ...request },
+      grant
+    } = await approvalRequestService.preApprove({
+      projectId: signer.projectId,
+      organizationId: orgId,
+      policy: {
+        id: policy.id,
+        type: ApprovalPolicyType.CertCodeSigning,
+        scopeType: ApprovalPolicyScope.Signer,
+        scopeId: signer.id
+      },
+      requestData: {
+        signerId: signer.id,
+        signerName: signer.name,
+        approvalPolicyId: signer.approvalPolicyId,
+        justification: dto.justification,
+        requestedSignings: effectiveSignings,
+        requestedWindowDuration: effectiveWindowDuration,
+        scope
+      },
+      justification: dto.justification,
+      requesterUserId: dto.granteeUserId ?? null,
+      machineIdentityId: dto.granteeIdentityId ?? null,
+      requesterName: grantee.name,
+      requesterEmail: grantee.email,
+      grant: {
+        attributes: {
+          signerId: signer.id,
+          signerName: signer.name,
+          maxSignings: effectiveSignings,
+          windowStart: windowDurationMs ? windowStart.toISOString() : undefined,
+          scope
         },
-        tx
-      );
-
-      const grant = await approvalRequestGrantsDAL.create(
-        {
-          projectId: signer.projectId,
-          requestId: request.id,
-          granteeUserId: dto.granteeUserId ?? null,
-          granteeMachineIdentityId: dto.granteeIdentityId ?? null,
-          status: ApprovalRequestGrantStatus.Active,
-          type: ApprovalPolicyType.CertCodeSigning,
-          attributes: {
-            signerId: signer.id,
-            signerName: signer.name,
-            maxSignings: effectiveSignings,
-            windowStart: windowDurationMs ? windowStart.toISOString() : undefined,
-            scope
-          },
-          expiresAt: windowDurationMs ? new Date(windowStart.getTime() + windowDurationMs) : null
-        },
-        tx
-      );
-
-      return { request, grant };
+        expiresAt: windowDurationMs ? new Date(windowStart.getTime() + windowDurationMs) : null
+      }
     });
 
-    return result;
+    return { request, grant };
   };
 
   const revokeRequest = async (dto: TRevokeSignerRequestDTO) => {
     const signer = await $loadSignerOrThrow(signerDAL, dto.signerId, dto.actor);
     await $assertResourcePermission(signer.id, signer.projectId, dto.actor, SignerPermissionActions.RevokeRequest);
 
-    const request = await approvalRequestDAL.findById(dto.requestId);
+    const request = await approvalReads.findRequest(dto.requestId);
     if (!request || request.scopeId !== signer.id) {
       throw new NotFoundError({ message: `Request '${dto.requestId}' not found on this signer.` });
     }
 
-    await membershipDAL.transaction(async (tx) => {
-      // Decide on rows locked in this transaction: the request read above can come from a lagging replica, and a
-      // reject or the last allowed signing can change the request or its grant while this runs.
-      const lockedRequest = await approvalRequestDAL.findByIdForUpdate(dto.requestId, tx);
-      if (!lockedRequest) {
-        throw new NotFoundError({ message: `Request '${dto.requestId}' not found on this signer.` });
-      }
-      const activeGrants = await approvalRequestGrantsDAL.find(
-        { requestId: dto.requestId, status: ApprovalRequestGrantStatus.Active },
-        { tx }
-      );
-      const grants: TApprovalRequestGrants[] = [];
-      for (const activeGrant of activeGrants) {
-        // eslint-disable-next-line no-await-in-loop
-        const lockedGrant = await approvalRequestGrantsDAL.findByIdForUpdate(activeGrant.id, tx);
-        if (lockedGrant?.status === ApprovalRequestGrantStatus.Active) grants.push(lockedGrant);
-      }
-      if (!isSignerRequestRevocable(lockedRequest, grants)) {
-        throw new BadRequestError({
-          message: `Request '${dto.requestId}' has no signing access left to revoke. Its access already expired, was revoked, or was never approved.`
-        });
-      }
-      for (const grant of grants) {
-        // eslint-disable-next-line no-await-in-loop
-        await approvalRequestGrantsDAL.updateById(
-          grant.id,
-          {
-            status: ApprovalRequestGrantStatus.Revoked,
-            revokedAt: new Date(),
-            revokedByUserId: dto.actor.principal.type === ActorType.USER ? dto.actor.principal.id : null
-          },
-          tx
-        );
-      }
-      await approvalRequestDAL.updateById(dto.requestId, { status: ApprovalRequestStatus.Cancelled }, tx);
+    await approvalGrantService.withdrawRequest(dto.requestId, {
+      policyType: ApprovalPolicyType.CertCodeSigning,
+      actorId: dto.actor.principal.id,
+      revokedByUserId: dto.actor.principal.type === ActorType.USER ? dto.actor.principal.id : null
     });
 
     return { requestId: dto.requestId };

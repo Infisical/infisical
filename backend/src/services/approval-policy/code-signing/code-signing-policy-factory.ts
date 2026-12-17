@@ -11,7 +11,9 @@ import {
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { getConfig } from "@app/lib/config/env";
+import { BadRequestError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
+import { isSignerRequestRevocable } from "@app/services/signer/signer-request-fns";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
@@ -189,5 +191,13 @@ export const codeSigningApprovalResourceFactory = ({
     }
 
     return { attributes: grantAttributes, expiresAt: expiresAt ?? null };
+  },
+
+  assertCanWithdraw: ({ request, activeGrants, now }) => {
+    if (!isSignerRequestRevocable(request, activeGrants, now)) {
+      throw new BadRequestError({
+        message: `Request '${request.id}' has no signing access left to revoke. Its access already expired, was revoked, or was never approved.`
+      });
+    }
   }
 });

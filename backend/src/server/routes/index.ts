@@ -2331,6 +2331,7 @@ export const registerRoutes = async (
     approvalPolicyService,
     approvalRequestService,
     approvalDecisionService,
+    approvalGrantService,
     approvalLifecycleService,
     approvalAccessService,
     reads: approvalReads
@@ -4213,11 +4214,10 @@ export const registerRoutes = async (
     projectDAL,
     kmsDataKeyService,
     kmsKeyService,
-    approvalPolicyDAL,
-    approvalPolicyStepsDAL,
-    approvalPolicyStepApproversDAL,
-    approvalRequestDAL,
-    approvalRequestGrantsDAL,
+    approvalPolicyService,
+    approvalGrantService,
+    approvalLifecycleService,
+    approvalReads,
     membershipDAL,
     membershipRoleDAL,
     hsmConnectorService,
@@ -4255,19 +4255,17 @@ export const registerRoutes = async (
   const signerPolicyService = signerPolicyServiceFactory({
     signerPermissionService,
     signerDAL,
-    approvalPolicyDAL,
-    approvalPolicyStepsDAL,
-    approvalPolicyStepApproversDAL,
-    approvalRequestDAL,
     signerRequestDAL,
-    approvalRequestGrantsDAL,
     membershipDAL,
     membershipRoleDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
     userDAL,
     machineIdentityService: domains.machineIdentities.identityService,
-    approvalRequestService
+    approvalPolicyService,
+    approvalRequestService,
+    approvalGrantService,
+    approvalReads
   });
 
   const pkiTemplateService = pkiTemplatesServiceFactory({
