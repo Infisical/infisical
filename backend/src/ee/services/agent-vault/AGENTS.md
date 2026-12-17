@@ -358,8 +358,9 @@ keyed by the service, so a member sets them once however many bundles give them 
 - **A session's inline service wins over a bundle service with the same name, except an override.** Resolve and
   `GET /session/services` both pick one service per name through `withoutShadowedServices`, so the agent, the proxy
   and the session logs see the same set. Use that helper in any new path that lists a session's services. An override
-  (`isOverride`) wins over an inline service of its name instead, because it only narrows a listed service's hosts and
-  the session's sender must not be able to switch it off; a mint refuses that name (`assertNoOverrideConflicts`). Admins can
+  (`isOverride`) wins over an inline service of its name instead, because it narrows the methods and paths a listed
+  service allows on its hosts (its own masking and hook apply there instead, as for any more specific host) and the
+  session's sender must not be able to switch it off; a mint refuses that name (`assertNoOverrideConflicts`). Admins can
   add or rename bundle services while sessions are live; a mint still refuses an inline service that clashes with its
   bundle, re-checked in its transaction under `AgentVaultServiceNames`, because the caller can rename it right there.
   Adding and removing a link take that lock too, so `updateService` can read a service's bundles and lock them.
@@ -788,6 +789,31 @@ header" is the name in every layer; unqualified "header" means the credential's 
   error text is both the 403 body and the log line.
 - A PATCH replaces the whole list. Omitting a row's `value` keeps what is sealed; every other field
   replaces.
+
+## Response masking
+
+`responseMasking` (jsonb on the service row, HTTP and MCP only, inline services too) names presets, RE2 patterns and
+JSON keys whose matches the proxy replaces with `[MASKED]` in response bodies. NULL masks nothing; a rule set naming
+nothing is refused rather than stored. Rules live in `agent-vault-response-masking-schemas.ts`.
+
+- **Masking fails closed, end to end.** A proxy that masks says so in resolve's `capabilities`
+  (`AGENT_VAULT_PROXY_CAPABILITY_RESPONSE_MASKING`). For any proxy that didn't, `withResolvedResponseMasking` sends a
+  masked service with `allowedMethods: []`, which every released proxy since v0.43.133 refuses every request on, and
+  with a passthrough credential and no custom headers or substitutions, since v0.43.132 has no `allowedMethods` and
+  would otherwise forward the request with the admin's credential. Never use `personalValuesMissing` for this, because
+  proxies before v0.44.9 ignore it and its refusal tells the agent to set up a credential. The services list tells the
+  agent the refusal means the CLI needs upgrading. A masking proxy gets `responseMaskingUnavailable` for a stored value
+  that doesn't parse. Any new path that sends a service to a proxy goes through it. The proxy refuses a text response
+  it can't mask (too large, an encoding it can't decode) and passes through any response whose Content-Type isn't a
+  text type.
+- **Presets are expanded on the server.** Resolve sends `{ patterns, jsonKeys, cardNumbers }`, so a proxy that masks
+  at all masks every pattern preset, including one added after its release. Card numbers are the exception: they need
+  a Luhn checksum, so the proxy finds them itself when `cardNumbers` is set. Patterns are validated with `re2` and then
+  refused if they use syntax node-re2 rewrites but Go doesn't accept (`goIncompatibleSyntax`), so a pattern that saves
+  also compiles in the proxy; one that doesn't makes the proxy refuse the service.
+- **An update replaces the whole rule set**, so `presets`, `patterns` and `jsonKeys` are each required in
+  `responseMasking`: a part left out would otherwise clear what it masked.
+- The rules are not secret and the audit log records them whole.
 
 ## Variables
 

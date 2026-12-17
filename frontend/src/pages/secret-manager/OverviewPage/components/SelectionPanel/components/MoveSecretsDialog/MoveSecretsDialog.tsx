@@ -1182,7 +1182,7 @@ const SingleEnvContent = ({
           />
         )}
         <DialogClose asChild>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
         </DialogClose>
@@ -1685,7 +1685,7 @@ const MultiEnvContent = ({
           />
         )}
         <DialogClose asChild>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
         </DialogClose>

@@ -1,3 +1,4 @@
+import { APP_CONNECTION_NAME_MAP } from "@app/domains/platform/app-connections/ce/module";
 import { AGENT_VAULT_MAX_REFERENCES_PER_FIELD } from "@app/ee/services/agent-vault/agent-vault-variable-fns";
 import { AUDIT_LOG_MATCH_COUNT_CAP } from "@app/ee/services/audit-log/audit-log-count-fns";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
@@ -11,8 +12,6 @@ import {
   SECRET_SCANNING_DATA_SOURCE_CONNECTION_MAP,
   SECRET_SCANNING_DATA_SOURCE_NAME_MAP
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-maps";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { APP_CONNECTION_NAME_MAP } from "@app/services/app-connection/app-connection-maps";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { CERTIFICATE_AUTHORITIES_TYPE_MAP } from "@app/services/certificate-authority/certificate-authority-maps";
 import {
@@ -32,104 +31,7 @@ import { SECRET_VALIDATION_RULE_NAME_MAP } from "@app/services/secret-validation
 const IDENTITY_AUTH_SUB_ORGANIZATION_NAME =
   "When set, this will scope the login session to the specified organization the machine identity has access to. If omitted, the session defaults to the organization where the machine identity was created in.";
 
-export enum ApiDocsTags {
-  Identities = "Identities",
-  IdentityTemplates = "Identity Templates",
-  TokenAuth = "Token Auth",
-  UniversalAuth = "Universal Auth",
-  GcpAuth = "GCP Auth",
-  AliCloudAuth = "Alibaba Cloud Auth",
-  TlsCertAuth = "TLS Certificate Auth",
-  AwsAuth = "AWS Auth",
-  OciAuth = "OCI Auth",
-  AzureAuth = "Azure Auth",
-  KubernetesAuth = "Kubernetes Auth",
-  JwtAuth = "JWT Auth",
-  SpiffeAuth = "SPIFFE Auth",
-  OidcAuth = "OIDC Auth",
-  LdapAuth = "LDAP Auth",
-  Groups = "Groups",
-  Organizations = "Organizations",
-  OrganizationRoles = "Organization Roles",
-  OrgIdentityMembership = "Organization Identity Membership",
-  SubOrganizations = "Sub Organizations",
-  Projects = "Projects",
-  ProjectUsers = "Project Users",
-  ProjectGroups = "Project Groups",
-  ProjectIdentities = "Project Identities",
-  IdentityProjectMembership = "Project Identity Membership",
-  ProjectRoles = "Project Roles",
-  ProjectTemplates = "Project Templates",
-  Environments = "Environments",
-  Folders = "Folders",
-  SecretTags = "Secret Tags",
-  Secrets = "Secrets",
-  DynamicSecrets = "Dynamic Secrets",
-  SecretImports = "Secret Imports",
-  SecretRotations = "Secret Rotations",
-  SecretValidationRules = "Secret Validation Rules",
-  ProxiedServices = "Proxied Services",
-  IdentitySpecificPrivilegesV1 = "Identity Specific Privileges",
-  IdentitySpecificPrivilegesV2 = "Identity Specific Privileges V2",
-  FolderAccess = "Folder Access",
-  AppConnections = "App Connections",
-  SecretSyncs = "Secret Syncs",
-  PkiSyncs = "PKI Syncs",
-  Integrations = "Integrations",
-  ServiceTokens = "Service Tokens",
-  AuditLogs = "Audit Logs",
-  Alerting = "Alerting",
-  PkiCertificateAuthorities = "PKI Certificate Authorities",
-  PkiCertificates = "PKI Certificates",
-  PkiCertificatePolicies = "PKI Certificate Policies",
-  PkiCertificateTemplates = "PKI Certificate Templates",
-  PkiCertificateProfiles = "PKI Certificate Profiles",
-  PkiApplications = "PKI Applications",
-  CertManagerInstance = "Certificate Manager Instance",
-  PkiCertificateCollections = "PKI Certificate Collections",
-  PkiAlerting = "PKI Alerting",
-  HsmConnectors = "HSM Connectors",
-  PkiDiscovery = "PKI Discovery",
-  PkiInstallations = "PKI Installations",
-  PkiSigners = "PKI Signers",
-  PkiSubscribers = "PKI Subscribers",
-  PkiAcme = "PKI ACME",
-  KmsKeys = "KMS Keys",
-  KmsEncryption = "KMS Encryption",
-  KmsSigning = "KMS Signing",
-  SecretScanning = "Secret Scanning",
-  SecretSharing = "Secret Sharing",
-  OidcSso = "OIDC SSO",
-  SamlSso = "SAML SSO",
-  LdapSso = "LDAP SSO",
-  EmailDomains = "Email Domains",
-  SsoSettings = "SSO Settings",
-  Scim = "SCIM",
-  Events = "Event Subscriptions",
-  GatewaysV3 = "Gateways",
-  PamAccounts = "PAM Accounts",
-  PamFolders = "PAM Folders",
-  PamAccountTemplates = "PAM Account Templates",
-  PamSessions = "PAM Sessions",
-  PamMemberships = "PAM Memberships",
-  PamRoles = "PAM Roles",
-  PamDiscovery = "PAM Discovery",
-  AgentVault = "Agent Vault",
-  AgentVaultAccessBundles = "Agent Vault Access Bundles",
-  AgentVaultServices = "Agent Vault Services",
-  AgentVaultVariables = "Agent Vault Variables",
-  AgentVaultSkills = "Agent Vault Skills",
-  AgentVaultHooks = "Agent Vault Hooks",
-  AgentVaultSessions = "Agent Vault Sessions",
-  AgentVaultProxies = "Agent Vault Proxies",
-  AgentVaultMcpGateways = "Agent Vault MCP Gateways",
-  AgentVaultMembers = "Agent Vault Members",
-  AgentVaultDelegations = "Agent Vault Delegations",
-  AgentVaultSessionLogs = "Agent Vault Session Logs",
-  AgentVaultSettings = "Agent Vault Settings",
-  KmipServers = "KMIP Servers",
-  Instance = "Instance"
-}
+export { ApiDocsTags } from "./tags";
 
 export const GROUPS = {
   CREATE: {
@@ -3590,441 +3492,6 @@ export const CertificateAuthorities = {
   }
 };
 
-export const AppConnections = {
-  LIST: (app?: AppConnection) => ({
-    projectId: `The ID of the project to list ${app ? APP_CONNECTION_NAME_MAP[app] : "App"} Connections from.`
-  }),
-  GET_BY_ID: (app: AppConnection) => ({
-    connectionId: `The ID of the ${APP_CONNECTION_NAME_MAP[app]} Connection to retrieve.`
-  }),
-  GET_BY_NAME: (app: AppConnection) => ({
-    connectionName: `The name of the ${APP_CONNECTION_NAME_MAP[app]} Connection to retrieve.`,
-    projectId: `The project ID of the ${APP_CONNECTION_NAME_MAP[app]} Connection is associated with. Leave unspecified to get organization-level connections.`
-  }),
-  CREATE: (app: AppConnection) => {
-    const appName = APP_CONNECTION_NAME_MAP[app];
-    return {
-      name: `The name of the ${appName} Connection to create. Must be slug-friendly.`,
-      description: `An optional description for the ${appName} Connection.`,
-      credentials: `The credentials used to connect with ${appName}.`,
-      method: `The method used to authenticate with ${appName}.`,
-      stsEndpoint: `An optional custom endpoint URL for the AWS STS API to use when connecting with ${appName}.`,
-      isPlatformManagedCredentials: `Whether or not the ${appName} Connection credentials should be managed by Infisical. Once enabled this cannot be reversed.`,
-      projectId: `The ID of the project to create the ${appName} Connection in.`,
-      isAutoRotationEnabled: `Whether or not automatic credential rotation is enabled for the ${appName} Connection.`,
-      rotation: `The credential rotation configuration for the ${appName} Connection.`
-    };
-  },
-  UPDATE: (app: AppConnection) => {
-    const appName = APP_CONNECTION_NAME_MAP[app];
-    return {
-      connectionId: `The ID of the ${appName} Connection to be updated.`,
-      name: `The updated name of the ${appName} Connection. Must be slug-friendly.`,
-      description: `The updated description of the ${appName} Connection.`,
-      credentials: `The credentials used to connect with ${appName}.`,
-      method: `The method used to authenticate with ${appName}.`,
-      stsEndpoint: `An optional custom endpoint URL for the AWS STS API to use when connecting with ${appName}.`,
-      isPlatformManagedCredentials: `Whether or not the ${appName} Connection credentials should be managed by Infisical. Once enabled this cannot be reversed.`,
-      isAutoRotationEnabled: `Whether or not automatic credential rotation is enabled for the ${appName} Connection.`,
-      rotation: `The updated credential rotation configuration for the ${appName} Connection.`
-    };
-  },
-  DELETE: (app: AppConnection) => ({
-    connectionId: `The ID of the ${APP_CONNECTION_NAME_MAP[app]} Connection to be deleted.`
-  }),
-  ROTATE_CREDENTIALS: (app: AppConnection) => ({
-    connectionId: `The ID of the ${APP_CONNECTION_NAME_MAP[app]} Connection to rotate credentials for.`
-  }),
-  GITLAB: {
-    LIST_GROUP_SERVICE_ACCOUNTS: {
-      connectionId: "The ID of the GitLab Connection to list service accounts with.",
-      groupId: "The numeric ID of the GitLab group whose service accounts to list.",
-      id: "The GitLab user ID of the service account.",
-      username: "The GitLab username of the service account.",
-      name: "The display name of the service account."
-    }
-  },
-  KEEPER: {
-    LIST_SHARED_FOLDERS: {
-      connectionId: "The ID of the Keeper Connection to list shared folders from.",
-      sharedFolders: "The Keeper shared folders the connection can access, sorted by name.",
-      uid: "The UID of the Keeper shared folder.",
-      name: "The name of the Keeper shared folder. Falls back to the UID when the folder has no name."
-    }
-  },
-  CREDENTIALS: {
-    IMPERVA: {
-      apiId: "The API ID of an Imperva API key, shown beside the key in the Cloud Security Console.",
-      apiKey: "The Imperva API key. It has to be enabled, and its role needs the Manage SSL Certificates permission.",
-      accountId:
-        "The numeric Imperva account ID to act on. Set it to manage websites in a sub-account. Defaults to the account the API key belongs to."
-    },
-    PALO_ALTO_NETWORKS: {
-      hostname: "The IP address or hostname of the management interface of the firewall or Panorama.",
-      port: "The HTTPS port of the management interface. Defaults to 443.",
-      username: "The username of the PAN-OS administrator to connect with.",
-      password: "The password of the PAN-OS administrator.",
-      sslRejectUnauthorized: "Whether to reject the management interface's TLS certificate if it isn't trusted.",
-      sslCertificate: "The PEM-encoded CA certificate to trust for the management interface's TLS certificate."
-    },
-    AUTH0_CONNECTION: {
-      domain: "The domain of the Auth0 instance to connect to.",
-      clientId: "Your Auth0 application's Client ID.",
-      clientSecret: "Your Auth0 application's Client Secret.",
-      audience: "The unique identifier of the target API you want to access."
-    },
-    SALESFORCE_CONNECTION: {
-      instanceUrl: "The instance URL of the Salesforce org to connect to.",
-      consumerKey: "The Consumer Key of your Salesforce External App.",
-      consumerSecret: "The Consumer Secret of your Salesforce External App."
-    },
-    SQL_CONNECTION: {
-      host: "The hostname of the database server.",
-      port: "The port number of the database.",
-      database: "The name of the database to connect to.",
-      username: "The username to connect to the database with.",
-      password: "The password to connect to the database with.",
-      sslEnabled: "Whether or not to use SSL when connecting to the database.",
-      sslRejectUnauthorized: "Whether or not to reject unauthorized SSL certificates.",
-      sslCertificate: "The SSL certificate to use for connection."
-    },
-    TERRAFORM_CLOUD: {
-      apiToken: "The API token to use to connect with Terraform Cloud."
-    },
-    VERCEL: {
-      apiToken: "The API token used to authenticate with Vercel."
-    },
-    ONA: {
-      personalAccessToken: "The Personal Access Token used to authenticate with Ona."
-    },
-    DIGICERT: {
-      apiKey: "The CertCentral API Key used to authenticate with DigiCert.",
-      region: "The CertCentral region the API key belongs to (us or eu)."
-    },
-    GODADDY: {
-      apiKey: "The GoDaddy API Key used to authenticate with the GoDaddy API.",
-      apiSecret: "The GoDaddy API Secret used to authenticate with the GoDaddy API."
-    },
-    ZEROSSL: {
-      apiKey: "The ZeroSSL API Access Key used to authenticate with the ZeroSSL API."
-    },
-    TRAVISCI: {
-      apiToken: "The API token used to authenticate with Travis CI."
-    },
-    CAMUNDA: {
-      clientId: "The client ID used to authenticate with Camunda.",
-      clientSecret: "The client secret used to authenticate with Camunda."
-    },
-    DATABRICKS: {
-      scopes:
-        "The OAuth scopes to request for the service principal's token: secrets for secret syncs, and authentication and scim for secret rotations. Each must be assigned to the client secret. Defaults to all-apis when omitted or empty."
-    },
-    WINDMILL: {
-      instanceUrl: "The Windmill instance URL to connect with (defaults to https://app.windmill.dev).",
-      accessToken: "The access token to use to connect with Windmill."
-    },
-    HC_VAULT: {
-      instanceUrl: "The Hashicrop Vault instance URL to connect with.",
-      namespace: "The Hashicrop Vault namespace to connect with.",
-      accessToken: "The access token used to connect with Hashicorp Vault.",
-      roleId: "The Role ID used to connect with Hashicorp Vault.",
-      secretId: "The Secret ID used to connect with Hashicorp Vault."
-    },
-    LDAP: {
-      provider: "The type of LDAP provider. Determines provider-specific behaviors.",
-      url: "The LDAP/LDAPS URL to connect to (e.g., 'ldap://domain-or-ip:389' or 'ldaps://domain-or-ip:636').",
-      dn: "The Distinguished Name (DN) or User Principal Name (UPN) of the principal to bind with (e.g., 'CN=John,CN=Users,DC=example,DC=com').",
-      password: "The password to bind with for authentication.",
-      sslRejectUnauthorized:
-        "Whether or not to reject unauthorized SSL certificates (true/false) when using ldaps://. Set to false only in test environments.",
-      sslCertificate:
-        "The SSL certificate (PEM format) to use for secure connection when using ldaps:// with a self-signed certificate."
-    },
-    TEAMCITY: {
-      instanceUrl: "The TeamCity instance URL to connect with.",
-      accessToken: "The access token to use to connect with TeamCity."
-    },
-    AZURE_CLIENT_SECRETS: {
-      code: "The OAuth code to use to connect with Azure Client Secrets.",
-      tenantId: "The Tenant ID to use to connect with Azure Client Secrets.",
-      clientId: "The Client ID to use to connect with Azure Client Secrets.",
-      clientSecret: "The Client Secret to use to connect with Azure Client Secrets.",
-      certificateBody: "The certificate body in PEM format to use to connect with Azure Client Secrets.",
-      privateKey:
-        "The private key to use to connect with Azure Client Secrets. This is never transmitted to Azure and is only used to sign the Azure client assertion with.",
-      clientSecretKeyId:
-        "The Key ID of the client secret in Azure AD. Required when enabling credential rotation so the original secret can be revoked."
-    },
-    AZURE_DEVOPS: {
-      code: "The OAuth code to use to connect with Azure DevOps.",
-      tenantId: "The Tenant ID to use to connect with Azure DevOps.",
-      orgName: "The Organization name to use to connect with Azure DevOps.",
-      clientId: "The Client ID to use to connect with Azure Client Secrets.",
-      clientSecret: "The Client Secret to use to connect with Azure Client Secrets."
-    },
-    OCI: {
-      userOcid: "The OCID (Oracle Cloud Identifier) of the user making the request.",
-      tenancyOcid: "The OCID (Oracle Cloud Identifier) of the tenancy in Oracle Cloud Infrastructure.",
-      region: "The region identifier in Oracle Cloud Infrastructure where the vault is located.",
-      fingerprint: "The fingerprint of the public key uploaded to the user's API keys.",
-      privateKey: "The private key content in PEM format used to sign API requests."
-    },
-    ONEPASS: {
-      instanceUrl: "The URL of the 1Password Connect Server instance to authenticate with.",
-      apiToken: "The API token used to access the 1Password Connect Server."
-    },
-    FLYIO: {
-      accessToken: "The Access Token used to access fly.io."
-    },
-    TRIGGER_DEV: {
-      apiKey: "The Personal Access Token (tr_pat_...) used to authenticate with Trigger.dev.",
-      instanceUrl: "The URL of the Trigger.dev instance to connect to. Defaults to https://api.trigger.dev."
-    },
-    DEVIN: {
-      apiKey: "The Devin service-user API key used to authenticate against the Devin v3 API."
-    },
-    DAYTONA: {
-      apiKey: "The Daytona API key used to authenticate with Daytona. It must carry the manage:secrets permission.",
-      organizationId:
-        "The Daytona organization the API key belongs to. Resolved from Daytona when the connection is created."
-    },
-    GITLAB: {
-      instanceUrl: "The GitLab instance URL to connect with.",
-      accessToken: "The Access Token used to access GitLab.",
-      code: "The OAuth code to use to connect with GitLab.",
-      accessTokenType: "The type of token used to connect with GitLab."
-    },
-    BITBUCKET: {
-      email: "The email used to access Bitbucket.",
-      apiToken: "The API token used to access Bitbucket."
-    },
-    ZABBIX: {
-      apiToken: "The API Token used to access Zabbix.",
-      instanceUrl: "The Zabbix instance URL to connect with."
-    },
-    SERVICENOW: {
-      instanceUrl: "The base URL of the ServiceNow instance to connect with, without a path or trailing slash.",
-      username: "The User ID of the ServiceNow integration user.",
-      password: "The password of the ServiceNow integration user."
-    },
-    RAILWAY: {
-      apiToken: "The API token used to authenticate with Railway."
-    },
-    NORTHFLANK: {
-      apiToken: "The API token used to authenticate with Northflank."
-    },
-    CHECKLY: {
-      apiKey: "The API key used to authenticate with Checkly."
-    },
-    SUPABASE: {
-      accessKey: "The Key used to access Supabase.",
-      instanceUrl: "The URL used to access Supabase."
-    },
-    DIGITAL_OCEAN_APP_PLATFORM: {
-      apiToken: "The API token used to authenticate with Digital Ocean App Platform."
-    },
-    NETLIFY: {
-      accessToken: "The Access token used to authenticate with Netlify."
-    },
-    OKTA: {
-      instanceUrl: "The URL used to access your Okta organization.",
-      apiToken: "The API token used to authenticate with Okta."
-    },
-    AZURE_ADCS: {
-      adcsUrl:
-        "The HTTPS URL of the Azure ADCS instance to connect with (e.g., 'https://adcs.yourdomain.com/certsrv').",
-      username: "The username used to access Azure ADCS (format: 'DOMAIN\\username' or 'username@domain.com').",
-      password: "The password used to access Azure ADCS.",
-      sslRejectUnauthorized:
-        "Whether or not to reject unauthorized SSL certificates (true/false). Set to false only in test environments with self-signed certificates.",
-      sslCertificate: "The SSL certificate (PEM format) to use for secure connection."
-    },
-    LARAVEL_FORGE: {
-      apiToken: "The API token used to authenticate with Laravel Forge."
-    },
-    CHEF: {
-      serverUrl: "The URL of the Chef server to connect to.",
-      orgName: "The short name of the Chef organization to connect to.",
-      userName: "The username used to access Chef.",
-      privateKey: "The private key used to access Chef.",
-      dataBagSecret:
-        "The shared secret (the contents of your encrypted_data_bag_secret file) used to encrypt and decrypt Chef encrypted data bag items. Required by secret syncs that encrypt secrets or read a data bag item that's already encrypted."
-    },
-    OCTOPUS_DEPLOY: {
-      instanceUrl: "The Octopus Deploy instance URL to connect to.",
-      apiKey: "The API key used to authenticate with Octopus Deploy."
-    },
-    RUNDECK: {
-      instanceUrl: "The Rundeck instance URL to connect to.",
-      apiToken: "The API token used to authenticate with Rundeck."
-    },
-    PORTAINER: {
-      instanceUrl: "The Portainer instance URL to connect to.",
-      apiToken: "The API token used to authenticate with Portainer."
-    },
-    JENKINS: {
-      instanceUrl:
-        "The Jenkins instance URL to connect to, including any context path (e.g., 'https://ci.example.com/jenkins').",
-      username: "The username of the Jenkins user that owns the API token.",
-      apiToken: "The Jenkins API token used to authenticate."
-    },
-    COOLIFY: {
-      instanceUrl:
-        "The Coolify instance URL to connect to: 'https://app.coolify.io' for Coolify Cloud, or the URL of a self-hosted instance (e.g., 'https://coolify.example.com').",
-      apiToken: "The Coolify API token used to authenticate."
-    },
-    BUILDKITE: {
-      apiToken:
-        "The Buildkite API access token used to authenticate. It needs the read_organizations, read_clusters, read_pipelines, read_secrets_details and write_secrets scopes."
-    },
-    QOVERY: {
-      accessToken: "The project access token used to authenticate with Qovery."
-    },
-    DATADOG: {
-      url: "The Datadog site URL to connect to (e.g., 'https://api.datadoghq.com').",
-      apiKey: "The Datadog API key used to authenticate.",
-      applicationKey: "The Datadog Application key used to authenticate.",
-      token: "The Datadog Service Access Token used to authenticate."
-    },
-    SSH: {
-      host: "The hostname or IP address of the SSH server.",
-      port: "The port number of the SSH server (default: 22).",
-      username: "The username for SSH authentication.",
-      authMethod: "The authentication method to use (password or ssh-key).",
-      password: "The password for SSH authentication (required when authMethod is 'password').",
-      privateKey: "The private key in PEM format for SSH authentication (required when authMethod is 'ssh-key').",
-      passphrase: "The passphrase for the private key, if encrypted (optional, only for 'ssh-key' authMethod).",
-      blockedUsers:
-        "A comma-separated list of usernames that are blocked from being used in operations like secret rotation (e.g., 'root,admin,ubuntu')."
-    },
-    REDFISH: {
-      hostname: "The hostname or IP address of the server's Redfish service (e.g., 'bmc.example.com').",
-      port: "The HTTPS port of the Redfish service (default: 443).",
-      username: "The username of the local account used to authenticate with the Redfish service.",
-      password: "The password of the local account.",
-      sslRejectUnauthorized:
-        "Whether or not to reject untrusted SSL certificates (true/false). Set to false for Redfish services using self-signed certificates.",
-      sslCertificate: "The CA certificate (PEM format) used to verify the Redfish service's TLS certificate."
-    },
-    INCIDENT_IO: {
-      apiKey: "The incident.io API key used to read on-call schedules. It needs the View on-call resources permission."
-    },
-    SENTINEL_ONE: {
-      instanceUrl: "The URL of your SentinelOne management console (e.g., 'https://usea1-acme.sentinelone.net').",
-      apiToken:
-        "The API token of a SentinelOne service user that can view endpoints, such as one with a custom role that has only the Endpoints > View permission at Account scope. The built-in Viewer role also works."
-    },
-    LINEAR: {
-      apiKey:
-        "The Linear personal API key used to read issues. Read access is enough, and limiting the key to specific teams limits which issues Infisical can read."
-    },
-    JIRA: {
-      instanceUrl:
-        "The URL of your Jira site (e.g., 'https://your-domain.atlassian.net' for Jira Cloud or 'https://jira.example.com' for Jira Data Center).",
-      email: "The email address of the Atlassian account that owns the API token.",
-      apiToken: "The Atlassian API token used to authenticate with Jira Cloud.",
-      personalAccessToken: "The personal access token used to authenticate with Jira Data Center.",
-      sslRejectUnauthorized:
-        "Whether or not to reject untrusted SSL certificates (true/false). Set to false for Jira Data Center sites using self-signed certificates.",
-      sslCertificate: "The CA certificate (PEM format) used to verify the Jira Data Center site's TLS certificate."
-    },
-    DBT: {
-      apiToken: "The API token used to authenticate with DBT.",
-      accountId: "The account ID of your DBT account.",
-      instanceUrl: "The base URL of your DBT instance."
-    },
-    SMB: {
-      host: "The hostname or IP address of the Windows server.",
-      port: "The SMB port (defaults to 445).",
-      domain: "The Windows domain name (optional).",
-      username: "The username for SMB authentication.",
-      password: "The password for SMB authentication."
-    },
-    OPEN_ROUTER: {
-      apiKey: "The OpenRouter Provisioning API key used to manage API keys."
-    },
-    OPENAI: {
-      apiKey: "The OpenAI Admin API key used to manage project service accounts."
-    },
-    ANTHROPIC: {
-      apiKey: "The Anthropic API key used to authenticate with the Anthropic API."
-    },
-    LITELLM: {
-      apiKey: "The LiteLLM API key used to authenticate with the LiteLLM instance.",
-      instanceUrl: "The base URL of your LiteLLM instance (e.g. https://litellm.example.com)."
-    },
-    KEEPER: {
-      apiKey: "The API key generated for Keeper Commander Service Mode.",
-      instanceUrl: "The base URL of your Keeper Commander Service Mode instance (e.g. https://keeper.company.com)."
-    },
-    FIREWORKS: {
-      apiKey: "The Fireworks API key used to authenticate with the Fireworks API.",
-      accountId: "The Fireworks account ID used to identify the Fireworks account."
-    },
-    CLOUD66: {
-      accessToken: "The Personal Access Token used to authenticate with the Cloud 66 API."
-    },
-    CONVEX: {
-      accessToken: "The Convex deploy key or access token used to authenticate with the Convex API.",
-      instanceUrl: "The Convex API instance URL. Defaults to 'https://api.convex.dev' if not provided."
-    },
-    HASURA_CLOUD: {
-      accessToken: "The Hasura Cloud access token used to authenticate with the Hasura Cloud GraphQL API."
-    },
-    OVH: {
-      privateKey:
-        "The PEM-encoded private key issued by OVHcloud KMS for client certificate authentication (including the -----BEGIN/END PRIVATE KEY----- markers).",
-      certificate:
-        "The PEM-encoded public certificate issued by OVHcloud KMS for client certificate authentication (including the -----BEGIN/END CERTIFICATE----- markers).",
-      okmsDomain: "The OVHcloud KMS base URL (e.g., 'https://ca-east-bhs.okms.ovh.net').",
-      okmsId:
-        "The OVHcloud KMS instance identifier from the OVH Control Panel, used as a path segment in all API calls.",
-      token: "The access token used to authenticate to the OVHcloud KMS REST API"
-    },
-    SNOWFLAKE: {
-      account: "The Snowflake account identifier (e.g., xy12345.us-east-1).",
-      username: "The username (login name) used to authenticate with Snowflake.",
-      password: "The Programmatic Access Token used to authenticate with Snowflake."
-    },
-    VENAFI: {
-      apiKey: "The API key used to authenticate with Venafi TLS Protect Cloud.",
-      region: "The region of your Venafi TLS Protect Cloud instance (e.g., 'us', 'eu')."
-    },
-    VENAFI_TPP: {
-      tppUrl: "The HTTPS URL of the Venafi TPP instance (e.g., 'https://tpp.example.com'). Must use HTTPS.",
-      clientId:
-        "The OAuth client ID registered in the Venafi TPP API Integration. Used for token-based authentication.",
-      username:
-        "The username used to authenticate with Venafi TPP. Supports formats: 'DOMAIN\\\\username', 'username@domain.com', or local usernames.",
-      password: "The password used to authenticate with Venafi TPP."
-    },
-    SPACELIFT: {
-      apiUrl: "The Spacelift API URL to connect with (e.g., 'https://mycorp.app.spacelift.io').",
-      apiKeyId: "The API Key ID used to authenticate with Spacelift.",
-      apiKeySecret: "The API Key Secret used to authenticate with Spacelift."
-    },
-    AZURE_BLOB_STORAGE: {
-      accountName: "The name of the Azure storage account, such as 'mystorageaccount'.",
-      tenantId: "The ID of the Microsoft Entra tenant the app registration belongs to.",
-      clientId: "The client ID of the Microsoft Entra app registration.",
-      clientSecret: "The client secret of the Microsoft Entra app registration.",
-      accountKey: "An access key of the storage account."
-    },
-    S3_COMPATIBLE: {
-      endpoint:
-        "The S3 API endpoint of the storage provider, without a bucket name: 'https://s3.<region>.amazonaws.com' (AWS S3), 'https://<account-id>.r2.cloudflarestorage.com' (Cloudflare R2), 'https://storage.googleapis.com' (Google Cloud Storage), 'https://<namespace>.compat.objectstorage.<region>.oraclecloud.com' (OCI Object Storage), or a hostname allowed in the Server Console.",
-      accessKeyId: "The Access Key ID used to authenticate with the storage provider.",
-      secretAccessKey: "The Secret Access Key used to authenticate with the storage provider.",
-      region:
-        "The region to sign requests for when the endpoint is a hostname allowed in the Server Console. Defaults to 'us-east-1'. The built-in providers take the region from the endpoint."
-    }
-  },
-  PALO_ALTO_NETWORKS_LOOKUPS: {
-    connectionId: "The ID of the Palo Alto Networks Connection to read from.",
-    template: "The Panorama template to read from. Leave it out when the connection points to a firewall."
-  }
-};
-
 export const SecretSyncs = {
   LIST: (destination?: SecretSync) => ({
     projectId: `The ID of the project to list ${destination ? SECRET_SYNC_NAME_MAP[destination] : "Secret"} Syncs from.`
@@ -5488,6 +4955,16 @@ export const AGENT_VAULT = {
     accessBundles: "The access bundles the service is in, by name. A member sees only the ones they have been granted.",
     isGranted:
       "Whether you hold a grant on the service itself, directly or through a group, rather than only through an access bundle. On a user's behalf, whether both the user and your machine identity hold one.",
+    directGrantCounts:
+      "How many users, groups and machine identities are granted the service on its own, outside any access bundle. Not returned to Agent Vault members.",
+    directGrantUsers: "The number of users granted the service on its own.",
+    directGrantGroups: "The number of groups granted the service on its own.",
+    directGrantMachineIdentities: "The number of machine identities granted the service on its own.",
+    accessCounts:
+      "How many users, groups and machine identities can use the service, granted it directly or through an access bundle that holds it. Each counts once, and a group counts as one. Not returned to Agent Vault members.",
+    accessUsers: "The number of users who can use the service.",
+    accessGroups: "The number of groups that can use the service.",
+    accessMachineIdentities: "The number of machine identities that can use the service.",
     accessBundleId: "The ID of the access bundle.",
     accessBundleName: "The name of the access bundle.",
     createAccessBundleIds:
@@ -5599,6 +5076,14 @@ export const AGENT_VAULT = {
       "The path prefixes this service allows, matched on whole segments, so `/repos` covers `/repos/octo` but not `/repositories`. `null` allows every path. A path-restricted service also refuses any request whose path would have to be normalised to judge.",
     allowedTools:
       "The MCP tools agents can call through this service, by exact, case-sensitive name. Each name is 1 to 128 letters, numbers, underscores (_), hyphens (-), or dots (.). `null` allows every tool. The proxy refuses a call to any other tool and leaves it out of the server's tool list. MCP services only.",
+    responseMasking:
+      "What the proxy replaces with `[MASKED]` in this service's text response bodies before the agent sees them. `null` masks nothing. An update replaces every rule, so send `presets`, `patterns` and `jsonKeys` together, with `[]` for none. A proxy refuses a response it can't mask, such as one over 32 MiB or in an encoding it can't decode, and passes through responses whose content type isn't text, such as images, spreadsheets, or `application/octet-stream`. Proxies released before masking refuse every request to the service. HTTP and MCP services only.",
+    responseMaskingPresets:
+      "Built-in patterns to mask: `email` (email addresses), `ip-address` (IPv4 and IPv6 addresses), `phone-number` (US-style numbers with separators, such as `(202) 555-0123`, and `+` followed by 10 to 15 digits), `credit-card` (card numbers that pass the Luhn checksum), and `jwt` (JSON Web Tokens).",
+    responseMaskingPatterns:
+      "Regular expressions to mask, in Go's RE2 syntax (no lookarounds, backreferences, `\\u` or `\\c` escapes), up to 20, each up to 256 characters. In a JSON body they are matched against keys and values, including numbers, `true`, `false` and `null`, and a value that matches becomes the string `[MASKED]`. Elsewhere they are matched against the text.",
+    responseMaskingJsonKeys:
+      "JSON keys whose values are masked wherever they appear, matched case-insensitively, up to 50, each up to 128 characters. The whole value is replaced, including an object or array. Keys are also found inside string values that hold JSON, such as an MCP tool result.",
     mcpToolName: "The tool's name, as the MCP server reports it.",
     mcpToolDescription: "The server's description of the tool, or null if it gave none.",
     customHeaders:
@@ -6389,7 +5874,9 @@ export const AGENT_VAULT = {
     placeholderSurfaces: "The parts of a request the proxy replaces the placeholder in: path, query, header, or body.",
     allowedMethods: "The HTTP methods the service allows, or null if it allows every method.",
     allowedPathPrefixes: "The path prefixes the service allows, or null if it allows every path.",
-    allowedTools: "The MCP tools the agent can call, or null if it can call every tool."
+    allowedTools: "The MCP tools the agent can call, or null if it can call every tool.",
+    responsesMasked:
+      "Whether the proxy replaces some values in this service's responses with `[MASKED]` before the agent sees them."
   },
   DELEGATION: {
     machineIdentityId: "The ID of the machine identity the delegation belongs to.",
@@ -6652,52 +6139,75 @@ export const IAC_MANAGEMENT = {
     limit: "How many items to return, at most 100."
   },
   SETTINGS: {
-    settings: "The project's Infrastructure Management settings.",
+    settings: "The project's Infrastructure Management settings, which every stack in the project shares.",
     projectId: "The ID of the project the settings belong to.",
-    engine: "The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.",
-    engineVersion: "The engine version runs install, such as 1.10.6. Empty for the custom engine.",
-    customImage: "The container image runs use with the custom engine. Null for other engines.",
-    customCommand: "The shell command runs execute in the custom image. Null for other engines.",
-    workingDirectory:
-      "The directory, relative to the repository root, that holds the configuration. Empty for the root.",
-    autoApply:
-      "Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.",
     gatewayId: "The ID of the gateway that executes runs. Null when a gateway pool or no executor is set.",
-    gatewayPoolId: "The ID of the gateway pool whose gateways execute runs. Null when a gateway or no executor is set.",
-    currentStateVersionId: "The ID of the state version runs start from. Null before the project has state."
+    gatewayPoolId: "The ID of the gateway pool whose gateways execute runs. Null when a gateway or no executor is set."
   },
   UPDATE_SETTINGS: {
-    engine: "The engine runs use. Switching engine without an engineVersion selects the new engine's default version.",
-    engineVersion: "The engine version runs install, such as 1.10.6. Ignored for the custom engine.",
-    customImage:
-      "The container image to run, such as registry.example.com/team/image:tag. Required for the custom engine.",
-    customCommand: "The shell command runs execute in the custom image. Required for the custom engine.",
-    workingDirectory: "The directory, relative to the repository root, that holds the configuration.",
     gatewayId:
       "The ID of the gateway to execute runs. Sending gatewayId or gatewayPoolId replaces the executor, and null for both removes it.",
     gatewayPoolId:
       "The ID of the gateway pool to execute runs. Sending gatewayId or gatewayPoolId replaces the executor, and null for both removes it."
   },
+  STACK: {
+    stackId: "The ID of the stack.",
+    stacks: "The project's stacks, in name order.",
+    stack: "The stack.",
+    createdStack: "The created stack.",
+    updatedStack: "The updated stack.",
+    deletedStack: "The deleted stack. Its state, runs and variables were deleted with it.",
+    latestRun: "The stack's most recently queued run, or null when it has none.",
+    id: "The ID of the stack.",
+    projectId: "The ID of the project the stack belongs to.",
+    name: "The stack's name, unique in its project: 1 to 64 letters, digits, hyphens and underscores, starting with a letter or digit.",
+    description: "A note on what the stack manages.",
+    engine: "The engine runs use: `opentofu`, `terraform`, or `custom` for your own container image and command.",
+    engineVersion: "The engine version runs install, such as 1.10.6. Empty for the custom engine.",
+    customImage: "The container image runs use with the custom engine. Null for other engines.",
+    customCommand: "The shell command runs execute in the custom image. Null for other engines.",
+    workingDirectory:
+      "The directory, relative to the repository root, that holds the stack's configuration. Empty for the root.",
+    autoApply:
+      "Whether plan-and-apply runs apply their plan without waiting for confirmation. Destroy runs always wait.",
+    branch: "The branch the stack tracks. Null tracks the branch of the project's repository connection.",
+    triggerPaths:
+      "Files or directories, such as modules/network, that a push or pull request must change to start a run on this stack. Empty means any change starts one.",
+    currentStateVersionId: "The ID of the state version runs start from. Null before the stack has state.",
+    createdAt: "When the stack was created."
+  },
+  UPDATE_STACK: {
+    engine: "The engine runs use. Switching engine without an engineVersion selects the new engine's default version.",
+    engineVersion: "The engine version runs install, such as 1.10.6. Ignored for the custom engine.",
+    customImage:
+      "The container image to run, such as registry.example.com/team/image:tag. Required for the custom engine.",
+    customCommand: "The shell command runs execute in the custom image. Required for the custom engine.",
+    workingDirectory: "The directory, relative to the repository root, that holds the stack's configuration.",
+    branch: "The branch the stack tracks. Send null to track the branch of the project's repository connection."
+  },
   LOCK: {
-    lock: "Who holds the project's state lock, or null when the project is unlocked.",
-    kind: "`run` when a run holds the lock, or `user` when someone locked the project by hand.",
+    lock: "Who holds the stack's state lock, or null when the stack is unlocked.",
+    kind: "`run` when a run holds the lock, or `user` when someone locked the stack by hand.",
     runId: "The ID of the run that holds the lock.",
-    userId: "The ID of the user who locked the project.",
-    reason: "Why the user locked the project.",
+    userId: "The ID of the user who locked the stack.",
+    reason: "Why the user locked the stack.",
     lockedAt: "When the lock was taken.",
-    lockReason: "Why you are locking the project, shown to others while it stays locked.",
+    lockReason: "Why you are locking the stack, shown to others while it stays locked.",
     force:
       "Removes the lock whoever holds it, and ends a run that holds it. Without it, you can only remove a lock you took yourself."
   },
   VARIABLE: {
     variableId: "The ID of the variable.",
-    variables: "The project's variables.",
+    variables: "The project's variables, which every stack in the project receives.",
+    stackVariables:
+      "The stack's own variables. A stack's runs also receive the project's variables, except those a stack variable with the same key and category replaces.",
     createdVariable: "The created variable.",
     updatedVariable: "The updated variable.",
     deletedVariable: "The deleted variable. Its value is always null.",
     id: "The ID of the variable.",
     projectId: "The ID of the project the variable belongs to.",
-    key: "The variable's name, unique within its category.",
+    stackId: "The ID of the stack the variable belongs to. Null for a project variable.",
+    key: "The variable's name, unique within its category among the project's variables or among one stack's.",
     category:
       "`terraform` passes the variable to runs as an engine input variable, and `env` as an environment variable.",
     value: "The value runs receive.",
@@ -6718,11 +6228,12 @@ export const IAC_MANAGEMENT = {
     createKind:
       "`plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource. Defaults to `plan-and-apply`.",
     createMessage: "A note on the run. Defaults to the first line of the commit message.",
-    createBranch: "The branch to run from. Defaults to the branch the project tracks."
+    createBranch: "The branch to run from. Defaults to the branch the stack tracks."
   },
   RUN_RESPONSE: {
     id: "The ID of the run.",
     projectId: "The ID of the project the run belongs to.",
+    stackId: "The ID of the stack the run belongs to.",
     status: "Where the run is in its lifecycle, such as `planning`, `needs-confirmation` or `applied`.",
     kind: "`plan-and-apply` plans and then applies, `speculative` only plans, and `destroy` plans and applies the removal of every resource.",
     trigger: "What started the run: `manual`, `vcs-push` for a push to the tracked branch, or `pull-request`.",
@@ -6786,13 +6297,14 @@ export const IAC_MANAGEMENT = {
   },
   STATE_VERSION: {
     stateVersionId: "The ID of the state version.",
-    versions: "The project's state versions, newest first.",
-    totalCount: "How many state versions the project has.",
-    currentStateVersionId: "The ID of the state version runs start from, or null before the project has state.",
+    versions: "The stack's state versions, newest first.",
+    totalCount: "How many state versions the stack has.",
+    currentStateVersionId: "The ID of the state version runs start from, or null before the stack has state.",
     importedStateVersion: "The state version the imported file was saved as.",
     id: "The ID of the state version.",
     projectId: "The ID of the project the state version belongs to.",
-    version: "The version's number. Numbers count up from 1 in the order versions were saved.",
+    stackId: "The ID of the stack the state version belongs to.",
+    version: "The version's number. Numbers count up from 1 in the order a stack's versions were saved.",
     runId: "The ID of the run that wrote this version. Null for an imported state.",
     createdByUserId: "The ID of the user who imported this version. Null for a version a run wrote.",
     checksum: "The SHA-256 checksum of the state file, in hex.",
@@ -6802,7 +6314,7 @@ export const IAC_MANAGEMENT = {
     createdAt: "When the version was saved."
   },
   STATE_SUMMARY: {
-    currentState: "A summary of the project's current state, or null before the project has state.",
+    currentState: "A summary of the stack's current state, or null before the stack has state.",
     state: "A summary of the state version.",
     version: "The state version this summary describes.",
     resources:
@@ -6828,9 +6340,7 @@ export const IAC_MANAGEMENT = {
     provider: "The repository host, such as `github`.",
     appConnectionId: "The ID of the App Connection used to reach the repository.",
     repository: "The repository, as owner/name.",
-    branch: "The branch the project tracks. Pushes to it start runs.",
-    triggerPaths:
-      "Files or directories, such as modules/network, that a push must change to start a run. Empty means any change starts one.",
+    branch: "The branch stacks track unless they name their own. Pushes to a stack's branch start runs on it.",
     speculativePlansEnabled:
       "Whether pull requests into the tracked branch start speculative plans. Pull requests from forks never do.",
     postPlanComments: "Whether a speculative plan's result is posted as a comment on its pull request."
@@ -6842,6 +6352,7 @@ export const IAC_MANAGEMENT = {
     jobId: "The ID of the job.",
     runId: "The ID of the run the job belongs to.",
     projectId: "The ID of the project the job belongs to.",
+    stackId: "The ID of the stack the job belongs to.",
     type: "Whether the job plans or applies.",
     isSpeculative: "Whether the job is a speculative plan, which reads state but never writes it.",
     isDestroy: "Whether the job plans or applies the removal of every resource.",

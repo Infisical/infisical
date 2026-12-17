@@ -3,6 +3,16 @@ import { AxiosError, AxiosRequestConfig } from "axios";
 import { OrganizationActionScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
 import {
+  assertPlatformGitHubHostAllowed,
+  gitHubAppJwtHeaders,
+  requestWithGitHubGateway,
+  resolveGitHubAppCredentials,
+  resolveGitHubGatewayConnectionDetails,
+  resolveGitHubInstanceApiUrl,
+  sanitizeGitHubAxiosError,
+  signGitHubAppJwt
+} from "@app/domains/platform/app-connections/ce/module";
+import {
   getMissingGatewayMessage,
   TGatewayAttachService,
   TGatewayConnectionService,
@@ -33,16 +43,6 @@ import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { safeRequest } from "@app/lib/validator/safe-request";
-import {
-  assertPlatformGitHubHostAllowed,
-  buildGitHubAppJwtHeaders,
-  getGitHubGatewayConnectionDetails,
-  getGitHubInstanceApiUrl,
-  requestWithGitHubGateway,
-  resolveGitHubAppCredentials,
-  sanitizeGitHubAxiosError,
-  signGitHubAppJwt
-} from "@app/services/app-connection/github/github-connection-fns";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TGitHubAppDALFactory } from "./github-app-dal";
@@ -237,12 +237,12 @@ export const gitHubAppServiceFactory = ({
     // credential operation on the app.
     assertPlatformGitHubHostAllowed(host ?? undefined);
 
-    const apiBaseUrl = await getGitHubInstanceApiUrl({
+    const apiBaseUrl = await resolveGitHubInstanceApiUrl({
       credentials: { host: host ?? undefined, instanceType: instanceType ?? "cloud" }
     });
 
     const appJwt = signGitHubAppJwt(appId, privateKey);
-    const headers = buildGitHubAppJwtHeaders(appJwt);
+    const headers = gitHubAppJwtHeaders(appJwt);
 
     const installationIds: number[] = [];
     let page = 1;
@@ -556,7 +556,7 @@ export const gitHubAppServiceFactory = ({
       try {
         let manifestResponse: TGitHubAppManifestResponse;
         try {
-          const apiBaseUrl = await getGitHubInstanceApiUrl({
+          const apiBaseUrl = await resolveGitHubInstanceApiUrl({
             credentials: { host: githubHost || undefined, instanceType }
           });
 
@@ -580,7 +580,7 @@ export const gitHubAppServiceFactory = ({
                 { gatewayId: effectiveGatewayId },
                 gatewayConnectionService,
                 requestConfig,
-                await getGitHubGatewayConnectionDetails(effectiveGatewayId, apiBaseUrl, gatewayConnectionService)
+                await resolveGitHubGatewayConnectionDetails(effectiveGatewayId, apiBaseUrl, gatewayConnectionService)
               )
             : await safeRequest.request<TGitHubAppManifestResponse>(requestConfig);
           manifestResponse = data;

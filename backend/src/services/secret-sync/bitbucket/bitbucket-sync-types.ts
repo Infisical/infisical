@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TBitbucketConnection } from "@app/services/app-connection/bitbucket";
+import { TBitbucketConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { BitbucketSyncListItemSchema, BitbucketSyncSchema, CreateBitbucketSyncSchema } from "./bitbucket-sync-schemas";
 

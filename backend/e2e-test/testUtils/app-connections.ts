@@ -2,7 +2,7 @@
 // helpers live here rather than with the first feature that needed one. Names carry the app: the
 // route, the credential shape and the response are all per-app.
 //
-// The AWS connection is faked for the whole e2e run (e2e-test/fakes/aws-connection-fns.ts and the
+// The AWS connection is faked for the whole e2e run (e2e-test/fakes/aws-client.ts and the
 // alias block in vitest.e2e.config.mts), so these credentials are never validated against AWS.
 
 export const createAwsAppConnection = async (dto: { name: string; authToken: string }) => {

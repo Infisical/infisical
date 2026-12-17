@@ -1,7 +1,5 @@
 import { OrgPermissionSubjects } from "@app/context/OrgPermissionContext/types";
 import { ProjectPermissionSub } from "@app/context/ProjectPermissionContext/types";
-import { ProjectType } from "@app/hooks/api/projects/types";
-import type { TPermission, TProjectPermission } from "@app/hooks/api/roles/types";
 import {
   convertCaslConditionToFormOperator,
   convertFormOperatorToCaslCondition,
@@ -12,7 +10,9 @@ import {
   rolePermission2Form,
   RoleTemplates,
   type TFormSchema
-} from "@app/pages/project/RoleDetailsBySlugPage/components/ProjectRoleModifySection.utils";
+} from "@app/helpers/projectRolePermissions";
+import { ProjectType } from "@app/hooks/api/projects/types";
+import type { TPermission, TProjectPermission } from "@app/hooks/api/roles/types";
 
 import {
   ACTION_ALLOWED_CONDITIONS,

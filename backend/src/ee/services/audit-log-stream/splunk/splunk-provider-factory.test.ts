@@ -35,10 +35,11 @@ vi.mock("@app/lib/validator", () => ({
 // *after* transformRequest has run — so these assertions are on the actual on-wire bytes.
 // Spying on `request.post` instead would only prove what we handed axios, and the bug this
 // file guards is axios re-encoding a body that was already correct at the call site.
-vi.mock("@app/lib/config/request", async () => {
+vi.mock("@app/lib/config/request", async (importOriginal) => {
   const { default: axios } = await vi.importActual<typeof import("axios")>("axios");
 
   return {
+    ...(await importOriginal<typeof import("@app/lib/config/request")>()),
     request: axios.create({
       adapter: async (config) => {
         sentRequests.push({

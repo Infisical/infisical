@@ -11,7 +11,7 @@ import {
 } from "@app/hooks/api/infraManager";
 
 import { useGo } from "../../links";
-import { ChangeSummary, infraHref, RunKindBadge, RunStatusBadge } from "./shared";
+import { ChangeSummary, stackHref, RunKindBadge, RunStatusBadge } from "./shared";
 
 const runBadges = (run: TInfraRun) => <RunKindBadge run={run} />;
 
@@ -24,11 +24,13 @@ const runSource = (run: TInfraRun) => (
 export const RunsTable = ({
   orgId,
   projectId,
+  stackId,
   runs,
   empty
 }: {
   orgId: string;
   projectId: string;
+  stackId: string;
   runs: TInfraRun[];
   empty?: React.ReactNode;
 }) => {
@@ -44,7 +46,7 @@ export const RunsTable = ({
       badges: runBadges,
       secondary: runSource,
       render: (run) => (
-        <RowLink link={go.link(infraHref(orgId, projectId, `/runs/${run.id}`))}>
+        <RowLink link={go.link(stackHref(orgId, projectId, stackId, `/runs/${run.id}`))}>
           {run.message}
         </RowLink>
       )

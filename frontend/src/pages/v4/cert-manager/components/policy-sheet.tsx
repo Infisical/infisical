@@ -440,7 +440,7 @@ const ExtensionRuleDialog = ({
           </Stack>
           <DialogFooter>
             <Inline gap={8} justify="end">
-              <Button variant="outline" type="button" onClick={onClose}>
+              <Button variant="ghost" type="button" onClick={onClose}>
                 Cancel
               </Button>
               <Button variant="accent" type="submit">

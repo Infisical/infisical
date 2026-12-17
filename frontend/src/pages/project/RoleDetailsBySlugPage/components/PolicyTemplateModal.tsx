@@ -45,15 +45,14 @@ import {
 } from "@app/components/v3";
 import { cn } from "@app/components/v3/utils";
 import { ProjectPermissionSub } from "@app/context";
-import { useScopeVariant } from "@app/hooks";
-import { ProjectType } from "@app/hooks/api/projects/types";
-
 import {
   PROJECT_PERMISSION_OBJECT,
   RoleTemplate,
   RoleTemplates,
   TFormSchema
-} from "./ProjectRoleModifySection.utils";
+} from "@app/helpers/projectRolePermissions";
+import { useScopeVariant } from "@app/hooks";
+import { ProjectType } from "@app/hooks/api/projects/types";
 
 type Props = {
   isOpen: boolean;

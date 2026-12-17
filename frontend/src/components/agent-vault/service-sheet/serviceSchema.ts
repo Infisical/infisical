@@ -8,12 +8,18 @@ import {
 import { agentVaultServiceDescriptionSchema } from "@app/helpers/agentVaultDescription";
 import { addHostIssues, hostError } from "@app/helpers/agentVaultHostPattern";
 import { addPathPrefixIssues, pathPrefixError } from "@app/helpers/agentVaultPathPrefix";
+import {
+  maskingJsonKeyError,
+  maskingPatternError,
+  responseMaskingDraftOf
+} from "@app/helpers/agentVaultResponseMasking";
 import { variableReferenceError } from "@app/helpers/agentVaultVariables";
 import {
   AgentVaultCredentialType,
   AgentVaultHttpMethod,
   AgentVaultMcpTransport,
   AgentVaultOauthStatus,
+  AgentVaultResponseMaskingPreset,
   AgentVaultServiceType,
   AgentVaultSubstitutionSurface,
   AgentVaultVariableReferenceField,
@@ -23,6 +29,7 @@ import {
 } from "@app/hooks/api/agentVault";
 import {
   TAgentVaultOauthServiceSettings,
+  TAgentVaultResponseMasking,
   TAgentVaultService,
   TAgentVaultServiceHook,
   TAgentVaultSessionInlineService,
@@ -417,6 +424,7 @@ export enum ServiceStep {
   Details = "details",
   Credential = "credential",
   Tools = "tools",
+  Masking = "masking",
   Hook = "hook",
   Review = "review"
 }
@@ -428,6 +436,14 @@ export const serviceHookDraftOf = (hook?: TAgentVaultServiceHook | null): TServi
   hook
     ? { hookId: hook.id, hookName: hook.name, ...hookNarrowingDraftOf(hook) }
     : { hookId: "", hookName: "", ...blankHookNarrowing() };
+
+const MASKING_STEP_FIELDS = [
+  "maskPresets",
+  "maskPatterns",
+  "maskPatternDraft",
+  "maskJsonKeys",
+  "maskJsonKeyDraft"
+];
 
 export const SERVICE_STEP_FIELDS: Record<ServiceStep, string[]> = {
   [ServiceStep.Template]: [],
@@ -454,6 +470,7 @@ export const SERVICE_STEP_FIELDS: Record<ServiceStep, string[]> = {
     "substitutions"
   ],
   [ServiceStep.Tools]: [],
+  [ServiceStep.Masking]: MASKING_STEP_FIELDS,
   [ServiceStep.Hook]: ["hook"],
   [ServiceStep.Review]: []
 };
@@ -479,6 +496,7 @@ export const NATIVE_SERVICE_STEP_FIELDS: Record<ServiceStep, string[]> = {
     "sshCertificate"
   ],
   [ServiceStep.Tools]: [],
+  [ServiceStep.Masking]: [],
   [ServiceStep.Hook]: ["hook"],
   [ServiceStep.Review]: []
 };
@@ -498,6 +516,7 @@ export const MCP_SERVICE_STEP_FIELDS: Record<ServiceStep, string[]> = {
     "customHeaders"
   ],
   [ServiceStep.Tools]: ["toolScope", "allowedTools"],
+  [ServiceStep.Masking]: MASKING_STEP_FIELDS,
   [ServiceStep.Hook]: ["hook"],
   [ServiceStep.Review]: []
 };
@@ -807,6 +826,43 @@ export const oauthStatusLabel = (
   return stored ? OAUTH_STATUS_LABELS[stored.status] : "Not authorized";
 };
 
+export const maskingFormOf = (masking?: TAgentVaultResponseMasking | null) => {
+  const draft = responseMaskingDraftOf(masking);
+  return {
+    maskPresets: draft.presets,
+    maskPatterns: draft.patterns,
+    maskPatternDraft: "",
+    maskJsonKeys: draft.jsonKeys,
+    maskJsonKeyDraft: ""
+  };
+};
+
+// Each entry is checked against the ones before it, so a stored list over a limit or with a duplicate points at the entry
+// to remove. A typed entry that was never added is refused, so it isn't silently dropped on save.
+const addMaskingIssues = (
+  data: {
+    maskPatterns: string[];
+    maskPatternDraft: string;
+    maskJsonKeys: string[];
+    maskJsonKeyDraft: string;
+  },
+  issue: (path: string, message: string) => void
+) => {
+  (
+    [
+      ["maskPatterns", data.maskPatterns, data.maskPatternDraft, maskingPatternError],
+      ["maskJsonKeys", data.maskJsonKeys, data.maskJsonKeyDraft, maskingJsonKeyError]
+    ] as const
+  ).forEach(([path, values, rawDraft, entryError]) => {
+    values.forEach((value, index) => {
+      const message = entryError(value, values.slice(0, index));
+      if (message) issue(path, `"${value}": ${message}`);
+    });
+    const draft = rawDraft.trim();
+    if (draft) issue(path, entryError(draft, values) ?? `Add "${draft}" or clear it.`);
+  });
+};
+
 /**
  * Missing keys, and keys of OAuth variables, are read when the form validates rather than when the schema is built,
  * since they arrive as each lookup answers. A key still being checked passes here; the API refuses it on save if it
@@ -896,6 +952,12 @@ export const buildServiceSchema = (
           })
         )
         .max(MAX_SUBSTITUTIONS, `You can add at most ${MAX_SUBSTITUTIONS} substitutions.`),
+      // In the form for every type because the form has one shape. Only HTTP and MCP send them.
+      maskPresets: z.array(z.nativeEnum(AgentVaultResponseMaskingPreset)),
+      maskPatterns: z.array(z.string()),
+      maskPatternDraft: z.string(),
+      maskJsonKeys: z.array(z.string()),
+      maskJsonKeyDraft: z.string(),
       hook: z.custom<TServiceHookDraft>()
     })
     .superRefine((data, ctx) => {
@@ -1009,6 +1071,8 @@ export const buildServiceSchema = (
           }
         });
       }
+
+      if (isMcp || isHttp) addMaskingIssues(data, issue);
 
       if (isHttp) addHostIssues(data.hosts, ctx, ["hosts"]);
       const hostDraft = isHttp ? data.hostDraft.trim() : "";

@@ -1,8 +1,7 @@
 import { Detail, DetailLabel } from "@app/components/v3";
+import { integrationSlugNameMapping } from "@app/helpers/integrationNames";
 import { CircleCiScope } from "@app/hooks/api/integrationAuth/types";
 import { IntegrationMappingBehavior, TIntegrationWithEnv } from "@app/hooks/api/integrations/types";
-
-import { integrationSlugNameMapping } from "../IntegrationsDetailsByIDPage.utils";
 
 type Props = {
   integration: TIntegrationWithEnv;

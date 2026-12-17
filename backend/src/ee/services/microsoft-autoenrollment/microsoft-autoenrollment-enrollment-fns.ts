@@ -1,19 +1,18 @@
 import { TPkiMicrosoftAutoenrollmentConfigs } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import {
+  AppConnectionProvider,
+  TConnectionAccessService,
+  TLdapConnection,
+  assertLdapProviderIsSupported,
+  LdapClient,
+  TLdapClientDeps,
+  withActiveDirectoryErrors
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { BadRequestError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { TLdapConnection } from "@app/services/app-connection/ldap/ldap-connection-types";
-import {
-  assertLdapProviderIsSupported,
-  resolveDirectorySecurityGroupNames,
-  searchDirectoryGroups,
-  TLdapDirectoryGatewayServices,
-  withActiveDirectoryErrors
-} from "@app/services/app-connection/ldap/ldap-directory-fns";
 import { TCertificatePolicyDALFactory } from "@app/services/certificate-policy/certificate-policy-dal";
 import { parsePolicyTtl } from "@app/services/certificate-policy/certificate-policy-fns";
 import { resolveEffectiveTtl } from "@app/services/certificate-v3/certificate-v3-fns";
@@ -94,16 +93,14 @@ export const buildMicrosoftAutoenrollmentState = ({
 
 export const resolveMicrosoftAutoenrollmentConnection = async (
   { connectionId, projectId, actor }: { connectionId: string; projectId: string; actor: TActorContext },
-  {
-    appConnectionService
-  }: { appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById"> }
+  { connectionAccessService }: { connectionAccessService: Pick<TConnectionAccessService, "connectForProject"> }
 ) => {
-  const connection = await appConnectionService.validateAppConnectionUsageById(
-    AppConnection.LDAP,
+  const connection = await connectionAccessService.connectForProject(
+    AppConnectionProvider.LDAP,
     { connectionId, projectId },
     actor
   );
-  if (connection.app !== AppConnection.LDAP) {
+  if (connection.app !== AppConnectionProvider.LDAP) {
     throw new BadRequestError({
       message: `App connection '${connection.name}' is not an LDAP connection. Microsoft Autoenrollment requires an Active Directory connection.`
     });
@@ -128,32 +125,31 @@ export const resolveMicrosoftAutoenrollmentAllowedGroups = async (
     allowedGroupSids: string[];
     storedGroups: TMicrosoftAutoenrollmentAllowedGroup[];
   },
-  gatewayServices: TLdapDirectoryGatewayServices
+  gatewayServices: TLdapClientDeps
 ): Promise<TMicrosoftAutoenrollmentAllowedGroup[]> => {
   if (!allowedGroupSids.length) {
     if (isConnectionChanged) {
-      await searchDirectoryGroups({ config: connection, search: undefined }, gatewayServices).catch(
-        withActiveDirectoryErrors(connection)
-      );
+      await new LdapClient(connection, gatewayServices)
+        .searchGroups(undefined)
+        .catch(withActiveDirectoryErrors(connection));
     }
     return [];
   }
 
   const hasNewGroups = allowedGroupSids.some((sid) => !storedGroups.some((group) => group.sid === sid));
-  const resolvedNames = await resolveDirectorySecurityGroupNames(
-    { config: connection, sids: allowedGroupSids },
-    gatewayServices
-  ).catch(
-    isConnectionChanged || hasNewGroups
-      ? withActiveDirectoryErrors(connection)
-      : (err: unknown) => {
-          logger.warn(
-            { err },
-            `Unable to resolve Microsoft Autoenrollment group names from Active Directory [connectionId=${connection.id}]`
-          );
-          return null;
-        }
-  );
+  const resolvedNames = await new LdapClient(connection, gatewayServices)
+    .resolveSecurityGroupNames(allowedGroupSids)
+    .catch(
+      isConnectionChanged || hasNewGroups
+        ? withActiveDirectoryErrors(connection)
+        : (err: unknown) => {
+            logger.warn(
+              { err },
+              `Unable to resolve Microsoft Autoenrollment group names from Active Directory [connectionId=${connection.id}]`
+            );
+            return null;
+          }
+    );
   if (resolvedNames) {
     const unresolvedGroups = allowedGroupSids
       .filter((sid) => !resolvedNames[sid])

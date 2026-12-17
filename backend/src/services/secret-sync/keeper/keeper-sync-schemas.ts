@@ -1,8 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider, KEEPER_UID_PATTERN } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { KEEPER_UID_PATTERN } from "@app/services/app-connection/keeper";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import { SECRET_SYNC_NAME_MAP } from "@app/services/secret-sync/secret-sync-maps";
 import {
@@ -58,7 +57,7 @@ export const UpdateKeeperSyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const KeeperSyncListItemSchema = z
   .object({
     name: z.literal("Keeper Password Manager"),
-    connection: z.literal(AppConnection.Keeper),
+    connection: z.literal(AppConnectionProvider.Keeper),
     destination: z.literal(SecretSync.Keeper),
     canImportSecrets: z.literal(true),
     canRemoveSecretsOnDeletion: z.literal(true)

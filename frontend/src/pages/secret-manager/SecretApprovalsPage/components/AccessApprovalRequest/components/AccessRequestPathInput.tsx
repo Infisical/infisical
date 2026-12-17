@@ -11,9 +11,8 @@ import {
   PopoverContent
 } from "@app/components/v3";
 import { cn } from "@app/components/v3/utils";
+import { ENTIRE_SCOPE_PATH } from "@app/helpers/accessApprovalRequest";
 import { isGlobSubsetOfGlob } from "@app/lib/fn/glob";
-
-import { ENTIRE_SCOPE_PATH } from "../AccessApprovalRequest.utils";
 
 type TSuggestion = { path: string; hint?: string };
 

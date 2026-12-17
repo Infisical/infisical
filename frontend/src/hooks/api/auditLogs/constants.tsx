@@ -499,6 +499,7 @@ export const eventToNameMap: { [K in EventType]: string } = {
   [EventType.EXTERNAL_MIGRATION_DELETE]: "Delete External Migration",
   [EventType.IMPORT_VAULT_SECRETS]: "Import Vault secrets",
   [EventType.IAC_STATE_IMPORT]: "Import infrastructure state",
+  [EventType.IAC_STACK_DELETE]: "Delete infrastructure stack",
   [EventType.GATEWAY_CREATE]: "Create gateway",
   [EventType.GATEWAY_UPDATE]: "Update gateway",
   [EventType.GATEWAY_DELETE]: "Delete gateway",

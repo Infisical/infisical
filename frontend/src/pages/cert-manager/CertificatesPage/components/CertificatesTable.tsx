@@ -63,6 +63,22 @@ import {
   useProjectPermission,
   useUser
 } from "@app/context";
+import {
+  canRenewOnExistingKeyPair,
+  canRevokeAfterDeletion,
+  DELETED_CERTIFICATE_NO_ACTIONS,
+  getApplicationCertificateAccess,
+  getCertificateActionApproval,
+  getCertificateActionMenuState,
+  getRenewNowState,
+  getCertificateDisplayStatus,
+  getCertSourceLabel,
+  getCertValidUntilBadgeDetails,
+  isExpiringWithinOneDay,
+  isManagedCertificate,
+  TCertificateActionApproval
+} from "@app/helpers/certificateTable";
+import { getCertManagerLink } from "@app/helpers/certManagerLink";
 import { useSlashFocusSearch } from "@app/hooks";
 import { useUpdateRenewalConfig } from "@app/hooks/api";
 import { ApprovalPolicyType, TCertificateActionPolicyType } from "@app/hooks/api/approvalPolicies";
@@ -98,25 +114,9 @@ import { useListWorkspaceCertificates } from "@app/hooks/api/projects";
 import { useDebounce } from "@app/hooks/useDebounce";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 
-import { getCertManagerLink } from "../../cert-manager-link";
 import { ActiveFilterChips } from "./ActiveFilterChips";
 import { AssignCertificateToApplicationModal } from "./AssignCertificateToApplicationModal";
 import { BlockedActionTooltip } from "./BlockedActionTooltip";
-import {
-  canRenewOnExistingKeyPair,
-  canRevokeAfterDeletion,
-  DELETED_CERTIFICATE_NO_ACTIONS,
-  getApplicationCertificateAccess,
-  getCertificateActionApproval,
-  getCertificateActionMenuState,
-  getRenewNowState,
-  getCertificateDisplayStatus,
-  getCertSourceLabel,
-  getCertValidUntilBadgeDetails,
-  isExpiringWithinOneDay,
-  isManagedCertificate,
-  TCertificateActionApproval
-} from "./CertificatesTable.utils";
 import { ColumnVisibilityToggle, getDefaultVisibleColumns } from "./ColumnVisibilityToggle";
 import { certificatesToCSV, downloadCSV } from "./csvExport";
 import { FilterBuilder } from "./FilterBuilder";

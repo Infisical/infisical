@@ -1,4 +1,4 @@
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 import { HostCommandVariable } from "@app/services/pki-sync/pki-sync-host-command-fns";
 import { WINDOWS_CERTIFICATE_NAMING } from "@app/services/pki-sync/pki-sync-windows-schemas";
@@ -10,7 +10,7 @@ export enum WindowsCertificateStoreName {
 
 export const WINDOWS_CERTIFICATE_STORE_PKI_SYNC_LIST_OPTION = {
   name: "Windows Server Certificate Store" as const,
-  connection: AppConnection.WinRM,
+  connection: AppConnectionProvider.WinRM,
   destination: PkiSync.WindowsCertificateStore,
   canImportCertificates: false,
   canRemoveCertificates: true,

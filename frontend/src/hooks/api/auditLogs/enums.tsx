@@ -493,6 +493,7 @@ export enum EventType {
 
   // Gateway
   IAC_STATE_IMPORT = "iac-state-import",
+  IAC_STACK_DELETE = "iac-stack-delete",
   GATEWAY_CREATE = "gateway-create",
   GATEWAY_UPDATE = "gateway-update",
   GATEWAY_DELETE = "gateway-delete",

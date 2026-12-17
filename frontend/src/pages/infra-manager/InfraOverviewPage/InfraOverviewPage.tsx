@@ -26,7 +26,7 @@ import {
   PageHeader,
   ProviderIcon
 } from "@app/components/v3";
-import { useOrganization, useProject } from "@app/context";
+import { useOrganization } from "@app/context";
 import { APP_CONNECTION_MAP } from "@app/helpers/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
@@ -44,7 +44,9 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 import { InfraLoadError } from "../components/InfraLoadError";
 import { InfraSetupChecklist } from "../components/InfraSetupChecklist";
 import { RunsTable } from "../components/RunsTable";
+import { StackNav } from "../components/StackNav";
 import { StartRunButton } from "../components/StartRunButton";
+import { useInfraStackRef } from "../components/useInfraScope";
 
 const Stat = ({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) => (
   <Card>
@@ -57,9 +59,10 @@ const Stat = ({ label, value, hint }: { label: string; value: React.ReactNode; h
 );
 
 export const InfraOverviewPage = () => {
-  const { projectId, currentProject } = useProject();
+  const stack = useInfraStackRef();
+  const { projectId, stackId } = stack;
   const { currentOrg } = useOrganization();
-  const infraProject = useInfraProject(projectId);
+  const infraProject = useInfraProject(projectId, stackId);
   const { runs, resources, settings, variables, loadError } = infraProject;
   // A run holds the lock while it works, and the run itself is already on this page.
   const manualLock = settings.lock?.heldBy === "run" ? null : settings.lock;
@@ -67,7 +70,7 @@ export const InfraOverviewPage = () => {
   // A project with nothing run yet has only zeros to show.
   const isUnused = Boolean(setupSteps) && runs.length === 0 && resources.length === 0;
   const hasChecklistStartRun = Boolean(setupSteps) && runs.length === 0;
-  const params = { orgId: currentOrg.id, projectId };
+  const params = { orgId: currentOrg.id, projectId, stackId };
   const pending = runs.filter((run) => run.status === InfraRunStatus.NeedsConfirmation);
   const applied = runs.filter((run) => run.status === InfraRunStatus.Applied);
   const lastApplied = applied[0];
@@ -76,12 +79,13 @@ export const InfraOverviewPage = () => {
   return (
     <div className="mx-auto mb-6 flex w-full max-w-8xl flex-col gap-5">
       <PageTitle title="Overview" />
+      <StackNav />{" "}
       <PageHeader
         scope={ProjectType.InfraManager}
         icon={LayoutDashboardIcon}
-        title={currentProject.name}
+        title={infraProject.stack?.name ?? "Stack"}
         description={
-          currentProject.description || "Runs, state and configuration for this infrastructure."
+          infraProject.stack?.description || "Runs, state and configuration for this stack."
         }
       >
         {!hasChecklistStartRun && (
@@ -89,7 +93,6 @@ export const InfraOverviewPage = () => {
         )}
       </PageHeader>
       <InfraLoadError message={loadError} />
-
       {manualLock && (
         <Alert variant="warning">
           <LockIcon />
@@ -101,7 +104,7 @@ export const InfraOverviewPage = () => {
             <AlertAction>
               <Button variant="outline" size="sm" asChild>
                 <Link
-                  to="/organizations/$orgId/projects/infra-management/$projectId/state"
+                  to="/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/state"
                   params={params}
                 >
                   View State
@@ -122,7 +125,7 @@ export const InfraOverviewPage = () => {
             <CardAction>
               <Button variant="project" asChild>
                 <Link
-                  to="/organizations/$orgId/projects/infra-management/$projectId/runs/$runId"
+                  to="/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/runs/$runId"
                   params={{ ...params, runId: pending[0].id }}
                 >
                   Review Plan
@@ -133,7 +136,6 @@ export const InfraOverviewPage = () => {
           <RunsTable runs={pending} />
         </Card>
       )}
-
       {!isUnused && (
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <Stat
@@ -154,15 +156,14 @@ export const InfraOverviewPage = () => {
           />
         </div>
       )}
-
       <Card>
         <CardHeader>
           <CardTitle>Configuration</CardTitle>
-          <CardDescription>How and where this project runs.</CardDescription>
+          <CardDescription>How and where this stack runs.</CardDescription>
           <CardAction>
             <Button variant="outline" asChild>
               <Link
-                to="/organizations/$orgId/projects/infra-management/$projectId/settings"
+                to="/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/settings"
                 params={params}
               >
                 Edit Settings
@@ -191,12 +192,12 @@ export const InfraOverviewPage = () => {
             </Detail>
             <Detail>
               <DetailLabel>Branch</DetailLabel>
-              <DetailValue>{vcs?.branch ?? "-"}</DetailValue>
+              <DetailValue>{settings.branch || vcs?.branch || "-"}</DetailValue>
             </Detail>
             <Detail>
               <DetailLabel>Run Trigger</DetailLabel>
               <DetailValue>
-                {vcs ? INFRA_TRIGGER_MODE_DISPLAY[vcs.triggerMode].label : "Manual only"}
+                {vcs ? INFRA_TRIGGER_MODE_DISPLAY[settings.triggerMode].label : "Manual only"}
               </DetailValue>
             </Detail>
             <Detail>
@@ -230,7 +231,6 @@ export const InfraOverviewPage = () => {
           </DetailGroup>
         </CardContent>
       </Card>
-
       {!isUnused && (
         <Card>
           <CardHeader>
@@ -238,7 +238,7 @@ export const InfraOverviewPage = () => {
             <CardAction>
               <Button variant="outline" asChild>
                 <Link
-                  to="/organizations/$orgId/projects/infra-management/$projectId/runs"
+                  to="/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/runs"
                   params={params}
                 >
                   View All
@@ -254,7 +254,7 @@ export const InfraOverviewPage = () => {
                 <EmptyHeader>
                   <EmptyTitle>No runs yet</EmptyTitle>
                   <EmptyDescription>
-                    Start a run to plan this project&apos;s infrastructure.
+                    Start a run to plan this stack&apos;s infrastructure.
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>

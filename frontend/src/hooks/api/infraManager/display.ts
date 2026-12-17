@@ -123,11 +123,11 @@ export const INFRA_TRIGGER_MODE_DISPLAY: Record<
 > = {
   [InfraTriggerMode.Always]: {
     label: "Any change",
-    description: "Every push to the branch starts a run."
+    description: "Every push to the stack's branch starts a run."
   },
   [InfraTriggerMode.Paths]: {
     label: "Changes in watched paths",
-    description: "A push starts a run only when it changes a file matching one of these patterns."
+    description: "A push starts a run only when it changes a file under one of these paths."
   }
 };
 
@@ -313,4 +313,34 @@ export const getInfraSetupSteps = ({
     }
   ];
   return steps.every((step) => step.isComplete) ? null : steps;
+};
+
+// Matches the server's rule for a stack name.
+export const getInfraStackNameError = (name: string) => {
+  if (!name) return "Enter a name";
+  return /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(name)
+    ? undefined
+    : "Use up to 64 letters, numbers, hyphens and underscores, starting with a letter or number.";
+};
+
+export const INFRA_STACK_COPY = {
+  listDescription:
+    "Each stack plans and applies one configuration, with its own state, lock, runs and variables.",
+  emptyTitle: "No stacks yet",
+  emptyDescription:
+    "Create a stack for each configuration this project manages, such as prod and staging.",
+  nameHint:
+    "For example prod, staging or a customer name. Shown in the stack list and on GitHub checks.",
+  deleteTitle: (name: string) => `Delete stack ${name}?`,
+  deleteDescription:
+    "Its state, state history, runs and variables are deleted and can't be recovered. The infrastructure it manages is not destroyed; run a destroy first if you want it removed.",
+  projectVariablesDescription:
+    "Shared by every stack in this project. A stack variable with the same key replaces the project's value in that stack's runs.",
+  stackVariablesDescription:
+    "Passed to this stack's runs, along with the project's shared variables. A variable here replaces a shared variable with the same key.",
+  inheritedDescription: "Set in the project's settings and passed to this stack's runs.",
+  branchHint: (projectBranch: string) =>
+    projectBranch
+      ? `Leave empty to follow the project's branch (${projectBranch}).`
+      : "Leave empty to follow the project's branch."
 };

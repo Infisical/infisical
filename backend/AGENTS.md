@@ -467,7 +467,7 @@ the endpoint has two addresses. MCP-only scopes (`OauthScopeRequest`) are only
 granted with that resource, so OAuth applications using the REST API still only get `secrets:read`. `inject-identity.ts` rejects a token with `aud` everywhere but `MCP_ENDPOINT_PATH`, and
 the MCP route rejects OAuth tokens without it; keep both, or an MCP client becomes a delegated client of the whole API. The MCP route accepts user logins only (`AuthMode.OAUTH`), so a tool may
 only do what a route accepting `AuthMode.OAUTH` does. The environment tools are the one exception: Full Access names
-environment changes on the consent screen and `delete-environment` only soft deletes, but the environment routes stay
+environment changes on the consent screen and `secrets-management.delete-environment` only soft deletes, but the environment routes stay
 closed to `AuthMode.OAUTH`, because a token-exchange token carries no scopes and must not change project settings
 (Administration above). The tools call services directly, so each does what its REST
 route does (audit log with `UserAgentType.REMOTE_MCP`, secret read activity, the same PostHog event). Each product's tools
@@ -1117,8 +1117,8 @@ A new `AcmeDnsProvider` also needs an entry in `DNS_TXT_RECORD_PROVIDERS`
 (`services/certificate-authority/dns-providers/dns-txt-records.ts`), whose `getZone` returns the provider's
 canonical zone id, and in `DNS_CNAME_RECORD_PROVIDERS` (`dns-providers/dns-cname-records.ts`, ZeroSSL CNAME
 validation), or the backend type-check fails. Any CA that keeps an app connection id inside its JSON
-`configuration` must be covered by the delete guard in `appConnectionService.deleteAppConnection` (as
-`hasExternalCaLinkingDnsZoneConnection` does, under a row lock on the connection), because no foreign key stops the connection from being deleted under it.
+`configuration` must be covered by the delete guard in `AppConnectionsService.deleteAppConnection` (as
+`ConnectionUsageStore.hasExternalCaValidatingThrough` does, under a row lock on the connection), because no foreign key stops the connection from being deleted under it.
 
 ### Cross-signed CA certificates and issued chains
 
@@ -1152,9 +1152,9 @@ The issuer URL and each consumer's `sub` format are one-way doors: customers cop
   returned to a caller. Never let a caller choose the ID: a deleted connection's ID would
   regain whatever the provider still trusts. So the connection is created first, without a token exchange,
   and reconnecting verifies it once the customer has added the federated credential. Every Entra-backed Azure
-  connection has a `managed-identity` method built on `getAzureManagedIdentityAccessToken`
-  (`app-connection/shared/azure/`), which takes the resource's scope; callers cache the provider's access token
-  in the credentials like the secret-based methods do. A new one also adds its method to
+  connection has a `managed-identity` method built on `cachedManagedIdentityAccessToken`
+  (`domains/platform/app-connections/ce/clients/shared-azure/client.ts`), which takes the resource's scope and caches
+  the access token in the credentials like the secret-based methods do. A new one also adds its method to
   `addAppConnectionFederatedCredential`.
 - **A project connection's token also carries `project_id`**, taken from the connection row like the subject, so
   a provider can trust every connection in one project (GCP binds `principalSet://.../attribute.project_id/<id>`).
@@ -1260,14 +1260,14 @@ Only exempt a mode that refuses pools outright, the way gateway Kubernetes auth 
 `User-Agent`, which anyone holding its credential sets, and source builds report `devel`; it is for display.
 
 **An app connection method can authenticate as its gateway and store no credentials**, as Kubernetes
-`gateway-service-account` does. List such a method in `isGatewayAuthenticatedConnectionMethod`
-(`services/app-connection/app-connection-fns.ts`) instead of branching on the app in
-`app-connection-service.ts`: that check is what validates the connection again when its gateway changes, because a
-different gateway is a different credential, and `requiresGateway` (same file) includes every method it lists, which
+`gateway-service-account` does. List such a method in `ConnectionMethod.authenticatesAsGateway`
+(`domains/platform/app-connections/ce/models/connection-method.ts`) instead of branching on the app in
+`AppConnectionsService`: that check is what validates the connection again when its gateway changes, because a
+different gateway is a different credential, and `requiresGateway` (same class) includes every method it lists, which
 is what refuses to create the connection without a gateway or pool and refuses to remove it. List an app or method that
 needs a gateway for another reason in `requiresGateway` itself. Have the method's validator return `{}`, so nothing the caller sent as credentials is stored.
 If a method's stored credentials are sent to the gateway itself (Kubernetes `service-account-token` sends its token
-in the scan request), list it in `requiresCredentialsOnGatewayChange` in the same file: an update that moves the
+in the scan request), list it in `handsCredentialsToGateway` in the same class: an update that moves the
 connection to another gateway or pool must carry the credentials again, or anyone who can edit the connection and
 attach a gateway they control could read credentials the API never returns.
 

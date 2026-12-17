@@ -1,0 +1,5 @@
+category: known-issue
+impactLevel: high
+title: Rolling back deletes Infrastructure Management stacks other than "default"
+description: Rolling the database back to the previous version keeps each project's "default" stack and deletes every other stack with its state, runs and variables.
+action: Before rolling back, save the state of every stack not named "default" with the API. `GET /api/v1/iac/projects/{projectId}/stacks` lists each stack with its `currentStateVersionId`, and `GET /api/v1/iac/projects/{projectId}/stacks/{stackId}/state-versions/{stateVersionId}/raw` downloads that state file (needs the "read raw" state permission).

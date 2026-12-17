@@ -600,7 +600,7 @@ export const ValidationRulesSection = ({
           </SheetBody>
           <SheetFooter>
             <SheetClose asChild>
-              <Button variant="outline">Cancel</Button>
+              <Button variant="ghost">Cancel</Button>
             </SheetClose>
             <Button type="submit" form={formId} loading={formPending}>
               {sheet?.mode === "edit" ? "Save changes" : "Create rule"}
