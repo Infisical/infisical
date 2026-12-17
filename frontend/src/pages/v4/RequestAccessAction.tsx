@@ -110,7 +110,7 @@ export const RequestAccessAction = ({ projectId, name }: { projectId: string; na
     projectIds: [projectId],
     options: { enabled: Boolean(projectId) }
   });
-  const [requesting, setRequesting] = useState<RequestableProject>();
+  const [requesting, setRequesting] = useState(false);
   const [requested, setRequested] = useState(false);
   if (!permission.can(OrgPermissionProjectActions.RequestAccess, OrgPermissionSubjects.Project))
     return null;
@@ -120,15 +120,17 @@ export const RequestAccessAction = ({ projectId, name }: { projectId: string; na
       <Button
         variant="outline"
         disabledReason={requested ? "Access requested. An admin will review it." : undefined}
-        onClick={() =>
-          setRequesting({ ...(project ?? { id: projectId }), name: name ?? project?.name ?? "" })
-        }
+        onClick={() => setRequesting(true)}
       >
         {requested ? "Access requested" : "Request access"}
       </Button>
       <RequestAccessDialog
-        project={requesting}
-        onOpenChange={() => setRequesting(undefined)}
+        project={
+          requesting
+            ? { ...(project ?? { id: projectId }), name: name ?? project?.name ?? "" }
+            : undefined
+        }
+        onOpenChange={() => setRequesting(false)}
         onRequested={() => setRequested(true)}
       />
     </>
