@@ -1,0 +1,102 @@
+/* eslint-disable class-methods-use-this */
+import { randomUUID } from "node:crypto";
+
+import { ApprovalPolicyType } from "../models/enums";
+import {
+  TApprovalActor,
+  TApprovalGrantView,
+  TApprovalPolicyView,
+  TApprovalReads,
+  TApprovalRequestView,
+  TApprovalType
+} from "../services/dependencies";
+
+export type TApprovalTypeHookCall =
+  | { hook: "prepareGrant"; requestId: string; bypassReason: string | null }
+  | { hook: "afterGrantIssued"; requestId: string; grantId: string }
+  | { hook: "postApprovalRoutine"; requestId: string; actorId?: string }
+  | { hook: "postRejectionRoutine"; requestId: string; status: string }
+  | { hook: "afterGrantRevoked"; grant: TApprovalGrantView; actorId: string };
+
+// A product's approval type with permissive gates, a grant per approval and every hook recorded in call order. Pass
+// overrides for the behavior a test is about.
+export class FakeApprovalType implements TApprovalType {
+  readonly type: ApprovalPolicyType;
+
+  calls: TApprovalTypeHookCall[] = [];
+
+  scopeType?: TApprovalType["scopeType"];
+
+  resolveScope?: TApprovalType["resolveScope"];
+
+  singlePolicyPerScope?: boolean;
+
+  supportsAutoApproval?: boolean;
+
+  noMatchingPolicyMessage?: string;
+
+  cancelRefusedMessage?: string;
+
+  revokeRefusedMessage?: string;
+
+  selfApprovalMessage?: string;
+
+  isBreakGlassEligible?: TApprovalType["isBreakGlassEligible"];
+
+  constructor(type: ApprovalPolicyType = ApprovalPolicyType.PamAccess) {
+    this.type = type;
+  }
+
+  hooks(name: TApprovalTypeHookCall["hook"]): TApprovalTypeHookCall[] {
+    return this.calls.filter((call) => call.hook === name);
+  }
+
+  revokedGrants(): { actorId: string; grant: TApprovalGrantView }[] {
+    return this.calls.flatMap((call) =>
+      call.hook === "afterGrantRevoked" ? [{ actorId: call.actorId, grant: call.grant }] : []
+    );
+  }
+
+  matchPolicy = async (reads: TApprovalReads, projectId: string): Promise<TApprovalPolicyView | null> =>
+    (await reads.listPolicies({ type: this.type, projectId }))[0] ?? null;
+
+  validateConstraints = () => ({ valid: true });
+
+  matchesInputs = (payload: unknown, inputs: unknown) =>
+    (payload as { resourceId?: string } | null)?.resourceId === (inputs as { resourceId?: string }).resourceId;
+
+  assertCanManagePolicy = async () => {};
+
+  verifyPolicyActors = async () => {};
+
+  assertCanSubmit = async () => {};
+
+  assertCanRevokeGrant = async () => {};
+
+  prepareGrant?: TApprovalType["prepareGrant"] = async (request, breakGlass) => {
+    this.calls.push({ hook: "prepareGrant", requestId: request.id, bypassReason: breakGlass?.bypassReason ?? null });
+    return { attributes: request.requestData.requestData, expiresAt: null };
+  };
+
+  afterGrantIssued = async ({ request, grant }: { request: TApprovalRequestView; grant: TApprovalGrantView }) => {
+    this.calls.push({ hook: "afterGrantIssued", requestId: request.id, grantId: grant.id });
+  };
+
+  postApprovalRoutine = async (request: TApprovalRequestView, actor?: TApprovalActor) => {
+    this.calls.push({ hook: "postApprovalRoutine", requestId: request.id, actorId: actor?.id });
+  };
+
+  postRejectionRoutine = async (request: TApprovalRequestView) => {
+    this.calls.push({ hook: "postRejectionRoutine", requestId: request.id, status: request.status });
+  };
+
+  afterGrantRevoked = async ({ grant, actorId }: { grant: TApprovalGrantView; actorId: string }) => {
+    this.calls.push({ hook: "afterGrantRevoked", grant, actorId });
+  };
+
+  buildEvent = ({ event, request }: { event: string; request: TApprovalRequestView }) => ({
+    id: randomUUID(),
+    type: `approvals.request.${event}`,
+    data: { requestId: request.id }
+  });
+}

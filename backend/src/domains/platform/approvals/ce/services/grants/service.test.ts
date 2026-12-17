@@ -1,0 +1,107 @@
+import { randomUUID } from "node:crypto";
+
+import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors";
+
+import { ApprovalPolicyType, ApprovalRequestGrantStatus } from "../../models/enums";
+import { approvalUser } from "../../testing/approval-actor-fixture";
+import { buildApprovals } from "../../testing/build-approvals";
+import { FakeApprovalType } from "../../testing/fake-approval-type";
+
+const setup = async (type = new FakeApprovalType()) => {
+  const h = buildApprovals({ types: [type] });
+  const policy = await h.seed.policy();
+  const request = await h.seed.request(policy);
+  const grant = await h.seed.grant(request);
+  const actor = approvalUser({ orgId: policy.organizationId });
+  return { h, type, grant, actor };
+};
+
+describe("ApprovalGrantService.revokeGrant", () => {
+  test("should revoke an active grant with the actor and reason", async () => {
+    // Setup
+    const { h, grant, actor } = await setup();
+
+    // Action
+    await h.grants.revokeGrant(grant.id, { revocationReason: "Rotated" }, actor, ApprovalPolicyType.PamAccess);
+
+    // Assert
+    const stored = (await h.stores.approvalGrantStore.findById(grant.id))!.toJSON();
+    expect([stored.status, stored.revokedByUserId, stored.revocationReason]).toEqual([
+      ApprovalRequestGrantStatus.Revoked,
+      actor.id,
+      "Rotated"
+    ]);
+  });
+
+  test("should refuse a type whose grants another product manages", async () => {
+    // Setup
+    const type = new FakeApprovalType();
+    type.revokeRefusedMessage = "Revoke this access from the account page";
+    const { h, grant, actor } = await setup(type);
+
+    // Action
+    const revoked = h.grants.revokeGrant(grant.id, {}, actor, ApprovalPolicyType.PamAccess);
+
+    // Assert
+    await expect(revoked).rejects.toThrow(new RuleViolationError({ message: "Revoke this access from the account page" }));
+    expect((await h.stores.approvalGrantStore.findById(grant.id))?.status).toBe(ApprovalRequestGrantStatus.Active);
+  });
+
+  test("should refuse a revocation another writer completed after the read", async () => {
+    // Setup
+    const { h, type, grant, actor } = await setup();
+    h.stores.approvalGrantStore.onceAfterFindById(async () => {
+      const concurrent = (await h.stores.approvalGrantStore.findById(grant.id))!;
+      concurrent.revoke(randomUUID(), "First");
+      await h.stores.approvalGrantStore.save(concurrent);
+    });
+
+    // Action
+    const revoked = h.grants.revokeGrant(grant.id, { revocationReason: "Second" }, actor, ApprovalPolicyType.PamAccess);
+
+    // Assert
+    await expect(revoked).rejects.toThrow(new StateConflictError({ message: "Grant is not active" }));
+    expect((await h.stores.approvalGrantStore.findById(grant.id))?.toJSON().revocationReason).toBe("First");
+    expect(type.hooks("afterGrantRevoked")).toEqual([]);
+  });
+
+  test("should run the revocation hook after the revocation commits, with the revoked grant", async () => {
+    // Setup
+    const type = new FakeApprovalType();
+    const { h, grant, actor } = await setup(type);
+    const storedWhenHookRan: string[] = [];
+    type.afterGrantRevoked = async ({ grant: revoked, actorId }) => {
+      storedWhenHookRan.push((await h.stores.approvalGrantStore.findById(revoked.id))!.status);
+      type.calls.push({ hook: "afterGrantRevoked", grant: revoked, actorId });
+    };
+
+    // Action
+    await h.grants.revokeGrant(grant.id, { revocationReason: "Done" }, actor, ApprovalPolicyType.PamAccess);
+
+    // Assert
+    expect(storedWhenHookRan).toEqual([ApprovalRequestGrantStatus.Revoked]);
+    expect(
+      type
+        .revokedGrants()
+        .map((call) => [call.actorId, call.grant.id, call.grant.status, call.grant.revokedByUserId, call.grant.revocationReason])
+    ).toEqual([[actor.id, grant.id, ApprovalRequestGrantStatus.Revoked, actor.id, "Done"]]);
+  });
+
+  test("should refuse a grant of another type", async () => {
+    // Setup
+    const h = buildApprovals({ types: [new FakeApprovalType(), new FakeApprovalType(ApprovalPolicyType.CertRequest)] });
+    const policy = await h.seed.policy();
+    const grant = await h.seed.grant(await h.seed.request(policy));
+
+    // Action
+    const revoked = h.grants.revokeGrant(
+      grant.id,
+      {},
+      approvalUser({ orgId: policy.organizationId }),
+      ApprovalPolicyType.CertRequest
+    );
+
+    // Assert
+    await expect(revoked).rejects.toThrow("Grant type mismatch: expected cert-request, got pam-access");
+  });
+});
