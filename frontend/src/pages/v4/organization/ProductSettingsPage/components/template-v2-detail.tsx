@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { useDiscardChangesGuard } from "@infisical/cipher/hooks/use-discard-changes-guard";
 import { Alert } from "@infisical/cipher/ui/alert";
 import {
   AlertDialog,
@@ -17,6 +18,7 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { FloatingActionBar } from "@infisical/cipher/ui/floating-action-bar";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
+import { Sheet, SheetContent } from "@infisical/cipher/ui/sheet";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useBlocker, useSearch } from "@tanstack/react-router";
 
@@ -81,7 +83,8 @@ const TemplateV2RoleEditor = ({
   roleKey,
   canEdit,
   links,
-  onChange
+  onChange,
+  onDirtyChange
 }: {
   template: TProjectTemplateV2;
   draft: TProjectTemplateV2Draft;
@@ -89,6 +92,7 @@ const TemplateV2RoleEditor = ({
   canEdit: boolean;
   links: Links;
   onChange: (draft: TProjectTemplateV2Draft) => void;
+  onDirtyChange: (dirty: boolean) => void;
 }) => {
   const go = useGo();
   const role = draft.roles.items.find((item) => item.key === roleKey);
@@ -120,6 +124,8 @@ const TemplateV2RoleEditor = ({
   return (
     <RoleEditor
       key={role.key}
+      layout="sheet"
+      onDirtyChange={onDirtyChange}
       scope="project"
       role={editorRole}
       isCustom
@@ -207,6 +213,12 @@ const TemplateV2Editor = ({
   const [deleting, setDeleting] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const leaving = useRef(false);
+  const [roleDirty, setRoleDirty] = useState(false);
+  // Closing the role sheet drops the policies the role editor hasn't added to the template yet.
+  const roleGuard = useDiscardChangesGuard({
+    isDirty: roleDirty,
+    onDiscard: () => go(links.template)
+  });
   const savedDraft = useMemo(() => templateV2ToDraft(base), [base]);
   const changes = countTemplateV2Changes(savedDraft, draft);
   const withEnvironments = base.type === ProjectType.SecretManager;
@@ -290,74 +302,76 @@ const TemplateV2Editor = ({
 
   return (
     <>
-      {role ? (
-        <TemplateV2RoleEditor
-          template={base}
-          draft={draft}
-          roleKey={role}
-          canEdit={canEdit}
-          links={links}
-          onChange={setDraft}
+      <Stack gap={24}>
+        <PageHeader
+          breadcrumb={[{ label: links.backLabel, link: go.link(links.back) }]}
+          title={draft.name}
+          badges={<Badge tone="soft">{productOf(base.type).label}</Badge>}
+          description={draft.description || undefined}
+          actions={
+            <Inline gap={8}>
+              <Button
+                variant="outline"
+                icon="pencil"
+                disabledReason={canEdit ? undefined : RESTRICTED}
+                onClick={() => setEditingDetails(true)}
+              >
+                Edit details
+              </Button>
+              <Button
+                variant="outline"
+                icon="trash"
+                disabledReason={canDelete ? undefined : RESTRICTED}
+                onClick={() => setDeleting(true)}
+              >
+                Delete template
+              </Button>
+            </Inline>
+          }
         />
-      ) : (
-        <Stack gap={24}>
-          <PageHeader
-            breadcrumb={[{ label: links.backLabel, link: go.link(links.back) }]}
-            title={draft.name}
-            badges={<Badge tone="soft">{productOf(base.type).label}</Badge>}
-            description={draft.description || undefined}
+        {conflict && (
+          <Alert
+            tone="warn"
+            title="Someone else changed this template"
             actions={
-              <Inline gap={8}>
-                <Button
-                  variant="outline"
-                  icon="pencil"
-                  disabledReason={canEdit ? undefined : RESTRICTED}
-                  onClick={() => setEditingDetails(true)}
-                >
-                  Edit details
-                </Button>
-                <Button
-                  variant="outline"
-                  icon="trash"
-                  disabledReason={canDelete ? undefined : RESTRICTED}
-                  onClick={() => setDeleting(true)}
-                >
-                  Delete template
-                </Button>
-              </Inline>
+              <Button
+                variant="outline"
+                size="xs"
+                icon="sync"
+                loading={reloading}
+                onClick={reloadLatest}
+              >
+                Reload
+              </Button>
             }
-          />
-          {conflict && (
-            <Alert
-              tone="warn"
-              title="Someone else changed this template"
-              actions={
-                <Button
-                  variant="outline"
-                  size="xs"
-                  icon="sync"
-                  loading={reloading}
-                  onClick={reloadLatest}
-                >
-                  Reload
-                </Button>
-              }
-            >
-              {`Project template "${base.name}" was changed by someone else after you loaded it. Reload it to get the latest version, then make your changes again.`}
-            </Alert>
+          >
+            {`Project template "${base.name}" was changed by someone else after you loaded it. Reload it to get the latest version, then make your changes again.`}
+          </Alert>
+        )}
+        {withEnvironments && (
+          <TemplateV2EnvironmentsCard {...sectionProps} showErrors={showErrors} />
+        )}
+        <TemplateV2RolesCard {...sectionProps} roleHref={(key) => roleLink(links.template, key)} />
+        <TemplateV2UsersCard {...sectionProps} />
+        <TemplateV2GroupsCard {...sectionProps} />
+        <TemplateV2IdentitiesCard {...sectionProps} />
+      </Stack>
+      <Sheet open={Boolean(role)} onOpenChange={(open) => !open && roleGuard.requestDiscard()}>
+        <SheetContent size="xl">
+          {role && (
+            <TemplateV2RoleEditor
+              template={base}
+              draft={draft}
+              roleKey={role}
+              canEdit={canEdit}
+              links={links}
+              onChange={setDraft}
+              onDirtyChange={setRoleDirty}
+            />
           )}
-          {withEnvironments && (
-            <TemplateV2EnvironmentsCard {...sectionProps} showErrors={showErrors} />
-          )}
-          <TemplateV2RolesCard
-            {...sectionProps}
-            roleHref={(key) => roleLink(links.template, key)}
-          />
-          <TemplateV2UsersCard {...sectionProps} />
-          <TemplateV2GroupsCard {...sectionProps} />
-          <TemplateV2IdentitiesCard {...sectionProps} />
-        </Stack>
-      )}
+        </SheetContent>
+      </Sheet>
+      <DiscardChangesAlertDialog {...roleGuard.discardDialogProps} />
       {/* The role editor keeps unsaved policies of its own, so the template is saved only from the template page. */}
       {!role && (
         <div className={styles.fabDock} data-active={changes > 0 || undefined}>
