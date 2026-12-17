@@ -161,13 +161,18 @@ jobs:
                 per_page: 1
               });
               const listFragments = async (ref) => {
-                const { data } = await github.rest.repos.getContent({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  path: fragmentDir,
-                  ref
-                });
-                return new Map(data.filter((entry) => entry.type === 'file').map((entry) => [entry.path, entry.sha]));
+                try {
+                  const { data } = await github.rest.repos.getContent({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    path: fragmentDir,
+                    ref
+                  });
+                  return new Map(data.filter((entry) => entry.type === 'file').map((entry) => [entry.path, entry.sha]));
+                } catch (error) {
+                  if (error.status === 404) return new Map();
+                  throw error;
+                }
               };
               const before = await listFragments(comparison.merge_base_commit.sha);
               const after = await listFragments(pr.head.sha);
@@ -175,21 +180,26 @@ jobs:
               const outsideFolder = (name) => !name.startsWith(`${fragmentDir}/`);
 
               files.splice(0, files.length, ...files.filter((file) => outsideFolder(file.filename)));
-              for (const [path, sha] of after) {
-                if (!before.has(path)) {
-                  const source = removed.find(([, removedSha]) => removedSha === sha);
-                  files.push(
-                    source
-                      ? { filename: path, status: 'renamed', previous_filename: source[0] }
-                      : { filename: path, status: 'added' }
-                  );
-                } else if (before.get(path) !== sha) {
-                  files.push({ filename: path, status: 'modified' });
+              const added = [...after].filter(([path]) => !before.has(path));
+              // Without the files API's rename detection, a fragment that was moved and edited looks like a delete
+              // plus an add, so any removed fragment is paired with an added one and treated as a rename.
+              const unpaired = [...removed];
+              for (const [path, sha] of added) {
+                const sourceIndex = Math.max(
+                  unpaired.findIndex(([, removedSha]) => removedSha === sha),
+                  unpaired.length ? 0 : -1
+                );
+                if (sourceIndex === -1) {
+                  files.push({ filename: path, status: 'added' });
+                } else {
+                  const [source] = unpaired.splice(sourceIndex, 1);
+                  files.push({ filename: path, status: 'renamed', previous_filename: source[0] });
                 }
               }
-              for (const [path, sha] of removed) {
-                if (![...after.values()].includes(sha)) files.push({ filename: path, status: 'removed' });
+              for (const [path, sha] of after) {
+                if (before.has(path) && before.get(path) !== sha) files.push({ filename: path, status: 'modified' });
               }
+              for (const [path] of unpaired) files.push({ filename: path, status: 'removed' });
             }
 
             const isFragment = (name) => /^upgrade-impact\/changes\/[^/]+\.yaml$/.test(name);
