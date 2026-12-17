@@ -431,7 +431,7 @@ function MoveSecretsDialogContent({
   const environmentLabel = (slug: string) =>
     environments.find((entry) => entry.value === slug)?.label ?? slug;
 
-  const createPath = (query: string) => {
+  const createPath = async (query: string) => {
     const inputPath = normalizeFolderPathInput(query);
     const candidatePath = getAbsolutePath(inputPath);
     const segments = getPathSegments(inputPath);
@@ -474,11 +474,14 @@ function MoveSecretsDialogContent({
         };
       })
     );
-    onApply((current) => [...current, ...created], {
+    setPending(true);
+    const isCreated = await onApply((current) => [...current, ...created], {
       title: `Created ${candidatePath} in ${missing
         .map(({ environment }) => environment.label)
         .join(", ")}`
     });
+    setPending(false);
+    if (!isCreated) return;
     setCreateError(undefined);
     setSelectedPath(candidatePath);
   };
