@@ -21684,6 +21684,34 @@ const (
 	ListMicrosoftTeamsIntegrations200JSONResponseBodyStatusPending   ListMicrosoftTeamsIntegrations200JSONResponseBodyStatus = "pending"
 )
 
+// Defines values for ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness.
+const (
+	ListSlackIntegrations200JSONResponseBodySlashCommandsReadinessInstanceNotConfigured ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness = "instance-not-configured"
+	ListSlackIntegrations200JSONResponseBodySlashCommandsReadinessNeedsReconnect        ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness = "needs-reconnect"
+	ListSlackIntegrations200JSONResponseBodySlashCommandsReadinessReady                 ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness = "ready"
+)
+
+// Defines values for DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness.
+const (
+	DeleteSlackIntegration200JSONResponseBodySlashCommandsReadinessInstanceNotConfigured DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness = "instance-not-configured"
+	DeleteSlackIntegration200JSONResponseBodySlashCommandsReadinessNeedsReconnect        DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness = "needs-reconnect"
+	DeleteSlackIntegration200JSONResponseBodySlashCommandsReadinessReady                 DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness = "ready"
+)
+
+// Defines values for GetSlackIntegration200JSONResponseBodySlashCommandsReadiness.
+const (
+	GetSlackIntegration200JSONResponseBodySlashCommandsReadinessInstanceNotConfigured GetSlackIntegration200JSONResponseBodySlashCommandsReadiness = "instance-not-configured"
+	GetSlackIntegration200JSONResponseBodySlashCommandsReadinessNeedsReconnect        GetSlackIntegration200JSONResponseBodySlashCommandsReadiness = "needs-reconnect"
+	GetSlackIntegration200JSONResponseBodySlashCommandsReadinessReady                 GetSlackIntegration200JSONResponseBodySlashCommandsReadiness = "ready"
+)
+
+// Defines values for UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness.
+const (
+	UpdateSlackIntegration200JSONResponseBodySlashCommandsReadinessInstanceNotConfigured UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness = "instance-not-configured"
+	UpdateSlackIntegration200JSONResponseBodySlashCommandsReadinessNeedsReconnect        UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness = "needs-reconnect"
+	UpdateSlackIntegration200JSONResponseBodySlashCommandsReadinessReady                 UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness = "ready"
+)
+
 // Defines values for VerifyMfaJSONBodyMfaMethod.
 const (
 	VerifyMfaJSONBodyMfaMethodEmail    VerifyMfaJSONBodyMfaMethod = "email"
@@ -22990,8 +23018,11 @@ type UpdateAdminConfigJSONBody struct {
 	PageFrameContent                *string `json:"pageFrameContent,omitempty"`
 	SlackClientId                   *string `json:"slackClientId,omitempty"`
 	SlackClientSecret               *string `json:"slackClientSecret,omitempty"`
-	SlackSigningSecret              *string `json:"slackSigningSecret,omitempty"`
-	TrustLdapEmails                 *bool   `json:"trustLdapEmails,omitempty"`
+
+	// SlackCommandsEnabled Turn on after adding the /infisical slash command to the instance's Slack app. Needs the signing secret.
+	SlackCommandsEnabled *bool   `json:"slackCommandsEnabled,omitempty"`
+	SlackSigningSecret   *string `json:"slackSigningSecret,omitempty"`
+	TrustLdapEmails      *bool   `json:"trustLdapEmails,omitempty"`
 }
 
 // UpdateAdminConfigJSONBodyEnabledLoginMethods defines parameters for UpdateAdminConfig.
@@ -65292,6 +65323,9 @@ type CompleteMicrosoftTeamsIntegrationJSONBody struct {
 	TenantId    openapi_types.UUID `json:"tenantId"`
 }
 
+// ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness defines parameters for ListSlackIntegrations.
+type ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness string
+
 // GetSlackInstallUrlParams defines parameters for GetSlackInstallUrl.
 type GetSlackInstallUrlParams struct {
 	Slug        string  `form:"slug" json:"slug"`
@@ -65313,11 +65347,23 @@ type GetSlackReinstallUrlParams struct {
 	ReturnTo *string `form:"returnTo,omitempty" json:"returnTo,omitempty"`
 }
 
+// DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness defines parameters for DeleteSlackIntegration.
+type DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness string
+
+// GetSlackIntegration200JSONResponseBodySlashCommandsReadiness defines parameters for GetSlackIntegration.
+type GetSlackIntegration200JSONResponseBodySlashCommandsReadiness string
+
 // UpdateSlackIntegrationJSONBody defines parameters for UpdateSlackIntegration.
 type UpdateSlackIntegrationJSONBody struct {
 	Description *string `json:"description,omitempty"`
-	Slug        *string `json:"slug,omitempty"`
+
+	// SlashCommandsEnabled Answer the /infisical slash command in this Slack workspace. Only one integration per workspace can, across organizations.
+	SlashCommandsEnabled *bool   `json:"slashCommandsEnabled,omitempty"`
+	Slug                 *string `json:"slug,omitempty"`
 }
+
+// UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness defines parameters for UpdateSlackIntegration.
+type UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness string
 
 // VerifyMfaJSONBody defines parameters for VerifyMfa.
 type VerifyMfaJSONBody struct {
@@ -150114,8 +150160,14 @@ type ListSlackIntegrationsResponse struct {
 		Description *string            `json:"description,omitempty"`
 		Id          openapi_types.UUID `json:"id"`
 		Integration string             `json:"integration"`
-		Slug        string             `json:"slug"`
-		TeamName    string             `json:"teamName"`
+
+		// SlashCommandsEnabled Whether this integration answers the /infisical slash command
+		SlashCommandsEnabled bool `json:"slashCommandsEnabled"`
+
+		// SlashCommandsReadiness Whether this integration can answer /infisical: ready, needs-reconnect (installed before Infisical asked for the commands permission) or instance-not-configured (the instance's Slack app has no /infisical command yet)
+		SlashCommandsReadiness ListSlackIntegrations200JSONResponseBodySlashCommandsReadiness `json:"slashCommandsReadiness"`
+		Slug                   string                                                         `json:"slug"`
+		TeamName               string                                                         `json:"teamName"`
 	}
 }
 
@@ -150184,8 +150236,14 @@ type DeleteSlackIntegrationResponse struct {
 		Description *string            `json:"description,omitempty"`
 		Id          openapi_types.UUID `json:"id"`
 		Integration string             `json:"integration"`
-		Slug        string             `json:"slug"`
-		TeamName    string             `json:"teamName"`
+
+		// SlashCommandsEnabled Whether this integration answers the /infisical slash command
+		SlashCommandsEnabled bool `json:"slashCommandsEnabled"`
+
+		// SlashCommandsReadiness Whether this integration can answer /infisical: ready, needs-reconnect (installed before Infisical asked for the commands permission) or instance-not-configured (the instance's Slack app has no /infisical command yet)
+		SlashCommandsReadiness DeleteSlackIntegration200JSONResponseBodySlashCommandsReadiness `json:"slashCommandsReadiness"`
+		Slug                   string                                                          `json:"slug"`
+		TeamName               string                                                          `json:"teamName"`
 	}
 }
 
@@ -150204,8 +150262,14 @@ type GetSlackIntegrationResponse struct {
 		Description *string            `json:"description,omitempty"`
 		Id          openapi_types.UUID `json:"id"`
 		Integration string             `json:"integration"`
-		Slug        string             `json:"slug"`
-		TeamName    string             `json:"teamName"`
+
+		// SlashCommandsEnabled Whether this integration answers the /infisical slash command
+		SlashCommandsEnabled bool `json:"slashCommandsEnabled"`
+
+		// SlashCommandsReadiness Whether this integration can answer /infisical: ready, needs-reconnect (installed before Infisical asked for the commands permission) or instance-not-configured (the instance's Slack app has no /infisical command yet)
+		SlashCommandsReadiness GetSlackIntegration200JSONResponseBodySlashCommandsReadiness `json:"slashCommandsReadiness"`
+		Slug                   string                                                       `json:"slug"`
+		TeamName               string                                                       `json:"teamName"`
 	}
 }
 
@@ -150224,8 +150288,14 @@ type UpdateSlackIntegrationResponse struct {
 		Description *string            `json:"description,omitempty"`
 		Id          openapi_types.UUID `json:"id"`
 		Integration string             `json:"integration"`
-		Slug        string             `json:"slug"`
-		TeamName    string             `json:"teamName"`
+
+		// SlashCommandsEnabled Whether this integration answers the /infisical slash command
+		SlashCommandsEnabled bool `json:"slashCommandsEnabled"`
+
+		// SlashCommandsReadiness Whether this integration can answer /infisical: ready, needs-reconnect (installed before Infisical asked for the commands permission) or instance-not-configured (the instance's Slack app has no /infisical command yet)
+		SlashCommandsReadiness UpdateSlackIntegration200JSONResponseBodySlashCommandsReadiness `json:"slashCommandsReadiness"`
+		Slug                   string                                                          `json:"slug"`
+		TeamName               string                                                          `json:"teamName"`
 	}
 }
 

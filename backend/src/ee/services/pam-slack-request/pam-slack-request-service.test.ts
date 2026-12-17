@@ -218,6 +218,29 @@ describe("pamSlackRequestService", () => {
     expect(deps.chatDeliveryService.sendSlackDirectMessageToUser).not.toHaveBeenCalled();
   });
 
+  test("gives the thread reply claim back when sending throws", async () => {
+    const { service, deps } = build();
+    deps.chatDeliveryService.sendSlackDirectMessageToUser.mockRejectedValueOnce(new Error("decrypt failed"));
+    await expect(service.syncCards(ORG_ID, [REQUEST_ID])).resolves.toHaveLength(1);
+    expect(deps.pamAccessRequestSlackMessageDAL.releaseNotifiedStatus).toHaveBeenCalledWith(CARD_ID, "approved");
+  });
+
+  test("syncs again when the request changed while the card was being updated", async () => {
+    const { service, deps } = build({ requestStatus: ApprovalRequestStatus.Pending });
+    const pending = await deps.approvalRequestDAL.findById();
+    deps.approvalRequestDAL.findById
+      .mockResolvedValueOnce(pending)
+      .mockResolvedValue({ ...pending, status: ApprovalRequestStatus.Approved });
+    await service.syncCards(ORG_ID, [REQUEST_ID]);
+    expect(deps.chatDeliveryService.update).toHaveBeenCalledTimes(2);
+  });
+
+  test("a card's Cancel does nothing once slash commands are turned off", async () => {
+    const { service, deps } = build({ integrationEnabled: false });
+    await service.interactionHandler.handle(cancelClick(SLACK_USER));
+    expect(deps.approvalPolicyService.cancelRequest).not.toHaveBeenCalled();
+  });
+
   test("sends no thread reply once the status was already claimed", async () => {
     const { service, deps } = build();
     deps.pamAccessRequestSlackMessageDAL.claimNotifiedStatus.mockResolvedValueOnce(false);

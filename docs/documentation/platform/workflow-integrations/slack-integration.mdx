@@ -121,19 +121,19 @@ This guide will provide step by step instructions on how to configure Slack inte
     Members [request PAM access from Slack](/documentation/platform/pam/access-requests/overview#request-access-from-slack) with the `/infisical pam` command. If you created your Slack app with **Create Slack app** after slash commands were added, the app already has the command. Do only the last two steps. Otherwise, start from the first step. Your Slack app needs the [approver direct message](#update-a-slack-app-created-before-approver-direct-messages) settings first.
 
     <Steps>
-      <Step title="Create the slash command">
+      <Step>
         On api.slack.com, open your Infisical app, go to **Slash Commands**, and select **Create New Command**. Set **Command** to `/infisical` and **Request URL** to `https://<your-infisical-domain>/api/v1/workflow-integrations/slack/commands`.
       </Step>
-      <Step title="Set the options load URL">
+      <Step>
         Go to **Interactivity & Shortcuts**. Under **Select Menus**, set **Options Load URL** to `https://<your-infisical-domain>/api/v1/workflow-integrations/slack/interactions`.
       </Step>
-      <Step title="Add the bot scope">
+      <Step>
         Go to **OAuth & Permissions**. Under **Bot Token Scopes**, add `commands`.
       </Step>
-      <Step title="Turn on slash commands for the instance">
+      <Step>
         In Infisical, select **Server Console**, go to **Integrations**, expand **Slack**, turn on **Slash Commands**, and select **Save**.
       </Step>
-      <Step title="Reconnect the integrations">
+      <Step>
         Ask organization admins to reconnect their Slack integrations and [turn on slash commands](#turn-on-slash-commands).
       </Step>
     </Steps>

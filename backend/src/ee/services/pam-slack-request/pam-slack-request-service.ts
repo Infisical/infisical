@@ -9,6 +9,7 @@ import { TInstanceConfigService } from "@app/domains/platform/instance-config-co
 import { TActorContextService } from "@app/domains/platform/organizations/ce/module";
 import {
   ChatMessage,
+  ChatPostFailure,
   TChatDeliveryService,
   TSlackCommandHandler,
   TSlackCommandInvocation,
@@ -76,6 +77,10 @@ import {
 } from "./pam-slack-request-views";
 
 export const PAM_SLACK_SUBCOMMAND = "pam";
+
+const CARD_POST_ATTEMPTS = 3;
+const CARD_POST_RETRY_MS = 2000;
+const TRANSIENT_POST_FAILURES = new Set<string>([ChatPostFailure.RateLimited, ChatPostFailure.Unreachable]);
 
 // Slack waits 3 seconds for a modal submission's answer; past this the request finishes in the background.
 const SUBMISSION_ANSWER_BUDGET_MS = 2000;
@@ -170,7 +175,10 @@ const isUserFacingError = (err: unknown): err is Error =>
   err instanceof NotFoundError ||
   err instanceof DomainError;
 
-const WEB_ACCESS_TYPES = new Set<string>([...Object.keys(SESSION_HANDLERS), PamAccountType.AwsIam]);
+// ClickHouse is left out: a native-only account has no browser access, and telling them apart needs its decrypted details.
+const WEB_ACCESS_TYPES = new Set<string>(
+  [...Object.keys(SESSION_HANDLERS), PamAccountType.AwsIam].filter((type) => type !== PamAccountType.ClickHouse)
+);
 
 const INSTANCE_OFF_MESSAGE = "Slash commands were turned off for this Infisical instance.";
 const WORKSPACE_OFF_MESSAGE = "Slash commands were turned off for this workspace.";
@@ -506,7 +514,8 @@ export const pamSlackRequestServiceFactory = ({
   };
 
   const $syncCard = async (
-    card: Awaited<ReturnType<TPamAccessRequestSlackMessageDALFactory["findByRequestIds"]>>[number]
+    card: Awaited<ReturnType<TPamAccessRequestSlackMessageDALFactory["findByRequestIds"]>>[number],
+    recheck = true
   ): Promise<string | null> => {
     if (!(await $actorFor(card.userId, card.orgId))) return null;
     // The primary: the event that triggers this can be delivered before a read replica catches up.
@@ -576,17 +585,28 @@ export const pamSlackRequestServiceFactory = ({
     if (updated.integrationMissing) return null;
     if (!updated.updated) return `${updated.failure}${updated.providerError ? ` (${updated.providerError})` : ""}`;
 
+    // A sync that read the request just before a decision can reach Slack after the decision's own sync.
+    if (recheck) {
+      const latest = await approvalRequestDAL.transaction((tx) => approvalRequestDAL.findById(request.id, tx));
+      if (latest && latest.status !== request.status) return $syncCard(card, false);
+    }
+
     if (
       (cardState === PamSlackCardState.Approved || cardState === PamSlackCardState.Denied) &&
       (await pamAccessRequestSlackMessageDAL.claimNotifiedStatus(card.id, cardState))
     ) {
-      const sent = await chatDeliveryService.sendSlackDirectMessageToUser({
-        orgId: card.orgId,
-        integrationId: card.workflowIntegrationId,
-        slackUserId: card.slackUserId,
-        message: ChatMessage.slack(decisionReply(rendered)),
-        threadMessageId: card.messageTs
-      });
+      const sent = await chatDeliveryService
+        .sendSlackDirectMessageToUser({
+          orgId: card.orgId,
+          integrationId: card.workflowIntegrationId,
+          slackUserId: card.slackUserId,
+          message: ChatMessage.slack(decisionReply(rendered)),
+          threadMessageId: card.messageTs
+        })
+        .catch(async (error: unknown) => {
+          await pamAccessRequestSlackMessageDAL.releaseNotifiedStatus(card.id, cardState);
+          throw error;
+        });
       if (sent.status === "refused") {
         await pamAccessRequestSlackMessageDAL.releaseNotifiedStatus(card.id, cardState);
         return `thread reply ${sent.refusal.failure}`;
@@ -631,12 +651,26 @@ export const pamSlackRequestServiceFactory = ({
       reason: reason ?? null,
       links: links(state.orgId, { id: result.accountId, accountType: result.accountType })
     };
-    const sent = await chatDeliveryService.sendSlackDirectMessageToUser({
-      orgId: state.orgId,
-      integrationId: state.integrationId,
-      slackUserId,
-      message: ChatMessage.slack(requestCard(card))
-    });
+    const send = () =>
+      chatDeliveryService.sendSlackDirectMessageToUser({
+        orgId: state.orgId,
+        integrationId: state.integrationId,
+        slackUserId,
+        message: ChatMessage.slack(requestCard(card))
+      });
+    let sent = await send();
+    for (
+      let attempt = 1;
+      sent.status === "refused" && TRANSIENT_POST_FAILURES.has(sent.refusal.failure) && attempt < CARD_POST_ATTEMPTS;
+      attempt += 1
+    ) {
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((resolve) => {
+        setTimeout(resolve, CARD_POST_RETRY_MS * attempt);
+      });
+      // eslint-disable-next-line no-await-in-loop
+      sent = await send();
+    }
     if (sent.status !== "sent") {
       logger.warn(
         `Failed to send a PAM requester card [requestId=${result.request.id}] [status=${sent.status}]${sent.status === "refused" ? ` [failure=${sent.refusal.failure}]` : ""}`
@@ -655,7 +689,12 @@ export const pamSlackRequestServiceFactory = ({
       messageTs: sent.message.messageId
     });
     // The request may have been decided before the card was stored, when no event could find it.
-    await syncCards(state.orgId, [result.request.id]);
+    const errors = await syncCards(state.orgId, [result.request.id]);
+    if (errors.length) {
+      logger.warn(
+        `Failed to catch up a PAM requester card [requestId=${result.request.id}] [errors=${errors.join("; ")}]`
+      );
+    }
   };
 
   const $tellUser = async (state: TPamSlackModalState, slackUserId: string, text: string) => {
@@ -784,6 +823,11 @@ export const pamSlackRequestServiceFactory = ({
     const card = await $loadCard(cardId, slackUserId);
     if (!card) return;
     const state = { orgId: card.orgId, integrationId: card.workflowIntegrationId, slackUserId };
+    const blocker = await $integrationBlocker(state);
+    if (blocker) {
+      await $tellUser(state, slackUserId, blocker);
+      return;
+    }
     const actor = await $actorFor(card.userId, card.orgId);
     if (!actor) {
       await $tellUser(state, slackUserId, "Your Infisical account can't manage requests in this organization.");
