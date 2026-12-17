@@ -17,6 +17,7 @@ import {
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
 import { getPredefinedProjectRoles, ProjectProductPolicy } from "@app/domains/platform/project-management/ce/module";
+import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
 import { hasPostgresErrorCode } from "@app/lib/errors/postgres";
@@ -59,6 +60,7 @@ type TProjectTemplateV2ServiceFactoryDep = {
   machineIdentityService: Pick<TIdentityService, "findByIds">;
   projectTemplateV2ApplyService: Pick<TProjectTemplateV2ApplyServiceFactory, "previewProject">;
   eventEmitter: TEventEmitter;
+  projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
 };
 
 export type TProjectTemplateV2ServiceFactory = ReturnType<typeof projectTemplateV2ServiceFactory>;
@@ -71,7 +73,8 @@ export const projectTemplateV2ServiceFactory = ({
   orgDAL,
   machineIdentityService,
   projectTemplateV2ApplyService,
-  eventEmitter
+  eventEmitter,
+  projectPermissionService
 }: TProjectTemplateV2ServiceFactoryDep) => {
   const $getPlanAllowingTemplates = async (actor: TActorContext, verb: "create" | "update" | "use" | "apply") => {
     const plan = await licenseService.getPlan(actor.org.id);
@@ -600,7 +603,15 @@ export const projectTemplateV2ServiceFactory = ({
     };
   };
 
+  // Which of a project's resources a template manages, so the project's pages can show them read-only. Any member of the
+  // project can see this.
+  const listProjectManagedResources = async ({ actor, projectId }: { actor: TActorContext; projectId: string }) => {
+    await projectPermissionService.getProjectPermission({ actor, projectId });
+    return projectTemplateV2DAL.listProjectManagedResources(projectId);
+  };
+
   return {
+    listProjectManagedResources,
     applyTemplate,
     previewApply,
     listLinkedProjects,

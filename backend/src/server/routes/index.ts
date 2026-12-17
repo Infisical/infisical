@@ -192,6 +192,7 @@ import {
 } from "@app/ee/services/project-template-v2/project-template-v2-apply-consumers";
 import { projectTemplateV2ApplyServiceFactory } from "@app/ee/services/project-template-v2/project-template-v2-apply-service";
 import { projectTemplateV2DALFactory } from "@app/ee/services/project-template-v2/project-template-v2-dal";
+import { assertNotTemplateManaged } from "@app/ee/services/project-template-v2/project-template-v2-managed";
 import { projectTemplateV2ServiceFactory } from "@app/ee/services/project-template-v2/project-template-v2-service";
 import { proxiedServiceCredentialDALFactory } from "@app/ee/services/proxied-service/proxied-service-credential-dal";
 import { proxiedServiceDALFactory } from "@app/ee/services/proxied-service/proxied-service-dal";
@@ -705,6 +706,9 @@ export const registerRoutes = async (
   const honeyTokenConfigDAL = honeyTokenConfigDALFactory(db);
   const honeyTokenDAL = honeyTokenDALFactory(db);
   const projectTemplateV2DAL = projectTemplateV2DALFactory(db);
+  domains.managedResourceGuard.bind({
+    assertNotManaged: (input) => assertNotTemplateManaged(projectTemplateV2DAL, input)
+  });
   const honeyTokenEventDAL = honeyTokenEventDALFactory(db);
 
   const proxiedServiceDAL = proxiedServiceDALFactory(db);
@@ -2114,7 +2118,8 @@ export const registerRoutes = async (
     orgDAL,
     machineIdentityService: domains.machineIdentities.identityService,
     projectTemplateV2ApplyService,
-    eventEmitter
+    eventEmitter,
+    projectPermissionService
   });
 
   domains.events.registerConsumer(projectTemplateApplyFanoutConsumerFactory({ projectTemplateV2DAL, eventEmitter }));
@@ -2183,6 +2188,7 @@ export const registerRoutes = async (
   const projectEnvService = projectEnvServiceFactory({
     secretsPermissionService,
     projectEnvDAL,
+    projectTemplateV2DAL,
     webhookDAL,
     secretRotationV2DAL,
     secretImportDAL,

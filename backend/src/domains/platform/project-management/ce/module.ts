@@ -1,5 +1,6 @@
 import { TDbClient } from "@app/db";
 import type { TDomainKeyStore } from "@app/domains/lib/key-store";
+import { TManagedResourceGuard } from "@app/domains/lib/managed-resources";
 import { TransactionRunner } from "@app/domains/lib/transactions";
 import { TMembershipService, TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { TEventEmitterService } from "@app/domains/platform/events/ce/module";
@@ -84,6 +85,7 @@ export type TProjectManagementDeps = {
   keyStore: Pick<TDomainKeyStore, "incrementSeededWithExpiry">;
   identityService: TIdentityService;
   usageMeteringService: TUsageMeteringService;
+  managedResourceGuard?: TManagedResourceGuard;
 };
 
 // Only routes, workers and legacy orchestrators call this. It's built after the products, so it can depend on them.
@@ -110,7 +112,8 @@ export class ProjectManagementModule {
     secretsPermissionService,
     keyStore,
     identityService,
-    usageMeteringService
+    usageMeteringService,
+    managedResourceGuard
   }: TProjectManagementDeps) {
     const transactionRunner = new TransactionRunner<TProjectManagementStores>(db, (_trx, locks) => ({ locks }));
     this.projectManagementService = new ProjectManagementService(
@@ -131,13 +134,15 @@ export class ProjectManagementModule {
       transactionRunner,
       projectPermissionService,
       licenseService,
-      secretsPermissionService
+      secretsPermissionService,
+      managedResourceGuard
     );
     this.projectRoleService = new ProjectRoleService(
       projectPermissionService,
       licenseService,
       roleService,
-      projectsService
+      projectsService,
+      managedResourceGuard
     );
     this.identityProjectMembershipService = new IdentityProjectMembershipService(
       this.projectMembershipService,

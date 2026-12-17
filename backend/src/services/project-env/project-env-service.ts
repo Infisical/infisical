@@ -1,9 +1,12 @@
 import { Knex } from "knex";
 
+import { ManagedResourceType } from "@app/domains/lib/managed-resources";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import { PlanLimit, TLicenseService } from "@app/domains/platform/license/ce/module";
 import { ProjectPermissionActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { TProjectTemplateV2DALFactory } from "@app/ee/services/project-template-v2/project-template-v2-dal";
+import { assertNotTemplateManaged } from "@app/ee/services/project-template-v2/project-template-v2-managed";
 import { TSecretRotationV2DALFactory } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-dal";
 import { KeyStorePrefixes, KeyStoreTtls, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -29,6 +32,7 @@ import {
 
 type TProjectEnvServiceFactoryDep = {
   projectEnvDAL: TProjectEnvDALFactory;
+  projectTemplateV2DAL: Pick<TProjectTemplateV2DALFactory, "findManagingTemplates">;
   webhookDAL: Pick<TWebhookDALFactory, "countByEnvId" | "countByProjectId">;
   secretRotationV2DAL: Pick<TSecretRotationV2DALFactory, "countByEnvId" | "countByProject">;
   secretImportDAL: Pick<TSecretImportDALFactory, "findFolderPastLimitOnSourceRestore">;
@@ -43,6 +47,7 @@ export type TProjectEnvServiceFactory = ReturnType<typeof projectEnvServiceFacto
 
 export const projectEnvServiceFactory = ({
   projectEnvDAL,
+  projectTemplateV2DAL,
   webhookDAL,
   secretRotationV2DAL,
   secretImportDAL,
@@ -150,6 +155,12 @@ export const projectEnvServiceFactory = ({
       }
 
       const oldEnv = await projectEnvDAL.findOne({ id, projectId });
+      // Checked under the environment lock, which a template apply also holds while it writes environments.
+      if (oldEnv)
+        await assertNotTemplateManaged(projectTemplateV2DAL, {
+          resourceType: ManagedResourceType.Environment,
+          resourceIds: [oldEnv.id]
+        });
       if (!oldEnv) {
         throw new NotFoundError({
           message: `Environment with id '${id}' in project with ID '${projectId}' not found`
@@ -229,6 +240,11 @@ export const projectEnvServiceFactory = ({
       }
 
       const env = await projectEnvDAL.transaction(async (tx) => {
+        await assertNotTemplateManaged(
+          projectTemplateV2DAL,
+          { resourceType: ManagedResourceType.Environment, resourceIds: [id] },
+          tx
+        );
         const approvalPolicy = await approvalPolicySecretEnvironmentDAL.findPolicyByEnvId(id, tx);
         if (approvalPolicy) {
           throw new BadRequestError({

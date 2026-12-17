@@ -388,4 +388,46 @@ describe("ProjectRoleService", () => {
       new EntityNotFoundError({ message: `Role with id ${foreignRole.id} not found` })
     );
   });
+
+  test("should refuse changing or deleting a role a project template manages", async () => {
+    // Setup
+    const seeded = await arrange();
+    const role = await seeded.service.createRole({
+      actor: seeded.actor(),
+      projectId: seeded.project.id,
+      slug: "reader",
+      name: "Reader",
+      rules: readSecrets
+    });
+    const service = new ProjectRoleService(
+      seeded.projectPermissionService,
+      seeded.licenseService,
+      seeded.roleService,
+      seeded.projectsService,
+      {
+        assertNotManaged: async ({ resourceIds }) => {
+          if (resourceIds.includes(role.id))
+            throw new RuleViolationError({ message: "This role is managed by a project template" });
+        }
+      }
+    );
+
+    // Action
+    const renamed = service.updateRole({
+      actor: seeded.actor(),
+      projectId: seeded.project.id,
+      roleId: role.id,
+      changes: { name: "X" }
+    });
+    const deleted = service.deleteRole({ actor: seeded.actor(), projectId: seeded.project.id, roleId: role.id });
+
+    // Assert
+    await expect(renamed).rejects.toThrow(RuleViolationError);
+    await expect(deleted).rejects.toThrow(RuleViolationError);
+    expect(
+      (await service.listRoles({ actor: seeded.actor(), projectId: seeded.project.id })).find(
+        (listed) => listed.id === role.id
+      )?.name
+    ).toBe("Reader");
+  });
 });

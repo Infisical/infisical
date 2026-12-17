@@ -2,6 +2,7 @@ import { AccessScope, ProjectMembershipRole, ProjectType, TemporaryPermissionMod
 import { Actor, TActorContext } from "@app/domains/lib/actor-context";
 import { ReadFrom, TReadOptions } from "@app/domains/lib/data-access";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { ManagedResourceType, TManagedResourceGuard } from "@app/domains/lib/managed-resources";
 import { TMembershipService, TRoleInput, TRoleService } from "@app/domains/platform/access-control/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -49,6 +50,8 @@ export type TProjectIdentityServiceDeps = {
   projectsService: Pick<TProjectsService, "findProject">;
   roleService: Pick<TRoleService, "resolveRoles">;
   licenseService: Pick<TLicenseService, "getPlan" | "getSeatUsage">;
+  // A template-managed identity's name and existence belong to its template; its metadata and auth methods don't.
+  managedResourceGuard?: TManagedResourceGuard;
 };
 
 export class ProjectIdentityService implements TProjectIdentityService {
@@ -132,6 +135,11 @@ export class ProjectIdentityService implements TProjectIdentityService {
     });
 
     const identity = await this.requireProjectIdentity(actor, projectId, identityId, { readFrom: ReadFrom.Primary });
+    if (name !== undefined && name !== identity.name)
+      await this.deps.managedResourceGuard?.assertNotManaged({
+        resourceType: ManagedResourceType.Identity,
+        resourceIds: [identityId]
+      });
     const saved = await this.deps.lifecycle.edit({ actor, identity, name, hasDeleteProtection, metadata });
     return { ...saved.identity.toJSON(), metadata: saved.metadata };
   }
@@ -173,6 +181,10 @@ export class ProjectIdentityService implements TProjectIdentityService {
 
     const identity = await this.requireProjectIdentity(actor, projectId, identityId);
     await this.deps.lifecycle.assertMayModify(actor, identityId);
+    await this.deps.managedResourceGuard?.assertNotManaged({
+      resourceType: ManagedResourceType.Identity,
+      resourceIds: [identityId]
+    });
     identity.assertDeletable(V2_DELETE_PROTECTED);
 
     const project = await this.deps.projectsService.findProject(projectId);

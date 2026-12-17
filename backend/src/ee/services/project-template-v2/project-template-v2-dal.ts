@@ -244,6 +244,47 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     }
   };
 
+  const findManagingTemplates = async (
+    { resourceType, resourceIds }: { resourceType: string; resourceIds: string[] },
+    tx?: Knex
+  ) => {
+    if (!resourceIds.length) return [];
+    const link = TableName.ProjectTemplateV2ResourceLink;
+    const template = TableName.ProjectTemplateV2;
+    try {
+      return (await (tx || db.replicaNode())(link)
+        .join(template, `${template}.id`, `${link}.templateId`)
+        .where(`${link}.resourceType`, resourceType)
+        .whereIn(`${link}.resourceId`, resourceIds)
+        .select(
+          db.ref("resourceId").withSchema(link),
+          db.ref("id").withSchema(template).as("templateId"),
+          db.ref("name").withSchema(template).as("templateName")
+        )) as { resourceId: string; templateId: string; templateName: string }[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find templates managing project resources" });
+    }
+  };
+
+  const listProjectManagedResources = async (projectId: string) => {
+    const link = TableName.ProjectTemplateV2ResourceLink;
+    const template = TableName.ProjectTemplateV2;
+    try {
+      return (await db
+        .replicaNode()(link)
+        .join(template, `${template}.id`, `${link}.templateId`)
+        .where(`${link}.projectId`, projectId)
+        .select(
+          db.ref("resourceType").withSchema(link),
+          db.ref("resourceId").withSchema(link),
+          db.ref("id").withSchema(template).as("templateId"),
+          db.ref("name").withSchema(template).as("templateName")
+        )) as { resourceType: string; resourceId: string; templateId: string; templateName: string }[];
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List a project's template-managed resources" });
+    }
+  };
+
   const lockTemplate = async (id: string, mode: "update" | "share", tx: Knex) => {
     try {
       const query = tx(TableName.ProjectTemplateV2).where({ id }).first();
@@ -524,6 +565,8 @@ export const projectTemplateV2DALFactory = (db: TDbClient) => {
     insertResourceLinks,
     deleteResourceLinks,
     listLinkedProjects,
-    countSyncStatuses
+    countSyncStatuses,
+    findManagingTemplates,
+    listProjectManagedResources
   };
 };

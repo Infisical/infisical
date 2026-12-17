@@ -899,6 +899,18 @@ Rules for code outside the consumer:
   `eventDeliveryService.drain` in integration tests); never sleep.
 - Group deletion (`groupService.deleteGroup`) and org exit still tear down synchronously.
 
+### Project Templates v2: managed resources and apply
+
+A v2 template links the environments, custom roles, memberships and project-owned identities it created or adopted
+in each linked project (`project_template_v2_resource_links`). Those are read-only from the project: a user-facing
+path that edits or deletes one of them calls the managed resource guard, `assertNotTemplateManaged` in legacy code
+(`ee/services/project-template-v2/project-template-v2-managed.ts`) or the `managedResourceGuard` port in a domain
+(`domains/lib/managed-resources`, bound in `server/routes/index.ts`), after its existing refusals. System cleanups
+(org access sweeps, group exit, leaving a project, project or template deletion) never call it, and neither does the
+apply worker. Applying runs through two outbox consumers in `project-template-v2-apply-consumers.ts`, one short
+transaction per project; read that file and `project-template-v2-apply-service.ts` (lock order, run ownership)
+before changing apply.
+
 ### Organization Deletion
 
 Every organization delete (the org's own admin, a server admin, a sub-org's parent) goes through

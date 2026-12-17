@@ -449,6 +449,44 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
 
   server.route({
     method: "GET",
+    url: "/projects/:projectId/managed-resources",
+    config: {
+      rateLimit: readLimit
+    },
+    schema: {
+      hide: false,
+      operationId: "listProjectTemplateV2ManagedResources",
+      tags: [ApiDocsTags.ProjectTemplates],
+      description:
+        "List the environments, roles, memberships and machine identities in a project that its project template manages. They can only be changed from the template.",
+      params: z.object({
+        projectId: z.string().trim().min(1).describe(ProjectTemplatesV2.LIST_MANAGED_RESOURCES.projectId)
+      }),
+      response: {
+        200: z.object({
+          managedResources: z
+            .object({
+              resourceType: z.string(),
+              resourceId: z.string().uuid(),
+              templateId: z.string().uuid(),
+              templateName: z.string()
+            })
+            .array()
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
+    handler: async (req) => {
+      const managedResources = await server.services.projectTemplateV2.listProjectManagedResources({
+        actor: req.actor,
+        projectId: req.params.projectId
+      });
+      return { managedResources };
+    }
+  });
+
+  server.route({
+    method: "GET",
     url: "/:templateId/projects",
     config: {
       rateLimit: readLimit

@@ -3478,6 +3478,9 @@ export const ProjectTemplatesV2 = {
     projectId:
       "Apply to only this linked project, to retry one that failed. Leave it out to apply to every linked project."
   },
+  LIST_MANAGED_RESOURCES: {
+    projectId: "The ID of the project whose template-managed resources to list."
+  },
   LIST_PROJECTS: {
     templateId: "The ID of the project template whose linked projects to list.",
     offset: "The number of linked projects to skip.",
