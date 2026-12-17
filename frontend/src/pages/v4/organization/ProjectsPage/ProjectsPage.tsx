@@ -36,10 +36,11 @@ import { useBlockedProducts, useHiddenProducts } from "../../shell/product-acces
 import styles from "./ProjectsPage.module.css";
 
 const useCertManagerRequestTarget = (orgId: string) => {
-  const { data: memberProjects } = useV4Adapter("projects").useUserProjects();
+  const { projects } = useV4Session();
+  const userProjects = useV4Adapter("projects").useUserProjects();
   const { permission } = useOrgPermission();
   const { projectId } = useCertManagerProjectId(orgId);
-  if (!projectId || !memberProjects || memberProjects.some((project) => project.id === projectId))
+  if (!projectId || !userProjects.data || projects.some((project) => project.id === projectId))
     return undefined;
   if (!permission.can(OrgPermissionProjectActions.RequestAccess, OrgPermissionSubjects.Project))
     return undefined;
