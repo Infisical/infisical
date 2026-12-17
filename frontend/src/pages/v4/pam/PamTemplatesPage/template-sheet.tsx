@@ -52,7 +52,9 @@ import { SaveFooterSlot, SheetSaveFooter, useSheetDiscardGuard } from "../sheet-
 import {
   BooleanPolicyEditor,
   CommandBlockingEditor,
+  DevicePosturePolicyEditor,
   DurationPolicyEditor,
+  MaxAccessDurationEditor,
   MaxRowsReturnedEditor,
   OutputMaskingPolicyEditor,
   type PolicyEditorProps
@@ -67,14 +69,17 @@ const POLICY_EDITORS: Partial<
   [PamPolicyType.RequireMfa]: BooleanPolicyEditor,
   [PamPolicyType.RequireReason]: BooleanPolicyEditor,
   [PamPolicyType.MaxSessionDuration]: DurationPolicyEditor,
+  [PamPolicyType.MaxAccessDuration]: MaxAccessDurationEditor,
   [PamPolicyType.CommandBlocking]: CommandBlockingEditor,
   [PamPolicyType.OutputMasking]: OutputMaskingPolicyEditor,
-  [PamPolicyType.MaxRowsReturned]: MaxRowsReturnedEditor
+  [PamPolicyType.MaxRowsReturned]: MaxRowsReturnedEditor,
+  [PamPolicyType.DevicePosture]: DevicePosturePolicyEditor
 };
 
 const APPROVAL_DEPENDENT_POLICIES = [
   PamPolicyType.AllowAutoApproval,
-  PamPolicyType.AllowBreakGlass
+  PamPolicyType.AllowBreakGlass,
+  PamPolicyType.MaxAccessDuration
 ];
 const DEFAULT_INTERVAL = 86400;
 
