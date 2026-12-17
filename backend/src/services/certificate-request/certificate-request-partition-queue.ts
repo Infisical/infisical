@@ -1,6 +1,8 @@
 import { getUtcMonthStart } from "@app/ee/services/secret-read-activity/secret-read-activity-fns";
 import { getConfig } from "@app/lib/config/env";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
+import { applyJitter, delay } from "@app/lib/delay";
+import { ServerBusyError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
 import {
@@ -12,6 +14,11 @@ import {
 
 const PARTITION_MONTHS_AHEAD = 3;
 const PARTITION_DROPS_PER_RUN = 50;
+const PARTITION_LOCK_RETRIES_PER_RUN = 40;
+const PARTITION_LOCK_RETRY_DELAY_MS = 200;
+const PARTITION_LOCK_RETRY_WINDOW_MS = 15 * 1000;
+
+type TLockRetryBudget = { retriesLeft: number; retryUntil: number };
 
 type TCertificateRequestPartitionQueueFactoryDep = {
   certificateRequestPartitionDAL: TCertificateRequestPartitionDALFactory;
@@ -24,7 +31,24 @@ export const certificateRequestPartitionQueueFactory = ({
   certificateRequestPartitionDAL,
   cronJob
 }: TCertificateRequestPartitionQueueFactoryDep) => {
-  const $createMissingPartitions = async (partitions: TCertificateRequestPartition[], horizon: Date) => {
+  const $retryWhileBusy = async <TResult>(run: () => Promise<TResult>, busy: TResult, budget: TLockRetryBudget) => {
+    let result = await run();
+    while (result === busy && budget.retriesLeft > 0 && Date.now() < budget.retryUntil) {
+      // eslint-disable-next-line no-param-reassign
+      budget.retriesLeft -= 1;
+      // eslint-disable-next-line no-await-in-loop
+      await delay(applyJitter(PARTITION_LOCK_RETRY_DELAY_MS));
+      // eslint-disable-next-line no-await-in-loop
+      result = await run();
+    }
+    return result;
+  };
+
+  const $createMissingPartitions = async (
+    partitions: TCertificateRequestPartition[],
+    horizon: Date,
+    budget: TLockRetryBudget
+  ) => {
     let created = 0;
     let deferred = 0;
     let cursor = getUtcMonthStart(new Date());
@@ -41,7 +65,11 @@ export const certificateRequestPartitionQueueFactory = ({
             .filter((from): from is Date => Boolean(from && from > rangeStart))
             .reduce((earliest, from) => (from < earliest ? from : earliest), getUtcMonthStart(rangeStart, 1));
           // eslint-disable-next-line no-await-in-loop
-          const result = await certificateRequestPartitionDAL.createPartition({ from: rangeStart, to: nextStart });
+          const result = await $retryWhileBusy(
+            () => certificateRequestPartitionDAL.createPartition({ from: rangeStart, to: nextStart }),
+            PartitionCreateResult.Busy,
+            budget
+          );
           if (result === PartitionCreateResult.Busy) {
             deferred += 1;
             break;
@@ -62,7 +90,11 @@ export const certificateRequestPartitionQueueFactory = ({
     return { created, deferred };
   };
 
-  const $dropFarFuturePartitions = async (partitions: TCertificateRequestPartition[], horizon: Date) => {
+  const $dropFarFuturePartitions = async (
+    partitions: TCertificateRequestPartition[],
+    horizon: Date,
+    budget: TLockRetryBudget
+  ) => {
     let dropped = 0;
     let deferred = 0;
     const droppable = partitions
@@ -72,7 +104,11 @@ export const certificateRequestPartitionQueueFactory = ({
     try {
       for (const { schema, table } of droppable) {
         // eslint-disable-next-line no-await-in-loop
-        const result = await certificateRequestPartitionDAL.dropPartitionIfEmpty({ schema, table });
+        const result = await $retryWhileBusy(
+          () => certificateRequestPartitionDAL.dropPartitionIfEmpty({ schema, table }),
+          PartitionDropResult.Busy,
+          budget
+        );
         if (result === PartitionDropResult.Dropped) dropped += 1;
         if (result === PartitionDropResult.Busy) deferred += 1;
       }
@@ -85,13 +121,21 @@ export const certificateRequestPartitionQueueFactory = ({
   const $maintainPartitions = async () => {
     const horizon = getUtcMonthStart(new Date(), PARTITION_MONTHS_AHEAD + 1);
     const partitions = (await certificateRequestPartitionDAL.listPartitions()).filter(({ isDefault }) => !isDefault);
+    const budget: TLockRetryBudget = {
+      retriesLeft: PARTITION_LOCK_RETRIES_PER_RUN,
+      retryUntil: Date.now() + PARTITION_LOCK_RETRY_WINDOW_MS
+    };
 
     const {
       created,
       deferred: createDeferred,
       error: createError
-    } = await $createMissingPartitions(partitions, horizon);
-    const { dropped, deferred: dropDeferred, error: dropError } = await $dropFarFuturePartitions(partitions, horizon);
+    } = await $createMissingPartitions(partitions, horizon, budget);
+    const {
+      dropped,
+      deferred: dropDeferred,
+      error: dropError
+    } = await $dropFarFuturePartitions(partitions, horizon, budget);
 
     logger.info(
       `cron[${CronJobName.CertificateRequestPartitionMaintenance}]: Maintained partitions [created=${created}] [dropped=${dropped}] [deferredWhileTablesBusy=${createDeferred + dropDeferred}]`
@@ -104,6 +148,12 @@ export const certificateRequestPartitionQueueFactory = ({
     }
     const error = createError ?? dropError;
     if (error) throw error;
+    const deferred = createDeferred + dropDeferred;
+    if (deferred > 0) {
+      throw new ServerBusyError({
+        message: `Deferred ${deferred} partition changes because tables they lock were in use. Try again in a minute`
+      });
+    }
   };
 
   const init = () => {

@@ -4,6 +4,7 @@ import { v4 as uuidv4, v7 as uuidv7, version as uuidVersion } from "uuid";
 import { TableName } from "@app/db/schemas";
 import { setupIntegration } from "@app/domains/lib/testing/integration";
 import { TCronJobFactory } from "@app/lib/cron/cron-job";
+import { delay } from "@app/lib/delay";
 import { logger } from "@app/lib/logger";
 
 import { certificateRequestDALFactory } from "./certificate-request-dal";
@@ -16,6 +17,11 @@ vi.mock("@app/lib/config/env", async (importOriginal) => ({
 }));
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
+
+vi.mock("@app/lib/delay", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/delay")>()),
+  delay: vi.fn(async () => undefined)
+}));
 
 const MONTH_START = (offset: number) => {
   const now = new Date();
@@ -224,6 +230,7 @@ describe("certificate request partition maintenance on Postgres", () => {
     try {
       await projectReader(TableName.Project).first("id");
       expect(await partitionDAL.dropPartitionIfEmpty(partition)).toBe(PartitionDropResult.Busy);
+      await expect(runMaintenance()).rejects.toThrow("partition changes because tables they lock were in use");
     } finally {
       await projectReader.rollback();
     }
@@ -240,12 +247,40 @@ describe("certificate request partition maintenance on Postgres", () => {
     expect((await rangePartitions()).some(({ table }) => table === partition.table)).toBe(false);
   });
 
+  test("keeps dropping other empty partitions while one of them is in use, then fails the run so it is retried", async () => {
+    const [busyPartition, freePartition] = [311, 310].map((offset) => ({
+      offset,
+      table: `${TableName.CertificateRequests}_busy_candidate_${offset}`
+    }));
+    for (const { offset, table } of [busyPartition, freePartition]) {
+      // eslint-disable-next-line no-await-in-loop
+      await h.db.raw(
+        `CREATE TABLE ?? PARTITION OF ?? FOR VALUES FROM ('${MONTH_START(offset).toISOString()}') TO ('${MONTH_START(offset + 1).toISOString()}')`,
+        [table, TableName.CertificateRequests]
+      );
+    }
+
+    const partitionReader = await h.db.transaction();
+    try {
+      await partitionReader.raw(`SELECT 1 FROM ??`, [busyPartition.table]);
+      await expect(runMaintenance()).rejects.toThrow("partition changes because tables they lock were in use");
+    } finally {
+      await partitionReader.rollback();
+    }
+    const tables = (await rangePartitions()).map(({ table }) => table);
+    expect(tables).toContain(busyPartition.table);
+    expect(tables).not.toContain(freePartition.table);
+
+    await runMaintenance();
+    expect((await rangePartitions()).map(({ table }) => table)).not.toContain(busyPartition.table);
+  });
+
   test("leaves a missing month for the next run while a table the create must lock is being written", async () => {
     await removeMonthPartition(2);
     const projectWriter = await h.db.transaction();
     try {
       await projectWriter.raw(`LOCK TABLE ?? IN ROW EXCLUSIVE MODE`, [TableName.Project]);
-      await runMaintenance();
+      await expect(runMaintenance()).rejects.toThrow("partition changes because tables they lock were in use");
       expect((await rangePartitions()).map(({ from }) => from?.getTime())).not.toContain(MONTH_START(2).getTime());
     } finally {
       await projectWriter.rollback();
@@ -253,13 +288,32 @@ describe("certificate request partition maintenance on Postgres", () => {
     const metadataWriter = await h.db.transaction();
     try {
       await metadataWriter.raw(`LOCK TABLE ?? IN ROW EXCLUSIVE MODE`, [TableName.ResourceMetadata]);
-      await runMaintenance();
+      await expect(runMaintenance()).rejects.toThrow("partition changes because tables they lock were in use");
       expect((await rangePartitions()).map(({ from }) => from?.getTime())).not.toContain(MONTH_START(2).getTime());
     } finally {
       await metadataWriter.rollback();
     }
 
     await runMaintenance();
+    expect((await rangePartitions()).map(({ from }) => from?.getTime())).toContain(MONTH_START(2).getTime());
+  });
+
+  test("creates a missing month in the same run once a table it must lock is freed between lock attempts", async () => {
+    await removeMonthPartition(2);
+    const projectWriter = await h.db.transaction();
+    await projectWriter.raw(`LOCK TABLE ?? IN ROW EXCLUSIVE MODE`, [TableName.Project]);
+    vi.mocked(delay).mockClear();
+    vi.mocked(delay).mockImplementationOnce(async () => {
+      await projectWriter.rollback();
+    });
+
+    try {
+      await runMaintenance();
+    } finally {
+      if (!projectWriter.isCompleted()) await projectWriter.rollback();
+    }
+
+    expect(vi.mocked(delay)).toHaveBeenCalledTimes(1);
     expect((await rangePartitions()).map(({ from }) => from?.getTime())).toContain(MONTH_START(2).getTime());
   });
 
