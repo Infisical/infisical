@@ -149,6 +149,7 @@ export const PolicyList = ({ onEditPolicy, onDeletePolicy }: Props) => {
                   role={gates.role(policy.id)}
                   isProjectAdmin={gates.isProjectAdmin}
                   isLoading={gates.isLoading}
+                  isError={gates.isError}
                 />
               </TableCell>
               <TableCell className="text-right" data-row-interactive>

@@ -46,6 +46,7 @@ interface Props {
   role?: PkiResourceRole;
   isProjectAdmin: boolean;
   isAccessLoading: boolean;
+  isAccessError: boolean;
   editReason?: string;
   deleteReason?: string;
   onEditProfile: (profile: TCertificateProfile) => void;
@@ -58,6 +59,7 @@ export const ProfileRow = ({
   role,
   isProjectAdmin,
   isAccessLoading,
+  isAccessError,
   editReason,
   deleteReason,
   onEditProfile,
@@ -139,6 +141,7 @@ export const ProfileRow = ({
           role={role}
           isProjectAdmin={isProjectAdmin}
           isLoading={isAccessLoading}
+          isError={isAccessError}
         />
       </TableCell>
       <TableCell className="text-right" data-row-interactive>

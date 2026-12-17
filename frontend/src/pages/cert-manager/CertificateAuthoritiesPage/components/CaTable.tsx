@@ -141,6 +141,7 @@ export const CaTable = ({ handlePopUpOpen }: Props) => {
                   role={gates.role(ca.id)}
                   isProjectAdmin={gates.isProjectAdmin}
                   isLoading={gates.isLoading}
+                  isError={gates.isError}
                 />
               </TableCell>
               <TableCell className="text-right" data-row-interactive>

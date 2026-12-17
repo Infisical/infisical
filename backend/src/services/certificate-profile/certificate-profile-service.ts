@@ -1027,8 +1027,7 @@ export const certificateProfileServiceFactory = ({
 
     const existingKeyAlgorithm = (existingProfile.defaults as TCertificateProfileDefaults | null)?.keyAlgorithm;
     const finalKeyAlgorithm = data.defaults !== undefined ? data.defaults?.keyAlgorithm : existingKeyAlgorithm;
-    const isWindowsTemplateChange =
-      Boolean(pkiApplicationProfileDAL) && (finalCaId !== existingProfile.caId || data.defaults !== undefined);
+    const isWindowsTemplateChange = Boolean(pkiApplicationProfileDAL) && data.defaults !== undefined;
     const windowsTemplate = {
       profileId,
       profileSlug: data.slug ?? existingProfile.slug,

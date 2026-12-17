@@ -90,6 +90,7 @@ export const ProfileList = ({ onEditProfile, onCloneProfile, onDeleteProfile }: 
             role={gates.role(profile.id)}
             isProjectAdmin={gates.isProjectAdmin}
             isAccessLoading={gates.isLoading}
+            isAccessError={gates.isError}
             editReason={gates.editReason(profile.id)}
             deleteReason={gates.deleteReason(profile.id)}
             onEditProfile={onEditProfile}

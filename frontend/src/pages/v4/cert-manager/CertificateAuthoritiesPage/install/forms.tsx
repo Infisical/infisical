@@ -109,7 +109,13 @@ export const InternalInstallForm = ({
     projectId,
     status: CaStatus.ACTIVE
   });
-  const { data: editableCas = [] } = adapter.useEditableCas();
+  const {
+    data: editableCas = [],
+    isPending: isEditablePending,
+    error: editableError
+  } = adapter.useEditableCas();
+  const isCasPending = isPending || isEditablePending;
+  const casError = loadError ?? editableError;
   const editableCaIds = new Set(editableCas.map((entry) => entry.id));
   const generate = adapter.useGenerateCaCertificate();
   const isCompositeCa = Boolean(
@@ -170,14 +176,13 @@ export const InternalInstallForm = ({
         <Field
           label="Parent CA"
           error={
-            errors.parent ??
-            (loadError ? "Couldn't load the CAs that can sign this one" : undefined)
+            errors.parent ?? (casError ? "Couldn't load the CAs that can sign this one" : undefined)
           }
           description={
-            !isPending && !loadError && parents.length === 0 ? emptyParentsDescription : undefined
+            !isCasPending && !casError && parents.length === 0 ? emptyParentsDescription : undefined
           }
         >
-          {isPending ? (
+          {isCasPending ? (
             <Skeleton height={32} />
           ) : (
             <Combobox

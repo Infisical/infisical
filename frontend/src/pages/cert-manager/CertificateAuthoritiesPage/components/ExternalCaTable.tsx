@@ -138,6 +138,7 @@ export const ExternalCaTable = ({ handlePopUpOpen }: Props) => {
                     role={gates.role(ca.id)}
                     isProjectAdmin={gates.isProjectAdmin}
                     isLoading={gates.isLoading}
+                    isError={gates.isError}
                   />
                 </TableCell>
                 <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>

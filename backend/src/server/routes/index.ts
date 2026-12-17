@@ -4050,7 +4050,7 @@ export const registerRoutes = async (
   });
 
   const pkiScepService = pkiScepServiceFactory({
-    projectPermissionService,
+    pkiResourcePermissionService,
     applicationPermissionService,
     keyStore,
     pkiApplicationDAL,

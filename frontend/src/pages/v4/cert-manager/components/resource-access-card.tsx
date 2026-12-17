@@ -46,14 +46,10 @@ import {
   actorFieldLabel,
   actorPluralLabel,
   actorSingularLabel,
-  fullAccessRequiredReason,
   grantDescription,
   grantTitle,
-  pkiRowDeleteBlock,
-  pkiRowEditBlock,
   RESOURCE_LABEL,
-  ROLE_OPTIONS,
-  unownedAdminReason
+  ROLE_OPTIONS
 } from "@app/hooks/api/pkiResourceAccess/gates";
 import {
   PkiResourceMemberKind,
@@ -68,8 +64,6 @@ import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { useCertManagerProjectId } from "./certificate";
-
-export { fullAccessRequiredReason, pkiRowDeleteBlock, pkiRowEditBlock, unownedAdminReason };
 
 const actorIconName = (actorType: PkiResourceMemberKind) => {
   if (actorType === PkiResourceMemberKind.User) return "user" as const;

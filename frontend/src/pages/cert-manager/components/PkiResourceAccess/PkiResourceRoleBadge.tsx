@@ -14,6 +14,7 @@ type Props = {
   role?: PkiResourceRole;
   isProjectAdmin: boolean;
   isLoading?: boolean;
+  isError?: boolean;
 };
 
 export const PkiResourceRoleBadge = ({
@@ -21,13 +22,22 @@ export const PkiResourceRoleBadge = ({
   resourceId,
   role,
   isProjectAdmin,
-  isLoading
+  isLoading,
+  isError
 }: Props) => {
   const { user } = useUser();
   const grantAccess = useGrantPkiResourceAccess();
 
   if (isLoading) {
     return <span className="text-muted">—</span>;
+  }
+
+  if (isError) {
+    return (
+      <span className="text-muted" title="Access unavailable">
+        —
+      </span>
+    );
   }
 
   if (role === PkiResourceRole.Admin) {
