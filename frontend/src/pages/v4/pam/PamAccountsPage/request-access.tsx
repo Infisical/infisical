@@ -32,6 +32,10 @@ import { Switch } from "@infisical/cipher/ui/switch";
 import { Meta, StatusText, Text } from "@infisical/cipher/ui/text";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 
+import {
+  formatAccessDurationLimit,
+  getAccessDurationOptions
+} from "@app/helpers/pamAccessDuration";
 import type {
   TAutoApprovalInputDetails,
   TAutoApprovalInputValue
@@ -56,14 +60,13 @@ import { useV4Adapter } from "../../data/adapters";
 import type { PamAccessAdapter } from "../../data/pam-access/contract";
 import { DeviceVerification, isDeviceVerificationRequired } from "../device-verification";
 
-const DURATION_OPTIONS = [
-  { value: "15m", label: "15 minutes" },
-  { value: "1h", label: "1 hour" },
-  { value: "4h", label: "4 hours" },
-  { value: "1d", label: "1 day" },
-  { value: "3d", label: "3 days" },
-  { value: "7d", label: "1 week" }
-];
+const durationChoices = (maxSeconds: number | null) => {
+  const options = getAccessDurationOptions(maxSeconds);
+  const fallback = options.some(({ value }) => value === "1h")
+    ? "1h"
+    : options[options.length - 1].value;
+  return { options, fallback };
+};
 
 const BREAK_GLASS_MIN = 10;
 const GRANTED_BY_BREAK_GLASS = "Access granted. The approvers you skipped have been notified.";
@@ -382,10 +385,10 @@ type RequestContext = {
   overview: ReactNode;
 };
 
-const isDraftDirty = (draft: RequestDraft) =>
+const isDraftDirty = (draft: RequestDraft, defaultDuration: string) =>
   Boolean(
     draft.reason.trim() ||
-    draft.duration !== EMPTY_DRAFT.duration ||
+    draft.duration !== defaultDuration ||
     draft.breakGlass ||
     Object.values(draft.inputs).some((value) => value.trim())
   );
@@ -552,6 +555,7 @@ const RequestFields = ({
   isBreakGlassOnly,
   canBreakGlass,
   approvers,
+  maxAccessDurationSeconds,
   deviceCheck
 }: {
   draft: RequestDraft;
@@ -562,6 +566,7 @@ const RequestFields = ({
   isBreakGlassOnly: boolean;
   canBreakGlass: boolean;
   approvers: AccountApprovers;
+  maxAccessDurationSeconds: number | null;
   deviceCheck?: ReactNode;
 }) => (
   <>
@@ -590,16 +595,21 @@ const RequestFields = ({
     <Field
       label={isCredential ? "How long you need it" : "Requested duration"}
       wide
-      description={
+      description={`${
         isCredential
           ? "How long you can reveal the credential for."
           : "How long you can launch sessions for once approved."
-      }
+      }${
+        maxAccessDurationSeconds !== null
+          ? ` This account allows up to ${formatAccessDurationLimit(maxAccessDurationSeconds)}.`
+          : ""
+      }`}
     >
+      {/* v4-check-ignore select-option-count -- the six presets, trimmed to the account cap plus the cap itself */}
       <Select
         label="Duration"
         value={draft.duration}
-        options={DURATION_OPTIONS}
+        options={durationChoices(maxAccessDurationSeconds).options}
         onValueChange={(duration) => onChange({ duration })}
       />
     </Field>
@@ -655,13 +665,22 @@ const NewRequestSheet = ({
   const requireDevicePosture = Boolean(account?.requireDevicePosture);
   const isBreakGlassOnly = breakGlassIsOnlyWayIn(account, approvers);
   const breakGlassOnSubmit = draft.breakGlass || isBreakGlassOnly;
+  const maxAccessDurationSeconds = account?.maxAccessDurationSeconds ?? null;
+  const defaultDuration = durationChoices(maxAccessDurationSeconds).fallback;
+
+  useEffect(() => {
+    setDraft((current) => ({ ...current, duration: defaultDuration }));
+  }, [account?.id, defaultDuration]);
 
   const close = () => {
     setDraft(EMPTY_DRAFT);
     setDeviceVerificationId(undefined);
     onClose();
   };
-  const guard = useDiscardChangesGuard({ isDirty: isDraftDirty(draft), onDiscard: close });
+  const guard = useDiscardChangesGuard({
+    isDirty: isDraftDirty(draft, defaultDuration),
+    onDiscard: close
+  });
   const update = (patch: Partial<RequestDraft>) =>
     setDraft((current) => ({ ...current, ...patch }));
 
@@ -730,6 +749,7 @@ const NewRequestSheet = ({
                     isBreakGlassOnly={isBreakGlassOnly}
                     canBreakGlass={Boolean(account?.canBreakGlass)}
                     approvers={approvers}
+                    maxAccessDurationSeconds={maxAccessDurationSeconds}
                     deviceCheck={
                       requireDevicePosture &&
                       account && (
