@@ -1795,6 +1795,7 @@ const OverviewPageContent = () => {
   };
   const deleteTargets = async (selectedTargets: Editable[]) => {
     const targets = currentTargets(selectedTargets);
+    const drafted = new Set(pending.map((change) => pendingTarget(change).id));
     dropPending(targets);
     setDeleteRunning(true);
     const outcomes = await Promise.all(
@@ -1804,7 +1805,7 @@ const OverviewPageContent = () => {
           const loaded = new Set(resourcesRef.current.map((resource) => resource.id));
           const before = [
             ...resourcesRef.current,
-            ...group.filter((target) => !loaded.has(target.id))
+            ...group.filter((target) => !loaded.has(target.id) && !drafted.has(target.id))
           ];
           const deleted = deletedBy(group);
           try {

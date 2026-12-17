@@ -79,7 +79,10 @@ export type SecretsAdapter = SecretsFlowsAdapter &
           state: { data?: { imports?: { isReplicationRunning?: boolean }[] } };
         }) => number | false;
       }
-    ) => V4QueryResult<DashboardProjectSecretsOverview> & { refetch: () => unknown };
+    ) => V4QueryResult<DashboardProjectSecretsOverview> & {
+      refetch: () => unknown;
+      isPlaceholderData?: boolean;
+    };
     useSecretValue: (
       dto: TGetSecretValueDTO,
       options?: { enabled?: boolean }

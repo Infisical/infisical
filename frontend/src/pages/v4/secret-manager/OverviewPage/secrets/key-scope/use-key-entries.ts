@@ -38,7 +38,8 @@ export const useKeyEntries = ({
     { enabled: !complete && entries.length > 0 }
   );
   if (complete || !entries.length || overview.error) return entries;
-  if (!overview.data || overview.data === page.after) return undefined;
+  if (!overview.data || overview.isPlaceholderData || overview.data === page.after)
+    return undefined;
   const found = buildResources({
     projectId: project,
     path,
