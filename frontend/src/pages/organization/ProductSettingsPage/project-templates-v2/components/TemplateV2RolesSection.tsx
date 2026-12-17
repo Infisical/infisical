@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Lock, Plus, Trash2 } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
 import {
   Badge,
   Button,
+  DiscardChangesAlertDialog,
   IconButton,
   Table,
   TableBody,
@@ -12,6 +13,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  Sheet,
+  SheetContent,
   Tooltip,
   TooltipContent,
   TooltipTrigger
@@ -23,6 +26,7 @@ import {
   templateV2RoleProblem,
   templateV2RoleUsage
 } from "@app/helpers/projectTemplateV2";
+import { useDiscardChangesGuard } from "@app/hooks";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
 import {
@@ -45,152 +49,169 @@ type EditingRole = { key: string } | null;
 
 export const TemplateV2RolesSection = ({ draft, projectType, onChange, isEditable }: Props) => {
   const [editing, setEditing] = useState<EditingRole>(null);
+  const [isEditorDirty, setIsEditorDirty] = useState(false);
   const section = draft.roles;
   const platformRoles = platformTemplateRoles(projectType);
+  const closeEditor = useCallback(() => setEditing(null), []);
+  const { confirmDiscard, isDiscardDialogOpen, requestDiscard, setIsDiscardDialogOpen } =
+    useDiscardChangesGuard({ isDirty: isEditorDirty, onDiscard: closeEditor });
 
-  if (editing) {
-    const role = section.items.find((item) => item.key === editing.key);
-    const usage = role ? templateV2RoleUsage(draft, role.slug) : [];
+  const editingRole = editing ? section.items.find((item) => item.key === editing.key) : undefined;
+  const editingUsage = editingRole ? templateV2RoleUsage(draft, editingRole.slug) : [];
 
-    const handleSubmit = (input: TProjectTemplateRoleInput) => {
-      const problem = templateV2RoleProblem(projectType, draft, {
-        key: role?.key,
-        name: input.name,
-        slug: input.slug
-      });
-      if (problem) {
-        createNotification({ text: problem.message, type: "error" });
-        return;
-      }
+  const handleSubmit = (input: TProjectTemplateRoleInput) => {
+    const problem = templateV2RoleProblem(projectType, draft, {
+      key: editingRole?.key,
+      name: input.name,
+      slug: input.slug
+    });
+    if (problem) {
+      createNotification({ text: problem.message, type: "error" });
+      return;
+    }
 
-      onChange({
-        ...section,
-        items: role
-          ? section.items.map((item) => (item.key === role.key ? { ...item, ...input } : item))
-          : [...section.items, { key: newDraftKey(), ...input }]
-      });
-      setEditing(null);
-    };
-
-    return (
-      <ProjectTemplateEditRoleForm
-        projectType={projectType}
-        role={role}
-        isDisabled={!isEditable}
-        slugLockedReason={
-          usage.length
-            ? `Assigned to ${usage.join(", ")}. Remove it from them to change the slug.`
-            : undefined
-        }
-        onGoBack={() => setEditing(null)}
-        onSubmit={handleSubmit}
-      />
-    );
-  }
+    onChange({
+      ...section,
+      items: editingRole
+        ? section.items.map((item) => (item.key === editingRole.key ? { ...item, ...input } : item))
+        : [...section.items, { key: newDraftKey(), ...input }]
+    });
+    closeEditor();
+  };
 
   return (
-    <TemplateV2SectionCard
-      title="Roles"
-      description="Who can reach linked projects and what they can do."
-      count={platformRoles.length + section.items.length}
-      emptyText="No roles yet. Add one to give linked projects the same permissions."
-      action={
-        isEditable && (
-          <Button variant="project" onClick={() => setEditing({ key: "" })}>
-            <Plus className="size-4" />
-            Add Role
-          </Button>
-        )
-      }
-    >
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Name</TableHead>
-            <TableHead>Slug</TableHead>
-            <TableHead>Source</TableHead>
-            <TableHead />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {platformRoles.map((role) => (
-            <TableRow key={role.slug} className="hover:bg-transparent">
-              <TableCell>{role.name}</TableCell>
-              <TableCell className="font-mono text-muted">{role.slug}</TableCell>
-              <TableCell>
-                <Badge variant="neutral">Platform</Badge>
-              </TableCell>
-              <TableCell>
-                <div className="flex justify-end">
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span className="flex size-7 items-center justify-center">
-                        <Lock className="size-4 text-muted" />
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      Platform role. It can&apos;t be edited or deleted.
-                    </TooltipContent>
-                  </Tooltip>
-                </div>
-              </TableCell>
+    <>
+      <TemplateV2SectionCard
+        title="Roles"
+        description="Who can reach linked projects and what they can do."
+        count={platformRoles.length + section.items.length}
+        emptyText="No roles yet. Add one to give linked projects the same permissions."
+        action={
+          isEditable && (
+            <Button variant="project" onClick={() => setEditing({ key: "" })}>
+              <Plus className="size-4" />
+              Add Role
+            </Button>
+          )
+        }
+      >
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead>Slug</TableHead>
+              <TableHead>Source</TableHead>
+              <TableHead />
             </TableRow>
-          ))}
-          {section.items.map((role) => {
-            const usage = templateV2RoleUsage(draft, role.slug);
-            return (
-              <TableRow
-                key={role.key}
-                role="button"
-                tabIndex={0}
-                className="cursor-pointer"
-                onKeyDown={(evt) => {
-                  if (evt.key === "Enter") setEditing({ key: role.key });
-                }}
-                onClick={() => setEditing({ key: role.key })}
-              >
+          </TableHeader>
+          <TableBody>
+            {platformRoles.map((role) => (
+              <TableRow key={role.slug} className="hover:bg-transparent">
                 <TableCell>{role.name}</TableCell>
                 <TableCell className="font-mono text-muted">{role.slug}</TableCell>
                 <TableCell>
-                  <Badge variant="project">Template</Badge>
+                  <Badge variant="neutral">Platform</Badge>
                 </TableCell>
                 <TableCell>
-                  {isEditable && (
-                    <div className="flex justify-end">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <span className="flex">
-                            <IconButton
-                              variant="ghost-muted"
-                              size="xs"
-                              aria-label={`Delete ${role.name}`}
-                              isDisabled={usage.length > 0}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onChange({
-                                  ...section,
-                                  items: section.items.filter(({ key }) => key !== role.key)
-                                });
-                              }}
-                            >
-                              <Trash2 className="size-4" />
-                            </IconButton>
-                          </span>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          {usage.length
-                            ? `Assigned to ${usage.join(", ")}. Remove it from them first.`
-                            : "Delete role"}
-                        </TooltipContent>
-                      </Tooltip>
-                    </div>
-                  )}
+                  <div className="flex justify-end">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="flex size-7 items-center justify-center">
+                          <Lock className="size-4 text-muted" />
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        Platform role. It can&apos;t be edited or deleted.
+                      </TooltipContent>
+                    </Tooltip>
+                  </div>
                 </TableCell>
               </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-    </TemplateV2SectionCard>
+            ))}
+            {section.items.map((role) => {
+              const usage = templateV2RoleUsage(draft, role.slug);
+              return (
+                <TableRow
+                  key={role.key}
+                  role="button"
+                  tabIndex={0}
+                  className="cursor-pointer"
+                  onKeyDown={(evt) => {
+                    if (evt.key === "Enter") setEditing({ key: role.key });
+                  }}
+                  onClick={() => setEditing({ key: role.key })}
+                >
+                  <TableCell>{role.name}</TableCell>
+                  <TableCell className="font-mono text-muted">{role.slug}</TableCell>
+                  <TableCell>
+                    <Badge variant="project">Template</Badge>
+                  </TableCell>
+                  <TableCell>
+                    {isEditable && (
+                      <div className="flex justify-end">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="flex">
+                              <IconButton
+                                variant="ghost-muted"
+                                size="xs"
+                                aria-label={`Delete ${role.name}`}
+                                isDisabled={usage.length > 0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onChange({
+                                    ...section,
+                                    items: section.items.filter(({ key }) => key !== role.key)
+                                  });
+                                }}
+                              >
+                                <Trash2 className="size-4" />
+                              </IconButton>
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            {usage.length
+                              ? `Assigned to ${usage.join(", ")}. Remove it from them first.`
+                              : "Delete role"}
+                          </TooltipContent>
+                        </Tooltip>
+                      </div>
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </TemplateV2SectionCard>
+      <Sheet open={Boolean(editing)} onOpenChange={(open) => !open && requestDiscard()}>
+        <SheetContent size="form" className="gap-0">
+          {editing && (
+            <ProjectTemplateEditRoleForm
+              key={editing.key}
+              layout="sheet"
+              projectType={projectType}
+              role={editingRole}
+              isDisabled={!isEditable}
+              slugLockedReason={
+                editingUsage.length
+                  ? `Assigned to ${editingUsage.join(", ")}. Remove it from them to change the slug.`
+                  : undefined
+              }
+              onGoBack={closeEditor}
+              onSubmit={handleSubmit}
+              onDirtyChange={setIsEditorDirty}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
+      <DiscardChangesAlertDialog
+        open={isDiscardDialogOpen}
+        onOpenChange={setIsDiscardDialogOpen}
+        onDiscard={confirmDiscard}
+        title="Discard Changes?"
+        description="Your changes to this role will be lost."
+      />
+    </>
   );
 };

@@ -13,7 +13,12 @@ import {
   FieldDescription,
   FieldError,
   FieldLabel,
-  Input
+  Input,
+  SheetClose,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle
 } from "@app/components/v3";
 import { ProjectPermissionSub } from "@app/context";
 import { ProjectType } from "@app/hooks/api/projects/types";
@@ -48,6 +53,9 @@ type Props = {
   onSubmit: (role: TProjectTemplateRoleInput) => Promise<void> | void;
   isDisabled?: boolean;
   slugLockedReason?: string;
+  // "sheet" renders inside a SheetContent, with the actions in its footer; the caller owns closing it.
+  layout?: "page" | "sheet";
+  onDirtyChange?: (isDirty: boolean) => void;
 };
 
 const formSchema = z.object({
@@ -64,7 +72,9 @@ export const ProjectTemplateEditRoleForm = ({
   projectType,
   role,
   isDisabled,
-  slugLockedReason
+  slugLockedReason,
+  layout = "page",
+  onDirtyChange
 }: Props) => {
   const [openPolicies, setOpenPolicies] = useState<string[]>([]);
 
@@ -92,6 +102,11 @@ export const ProjectTemplateEditRoleForm = ({
     }
   }, [role, reset]);
 
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
+
   const permissions = useWatch({ control, name: "permissions" });
 
   const hasPermissions = useMemo(
@@ -113,6 +128,123 @@ export const ProjectTemplateEditRoleForm = ({
       });
     }
   });
+
+  const detailFields = isDisabled ? (
+    <div className="flex flex-col">
+      <span className="text-lg font-medium">{role?.name}</span>
+      <span className="text-muted">{role?.slug}</span>
+    </div>
+  ) : (
+    <div className="flex w-full gap-2">
+      <Controller
+        control={control}
+        name="name"
+        render={({ field, fieldState: { error } }) => (
+          <Field className="mb-0 flex-1">
+            <FieldLabel>Name</FieldLabel>
+            <Input
+              {...field}
+              onChange={(e) => {
+                field.onChange(e);
+                const slugState = getFieldState("slug");
+                if (role || slugState.isDirty) return;
+                setValue("slug", slugify(e.target.value, { lowercase: true }), {
+                  shouldValidate: Boolean(slugState.error)
+                });
+              }}
+              autoFocus
+              placeholder="Role name..."
+              autoComplete="off"
+              name="project-template-role-name"
+            />
+            {error?.message && <FieldError>{error.message}</FieldError>}
+          </Field>
+        )}
+      />
+      <Controller
+        control={control}
+        name="slug"
+        render={({ field, fieldState: { error } }) => (
+          <Field className="mb-0 flex-1">
+            <FieldLabel>Slug</FieldLabel>
+            <Input {...field} disabled={Boolean(slugLockedReason)} placeholder="Role slug..." />
+            {slugLockedReason && <FieldDescription>{slugLockedReason}</FieldDescription>}
+            {error?.message && <FieldError>{error.message}</FieldError>}
+          </Field>
+        )}
+      />
+    </div>
+  );
+
+  const policies = (
+    <>
+      <PermissionEmptyState />
+      {hasPermissions && (
+        <Accordion
+          type="multiple"
+          value={openPolicies}
+          onValueChange={setOpenPolicies}
+          className="overflow-clip rounded-md border border-border bg-container"
+        >
+          {(Object.keys(PROJECT_PERMISSION_OBJECT) as ProjectPermissionSub[]).map((subject) => (
+            <GeneralPermissionPolicies
+              subject={subject}
+              subjectScope={PermissionScope.Project}
+              actions={PROJECT_PERMISSION_OBJECT[subject].actions as TPermissionAction[]}
+              title={PROJECT_PERMISSION_OBJECT[subject].title}
+              description={PROJECT_PERMISSION_OBJECT[subject].description}
+              key={`project-permission-${subject}`}
+              isDisabled={isDisabled}
+              isOpen={openPolicies.includes(subject)}
+              onPolicyAdded={() =>
+                setOpenPolicies((prev) => (prev.includes(subject) ? prev : [...prev, subject]))
+              }
+              isConditional={isConditionalSubjects(subject)}
+            >
+              {renderConditionalComponents(subject, isDisabled)}
+            </GeneralPermissionPolicies>
+          ))}
+        </Accordion>
+      )}
+    </>
+  );
+
+  if (layout === "sheet")
+    return (
+      <form onSubmit={handleFormSubmit} className="flex min-h-0 flex-1 flex-col">
+        <FormProvider {...formMethods}>
+          <SheetHeader className="border-b">
+            <SheetTitle>{role ? role.name : "Add Role"}</SheetTitle>
+            <SheetDescription>
+              Projects created from this template get this role with these policies.
+            </SheetDescription>
+          </SheetHeader>
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+            {detailFields}
+            <div className="flex items-center justify-between">
+              <span className="text-lg">Policies</span>
+              {!isDisabled && <AddPoliciesButton projectType={projectType} />}
+            </div>
+            {policies}
+          </div>
+          <SheetFooter className="justify-end border-t">
+            <SheetClose asChild>
+              <Button variant="ghost">{isDisabled ? "Close" : "Cancel"}</Button>
+            </SheetClose>
+            {!isDisabled && (
+              <Button
+                variant="project"
+                type="submit"
+                isPending={isSubmitting}
+                isDisabled={isSubmitting || !isDirty}
+              >
+                {role ? "Update Role" : "Add Role"}
+              </Button>
+            )}
+          </SheetFooter>
+        </FormProvider>
+      </form>
+    );
 
   return (
     <form onSubmit={handleFormSubmit}>
@@ -153,91 +285,11 @@ export const ProjectTemplateEditRoleForm = ({
             )}
           </div>
           <div className="mt-2 border-b border-border p-4 pt-2 first:rounded-t-md last:rounded-b-md">
-            {isDisabled ? (
-              <div className="flex flex-col">
-                <span className="text-lg font-medium">{role?.name}</span>
-                <span className="text-muted">{role?.slug}</span>
-              </div>
-            ) : (
-              <div className="flex w-full gap-2">
-                <Controller
-                  control={control}
-                  name="name"
-                  render={({ field, fieldState: { error } }) => (
-                    <Field className="mb-0 flex-1">
-                      <FieldLabel>Name</FieldLabel>
-                      <Input
-                        {...field}
-                        onChange={(e) => {
-                          field.onChange(e);
-                          const slugState = getFieldState("slug");
-                          if (role || slugState.isDirty) return;
-                          setValue("slug", slugify(e.target.value, { lowercase: true }), {
-                            shouldValidate: Boolean(slugState.error)
-                          });
-                        }}
-                        autoFocus
-                        placeholder="Role name..."
-                        autoComplete="off"
-                        name="project-template-role-name"
-                      />
-                      {error?.message && <FieldError>{error.message}</FieldError>}
-                    </Field>
-                  )}
-                />
-                <Controller
-                  control={control}
-                  name="slug"
-                  render={({ field, fieldState: { error } }) => (
-                    <Field className="mb-0 flex-1">
-                      <FieldLabel>Slug</FieldLabel>
-                      <Input
-                        {...field}
-                        disabled={Boolean(slugLockedReason)}
-                        placeholder="Role slug..."
-                      />
-                      {slugLockedReason && <FieldDescription>{slugLockedReason}</FieldDescription>}
-                      {error?.message && <FieldError>{error.message}</FieldError>}
-                    </Field>
-                  )}
-                />
-              </div>
-            )}
+            {detailFields}
           </div>
           <div className="p-4">
             <div className="mb-2 text-lg">Policies</div>
-            <PermissionEmptyState />
-            {hasPermissions && (
-              <Accordion
-                type="multiple"
-                value={openPolicies}
-                onValueChange={setOpenPolicies}
-                className="overflow-clip rounded-md border border-border bg-container"
-              >
-                {(Object.keys(PROJECT_PERMISSION_OBJECT) as ProjectPermissionSub[]).map(
-                  (subject) => (
-                    <GeneralPermissionPolicies
-                      subject={subject}
-                      subjectScope={PermissionScope.Project}
-                      actions={PROJECT_PERMISSION_OBJECT[subject].actions as TPermissionAction[]}
-                      title={PROJECT_PERMISSION_OBJECT[subject].title}
-                      description={PROJECT_PERMISSION_OBJECT[subject].description}
-                      key={`project-permission-${subject}`}
-                      isDisabled={isDisabled}
-                      isOpen={openPolicies.includes(subject)}
-                      onPolicyAdded={() =>
-                        setOpenPolicies((prev) =>
-                          prev.includes(subject) ? prev : [...prev, subject]
-                        )
-                      }
-                      isConditional={isConditionalSubjects(subject)}
-                    >
-                      {renderConditionalComponents(subject, isDisabled)}
-                    </GeneralPermissionPolicies>
-                  )
-                )}
-              </Accordion>
-            )}
+            {policies}
           </div>
         </FormProvider>
       </Card>
