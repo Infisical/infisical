@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useLayoutEffect } from "react";
 import { Toaster } from "@infisical/cipher/ui/sonner";
 import { Outlet, useMatches, useParams, useRouteContext } from "@tanstack/react-router";
 
@@ -31,7 +31,7 @@ export const V4OrganizationLayout = () => {
   const { v4Mode } = useRouteContext({ from: "/v4/organizations/$orgId" });
   const { orgId } = useParams({ from: "/v4/organizations/$orgId" });
   const fullScreen = useMatches({ select: (matches) => matches.at(-1)?.staticData.fullScreen });
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (v4Mode !== "live") return undefined;
     analytics.registerUiVersion("v4");
     return () => analytics.unregisterUiVersion();

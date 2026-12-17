@@ -22,7 +22,6 @@ import { TPasswordPolicy } from "@app/hooks/api/admin/types";
 import { getBreachedPasswordMessage } from "@app/hooks/api/auth/errors";
 import { submitSignupOnboarding, useCompleteAccountSignup } from "@app/hooks/api/auth/queries";
 import { fetchOrganizations } from "@app/hooks/api/organization/queries";
-import { analytics } from "@app/lib/analytics";
 import { GenericResourceNameSchema } from "@app/lib/schemas";
 
 import { AuthPage } from "../components/AuthPage";
@@ -140,7 +139,6 @@ export const UserInfoStep = ({
   return (
     <AuthPage
       pageTitle="Sign Up"
-      onDocumentationClick={analytics.captureOnboardingDocumentationClicked}
       title={
         isInvite
           ? `Join ${inviteOrganizationName?.trim() || "an organization"}`
