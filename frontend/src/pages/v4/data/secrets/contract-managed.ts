@@ -5,6 +5,8 @@ import type { TAwsHoneyTokenDeploymentOption } from "@app/hooks/api/honeyToken/t
 import type {
   TCreateHoneyTokenDTO,
   TCreateHoneyTokenResponse,
+  TDeleteHoneyTokenDTO,
+  THoneyTokenEvent,
   TRevokeHoneyTokenDTO,
   TUpdateHoneyTokenDTO
 } from "@app/hooks/api/honeyTokens/types";
@@ -85,6 +87,16 @@ export type SecretsManagedAdapter = SecretsOptionsAdapter &
     useUpdateHoneyToken: V4Mutation<TUpdateHoneyTokenDTO>;
     useResetHoneyToken: V4Mutation<TRevokeHoneyTokenDTO>;
     useRevokeHoneyToken: V4Mutation<TRevokeHoneyTokenDTO>;
+    useDeleteHoneyToken: V4Mutation<TDeleteHoneyTokenDTO>;
+    useHoneyTokenEvents: (dto: {
+      honeyTokenId: string;
+      projectId: string;
+      offset?: number;
+      limit?: number;
+      enabled?: boolean;
+    }) => V4QueryResult<{ events: THoneyTokenEvent[]; totalCount: number }> & {
+      refetch: () => unknown;
+    };
     useUpdateProxiedService: V4Mutation<TUpdateProxiedServiceDTO>;
     useDeleteProxiedService: V4Mutation<TDeleteProxiedServiceDTO>;
     useSecretSyncs: (

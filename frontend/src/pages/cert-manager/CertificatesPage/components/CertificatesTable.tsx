@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { subject } from "@casl/ability";
+import { useNavigate } from "@tanstack/react-router";
 import { format } from "date-fns";
 import {
   ArrowDownIcon,
@@ -223,6 +224,7 @@ export const CertificatesTable = ({
   applicationName
 }: Props) => {
   const isInventoryView = !applicationId;
+  const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(PER_PAGE_INIT);
   const [search, setSearch] = useState(externalFilter?.search || "");
@@ -1266,9 +1268,7 @@ export const CertificatesTable = ({
                                   isDisabled={!canReadCertificate}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    handlePopUpOpen("certificateCert", {
-                                      serialNumber: certificate.serialNumber
-                                    });
+                                    navigate(detailLink);
                                   }}
                                 >
                                   <EyeIcon />

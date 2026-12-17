@@ -372,6 +372,17 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
     error: null,
     refetch: () => undefined
   }),
+  useHoneyTokenEvents: ({ honeyTokenId, offset = 0, limit = 25, enabled }) => {
+    const events = useStore().use().honeyTokenEvents[honeyTokenId] ?? [];
+    if (enabled === false)
+      return { data: undefined, isPending: true, error: null, refetch: () => undefined };
+    return {
+      data: { events: events.slice(offset, offset + limit), totalCount: events.length },
+      isPending: false,
+      error: null,
+      refetch: () => undefined
+    };
+  },
   useCreateHoneyToken: demoMutation((store, dto) => {
     const timestamp = now();
     const honeyToken = {
@@ -425,6 +436,7 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
   useResetHoneyToken: demoMutation((store, { honeyTokenId }) => {
     store.update((state) => ({
       ...state,
+      honeyTokenEvents: { ...state.honeyTokenEvents, [honeyTokenId]: [] },
       honeyTokens: state.honeyTokens.map((entry) =>
         entry.id === honeyTokenId
           ? ({ ...entry, status: HoneyTokenStatus.Active, updatedAt: now() } as typeof entry)
@@ -445,6 +457,19 @@ export const secretsManagedDemo: SecretsManagedAdapter = {
           : entry
       )
     }));
+    return {};
+  }),
+  useDeleteHoneyToken: demoMutation((store, { honeyTokenId }) => {
+    const token = store.get().honeyTokens.find((entry) => entry.id === honeyTokenId);
+    if (!token) throw new Error("Honey token not found");
+    store.update((state) => {
+      const { [honeyTokenId]: _events, ...honeyTokenEvents } = state.honeyTokenEvents;
+      return {
+        ...state,
+        honeyTokens: state.honeyTokens.filter((entry) => entry.id !== honeyTokenId),
+        honeyTokenEvents
+      };
+    });
     return {};
   }),
   useUpdateProxiedService: demoMutation((store, { serviceId, credentials, ...dto }) => {
