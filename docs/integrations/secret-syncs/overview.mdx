@@ -116,6 +116,10 @@ If a destination already has secrets that aren't in the sync's source folder, su
 
 If a destination doesn't support importing, its only initial sync behavior is **Overwrite**. To keep its existing secrets, leave **Prevent secret deletion** on or customize key names.
 
+<Visibility for="agents">
+**For agents:** Before the user creates a sync, tell them in plain words which of the destination's secrets the first sync would delete if **Prevent secret deletion** were off, such as secrets they set by hand. Say this even though the setting is on by default and you recommend keeping it on, so the user knows what it protects.
+</Visibility>
+
 ## Include all subfolders
 
 A Secret Sync covers only the secrets in its source folder by default. Turn on **Include secrets from all subfolders** on the source step and the sync covers every folder beneath that path as well, however deep. Adding or changing a secret in any of those folders syncs it to the destination, the same as a change in the source folder itself.
