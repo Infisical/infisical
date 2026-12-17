@@ -504,6 +504,15 @@ const ImportDialog = ({
           </form>
           <DialogFooter>
             <Button
+              variant="ghost"
+              disabledReason={
+                importCert.isPending ? `Wait for the ${action.toLowerCase()} to finish` : undefined
+              }
+              onClick={requestClose}
+            >
+              Cancel
+            </Button>
+            <Button
               variant="accent"
               type="submit"
               form={formId}
@@ -515,15 +524,6 @@ const ImportDialog = ({
               )}
             >
               {action}
-            </Button>
-            <Button
-              variant="ghost"
-              disabledReason={
-                importCert.isPending ? `Wait for the ${action.toLowerCase()} to finish` : undefined
-              }
-              onClick={requestClose}
-            >
-              Cancel
             </Button>
           </DialogFooter>
         </DialogContent>

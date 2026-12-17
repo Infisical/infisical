@@ -301,15 +301,15 @@ const EditSigningSheet = ({
             </form>
           </SheetBody>
           <SheetFooter>
-            <Button variant="accent" type="submit" form={formId} loading={update.isPending}>
-              Save
-            </Button>
             <Button
               variant="ghost"
               disabledReason={update.isPending ? "Wait for the save to finish" : undefined}
               onClick={requestDiscard}
             >
               Cancel
+            </Button>
+            <Button variant="accent" type="submit" form={formId} loading={update.isPending}>
+              Save
             </Button>
           </SheetFooter>
         </SheetContent>

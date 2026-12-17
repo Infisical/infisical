@@ -52,6 +52,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { DynamicSecretProviders } from "@app/hooks/api/dynamicSecret/types";
+import { PickerBackTitle } from "@app/pages/v4/components/picker-back-title";
 import { ProviderLabel } from "@app/pages/v4/components/provider-label";
 
 import { errorMessage } from "../../../../access/toast";
@@ -382,24 +383,30 @@ export function DynamicSecretFlow({
           )}
           {definition && (
             <SheetHeader>
-              <SheetTitle
-                badges={
-                  <DocumentationLink
-                    href={`https://infisical.com/docs/documentation/platform/dynamic-secrets/${dynamicSecretDocsSlug(definition.provider)}`}
-                    subject={`${definition.label} dynamic secrets`}
-                  />
-                }
+              <PickerBackTitle
+                label="Choose another provider"
+                disabledReason={isPending ? "Wait for the dynamic secret to be created" : undefined}
+                onBack={requestBack}
               >
-                <ProviderLabel
-                  provider={{
-                    name: definition.label,
-                    image: getDynamicSecretProviderRuntimeMetadata(definition.provider).presentation
-                      .logoFileName
-                  }}
+                <SheetTitle
+                  badges={
+                    <DocumentationLink
+                      href={`https://infisical.com/docs/documentation/platform/dynamic-secrets/${dynamicSecretDocsSlug(definition.provider)}`}
+                      subject={`${definition.label} dynamic secrets`}
+                    />
+                  }
                 >
-                  Add {definition.label} Dynamic Secret
-                </ProviderLabel>
-              </SheetTitle>
+                  <ProviderLabel
+                    provider={{
+                      name: definition.label,
+                      image: getDynamicSecretProviderRuntimeMetadata(definition.provider)
+                        .presentation.logoFileName
+                    }}
+                  >
+                    Add {definition.label} Dynamic Secret
+                  </ProviderLabel>
+                </SheetTitle>
+              </PickerBackTitle>
               <SheetDescription>
                 Each lease gets its own credentials, revoked when its TTL ends.
               </SheetDescription>
@@ -424,16 +431,6 @@ export function DynamicSecretFlow({
           {definition && (
             <SheetFooter>
               <Inline gap={8} justify="end">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={requestBack}
-                  disabledReason={
-                    isPending ? "Wait for the dynamic secret to be created" : undefined
-                  }
-                >
-                  Back
-                </Button>
                 <Button
                   type="button"
                   variant="ghost"

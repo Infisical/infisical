@@ -21,6 +21,7 @@ import { ExternalCertificateAuthoritiesUpgradeIntent } from "@app/components/lic
 import { CaType } from "@app/hooks/api/ca/enums";
 import { isCompositeAlgorithm } from "@app/hooks/api/certificates/constants";
 
+import { PickerBackTitle } from "../../../components/picker-back-title";
 import { ProviderIcon } from "../../../components/provider-icon";
 import { useV4Adapter } from "../../../data/adapters";
 import { useUpgradeGate } from "../../../license/useUpgradeGate";
@@ -164,39 +165,20 @@ const IntegrationPicker = ({
   </RadioGroup>
 );
 
-const ChosenMethod = ({
-  method,
-  integration,
-  pending,
-  onRestart
-}: {
-  method?: Method;
-  integration?: Integration;
-  pending: boolean;
-  onRestart: () => void;
-}) => {
+const ChosenMethod = ({ method, integration }: { method?: Method; integration?: Integration }) => {
   const chosenMethod = METHODS.find((entry) => entry.value === method);
   const chosenIntegration =
     method === "automated" ? INTEGRATIONS.find((entry) => entry.value === integration) : undefined;
   return (
-    <Inline gap={12} align="center" justify="between">
-      <Inline gap={8} align="center">
-        {chosenIntegration ? (
-          <ProviderIcon icon={chosenIntegration.icon} alt="" />
-        ) : (
-          chosenMethod && <Icon name={chosenMethod.icon} />
-        )}
-        <Heading level={3} size="subsection">
-          {chosenIntegration?.name ?? chosenMethod?.name}
-        </Heading>
-      </Inline>
-      <Button
-        variant="link"
-        disabledReason={pending ? "Wait for the install to finish" : undefined}
-        onClick={onRestart}
-      >
-        Change method
-      </Button>
+    <Inline gap={8} align="center">
+      {chosenIntegration ? (
+        <ProviderIcon icon={chosenIntegration.icon} alt="" />
+      ) : (
+        chosenMethod && <Icon name={chosenMethod.icon} />
+      )}
+      <Heading level={3} size="subsection">
+        {chosenIntegration?.name ?? chosenMethod?.name}
+      </Heading>
     </Inline>
   );
 };
@@ -316,11 +298,21 @@ const InstallFlow = ({
       <Sheet open={open} onOpenChange={(next) => !next && !pending && requestDiscard()}>
         <SheetContent size="md" pending={pending}>
           <SheetHeader>
-            <SheetTitle>
-              {step === "integration"
-                ? "Choose a CA integration"
-                : "Install intermediate CA certificate"}
-            </SheetTitle>
+            {step === "form" ? (
+              <PickerBackTitle
+                label="Change method"
+                disabledReason={pending ? "Wait for the install to finish" : undefined}
+                onBack={restart}
+              >
+                <SheetTitle>Install intermediate CA certificate</SheetTitle>
+              </PickerBackTitle>
+            ) : (
+              <SheetTitle>
+                {step === "integration"
+                  ? "Choose a CA integration"
+                  : "Install intermediate CA certificate"}
+              </SheetTitle>
+            )}
             {step === "method" && (
               <SheetDescription>
                 Choose how this CA&apos;s signing certificate is issued.
@@ -341,12 +333,7 @@ const InstallFlow = ({
             )}
             {step === "form" && Form && (
               <Stack gap={24}>
-                <ChosenMethod
-                  method={method}
-                  integration={integration}
-                  pending={pending}
-                  onRestart={restart}
-                />
+                <ChosenMethod method={method} integration={integration} />
                 <Form
                   caId={caId}
                   projectId={projectId}
@@ -358,14 +345,6 @@ const InstallFlow = ({
             )}
           </SheetBody>
           <SheetFooter>
-            <PrimaryStepButton
-              step={step}
-              method={method}
-              integration={integration}
-              pending={pending}
-              formId={formId}
-              onStep={setStep}
-            />
             {step === "integration" ? (
               <Button
                 variant="outline"
@@ -385,6 +364,14 @@ const InstallFlow = ({
                 Cancel
               </Button>
             )}
+            <PrimaryStepButton
+              step={step}
+              method={method}
+              integration={integration}
+              pending={pending}
+              formId={formId}
+              onStep={setStep}
+            />
           </SheetFooter>
         </SheetContent>
       </Sheet>
