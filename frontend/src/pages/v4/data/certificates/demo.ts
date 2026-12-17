@@ -7,6 +7,7 @@ import {
   type ProjectPermissionSet,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import type { TCertificateActionRequestData } from "@app/hooks/api/approvalRequests/types";
 import { ActorType } from "@app/hooks/api/auditLogs/enums";
 import { CaStatus, CaType, InternalCaType } from "@app/hooks/api/ca/enums";
 import {
@@ -62,7 +63,11 @@ import {
   type TSigningOperation
 } from "@app/hooks/api/signers/types";
 
-import { requestDemoDeletion, requestDemoRevocation } from "../approval-requests/demo";
+import {
+  onDemoCertificateActionApproved,
+  requestDemoDeletion,
+  requestDemoRevocation
+} from "../approval-requests/demo";
 import { useDemoCreatedCas } from "../certificate-authorities/demo";
 import { createFixtureStore, fixtureMutation } from "../fixture-store";
 import { demoApplications, demoCertificateRequests } from "../pki-applications/demo-store";
@@ -871,6 +876,35 @@ const change = (id: string, patch: Partial<TCertificate>) => {
 };
 
 export const demoCertificates = store;
+
+onDemoCertificateActionApproved((request) => {
+  const data = request.requestData.requestData as TCertificateActionRequestData;
+  const now = new Date().toISOString();
+  const actor = {
+    type: ActorType.USER,
+    id: request.requesterId,
+    name: request.requesterName,
+    via: CertificateChangeVia.ApprovalRequest
+  };
+  if ("revocationReason" in data) {
+    change(data.certificateId, {
+      status: CertStatus.REVOKED,
+      revokedAt: now,
+      revokedByActorType: actor.type,
+      revokedByActorId: actor.id,
+      revokedByActorName: actor.name,
+      revokedVia: actor.via
+    });
+    return;
+  }
+  change(data.certificateId, {
+    deletedAt: now,
+    deletedByActorType: actor.type,
+    deletedByActorId: actor.id,
+    deletedByActorName: actor.name,
+    deletedVia: actor.via
+  });
+});
 
 const systemView = (id: string, name: string, filters: TSystemView["filters"]): TSystemView => ({
   id,

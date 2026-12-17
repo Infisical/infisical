@@ -3,6 +3,7 @@ import {
   ApprovalPolicyType,
   ApproverType,
   EnforcementLevel,
+  isCertificateActionPolicyType,
   type TApprovalPolicy,
   type TCertificateActionPolicyType
 } from "@app/hooks/api/approvalPolicies/types";
@@ -631,6 +632,12 @@ const certificateRequests: Record<string, Partial<TCertificateRequestDetails>> =
 
 const store = createFixtureStore({ requests, policies });
 
+const approvedActionListeners: ((request: TApprovalRequest) => void)[] = [];
+
+export const onDemoCertificateActionApproved = (listener: (request: TApprovalRequest) => void) => {
+  approvedActionListeners.push(listener);
+};
+
 const decide = (
   requestId: string,
   decision: ApprovalRequestApprovalDecision,
@@ -681,7 +688,13 @@ const decide = (
       };
     })
   }));
-  return store.get().requests.find((request) => request.id === requestId)!;
+  const decided = store.get().requests.find((request) => request.id === requestId)!;
+  if (
+    decided.status === ApprovalRequestStatus.Approved &&
+    isCertificateActionPolicyType(decided.type)
+  )
+    approvedActionListeners.forEach((listener) => listener(decided));
+  return decided;
 };
 
 const setStatus = (requestId: string, status: ApprovalRequestStatus) => {

@@ -159,10 +159,12 @@ export const resolveShellLocation = (
   const owner = rows.find(
     ({ row }) => row.id === detailOwners.find(([pattern]) => pattern.test(`${path}/`))?.[1]
   );
+  const isTabView = onPath.every(({ row }) => row.search);
   const match =
-    (longest !== path && owner) ||
+    (isTabView && longest !== path && owner) ||
     onPath.find(({ row }) => row.search?.selectedTab === selectedTab) ||
-    owner ||
-    onPath[0];
+    (isTabView && owner) ||
+    onPath[0] ||
+    owner;
   return { ...at, current: match?.row, group: match?.group };
 };
