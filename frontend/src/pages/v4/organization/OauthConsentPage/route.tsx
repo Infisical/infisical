@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { authenticateSession } from "@app/helpers/routeGuards";
 
-import { OauthConsentRoutePage } from "./OauthConsentRoutePage";
+import { OauthConsentPage } from "./OauthConsentPage";
 
 const SearchSchema = z.object({
   response_type: z.string(),
@@ -25,13 +25,23 @@ export const Route = createFileRoute("/organization/oauth-consent")({
     if (search.org === V4_DEMO_ORG_ID) {
       assertDemoAvailable();
       const { demoAdapters } = await import("../../data/demo");
-      return { v4Mode: "demo" as const, adapters: demoAdapters };
+      return {
+        v4Mode: "demo" as const,
+        adapters: demoAdapters,
+        organizationId: V4_DEMO_ORG_ID,
+        accountEmail: "sarah.lin@acme.dev"
+      };
     }
-    const { organizationId } = await authenticateSession({ context, location });
+    const session = await authenticateSession({ context, location });
     const { liveAdapters } = await import("../../data/live");
-    return { v4Mode: "live" as const, adapters: liveAdapters, organizationId };
+    return {
+      v4Mode: "live" as const,
+      adapters: liveAdapters,
+      organizationId: session.organizationId,
+      accountEmail: session.user.email || session.user.username
+    };
   },
-  component: OauthConsentRoutePage,
+  component: OauthConsentPage,
   pendingComponent: lazyRouteComponent(() => import("../../V4PageLoader"), "V4PageLoader"),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")
 });
