@@ -359,7 +359,7 @@ const location = (
     findingId: uuid("f1", findingIndex + 1),
     resourceId,
     resourceName: repo,
-    scanId: uuid("a5", 1),
+    scanId: uuid("a6", resources.findIndex((entry) => entry.id === resourceId) * 2 + 1),
     fingerprint,
     rule,
     details: {
