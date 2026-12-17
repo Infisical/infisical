@@ -15,6 +15,7 @@ import { DatadogApplicationKeySecretRotationSecretsMappingFields } from "./Datad
 import { DbtServiceTokenRotationSecretsMappingFields } from "./DbtServiceTokenRotationSecretsMappingFields";
 import { FireworksApiKeyRotationSecretsMappingFields } from "./FireworksApiKeyRotationSecretsMappingFields";
 import { GcpServiceAccountKeyRotationSecretsMappingFields } from "./GcpServiceAccountKeyRotationSecretsMappingFields";
+import { HcpTerraformTeamTokenRotationSecretsMappingFields } from "./HcpTerraformTeamTokenRotationSecretsMappingFields";
 import { HpIloRotationSecretsMappingFields } from "./HpIloRotationSecretsMappingFields";
 import { LdapPasswordRotationSecretsMappingFields } from "./LdapPasswordRotationSecretsMappingFields";
 import { LiteLLMApiKeyRotationSecretsMappingFields } from "./LiteLLMApiKeyRotationSecretsMappingFields";
@@ -69,7 +70,8 @@ const COMPONENT_MAP: Record<SecretRotation, React.FC> = {
   [SecretRotation.GcpServiceAccountKey]: GcpServiceAccountKeyRotationSecretsMappingFields,
   [SecretRotation.ClickHouseCredentials]: SqlCredentialsRotationSecretsMappingFields,
   [SecretRotation.GitLabServiceAccountToken]: GitLabTokenRotationSecretsMappingFields,
-  [SecretRotation.GitLabGroupAccessToken]: GitLabTokenRotationSecretsMappingFields
+  [SecretRotation.GitLabGroupAccessToken]: GitLabTokenRotationSecretsMappingFields,
+  [SecretRotation.HcpTerraformTeamToken]: HcpTerraformTeamTokenRotationSecretsMappingFields
 };
 
 export const SecretRotationV2SecretsMappingFields = () => {

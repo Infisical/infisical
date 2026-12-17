@@ -21,6 +21,7 @@ import { DatadogApplicationKeySecretRotationReviewFields } from "./DatadogApplic
 import { DbtServiceTokenRotationReviewFields } from "./DbtServiceTokenRotationReviewFields";
 import { FireworksApiKeyRotationReviewFields } from "./FireworksApiKeyRotationReviewFields";
 import { GcpServiceAccountKeyRotationReviewFields } from "./GcpServiceAccountKeyRotationReviewFields";
+import { HcpTerraformTeamTokenRotationReviewFields } from "./HcpTerraformTeamTokenRotationReviewFields";
 import { HpIloRotationReviewFields } from "./HpIloRotationReviewFields";
 import { LdapPasswordRotationReviewFields } from "./LdapPasswordRotationReviewFields";
 import { LiteLLMApiKeyRotationReviewFields } from "./LiteLLMApiKeyRotationReviewFields";
@@ -70,7 +71,8 @@ const COMPONENT_MAP: Record<SecretRotation, React.FC> = {
   [SecretRotation.GcpServiceAccountKey]: GcpServiceAccountKeyRotationReviewFields,
   [SecretRotation.ClickHouseCredentials]: SqlCredentialsRotationReviewFields,
   [SecretRotation.GitLabServiceAccountToken]: GitLabTokenRotationReviewFields,
-  [SecretRotation.GitLabGroupAccessToken]: GitLabTokenRotationReviewFields
+  [SecretRotation.GitLabGroupAccessToken]: GitLabTokenRotationReviewFields,
+  [SecretRotation.HcpTerraformTeamToken]: HcpTerraformTeamTokenRotationReviewFields
 };
 
 const FailureAlertReview = ({

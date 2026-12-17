@@ -15,6 +15,7 @@ import { registerFireworksApiKeyRotationRouter } from "./fireworks-api-key-rotat
 import { registerGcpServiceAccountKeyRotationRouter } from "./gcp-service-account-key-rotation-router";
 import { registerGitLabGroupAccessTokenRotationRouter } from "./gitlab-group-access-token-rotation-router";
 import { registerGitLabServiceAccountTokenRotationRouter } from "./gitlab-service-account-token-rotation-router";
+import { registerHcpTerraformTeamTokenRotationRouter } from "./hcp-terraform-team-token-rotation-router";
 import { registerHpIloRotationRouter } from "./hp-ilo-rotation-router";
 import { registerLdapPasswordRotationRouter } from "./ldap-password-rotation-router";
 import { registerLiteLLMApiKeyRotationRouter } from "./litellm-api-key-rotation-router";
@@ -72,5 +73,6 @@ export const SECRET_ROTATION_REGISTER_ROUTER_MAP: Record<
   [SecretRotation.GcpServiceAccountKey]: registerGcpServiceAccountKeyRotationRouter,
   [SecretRotation.ClickHouseCredentials]: registerClickHouseCredentialsRotationRouter,
   [SecretRotation.GitLabServiceAccountToken]: registerGitLabServiceAccountTokenRotationRouter,
-  [SecretRotation.GitLabGroupAccessToken]: registerGitLabGroupAccessTokenRotationRouter
+  [SecretRotation.GitLabGroupAccessToken]: registerGitLabGroupAccessTokenRotationRouter,
+  [SecretRotation.HcpTerraformTeamToken]: registerHcpTerraformTeamTokenRotationRouter
 };

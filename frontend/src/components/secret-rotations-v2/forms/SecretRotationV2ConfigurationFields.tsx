@@ -67,6 +67,12 @@ export const SecretRotationV2ConfigurationFields = ({ isUpdate, environments }: 
       <SecretRotationV2ConnectionField
         isUpdate={isUpdate}
         onChange={() => {
+          if (type === SecretRotation.HcpTerraformTeamToken) {
+            setValue("parameters.organizationName", "");
+            setValue("parameters.teamId", "");
+            return;
+          }
+
           // GitLab IDs are only unique per instance, so a selection made with another connection can name a
           // different group or service account
           if (
