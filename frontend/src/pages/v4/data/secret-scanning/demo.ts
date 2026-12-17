@@ -613,7 +613,16 @@ export const secretScanningDemo: SecretScanningAdapter = {
     error: null
   }),
   useInstanceState: () => ({ data: instanceState, isPending: false, error: null }),
-  useFindings: ({ status, dataSourceId, resourceId, orderBy, orderDirection, offset, limit }) => {
+  useFindings: ({
+    status,
+    dataSourceId,
+    resourceId,
+    scanId,
+    orderBy,
+    orderDirection,
+    offset,
+    limit
+  }) => {
     const direction = orderDirection === OrderByDirection.ASC ? 1 : -1;
     const matched = store
       .use()
@@ -621,7 +630,9 @@ export const secretScanningDemo: SecretScanningAdapter = {
         (entry) =>
           (!status || entry.status === status) &&
           (!dataSourceId || entry.resources.some((item) => item.dataSourceId === dataSourceId)) &&
-          (!resourceId || entry.resources.some((item) => item.id === resourceId))
+          (!resourceId || entry.resources.some((item) => item.id === resourceId)) &&
+          (!scanId ||
+            (locationsByFinding.get(entry.id) ?? []).some((item) => item.scanId === scanId))
       )
       .sort((a, b) => sortKey[orderBy](a).localeCompare(sortKey[orderBy](b)) * direction);
     return {
