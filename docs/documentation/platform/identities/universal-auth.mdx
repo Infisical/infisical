@@ -3,6 +3,8 @@ title: Universal auth
 description: "Learn how to authenticate to Infisical from any platform or environment."
 ---
 
+import MachineIdentityRole from "/snippets/documentation/machine-identity-role.mdx";
+
 **Universal Auth** is a platform-agnostic authentication method that can be configured for a [machine identity](/documentation/platform/identities/machine-identities) to authenticate from any platform/environment using a Client ID and Client Secret.
 This authentication method supports setting token periods, which can help [overcome secret zero](#solving-secret-zero-with-periodic-tokens).
 
@@ -181,7 +183,9 @@ using the Universal Auth authentication method.
 
 ## Use the identity with the CLI
 
-To run a script or a scheduled job, such as a cron job, with secrets from Infisical, log in to the [Infisical CLI](/cli/overview) as the identity instead of with a person's account. The job then has its own access, which you can limit with the identity's project role and revoke without affecting anyone else. **Viewer** reads secrets in every environment of the project. To limit an identity to one environment, such as `prod`, give it a [custom role](/documentation/platform/access-controls/role-based-access-controls#creating-custom-roles), which needs a paid plan or a [license](/self-hosting/ee). On a plan without custom roles, use **Viewer**, or keep that environment's secrets in a separate project.
+To run a script or a scheduled job, such as a cron job, with secrets from Infisical, log in to the [Infisical CLI](/cli/overview) as the identity instead of with a person's account. The job then has its own access, which you can limit with the identity's project role and revoke without affecting anyone else.
+
+<MachineIdentityRole />
 
 If you authenticate as a machine identity, commands such as [`infisical secrets-manager run`](/cli/reference#secrets-manager-run) don't read the project from the [project config file](/cli/project-config) (`.infisical.yaml`). Pass these flags to every command:
 
