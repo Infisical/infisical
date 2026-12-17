@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TAuth0Connection } from "@app/services/app-connection/auth0";
+import { TAuth0Connection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   Auth0ClientSecretRotationGeneratedCredentialsSchema,

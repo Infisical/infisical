@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { openApiHidden } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { pkiDescriptionSchema } from "@app/services/certificate-common/certificate-constants";
 import { PkiSync } from "@app/services/pki-sync/pki-sync-enums";
 import {
@@ -100,7 +100,7 @@ export const UpdateF5BigIpPkiSyncSchema = z.object({
 
 export const F5BigIpPkiSyncListItemSchema = z.object({
   name: z.literal("F5 BIG-IP"),
-  connection: z.literal(AppConnection.F5BigIp),
+  connection: z.literal(AppConnectionProvider.F5BigIp),
   destination: z.literal(PkiSync.F5BigIp),
   canImportCertificates: z.literal(false),
   canRemoveCertificates: z.literal(true)

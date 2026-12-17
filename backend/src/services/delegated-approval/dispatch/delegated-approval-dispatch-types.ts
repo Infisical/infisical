@@ -1,5 +1,5 @@
 import { ProjectType, TApprovalRequests } from "@app/db/schemas";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
+import { TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import {
   TDelegatedApprovalDecisionReadResult,

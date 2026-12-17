@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -47,7 +47,7 @@ export const UpdateHasuraCloudSyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const HasuraCloudSyncListItemSchema = z
   .object({
     name: z.literal("Hasura Cloud"),
-    connection: z.literal(AppConnection.HasuraCloud),
+    connection: z.literal(AppConnectionProvider.HasuraCloud),
     destination: z.literal(SecretSync.HasuraCloud),
     canImportSecrets: z.literal(true),
     canRemoveSecretsOnDeletion: z.literal(true)

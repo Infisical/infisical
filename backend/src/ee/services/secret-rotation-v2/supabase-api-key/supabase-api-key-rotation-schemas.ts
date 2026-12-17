@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
   BaseCreateSecretRotationSchema,
@@ -8,7 +9,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-schemas";
 import { SecretRotations } from "@app/lib/api-docs";
 import { SecretNameSchema } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 export const SupabaseApiKeyRotationGeneratedCredentialsSchema = z
   .object({
@@ -61,7 +61,7 @@ export const UpdateSupabaseApiKeyRotationSchema = BaseUpdateSecretRotationSchema
 
 export const SupabaseApiKeyRotationListItemSchema = z.object({
   name: z.literal("Supabase API Key"),
-  connection: z.literal(AppConnection.Supabase),
+  connection: z.literal(AppConnectionProvider.Supabase),
   type: z.literal(SecretRotation.SupabaseApiKey),
   template: SupabaseApiKeyRotationTemplateSchema
 });

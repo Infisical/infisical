@@ -4,9 +4,9 @@ import * as x509 from "@peculiar/x509";
 import { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from "axios";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { AppConnectionProvider, GcpClient } from "@app/domains/platform/app-connections/ce/module";
 import { createRequestClient } from "@app/lib/config/request";
 import { BadRequestError, DatabaseError, GatewayTimeoutError, InternalServerError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { CertSubjectAlternativeNameType } from "@app/services/certificate-common/certificate-constants";
 import {
   CaOrderOutcomeUnknownError,
@@ -39,12 +39,11 @@ vi.mock("@app/lib/config/request", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/lib/config/request")>()),
   request: { get: getMock, post: postMock }
 }));
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
-  decryptAppConnection: vi.fn().mockResolvedValue({ id: "connection-1", app: "gcp" })
-}));
-vi.mock("@app/services/app-connection/gcp/gcp-connection-fns", () => ({
-  getGcpConnectionAuthToken: vi.fn().mockResolvedValue("access-token")
-}));
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>();
+  vi.spyOn(actual.GcpClient.prototype, "getAccessToken").mockResolvedValue("access-token");
+  return actual;
+});
 
 const POOL = "projects/my-project/locations/us-central1/caPools/my-pool";
 const CA_ID = "ca-1";
@@ -448,15 +447,16 @@ const actor = { org: { id: ORG_ID } } as unknown as Parameters<
   ReturnType<typeof GcpCasCertificateAuthorityFns>["createCertificateAuthority"]
 >[0]["actor"];
 
+const connectionAccess = (stored: { app: string; orgId: string }) => ({
+  findById: vi.fn().mockResolvedValue({ id: CONNECTION_ID, ...stored }),
+  reveal: vi.fn().mockResolvedValue({ id: CONNECTION_ID, ...stored }),
+  saveRefreshedCredentials: vi.fn(),
+  connectForProject: vi.fn().mockResolvedValue({ id: CONNECTION_ID, app: "gcp" })
+});
+
 const buildFns = (overrides: Record<string, unknown> = {}) => {
   const deps = {
-    appConnectionDAL: {
-      findById: vi.fn().mockResolvedValue({ id: CONNECTION_ID, app: "gcp", orgId: ORG_ID }),
-      update: vi.fn()
-    },
-    appConnectionService: {
-      validateAppConnectionUsageById: vi.fn().mockResolvedValue({ id: CONNECTION_ID, app: "gcp" })
-    },
+    connectionAccessService: connectionAccess({ app: "gcp", orgId: ORG_ID }),
     certificateAuthorityDAL: {
       transaction: vi.fn((fn: (tx: unknown) => unknown) => fn("tx")),
       create: vi.fn().mockResolvedValue({ id: CA_ID }),
@@ -566,10 +566,7 @@ describe("GcpCasCertificateAuthorityFns.createCertificateAuthority", () => {
 
   it("refuses an app connection that is not a GCP connection", async () => {
     const { fns } = buildFns({
-      appConnectionDAL: {
-        findById: vi.fn().mockResolvedValue({ id: CONNECTION_ID, app: "aws", orgId: ORG_ID }),
-        update: vi.fn()
-      }
+      connectionAccessService: connectionAccess({ app: "aws", orgId: ORG_ID })
     });
 
     await expect(create(fns)).rejects.toThrow(`App connection with ID '${CONNECTION_ID}' is not a GCP connection`);
@@ -578,10 +575,7 @@ describe("GcpCasCertificateAuthorityFns.createCertificateAuthority", () => {
 
   it("returns 404 for another organization's non-GCP app connection without revealing its type", async () => {
     const { fns } = buildFns({
-      appConnectionDAL: {
-        findById: vi.fn().mockResolvedValue({ id: CONNECTION_ID, app: "aws", orgId: "other-org" }),
-        update: vi.fn()
-      }
+      connectionAccessService: connectionAccess({ app: "aws", orgId: "other-org" })
     });
 
     await expect(create(fns)).rejects.toThrow(
@@ -632,7 +626,7 @@ describe("GcpCasCertificateAuthorityFns.updateCertificateAuthority", () => {
     });
 
     expect(getMock).not.toHaveBeenCalled();
-    expect(deps.appConnectionService.validateAppConnectionUsageById).toHaveBeenCalled();
+    expect(deps.connectionAccessService.connectForProject).toHaveBeenCalled();
     expect(deps.externalCertificateAuthorityDAL.update).toHaveBeenCalledWith(
       { caId: CA_ID, type: CaType.GCP_CAS },
       { appConnectionId: CONNECTION_ID, configuration: { caPoolName: POOL, tier: GcpCasPoolTier.ENTERPRISE } },
@@ -724,7 +718,7 @@ describe("GcpCasCertificateAuthorityFns.updateCertificateAuthority", () => {
 
   it("refuses a connection of another project, checked against the CA's project, without calling Google or writing anything", async () => {
     const { fns, deps } = buildFns();
-    deps.appConnectionService.validateAppConnectionUsageById.mockRejectedValue(
+    deps.connectionAccessService.connectForProject.mockRejectedValue(
       new BadRequestError({
         message: `You cannot connect project App Connection with ID "${otherConnectionId}" from project with ID "project-2" to project with ID "project-1"`
       })
@@ -737,8 +731,8 @@ describe("GcpCasCertificateAuthorityFns.updateCertificateAuthority", () => {
         actor
       })
     ).rejects.toBeInstanceOf(BadRequestError);
-    expect(deps.appConnectionService.validateAppConnectionUsageById).toHaveBeenCalledWith(
-      AppConnection.GCP,
+    expect(deps.connectionAccessService.connectForProject).toHaveBeenCalledWith(
+      AppConnectionProvider.GCP,
       { connectionId: otherConnectionId, projectId: "project-1" },
       actor
     );
@@ -1592,8 +1586,7 @@ describe("GcpCasCertificateAuthorityFns.orderCertificate", () => {
     const edgeCertName = `${POOL}/certificates/infisical-${REQUEST_SEED}`;
 
     it("throws RetryableCaError on transient token fetch failure before create and ExternalCaPendingError when resuming", async () => {
-      const { getGcpConnectionAuthToken } = await import("@app/services/app-connection/gcp/gcp-connection-fns");
-      const tokenMock = vi.mocked(getGcpConnectionAuthToken);
+      const tokenMock = vi.spyOn(GcpClient.prototype, "getAccessToken");
       tokenMock.mockRejectedValueOnce(
         new GatewayTimeoutError({ message: "GCP STS did not respond within 30 seconds" })
       );

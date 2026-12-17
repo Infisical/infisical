@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TGitHubConnection } from "@app/services/app-connection/github";
+import { TGitHubConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateGitHubSyncSchema, GitHubSyncListItemSchema, GitHubSyncSchema } from "./github-sync-schemas";
 

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   BaseSecretSyncSchema,
@@ -66,7 +66,7 @@ export const UpdateNetlifySyncSchema = GenericUpdateSecretSyncFieldsSchema(
 export const NetlifySyncListItemSchema = z
   .object({
     name: z.literal("Netlify"),
-    connection: z.literal(AppConnection.Netlify),
+    connection: z.literal(AppConnectionProvider.Netlify),
     destination: z.literal(SecretSync.Netlify),
     canImportSecrets: z.literal(true),
     canRemoveSecretsOnDeletion: z.literal(true)

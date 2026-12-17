@@ -2,11 +2,11 @@
 import * as x509 from "@peculiar/x509";
 import RE2 from "re2";
 
-import { RuleViolationError } from "@app/domains/lib/errors";
+import { AzureAdcsClient } from "@app/domains/platform/app-connections/ce/module";
 import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { BadRequestError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
-import { createAdcsHttpClient } from "@app/services/app-connection/azure-adcs/azure-adcs-connection-fns";
 
 const POLL_INTERVAL_MS = 5000;
 const MAX_POLL_ATTEMPTS = 120;
@@ -61,7 +61,7 @@ const REQUEST_ID_PATTERNS = [
  * NOT the .p7b endpoint which returns a PKCS#7 container that cannot be
  * parsed as individual X.509 certs.
  */
-const fetchAdcsCaChain = async (adcsClient: ReturnType<typeof createAdcsHttpClient>): Promise<string> => {
+const fetchAdcsCaChain = async (adcsClient: AzureAdcsClient): Promise<string> => {
   const caCertResponse = await adcsClient.get("/certsrv/certnew.cer?ReqID=CACert&Renewal=0&Enc=b64", {
     Accept: "application/pkix-cert,application/x-x509-ca-cert,*/*"
   });
@@ -104,13 +104,13 @@ export const submitCsrToAdcs = async (params: {
 }): Promise<{ certificate: string; certificateChain: string }> => {
   const { credentials, adcsUrl, csr, template, validityPeriod } = params;
 
-  const adcsClient = createAdcsHttpClient(
-    credentials.username,
-    credentials.password,
+  const adcsClient = new AzureAdcsClient({
+    username: credentials.username,
+    password: credentials.password,
     adcsUrl,
-    credentials.sslRejectUnauthorized ?? true,
-    credentials.sslCertificate
-  );
+    sslRejectUnauthorized: credentials.sslRejectUnauthorized ?? true,
+    sslCertificate: credentials.sslCertificate
+  });
 
   // Clean CSR by removing headers and newlines for ADCS submission
   const cleanCsr = csr.replace(RE_CSR_BEGIN, "").replace(RE_CSR_END, "").replace(RE_CSR_NEWLINES, "");
@@ -236,7 +236,7 @@ export const submitCsrToAdcs = async (params: {
       const certificateChain = await fetchAdcsCaChain(adcsClient);
       return { certificate: pemCert, certificateChain };
     } catch (error) {
-      if (error instanceof BadRequestError || error instanceof RuleViolationError) {
+      if (isBadRequestError(error)) {
         throw error;
       }
       // Continue polling on transient errors
