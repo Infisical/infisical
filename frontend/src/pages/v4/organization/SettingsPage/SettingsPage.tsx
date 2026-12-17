@@ -35,6 +35,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { z } from "zod";
 
+import { SubOrganizationsUpgradeIntent } from "@app/components/license/UpgradeGate/capability-upgrade-intents";
 import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgPermissionActions,
@@ -52,6 +53,7 @@ import { AccessRestricted, ListToolbar, orgPermission, RESTRICTED } from "../../
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
+import { UpgradeGate } from "../../license";
 import { orgHref } from "../../links";
 import { useOrgPageScope } from "../../shell/page-scope";
 import { OrgAiModel } from "./ai-model";
@@ -543,8 +545,10 @@ const GeneralTab = () => {
   );
 };
 
+const subOrgsUpgradeIntent = { ...SubOrganizationsUpgradeIntent, isEnterpriseFeature: false };
+
 const SubOrgsUpgrade = () => {
-  const { orgId } = useParams({ from: "/organizations/$orgId/settings" });
+  const [upgrading, setUpgrading] = useState(true);
   return (
     <Stack gap={24}>
       <PageHeader title="Sub-organizations" />
@@ -552,10 +556,16 @@ const SubOrgsUpgrade = () => {
         icon="lock"
         title="Upgrade your plan to use sub-organizations"
         actions={
-          <Button variant="outline" asChild>
-            <a href={orgHref(orgId, "/billing")}>View plans</a>
+          <Button variant="outline" onClick={() => setUpgrading(true)}>
+            View plans
           </Button>
         }
+      />
+      <UpgradeGate
+        intent={subOrgsUpgradeIntent}
+        paywallKey="organization.sub-organizations"
+        isOpen={upgrading}
+        onOpenChange={setUpgrading}
       />
     </Stack>
   );

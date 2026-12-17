@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useLayoutEffect } from "react";
 import { Outlet, useRouteContext } from "@tanstack/react-router";
 
 import { analytics } from "@app/lib/analytics";
@@ -18,7 +18,7 @@ const SessionProvider = ({ children }: { children: ReactNode }) => {
 
 export const V4PersonalSettingsLayout = () => {
   const { v4Mode } = useRouteContext({ from: "/personal-settings" });
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (v4Mode !== "live") return undefined;
     analytics.registerUiVersion("v4");
     return () => analytics.unregisterUiVersion();
