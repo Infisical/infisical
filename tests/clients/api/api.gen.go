@@ -265,6 +265,7 @@ const (
 	TriggerAdminCronJobParamsJobNameCaCrlRotation                                 TriggerAdminCronJobParamsJobName = "ca-crl-rotation"
 	TriggerAdminCronJobParamsJobNameCaDailyAutoRenewal                            TriggerAdminCronJobParamsJobName = "ca-daily-auto-renewal"
 	TriggerAdminCronJobParamsJobNameCertificateCleanup                            TriggerAdminCronJobParamsJobName = "certificate-cleanup"
+	TriggerAdminCronJobParamsJobNameCertificateRequestPartitionMaintenance        TriggerAdminCronJobParamsJobName = "certificate-request-partition-maintenance"
 	TriggerAdminCronJobParamsJobNameCertificateV3AutoRenewal                      TriggerAdminCronJobParamsJobName = "certificate-v3-auto-renewal"
 	TriggerAdminCronJobParamsJobNameDailyAlertProcessing                          TriggerAdminCronJobParamsJobName = "daily-alert-processing"
 	TriggerAdminCronJobParamsJobNameDailyAuditLogCleanup                          TriggerAdminCronJobParamsJobName = "daily-audit-log-cleanup"
