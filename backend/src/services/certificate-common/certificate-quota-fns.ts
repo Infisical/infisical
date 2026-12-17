@@ -181,11 +181,13 @@ export const assertCertificateQuotaForProject = async ({
 
 export const isLiveCertificate = (certificate: {
   status?: string | null;
+  deletedAt?: Date | null;
   revokedAt?: Date | null;
   renewedByCertificateId?: string | null;
   notAfter: Date;
 }) =>
   certificate.status === CertStatus.ACTIVE &&
+  !certificate.deletedAt &&
   !certificate.revokedAt &&
   !certificate.renewedByCertificateId &&
   new Date(certificate.notAfter) > new Date();

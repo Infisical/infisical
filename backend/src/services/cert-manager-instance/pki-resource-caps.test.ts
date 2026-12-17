@@ -311,6 +311,7 @@ test.each([
   ["an active unexpired certificate", {}, true],
   ["an expired certificate", { notAfter: new Date(Date.now() - 1000) }, false],
   ["a revoked certificate", { status: "revoked", revokedAt: new Date() }, false],
+  ["a deleted certificate", { deletedAt: new Date() }, false],
   ["a certificate already renewed", { renewedByCertificateId: "cert-2" }, false]
 ])("%s counts toward the live certificate cap: %s", (_title, overrides, expected) => {
   const live = {
@@ -350,6 +351,11 @@ describe("a renewal replaces the certificate at the end of its renewal chain", (
     [
       "a certificate already renewed to an expired one",
       [cert("a", { renewedByCertificateId: "b" }), cert("b", { notAfter: past })],
+      false
+    ],
+    [
+      "a certificate already renewed to a deleted one",
+      [cert("a", { renewedByCertificateId: "b" }), cert("b", { deletedAt: new Date() })],
       false
     ],
     [
