@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TCloudflareConnection } from "@app/services/app-connection/cloudflare/cloudflare-connection-types";
+import { TCloudflareConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CloudflareR2AccessKeyRotationGeneratedCredentialsSchema,

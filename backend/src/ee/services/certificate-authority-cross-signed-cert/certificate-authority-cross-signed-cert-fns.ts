@@ -1,6 +1,7 @@
 import * as x509 from "@peculiar/x509";
 
 import { TAssertCrossSignedCertsAllowSubCaDTO } from "@app/ee/services/certificate-authority-cross-signed-cert/certificate-authority-cross-signed-cert-types";
+import { parsePemCertificateChain } from "@app/lib/certificates/x509-fns";
 import { isCompositeAlgorithm } from "@app/lib/crypto/pqc";
 import { BadRequestError } from "@app/lib/errors";
 import {
@@ -11,8 +12,7 @@ import {
   assertSignatureAlgorithmsMatch,
   constructPemChainFromCerts,
   extractCertificateAlgorithms,
-  findNonCompositeCertificate,
-  parsePemCertificateChain
+  findNonCompositeCertificate
 } from "@app/services/certificate/certificate-fns";
 
 const formatCertificateDate = (date: Date) =>

@@ -73,11 +73,11 @@ export type Resource =
       resyncRequestedAt?: number;
       sourceMissing?: boolean;
       importedCount?: number;
-      hasNestedImports?: boolean;
     })
   | (ResourceBase & {
       kind: "dynamic";
       provider: string;
+      providerType: string;
       defaultTTL: string;
       maxTTL?: string;
       status?: "failed-deletion" | "deleting";

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { TPlanFeatures } from "@app/domains/platform/license/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
@@ -10,7 +11,6 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { ForbiddenRequestError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
 
 import { InternalCaType } from "../certificate-authority-enums";
@@ -37,10 +37,10 @@ const DESTINATION: Record<string, Record<string, unknown>> = {
   [CaSigningConfigType.Adcs]: { template: "SubCA", caName: "corp-ca" }
 };
 
-const EXPECTED_APP: Record<string, AppConnection> = {
-  [CaSigningConfigType.Venafi]: AppConnection.Venafi,
-  [CaSigningConfigType.AzureAdCs]: AppConnection.AzureADCS,
-  [CaSigningConfigType.Adcs]: AppConnection.ADCS
+const EXPECTED_APP: Record<string, AppConnectionProvider> = {
+  [CaSigningConfigType.Venafi]: AppConnectionProvider.Venafi,
+  [CaSigningConfigType.AzureAdCs]: AppConnectionProvider.AzureADCS,
+  [CaSigningConfigType.Adcs]: AppConnectionProvider.ADCS
 };
 
 const EXTERNAL_TYPES = [CaSigningConfigType.Venafi, CaSigningConfigType.AzureAdCs, CaSigningConfigType.Adcs];
@@ -61,8 +61,8 @@ const buildService = ({
     transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb({}))
   };
 
-  const appConnectionService = {
-    validateAppConnectionUsageById: vi.fn(async () => {
+  const connectionAccessService = {
+    connectForProject: vi.fn(async () => {
       if (validatorThrows) throw new ForbiddenRequestError({ message: "no connect" });
       return {};
     })
@@ -106,7 +106,7 @@ const buildService = ({
       )
     },
     licenseService,
-    appConnectionService,
+    connectionAccessService,
     caAutoRenewalQueue: {
       queueVenafiInstall: vi.fn(),
       queueAdcsInstall: vi.fn(),
@@ -118,7 +118,7 @@ const buildService = ({
   return {
     service,
     caSigningConfigDAL,
-    appConnectionService,
+    connectionAccessService,
     licenseService,
     projectPermissionService: deps.projectPermissionService
   };
@@ -146,7 +146,7 @@ describe("createSigningConfig connection checks", () => {
   beforeEach(() => vi.clearAllMocks());
 
   test.each(EXTERNAL_TYPES)("%s checks the connection for the CA's project and the caller", async (type) => {
-    const { service, appConnectionService, caSigningConfigDAL } = buildService();
+    const { service, connectionAccessService, caSigningConfigDAL } = buildService();
 
     await service.createSigningConfig({
       caId: "ca-1",
@@ -156,8 +156,8 @@ describe("createSigningConfig connection checks", () => {
       ...actorFields
     });
 
-    expect(appConnectionService.validateAppConnectionUsageById).toHaveBeenCalledTimes(1);
-    expect(appConnectionService.validateAppConnectionUsageById).toHaveBeenCalledWith(
+    expect(connectionAccessService.connectForProject).toHaveBeenCalledTimes(1);
+    expect(connectionAccessService.connectForProject).toHaveBeenCalledWith(
       EXPECTED_APP[type],
       { connectionId: CONNECTION_ID, projectId: CA_PROJECT_ID },
       actorFields.actor
@@ -224,7 +224,7 @@ describe("createSigningConfig connection checks", () => {
   test.each([CaSigningConfigType.Internal, CaSigningConfigType.Manual])(
     "%s does not check a connection or the licence",
     async (type) => {
-      const { service, appConnectionService, licenseService, caSigningConfigDAL } = buildService();
+      const { service, connectionAccessService, licenseService, caSigningConfigDAL } = buildService();
 
       await service.createSigningConfig({
         caId: "ca-1",
@@ -233,7 +233,7 @@ describe("createSigningConfig connection checks", () => {
         ...actorFields
       });
 
-      expect(appConnectionService.validateAppConnectionUsageById).not.toHaveBeenCalled();
+      expect(connectionAccessService.connectForProject).not.toHaveBeenCalled();
       expect(licenseService.getPlan).not.toHaveBeenCalled();
       expect(caSigningConfigDAL.create).toHaveBeenCalledWith(
         expect.objectContaining({ type, appConnectionId: undefined, destinationConfig: undefined }),
@@ -247,7 +247,7 @@ describe("createSigningConfig for a composite CA", () => {
   beforeEach(() => vi.clearAllMocks());
 
   test.each(EXTERNAL_TYPES)("%s is refused before checking the connection or writing", async (type) => {
-    const { service, appConnectionService, caSigningConfigDAL } = buildService({
+    const { service, connectionAccessService, caSigningConfigDAL } = buildService({
       caKeyAlgorithm: CertKeyAlgorithm.MLDSA65_ECDSA_P256_SHA512
     });
 
@@ -260,7 +260,7 @@ describe("createSigningConfig for a composite CA", () => {
         ...actorFields
       })
     ).rejects.toThrow("external CA providers can't sign composite certificates");
-    expect(appConnectionService.validateAppConnectionUsageById).not.toHaveBeenCalled();
+    expect(connectionAccessService.connectForProject).not.toHaveBeenCalled();
     expect(caSigningConfigDAL.create).not.toHaveBeenCalled();
   });
 
@@ -284,14 +284,14 @@ describe("updateSigningConfig connection checks", () => {
   beforeEach(() => vi.clearAllMocks());
 
   test.each(EXTERNAL_TYPES)("%s checks a new connection for the CA's project and the caller", async (type) => {
-    const { service, appConnectionService, caSigningConfigDAL } = buildService({
+    const { service, connectionAccessService, caSigningConfigDAL } = buildService({
       existing: { id: "cfg-1", type }
     });
 
     await service.updateSigningConfig({ caId: "ca-1", appConnectionId: CONNECTION_ID, ...actorFields });
 
-    expect(appConnectionService.validateAppConnectionUsageById).toHaveBeenCalledTimes(1);
-    expect(appConnectionService.validateAppConnectionUsageById).toHaveBeenCalledWith(
+    expect(connectionAccessService.connectForProject).toHaveBeenCalledTimes(1);
+    expect(connectionAccessService.connectForProject).toHaveBeenCalledWith(
       EXPECTED_APP[type],
       { connectionId: CONNECTION_ID, projectId: CA_PROJECT_ID },
       actorFields.actor
@@ -316,7 +316,7 @@ describe("updateSigningConfig connection checks", () => {
   });
 
   test.each(EXTERNAL_TYPES)("%s does not check the connection when none is sent", async (type) => {
-    const { service, appConnectionService, caSigningConfigDAL } = buildService({
+    const { service, connectionAccessService, caSigningConfigDAL } = buildService({
       existing: { id: "cfg-1", type }
     });
 
@@ -326,7 +326,7 @@ describe("updateSigningConfig connection checks", () => {
       ...actorFields
     });
 
-    expect(appConnectionService.validateAppConnectionUsageById).not.toHaveBeenCalled();
+    expect(connectionAccessService.connectForProject).not.toHaveBeenCalled();
     expect(caSigningConfigDAL.updateById).toHaveBeenCalledWith(
       "cfg-1",
       expect.objectContaining({ destinationConfig: DESTINATION[type] })

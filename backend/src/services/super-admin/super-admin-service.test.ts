@@ -13,7 +13,10 @@ vi.mock("@app/lib/config/env", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/lib/config/env")>()),
   getConfig: () => ({ SALT_ROUNDS: 4, BREACHED_PASSWORD_CHECK_ENABLED: true })
 }));
-vi.mock("@app/lib/config/request", () => ({ request: { get: mocks.get } }));
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
+  request: { get: mocks.get }
+}));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
 const BREACHED_PASSWORD = "Breached-Password-7!";

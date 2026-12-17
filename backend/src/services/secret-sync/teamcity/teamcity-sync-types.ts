@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TTeamCityConnection } from "@app/services/app-connection/teamcity";
+import { TTeamCityConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { CreateTeamCitySyncSchema, TeamCitySyncListItemSchema, TeamCitySyncSchema } from "./teamcity-sync-schemas";
 

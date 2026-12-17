@@ -4,7 +4,7 @@ import {
   TAnthropicContentBlock,
   TAnthropicMessageRequest,
   TAnthropicMessageResponse
-} from "@app/services/app-connection/anthropic/anthropic-connection-types";
+} from "@app/domains/platform/app-connections/ce/module";
 
 import { runAiStructuredOutput } from "./ai-structured-output-fns";
 

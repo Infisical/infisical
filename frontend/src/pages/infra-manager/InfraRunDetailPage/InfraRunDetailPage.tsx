@@ -27,7 +27,7 @@ import {
   PageHeader,
   Skeleton
 } from "@app/components/v3";
-import { useOrganization, useProject } from "@app/context";
+import { useOrganization } from "@app/context";
 import {
   formatInfraDuration,
   countRunChanges,
@@ -54,6 +54,8 @@ import { InfraLoadError } from "../components/InfraLoadError";
 import { ChangeSummary, RunSourceLinks, RunStatusBadge } from "../components/RunBadges";
 import { runInfraAction } from "../components/runInfraAction";
 import { RunLog } from "../components/RunLog";
+import { StackNav } from "../components/StackNav";
+import { useInfraStackRef } from "../components/useInfraScope";
 
 const TONE_TEXT = {
   success: "text-success",
@@ -140,19 +142,23 @@ const PlanChanges = ({ run }: { run: TInfraRun }) => {
 };
 
 export const InfraRunDetailPage = () => {
-  const { projectId } = useProject();
+  const stack = useInfraStackRef();
+  const { projectId, stackId } = stack;
   const { currentOrg } = useOrganization();
   const navigate = useNavigate();
   const { runId } = useParams({ strict: false }) as { runId: string };
-  const { runs, isPending, loadError } = useInfraProject(projectId, runId);
+  const { runs, isPending, loadError } = useInfraProject(projectId, stackId, runId);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   // A section the reader opened or closed stays that way; the rest follow the run.
   const [toggled, setToggled] = useState<Partial<Record<TInfraRunSectionId, boolean>>>({});
   const run = runs.find((candidate) => candidate.id === runId);
-  const params = { orgId: currentOrg.id, projectId };
+  const params = { orgId: currentOrg.id, projectId, stackId };
 
   const backLink = (
-    <Link to="/organizations/$orgId/projects/infra-management/$projectId/runs" params={params}>
+    <Link
+      to="/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/runs"
+      params={params}
+    >
       <ArrowLeftIcon className="size-4" />
       Runs
     </Link>
@@ -162,7 +168,7 @@ export const InfraRunDetailPage = () => {
     return (
       <>
         <PageTitle title="Run" />
-        <Skeleton className="h-80 w-full" />
+        <StackNav /> <Skeleton className="h-80 w-full" />
       </>
     );
   }
@@ -171,7 +177,7 @@ export const InfraRunDetailPage = () => {
     return (
       <div className="mx-auto flex w-full max-w-8xl flex-col">
         <PageTitle title="Run" />
-        <PageHeader scope={ProjectType.InfraManager} title="Run" backLink={backLink} />
+        <StackNav /> <PageHeader scope={ProjectType.InfraManager} title="Run" backLink={backLink} />
         {loadError ? (
           <InfraLoadError message={loadError} />
         ) : (
@@ -206,6 +212,7 @@ export const InfraRunDetailPage = () => {
   return (
     <div className="mx-auto mb-6 flex w-full max-w-8xl flex-col gap-5">
       <PageTitle title={run.message} />
+      <StackNav />{" "}
       <div className="flex flex-col">
         <PageHeader
           backLink={backLink}
@@ -221,7 +228,7 @@ export const InfraRunDetailPage = () => {
                   variant="outline"
                   onClick={() => {
                     runInfraAction(
-                      infraManagerActions.discardRun(projectId, run.id),
+                      infraManagerActions.discardRun(stack, run.id),
                       "Run discarded",
                       "Couldn't discard the run"
                     );
@@ -239,7 +246,7 @@ export const InfraRunDetailPage = () => {
                       return;
                     }
                     runInfraAction(
-                      infraManagerActions.confirmRun(projectId, run.id),
+                      infraManagerActions.confirmRun(stack, run.id),
                       "Apply started",
                       "Couldn't confirm the run"
                     );
@@ -256,7 +263,7 @@ export const InfraRunDetailPage = () => {
                 onClick={async () => {
                   let retryId = "";
                   const isStarted = await runInfraAction(
-                    infraManagerActions.retryRun(projectId, run.id).then((retry) => {
+                    infraManagerActions.retryRun(stack, run.id).then((retry) => {
                       retryId = retry.id;
                     }),
                     "Run started",
@@ -264,8 +271,8 @@ export const InfraRunDetailPage = () => {
                   );
                   if (isStarted)
                     navigate({
-                      to: "/organizations/$orgId/projects/infra-management/$projectId/runs/$runId",
-                      params: { orgId: currentOrg.id, projectId, runId: retryId }
+                      to: "/organizations/$orgId/projects/infra-management/$projectId/stacks/$stackId/runs/$runId",
+                      params: { orgId: currentOrg.id, projectId, stackId, runId: retryId }
                     });
                 }}
               >
@@ -277,7 +284,7 @@ export const InfraRunDetailPage = () => {
                 variant="outline"
                 onClick={() =>
                   runInfraAction(
-                    infraManagerActions.cancelRun(projectId, run.id),
+                    infraManagerActions.cancelRun(stack, run.id),
                     "Run canceled",
                     "Couldn't cancel the run"
                   )
@@ -289,7 +296,6 @@ export const InfraRunDetailPage = () => {
           </div>
         </PageHeader>
       </div>
-
       <InfraLoadError message={loadError} />
       {run.errorMessage && (
         <Alert variant={run.status === InfraRunStatus.Canceled ? "info" : "danger"}>
@@ -317,7 +323,6 @@ export const InfraRunDetailPage = () => {
           </AlertDescription>
         </Alert>
       )}
-
       <Card>
         <CardContent>
           <DetailGroup className="grid grid-cols-2 gap-x-8 gap-y-4 lg:grid-cols-4">
@@ -362,7 +367,6 @@ export const InfraRunDetailPage = () => {
           </DetailGroup>
         </CardContent>
       </Card>
-
       <Card>
         <CardContent>
           <Accordion type="multiple" value={open} onValueChange={onOpenChange}>
@@ -393,17 +397,16 @@ export const InfraRunDetailPage = () => {
           </Accordion>
         </CardContent>
       </Card>
-
       <ConfirmationAlertDialog
         isOpen={isConfirmOpen}
         onOpenChange={setIsConfirmOpen}
         title="Destroy all resources"
-        description={`This destroys ${countRunChanges(run).destroy} resources managed by this project. This cannot be undone.`}
+        description={`This destroys ${countRunChanges(run).destroy} resources managed by this stack. This cannot be undone.`}
         confirmKey="destroy"
         confirmLabel="Destroy"
         onConfirm={() => {
           runInfraAction(
-            infraManagerActions.confirmRun(projectId, run.id),
+            infraManagerActions.confirmRun(stack, run.id),
             "Destroy started",
             "Couldn't confirm the run"
           );
