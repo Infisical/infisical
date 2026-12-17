@@ -417,6 +417,7 @@ type TPinnedVersionFixture = {
   version?: number;
   createdAt?: Date;
   metadata?: unknown;
+  secretMetadata?: { key: string; value?: string | null; encryptedValue?: Buffer | null }[];
   tags?: { id: string; slug: string; name: string; color?: string | null }[];
 };
 
@@ -429,6 +430,7 @@ const pinnedVersion = ({
   version = 1,
   createdAt = new Date(0),
   metadata = null,
+  secretMetadata = [],
   tags = []
 }: TPinnedVersionFixture) => ({
   id: `version-${secretId}`,
@@ -442,6 +444,7 @@ const pinnedVersion = ({
   encryptedComment: Buffer.from(`comment-${secretId}`),
   skipMultilineEncoding: false,
   metadata,
+  secretMetadata,
   userId: null,
   createdAt,
   updatedAt: createdAt,
@@ -522,9 +525,9 @@ describe("reading secrets from pinned imports", () => {
           folderId: "folder-shared",
           version: 4,
           tags: [{ id: "tag-1", slug: "backend", name: "backend" }],
-          metadata: [
+          secretMetadata: [
             { key: "owner", value: "platform" },
-            { key: "token", encryptedValue: Buffer.from("hidden").toString("base64") }
+            { key: "token", encryptedValue: Buffer.from("hidden") }
           ]
         })
       ]
@@ -595,7 +598,7 @@ describe("reading secrets from pinned imports", () => {
     expect(imports[0].secrets[0]).toMatchObject({ secretValue: "<hidden-by-infisical>", secretValueHidden: true });
   });
 
-  test("checks access against the source environment and path with the pinned version's tags", async () => {
+  test("checks access against the source environment and path with the source secret's tags", async () => {
     // Setup
     const { service } = createReadService({
       pinnedImports: [pinnedImport("import-app", "folder-app", "/shared", 1)],

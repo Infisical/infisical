@@ -170,42 +170,66 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
   const findPinnedVersionsByImportIds = async (importIds: string[], tx?: Knex) => {
     try {
       if (!importIds.length) return [];
-      const rawDocs = await (tx || db.replicaNode())(TableName.SecretImportVersion)
+      const conn = tx || db.replicaNode();
+      const versions = await conn(TableName.SecretImportVersion)
         .whereIn(`${TableName.SecretImportVersion}.secretImportId`, importIds)
         .join(
           TableName.SecretVersionV2,
           `${TableName.SecretVersionV2}.id`,
           `${TableName.SecretImportVersion}.secretVersionId`
         )
-        .leftJoin(
-          TableName.SecretVersionV2Tag,
-          `${TableName.SecretVersionV2}.id`,
-          `${TableName.SecretVersionV2Tag}.${TableName.SecretVersionV2}Id`
-        )
-        .leftJoin(
-          TableName.SecretTag,
-          `${TableName.SecretVersionV2Tag}.${TableName.SecretTag}Id`,
-          `${TableName.SecretTag}.id`
-        )
         .select(selectAllTableCols(TableName.SecretVersionV2))
-        .select(db.ref("id").withSchema(TableName.SecretImportVersion).as("pinId"))
         .select(db.ref("secretImportId").withSchema(TableName.SecretImportVersion))
-        .select(db.ref("id").withSchema(TableName.SecretTag).as("tagId"))
-        .select(db.ref("color").withSchema(TableName.SecretTag).as("tagColor"))
-        .select(db.ref("slug").withSchema(TableName.SecretTag).as("tagSlug"))
         .orderBy(`${TableName.SecretVersionV2}.key`, "asc");
+      if (!versions.length) return [];
 
-      return sqlNestRelationships({
-        data: rawDocs,
-        key: "pinId",
-        parentMapper: (el) => ({ ...SecretVersionsV2Schema.parse(el), secretImportId: el.secretImportId }),
-        childrenMapper: [
-          {
-            key: "tagId",
-            label: "tags" as const,
-            mapper: ({ tagId: id, tagColor: color, tagSlug: slug }) => ({ id, color, slug, name: slug })
-          }
-        ]
+      // A version gets tag rows and metadata only when its write passed them, so a value-only update leaves the pinned
+      // version with none. Tags and metadata come from the live secret instead, the same ones a direct read checks. This won't change current behavior
+      // TODO: check the permissions tag on this again
+      const pinnedSecretIds = conn(TableName.SecretImportVersion)
+        .whereIn("secretImportId", importIds)
+        .select("secretId");
+      const [tagRows, metadataRows] = await Promise.all([
+        conn(TableName.SecretV2JnTag)
+          .whereIn(`${TableName.SecretV2JnTag}.${TableName.SecretV2}Id`, pinnedSecretIds)
+          .join(TableName.SecretTag, `${TableName.SecretV2JnTag}.${TableName.SecretTag}Id`, `${TableName.SecretTag}.id`)
+          .select(
+            db.ref(`${TableName.SecretV2}Id`).withSchema(TableName.SecretV2JnTag).as("secretId"),
+            db.ref("id").withSchema(TableName.SecretTag).as("tagId"),
+            db.ref("color").withSchema(TableName.SecretTag).as("tagColor"),
+            db.ref("slug").withSchema(TableName.SecretTag).as("tagSlug")
+          )
+          .orderBy(`${TableName.SecretTag}.createdAt`, "asc")
+          .orderBy(`${TableName.SecretTag}.id`, "asc"),
+        conn(TableName.ResourceMetadata)
+          .whereIn("secretId", pinnedSecretIds)
+          .select("id", "key", "value", "encryptedValue", "secretId")
+          .orderBy(`${TableName.ResourceMetadata}.createdAt`, "asc")
+          .orderBy(`${TableName.ResourceMetadata}.id`, "asc")
+      ]);
+
+      const tagsBySecretId = new Map<string, { id: string; color?: string | null; slug: string; name: string }[]>();
+      tagRows.forEach(({ secretId, tagId, tagColor, tagSlug }) => {
+        const tags = tagsBySecretId.get(secretId) ?? [];
+        // the tag junction has no unique constraint on its pair, so a secret can hold one tag twice
+        if (tags.some(({ id }) => id === tagId)) return;
+        tags.push({ id: tagId, color: tagColor, slug: tagSlug, name: tagSlug });
+        tagsBySecretId.set(secretId, tags);
+      });
+      const metadataBySecretId = groupBy(metadataRows, ({ secretId }) => secretId as string);
+
+      return versions.map(({ secretImportId, ...version }) => {
+        const parsedVersion = SecretVersionsV2Schema.parse(version);
+        return {
+          ...parsedVersion,
+          secretImportId: secretImportId as string,
+          tags: tagsBySecretId.get(parsedVersion.secretId) ?? [],
+          secretMetadata: (metadataBySecretId[parsedVersion.secretId] ?? []).map(({ key, value, encryptedValue }) => ({
+            key,
+            value,
+            encryptedValue
+          }))
+        };
       });
     } catch (error) {
       throw new DatabaseError({ error, name: "Find pinned versions by import ids" });

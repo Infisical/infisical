@@ -260,12 +260,9 @@ export const toPinnedImportedSecret = ({
   secretComment: decryptor(version.encryptedComment),
   secretTags: version.tags,
   tags: version.tags,
-  secretMetadata: (Array.isArray(version.metadata)
-    ? (version.metadata as { key: string; value?: string; encryptedValue?: string }[])
-    : []
-  ).map((meta) => ({
+  secretMetadata: version.secretMetadata.map((meta) => ({
     key: meta.key,
-    value: meta.encryptedValue ? decryptor(Buffer.from(meta.encryptedValue, "base64")) : meta.value || "",
+    value: meta.encryptedValue ? decryptor(meta.encryptedValue) : meta.value || "",
     isEncrypted: Boolean(meta.encryptedValue)
   })),
   environment,
