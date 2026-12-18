@@ -20,7 +20,7 @@ import { LoginMethod } from "@app/hooks/api/admin/types";
 
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
 import { failed, saved } from "../../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../../access/ui";
+import { AccessRestricted, orgPermission, RESTRICTED } from "../../../access/ui";
 import { useV4Adapter } from "../../../data/adapters";
 import { useUpgradeGate } from "../../../license";
 import { AddEmailDomainDialog, EmailDomainsSection } from "./email-domains";
@@ -406,7 +406,11 @@ export const SsoTab = () => {
   const { permission, isPending } = useOrgPermission();
   if (isPending) return <Loader label="Loading permissions" />;
   if (!permission.can(OrgPermissionSsoActions.Read, OrgPermissionSubjects.Sso)) {
-    return <AccessRestricted requirement="read SSO" />;
+    return (
+      <AccessRestricted
+        missing={[orgPermission(OrgPermissionSsoActions.Read, OrgPermissionSubjects.Sso)]}
+      />
+    );
   }
   return <SsoTabContent />;
 };

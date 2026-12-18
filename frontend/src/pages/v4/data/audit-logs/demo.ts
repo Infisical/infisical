@@ -1,3 +1,4 @@
+import { EventType } from "@app/hooks/api/auditLogs/enums";
 import { AUDIT_LOG_EVENT_CLASS_DEFAULTS } from "@app/hooks/api/auditLogSettings/constants";
 import { AuditLogEventClass, type TAuditLogSettings } from "@app/hooks/api/auditLogSettings/types";
 import {
@@ -153,5 +154,22 @@ export const auditLogsDemo: AuditLogsAdapter = {
     const deleted = streams.get().find((stream) => stream.id === auditLogStreamId)!;
     streams.update((list) => list.filter((stream) => stream.id !== auditLogStreamId));
     return deleted;
-  })
+  }),
+  useGenerateFilter: fixtureMutation(({ projectId }) => ({
+    filter: {
+      eventType: [EventType.GET_SECRETS, EventType.GET_SECRET],
+      actorType: null,
+      actor: null,
+      userAgentType: null,
+      environment: projectId ? "prod" : null,
+      secretPath: null,
+      secretKey: null,
+      certificate: null,
+      startDate: at(7),
+      endDate: at(0)
+    },
+    actorName: null,
+    relativeTimeRange: "7d",
+    refinesCurrentSearch: false
+  }))
 };

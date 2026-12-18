@@ -5,8 +5,8 @@ import { apiRequest } from "@app/config/request";
 import { useOrganization } from "@app/context";
 
 import { ApiErrorTypes } from "../types";
-import { AgentVaultSessionErrorCode } from "./enums";
-import { agentVaultKeys } from "./queries";
+import { AgentVaultGrantTargetType, AgentVaultSessionErrorCode } from "./enums";
+import { agentVaultGrantMembersPath, agentVaultKeys } from "./queries";
 import {
   TAddAgentVaultMembersDTO,
   TAddAgentVaultProductMembersDTO,
@@ -17,11 +17,14 @@ import {
   TAgentVaultDelegation,
   TAgentVaultDelegationDetail,
   TAgentVaultGrantedMember,
+  TAgentVaultGrantTarget,
   TAgentVaultMcpTool,
   TAgentVaultMemberWriteResult,
   TAgentVaultMintedSession,
   TAgentVaultOauthAuthorization,
   TAgentVaultPersonalValues,
+  TAgentVaultMcpGateway,
+  TAgentVaultMcpGatewayWithToken,
   TAgentVaultProxy,
   TAgentVaultProxyWithToken,
   TAgentVaultProjectService,
@@ -34,11 +37,14 @@ import {
   TAgentVaultVariable,
   TAgentVaultWrittenMember,
   TChangeAgentVaultDelegationSubjectsDTO,
+  TChangeAgentVaultGrantsDTO,
   TCompleteAgentVaultOauthAuthorizationDTO,
   TConnectAgentVaultPersonalOauthDTO,
   TCreateAgentVaultAccessBundleDTO,
   TCreateAgentVaultOauthAuthorizationDTO,
   TCreateAgentVaultOauthAuthorizationResponse,
+  TCreateAgentVaultMcpAuthorizationDTO,
+  TCreateAgentVaultMcpGatewayDTO,
   TCreateAgentVaultProxyDTO,
   TCreateAgentVaultServiceDTO,
   TCreateAgentVaultSessionDTO,
@@ -52,6 +58,8 @@ import {
   TSetAgentVaultPersonalValuesDTO,
   TUpdateAgentVaultAccessBundleDTO,
   TUpdateAgentVaultMemberRolesDTO,
+  TDenyAgentVaultMcpAuthorizationDTO,
+  TUpdateAgentVaultMcpGatewayDTO,
   TUpdateAgentVaultProxyDTO,
   TUpdateAgentVaultServiceDTO,
   TUpdateAgentVaultSessionDTO,
@@ -214,7 +222,7 @@ export const useDeleteAgentVaultAccessBundle = (projectId: string) => {
         queryKey: agentVaultKeys.variables(currentOrg.id, projectId)
       });
       queryClient.invalidateQueries({ queryKey: agentVaultKeys.skills(currentOrg.id, projectId) });
-      // The services it held list it, and the sidebar's setup count covers it.
+      // The services it held list it, in the Access column and on members' Services page.
       queryClient.invalidateQueries({
         queryKey: agentVaultKeys.services(currentOrg.id, projectId)
       });
@@ -390,6 +398,57 @@ export const useRevokeAgentVaultAccessBundleMembers = (projectId: string) => {
   });
 };
 
+// A grant changes its target's members and which services or skills its holders reach. Each key prefixes its target's
+// own, so it covers the target's members too: invalidating both would refetch a bundle's member check twice, since it
+// can't be cancelled midway.
+const invalidateGrants = (
+  queryClient: ReturnType<typeof useQueryClient>,
+  orgId: string,
+  projectId: string,
+  { type }: TAgentVaultGrantTarget
+) => {
+  if (type === AgentVaultGrantTargetType.Skill)
+    return queryClient.invalidateQueries({ queryKey: agentVaultKeys.skills(orgId, projectId) });
+  // A grant changes which services the caller reaches and the bundles listed beside each one.
+  const services = queryClient.invalidateQueries({
+    queryKey: agentVaultKeys.services(orgId, projectId)
+  });
+  if (type === AgentVaultGrantTargetType.Service) return services;
+  return Promise.all([
+    services,
+    queryClient.invalidateQueries({ queryKey: agentVaultKeys.accessBundles(orgId, projectId) })
+  ]);
+};
+
+export const useAddAgentVaultGrants = (projectId: string) => {
+  const { currentOrg } = useOrganization();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ target, ...params }: TChangeAgentVaultGrantsDTO) => {
+      const { data } = await apiRequest.post<
+        TAgentVaultMemberWriteResult<TAgentVaultGrantedMember>
+      >(agentVaultGrantMembersPath(target), params);
+      return data;
+    },
+    onSuccess: (_, { target }) => invalidateGrants(queryClient, currentOrg.id, projectId, target)
+  });
+};
+
+export const useRevokeAgentVaultGrants = (projectId: string) => {
+  const { currentOrg } = useOrganization();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ target, ...params }: TChangeAgentVaultGrantsDTO) => {
+      const { data } = await apiRequest.delete<TAgentVaultMemberWriteResult<TAgentVaultActorRef>>(
+        agentVaultGrantMembersPath(target),
+        { data: params }
+      );
+      return data;
+    },
+    onSuccess: (_, { target }) => invalidateGrants(queryClient, currentOrg.id, projectId, target)
+  });
+};
+
 // The create session form shows a refused service or skill under its field, and toasts any other 400 itself.
 export const CREATE_SESSION_HANDLED_ERROR_CODES: string[] = [
   ApiErrorTypes.BadRequestError,
@@ -457,6 +516,8 @@ export const useCreateAgentVaultProxy = (projectId: string) => {
   const { currentOrg } = useOrganization();
   const queryClient = useQueryClient();
   return useMutation({
+    // The form shows these in the dialog, a taken name beside the Name field.
+    meta: { handledErrorCodes: [ApiErrorTypes.BadRequestError, ApiErrorTypes.ConflictError] },
     mutationFn: async (params: TCreateAgentVaultProxyDTO) => {
       const { data } = await apiRequest.post<TAgentVaultProxyWithToken>(
         "/api/v1/agent-vault/proxies",
@@ -474,6 +535,7 @@ export const useUpdateAgentVaultProxy = (projectId: string) => {
   const { currentOrg } = useOrganization();
   const queryClient = useQueryClient();
   return useMutation({
+    meta: { handledErrorCodes: [ApiErrorTypes.BadRequestError, ApiErrorTypes.ConflictError] },
     mutationFn: async ({ proxyId, ...params }: TUpdateAgentVaultProxyDTO) => {
       const { data } = await apiRequest.patch<{ proxy: TAgentVaultProxy }>(
         `/api/v1/agent-vault/proxies/${proxyId}`,
@@ -535,6 +597,101 @@ export const useRevokeAgentVaultProxyAccess = (projectId: string) => {
   });
 };
 
+export const useCreateAgentVaultMcpGateway = (projectId: string) => {
+  const { currentOrg } = useOrganization();
+  const queryClient = useQueryClient();
+  return useMutation({
+    // The form shows these beside the field they're about, such as a public URL another MCP gateway uses.
+    meta: { handledErrorCodes: [ApiErrorTypes.BadRequestError, ApiErrorTypes.ConflictError] },
+    mutationFn: async (params: TCreateAgentVaultMcpGatewayDTO) => {
+      const { data } = await apiRequest.post<TAgentVaultMcpGatewayWithToken>(
+        "/api/v1/agent-vault/mcp-gateways",
+        { ...params, projectId }
+      );
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: agentVaultKeys.mcpGateways(currentOrg.id, projectId)
+      });
+    }
+  });
+};
+
+export const useUpdateAgentVaultMcpGateway = (projectId: string) => {
+  const { currentOrg } = useOrganization();
+  const queryClient = useQueryClient();
+  return useMutation({
+    meta: { handledErrorCodes: [ApiErrorTypes.BadRequestError, ApiErrorTypes.ConflictError] },
+    mutationFn: async ({ mcpGatewayId, ...params }: TUpdateAgentVaultMcpGatewayDTO) => {
+      const { data } = await apiRequest.patch<{ mcpGateway: TAgentVaultMcpGateway }>(
+        `/api/v1/agent-vault/mcp-gateways/${mcpGatewayId}`,
+        params
+      );
+      return data.mcpGateway;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: agentVaultKeys.mcpGateways(currentOrg.id, projectId)
+      });
+    }
+  });
+};
+
+export const useDeleteAgentVaultMcpGateway = (projectId: string) => {
+  const { currentOrg } = useOrganization();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (mcpGatewayId: string) => {
+      const { data } = await apiRequest.delete<{ mcpGateway: { id: string; name: string } }>(
+        `/api/v1/agent-vault/mcp-gateways/${mcpGatewayId}`
+      );
+      return data.mcpGateway;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: agentVaultKeys.mcpGateways(currentOrg.id, projectId)
+      });
+    }
+  });
+};
+
+export const useRotateAgentVaultMcpGatewayToken = (projectId: string) => {
+  const { currentOrg } = useOrganization();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (mcpGatewayId: string) => {
+      const { data } = await apiRequest.post<TAgentVaultMcpGatewayWithToken>(
+        `/api/v1/agent-vault/mcp-gateways/${mcpGatewayId}/token-auth/mcp-gateway-token`
+      );
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: agentVaultKeys.mcpGateways(currentOrg.id, projectId)
+      });
+    }
+  });
+};
+
+export const useRevokeAgentVaultMcpGatewayAccess = (projectId: string) => {
+  const { currentOrg } = useOrganization();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (mcpGatewayId: string) => {
+      const { data } = await apiRequest.post<{ mcpGateway: TAgentVaultMcpGateway }>(
+        `/api/v1/agent-vault/mcp-gateways/${mcpGatewayId}/revoke`
+      );
+      return data.mcpGateway;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: agentVaultKeys.mcpGateways(currentOrg.id, projectId)
+      });
+    }
+  });
+};
+
 // Removing a product member strips their bundle grants, so the bundle queries go too.
 const invalidateMembers = (
   queryClient: ReturnType<typeof useQueryClient>,
@@ -543,6 +700,9 @@ const invalidateMembers = (
 ) => {
   queryClient.invalidateQueries({ queryKey: agentVaultKeys.members(orgId, projectId) });
   queryClient.invalidateQueries({ queryKey: agentVaultKeys.accessBundles(orgId, projectId) });
+  // A removal takes the member's service and skill grants, which the services' access counts include.
+  queryClient.invalidateQueries({ queryKey: agentVaultKeys.services(orgId, projectId) });
+  queryClient.invalidateQueries({ queryKey: agentVaultKeys.skills(orgId, projectId) });
 };
 
 export const useAddAgentVaultMembers = (projectId: string) => {
@@ -1082,3 +1242,47 @@ export const useDeleteAgentVaultHook = (projectId: string) => {
     }
   });
 };
+
+// RPC-shaped like core's consent: the server records the approval and answers with where to send the browser.
+export const useCreateAgentVaultMcpAuthorization = () =>
+  useMutation({
+    mutationFn: async ({
+      clientId,
+      redirectUri,
+      state,
+      codeChallenge,
+      codeChallengeMethod,
+      scope,
+      resource,
+      orgId,
+      projectId
+    }: TCreateAgentVaultMcpAuthorizationDTO) => {
+      const { data } = await apiRequest.post<{ authorization: { callbackUrl: string } }>(
+        "/api/v1/agent-vault/mcp/authorizations",
+        {
+          client_id: clientId,
+          redirect_uri: redirectUri,
+          state,
+          code_challenge: codeChallenge,
+          code_challenge_method: codeChallengeMethod,
+          scope,
+          resource,
+          orgId,
+          projectId
+        }
+      );
+      return data.authorization;
+    }
+  });
+
+// Builds the access_denied redirect only for a client and redirect URI the server accepts.
+export const useDenyAgentVaultMcpAuthorization = () =>
+  useMutation({
+    mutationFn: async ({ clientId, redirectUri, state }: TDenyAgentVaultMcpAuthorizationDTO) => {
+      const { data } = await apiRequest.post<{ authorization: { callbackUrl: string } }>(
+        "/api/v1/agent-vault/mcp/authorizations/deny",
+        { client_id: clientId, redirect_uri: redirectUri, state }
+      );
+      return data.authorization;
+    }
+  });

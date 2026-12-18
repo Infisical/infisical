@@ -13,13 +13,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@infisical/ciph
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from "@infisical/cipher/ui/select";
+import { Select } from "@infisical/cipher/ui/select";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
@@ -47,24 +41,12 @@ const METHOD_ICONS: Partial<Record<NetworkingAuthMethod, string>> = {
   kubernetes: "Kubernetes.png"
 };
 
-export const NetworkingAuthMethodLabel = ({
-  method,
-  label
-}: {
-  method: NetworkingAuthMethod;
-  label?: string;
-}) => (
-  <Inline gap={8} wrap={false}>
-    {METHOD_ICONS[method] ? (
-      <ProviderIcon icon={METHOD_ICONS[method] as string} alt="" size="sm" />
-    ) : (
-      <Icon name="key" />
-    )}
-    <span>
-      {label ?? NETWORKING_AUTH_METHOD_OPTIONS.find(({ value }) => value === method)?.label}
-    </span>
-  </Inline>
-);
+const methodMedia = (method: NetworkingAuthMethod) =>
+  METHOD_ICONS[method] ? (
+    <ProviderIcon icon={METHOD_ICONS[method] as string} alt="" size="sm" />
+  ) : (
+    <Icon name="key" />
+  );
 
 const GCP_AUTH_TYPE_OPTIONS = [
   { value: "gce", label: "GCP ID token auth (recommended)" },
@@ -439,18 +421,16 @@ export const NetworkingAuthMethodForm = ({
           name="method"
           render={({ field }) => (
             <Gate allowed={!disabledReason} reason={disabledReason}>
-              <Select value={field.value} onValueChange={field.onChange} disabled={locked}>
-                <SelectTrigger aria-label="Authentication method">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {methodOptions.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      <NetworkingAuthMethodLabel method={option.value} label={option.label} />
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Select
+                label="Authentication method"
+                value={field.value}
+                onValueChange={field.onChange}
+                disabled={locked}
+                options={methodOptions.map((option) => ({
+                  ...option,
+                  media: methodMedia(option.value)
+                }))}
+              />
             </Gate>
           )}
         />

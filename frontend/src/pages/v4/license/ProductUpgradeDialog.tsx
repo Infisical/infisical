@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Icon } from "@infisical/cipher/ui/icon";
+import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@infisical/cipher/ui/tabs";
 import { Infinity as InfinityIcon } from "lucide-react";
 
 import type { BillingCatalogPlan, BillingCatalogProduct } from "@app/hooks/api/billing/types";
 
+import { productHue } from "./product-hue";
 import { ProductIcon } from "./product-icon";
 import { UpgradeDialogLayout } from "./UpgradeDialogLayout";
 
@@ -18,7 +20,16 @@ export type PlanFeature = {
   badge?: ReactNode;
 };
 
+type LoadingProps = {
+  loading: true;
+  productName: string;
+  productKey: string;
+  upgradeLabel: string;
+  onOpenChange: (isOpen: boolean) => void;
+};
+
 type Props = {
+  loading?: false;
   product: BillingCatalogProduct;
   upgradeLabel: string;
   requiredPlanName?: string;
@@ -68,53 +79,82 @@ export const PlanFeatureList = ({ features }: { features: PlanFeature[] }) => (
   </ul>
 );
 
-export const ProductUpgradeDialog = ({
-  product,
-  upgradeLabel,
-  requiredPlanName,
-  plans,
-  selectedTier,
-  currentPlanTier,
-  onTierChange,
-  onOpenChange,
-  features,
-  notice,
-  footer
-}: Props) => (
-  <UpgradeDialogLayout
-    scopeName={product.name}
-    icon={<ProductIcon product={product} size={32} />}
-    title={upgradeLabel}
-    description={
-      requiredPlanName ? `Available with the ${requiredPlanName} plan and higher.` : undefined
-    }
-    onOpenChange={onOpenChange}
-    footer={footer}
-  >
-    <Tabs
-      value={selectedTier}
-      onValueChange={onTierChange}
-      variant="segmented"
-      className="items-start"
+export const ProductUpgradeDialog = (props: Props | LoadingProps) => {
+  if (props.loading) {
+    const { productKey, productName, upgradeLabel, onOpenChange } = props;
+    return (
+      <UpgradeDialogLayout
+        busy
+        scopeName={productName}
+        icon={<ProductIcon product={{ id: productKey, name: productName }} size={24} />}
+        title={upgradeLabel}
+        hue={productHue(productKey)}
+        seed={productKey}
+        onOpenChange={onOpenChange}
+        footer={<Skeleton height={32} width="100%" />}
+      >
+        <div className="flex flex-col gap-6" aria-label={`Loading plan details for ${productName}`}>
+          <Skeleton height={32} width="60%" />
+          <Skeleton lines={6} />
+        </div>
+      </UpgradeDialogLayout>
+    );
+  }
+  const {
+    product,
+    upgradeLabel,
+    requiredPlanName,
+    plans,
+    selectedTier,
+    currentPlanTier,
+    onTierChange,
+    onOpenChange,
+    features,
+    notice,
+    footer
+  } = props;
+  return (
+    <UpgradeDialogLayout
+      scopeName={product.name}
+      icon={<ProductIcon product={product} size={24} />}
+      title={upgradeLabel}
+      description={
+        requiredPlanName ? `Available with the ${requiredPlanName} plan and higher.` : undefined
+      }
+      hue={productHue(product.id)}
+      seed={product.id}
+      tier={{
+        index: plans.findIndex((candidate) => candidate.tier === selectedTier),
+        count: plans.length
+      }}
+      onOpenChange={onOpenChange}
+      footer={footer}
     >
-      <TabsList variant="segmented" aria-label={`${product.name} plans`}>
-        {plans.map((candidate) => (
-          <TabsTrigger key={candidate.tier} value={candidate.tier}>
-            {candidate.name}
-            {candidate.tier === currentPlanTier && (
-              <Badge tone="outline" size="sm">
-                Current
-              </Badge>
-            )}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-      <TabsContent value={selectedTier} className="self-stretch">
-        <section aria-label="Selected plan features" className="flex flex-col gap-4">
-          {notice}
-          {features.length > 0 && <PlanFeatureList features={features} />}
-        </section>
-      </TabsContent>
-    </Tabs>
-  </UpgradeDialogLayout>
-);
+      <Tabs
+        value={selectedTier}
+        onValueChange={onTierChange}
+        variant="segmented"
+        className="items-start"
+      >
+        <TabsList variant="segmented" aria-label={`${product.name} plans`}>
+          {plans.map((candidate) => (
+            <TabsTrigger key={candidate.tier} value={candidate.tier}>
+              {candidate.name}
+              {candidate.tier === currentPlanTier && (
+                <Badge tone="outline" size="sm">
+                  Current
+                </Badge>
+              )}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value={selectedTier} className="self-stretch">
+          <section aria-label="Selected plan features" className="flex flex-col gap-4">
+            {notice}
+            {features.length > 0 && <PlanFeatureList features={features} />}
+          </section>
+        </TabsContent>
+      </Tabs>
+    </UpgradeDialogLayout>
+  );
+};

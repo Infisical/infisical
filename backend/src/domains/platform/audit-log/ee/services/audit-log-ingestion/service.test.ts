@@ -19,6 +19,7 @@ const STREAM_KEY = "audit-log-stream";
 const NUL = String.fromCharCode(0);
 const ESC = String.fromCharCode(0x1b);
 const RLO = String.fromCodePoint(0x202e);
+const ASTRAL = String.fromCodePoint(0x1f600);
 
 class RecordingConsumer implements TAuditLogConsumer {
   readonly name = "recording-consumer";
@@ -292,6 +293,60 @@ describe("AuditLogIngestionService.drain row shape", () => {
     expect(row.orgId).toBe("org-1");
   });
 
+  test("should cut text longer than a Postgres column to 255 characters, counted in code points", async () => {
+    // Setup
+    const { service, writer, consumer, push } = setup();
+    await push(
+      bufferedEntry({
+        projectId: "p".repeat(300),
+        projectName: "n".repeat(300),
+        ipAddress: "1".repeat(300),
+        userAgent: `${ASTRAL.repeat(254)}ab${ASTRAL}`
+      })
+    );
+
+    // Action
+    await service.drain();
+
+    // Assert
+    const cut = {
+      projectId: "p".repeat(255),
+      projectName: "n".repeat(255),
+      ipAddress: "1".repeat(255),
+      userAgent: `${ASTRAL.repeat(254)}a`
+    };
+    expect(writer.rows[0]).toMatchObject(cut);
+    expect(consumer.batches[0][0]).toMatchObject(cut);
+  });
+
+  test("should cut after sanitizing, so the characters it strips don't count", async () => {
+    // Setup
+    const { service, writer, push } = setup();
+    await push(bufferedEntry({ userAgent: `${ESC}[31m${"a".repeat(255)}`, ipAddress: `${RLO}${"1".repeat(255)}` }));
+
+    // Action
+    await service.drain();
+
+    // Assert
+    expect(writer.rows[0]).toMatchObject({ userAgent: "a".repeat(255), ipAddress: "1".repeat(255) });
+  });
+
+  test("should keep text of any length for ClickHouse, whose columns have no limit", async () => {
+    // Setup
+    const { service, clickhouseWriter, push } = setupClickhouse();
+    await push(bufferedEntry({ projectId: "p".repeat(300), ipAddress: "1".repeat(300), userAgent: "A".repeat(300) }));
+
+    // Action
+    await service.drain();
+
+    // Assert
+    expect(clickhouseWriter.rows[0]).toMatchObject({
+      projectId: "p".repeat(300),
+      ipAddress: "1".repeat(300),
+      userAgent: "A".repeat(300)
+    });
+  });
+
   test("should store empty values as empty strings and no project name for ClickHouse", async () => {
     // Setup
     const { service, clickhouseWriter, push } = setupClickhouse();
@@ -306,10 +361,127 @@ describe("AuditLogIngestionService.drain row shape", () => {
     expect(row).not.toHaveProperty("projectName");
   });
 
+  describe("nesting", () => {
+    const CUT_NOTE = JSON.stringify("Truncated: nested more than 100 levels deep");
+
+    // JSON text, the way a request body or a token's claims arrive: serializing a value nested thousands of levels
+    // deep would overflow the stack in the test itself.
+    const nestedArrays = (depth: number, innermost = "1") => `${"[".repeat(depth)}${innermost}${"]".repeat(depth)}`;
+    const nestedObjects = (depth: number, innermost = "1") =>
+      `${'{"n":'.repeat(depth)}${innermost}${"}".repeat(depth)}`;
+    const entryWithMetadata = ({ event = "{}", actor = "{}" }: { event?: string; actor?: string }) =>
+      JSON.stringify(
+        bufferedEntry({
+          event: { type: "test-event", metadata: "<event>" },
+          actor: { type: "platform", metadata: "<actor>" }
+        })
+      )
+        .replace('"<event>"', () => event)
+        .replace('"<actor>"', () => actor);
+
+    const depthOf = (payload: unknown) => {
+      let deepest = 0;
+      const pending: [value: unknown, depth: number][] = [[payload, 1]];
+      while (pending.length) {
+        const [value, depth] = pending.pop()!;
+        if (typeof value === "object" && value !== null) {
+          deepest = Math.max(deepest, depth);
+          for (const child of Object.values(value)) pending.push([child, depth + 1]);
+        }
+      }
+      return deepest;
+    };
+
+    test("should cut metadata nested past 100 levels and keep what is above the cut", async () => {
+      // Setup
+      const { service, writer, consumer, push } = setup();
+      await push(
+        entryWithMetadata({
+          event: `{"identityId":"id-1","claims":{"sub":"repo:acme","deep":${nestedArrays(150)}}}`,
+          actor: `{"name":"svc","deep":${nestedObjects(150)}}`
+        })
+      );
+
+      // Action
+      await service.drain();
+
+      // Assert
+      const cutEvent = `{"identityId":"id-1","claims":{"sub":"repo:acme","deep":${nestedArrays(98, CUT_NOTE)}}}`;
+      const [row] = writer.rows;
+      expect(JSON.stringify(row.eventMetadata)).toBe(cutEvent);
+      expect(JSON.stringify(row.actorMetadata)).toBe(`{"name":"svc","deep":${nestedObjects(99, CUT_NOTE)}}`);
+      expect(depthOf(row.eventMetadata)).toBe(100);
+      expect(depthOf(row.actorMetadata)).toBe(100);
+      expect(JSON.stringify(consumer.batches[0][0].eventMetadata)).toBe(cutEvent);
+    });
+
+    test("should leave metadata nested exactly 100 levels as it is, and cut the 101st", async () => {
+      // Setup
+      const { service, writer, push } = setup();
+      const atTheLimit = `{"a":${nestedArrays(99)}}`;
+      await push(entryWithMetadata({ event: atTheLimit }), entryWithMetadata({ event: `{"a":${nestedArrays(100)}}` }));
+
+      // Action
+      await service.drain();
+
+      // Assert
+      const [kept, cut] = writer.rows;
+      expect(JSON.stringify(kept.eventMetadata)).toBe(atTheLimit);
+      expect(JSON.stringify(cut.eventMetadata)).toBe(`{"a":${nestedArrays(99, CUT_NOTE)}}`);
+    });
+
+    test("should keep a __proto__ key as data in metadata it cuts", async () => {
+      // Setup
+      const { service, writer, push } = setup();
+      await push(entryWithMetadata({ event: `{"__proto__":{"isAdmin":true},"deep":${nestedArrays(150)}}` }));
+
+      // Action
+      await service.drain();
+
+      // Assert
+      const eventMetadata = writer.rows[0].eventMetadata as Record<string, unknown>;
+      expect(Object.getPrototypeOf(eventMetadata)).toBe(Object.prototype);
+      expect(Object.keys(eventMetadata)).toEqual(["__proto__", "deep"]);
+      expect(eventMetadata.isAdmin).toBeUndefined();
+    });
+
+    test("should cut for ClickHouse too", async () => {
+      // Setup
+      const { service, clickhouseWriter, push } = setupClickhouse();
+      await push(entryWithMetadata({ event: `{"deep":${nestedObjects(150)}}` }));
+
+      // Action
+      await service.drain();
+
+      // Assert
+      expect(depthOf(clickhouseWriter.rows[0].eventMetadata)).toBe(100);
+    });
+
+    test("should hand on a row that can be serialized when an entry nests thousands of levels deep", async () => {
+      // Setup
+      const { service, writer, consumer, push, buffered } = setup();
+      await push(
+        bufferedEntry(),
+        // An integer-like key keeps V8 off its serializer that doesn't recurse.
+        entryWithMetadata({ event: `{"0":1,"deep":${nestedArrays(20_000)}}` }),
+        bufferedEntry()
+      );
+
+      // Action
+      await service.drain();
+
+      // Assert
+      expect(writer.rows).toHaveLength(3);
+      expect(consumer.batches[0]).toHaveLength(3);
+      expect(() => JSON.stringify(consumer.batches[0][1])).not.toThrow();
+      expect(await buffered()).toBe(0);
+    });
+  });
+
   describe("free text", () => {
     const hostileEntry = () =>
       bufferedEntry({
-        projectId: "p1",
+        projectId: `p1${NUL}`,
         projectName: `proj${RLO}x`,
         ipAddress: `1.1.1.1${String.fromCharCode(0x9b)}[31m`,
         userAgent: `Agent/1.0${ESC}[31m`,
@@ -322,6 +494,7 @@ describe("AuditLogIngestionService.drain row shape", () => {
 
     const expectClean = (row: TAuditLogs, { withProjectName = true } = {}) => {
       if (withProjectName) expect(row.projectName).toBe("projx");
+      expect(row.projectId).toBe("p1");
       expect(row.ipAddress).toBe("1.1.1.1[31m");
       expect(row.userAgent).toBe("Agent/1.0");
       expect((row.actorMetadata as Record<string, unknown>).name).toBe("svcacct");

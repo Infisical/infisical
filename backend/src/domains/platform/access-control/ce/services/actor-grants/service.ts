@@ -29,10 +29,11 @@ export type TActorGrantsService = {
   getProjectMemberGrants(input: { orgId: string; projectId: string }): Promise<ProjectMemberGrants>;
   listFolderGrants(input: { actor: TPrincipalActor; projectId: string }): Promise<Privilege[]>;
   listProjectFolderGrants(input: { projectId: string }): Promise<Privilege[]>;
+  // Direct or via groups, active or not, on any of the resource types.
   listResourceMemberships(input: {
     actor: TPrincipalActor;
     projectId: string;
-    resourceType: string;
+    resourceTypes: string[];
   }): Promise<Membership[]>;
   // Includes memberships through groups and inactive ones, each paired with its actor.
   listResourceMembershipsForActors(input: TResourceMembershipsForActorsInput): Promise<TActorMembership[]>;
@@ -93,7 +94,7 @@ export class ActorGrantsService implements TActorGrantsService {
     return this.grantStore.findProjectFolderGrants(input, { readFrom: ReadFrom.Primary });
   }
 
-  listResourceMemberships(input: { actor: TPrincipalActor; projectId: string; resourceType: string }) {
+  listResourceMemberships(input: { actor: TPrincipalActor; projectId: string; resourceTypes: string[] }) {
     return this.grantStore.findResourceMembershipsForActor(input);
   }
 

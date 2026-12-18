@@ -14,8 +14,7 @@ const inventoryPageSearchSchema = z.object({
   viewId: z.string().optional()
 });
 
-export const Route = createFileRoute("/v4/organizations/$orgId/cert-manager/inventory")({
-  staticData: { readiness: "full" },
+export const Route = createFileRoute("/organizations/$orgId/cert-manager/inventory")({
   component: InventoryPage,
   validateSearch: zodValidator(inventoryPageSearchSchema),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")

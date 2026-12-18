@@ -77,8 +77,3 @@ export const feedbackSurveyProperties = ({
     submitter_email: submitterEmail
   };
 };
-
-const routeSegment = (segment: string) => segment !== "" && !segment.startsWith("_");
-
-export const feedbackPage = (routeId: string) =>
-  `/${routeId.split("/").filter(routeSegment).join("/")}`;

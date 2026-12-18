@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef } from "react";
 
 import { apiRequest } from "@app/config/request";
+import { useListAvailableAppConnections } from "@app/hooks/api/appConnections/queries";
 import { MfaSessionStatus, type TMfaSessionStatusResponse } from "@app/hooks/api/mfaSession";
 import {
+  fetchPamDeviceVerification,
   useAddAccountGroupMember,
   useAddAccountIdentityMember,
   useAddAccountMember,
@@ -30,6 +32,7 @@ import {
   useRemoveFolderIdentityMember,
   useRemoveFolderMember,
   useRotatePamAccount,
+  useStartPamDeviceVerification,
   useUpdateAccountGroupMemberRole,
   useUpdateAccountIdentityMemberRole,
   useUpdateAccountMemberRole,
@@ -122,6 +125,9 @@ export const pamAccessLive: PamAccessAdapter = {
   useCreateAccessRequest: useCreatePamAccessRequest,
   useBreakGlass: useBreakGlassPamAccessRequest,
   useCancelAccessRequest: useCancelPamAccessRequest,
+  useStartDeviceVerification: useStartPamDeviceVerification,
+  useDeviceVerificationStatus: () => fetchPamDeviceVerification,
+  useDevicePostureConnections: useListAvailableAppConnections,
   useHasEnterpriseAlerting: (orgId) => {
     const { data, isPending, error } = useGetOrgSubscription({ orgID: orgId });
     return { data: data ? Boolean(data.pamEnterpriseAlerting) : undefined, isPending, error };

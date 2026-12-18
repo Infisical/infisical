@@ -21,6 +21,7 @@ import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Meta, StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { format } from "date-fns";
@@ -37,7 +38,7 @@ import type { TAuditLogStream } from "@app/hooks/api/auditLogStreams/types";
 
 import { useOrgPermission } from "../../../access/permissions";
 import { failed, saved } from "../../../access/toast";
-import { AccessRestricted, RESTRICTED, type Sort } from "../../../access/ui";
+import { AccessRestricted, orgPermission, RESTRICTED, type Sort } from "../../../access/ui";
 import { providerMedia } from "../../../components/provider-label";
 import { ResourceAlertAction } from "../../../components/resource-alerts";
 import { usePageSize } from "../../../components/use-page-size";
@@ -143,7 +144,13 @@ export const AuditLogStreamsTab = () => {
     OrgPermissionSubjects.AuditLogStreams
   );
   if (!permissionPending && !canRead)
-    return <AccessRestricted requirement="read audit log streams" />;
+    return (
+      <AccessRestricted
+        missing={[
+          orgPermission(OrgPermissionAuditLogsActions.Read, OrgPermissionSubjects.AuditLogStreams)
+        ]}
+      />
+    );
 
   const canEdit = permission.can(
     OrgPermissionAuditLogsActions.Edit,
@@ -166,9 +173,7 @@ export const AuditLogStreamsTab = () => {
         <Inline gap={8} align="center" wrap={false}>
           <ProviderMedia provider={stream.provider} size="sm" />
           {canEdit ? (
-            <Button variant="link" underline="hover" onClick={() => edit(stream)}>
-              {providerName(stream.provider)}
-            </Button>
+            <RowButton onClick={() => edit(stream)}>{providerName(stream.provider)}</RowButton>
           ) : (
             providerName(stream.provider)
           )}
@@ -258,7 +263,6 @@ export const AuditLogStreamsTab = () => {
         loadingRows={3}
         getRowId={(stream) => stream.id}
         rowLabel={(stream) => `${providerName(stream.provider)} log stream`}
-        onRowActivate={canEdit ? edit : undefined}
         sort={sort}
         onSortChange={(next) => {
           setSort(next);

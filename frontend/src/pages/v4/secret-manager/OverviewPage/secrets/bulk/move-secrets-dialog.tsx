@@ -1,9 +1,11 @@
 import { type ReactNode, useState } from "react";
 import { Alert } from "@infisical/cipher/ui/alert";
 import { Button } from "@infisical/cipher/ui/button";
+import { Checkbox } from "@infisical/cipher/ui/checkbox";
 import { Combobox } from "@infisical/cipher/ui/combobox";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -13,16 +15,31 @@ import {
 import { FieldError } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Select } from "@infisical/cipher/ui/select";
+import { Spinner } from "@infisical/cipher/ui/spinner";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { SmallText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
+import { Link } from "@tanstack/react-router";
 
 import {
   ProjectPermissionSecretActions,
+  ProjectPermissionSecretRotationActions,
+  ProjectPermissionSecretSyncActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import type { TItemMove } from "@app/helpers/secretSyncCoverage";
+import { SECRET_SYNC_MAP } from "@app/helpers/secretSyncs";
+import type { FolderMoveBlockedDestination } from "@app/hooks/api/dashboard/queries";
+import type { FolderMoveBlockingType } from "@app/hooks/api/dashboard/types";
+import { wasErrorReported } from "@app/hooks/api/reactQuery";
+import type { SecretRotation } from "@app/hooks/api/secretRotationsV2/enums";
 
+import { useProjectPermission } from "../../../../access/permissions";
+import { errorMessage, failed } from "../../../../access/toast";
+import { useV4Adapter } from "../../../../data/adapters";
+import { useV4Session } from "../../../../data/session/contract";
+import { useGo } from "../../../../links";
+import { syncHref } from "../../../IntegrationsPage/secret-syncs/model";
 import type { Resource } from "../../secrets-model";
 import { childPath } from "../flows/shared";
 import type { ApplyFeedback, EnvironmentOption, FlowFeedback } from "../flows/types";
@@ -36,16 +53,19 @@ export { isPathInsideFolder, moveFolderResources } from "./move-resources";
 
 type Of<K extends Resource["kind"]> = Extract<Resource, { kind: K }>;
 type Folder = Of<"folder">;
-type BlockingType = "secret_import" | "dynamic_secret" | "honey_token" | "secret_rotation";
 type MoveResult = {
   id: string;
   name: string;
   status: "success" | "info" | "error";
   message: string;
 };
-const ROTATION_MOVE_UNSUPPORTED = "Moving secret rotations isn't supported yet.";
 type Step = (current: Resource[]) => { next: Resource[] } | { error: string };
-type MovedFolder = { name: string; sourceEnv: string; destinationEnvironment: string };
+type MovedFolder = {
+  id: string;
+  name: string;
+  sourceEnv: string;
+  destinationEnvironment: string;
+};
 
 export type FolderMove = {
   environment: string;
@@ -54,12 +74,6 @@ export type FolderMove = {
   to: string;
 };
 
-const BLOCKING_KINDS: { kind: Resource["kind"]; type: BlockingType }[] = [
-  { kind: "import", type: "secret_import" },
-  { kind: "dynamic", type: "dynamic_secret" },
-  { kind: "honey", type: "honey_token" },
-  { kind: "rotation", type: "secret_rotation" }
-];
 const SELF_MOVE_REASON = "Folders can't be moved into themselves or their subfolders";
 const RESULT_ICONS = { success: "check-c", info: "info", error: "alert-c" } as const;
 
@@ -77,8 +91,10 @@ const isValidFolderPath = (path: string) =>
   );
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
 
-const formatFolderMoveBlock = (blockingType: BlockingType, blockingPath: string) => {
-  const at = ` at "${blockingPath}"`;
+const formatFolderMoveBlock = (blockingType?: FolderMoveBlockingType, blockingPath?: string) => {
+  if (!blockingType)
+    return "This folder contains a resource you don't have permission to view, so it can't be moved.";
+  const at = blockingPath ? ` at "${blockingPath}"` : "";
   switch (blockingType) {
     case "secret_rotation":
       return `A secret rotation exists${at}. Delete the rotation to move this folder.`;
@@ -87,10 +103,111 @@ const formatFolderMoveBlock = (blockingType: BlockingType, blockingPath: string)
     case "honey_token":
       return `A honey token exists${at}. Delete the honey token to move this folder.`;
     case "secret_import":
-    default:
       return `A secret import exists${at}. Remove the import to move this folder.`;
+    case "secret_approval_policy":
+    default:
+      return `A secret approval policy applies${at}. Remove or change the policy to move this folder.`;
   }
 };
+
+const formatBlockedDestination = (
+  blocked: FolderMoveBlockedDestination,
+  environmentLabel: (slug: string) => string
+) => {
+  const environment = environmentLabel(blocked.destinationEnvironment);
+  if (blocked.policyName && blocked.blockingPath)
+    return `In ${environment}, "${blocked.blockingPath}" is governed by the secret approval policy "${blocked.policyName}", so "${blocked.folderName}" can't be moved there.`;
+  return `You don't have permission to create folders in ${environment}, so "${blocked.folderName}" can't be moved there.`;
+};
+
+const destinationBlockTitle = (blockedDestinations: FolderMoveBlockedDestination[]) => {
+  const hasPolicyBlock = blockedDestinations.some((blocked) => Boolean(blocked.policyName));
+  const hasPermissionBlock = blockedDestinations.some((blocked) => !blocked.policyName);
+  if (hasPolicyBlock && !hasPermissionBlock)
+    return "The destination is protected by a secret approval policy";
+  if (hasPermissionBlock && !hasPolicyBlock)
+    return "You don't have permission to move to the destination";
+  return "This move is blocked";
+};
+
+const useSecretSyncMoveWarning = (projectId: string, moves: TItemMove[]) => {
+  const { permission } = useProjectPermission(projectId);
+  const canReadSecretSyncs = permission.can(
+    ProjectPermissionSecretSyncActions.Read,
+    ProjectPermissionSub.SecretSyncs
+  );
+  const query = useV4Adapter("secrets").useSecretSyncsCoveringMove(projectId, moves, {
+    enabled: canReadSecretSyncs && moves.length > 0
+  });
+  const secretSyncs = canReadSecretSyncs ? (query.data ?? []) : [];
+  const hasError = canReadSecretSyncs && Boolean(query.error);
+  const needsAcknowledgement = hasError || secretSyncs.length > 0;
+  const warningKey = JSON.stringify({ moves, syncIds: secretSyncs.map(({ id }) => id), hasError });
+  const [acknowledgedKey, setAcknowledgedKey] = useState<string | null>(null);
+  const isAcknowledged = acknowledgedKey === warningKey;
+  let blockingReason: string | undefined;
+  if (query.isLoading) blockingReason = "Checking which secret syncs cover the destination";
+  else if (needsAcknowledgement && !isAcknowledged)
+    blockingReason = "Confirm you understand these items will be synced";
+  return {
+    secretSyncs,
+    hasError,
+    isChecking: query.isLoading,
+    needsAcknowledgement,
+    isAcknowledged,
+    setIsAcknowledged: (value: boolean) => setAcknowledgedKey(value ? warningKey : null),
+    blockingReason
+  };
+};
+
+function SecretSyncMoveWarning({
+  warning,
+  projectId,
+  noun
+}: {
+  warning: ReturnType<typeof useSecretSyncMoveWarning>;
+  projectId: string;
+  noun: string;
+}) {
+  const go = useGo();
+  const { organization } = useV4Session();
+  const { secretSyncs, hasError, isChecking, needsAcknowledgement } = warning;
+  if (isChecking || !needsAcknowledgement) return null;
+  const count = secretSyncs.length;
+  const title = hasError
+    ? "Couldn't check the destination for secret syncs"
+    : `${noun.charAt(0).toUpperCase()}${noun.slice(1)} moved here will be synced to ${plural(count, "external destination")}`;
+  return (
+    <Alert tone="warn" title={title}>
+      <div className={styles.stackTight}>
+        {hasError && <span>Secret syncs may send these {noun} to external destinations.</span>}
+        {count > 0 && (
+          <ul className={styles.bullets}>
+            {secretSyncs.map((sync) => (
+              <li key={sync.id}>
+                {`${sync.name} (${SECRET_SYNC_MAP[sync.destination].name}) syncs ${sync.folder?.path ?? "/"}${
+                  sync.includeAllSubFolders ? " and all its subfolders." : "."
+                }${sync.isAutoSyncEnabled ? "" : " Auto-sync is off, so it sends them on its next manual sync."} `}
+                <Link
+                  {...go.link(syncHref(organization.id, projectId, sync))}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  View sync
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Checkbox
+          checked={warning.isAcknowledged}
+          onCheckedChange={(checked) => warning.setIsAcknowledged(checked === true)}
+          label={`I understand these ${noun} ${hasError ? "may" : "will"} be synced to external destinations`}
+        />
+      </div>
+    </Alert>
+  );
+}
 
 function MoveLocationLayout({
   sourceEnvironment,
@@ -126,7 +243,6 @@ type Props = OverlayHostProps & {
   targets?: Resource[];
   onCompleted?: () => void;
   open?: boolean;
-  foldersWithRbacPolicies?: string[];
   onFoldersMoved?: (moves: FolderMove[]) => void;
 };
 
@@ -135,7 +251,6 @@ function MoveSecretsDialogContent({
   targets,
   scope,
   resources,
-  foldersWithRbacPolicies = [],
   onClose,
   onApply,
   onToast,
@@ -149,22 +264,12 @@ function MoveSecretsDialogContent({
   const [destinationEnv, setDestinationEnv] = useState(sourceEnv.value);
   const [selectedPath, setSelectedPath] = useState("/");
   const blockFor = useManagedBlock(project);
-  const moveBlock =
-    blockFor(
-      ProjectPermissionSub.Secrets,
-      ProjectPermissionSecretActions.Delete,
-      { environment: sourceEnv.value, secretPath: sourcePath },
-      "move secrets out of this folder"
-    ) ??
-    blockFor(
-      ProjectPermissionSub.Secrets,
-      ProjectPermissionSecretActions.Create,
-      { environment: destinationEnv, secretPath: selectedPath },
-      "create secrets in this destination"
-    );
   const [shouldOverwrite, setShouldOverwrite] = useState(false);
   const [createError, setCreateError] = useState<string>();
   const [results, setResults] = useState<MoveResult[]>();
+  const [pending, setPending] = useState(false);
+  const adapter = useV4Adapter("secrets");
+  const moveSecretRotation = adapter.useMoveSecretRotation();
 
   const group = <K extends "secret" | "folder" | "rotation">(kind: K) => {
     const byName = new Map<string, Map<string, Of<K>>>();
@@ -180,6 +285,51 @@ function MoveSecretsDialogContent({
   const rotations = group("rotation");
   const folders = group("folder");
 
+  const secretMoveBlock =
+    secrets.size > 0 || folders.size > 0
+      ? (blockFor(
+          ProjectPermissionSub.Secrets,
+          ProjectPermissionSecretActions.Delete,
+          { environment: sourceEnv.value, secretPath: sourcePath },
+          "move secrets out of this folder"
+        ) ??
+        blockFor(
+          ProjectPermissionSub.Secrets,
+          ProjectPermissionSecretActions.Create,
+          { environment: destinationEnv, secretPath: selectedPath },
+          "create secrets in this destination"
+        ))
+      : undefined;
+  const rotationMoveBlock = targets
+    .filter(
+      (resource): resource is Of<"rotation"> =>
+        resource.kind === "rotation" &&
+        (!isSingleEnvMode || resource.environment === sourceEnv.value)
+    )
+    .map((rotation) => {
+      const connection = rotation.connectionId ? { connectionId: rotation.connectionId } : {};
+      return (
+        blockFor(
+          ProjectPermissionSub.SecretRotation,
+          ProjectPermissionSecretRotationActions.Delete,
+          { ...connection, environment: rotation.environment, secretPath: sourcePath },
+          "move secret rotations out of this folder"
+        ) ??
+        blockFor(
+          ProjectPermissionSub.SecretRotation,
+          ProjectPermissionSecretRotationActions.Create,
+          {
+            ...connection,
+            environment: isSingleEnvMode ? destinationEnv : rotation.environment,
+            secretPath: selectedPath
+          },
+          "create secret rotations in this destination"
+        )
+      );
+    })
+    .find(Boolean);
+  const moveBlock = secretMoveBlock ?? rotationMoveBlock;
+
   const hasFolders = folders.size > 0;
   const hasSecretsOrRotations = secrets.size > 0 || rotations.size > 0;
   let title = "Move secrets";
@@ -192,22 +342,13 @@ function MoveSecretsDialogContent({
     noun = "items";
   }
 
-  const blockedFolders = [...folders.entries()].flatMap(([name, perEnv]) => {
-    const folderPath = childPath(sourcePath, name);
-    const subtree = resources.filter(
-      (resource) =>
-        resource.project === project &&
-        perEnv.has(resource.environment) &&
-        isPathInsideFolder(resource.path, folderPath)
-    );
-    const blocking = BLOCKING_KINDS.map(({ kind, type }) => ({
-      type,
-      resource: subtree.find((resource) => resource.kind === kind)
-    })).find(({ resource }) => resource);
-    return blocking?.resource
-      ? [{ name, message: formatFolderMoveBlock(blocking.type, blocking.resource.path) }]
-      : [];
-  });
+  const folderIds = [...folders.values()].flatMap((perEnv) =>
+    [...perEnv.values()].map((folder) => folder.id)
+  );
+  const eligibility = adapter.useFoldersMoveEligibility(folderIds, open);
+  const isCheckingFolders = hasFolders && eligibility.isChecking;
+  const isFolderMoveBlocked = hasFolders && !eligibility.isChecking && !eligibility.canMove;
+  const { foldersWithRbacPolicies } = eligibility;
 
   const inEnvironment = <R extends Resource>(perName: Map<string, Map<string, R>>, env: string) =>
     [...perName.values()].flatMap((perEnv) => {
@@ -218,13 +359,19 @@ function MoveSecretsDialogContent({
     inEnvironment(secrets, env).filter((secret) => !secret.managedBy && !secret.honeyToken);
 
   const movedFolders: MovedFolder[] = isSingleEnvMode
-    ? inEnvironment(folders, sourceEnv.value).map(({ name }) => ({
+    ? inEnvironment(folders, sourceEnv.value).map(({ id, name }) => ({
+        id,
         name,
         sourceEnv: sourceEnv.value,
         destinationEnvironment: destinationEnv
       }))
     : [...folders.entries()].flatMap(([name, perEnv]) =>
-        [...perEnv.keys()].map((env) => ({ name, sourceEnv: env, destinationEnvironment: env }))
+        [...perEnv.entries()].map(([env, { id }]) => ({
+          id,
+          name,
+          sourceEnv: env,
+          destinationEnvironment: env
+        }))
       );
   const isCandidateBlocked = (candidate: string) =>
     movedFolders.some(
@@ -279,8 +426,46 @@ function MoveSecretsDialogContent({
     Boolean(selectedPath) &&
     (sourcePath !== selectedPath || (isSingleEnvMode && destinationEnv !== sourceEnv.value));
   const isSelfMove = destinationSelected && isCandidateBlocked(selectedPath);
+  const destinationPath = destinationSelected && !isSelfMove ? selectedPath : undefined;
+  const destinationCheck = adapter.useFoldersMoveDestinationEligibility(
+    destinationPath
+      ? movedFolders.map(({ id, name, destinationEnvironment }) => ({
+          folderId: id,
+          folderName: name,
+          destinationEnvironment,
+          destinationPath
+        }))
+      : []
+  );
+  const hasSecretsIn = (env: string) =>
+    inEnvironment(secrets, env).length > 0 || inEnvironment(rotations, env).length > 0;
+  const secretEnvironments = isSingleEnvMode
+    ? [{ sourceEnv: sourceEnv.value, destinationEnvironment: destinationEnv }].filter(() =>
+        hasSecretsIn(sourceEnv.value)
+      )
+    : environments
+        .filter(({ value }) => hasSecretsIn(value))
+        .map(({ value }) => ({ sourceEnv: value, destinationEnvironment: value }));
+  const itemMoves: TItemMove[] = destinationPath
+    ? [
+        ...secretEnvironments.map((move) => ({
+          source: { environment: move.sourceEnv, secretPath: sourcePath },
+          destination: { environment: move.destinationEnvironment, secretPath: destinationPath }
+        })),
+        ...movedFolders.map((folder) => ({
+          source: { environment: folder.sourceEnv, secretPath: childPath(sourcePath, folder.name) },
+          destination: {
+            environment: folder.destinationEnvironment,
+            secretPath: childPath(destinationPath, folder.name)
+          }
+        }))
+      ]
+    : [];
+  const syncWarning = useSecretSyncMoveWarning(project, itemMoves);
+  const environmentLabel = (slug: string) =>
+    environments.find((entry) => entry.value === slug)?.label ?? slug;
 
-  const createPath = (query: string) => {
+  const createPath = async (query: string) => {
     const inputPath = normalizeFolderPathInput(query);
     const candidatePath = getAbsolutePath(inputPath);
     const segments = getPathSegments(inputPath);
@@ -323,11 +508,14 @@ function MoveSecretsDialogContent({
         };
       })
     );
-    onApply((current) => [...current, ...created], {
+    setPending(true);
+    const isCreated = await onApply((current) => [...current, ...created], {
       title: `Created ${candidatePath} in ${missing
         .map(({ environment }) => environment.label)
         .join(", ")}`
     });
+    setPending(false);
+    if (!isCreated) return;
     setCreateError(undefined);
     setSelectedPath(candidatePath);
   };
@@ -404,7 +592,18 @@ function MoveSecretsDialogContent({
     to: childPath(selectedPath, folder.name)
   });
 
-  const submitSingle = () => {
+  const moveRotation = (rotation: Of<"rotation">, destination: string) =>
+    moveSecretRotation.mutateAsync({
+      type: rotation.type as SecretRotation,
+      rotationId: rotation.id,
+      destinationEnvironment: destination,
+      destinationSecretPath: selectedPath,
+      overwriteDestination: shouldOverwrite,
+      projectId: project,
+      secretPath: sourcePath
+    });
+
+  const submitSingle = async () => {
     const env = sourceEnv.value;
     const secretsToMove = movableSecretsIn(env);
     const rotationsToMove = inEnvironment(rotations, env);
@@ -434,10 +633,23 @@ function MoveSecretsDialogContent({
         );
       }
     }
-    if (rotationsToMove.length)
-      onToast("bad", {
-        title: `Failed to move ${plural(rotationsToMove.length, "secret rotation")}: ${rotationsToMove.map(({ name }) => name).join(", ")}`,
-        description: ROTATION_MOVE_UNSUPPORTED
+    if (rotationsToMove.length) setPending(true);
+    const movedRotations = await rotationsToMove.reduce<Promise<number>>(
+      (chain, rotation) =>
+        chain.then((count) =>
+          moveRotation(rotation, destinationEnv).then(
+            () => count + 1,
+            (error: unknown) => {
+              if (!wasErrorReported(error)) failed(`Couldn't move ${rotation.name}`, error);
+              return count;
+            }
+          )
+        ),
+      Promise.resolve(0)
+    );
+    if (movedRotations)
+      onToast("ok", {
+        title: `Successfully moved ${plural(movedRotations, "secret rotation")}`
       });
     const folderSteps: Step[] = [];
     const moved: FolderMove[] = [];
@@ -469,8 +681,8 @@ function MoveSecretsDialogContent({
     onCompleted?.();
   };
 
-  const submitMulti = () => {
-    const nextResults: MoveResult[] = [];
+  const submitMulti = async () => {
+    const nextResults: (MoveResult | (() => Promise<MoveResult>))[] = [];
     const steps: Step[] = [];
     const moved: FolderMove[] = [];
     const changed = new Set<string>();
@@ -524,14 +736,21 @@ function MoveSecretsDialogContent({
           `${plural(secretsToMove.length, "secret")} moved.`
         );
       }
-      rotationsToMove.forEach((rotation) =>
-        nextResults.push({
-          id: `${env}-${rotation.name}`,
-          name: `${environment.label} / ${rotation.name}`,
-          status: "error",
-          message: ROTATION_MOVE_UNSUPPORTED
-        })
-      );
+      rotationsToMove.forEach((rotation) => {
+        const id = `${env}-${rotation.id}`;
+        const name = `${environment.label} / ${rotation.name}`;
+        nextResults.push(() =>
+          moveRotation(rotation, env).then(
+            (): MoveResult => ({ id, name, status: "success", message: "Secret rotation moved." }),
+            (error: unknown): MoveResult => ({
+              id,
+              name,
+              status: "error",
+              message: errorMessage(error) ?? "Failed to move the secret rotation."
+            })
+          )
+        );
+      });
       foldersToMove.forEach((folder) => {
         const step = moveFolderStep(folder, env);
         if (
@@ -559,7 +778,18 @@ function MoveSecretsDialogContent({
       });
       if (moved.length) onFoldersMoved?.(moved);
     }
-    setResults(nextResults);
+    setPending(true);
+    const settled = await nextResults.reduce<Promise<MoveResult[]>>(
+      (chain, entry) =>
+        chain.then((done) =>
+          typeof entry === "function"
+            ? entry().then((result) => [...done, result])
+            : [...done, entry]
+        ),
+      Promise.resolve([])
+    );
+    setPending(false);
+    setResults(settled);
   };
 
   const close = () => {
@@ -582,14 +812,19 @@ function MoveSecretsDialogContent({
           ))}
         </ul>
       );
-    if (blockedFolders.length)
+    if (isCheckingFolders) return <Spinner label="Checking whether this folder can be moved" />;
+    if (isFolderMoveBlocked)
       return (
         <Alert tone="bad" title="This folder can't be moved">
-          <ul className={styles.bullets}>
-            {blockedFolders.map(({ name, message }) => (
-              <li key={name}>{message}</li>
-            ))}
-          </ul>
+          {eligibility.blockedFolders.length ? (
+            <ul className={styles.bullets}>
+              {eligibility.blockedFolders.map(({ folderName, blockingType, blockingPath }) => (
+                <li key={folderName}>{formatFolderMoveBlock(blockingType, blockingPath)}</li>
+              ))}
+            </ul>
+          ) : (
+            "Couldn't check whether this folder can be moved. Close this dialog and try again."
+          )}
         </Alert>
       );
     const isSingleRbacFolder = foldersWithRbacPolicies.length === 1;
@@ -603,8 +838,8 @@ function MoveSecretsDialogContent({
             sourcePath={sourcePath}
             destinationEnvironment={
               isSingleEnvMode ? (
-                <Select
-                  aria-label="Destination environment"
+                <Combobox
+                  label="Destination environment"
                   placeholder="Environment..."
                   value={destinationEnv}
                   options={environments}
@@ -645,6 +880,23 @@ function MoveSecretsDialogContent({
             You cannot move a folder into itself or one of its own subfolders.
           </Alert>
         )}
+        {!isSelfMove &&
+          destinationCheck.isDestinationBlocked &&
+          (destinationCheck.blockedDestinations.length ? (
+            <Alert tone="bad" title={destinationBlockTitle(destinationCheck.blockedDestinations)}>
+              <ul className={styles.bullets}>
+                {destinationCheck.blockedDestinations.map((blocked) => (
+                  <li key={`${blocked.folderName}:${blocked.destinationEnvironment}`}>
+                    {formatBlockedDestination(blocked, environmentLabel)}
+                  </li>
+                ))}
+              </ul>
+            </Alert>
+          ) : (
+            <Alert tone="bad" title="Couldn't verify the destination">
+              We couldn&apos;t check whether the destination allows this move. Try again.
+            </Alert>
+          ))}
         {foldersWithRbacPolicies.length > 0 && (
           <Alert
             tone="warn"
@@ -657,6 +909,7 @@ function MoveSecretsDialogContent({
             } keep it at the new location.`}
           </Alert>
         )}
+        <SecretSyncMoveWarning warning={syncWarning} projectId={project} noun={noun} />
       </div>
     );
   };
@@ -670,6 +923,7 @@ function MoveSecretsDialogContent({
     >
       <DialogContent
         className={styles.moveDialog}
+        pending={pending}
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
         <DialogHeader>
@@ -680,7 +934,7 @@ function MoveSecretsDialogContent({
         </DialogHeader>
         {renderBody()}
         <DialogFooter>
-          {results || blockedFolders.length ? (
+          {results || isCheckingFolders || isFolderMoveBlocked ? (
             <Button variant="outline" onClick={close}>
               Close
             </Button>
@@ -689,6 +943,7 @@ function MoveSecretsDialogContent({
               {hasSecretsOrRotations && (
                 <span className={styles.overwrite}>
                   <Switch
+                    disabled={pending}
                     checked={shouldOverwrite}
                     onCheckedChange={setShouldOverwrite}
                     label="Overwrite existing secrets"
@@ -704,14 +959,20 @@ function MoveSecretsDialogContent({
                   </Tooltip>
                 </span>
               )}
-              <Button variant="ghost" onClick={close}>
-                Cancel
-              </Button>
+              <DialogClose asChild>
+                <Button variant="ghost">Cancel</Button>
+              </DialogClose>
               <Button
+                loading={pending}
                 disabledReason={
                   moveBlock ??
                   (destinationSelected ? undefined : "Choose a destination first") ??
-                  (isSelfMove ? SELF_MOVE_REASON : undefined)
+                  (isSelfMove ? SELF_MOVE_REASON : undefined) ??
+                  (destinationCheck.isChecking ? "Checking the destination" : undefined) ??
+                  (destinationCheck.isDestinationBlocked
+                    ? "The destination blocks this move"
+                    : undefined) ??
+                  syncWarning.blockingReason
                 }
                 onClick={isSingleEnvMode ? submitSingle : submitMulti}
               >

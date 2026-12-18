@@ -1,7 +1,12 @@
 import { createMongoAbility, ForbiddenError } from "@casl/ability";
 import { AxiosError } from "axios";
 
-import { StateConflictError } from "@app/domains/lib/errors";
+import {
+  AuthenticationRefusedError,
+  QuotaExceededError,
+  RateLimitedError,
+  StateConflictError
+} from "@app/domains/lib/errors";
 import { toHttpError } from "@app/server/lib/domain-errors";
 
 import { classifyError } from "./classify";
@@ -32,6 +37,21 @@ describe("classifyError", () => {
 
   test("maps a state conflict to validation after the HTTP boundary turned it into a ConflictError", () => {
     expect(classifyError(toHttpError(new StateConflictError({ message: "x" })))).toBe("validation");
+  });
+
+  test("maps a domain authentication refusal to auth, before and after the HTTP boundary", () => {
+    expect(classifyError(new AuthenticationRefusedError({ message: "x" }))).toBe("auth");
+    expect(classifyError(toHttpError(new AuthenticationRefusedError({ message: "x" })))).toBe("auth");
+  });
+
+  test("maps a domain quota exhaustion to rate_limit, before and after the HTTP boundary", () => {
+    expect(classifyError(new QuotaExceededError({ message: "x" }))).toBe("rate_limit");
+    expect(classifyError(toHttpError(new QuotaExceededError({ message: "x" })))).toBe("rate_limit");
+  });
+
+  test("maps a domain rate limit refusal to rate_limit, before and after the HTTP boundary", () => {
+    expect(classifyError(new RateLimitedError({ message: "x" }))).toBe("rate_limit");
+    expect(classifyError(toHttpError(new RateLimitedError({ message: "x" })))).toBe("rate_limit");
   });
 
   test("maps CASL ForbiddenError (thrown by permission checks) to permission, not unknown", () => {

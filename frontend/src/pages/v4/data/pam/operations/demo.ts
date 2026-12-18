@@ -70,6 +70,14 @@ export const demoApplicablePolicies = (type: PamAccountType): TPamPolicyDescript
       "Designated break-glass users can grant themselves access in an emergency, without an approver. Has no effect until a folder admin names them under the folder's Approvals tab."
   },
   {
+    key: PamPolicyType.MaxAccessDuration,
+    label: "Max Access Duration",
+    description:
+      type === PamAccountType.AwsIam
+        ? "Longest access an approval request can ask for, in seconds (900 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+        : "Longest access an approval request can ask for, in seconds (60 to 604800). Defaults to 7 days. Applies to new approvals; each session is still limited by Max Session Duration."
+  },
+  {
     key: PamPolicyType.RequireMfa,
     label: "Require MFA",
     description: "Users must re-authenticate with MFA before accessing."
@@ -78,6 +86,11 @@ export const demoApplicablePolicies = (type: PamAccountType): TPamPolicyDescript
     key: PamPolicyType.RequireReason,
     label: "Require Reason",
     description: "Users must provide a reason before accessing."
+  },
+  {
+    key: PamPolicyType.DevicePosture,
+    label: "Require Device Posture",
+    description: "Users must connect from a company device that passes the checks you choose."
   },
   {
     key: PamPolicyType.MaxSessionDuration,
@@ -105,6 +118,18 @@ export const demoApplicablePolicies = (type: PamAccountType): TPamPolicyDescript
           key: PamPolicyType.OutputMasking,
           label: "Output Masking",
           description: "Matching values are masked in query results and terminal output."
+        }
+      ]
+    : []),
+  ...([PamAccountType.Postgres, PamAccountType.Snowflake, PamAccountType.MongoDB].includes(type)
+    ? [
+        {
+          key: PamPolicyType.MaxRowsReturned,
+          label: "Max Rows Returned",
+          description:
+            type === PamAccountType.MongoDB
+              ? "Most documents a cursor sends back to the user (1 to 1000000). Once it is reached, the rest are discarded and the cursor is closed."
+              : "Most rows a query sends back to the user (1 to 1000000). The query still runs in full, and the user is told how many rows were held back."
         }
       ]
     : [])
@@ -1025,6 +1050,13 @@ export const pamOperationsDemo: PamOperationsAdapter = {
         projectId: DEMO_PAM_PROJECT_ID,
         app: AppConnection.S3Compatible,
         providerName: "MinIO"
+      },
+      {
+        id: uuid("c1", 3),
+        name: "pam-recordings-azure",
+        projectId: DEMO_PAM_PROJECT_ID,
+        app: AppConnection.AzureBlobStorage,
+        providerName: "Azure Blob Storage"
       }
     ],
     isPending: false,

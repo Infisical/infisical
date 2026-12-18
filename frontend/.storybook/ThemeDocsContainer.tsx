@@ -4,7 +4,7 @@ import { GLOBALS_UPDATED } from "storybook/internal/core-events";
 import { GlobalsUpdatedPayload } from "storybook/internal/types";
 import { themes } from "storybook/theming";
 
-import { useTheme } from "../src/components/v3/platform/ThemeProvider";
+import { useTheme } from "../src/context/ThemeContext";
 import { ThemePreview } from "./decorators/DocumentDecorator";
 
 const ThemedDocs = ({ children, context }: PropsWithChildren<DocsContainerProps>) => {

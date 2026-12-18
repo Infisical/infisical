@@ -2,19 +2,15 @@ import { Knex } from "knex";
 
 import { TDbClient } from "@app/db";
 import {
-  AccessScope,
   TableName,
-  TUserActionsInsert,
-  TUserActionsUpdate,
   TUserEncryptionKeys,
   TUserEncryptionKeysInsert,
   TUserEncryptionKeysUpdate,
-  TUsers,
-  UsersSchema
+  TUsers
 } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
 import { sanitizeSqlLikeString } from "@app/lib/fn";
-import { ormify, selectAllTableCols, sqlNestRelationships } from "@app/lib/knex";
+import { ormify, selectAllTableCols } from "@app/lib/knex";
 
 export type TUserDALFactory = ReturnType<typeof userDALFactory>;
 
@@ -71,20 +67,6 @@ export const userDALFactory = (db: TDbClient) => {
 
   // USER ENCRYPTION FUNCTIONS
   // -------------------------
-  const findUserEncKeyByUsername = async ({ username }: { username: string }) => {
-    try {
-      return await db
-        .replicaNode()(TableName.Users)
-        .whereRaw('lower("username") = :username', { username: username.toLowerCase() })
-        .where({
-          isGhost: false
-        })
-        .join(TableName.UserEncryptionKey, `${TableName.Users}.id`, `${TableName.UserEncryptionKey}.userId`);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find user enc by email" });
-    }
-  };
-
   const findUserEncKeyByUserIdsBatch = async ({ userIds }: { userIds: string[] }, tx?: Knex) => {
     try {
       return await (tx || db.replicaNode())(TableName.Users)
@@ -124,54 +106,12 @@ export const userDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findUserByProjectMembershipId = async (projectMembershipId: string) => {
-    try {
-      return await db
-        .replicaNode()(TableName.Membership)
-        .where({
-          [`${TableName.Membership}.id` as "id"]: projectMembershipId,
-          [`${TableName.Membership}.scope` as "scope"]: AccessScope.Project
-        })
-        .whereNotNull(`${TableName.Membership}.actorUserId`)
-        .join(TableName.Users, `${TableName.Membership}.actorUserId`, `${TableName.Users}.id`)
-        .first();
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find user by project membership id" });
-    }
-  };
-
-  const findUsersByProjectMembershipIds = async (projectMembershipIds: string[]) => {
-    try {
-      return await db
-        .replicaNode()(TableName.Membership)
-        .whereIn(`${TableName.Membership}.id`, projectMembershipIds)
-        .where(`${TableName.Membership}.scope`, AccessScope.Project)
-        .whereNotNull(`${TableName.Membership}.actorUserId`)
-        .join(TableName.Users, `${TableName.Membership}.actorUserId`, `${TableName.Users}.id`)
-        .select("*");
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find users by project membership ids" });
-    }
-  };
-
   const createUserEncryption = async (data: TUserEncryptionKeysInsert, tx?: Knex) => {
     try {
       const [userEnc] = await (tx || db)(TableName.UserEncryptionKey).insert(data).returning("*");
       return userEnc;
     } catch (error) {
       throw new DatabaseError({ error, name: "Create user encryption" });
-    }
-  };
-
-  const updateUserEncryptionByUserId = async (userId: string, data: TUserEncryptionKeysUpdate, tx?: Knex) => {
-    try {
-      const [userEnc] = await (tx || db)(TableName.UserEncryptionKey)
-        .where({ userId })
-        .update({ ...data })
-        .returning("*");
-      return userEnc;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Update user enc by user id" });
     }
   };
 
@@ -193,74 +133,12 @@ export const userDALFactory = (db: TDbClient) => {
     }
   };
 
-  const findAllMyAccounts = async (email: string) => {
-    try {
-      const doc = await db(TableName.Users)
-        .where({ email })
-        .leftJoin(TableName.Membership, (qb) => {
-          void qb
-            .on(`${TableName.Membership}.actorUserId`, `${TableName.Users}.id`)
-            .andOn(`${TableName.Membership}.scope`, db.raw("?", [AccessScope.Organization]));
-        })
-        .leftJoin(TableName.Organization, `${TableName.Organization}.id`, `${TableName.Membership}.scopeOrgId`)
-        .select(selectAllTableCols(TableName.Users))
-        .select(
-          db.ref("name").withSchema(TableName.Organization).as("orgName"),
-          db.ref("slug").withSchema(TableName.Organization).as("orgSlug")
-        );
-      const formattedDoc = sqlNestRelationships({
-        data: doc,
-        key: "id",
-        parentMapper: (el) => UsersSchema.parse(el),
-        childrenMapper: [
-          {
-            key: "orgSlug",
-            label: "organizations" as const,
-            mapper: ({ orgSlug, orgName }) => ({
-              slug: orgSlug,
-              name: orgName
-            })
-          }
-        ]
-      });
-      return formattedDoc;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Upsert user enc key" });
-    }
-  };
-
-  // USER ACTION FUNCTIONS
-  // ---------------------
-  const findOneUserAction = (filter: TUserActionsUpdate, tx?: Knex) => {
-    try {
-      return (tx || db.replicaNode())(TableName.UserAction).where(filter).first("*");
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find one user action" });
-    }
-  };
-
-  const createUserAction = async (data: TUserActionsInsert, tx?: Knex) => {
-    try {
-      const [userAction] = await (tx || db)(TableName.UserAction).insert(data).returning("*");
-      return userAction;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Create user action" });
-    }
-  };
-
   return {
     ...userOrm,
-    findUserEncKeyByUsername,
     findUserEncKeyByUserIdsBatch,
     findUserEncKeyByUserId,
-    updateUserEncryptionByUserId,
-    findUserByProjectMembershipId,
-    findUsersByProjectMembershipIds,
     upsertUserEncryptionKey,
     createUserEncryption,
-    findOneUserAction,
-    createUserAction,
-    getUsersByFilter,
-    findAllMyAccounts
+    getUsersByFilter
   };
 };

@@ -6,6 +6,7 @@ import { Loader } from "@infisical/cipher/ui/loader";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionSecretScanningFindingActions,
   ProjectPermissionSub
@@ -13,7 +14,7 @@ import {
 import { SecretScanningFindingStatus } from "@app/hooks/api/secretScanningV2/enums";
 
 import { useProjectPermission } from "../../access/permissions";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, projectPermission } from "../../access/ui";
 import { useValueSearch } from "../../components/secret-value-search/use-value-search";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
@@ -70,7 +71,14 @@ const Findings = ({ projectId }: { projectId: string }) => {
     return (
       <Stack gap={24}>
         {header}
-        <AccessRestricted requirement="Read findings" />
+        <AccessRestricted
+          missing={[
+            projectPermission(
+              ProjectPermissionSecretScanningFindingActions.Read,
+              ProjectPermissionSub.SecretScanningFindings
+            )
+          ]}
+        />
       </Stack>
     );
 
@@ -82,7 +90,8 @@ const Findings = ({ projectId }: { projectId: string }) => {
         filters={{
           status: search.status ?? SecretScanningFindingStatus.Unresolved,
           dataSourceId: search.dataSourceId,
-          resourceId: search.resourceId
+          resourceId: search.resourceId,
+          scanId: search.scanId
         }}
         onFiltersChange={(change) =>
           navigate({ search: (prev) => ({ ...prev, ...change }), replace: true })
@@ -92,9 +101,16 @@ const Findings = ({ projectId }: { projectId: string }) => {
   );
 };
 
-export const SecretScanningFindingsPage = () => {
+const SecretScanningFindingsPageContent = () => {
   const { orgId } = useParams({ from: route });
   const { data: projectId } = useV4Adapter("secretScanning").useProjectId(orgId);
   if (!projectId) return <Loader size="page" label="Loading findings" />;
   return <Findings projectId={projectId} />;
 };
+
+export const SecretScanningFindingsPage = () => (
+  <>
+    <PageTitle title="Secret Scanning Findings" />
+    <SecretScanningFindingsPageContent />
+  </>
+);

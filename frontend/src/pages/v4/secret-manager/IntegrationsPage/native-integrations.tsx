@@ -8,7 +8,7 @@ import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Stack } from "@infisical/cipher/ui/layout";
 import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
@@ -25,7 +25,7 @@ import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
 
 import { useProjectPermission } from "../../access/permissions";
 import { formatDateTime } from "../../access/roles";
-import { AccessRestricted, RESTRICTED, type Sort } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED, type Sort } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { useGo } from "../../links";
@@ -101,6 +101,12 @@ export const RetirementNotice = ({ orgId, projectId }: { orgId: string; projectI
     </Alert>
   );
 };
+
+const providerMedia =
+  (options?: { slug: string; image: string }[]) => (integration: TIntegration) => {
+    const option = options?.find((entry) => entry.slug === integration.integration);
+    return option ? <ProviderIcon icon={option.image} alt="" size="sm" /> : null;
+  };
 
 export const NativeIntegrationsTab = ({
   orgId,
@@ -180,7 +186,13 @@ export const NativeIntegrationsTab = ({
     !permissionPending &&
     !permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Integrations)
   )
-    return <AccessRestricted requirement="read integrations" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Integrations)
+        ]}
+      />
+    );
 
   const canDelete = permission.can(
     ProjectPermissionActions.Delete,
@@ -229,17 +241,12 @@ export const NativeIntegrationsTab = ({
       sortable: true,
       grow: true,
       text: nameOf,
-      render: (integration) => {
-        const option = options?.find((entry) => entry.slug === integration.integration);
-        return (
-          <Inline gap={8} align="center" wrap={false}>
-            {option && <ProviderIcon icon={option.image} alt="" size="sm" />}
-            <RowLink link={go.link(integrationHref(orgId, projectId, integration.id))}>
-              {nameOf(integration)}
-            </RowLink>
-          </Inline>
-        );
-      },
+      media: providerMedia(options),
+      render: (integration) => (
+        <RowLink link={go.link(integrationHref(orgId, projectId, integration.id))}>
+          {nameOf(integration)}
+        </RowLink>
+      ),
       secondary: destinationDetail
     },
     {

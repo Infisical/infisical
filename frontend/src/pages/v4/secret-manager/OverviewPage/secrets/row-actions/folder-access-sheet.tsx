@@ -10,6 +10,7 @@ import {
 import { DiscardChangesAlertDialog } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Detail, DetailGroup, DetailLabel, DetailValue } from "@infisical/cipher/ui/detail";
 import {
   DropdownMenu,
@@ -31,7 +32,6 @@ import { MiddleTruncate } from "@infisical/cipher/ui/middle-truncate";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Popover, PopoverContent, PopoverTrigger } from "@infisical/cipher/ui/popover";
-import { Select } from "@infisical/cipher/ui/select";
 import { Separator } from "@infisical/cipher/ui/separator";
 import {
   Sheet,
@@ -47,13 +47,13 @@ import { SmallText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { ShieldIcon } from "lucide-react";
 
-import { SecretFolderRole } from "@app/hooks/api/folderAccess/types";
-import { ms } from "@app/lib/fn/time";
 import {
   formatExpirationTime,
   formatExpiryFull,
   isValidTemporaryRange
-} from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
+} from "@app/helpers/folderAccess";
+import { SecretFolderRole } from "@app/hooks/api/folderAccess/types";
+import { ms } from "@app/lib/fn/time";
 
 import { NoExpiry } from "../../../../components/no-expiry";
 import { Gate } from "../flows/shared";
@@ -992,11 +992,10 @@ export function FolderAccessSheet({
             <SheetTitle>Manage permissions</SheetTitle>
           </SheetHeader>
           <SheetSubheader className={styles.crumbs}>
-            <Select
-              size="sm"
+            <Combobox
               width="sm"
               icon="layers"
-              aria-label="Environment"
+              label="Environment"
               value={environmentSlug}
               options={environments}
               onValueChange={onEnvironmentChange}

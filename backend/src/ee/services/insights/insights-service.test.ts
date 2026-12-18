@@ -135,8 +135,9 @@ const buildService = (catalog: TSecretsProjectWarning[]) => {
       countSecretManagerProjectMembers: unreachable("orgDAL.countSecretManagerProjectMembers"),
       findById: unreachable("orgDAL.findById")
     },
-    identityOrgMembershipDAL: {
-      countSecretManagerProjectIdentities: unreachable("identityOrgMembershipDAL.countSecretManagerProjectIdentities")
+    secretManagerIdentityCount: {
+      projectsService: { listOrgProjects: unreachable("projectsService.listOrgProjects") },
+      membershipService: { countIdentitiesInProjects: unreachable("membershipService.countIdentitiesInProjects") }
     },
     dynamicSecretLeaseDAL: {
       countLeasesForOrg: unreachable("dynamicSecretLeaseDAL.countLeasesForOrg")
@@ -271,8 +272,9 @@ describe("project access insights audit log store", () => {
         countSecretManagerProjectMembers: unreachable("orgDAL.countSecretManagerProjectMembers"),
         findById: unreachable("orgDAL.findById")
       },
-      identityOrgMembershipDAL: {
-        countSecretManagerProjectIdentities: unreachable("identityOrgMembershipDAL.countSecretManagerProjectIdentities")
+      secretManagerIdentityCount: {
+        projectsService: { listOrgProjects: unreachable("projectsService.listOrgProjects") },
+        membershipService: { countIdentitiesInProjects: unreachable("membershipService.countIdentitiesInProjects") }
       },
       dynamicSecretLeaseDAL: {
         countLeasesForOrg: unreachable("dynamicSecretLeaseDAL.countLeasesForOrg")

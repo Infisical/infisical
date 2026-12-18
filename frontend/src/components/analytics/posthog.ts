@@ -4,6 +4,18 @@ import posthog from "posthog-js";
 import { envConfig } from "@app/config/env";
 
 let postHogClient: PostHog | undefined;
+let resolveRouteId: ((pathname: string) => string | undefined) | undefined;
+
+export const registerAnalyticsRouteResolver = (
+  resolver: (pathname: string) => string | undefined
+) => {
+  resolveRouteId = resolver;
+};
+
+const routeSegment = (segment: string) => segment !== "" && !segment.startsWith("_");
+
+export const routePattern = (routeId: string) =>
+  `/${routeId.split("/").filter(routeSegment).join("/")}`;
 
 const SENSITIVE_PARAM =
   /token|secret|password|key|code|state|session|auth|email|username|^(redirect_uri|search|to)$/i;
@@ -51,15 +63,56 @@ const scrubValue = (value: unknown, dropSensitiveKeys = false): unknown => {
   return value;
 };
 
+const PAGE_URL_PROPERTY = /^\$.*(url|pathname|referrer)$/;
+const CAMPAIGN_PARAM =
+  /^(utm_.+|gclid|gad_source|gclsrc|dclid|gbraid|wbraid|fbclid|msclkid|twclid|li_fat_id|mc_cid|igshid|ttclid|rdt_cid|epik|qclid|sccid|irclid|_kx)$/i;
+const STORED_PAGE_URL_PROPERTY = /^(u|r|\$referrer)$/;
+
+// Page URLs carry resource names, folder paths and hostnames, so analytics only ever sees the
+// matched route (`/organizations/$orgId/...`) plus campaign params, never other query values.
+const toRoutePattern = (value: unknown) => {
+  if (typeof value !== "string" || !/^(https?:\/\/|\/)/.test(value)) return value;
+  let url: URL;
+  try {
+    url = new URL(value.startsWith("/") ? `${window.location.origin}${value}` : value);
+  } catch {
+    return undefined;
+  }
+  if (url.origin !== window.location.origin) return `${url.origin}/`;
+  let routeId: string | undefined;
+  try {
+    routeId = resolveRouteId?.(url.pathname);
+  } catch {
+    routeId = undefined;
+  }
+  const campaign = new URLSearchParams(
+    [...url.searchParams].filter(([key]) => CAMPAIGN_PARAM.test(key))
+  ).toString();
+  const path = `${routeId ? routePattern(routeId) : "/:unmatched"}${campaign ? `?${campaign}` : ""}`;
+  return value.startsWith("/") ? path : `${url.origin}${path}`;
+};
+
+const withRoutePatterns = (properties: Record<string, unknown>, urlKey: RegExp) =>
+  Object.fromEntries(
+    Object.entries(properties).map(([key, value]) => [
+      key,
+      urlKey.test(key) ? toRoutePattern(value) : value
+    ])
+  );
+
 const scrubUrls = (properties?: Record<string, unknown>) =>
-  properties && (scrubValue(properties) as Record<string, unknown>);
+  properties &&
+  (scrubValue(withRoutePatterns(properties, PAGE_URL_PROPERTY)) as Record<string, unknown>);
 
 // Feature flag requests send the stored first-touch URLs without passing through before_send.
 const scrubStoredAttribution = (client: PostHog) => {
   ["$initial_person_info", "$initial_referrer_info"].forEach((key) => {
     const stored: unknown = client.persistence?.get_property(key);
     if (!stored || typeof stored !== "object") return;
-    const scrubbed = scrubValue(stored, true);
+    const scrubbed = scrubValue(
+      withRoutePatterns(stored as Record<string, unknown>, STORED_PAGE_URL_PROPERTY),
+      true
+    );
     if (JSON.stringify(scrubbed) !== JSON.stringify(stored)) {
       client.persistence?.set_property(key, scrubbed);
     }
@@ -81,16 +134,17 @@ const beforeSend: BeforeSendFn = (event) => {
 
 let initializationAttempted = false;
 
-const PAGE_URL_PROPERTY = /^\$.*(url|pathname|referrer|referring_domain)$/;
+const FEEDBACK_URL_PROPERTY = /^\$.*(url|pathname|referrer|referring_domain)$/;
 
 const withoutPageUrls = (properties?: Properties) =>
   properties &&
-  Object.fromEntries(Object.entries(properties).filter(([key]) => !PAGE_URL_PROPERTY.test(key)));
+  Object.fromEntries(
+    Object.entries(properties).filter(([key]) => !FEEDBACK_URL_PROPERTY.test(key))
+  );
 
-// Feedback carries its own route-level page, and v4 events need only their own properties, so the
-// concrete URL (OAuth codes, resource names, folder paths) stays out of both.
-const scrubPageUrls = (result: CaptureResult | null) =>
-  result && (result.event === "survey sent" || result.event.startsWith("V4 "))
+// Feedback carries its own route-level page, so the page URL stays out of it entirely.
+const scrubFeedbackUrls = (result: CaptureResult | null) =>
+  result?.event === "survey sent"
     ? {
         ...result,
         properties: withoutPageUrls(result.properties) ?? {},
@@ -133,7 +187,7 @@ export const initPostHog = (): PostHog | undefined => {
       disable_conversations: true,
       disable_web_experiments: true,
       disable_external_dependency_loading: true,
-      before_send: (event) => scrubPageUrls(beforeSend(event))
+      before_send: (event) => scrubFeedbackUrls(beforeSend(event))
     });
     postHogClient = posthog;
     scrubStoredAttribution(posthog);

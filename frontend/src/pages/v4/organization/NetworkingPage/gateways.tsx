@@ -26,12 +26,18 @@ import type { TGatewayV2 } from "@app/hooks/api/gateways-v2/types";
 
 import { useOrgPermission } from "../../access/permissions";
 import { toast } from "../../access/toast";
-import { AccessRestricted, RESTRICTED, usePagedList } from "../../access/ui";
+import { AccessRestricted, orgPermission, RESTRICTED, usePagedList } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
+import { GatewayCliVersion, gatewayCliVersionText } from "../../networking/cli-version";
 import { ConfirmDialog } from "../../networking/confirm-dialog";
-import { GatewayHealth, isGatewayRegistered, useGatewayHealthCheck } from "../../networking/health";
+import { GatewayConnectedCell } from "../../networking/connected-resources";
+import {
+  GatewayHealthCell,
+  isGatewayRegistered,
+  useGatewayHealthCheck
+} from "../../networking/health";
 import { NameDialog } from "../../networking/name-dialog";
 import type { NetworkingDialog } from "./NetworkingPage";
 import { PoolSheet, PoolsTable } from "./pools";
@@ -46,8 +52,6 @@ const compare = (a: TGatewayV2, b: TGatewayV2, columnId: string) => {
     return a.connectedResourcesCount - b.connectedResourcesCount || a.name.localeCompare(b.name);
   return a.name.localeCompare(b.name);
 };
-
-const resourcesLabel = (count: number) => `${count} resource${count === 1 ? "" : "s"}`;
 
 const Enforcement = ({ onUpgrade }: { onUpgrade: () => void }) => {
   const { orgId } = useParams({ from: v4Path("/organizations/$orgId") });
@@ -145,7 +149,13 @@ export const GatewaysPanel = ({
     permission.can(action, OrgPermissionSubjects.Gateway);
 
   if (!permissionPending && !can(OrgGatewayPermissionActions.ListGateways))
-    return <AccessRestricted requirement="list Gateways" />;
+    return (
+      <AccessRestricted
+        missing={[
+          orgPermission(OrgGatewayPermissionActions.ListGateways, OrgPermissionSubjects.Gateway)
+        ]}
+      />
+    );
 
   const canEdit = can(OrgGatewayPermissionActions.EditGateways);
   const canDelete = can(OrgGatewayPermissionActions.DeleteGateways);
@@ -201,14 +211,28 @@ export const GatewaysPanel = ({
       width: 140,
       dropFirst: true,
       render: (gateway) =>
-        gateway.connectedResourcesCount > 0 ? resourcesLabel(gateway.connectedResourcesCount) : null
+        gateway.connectedResourcesCount > 0 ? (
+          <GatewayConnectedCell gatewayId={gateway.id} count={gateway.connectedResourcesCount} />
+        ) : null
+    },
+    {
+      id: "version",
+      header: "CLI version",
+      width: 184,
+      dropFirst: true,
+      text: gatewayCliVersionText,
+      render: (gateway) => <GatewayCliVersion gateway={gateway} />
     },
     {
       id: "health",
       header: "Health check",
       width: 160,
       render: (gateway) => (
-        <GatewayHealth gateway={gateway} checking={healthCheck.isChecking(gateway.id)} />
+        <GatewayHealthCell
+          gateway={gateway}
+          checking={healthCheck.isChecking(gateway.id)}
+          onCheck={() => healthCheck.run(gateway)}
+        />
       )
     }
   ];
@@ -313,7 +337,7 @@ export const GatewaysPanel = ({
           }
         />
       )}
-      <Enforcement onUpgrade={() => onDialogChange("upgrade")} />
+      <Enforcement onUpgrade={() => onDialogChange("upgrade-require-pools")} />
       <NameDialog
         open={dialog === "gateway"}
         onOpenChange={(open) => !open && onDialogChange(undefined)}

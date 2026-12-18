@@ -1,10 +1,10 @@
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import { TAppConnection } from "@app/domains/platform/app-connections/ce/module";
 import { KmsDataKey } from "@app/domains/platform/kms-core/ce/module";
 import { NotFoundError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn/array";
 import { logger } from "@app/lib/logger";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
 
 import { THoneyTokenConfigDALFactory } from "../honey-token-config/honey-token-config-dal";
 import { THoneyTokenDALFactory } from "./honey-token-dal";
@@ -23,7 +23,7 @@ type THoneyTokenCleanupServiceFactoryDep = {
     "findUnrevokedByProjectIdForCleanup" | "findUnrevokedByOrgTreeForCleanup" | "update" | "transaction"
   >;
   honeyTokenConfigDAL: Pick<THoneyTokenConfigDALFactory, "findOne">;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResources">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
 } & THoneyTokenProviderHooksDep;
 
 export type THoneyTokenCleanupRow = Awaited<ReturnType<THoneyTokenDALFactory["findFolderlessForCleanup"]>>[number];
@@ -38,21 +38,20 @@ export const honeyTokenCleanupServiceFactory = ({
   honeyTokenConfigDAL,
   kmsDataKeyService,
   instanceConfigService,
-  appConnectionDAL,
-  alertService
+  connectionAccessService,
+  alertLifecycleService
 }: THoneyTokenCleanupServiceFactoryDep) => {
   const providerHooksByType = getHoneyTokenServiceHooksByType({
     kmsDataKeyService,
     instanceConfigService,
-    appConnectionDAL,
+    connectionAccessService,
     honeyTokenDAL,
     honeyTokenConfigDAL
   });
 
   const $fetchConnection = async (orgId: string, type: HoneyTokenType) => {
     const config = await honeyTokenConfigDAL.findOne({ orgId, type });
-    const rawConnection = config?.connectionId ? await appConnectionDAL.findById(config.connectionId) : null;
-    return rawConnection ? decryptAppConnection(rawConnection, kmsDataKeyService) : null;
+    return config?.connectionId ? connectionAccessService.reveal(config.connectionId) : null;
   };
 
   // Resolves each org's honey token connection once, however many of its tokens are revoked. The credentials
@@ -126,10 +125,9 @@ export const honeyTokenCleanupServiceFactory = ({
           { status: HoneyTokenStatus.Revoked, revokedAt: new Date() },
           tx
         );
-        await alertService.deleteAlertsForDeletedResources(
-          { resourceType: HONEY_TOKEN_RESOURCE_TYPE, resourceIds: revokedIds },
-          tx
-        );
+        await alertLifecycleService
+          .within(sealKnexTransaction(tx))
+          .deleteAlertsForDeletedResources({ resourceType: HONEY_TOKEN_RESOURCE_TYPE, resourceIds: revokedIds });
       });
     }
   };

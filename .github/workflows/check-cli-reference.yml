@@ -1,0 +1,33 @@
+name: Check CLI reference
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+    paths:
+      - "docs/cli/reference-source/**"
+      - "docs/cli/reference.mdx"
+      - "docs/scripts/cli-reference/**"
+      - ".github/workflows/check-cli-reference.yml"
+
+jobs:
+  check:
+    name: CLI reference matches its source
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4 Nov 14, 2025
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Install generator dependencies
+        working-directory: docs/scripts/cli-reference
+        run: npm ci
+
+      - name: Check the generated pages
+        working-directory: docs/scripts/cli-reference
+        run: node generate.mjs --check

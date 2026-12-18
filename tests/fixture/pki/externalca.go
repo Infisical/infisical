@@ -8,7 +8,9 @@ import (
 	"github.com/Infisical/infisical/tests/fakes/azureadcs"
 	"github.com/Infisical/infisical/tests/fakes/digicert"
 	"github.com/Infisical/infisical/tests/fakes/godaddy"
+	"github.com/Infisical/infisical/tests/fakes/oauth"
 	"github.com/Infisical/infisical/tests/fixture"
+	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
 	"github.com/stretchr/testify/require"
@@ -144,4 +146,51 @@ func NewGoDaddyCA(tt *testing.T, p *Project) (CA, *godaddy.ControlPlane) {
 	require.NoError(tt, err, "creating a GoDaddy CA")
 	require.NotNilf(tt, res.JSON200, "creating a GoDaddy CA returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 	return CA{ID: res.JSON200.Id}, gd
+}
+
+// GcpCasProject is the Google Cloud project of every test's pools. Each connection
+// impersonates a service account of its own, which is what scopes the fake, so tests
+// sharing the project never see each other's pools.
+const GcpCasProject = "harness-project"
+
+// GcpCasPoolName is a new pool's full resource name in GcpCasProject.
+func GcpCasPoolName() string {
+	return oauth.GCPCaPoolName(GcpCasProject, "us-central1", "pool-"+id.Short())
+}
+
+// NewGcpCasConnection is a GCP connection of the tenant's and the CA Service its
+// service account reaches, with no pools yet.
+func NewGcpCasConnection(tt *testing.T, tn *harness.Tenant) (*fixture.AppConnection, *oauth.GCPControlPlane) {
+	tt.Helper()
+	conn := fixture.NewAppConnection(tt, tn, fixture.GCPServiceAccountAppConnection(tn))
+	return conn, oauth.OpenGCP(tt, conn.FakenetAdmin(tt), fixture.GCPServiceAccountEmail(tn, conn.Nonce()))
+}
+
+// GcpCasCA is a Google Cloud CA Service CA with the connection, CA Service and pool
+// behind it.
+type GcpCasCA struct {
+	CA
+	Conn *fixture.AppConnection
+	GCP  *oauth.GCPControlPlane
+	Pool string
+}
+
+// NewGcpCasCA is an active Google Cloud CA Service CA on a pool seeded as pool, under a
+// name of its own, on a new connection's own CA Service.
+func NewGcpCasCA(tt *testing.T, p *Project, pool oauth.GCPCaPool) GcpCasCA {
+	tt.Helper()
+	conn, gcp := NewGcpCasConnection(tt, p.tn)
+	pool.Name = GcpCasPoolName()
+	gcp.CAService.Seed(tt, oauth.SeedGCPCaPool(pool))
+	body := api.CreateGcpCasCertificateAuthorityV1JSONRequestBody{
+		ProjectId: &p.ID,
+		Name:      "gcp-cas-" + id.Short(),
+		Status:    api.CreateGcpCasCertificateAuthorityV1JSONBodyStatusActive,
+	}
+	body.Configuration.AppConnectionId = conn.ID
+	body.Configuration.CaPoolName = pool.Name
+	res, err := p.tn.Admin.API.CreateGcpCasCertificateAuthorityV1WithResponse(tt.Context(), body)
+	require.NoError(tt, err, "creating a Google Cloud CA Service CA")
+	require.NotNilf(tt, res.JSON200, "creating a Google Cloud CA Service CA returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+	return GcpCasCA{CA: CA{ID: res.JSON200.Id}, Conn: conn, GCP: gcp, Pool: pool.Name}
 }

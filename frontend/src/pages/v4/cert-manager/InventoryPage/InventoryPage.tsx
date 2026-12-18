@@ -27,16 +27,16 @@ import {
   ProjectPermissionCertificateActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { getCertSourceLabel } from "@app/helpers/certificateTable";
 import type { EnrollmentType } from "@app/hooks/api/certificateProfiles/types";
 import { certKeyAlgorithmToNameMap } from "@app/hooks/api/certificates/constants";
 import type { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
 import type { TCertificate } from "@app/hooks/api/certificates/types";
-import { getCertSourceLabel } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 import { useDebounced } from "../../access/org/use-debounced";
 import { useProjectPermission } from "../../access/permissions";
 import { errorMessage } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, labelledPermission, RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { certificateHref, useGo, v4Path } from "../../links";
@@ -228,6 +228,7 @@ const inventoryColumns = (
     id: "algorithm",
     header: "Algorithm",
     width: 104,
+    text: (r) => algorithmLabel(r.keyAlgorithm),
     render: (r) => algorithmLabel(r.keyAlgorithm)
   },
   {
@@ -401,7 +402,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
   const rows = data?.certificates ?? [];
   const totalCount = data?.totalCount ?? 0;
   const total = stats?.totals.total ?? totalCount;
-  const caType = (cert: TCertificate) => authorities.find((ca) => ca.id === cert.caId)?.type;
+  const issuingCa = (cert: TCertificate) => authorities.find((ca) => ca.id === cert.caId);
   const open = (id: string) => go(certificateHref(orgId, id));
   const filtered = Boolean(query.trim()) || filters.some((filter) => filter.values.length > 0);
   const clear = () => {
@@ -490,7 +491,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
             renderMenu: (r) => (
               <CertificateRowMenu
                 cert={r}
-                caType={caType(r)}
+                ca={issuingCa(r)}
                 projectId={projectId}
                 onView={() => open(r.id)}
                 onAction={(kind) => setAction({ kind, cert: r })}
@@ -544,7 +545,7 @@ const Inventory = ({ orgId, projectId }: { orgId: string; projectId: string }) =
       {action && (
         <CertificateRowDialogs
           action={action}
-          caType={caType(action.cert)}
+          ca={issuingCa(action.cert)}
           projectId={projectId}
           onClose={() => setAction(undefined)}
         />
@@ -566,7 +567,10 @@ const InventoryGate = ({ orgId }: { orgId: string }) => {
         description={errorMessage(admin.error) ?? "Reload the page to try again."}
       />
     );
-  if (!admin.isAdmin) return <AccessRestricted requirement="Certificate Management admin" />;
+  if (!admin.isAdmin)
+    return (
+      <AccessRestricted missing={[labelledPermission("Admin role", "Certificate Management")]} />
+    );
   return <Inventory orgId={orgId} projectId={projectId} />;
 };
 

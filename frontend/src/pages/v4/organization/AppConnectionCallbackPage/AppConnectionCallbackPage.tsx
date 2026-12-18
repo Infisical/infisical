@@ -10,9 +10,12 @@ import type { TAppConnection, TCreateAppConnectionDTO } from "@app/hooks/api/app
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { CONNECTION_PRESETS } from "../../data/integrations/connection-presets";
-import { stateValues, takeConnectionRedirect } from "../../data/integrations/connection-redirect";
+import {
+  claimConnectionCallback,
+  stateValues,
+  takeConnectionRedirect
+} from "../../data/integrations/connection-redirect";
 import { orgHref, v4Path } from "../../links";
-import { useResolveV4Href } from "../../resolveV4Href";
 
 const ROUTE = v4Path("/organizations/$orgId/app-connections/$appConnection/callback");
 
@@ -25,12 +28,12 @@ export const AppConnectionCallbackPage = () => {
   const createConnection = integrations.useCreateConnection();
   const updateConnection = integrations.useUpdateConnection();
   const navigate = useNavigate();
-  const resolve = useResolveV4Href();
   const started = useRef(false);
 
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    if (!claimConnectionCallback("callback", state)) return;
     const appName = APP_CONNECTION_MAP[appConnection as AppConnection]?.name ?? "app";
     const back = (returnTo: string | undefined, connection?: { id: string; name: string }) => {
       const url = new URL(
@@ -41,7 +44,7 @@ export const AppConnectionCallbackPage = () => {
         url.searchParams.set("connectionId", connection.id);
         url.searchParams.set("connectionName", connection.name);
       }
-      return navigate({ href: resolve(`${url.pathname}${url.search}${url.hash}`), replace: true });
+      return navigate({ href: `${url.pathname}${url.search}${url.hash}`, replace: true });
     };
     const fail = (message: string, returnTo?: string, error?: unknown) => {
       back(returnTo).then(() =>
@@ -110,16 +113,7 @@ export const AppConnectionCallbackPage = () => {
         back(pending.returnTo, connection).then(() => saved(message));
       })
       .catch((error: unknown) => fail("", pending.returnTo, error));
-  }, [
-    appConnection,
-    callback,
-    createConnection,
-    navigate,
-    orgId,
-    resolve,
-    state,
-    updateConnection
-  ]);
+  }, [appConnection, callback, createConnection, navigate, orgId, state, updateConnection]);
 
   return (
     <>

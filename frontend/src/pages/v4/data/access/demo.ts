@@ -6,7 +6,12 @@ import type { OrgPermissionSet } from "@app/context/OrgPermissionContext/types";
 import type { ProjectPermissionSet } from "@app/context/ProjectPermissionContext/types";
 import { MAX_IDENTITY_ACCESS_TOKEN_TTL_FALLBACK } from "@app/helpers/identityAuthSchemas";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
-import { GroupMemberType, type TGroupMembership } from "@app/hooks/api/groups/types";
+import {
+  FilterReturnedMachineIdentities,
+  FilterReturnedUsers,
+  GroupMemberType,
+  type TGroupMembership
+} from "@app/hooks/api/groups/types";
 import { IdentityAuthMethod } from "@app/hooks/api/identities/enums";
 import {
   type IdentityMembershipOrg,
@@ -45,6 +50,7 @@ import {
   DEMO_ROOT_ORG_USERS,
   DEMO_SELF_USER_ID,
   DEMO_VAULT_CONNECTIONS,
+  DEMO_VAULT_KUBERNETES_AUTH,
   DEMO_VAULT_NAMESPACES,
   defaultAliCloudAuth,
   defaultAwsAuth,
@@ -143,6 +149,17 @@ const demoQuery =
       error: data === undefined ? new NotFoundError(`${name} not found`) : null
     };
   };
+
+const demoSearchQuery = <TArgs extends unknown[], TData>(
+  name: string,
+  compute: (state: AccessState, ...args: TArgs) => TData | undefined
+) => {
+  const query = demoQuery(name, compute);
+  return (...args: TArgs) => {
+    const result = query(...args);
+    return { ...result, isFetching: result.isPending };
+  };
+};
 
 const demoMutation =
   <TVariables, TData>(
@@ -795,6 +812,7 @@ const organization = (state: AccessState, subOrganization: boolean): Organizatio
   defaultMembershipRole: state.defaultMembershipRole,
   enforceMfa: false,
   ssoMfaTrust: SsoMfaTrust.None,
+  trustSsoEmails: false,
   shouldUseNewPrivilegeSystem: !state.legacyPrivileges,
   userRole: "admin",
   userJoinedAt: "2025-01-04T12:00:00.000Z",
@@ -843,7 +861,8 @@ const project = (state: AccessState, projectId: string): Project | undefined => 
     secretDetectionIgnoreValues: [],
     enforceEncryptedSecretManagerSecretMetadata: false,
     secretBlindIndexEnabled: false,
-    isLegacyAdditionalPrivilegesEnabled: Boolean(found.legacyPrivileges)
+    isLegacyAdditionalPrivilegesEnabled: Boolean(found.legacyPrivileges),
+    defaultMembershipRole: "member"
   };
 };
 
@@ -1755,6 +1774,56 @@ export const accessDemo: AccessAdapter = {
       return { members: page(matches, offset, limit), totalCount: matches.length };
     }
   ),
+  useGroupUsers: demoSearchQuery("group-users", (state, { id, offset, limit, search, filter }) => {
+    const inGroup = state.groupMembers.filter((entry) => entry.groupId === id);
+    const users = state.orgMemberships
+      .map((membership) => userOf(state, membership.userId))
+      .filter((person) => {
+        const entry = inGroup.find((member) => member.userId === person.id);
+        if (filter === FilterReturnedUsers.NON_MEMBERS && entry) return false;
+        if (filter === FilterReturnedUsers.EXISTING_MEMBERS && !entry) return false;
+        return contains(
+          `${person.firstName} ${person.lastName} ${person.email} ${person.username}`,
+          search
+        );
+      })
+      .map((person) => ({
+        id: person.id,
+        email: person.email,
+        username: person.username,
+        firstName: person.firstName,
+        lastName: person.lastName,
+        joinedGroupAt: new Date(
+          inGroup.find((member) => member.userId === person.id)?.joinedGroupAt ?? 0
+        )
+      }));
+    return { users: page(users, offset, limit), totalCount: users.length };
+  }),
+  useGroupMachineIdentities: demoSearchQuery(
+    "group-machine-identities",
+    (state, { id, offset, limit, search, filter }) => {
+      const inGroup = state.groupMembers.filter((entry) => entry.groupId === id);
+      const identities = identitySearchRows(state)
+        .filter((row) => row.scope === SearchIdentitiesScope.OrganizationScope)
+        .map((row) => row.identity)
+        .filter((identity) => {
+          const entry = inGroup.find((member) => member.identityId === identity.id);
+          if (filter === FilterReturnedMachineIdentities.NON_ASSIGNED_MACHINE_IDENTITIES && entry)
+            return false;
+          if (filter === FilterReturnedMachineIdentities.ASSIGNED_MACHINE_IDENTITIES && !entry)
+            return false;
+          return contains(identity.name, search);
+        })
+        .map((identity) => ({
+          id: identity.id,
+          name: identity.name,
+          joinedGroupAt: new Date(
+            inGroup.find((member) => member.identityId === identity.id)?.joinedGroupAt ?? 0
+          )
+        }));
+      return { machineIdentities: page(identities, offset, limit), totalCount: identities.length };
+    }
+  ),
   useGroupProjects: demoQuery("group-projects", (state, groupId: string) =>
     membershipsOf(state, "group")
       .filter((entry) => entry.groupId === groupId)
@@ -2475,6 +2544,22 @@ export const accessDemo: AccessAdapter = {
     data:
       enabled !== false && connectionId && namespace
         ? DEMO_VAULT_NAMESPACES[namespace]?.mounts
+        : undefined,
+    isPending: false,
+    error: null
+  }),
+  useVaultAuthMounts: (enabled, namespace, _authType, connectionId) => ({
+    data:
+      enabled !== false && connectionId && namespace
+        ? DEMO_VAULT_KUBERNETES_AUTH[namespace]?.mounts
+        : undefined,
+    isPending: false,
+    error: null
+  }),
+  useVaultKubernetesAuthRoles: (enabled, namespace, mountPath, connectionId) => ({
+    data:
+      enabled !== false && connectionId && namespace && mountPath
+        ? (DEMO_VAULT_KUBERNETES_AUTH[namespace]?.roles[mountPath] ?? [])
         : undefined,
     isPending: false,
     error: null

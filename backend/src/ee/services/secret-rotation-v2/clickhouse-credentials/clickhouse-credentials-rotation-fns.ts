@@ -1,3 +1,4 @@
+import { ClickHouseClient, executeClickHouseStatement } from "@app/domains/platform/app-connections/ce/module";
 /* eslint-disable no-await-in-loop */
 import {
   TRotationFactory,
@@ -7,7 +8,6 @@ import {
   TRotationFactoryRotateCredentials
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-types";
 import { BadRequestError } from "@app/lib/errors";
-import { executeClickHouseStatement, executeWithClickHouseClient } from "@app/services/app-connection/clickhouse";
 
 import { DEFAULT_PASSWORD_REQUIREMENTS, generatePassword } from "../shared/utils";
 import {
@@ -40,7 +40,7 @@ const escapeIdentifier = (identifier: string) => identifier.replaceAll("\\", "\\
 export const clickhouseCredentialsRotationFactory: TRotationFactory<
   TClickHouseCredentialsRotationWithConnection,
   TClickHouseCredentialsRotationGeneratedCredentials
-> = (secretRotation, _appConnectionDAL, _dataKeyService, gatewayV2Service, gatewayPoolService) => {
+> = (secretRotation, _connectionAccessService, gatewayConnectionService, gatewayRoutingService) => {
   const {
     connection,
     parameters: { username1, username2 },
@@ -62,11 +62,11 @@ export const clickhouseCredentialsRotationFactory: TRotationFactory<
     });
   }
 
-  const gatewayDeps = { gatewayV2Service, gatewayPoolService };
+  const gatewayDeps = { gatewayConnectionService, gatewayRoutingService };
 
   const $setPasswords = async (credentialsSet: TClickHouseCredentialsRotationGeneratedCredentials) => {
     try {
-      await executeWithClickHouseClient(connection, gatewayDeps, async (client) => {
+      await new ClickHouseClient(connection, gatewayDeps).execute(async (client) => {
         for (const { username, password } of credentialsSet) {
           await executeClickHouseStatement(
             client,
@@ -81,11 +81,10 @@ export const clickhouseCredentialsRotationFactory: TRotationFactory<
 
   const $validateCredentials = async (credentials: TClickHouseCredentialsRotationGeneratedCredentials[number]) => {
     try {
-      await executeWithClickHouseClient(
+      await new ClickHouseClient(
         { ...connection, credentials: { ...connection.credentials, ...credentials } },
-        gatewayDeps,
-        (client) => executeClickHouseStatement(client, "SELECT 1")
-      );
+        gatewayDeps
+      ).execute((client) => executeClickHouseStatement(client, "SELECT 1"));
     } catch (error) {
       throw new Error(redactPasswords(error, [credentials]));
     }

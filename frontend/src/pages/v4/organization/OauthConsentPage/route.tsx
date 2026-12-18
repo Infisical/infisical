@@ -1,8 +1,7 @@
-import { createFileRoute, lazyRouteComponent, redirect } from "@tanstack/react-router";
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 import { zodValidator } from "@tanstack/zod-adapter";
 import { z } from "zod";
 
-import { isPublicOauthClientId } from "@app/helpers/oauthClients";
 import { authenticateSession } from "@app/helpers/routeGuards";
 
 import { OauthConsentPage } from "./OauthConsentPage";
@@ -19,26 +18,29 @@ const SearchSchema = z.object({
   org: z.string().optional().catch(undefined)
 });
 
-export const Route = createFileRoute("/v4/organization/oauth-consent")({
+export const Route = createFileRoute("/organization/oauth-consent")({
   validateSearch: zodValidator(SearchSchema),
   beforeLoad: async ({ context, location, search }) => {
-    const { isV4AppEnabled, V4_DEMO_ORG_ID } = await import("../../mode");
+    const { assertDemoAvailable, V4_DEMO_ORG_ID } = await import("../../mode");
     if (search.org === V4_DEMO_ORG_ID) {
+      assertDemoAvailable();
       const { demoAdapters } = await import("../../data/demo");
-      return { v4Mode: "demo" as const, adapters: demoAdapters };
+      return {
+        v4Mode: "demo" as const,
+        adapters: demoAdapters,
+        organizationId: V4_DEMO_ORG_ID,
+        accountEmail: "sarah.lin@acme.dev"
+      };
     }
-    if (isPublicOauthClientId(search.client_id) || !isV4AppEnabled()) {
-      throw redirect({
-        href: location.href.replace(/^\/v4/, ""),
-        replace: true
-      });
-    }
-    const { toV3Location, withV4Redirects } = await import("../../auth/paths");
-    await withV4Redirects(() => authenticateSession({ context, location: toV3Location(location) }));
+    const session = await authenticateSession({ context, location });
     const { liveAdapters } = await import("../../data/live");
-    return { v4Mode: "live" as const, adapters: liveAdapters };
+    return {
+      v4Mode: "live" as const,
+      adapters: liveAdapters,
+      organizationId: session.organizationId,
+      accountEmail: session.user.email || session.user.username
+    };
   },
-  staticData: { readiness: "full" },
   component: OauthConsentPage,
   pendingComponent: lazyRouteComponent(() => import("../../V4PageLoader"), "V4PageLoader"),
   errorComponent: lazyRouteComponent(() => import("../../V4ErrorPage"), "V4ErrorPage")

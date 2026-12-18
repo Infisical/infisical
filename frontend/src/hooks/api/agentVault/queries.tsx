@@ -13,6 +13,7 @@ import { useOrganization } from "@app/context";
 import { VARIABLE_KEY_MAX_LENGTH, VARIABLE_KEY_RE } from "@app/helpers/agentVaultVariables";
 
 import {
+  AgentVaultGrantTargetType,
   AgentVaultMemberType,
   AgentVaultOauthAuthorizationStatus,
   AgentVaultVariableScope,
@@ -38,11 +39,16 @@ import {
   TListAgentVaultServicesDTO,
   TAgentVaultDecryptedSessionLogPage,
   TAgentVaultDelegationDetail,
+  TAgentVaultGrantCandidate,
+  TAgentVaultGrantMember,
+  TAgentVaultGrantTarget,
+  TAgentVaultMcpAuthorizationRequest,
   TAgentVaultMember,
   TAgentVaultOauthAuthorization,
   TAgentVaultProductActor,
   TAgentVaultProductMember,
   TAgentVaultProductMemberOf,
+  TAgentVaultMcpGateway,
   TAgentVaultProxy,
   TAgentVaultProxyCa,
   TAgentVaultSession,
@@ -61,10 +67,12 @@ import {
   TAgentVaultVariable,
   TListAgentVaultAccessBundlesDTO,
   TListAgentVaultMembersDTO,
+  TListAgentVaultMcpGatewaysDTO,
   TListAgentVaultProxiesDTO,
   TListAgentVaultSessionsDTO,
   TListAgentVaultHooksDTO,
   TListAgentVaultSkillsDTO,
+  TGetAgentVaultMcpAuthorizationRequestDTO,
   TListAgentVaultVariablesDTO
 } from "./types";
 
@@ -77,6 +85,21 @@ export const fetchAgentVaultOauthAuthorization = async (
     { signal }
   );
   return data.authorization;
+};
+
+export const fetchAgentVaultMcpAuthorizationRequest = async ({
+  clientId,
+  redirectUri,
+  scope,
+  resource,
+  orgId
+}: TGetAgentVaultMcpAuthorizationRequestDTO) => {
+  const { data } = await apiRequest.get<{
+    authorizationRequest: TAgentVaultMcpAuthorizationRequest;
+  }>("/api/v1/agent-vault/mcp/authorization-requests", {
+    params: { client_id: clientId, redirect_uri: redirectUri, scope, resource, orgId }
+  });
+  return data.authorizationRequest;
 };
 
 export const AGENT_VAULT_SESSION_LOG_LIVE_POLL_MS = 15_000;
@@ -97,6 +120,9 @@ export const agentVaultKeys = {
   access: (orgId: string) => ["agent-vault", orgId, "access"] as const,
   oauthAuthorization: (orgId: string, authorizationId: string) =>
     ["agent-vault", orgId, "oauth-authorizations", authorizationId] as const,
+  // Keyed by the org the session is signed in to, which decides what the server answers.
+  mcpAuthorizationRequest: (orgId: string, params: TGetAgentVaultMcpAuthorizationRequestDTO) =>
+    ["agent-vault", orgId, "mcp-authorization-requests", params] as const,
   all: (orgId: string, projectId: string) => ["agent-vault", orgId, projectId] as const,
   accessBundles: (orgId: string, projectId: string) =>
     [...agentVaultKeys.all(orgId, projectId), "access-bundles"] as const,
@@ -116,6 +142,10 @@ export const agentVaultKeys = {
     [...agentVaultKeys.all(orgId, projectId), "proxies"] as const,
   proxyList: (orgId: string, projectId: string, params?: TListAgentVaultProxiesDTO) =>
     [...agentVaultKeys.proxies(orgId, projectId), params] as const,
+  mcpGateways: (orgId: string, projectId: string) =>
+    [...agentVaultKeys.all(orgId, projectId), "mcp-gateways"] as const,
+  mcpGatewayList: (orgId: string, projectId: string, params?: TListAgentVaultMcpGatewaysDTO) =>
+    [...agentVaultKeys.mcpGateways(orgId, projectId), params] as const,
   accessBundleMembers: (orgId: string, projectId: string, accessBundleId: string) =>
     [...agentVaultKeys.accessBundle(orgId, projectId, accessBundleId), "members"] as const,
   accessBundleMemberList: (
@@ -136,6 +166,27 @@ export const agentVaultKeys = {
       "available",
       params
     ] as const,
+  // Nested under the target's own key, which a change to the target invalidates, so its members refetch with it.
+  grantMembers: (orgId: string, projectId: string, { type, id }: TAgentVaultGrantTarget) => {
+    if (type === AgentVaultGrantTargetType.Service)
+      return [...agentVaultKeys.service(orgId, projectId, id), "members"] as const;
+    if (type === AgentVaultGrantTargetType.Skill)
+      return [...agentVaultKeys.skill(orgId, projectId, id), "members"] as const;
+    return agentVaultKeys.accessBundleMembers(orgId, projectId, id);
+  },
+  grantMemberList: (
+    orgId: string,
+    projectId: string,
+    target: TAgentVaultGrantTarget,
+    params?: TListAgentVaultMembersDTO
+  ) => [...agentVaultKeys.grantMembers(orgId, projectId, target), params] as const,
+  // Nested under grantMembers() so a grant invalidates the candidate list too.
+  availableGrantMemberList: (
+    orgId: string,
+    projectId: string,
+    target: TAgentVaultGrantTarget,
+    params?: TListAgentVaultMembersDTO
+  ) => [...agentVaultKeys.grantMembers(orgId, projectId, target), "available", params] as const,
   // Nested under accessBundle(), the prefix a grant or revoke invalidates, so either refetches it.
   accessBundleMemberCheck: (
     orgId: string,
@@ -216,6 +267,8 @@ export const agentVaultKeys = {
       ...agentVaultKeys.availableDelegationSubjects(orgId, projectId, machineIdentityId),
       params
     ] as const,
+  allowedApps: (orgId: string, projectId: string) =>
+    [...agentVaultKeys.all(orgId, projectId), "settings", "allowed-apps"] as const,
   sessionLogSettings: (orgId: string, projectId: string) =>
     [...agentVaultKeys.all(orgId, projectId), "settings", "session-logs"] as const,
   sessionLogHealth: (orgId: string, projectId: string) =>
@@ -268,6 +321,33 @@ export const useGetAgentVaultOauthAuthorization = (authorizationId: string) => {
     },
     // The provider popup can leave the Infisical tab in the background until authorization finishes.
     refetchIntervalInBackground: true
+  });
+};
+
+const EMPTY_MCP_REQUEST: TGetAgentVaultMcpAuthorizationRequestDTO = {
+  clientId: "",
+  redirectUri: "",
+  resource: ""
+};
+
+// Read in the approval page's beforeLoad too, so its project is known before anything that needs one renders.
+export const getAgentVaultMcpAuthorizationRequestQuery = (
+  orgId: string,
+  params: TGetAgentVaultMcpAuthorizationRequestDTO
+) => ({
+  queryKey: agentVaultKeys.mcpAuthorizationRequest(orgId, params),
+  queryFn: () => fetchAgentVaultMcpAuthorizationRequest(params),
+  // An unknown client or redirect URI will be refused again.
+  retry: false
+});
+
+export const useGetAgentVaultMcpAuthorizationRequest = (
+  params: TGetAgentVaultMcpAuthorizationRequestDTO | null
+) => {
+  const { currentOrg } = useOrganization();
+  return useQuery({
+    ...getAgentVaultMcpAuthorizationRequestQuery(currentOrg.id, params ?? EMPTY_MCP_REQUEST),
+    enabled: Boolean(params)
   });
 };
 
@@ -348,6 +428,38 @@ export const useListAvailableAgentVaultAccessBundleMembers = (
       return data;
     },
     enabled: enabled && Boolean(accessBundleId),
+    placeholderData: keepPreviousInProject(projectId)
+  });
+};
+
+const GRANT_TARGET_PATHS: Record<AgentVaultGrantTargetType, string> = {
+  [AgentVaultGrantTargetType.AccessBundle]: "access-bundles",
+  [AgentVaultGrantTargetType.Service]: "services",
+  [AgentVaultGrantTargetType.Skill]: "skills"
+};
+
+export const agentVaultGrantMembersPath = ({ type, id }: TAgentVaultGrantTarget) =>
+  `/api/v1/agent-vault/${GRANT_TARGET_PATHS[type]}/${id}/members`;
+
+export const useListAvailableAgentVaultGrantMembers = (
+  projectId: string,
+  target: TAgentVaultGrantTarget,
+  { limit = AVAILABLE_MEMBER_LIMIT, ...rest }: TListAgentVaultMembersDTO = {},
+  enabled = true
+) => {
+  const { currentOrg } = useOrganization();
+  const params = { ...rest, limit };
+
+  return useQuery({
+    queryKey: agentVaultKeys.availableGrantMemberList(currentOrg.id, projectId, target, params),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<{
+        members: TAgentVaultGrantCandidate[];
+        totalCount: number;
+      }>(`${agentVaultGrantMembersPath(target)}/available`, { params });
+      return data;
+    },
+    enabled: enabled && Boolean(target.id),
     placeholderData: keepPreviousInProject(projectId)
   });
 };
@@ -482,6 +594,29 @@ export const useListAgentVaultAccessBundleMembers = (
   });
 };
 
+// Those granted an access bundle, or a service or skill on its own. A service or skill lists only its own grants, not
+// those who reach it through a bundle.
+export const useListAgentVaultGrantMembers = (
+  projectId: string,
+  target: TAgentVaultGrantTarget,
+  params: TListAgentVaultMembersDTO = {}
+) => {
+  const { currentOrg } = useOrganization();
+
+  return useQuery({
+    queryKey: agentVaultKeys.grantMemberList(currentOrg.id, projectId, target, params),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<{
+        members: TAgentVaultGrantMember[];
+        totalCount: number;
+      }>(agentVaultGrantMembersPath(target), { params });
+      return data;
+    },
+    enabled: Boolean(target.id),
+    placeholderData: keepPreviousInProject(projectId)
+  });
+};
+
 type TAgentVaultAccessBundleList = {
   accessBundles: TAgentVaultAccessBundleListItem[];
   totalCount: number;
@@ -542,7 +677,7 @@ export const useListAgentVaultSessions = (
     ...options,
     queryKey: agentVaultKeys.sessionList(currentOrg.id, projectId, params),
     queryFn: async () => {
-      const { statuses, metadata, ...rest } = params ?? {};
+      const { statuses, sources, metadata, ...rest } = params ?? {};
       const metadataFilter = Object.entries(metadata ?? {}).map(
         ([key, value]) => `${key}=${value}`
       );
@@ -553,6 +688,7 @@ export const useListAgentVaultSessions = (
             ...rest,
             projectId,
             status: statuses?.length ? statuses.join(",") : undefined,
+            source: sources?.length ? sources.join(",") : undefined,
             metadata: metadataFilter.length ? metadataFilter : undefined
           },
           // The API reads a repeated metadata=key=value, not axios's default metadata[]=.
@@ -582,6 +718,33 @@ export const useListAgentVaultProxies = (
       const { data } = await apiRequest.get<TAgentVaultProxyList>("/api/v1/agent-vault/proxies", {
         params: { ...params, projectId }
       });
+      return data;
+    }
+  });
+};
+
+export type TAgentVaultMcpGatewayList = {
+  mcpGateways: TAgentVaultMcpGateway[];
+  totalCount: number;
+};
+
+export const useListAgentVaultMcpGateways = (
+  projectId: string,
+  params: TListAgentVaultMcpGatewaysDTO = {},
+  options?: Omit<UseQueryOptions<TAgentVaultMcpGatewayList>, "queryKey" | "queryFn">
+) => {
+  const { currentOrg } = useOrganization();
+
+  return useQuery({
+    refetchInterval: 30_000,
+    placeholderData: keepPreviousInProject(projectId),
+    ...options,
+    queryKey: agentVaultKeys.mcpGatewayList(currentOrg.id, projectId, params),
+    queryFn: async () => {
+      const { data } = await apiRequest.get<TAgentVaultMcpGatewayList>(
+        "/api/v1/agent-vault/mcp-gateways",
+        { params: { ...params, projectId } }
+      );
       return data;
     }
   });
@@ -1046,10 +1209,6 @@ export const useListAllAgentVaultServicesRequiringSetup = (
     enabled
   });
 };
-
-// The services in bundles granted to the caller that still need their personal values, for the sidebar and banners.
-export const useListGrantedAgentVaultServicesRequiringSetup = (projectId: string) =>
-  useListAgentVaultServices(projectId, { requiresSetup: true, granted: true, limit: 1 });
 
 export const useGetAgentVaultService = (projectId: string, serviceId: string) => {
   const { currentOrg } = useOrganization();

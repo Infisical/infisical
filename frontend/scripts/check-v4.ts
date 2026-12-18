@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { SELECT_OPTION_LIMIT, selectsOverLimit } from "./check-v4-select-options";
+
 export type V4Check = {
   id: string;
   /** The Cipher rule this check enforces. */
@@ -21,20 +23,6 @@ export type V4Check = {
   source?: (text: string, file: string) => readonly { index: number; text: string }[];
 };
 
-/**
- * Modules allowed to spell the /v4 prefix: the v4 link helpers and path registries. Moving v4 to
- * the root changes these, the route definitions and the resolver in src/helpers/v4Bridge.ts, which
- * sits outside the scanned folders.
- */
-const v4PathModules = [
-  "src/pages/v4/links.ts",
-  "src/pages/v4/auth/paths.ts",
-  "src/pages/v4/access/links.ts",
-  "src/pages/v4/liveReady.ts",
-  "src/pages/v4/resolveV4Href.ts"
-];
-const isRouteDefinition = (file: string) =>
-  file.endsWith("/route.tsx") || file === "src/routes.ts" || file === "src/pages/v4/routes.ts";
 const isCss = (file: string) => file.endsWith(".css");
 const isMarkup = (file: string) => /\.tsx?$/.test(file);
 const isAuthored = (file: string) => file.startsWith("src/pages/v4/");
@@ -522,43 +510,6 @@ const braceEnd = (text: string, open: number) => {
   return text.length;
 };
 
-const definitionOf = (text: string, name: string) => {
-  const start = text.search(new RegExp(`(?:const|let|function)\\s+${name}\\b`));
-  if (start < 0) return "";
-  let depth = 0;
-  for (let index = start; index < text.length; index += 1) {
-    const char = text[index];
-    if (char === '"' || char === "'" || char === "`") {
-      let end = index + 1;
-      while (end < text.length && text[end] !== char) end += text[end] === "\\" ? 2 : 1;
-      index = end;
-    } else if (char === "{" || char === "(" || char === "[") depth += 1;
-    else if (char === "}" || char === ")" || char === "]") {
-      depth -= 1;
-      if (depth === 0 && /^\s*(?:;|\n)/.test(text.slice(index + 1, index + 3)))
-        return text.slice(start, index + 1);
-    } else if (char === ";" && depth === 0) return text.slice(start, index);
-  }
-  return text.slice(start);
-};
-
-const navigationCall =
-  /\b(?:navigate|go)\s*\(|\brouter\.(?:navigate|push|history)\b|\bhistory\.push\s*\(|\bwindow\.location\b/;
-
-/** onRowActivate handlers that navigate, inline or through a function defined in the same file. */
-export const navigatingRowActivations = (text: string) =>
-  [...text.matchAll(/\bonRowActivate=\{/g)].flatMap((match) => {
-    const open = (match.index ?? 0) + match[0].length - 1;
-    const value = text.slice(open + 1, braceEnd(text, open));
-    const called = [...value.matchAll(/(?:^\s*|\b)([A-Za-z_$][\w$]*)\s*(?:\(|$)/g)].map(
-      (call) => call[1]
-    );
-    const bodies = [value, ...called.map((name) => definitionOf(text, name))];
-    return bodies.some((body) => navigationCall.test(body))
-      ? [{ index: match.index ?? 0, text: `onRowActivate={${value.trim().split("\n")[0]}}` }]
-      : [];
-  });
-
 const compactVariant = /\svariant=(?:"compact"|\{\s*["'`]compact["'`]\s*\})/;
 
 /** A Pagination rendered right after a DataTable instead of in its pagination slot, or a slot Pagination that is not compact. */
@@ -731,7 +682,6 @@ export const unscopedSubjects = (selector: string): string[] =>
   });
 
 const routeDeclaration = /createFileRoute\(\s*["'`]([^"'`]+)["'`]\s*\)/;
-const fullReadiness = /readiness:\s*["']full["']/;
 const importSpecifier = /(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s*)["']([^"']+)["']/gm;
 const notPortedCall =
   /\bnotPorted\(\s*(?:(["'`])((?:(?!\1)[^\n])*)\1|([^()\n]*(?:\([^()\n]*\)[^()\n]*)*))/g;
@@ -749,7 +699,7 @@ const resolveImport = (from: string, specifier: string, known: Set<string>) => {
 };
 
 let fullRouteOwners: Map<string, string> | undefined;
-/** The first readiness full route whose page imports this file, directly or through other v4 modules. */
+/** The first route whose page imports this file, directly or through other v4 modules. */
 const fullRouteOf = (file: string) => {
   if (!fullRouteOwners) {
     const files = walk("src/pages/v4").filter(isMarkup);
@@ -773,7 +723,7 @@ const fullRouteOf = (file: string) => {
       .forEach((routeFile) => {
         const text = read(routeFile);
         const route = text.match(routeDeclaration)?.[1];
-        if (!route || !fullReadiness.test(text)) return;
+        if (!route) return;
         const seen = new Set([routeFile]);
         const queue = [routeFile];
         while (queue.length) {
@@ -884,6 +834,72 @@ export const handBuiltDocsLinks = (text: string) => {
     )
     .map((match) => ({ index: match.index ?? 0, text: match[0] }));
   return [...links, ...calls, ...labels];
+};
+
+/** The text of the expression that starts at start, up to the comma or bracket that closes it. */
+const expressionAt = (text: string, start: number) => {
+  let depth = 0;
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === "(" || char === "{" || char === "[") depth += 1;
+    else if (char === ")" || char === "}" || char === "]") {
+      if (depth === 0) return text.slice(start, index);
+      depth -= 1;
+    } else if (char === "," && depth === 0) return text.slice(start, index);
+  }
+  return text.slice(start);
+};
+
+/** Blanks tooltip and hover card content, which is not part of the cell's own layout. */
+const withoutOverlays = (cell: string) => {
+  let out = cell.replace(/<HoverCardContent\b[\s\S]*?<\/HoverCardContent>/g, (found) =>
+    " ".repeat(found.length)
+  );
+  for (const match of cell.matchAll(/\bcontent=\{/g)) {
+    const start = (match.index ?? 0) + match[0].length;
+    const { length } = expressionAt(cell, start);
+    out = out.slice(0, start) + " ".repeat(length) + out.slice(start + length);
+  }
+  return out;
+};
+
+/** The JSX opening tag that holds the attribute at index. */
+const tagAround = (text: string, index: number) => {
+  const open = text.lastIndexOf("<DataTable", index);
+  if (open < 0) return "";
+  const name = open + "<DataTable".length;
+  const props = text[name] === "<" ? text.indexOf(">", name) + 1 : name;
+  return text.slice(open, jsxTagEnd(text, props));
+};
+
+/** The spans of the statements typed as DataTableColumn arrays, so a render in a form step or a menu is left alone. */
+const columnArrays = (text: string) =>
+  [...text.matchAll(/DataTableColumn<[^;]*?\[\]/g)].map((match) => {
+    const start = (match.index ?? 0) + match[0].length;
+    let depth = 0;
+    let end = start;
+    while (end < text.length && (depth > 0 || text[end] !== ";")) {
+      if ("([{".includes(text[end])) depth += 1;
+      else if (")]}".includes(text[end])) depth -= 1;
+      if (depth < 0) break;
+      end += 1;
+    }
+    return { start, end };
+  });
+
+const stackedTableCells = (text: string) => {
+  if (!text.includes("DataTable")) return [];
+  const arrays = columnArrays(text);
+  const stacks = [...text.matchAll(/\brender:\s*/g)].flatMap((match) => {
+    const start = (match.index ?? 0) + match[0].length;
+    if (!arrays.some((array) => start > array.start && start < array.end)) return [];
+    const stack = withoutOverlays(expressionAt(text, start)).match(/<Stack\b|\bflex-col\b/);
+    return stack ? [{ index: start + (stack.index ?? 0), text: stack[0] }] : [];
+  });
+  const heights = [...text.matchAll(/\browHeight=\{[^}]*\}/g)]
+    .filter((match) => !/\bvirtual\b(?!=\{false\})/.test(tagAround(text, match.index ?? 0)))
+    .map((match) => ({ index: match.index ?? 0, text: match[0] }));
+  return [...stacks, ...heights];
 };
 
 export const v4Checks: readonly V4Check[] = [
@@ -1170,12 +1186,29 @@ export const v4Checks: readonly V4Check[] = [
     ]
   },
   {
-    id: "row-activate-navigates",
-    rule: "row-navigation-link",
+    id: "row-activate",
+    rule: "row-button",
     message:
-      "A row that navigates puts RowLink in its primary cell. onRowActivate is for opening a sheet or dialog in place; navigating from it loses new tab, copy link and the named link screen readers meet.",
+      "A row that opens a sheet or dialog puts RowButton (ui/row-link) in its primary cell and drops onRowActivate: the button names the action for the keyboard and screen readers, covers the row, keeps the default cursor and shows the expand glyph on hover and focus. A row that opens a page uses RowLink.",
     appliesTo: isComposition,
-    source: navigatingRowActivations
+    markup: [/\bonRowActivate=\{/g]
+  },
+  {
+    id: "row-affordance-override",
+    rule: "row-affordance-from-cipher",
+    message:
+      "What a row click does is signalled by Cipher alone: the chevron and pointer of RowLink, the expand glyph and default cursor of RowButton. A page stylesheet never restyles them or sets a cursor on a table row.",
+    appliesTo: (file) => isPage(file) && isCss(file),
+    cssBlock: (selector, body) => {
+      if (
+        /\[data-(?:row-link-chevron|row-button-glyph|row-button|row-button-host|activatable)\b/.test(
+          selector
+        )
+      )
+        return [selector.trim()];
+      if (!/(?:^|[\s,>+~(])tr\b/.test(selector)) return [];
+      return [...body.matchAll(/(?:^|;|\n)\s*(cursor\s*:[^;]+)/g)].map((match) => match[1].trim());
+    }
   },
   {
     id: "pagination-outside-frame",
@@ -1211,25 +1244,10 @@ export const v4Checks: readonly V4Check[] = [
     source: actionFeedbackInStatus
   },
   {
-    id: "v4-path-literal",
-    rule: "v4-path-helper",
-    message:
-      "Build v4 links through the v4 path helpers, not a literal /v4 path, so moving v4 to the root at launch changes one module. Route definitions and the modules in v4PathModules may spell the prefix.",
-    appliesTo: (file) =>
-      isMarkup(file) &&
-      file.startsWith("src/pages/v4/") &&
-      !isRouteDefinition(file) &&
-      !v4PathModules.includes(file),
-    markup: [
-      /(?<!\bfrom\s*:\s*|\bgetRouteApi\(\s*)(["'`])\/v4(?=\/|\?|#|\$\{|\1)/g,
-      /\/\^?\\\/v4(?![\w-])/g
-    ]
-  },
-  {
     id: "not-ported",
-    rule: "full-readiness-parity",
+    rule: "not-ported-gate",
     message:
-      "A route marked readiness full gates a feature as not ported. Port the feature. notPorted (pages/v4/not-ported.ts) is the only way to express such a gate and every one blocks full readiness; known gates live in the baseline so later batches shrink it.",
+      "A page gates a feature as not ported. Port the feature. notPorted (pages/v4/not-ported.ts) is the only way to express such a gate; known gates live in the baseline so later batches shrink it.",
     appliesTo: (file) =>
       isMarkup(file) && isAuthored(file) && file !== "src/pages/v4/not-ported.ts",
     source: notPortedGates
@@ -1260,6 +1278,21 @@ export const v4Checks: readonly V4Check[] = [
     markup: [
       /(?<![=$\w])\{\s*(?:[A-Z][A-Z_]*_MAP\[[^\]]+\]\??\.name|identityAuthToNameMap\[[^\]]+\]|(?:destinationNameOf|appName|appConnectionName|authMethodName)\([^()]*\))\s*\}/g
     ]
+  },
+  {
+    id: "select-option-count",
+    rule: "select-or-combobox",
+    message: `A Select holds at most ${SELECT_OPTION_LIMIT} options written out in source. Past that, or when the options come from data (an API response, props, a spec), use Combobox so people can search. A shared field renderer that receives options picks with OptionSelect (pages/v4/components/option-select.tsx). A list built from data that can never pass the limit takes v4-check-ignore select-option-count with the reason.`,
+    appliesTo: (file) => isAuthored(file) && file.endsWith(".tsx"),
+    source: selectsOverLimit
+  },
+  {
+    id: "table-row-lines",
+    rule: "table-row-heights",
+    message:
+      "A table row is one line (40px) or a value over one secondary line (53px), the same for every row of the table. Do not stack lines inside a column's render or set rowHeight to make room: give the column secondary for the second line and media for a leading icon. rowHeight belongs only to a virtual table whose scroll math needs the number.",
+    appliesTo: (file) => isAuthored(file) && file.endsWith(".tsx"),
+    source: stackedTableCells
   }
 ];
 

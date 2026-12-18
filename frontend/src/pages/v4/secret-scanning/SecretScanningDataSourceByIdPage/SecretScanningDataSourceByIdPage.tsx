@@ -14,6 +14,7 @@ import { Tabs } from "@infisical/cipher/ui/tabs";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionSecretScanningDataSourceActions,
   ProjectPermissionSecretScanningFindingActions,
@@ -33,7 +34,7 @@ import type { TSecretScanningDataSource } from "@app/hooks/api/secretScanningV2/
 
 import { useProjectPermission } from "../../access/permissions";
 import { failed, toast } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
@@ -93,7 +94,17 @@ const DataSource = ({ dataSource }: { dataSource: TSecretScanningDataSource }) =
           onDeleted={() => go(orgHref(orgId, "/secret-scanning/data-sources"))}
         />
       );
-    if (!canReadFindings) return <AccessRestricted requirement="Read findings" />;
+    if (!canReadFindings)
+      return (
+        <AccessRestricted
+          missing={[
+            projectPermission(
+              ProjectPermissionSecretScanningFindingActions.Read,
+              ProjectPermissionSub.SecretScanningFindings
+            )
+          ]}
+        />
+      );
     return (
       <FindingsTable
         projectId={dataSource.projectId}
@@ -195,11 +206,20 @@ const Guarded = ({ dataSource }: { dataSource: TSecretScanningDataSource }) => {
       ProjectPermissionSub.SecretScanningDataSources
     )
   )
-    return <AccessRestricted requirement="Read data sources" />;
+    return (
+      <AccessRestricted
+        missing={[
+          projectPermission(
+            ProjectPermissionSecretScanningDataSourceActions.Read,
+            ProjectPermissionSub.SecretScanningDataSources
+          )
+        ]}
+      />
+    );
   return <DataSource dataSource={dataSource} />;
 };
 
-export const SecretScanningDataSourceByIdPage = () => {
+const SecretScanningDataSourceByIdPageContent = () => {
   const { type, dataSourceId } = useParams({ from: route });
   const { data: dataSource, isPending } = useV4Adapter("secretScanning").useDataSource({
     type: type as SecretScanningDataSource,
@@ -216,3 +236,10 @@ export const SecretScanningDataSourceByIdPage = () => {
     );
   return <Guarded dataSource={dataSource} />;
 };
+
+export const SecretScanningDataSourceByIdPage = () => (
+  <>
+    <PageTitle title="Secret Scanning Data Source" />
+    <SecretScanningDataSourceByIdPageContent />
+  </>
+);

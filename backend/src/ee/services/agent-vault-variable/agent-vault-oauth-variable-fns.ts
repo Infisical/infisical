@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 
 import { hashAccessToken } from "../agent-vault-oauth/agent-vault-oauth-token-fns";
 import {
@@ -94,7 +94,8 @@ export const isOauthVariableSignInChanged = (
   after: TAgentVaultOauthVariableSettings
 ) => OAUTH_VARIABLE_SIGN_IN_FIELDS.some((field) => before[field] !== after[field]);
 
-// The settings a stored client secret belongs to. While none of them change, the secret is still the client's.
+// The settings a stored client secret belongs to: the client, and the token endpoint it is sent to. While none of them
+// change, the secret is still the client's and only goes where it went before.
 const OAUTH_VARIABLE_CLIENT_FIELDS = [
   "clientId",
   "tokenEndpoint",
@@ -102,10 +103,18 @@ const OAUTH_VARIABLE_CLIENT_FIELDS = [
   "registration"
 ] as const satisfies readonly (keyof TAgentVaultOauthVariableSettings)[];
 
+// Where a discovered provider's token endpoint is found, so for a provider not set up by hand these count too.
+const OAUTH_VARIABLE_DISCOVERY_FIELDS = [
+  "serverUrl",
+  "issuer"
+] as const satisfies readonly (keyof TAgentVaultOauthVariableSettings)[];
+
 export const isOauthVariableClientChanged = (
   before: TAgentVaultOauthVariableSettings,
   after: TAgentVaultOauthVariableSettings
-) => OAUTH_VARIABLE_CLIENT_FIELDS.some((field) => before[field] !== after[field]);
+) =>
+  OAUTH_VARIABLE_CLIENT_FIELDS.some((field) => before[field] !== after[field]) ||
+  (!after.tokenEndpoint && OAUTH_VARIABLE_DISCOVERY_FIELDS.some((field) => before[field] !== after[field]));
 
 /**
  * The issuer a variable set up by hand records on its sign-in and connection: the one sent, or else the origin of its

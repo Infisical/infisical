@@ -19,6 +19,7 @@ import {
 import { Badge, Count } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card, CardLink } from "@infisical/cipher/ui/card";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import {
   Dialog,
@@ -43,7 +44,6 @@ import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowLink } from "@infisical/cipher/ui/row-link";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -62,13 +62,14 @@ import { Navigate, useNavigate, useParams } from "@tanstack/react-router";
 import { format, formatDistanceToNowStrict } from "date-fns";
 import { LayoutGridIcon, ListIcon, StarIcon } from "lucide-react";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgPermissionActions,
   OrgPermissionAdminConsoleAction,
   OrgPermissionProjectActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
-import { hasProjectTemplates, urlSlugToProjectType } from "@app/helpers/project";
+import { getProjectTitle, hasProjectTemplates, urlSlugToProjectType } from "@app/helpers/project";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import { INTERNAL_KMS_KEY_ID } from "@app/hooks/api/kms/types";
 import {
@@ -110,8 +111,10 @@ const LIST_ONLY = "Disabled across All Project view.";
 const homeRoute = (type: ProjectType) => {
   if (type === ProjectType.KMS)
     return v4Path("/organizations/$orgId/projects/kms/$projectId/overview");
+  if (type === ProjectType.InfraManager)
+    return v4Path("/organizations/$orgId/projects/infra-management/$projectId/stacks");
   if (type === ProjectType.AgentVault)
-    return v4Path("/organizations/$orgId/projects/agent-vault/$projectId/sessions");
+    return v4Path("/organizations/$orgId/projects/agent-vault/$projectId");
   return v4Path("/organizations/$orgId/projects/secret-management/$projectId/overview");
 };
 
@@ -953,14 +956,12 @@ const TemplateField = ({
   return (
     <Field
       label="Project template"
-      description={
-        disabledReason || "Provisions the project with the template's environments and roles."
-      }
+      description="Provisions the project with the template's environments and roles."
       wide
     >
-      <Select
+      <Combobox
         label="Project template"
-        disabled={Boolean(disabledReason)}
+        disabledReason={disabledReason}
         options={
           ofType.length
             ? ofType.map((template) => ({ value: template.name, label: template.name }))
@@ -1160,6 +1161,7 @@ const ProjectTypeContent = ({
   );
   return (
     <AccessFrame>
+      <PageTitle title={`${getProjectTitle(projectType)} Projects`} />
       <Stack gap={24}>
         <PageHeader
           title={productOf(projectType).label}
@@ -1186,14 +1188,15 @@ const ProjectTypeContent = ({
 };
 
 export const ProjectTypePage = () => {
-  const { orgId, type } = useParams({ from: "/v4/organizations/$orgId/projects/$type/" });
+  const { orgId, type } = useParams({ from: "/organizations/$orgId/projects/$type/" });
   const projectType = urlSlugToProjectType(type);
   if (!projectType)
     return <Navigate replace to={v4Path("/organizations/$orgId/projects")} params={{ orgId }} />;
   if (
     projectType !== ProjectType.SecretManager &&
     projectType !== ProjectType.KMS &&
-    projectType !== ProjectType.AgentVault
+    projectType !== ProjectType.AgentVault &&
+    projectType !== ProjectType.InfraManager
   )
     return (
       <Navigate

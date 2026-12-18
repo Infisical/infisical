@@ -45,6 +45,7 @@ import { useParams } from "@tanstack/react-router";
 import { BanIcon, MailIcon, UserCheckIcon } from "lucide-react";
 
 import {
+  OrgPermissionAuditLogsActions,
   OrgPermissionGroupActions,
   OrgPermissionMemberActions,
   OrgPermissionSubjects
@@ -65,7 +66,14 @@ import { useGo } from "../navigation";
 import { useOrgId, useOrgPermission } from "../permissions";
 import { formatDateTime, orgRoleName, orgRoleSlug } from "../roles";
 import { failed, saved, toast } from "../toast";
-import { AccessRestricted, EditDetailsButton, ListToolbar, usePagedList, RESTRICTED } from "../ui";
+import {
+  AccessRestricted,
+  EditDetailsButton,
+  ListToolbar,
+  usePagedList,
+  RESTRICTED,
+  orgPermission
+} from "../ui";
 import { useCustomRoleGate } from "./custom-role-gate";
 import { Dash, MetadataBadges, VerifiedMark } from "./detail-parts";
 import { type InviteLink, InviteUsersSheet } from "./invite-users-sheet";
@@ -285,7 +293,8 @@ const MemberAuditLogs = ({ userId }: { userId: string }) => {
   const { data: plan } = useV4Adapter("auditLogs").usePlan(orgId);
   if (
     !plan?.auditLogs ||
-    !permission.can(OrgPermissionMemberActions.Read, OrgPermissionSubjects.Member)
+    !permission.can(OrgPermissionMemberActions.Read, OrgPermissionSubjects.Member) ||
+    !permission.can(OrgPermissionAuditLogsActions.Read, OrgPermissionSubjects.AuditLogs)
   )
     return null;
   return <AuditLogsTab actorId={userId} />;
@@ -293,7 +302,7 @@ const MemberAuditLogs = ({ userId }: { userId: string }) => {
 
 export const OrgMemberDetail = () => {
   const scope = useOrgPageScope();
-  const { membershipId } = useParams({ from: "/v4/organizations/$orgId/members/$membershipId" });
+  const { membershipId } = useParams({ from: "/organizations/$orgId/members/$membershipId" });
   const access = useV4Adapter("access");
   const orgId = useOrgId();
   const go = useGo();
@@ -314,7 +323,11 @@ export const OrgMemberDetail = () => {
   const back = () => go(backHref);
   if (permissionPending || isPending) return <Loader size="page" label="Loading user" />;
   if (!permission.can(OrgPermissionMemberActions.Read, OrgPermissionSubjects.Member))
-    return <AccessRestricted requirement="read Member" />;
+    return (
+      <AccessRestricted
+        missing={[orgPermission(OrgPermissionMemberActions.Read, OrgPermissionSubjects.Member)]}
+      />
+    );
   if (!membership)
     return (
       <EmptyState

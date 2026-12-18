@@ -32,7 +32,13 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { useOrgId, useOrgPermission, useProjectPermission } from "../access/permissions";
 import { failed, saved } from "../access/toast";
-import { AccessRestricted, RESTRICTED, type Sort } from "../access/ui";
+import {
+  AccessRestricted,
+  RESTRICTED,
+  type Sort,
+  orgPermission,
+  projectPermission
+} from "../access/ui";
 import { copyText } from "../clipboard";
 import { ProviderLabel, providerMedia } from "../components/provider-label";
 import { usePageSize } from "../components/use-page-size";
@@ -103,6 +109,10 @@ const useScopePermission = (scope: AppConnectionsScope) => {
       );
     return {
       isPending: org.isPending,
+      missing: orgPermission(
+        OrgPermissionAppConnectionActions.Read,
+        OrgPermissionSubjects.AppConnections
+      ),
       canRead: can(OrgPermissionAppConnectionActions.Read),
       canCreate: can(OrgPermissionAppConnectionActions.Create),
       canEdit: (id: string) => can(OrgPermissionAppConnectionActions.Edit, id),
@@ -118,6 +128,10 @@ const useScopePermission = (scope: AppConnectionsScope) => {
     );
   return {
     isPending: project.isPending,
+    missing: projectPermission(
+      ProjectPermissionAppConnectionActions.Read,
+      ProjectPermissionSub.AppConnections
+    ),
     canRead: can(ProjectPermissionAppConnectionActions.Read),
     canCreate: can(ProjectPermissionAppConnectionActions.Create),
     canEdit: (id: string) => can(ProjectPermissionAppConnectionActions.Edit, id),
@@ -493,8 +507,7 @@ export const AppConnectionsTable = ({
     sort
   });
 
-  if (!access.isPending && !access.canRead)
-    return <AccessRestricted requirement="read app connections" />;
+  if (!access.isPending && !access.canRead) return <AccessRestricted missing={[access.missing]} />;
 
   const current = Math.min(page, Math.max(1, Math.ceil(visible.length / pageSize)));
   const createBlock = access.canCreate ? undefined : RESTRICTED;

@@ -13,6 +13,7 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgKmipServerPermissionActions,
   OrgPermissionSubjects
@@ -22,7 +23,7 @@ import type { TKmipServer } from "@app/hooks/api/kmipServers/types";
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { formatDate } from "../../access/roles";
 import { toast } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, orgPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { useGo } from "../../links";
@@ -30,7 +31,7 @@ import { CreateKmipServerDialog } from "./create-server-dialog";
 import { DeleteKmipServerDialog } from "./server-dialogs";
 import { KMIP_SERVER_DOCS, kmipLinks } from "./shared";
 
-export const KmipServersPage = () => {
+const KmipServersPageContent = () => {
   const orgId = useOrgId();
   const go = useGo();
   const kmip = useV4Adapter("kmip");
@@ -49,7 +50,17 @@ export const KmipServersPage = () => {
   const [deleting, setDeleting] = useState<TKmipServer>();
 
   if (permissionPending) return <Loader size="page" label="Loading KMIP servers" />;
-  if (!canList) return <AccessRestricted requirement="list KMIP servers" />;
+  if (!canList)
+    return (
+      <AccessRestricted
+        missing={[
+          orgPermission(
+            OrgKmipServerPermissionActions.ListKmipServers,
+            OrgPermissionSubjects.KmipServer
+          )
+        ]}
+      />
+    );
 
   const canCreate = permission.can(
     OrgKmipServerPermissionActions.CreateKmipServers,
@@ -178,3 +189,10 @@ export const KmipServersPage = () => {
     </TooltipProvider>
   );
 };
+
+export const KmipServersPage = () => (
+  <>
+    <PageTitle title="KMIP servers" />
+    <KmipServersPageContent />
+  </>
+);

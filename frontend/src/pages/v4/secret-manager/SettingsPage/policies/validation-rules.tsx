@@ -14,6 +14,7 @@ import {
 } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import {
   DropdownMenu,
@@ -27,6 +28,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { MultiSelect } from "@infisical/cipher/ui/multi-select";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
@@ -346,7 +348,7 @@ const RuleForm = ({
                   name="environment"
                   render={({ field: { value, onChange } }) => (
                     <Field label="Environment" wide>
-                      <Select
+                      <Combobox
                         label="Environment"
                         value={value ?? ALL_ENVIRONMENTS}
                         options={environments}
@@ -481,19 +483,15 @@ export const ValidationRulesSection = ({
       primary: true,
       grow: true,
       text: (rule) => rule.name,
-      render: (rule) => (
-        <Stack gap={0} align="start">
-          <Button
-            variant="link"
-            underline="hover"
-            disabledReason={permissions.canEdit ? undefined : RESTRICTED}
-            onClick={() => openEdit(rule)}
-          >
+      render: (rule) =>
+        permissions.canEdit ? (
+          <RowButton onClick={() => openEdit(rule)}>{rule.name}</RowButton>
+        ) : (
+          <Button variant="link" underline="hover" disabledReason={RESTRICTED}>
             {rule.name}
           </Button>
-          {rule.description && <span className={styles.secondary}>{rule.description}</span>}
-        </Stack>
-      )
+        ),
+      secondary: (rule) => rule.description
     },
     {
       id: "type",
@@ -557,7 +555,6 @@ export const ValidationRulesSection = ({
           loading={isPending}
           getRowId={(rule) => rule.id}
           rowLabel={(rule) => rule.name}
-          onRowActivate={permissions.canEdit ? openEdit : undefined}
           empty={<EmptyState size="sm" title="No validation rules" />}
           rowActions={{
             inline: [
@@ -603,7 +600,7 @@ export const ValidationRulesSection = ({
           </SheetBody>
           <SheetFooter>
             <SheetClose asChild>
-              <Button variant="outline">Cancel</Button>
+              <Button variant="ghost">Cancel</Button>
             </SheetClose>
             <Button type="submit" form={formId} loading={formPending}>
               {sheet?.mode === "edit" ? "Save changes" : "Create rule"}

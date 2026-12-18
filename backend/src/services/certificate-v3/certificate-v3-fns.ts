@@ -15,6 +15,13 @@ import {
 import { AWS_ACM_CERTIFICATE_VALIDITY_DAYS } from "../certificate-authority/aws-acm-public-ca/aws-acm-public-ca-certificate-authority-enums";
 import { CaType } from "../certificate-authority/certificate-authority-enums";
 import { createDistinguishedName } from "../certificate-authority/certificate-authority-fns";
+import { validateGcpCasIssuanceInputs } from "../certificate-authority/gcp-cas/gcp-cas-certificate-authority-fns";
+import { validateGoDaddyIssuanceInputs } from "../certificate-authority/godaddy/godaddy-certificate-authority-validators";
+import {
+  ZEROSSL_VALIDITY_DAYS_200,
+  ZEROSSL_VALIDITY_DAYS_90
+} from "../certificate-authority/zerossl/zerossl-certificate-authority-enums";
+import { validateZeroSslIssuanceInputs } from "../certificate-authority/zerossl/zerossl-certificate-authority-validators";
 import {
   ACME_SAN_TYPES,
   CertExtendedKeyUsageType,
@@ -24,6 +31,7 @@ import {
 } from "../certificate-common/certificate-constants";
 import {
   buildSubjectOverrideForCsr,
+  extractAlgorithmsFromCSR,
   extractCertificateRequestFromCSR
 } from "../certificate-common/certificate-csr-utils";
 import {
@@ -69,10 +77,18 @@ export const describeExternalCaValidityRetry = ({
     const days = AWS_ACM_CERTIFICATE_VALIDITY_DAYS;
     return `Remove them and pass ttl "${days}d"${profileDefaultTtlDays === days ? useDefault : ""}. AWS Certificate Manager issues every certificate for ${days} days.`;
   }
+  if (caType === CaType.ZEROSSL) {
+    const validDefaults =
+      profileDefaultTtlDays === ZEROSSL_VALIDITY_DAYS_90 || profileDefaultTtlDays === ZEROSSL_VALIDITY_DAYS_200;
+    return `Remove them and pass ttl "${ZEROSSL_VALIDITY_DAYS_90}d" or "${ZEROSSL_VALIDITY_DAYS_200}d"${validDefaults ? useDefault : ""}. ZeroSSL only supports exact ${ZEROSSL_VALIDITY_DAYS_90}d or ${ZEROSSL_VALIDITY_DAYS_200}d validity periods.`;
+  }
   if (caType === CaType.ADCS) {
+    return `Remove them. Microsoft ADCS takes the validity from its certificate template.`;
+  }
+  if (caType === CaType.AZURE_AD_CS) {
     return profileDefaultTtlDays
-      ? `Remove them. Microsoft ADCS takes the validity from its certificate template.`
-      : `Remove them and pass ttl. Microsoft ADCS takes the validity from its certificate template, so it doesn't apply the ttl.`;
+      ? `Remove them to use the profile's default TTL, or replace them with ttl. The Azure ADCS CA applies either only if it has custom validity periods turned on, and otherwise takes the validity from its certificate template.`
+      : `Remove them to let the certificate template set the validity, or replace them with ttl if the Azure ADCS CA has custom validity periods turned on.`;
   }
   return `Remove them and pass ttl${profileDefaultTtlDays ? useDefault : ""}.`;
 };
@@ -244,8 +260,11 @@ export const applyIssuerNameOverride = (
       }
     : csrRequest;
 
-export const formatIssuerAltNames = (issuerNameOverride: TIssuerNameOverride | undefined) =>
-  issuerNameOverride?.altNames.map((altName) => altName.value).join(",");
+// The SANs the internal CA signs instead of the CSR's: the request's when set, else the issuer override's.
+export const resolveSignedAltNameEntries = (
+  altNameEntries: TAltNameEntry[] | undefined,
+  issuerNameOverride: TIssuerNameOverride | undefined
+) => altNameEntries ?? issuerNameOverride?.altNames;
 
 export const buildIssuanceSubject = (
   csr: string,
@@ -417,4 +436,57 @@ export const parseExtendedKeyUsages = (extendedKeyUsages: unknown): CertExtended
   }
 
   return raw.map((u) => normalize(u)).filter((u): u is CertExtendedKeyUsageType => u !== null);
+};
+
+type TExternalCaIssuancePreflightInput = {
+  keyAlgorithm?: string | null;
+  altNames?: { type: CertSubjectAlternativeNameType; value: string }[];
+  commonName?: string | null;
+  ttl?: string | null;
+};
+
+const EXTERNAL_CA_ISSUANCE_INPUT_VALIDATORS: Record<
+  CaType,
+  ((input: TExternalCaIssuancePreflightInput) => void) | null
+> = {
+  [CaType.INTERNAL]: null,
+  [CaType.ACME]: null,
+  [CaType.AZURE_AD_CS]: null,
+  [CaType.AWS_PCA]: null,
+  [CaType.ADCS]: null,
+  [CaType.DIGICERT]: null,
+  [CaType.VENAFI_TPP]: null,
+  [CaType.AWS_ACM_PUBLIC_CA]: null,
+  [CaType.GODADDY]: validateGoDaddyIssuanceInputs,
+  [CaType.ZEROSSL]: validateZeroSslIssuanceInputs,
+  [CaType.GCP_CAS]: validateGcpCasIssuanceInputs
+};
+
+export const validateExternalCaIssuanceInputs = (
+  caType: CaType | undefined,
+  {
+    csr,
+    keyAlgorithm,
+    altNames,
+    commonName,
+    ttl
+  }: {
+    csr?: string | null;
+    keyAlgorithm?: string | null;
+    altNames?: { type: CertSubjectAlternativeNameType; value: string }[];
+    commonName?: string | null;
+    ttl?: string | null;
+  }
+) => {
+  if (!caType) return;
+  const validator = EXTERNAL_CA_ISSUANCE_INPUT_VALIDATORS[caType];
+  if (!validator) return;
+
+  const csrDerived = csr ? extractCertificateRequestFromCSR(csr) : undefined;
+  validator({
+    keyAlgorithm: csr ? extractAlgorithmsFromCSR(csr).keyAlgorithm : keyAlgorithm,
+    altNames: csrDerived?.subjectAlternativeNames ?? altNames,
+    commonName: csrDerived?.commonName ?? commonName,
+    ttl
+  });
 };

@@ -682,7 +682,7 @@ export const ProviderChooserDialog = ({
         </RadioGroup>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
+            <Button variant="ghost">Cancel</Button>
           </DialogClose>
           <Button
             loading={pending}

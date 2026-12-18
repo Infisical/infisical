@@ -1,13 +1,7 @@
 import { createMongoAbility } from "@casl/ability";
 
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
-import {
-  ApprovalPolicyScope,
-  ApprovalPolicyType,
-  ApproverType,
-  EnforcementLevel,
-  type TApprovalPolicy
-} from "@app/hooks/api/approvalPolicies/types";
+import { EnforcementLevel, type TApprovalPolicy } from "@app/hooks/api/approvalPolicies/types";
 import { CertificateRequestStatus } from "@app/hooks/api/certificates/enums";
 import { PkiAlertEventTypeV2, type TPkiAlertV2 } from "@app/hooks/api/pkiAlertsV2/types";
 import type {
@@ -25,11 +19,14 @@ import type { PkiApplicationsAdapter } from "./contract";
 import { enrollmentDemo } from "./demo-enrollment";
 import {
   DEMO_PROJECT_ID,
+  DEMO_USER_ID,
+  demoApplicationPolicies,
   demoApplications,
   demoCertificateRequests,
   demoMember,
   demoMembers,
   demoMemberSeeds,
+  demoPolicyApplication,
   demoProfiles,
   demoProfileSlugs
 } from "./demo-store";
@@ -124,96 +121,6 @@ const syncs = createFixtureStore<TPkiSync[]>([
   )
 ]);
 
-const policies = createFixtureStore<TApprovalPolicy[]>([
-  {
-    id: "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e71",
-    projectId: DEMO_PROJECT_ID,
-    name: "Production TLS review",
-    maxRequestTtl: "7d",
-    type: ApprovalPolicyType.CertRequest,
-    conditions: { version: 1, conditions: [{ profileNames: ["tls-server"] }] },
-    constraints: { version: 1, constraints: {} },
-    steps: [
-      {
-        name: "Security review",
-        requiredApprovals: 1,
-        notifyApprovers: true,
-        approvers: [{ type: ApproverType.Group, id: "group-platform-security" }]
-      },
-      {
-        name: "Service owner",
-        requiredApprovals: 1,
-        notifyApprovers: true,
-        approvers: [{ type: ApproverType.User, id: "user-maya-chen" }]
-      }
-    ],
-    bypassForMachineIdentities: true,
-    enforcementLevel: EnforcementLevel.Hard,
-    bypassers: [],
-    scopeType: ApprovalPolicyScope.PkiApplication,
-    scopeId: PAYMENTS,
-    createdAt: ago(24 * 30),
-    updatedAt: ago(24 * 4)
-  },
-  {
-    id: "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e72",
-    projectId: DEMO_PROJECT_ID,
-    name: "Client certificates",
-    maxRequestTtl: null,
-    type: ApprovalPolicyType.CertRequest,
-    conditions: { version: 1, conditions: [{ profileNames: ["mtls-client", "code-signing"] }] },
-    constraints: { version: 1, constraints: {} },
-    steps: [
-      {
-        name: null,
-        requiredApprovals: 2,
-        notifyApprovers: true,
-        approvers: [
-          { type: ApproverType.User, id: "user-maya-chen" },
-          { type: ApproverType.User, id: "user-jonas-weber" }
-        ]
-      }
-    ],
-    enforcementLevel: EnforcementLevel.Hard,
-    bypassers: [],
-    scopeType: ApprovalPolicyScope.Project,
-    scopeId: DEMO_PROJECT_ID,
-    createdAt: ago(24 * 90),
-    updatedAt: ago(24 * 90)
-  },
-  {
-    id: "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e73",
-    projectId: DEMO_PROJECT_ID,
-    name: "Production TLS revocation",
-    isActive: true,
-    maxRequestTtl: "3d",
-    type: ApprovalPolicyType.CertRevocation,
-    conditions: { version: 1, conditions: [{ profileNames: ["tls-server"] }] },
-    constraints: { version: 1, constraints: {} },
-    steps: [
-      {
-        name: "Security review",
-        requiredApprovals: 1,
-        notifyApprovers: true,
-        approvers: [{ type: ApproverType.Group, id: "group-platform-security" }]
-      }
-    ],
-    bypassForMachineIdentities: false,
-    enforcementLevel: EnforcementLevel.Hard,
-    bypassers: [],
-    scopeType: ApprovalPolicyScope.PkiApplication,
-    scopeId: PAYMENTS,
-    createdAt: ago(24 * 6),
-    updatedAt: ago(24 * 6)
-  }
-]);
-
-const policyApplication: Record<string, string> = {
-  "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e71": PAYMENTS,
-  "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e72": PAYMENTS,
-  "pol-8f2c1d3e-4a5b-4c6d-9e7f-0a1b2c3d4e73": PAYMENTS
-};
-
 const legacyAlerts = createFixtureStore<TPkiAlertV2[]>([
   {
     id: "legacy-alert-9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c51",
@@ -274,7 +181,7 @@ const addMember = (
 
 export const pkiApplicationsDemo: PkiApplicationsAdapter = {
   ...enrollmentDemo,
-  useApplications: ({ search, limit = 20, offset = 0, applicationIds }) => {
+  useApplications: ({ search, limit = 20, offset = 0, applicationIds, isMember }) => {
     const applications = demoApplications.use();
     const profiles = demoProfiles.use();
     const members = demoMembers.use();
@@ -283,9 +190,15 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
         .data?.certificates ?? [];
     const needle = search?.trim().toLowerCase();
     const ids = applicationIds?.length ? new Set(applicationIds) : undefined;
+    const joined = new Set(
+      members
+        .filter((member) => member.actorUserId === DEMO_USER_ID)
+        .map((member) => member.applicationId)
+    );
     const matched = applications
       .filter((entry) => !needle || entry.name.toLowerCase().includes(needle))
       .filter((entry) => !ids || ids.has(entry.id))
+      .filter((entry) => !isMember || joined.has(entry.id))
       .sort((a, b) => a.name.localeCompare(b.name));
     return ready({
       total: matched.length,
@@ -293,7 +206,8 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
         ...entry,
         profileCount: profiles.filter((profile) => profile.applicationId === entry.id).length,
         memberCount: members.filter((member) => member.applicationId === entry.id).length,
-        certificateCount: certificates.filter((cert) => cert.applicationName === entry.name).length
+        certificateCount: certificates.filter((cert) => cert.applicationName === entry.name).length,
+        isMember: joined.has(entry.id)
       }))
     });
   },
@@ -308,7 +222,12 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
   useApplicationPermissions: (applicationId) =>
     ready({
       permission: fullAccess,
-      memberships: [{ id: `${applicationId}-viewer`, roles: [{ role: "admin" }] }]
+      memberships: demoMembers
+        .use()
+        .filter(
+          (member) => member.applicationId === applicationId && member.actorUserId === DEMO_USER_ID
+        )
+        .map((member) => ({ id: member.membershipId, roles: [{ role: member.role }] }))
     }),
   useApplicationCertificates: (dto) => {
     const name = demoApplications.use().find((entry) => entry.id === dto.applicationId)?.name;
@@ -372,7 +291,11 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
   useApplicationSyncs: (_projectId, applicationId) =>
     ready(syncs.use().filter((entry) => entry.applicationId === applicationId)),
   useApplicationPolicies: (applicationId) =>
-    ready(policies.use().filter((entry) => policyApplication[entry.id] === applicationId)),
+    ready(
+      demoApplicationPolicies
+        .use()
+        .filter((entry) => demoPolicyApplication[entry.id] === applicationId)
+    ),
   useApplicationAlerts: alertsDemo.useAlerts,
   useLegacyAlerts: (applicationId) =>
     ready(legacyAlerts.use().filter((entry) => entry.applicationId === applicationId)),
@@ -386,6 +309,7 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
       updatedAt: now()
     };
     demoApplications.update((current) => [...current, created]);
+    addMember(created.id, "user", DEMO_USER_ID, "admin");
     demoProfiles.update((current) => [
       ...current,
       ...profileIds.map((profileId) => ({
@@ -461,6 +385,9 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
     skipped: [],
     unresolved: []
   })),
+  useJoinApplication: fixtureMutation(({ applicationId }) =>
+    addMember(applicationId, "user", DEMO_USER_ID, "admin")
+  ),
   useUpdateMemberRole: fixtureMutation(({ applicationId, kind, memberId, role }) => {
     const matches = (entry: TPkiApplicationMember) =>
       entry.applicationId === applicationId &&
@@ -520,12 +447,12 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
       createdAt: now(),
       updatedAt: now()
     } as TApprovalPolicy;
-    policyApplication[created.id] = scopeId;
-    policies.update((current) => [created, ...current]);
+    demoPolicyApplication[created.id] = scopeId;
+    demoApplicationPolicies.update((current) => [created, ...current]);
     return created;
   }),
   useUpdatePolicy: fixtureMutation(({ policyId, policyType: _type, ...changes }) => {
-    policies.update((current) =>
+    demoApplicationPolicies.update((current) =>
       current.map((entry) =>
         entry.id === policyId
           ? ({
@@ -542,10 +469,10 @@ export const pkiApplicationsDemo: PkiApplicationsAdapter = {
           : entry
       )
     );
-    return policies.get().find((entry) => entry.id === policyId)!;
+    return demoApplicationPolicies.get().find((entry) => entry.id === policyId)!;
   }),
   useDeletePolicy: fixtureMutation(({ policyId }) => {
-    policies.update((current) => current.filter((entry) => entry.id !== policyId));
+    demoApplicationPolicies.update((current) => current.filter((entry) => entry.id !== policyId));
     return policyId;
   }),
   useUpdateAlert: alertsDemo.useUpdateAlert,

@@ -37,9 +37,11 @@ import { hostPatternOf } from "@app/components/agent-vault/service-sheet/service
 import {
   ProjectPermissionAgentVaultAccessBundleActions,
   ProjectPermissionAgentVaultProxyActions,
+  ProjectPermissionAgentVaultSkillActions,
   ProjectPermissionIdentityActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { canManageAgentVaultServices } from "@app/helpers/agentVaultPermissions";
 import { useDebounce, useTimedReset } from "@app/hooks";
 import { AgentVaultMemberType, AgentVaultSessionErrorCode } from "@app/hooks/api/agentVault/enums";
 import type {
@@ -55,13 +57,14 @@ import { MetadataEditor } from "../../access/org/metadata-editor";
 import { useProjectPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
 import { copyText } from "../../clipboard";
+import { PickerBackTitle } from "../../components/picker-back-title";
 import { ProviderIcon } from "../../components/provider-icon";
 import { useV4Adapter } from "../../data/adapters";
 import { isNoUniversalAuthError } from "../../data/agent-vault/contract";
 import { useV4Session } from "../../data/session/contract";
 import { v4Path } from "../../links";
 import { PersonalValuesDialog } from "../resources/personal-values-dialog";
-import { ServiceGlyph, ServiceIcon } from "../resources/shared";
+import { ServiceIcon } from "../resources/shared";
 import { useIdentityCreation } from "./create-identity-dialog";
 import {
   codeLanguageForFile,
@@ -86,6 +89,62 @@ import {
   sessionLabelSchema,
   sessionMetadataRowsSchema
 } from "./sessions";
+
+// A page that opens the sheet on a bundle may hold only the bundle's detail, which has no setup list, so the sheet
+// reads that list from the bundle itself when it's missing.
+export type TSessionAccessBundle = Pick<TAgentVaultAccessBundleListItem, "id" | "name"> &
+  Partial<Pick<TAgentVaultAccessBundleListItem, "servicesRequiringSetup">>;
+
+const START_SESSION_DISABLED_REASON =
+  "Sessions need an access bundle, a service, or a skill you can use";
+
+export const useCanStartSession = (orgId: string, projectId: string) => {
+  const { permission } = useProjectPermission(projectId);
+  const resources = useV4Adapter("agentVaultResources");
+  const { data: accessBundles } = useV4Adapter("agentVault").useAccessBundles(orgId, projectId, {
+    limit: 1
+  });
+  const { data: nameableServices } = resources.useServices(projectId, { limit: 1 });
+  const { data: nameableSkills } = resources.useSkills(
+    projectId,
+    { limit: 1 },
+    {
+      enabled: permission.can(
+        ProjectPermissionAgentVaultSkillActions.Read,
+        ProjectPermissionSub.AgentVaultSkills
+      )
+    }
+  );
+  return (
+    (accessBundles?.totalCount ?? 0) > 0 ||
+    (nameableServices?.totalCount ?? 0) > 0 ||
+    (nameableSkills?.totalCount ?? 0) > 0
+  );
+};
+
+export const CreateSessionButton = ({
+  orgId,
+  projectId,
+  variant = "accent",
+  onClick
+}: {
+  orgId: string;
+  projectId: string;
+  variant?: "accent" | "outline";
+  onClick: () => void;
+}) => {
+  const canStartSession = useCanStartSession(orgId, projectId);
+  return (
+    <Button
+      variant={variant}
+      icon="plus"
+      disabledReason={canStartSession ? undefined : START_SESSION_DISABLED_REASON}
+      onClick={onClick}
+    >
+      Create session
+    </Button>
+  );
+};
 
 const OWN_SANDBOX = "own";
 type TPlatform = ScriptProvider | typeof OWN_SANDBOX;
@@ -398,7 +457,7 @@ const ServicesField = ({
           value: service.id,
           label: service.name,
           description: service.description ?? undefined,
-          media: <ServiceGlyph hostPattern={hostPatternOf(service)} serviceType={service.type} />
+          media: <ServiceIcon hostPattern={hostPatternOf(service)} serviceType={service.type} />
         }))}
         value={value.map((service) => service.id)}
         onChange={(ids) => {
@@ -461,7 +520,7 @@ const SkillsField = ({
 
 const useServicesNeedingSetup = (
   projectId: string,
-  accessBundle: TAgentVaultAccessBundleListItem | null,
+  accessBundle: TSessionAccessBundle | null,
   selectedServices: TAgentVaultProjectService[]
 ) => {
   const { data: servicesRequiringSetup } = useV4Adapter(
@@ -498,12 +557,18 @@ const NeedsSetupNotice = ({
 }: {
   orgId: string;
   projectId: string;
-  accessBundle: TAgentVaultAccessBundleListItem | null;
+  accessBundle: TSessionAccessBundle | null;
   selectedServices: TAgentVaultProjectService[];
 }) => {
   const { details, detailedNeedsSetup, isDetailsFailed, needsSetup, pickedNeedsSetup } =
     useServicesNeedingSetup(projectId, accessBundle, selectedServices);
-  const shownNeedsSetup = needsSetup.length > 4 ? needsSetup.slice(0, 3) : needsSetup;
+  const { permission } = useProjectPermission(projectId);
+  const linksToBundle = Boolean(accessBundle && !pickedNeedsSetup.length);
+  // An admin can pick services they reach through their role alone. Their own Services page doesn't list those, and
+  // the All view can't narrow to what needs their setup, so the list here is the only one that shows them all.
+  const listsEverything = !linksToBundle && canManageAgentVaultServices(permission);
+  const shownNeedsSetup =
+    needsSetup.length > 4 && !listsEverything ? needsSetup.slice(0, 3) : needsSetup;
   const hiddenNeedsSetupCount = needsSetup.length - shownNeedsSetup.length;
   const [settingUp, setSettingUp] = useState<TAgentVaultService>();
   const setUpBlockedReason = (type?: TAgentVaultService["type"]) => {
@@ -558,7 +623,7 @@ const NeedsSetupNotice = ({
                     serviceType={service.type}
                   />
                 ) : (
-                  <Skeleton width={24} height={24} />
+                  <Skeleton width={16} height={16} />
                 )
               }
               actions={
@@ -576,7 +641,7 @@ const NeedsSetupNotice = ({
           {hiddenNeedsSetupCount > 0 && (
             <ListFooter>
               <Button variant="link" underline="hover" asChild>
-                {accessBundle && !pickedNeedsSetup.length ? (
+                {accessBundle && linksToBundle ? (
                   <Link
                     to={v4Path(
                       "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
@@ -620,7 +685,7 @@ const CreateNowForm = ({
   form: UseFormReturn<TCreateNowForm>;
   orgId: string;
   projectId: string;
-  accessBundle: TAgentVaultAccessBundleListItem | null;
+  accessBundle: TSessionAccessBundle | null;
   onCreate: (values: TCreateNowValues) => Promise<TCreateNowResult>;
 }) => {
   const {
@@ -786,7 +851,7 @@ const GrantAccessAlert = ({
   orgId: string;
   projectId: string;
   identity: TIdentity;
-  accessBundle: TAgentVaultAccessBundleListItem;
+  accessBundle: TSessionAccessBundle;
 }) => {
   const agentVault = useV4Adapter("agentVault");
   const { permission } = useProjectPermission(projectId);
@@ -853,7 +918,7 @@ const MachineIdentityFields = ({
   projectId: string;
   isOwnSandbox: boolean;
   open: boolean;
-  accessBundle: TAgentVaultAccessBundleListItem | null;
+  accessBundle: TSessionAccessBundle | null;
   identity: TIdentity | null;
   onIdentityChange: (identity: TIdentity | null) => void;
   universalAuthError: unknown;
@@ -950,10 +1015,10 @@ const AccessBundleField = ({
 }: {
   orgId: string;
   projectId: string;
-  accessBundle: TAgentVaultAccessBundleListItem | null;
+  accessBundle: TSessionAccessBundle | null;
   disabled: boolean;
   isCreateNow: boolean;
-  onChange: (accessBundle: TAgentVaultAccessBundleListItem | null) => void;
+  onChange: (accessBundle: TSessionAccessBundle | null) => void;
 }) => {
   const agentVault = useV4Adapter("agentVault");
   const [bundleSearch, setBundleSearch] = useState("");
@@ -1102,8 +1167,16 @@ const NoProxyAlert = ({ orgId, projectId }: { orgId: string; projectId: string }
   </Alert>
 );
 
-const PlatformHeader = ({ platform }: { platform: (typeof PLATFORMS)[ScriptProvider] | null }) => (
-  <SheetHeader>
+const PlatformHeader = ({
+  platform,
+  isPending,
+  onBack
+}: {
+  platform: (typeof PLATFORMS)[ScriptProvider] | null;
+  isPending: boolean;
+  onBack?: () => void;
+}) => {
+  const title = (
     <SheetTitle
       badges={
         platform && (
@@ -1116,12 +1189,27 @@ const PlatformHeader = ({ platform }: { platform: (typeof PLATFORMS)[ScriptProvi
         {platform?.name ?? "Your own sandbox"}
       </Inline>
     </SheetTitle>
-    <SheetDescription>
-      {platform?.description ??
-        "Create sessions from your own code, wherever your agent runs, or create one here to try it out."}
-    </SheetDescription>
-  </SheetHeader>
-);
+  );
+  return (
+    <SheetHeader>
+      {onBack ? (
+        <PickerBackTitle
+          label="Choose another platform"
+          disabledReason={isPending ? "Wait for the session to be created" : undefined}
+          onBack={onBack}
+        >
+          {title}
+        </PickerBackTitle>
+      ) : (
+        title
+      )}
+      <SheetDescription>
+        {platform?.description ??
+          "Create sessions from your own code, wherever your agent runs, or create one here to try it out."}
+      </SheetDescription>
+    </SheetHeader>
+  );
+};
 
 const GuideActions = ({
   platform,
@@ -1165,8 +1253,8 @@ const SessionFields = ({
   isOwnSandbox: boolean;
   open: boolean;
   isLocked: boolean;
-  accessBundle: TAgentVaultAccessBundleListItem | null;
-  onAccessBundleChange: (accessBundle: TAgentVaultAccessBundleListItem | null) => void;
+  accessBundle: TSessionAccessBundle | null;
+  onAccessBundleChange: (accessBundle: TSessionAccessBundle | null) => void;
   identity: TIdentity | null;
   onIdentityChange: (identity: TIdentity | null) => void;
   universalAuthError: unknown;
@@ -1225,7 +1313,6 @@ const CreateSessionFooter = ({
   created,
   isPending,
   prompt,
-  onBack,
   onDone
 }: {
   platform: TPlatform;
@@ -1234,33 +1321,21 @@ const CreateSessionFooter = ({
   created: boolean;
   isPending: boolean;
   prompt: React.ComponentProps<typeof GuideActions>["prompt"];
-  onBack: () => void;
   onDone: () => void;
 }) => (
   <SheetFooter>
     <Inline gap={8} justify="end">
-      {!created && (
-        <Button
-          variant="ghost"
-          disabledReason={isPending ? "Wait for the session to be created" : undefined}
-          onClick={onBack}
-        >
-          Back
+      {platform !== OWN_SANDBOX && <GuideActions platform={platform} prompt={prompt} />}
+      {isCreateNow && !created && (
+        <Button variant="accent" type="submit" form={FORM_ID} loading={isPending}>
+          Create session
         </Button>
       )}
-      <Inline gap={8} justify="end">
-        {platform !== OWN_SANDBOX && <GuideActions platform={platform} prompt={prompt} />}
-        {isCreateNow && !created && (
-          <Button variant="accent" type="submit" form={FORM_ID} loading={isPending}>
-            Create session
-          </Button>
-        )}
-        {isOwnSandbox && (!isCreateNow || created) && (
-          <Button variant="accent" onClick={onDone}>
-            Done
-          </Button>
-        )}
-      </Inline>
+      {isOwnSandbox && (!isCreateNow || created) && (
+        <Button variant="accent" onClick={onDone}>
+          Done
+        </Button>
+      )}
     </Inline>
   </SheetFooter>
 );
@@ -1291,7 +1366,7 @@ const OwnSandboxBody = ({
   siteUrl: string;
   orgId: string;
   projectId: string;
-  accessBundle: TAgentVaultAccessBundleListItem | null;
+  accessBundle: TSessionAccessBundle | null;
   onCreate: (values: TCreateNowValues) => Promise<TCreateNowResult>;
 }) => (
   <Stack gap={16}>
@@ -1347,11 +1422,14 @@ export const CreateSessionSheet = ({
   orgId,
   projectId,
   open,
+  accessBundle: startingBundle = null,
   onOpenChange
 }: {
   orgId: string;
   projectId: string;
   open: boolean;
+  /** The bundle the sheet opens with, when it's opened from one. */
+  accessBundle?: TSessionAccessBundle | null;
   onOpenChange: (open: boolean) => void;
 }) => {
   const agentVault = useV4Adapter("agentVault");
@@ -1364,7 +1442,7 @@ export const CreateSessionSheet = ({
   const [platform, setPlatform] = useState<TPlatform | null>(null);
   const [tab, setTab] = useState<TCreateTab>(readStoredTab);
   const [created, setCreated] = useState<TAgentVaultMintedSession | null>(null);
-  const [accessBundle, setAccessBundle] = useState<TAgentVaultAccessBundleListItem | null>(null);
+  const [accessBundle, setAccessBundle] = useState<TSessionAccessBundle | null>(startingBundle);
   const [identity, setIdentity] = useState<TIdentity | null>(null);
 
   const createNowForm = useForm<TCreateNowForm>({
@@ -1379,7 +1457,7 @@ export const CreateSessionSheet = ({
       createNowForm.reset(CREATE_NOW_DEFAULTS);
       setPlatform(null);
       setCreated(null);
-      setAccessBundle(null);
+      setAccessBundle(startingBundle);
       setIdentity(null);
     }
   }
@@ -1409,7 +1487,7 @@ export const CreateSessionSheet = ({
     storeTab(value);
   };
 
-  const onAccessBundleChange = (next: TAgentVaultAccessBundleListItem | null) => {
+  const onAccessBundleChange = (next: TSessionAccessBundle | null) => {
     setAccessBundle(next);
     if (next && createNowForm.getFieldState("services").error?.type === PICK_SOMETHING_ERROR)
       createNowForm.clearErrors("services");
@@ -1500,7 +1578,11 @@ export const CreateSessionSheet = ({
           <PlatformPicker onPick={setPlatform} />
         ) : (
           <>
-            <PlatformHeader platform={platformDetails} />
+            <PlatformHeader
+              platform={platformDetails}
+              isPending={createSession.isPending}
+              onBack={created ? undefined : () => setPlatform(null)}
+            />
             <SheetBody>
               <Stack gap={16}>
                 {hasNoProxy && <NoProxyAlert orgId={orgId} projectId={projectId} />}
@@ -1535,7 +1617,6 @@ export const CreateSessionSheet = ({
                 accessBundle: accessBundleName,
                 clientId
               }}
-              onBack={() => setPlatform(null)}
               onDone={() => onOpenChange(false)}
             />
           </>

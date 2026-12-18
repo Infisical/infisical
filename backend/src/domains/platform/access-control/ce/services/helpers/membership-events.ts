@@ -84,6 +84,20 @@ export const ScopedMembershipRemovedEvent = EventDefinition.define({
   })
 });
 
+// Users and identities that joined a group. Not frozen yet, but it is in the outbox once emitted: change it only
+// additively. Pending users are left out: nothing they hold depends on the add (legacy keys go to accepted users only).
+export const GroupMembershipAddedEvent = EventDefinition.define({
+  domain: "access-control",
+  entity: "group-membership",
+  action: "added",
+  version: 1,
+  data: z.object({
+    groupId: z.string().uuid(),
+    orgId: z.string().uuid(),
+    members: z.array(ActorSchema).max(MEMBERS_PER_EVENT)
+  })
+});
+
 export const toOrgMembershipActors = ({
   userIds = [],
   identityIds = []
@@ -162,3 +176,18 @@ export const buildOrgMembershipRemovedEvents = ({
     ORG_MEMBERSHIP_REMOVED_EVENT,
     actors.map((actor) => ({ orgId, ...actor }))
   );
+
+export const buildGroupMembershipAddedEvents = ({
+  groupId,
+  orgId,
+  actors
+}: {
+  groupId: string;
+  orgId: string;
+  actors: TOrgMembershipActor[];
+}): TEventInput[] =>
+  actors.length
+    ? chunkArray(actors, MEMBERS_PER_EVENT).map((members) =>
+        GroupMembershipAddedEvent.build({ groupId, orgId, members })
+      )
+    : [];

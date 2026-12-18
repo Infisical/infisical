@@ -14,6 +14,7 @@ import {
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
 import { isValidEmail, MAX_INVITE_EMAILS, normalizeEmail } from "@app/helpers/email";
+import { findProjectDefaultRole } from "@app/helpers/roles";
 import { ProjectType, ProjectVersion } from "@app/hooks/api/projects/types";
 import { analytics, AnalyticsEvent } from "@app/lib/analytics";
 import type { SecretsActivationProperties } from "@app/lib/analytics/events";
@@ -125,9 +126,13 @@ const useInvite = (
 
 const useDefaultRole = (projectId: string) => {
   const { assignable, rolesPending } = useMemberRoleAccess(projectId);
+  const project = useV4Adapter("access").useProject(projectId).data;
   const role = useMemo(
-    () => assignable.find((entry) => entry.slug === "member") ?? assignable[0],
-    [assignable]
+    () =>
+      findProjectDefaultRole(assignable, project) ??
+      assignable.find((entry) => entry.slug === "member") ??
+      assignable[0],
+    [assignable, project]
   );
   return { assignable, role, rolesPending };
 };

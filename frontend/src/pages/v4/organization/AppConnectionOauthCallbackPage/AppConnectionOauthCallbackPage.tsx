@@ -21,9 +21,11 @@ import { GitHubConnectionMethod } from "@app/hooks/api/appConnections/types/gith
 
 import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
-import { stateWithoutAppSuffix } from "../../data/integrations/connection-redirect";
+import {
+  claimConnectionCallback,
+  stateWithoutAppSuffix
+} from "../../data/integrations/connection-redirect";
 import { orgHref, v4Path } from "../../links";
-import { useResolveV4Href } from "../../resolveV4Href";
 
 const ROUTE = v4Path("/organizations/$orgId/app-connections/$appConnection/oauth/callback");
 
@@ -96,6 +98,11 @@ const MAIN_FLOWS: Partial<Record<AppConnection, MainFlow>> = {
     method: () => GitHubConnectionMethod.App,
     credentials: (_form, { code, installationId }) => ({ code, installationId })
   },
+  [AppConnection.GitHubIac]: {
+    storageKey: "githubIacConnectionFormData",
+    method: () => GitHubConnectionMethod.App,
+    credentials: (_form, { code, installationId }) => ({ code, installationId })
+  },
   [AppConnection.GitLab]: {
     storageKey: "gitlabConnectionFormData",
     method: () => "oauth",
@@ -154,12 +161,12 @@ export const AppConnectionOauthCallbackPage = () => {
   const createConnection = integrations.useCreateConnection();
   const updateConnection = integrations.useUpdateConnection();
   const navigate = useNavigate();
-  const resolve = useResolveV4Href();
   const started = useRef(false);
 
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    if (!claimConnectionCallback("oauth", search.state)) return;
     const [, suffixApp] = search.state.split("<:>");
     const app = (suffixApp ?? param) as AppConnection;
     const state = stateWithoutAppSuffix(search.state);
@@ -178,7 +185,7 @@ export const AppConnectionOauthCallbackPage = () => {
     const go = (path: string, query?: Record<string, string>) => {
       const url = new URL(path, window.location.origin);
       Object.entries(query ?? {}).forEach(([key, value]) => url.searchParams.set(key, value));
-      return navigate({ href: resolve(`${url.pathname}${url.search}`), replace: true });
+      return navigate({ href: `${url.pathname}${url.search}`, replace: true });
     };
     const home = () => go(orgHref(orgId, "/integrations"));
     const flow = MAIN_FLOWS[app];
@@ -265,7 +272,7 @@ export const AppConnectionOauthCallbackPage = () => {
           failed(`Couldn't ${isUpdate ? "update" : "create"} this ${appName} connection`, error)
         )
       );
-  }, [createConnection, navigate, orgId, param, resolve, search, updateConnection]);
+  }, [createConnection, navigate, orgId, param, search, updateConnection]);
 
   return (
     <>

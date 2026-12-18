@@ -1,11 +1,12 @@
 import { useState } from "react";
+import { Alert } from "@infisical/cipher/ui/alert";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { RadioGroup, RadioGroupCard } from "@infisical/cipher/ui/radio-group";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetAside,
@@ -18,10 +19,11 @@ import { Snippet } from "@infisical/cipher/ui/snippet";
 import { Link, useParams } from "@tanstack/react-router";
 
 import type { TPamAccount } from "@app/hooks/api/pam";
-import { ProviderIcon } from "@app/pages/v4/components/provider-icon";
+import { ProviderLogo } from "@app/pages/v4/components/provider-logo";
 
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo } from "../../links";
+import { requiresDevicePosture } from "../PamAccountAccessPage/web-access";
 import { accountHosts, browserUnavailableReason, cliLaunchCommand } from "./launch-command";
 import { AccountOverview } from "./request-access";
 
@@ -140,7 +142,7 @@ export const LaunchSessionSheet = ({
       <SheetContent size="xl">
         <SheetAside
           mainLabel="Launch"
-          media={meta && <ProviderIcon icon={meta.icon} alt={meta.name} size="md" />}
+          media={meta && <ProviderLogo icon={meta.icon} alt={meta.name} />}
           title={account?.name ?? (isPending ? "Loading account" : "Account not found")}
           description={account?.folderName ?? undefined}
           badges={meta && <Badge tone="outline">{meta.name}</Badge>}
@@ -161,14 +163,21 @@ export const LaunchSessionSheet = ({
               />
               {hosts.length > 1 && (
                 <Field label="Host">
-                  <Select
-                    aria-label="Host"
+                  <Combobox
+                    label="Host"
                     placeholder="Choose a host"
                     options={hosts.map((value) => ({ value, label: value }))}
                     value={current.host}
                     onValueChange={(next) => choose({ host: next })}
                   />
                 </Field>
+              )}
+              {requiresDevicePosture(account) && (
+                <Alert tone="info">
+                  {method === "browser"
+                    ? "This account requires a device that passes the posture checks. You'll verify this device with the Infisical CLI before the session opens."
+                    : "This account requires a device that passes the posture checks. The CLI checks this device when you run the command."}
+                </Alert>
               )}
               {method === "cli" && (
                 <CliCommand account={account} host={hosts.length > 1 ? (host ?? "HOST") : host} />

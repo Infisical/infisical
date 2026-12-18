@@ -20,13 +20,13 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { isValidEmail, normalizeEmail } from "@app/helpers/email";
+import { findProjectDefaultRole } from "@app/helpers/roles";
 import { ProjectType, ProjectVersion } from "@app/hooks/api/projects/types";
 import { ProjectAccessControlTabs } from "@app/types/project";
 
 import { useV4Adapter } from "../../data/adapters";
 import { UpgradeGate } from "../../license";
 import { useBillingSubscription } from "../../license/product-icon";
-import { useResolveV4Href } from "../../resolveV4Href";
 import { accessLinks } from "../links";
 import { useOrgId, useOrgPermission, useProjectPermission } from "../permissions";
 import { roleOptions } from "../roles";
@@ -55,7 +55,6 @@ const AddMemberFlow = ({
   const project = access.useProject(projectId);
   const { assignable, refetchRoles } = useMemberRoleAccess(projectId);
   const subscription = useBillingSubscription();
-  const resolveHref = useResolveV4Href();
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const addUsers = access.useAddProjectUsers();
   const navigate = useNavigate();
@@ -64,7 +63,7 @@ const AddMemberFlow = ({
     select: (search) => (search as { requesterEmail?: string }).requesterEmail
   });
   const [picked, setPicked] = useState<string[]>();
-  const [roles, setRoles] = useState<string[]>([]);
+  const [pickedRoles, setRoles] = useState<string[]>();
   const [invited, setInvited] = useState<string[]>([]);
   const [completed, setCompleted] = useState(false);
 
@@ -81,6 +80,8 @@ const AddMemberFlow = ({
     OrgPermissionSubjects.Member
   );
   const available = useMemo(() => availableUsers.data ?? [], [availableUsers.data]);
+  const defaultRole = findProjectDefaultRole(assignable, project.data);
+  const roles = pickedRoles ?? (defaultRole ? [defaultRole.slug] : []);
   const requester = requesterEmail
     ? available.find((user) => user.username === requesterEmail)
     : undefined;
@@ -126,7 +127,7 @@ const AddMemberFlow = ({
     onOpenChange(false);
   };
   const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
-    isDirty: !completed && (picked !== undefined || roles.length > 0),
+    isDirty: !completed && (picked !== undefined || pickedRoles !== undefined),
     onDiscard: close
   });
 
@@ -245,9 +246,7 @@ const AddMemberFlow = ({
                                 return;
                               }
                               window.open(
-                                resolveHref(
-                                  `${accessLinks.project(scope, ProjectAccessControlTabs.Roles)}&createRole=true`
-                                ),
+                                `${accessLinks.project(scope, ProjectAccessControlTabs.Roles)}&createRole=true`,
                                 "_blank",
                                 "noopener"
                               );

@@ -1,5 +1,6 @@
 import {
   AcmeDnsProvider,
+  GcpCasTier,
   GoDaddyProductType,
   CaRenewalStatus,
   CaSigningConfigType,
@@ -138,7 +139,7 @@ const initialCas = (): TUnifiedCertificateAuthority[] => [
     status: CaStatus.ACTIVE,
     name: "lets-encrypt-production",
     enableDirectIssuance: true,
-    hasDeleteProtection: false,
+    hasDeleteProtection: true,
     configuration: {
       dnsAppConnectionId: "aws-route53-prod",
       dnsProviderConfig: {
@@ -180,6 +181,20 @@ const initialCas = (): TUnifiedCertificateAuthority[] => [
     }
   },
   {
+    id: "4a8c2e6f-1b3d-4f57-9a0c-7e2b5d8f1c34",
+    projectId,
+    type: CaType.GCP_CAS,
+    status: CaStatus.ACTIVE,
+    name: "gcp-cas-prod",
+    enableDirectIssuance: true,
+    hasDeleteProtection: false,
+    configuration: {
+      appConnectionId: "gcp-prod",
+      caPoolName: "projects/pki-prod/locations/us-central1/caPools/issuing-pool",
+      tier: GcpCasTier.Enterprise
+    }
+  },
+  {
     id: "9e1d5b3f-7c2a-4d68-b0e4-3a6c8f2d1b97",
     projectId,
     type: CaType.VENAFI_TPP,
@@ -211,6 +226,16 @@ const initialCas = (): TUnifiedCertificateAuthority[] => [
     enableDirectIssuance: true,
     hasDeleteProtection: false,
     configuration: { appConnectionId: "godaddy-prod", productType: GoDaddyProductType.DV_SSL }
+  },
+  {
+    id: "e4a8c2b6-0f3d-4e91-a7e5-3b9f1d7a5c24",
+    projectId,
+    type: CaType.ZEROSSL,
+    status: CaStatus.ACTIVE,
+    name: "zerossl-dv",
+    enableDirectIssuance: true,
+    hasDeleteProtection: false,
+    configuration: { appConnectionId: "zerossl-prod" }
   }
 ];
 

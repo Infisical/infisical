@@ -5,6 +5,7 @@ import {
   TSignerPermissionService
 } from "@app/domains/certificates/code-signing/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import { TGroupDALFactory } from "@app/ee/services/group/group-dal";
 import { TIdentityGroupMembershipDALFactory } from "@app/ee/services/group/identity-group-membership-dal";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
@@ -14,7 +15,6 @@ import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { TApprovalPolicyDALFactory } from "../approval-policy/approval-policy-dal";
 import { ApprovalPolicyScope } from "../approval-policy/approval-policy-enums";
-import { TIdentityDALFactory } from "../identity/identity-dal";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
 import { TSignerDALFactory } from "../signer/signer-dal";
@@ -40,7 +40,7 @@ type TSignerMembershipServiceFactoryDep = {
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create" | "find" | "delete" | "update">;
   signerPermissionService: TSignerPermissionService;
   userDAL: Pick<TUserDALFactory, "find">;
-  identityDAL: Pick<TIdentityDALFactory, "find">;
+  machineIdentityService: Pick<TIdentityService, "findById" | "findByIds">;
   groupDAL: Pick<TGroupDALFactory, "find">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
   identityGroupMembershipDAL: Pick<TIdentityGroupMembershipDALFactory, "find">;
@@ -80,7 +80,7 @@ export const signerMembershipServiceFactory = ({
   membershipRoleDAL,
   signerPermissionService,
   userDAL,
-  identityDAL,
+  machineIdentityService,
   groupDAL,
   userGroupMembershipDAL,
   identityGroupMembershipDAL,
@@ -107,7 +107,7 @@ export const signerMembershipServiceFactory = ({
       return { name: fullName, email: u.email ?? null, username: u.username ?? null };
     }
     if (member.actorIdentityId) {
-      const [i] = await identityDAL.find({ $in: { id: [member.actorIdentityId] } });
+      const i = (await machineIdentityService.findById(member.actorIdentityId))?.toJSON();
       if (!i) return null;
       return { name: i.name, authMethod: i.authMethod ?? null };
     }
@@ -300,7 +300,9 @@ export const signerMembershipServiceFactory = ({
 
     const [users, identities, groups] = await Promise.all([
       userIds.length > 0 ? userDAL.find({ $in: { id: userIds } }) : Promise.resolve([]),
-      identityIds.length > 0 ? identityDAL.find({ $in: { id: identityIds } }) : Promise.resolve([]),
+      identityIds.length > 0
+        ? machineIdentityService.findByIds(identityIds).then((found) => found.map((i) => i.toJSON()))
+        : Promise.resolve([]),
       groupIds.length > 0 ? groupDAL.find({ $in: { id: groupIds } }) : Promise.resolve([])
     ]);
 
@@ -435,7 +437,7 @@ export const signerMembershipServiceFactory = ({
         .filter((r): r is TEffectiveSignerMember => r !== null);
     }
 
-    const identities = await identityDAL.find({ $in: { id: ids } });
+    const identities = (await machineIdentityService.findByIds(ids)).map((identity) => identity.toJSON());
     return identities
       .map((i): TEffectiveSignerMember | null => {
         const entry = idToEntry.get(i.id);

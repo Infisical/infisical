@@ -13,8 +13,8 @@ import { FrownIcon, type LucideIcon, MehIcon, SmileIcon, XIcon } from "lucide-re
 import {
   analytics,
   FEEDBACK_MAX_LENGTH,
-  feedbackPage,
-  type FeedbackSentiment
+  type FeedbackSentiment,
+  routePattern
 } from "@app/lib/analytics";
 
 import { useV4Adapter, useV4Mode } from "../data/adapters";
@@ -24,9 +24,11 @@ import styles from "./feedback.module.css";
 
 const SENT_AUTO_DISMISS_MS = 3000;
 
-const FEEDBACK_ASK_AFTER_DAYS: number | null = 3;
-
+const ASK_AFTER_MS = 5 * 60_000;
+const IDLE_MS = 60_000;
+const PAUSE_MS = 2_000;
 const ASK_STORAGE_KEY = "v4-feedback-ask";
+const ACTIVITY_EVENTS = ["pointerdown", "pointermove", "keydown", "wheel", "touchmove"];
 
 const sentiments: { value: FeedbackSentiment; label: string; icon: LucideIcon }[] = [
   { value: "Positive", label: "Positive", icon: SmileIcon },
@@ -34,33 +36,32 @@ const sentiments: { value: FeedbackSentiment; label: string; icon: LucideIcon }[
   { value: "Negative", label: "Negative", icon: FrownIcon }
 ];
 
-type AskState = { days: string[]; done: boolean };
+type AskState = { activeMs: number; done: boolean };
 
 const readAsk = (): AskState => {
   try {
     const stored = JSON.parse(localStorage.getItem(ASK_STORAGE_KEY) ?? "null") as AskState | null;
-    return stored && Array.isArray(stored.days) ? stored : { days: [], done: false };
+    return {
+      activeMs: stored && Number.isFinite(stored.activeMs) ? stored.activeMs : 0,
+      done: stored?.done === true
+    };
   } catch {
-    return { days: [], done: false };
+    return { activeMs: 0, done: false };
   }
 };
 
-const askToday = () => {
-  if (FEEDBACK_ASK_AFTER_DAYS === null) return false;
-  const state = readAsk();
-  if (state.done) return false;
-  const today = new Date().toISOString().slice(0, 10);
-  const days = state.days.includes(today) ? state.days : [...state.days, today];
-  const due = days.length >= FEEDBACK_ASK_AFTER_DAYS;
-  try {
-    localStorage.setItem(
-      ASK_STORAGE_KEY,
-      JSON.stringify({ days: days.slice(-FEEDBACK_ASK_AFTER_DAYS), done: due })
-    );
-  } catch {
-    return false;
-  }
-  return due;
+const isUserBusy = () => {
+  const active = document.activeElement;
+  const typing =
+    active instanceof HTMLElement &&
+    (active.isContentEditable ||
+      active.matches('input:not([type="checkbox"], [type="radio"]), textarea'));
+  return (
+    typing ||
+    !!document.querySelector(
+      '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [aria-label="Welcome to v4"]'
+    )
+  );
 };
 
 export const useFeedback = () => {
@@ -70,10 +71,67 @@ export const useFeedback = () => {
   const [prompted, setPrompted] = useState(false);
 
   useEffect(() => {
-    if (mode !== "live" || !available || !askToday()) return;
-    setPrompted(true);
-    setOpen(true);
-  }, [mode, available]);
+    if (mode !== "live" || !available || open || readAsk().done) return undefined;
+
+    let lastActivity = 0;
+    let checkpoint = 0;
+    let interval: number | undefined;
+
+    const record = (canPrompt: boolean) => {
+      const now = performance.now();
+      const state = readAsk();
+      if (state.done) return;
+      const elapsed = Math.min(now, lastActivity + IDLE_MS) - checkpoint;
+      checkpoint = now;
+      const activeMs = Math.min(ASK_AFTER_MS, state.activeMs + elapsed);
+      const done =
+        canPrompt && activeMs >= ASK_AFTER_MS && now - lastActivity >= PAUSE_MS && !isUserBusy();
+      if (!done && activeMs === state.activeMs) return;
+      try {
+        localStorage.setItem(ASK_STORAGE_KEY, JSON.stringify({ activeMs, done }));
+      } catch {
+        return;
+      }
+      if (done) {
+        setPrompted(true);
+        setOpen(true);
+      }
+    };
+    const pause = () => {
+      if (interval === undefined) return;
+      window.clearInterval(interval);
+      interval = undefined;
+      record(false);
+    };
+    const tick = () => {
+      if (document.hidden || !document.hasFocus() || performance.now() - lastActivity >= IDLE_MS) {
+        pause();
+        return;
+      }
+      record(true);
+    };
+    const onActivity = () => {
+      if (document.hidden || !document.hasFocus()) return;
+      const now = performance.now();
+      if (now - lastActivity >= IDLE_MS) pause();
+      lastActivity = now;
+      if (interval !== undefined) return;
+      checkpoint = now;
+      interval = window.setInterval(tick, 1000);
+    };
+
+    ACTIVITY_EVENTS.forEach((event) =>
+      window.addEventListener(event, onActivity, { capture: true, passive: true })
+    );
+    window.addEventListener("blur", pause);
+    document.addEventListener("visibilitychange", pause);
+    return () => {
+      pause();
+      ACTIVITY_EVENTS.forEach((event) => window.removeEventListener(event, onActivity, true));
+      window.removeEventListener("blur", pause);
+      document.removeEventListener("visibilitychange", pause);
+    };
+  }, [mode, available, open]);
 
   return {
     available,
@@ -130,7 +188,7 @@ export function FeedbackCard({
       analytics.captureFeedback(organization.id, {
         feedback,
         sentiment,
-        page: feedbackPage(routeId),
+        page: routePattern(routeId),
         uiVersion: "v4",
         orgName: organization.name,
         orgPlan: subscription?.slug,

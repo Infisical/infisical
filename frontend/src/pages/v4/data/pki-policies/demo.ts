@@ -1,3 +1,7 @@
+import {
+  CertRequestReference,
+  CertSubjectAlternativeNameType
+} from "@app/helpers/certificateConstants";
 import type {
   TCertificatePolicy,
   TCustomExtensionRule
@@ -43,6 +47,7 @@ const policies = createFixtureStore<TCertificatePolicy[]>([
       keyAlgorithm: ["ECDSA-P256", "ECDSA-P384", "RSA-2048"]
     },
     validity: { max: "397d" },
+    allowWildcardCertificates: true,
     ...stamp(180, 12)
   },
   {
@@ -56,6 +61,7 @@ const policies = createFixtureStore<TCertificatePolicy[]>([
     extendedKeyUsages: { required: ["client_auth"] },
     algorithms: { signature: ["SHA256-ECDSA"], keyAlgorithm: ["ECDSA-P256"] },
     validity: { max: "30d" },
+    allowWildcardCertificates: false,
     ...stamp(150, 40)
   },
   {
@@ -78,6 +84,7 @@ const policies = createFixtureStore<TCertificatePolicy[]>([
         allowed: ["CodeSigning"]
       }
     ],
+    allowWildcardCertificates: false,
     ...stamp(120, 120)
   },
   {
@@ -98,12 +105,14 @@ const policies = createFixtureStore<TCertificatePolicy[]>([
       isCA: "required" as NonNullable<TCertificatePolicy["basicConstraints"]>["isCA"],
       maxPathLength: 0
     },
+    allowWildcardCertificates: true,
     ...stamp(90, 30)
   },
   {
     id: "policy-lab",
     projectId,
     name: "lab-unrestricted",
+    allowWildcardCertificates: true,
     ...stamp(14)
   }
 ]);
@@ -126,7 +135,10 @@ export const demoCertificateProfiles = createFixtureStore<TCertificateProfile[]>
       keyUsages: ["digital_signature", "key_encipherment"],
       extendedKeyUsages: ["server_auth"],
       organization: "Acme Corp",
-      country: "CA"
+      country: "CA",
+      subjectAltNames: [
+        { type: CertSubjectAlternativeNameType.DNS_NAME, value: CertRequestReference.COMMON_NAME }
+      ]
     },
     ...stamp(170, 12)
   },
@@ -213,6 +225,7 @@ export const pkiPoliciesDemo: PkiPoliciesAdapter = {
   useCreatePolicy: fixtureMutation((dto) => {
     const created = {
       ...dto,
+      allowWildcardCertificates: dto.allowWildcardCertificates ?? true,
       id: crypto.randomUUID(),
       projectId,
       ...stamp(0)

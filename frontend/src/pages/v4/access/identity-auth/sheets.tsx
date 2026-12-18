@@ -14,13 +14,13 @@ import {
 } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
-import { Select } from "@infisical/cipher/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -169,7 +169,7 @@ const MethodPicker = ({
   onChange: (method: IdentityAuthMethod) => void;
 }) => (
   <Field label="Auth method">
-    <Select
+    <Combobox
       label="Auth method"
       placeholder="Select auth method..."
       value={value ?? ""}
@@ -210,7 +210,7 @@ const AuthMethodForm = ({
   const mutations = useAuthMethodMutations();
   const spec = method ? AUTH_METHOD_SPECS[method] : undefined;
   const access = useV4Adapter("access");
-  const ctx = { isUpdate, config, maxTtl: access.useIdentityAccessTokenMaxTtl() };
+  const ctx = { isUpdate, config, maxTtl: access.useIdentityAccessTokenMaxTtl(), scope };
   const baseline = spec && !loading ? spec.draft(config) : undefined;
   const draft = edited ?? baseline;
   const copy = isUpdate ? UPDATE_COPY : ADD_COPY;

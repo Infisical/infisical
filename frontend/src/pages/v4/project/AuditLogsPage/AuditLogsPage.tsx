@@ -14,7 +14,7 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, projectPermission } from "../../access/ui";
 import {
   CertManagerNotSetUp,
   useCertManagerProjectId
@@ -51,7 +51,14 @@ const ProjectAuditLogs = ({
   let body = <AuditLogsTab project={{ id: projectId, type: projectType }} />;
   if (activeTab === "settings")
     body = <AuditLogSettings projectId={projectId} projectType={projectType} />;
-  else if (!readable) body = <AccessRestricted requirement="read Audit Logs" />;
+  else if (!readable)
+    body = (
+      <AccessRestricted
+        missing={[
+          projectPermission(ProjectPermissionAuditLogsActions.Read, ProjectPermissionSub.AuditLogs)
+        ]}
+      />
+    );
 
   return (
     <Stack gap={24}>
@@ -97,8 +104,15 @@ const ProjectAuditLogsBody = () => {
   return <ProjectAuditLogs key={projectId} projectId={projectId} projectType={projectType} />;
 };
 
+const InfraAuditLogsBody = () => {
+  const { projectId, projectType } = useProjectScope();
+  return (
+    <ProjectAuditLogs key={projectId} projectId={projectId} projectType={projectType} settingsTab />
+  );
+};
+
 const CertManagerAuditLogsBody = () => {
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId" });
+  const { orgId } = useParams({ from: "/organizations/$orgId" });
   const { projectId, isPending } = useCertManagerProjectId(orgId);
   if (isPending) return <PageLoader label="Loading audit logs" />;
   if (!projectId) return <CertManagerNotSetUp orgId={orgId} />;
@@ -106,7 +120,7 @@ const CertManagerAuditLogsBody = () => {
 };
 
 const PamAuditLogsBody = () => {
-  const { orgId } = useParams({ from: "/v4/organizations/$orgId" });
+  const { orgId } = useParams({ from: "/organizations/$orgId" });
   const { data: projectId, isPending } = useV4Adapter("auditLogs").usePamProjectId(orgId);
   if (isPending || !projectId) return <PageLoader label="Loading audit logs" />;
   return <ProjectAuditLogs projectId={projectId} projectType={ProjectType.PAM} settingsTab />;
@@ -122,3 +136,4 @@ const withAuditLogsTitle = (Body: () => React.JSX.Element) => () => (
 export const ProjectAuditLogsPage = withAuditLogsTitle(ProjectAuditLogsBody);
 export const CertManagerAuditLogsPage = withAuditLogsTitle(CertManagerAuditLogsBody);
 export const PamAuditLogsPage = withAuditLogsTitle(PamAuditLogsBody);
+export const InfraAuditLogsPage = withAuditLogsTitle(InfraAuditLogsBody);

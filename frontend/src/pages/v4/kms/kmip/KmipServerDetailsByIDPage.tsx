@@ -19,6 +19,7 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgKmipServerPermissionActions,
   OrgPermissionSubjects
@@ -30,7 +31,7 @@ import { Dash } from "../../access/org/detail-parts";
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { formatDateTime } from "../../access/roles";
 import { failed, toast } from "../../access/toast";
-import { AccessRestricted, EditDetailsButton, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, EditDetailsButton, orgPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { ProviderLabel, providerOf } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
@@ -76,9 +77,9 @@ const useEnrollment = (server: TKmipServerWithAuthMethod | undefined) => {
   return { enrollment, minting, mint, clear };
 };
 
-export const KmipServerDetailsByIDPage = () => {
+const KmipServerDetailsByIDPageContent = () => {
   const { kmipServerId } = useParams({
-    from: "/v4/organizations/$orgId/projects/kms/kmip-servers/$kmipServerId"
+    from: "/organizations/$orgId/projects/kms/kmip-servers/$kmipServerId"
   });
   const orgId = useOrgId();
   const go = useGo();
@@ -93,7 +94,16 @@ export const KmipServerDetailsByIDPage = () => {
   if (permissionPending || (isPending && !error))
     return <Loader size="page" label="Loading KMIP server" />;
   if (!can(OrgKmipServerPermissionActions.ListKmipServers))
-    return <AccessRestricted requirement="list KMIP servers" />;
+    return (
+      <AccessRestricted
+        missing={[
+          orgPermission(
+            OrgKmipServerPermissionActions.ListKmipServers,
+            OrgPermissionSubjects.KmipServer
+          )
+        ]}
+      />
+    );
   if (!server) {
     const missing = !error || [400, 404].includes(errorStatus(error) ?? 0);
     return (
@@ -311,3 +321,10 @@ export const KmipServerDetailsByIDPage = () => {
     </TooltipProvider>
   );
 };
+
+export const KmipServerDetailsByIDPage = () => (
+  <>
+    <PageTitle title="KMIP server" />
+    <KmipServerDetailsByIDPageContent />
+  </>
+);

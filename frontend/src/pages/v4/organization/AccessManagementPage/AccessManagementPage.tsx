@@ -4,6 +4,7 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Tabs } from "@infisical/cipher/ui/tabs";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgPermissionActions,
   OrgPermissionGroupActions,
@@ -19,7 +20,7 @@ import { OrgIdentitiesTab } from "../../access/org/identities";
 import { OrgMembersTab } from "../../access/org/members";
 import { OrgRolesTab } from "../../access/org/roles";
 import { useOrgPermission } from "../../access/permissions";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, orgPermission } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { LegacyPrivilegeBanner } from "./upgrade-privilege-system";
@@ -28,32 +29,32 @@ const tabs = [
   {
     value: OrgAccessControlTabSections.Member,
     label: "Users",
-    requirement: "read Member",
+    missing: orgPermission(OrgPermissionMemberActions.Read, OrgPermissionSubjects.Member),
     Body: OrgMembersTab
   },
   {
     value: OrgAccessControlTabSections.Identities,
     label: "Machine identities",
-    requirement: "read Identity",
+    missing: orgPermission(OrgPermissionIdentityActions.Read, OrgPermissionSubjects.Identity),
     Body: OrgIdentitiesTab
   },
   {
     value: OrgAccessControlTabSections.Groups,
     label: "Groups",
-    requirement: "read Groups",
+    missing: orgPermission(OrgPermissionGroupActions.Read, OrgPermissionSubjects.Groups),
     Body: OrgGroupsTab
   },
   {
     value: OrgAccessControlTabSections.Roles,
     label: "Roles",
-    requirement: "read Role",
+    missing: orgPermission(OrgPermissionActions.Read, OrgPermissionSubjects.Role),
     Body: OrgRolesTab
   }
 ];
 
-export const AccessManagementPage = () => {
-  const navigate = useNavigate({ from: "/v4/organizations/$orgId/access-management" });
-  const { selectedTab } = useSearch({ from: "/v4/organizations/$orgId/access-management" });
+const AccessManagementPageContent = () => {
+  const navigate = useNavigate({ from: "/organizations/$orgId/access-management" });
+  const { selectedTab } = useSearch({ from: "/organizations/$orgId/access-management" });
   const { permission, isPending } = useOrgPermission();
   const session = useV4Session();
   const { data: organization } = useV4Adapter("access").useOrganization(session.organization.id);
@@ -104,9 +105,16 @@ export const AccessManagementPage = () => {
         {allowed.length && readable[active.value] ? (
           <active.Body />
         ) : (
-          <AccessRestricted requirement={allowed.length ? active.requirement : undefined} />
+          <AccessRestricted missing={[active.missing]} />
         )}
       </Stack>
     </AccessFrame>
   );
 };
+
+export const AccessManagementPage = () => (
+  <>
+    <PageTitle title="Access control" />
+    <AccessManagementPageContent />
+  </>
+);

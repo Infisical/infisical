@@ -12,6 +12,7 @@ import {
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import {
   DataTable,
   type DataTableColumn,
@@ -61,7 +62,7 @@ import {
 import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
 import { dismissToast, saved, toast } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 
 const eventLabel = (event: WebhookEvent) => {
@@ -226,7 +227,7 @@ const AddWebhookSheet = ({
                 />
               </Field>
               <Field wide label="Environment" error={issues?.environment?.[0]}>
-                <Select
+                <Combobox
                   label="Environment"
                   placeholder="Select an environment"
                   value={draft.environment}
@@ -280,12 +281,12 @@ const AddWebhookSheet = ({
             </Stack>
           </SheetBody>
           <SheetFooter>
+            <SheetClose asChild>
+              <Button variant="ghost">Cancel</Button>
+            </SheetClose>
             <Button type="submit" variant="accent" loading={pending}>
               Create webhook
             </Button>
-            <SheetClose asChild>
-              <Button variant="outline">Cancel</Button>
-            </SheetClose>
           </SheetFooter>
         </form>
       </SheetContent>
@@ -325,7 +326,7 @@ const EditEventsDialog = ({ webhook, onClose }: { webhook: TWebhook; onClose: ()
             <EventsField value={events} onChange={setEvents} />
             <DialogFooter>
               <Button
-                variant="outline"
+                variant="ghost"
                 disabledReason={pending ? "Wait for the save to finish" : undefined}
                 onClick={onClose}
               >
@@ -400,7 +401,11 @@ export const WebhooksSettings = () => {
 
   if (permissionPending) return <Card title="Webhooks" />;
   if (!permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Webhooks))
-    return <AccessRestricted requirement="read Webhooks" />;
+    return (
+      <AccessRestricted
+        missing={[projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Webhooks)]}
+      />
+    );
 
   const canCreate = permission.can(ProjectPermissionActions.Create, ProjectPermissionSub.Webhooks);
   const canEdit = permission.can(ProjectPermissionActions.Edit, ProjectPermissionSub.Webhooks);

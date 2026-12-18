@@ -34,6 +34,7 @@ import { useParams } from "@tanstack/react-router";
 import { format, formatDistanceToNow } from "date-fns";
 import { BanIcon } from "lucide-react";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgPermissionSubjects,
   OrgRelayPermissionActions
@@ -45,7 +46,7 @@ import type { TRelayWithAuthMethod } from "@app/hooks/api/relays/types";
 import { Dash } from "../../access/org/detail-parts";
 import { useOrgId, useOrgPermission } from "../../access/permissions";
 import { saved, toast } from "../../access/toast";
-import { AccessRestricted, EditDetailsButton, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, EditDetailsButton, orgPermission, RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
 import { useV4Adapter } from "../../data/adapters";
 import { orgHref, useGo, v4Path } from "../../links";
@@ -342,7 +343,7 @@ const AuthenticationCard = ({
   );
 };
 
-export const RelayDetailsByIDPage = () => {
+const RelayDetailsByIDPageContent = () => {
   const scope = useOrgPageScope();
   const { relayId } = useParams({
     from: v4Path("/organizations/$orgId/networking/relays/$relayId")
@@ -359,7 +360,12 @@ export const RelayDetailsByIDPage = () => {
 
   if (permissionPending || (canList && isPending))
     return <Loader size="page" label="Loading relay" />;
-  if (!canList) return <AccessRestricted requirement="list Relays" />;
+  if (!canList)
+    return (
+      <AccessRestricted
+        missing={[orgPermission(OrgRelayPermissionActions.ListRelays, OrgPermissionSubjects.Relay)]}
+      />
+    );
   if (!relay)
     return (
       <EmptyState
@@ -503,3 +509,10 @@ export const RelayDetailsByIDPage = () => {
     </Stack>
   );
 };
+
+export const RelayDetailsByIDPage = () => (
+  <>
+    <PageTitle title="Relay" />
+    <RelayDetailsByIDPageContent />
+  </>
+);

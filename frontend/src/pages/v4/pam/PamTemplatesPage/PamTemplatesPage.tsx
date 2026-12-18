@@ -16,6 +16,7 @@ import {
   DiscardChangesAlertDialog
 } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dropdown-menu";
@@ -23,10 +24,10 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
-import { Select } from "@infisical/cipher/ui/select";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import {
   Sheet,
   SheetBody,
@@ -126,7 +127,7 @@ const CreateTemplateSheet = ({
                   />
                 </Field>
                 <Field label="Account type" error={errors.type?.message}>
-                  <Select
+                  <Combobox
                     label="Account type"
                     placeholder="Select an account type"
                     value={form.watch("type") ?? ""}
@@ -151,7 +152,7 @@ const CreateTemplateSheet = ({
             </form>
           </SheetBody>
           <SheetFooter>
-            <Button variant="outline" onClick={guard.requestDiscard}>
+            <Button variant="ghost" onClick={guard.requestDiscard}>
               Cancel
             </Button>
             <Button
@@ -300,6 +301,12 @@ const MissingTemplatesAlert = ({
   );
 };
 
+const typeMedia =
+  (typeMap: Map<string, { icon: string; name: string }>) => (row: TPamAccountTemplateWithCount) => {
+    const meta = typeMap.get(row.type);
+    return meta ? <ProviderIcon icon={meta.icon} alt={meta.name} size="sm" /> : null;
+  };
+
 export const PamTemplatesPage = () => {
   const pam = useV4Adapter("pam");
   const [search, setSearch] = useState("");
@@ -335,22 +342,12 @@ export const PamTemplatesPage = () => {
       primary: true,
       grow: true,
       text: (row) => row.name,
-      render: (row) => {
-        const meta = typeMap.get(row.type);
-        return (
-          <Inline gap={8} align="center" wrap={false}>
-            {meta && <ProviderIcon icon={meta.icon} alt={meta.name} size="sm" />}
-            <Button
-              variant="link"
-              underline="hover"
-              title={row.name}
-              onClick={() => sheet.openSheet(row.id)}
-            >
-              {row.name}
-            </Button>
-          </Inline>
-        );
-      },
+      media: typeMedia(typeMap),
+      render: (row) => (
+        <RowButton title={row.name} onClick={() => sheet.openSheet(row.id)}>
+          {row.name}
+        </RowButton>
+      ),
       secondary: (row) => row.description ?? typeMap.get(row.type)?.name ?? row.type
     },
     {
@@ -416,8 +413,6 @@ export const PamTemplatesPage = () => {
           loading={isPending}
           getRowId={(row) => row.id}
           rowLabel={(row) => row.name}
-          // v4-check-ignore row-activate-navigates -- opens the template sheet in place; the search param only keeps it addressable
-          onRowActivate={(row) => sheet.openSheet(row.id)}
           rowActions={{
             menuLabel: "Template options",
             renderMenu: (row) => (

@@ -14,6 +14,12 @@ permission from what Access Control returns.
   group's name and filter, sort and page by it (`groupService.listGroupMemberships` / `findGroupMembership`) read
   through `MembershipStore`, a read-only shape (`TGroupMembershipView`) rather than a model; scope
   owners authorize before calling them.
+- **Other domains read memberships and attributes in bulk through `membershipService`**, never by joining the
+  tables: `listAttributes` (metadata of many users or identities; give `orgId` to narrow user rows to an org),
+  `listDirectIdentityIds` (identities with a row of their own in a scope), `listIdentitiesWithActiveOrgAccess`,
+  `countIdentitiesInProjects`, and the identity listing reads (`listScopeIdentityMemberships`, a whole scope's
+  identity memberships with every role, and `listIdentityOrgLogins`).
+  Add a read here when a domain needs another shape.
 - **`ActorGrants` is what an actor holds at one scope**, groups expanded. `active(now)` gives the `Grant`s in force
   (expired temporary roles and privileges dropped on every read, whatever a cache holds); `distinctActiveGrants`
   is what a privilege boundary compares against (each role once by slug, no-access left out, then privileges).
@@ -38,14 +44,33 @@ permission from what Access Control returns.
   custom role follows: a slug unique per owner, rules that template only `{{identity.*}}` (checked on the packed rules
   JSON-encoded twice, the form stored roles were checked in, so don't change the encoding), and no delete
   while a membership role uses it (the assignment foreign key catches one added after the count). Who may manage
-  roles, the RBAC plan and built-in roles belong to the owner (Organizations' `OrgRoleService`, Project Management's
+  roles, the RBAC plan and built-in roles belong to the owner (Org Management's `OrgRoleService`, Project Management's
   `ProjectRoleService`). A new project copies its template's roles as stored with `Role.copyStored` and
   `within(tx).createRoles`, skipping the template check they passed when saved.
 - **Groups are EE.** `ee/` `GroupManagementService` creates a group with its org membership in one transaction,
-  renames it and replaces its org role, and reads an org's groups. Other domains take `TGroupManagementService`
+  renames it and replaces its org role, and reads an org's groups: through its org membership (`findOrgGroup`,
+  `listOrgGroups`, a root org's linked groups included), or only the groups the org owns, from `groups` alone
+  (`listOwnGroups`, `findOwnGroup`, and `within(tx).findOwnGroup` / `findOwnGroupByName` for SCIM). They return the
+  `Group` model (`ce/models/group.ts`), which owns the group's rules: ask `group.isOwnedBy(orgId)` instead of comparing
+  `orgId`, pass no slug to `createGroup` to have one derived, and never slugify a renamed slug yourself (`Group.rename`
+  does). `listOrgGroups` returns one `TOrgGroupRoleEntry` (`{ group, role, roleId }`) per role, and
+  `groupService.findGroupsByIds` / `findUserGroupsInOrg` return `Group` too. `GroupStore` has
+  no in-memory double; `testing/own-groups-contract.ts` runs the own-group reads on `InMemoryGroupManagementService`
+  and on Postgres. Other domains take `TGroupManagementService`
   (defined in `ce/services/dependencies.ts`, wired in `domains.ts` from `AccessControlEeModule`); tests use
-  `testing/in-memory-group-management-service.ts`. Group deletion and group member rows stay with their legacy
-  writers (see Deferred legacy writers).
+  `testing/in-memory-group-management-service.ts`. Group deletion stays with its legacy writer (see Deferred
+  legacy writers).
+- **Group members are written through `groupMemberService.within(tx)`** (`GroupMemberStore` over
+  `user_group_membership` and `identity_group_membership`), always in the caller's transaction. `addMembers` takes
+  the org-access locks, refuses an actor with no membership in the group's org, skips actors already in, and emits
+  `GroupMembershipAddedEvent` for those not pending (additive changes only: it is in the outbox). `removeMembers`
+  deletes pending rows too and emits the frozen `GROUP_MEMBERSHIP_REMOVED_EVENT`. Neither cleans anything up or
+  writes keys: the legacy consumers in `ee/services/group-membership-cleanup/` do, after commit. `removeMembers`
+  locks the group's project membership rows in id order before deleting, so a grant's reach check
+  (`lockUserProjectMemberships`) waits for it; keep that lock and that order. Org Management's EE
+  `userGroupMemberService` decides who may change user members, and User Accounts' EE `userGroupMembershipService`
+  their pending status. `within(tx).findMembers` and `listUserIds` (every user in the group, pending ones included)
+  read in that transaction, so a caller decides its adds and removes on what is committed.
 - **Caching:** `getCachedProjectGrants` serves an actor's project grants from `ActorGrantsCache` (Redis, marker 10s,
   data 10 min) while their fingerprint (memberships at the org, project and its resources, role assignments, custom
   roles, project privileges, attributes, an identity's name) is unchanged, so a membership or role change needs no invalidation call.
@@ -68,9 +93,18 @@ permission from what Access Control returns.
   whatever the row's state, by lower(name) then id, with the total) and `findOrgsWithActiveMembership({ actor, orgIds })`
   (an actor's direct org row decides on its own; without one, any active group row does; status accepted or unset:
   `Membership.activeOrgIds`). Both read the replica through `MembershipStore`.
+- **`findPrincipalsInScopes` is the one rule for who is in an org or project scope now** (`membershipService` and
+  `within(tx)`; Alerting validates, sends and prunes recipients with it, so the three can't disagree). A user needs
+  their own active, accepted org row and, at a project, a project row of their own or of a group they are in. It reads
+  no roles (expired temporary access still counts), no project deletion (a restored project keeps its people), and
+  not `isPending`, which is never cleared after signup and which grants ignore too. Don't add a filter on any of the
+  three. `findUsersWithAcceptedOrgAccess` adds the sub-org path through a linked group and is stricter than
+  `findUsersWithActiveOrgAccess` (an invited own row, or a group-only account that never finished signup, gets no
+  access). Access Control never reads `users`: callers load ghost and signup state from User Accounts, leave ghosts
+  out, and pass signup state as `TUserAccountState`.
 - **Declared exception: `projects` (id, orgId, type, deleteAfter, name).** `MembershipStore.pageReachableProjects`
-  joins it to filter and order the page, and `PrivilegeStore.deleteForActorsInOrgs` selects an org's projects (pending
-  deletion included) in its delete, so org exit never binds every project id of a large org. Nothing here writes it.
+  joins it to filter and order the page, and `PrivilegeStore.deleteForActorsInOrgs` selects an org's projects (pending deletion included) in its delete, so org
+  exit never binds every project id of a large org. Nothing here writes it.
 - **Locks are frozen and taken in the legacy order** (`data-access/access-control-locks.ts`): the same keys as
   `PgSqlLock.OrgAccessReconcile`, `OrgAccessReconcileScope` and `LastAdminGuard`, through `pgAdvisoryLockHashText`.
   Last-admin: the guard lock, then the count, then the write. Org access: the tenant lock (shared, or exclusive above
@@ -80,11 +114,11 @@ permission from what Access Control returns.
 - **`membershipService.within(tx)` joins a caller's transaction** (`TMembershipsTransaction`: add, change and remove
   members; revoke the actors' project access across an org's projects; remove them from the org's own groups; replace
   or delete their attributes; the org-access lock, with or without the recheck, or `assertActiveOrgAccess` to refuse
-  with the project-add message; `findMember` read in the transaction; `removeAllInScope` for a scope being deleted,
+  with the project-add message; `findMember` and `findMembersByIds` read in the transaction; `removeAllInScope` for a scope being deleted,
   which emits nothing because the scope's own event covers it; `removeResourceMembershipsInProjects` for the
   resource rows of actors leaving projects, also without an event), a deliberate join like KMS Core's and Events'. It
   exists so a scope owner can write a membership atomically with its own write (an org and its creator's admin
-  membership) and so legacy orchestrators that keep their transaction (`deleteOrgMembershipsFn`,
+  membership, a machine identity and its memberships in Machine Identities' `IdentityLifecycle`) and so legacy orchestrators that keep their transaction (`deleteOrgMembershipsFn`,
   `removeIdentityFromOrg`, the org-access reconcile, `projectAccessRevokeService.revokeActorsInOrgs`,
   `applicationMembershipCleanupService`, `detachGroupFromOrg`, the super-admin bootstrap, org create and join, and the
   ghost user's org and project admin rows) stay atomic with the legacy deletes they make beside it. Resolve
@@ -106,17 +140,35 @@ permission from what Access Control returns.
   checks: Projects EE (`projectPrivilegeService`) authorizes and calls in. Declared exception: deleting a privilege
   revokes the active approval grant behind it, and the approval listing (`listPrivilegesWithApprovalStatus`) reads the
   approval tables, until Approvals owns both.
+- **Project favorites** live on the user's own org membership row (`projectFavorites`). `membershipService`
+  `getProjectFavorites` / `setProjectFavorites` refuse a non-member, and a group-only member on set, and keep only
+  projects the user is a direct member of. `membershipService.listUserOrgMemberships` lists a user's direct org
+  memberships (User Accounts' account recovery reads it).
+- **Membership reads other domains compose with** instead of joining `memberships`: `listOrgMembershipsReaching`
+  (every org row an actor holds, directly or through a group; Organizations' org lists, MFA orgs and sub-org
+  `accessibleTo`), `pageSignInUserIds` and `listOrgsWhereUserIsLastRoleHolder` (User Accounts' deletion rules),
+  `countAcceptedUserMembers` and `pageAcceptedUserMemberIds` (the activation banner),
+  `listUserRoleAssignmentsInOrgs` (the users holding a role on their own org row; Federation's SCIM token expiry
+  notices and Gateway's offline gateway and relay alerts), `findUsersWithActiveOrgMembership` (`findOrgsWithActiveMembership`'s rule for one org and a page of users;
+  the OAuth Server's MCP connections), and in a caller's transaction
+  `within(tx).countAcceptedUserOrgs` (the one-org-per-creator limit). Return ids and let the caller ask the owning domain about the rest (ghosts, org rows). `groupService.findUserGroupsInOrg` lists the groups a user is in that hold a
+  membership in the org.
+- **Sign-in columns** on the user's own org membership: `membershipService.recordUserLogin` (last login method and
+  time) and `acceptUserInvitation` (invited to accepted, or any status to accepted when not `onlyIfInvited`). Both are
+  single statements that do nothing without a membership; User Accounts' sign-in calls them, never the table.
+  `listUserOrgMemberships` returns each membership's `status` and `isActive`, which sign-in reads for the invited and
+  inactive checks. `recordIdentityLogin` stamps the same two columns on an identity's own membership where it lives
+  (its project when project-managed, else its org); Machine Identities' login calls it, debounced on its side.
+- **Invitation reads and writes** for Org Management's invitation service: `getMembersByActors` (the actors' own rows in a
+  scope), `findUsersWithActiveOrgAccess` (and `findIdentitiesWithActiveOrgAccess`, the same rule for identities, used by
+  Project Management's identity add), `listInvitationsDue` (the daily reminder windows) and `markInvited` (stamps
+  `lastInvitedAt`). Invitations never write `memberships` any other way; the add itself goes through Organizations'
+  `addUserMember`.
 - **Deferred legacy writers.** These still write membership rows through DALs and take the frozen locks themselves,
   until their own domain moves:
-  - User Accounts and federation: SCIM (`ee/services/scim`, except its org exit, which uses `deleteOrgMembershipsFn`),
-    SAML, OIDC, LDAP, GitHub org sync, `auth-login-service` (`oauth2Login`, and the membership columns
-    `generateUserTokens`, `processProviderCallback` and `selectOrganization` write: last login, invited to accepted),
-    `auth-signup-service`, `group-fns` add and remove, `membership-user` org adds, the invite `lastInvitedAt` writes
-    (`org-service.resendOrgMemberInvitation` and `notifyInvitedUsers` through `orgMembershipDAL.updateLastInvitedAtByIds`),
-    and `user-service.updateUserProjectFavorites` (`projectFavorites`).
-  - Machine Identities: `identity-service` and `identity-v2/identity-service` create and update (membership, roles,
-    metadata), `membership-identity-fns.recordIdentityLastLogin`, and the project-managed identities
-    `project-service.createProject` adds from a template.
+  - User Accounts and federation: SCIM user update and replace and group delete
+    (`ee/services/scim/scim-user-change-service.ts`; its user delete uses `deleteOrgMembershipsFn`) and
+    `auth-signup-service.completeAccount` (accepts the invitations).
   - Products: PAM, Agent Vault, PKI application and signer member services; the PAM, Cert Manager and Secret Scanning
     project bootstraps and resolvers. Also, under their product: PAM `ee/services/pam-folder/pam-folder-service`
     (folder admin grants, folder delete) and `ee/services/pam-account/pam-account-service` (account delete); Agent
@@ -125,8 +177,7 @@ permission from what Access Control returns.
     `services/signer/signer-service` create and delete.
   - Approvals: secret-access grant create and revoke. Secrets: folder grants and `remapFolderIds`.
   - Groups: `ee/services/group/group-service` delete (alert recipients, folder grants, Agent Vault values and PAM
-    sessions in its transaction) and the group member routes. Removing a member from a group (`group-fns`) deletes
-    every privilege the member holds in each project it no longer reaches by another route, not only folder grants.
+    sessions in its transaction).
   - Groups' project rows: a removed group's members' project privileges are deleted by `membership-group` itself, after
     `projectMembershipService.within(tx).removeMembers` takes the group's row, until group membership moves here.
 - **Depends only on Events** and does no permission checks: callers authorize first.

@@ -2,6 +2,7 @@ import type { TAgentVaultAuditLogEvent } from "./agent-vault";
 import type { TAppConnectionAuditLogEvent } from "./app-connection";
 import type { TApprovalsAuditLogEvent } from "./approvals";
 import type { TGatewayAuditLogEvent } from "./gateway";
+import type { TIacAuditLogEvent } from "./iac";
 import type { TIdentityAuditLogEvent } from "./identity";
 import type { TIdentityAuthAuditLogEvent } from "./identity-auth";
 import type { TKmsAuditLogEvent } from "./kms";
@@ -62,6 +63,7 @@ export type TAuditLogEvent =
   | TAppConnectionAuditLogEvent
   | TApprovalsAuditLogEvent
   | TGatewayAuditLogEvent
+  | TIacAuditLogEvent
   | TIdentityAuditLogEvent
   | TIdentityAuthAuditLogEvent
   | TKmsAuditLogEvent

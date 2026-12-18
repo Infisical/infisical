@@ -1,0 +1,73 @@
+---
+title: "Harden a Docker deployment"
+sidebarTitle: "Docker"
+description: "Harden a Docker deployment of Infisical for production."
+---
+
+Apply the [recommendations for all deployments](/self-hosting/guides/production-hardening) first, then the ones on this page.
+
+## Container security
+
+Run the container with a read-only root filesystem. Infisical needs a writable `/tmp` for secret scanning and for generating and validating SSH certificates, so mount a `tmpfs` there:
+
+```bash
+docker run --read-only \
+  --tmpfs /tmp:rw,exec,size=1G \
+  infisical/infisical:latest
+```
+
+Drop all Linux capabilities:
+
+```bash
+docker run --cap-drop=ALL infisical/infisical:latest
+```
+
+Use a specific image tag, never `latest`, in production:
+
+```bash
+docker run infisical/infisical:v0.167.20
+```
+
+## Resource management
+
+Set memory and CPU limits, so one container can't exhaust the host. Size them from the [hardware requirements](/self-hosting/configuration/requirements#cpu-and-memory):
+
+```bash
+docker run --memory=4g --cpus=2 infisical/infisical:latest
+```
+
+## Health monitoring
+
+Add a health check, in your Dockerfile or `docker-compose.yml`:
+
+```dockerfile
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+  CMD curl -f http://localhost:8080/api/status || exit 1
+```
+
+## Network security
+
+Configure the host firewall:
+
+```bash
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+
+# Adjust to your port mapping
+sudo ufw allow 8080/tcp
+# Only if the host terminates HTTPS
+sudo ufw allow 443/tcp
+
+sudo ufw --force enable
+```
+
+<Warning>
+  Docker adds its own `iptables` rules for published ports ahead of the `ufw` rules, so `ufw` doesn't block
+  them. Publish only the ports you need, bind ports that only local services use to
+  `127.0.0.1` (for example, `-p 127.0.0.1:5432:5432`), and add restrictions for published ports
+  to the `DOCKER-USER` chain.
+</Warning>
+
+## Maintenance
+
+Watch [Docker Hub](https://hub.docker.com/r/infisical/infisical/tags) for new releases, and update your image tags regularly.

@@ -13,6 +13,7 @@ import {
 import {
   useDeleteOrgById,
   useGetOrganizationById,
+  useGetOrganizationsWithSubOrgs,
   organizationKeys,
   useGetOrgProductStats,
   useUpdateOrg,
@@ -26,6 +27,7 @@ import type { OrgAdapter } from "./contract";
 
 export const orgLive: OrgAdapter = {
   useLogout: useLogoutUser,
+  useOrganizationsWithSubOrgs: useGetOrganizationsWithSubOrgs,
   getSessionToken: getAuthToken,
   useAnnouncements: useGetRecentAnnouncements,
   useMarkAnnouncementSeen,

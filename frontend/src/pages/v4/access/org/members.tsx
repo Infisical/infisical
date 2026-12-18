@@ -12,6 +12,7 @@ import {
 } from "@infisical/cipher/ui/alert-dialog";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import {
   DataTable,
   type DataTableColumn,
@@ -26,7 +27,6 @@ import { Stack, Inline } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Popover, PopoverContent, PopoverTrigger } from "@infisical/cipher/ui/popover";
 import { RowLink } from "@infisical/cipher/ui/row-link";
-import { Select } from "@infisical/cipher/ui/select";
 import { Separator } from "@infisical/cipher/ui/separator";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -47,7 +47,7 @@ import { useGo } from "../navigation";
 import { useOrgId, useOrgPermission } from "../permissions";
 import { formatDateTime, orgRoleName, orgRoleSlug } from "../roles";
 import { failed, saved } from "../toast";
-import { Gate, Muted, usePagedList, RESTRICTED } from "../ui";
+import { Muted, usePagedList, RESTRICTED } from "../ui";
 import { useCustomRoleGate } from "./custom-role-gate";
 import { type InviteLink, InviteUsersSheet } from "./invite-users-sheet";
 import { displayName, useIsSelf } from "./users";
@@ -333,25 +333,25 @@ export const OrgMembersTab = () => {
         if (!membership) return <Muted>No direct access</Muted>;
         const self = isSelf(member.user);
         const canEdit = can(OrgPermissionMemberActions.Edit);
+        let roleBlock: string | undefined;
+        if (self) roleBlock = "You can't change your own role";
+        else if (!canEdit) roleBlock = RESTRICTED;
         return (
           <span
             className={styles.roleSelect}
             onClick={(event) => event.stopPropagation()}
             role="presentation"
           >
-            <Gate allowed={canEdit || self}>
-              <Select
-                size="sm"
-                label={`Organization role for ${usernameOf(member)}`}
-                value={orgRoleSlug(roles, membership)}
-                disabled={self || !canEdit}
-                options={roles.map((role) => ({ value: role.slug, label: role.name }))}
-                onChange={(role) =>
-                  !customRoleGate.blocked(role) &&
-                  updateMember(membership.id, { role }, "Successfully updated user role")
-                }
-              />
-            </Gate>
+            <Combobox
+              label={`Organization role for ${usernameOf(member)}`}
+              value={orgRoleSlug(roles, membership)}
+              disabledReason={roleBlock}
+              options={roles.map((role) => ({ value: role.slug, label: role.name }))}
+              onChange={(role) =>
+                !customRoleGate.blocked(role) &&
+                updateMember(membership.id, { role }, "Successfully updated user role")
+              }
+            />
           </span>
         );
       }

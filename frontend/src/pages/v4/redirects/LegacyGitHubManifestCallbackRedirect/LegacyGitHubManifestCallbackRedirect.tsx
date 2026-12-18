@@ -4,7 +4,7 @@ import { v4Path } from "../../links";
 
 export const LegacyGitHubManifestCallbackRedirect = () => {
   const { organizationId } = useRouteContext({
-    from: "/v4/organization/app-connections/github/manifest/callback"
+    from: "/organization/app-connections/github/manifest/callback"
   });
   return (
     <Navigate

@@ -15,7 +15,7 @@ import {
 import { AuditReportStatus } from "@app/hooks/api/auditReports/types";
 
 import { useOrgId, useOrgPermission } from "../../access/permissions";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, orgPermission } from "../../access/ui";
 import { useValueSearch } from "../../components/secret-value-search/use-value-search";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
@@ -181,7 +181,16 @@ const SecretInsightsGate = () => {
       OrgPermissionSubjects.SecretsManagementInsights
     )
   )
-    return <AccessRestricted requirement="Read on Secrets Management Insights" />;
+    return (
+      <AccessRestricted
+        missing={[
+          orgPermission(
+            OrgPermissionSecretsManagementInsightsActions.Read,
+            OrgPermissionSubjects.SecretsManagementInsights
+          )
+        ]}
+      />
+    );
   return <SecretInsightsContent orgId={orgId} />;
 };
 

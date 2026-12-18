@@ -464,7 +464,8 @@ export const ORG_SUBJECTS: PermissionSubject[] = [
       },
       {
         value: "edit-gateway-pools",
-        label: "Edit gateway pools"
+        label: "Edit gateway pools",
+        description: "Includes adding and removing gateways"
       },
       {
         value: "delete-gateway-pools",
@@ -694,6 +695,10 @@ export const ORG_SUBJECTS: PermissionSubject[] = [
       {
         value: "link-group",
         label: "Link group"
+      },
+      {
+        value: "link-identity",
+        label: "Link machine identity"
       }
     ]
   }
@@ -2898,6 +2903,122 @@ export const AGENT_VAULT_SUBJECTS: PermissionSubject[] = [
       { value: "edit", label: "Modify", description: "Change a global variable's key or value" },
       { value: "delete", label: "Remove", description: "Delete global variables" },
       { value: "read-value", label: "Read value", description: "Reveal a global variable's value" }
+    ]
+  }
+];
+
+export const IAC_SUBJECTS: PermissionSubject[] = [
+  {
+    subject: "iac-runs",
+    title: "Runs",
+    description: "Plan and apply infrastructure changes",
+    conditional: false,
+    actions: [
+      {
+        value: "read",
+        label: "Read",
+        description: "View runs, their plans and logs"
+      },
+      {
+        value: "plan",
+        label: "Plan",
+        description: "Start runs and speculative plans"
+      },
+      {
+        value: "apply",
+        label: "Apply",
+        description: "Confirm a plan so it is applied, and discard one"
+      },
+      {
+        value: "cancel",
+        label: "Cancel",
+        description: "Cancel a run in progress"
+      }
+    ]
+  },
+  {
+    subject: "iac-variables",
+    title: "Variables",
+    description: "Manage the variables passed to runs",
+    conditional: false,
+    actions: [
+      {
+        value: "read",
+        label: "Read",
+        description: "View variables (sensitive values are never returned)"
+      },
+      {
+        value: "create",
+        label: "Create",
+        description: "Add Terraform variables"
+      },
+      {
+        value: "edit",
+        label: "Modify",
+        description: "Change a Terraform variable's key, value or settings"
+      },
+      {
+        value: "delete",
+        label: "Remove",
+        description: "Delete Terraform variables"
+      },
+      {
+        value: "manage-environment",
+        label: "Manage environment variables",
+        description:
+          "Add, change and delete environment variables. These can change what a run executes, so this also lets a member read sensitive variables and the raw state"
+      }
+    ]
+  },
+  {
+    subject: "iac-state",
+    title: "State",
+    description: "View and protect the project's state",
+    conditional: false,
+    actions: [
+      {
+        value: "read",
+        label: "Read",
+        description: "View resources, outputs and state versions"
+      },
+      {
+        value: "read-raw",
+        label: "Read raw state",
+        description: "Download the raw state file, which can hold secrets"
+      },
+      {
+        value: "lock",
+        label: "Lock",
+        description: "Lock the project and release your own lock"
+      },
+      {
+        value: "force-unlock",
+        label: "Force unlock",
+        description: "Release a lock held by a run or another member, ending that run"
+      },
+      {
+        value: "import",
+        label: "Import state",
+        description: "Replace the current state with an uploaded state file"
+      }
+    ]
+  },
+  {
+    subject: "iac-settings",
+    title: "Infrastructure settings",
+    description: "Manage the engine, executor and repository",
+    conditional: false,
+    actions: [
+      {
+        value: "read",
+        label: "Read",
+        description: "View the engine, executor and repository settings"
+      },
+      {
+        value: "edit",
+        label: "Modify",
+        description: "Change the engine, executor, auto-apply and repository settings"
+      }
     ]
   }
 ];

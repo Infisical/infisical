@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { LdapPasswordRotationMethod } from "@app/ee/services/secret-rotation-v2/ldap-password/ldap-password-rotation-types";
 import { SecretRotation } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-enums";
 import {
@@ -11,7 +12,6 @@ import { PasswordRequirementsSchema } from "@app/ee/services/secret-rotation-v2/
 import { SecretRotations } from "@app/lib/api-docs";
 import { DistinguishedNameRegex, UserPrincipalNameRegex } from "@app/lib/regex";
 import { SecretNameSchema } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 export const LdapPasswordRotationGeneratedCredentialsSchema = z
   .object({
@@ -86,7 +86,7 @@ export const UpdateLdapPasswordRotationSchema = BaseUpdateSecretRotationSchema(S
 
 export const LdapPasswordRotationListItemSchema = z.object({
   name: z.literal("LDAP Password"),
-  connection: z.literal(AppConnection.LDAP),
+  connection: z.literal(AppConnectionProvider.LDAP),
   type: z.literal(SecretRotation.LdapPassword),
   template: LdapPasswordRotationTemplateSchema
 });

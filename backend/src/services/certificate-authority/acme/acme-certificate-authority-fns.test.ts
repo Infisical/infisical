@@ -1,7 +1,17 @@
+import { id_ce_subjectAltName } from "@peculiar/asn1-x509";
+import * as x509 from "@peculiar/x509";
 import { describe, expect, test } from "vitest";
 
-import { AcmeProblemError } from "./acme-certificate-authority-errors";
-import { getZoneRelativeAcmeChallengeName, toAcmeErrorLogFields } from "./acme-certificate-authority-fns";
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
+import { CertSubjectAlternativeNameType, TAltNameType } from "@app/services/certificate-common/certificate-constants";
+import { CertKeyAlgorithm } from "@app/services/certificate/certificate-types";
+
+import { AcmeProblemError, parseRetryAfterMs } from "./acme-certificate-authority-errors";
+import {
+  createAcmeOrderCsr,
+  getZoneRelativeAcmeChallengeName,
+  toAcmeErrorLogFields
+} from "./acme-certificate-authority-fns";
 
 describe("getZoneRelativeAcmeChallengeName", () => {
   test.each([
@@ -96,5 +106,81 @@ describe("toAcmeErrorLogFields", () => {
 
   test("logs a thrown non-error value as text", () => {
     expect(toAcmeErrorLogFields("boom", directoryUrl)).toMatchObject({ errorName: "string", errorMessage: "boom" });
+  });
+});
+
+describe("parseRetryAfterMs", () => {
+  test.each([
+    { header: "30", expected: 30_000 },
+    { header: " 0 ", expected: 0 },
+    { header: undefined, expected: undefined },
+    { header: "", expected: undefined },
+    { header: "-5", expected: undefined },
+    { header: "soon", expected: undefined }
+  ])("reads Retry-After $header as $expected ms", ({ header, expected }) => {
+    expect(parseRetryAfterMs(header)).toBe(expected);
+  });
+
+  test("reads an HTTP date as the time left until it", () => {
+    const at = new Date(Date.now() + 120_000).toUTCString();
+    expect(parseRetryAfterMs(at)).toBeGreaterThan(110_000);
+    expect(parseRetryAfterMs(at)).toBeLessThanOrEqual(120_000);
+  });
+});
+
+describe("createAcmeOrderCsr", () => {
+  const ALG = keyAlgorithmToAlgCfg(CertKeyAlgorithm.ECDSA_P256);
+
+  const readCsr = (pem: string) => {
+    const csr = new x509.Pkcs10CertificateRequest(pem);
+    const sanExtension = csr.extensions.find((extension) => extension.type === id_ce_subjectAltName);
+    return {
+      csr,
+      sans: new x509.GeneralNames(sanExtension!.value).items.map((name) => ({ type: name.type, value: name.value }))
+    };
+  };
+
+  test("encodes SANs under their own types and the subject values exactly as given", async () => {
+    const pem = await createAcmeOrderCsr({
+      keys: await crypto.subtle.generateKey(ALG, true, ["sign", "verify"]),
+      signingAlgorithm: ALG,
+      commonName: "api.example.com",
+      organization: 'Acme\\, "Inc."',
+      altNames: [
+        { type: CertSubjectAlternativeNameType.EMAIL, value: "ops@example.com" },
+        { type: CertSubjectAlternativeNameType.IP_ADDRESS, value: "10.0.0.1" }
+      ]
+    });
+    const { csr, sans } = readCsr(pem);
+
+    expect(csr.subjectName.getField("CN")).toEqual(["api.example.com"]);
+    expect(csr.subjectName.getField("O")).toEqual(['Acme\\, "Inc."']);
+    expect(sans).toEqual([
+      { type: TAltNameType.DNS, value: "api.example.com" },
+      { type: TAltNameType.EMAIL, value: "ops@example.com" },
+      { type: TAltNameType.IP, value: "10.0.0.1" }
+    ]);
+  });
+
+  test("does not repeat a common name already among the SANs", async () => {
+    const pem = await createAcmeOrderCsr({
+      keys: await crypto.subtle.generateKey(ALG, true, ["sign", "verify"]),
+      signingAlgorithm: ALG,
+      commonName: "10.0.0.1",
+      altNames: [{ type: CertSubjectAlternativeNameType.IP_ADDRESS, value: "10.0.0.1" }]
+    });
+
+    expect(readCsr(pem).sans).toEqual([{ type: TAltNameType.IP, value: "10.0.0.1" }]);
+  });
+
+  test("matches an internationalized common name with its punycode SAN", async () => {
+    const pem = await createAcmeOrderCsr({
+      keys: await crypto.subtle.generateKey(ALG, true, ["sign", "verify"]),
+      signingAlgorithm: ALG,
+      commonName: "bücher.example",
+      altNames: [{ type: CertSubjectAlternativeNameType.DNS_NAME, value: "xn--bcher-kva.example" }]
+    });
+
+    expect(readCsr(pem).sans).toEqual([{ type: TAltNameType.DNS, value: "xn--bcher-kva.example" }]);
   });
 });

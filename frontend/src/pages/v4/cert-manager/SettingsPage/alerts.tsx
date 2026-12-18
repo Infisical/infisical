@@ -22,6 +22,7 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dr
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Meta } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { format } from "date-fns";
@@ -51,14 +52,15 @@ import {
   formatAlertBefore,
   formatRunTimestamp,
   fromApiEventType,
+  getAllFiltersLabel,
   getFilterKinds,
   getFilterName,
-  isSignerEventType,
   LAST_RUN_BADGES,
   toConditionNames,
   toMemberEmails
 } from "./alert-model";
 import { AlertDetailsSheet, AlertWizard, FilterValue } from "./alert-sheet";
+import { LegacyAlertsSection } from "./legacy-alerts";
 import { RESTRICTED, useCertManagerSettingsScope, useSettingsPermission } from "./shared";
 
 const CREATE_RESTRICTED = "Only Certificate Management admins can create these alerts";
@@ -72,10 +74,7 @@ const FiltersSummary = ({ alert }: { alert: TAlert }) => {
     const ids: string[] = alert.condition?.[kind] ?? [];
     return ids.length ? [{ kind, ids }] : [];
   });
-  if (!active.length)
-    return (
-      <Meta mono={false}>{isSignerEventType(eventType) ? "All signers" : "All certificates"}</Meta>
-    );
+  if (!active.length) return <Meta mono={false}>{getAllFiltersLabel(eventType)}</Meta>;
   const detail = active
     .map(
       ({ kind, ids }) =>
@@ -114,6 +113,10 @@ export const AlertsTab = () => {
     resourceType: CertificateAlertResourceType.Signer,
     projectId
   });
+  const caAlerts = settings.useAlerts({
+    resourceType: CertificateAlertResourceType.CertificateAuthority,
+    projectId
+  });
   const updateAlert = settings.useUpdateAlert();
   const deleteAlert = settings.useDeleteAlert();
   const hasEnterprise = settings.useHasEnterpriseAlerting(orgId).data ?? false;
@@ -142,12 +145,16 @@ export const AlertsTab = () => {
     isAdmin && permission.can(ProjectPermissionActions.Edit, ProjectPermissionSub.PkiAlerts);
   const canDelete = permission.can(ProjectPermissionActions.Delete, ProjectPermissionSub.PkiAlerts);
 
-  const alerts = [...(certificateAlerts.data ?? []), ...(signerAlerts.data ?? [])].map((alert) => ({
+  const alerts = [
+    ...(certificateAlerts.data ?? []),
+    ...(signerAlerts.data ?? []),
+    ...(caAlerts.data ?? [])
+  ].map((alert) => ({
     ...alert,
     eventType: fromApiEventType(alert.eventType)
   }));
-  const isLoading = certificateAlerts.isPending || signerAlerts.isPending;
-  const isError = Boolean(certificateAlerts.error || signerAlerts.error);
+  const isLoading = certificateAlerts.isPending || signerAlerts.isPending || caAlerts.isPending;
+  const isError = Boolean(certificateAlerts.error || signerAlerts.error || caAlerts.error);
 
   const openWizard = (alert?: TAlert) => {
     setOpened((current) => ({ alert, session: current.session + 1, mode: "edit" }));
@@ -168,20 +175,8 @@ export const AlertsTab = () => {
       grow: true,
       maxWidth: 280,
       text: (alert) => alert.name,
-      render: (alert) => (
-        <Stack gap={0} style={{ minWidth: 0 }}>
-          <div>
-            <Button variant="link" underline="hover" onClick={() => activate(alert)}>
-              {alert.name}
-            </Button>
-          </div>
-          {alert.description && (
-            <Meta mono={false} style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-              {alert.description}
-            </Meta>
-          )}
-        </Stack>
-      )
+      render: (alert) => <RowButton onClick={() => activate(alert)}>{alert.name}</RowButton>,
+      secondary: (alert) => alert.description
     },
     {
       id: "type",
@@ -292,7 +287,6 @@ export const AlertsTab = () => {
             rowActions={rowActions}
             getRowId={(alert) => alert.id}
             rowLabel={(alert) => alert.name}
-            onRowActivate={activate}
             loading={isLoading}
             loadingRows={3}
           />
@@ -306,6 +300,7 @@ export const AlertsTab = () => {
           )
         )}
       </Card>
+      <LegacyAlertsSection projectId={projectId} />
       {!isMembersPending && opened.session > 0 && (
         <AlertWizard
           key={opened.session}

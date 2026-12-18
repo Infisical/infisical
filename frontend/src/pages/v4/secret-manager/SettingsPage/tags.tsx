@@ -31,6 +31,7 @@ import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Meta } from "@infisical/cipher/ui/text";
 import slugify from "@sindresorhus/slugify";
 import { z } from "zod";
@@ -44,7 +45,14 @@ import type { WsTag } from "@app/hooks/api/tags/types";
 import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
 import { saved } from "../../access/toast";
-import { AccessRestricted, ListToolbar, Muted, RESTRICTED, usePagedList } from "../../access/ui";
+import {
+  AccessRestricted,
+  ListToolbar,
+  Muted,
+  projectPermission,
+  RESTRICTED,
+  usePagedList
+} from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 
 import styles from "./tags.module.css";
@@ -168,7 +176,7 @@ const TagDialog = ({
         </form>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
+            <Button variant="ghost">Cancel</Button>
           </DialogClose>
           <Button type="submit" form={formId} loading={pending}>
             {tag ? "Save" : "Create tag"}
@@ -217,16 +225,14 @@ export const TagsSettings = () => {
       primary: true,
       grow: true,
       sortable: true,
-      render: (tag) => (
-        <Button
-          variant="link"
-          underline="hover"
-          disabledReason={canEdit ? undefined : RESTRICTED}
-          onClick={() => openEdit(tag)}
-        >
-          {tag.slug}
-        </Button>
-      )
+      render: (tag) =>
+        canEdit ? (
+          <RowButton onClick={() => openEdit(tag)}>{tag.slug}</RowButton>
+        ) : (
+          <Button variant="link" underline="hover" disabledReason={RESTRICTED}>
+            {tag.slug}
+          </Button>
+        )
     },
     {
       id: "color",
@@ -299,7 +305,11 @@ export const TagsSettings = () => {
           </Inline>
         }
       >
-        {!loading && !canRead && <AccessRestricted />}
+        {!loading && !canRead && (
+          <AccessRestricted
+            missing={[projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Tags)]}
+          />
+        )}
         {(loading || canRead) &&
           (hasRows ? (
             <DataTable
@@ -312,7 +322,6 @@ export const TagsSettings = () => {
               rowLabel={(tag) => tag.slug}
               sort={list.sort}
               onSortChange={list.setSort}
-              onRowActivate={canEdit ? openEdit : undefined}
               rowActions={rowActions}
               pagination={loading ? undefined : list.pagination}
             />

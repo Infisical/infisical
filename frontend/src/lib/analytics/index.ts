@@ -5,7 +5,6 @@ import {
   AnalyticsEvent,
   OrganizationAnalyticsEvent,
   OrganizationAnalyticsEventMap,
-  SignupFlowCompletedProperties,
   ThemePreferenceChangedProperties,
   UiVersion,
   V4SwitchSource
@@ -27,10 +26,6 @@ export const analytics = {
     const telemetry = new Telemetry().getInstance();
     telemetry.capture(AnalyticsEvent.ThemePreferenceChanged, properties);
   },
-  captureSignupFlowCompleted(properties: SignupFlowCompletedProperties) {
-    const telemetry = new Telemetry().getInstance();
-    telemetry.capture(AnalyticsEvent.SignupFlowCompleted, properties);
-  },
   captureOnboardingDocumentationClicked() {
     const telemetry = new Telemetry().getInstance();
     telemetry.capture(AnalyticsEvent.OnboardingDocumentationClicked);
@@ -49,11 +44,18 @@ export const analytics = {
       console.error("PostHog", error);
     }
   },
-  captureV4Switched(enabled: boolean, source: V4SwitchSource, orgId: string) {
+  getFeatureFlagClient() {
+    try {
+      return new Telemetry().getInstance().api ?? undefined;
+    } catch {
+      return undefined;
+    }
+  },
+  captureV4Switched(enabled: boolean, source: V4SwitchSource, orgId: string, defaulted: boolean) {
     analytics.captureForOrganization(
       enabled ? AnalyticsEvent.V4SwitchedOn : AnalyticsEvent.V4SwitchedOff,
       orgId,
-      { source }
+      { source, defaulted }
     );
   },
   captureV4DailySession({ userId, orgId }: { userId: string; orgId: string }) {
@@ -89,7 +91,8 @@ export const analytics = {
 };
 
 export { AnalyticsEvent };
-export { FEEDBACK_MAX_LENGTH, feedbackPage } from "./feedback";
+export { routePattern } from "@app/components/analytics/posthog";
+export { FEEDBACK_MAX_LENGTH } from "./feedback";
 export type { FeedbackSentiment } from "./feedback";
 export type {
   BillingCancellationAction,
@@ -100,5 +103,6 @@ export type {
   SecretsAddResourceAction,
   SecretsAddResourceMenuLevel,
   SecretsAddResourceMenuSource,
+  V4ExposureReason,
   V4SwitchSource
 } from "./events";

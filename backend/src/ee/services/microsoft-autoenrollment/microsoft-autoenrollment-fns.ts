@@ -1,13 +1,10 @@
 import { Knex } from "knex";
 
+import { TConnectionAccessService, TLdapConnectionConfig } from "@app/domains/platform/app-connections/ce/module";
 import { getConfig } from "@app/lib/config/env";
 import { followCnameChain } from "@app/lib/dns";
-import { BadRequestError } from "@app/lib/errors";
+import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { parseKeytab } from "@app/lib/kerberos";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnectionServiceFactoryDep } from "@app/services/app-connection/app-connection-service";
-import { TLdapConnectionConfig } from "@app/services/app-connection/ldap/ldap-connection-types";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { TCertificateAuthoritySecretDALFactory } from "@app/services/certificate-authority/certificate-authority-secret-dal";
 import { isSignatureAlgorithmCompatibleWithCaKey } from "@app/services/certificate-common/certificate-issuance-utils";
@@ -62,16 +59,11 @@ export const resolveInstanceServicePrincipalName = async () => {
 
 export const loadLdapConnectionConfig = async (
   appConnectionId: string,
-  {
-    appConnectionDAL,
-    kmsDataKeyService
-  }: {
-    appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-    kmsDataKeyService: TAppConnectionServiceFactoryDep["kmsDataKeyService"];
-  }
+  { connectionAccessService }: { connectionAccessService: Pick<TConnectionAccessService, "reveal"> }
 ) => {
-  const appConnection = await appConnectionDAL.findById(appConnectionId);
-  return (await decryptAppConnection(appConnection, kmsDataKeyService)) as unknown as TLdapConnectionConfig;
+  const appConnection = await connectionAccessService.reveal(appConnectionId);
+  if (!appConnection) throw new NotFoundError({ message: `App Connection with ID '${appConnectionId}' not found` });
+  return appConnection as unknown as TLdapConnectionConfig;
 };
 
 const MAX_STORED_KEY_VERSION = 2147483647;
@@ -155,14 +147,14 @@ const checkProfileCaCompatibility = async (
   if (!keyAlgorithm) {
     const defaultKeyName = getKeyAlgorithmDisplayName(TEMPLATE_DEFAULT_KEY_ALGORITHM);
     return {
-      shortReason: `the profile has no default key algorithm, so Windows would request ${defaultKeyName} keys, which its certificate authority's ${caKeyName} key cannot sign`,
-      message: `Profile '${profileSlug}' has no default key algorithm, so Windows requests ${defaultKeyName} keys, but its certificate authority's ${caKeyName} key cannot sign that request. Use a certificate authority with an RSA key, or set the profile's default key algorithm.`
+      shortReason: `the profile has no default key algorithm, so Windows would request ${defaultKeyName} keys, which do not match its certificate authority's ${caKeyName} key`,
+      message: `Profile '${profileSlug}' has no default key algorithm, so Windows requests ${defaultKeyName} keys, but its certificate authority has an ${caKeyName} key, and Microsoft Autoenrollment requires both to be the same key type. Use a certificate authority with an RSA key, or set the profile's default key algorithm.`
     };
   }
   const keyName = getKeyAlgorithmDisplayName(keyAlgorithm);
   return {
-    shortReason: `the profile would ask Windows for ${keyName} keys, which its certificate authority's ${caKeyName} key cannot sign`,
-    message: `Profile '${profileSlug}' asks Windows for ${keyName} keys, but its certificate authority's ${caKeyName} key cannot sign that request. Use a certificate authority with ${keyFamily} key, or change the profile's default key algorithm.`
+    shortReason: `the profile would ask Windows for ${keyName} keys, which do not match its certificate authority's ${caKeyName} key`,
+    message: `Profile '${profileSlug}' asks Windows for ${keyName} keys, but its certificate authority has an ${caKeyName} key, and Microsoft Autoenrollment requires both to be the same key type. Use a certificate authority with ${keyFamily} key, or change the profile's default key algorithm.`
   };
 };
 

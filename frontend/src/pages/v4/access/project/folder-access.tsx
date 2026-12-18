@@ -15,6 +15,7 @@ import {
 } from "@infisical/cipher/ui/alert-dialog";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
+import { Combobox } from "@infisical/cipher/ui/combobox";
 import {
   DataTable,
   type DataTableColumn,
@@ -38,11 +39,8 @@ import {
   ProjectPermissionSecretFolderActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { formatExpirationTime, normalizeFolderPath } from "@app/helpers/folderAccess";
 import { SecretFolderRole, type TFolderAccess } from "@app/hooks/api/folderAccess/types";
-import {
-  formatExpirationTime,
-  normalizeFolderPath
-} from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
 
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
@@ -242,8 +240,8 @@ const GrantFolderAccessDialog = ({
               <Stack gap={16}>
                 <Field label="Folder" error={targetError}>
                   <Inline gap={8} wrap={false}>
-                    <Select
-                      aria-label="Environment"
+                    <Combobox
+                      label="Environment"
                       width="sm"
                       value={env}
                       onChange={(value) => {

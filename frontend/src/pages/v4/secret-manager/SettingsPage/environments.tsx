@@ -31,6 +31,7 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Stack } from "@infisical/cipher/ui/layout";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import slugify from "@sindresorhus/slugify";
@@ -52,7 +53,7 @@ import type {
 import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
 import { failed, saved } from "../../access/toast";
-import { AccessRestricted, RESTRICTED } from "../../access/ui";
+import { AccessRestricted, projectPermission, RESTRICTED } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license";
 
@@ -187,7 +188,7 @@ const EnvironmentDialog = ({
         </form>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
+            <Button variant="ghost">Cancel</Button>
           </DialogClose>
           <Button type="submit" form={formId} loading={pending}>
             {environment ? "Save" : "Create environment"}
@@ -532,7 +533,11 @@ export const EnvironmentsSettings = () => {
       primary: true,
       grow: true,
       minWidth: 160,
-      render: (environment) => environment.name
+      render: (environment) => (
+        <RowButton disabled={Boolean(editBlocked)} onClick={() => openEdit(environment)}>
+          {environment.name}
+        </RowButton>
+      )
     },
     {
       id: "slug",
@@ -596,7 +601,13 @@ export const EnvironmentsSettings = () => {
           </Button>
         }
       >
-        {!loading && !canRead && <AccessRestricted />}
+        {!loading && !canRead && (
+          <AccessRestricted
+            missing={[
+              projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Environments)
+            ]}
+          />
+        )}
         {(loading || canRead) &&
           (hasRows ? (
             <DataTable
@@ -607,7 +618,6 @@ export const EnvironmentsSettings = () => {
               loadingRows={3}
               getRowId={(environment) => environment.id}
               rowLabel={(environment) => environment.name}
-              onRowActivate={editBlocked ? undefined : openEdit}
               rowActions={activeActions}
               reorder={canEdit ? { onReorder: reorder, isRowDisabled: () => busy } : undefined}
             />

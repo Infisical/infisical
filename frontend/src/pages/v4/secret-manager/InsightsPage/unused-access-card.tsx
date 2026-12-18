@@ -5,16 +5,18 @@ import { DataTable, type DataTableColumn } from "@infisical/cipher/ui/data-table
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Inline } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { Progress } from "@infisical/cipher/ui/progress";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
 import type { TUnusedAccessActor } from "@app/hooks/api/secretInsights/types";
 import { useDebounce } from "@app/hooks/useDebounce";
 
+import { formatDate } from "../../access/roles";
 import { errorMessage } from "../../access/toast";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
@@ -30,6 +32,18 @@ import {
 const PAGE_SIZES = [10, 20, 50];
 const VISIBLE_PATHS = 2;
 
+const unreadMeter = (row: TUnusedAccessActor) => {
+  const percent = unusedSharePercent(row.unusedSecretCount, row.accessibleSecretCount);
+  const tone = unusedShareTone(percent);
+  return (
+    <Progress
+      value={percent}
+      tone={tone === "ok" ? "ink" : tone}
+      aria-label={`${row.name} secrets not read`}
+    />
+  );
+};
+
 export const UnusedAccessCard = ({
   orgId,
   projectId,
@@ -40,7 +54,6 @@ export const UnusedAccessCard = ({
   environmentName: (slug: string) => string;
 }) => {
   const [search, setSearch] = useState("");
-  const [searched, setSearched] = useState(false);
   const [debouncedSearch] = useDebounce(search, 500);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = usePageSize("insightsUnusedAccessTable", 10);
@@ -65,7 +78,7 @@ export const UnusedAccessCard = ({
       wrap: true,
       minWidth: 180,
       text: (row) => row.name,
-      render: (row) => row.name
+      render: (row) => <RowButton onClick={() => setSelected(row)}>{row.name}</RowButton>
     },
     {
       id: "type",
@@ -88,24 +101,18 @@ export const UnusedAccessCard = ({
         const percent = unusedSharePercent(row.unusedSecretCount, row.accessibleSecretCount);
         const tone = unusedShareTone(percent);
         return (
-          <Stack gap={4}>
-            <Inline gap={12} justify="between" wrap={false}>
-              <span>
-                {row.unusedSecretCount} of {row.accessibleSecretCount}{" "}
-                {row.accessibleSecretCount === 1 ? "secret unread" : "secrets unread"}
-              </span>
-              <StatusText tone={tone} size="sm">
-                {percent}%
-              </StatusText>
-            </Inline>
-            <Progress
-              value={percent}
-              tone={tone === "ok" ? "ink" : tone}
-              aria-label={`${row.name} secrets not read`}
-            />
-          </Stack>
+          <Inline gap={12} justify="between" wrap={false}>
+            <span>
+              {row.unusedSecretCount} of {row.accessibleSecretCount}{" "}
+              {row.accessibleSecretCount === 1 ? "secret unread" : "secrets unread"}
+            </span>
+            <StatusText tone={tone} size="sm">
+              {percent}%
+            </StatusText>
+          </Inline>
         );
-      }
+      },
+      secondary: unreadMeter
     },
     {
       id: "environments",
@@ -163,7 +170,7 @@ export const UnusedAccessCard = ({
         description={errorMessage(error) ?? "Try again in a moment."}
       />
     );
-  else
+  else if (debouncedSearch)
     empty = (
       <NoResultsState
         onClear={() => {
@@ -172,8 +179,26 @@ export const UnusedAccessCard = ({
         }}
       />
     );
-
-  if (!isPending && !error && !searched && totalCount === 0) return null;
+  // Nothing is judged until reads have been tracked for 30 days, so an empty list then doesn't mean
+  // every secret was read.
+  else if (!isJudging && data)
+    empty = (
+      <EmptyState
+        size="sm"
+        icon="clock"
+        title="Not enough read history yet"
+        description={`Results will show on ${formatDate(data.unusedAccessFrom)}, once secret reads have been tracked for 30 days.`}
+      />
+    );
+  else
+    empty = (
+      <EmptyState
+        size="sm"
+        icon="check-c"
+        title="No overprivileged access found"
+        description="No identity has left a secret it can access unread in the last 30 days."
+      />
+    );
 
   return (
     <Card
@@ -191,7 +216,6 @@ export const UnusedAccessCard = ({
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
-            setSearched(true);
             setPage(1);
           }}
         />
@@ -205,7 +229,6 @@ export const UnusedAccessCard = ({
         loadingRows={5}
         getRowId={(row) => `${row.actorType}-${row.actorId}`}
         rowLabel={(row) => row.name}
-        onRowActivate={setSelected}
         empty={empty}
         pagination={
           totalCount > PAGE_SIZES[0] ? (

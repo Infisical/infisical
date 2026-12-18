@@ -570,6 +570,7 @@ export interface CreateCertificatePolicy {
         certificatePolicyId: string;
         name: string;
         projectId: string;
+        allowWildcardCertificates?: boolean;
         customExtensionOids?: string[];
       }
     | {
@@ -590,6 +591,7 @@ export interface UpdateCertificatePolicy {
     | {
         certificatePolicyId: string;
         name: string;
+        allowWildcardCertificates?: boolean;
         customExtensionOids?: string[];
       }
     | {

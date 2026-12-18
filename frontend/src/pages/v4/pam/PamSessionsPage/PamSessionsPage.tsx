@@ -20,7 +20,7 @@ import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
-import { CellLink } from "@infisical/cipher/ui/row-link";
+import { CellLink, RowButton } from "@infisical/cipher/ui/row-link";
 import { Highlight, Meta } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
@@ -227,7 +227,11 @@ export const PamSessionsPage = () => {
       primary: true,
       width: 240,
       text: (row) => row.actorName,
-      render: (row) => <Highlight text={row.actorName} query={query} />,
+      render: (row) => (
+        <RowButton onClick={() => sheet.openSheet(row.id)}>
+          <Highlight text={row.actorName} query={query} />
+        </RowButton>
+      ),
       secondary: actorDetail(query)
     },
     {
@@ -323,8 +327,6 @@ export const PamSessionsPage = () => {
           loading={isPending}
           getRowId={(row) => row.id}
           rowLabel={(row) => `${row.actorName} on ${row.accountName}`}
-          // v4-check-ignore row-activate-navigates -- opens the session sheet in place; the search param only keeps it addressable
-          onRowActivate={(row) => sheet.openSheet(row.id)}
           rowActions={{
             menuLabel: "Session options",
             renderMenu: (row) => (

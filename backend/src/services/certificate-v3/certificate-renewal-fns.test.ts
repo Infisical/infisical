@@ -82,7 +82,7 @@ describe("renewal never re-evaluates profile defaults", () => {
       const source = readFileSync(join(__dirname, file), "utf8");
 
       expect(source, `${file} must not apply profile defaults during a renewal`).not.toMatch(
-        /applyProfileDefaults|profile\.defaults/
+        /applyProfileDefaults|profile\??\.defaults|profileCustomExtensions/
       );
     }
   });

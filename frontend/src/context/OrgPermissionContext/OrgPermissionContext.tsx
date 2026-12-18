@@ -2,18 +2,15 @@ import { useCallback } from "react";
 import { createMongoAbility, MongoAbility, RawRuleOf } from "@casl/ability";
 import { unpackRules } from "@casl/ability/extra";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { useRouteContext } from "@tanstack/react-router";
 
 import { conditionsMatcher } from "@app/hooks/api/roles/permission-matcher";
 import { fetchUserOrgPermissions, roleQueryKeys } from "@app/hooks/api/roles/queries";
+import { useSessionOrganizationId } from "@app/hooks/useSessionOrganizationId";
 
 import { OrgPermissionSet } from "./types";
 
 export const useOrgPermission = () => {
-  const organizationId = useRouteContext({
-    from: "/_authenticate/_inject-org-details",
-    select: (el) => el.organizationId
-  });
+  const organizationId = useSessionOrganizationId();
 
   const {
     data: { permission, memberships = [] }

@@ -32,11 +32,11 @@ import {
   ProjectPermissionActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { sanitizeDuplicateRolePermissions } from "@app/helpers/duplicateProjectRole";
 import { isCustomOrgRole, isCustomProjectRole } from "@app/helpers/roles";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import type { TOrgRole, TProjectRole } from "@app/hooks/api/roles/types";
-import { sanitizeDuplicateRolePermissions } from "@app/pages/project/RoleDetailsBySlugPage/components/DuplicateProjectRoleModal.utils";
 import { OrgAccessControlTabSections } from "@app/types/org";
 import { ProjectAccessControlTabs } from "@app/types/project";
 
@@ -45,12 +45,12 @@ import { useV4Adapter } from "../../data/adapters";
 import { PageLoader } from "../../shell/project-gate";
 import { accessLinks } from "../links";
 import { useGo } from "../navigation";
-import { useCustomRoleGate } from "../org/custom-role-gate";
+import { CustomRoleEditUpgradeIntent, useCustomRoleGate } from "../org/custom-role-gate";
 import { useOrgPermission, useProjectPermission } from "../permissions";
 import { useProjectPlanGates } from "../plan-gate";
 import { useProjectScope } from "../project/scope";
 import { failed, saved, toast } from "../toast";
-import { AccessRestricted, RESTRICTED } from "../ui";
+import { AccessRestricted, orgPermission, projectPermission, RESTRICTED } from "../ui";
 import type { PermissionSubject } from "./catalog";
 import {
   orgToApi,
@@ -512,12 +512,21 @@ const OrgRoleDetail = ({ orgId, roleId }: { orgId: string; roleId: string }) => 
   const updateRole = access.useUpdateOrgRole();
   const createRole = access.useCreateOrgRole();
   const deleteRole = access.useDeleteOrgRole();
-  const rbacGate = useCustomRoleGate("organization.org-role");
+  const updateGate = useCustomRoleGate("organization.role", CustomRoleEditUpgradeIntent);
+  const duplicateGate = useCustomRoleGate(
+    "organization.duplicate-org-role",
+    CustomRoleEditUpgradeIntent
+  );
   const backHref = accessLinks.org(orgId, OrgAccessControlTabSections.Roles);
 
   const canRead = permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.Role);
   if (permissionPending || (canRead && isPending)) return <PageLoader label="Loading role" />;
-  if (!canRead) return <AccessRestricted requirement="read Role" />;
+  if (!canRead)
+    return (
+      <AccessRestricted
+        missing={[orgPermission(OrgPermissionActions.Read, OrgPermissionSubjects.Role)]}
+      />
+    );
   if (!role) return <NotFound backHref={backHref} />;
 
   const isCustom = isCustomOrgRole(role.slug);
@@ -547,7 +556,7 @@ const OrgRoleDetail = ({ orgId, roleId }: { orgId: string; roleId: string }) => 
           await updateRole.mutateAsync({ orgId, id: role.id, permissions: orgToApi(permissions) });
         }}
         update={async (draft) => {
-          if (rbacGate.blockedAny()) return false;
+          if (updateGate.blockedAny()) return false;
           try {
             await updateRole.mutateAsync({ orgId, id: role.id, ...draft });
             saved("Successfully updated role");
@@ -558,7 +567,7 @@ const OrgRoleDetail = ({ orgId, roleId }: { orgId: string; roleId: string }) => 
           }
         }}
         duplicate={async (draft) => {
-          if (rbacGate.blockedAny()) return false;
+          if (duplicateGate.blockedAny()) return false;
           try {
             const created = await createRole.mutateAsync({
               orgId,
@@ -583,7 +592,8 @@ const OrgRoleDetail = ({ orgId, roleId }: { orgId: string; roleId: string }) => 
           }
         }}
       />
-      {rbacGate.upgradeGate}
+      {updateGate.upgradeGate}
+      {duplicateGate.upgradeGate}
     </>
   );
 };
@@ -620,7 +630,12 @@ const ProjectRoleDetail = ({ projectId, roleSlug }: { projectId: string; roleSlu
 
   const canRead = permission.can(ProjectPermissionActions.Read, ProjectPermissionSub.Role);
   if (permissionPending || (canRead && isPending)) return <PageLoader label="Loading role" />;
-  if (!canRead) return <AccessRestricted requirement="read Role" />;
+  if (!canRead)
+    return (
+      <AccessRestricted
+        missing={[projectPermission(ProjectPermissionActions.Read, ProjectPermissionSub.Role)]}
+      />
+    );
   if (!role) return <NotFound backHref={backHref} />;
 
   return (

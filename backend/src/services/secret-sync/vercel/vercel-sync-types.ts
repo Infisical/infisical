@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TVercelConnection } from "@app/services/app-connection/vercel";
+import { TVercelConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import { VercelEnvironmentType } from "./vercel-sync-enums";
 import { CreateVercelSyncSchema, VercelSyncListItemSchema, VercelSyncSchema } from "./vercel-sync-schemas";

@@ -8,6 +8,7 @@ import { Tabs } from "@infisical/cipher/ui/tabs";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
+import { PageTitle } from "@app/components/PageTitle";
 import {
   OrgPermissionActions,
   OrgPermissionSecretShareAction,
@@ -15,7 +16,7 @@ import {
 } from "@app/context/OrgPermissionContext/types";
 
 import { useOrgPermission } from "../../access/permissions";
-import { AccessRestricted } from "../../access/ui";
+import { AccessRestricted, orgPermission } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { useV4Session } from "../../data/session/contract";
 import { SecretRequestsTable, SharedSecretsTable } from "../lists";
@@ -28,12 +29,12 @@ export enum SecretSharingTab {
   Settings = "settings"
 }
 
-export const SecretSharingPage = () => {
+const SecretSharingPageContent = () => {
   const navigate = useNavigate({
-    from: "/v4/organizations/$orgId/projects/secret-management/secret-sharing"
+    from: "/organizations/$orgId/projects/secret-management/secret-sharing"
   });
   const { selectedTab, subOrganization } = useSearch({
-    from: "/v4/organizations/$orgId/projects/secret-management/secret-sharing"
+    from: "/organizations/$orgId/projects/secret-management/secret-sharing"
   });
   const { organization: current } = useV4Session();
   const { data: organization } = useV4Adapter("org").useOrganization(current.id);
@@ -68,7 +69,16 @@ export const SecretSharingPage = () => {
     );
   }
   if (active === SecretSharingTab.Settings) {
-    body = <AccessRestricted requirement="manage settings on Secret Share" />;
+    body = (
+      <AccessRestricted
+        missing={[
+          orgPermission(
+            OrgPermissionSecretShareAction.ManageSettings,
+            OrgPermissionSubjects.SecretShare
+          )
+        ]}
+      />
+    );
     if (canManageSettings)
       body = organization ? (
         <SecretSharingSettings organization={organization} canEdit={canEditSettings} />
@@ -115,3 +125,10 @@ export const SecretSharingPage = () => {
     </TooltipProvider>
   );
 };
+
+export const SecretSharingPage = () => (
+  <>
+    <PageTitle title="Secret sharing" />
+    <SecretSharingPageContent />
+  </>
+);

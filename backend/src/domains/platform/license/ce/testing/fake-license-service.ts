@@ -28,6 +28,8 @@ export class FakeLicenseService implements TLicenseService {
 
   refreshInstanceEntitlements = async () => undefined;
 
+  bindInstanceLicense = async () => undefined;
+
   getPlan = async (orgId: string) => {
     return Plan.restore(this.plans.get(orgId) ?? this.defaultPlan);
   };

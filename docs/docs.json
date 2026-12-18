@@ -384,11 +384,13 @@
                               "integrations/platforms/kubernetes/infisical-connection-crd",
                               "integrations/platforms/kubernetes/infisical-auth-crd",
                               "integrations/platforms/kubernetes/infisical-static-secret-crd",
-                              "integrations/platforms/kubernetes/infisical-static-secret-push-crd"
+                              "integrations/platforms/kubernetes/infisical-static-secret-push-crd",
+                              "integrations/platforms/kubernetes/infisical-dynamic-secret-lease-crd"
                             ]
                           },
                           {
                             "group": "V1",
+                            "tag": "DEPRECATED",
                             "pages": [
                               "integrations/platforms/kubernetes/infisical-secret-crd",
                               "integrations/platforms/kubernetes/infisical-push-secret-crd",
@@ -511,11 +513,13 @@
                       "documentation/platform/pki/ca/digicert",
                       "documentation/platform/pki/ca/digicert-direct",
                       "documentation/platform/pki/ca/godaddy",
+                      "documentation/platform/pki/ca/zerossl",
                       "documentation/platform/pki/ca/sectigo",
                       "documentation/platform/pki/ca/adcs",
                       "documentation/platform/pki/ca/azure-adcs",
                       "documentation/platform/pki/ca/aws-pca",
                       "documentation/platform/pki/ca/aws-acm-public-ca",
+                      "documentation/platform/pki/ca/gcp-cas",
                       "documentation/platform/pki/ca/venafi",
                       "documentation/platform/pki/ca/venafi-tpp"
                     ]
@@ -594,6 +598,7 @@
                       "documentation/platform/pki/applications/certificate-syncs/kemp-loadmaster",
                       "documentation/platform/pki/applications/certificate-syncs/linux-server",
                       "documentation/platform/pki/applications/certificate-syncs/windows-server",
+                      "documentation/platform/pki/applications/certificate-syncs/windows-certificate-store",
                       "documentation/platform/pki/applications/certificate-syncs/nutanix-prism-central",
                       "documentation/platform/pki/applications/certificate-syncs/gcp-certificate-manager"
                     ]
@@ -610,7 +615,8 @@
                     "pages": [
                       "documentation/platform/pki/discovery/network",
                       "documentation/platform/pki/discovery/linux-server",
-                      "documentation/platform/pki/discovery/windows-server"
+                      "documentation/platform/pki/discovery/windows-server",
+                      "documentation/platform/pki/discovery/kubernetes"
                     ]
                   },
                   {
@@ -619,7 +625,9 @@
                     "pages": [
                       "documentation/platform/pki/applications/alerting/email-alerts",
                       "documentation/platform/pki/applications/alerting/slack-alerts",
+                      "documentation/platform/pki/applications/alerting/microsoft-teams-alerts",
                       "documentation/platform/pki/applications/alerting/pagerduty-alerts",
+                      "documentation/platform/pki/applications/alerting/incident-io-alerts",
                       "documentation/platform/pki/applications/alerting/webhook-alerts"
                     ]
                   },
@@ -778,6 +786,7 @@
                 "group": "Guides",
                 "pages": [
                   "documentation/platform/agent-vault/guides/overview",
+                  "documentation/platform/agent-vault/guides/apps",
                   {
                     "group": "Agents",
                     "icon": "/images/agent-vault-agents/stack-agents.svg",
@@ -822,7 +831,8 @@
                       "documentation/platform/agent-vault/guides/aws-nitro-sandboxes",
                       "documentation/platform/agent-vault/guides/modal",
                       "documentation/platform/agent-vault/guides/daytona",
-                      "documentation/platform/agent-vault/guides/e2b"
+                      "documentation/platform/agent-vault/guides/e2b",
+                      "documentation/platform/agent-vault/guides/vercel"
                     ]
                   },
                   {
@@ -853,19 +863,16 @@
                         "pages": [
                           "documentation/platform/agent-vault/postgresql",
                           "documentation/platform/agent-vault/mysql",
+                          "documentation/platform/agent-vault/cockroachdb",
+                          "documentation/platform/agent-vault/clickhouse",
+                          "documentation/platform/agent-vault/redis",
                           "documentation/platform/agent-vault/ssh"
                         ]
                       }
                     ]
                   },
-                  {
-                    "group": "Variables",
-                    "root": "documentation/platform/agent-vault/variables",
-                    "pages": [
-                      "documentation/platform/agent-vault/text-variables",
-                      "documentation/platform/agent-vault/oauth-variables"
-                    ]
-                  },
+                  "documentation/platform/agent-vault/oauth-variables",
+                  "documentation/platform/agent-vault/moving-off-variables",
                   "documentation/platform/agent-vault/skills"
                 ]
               },
@@ -898,6 +905,7 @@
                       "documentation/platform/agent-vault/socks5"
                     ]
                   },
+                  "documentation/platform/agent-vault/mcp-gateways",
                   "documentation/platform/agent-vault/hooks",
                   "documentation/platform/agent-vault/service-discovery"
                 ]
@@ -1244,6 +1252,7 @@
                   "integrations/app-connections/gcp",
                   "integrations/app-connections/github",
                   "integrations/app-connections/github-radar",
+                  "integrations/app-connections/github-iac",
                   "integrations/app-connections/gitlab",
                   "integrations/app-connections/godaddy",
                   "integrations/app-connections/hashicorp-vault",
@@ -1257,6 +1266,7 @@
                   "integrations/app-connections/jira",
                   "integrations/app-connections/keeper",
                   "integrations/app-connections/kemp-loadmaster",
+                  "integrations/app-connections/kubernetes",
                   "integrations/app-connections/external-infisical",
                   "integrations/app-connections/laravel-forge",
                   "integrations/app-connections/ldap",
@@ -1306,7 +1316,8 @@
                   "integrations/app-connections/windmill",
                   "integrations/app-connections/smb",
                   "integrations/app-connections/winrm",
-                  "integrations/app-connections/zabbix"
+                  "integrations/app-connections/zabbix",
+                  "integrations/app-connections/zerossl"
                 ]
               }
             ]
@@ -1348,6 +1359,7 @@
                 "pages": [
                   {
                     "group": "Docker",
+                    "icon": "/images/integrations/logos/docker.png",
                     "pages": [
                       "self-hosting/deployment-options/standalone-infisical",
                       "self-hosting/deployment-options/docker-compose"
@@ -1355,6 +1367,7 @@
                   },
                   {
                     "group": "Kubernetes",
+                    "icon": "/images/integrations/logos/kubernetes.png",
                     "pages": [
                       "self-hosting/deployment-options/kubernetes-helm",
                       {
@@ -1373,6 +1386,7 @@
                   },
                   {
                     "group": "Linux",
+                    "icon": "/images/integrations/logos/linux.svg",
                     "pages": [
                       "self-hosting/deployment-options/native/linux-package/installation",
                       "self-hosting/deployment-options/native/linux-package/commands-configuration",
@@ -1382,6 +1396,7 @@
                   },
                   {
                     "group": "AWS",
+                    "icon": "/images/integrations/logos/aws-mono.png",
                     "pages": [
                       "self-hosting/deployment-options/aws-native",
                       "self-hosting/reference-architectures/aws-ecs"
@@ -1389,6 +1404,7 @@
                   },
                   {
                     "group": "GCP",
+                    "icon": "/images/integrations/logos/google-cloud.svg",
                     "pages": [
                       "self-hosting/deployment-options/gcp-native",
                       "self-hosting/reference-architectures/google-cloud-run"
@@ -1413,13 +1429,28 @@
                   "documentation/platform/admin-panel/server-admin",
                   "self-hosting/guides/upgrading-infisical",
                   "self-hosting/guides/replication",
-                  "self-hosting/guides/production-hardening",
+                  {
+                    "group": "Production hardening",
+                    "root": "self-hosting/guides/production-hardening",
+                    "pages": [
+                      "self-hosting/guides/production-hardening/docker",
+                      "self-hosting/guides/production-hardening/kubernetes",
+                      "self-hosting/guides/production-hardening/linux-package"
+                    ]
+                  },
                   "self-hosting/guides/rotating-the-encryption-key",
-                  "self-hosting/guides/monitoring-telemetry",
-                  "self-hosting/guides/mongo-to-postgres"
+                  "self-hosting/guides/mongo-to-postgres",
+                  {
+                    "group": "Monitoring",
+                    "pages": [
+                      "self-hosting/guides/monitoring-telemetry",
+                      "self-hosting/guides/metric-meters",
+                      "self-hosting/guides/metrics-reference"
+                    ]
+                  },
+                  "self-hosting/faq"
                 ]
-              },
-              "self-hosting/faq"
+              }
             ]
           },
           {
@@ -1610,6 +1641,16 @@
                           "api-reference/endpoints/deprecated/identities/search"
                         ]
                       }
+                    ]
+                  },
+                  {
+                    "group": "Organization identity memberships",
+                    "pages": [
+                      "api-reference/endpoints/organization-identity-memberships/create",
+                      "api-reference/endpoints/organization-identity-memberships/get-by-id",
+                      "api-reference/endpoints/organization-identity-memberships/list",
+                      "api-reference/endpoints/organization-identity-memberships/update",
+                      "api-reference/endpoints/organization-identity-memberships/delete"
                     ]
                   },
                   {
@@ -2433,6 +2474,18 @@
                         ]
                       },
                       {
+                        "group": "Kubernetes",
+                        "pages": [
+                          "api-reference/endpoints/app-connections/kubernetes/list",
+                          "api-reference/endpoints/app-connections/kubernetes/available",
+                          "api-reference/endpoints/app-connections/kubernetes/get-by-id",
+                          "api-reference/endpoints/app-connections/kubernetes/get-by-name",
+                          "api-reference/endpoints/app-connections/kubernetes/create",
+                          "api-reference/endpoints/app-connections/kubernetes/update",
+                          "api-reference/endpoints/app-connections/kubernetes/delete"
+                        ]
+                      },
+                      {
                         "group": "Imperva",
                         "pages": [
                           "api-reference/endpoints/app-connections/imperva/create"
@@ -2960,6 +3013,12 @@
                           "api-reference/endpoints/app-connections/zabbix/update",
                           "api-reference/endpoints/app-connections/zabbix/delete"
                         ]
+                      },
+                      {
+                        "group": "ZeroSSL",
+                        "pages": [
+                          "api-reference/endpoints/app-connections/zerossl/create"
+                        ]
                       }
                     ]
                   },
@@ -2967,6 +3026,7 @@
                     "group": "Audit logs",
                     "pages": [
                       "api-reference/endpoints/audit-logs/export-audit-log",
+                      "api-reference/endpoints/audit-logs/count-audit-logs",
                       "api-reference/endpoints/audit-logs/get-organization-audit-log-settings",
                       "api-reference/endpoints/audit-logs/update-organization-audit-log-settings",
                       "api-reference/endpoints/audit-logs/get-project-audit-log-settings",
@@ -4711,6 +4771,18 @@
                             ]
                           },
                           {
+                            "group": "Windows Server Certificate Store",
+                            "pages": [
+                              "api-reference/endpoints/pki/syncs/windows-certificate-store/list",
+                              "api-reference/endpoints/pki/syncs/windows-certificate-store/get-by-id",
+                              "api-reference/endpoints/pki/syncs/windows-certificate-store/create",
+                              "api-reference/endpoints/pki/syncs/windows-certificate-store/update",
+                              "api-reference/endpoints/pki/syncs/windows-certificate-store/delete",
+                              "api-reference/endpoints/pki/syncs/windows-certificate-store/sync-certificates",
+                              "api-reference/endpoints/pki/syncs/windows-certificate-store/remove-certificates"
+                            ]
+                          },
+                          {
                             "group": "Nutanix Prism Central",
                             "pages": [
                               "api-reference/endpoints/pki/syncs/nutanix-prism-central/list",
@@ -4858,6 +4930,26 @@
                             "pages": [
                               "api-reference/endpoints/certificate-authorities/godaddy/create"
                             ]
+                          },
+                          {
+                            "group": "Google Cloud CA Service",
+                            "pages": [
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/list",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/create",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/read",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/update",
+                              "api-reference/endpoints/certificate-authorities/gcp-cas/delete"
+                            ]
+                          },
+                          {
+                            "group": "ZeroSSL",
+                            "pages": [
+                              "api-reference/endpoints/certificate-authorities/zerossl/list",
+                              "api-reference/endpoints/certificate-authorities/zerossl/create",
+                              "api-reference/endpoints/certificate-authorities/zerossl/read",
+                              "api-reference/endpoints/certificate-authorities/zerossl/update",
+                              "api-reference/endpoints/certificate-authorities/zerossl/delete"
+                            ]
                           }
                         ]
                       }
@@ -4976,8 +5068,14 @@
                       "api-reference/endpoints/agent-vault-services/create",
                       "api-reference/endpoints/agent-vault-services/update",
                       "api-reference/endpoints/agent-vault-services/delete",
+                      "api-reference/endpoints/agent-vault-services/start-oauth-sign-in",
+                      "api-reference/endpoints/agent-vault-services/complete-oauth-sign-in",
                       "api-reference/endpoints/agent-vault-services/set-personal-values",
-                      "api-reference/endpoints/agent-vault-services/delete-personal-values"
+                      "api-reference/endpoints/agent-vault-services/delete-personal-values",
+                      "api-reference/endpoints/agent-vault-services/list-members",
+                      "api-reference/endpoints/agent-vault-services/list-available-members",
+                      "api-reference/endpoints/agent-vault-services/add-members",
+                      "api-reference/endpoints/agent-vault-services/revoke-members"
                     ]
                   },
                   {
@@ -5004,7 +5102,11 @@
                       "api-reference/endpoints/agent-vault-skills/get-version",
                       "api-reference/endpoints/agent-vault-skills/update",
                       "api-reference/endpoints/agent-vault-skills/restore-version",
-                      "api-reference/endpoints/agent-vault-skills/list-session-skills"
+                      "api-reference/endpoints/agent-vault-skills/list-session-skills",
+                      "api-reference/endpoints/agent-vault-skills/list-members",
+                      "api-reference/endpoints/agent-vault-skills/list-available-members",
+                      "api-reference/endpoints/agent-vault-skills/add-members",
+                      "api-reference/endpoints/agent-vault-skills/revoke-members"
                     ]
                   },
                   {
@@ -5061,6 +5163,17 @@
                     ]
                   },
                   {
+                    "group": "MCP gateways",
+                    "pages": [
+                      "api-reference/endpoints/agent-vault-mcp-gateways/list",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/create",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/update",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/delete",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/rotate-token",
+                      "api-reference/endpoints/agent-vault-mcp-gateways/revoke"
+                    ]
+                  },
+                  {
                     "group": "Sessions",
                     "pages": [
                       "api-reference/endpoints/agent-vault-sessions/list",
@@ -5078,7 +5191,9 @@
                     "group": "Settings",
                     "pages": [
                       "api-reference/endpoints/agent-vault-settings/get-session-log-settings",
-                      "api-reference/endpoints/agent-vault-settings/update-session-log-settings"
+                      "api-reference/endpoints/agent-vault-settings/update-session-log-settings",
+                      "api-reference/endpoints/agent-vault-settings/get-allowed-apps",
+                      "api-reference/endpoints/agent-vault-settings/update-allowed-apps"
                     ]
                   }
                 ]
@@ -5989,6 +6104,42 @@
   },
   "redirects": [
     {
+      "source": "/documentation/platform/dynamic-secrets/postgres",
+      "destination": "/documentation/platform/dynamic-secrets/postgresql"
+    },
+    {
+      "source": "/documentation/platform/identities/uni-auth",
+      "destination": "/documentation/platform/identities/universal-auth"
+    },
+    {
+      "source": "/integrations/platforms/terraform",
+      "destination": "/integrations/frameworks/terraform"
+    },
+    {
+      "source": "/integrations/terraform/overview",
+      "destination": "/integrations/frameworks/terraform"
+    },
+    {
+      "source": "/self-hosting/deployment-options/docker",
+      "destination": "/self-hosting/overview"
+    },
+    {
+      "source": "/self-hosting/deployment-options/docker-standalone",
+      "destination": "/self-hosting/deployment-options/standalone-infisical"
+    },
+    {
+      "source": "/self-hosting/deployment-options/standalone-docker",
+      "destination": "/self-hosting/deployment-options/standalone-infisical"
+    },
+    {
+      "source": "/self-hosting/deployment-options/native/linux-package",
+      "destination": "/self-hosting/deployment-options/native/linux-package/installation"
+    },
+    {
+      "source": "/sdks/languages/node/overview",
+      "destination": "/sdks/languages/node"
+    },
+    {
       "source": "/integrations/app-connections/hpe-ilo",
       "destination": "/integrations/app-connections/redfish"
     },
@@ -6030,6 +6181,10 @@
     },
     {
       "source": "/cli/commands/commands",
+      "destination": "/cli/reference"
+    },
+    {
+      "source": "/cli/reference-agents",
       "destination": "/cli/reference"
     },
     {

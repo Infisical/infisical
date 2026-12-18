@@ -43,7 +43,7 @@ import type { TEmailDomain } from "@app/hooks/api/emailDomains/types";
 
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
 import { failed, saved, toast } from "../../../access/toast";
-import { AccessRestricted, ListToolbar, RESTRICTED } from "../../../access/ui";
+import { AccessRestricted, ListToolbar, orgPermission, RESTRICTED } from "../../../access/ui";
 import { useV4Adapter } from "../../../data/adapters";
 
 const addDomainFormSchema = z.object({
@@ -224,7 +224,7 @@ export const AddEmailDomainDialog = ({
           </form>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">Cancel</Button>
+              <Button variant="ghost">Cancel</Button>
             </DialogClose>
             <Button type="submit" form={formId} loading={pending}>
               Add domain
@@ -418,7 +418,14 @@ export const EmailDomainsSection = () => {
         />
       );
     }
-    if (!canRead) return <AccessRestricted />;
+    if (!canRead)
+      return (
+        <AccessRestricted
+          missing={[
+            orgPermission(OrgPermissionEmailDomainActions.Read, OrgPermissionSubjects.EmailDomains)
+          ]}
+        />
+      );
     return <EmailDomainsTable search={search} onVerify={setVerifying} />;
   };
 

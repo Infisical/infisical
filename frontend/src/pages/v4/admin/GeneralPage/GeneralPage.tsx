@@ -11,6 +11,7 @@ import { SettingsCard, useAutosave } from "@infisical/cipher/ui/settings-card";
 import { Textarea } from "@infisical/cipher/ui/textarea";
 import { z } from "zod";
 
+import { PageTitle } from "@app/components/PageTitle";
 import { isStorageHostname } from "@app/helpers/appConnections";
 import { downloadFile } from "@app/helpers/download";
 import { allowedEmailDomainsSchema } from "@app/helpers/email";
@@ -111,7 +112,7 @@ const DefaultOrganizationCard = ({ config }: { config: TServerConfig }) => {
       }}
     >
       <Field label="Organization">
-        <Select
+        <Combobox
           label="Organization"
           value={draft || ALL_ORGANIZATIONS}
           onChange={(next) => setDraft(next === ALL_ORGANIZATIONS ? "" : next)}
@@ -290,6 +291,7 @@ export const GeneralPage = () => {
   if (!config)
     return (
       <Stack gap={24}>
+        <PageTitle title="Server settings" />
         <PageHeader title="General" />
         <SettingsCard title="Allow user signups" loading onSave={noop} />
         <SettingsCard title="Default organization" loading onSave={noop} />
@@ -298,6 +300,7 @@ export const GeneralPage = () => {
     );
   return (
     <Stack gap={24}>
+      <PageTitle title="Server settings" />
       <PageHeader title="General" />
       <SignUpCard key={`${config.allowSignUp}:${config.allowedSignUpDomain}`} config={config} />
       <DefaultOrganizationCard key={config.defaultAuthOrgId ?? ""} config={config} />

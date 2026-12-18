@@ -10,7 +10,6 @@ import {
   DialogTitle
 } from "@infisical/cipher/ui/dialog";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { Skeleton } from "@infisical/cipher/ui/skeleton";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { SmallText } from "@infisical/cipher/ui/text";
 import { TooltipText } from "@infisical/cipher/ui/tooltip";
@@ -53,8 +52,8 @@ import { useOrgId, useOrgPermission } from "../access/permissions";
 import { toast } from "../access/toast";
 import { useV4Adapter, useV4Mode } from "../data/adapters";
 import { orgHref } from "../links";
-import { useResolveV4Href } from "../resolveV4Href";
 import { CapabilityUpgradeGate } from "./CapabilityUpgradeGate";
+import { productLabel } from "./product-hue";
 import { ProductIcon } from "./product-icon";
 import { ProductUpgradeDialog } from "./ProductUpgradeDialog";
 import { ProductUpgradeSuccessDialog } from "./ProductUpgradeSuccessDialog";
@@ -134,7 +133,6 @@ const ProductUpgradeGate = ({
   const hasTrackedView = useRef(false);
   const orgId = useOrgId();
   const mode = useV4Mode();
-  const resolve = useResolveV4Href();
   const billing = useV4Adapter("billing");
   const { data: currentOrg } = useV4Adapter("org").useOrganization(orgId);
   const { permission, isPending: isPermissionPending } = useOrgPermission();
@@ -163,7 +161,8 @@ const ProductUpgradeGate = ({
   const catalog = billing.useCatalog(billingOrgId, { enabled: canLoadBilling });
   const startTrial = billing.useStartTrial();
   const product = catalog.data?.find((candidate) => candidate.id === intent.productKey);
-  const productName = product?.name ?? formatProductName(intent.productKey);
+  const productName =
+    product?.name ?? productLabel(intent.productKey) ?? formatProductName(intent.productKey);
   const checkingBillingReturn =
     returnedFromBilling &&
     ((overview.isFetching && !overview.isFetchedAfterMount) ||
@@ -298,7 +297,7 @@ const ProductUpgradeGate = ({
       upgradeProduct: intent.productKey,
       upgradeReturnPath: returnPath
     });
-    window.location.assign(resolve(orgHref(billingOrgId, `/billing?${search.toString()}`)));
+    window.location.assign(orgHref(billingOrgId, `/billing?${search.toString()}`));
   };
 
   const isResolvingAccess = !currentOrg || isPermissionPending;
@@ -371,8 +370,11 @@ const ProductUpgradeGate = ({
 
   if (isResolvingAccess || overview.isPending || catalog.isPending || checkingBillingReturn) {
     return (
-      <Dialog
-        open
+      <ProductUpgradeDialog
+        loading
+        productName={productName}
+        productKey={intent.productKey}
+        upgradeLabel={intent.upgradeLabel ?? `Unlock ${productName}`}
         onOpenChange={(open) => {
           if (!open && !hasTrackedView.current) {
             hasTrackedView.current = true;
@@ -380,23 +382,7 @@ const ProductUpgradeGate = ({
           }
           onOpenChange(open);
         }}
-      >
-        <DialogContent key="loading" aria-busy="true">
-          <DialogHeader>
-            <DialogTitle>Upgrade {productName}</DialogTitle>
-          </DialogHeader>
-          <div
-            className="flex flex-col gap-6"
-            aria-label={`Loading plan details for ${productName}`}
-          >
-            <Skeleton height={32} />
-            <Skeleton lines={4} />
-          </div>
-          <DialogFooter>
-            <Skeleton height={32} width="100%" />
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      />
     );
   }
 
@@ -617,14 +603,14 @@ const ProductUpgradeGate = ({
   };
 
   let productUpgradeAction = (
-    <Button variant="primary" className="w-full" onClick={openRootBilling}>
+    <Button variant="accent" className="w-full" onClick={openRootBilling}>
       View billing options
     </Button>
   );
   if (requiredPlan && !planMeetsRequirement) {
     productUpgradeAction = (
       <Button
-        variant="primary"
+        variant="accent"
         className="w-full"
         disabledReason="The selected plan doesn't include this feature"
       >
@@ -634,7 +620,7 @@ const ProductUpgradeGate = ({
   } else if (requiredPlan && canManageBilling && (plan.salesLed || !selfServe)) {
     productUpgradeAction = (
       <Button
-        variant="primary"
+        variant="accent"
         className="w-full"
         onClick={() => {
           trackUpgradeClick();
@@ -647,7 +633,7 @@ const ProductUpgradeGate = ({
   } else if (requiredPlan && canManageBilling && checkoutFrozen) {
     productUpgradeAction = (
       <Button
-        variant="primary"
+        variant="accent"
         className="w-full"
         disabledReason="Purchases and plan changes are paused right now"
       >
@@ -657,7 +643,7 @@ const ProductUpgradeGate = ({
   } else if (trialAvailable) {
     productUpgradeAction = (
       <Button
-        variant="primary"
+        variant="accent"
         className="w-full"
         loading={startTrial.isPending}
         onClick={handleStartTrial}

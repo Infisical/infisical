@@ -1,7 +1,6 @@
 import { z } from "zod";
 
-import { TRedfishConnection } from "@app/services/app-connection/redfish";
-import { TSshConnection } from "@app/services/app-connection/ssh";
+import { TRedfishConnection, TSshConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateHpIloRotationSchema,
