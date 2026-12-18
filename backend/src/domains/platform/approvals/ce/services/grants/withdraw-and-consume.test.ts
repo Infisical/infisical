@@ -37,6 +37,25 @@ describe("ApprovalGrantService.withdrawRequest", () => {
     expect(type.hooks("afterGrantRevoked")).toHaveLength(1);
   });
 
+  test("should emit the closure of a withdrawn pending request in its transaction", async () => {
+    // Setup
+    const { h, request } = await setup();
+
+    // Action
+    await h.grants.withdrawRequest(request.id, {
+      policyType: ApprovalPolicyType.PamAccess,
+      actorId: "identity-1",
+      revokedByUserId: null
+    });
+
+    // Assert
+    expect(
+      h.events.emittedInTransaction.flatMap(({ events }) =>
+        events.map((event) => [event.type, (event.data as { requestId: string }).requestId])
+      )
+    ).toEqual([["approvals.request.cancelled", request.id]]);
+  });
+
   test("should change nothing when the type refuses the withdrawal", async () => {
     // Setup
     const type = new FakeApprovalType();

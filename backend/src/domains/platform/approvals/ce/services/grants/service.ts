@@ -12,7 +12,12 @@ import {
 
 import { ApprovalGrant, TApprovalGrantRecord } from "../../models/approval-grant";
 import { TApprovalRequestRecord } from "../../models/approval-request";
-import { ApprovalPolicyScope, ApprovalPolicyType, ApprovalRequestGrantStatus } from "../../models/enums";
+import {
+  ApprovalPolicyScope,
+  ApprovalPolicyType,
+  ApprovalRequestClosure,
+  ApprovalRequestGrantStatus
+} from "../../models/enums";
 import { TApprovalActor, TApprovalGrantView, TApprovalsStores, TRequesterFilter } from "../dependencies";
 import { ApprovalContext, PRIMARY, TApprovalsPoolStores } from "../helpers/approval-context";
 
@@ -177,7 +182,7 @@ export class ApprovalGrantService implements TApprovalGrantService {
   ) {
     const type = this.context.type(policyType);
     const now = this.context.now();
-    const { request, revoked } = await this.transactionRunner.run(async ({ stores }) => {
+    const { request, revoked } = await this.transactionRunner.run(async ({ stores, tx }) => {
       const locked = await stores.approvalRequestStore.findByIdForUpdate(requestId);
       if (!locked || !locked.isOfType(policyType)) throw new EntityNotFoundError({ message: "Request not found" });
 
@@ -196,8 +201,11 @@ export class ApprovalGrantService implements TApprovalGrantService {
         // eslint-disable-next-line no-await-in-loop
         revokedGrants.push(await stores.approvalGrantStore.save(grant));
       }
+      const wasPending = locked.isPending;
       locked.withdraw();
-      return { request: await stores.approvalRequestStore.save(locked), revoked: revokedGrants };
+      const saved = await stores.approvalRequestStore.save(locked);
+      if (wasPending) await this.context.emitWithin(tx, ApprovalRequestClosure.Cancelled, [saved]);
+      return { request: saved, revoked: revokedGrants };
     });
 
     for (const grant of revoked) {
