@@ -244,7 +244,6 @@ import { accessTokenQueueServiceFactory } from "@app/services/access-token-queue
 import { additionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { aiServiceFactory } from "@app/services/ai/ai-service";
 import { announcementServiceFactory } from "@app/services/announcement/announcement-service";
-import { approvalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import { buildApprovalsLegacyPorts } from "@app/services/approval-policy/approvals-legacy-ports";
 import { certDeletionApprovalResourceFactory } from "@app/services/approval-policy/cert-deletion/cert-deletion-policy-factory";
 import { certRequestApprovalResourceFactory } from "@app/services/approval-policy/cert-request/cert-request-policy-factory";
@@ -692,7 +691,6 @@ export const registerRoutes = async (
   const additionalPrivilegeDAL = additionalPrivilegeDALFactory(db);
   const folderPermissionDAL = folderPermissionDALFactory(db);
   const membershipRoleDAL = membershipRoleDALFactory(db);
-  const approvalRequestDAL = approvalRequestDALFactory(db);
   const secretChangePolicyDAL = secretChangePolicyDALFactory(db);
   const secretChangeRequestDAL = secretChangeRequestDALFactory(db);
   const roleDAL = roleDALFactory(db);
@@ -3338,7 +3336,6 @@ export const registerRoutes = async (
     approvalRequestService,
     approvalLifecycleService,
     approvalReads: domains.approvals.reads,
-    approvalRequestDAL,
     telemetryService
   });
 

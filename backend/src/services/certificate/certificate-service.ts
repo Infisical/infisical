@@ -2,7 +2,7 @@
 import * as x509 from "@peculiar/x509";
 import { Knex } from "knex";
 
-import { ProjectMembershipRole, ProjectType, TApprovalRequests, TCertificates } from "@app/db/schemas";
+import { ProjectMembershipRole, ProjectType, TCertificates } from "@app/db/schemas";
 import {
   TCertManagerService,
   ApplicationCertificatePermissionActions,
@@ -48,7 +48,6 @@ import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
 import { Pkcs12PasswordSchema } from "@app/lib/validator/password-policy";
 import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
-import { TApprovalRequestDALFactory } from "@app/services/approval-policy/approval-request-dal";
 import {
   getApprovalRequestAuditLabel,
   getApprovalRequestSubjectMetadata
@@ -290,9 +289,8 @@ type TCertificateServiceFactoryDep = {
   internalCertificateAuthorityDAL: Pick<TInternalCertificateAuthorityDALFactory, "update">;
   approvalPolicyService: Pick<TApprovalPolicyService, "matchPolicy">;
   approvalRequestService: Pick<TApprovalRequestService, "within">;
-  approvalLifecycleService: Pick<TApprovalLifecycleService, "notifyApprovedActionFailed">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "notifyApprovedActionFailed" | "within">;
   approvalReads: Pick<TApprovalReads, "findPolicy">;
-  approvalRequestDAL: Pick<TApprovalRequestDALFactory, "update" | "findByIdForUpdate">;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
 };
 
@@ -357,7 +355,6 @@ export const certificateServiceFactory = ({
   approvalRequestService,
   approvalLifecycleService,
   approvalReads,
-  approvalRequestDAL,
   telemetryService
 }: TCertificateServiceFactoryDep) => {
   const $assertCertInActorOrg = (
@@ -832,14 +829,15 @@ export const certificateServiceFactory = ({
       await assertStillActionable(lockedCert, tx);
 
       const pending = await findPendingRequest({ certificateId: cert.id, projectId }, tx);
-      let replacedRequest: TApprovalRequests | null = null;
+      let replacedRequest: TApprovalRequestView | null = null;
       if (pending) {
         const decidedMeanwhile = new BadRequestError({
           message: `An earlier ${noun} request for certificate '${certificateName}' was decided while you were making this one. Check the certificate's status and try again.`
         });
         // Approve and reject hold this lock while they record a vote or move the request to its next step, so the
         // step and votes read below can't change before the request is closed.
-        const locked = await approvalRequestDAL.findByIdForUpdate(pending.id, tx);
+        const lifecycle = approvalLifecycleService.within(sealKnexTransaction(tx));
+        const locked = await lifecycle.lockRequest(pending.id);
         if (locked?.status !== ApprovalRequestStatus.Pending) throw decidedMeanwhile;
 
         const expired = isApprovalRequestExpired(locked);
@@ -856,13 +854,12 @@ export const certificateServiceFactory = ({
           });
         }
         // Expiry is applied lazily, so a lapsed request still reads as pending until something marks it.
-        const [closed] = await approvalRequestDAL.update(
-          { id: locked.id, status: ApprovalRequestStatus.Pending },
-          { status: expired ? ApprovalRequestStatus.Expired : ApprovalRequestStatus.Cancelled },
-          tx
+        const closed = await lifecycle.closePendingRequest(
+          locked.id,
+          expired ? ApprovalRequestStatus.Expired : ApprovalRequestStatus.Cancelled
         );
         if (!closed) throw decidedMeanwhile;
-        if (undecidable) replacedRequest = closed;
+        if (undecidable) replacedRequest = locked;
       }
 
       const created = await approvalRequestService.within(sealKnexTransaction(tx)).createRequestFromPolicy({

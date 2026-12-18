@@ -133,7 +133,3 @@ product read models that join approval rows to their own tables (secret access a
 requests, PAM, certificates, signers, telemetry), the grant revocation in `additional-privilege-dal.ts`, and Access
 Control's `privilege-store.ts`. The follow-up that stores each product's `subjectId` on approval requests moves
 their lookups onto reads of this module; until then, add a lookup a product needs here rather than to its DAL.
-
-`services/approval-policy/approval-request-dal.ts` is left only for `certificateService` replacing a stuck pending
-request: it closes that request without a closure event, and `closePendingRequest` would emit one. Moving it is a
-behavior change, decided separately. Oxlint refuses any other import of it.

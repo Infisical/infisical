@@ -535,12 +535,6 @@
                   "!@app/domains/*/*/ce/testing/**"
                 ],
                 "message": "Outside a domain, import only its ce/module or its ce/testing doubles (or @app/domains/domains), and domains/lib only through a folder index. See src/domains/AGENTS.md."
-              },
-              {
-                "group": [
-                  "**/approval-policy/approval-request-dal"
-                ],
-                "message": "The legacy approval request DAL is left only for certificateService closing a replaced request without an event, and only the files in the override below may import it. Call the Approvals domain services (src/domains/platform/approvals) instead."
               }
             ],
             "paths": [
@@ -650,48 +644,6 @@
     },
     {
       "files": [
-        "src/server/routes/index.ts",
-        "src/services/certificate/certificate-service.ts"
-      ],
-      "rules": {
-        "eslint/no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@opentelemetry/*"
-                ],
-                "message": "OpenTelemetry may only be imported from src/lib/telemetry. Record through the instruments exported by @app/lib/telemetry/metrics, or add your instrument there."
-              },
-              {
-                "group": [
-                  "@app/domains/**",
-                  "!@app/domains/*/*/ce/module",
-                  "!@app/domains/domains",
-                  "!@app/domains/lib/*",
-                  "!@app/domains/lib/*/testing/**",
-                  "!@app/domains/lib/testing/**",
-                  "!@app/domains/*/*/ce/testing/**"
-                ],
-                "message": "Outside a domain, import only its ce/module or its ce/testing doubles (or @app/domains/domains), and domains/lib only through a folder index. See src/domains/AGENTS.md."
-              }
-            ],
-            "paths": [
-              {
-                "name": "@app/domains/lib/transactions",
-                "importNames": [
-                  "unsealTransaction"
-                ],
-                "message": "Only data-access/ may unseal a transaction: nothing else runs SQL on another domain's transaction."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
         // The Approvals domain owns these tables.
         "src/domains/platform/approvals/**",
         // Migrations create and backfill the tables.
@@ -700,8 +652,6 @@
         "src/db/schemas/**",
         // Knex table typings.
         "src/@types/knex.d.ts",
-        // Legacy DAL kept for certificateService, which closes a replaced pending request without the closure event the domain emits.
-        "src/services/approval-policy/approval-request-dal.ts",
         // Joins additional privileges to the requests and policy steps that granted them.
         "src/domains/platform/access-control/ce/data-access/privilege-store.ts",
         // Seeds approval rows for the privilege store's joins.
