@@ -14,8 +14,7 @@ import {
   TableCell,
   TableHead,
   TableHeader,
-  TableRow,
-  TableRowIndicators
+  TableRow
 } from "@infisical/cipher/ui/table";
 import { StatusText } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
@@ -1306,19 +1305,21 @@ export function ImportRow({
               </span>
               {label}
               <RowStateBadges rowKey={rowKey} ctx={ctx} />
-              {ctx.single && first.revoked && (
+              {ctx.single && (first.revoked || first.replicated) && (
                 <span className={styles.push}>
-                  <StatusText
-                    size="sm"
-                    tone="warn"
-                    icon={BanIcon}
-                    reason={`${first.sourceProjectName ?? "The source project"} revoked access to these secrets.`}
-                  >
-                    Revoked
-                  </StatusText>
+                  {first.revoked && (
+                    <StatusText
+                      size="sm"
+                      tone="warn"
+                      icon={BanIcon}
+                      reason={`${first.sourceProjectName ?? "The source project"} revoked access to these secrets.`}
+                    >
+                      Revoked
+                    </StatusText>
+                  )}
+                  {replication(first)}
                 </span>
               )}
-              {ctx.single && <TableRowIndicators>{replication(first)}</TableRowIndicators>}
             </div>
           </TableCell>
           {!ctx.single &&
