@@ -144,7 +144,7 @@ export const registerOrgIdentityRouter = async (
       description: "Disable or enable an identity",
       security: [{ bearerAuth: [] }],
       params: z.object({
-        identityId: z.string().trim().describe(IDENTITIES.UPDATE_STATUS.identityId)
+        identityId: z.string().trim().uuid().describe(IDENTITIES.UPDATE_STATUS.identityId)
       }),
       body: z.object({
         isDisabled: z.boolean().describe(IDENTITIES.UPDATE_STATUS.isDisabled)
