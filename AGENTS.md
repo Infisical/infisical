@@ -322,9 +322,9 @@ no Infisical approvers, so `POST /api/v1/access-approvals/requests/:requestId/ca
 one from Infisical: the requester, or anyone who can edit the policy, sets it `cancelled` and its delegated row
 `failed` (`delegatedApprovalService.cancelRequest`), so a later callback is refused, which is also how a
 policy blocked by pending requests is freed for editing. Every provider implements `TDelegatedApprovalProvider` against the same
-`TDelegatedApprovalDispatchInput` and registers in `DELEGATED_APPROVAL_PROVIDER_MAP`
-(`delegated-approval/providers/<name>/`); a new policy type adds an arm to `TDelegatedApprovalDispatchDetails` and a
-builder in `DELEGATED_APPROVAL_DISPATCH_DETAILS_BUILDER_MAP` rather than branching in a provider. The consumer
+`TDelegatedApprovalDispatchInput` as a class in `ce/clients/<name>/client.ts` and registers in the module's
+`DELEGATED_APPROVAL_PROVIDERS`; a new policy type adds an arm to `TDelegatedApprovalDispatchDetails` and a
+`buildDelegatedDispatchDetails` hook on its `TApprovalType` rather than branching in a provider. The consumer
 reads from the primary, never checks the license, and treats bullmq's `UnrecoverableError` as the terminal failure
 signal, returning `Failed` for it and `Retry` for anything else until the last attempt. The callback contract (token issuance now, the inbound route and approve / reject later) is its own
 service, `delegatedApprovalCallbackService` (`services/delegated-callback/`), so the delegated approval service never grows a
@@ -373,9 +373,9 @@ paths: removing a member reaps only the privileges that already exist, so one wr
 effect if the user were ever added back. Every outcome is audited as
 `ACCESS_APPROVAL_REQUEST_DELEGATED_DECISION` with the `PLATFORM` actor, and
 product notifications (the access request webhook) go through `decisionNotifiers`, never through the
-consumer itself. A new delegated policy type adds its `prepareGrant`/`afterGrantIssued` and decision notifier in
-`delegatedApprovalDecisionMapsFactory`, the same way dispatch details get a builder in
-`DELEGATED_APPROVAL_DISPATCH_DETAILS_BUILDER_MAP`. ServiceNow stamps an immutable `decision` on its record before it posts the callback, so
+consumer itself. A new delegated policy type adds `prepareGrant`/`afterGrantIssued` and `buildDelegatedDispatchDetails`
+hooks on its `TApprovalType`, and its decision notifier in `buildDelegatedApprovalLegacyPorts`
+(`services/approval-policy/delegated-approval-legacy-ports.ts`). ServiceNow stamps an immutable `decision` on its record before it posts the callback, so
 the provider reads that field alone and ignores `state`.
 
 ### AI Features

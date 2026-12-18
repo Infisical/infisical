@@ -11,12 +11,7 @@ import { logger } from "@app/lib/logger";
 import { DelegatedRequestTransition } from "../../models/delegated-request-transition";
 import { ApprovalRequestStatus } from "../../models/enums";
 import type { TDelegatedApprovalCallbackService } from "../delegated-callback/service";
-import {
-  TApprovalsLegacyPorts,
-  TApprovalsStores,
-  TDelegatedApprovalDispatchInput,
-  TDelegatedApprovalProviders
-} from "../dependencies";
+import { TApprovalsStores, TDelegatedApprovalDispatchInput, TDelegatedApprovalProviders } from "../dependencies";
 import { TApprovalsPoolStores } from "../helpers/approval-context";
 import {
   DelegatedApprovalRequestBlocker,
@@ -29,6 +24,7 @@ import {
 } from "../helpers/delegated-approval";
 import { DELEGATED_APPROVAL_DISPATCH_RETRY_HINT } from "../helpers/delegated-approval-constants";
 import type { TApprovalLifecycleService } from "../lifecycle/service";
+import { TApprovalTypeRegistry } from "../type-registry/registry";
 
 const BLOCKER_MESSAGES: Record<DelegatedApprovalRequestBlocker, string> = {
   [DelegatedApprovalRequestBlocker.Missing]: "The approval request no longer exists.",
@@ -62,7 +58,7 @@ export class DelegatedApprovalDispatchService implements TDelegatedApprovalDispa
     private readonly projectsService: Pick<TProjectsService, "findProject">,
     private readonly connectionAccessService: Pick<TConnectionAccessService, "revealMany">,
     private readonly providers: TDelegatedApprovalProviders,
-    private readonly legacyPorts: { get(): TApprovalsLegacyPorts }
+    private readonly registry: Pick<TApprovalTypeRegistry, "find">
   ) {}
 
   async dispatch(
@@ -121,10 +117,7 @@ export class DelegatedApprovalDispatchService implements TDelegatedApprovalDispa
       }
 
       const provider = getDelegatedApprovalProvider(this.providers, delegatedPolicy.type);
-      const buildDetails = getDelegatedApprovalDispatchDetailsBuilder(
-        this.legacyPorts.get().delegatedApproval.dispatchDetailsBuilders,
-        approvalRequest.type
-      );
+      const buildDetails = getDelegatedApprovalDispatchDetailsBuilder(this.registry, approvalRequest.type);
       const details = buildDetails(approvalRequest);
 
       const callbackUrl = this.delegatedApprovalCallbackService.getCallbackUrl();

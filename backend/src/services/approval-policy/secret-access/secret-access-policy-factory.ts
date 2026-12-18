@@ -4,6 +4,7 @@ import { logger } from "@app/lib/logger";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 
+import { buildSecretAccessDispatchDetails } from "./secret-access-delegated-dispatch";
 import {
   createSecretAccessPrivilege,
   getSecretAccessAllowedSelfApprovals,
@@ -99,6 +100,8 @@ export const secretAccessApprovalGlobalResourceFactory = ({
       const data = getSecretAccessRequestData(request);
       return { attributes: data, expiresAt: getSecretAccessGrantWindow(data)?.endTime ?? null };
     },
+
+    buildDelegatedDispatchDetails: buildSecretAccessDispatchDetails,
 
     afterGrantIssued: async ({ request, grant }) => {
       const { requesterId } = request;

@@ -20,10 +20,19 @@ type TScenarioOptions = {
   withDelegatedPolicy?: boolean;
 };
 
-// buildApprovals with a secret access type registered, and a seeder for a secret access request a ServiceNow
+// buildApprovals with a secret access type registered, whose requests all ask for the same permissions unless a test
+// replaces buildDelegatedDispatchDetails, and a seeder for a secret access request a ServiceNow
 // connection reviews: its policy, project, connection, delegated policy and delegated request.
 export const buildDelegatedApprovals = (options: Parameters<typeof buildApprovals>[0] = {}) => {
   const secretAccess = new FakeApprovalType(ApprovalPolicyType.SecretAccess);
+  secretAccess.buildDelegatedDispatchDetails = () => ({
+    policyType: ApprovalPolicyType.SecretAccess,
+    environment: "dev",
+    secretPath: "/",
+    permissions: ["secrets: read"],
+    isTemporary: false,
+    temporaryRange: null
+  });
   const built = buildApprovals({ ...options, types: [secretAccess] });
   const { stores } = built;
 

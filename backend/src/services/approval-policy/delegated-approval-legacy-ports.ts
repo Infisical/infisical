@@ -4,7 +4,6 @@ import { TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-ty
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { ApprovalPolicyType } from "./approval-policy-enums";
-import { buildSecretAccessDispatchDetails } from "./secret-access/secret-access-delegated-dispatch";
 
 // Declared exception: what delegated approval needs from secret access requests and the legacy
 // audit log writer stays here until they move into domains, and reaches Approvals only through these ports.
@@ -15,9 +14,6 @@ export const buildDelegatedApprovalLegacyPorts = ({
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   secretAccessApprovalRequestService: Pick<TSecretAccessApprovalRequestServiceFactory, "notifyDelegatedDecision">;
 }): TDelegatedApprovalLegacyPorts => ({
-  dispatchDetailsBuilders: {
-    [ApprovalPolicyType.SecretAccess]: buildSecretAccessDispatchDetails
-  },
   decisionNotifiers: {
     [ApprovalPolicyType.SecretAccess]: ({ approvalRequestId }) =>
       secretAccessApprovalRequestService.notifyDelegatedDecision({ requestId: approvalRequestId })

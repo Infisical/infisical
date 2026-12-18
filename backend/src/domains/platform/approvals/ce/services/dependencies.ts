@@ -409,6 +409,10 @@ export type TApprovalType = {
     request: TApprovalRequestView,
     breakGlass: { bypassReason: string } | null
   ): Promise<TApprovalGrantSpec | null>;
+  // What a delegated approval system (ServiceNow) is shown for a request, which its approved permissions are also
+  // compared against. Only a type whose policies can be delegated has it. Throws bullmq's UnrecoverableError for a
+  // stored request that can never be sent.
+  buildDelegatedDispatchDetails?(request: TApprovalRequestView): TDelegatedApprovalDispatchDetails;
   // After the grant commits, for anything the grant implies outside Approvals' tables. Must not throw.
   afterGrantIssued?(args: { request: TApprovalRequestView; grant: TApprovalGrantView }): Promise<void>;
   // After the approval that completes the request commits. Must never throw: the approval can't be undone.
@@ -599,7 +603,7 @@ export type TSecretAccessDispatchDetails = {
 };
 
 // Discriminated by the approval policy type. Another policy type is dispatched by adding its arm here
-// and a builder for it in the dispatchDetailsBuilders port.
+// and a buildDelegatedDispatchDetails hook on its TApprovalType.
 export type TDelegatedApprovalDispatchDetails = TSecretAccessDispatchDetails;
 
 export type TDelegatedApprovalDispatchInput = {
@@ -665,9 +669,6 @@ export type TDelegatedApprovalDecisionNotifier = (notification: {
 
 // Declared exception until secret access requests and the legacy audit log writer move into domains: what delegated approval needs from them comes in through registerLegacyPorts.
 export type TDelegatedApprovalLegacyPorts = {
-  // What the delegated approval system is shown for a request, per policy type. Also what its approved permissions are
-  // compared against.
-  dispatchDetailsBuilders: Record<TDelegatedApprovalSupportedPolicyType, TDelegatedApprovalDispatchDetailsBuilder>;
   // The product's own notification (the access request webhook) once a decision is applied. May throw; the caller
   // logs it.
   decisionNotifiers: Record<TDelegatedApprovalSupportedPolicyType, TDelegatedApprovalDecisionNotifier>;

@@ -142,7 +142,7 @@ export class DelegatedApprovalDecisionService implements TDelegatedApprovalDecis
     if (isDelegatedApprovalSupportedPolicyType(approvalRequest.type)) {
       try {
         permissions = getDelegatedApprovalDispatchDetailsBuilder(
-          ports.dispatchDetailsBuilders,
+          this.registry,
           approvalRequest.type
         )(approvalRequest).permissions;
       } catch (error) {
@@ -234,10 +234,7 @@ export class DelegatedApprovalDecisionService implements TDelegatedApprovalDecis
       }
 
       if (result.decision === DelegatedApprovalDecision.Approved) {
-        const buildDetails = getDelegatedApprovalDispatchDetailsBuilder(
-          ports.dispatchDetailsBuilders,
-          approvalRequest.type
-        );
+        const buildDetails = getDelegatedApprovalDispatchDetailsBuilder(this.registry, approvalRequest.type);
         const requested = normalizeDelegatedApprovalPermissions(buildDetails(approvalRequest).permissions);
         const approved = normalizeDelegatedApprovalPermissions(result.permissions);
         if (!haveSameDelegatedApprovalPermissions(requested, approved)) {

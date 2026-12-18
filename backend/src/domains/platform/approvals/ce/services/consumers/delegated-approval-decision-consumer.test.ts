@@ -49,7 +49,7 @@ type TScenario = Parameters<ReturnType<typeof buildDelegatedApprovals>["seedScen
 const setup = async (scenario: TScenario = {}, { withRecordNumber = true } = {}) => {
   const approvals = buildDelegatedApprovals();
   const seeded = await approvals.seedScenario(scenario);
-  approvals.delegatedPorts.buildDetails = () => ({
+  approvals.secretAccess.buildDelegatedDispatchDetails = () => ({
     policyType: "secret-access" as never,
     environment: "dev",
     secretPath: "/",

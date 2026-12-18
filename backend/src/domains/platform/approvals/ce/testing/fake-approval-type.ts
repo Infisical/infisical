@@ -51,6 +51,8 @@ export class FakeApprovalType implements TApprovalType {
 
   allowsSlackDecisions?: TApprovalType["allowsSlackDecisions"];
 
+  buildDelegatedDispatchDetails?: TApprovalType["buildDelegatedDispatchDetails"];
+
   buildAuditEvent?: TApprovalType["buildAuditEvent"];
 
   constructor(type: ApprovalPolicyType = ApprovalPolicyType.PamAccess) {

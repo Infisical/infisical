@@ -430,7 +430,7 @@ export class ApprovalsModule {
         deps.projectsService,
         deps.connectionAccessService,
         providers,
-        this.legacyPorts
+        this.registry
       )
     );
     this.delegatedApprovalDecisionConsumer = new DelegatedApprovalDecisionConsumer(

@@ -17,6 +17,7 @@ import {
   TDelegatedApprovalSupportedPolicyType
 } from "../dependencies";
 import type { TApprovalLifecycleService } from "../lifecycle/service";
+import type { TApprovalTypeRegistry } from "../type-registry/registry";
 import { TApprovalsPoolStores } from "./approval-context";
 
 const PRIMARY: TReadOptions = { readFrom: ReadFrom.Primary };
@@ -162,13 +163,14 @@ export const getDelegatedApprovalProvider = (
 };
 
 export const getDelegatedApprovalDispatchDetailsBuilder = (
-  builders: Record<TDelegatedApprovalSupportedPolicyType, TDelegatedApprovalDispatchDetailsBuilder>,
+  registry: Pick<TApprovalTypeRegistry, "find">,
   policyType: string
 ): TDelegatedApprovalDispatchDetailsBuilder => {
-  if (!isDelegatedApprovalSupportedPolicyType(policyType)) {
+  const type = registry.find(policyType);
+  if (!type?.buildDelegatedDispatchDetails) {
     throw new UnrecoverableError(`Requests of type '${policyType}' cannot be sent to a delegated approval system.`);
   }
-  return builders[policyType];
+  return (request) => type.buildDelegatedDispatchDetails!(request);
 };
 
 // A delegated request that can no longer be decided closes the approval request with it, so the
