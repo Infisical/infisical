@@ -1456,7 +1456,8 @@ export const registerRoutes = async (
     projectPermissionService,
     applicationPermissionService,
     certificatePolicyDAL,
-    projectDAL
+    projectDAL,
+    licenseService
   });
 
   const pkiApplicationService = pkiApplicationServiceFactory({
@@ -1469,7 +1470,8 @@ export const registerRoutes = async (
     approvalPolicyDAL,
     approvalRequestDAL,
     pkiSyncDAL,
-    alertLifecycleService
+    alertLifecycleService,
+    licenseService
   });
 
   const pkiApplicationMembershipService = pkiApplicationMembershipServiceFactory({
@@ -1483,7 +1485,8 @@ export const registerRoutes = async (
     groupDAL,
     userGroupMembershipDAL,
     identityGroupMembershipDAL,
-    approvalPolicyDAL
+    approvalPolicyDAL,
+    licenseService
   });
 
   const signerMembershipService = signerMembershipServiceFactory({
@@ -2811,7 +2814,8 @@ export const registerRoutes = async (
     kmsDataKeyService,
     kmsKeyService,
     resourceMetadataDAL,
-    pkiApplicationProfileDAL
+    pkiApplicationProfileDAL,
+    licenseService
   });
 
   const honeyTokenConfigService = honeyTokenConfigServiceFactory({
@@ -3203,7 +3207,8 @@ export const registerRoutes = async (
     usageMeteringService,
     caKeySourceService,
     keyStore,
-    auditLogService
+    auditLogService,
+    certManagerService
   });
 
   const certificateAuthorityCrossSignedCertService = certificateAuthorityCrossSignedCertServiceFactory({
@@ -3398,7 +3403,8 @@ export const registerRoutes = async (
     projectDAL,
     orgDAL,
     kmsDataKeyService,
-    kmsKeyService
+    kmsKeyService,
+    licenseService
   });
 
   const pkiSubscriberQueue = pkiSubscriberQueueServiceFactory({
@@ -3582,6 +3588,7 @@ export const registerRoutes = async (
     apiEnrollmentConfigDAL,
     telemetryService,
     keyStore,
+    licenseService,
     gatewayConnectionService,
     gatewayRoutingService,
     gatewayReadService

@@ -214,7 +214,7 @@ export const msSqlDiscoveryFactory: TPamDiscoveryFactory = ({
         }
       });
     } catch (err) {
-      // gatewayConnectionService.withProxy rethrows only a message, sometimes its own transport error, so the mapped one wins
+      // withProxy can rethrow its own transport error in place of the driver one, so the mapped failure wins
       if (failure) throw new BadRequestError({ message: failure });
       logger.warn({ err }, `PAM SQL Server discovery could not reach instance [host=${host}] [port=${port}]`);
       throw new BadRequestError({ message: GATEWAY_FAILURE_MESSAGE });

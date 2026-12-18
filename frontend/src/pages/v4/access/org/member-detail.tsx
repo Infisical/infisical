@@ -45,6 +45,7 @@ import { useParams } from "@tanstack/react-router";
 import { BanIcon, MailIcon, UserCheckIcon } from "lucide-react";
 
 import {
+  OrgPermissionAuditLogsActions,
   OrgPermissionGroupActions,
   OrgPermissionMemberActions,
   OrgPermissionSubjects
@@ -292,7 +293,8 @@ const MemberAuditLogs = ({ userId }: { userId: string }) => {
   const { data: plan } = useV4Adapter("auditLogs").usePlan(orgId);
   if (
     !plan?.auditLogs ||
-    !permission.can(OrgPermissionMemberActions.Read, OrgPermissionSubjects.Member)
+    !permission.can(OrgPermissionMemberActions.Read, OrgPermissionSubjects.Member) ||
+    !permission.can(OrgPermissionAuditLogsActions.Read, OrgPermissionSubjects.AuditLogs)
   )
     return null;
   return <AuditLogsTab actorId={userId} />;

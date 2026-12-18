@@ -22,7 +22,10 @@ export type SecretUpdate = (
   onFieldError?: (message: string) => void
 ) => Promise<boolean>;
 
-export type TargetUpdate = { secret: Secret; patch: Pick<SecretPatch, "comment" | "tags"> };
+export type TargetUpdate = {
+  secret: Secret;
+  patch: Pick<SecretPatch, "comment" | "tags" | "metadata">;
+};
 
 export type TargetOutcome = {
   environment: string;

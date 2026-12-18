@@ -54,7 +54,7 @@ import {
 import { Heading } from "@infisical/cipher/ui/text";
 import { Tooltip } from "@infisical/cipher/ui/tooltip";
 import { replaceEqualDeep } from "@tanstack/react-query";
-import { useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useRouter, useSearch } from "@tanstack/react-router";
 import { isAxiosError } from "axios";
 import {
   ChevronsDownUpIcon,
@@ -150,6 +150,7 @@ import { BulkTagDialog } from "./secrets/bulk/bulk-tag-dialog";
 import { type CopySecretsInvocation, CopySecretsSheet } from "./secrets/bulk/copy-secrets-sheet";
 import { MoveSecretsDialog } from "./secrets/bulk/move-secrets-dialog";
 import { useChangeRequestToast } from "./secrets/change-request-toast";
+import { ColumnResize } from "./secrets/column-resize";
 import { CommitHistorySheet } from "./secrets/commits/commit-history-sheet";
 import { createdSecretsShare } from "./secrets/created-share";
 import { DeleteDialog } from "./secrets/delete-dialog";
@@ -184,7 +185,13 @@ import { PendingApprovalsBadge } from "./secrets/pending-approvals-badge";
 import { usePlanGateHost } from "./secrets/plan-gates";
 import { ProjectUpgradeState } from "./secrets/project-upgrade";
 import { RequestAccessLine } from "./secrets/request-access-line";
-import { FolderRow, ImportRow, type ImportSource, KindRow } from "./secrets/resource-rows";
+import {
+  DUPLICATE_KEY_REASON,
+  FolderRow,
+  ImportRow,
+  type ImportSource,
+  KindRow
+} from "./secrets/resource-rows";
 import { ConfirmDependentsDialog } from "./secrets/row-actions/confirm-dependents-dialog";
 import { DynamicSecretActions } from "./secrets/row-actions/dynamic-secret-actions";
 import { EditFolderDialog } from "./secrets/row-actions/edit-folder-dialog";
@@ -381,6 +388,7 @@ const OverviewPageContent = () => {
   const [editingFolder, setEditingFolder] = useState<Of<"folder">>();
   const [deletingFolder, setDeletingFolder] = useState<Of<"folder">>();
   const [deleting, setDeleting] = useState<Editable[]>();
+  const [deleteMode, setDeleteMode] = useState<"key">();
   const [deleteOutcomes, setDeleteOutcomes] = useState<DeleteOutcome[]>([]);
   const [deleteRunning, setDeleteRunning] = useState(false);
   const [flow, setFlow] = useState<{
@@ -934,6 +942,31 @@ const OverviewPageContent = () => {
   const noEnvironments = projectQuery.isPending ? false : !projectEnvironments.length;
   const legacy = Boolean(projectQuery.data) && projectQuery.data?.version !== ProjectVersion.V3;
   const failed = Boolean(overview.error);
+  const missingFolder =
+    failed && isAxiosError(overview.error) && overview.error.response?.status === 404;
+  const foldersBySlug = new Map(
+    missingFolder
+      ? Object.values(folderTree ?? {}).map((entry) => [
+          entry.slug,
+          new Set(entry.folders.map((folder) => normalizeFolderPath(folder.path)))
+        ])
+      : []
+  );
+  const hasFolder = (slug: string, folderPath: string) =>
+    foldersBySlug.get(slug)?.has(folderPath) ?? false;
+  const visibleSlugs = new Set(visibleEnvironments.map((environment) => environment.value));
+  const missingPath = normalizeFolderPath(path);
+  const closestFolder =
+    missingPath
+      .split("/")
+      .filter(Boolean)
+      .slice(0, -1)
+      .map((_, index, segments) => `/${segments.slice(0, segments.length - index).join("/")}`)
+      .find((ancestor) => [...visibleSlugs].some((slug) => hasFolder(slug, ancestor))) ?? "/";
+  const hiddenHolders = projectEnvironments.filter(
+    (environment) =>
+      !visibleSlugs.has(environment.value) && hasFolder(environment.value, missingPath)
+  );
   const loading =
     (overview.isPending || projectQuery.isPending) && !noEnvironments && !legacy && !failed;
   const unavailable = loading || noEnvironments || legacy || failed;
@@ -941,6 +974,7 @@ const OverviewPageContent = () => {
   if (loading) writeBlock = "Wait for secrets to load";
   else if (noEnvironments) writeBlock = "Add an environment first";
   else if (legacy) writeBlock = "Upgrade this project first";
+  else if (missingFolder) writeBlock = "This folder doesn't exist";
   else if (failed) writeBlock = "Secrets failed to load";
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(query), 300);
@@ -1585,6 +1619,18 @@ const OverviewPageContent = () => {
   }, []);
   const columns = visibleEnvironments;
   const narrow = !single && tableNarrow;
+  const [columnWidths, setColumnWidths] = useLocalStorageState<{
+    single?: number;
+    multi?: number;
+    environments?: Record<string, number | undefined>;
+  }>(`v4-overview-column-widths-${projectId}`, {});
+  const nameWidth = columnWidths[single ? "single" : "multi"];
+  const environmentWidths = single
+    ? []
+    : columns.map((environment, index) =>
+        index < columns.length - 1 ? columnWidths.environments?.[environment.value] : undefined
+      );
+  const resizedEnvironmentWidths = environmentWidths.filter((width) => width !== undefined);
   const ctx: RowContext = {
     environments: visibleEnvironments,
     columns,
@@ -1643,8 +1689,7 @@ const OverviewPageContent = () => {
             ...resource,
             value: {
               status: "failed" as const,
-              message:
-                "Another secret in this folder has the same key, so this value can't be shown."
+              message: DUPLICATE_KEY_REASON
             }
           }
         : resource;
@@ -1881,17 +1926,25 @@ const OverviewPageContent = () => {
   };
   const closeDelete = () => {
     setDeleting(undefined);
+    setDeleteMode(undefined);
     setDeleteOutcomes([]);
   };
   const deleteTargets = async (selectedTargets: Editable[]) => {
     const targets = currentTargets(selectedTargets);
+    const drafted = new Set(
+      pending.flatMap((change) => (change.type === "create" ? [pendingTarget(change).id] : []))
+    );
     dropPending(targets);
     setDeleteRunning(true);
     const outcomes = await Promise.all(
       Object.values(groupBy(targets, (target) => `${target.environment}:${target.kind}`)).map(
         async (group): Promise<DeleteOutcome> => {
           const { environment } = group[0];
-          const before = resourcesRef.current;
+          const loaded = new Set(resourcesRef.current.map((resource) => resource.id));
+          const before = [
+            ...resourcesRef.current,
+            ...group.filter((target) => !loaded.has(target.id) && !drafted.has(target.id))
+          ];
           const deleted = deletedBy(group);
           try {
             const { held } = await runApply(
@@ -2154,7 +2207,10 @@ const OverviewPageContent = () => {
       ),
     onCreateIn: (environment, key) =>
       openFlow("secret", { environments: [environment], name: key }, "row"),
-    onDeleteTargets: setDeleting,
+    onDeleteTargets: (secrets, mode) => {
+      setDeleting(secrets);
+      setDeleteMode(mode);
+    },
     onCopySecret: (secret) =>
       setCopyInvocation({
         origin: "row",
@@ -2525,6 +2581,49 @@ const OverviewPageContent = () => {
           projectId={projectId}
           upgradeStatus={projectQuery.data?.upgradeStatus}
           onRefetch={refetchProject}
+        />
+      );
+    if (missingFolder)
+      return (
+        <EmptyState
+          icon="folder"
+          title="Folder not found"
+          description={
+            hiddenHolders.length
+              ? `This folder only exists in ${hiddenHolders.map((environment) => environment.label).join(", ")}.`
+              : "This folder doesn't exist in any selected environment."
+          }
+          actions={
+            <>
+              {hiddenHolders.length > 0 && (
+                <Button
+                  onClick={() => {
+                    setEnvironmentIds([
+                      ...visibleEnvironments.map((environment) => environment.value),
+                      ...hiddenHolders.map((environment) => environment.value)
+                    ]);
+                    setSort({ field: "name", direction: "asc" });
+                  }}
+                >
+                  Show {hiddenHolders.length === 1 ? hiddenHolders[0].label : "environments"}
+                </Button>
+              )}
+              <Button asChild variant={hiddenHolders.length ? "outline" : undefined}>
+                <Link
+                  from={ROUTE}
+                  to="."
+                  search={(previous) =>
+                    withoutDefaults(
+                      { ...previous, secretPath: closestFolder, search: "" },
+                      { secretPath: "/", search: "", environments: [] }
+                    )
+                  }
+                >
+                  {closestFolder === "/" ? "Go to root folder" : "Go to closest folder"}
+                </Link>
+              </Button>
+            </>
+          }
         />
       );
     if (failed)
@@ -3016,9 +3115,13 @@ const OverviewPageContent = () => {
                         className={styles.table}
                         data-mode={single ? "single" : "multi"}
                         containerRef={measureTable}
+                        data-name-resized={nameWidth ? "" : undefined}
                         style={
                           {
-                            "--secrets-env-count": single ? 0 : columns.length
+                            "--secrets-env-count": single ? 0 : columns.length,
+                            "--secrets-name-user": nameWidth ? `${nameWidth}px` : undefined,
+                            "--secrets-env-fixed": `${resizedEnvironmentWidths.reduce((sum, width) => sum + width, 0)}px`,
+                            "--secrets-env-resized": resizedEnvironmentWidths.length
                           } as CSSProperties
                         }
                         aria-label={`Resources in ${project} at ${path}`}
@@ -3029,7 +3132,20 @@ const OverviewPageContent = () => {
                           {single ? (
                             <col />
                           ) : (
-                            columns.map((environment) => <col key={environment.value} />)
+                            columns.map((environment, index) => {
+                              const width = environmentWidths[index];
+                              return (
+                                <col
+                                  key={environment.value}
+                                  data-env-resized={width ? "" : undefined}
+                                  style={
+                                    width
+                                      ? ({ "--secrets-env-user": `${width}px` } as CSSProperties)
+                                      : undefined
+                                  }
+                                />
+                              );
+                            })
                           )}
                         </colgroup>
                         <TableHeader ground="paper">
@@ -3053,13 +3169,38 @@ const OverviewPageContent = () => {
                             </TableHead>
                             <TableHead pin="start" pinOffset="var(--cipher-size-row)">
                               {sortMenu}
+                              {!tableNarrow && (
+                                <ColumnResize
+                                  label="Name"
+                                  onResize={(width) =>
+                                    setColumnWidths((current) => ({
+                                      ...current,
+                                      [single ? "single" : "multi"]: width
+                                    }))
+                                  }
+                                />
+                              )}
                             </TableHead>
                             {single ? (
                               <TableHead>Value</TableHead>
                             ) : (
-                              columns.map((environment) => (
+                              columns.map((environment, index) => (
                                 <TableHead key={environment.value}>
                                   {environmentMenu(environment)}
+                                  {!tableNarrow && index < columns.length - 1 && (
+                                    <ColumnResize
+                                      label={environment.label}
+                                      onResize={(width) =>
+                                        setColumnWidths((current) => ({
+                                          ...current,
+                                          environments: {
+                                            ...current.environments,
+                                            [environment.value]: width
+                                          }
+                                        }))
+                                      }
+                                    />
+                                  )}
                                 </TableHead>
                               ))
                             )}
@@ -3497,6 +3638,16 @@ const OverviewPageContent = () => {
           </AlertDialog>
           <DeleteDialog
             targets={deleting}
+            keyScope={
+              deleteMode === "key"
+                ? {
+                    environments: ctx.columns,
+                    ctx,
+                    importedFrom,
+                    complete: !tags.length
+                  }
+                : undefined
+            }
             outcomes={deleteOutcomes}
             running={deleteRunning}
             single={single}

@@ -25,6 +25,7 @@ import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/
 import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
+import { getResourceLimits } from "@app/lib/resource-limits";
 import { TApprovalPolicyDALFactory } from "@app/services/approval-policy/approval-policy-dal";
 import { CertRequestPolicyOperation } from "@app/services/approval-policy/approval-policy-enums";
 import { TApprovalPolicyServiceFactory } from "@app/services/approval-policy/approval-policy-service";
@@ -46,7 +47,11 @@ import {
   recordCertificateIssuanceFailure,
   tagErrorWithCertificateRequest
 } from "@app/services/certificate-common/certificate-issuance-audit-fns";
-import { recordNewCertificateQuotaKey } from "@app/services/certificate-common/certificate-quota-fns";
+import {
+  assertPendingCertificateRequestsLimit,
+  recordNewCertificateQuotaKey,
+  replacesLiveCertificate
+} from "@app/services/certificate-common/certificate-quota-fns";
 import { assertPkiResourceInActorOrg } from "@app/services/certificate-common/pki-org-scope-fns";
 import {
   describePolicyViolations,
@@ -197,6 +202,7 @@ type TCertificateV3ServiceFactoryDep = {
     TCertificateDALFactory,
     | "findOne"
     | "findById"
+    | "primaryNode"
     | "findByIdForUpdate"
     | "findByIdForShare"
     | "updateById"
@@ -207,6 +213,8 @@ type TCertificateV3ServiceFactoryDep = {
     | "getOriginatingRequestByCertId"
     | "hasRenewalAwaitingApproval"
     | "canRenewFromCsr"
+    | "countByApplication"
+    | "countByProfileWithoutApplication"
   >;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create" | "findOne">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "findOne" | "create">;
@@ -238,7 +246,13 @@ type TCertificateV3ServiceFactoryDep = {
   approvalPolicyDAL: Pick<TApprovalPolicyDALFactory, "findByProjectId" | "findStepsByPolicyId">;
   certificateRequestDAL: Pick<
     TCertificateRequestDALFactory,
-    "updateById" | "findById" | "create" | "transaction" | "attachCertificate" | "transitionFromPending"
+    | "updateById"
+    | "findById"
+    | "create"
+    | "transaction"
+    | "attachCertificate"
+    | "transitionFromPending"
+    | "countPendingInOrgTree"
   >;
   userDAL: Pick<TUserDALFactory, "findById">;
   machineIdentityService: Pick<TIdentityService, "findById">;
@@ -700,7 +714,10 @@ export const certificateV3ServiceFactory = ({
       projectId: profile.projectId,
       projectDAL,
       licenseService,
-      quotaDeps: $quotaDeps
+      quotaDeps: $quotaDeps,
+      applicationId,
+      profileId: profile.id,
+      certificateDAL
     });
 
     const profileCa = profile.caId ? await certificateAuthorityDAL.findByIdWithAssociatedCa(profile.caId) : undefined;
@@ -760,6 +777,7 @@ export const certificateV3ServiceFactory = ({
       }
 
       const { requesterName, requesterEmail } = await resolveRequesterInfo(actor, actorId, EnrollmentType.API);
+      const resourceLimits = await getResourceLimits(licenseService, actorOrgId);
 
       const resolvedTtl = resolveEffectiveTtl({
         requestTtl: certificateRequest.validity.ttl || undefined,
@@ -862,6 +880,7 @@ export const certificateV3ServiceFactory = ({
             },
             justification: `Certificate issuance request for ${certificateRequest.commonName || profile.slug}`,
             requester: { actor, actorId, name: requesterName, email: requesterEmail },
+            resourceLimits,
             tx
           }
         )
@@ -1500,7 +1519,11 @@ export const certificateV3ServiceFactory = ({
       projectId: profile.projectId,
       projectDAL,
       licenseService,
-      quotaDeps: $quotaDeps
+      quotaDeps: $quotaDeps,
+      applicationId,
+      profileId: profile.id,
+      certificateDAL:
+        isRenewal && (await replacesLiveCertificate(certificateDAL, originalCertificateId)) ? undefined : certificateDAL
     });
 
     // When notAfter is explicitly provided, validate using date range (notAfter overrides TTL in cert generation).
@@ -1588,6 +1611,7 @@ export const certificateV3ServiceFactory = ({
 
     if (approvalPolicy) {
       const { requesterName, requesterEmail } = await resolveRequesterInfo(actor, actorId, enrollmentType);
+      const resourceLimits = await getResourceLimits(licenseService, actorOrgId);
 
       const {
         certificateRequestId: certRequestId,
@@ -1693,6 +1717,7 @@ export const certificateV3ServiceFactory = ({
             },
             justification: `Certificate signing request for ${mappedCertificateRequest.commonName || profile.slug}`,
             requester: { actor, actorId, name: requesterName, email: requesterEmail },
+            resourceLimits,
             tx
           }
         );
@@ -2099,7 +2124,10 @@ export const certificateV3ServiceFactory = ({
       projectId: profile.projectId,
       projectDAL,
       licenseService,
-      quotaDeps: $quotaDeps
+      quotaDeps: $quotaDeps,
+      applicationId,
+      profileId: profile.id,
+      certificateDAL
     });
 
     assertKeyIssuable({
@@ -2171,6 +2199,7 @@ export const certificateV3ServiceFactory = ({
       { approvalPolicyService, approvalPolicyDAL },
       { projectId: profile.projectId, profileName: profile.slug, applicationId, actor }
     );
+    const resourceLimits = await getResourceLimits(licenseService, actorOrgId);
 
     if (approvalPolicy) {
       const { requesterName, requesterEmail } = await resolveRequesterInfo(actor, actorId, EnrollmentType.API);
@@ -2268,6 +2297,7 @@ export const certificateV3ServiceFactory = ({
             },
             justification: `Certificate order request for ${certificateOrder.commonName || profile.slug}`,
             requester: { actor, actorId, name: requesterName, email: requesterEmail },
+            resourceLimits,
             tx
           }
         )
@@ -2336,6 +2366,8 @@ export const certificateV3ServiceFactory = ({
       }
 
       const orderId = randomUUID();
+
+      await assertPendingCertificateRequestsLimit({ resourceLimits, certificateRequestDAL, orgId: actorOrgId });
 
       const certRequest = await certificateRequestService.createCertificateRequest({
         internal: true,
