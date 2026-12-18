@@ -20,7 +20,7 @@ import { PamAccountType, useGetPamAccountById } from "@app/hooks/api/pam";
 import { WebAccessStatusCard } from "../PamAccountAccessPage/WebAccessStatusCard";
 import { DataExplorerGrid } from "./components/DataExplorerGrid";
 import { DataExplorerSidebar } from "./components/DataExplorerSidebar";
-import { QueryPanel } from "./components/QueryPanel";
+import { type AiQueryAssist, QueryPanel } from "./components/QueryPanel";
 import type { SchemaInfo, TableInfo } from "./data-explorer-types";
 import { resolveActiveSchema } from "./data-explorer-utils";
 import type { SqlDialect } from "./sql-generation";
@@ -102,7 +102,10 @@ export const PamDataExplorerPage = ({ reason, mfaSessionId }: Props = {}) => {
     fetchTables,
     fetchTableDetail,
     executeQuery,
-    cancelQuery
+    cancelQuery,
+    isAiQueryAssistAvailable,
+    hasNoAiAccess,
+    generateSql
   } = useDataExplorerSession({
     accountId,
     reason,
@@ -143,6 +146,18 @@ export const PamDataExplorerPage = ({ reason, mfaSessionId }: Props = {}) => {
     closeConnection,
     fetchTableDetail
   });
+
+  const lastBrowsedTable = tabs
+    .filter((t) => t.kind === "browse" && t.schema === selectedSchema)
+    .sort((a, b) => b.lastFocusedAt - a.lastFocusedAt)
+    .map((t) => (t.kind === "browse" ? t.table : undefined))[0];
+  const aiAssist: AiQueryAssist = {
+    isAvailable: isAiQueryAssistAvailable,
+    hasNoAccess: hasNoAiAccess,
+    generateSql,
+    schema: selectedSchema || undefined,
+    table: lastBrowsedTable
+  };
 
   markConnectionDeadRef.current = markConnectionDead;
   resetTabsRef.current = resetTabs;
@@ -474,6 +489,7 @@ export const PamDataExplorerPage = ({ reason, mfaSessionId }: Props = {}) => {
               content = (
                 <QueryPanel
                   key={tab.id}
+                  aiAssist={aiAssist}
                   tab={tab}
                   executeQuery={executeQuery}
                   cancelQuery={cancelQuery}

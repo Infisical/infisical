@@ -6,7 +6,7 @@ import {
   TAnthropicMessageResponse
 } from "@app/domains/platform/app-connections/ce/module";
 
-import { runAiStructuredOutput } from "./ai-structured-output-fns";
+import { defineAiLookup, runAiStructuredOutput } from "./ai-structured-output-fns";
 
 const tool = { name: "set_color", description: "Set the color", schema: z.object({ color: z.enum(["red", "blue"]) }) };
 
@@ -89,6 +89,99 @@ describe("runAiStructuredOutput", () => {
     expect(await run(mockSend().mockRejectedValue(new Error("boom")))).toEqual({
       data: null,
       error: "Anthropic is down"
+    });
+  });
+
+  test("runs lookups the model asks for, returns their results, then takes its answer", async () => {
+    const runLookup = vi.fn(async ({ name }: { name: string }) => `${name}: red, blue`);
+    const lookup = defineAiLookup({
+      name: "get_palette",
+      description: "Get the palette",
+      schema: z.object({ name: z.string() }),
+      run: runLookup
+    });
+    const use = (id: string, input: unknown): TAnthropicContentBlock => ({
+      type: "tool_use",
+      id,
+      name: lookup.name,
+      input
+    });
+    const sendMessage = mockSend()
+      .mockResolvedValueOnce(reply([use("l1", { name: "sky" })]))
+      .mockResolvedValueOnce(reply([answer("a", { color: "blue" })]));
+
+    const result = await runAiStructuredOutput({
+      sendMessage,
+      describeError: () => "Anthropic is down",
+      model: "claude-test",
+      system: "Pick a color",
+      prompt: "The sky",
+      tool,
+      lookups: [lookup]
+    });
+
+    expect(result).toEqual({ data: { color: "blue" }, error: null });
+    expect(runLookup).toHaveBeenCalledWith({ name: "sky" }, undefined);
+    expect(sendMessage.mock.calls[0][0].tools?.map((t) => t.name)).toEqual(["set_color", "get_palette"]);
+    expect(lastMessage(sendMessage, 1)).toEqual({
+      role: "user",
+      content: [{ type: "tool_result", tool_use_id: "l1", is_error: false, content: "sky: red, blue" }]
+    });
+  });
+
+  test("runs a lookup asked for alongside an answer before taking an answer", async () => {
+    const lookup = { name: "get_palette", description: "", schema: z.object({}), run: vi.fn(async () => "red only") };
+    const sendMessage = mockSend()
+      .mockResolvedValueOnce(
+        reply([{ type: "tool_use", id: "l1", name: lookup.name, input: {} }, answer("a", { color: "blue" })])
+      )
+      .mockResolvedValueOnce(reply([answer("b", { color: "red" })]));
+
+    const result = await runAiStructuredOutput({
+      sendMessage,
+      describeError: () => "",
+      model: "claude-test",
+      system: "",
+      prompt: "",
+      tool,
+      lookups: [lookup]
+    });
+
+    expect(result.data).toEqual({ color: "red" });
+    expect(lookup.run).toHaveBeenCalledTimes(1);
+    expect(lastMessage(sendMessage, 1)).toMatchObject({
+      content: [
+        { tool_use_id: "l1", is_error: false, content: "red only" },
+        { tool_use_id: "a", is_error: false }
+      ]
+    });
+  });
+
+  test("stops running lookups past the limit and asks for the answer", async () => {
+    const lookup = { name: "get_palette", description: "", schema: z.object({}), run: vi.fn(async () => "ok") };
+    const use = (id: string): TAnthropicContentBlock => ({ type: "tool_use", id, name: lookup.name, input: {} });
+    const sendMessage = mockSend()
+      .mockResolvedValueOnce(reply([use("l1")]))
+      .mockResolvedValueOnce(reply([use("l2")]))
+      .mockResolvedValueOnce(reply([answer("a", { color: "red" })]));
+
+    const result = await runAiStructuredOutput({
+      sendMessage,
+      describeError: () => "",
+      model: "claude-test",
+      system: "",
+      prompt: "",
+      tool,
+      lookups: [lookup],
+      limits: { maxRounds: 3, maxLookups: 1, maxTokens: 100 }
+    });
+
+    expect(result.data).toEqual({ color: "red" });
+    expect(lookup.run).toHaveBeenCalledTimes(1);
+    expect(lastMessage(sendMessage, 2)).toMatchObject({
+      content: [
+        { tool_use_id: "l2", is_error: true, content: "Lookup limit reached. Answer now by calling set_color." }
+      ]
     });
   });
 });

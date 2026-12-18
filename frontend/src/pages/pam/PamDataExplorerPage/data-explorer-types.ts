@@ -13,7 +13,51 @@ export type DataExplorerClientMessage =
   | { type: "open-connection"; id: string }
   | { type: "close-connection"; connectionId: string }
   // Keepalive sent while the browser tab is visible; resets the BE idle timer
-  | { type: "activity" };
+  | { type: "activity" }
+  | ({ type: "generate-sql"; id: string } & GenerateSqlRequest)
+  | { type: "cancel-generate-sql"; id: string };
+
+export enum SqlGenerationMode {
+  Generate = "generate",
+  Fix = "fix"
+}
+
+export const AI_PROMPT_MAX_LENGTH = 2000;
+export const AI_ERROR_MAX_LENGTH = 4000;
+
+export type GenerateSqlRequest = {
+  mode: SqlGenerationMode;
+  prompt: string;
+  schema?: string;
+  table?: string;
+  editorText: string;
+  selection?: string;
+  error?: { message: string };
+};
+
+const AI_EDITOR_MAX_LENGTH = 50 * 1024;
+// The server closes the socket on any message over 64 KB
+const AI_REQUEST_MAX_BYTES = 60 * 1024;
+
+export enum AiQueryAssistAccess {
+  Allowed = "allowed",
+  NoModel = "no-model",
+  NoAccess = "no-access"
+}
+
+export const AI_REQUEST_TOO_LARGE_MESSAGE =
+  "This SQL is too long to send to the AI. Select the query you want and try again.";
+
+export const isAiRequestTooLarge = (request: GenerateSqlRequest) =>
+  request.editorText.length > AI_EDITOR_MAX_LENGTH ||
+  (request.selection?.length ?? 0) > AI_EDITOR_MAX_LENGTH ||
+  new TextEncoder().encode(JSON.stringify(request)).length > AI_REQUEST_MAX_BYTES;
+
+export const aiEditorPayload = (mode: SqlGenerationMode, editorText: string, selection: string) => {
+  if (!selection) return { editorText };
+  if (selection !== editorText) return { editorText, selection };
+  return mode === SqlGenerationMode.Fix ? { editorText } : { editorText: "", selection };
+};
 
 export type DataExplorerServerMessage =
   | { type: "schemas"; id: string; data: SchemaInfo[] }
@@ -56,7 +100,8 @@ export type DataExplorerServerMessage =
     }
   | { type: "connection-open-failed"; id: string; error: string }
   | { type: "connection-closed"; connectionId: string; reason: string }
-  | { type: "ready" }
+  | { type: "generated-sql"; id: string; sql: string; explanation?: string }
+  | { type: "ready"; aiQueryAssist?: boolean; aiQueryAssistAccess?: AiQueryAssistAccess }
   | { type: "session_end"; reason: string };
 
 export type SchemaInfo = {

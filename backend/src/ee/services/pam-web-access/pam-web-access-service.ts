@@ -34,10 +34,12 @@ import {
   resolveMaxRowsReturned,
   resultPolicyGatewayOptions
 } from "@app/ee/services/pam/pam-policies";
-import { TKeyStoreFactory } from "@app/keystore/keystore";
+import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { TAiServiceFactory } from "@app/services/ai/ai-service";
+import { OrgAiAccess } from "@app/services/ai/ai-types";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { TTelemetryServiceFactory } from "@app/services/telemetry/telemetry-service";
@@ -70,6 +72,9 @@ import { SESSION_HANDLERS } from "./pam-session-handlers";
 import { createSessionTerminationRegistry } from "./pam-web-access-fns";
 import {
   DEFAULT_WEB_SESSION_DURATION_MS,
+  AiGenerationLimit,
+  MAX_AI_GENERATIONS_PER_ORG_PER_MINUTE,
+  MAX_AI_GENERATIONS_PER_USER_PER_MINUTE,
   MAX_WEB_SESSIONS_PER_USER,
   SessionEndReason,
   TEarlyBufferedMsg,
@@ -120,9 +125,13 @@ type TPamWebAccessServiceFactoryDep = {
   >;
   telemetryService: Pick<TTelemetryServiceFactory, "sendPostHogEvents">;
   licenseService: Pick<TLicenseService, "getPlan">;
-  keyStore: Pick<TKeyStoreFactory, "getItem" | "setItemWithExpiry">;
+  keyStore: Pick<
+    TKeyStoreFactory,
+    "getItem" | "setItemWithExpiry" | "incrementByIfUnderLimitWithFixedExpiry" | "incrementBy"
+  >;
   pamSessionEventChunkDAL: Pick<TPamSessionEventChunkDALFactory, "sumPostgresBytesInOrgTree">;
   eventBusService: Pick<TEventBusService, "subscribe">;
+  aiService: Pick<TAiServiceFactory, "generateStructuredOutputForOrg" | "getOrgAiModel" | "getOrgAiAccess">;
 };
 
 export type TPamWebAccessServiceFactory = ReturnType<typeof pamWebAccessServiceFactory>;
@@ -143,6 +152,7 @@ type THandleWebSocketConnectionDTO = {
   maxSessionDurationMs?: number;
   selectedHost?: string | null;
   grantId?: string | null;
+  aiAccess?: OrgAiAccess;
   preAuthMessages: TEarlyBufferedMsg[];
   preAuthHandler: (raw: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => void;
 };
@@ -169,7 +179,8 @@ export const pamWebAccessServiceFactory = ({
   licenseService,
   keyStore,
   pamSessionEventChunkDAL,
-  eventBusService
+  eventBusService,
+  aiService
 }: TPamWebAccessServiceFactoryDep) => {
   const terminations = createSessionTerminationRegistry(eventBusService);
 
@@ -179,6 +190,32 @@ export const pamWebAccessServiceFactory = ({
       projectId
     });
     return JSON.parse(decryptor({ cipherTextBlob: blob }).toString("utf-8")) as Record<string, unknown>;
+  };
+
+  const reserveAiGeneration = async (userId: string, orgId: string): Promise<AiGenerationLimit | null> => {
+    const userKey = KeyStorePrefixes.PamAiGenerationsByUser(userId);
+    try {
+      const userCount = await keyStore.incrementByIfUnderLimitWithFixedExpiry(
+        userKey,
+        1,
+        MAX_AI_GENERATIONS_PER_USER_PER_MINUTE,
+        60
+      );
+      if (userCount === -1) return AiGenerationLimit.User;
+      const orgCount = await keyStore.incrementByIfUnderLimitWithFixedExpiry(
+        KeyStorePrefixes.PamAiGenerationsByOrg(orgId),
+        1,
+        MAX_AI_GENERATIONS_PER_ORG_PER_MINUTE,
+        60
+      );
+      if (orgCount === -1) {
+        await keyStore.incrementBy(userKey, -1);
+        return AiGenerationLimit.Org;
+      }
+    } catch (err) {
+      logger.warn(err, `Failed to count AI generations [userId=${userId}] [orgId=${orgId}]`);
+    }
+    return null;
   };
 
   const sendMessage = (socket: WebSocket, message: TWebSocketServerMessage): void => {
@@ -353,6 +390,13 @@ export const pamWebAccessServiceFactory = ({
       });
     }
 
+    const aiAccess = SESSION_HANDLERS[account.accountType as PamAccountType]?.hasAiQueryAssist
+      ? await aiService.getOrgAiAccess(actor).catch((err) => {
+          logger.warn(err, `Failed to check AI model access [accountId=${accountId}]`);
+          return OrgAiAccess.NoModel;
+        })
+      : OrgAiAccess.NoModel;
+
     const token = await oneTimeTokenService.issue({
       type: TokenType.TOKEN_PAM_WS_TICKET,
       userId: actor.principal.id,
@@ -370,7 +414,8 @@ export const pamWebAccessServiceFactory = ({
         reason: trimmedReason,
         maxSessionDurationMs,
         selectedHost: resolvedHost,
-        grantId: deviceGrant?.id ?? null
+        grantId: deviceGrant?.id ?? null,
+        aiAccess
       })
     });
 
@@ -407,6 +452,7 @@ export const pamWebAccessServiceFactory = ({
     maxSessionDurationMs: policyDurationMs,
     selectedHost,
     grantId,
+    aiAccess,
     preAuthMessages,
     preAuthHandler
   }: THandleWebSocketConnectionDTO): Promise<void> => {
@@ -752,7 +798,13 @@ export const pamWebAccessServiceFactory = ({
         isNearSessionExpiry,
         onCleanup: handlerCleanup,
         earlyMessages,
-        releaseEarlyBuffer
+        releaseEarlyBuffer,
+        getAiAccess: async () => {
+          if (aiAccess === OrgAiAccess.NoAccess) return aiAccess;
+          return (await aiService.getOrgAiModel(orgId)) ? (aiAccess ?? OrgAiAccess.NoAccess) : OrgAiAccess.NoModel;
+        },
+        reserveAiGeneration: () => reserveAiGeneration(userId, orgId),
+        generateStructuredOutput: (args) => aiService.generateStructuredOutputForOrg({ ...args, orgId })
       };
 
       try {
