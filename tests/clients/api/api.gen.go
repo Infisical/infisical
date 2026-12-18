@@ -143879,6 +143879,9 @@ type ListSecretApprovalRequestsResponse struct {
 				Status string `json:"status"`
 				UserId string `json:"userId"`
 			} `json:"reviewers"`
+
+			// SecretImportId The secret import whose imported secret versions this request updates, or null when the request changes the folder's own secrets. Merging such a request makes the import serve the listed versions.
+			SecretImportId        *openapi_types.UUID `json:"secretImportId,omitempty"`
 			SecretPath            string              `json:"secretPath"`
 			Slug                  string              `json:"slug"`
 			Status                *string             `json:"status,omitempty"`
@@ -144182,9 +144185,12 @@ type GetSecretApprovalRequestResponse struct {
 				UserId                *string   `json:"userId,omitempty"`
 				Username              string    `json:"username"`
 			} `json:"reviewers"`
-			SecretPath          string  `json:"secretPath"`
-			Slug                string  `json:"slug"`
-			Status              *string `json:"status,omitempty"`
+
+			// SecretImportId The secret import whose imported secret versions this request updates, or null when the request changes the folder's own secrets. Merging such a request makes the import serve the listed versions.
+			SecretImportId      *openapi_types.UUID `json:"secretImportId,omitempty"`
+			SecretPath          string              `json:"secretPath"`
+			Slug                string              `json:"slug"`
+			Status              *string             `json:"status,omitempty"`
 			StatusChangedByUser *struct {
 				Email     *string `json:"email,omitempty"`
 				FirstName *string `json:"firstName,omitempty"`

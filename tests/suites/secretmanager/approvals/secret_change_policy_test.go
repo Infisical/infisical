@@ -154,10 +154,10 @@ func TestSecretApprovalPolicy_Enforce(t *testing.T) {
 		res, err := committer.API.UpdateManySecretsV4WithResponse(t.Context(), body)
 		require.NoError(t, err)
 		held := heldRequest(t, proj, res.Body)
-		approve(t, reviewer, held.ID)
+		secretmanager.ApproveRequest(t, reviewer, held.ID)
 
 		// Action
-		merge(t, committer, held.ID)
+		secretmanager.MergeRequest(t, committer, held.ID)
 
 		// Assert
 		require.Equal(t, "old", secretmanager.GetSecret(t, proj, "dev", "RENAMED_KEY", secretmanager.WithPath("/guarded")).Value)

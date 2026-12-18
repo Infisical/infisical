@@ -203,21 +203,6 @@ func newProtectedProject(t *testing.T, configs ...policyConfig) protectedProject
 	return protectedProject{tn: tn, proj: proj, committer: committer, reviewer: reviewer, policyID: policyID}
 }
 
-func approve(t *testing.T, reviewer *harness.Principal, id uuid.UUID) {
-	t.Helper()
-	res, err := reviewer.API.ReviewSecretApprovalRequestWithResponse(t.Context(), id,
-		api.ReviewSecretApprovalRequestJSONRequestBody{Status: api.ReviewSecretApprovalRequestJSONBodyStatusApproved})
-	require.NoError(t, err)
-	require.Equalf(t, http.StatusOK, res.StatusCode(), "approving %s returned %s", id, apierr.Body(res.Body))
-}
-
-func merge(t *testing.T, actor *harness.Principal, id uuid.UUID) {
-	t.Helper()
-	res, err := actor.API.MergeSecretApprovalRequestWithResponse(t.Context(), id, api.MergeSecretApprovalRequestJSONRequestBody{})
-	require.NoError(t, err)
-	require.Equalf(t, http.StatusOK, res.StatusCode(), "merging %s returned %s", id, apierr.Body(res.Body))
-}
-
 // replaceApprovers swaps the policy's approvers, keeping one required approval.
 func replaceApprovers(t *testing.T, proj *fixture.Project, policyID uuid.UUID, approvers []policyMember) {
 	t.Helper()

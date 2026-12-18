@@ -61,8 +61,8 @@ func TestSecretApprovalRequest_Webhook(t *testing.T) {
 
 		// Action
 		held := heldRequest(t, p.proj, createSecret(t, p.committer, p.proj, "API_KEY", "value").Body)
-		approve(t, p.reviewer, held.ID)
-		merge(t, p.committer, held.ID)
+		secretmanager.ApproveRequest(t, p.reviewer, held.ID)
+		secretmanager.MergeRequest(t, p.committer, held.ID)
 
 		// Assert
 		id := held.ID.String()

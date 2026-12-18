@@ -479,15 +479,13 @@ export const secretImportVersionServiceFactory = ({
     for (const [index, { id, folderId, importEnv, importPath, position }] of pinnedImports.entries()) {
       const sourceFolderId = sourceFolders[index]?.id;
       // eslint-disable-next-line no-await-in-loop
-      const versions = sourceFolderId
-        ? await resolvePinnedKeyWinners({
-            secretImportDAL,
-            secretImportVersionDAL,
-            folderDAL,
-            sourceFolderId,
-            versions: pinnedVersionsByImportId[id] ?? []
-          })
-        : [];
+      const versions = await resolvePinnedKeyWinners({
+        secretImportDAL,
+        secretImportVersionDAL,
+        folderDAL,
+        sourceFolderId,
+        versions: pinnedVersionsByImportId[id] ?? []
+      });
       const secretPath = importAccessScopeByFolderId?.get(folderId)?.secretPath ?? "";
       pinnedImportSecrets.push({
         secretPath: importPath,

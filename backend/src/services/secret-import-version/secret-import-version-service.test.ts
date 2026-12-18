@@ -594,6 +594,22 @@ describe("reading secrets from pinned imports", () => {
     ]);
   });
 
+  test("keeps returning what the import pins when its source folder no longer exists", async () => {
+    // Setup
+    const { service } = createReadService({
+      pinnedImports: [pinnedImport("import-app", "folder-app", "/renamed-away", 1)],
+      versions: [pinnedVersion({ secretId: "secret-a", key: "API_KEY", folderId: "folder-shared", version: 4 })]
+    });
+
+    // Action
+    const imports = await readPinned(service);
+
+    // Assert
+    expect(imports).toHaveLength(1);
+    expect(imports[0].folderId).toBeUndefined();
+    expect(imports[0].secrets).toEqual([expect.objectContaining({ secretKey: "API_KEY", version: 4 })]);
+  });
+
   test("returns nothing and reads no versions when the folders hold no pinned import", async () => {
     // Setup
     const { service, secretImportVersionDAL, folderDAL } = createReadService({ pinnedImports: [], versions: [] });
