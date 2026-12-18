@@ -80,7 +80,7 @@ const ConnectionLink = ({
 }) => (
   <Button variant="link" underline="hover" asChild style={{ maxWidth: "100%" }}>
     <Link
-      to={v4Path("/organizations/$orgId/projects/agent-vault/$projectId/connected-apps")}
+      to={v4Path("/organizations/$orgId/projects/agent-vault/$projectId/agent-connections")}
       params={{ orgId, projectId }}
       search={search}
       onClick={(event) => event.stopPropagation()}

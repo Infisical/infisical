@@ -139,7 +139,7 @@ export const agentVaultSetupStepLink = (
     } as const;
   if (step === AgentVaultSetupStep.Session)
     return {
-      to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/connected-apps"),
+      to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/agent-connections"),
       params: { orgId, projectId }
     } as const;
   return {

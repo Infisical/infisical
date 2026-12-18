@@ -624,7 +624,7 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         id: "my-connected-apps",
         label: "Agent connections",
         icon: "cable",
-        path: `${base}/connected-apps`
+        path: `${base}/agent-connections`
       }
     ]
   },
@@ -660,7 +660,7 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
       settings(base, (tab) => [
         tab("general", "General", "settings", "tab-project-general"),
         tab("hooks", "Hooks", "webhook", "tab-hooks"),
-        tab("connected-apps-settings", "Allowed MCP apps", "cable", "tab-connected-apps"),
+        tab("connected-apps-settings", "Allowed MCP apps", "cable", "tab-allowed-mcp-apps"),
         tab("session-logs", "Session logs", "history", "tab-session-logs"),
         tab("audit-log-settings", "Audit logs", "history", "tab-audit-logs")
       ])

@@ -57,7 +57,7 @@ export const AgentVaultSettingsPage = () => {
           Body: AgentVaultHooksTab
         },
         {
-          key: "tab-connected-apps",
+          key: "tab-allowed-mcp-apps",
           name: "Allowed MCP apps",
           description: "Choose which apps members can connect through MCP gateways.",
           hidden: !canReadConnectedApps,

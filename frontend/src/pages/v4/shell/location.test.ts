@@ -80,11 +80,11 @@ describe("Agent Vault sidebar", () => {
     expect(at("/access-bundles/bundle-1").current?.id).toBe("access-bundles");
     expect(at("/variables").current?.id).toBe("personal-variables");
     expect(at("/variables", "global").current?.id).toBe("global-variables");
-    expect(at("/connected-apps").current?.id).toBe("my-connected-apps");
+    expect(at("/agent-connections").current?.id).toBe("my-connected-apps");
   });
 
   test("Connected apps for admins is a Settings tab", () => {
-    expect(resolveShellLocation(`${base}/settings`, "tab-connected-apps", false)).toMatchObject({
+    expect(resolveShellLocation(`${base}/settings`, "tab-allowed-mcp-apps", false)).toMatchObject({
       current: { id: "connected-apps-settings" },
       group: { id: "settings" }
     });

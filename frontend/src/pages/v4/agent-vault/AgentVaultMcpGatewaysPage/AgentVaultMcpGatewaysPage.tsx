@@ -736,7 +736,7 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
                     link={{
                       to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/settings"),
                       params: { orgId, projectId },
-                      search: { selectedTab: "tab-connected-apps" }
+                      search: { selectedTab: "tab-allowed-mcp-apps" }
                     }}
                   >
                     Allowed MCP apps

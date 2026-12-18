@@ -73,7 +73,7 @@ import { memberColumn } from "../AgentVaultSettingsPage/connected-apps/connected
 import { appOfRow, loadFailed, useConnections } from "./connections";
 import { McpAppHost, McpAppMedia } from "../resources/mcp-app";
 
-const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/connected-apps");
+const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/agent-connections");
 
 type TRowMeta = {
   member: string;

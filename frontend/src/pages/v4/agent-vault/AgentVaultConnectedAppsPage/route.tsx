@@ -7,7 +7,7 @@ import { agentVaultResourceViewSearchParams } from "@app/helpers/agentVaultResou
 import { AgentVaultConnectedAppsPage } from "./AgentVaultConnectedAppsPage";
 
 export const Route = createFileRoute(
-  "/v4/organizations/$orgId/projects/agent-vault/$projectId/connected-apps"
+  "/v4/organizations/$orgId/projects/agent-vault/$projectId/agent-connections"
 )({
   staticData: { readiness: "full" },
   component: AgentVaultConnectedAppsPage,

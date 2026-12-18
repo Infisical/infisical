@@ -1338,7 +1338,7 @@ export const ConnectAgentLinkButton = ({
       variant={variant}
       onChoose={(kind) =>
         navigate({
-          to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/connected-apps"),
+          to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/agent-connections"),
           params: { orgId, projectId },
           search: { connect: kind } as never
         })
