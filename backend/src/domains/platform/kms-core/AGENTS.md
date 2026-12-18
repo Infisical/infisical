@@ -84,6 +84,12 @@ name. The `kms` prefix keeps a deps list readable next to DALs and other service
   `[iv16][CBC-PAD ct][HMAC32]`. `ce/testing/fixtures/kms-wire-format.json` holds what the previous service wrote;
   `models/wire-format.test.ts`, `services/wire-format.test.ts` and `services/wire-format.integration-test.ts` must keep
   decrypting it.
+- **Values encrypted with the root key are frozen too** (`RootKeyCiphertext`): root key 1 writes raw AES-GCM with no
+  trailer, byte-identical to everything stored before root key rotation, and root key 2 and later append
+  `[u32BE version]r02`. A root key 1 value can end in those bytes by chance, so a trailer is only a hint: decryption
+  tries the marked version, then the whole value as root key 1 (`RootKeyCiphertext.readings`). Never decide a value's
+  version from the trailer alone. `testing/fixtures/root-key-ciphertext-wire-format.json` holds frozen values, including
+  a root key 1 value that ends in a trailer by chance, and `models/root-key-ciphertext.test.ts` must keep reading them.
 - **The env key has two formats, told apart by `isBase64EncryptionKey` (`lib/crypto/encryption-key-format.ts`)**:
   a padded base64 256-bit value (44 chars, what rotation issues and the docs tell users to generate) or a legacy
   32-byte UTF-8 `ENCRYPTION_KEY`, still accepted for existing instances. `relabelEncryptionKeyEnv` moves a base64
