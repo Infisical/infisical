@@ -43,9 +43,9 @@ Next, [connect your agent](/documentation/platform/agent-vault/databases-and-ssh
 - **Host:** The server's host name or IP address, as the proxy reaches it, such as `ledger_db` for a Docker Compose service (no scheme, port, path, or variable)
 - **Port:** The server's port (defaults to `26257`)
 - **Database:** The database the agent starts in (not a variable)
-- **TLS:** How the proxy connects to the database, described in [TLS to the database](#tls-to-the-database)
+- **TLS:** The [TLS settings](#tls-to-the-database) for the proxy's connection to the database
 
-The agent can switch to any other database the account can use, such as with `USE`, so limit the account's grants to the databases the agent needs.
+The agent can switch to any other database the account can use, such as with `USE`. Limit the account's grants to the databases the agent needs.
 
 ### TLS to the database
 
@@ -63,7 +63,7 @@ Enter the account's **Username** and **Password**. To give each member their own
 
 ## Limitations
 
-- **Password logins only:** The proxy can't log in with a client certificate, so give the service's SQL user a password
+- **Password logins only:** The proxy can't log in with a client certificate (give the service's SQL user a password)
 
 ## Troubleshooting
 

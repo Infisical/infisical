@@ -129,7 +129,7 @@ If you pass `--ca-fingerprint`, `connect` checks the proxy against that fingerpr
 The proxy records each statement, Redis command, SSH command, and file transfer in the [session's logs](/documentation/platform/agent-vault/session-logs#database-and-ssh-connections), with its result or output:
 
 - For a SQL statement, the log holds a summary of the result, such as the number of rows, but never the rows themselves
-- For a Redis command, the log holds Redis's reply, so it holds the values the agent read
+- For a Redis command, the log holds Redis's reply, including the values the agent read
 
 Statements and commands are recorded as written, so if the agent types a password in one, such as in `ALTER USER`, the log holds the password.
 

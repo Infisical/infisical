@@ -123,8 +123,8 @@ You can view a session's logs if you created the session or you're an admin of i
 
       Each field of `native` is left out if it's empty:
 
-      - `native.statement`: A SQL statement, or a Redis command
-      - `native.result`: The statement's result, such as `SELECT 1`, or the error the database returned, or Redis's reply as JSON text
+      - `native.statement`: A SQL statement or a Redis command
+      - `native.result`: The statement's result, such as `SELECT 1`, the error the database returned, or Redis's reply as JSON text
       - `native.command`: An SSH command, in the record written when the command starts
       - `native.stdin`: Input the agent piped into an SSH command
       - `native.output`: Output from an SSH command or shell
@@ -264,8 +264,9 @@ The proxy records statements, commands, and piped input as the agent wrote them,
 - If the agent puts a password in a statement or command, such as in `ALTER USER`, `IDENTIFIED BY`, or input piped to `sudo -S`, the log holds the password
 - In an SSH shell, the log holds typed input only if the shell didn't echo it, so a password typed at a prompt is recorded
 - For PostgreSQL, the values bound to a prepared statement are recorded with the statement, so the log can hold values from your database (MySQL records the statement without them)
-- For ClickHouse, query parameters and HTTP request bodies, such as the rows of an `INSERT`, are recorded with the statement
-- For Redis, the log holds the values in each command and reply, and if the agent runs `MONITOR`, the commands other clients send ([deny `MONITOR`](/documentation/platform/agent-vault/redis#limitations) to prevent this)
+- For ClickHouse, each statement is recorded with its query parameters and HTTP request body, so the log can hold the rows of an `INSERT`
+- For Redis, the log holds the values in each command and reply
+- For Redis, if the agent runs `MONITOR`, the log holds the commands that other Redis clients send ([deny `MONITOR`](/documentation/platform/agent-vault/redis#limitations) to prevent this)
 
 ## Managing session logs
 

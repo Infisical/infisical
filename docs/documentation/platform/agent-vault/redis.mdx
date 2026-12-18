@@ -13,7 +13,7 @@ A Redis service lets an agent reach a Redis database during a [session](/documen
 - A Redis user with only the commands and keys your agents need, set up with [Redis ACLs](https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/)
 
 <Warning>
-  Before you add the service, turn off Redis's `default` user or give it a password. An agent can switch back to `default` at any time, such as with `RESET`, and if you save a named user without a password, the proxy connects as `default`.
+  Before you add the service, turn off Redis's `default` user or give it a password. An agent can switch back to `default` at any time, such as with `RESET`. If you save a named user without a password, the proxy connects as `default`.
 </Warning>
 
 ## Add a Redis database
@@ -46,9 +46,9 @@ Next, [connect your agent](/documentation/platform/agent-vault/databases-and-ssh
 - **Name:** The name the agent connects with, as in `infisical agent-vault connect cache` (lowercase letters, numbers, and hyphens, at most 63 characters)
 - **Host:** The server's host name or IP address, as the proxy reaches it, such as `cache` for a Docker Compose service (no scheme, port, path, or variable)
 - **Port:** The server's port (defaults to `6379`)
-- **TLS:** How the proxy connects to Redis, described in [TLS to Redis](#tls-to-redis)
+- **TLS:** The [TLS settings](#tls-to-redis) for the proxy's connection to Redis
 
-A Redis service has no database field. The agent can switch between Redis's numbered databases with `SELECT`.
+The agent can switch between Redis's numbered databases with `SELECT`.
 
 ### TLS to Redis
 
@@ -69,7 +69,7 @@ To give each member their own account, make the username, the password, or both 
 ## Limitations
 
 - **`MONITOR` records other clients' commands:** If the agent runs `MONITOR`, the [session log](/documentation/platform/agent-vault/session-logs#database-and-ssh-connections) records every command that other Redis clients send (to prevent this, deny `MONITOR` in the user's ACL with `-monitor`)
-- **`HELLO` with `AUTH` reaches Redis:** Some RESP3 client libraries log in with `HELLO 3 AUTH`, and the proxy forwards that command to Redis with the client's own username and password (configure the agent's client without them)
+- **`HELLO` with `AUTH` reaches Redis:** If the agent's client sends `HELLO 3 AUTH` to log in, the proxy forwards the client's own username and password to Redis (configure the client without a username or password)
 
 ## Troubleshooting
 
@@ -79,13 +79,13 @@ To give each member their own account, make the username, the password, or both 
 
     - The service's **Host** and **Port** are reachable from the proxy's machine
     - The user's username and password are correct
-    - The TLS settings match the server, for example **Use TLS** is off for a Redis without TLS, or **CA Certificate (optional)** is set for a server with a private certificate
+    - The TLS settings match the server, for example **Use TLS** is off for a Redis server without TLS, or **CA Certificate (optional)** is set for a server with a private certificate
 
     The session's log shows the failed connection as an **Error** row, and the proxy's own log shows Redis's error.
 
     If `connect` printed a message about the service's hook, the hook server refused the connection or didn't give a usable answer. See the [hook troubleshooting](/documentation/platform/agent-vault/hooks#troubleshooting).
   </Accordion>
   <Accordion title="Redis answers NOAUTH">
-    The service has no password, so the proxy connected to Redis without logging in, and your Redis requires a password. Edit the service and enter the password of the service's user.
+    The service has no password, so the proxy connected to Redis without logging in. Edit the service and enter the password of the service's user.
   </Accordion>
 </AccordionGroup>

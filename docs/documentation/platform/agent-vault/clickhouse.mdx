@@ -44,16 +44,18 @@ Next, [connect your agent](#connect-your-agent) to the service.
 - **HTTP Port:** The port of ClickHouse's HTTP interface (filled in as `8443` with TLS on, or `8123` with TLS off)
 - **Native Port (optional):** The port of ClickHouse's native protocol, which `clickhouse-client` needs (filled in as `9440` with TLS on, or `9000` with TLS off)
 - **Database:** The database the agent starts in, filled in as `default` (not a variable)
-- **TLS:** How the proxy connects to the database, described in [TLS to the database](#tls-to-the-database)
+- **TLS:** The [TLS settings](#tls-to-the-database) for the proxy's connection to the database
 
-The two ports must differ. If your agents only use HTTP clients, clear **Native Port (optional)**.
+If your agents only use HTTP clients, clear **Native Port (optional)**.
 
 ### Databases the agent can use
 
-The agent can reach any other database the account can use, so limit the account's grants to the databases the agent needs:
+The agent can use any other database the account can reach:
 
-- **HTTP clients:** Each request starts in the service's **Database**, so to query another database, name it with the table, as in `SELECT * FROM other_db.events`
+- **HTTP clients:** Each request starts in the service's **Database** (to query another database, name it with the table, as in `SELECT * FROM other_db.events`)
 - **`clickhouse-client`:** The agent can switch databases with `USE`
+
+Limit the account's grants to the databases the agent needs.
 
 ### TLS to the database
 
@@ -67,27 +69,28 @@ If you turn **Use TLS** off, a ClickHouse service connects without TLS.
 
 ## Credentials
 
-**Username** is filled in as `default`, ClickHouse's built-in user. Enter the username and **Password** of the user your agents need.
+**Username** is filled in as `default`, ClickHouse's built-in user. Replace it with the user you set up for your agents, and enter that user's **Password**.
 
 To give each member their own account, make the username, the password, or both [member provided](/documentation/platform/agent-vault/http-apis#member-provided-values).
 
 ## Connect your agent
 
-The agent [opens the service's local port](/documentation/platform/agent-vault/databases-and-ssh#connect-your-agent) with `infisical agent-vault connect`. HTTP clients and `clickhouse-client` both use that one address. `connect` prints a `clickhouse-client` example only if the service has a **Native Port (optional)**.
+The agent [opens the service's local port](/documentation/platform/agent-vault/databases-and-ssh#connect-your-agent) with `infisical agent-vault connect`. HTTP clients and `clickhouse-client` both use that one address.
 
-Python's `clickhouse-connect` compresses inserted data by default, and the proxy only reads request bodies that are uncompressed or compressed with `gzip` or `deflate`. Set `compress` to `False` or `'gzip'` when the agent creates the client:
+### Python clients
+
+The proxy only reads request bodies that are uncompressed or compressed with `gzip` or `deflate`. Python's `clickhouse-connect` uses another compression method by default. When the agent creates the client, set `compress` to `False` or `'gzip'`:
 
 ```python
+# Replace 52820 with the port that connect printed.
 client = clickhouse_connect.get_client(host="127.0.0.1", port=52820, compress=False)
 ```
-
-Replace `52820` with the port that `connect` printed.
 
 ## Limitations
 
 - **Web pages can reach the local port:** While `connect` runs, a web page open in a browser on the agent's machine can send queries to the service's local port (run the agent in its own container or VM, without a browser)
-- **The proxy follows `HTTP_PROXY` for ClickHouse:** If `HTTP_PROXY` or `HTTPS_PROXY` is set where the proxy runs, the proxy sends its ClickHouse requests through that HTTP proxy (add the ClickHouse server's host to `NO_PROXY`)
-- **Only queries over HTTP:** The proxy serves ClickHouse's query endpoint and `/ping`, so other paths, such as the `/play` web page, return an error
+- **The proxy follows `HTTP_PROXY` for ClickHouse:** If `HTTP_PROXY` or `HTTPS_PROXY` is set on the proxy's machine, the proxy sends its ClickHouse requests through that HTTP proxy (add the ClickHouse server's host to `NO_PROXY`)
+- **HTTP clients can only send queries:** The proxy serves only ClickHouse's query endpoint and `/ping` (other paths, such as the `/play` web page, return an error)
 - **Failed `clickhouse-client` connections aren't logged:** If the proxy can't reach the native port, `clickhouse-client` shows the error, but the session log has no row for that connection
 
 ## Troubleshooting
@@ -97,6 +100,6 @@ Replace `52820` with the port that `connect` printed.
     The service has no native port, so its local port only serves HTTP clients. Edit the service and enter the server's native port in **Native Port (optional)**, or have the agent use an HTTP client such as `curl`.
   </Accordion>
   <Accordion title="The client says the session can't read an encoded request body">
-    The client compressed the request body with a method the proxy can't read, such as LZ4. [Set the client to send uncompressed or `gzip` bodies](#connect-your-agent).
+    The client compressed the request body with a method the proxy can't read, such as LZ4. [Set the client to send uncompressed or `gzip` bodies](#python-clients).
   </Accordion>
 </AccordionGroup>
