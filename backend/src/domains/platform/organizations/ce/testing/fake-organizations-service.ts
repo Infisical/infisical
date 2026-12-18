@@ -107,13 +107,14 @@ export class FakeOrganizationsService implements TOrganizationsService {
   findOrganizationSettings: TOrganizationsService["findOrganizationSettings"] = async (orgId) =>
     this.settings.get(orgId) ?? null;
 
-  // orgId -> the org's AI settings; orgs missing from it don't exist.
+  // orgId -> the org's AI settings; an org not in it has AI off.
   aiSettings = new Map<string, TOrgAiSettings>();
 
-  findAiSettings: TOrganizationsService["findAiSettings"] = async (orgId) => this.aiSettings.get(orgId) ?? null;
+  findAiSettings: TOrganizationsService["findAiSettings"] = async (orgId) =>
+    this.missing.has(orgId) ? null : (this.aiSettings.get(orgId) ?? { connectionId: null, model: null });
 
   updateAiSettings: TOrganizationsService["updateAiSettings"] = async (orgId, settings) => {
-    if (!this.aiSettings.has(orgId)) return false;
+    if (this.missing.has(orgId)) return false;
     this.aiSettings.set(orgId, { ...settings });
     return true;
   };

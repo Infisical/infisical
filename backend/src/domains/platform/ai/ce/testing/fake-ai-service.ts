@@ -26,8 +26,9 @@ export class FakeAiService implements TAiService {
 
   private judge: (input: TRunAiJudgeInput) => Promise<TAiJudgeResult> = async () => fakeJudgeResult();
 
-  private structuredOutput: (input: TGenerateStructuredOutputInput<z.AnyZodObject>) => Promise<unknown> = async () =>
-    ({});
+  private structuredOutput: (input: TGenerateStructuredOutputInput<z.AnyZodObject>) => Promise<unknown> = async () => {
+    throw new Error("No structured output answer set; call answerStructuredOutput");
+  };
 
   answerJudge(judge: (input: TRunAiJudgeInput) => Promise<TAiJudgeResult>): this {
     this.judge = judge;

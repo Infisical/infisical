@@ -1,6 +1,6 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
 
-import { TOrgAiModel } from "../models/org-ai-config";
+import { OrgAiConfig, TOrgAiModel } from "../models/org-ai-config";
 import { TOrgAiConfigService, TUpdateOrgAiConfigInput } from "../services/org-ai-config/service";
 
 // orgId -> the org's AI model; an org missing from it has AI off. No permission checks.
@@ -22,10 +22,11 @@ export class FakeOrgAiConfigService implements TOrgAiConfigService {
     { connectionId, model }: TUpdateOrgAiConfigInput,
     actor: TActorContext
   ): Promise<TOrgAiModel | null> {
-    if (!connectionId || !model) {
+    if (!connectionId) {
       this.models.delete(actor.org.id);
       return null;
     }
+    OrgAiConfig.assertModelChosen(model);
     const updated = { connectionId, connectionName: `connection-${connectionId}`, model };
     this.models.set(actor.org.id, updated);
     return updated;

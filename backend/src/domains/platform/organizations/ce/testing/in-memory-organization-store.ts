@@ -243,7 +243,7 @@ export class InMemoryOrganizationStore implements TOrganizationStore {
   async saveAiSettings(orgId: string, { connectionId, model }: TOrgAiSettings): Promise<boolean> {
     const org = this.orgs.get(orgId);
     if (!org) return false;
-    org.row = { ...org.row, aiConnectionId: connectionId, aiModel: model };
+    this.orgs.set(orgId, { ...org, row: { ...org.row, aiConnectionId: connectionId, aiModel: model } });
     return true;
   }
 

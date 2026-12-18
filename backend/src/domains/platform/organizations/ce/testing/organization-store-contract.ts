@@ -54,6 +54,7 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       const orgId = await newOrg();
       const otherOrgId = await newOrg();
       const connectionId = await newAppConnection(orgId);
+      const orgBefore = await organizationStore.findView(orgId);
 
       // Action
       const before = await organizationStore.findAiSettings(orgId);
@@ -64,7 +65,9 @@ export const describeOrganizationStoreContract = (name: string, setup: () => Pro
       expect(saved).toBe(true);
       expect(await organizationStore.findAiSettings(orgId)).toEqual({ connectionId, model: "claude-model" });
       expect(await organizationStore.findAiSettings(otherOrgId)).toEqual({ connectionId: null, model: null });
-      expect((await organizationStore.findView(orgId))?.id).toBe(orgId);
+      const { updatedAt: _updatedAtAfter, ...orgAfter } = (await organizationStore.findView(orgId))!;
+      const { updatedAt: _updatedAtBefore, ...orgBeforeColumns } = orgBefore!;
+      expect(orgAfter).toEqual({ ...orgBeforeColumns, aiConnectionId: connectionId, aiModel: "claude-model" });
     });
 
     test("should clear an org's AI settings", async () => {
