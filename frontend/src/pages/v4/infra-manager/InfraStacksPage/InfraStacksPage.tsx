@@ -12,7 +12,7 @@ import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { RowLink } from "@infisical/cipher/ui/row-link";
 import { Skeleton } from "@infisical/cipher/ui/skeleton";
-import { EmptyValue, Meta } from "@infisical/cipher/ui/text";
+import { EmptyValue } from "@infisical/cipher/ui/text";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 
 import { PageTitle } from "@app/components/PageTitle";
@@ -152,7 +152,7 @@ export const InfraStacksPage = () => {
       header: "Stack",
       primary: true,
       grow: true,
-      minWidth: 220,
+      minWidth: 280,
       text: (stack) => stack.name,
       secondary: (stack) => stack.description || undefined,
       badges: stackBadges,
@@ -165,7 +165,7 @@ export const InfraStacksPage = () => {
     {
       id: "status",
       header: "Status",
-      width: 176,
+      width: 144,
       render: (stack) =>
         stack.latestRun ? (
           <RunStatusBadge run={stack.latestRun} />
@@ -176,36 +176,11 @@ export const InfraStacksPage = () => {
     {
       id: "last-run",
       header: "Last run",
-      grow: true,
-      minWidth: 220,
+      width: 260,
       text: (stack) => stack.latestRun?.message ?? "",
       secondary: (stack) =>
         stack.latestRun ? formatInfraRelativeTime(stack.latestRun.createdAt) : undefined,
       render: (stack) => (stack.latestRun ? stack.latestRun.message : <EmptyValue />)
-    },
-    {
-      id: "folder",
-      header: "Folder",
-      width: 240,
-      render: (stack) => (
-        <Meta mono truncate>
-          {stack.workingDirectory || "/"}
-        </Meta>
-      )
-    },
-    {
-      id: "branch",
-      header: "Branch",
-      width: 144,
-      render: (stack) =>
-        stack.branch ? (
-          <Meta mono>
-            {stack.branch}
-            {stack.isBranchInherited && " (project)"}
-          </Meta>
-        ) : (
-          <EmptyValue />
-        )
     },
     { id: "engine", header: "Engine", width: 160, text: (stack) => stack.engineLabel }
   ];
