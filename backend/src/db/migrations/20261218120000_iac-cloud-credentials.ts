@@ -3,7 +3,18 @@ import { Knex } from "knex";
 import { TableName } from "../schemas";
 import { createOnUpdateTrigger, dropOnUpdateTrigger } from "../utils";
 
+const ISSUED_SECRETS_COLUMN = "encryptedIssuedSecrets";
+
+async function addIssuedSecrets(knex: Knex): Promise<void> {
+  if (await knex.schema.hasColumn(TableName.IacRunJob, ISSUED_SECRETS_COLUMN)) return;
+  await knex.schema.alterTable(TableName.IacRunJob, (t) => {
+    // The cloud credentials issued to the job, kept until its run ends so they are masked in its plan and state.
+    t.binary(ISSUED_SECRETS_COLUMN);
+  });
+}
+
 export async function up(knex: Knex): Promise<void> {
+  await addIssuedSecrets(knex);
   if (await knex.schema.hasTable(TableName.IacCloudCredential)) return;
 
   await knex.schema.createTable(TableName.IacCloudCredential, (t) => {
@@ -42,6 +53,11 @@ export async function up(knex: Knex): Promise<void> {
 }
 
 export async function down(knex: Knex): Promise<void> {
+  if (await knex.schema.hasColumn(TableName.IacRunJob, ISSUED_SECRETS_COLUMN)) {
+    await knex.schema.alterTable(TableName.IacRunJob, (t) => {
+      t.dropColumn(ISSUED_SECRETS_COLUMN);
+    });
+  }
   await knex.schema.dropTableIfExists(TableName.IacCloudCredential);
   await dropOnUpdateTrigger(knex, TableName.IacCloudCredential);
 }

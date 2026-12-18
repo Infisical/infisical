@@ -56,6 +56,45 @@ export class IacRunJobStore implements TIacRunJobStore {
     }
   }
 
+  async listIssuedSecrets(
+    runId: string,
+    options?: TReadOptions
+  ): Promise<{ jobId: string; encryptedSecrets: Buffer }[]> {
+    try {
+      const rows = await this.connection
+        .reader(options)(TableName.IacRunJob)
+        .where({ runId })
+        .whereNotNull("encryptedIssuedSecrets")
+        .select("id", "encryptedIssuedSecrets");
+      return rows.map((row) => ({ jobId: row.id, encryptedSecrets: row.encryptedIssuedSecrets as Buffer }));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRunJob: listIssuedSecrets" });
+    }
+  }
+
+  async saveIssuedSecrets(jobId: string, encryptedSecrets: Buffer): Promise<void> {
+    try {
+      await this.connection
+        .writer()(TableName.IacRunJob)
+        .where({ id: jobId })
+        .update({ encryptedIssuedSecrets: encryptedSecrets });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRunJob: saveIssuedSecrets" });
+    }
+  }
+
+  async clearIssuedSecrets(runId: string): Promise<void> {
+    try {
+      await this.connection
+        .writer()(TableName.IacRunJob)
+        .where({ runId })
+        .whereNotNull("encryptedIssuedSecrets")
+        .update({ encryptedIssuedSecrets: null });
+    } catch (error) {
+      throw new DatabaseError({ error, name: "IacRunJob: clearIssuedSecrets" });
+    }
+  }
+
   async findClaimable({ gatewayId, gatewayPoolIds }: TIacExecutorScope, limit: number): Promise<IacRunJob[]> {
     try {
       const job = TableName.IacRunJob;

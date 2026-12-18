@@ -5,6 +5,8 @@
 
 import { z } from "zod";
 
+import { zodBuffer } from "@app/lib/zod";
+
 import { TImmutableDBKeys } from "./models";
 
 export const IacRunJobsSchema = z.object({
@@ -22,6 +24,7 @@ export const IacRunJobsSchema = z.object({
   finishedAt: z.date().nullable().optional(),
   exitCode: z.number().nullable().optional(),
   errorMessage: z.string().nullable().optional(),
+  encryptedIssuedSecrets: zodBuffer.nullable().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
   stackId: z.string().uuid()

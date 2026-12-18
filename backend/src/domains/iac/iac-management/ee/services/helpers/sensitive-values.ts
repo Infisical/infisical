@@ -3,7 +3,7 @@ import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 
 import { sensitiveStringsOf } from "../../models/helpers/sensitive-strings";
 import { IacVariable } from "../../models/iac-variable";
-import { TIacStackRef, TIacVariableStore } from "../dependencies";
+import { TIacRunJobStore, TIacStackRef, TIacVariableStore } from "../dependencies";
 import { decryptManyWithProjectKey } from "./project-cipher";
 
 // What a run of the stack receives: the project's variables, each replaced by the stack's own variable of the same
@@ -41,3 +41,27 @@ export const collectSensitiveVariableValues = async (
   });
   return [...secrets].sort((a, b) => b.length - a.length);
 };
+
+const parseIssuedSecrets = (raw: Buffer): string[] => JSON.parse(raw.toString("utf8")) as string[];
+
+export const serializeIssuedSecrets = (values: string[]): Buffer => Buffer.from(JSON.stringify(values), "utf8");
+
+// The cloud credentials issued to each job of a run, decrypted. Decrypts, so call it before opening a transaction.
+export const collectIssuedSecrets = async (
+  runJobStore: TIacRunJobStore,
+  kmsDataKeyService: TKmsDataKeyService,
+  { projectId, runId }: { projectId: string; runId: string },
+  options?: TReadOptions
+): Promise<{ jobId: string; values: string[] }[]> => {
+  const issued = await runJobStore.listIssuedSecrets(runId, options);
+  const decrypted = await decryptManyWithProjectKey(
+    kmsDataKeyService,
+    projectId,
+    issued.map(({ encryptedSecrets }) => encryptedSecrets)
+  );
+  return issued.map(({ jobId }, index) => ({ jobId, values: parseIssuedSecrets(decrypted[index]) }));
+};
+
+// Longest first, so a value that contains another is replaced whole.
+export const mergeMaskedValues = (...groups: string[][]): string[] =>
+  [...new Set(groups.flat())].sort((a, b) => b.length - a.length);

@@ -367,4 +367,60 @@ describe("IaC stack locking", () => {
     expect(revived).toBeNull();
     expect((await store.findById(plan.spec.jobId))?.isRunning).toBe(false);
   });
+
+  test("should hide credentials issued to a run from its plan review and state, and forget them when it ends", async () => {
+    // Setup
+    const { iac, admin, projectId, stackId, start, claim, versions } = await setup({ autoApply: true });
+    const planSecret = "issued-plan-secret-access-key";
+    const applySecret = "issued-apply-session-token";
+    const run = await start();
+    const plan = await claim();
+    await iac.iacExecutorService.recordIssuedSecrets(plan.token, [planSecret]);
+    const jobsHoldingSecrets = async () =>
+      (await h.db(TableName.IacRunJob).where({ runId: run.id }).whereNotNull("encryptedIssuedSecrets")).length;
+
+    // Action
+    await iac.iacExecutorService.uploadPlan(plan.token, {
+      planFile: Buffer.from("plan-file-bytes"),
+      planJson: Buffer.from(
+        JSON.stringify({
+          format_version: "1.2",
+          resource_changes: [
+            {
+              address: "null_resource.leak",
+              type: "null_resource",
+              change: { actions: ["create"], before: null, after: { triggers: { key: `prefix-${planSecret}` } } }
+            }
+          ]
+        })
+      )
+    });
+    await iac.iacExecutorService.reportResult(plan.token, { exitCode: 0 });
+    const apply = await claim();
+    await iac.iacExecutorService.recordIssuedSecrets(apply.token, [applySecret]);
+    const heldWhileRunning = await jobsHoldingSecrets();
+    await iac.iacExecutorService.writeState(apply.token, {
+      state: iacState(1, [planSecret, applySecret]),
+      engineLockId: null
+    });
+    await iac.iacExecutorService.reportResult(apply.token, { exitCode: 0 });
+
+    // Assert
+    const changes = await iac.iacRunService.getPlanChanges({ actor: admin, projectId, stackId, runId: run.id });
+    expect(JSON.stringify(changes)).not.toContain(planSecret);
+    const [version] = await versions();
+    const summary = await iac.iacStateService.getVersion({
+      actor: admin,
+      projectId,
+      stackId,
+      stateVersionId: version.id
+    });
+    // A resource's name is a label from the configuration, never a value, so only the id is checked.
+    const ids = summary.resources.map((resource) => resource.attributes.id);
+    expect(ids).toHaveLength(2);
+    expect(ids.join()).not.toContain(planSecret);
+    expect(ids.join()).not.toContain(applySecret);
+    expect(heldWhileRunning).toBe(2);
+    expect(await jobsHoldingSecrets()).toBe(0);
+  });
 });

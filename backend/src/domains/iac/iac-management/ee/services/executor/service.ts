@@ -26,7 +26,13 @@ import {
 } from "../dependencies";
 import { decryptManyWithProjectKey, decryptWithProjectKey, encryptWithProjectKey } from "../helpers/project-cipher";
 import { endRun, findRunOrThrow, lockStack, lockStackIfExists } from "../helpers/run-lifecycle";
-import { collectSensitiveVariableValues, effectiveVariables } from "../helpers/sensitive-values";
+import {
+  collectIssuedSecrets,
+  collectSensitiveVariableValues,
+  effectiveVariables,
+  mergeMaskedValues,
+  serializeIssuedSecrets
+} from "../helpers/sensitive-values";
 
 const CLAIM_CANDIDATES = 10;
 const EXPIRED_LEASES_PER_SWEEP = 100;
@@ -88,6 +94,8 @@ export type TIacExecutorService = {
   getVariables(token: string): Promise<TIacJobVariable[]>;
   // The cloud credential the job's stack runs with, or null when neither the stack nor its project has one.
   getCloudCredential(token: string): Promise<TIacJobCloudCredential | null>;
+  // Remembers credentials issued to the job until its run ends, so they are masked in what the run uploads.
+  recordIssuedSecrets(token: string, values: string[]): Promise<void>;
   // Refuses a token that is not a running job's, for a route to call before it reads a large body.
   assertActiveJob(token: string): Promise<void>;
   uploadPlan(token: string, plan: { planFile: Buffer; planJson: Buffer }): Promise<void>;
@@ -260,6 +268,39 @@ export class IacExecutorService implements TIacExecutorService {
     };
   }
 
+  async recordIssuedSecrets(token: string, values: string[]): Promise<void> {
+    const job = await this.authenticate(token);
+    const issued = await collectIssuedSecrets(this.runJobStore, this.kmsDataKeyService, job, FRESH);
+    // A job that asks for its variables again was issued new credentials, and may already have used the earlier ones.
+    const earlier = issued.find(({ jobId }) => jobId === job.id)?.values ?? [];
+    const encryptedSecrets = await encryptWithProjectKey(
+      this.kmsDataKeyService,
+      job.projectId,
+      serializeIssuedSecrets([...new Set([...earlier, ...values])])
+    );
+    const { jobId, secret } = IacExecutorService.parse(token);
+    await this.transactionRunner.run(async ({ stores }) => {
+      await lockStack(stores, refOf(job));
+      await this.authenticateWith(stores.runJobStore, jobId, secret);
+      await stores.runJobStore.saveIssuedSecrets(jobId, encryptedSecrets);
+    });
+  }
+
+  // Stored sensitive variables and the cloud credentials issued to the run's jobs: what its plan and state must not
+  // show. An apply can carry a value its plan read, so every job of the run counts.
+  private async maskedValuesFor(job: IacRunJob): Promise<string[]> {
+    const [variables, issued] = await Promise.all([
+      collectSensitiveVariableValues(this.variableStore, this.kmsDataKeyService, refOf(job), FRESH),
+      collectIssuedSecrets(
+        this.runJobStore,
+        this.kmsDataKeyService,
+        { projectId: job.projectId, runId: job.runId },
+        FRESH
+      )
+    ]);
+    return mergeMaskedValues(variables, ...issued.map(({ values }) => values));
+  }
+
   async uploadPlan(token: string, { planFile, planJson }: { planFile: Buffer; planJson: Buffer }): Promise<void> {
     const job = await this.authenticate(token);
     if (job.type !== IacRunJobType.Plan) {
@@ -272,12 +313,7 @@ export class IacExecutorService implements TIacExecutorService {
     }
     // Decrypting runs before the transaction. The plan is parsed, checked and reduced to its review with no await in
     // between, so the parsed plan is garbage before the next await and only the small review is held from here on.
-    const sensitiveValues = await collectSensitiveVariableValues(
-      this.variableStore,
-      this.kmsDataKeyService,
-      refOf(job),
-      FRESH
-    );
+    const sensitiveValues = await this.maskedValuesFor(job);
     const plan = IacPlanDocument.parse(planJson);
     plan.assertWithinStateLimit();
     const review = plan.review(sensitiveValues).serialize();
@@ -399,12 +435,7 @@ export class IacExecutorService implements TIacExecutorService {
     const { jobId, secret } = IacExecutorService.parse(token);
     const peek = await this.authenticate(token);
     IacExecutorService.assertMayWriteState(peek);
-    const secrets = await collectSensitiveVariableValues(
-      this.variableStore,
-      this.kmsDataKeyService,
-      refOf(peek),
-      FRESH
-    );
+    const secrets = await this.maskedValuesFor(peek);
     const document = IacStateDocument.readForStorage(state, { importing: false, secrets });
     const [encryptedState, encryptedSummary] = await Promise.all([
       encryptWithProjectKey(this.kmsDataKeyService, peek.projectId, state),

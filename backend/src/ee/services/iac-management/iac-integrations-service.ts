@@ -356,6 +356,10 @@ export const iacIntegrationsServiceFactory = ({
     ]);
     if (!credential) return variables;
     const issued = await issueAwsCredentials(credential);
+    await iacExecutorService.recordIssuedSecrets(
+      token,
+      issued.filter((variable) => variable.isSensitive).map((variable) => variable.value)
+    );
     const isEnvironment = (variable: TIacJobVariable) => variable.category === IacVariableCategory.Environment;
     // A region the stack sets itself stays, and no second region is added beside it: tools read either variable,
     // and the two must not disagree.

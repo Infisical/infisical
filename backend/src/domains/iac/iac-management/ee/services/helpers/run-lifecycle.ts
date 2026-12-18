@@ -52,6 +52,7 @@ export const endRun = async (
       await stores.runJobStore.save(job);
     }
   }
+  await stores.runJobStore.clearIssuedSecrets(run.id);
   await stores.runStore.save(run);
   if (stack.releaseRun(run.id)) await stores.stackStore.save(stack);
 };

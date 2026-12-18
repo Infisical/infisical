@@ -109,6 +109,10 @@ export type TIacRunJobStore = {
   // under the same claim with an unexpired lease. Null when it is not. Needs no stack lock: it can never undo a
   // status or a cancel request another writer saved.
   renewLease(job: IacRunJob, now: Date): Promise<IacRunJob | null>;
+  // The encrypted cloud credentials issued to the jobs of a run, one entry per job that was issued any.
+  listIssuedSecrets(runId: string, options?: TReadOptions): Promise<{ jobId: string; encryptedSecrets: Buffer }[]>;
+  saveIssuedSecrets(jobId: string, encryptedSecrets: Buffer): Promise<void>;
+  clearIssuedSecrets(runId: string): Promise<void>;
 };
 
 export type TIacRunLogChunk = { id: string; jobId: string; encryptedChunk: Buffer };
