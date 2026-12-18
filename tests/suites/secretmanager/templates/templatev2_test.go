@@ -1,11 +1,13 @@
 package templates_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
 
 	"github.com/Infisical/infisical/tests/harness"
+	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/stretchr/testify/require"
 )
 
@@ -34,6 +36,46 @@ func TestProjectTemplateV2_Save(t *testing.T) {
 		require.Len(t, saved.Environments.Items, 1)
 		require.Equal(t, tpl.Environments.Items[0].ID, saved.Environments.Items[0].ID)
 		require.Equal(t, "development", saved.Environments.Items[0].Slug)
+	})
+
+	t.Run("should accept a template sent back as it was read, with the identity it creates", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		tpl := newTemplateV2(t, tn, templateV2Body(nil, map[string]any{
+			"identities": section(map[string]any{"identityName": "deploy-bot", "roles": []string{"member"}}),
+		}))
+		read, err := tn.Admin.API.GetProjectTemplateV2WithResponse(t.Context(), tpl.ID)
+		require.NoError(t, err)
+		var got struct {
+			ProjectTemplate map[string]any `json:"projectTemplate"`
+		}
+		require.NoError(t, json.Unmarshal(read.Body, &got))
+		body := map[string]any{"revision": tpl.Revision, "name": tpl.Name}
+		for _, key := range []string{"environments", "accessControl"} {
+			body[key] = got.ProjectTemplate[key]
+		}
+
+		// Action
+		res := updateTemplateV2(t, tn.Admin, tpl.ID, body)
+
+		// Assert
+		require.Equalf(t, http.StatusOK, res.StatusCode(), "saving the template back returned %s", apierr.Body(res.Body))
+		var saved struct {
+			ProjectTemplate struct {
+				AccessControl struct {
+					Identities struct {
+						Items []struct {
+							IdentityName string `json:"identityName"`
+						} `json:"items"`
+					} `json:"identities"`
+				} `json:"accessControl"`
+			} `json:"projectTemplate"`
+		}
+		require.NoError(t, json.Unmarshal(res.Body, &saved))
+		require.Len(t, saved.ProjectTemplate.AccessControl.Identities.Items, 1)
+		require.Equal(t, "deploy-bot", saved.ProjectTemplate.AccessControl.Identities.Items[0].IdentityName)
 	})
 
 	t.Run("should refuse an update based on an older revision and keep the newer save", func(t *testing.T) {

@@ -60675,7 +60675,7 @@ type CreateProjectJSONBody struct {
 	// Template The name of the project template, if specified, to apply to this project.
 	Template *string `json:"template,omitempty"`
 
-	// TemplateV2Id The ID of a project template (v2) to create this project from. The project stays linked to it. Leave out template when you set this.
+	// TemplateV2Id The ID of a project template (v2) to create this project from. The project stays linked to it. Send either template or templateV2Id, not both.
 	TemplateV2Id *openapi_types.UUID        `json:"templateV2Id,omitempty"`
 	Type         *CreateProjectJSONBodyType `json:"type,omitempty"`
 }
@@ -65688,8 +65688,8 @@ type CreateProjectTemplateV2JSONBody struct {
 				// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
 				Roles []string `json:"roles"`
 
-				// Slug The slug of a group in the organization.
-				Slug string `json:"slug"`
+				// Slug The slug of a group in the organization. A template read back names a group that no longer exists with null; sending null removes that group from the template.
+				Slug *string `json:"slug"`
 			} `json:"items"`
 
 			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
@@ -65699,7 +65699,7 @@ type CreateProjectTemplateV2JSONBody struct {
 		// Identities The machine identities added to every linked project.
 		Identities *struct {
 			Items []struct {
-				// IdentityId The ID of an existing machine identity in the organization.
+				// IdentityId The ID of an existing machine identity in the organization. Leave it out or send null for a machine identity the template creates from identityName.
 				IdentityId *openapi_types.UUID `json:"identityId,omitempty"`
 
 				// IdentityName The name of a new machine identity to create in each linked project. Ignored when identityId is set.
@@ -65736,8 +65736,8 @@ type CreateProjectTemplateV2JSONBody struct {
 				// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
 				Roles []string `json:"roles"`
 
-				// Username The username of a user in the organization.
-				Username string `json:"username"`
+				// Username The username of a user in the organization. A template read back names a user who has since left with null; sending null removes that user from the template.
+				Username *string `json:"username"`
 			} `json:"items"`
 
 			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
@@ -65782,8 +65782,8 @@ type UpdateProjectTemplateV2JSONBody struct {
 				// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
 				Roles []string `json:"roles"`
 
-				// Slug The slug of a group in the organization.
-				Slug string `json:"slug"`
+				// Slug The slug of a group in the organization. A template read back names a group that no longer exists with null; sending null removes that group from the template.
+				Slug *string `json:"slug"`
 			} `json:"items"`
 
 			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.
@@ -65796,7 +65796,7 @@ type UpdateProjectTemplateV2JSONBody struct {
 				// Id The permanent ID of an existing item. Leave it out for a new item. Items left out of the request are removed from the template.
 				Id *openapi_types.UUID `json:"id,omitempty"`
 
-				// IdentityId The ID of an existing machine identity in the organization.
+				// IdentityId The ID of an existing machine identity in the organization. Leave it out or send null for a machine identity the template creates from identityName.
 				IdentityId *openapi_types.UUID `json:"identityId,omitempty"`
 
 				// IdentityName The name of a new machine identity to create in each linked project. Ignored when identityId is set.
@@ -65839,8 +65839,8 @@ type UpdateProjectTemplateV2JSONBody struct {
 				// Roles The slugs of the roles the member holds: built-in roles or roles defined in this template.
 				Roles []string `json:"roles"`
 
-				// Username The username of a user in the organization.
-				Username string `json:"username"`
+				// Username The username of a user in the organization. A template read back names a user who has since left with null; sending null removes that user from the template.
+				Username *string `json:"username"`
 			} `json:"items"`
 
 			// Strict Must be false: linked projects get the items in this section and can also have their own. Strict sections, where linked projects have exactly these items, are not available yet.

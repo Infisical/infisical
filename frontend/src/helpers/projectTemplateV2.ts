@@ -70,7 +70,11 @@ export type TSectionUpdate<K extends TTemplateV2SectionKey> =
   | TProjectTemplateV2Draft[K]
   | ((prev: TProjectTemplateV2Draft[K]) => TProjectTemplateV2Draft[K]);
 
-export const newDraftKey = () => crypto.randomUUID();
+// Not crypto.randomUUID: browsers expose it only over HTTPS or localhost, and a self-hosted instance can run on plain HTTP.
+export const newDraftKey = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
 
 export const templateV2ToDraft = (template: TProjectTemplateV2): TProjectTemplateV2Draft => {
   const { environments, accessControl } = template;

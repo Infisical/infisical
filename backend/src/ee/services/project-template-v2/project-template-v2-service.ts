@@ -24,7 +24,11 @@ import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { TGroupDALFactory } from "../group/group-dal";
 import { PROJECT_TEMPLATE_V2_VERSION, TProjectTemplateV2DALFactory } from "./project-template-v2-dal";
-import { DEFAULT_PROJECT_TEMPLATE_V2_ENVIRONMENTS, resolveProjectTemplateV2 } from "./project-template-v2-fns";
+import {
+  DEFAULT_PROJECT_TEMPLATE_V2_ENVIRONMENTS,
+  normalizeProjectTemplateV2Request,
+  resolveProjectTemplateV2
+} from "./project-template-v2-fns";
 import {
   ProjectTemplateV2LinkStatus,
   ProjectTemplateV2ResourceType,
@@ -36,7 +40,7 @@ import {
   TLinkProjectToTemplateV2DTO,
   TListProjectTemplatesV2DTO,
   TProjectTemplateV2Definition,
-  TProjectTemplateV2Input,
+  TProjectTemplateV2Request,
   TProjectTemplateV2Link,
   TProjectTemplateV2Summary,
   TProjectTemplateV2View,
@@ -187,13 +191,14 @@ export const projectTemplateV2ServiceFactory = ({
 
   const $resolveTemplate = async ({
     orgId,
-    template,
+    template: request,
     previous
   }: {
     orgId: string;
-    template: TProjectTemplateV2Input;
+    template: TProjectTemplateV2Request;
     previous?: TProjectTemplateV2Definition;
   }) => {
+    const template = normalizeProjectTemplateV2Request(request);
     const { users, groups, identities } = template.accessControl;
     const identityIds = identities.items.flatMap((identity) => (identity.identityId ? [identity.identityId] : []));
 

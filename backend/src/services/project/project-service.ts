@@ -293,7 +293,7 @@ export const projectServiceFactory = ({
     }
     const productPolicy = ProjectProductPolicy.forType(type);
     if (templateV2Id && template !== InfisicalProjectTemplate.Default)
-      throw new BadRequestError({ message: "Create a project from either a template or a v2 template, not both." });
+      throw new BadRequestError({ message: 'Send either "template" or "templateV2Id", not both.' });
     productPolicy.assertCanCreate({
       usesTemplate: template !== InfisicalProjectTemplate.Default || Boolean(templateV2Id)
     });

@@ -6,6 +6,7 @@ import { isValidHandleBarTemplate } from "@app/lib/template/validate-handlebars"
 import {
   TProjectTemplateV2Definition,
   TProjectTemplateV2Input,
+  TProjectTemplateV2Request,
   TProjectTemplateV2Section
 } from "./project-template-v2-types";
 
@@ -22,6 +23,34 @@ export const EMPTY_PROJECT_TEMPLATE_V2: TProjectTemplateV2Input = {
     identities: { strict: false, items: [] }
   }
 };
+
+// A user or group sent with no username or slug is one a read template names with null because it has left: it is
+// dropped, as the editors drop it on save. A null identityId or identityName means it isn't set.
+export const normalizeProjectTemplateV2Request = ({
+  environments,
+  accessControl
+}: TProjectTemplateV2Request): TProjectTemplateV2Input => ({
+  environments,
+  accessControl: {
+    roles: accessControl.roles,
+    users: {
+      strict: accessControl.users.strict,
+      items: accessControl.users.items.flatMap(({ username, ...user }) => (username ? [{ ...user, username }] : []))
+    },
+    groups: {
+      strict: accessControl.groups.strict,
+      items: accessControl.groups.items.flatMap(({ slug, ...group }) => (slug ? [{ ...group, slug }] : []))
+    },
+    identities: {
+      strict: accessControl.identities.strict,
+      items: accessControl.identities.items.map(({ identityId, identityName, ...identity }) => ({
+        ...identity,
+        identityId: identityId ?? undefined,
+        identityName: identityName ?? undefined
+      }))
+    }
+  }
+});
 
 export const DEFAULT_PROJECT_TEMPLATE_V2_ENVIRONMENTS: TProjectTemplateV2Input["environments"] = {
   strict: false,

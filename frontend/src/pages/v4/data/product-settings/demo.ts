@@ -1,5 +1,6 @@
 import { AxiosError } from "axios";
 
+import { newDraftKey } from "@app/helpers/projectTemplateV2";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   HoneyTokenConfigStatus,
@@ -477,7 +478,7 @@ const defaultViewOf = (templateId: string): TProjectTemplateV2 | undefined => {
 const resolveTemplateInput = (
   input: Partial<TProjectTemplateV2Input>
 ): Pick<TProjectTemplateV2, "environments" | "accessControl"> => {
-  const id = (existing?: string) => existing ?? crypto.randomUUID();
+  const id = (existing?: string) => existing ?? newDraftKey();
   const access = input.accessControl;
   return {
     environments: section(
@@ -618,7 +619,7 @@ export const productSettingsDemo: ProductSettingsAdapter = {
   useCreateProjectTemplateV2: fixtureMutation(({ name, description, ...input }) => {
     assertTemplateV2NameFree(name);
     const created: TemplateV2Fixture = {
-      id: `template-v2-${crypto.randomUUID()}`,
+      id: `template-v2-${newDraftKey()}`,
       orgId: "demo-org",
       name,
       description: description ?? null,

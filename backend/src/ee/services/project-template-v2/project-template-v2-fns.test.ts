@@ -1,4 +1,4 @@
-import { resolveProjectTemplateV2 } from "./project-template-v2-fns";
+import { normalizeProjectTemplateV2Request, resolveProjectTemplateV2 } from "./project-template-v2-fns";
 import { TProjectTemplateV2Definition, TProjectTemplateV2Input } from "./project-template-v2-types";
 
 const ENV_ID = "6f1d1d36-5b8f-4a43-9a4e-2f3a8f6d1a01";
@@ -297,6 +297,32 @@ describe("resolveProjectTemplateV2", () => {
 
     expect(problems).toEqual([
       'Role "deployer" has permission conditions with an unsupported template expression. Only escaped {{identity.*}} expressions are allowed.'
+    ]);
+  });
+});
+
+describe("normalizeProjectTemplateV2Request", () => {
+  test("drops a user or group a read template names with null and treats a null identityId as unset", () => {
+    const normalized = normalizeProjectTemplateV2Request({
+      environments: { strict: false, items: [] },
+      accessControl: {
+        roles: { strict: false, items: [] },
+        users: {
+          strict: false,
+          items: [
+            { id: USER_ITEM_ID, username: null, roles: ["viewer"] },
+            { username: "ada@example.com", roles: ["viewer"] }
+          ]
+        },
+        groups: { strict: false, items: [{ slug: null, roles: ["viewer"] }] },
+        identities: { strict: false, items: [{ identityId: null, identityName: "deploy-bot", roles: ["member"] }] }
+      }
+    });
+
+    expect(normalized.accessControl.users.items).toEqual([{ username: "ada@example.com", roles: ["viewer"] }]);
+    expect(normalized.accessControl.groups.items).toEqual([]);
+    expect(normalized.accessControl.identities.items).toEqual([
+      { identityId: undefined, identityName: "deploy-bot", roles: ["member"] }
     ]);
   });
 });

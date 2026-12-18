@@ -13,7 +13,9 @@ import { ApiDocsTags, ProjectTemplatesV2 } from "@app/lib/api-docs";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { auditSafeText, slugSchema } from "@app/server/lib/schemas";
+import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
+import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const MAX_SECTION_ITEMS = 500;
 const { TEMPLATE } = ProjectTemplatesV2;
@@ -44,18 +46,18 @@ const roleFields = {
 // Users and groups are named by username and slug, not id, so a Terraform config or a template copied to another
 // instance stays valid. The stored definition keeps their ids.
 const userFields = {
-  username: auditSafeText(z.string().trim().min(1).max(255)).describe(TEMPLATE.username),
+  username: auditSafeText(z.string().trim().min(1).max(255)).nullable().describe(TEMPLATE.username),
   roles: memberRolesSchema
 };
 
 const groupFields = {
-  slug: auditSafeText(z.string().trim().min(1).max(255)).describe(TEMPLATE.groupSlug),
+  slug: auditSafeText(z.string().trim().min(1).max(255)).nullable().describe(TEMPLATE.groupSlug),
   roles: memberRolesSchema
 };
 
 const identityFields = {
-  identityId: z.string().uuid().optional().describe(TEMPLATE.identityId),
-  identityName: auditSafeText(z.string().trim().min(1).max(255)).optional().describe(TEMPLATE.identityName),
+  identityId: z.string().uuid().nullish().describe(TEMPLATE.identityId),
+  identityName: auditSafeText(z.string().trim().min(1).max(255)).nullish().describe(TEMPLATE.identityName),
   roles: memberRolesSchema
 };
 
@@ -161,7 +163,7 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
       operationId: "listProjectTemplatesV2",
       tags: [ApiDocsTags.ProjectTemplates],
       description:
-        "List the project templates in the organization, without their environments, roles or members. Project templates are for Secrets Management projects. Includes legacy (version 1) Secrets Management templates and Infisical's built-in default template.",
+        "List the organization's project templates (v2), which are for Secrets Management projects, without their environments, roles or members. Infisical's built-in default template is listed first. Legacy templates, created through /api/v1/project-templates, are a separate set: the organization's legacy Secrets Management templates are listed here too, with version 1, so both show in one place, but they're read, updated and deleted only through /api/v1/project-templates. Legacy templates of other project types aren't listed.",
       querystring: z.object({
         offset: z.coerce.number().int().min(0).default(0).describe(ProjectTemplatesV2.LIST.offset),
         limit: z.coerce.number().int().min(1).max(100).default(100).describe(ProjectTemplatesV2.LIST.limit),
@@ -208,7 +210,8 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
       hide: false,
       operationId: "getProjectTemplateV2",
       tags: [ApiDocsTags.ProjectTemplates],
-      description: "Get a project template with its environments, roles and members.",
+      description:
+        "Get a project template (v2) with its environments, roles and members. Legacy templates, created through /api/v1/project-templates, are a separate set and are not returned here; read them with /api/v1/project-templates/{templateId}.",
       params: z.object({
         templateId: z.string().uuid().describe(ProjectTemplatesV2.GET.templateId)
       }),
@@ -249,7 +252,7 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
       operationId: "createProjectTemplateV2",
       tags: [ApiDocsTags.ProjectTemplates],
       description:
-        "Create a Secrets Management project template. A section left out has strict set to false and no items, except environments, which default to Development, Staging and Production. Projects created from the template stay linked to it.",
+        "Create a project template (v2) for Secrets Management projects. A section left out has strict set to false and no items, except environments, which default to Development, Staging and Production. Projects created from the template stay linked to it.",
       body: z.object({
         name: nameSchema,
         description: descriptionSchema,
@@ -291,6 +294,15 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
         }
       });
 
+      void server.services.telemetry
+        .sendPostHogEvents({
+          event: PostHogEventTypes.ProjectTemplateCreated,
+          distinctId: getTelemetryDistinctId(req),
+          organizationId: req.actor.orgId,
+          properties: { templateId: projectTemplate.id, name: projectTemplate.name, version: 2 }
+        })
+        .catch(() => {});
+
       return res.status(201).send({ projectTemplate });
     }
   });
@@ -306,7 +318,7 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
       operationId: "updateProjectTemplateV2",
       tags: [ApiDocsTags.ProjectTemplates],
       description:
-        "Replace a project template with the template sent. Every section is required. Changes reach linked projects only when the template is applied.",
+        "Replace a project template (v2) with the template sent. Every section is required. Changes reach linked projects only when the template is applied. Legacy templates, created through /api/v1/project-templates, are a separate set and are not updated here.",
       params: z.object({
         templateId: z.string().uuid().describe(ProjectTemplatesV2.UPDATE.templateId)
       }),
@@ -344,6 +356,17 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
         }
       });
 
+      // A save that changed nothing keeps the revision it was sent with and isn't an update.
+      if (projectTemplate.revision !== req.body.revision)
+        void server.services.telemetry
+          .sendPostHogEvents({
+            event: PostHogEventTypes.ProjectTemplateUpdated,
+            distinctId: getTelemetryDistinctId(req),
+            organizationId: req.actor.orgId,
+            properties: { templateId: projectTemplate.id, name: projectTemplate.name, version: 2 }
+          })
+          .catch(() => {});
+
       return { projectTemplate };
     }
   });
@@ -359,7 +382,7 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
       operationId: "deleteProjectTemplateV2",
       tags: [ApiDocsTags.ProjectTemplates],
       description:
-        "Delete a project template. Linked projects are unlinked and keep everything the template created in them.",
+        "Delete a project template (v2). Linked projects are unlinked and keep everything the template created in them. Legacy templates, created through /api/v1/project-templates, are a separate set and are not deleted here.",
       params: z.object({
         templateId: z.string().uuid().describe(ProjectTemplatesV2.DELETE.templateId)
       }),
@@ -384,6 +407,15 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
           metadata: { templateId: projectTemplate.id, templateName: projectTemplate.name }
         }
       });
+
+      void server.services.telemetry
+        .sendPostHogEvents({
+          event: PostHogEventTypes.ProjectTemplateDeleted,
+          distinctId: getTelemetryDistinctId(req),
+          organizationId: req.actor.orgId,
+          properties: { templateId: projectTemplate.id, name: projectTemplate.name, version: 2 }
+        })
+        .catch(() => {});
 
       return { projectTemplate };
     }

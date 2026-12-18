@@ -346,7 +346,7 @@ export const registerProjectTemplateRouter = async (
       telemetry.record(req, {
         event: PostHogEventTypes.ProjectTemplateCreated,
         organizationId: req.actor.orgId,
-        properties: { templateId: projectTemplate.id, name: projectTemplate.name }
+        properties: { templateId: projectTemplate.id, name: projectTemplate.name, version: 1 }
       });
 
       return { projectTemplate };
@@ -418,7 +418,8 @@ export const registerProjectTemplateRouter = async (
         organizationId: req.actor.orgId,
         properties: {
           templateId: projectTemplate.id,
-          name: projectTemplate.name
+          name: projectTemplate.name,
+          version: 1
         }
       });
 
@@ -465,7 +466,8 @@ export const registerProjectTemplateRouter = async (
         organizationId: req.actor.orgId,
         properties: {
           templateId: projectTemplate.id,
-          name: projectTemplate.name
+          name: projectTemplate.name,
+          version: 1
         }
       });
 

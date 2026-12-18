@@ -67,6 +67,23 @@ export type TProjectTemplateV2Input = {
   };
 };
 
+// What the API accepts. A template read back from GET can name a user or group that has since left with null, and an
+// identity the template creates has a null identityId; normalizeProjectTemplateV2Request turns it into the input.
+export type TProjectTemplateV2Request = {
+  environments: TProjectTemplateV2Input["environments"];
+  accessControl: {
+    roles: TProjectTemplateV2Input["accessControl"]["roles"];
+    users: TProjectTemplateV2Section<{ id?: string; username?: string | null; roles: string[] }>;
+    groups: TProjectTemplateV2Section<{ id?: string; slug?: string | null; roles: string[] }>;
+    identities: TProjectTemplateV2Section<{
+      id?: string;
+      identityId?: string | null;
+      identityName?: string | null;
+      roles: string[];
+    }>;
+  };
+};
+
 export type TProjectTemplateV2View = {
   id: string;
   orgId: string;
@@ -121,7 +138,7 @@ export type TCreateProjectTemplateV2DTO = {
   actor: TActorContext;
   name: string;
   description?: string | null;
-  template: TProjectTemplateV2Input;
+  template: TProjectTemplateV2Request;
 };
 
 export type TUpdateProjectTemplateV2DTO = {
@@ -130,7 +147,7 @@ export type TUpdateProjectTemplateV2DTO = {
   revision: number;
   name: string;
   description?: string | null;
-  template: TProjectTemplateV2Input;
+  template: TProjectTemplateV2Request;
 };
 
 export type TDeleteProjectTemplateV2DTO = {

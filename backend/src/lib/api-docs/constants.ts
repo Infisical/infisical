@@ -1194,7 +1194,7 @@ export const PROJECTS = {
     slug: "An optional slug for the project.",
     template: "The name of the project template, if specified, to apply to this project.",
     templateV2Id:
-      "The ID of a project template (v2) to create this project from. The project stays linked to it. Leave out template when you set this."
+      "The ID of a project template (v2) to create this project from. The project stays linked to it. Send either template or templateV2Id, not both."
   },
   DELETE: {
     projectId: "The ID of the project to delete.",
@@ -3405,11 +3405,14 @@ export const ProjectTemplatesV2 = {
     roleSlug: "The slug of the role.",
     rolePermissions: "The permissions the role grants.",
     users: "The users added to every linked project.",
-    username: "The username of a user in the organization.",
+    username:
+      "The username of a user in the organization. A template read back names a user who has since left with null; sending null removes that user from the template.",
     groups: "The groups added to every linked project.",
-    groupSlug: "The slug of a group in the organization.",
+    groupSlug:
+      "The slug of a group in the organization. A template read back names a group that no longer exists with null; sending null removes that group from the template.",
     identities: "The machine identities added to every linked project.",
-    identityId: "The ID of an existing machine identity in the organization.",
+    identityId:
+      "The ID of an existing machine identity in the organization. Leave it out or send null for a machine identity the template creates from identityName.",
     identityName:
       "The name of a new machine identity to create in each linked project. Ignored when identityId is set.",
     memberRoles: "The slugs of the roles the member holds: built-in roles or roles defined in this template."

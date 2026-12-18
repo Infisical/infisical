@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useBlocker } from "@tanstack/react-router";
 import { ChevronLeft, Pencil, Trash2 } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
@@ -10,6 +11,7 @@ import {
   Badge,
   Button,
   ConfirmationAlertDialog,
+  DiscardChangesAlertDialog,
   Empty,
   EmptyHeader,
   EmptyTitle,
@@ -55,7 +57,7 @@ import { ProjectTemplateV2DetailsModal } from "./ProjectTemplateV2DetailsModal";
 type EditorProps = {
   template: TProjectTemplateV2;
   onBack: () => void;
-  onReload: () => void;
+  onReload: () => Promise<{ data?: TProjectTemplateV2 }>;
 };
 
 const findBlockingProblem = (draft: TProjectTemplateV2Draft) => {
@@ -74,10 +76,13 @@ const findBlockingProblem = (draft: TProjectTemplateV2Draft) => {
 const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) => {
   const { permission } = useOrgPermission();
   const { subscription } = useSubscription();
-  const savedDraft = useMemo(() => templateV2ToDraft(template), [template]);
+  // The revision the draft is based on. The loaded template can move past it when someone else saves.
+  const [base, setBase] = useState(template);
+  const savedDraft = useMemo(() => templateV2ToDraft(base), [base]);
   const [draft, setDraft] = useState(savedDraft);
   const [hasConflict, setHasConflict] = useState(false);
   const [hasTriedSaving, setHasTriedSaving] = useState(false);
+  const [isReloading, setIsReloading] = useState(false);
   const updateTemplate = useUpdateProjectTemplateV2();
   const deleteTemplate = useDeleteProjectTemplateV2();
   const { popUp, handlePopUpOpen, handlePopUpToggle } = usePopUp([
@@ -87,11 +92,11 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
 
   // After a downgrade the template stays readable and deletable; only editing needs the plan.
   const canEdit =
-    !template.isDefault &&
+    !base.isDefault &&
     Boolean(subscription?.projectTemplates) &&
     permission.can(OrgPermissionActions.Edit, OrgPermissionSubjects.ProjectTemplates);
   const canDelete =
-    !template.isDefault &&
+    !base.isDefault &&
     permission.can(OrgPermissionActions.Delete, OrgPermissionSubjects.ProjectTemplates);
   // A save resets the draft to the saved template, so edits made while it runs would be lost.
   const canEditSections = canEdit && !updateTemplate.isPending;
@@ -124,28 +129,66 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
     };
   }, []);
 
+  const reset = useCallback((next: TProjectTemplateV2) => {
+    setBase(next);
+    setDraft(templateV2ToDraft(next));
+    setHasConflict(false);
+    setHasTriedSaving(false);
+  }, []);
+
+  // A newer revision replaces the draft only when that loses nothing: no unsaved changes, or a draft that already
+  // matches it (the save that just made it). Otherwise the draft stays and the conflict shows.
+  useEffect(() => {
+    if (template.revision === base.revision) return;
+    const isDraftKept =
+      changeCount > 0 && countTemplateV2Changes(templateV2ToDraft(template), draft) > 0;
+    if (isDraftKept) setHasConflict(true);
+    else reset(template);
+  }, [template, base.revision, changeCount, draft, reset]);
+
   const handleSave = async () => {
     if (blockingProblem) {
       setHasTriedSaving(true);
       return;
     }
     try {
-      await updateTemplate.mutateAsync({
-        templateId: template.id,
-        revision: template.revision,
+      const saved = await updateTemplate.mutateAsync({
+        templateId: base.id,
+        revision: base.revision,
         name: draft.name,
         description: draft.description.trim() || null,
         ...draftToTemplateV2Input(draft, { withEnvironments: true })
       });
-      createNotification({ text: `Saved project template "${draft.name}"`, type: "success" });
+      reset(saved);
+      createNotification({ text: `Saved project template "${saved.name}"`, type: "success" });
     } catch (error) {
       if (isTemplateV2ConflictError(error)) setHasConflict(true);
     }
   };
 
+  const handleReload = async () => {
+    setIsReloading(true);
+    try {
+      const { data } = await onReload();
+      if (data) reset(data);
+    } finally {
+      setIsReloading(false);
+    }
+  };
+
+  // Leaving after a delete discards nothing worth keeping.
+  const leaving = useRef(false);
+  const blocker = useBlocker({
+    shouldBlockFn: ({ current, next }) =>
+      !leaving.current && changeCount > 0 && current.pathname !== next.pathname,
+    enableBeforeUnload: changeCount > 0,
+    withResolver: true
+  });
+
   const handleDelete = async () => {
-    await deleteTemplate.mutateAsync({ templateId: template.id });
-    createNotification({ text: `Deleted project template "${template.name}"`, type: "success" });
+    await deleteTemplate.mutateAsync({ templateId: base.id });
+    createNotification({ text: `Deleted project template "${base.name}"`, type: "success" });
+    leaving.current = true;
     onBack();
   };
 
@@ -195,7 +238,7 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
             Save
           </Button>
         )}
-        {template.isDefault ? (
+        {base.isDefault ? (
           <Badge variant="neutral">Built-in</Badge>
         ) : (
           <>
@@ -218,7 +261,7 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
           </>
         )}
       </PageHeader>
-      {template.isDefault && (
+      {base.isDefault && (
         <Alert variant="info" className="mb-4">
           <AlertTitle>Infisical&apos;s built-in template</AlertTitle>
           <AlertDescription>
@@ -235,7 +278,7 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
             then make your changes again.
           </AlertDescription>
           <AlertAction>
-            <Button variant="outline" onClick={onReload}>
+            <Button variant="outline" isPending={isReloading} onClick={handleReload}>
               Reload
             </Button>
           </AlertAction>
@@ -287,11 +330,20 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
       />
       <ConfirmationAlertDialog
         isOpen={popUp.deleteTemplate.isOpen}
-        title={`Delete ${template.name}?`}
+        title={`Delete ${base.name}?`}
         confirmKey="delete"
         description="Linked projects keep everything they already got from it. This can't be undone."
         onOpenChange={(isOpen) => handlePopUpToggle("deleteTemplate", isOpen)}
         onConfirm={handleDelete}
+      />
+      <DiscardChangesAlertDialog
+        open={blocker.status === "blocked"}
+        onOpenChange={(open) => {
+          if (!open) blocker.reset?.();
+        }}
+        onDiscard={() => blocker.proceed?.()}
+        title="Discard Changes?"
+        description="You have unsaved changes to this project template. Leaving this page will discard them."
       />
     </>
   );
@@ -323,12 +375,12 @@ export const ProjectTemplateV2Page = ({ templateId, projectType, onBack }: Props
     );
   else
     body = (
-      // A new revision (a save, or a reload after a conflict) starts a fresh draft.
+      // Keyed by id only: a newer revision must not remount the editor and drop an unsaved draft.
       <ProjectTemplateV2Editor
-        key={`${template.id}:${template.revision}`}
+        key={template.id}
         template={template}
         onBack={onBack}
-        onReload={() => refetch()}
+        onReload={refetch}
       />
     );
 
