@@ -52,7 +52,7 @@ Scopes are a coarse, named contract for what a delegated token is allowed to do.
 
 | Scope          | Grants                          |
 | -------------- | ------------------------------- |
-| `secrets:read` | Read secrets, folders, and imports |
+| `secrets:read` | Read secrets, folders, imports, insights, and project audit logs |
 
 <Note>
   `secrets:read` is the only scope available today, supporting the read-only `infisical secrets-manager run` use case. Requesting an unrecognized scope rejects the authorization request rather than silently dropping it.
@@ -173,7 +173,7 @@ curl https://app.infisical.com/api/v4/secrets \
 
 ## Security model
 
-- **Read-only by design.** `secrets:read` is the only scope available and grants read actions alone, so a token from this flow reads secrets and reaches nothing else, administration included. The [shared limits](/documentation/platform/oauth-applications/overview#what-a-delegated-token-can-never-do) apply on top.
+- **Read-only by design.** `secrets:read` is the only scope available and grants read actions alone, so a token from this flow reads secrets, folders, imports, insights, and project audit logs and changes nothing, administration included. The [shared limits](/documentation/platform/oauth-applications/overview#what-a-delegated-token-can-never-do) apply on top.
 - **MFA is enforced at consent.** If the user's organization requires MFA, the consent flow requires the matching MFA challenge to be completed before an authorization code is issued.
 - **Strict redirect URIs.** Authorization only ever redirects to an exact registered URI. Non-loopback URIs must use `https://`.
 - **One-time authorization codes.** Codes are single-use, short-lived, and bound to the client and redirect URI they were issued for.
