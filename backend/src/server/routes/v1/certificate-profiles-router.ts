@@ -64,9 +64,14 @@ const CertificateProfileDefaultsSchema = z
       .nativeEnum(CertSignatureAlgorithm)
       .optional()
       .describe(CERTIFICATES.ATTRIBUTES.signatureAlgorithm),
-    keyUsages: z.array(z.nativeEnum(CertKeyUsageType)).optional().describe(CERTIFICATE_PROFILES.defaultKeyUsages),
+    keyUsages: z
+      .array(z.nativeEnum(CertKeyUsageType))
+      .max(100)
+      .optional()
+      .describe(CERTIFICATE_PROFILES.defaultKeyUsages),
     extendedKeyUsages: z
       .array(z.nativeEnum(CertExtendedKeyUsageType))
+      .max(100)
       .optional()
       .describe(CERTIFICATE_PROFILES.defaultExtendedKeyUsages),
     basicConstraints: z
@@ -87,6 +92,7 @@ const CertificateProfileDefaultsSchema = z
           value: SubjectAltNameDefaultSchema.shape.value.superRefine(refineRequestReference)
         })
       )
+      .max(100)
       .optional()
       .describe(CERTIFICATE_PROFILES.DEFAULT_SUBJECT_ALT_NAMES),
     domainComponents: domainComponentsSchema.optional().describe(CERTIFICATES.ATTRIBUTES.domainComponents),
@@ -797,10 +803,10 @@ export const registerCertificateProfilesRouter = async (
         id: z.string().uuid()
       }),
       querystring: z.object({
-        offset: z.coerce.number().min(0).default(0),
-        limit: z.coerce.number().min(1).max(100).default(20),
+        offset: z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0),
+        limit: z.coerce.number().int().min(1).max(100).default(20),
         status: z.nativeEnum(CertStatus).optional(),
-        search: z.string().optional()
+        search: z.string().max(4096).optional()
       }),
       response: {
         200: z.object({

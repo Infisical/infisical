@@ -2,12 +2,16 @@ import { Knex } from "knex";
 
 import { OrgMembershipRole, RESOURCE_SCOPE, ResourceType, TMemberships, TPamFolders } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import {
   PamResourcePermissionActions,
   PamResourcePermissionSub,
   TPamPermissionService
 } from "@app/domains/pam/pam/ce/module";
 import { TemporaryAccess } from "@app/domains/platform/access-control/ce/module";
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TOrgPermissionService } from "@app/domains/platform/organizations/ce/module";
 import { TProjectPermissionService } from "@app/domains/platform/projects/ce/module";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
@@ -15,12 +19,10 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
 import { TActorInput } from "@app/lib/types";
-import { TAlertServiceFactory } from "@app/services/alert/alert-service";
 import { TMembershipDALFactory } from "@app/services/membership/membership-dal";
 import { TMembershipRoleDALFactory } from "@app/services/membership/membership-role-dal";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { SmtpTemplates, TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
@@ -57,9 +59,10 @@ type TPamFolderServiceFactoryDep = {
   pamAccessRequestService: Pick<TPamAccessRequestServiceFactory, "cleanupFolderResources">;
   userDAL: Pick<TUserDALFactory, "find" | "findById">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   smtpService: Pick<TSmtpService, "sendMail">;
-  alertService: Pick<TAlertServiceFactory, "deleteAlertsForDeletedResource">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export type TPamFolderServiceFactory = ReturnType<typeof pamFolderServiceFactory>;
@@ -74,9 +77,10 @@ export const pamFolderServiceFactory = ({
   pamAccessRequestService,
   userDAL,
   userGroupMembershipDAL,
-  notificationService,
+  inAppNotificationService,
   smtpService,
-  alertService
+  alertLifecycleService,
+  licenseService
 }: TPamFolderServiceFactoryDep) => {
   const verifyMembership = (projectId: string, ctx: TActorContext) =>
     verifyProductMembership(projectPermissionService, projectId, ctx);
@@ -201,6 +205,16 @@ export const pamFolderServiceFactory = ({
   const create = async ({ projectId, name, description, actor: ctx }: TCreatePamFolderDTO & TActorInput) => {
     await verifyProductAdmin(projectId, ctx);
 
+    const resourceLimits = await getResourceLimits(licenseService, ctx.org.id);
+    if (resourceLimits.max(ResourceLimit.PamFoldersPerOrg) !== null) {
+      resourceLimits.assertWithin({
+        limit: ResourceLimit.PamFoldersPerOrg,
+        used: await pamFolderDAL.countInOrgTree(ctx.org.rootOrgId),
+        describe: (max) =>
+          `Your organization already has the maximum of ${max} PAM folders. Delete folders you no longer use before creating another.`
+      });
+    }
+
     try {
       return await pamFolderDAL.transaction(async (tx) => {
         const folder = await pamFolderDAL.create({ projectId, name, description }, tx);
@@ -275,10 +289,9 @@ export const pamFolderServiceFactory = ({
       }
 
       await pamAccessRequestService.cleanupFolderResources(folderId, tx);
-      await alertService.deleteAlertsForDeletedResource(
-        { resourceType: PAM_FOLDER_RESOURCE_TYPE, resourceId: folderId },
-        tx
-      );
+      await alertLifecycleService
+        .within(sealKnexTransaction(tx))
+        .deleteAlertsForDeletedResource({ resourceType: PAM_FOLDER_RESOURCE_TYPE, resourceId: folderId });
 
       return pamFolderDAL.deleteById(folderId, tx);
     });
@@ -348,7 +361,7 @@ export const pamFolderServiceFactory = ({
       ]);
       const name = actor?.email || actor?.username || "An organization admin";
 
-      await notificationService.createUserNotifications(
+      await inAppNotificationService.createUserNotifications(
         admins.map((admin) => ({
           userId: admin.id,
           orgId: ctx.org.id,

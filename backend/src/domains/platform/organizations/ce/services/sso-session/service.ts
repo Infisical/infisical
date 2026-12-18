@@ -1,7 +1,7 @@
 import type { TActorOrg } from "@app/domains/lib/actor-context";
 import { isUserPrincipal, TPrincipal } from "@app/lib/auth/principal";
 
-import { Organization } from "../../models/organization";
+import { OrgLevel } from "../../models/org-level";
 import { TSsoSessionRefusal } from "../../models/sso-policy";
 import { TOrgPermissionService } from "../org-permission/service";
 
@@ -16,7 +16,7 @@ export class SsoSessionService implements TSsoSessionService {
 
   async findSsoSessionRefusal({ principal, org }: { principal: TPrincipal; org: TActorOrg }) {
     if (!isUserPrincipal(principal)) return null;
-    const policy = Organization.fromActorOrg(org).ssoPolicy();
+    const policy = OrgLevel.of(org).ssoPolicy();
     const refusal = policy.refusalFor({
       authMethod: principal.authMethod,
       sessionRootOrgId: principal.sessionRootOrgId

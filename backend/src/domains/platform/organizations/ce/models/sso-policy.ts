@@ -64,11 +64,16 @@ export class SsoPolicy {
           "Organization authentication is enforced. Cannot access org-scoped resource. Login with Google SSO to access this resource."
       };
     }
-    if (this.authEnforced && !SsoPolicy.isSamlMethod(authMethod) && authMethod !== AuthMethod.OIDC) {
+    if (
+      this.authEnforced &&
+      !SsoPolicy.isSamlMethod(authMethod) &&
+      authMethod !== AuthMethod.OIDC &&
+      authMethod !== AuthMethod.LDAP
+    ) {
       return {
         name: SSO_REQUIRED_ERROR_NAME,
         message:
-          "Organization authentication is enforced. Cannot access org-scoped resource. Login with SAML SSO to access this resource."
+          "Organization authentication is enforced. Cannot access org-scoped resource. Login with your organization's SSO to access this resource."
       };
     }
     // Otherwise a session from another org's IdP would pass enforcement here without this org's IdP, MFA or

@@ -228,10 +228,59 @@ const secretManagerMappings: TFeatureMapping[] = [
   {
     v2Key: "secrets_folder_rbac",
     v1Field: "secretsFolderRbac"
+  },
+  {
+    v2Key: "secrets_projects_per_org_limit",
+    v1Field: "secretsProjectsPerOrgLimit"
+  },
+  {
+    v2Key: "secrets_tags_per_project_limit",
+    v1Field: "secretsTagsPerProjectLimit"
+  },
+  {
+    v2Key: "secrets_imports_per_folder_limit",
+    v1Field: "secretsImportsPerFolderLimit"
+  },
+  {
+    v2Key: "secrets_syncs_per_project_limit",
+    v1Field: "secretsSyncsPerProjectLimit"
+  },
+  {
+    v2Key: "secrets_rotations_per_project_limit",
+    v1Field: "secretsRotationsPerProjectLimit"
+  },
+  {
+    v2Key: "secrets_webhooks_per_project_limit",
+    v1Field: "secretsWebhooksPerProjectLimit"
+  },
+  {
+    v2Key: "secrets_service_tokens_per_project_limit",
+    v1Field: "secretsServiceTokensPerProjectLimit"
+  },
+  {
+    v2Key: "secrets_integration_auths_per_project_limit",
+    v1Field: "secretsIntegrationAuthsPerProjectLimit"
+  },
+  {
+    v2Key: "secrets_approval_policies_per_environment_limit",
+    v1Field: "secretsApprovalPoliciesPerEnvironmentLimit"
+  },
+  {
+    v2Key: "secrets_project_templates_per_org_limit",
+    v1Field: "secretsProjectTemplatesPerOrgLimit"
+  },
+  {
+    v2Key: "secrets_validation_rules_per_environment_limit",
+    v1Field: "secretsValidationRulesPerEnvironmentLimit"
+  },
+  {
+    v2Key: "secrets_folders_per_environment_limit",
+    v1Field: "secretsFoldersPerEnvironmentLimit"
   }
 ];
 
-// Cert Manager / PKI: the product entitlement, enrollment protocols, cert syncs, and CA caps and meters.
+// Cert Manager / PKI: the product entitlement, enrollment protocols, cert syncs, CA caps and meters, and the Cloud
+// resource caps.
 const certManagerMappings: TFeatureMapping[] = [
   {
     v2Key: "cert_manager",
@@ -342,10 +391,50 @@ const certManagerMappings: TFeatureMapping[] = [
     // enterprise caps internal CAs only. Both enforced, whichever binds first.
     v2Key: "max_cas",
     v1Field: "maxCas"
+  },
+  {
+    v2Key: "pki_applications_per_org_limit",
+    v1Field: "pkiApplicationsPerOrgLimit"
+  },
+  {
+    v2Key: "pki_certificate_profiles_per_org_limit",
+    v1Field: "pkiCertificateProfilesPerOrgLimit"
+  },
+  {
+    v2Key: "pki_certificate_policies_per_org_limit",
+    v1Field: "pkiCertificatePoliciesPerOrgLimit"
+  },
+  {
+    v2Key: "pki_syncs_per_org_limit",
+    v1Field: "pkiSyncsPerOrgLimit"
+  },
+  {
+    v2Key: "pki_signers_per_org_limit",
+    v1Field: "pkiSignersPerOrgLimit"
+  },
+  {
+    v2Key: "pki_discovery_jobs_per_org_limit",
+    v1Field: "pkiDiscoveryJobsPerOrgLimit"
+  },
+  {
+    v2Key: "pki_approval_policies_per_org_limit",
+    v1Field: "pkiApprovalPoliciesPerOrgLimit"
+  },
+  {
+    v2Key: "pki_members_per_application_limit",
+    v1Field: "pkiMembersPerApplicationLimit"
+  },
+  {
+    v2Key: "pki_pending_certificate_requests_per_org_limit",
+    v1Field: "pkiPendingCertificateRequestsPerOrgLimit"
+  },
+  {
+    v2Key: "pki_certificates_per_application_limit",
+    v1Field: "pkiCertificatesPerApplicationLimit"
   }
 ];
 
-// PAM: the product entitlement, its add-ons, and the account cap.
+// PAM: the product entitlement, its add-ons, the account cap, and the Cloud resource caps.
 const pamMappings: TFeatureMapping[] = [
   {
     v2Key: "pam",
@@ -364,6 +453,54 @@ const pamMappings: TFeatureMapping[] = [
     // Max PAM accounts allowed. null (v1 default) means uncapped.
     v2Key: "max_pam_accounts",
     v1Field: "maxPamAccounts"
+  },
+  {
+    v2Key: "pam_folders_per_org_limit",
+    v1Field: "pamFoldersPerOrgLimit"
+  },
+  {
+    v2Key: "pam_accounts_per_folder_limit",
+    v1Field: "pamAccountsPerFolderLimit"
+  },
+  {
+    v2Key: "pam_account_templates_per_org_limit",
+    v1Field: "pamAccountTemplatesPerOrgLimit"
+  },
+  {
+    v2Key: "pam_discovery_sources_per_org_limit",
+    v1Field: "pamDiscoverySourcesPerOrgLimit"
+  },
+  {
+    v2Key: "pam_members_per_folder_limit",
+    v1Field: "pamMembersPerFolderLimit"
+  },
+  {
+    v2Key: "pam_members_per_account_limit",
+    v1Field: "pamMembersPerAccountLimit"
+  },
+  {
+    v2Key: "pam_pending_access_requests_per_user_limit",
+    v1Field: "pamPendingAccessRequestsPerUserLimit"
+  },
+  {
+    v2Key: "pam_postgres_recording_storage_gb_per_org_limit",
+    v1Field: "pamPostgresRecordingStorageGbPerOrgLimit"
+  },
+  {
+    v2Key: "pam_active_postgres_recording_sessions_per_org_limit",
+    v1Field: "pamActivePostgresRecordingSessionsPerOrgLimit"
+  },
+  {
+    v2Key: "pam_discovered_accounts_per_source_limit",
+    v1Field: "pamDiscoveredAccountsPerSourceLimit"
+  },
+  {
+    v2Key: "pam_dependencies_per_account_limit",
+    v1Field: "pamDependenciesPerAccountLimit"
+  },
+  {
+    v2Key: "pam_cli_sessions_per_user_limit",
+    v1Field: "pamCliSessionsPerUserLimit"
   }
 ];
 

@@ -1,13 +1,11 @@
-import slugify from "@sindresorhus/slugify";
 import { Knex } from "knex";
 
 import {
   AccessScope,
   OrgMembershipRole,
-  OrgMembershipStatus,
   ProjectMembershipRole,
   ProjectType,
-  ProjectVersion,
+  ResourceType,
   TableName,
   TProjectEnvironments,
   TProjects
@@ -17,8 +15,13 @@ import {
   ApplicationPermissionSub,
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
+import { InfisicalProjectTemplate, TProjectTemplateForProject, TProjectTemplateService } from "@app/domains/domains";
+import type { TActorContext } from "@app/domains/lib/actor-context";
+import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
-import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { Actor, TActorGrantsService, TMembershipService } from "@app/domains/platform/access-control/ce/module";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
+import { TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   Meter,
   PlanFeature,
@@ -26,15 +29,21 @@ import {
   TLicenseService,
   TUsageMeteringService
 } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   OrgPermissionActions,
-  OrgPermissionAdminConsoleAction,
-  OrgPermissionMemberActions,
   OrgPermissionProjectActions,
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
+import type { TInitialProjectMember } from "@app/domains/platform/project-management/ce/module";
 import {
+  ProjectProductPolicy,
+  TProjectManagementService,
+  TProjectRoleService
+} from "@app/domains/platform/project-management/ce/module";
+import {
+  Project,
   TProjectsService,
   ProjectPermissionActions,
   ProjectPermissionAuditLogsActions,
@@ -48,7 +57,12 @@ import {
   ProjectPermissionSub,
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
-import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
+import { WorkflowIntegrationProvider } from "@app/domains/platform/workflow-integrations/ce/module";
+import {
+  SecretReadAccess,
+  TProjectChatConfigService,
+  TSecretsPermissionService
+} from "@app/domains/secrets-manager/secrets/ce/module";
 import { isWithinPlanAuditLogRetention } from "@app/ee/services/audit-log/audit-log-retention-fns";
 import { TDynamicSecretLeaseDALFactory } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-dal";
 import {
@@ -57,10 +71,6 @@ import {
 } from "@app/ee/services/dynamic-secret-lease/dynamic-secret-lease-queue";
 import { THoneyTokenCleanupServiceFactory } from "@app/ee/services/honey-token/honey-token-cleanup-service";
 import { THoneyTokenDALFactory } from "@app/ee/services/honey-token/honey-token-dal";
-import {
-  InfisicalProjectTemplate,
-  TProjectTemplateServiceFactory
-} from "@app/ee/services/project-template/project-template-types";
 import { KeyStorePrefixes, KeyStoreTtls, PgSqlLock, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { withCache } from "@app/lib/cache/with-cache";
@@ -69,10 +79,10 @@ import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
-import { groupBy } from "@app/lib/fn";
-import { alphaNumericNanoId } from "@app/lib/nanoid";
+import { toIdSet } from "@app/lib/fn";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
+import { getResourceLimits, ResourceLimit, resourceLimitsForPlan } from "@app/lib/resource-limits";
 import { recordLegacyRootKeyUsageMetric } from "@app/lib/telemetry/metrics";
 import { OrgServiceActor, TActorInput } from "@app/lib/types";
 import { TPkiSubscriberDALFactory } from "@app/services/pki-subscriber/pki-subscriber-dal";
@@ -85,63 +95,36 @@ import { expandInternalCa } from "../certificate-authority/certificate-authority
 import { TCertificateTemplateDALFactory } from "../certificate-template/certificate-template-dal";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
 import { resolveCurrentCertificateStatus } from "../certificate/certificate-fns";
-import { TIdentityDALFactory } from "../identity/identity-dal";
-import { TMembershipGroupDALFactory } from "../membership-group/membership-group-dal";
-import { TMembershipIdentityDALFactory } from "../membership-identity/membership-identity-dal";
 import { TMembershipUserDALFactory } from "../membership-user/membership-user-dal";
-import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
-import { validateMicrosoftTeamsChannelsSchema } from "../microsoft-teams/microsoft-teams-fns";
-import { TMicrosoftTeamsIntegrationDALFactory } from "../microsoft-teams/microsoft-teams-integration-dal";
-import { TProjectMicrosoftTeamsConfigDALFactory } from "../microsoft-teams/project-microsoft-teams-config-dal";
-import { TNotificationServiceFactory } from "../notification/notification-service";
-import { NotificationType } from "../notification/notification-types";
 import { TOrgDALFactory } from "../org/org-dal";
 import { TPkiAlertDALFactory } from "../pki-alert/pki-alert-dal";
 import { TPkiCollectionDALFactory } from "../pki-collection/pki-collection-dal";
 import { TProjectEnvDALFactory } from "../project-env/project-env-dal";
-import { SOFT_DELETE_GRACE_MS } from "../project-env/project-env-queue";
 import { TProjectMembershipDALFactory } from "../project-membership/project-membership-dal";
-import { getPredefinedRoles } from "../project-role/project-role-fns";
 import { TRoleDALFactory } from "../role/role-dal";
 import { ROOT_FOLDER_NAME, TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
 import { TSecretValueTrackingServiceFactory } from "../secret-value-tracking/secret-value-tracking-service";
-import { TProjectSlackConfigDALFactory } from "../slack/project-slack-config-dal";
-import { validateSlackChannelsField } from "../slack/slack-auth-validators";
-import { TSlackIntegrationDALFactory } from "../slack/slack-integration-dal";
 import { SmtpTemplates, TSmtpService } from "../smtp/smtp-service";
 import { TUserDALFactory } from "../user/user-dal";
-import { WorkflowIntegration, WorkflowIntegrationStatus } from "../workflow-integration/workflow-integration-types";
 import { TProjectAccessRequestDALFactory } from "./project-access-request-dal";
 import { TProjectDALFactory } from "./project-dal";
 import { TProjectQueueFactory } from "./project-queue";
 import {
-  ProjectFilterType,
   TCreateProjectDTO,
   TDeleteProjectDTO,
   TDeleteProjectWorkflowIntegration,
   TEnableSecretBlindIndexDTO,
   TGetActivityTrendDTO,
   TGetDashboardStatsDTO,
-  TGetProjectDTO,
-  TGetProjectKmsKey,
   TGetProjectWorkflowIntegrationConfig,
-  TListDeletedProjectsDTO,
   TListProjectAlertsDTO,
   TListProjectCasDTO,
   TListProjectCertificateTemplatesDTO,
   TListProjectCertsDTO,
   TListProjectPkiSubscribersDTO,
-  TListProjectsDTO,
-  TLoadProjectKmsBackupDTO,
   TProjectAccessRequestDTO,
-  TSearchProjectsDTO,
-  TToggleProjectAutoCapitalizationDTO,
-  TToggleProjectDeleteProtectionDTO,
   TUpdateAuditLogsRetentionDTO,
   TUpdateProjectDTO,
-  TUpdateProjectKmsDTO,
-  TUpdateProjectNameDTO,
-  TUpdateProjectVersionLimitDTO,
   TUpdateProjectWorkflowIntegration,
   TUpgradeProjectDTO
 } from "./project-types";
@@ -155,31 +138,20 @@ export const DEFAULT_PROJECT_ENVS = [
 type TProjectServiceFactoryDep = {
   projectDAL: TProjectDALFactory;
   projectsService: TProjectsService;
+  projectManagementService: TProjectManagementService;
+  projectRoleService: Pick<TProjectRoleService, "resolveDefaultRole">;
   projectQueue: TProjectQueueFactory;
   secretValueTrackingService: Pick<TSecretValueTrackingServiceFactory, "enableForProject" | "getProjectStatus">;
   userDAL: TUserDALFactory;
   folderDAL: Pick<TSecretFolderDALFactory, "insertMany" | "findByProjectId">;
   projectEnvDAL: Pick<TProjectEnvDALFactory, "insertMany" | "find">;
   projectMembershipDAL: Pick<TProjectMembershipDALFactory, "findProjectGhostUser" | "findAllProjectMembers">;
-  membershipUserDAL: Pick<TMembershipUserDALFactory, "create" | "findOne" | "delete" | "find" | "insertMany">;
-  membershipGroupDAL: Pick<TMembershipGroupDALFactory, "delete" | "insertMany">;
+  membershipUserDAL: Pick<TMembershipUserDALFactory, "findOne" | "delete" | "find">;
   groupDAL: Pick<TGroupDALFactory, "find">;
-  identityDAL: Pick<TIdentityDALFactory, "find" | "create">;
-  membershipIdentityDAL: Pick<TMembershipIdentityDALFactory, "create" | "findOne" | "insertMany">;
-  membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create" | "insertMany">;
-  projectSlackConfigDAL: Pick<
-    TProjectSlackConfigDALFactory,
-    "findOne" | "transaction" | "updateById" | "create" | "delete"
-  >;
-  projectMicrosoftTeamsConfigDAL: Pick<
-    TProjectMicrosoftTeamsConfigDALFactory,
-    "findOne" | "transaction" | "updateById" | "create" | "delete"
-  >;
-  slackIntegrationDAL: Pick<TSlackIntegrationDALFactory, "findById" | "findByIdWithWorkflowIntegrationDetails">;
-  microsoftTeamsIntegrationDAL: Pick<
-    TMicrosoftTeamsIntegrationDALFactory,
-    "findById" | "findByIdWithWorkflowIntegrationDetails"
-  >;
+  machineIdentityService: Pick<TIdentityService, "within" | "findByIds">;
+  membershipService: Pick<TMembershipService, "within">;
+  actorGrantsService: Pick<TActorGrantsService, "listResourceMemberships">;
+  projectChatConfigService: TProjectChatConfigService;
   pkiSubscriberDAL: Pick<TPkiSubscriberDALFactory, "find">;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "find" | "findWithAssociatedCa">;
   certificateDAL: Pick<
@@ -203,13 +175,12 @@ type TProjectServiceFactoryDep = {
   licenseService: TLicenseService;
   usageMeteringService: TUsageMeteringService;
   smtpService: Pick<TSmtpService, "sendMail">;
-  orgDAL: Pick<TOrgDALFactory, "findOne" | "findEffectiveOrgMembership" | "listOrganizationsWithSubOrgs">;
+  orgDAL: Pick<TOrgDALFactory, "findOne" | "findEffectiveOrgMembership">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "getItem" | "setItemWithExpiry" | "ttl">;
-  roleDAL: Pick<TRoleDALFactory, "find" | "insertMany" | "delete">;
-  kmsDataKeyService: TKmsDataKeyService;
+  roleDAL: Pick<TRoleDALFactory, "find" | "delete">;
   kmsKeyService: TKmsKeyService;
-  projectTemplateService: TProjectTemplateServiceFactory;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  projectTemplateService: Pick<TProjectTemplateService, "getTemplateByName">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   projectAccessRequestDAL: Pick<
     TProjectAccessRequestDALFactory,
     "upsertPendingRequest" | "findPendingForRequesterInOrg"
@@ -241,6 +212,8 @@ const PROJECT_ACCESS_REQUEST_PRODUCT_LABELS: Partial<Record<ProjectType, string>
 export const projectServiceFactory = ({
   projectDAL,
   projectsService,
+  projectManagementService,
+  projectRoleService,
   projectQueue,
   secretValueTrackingService,
   orgPermissionService,
@@ -261,20 +234,15 @@ export const projectServiceFactory = ({
   pkiAlertDAL,
   pkiSubscriberDAL,
   keyStore,
-  kmsDataKeyService,
   kmsKeyService,
-  projectSlackConfigDAL,
-  projectMicrosoftTeamsConfigDAL,
-  slackIntegrationDAL,
-  microsoftTeamsIntegrationDAL,
+  projectChatConfigService,
   projectTemplateService,
   smtpService,
-  notificationService,
-  identityDAL,
-  membershipIdentityDAL,
+  inAppNotificationService,
+  machineIdentityService,
+  membershipService,
   membershipUserDAL,
-  membershipGroupDAL,
-  membershipRoleDAL,
+  actorGrantsService,
   roleDAL,
   groupDAL,
   projectAccessRequestDAL,
@@ -309,19 +277,17 @@ export const projectServiceFactory = ({
     slug: projectSlug,
     kmsKeyId,
     tx: trx,
+    plan: callerPlan,
     createDefaultEnvs = true,
     template = InfisicalProjectTemplate.Default,
     type = ProjectType.SecretManager,
     hasDeleteProtection
   }: TCreateProjectDTO) => {
-    if (type === ProjectType.PAM) {
-      throw new BadRequestError({
-        message: `${PROJECT_ACCESS_REQUEST_PRODUCT_LABELS[type]} projects cannot be created directly. One is created for your organization automatically.`
-      });
+    if (type === ProjectType.IacManagement && !getConfig().INTERNAL_INFRA_MANAGEMENT_ENABLED) {
+      throw new BadRequestError({ message: "Infrastructure Management is not available on this instance." });
     }
-    if (type === ProjectType.AgentVault && template !== InfisicalProjectTemplate.Default) {
-      throw new BadRequestError({ message: "Agent Vault projects don't use project templates" });
-    }
+    const productPolicy = ProjectProductPolicy.forType(type);
+    productPolicy.assertCanCreate({ usesTemplate: template !== InfisicalProjectTemplate.Default });
 
     const organization = await orgDAL.findOne({ id: actor.org.id });
     const permission = await orgPermissionService.getOrgPermission({ actor, orgId: organization.id });
@@ -334,14 +300,15 @@ export const projectServiceFactory = ({
     }
 
     // Before the transaction: a plan cache miss calls the License Server.
-    const plan = await licenseService.getPlan(organization.id);
+    const plan = callerPlan ?? (await licenseService.getPlan(organization.id));
+    const resourceLimits = resourceLimitsForPlan(plan);
 
     const results = await (trx || projectDAL).transaction(async (tx) => {
       await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.CreateProject(organization.id)]);
 
       // Counted under the lock on this transaction, so concurrent creates and restores can't pass the limit
       // together, and an import creating many projects in one transaction counts the ones it already made.
-      if (plan.isLimited(PlanLimit.Projects) && type === ProjectType.SecretManager) {
+      if (plan.isLimited(PlanLimit.Projects) && productPolicy.countsTowardPlanLimit) {
         const currentProjectCount = await projectsService
           .within(sealKnexTransaction(tx))
           .lockAndCountWorkspaces(organization.id);
@@ -352,17 +319,19 @@ export const projectServiceFactory = ({
         }
       }
 
-      if (type === ProjectType.SecretScanning) {
-        const [existingSecretScanningProject] = await projectDAL.find(
-          { orgId: organization.id, type: ProjectType.SecretScanning },
-          { limit: 1, tx }
-        );
+      if (productPolicy.countsTowardProjectsPerOrgCap && resourceLimits.max(ResourceLimit.ProjectsPerOrg) !== null) {
+        // The limit spans the root org and its sub-orgs, so sub-orgs cannot multiply it.
+        resourceLimits.assertWithin({
+          limit: ResourceLimit.ProjectsPerOrg,
+          used: await projectDAL.countActiveByTypeInOrgTree(actor.org.rootOrgId, ProjectType.SecretManager, tx),
+          describe: (max) =>
+            `Your organization and its sub-organizations already have the maximum of ${max} Secrets Management projects. Delete projects you no longer use before creating another.`
+        });
+      }
 
-        if (existingSecretScanningProject) {
-          throw new BadRequestError({
-            message: "Secret Scanning is limited to one project per organization at this time."
-          });
-        }
+      if (productPolicy.isLimitedToOnePerOrg) {
+        const [existingProject] = await projectDAL.find({ orgId: organization.id, type }, { limit: 1, tx });
+        productPolicy.assertFirstInOrg({ orgHasProject: Boolean(existingProject) });
       }
 
       if (kmsKeyId) {
@@ -386,58 +355,128 @@ export const projectServiceFactory = ({
         }
       }
 
-      let projectTemplate: Awaited<ReturnType<typeof projectTemplateService.findProjectTemplateByName>> | null = null;
+      let projectTemplate: TProjectTemplateForProject | null = null;
 
       switch (template) {
         case InfisicalProjectTemplate.Default:
           projectTemplate = null;
           break;
         default:
-          projectTemplate = await projectTemplateService.findProjectTemplateByName(template, actor);
+          projectTemplate = await projectTemplateService.getTemplateByName({ name: template, actor });
       }
 
-      const slug = projectSlug || slugify(`${workspaceName}-${alphaNumericNanoId(4)}`);
+      // A template saved under a higher environment limit (before a plan change) can list more than the plan allows.
+      const templateEnvironments = projectTemplate?.environments;
+      if (
+        projectTemplate &&
+        templateEnvironments &&
+        plan.exceeds(PlanLimit.Environments, 0, templateEnvironments.length)
+      ) {
+        throw new BadRequestError({
+          message: `Project template '${projectTemplate.name}' has ${templateEnvironments.length} environments, more than the ${plan.limit(PlanLimit.Environments)} your plan allows in a project. Remove environments from the template or upgrade your plan.`
+        });
+      }
 
-      // Checked up front because a failed insert aborts this transaction. Generated slugs carry a random suffix,
-      // so only a chosen one is worth the lookup.
-      if (projectSlug) await $throwIfSlugHeldByDeletedProject(organization.id, slug, tx);
+      // Users match by username among the org's members (any status), groups by slug and identities by id in the org.
+      const templateMembers: TInitialProjectMember[] = [];
+      let creatorAddedViaTemplate = false;
+      if (projectTemplate) {
+        const templateHasAdmin = projectTemplate.users?.some((u) => u.roles.includes(ProjectMembershipRole.Admin));
 
-      let project: TProjects;
-      try {
-        project = await projectDAL.create(
-          {
-            name: workspaceName,
-            type,
-            description: workspaceDescription,
-            orgId: organization.id,
-            slug,
-            kmsSecretManagerKeyId: kmsKeyId,
-            version: ProjectVersion.V3,
-            pitVersionLimit: 10,
-            hasDeleteProtection
-          },
-          tx
-        );
-      } catch (err) {
-        if (err instanceof DatabaseError) {
-          const code = (err.error as { code?: string })?.code;
-          if (code === DatabaseErrorCode.UniqueViolation) {
-            throw new BadRequestError({
-              message: `A project with the slug "${slug}" already exists in your organization. Please choose a different name or slug.`
-            });
+        if (projectTemplate.users?.length) {
+          const users = await userDAL.find({
+            $in: { username: projectTemplate.users.map((u) => u.username.toLowerCase()) }
+          });
+          // If template has an admin, include the creator in template users, otherwise exclude them
+          const usersToProcess = templateHasAdmin ? users : users.filter((u) => u.id !== actor.principal.id);
+          if (usersToProcess.length) {
+            const orgMemberships = await membershipUserDAL.find(
+              {
+                scopeOrgId: organization.id,
+                scope: AccessScope.Organization,
+                $in: { actorUserId: usersToProcess.map((u) => u.id) }
+              },
+              { tx }
+            );
+            const orgMemberIds = new Set(orgMemberships.map((m) => m.actorUserId));
+            const usernameToRoles = new Map(projectTemplate.users.map((u) => [u.username.toLowerCase(), u.roles]));
+            for (const user of usersToProcess.filter((u) => orgMemberIds.has(u.id))) {
+              if (templateHasAdmin && user.id === actor.principal.id) creatorAddedViaTemplate = true;
+              templateMembers.push({
+                actor: Actor.user(user.id),
+                roles: usernameToRoles.get(user.username.toLowerCase()) ?? []
+              });
+            }
           }
-          if (code === DatabaseErrorCode.StringDataRightTruncation) {
-            throw new BadRequestError({
-              message: "One or more fields exceed the allowed length. Please shorten and try again."
+        }
+
+        if (projectTemplate.groups?.length) {
+          const groups = await groupDAL.find({
+            orgId: organization.id,
+            $in: { slug: projectTemplate.groups.map((g) => g.groupSlug.toLowerCase()) }
+          });
+          const groupSlugToRoles = new Map(projectTemplate.groups.map((g) => [g.groupSlug.toLowerCase(), g.roles]));
+          for (const group of groups) {
+            templateMembers.push({
+              actor: Actor.group(group.id),
+              roles: groupSlugToRoles.get(group.slug.toLowerCase()) ?? []
             });
           }
         }
-        throw err;
+
+        if (projectTemplate.identities?.length) {
+          const orgIdentities = (
+            await machineIdentityService.findByIds(projectTemplate.identities.map((i) => i.identityId))
+          ).filter((identity) => identity.orgId === organization.id);
+          const identityIdToRoles = new Map(projectTemplate.identities.map((i) => [i.identityId, i.roles]));
+          for (const identity of orgIdentities) {
+            templateMembers.push({
+              actor: Actor.identity(identity.id),
+              roles: identityIdToRoles.get(identity.id) ?? []
+            });
+          }
+        }
       }
+
+      // The creator becomes the project's admin, unless the template already added it with the roles it gives.
+      let creator: Actor | null = null;
+      if (actor.principal.type === ActorType.USER && !creatorAddedViaTemplate) {
+        const user = await userDAL.findUserEncKeyByUserId(actor.principal.id, tx);
+        if (!user) {
+          throw new Error("User not found");
+        }
+        creator = Actor.user(user.id);
+      } else if (actor.principal.type === ActorType.IDENTITY) {
+        const identityOrgMembership = await orgDAL.findEffectiveOrgMembership({
+          actorType: ActorType.IDENTITY,
+          actorId: actor.principal.id,
+          orgId: organization.id,
+          tx
+        });
+        if (!identityOrgMembership) {
+          throw new NotFoundError({
+            message: `Failed to find identity with id '${actor.principal.id}'`
+          });
+        }
+        creator = Actor.identity(actor.principal.id);
+      }
+
+      const project = await projectManagementService.within(sealKnexTransaction(tx)).createProject({
+        project: {
+          orgId: organization.id,
+          name: workspaceName,
+          description: workspaceDescription,
+          slug: projectSlug,
+          type,
+          kmsSecretManagerKeyId: kmsKeyId,
+          hasDeleteProtection
+        },
+        template: projectTemplate ? { roles: projectTemplate.packedRoles, members: templateMembers } : null,
+        creator
+      });
 
       // set default environments and root folder for provided environments
       let envs: TProjectEnvironments[] = [];
-      let creatorAddedViaTemplate = false;
 
       if (projectTemplate) {
         if (projectTemplate.environments) {
@@ -450,211 +489,6 @@ export const projectServiceFactory = ({
             tx
           );
         }
-        await roleDAL.insertMany(
-          projectTemplate.packedRoles.map((role) => ({
-            ...role,
-            permissions: JSON.stringify(role.permissions),
-            projectId: project.id
-          })),
-          tx
-        );
-
-        // Add template users to the project
-        const templateHasAdmin = projectTemplate.users?.some((u) => u.roles.includes(ProjectMembershipRole.Admin));
-
-        if (projectTemplate.users?.length) {
-          const templateUsernames = projectTemplate.users.map((u) => u.username.toLowerCase());
-          const users = await userDAL.find({
-            $in: { username: templateUsernames }
-          });
-
-          // If template has an admin, include the creator in template users, otherwise exclude them
-          const usersToProcess = templateHasAdmin ? users : users.filter((u) => u.id !== actor.principal.id);
-          const userIds = usersToProcess.map((u) => u.id);
-
-          if (userIds.length) {
-            const orgMemberships = await membershipUserDAL.find(
-              {
-                scopeOrgId: project.orgId,
-                scope: AccessScope.Organization,
-                $in: { actorUserId: userIds }
-              },
-              { tx }
-            );
-
-            const userIdToOrgMembership = new Map(orgMemberships.map((m) => [m.actorUserId, m]));
-            const usersToAdd = usersToProcess.filter((u) => userIdToOrgMembership.has(u.id));
-
-            if (templateHasAdmin && usersToAdd.some((u) => u.id === actor.principal.id)) {
-              creatorAddedViaTemplate = true;
-            }
-
-            if (usersToAdd.length) {
-              const usernameToRoles = new Map(projectTemplate.users.map((u) => [u.username.toLowerCase(), u.roles]));
-
-              // Create project memberships
-              const projectMemberships = await membershipUserDAL.insertMany(
-                usersToAdd.map((user) => ({
-                  scopeProjectId: project.id,
-                  actorUserId: user.id,
-                  scope: AccessScope.Project,
-                  scopeOrgId: project.orgId
-                })),
-                tx
-              );
-
-              const projectRoles = await roleDAL.find({ projectId: project.id }, { tx });
-              const roleSlugToId = new Map(projectRoles.map((r) => [r.slug, r.id]));
-
-              // Create role assignments for each membership
-              const roleAssignments: { membershipId: string; role: string; customRoleId?: string }[] = [];
-              for (const membership of projectMemberships) {
-                const user = usersToAdd.find((u) => u.id === membership.actorUserId);
-                if (user) {
-                  const roles = usernameToRoles.get(user.username.toLowerCase()) ?? [];
-
-                  for (const roleSlug of roles) {
-                    if (Object.values(ProjectMembershipRole).includes(roleSlug as ProjectMembershipRole)) {
-                      roleAssignments.push({
-                        membershipId: membership.id,
-                        role: roleSlug
-                      });
-                    } else {
-                      const customRoleId = roleSlugToId.get(roleSlug);
-                      if (customRoleId) {
-                        roleAssignments.push({
-                          membershipId: membership.id,
-                          role: ProjectMembershipRole.Custom,
-                          customRoleId
-                        });
-                      }
-                    }
-                  }
-                }
-              }
-
-              if (roleAssignments.length) {
-                await membershipRoleDAL.insertMany(roleAssignments, tx);
-              }
-            }
-          }
-        }
-
-        // Add template groups to the project
-        if (projectTemplate.groups?.length) {
-          const templateGroupSlugs = projectTemplate.groups.map((g) => g.groupSlug.toLowerCase());
-          const groups = await groupDAL.find({
-            orgId: project.orgId,
-            $in: { slug: templateGroupSlugs }
-          });
-
-          if (groups.length) {
-            const groupSlugToRoles = new Map(projectTemplate.groups.map((g) => [g.groupSlug.toLowerCase(), g.roles]));
-
-            // Create group memberships
-            const groupProjectMemberships = await membershipGroupDAL.insertMany(
-              groups.map((group) => ({
-                scopeProjectId: project.id,
-                actorGroupId: group.id,
-                scope: AccessScope.Project,
-                scopeOrgId: project.orgId
-              })),
-              tx
-            );
-
-            const projectRoles = await roleDAL.find({ projectId: project.id }, { tx });
-            const roleSlugToId = new Map(projectRoles.map((r) => [r.slug, r.id]));
-
-            // Create role assignments for each group membership
-            const groupRoleAssignments: { membershipId: string; role: string; customRoleId?: string }[] = [];
-            for (const membership of groupProjectMemberships) {
-              const group = groups.find((g) => g.id === membership.actorGroupId);
-              if (group) {
-                const roles = groupSlugToRoles.get(group.slug.toLowerCase()) ?? [];
-
-                for (const roleSlug of roles) {
-                  if (Object.values(ProjectMembershipRole).includes(roleSlug as ProjectMembershipRole)) {
-                    groupRoleAssignments.push({
-                      membershipId: membership.id,
-                      role: roleSlug
-                    });
-                  } else {
-                    const customRoleId = roleSlugToId.get(roleSlug);
-                    if (customRoleId) {
-                      groupRoleAssignments.push({
-                        membershipId: membership.id,
-                        role: ProjectMembershipRole.Custom,
-                        customRoleId
-                      });
-                    }
-                  }
-                }
-              }
-            }
-
-            if (groupRoleAssignments.length) {
-              await membershipRoleDAL.insertMany(groupRoleAssignments, tx);
-            }
-          }
-        }
-
-        // Add template (org owned) identities to the project
-        if (projectTemplate.identities?.length) {
-          const templateIdentityIds = projectTemplate.identities.map((i) => i.identityId);
-          const orgIdentities = await identityDAL.find({
-            orgId: project.orgId,
-            $in: { id: templateIdentityIds }
-          });
-
-          if (orgIdentities.length) {
-            const identityIdToRoles = new Map(projectTemplate.identities.map((i) => [i.identityId, i.roles]));
-
-            // Create org identity memberships
-            const identityProjectMemberships = await membershipIdentityDAL.insertMany(
-              orgIdentities.map((identity) => ({
-                scopeProjectId: project.id,
-                actorIdentityId: identity.id,
-                scope: AccessScope.Project,
-                scopeOrgId: project.orgId
-              })),
-              tx
-            );
-
-            const projectRoles = await roleDAL.find({ projectId: project.id }, { tx });
-            const roleSlugToId = new Map(projectRoles.map((r) => [r.slug, r.id]));
-
-            // Create role assignments for each identity membership
-            const identityRoleAssignments: { membershipId: string; role: string; customRoleId?: string }[] = [];
-            for (const membership of identityProjectMemberships) {
-              const identity = orgIdentities.find((i) => i.id === membership.actorIdentityId);
-              if (identity) {
-                const roles = identityIdToRoles.get(identity.id) ?? [];
-
-                for (const roleSlug of roles) {
-                  if (Object.values(ProjectMembershipRole).includes(roleSlug as ProjectMembershipRole)) {
-                    identityRoleAssignments.push({
-                      membershipId: membership.id,
-                      role: roleSlug
-                    });
-                  } else {
-                    const customRoleId = roleSlugToId.get(roleSlug);
-                    if (customRoleId) {
-                      identityRoleAssignments.push({
-                        membershipId: membership.id,
-                        role: ProjectMembershipRole.Custom,
-                        customRoleId
-                      });
-                    }
-                  }
-                }
-              }
-            }
-
-            if (identityRoleAssignments.length) {
-              await membershipRoleDAL.insertMany(identityRoleAssignments, tx);
-            }
-          }
-        }
 
         // Add template (project owned) identities to the project
         if (projectTemplate.projectManagedIdentities?.length) {
@@ -662,131 +496,48 @@ export const projectServiceFactory = ({
           const roleSlugToId = new Map(projectRoles.map((r) => [r.slug, r.id]));
 
           for await (const templateIdentity of projectTemplate.projectManagedIdentities) {
-            const newIdentity = await identityDAL.create(
-              {
-                name: templateIdentity.name,
-                orgId: project.orgId,
-                projectId: project.id
-              },
-              tx
-            );
-
-            const orgMembership = await membershipIdentityDAL.create(
-              {
-                scope: AccessScope.Organization,
-                actorIdentityId: newIdentity.id,
-                scopeOrgId: project.orgId
-              },
-              tx
-            );
-
-            const projectMembership = await membershipIdentityDAL.create(
-              {
-                scope: AccessScope.Project,
-                actorIdentityId: newIdentity.id,
-                scopeOrgId: project.orgId,
-                scopeProjectId: project.id
-              },
-              tx
-            );
-
-            const roleAssignments: { membershipId: string; role: string; customRoleId?: string }[] = [];
-
-            roleAssignments.push({
-              membershipId: orgMembership.id,
-              role: OrgMembershipRole.NoAccess
+            const newIdentity = await machineIdentityService.within(sealKnexTransaction(tx)).createIdentity({
+              name: templateIdentity.name,
+              orgId: project.orgId,
+              projectId: project.id
             });
 
-            for (const roleSlug of templateIdentity.roles) {
-              if (Object.values(ProjectMembershipRole).includes(roleSlug as ProjectMembershipRole)) {
-                roleAssignments.push({
-                  membershipId: projectMembership.id,
-                  role: roleSlug
-                });
-              } else {
-                const customRoleId = roleSlugToId.get(roleSlug);
-                if (customRoleId) {
-                  roleAssignments.push({
-                    membershipId: projectMembership.id,
-                    role: ProjectMembershipRole.Custom,
-                    customRoleId
-                  });
-                }
-              }
-            }
+            const memberships = membershipService.within(sealKnexTransaction(tx));
+            const identityActor = Actor.identity(newIdentity.id);
+            await memberships.addMembers({
+              scope: { scope: AccessScope.Organization, orgId: project.orgId },
+              actors: [identityActor],
+              roles: [{ role: OrgMembershipRole.NoAccess, isTemporary: false }],
+              customRoleIds: new Map()
+            });
 
-            if (roleAssignments.length) {
-              await membershipRoleDAL.insertMany(roleAssignments, tx);
-            }
+            const isBuiltIn = (slug: string) =>
+              Object.values(ProjectMembershipRole).includes(slug as ProjectMembershipRole);
+            // A custom slug the project no longer has is skipped, as it always has been. With nothing left the
+            // identity joins with no-access: a membership needs a role, and that grants what a roleless one did.
+            const assignableRoles = templateIdentity.roles.filter((slug) => isBuiltIn(slug) || roleSlugToId.has(slug));
+            await memberships.addMembers({
+              scope: { scope: AccessScope.Project, orgId: project.orgId, projectId: project.id },
+              actors: [identityActor],
+              roles: (assignableRoles.length ? assignableRoles : [ProjectMembershipRole.NoAccess]).map((role) => ({
+                role,
+                isTemporary: false
+              })),
+              customRoleIds: new Map(
+                assignableRoles
+                  .filter((slug) => !isBuiltIn(slug))
+                  .map((slug) => [slug, roleSlugToId.get(slug) as string])
+              )
+            });
           }
         }
-      } else if (createDefaultEnvs && type !== ProjectType.AgentVault) {
+      } else if (createDefaultEnvs && productPolicy.createsDefaultEnvironments) {
         envs = await projectEnvDAL.insertMany(
           DEFAULT_PROJECT_ENVS.map((el, i) => ({ ...el, projectId: project.id, position: i + 1 })),
           tx
         );
         await folderDAL.insertMany(
           envs.map(({ id }) => ({ name: ROOT_FOLDER_NAME, envId: id, version: 1 })),
-          tx
-        );
-      }
-
-      // If the project is being created by a user, add the user to the project as an admin
-      // Skip this if the creator was already added via template with their configured roles
-      if (actor.principal.type === ActorType.USER && !creatorAddedViaTemplate) {
-        // Find public key of user
-        const user = await userDAL.findUserEncKeyByUserId(actor.principal.id, tx);
-
-        if (!user) {
-          throw new Error("User not found");
-        }
-
-        // Create a membership for the user
-        const userProjectMembership = await membershipUserDAL.create(
-          {
-            scopeProjectId: project.id,
-            actorUserId: user.id,
-            scope: AccessScope.Project,
-            scopeOrgId: project.orgId
-          },
-          tx
-        );
-        await membershipRoleDAL.create(
-          { membershipId: userProjectMembership.id, role: ProjectMembershipRole.Admin },
-          tx
-        );
-      }
-
-      // If the project is being created by an identity, add the identity to the project as an admin
-      else if (actor.principal.type === ActorType.IDENTITY) {
-        const identityOrgMembership = await orgDAL.findEffectiveOrgMembership({
-          actorType: ActorType.IDENTITY,
-          actorId: actor.principal.id,
-          orgId: project.orgId,
-          tx
-        });
-
-        if (!identityOrgMembership) {
-          throw new NotFoundError({
-            message: `Failed to find identity with id '${actor.principal.id}'`
-          });
-        }
-
-        const identityProjectMembership = await membershipIdentityDAL.create(
-          {
-            actorIdentityId: actor.principal.id,
-            scopeProjectId: project.id,
-            scope: AccessScope.Project,
-            scopeOrgId: project.orgId
-          },
-          tx
-        );
-
-        await membershipRoleDAL.create(
-          {
-            membershipId: identityProjectMembership.id,
-            role: ProjectMembershipRole.Admin
-          },
           tx
         );
       }
@@ -825,21 +576,7 @@ export const projectServiceFactory = ({
   const deleteProject = async ({ actor, filter, hardDelete = false }: TDeleteProjectDTO) => {
     const project = await projectDAL.findProjectByFilter(filter);
 
-    const permission = await projectPermissionService.getProjectPermission({ actor, projectId: project.id });
-    permission.assert({ action: ProjectPermissionActions.Delete, subject: ProjectPermissionSub.Project });
-
-    if (project.hasDeleteProtection) {
-      throw new ForbiddenRequestError({
-        message: "Project delete protection is enabled"
-      });
-    }
-
-    // PAM projects are managed (one per org); deleting would also cascade FK-referenced migrated data.
-    if (project.type === ProjectType.PAM) {
-      throw new BadRequestError({
-        message: "Privileged Access Manager projects cannot be deleted."
-      });
-    }
+    await projectManagementService.authorizeDelete({ actor, project });
 
     if (project.type === ProjectType.CertificateManager) {
       const certManagerProjects = await projectDAL.find({
@@ -894,24 +631,12 @@ export const projectServiceFactory = ({
       // be decrypted, and their provider users revoked, before this point.
       await honeyTokenCleanupService.revokeProjectHoneyTokens(project.id);
 
-      // This returns immediately (one UPDATE) and the project disappears from every read, but the
-      // expensive cascade runs asynchronously in the hard-delete worker once deleteAfter passes. Only
-      // secret manager projects get a restore grace period; the rest (and hard deletes) are eligible on
-      // the next worker tick. Like an environment, a restorable project keeps its slug so it comes back
-      // unchanged; otherwise the slug is freed so a same-named project can be recreated right away.
-      const now = new Date();
-      const hasGracePeriod = !hardDelete && project.type === ProjectType.SecretManager;
-      const softDeletedProject = await projectDAL.softDeleteById(project.id, {
-        deleteAfter: hasGracePeriod ? new Date(now.getTime() + SOFT_DELETE_GRACE_MS) : now,
-        softDeletedAt: now,
-        deletedByActorType: actor.principal.type,
-        deletedByActorId: actor.principal.id,
-        slug: hasGracePeriod ? project.slug : `del-${alphaNumericNanoId(20)}`
+      // One UPDATE hides the project from every read. The hard-delete worker runs the cascade once deleteAfter passes.
+      const { project: softDeletedProject, hasGracePeriod } = await projectManagementService.softDelete({
+        actor,
+        project,
+        hardDelete
       });
-
-      if (!softDeletedProject) {
-        throw new NotFoundError({ message: `Project with ID '${project.id}' not found` });
-      }
 
       // Cached reads of this project and of the projects it shares with would keep serving its secrets.
       await secretV2BridgeDAL.invalidateSecretCacheByProjectId(project.id);
@@ -924,37 +649,9 @@ export const projectServiceFactory = ({
     }
   };
 
-  // A deleted project can't be resolved through project permissions, so org admins manage it.
-  const $checkCanManageDeletedProjects = async ({ actor }: TActorInput) => {
-    const permission = await orgPermissionService.getOrgPermission({ actor });
-    permission.assert({
-      action: OrgPermissionAdminConsoleAction.AccessAllProjects,
-      subject: OrgPermissionSubjects.AdminConsole
-    });
-  };
-
-  const $findDeletedProject = async (projectId: string, orgId: string) => {
-    const project = await projectDAL.findByIdIncludingExpired(projectId);
-    if (!project || project.orgId !== orgId || !project.deleteAfter) {
-      throw new NotFoundError({ message: `Deleted project with ID '${projectId}' not found` });
-    }
-    return { ...project, deleteAfter: project.deleteAfter };
-  };
-
-  const listDeletedProjects = async ({ type, ...dto }: TListDeletedProjectsDTO) => {
-    await $checkCanManageDeletedProjects(dto);
-    return projectDAL.findDeletedProjects(dto.actor.org.id, type);
-  };
-
   const restoreProject = async ({ projectId, ...dto }: { projectId: string } & TActorInput) => {
-    await $checkCanManageDeletedProjects(dto);
-    const project = await $findDeletedProject(projectId, dto.actor.org.id);
-
-    if (new Date(project.deleteAfter).getTime() <= Date.now()) {
-      throw new BadRequestError({
-        message: "Cannot restore project: its deletion grace period has already elapsed."
-      });
-    }
+    const project = await projectManagementService.findDeletedProject({ actor: dto.actor, projectId });
+    Project.restore(project).assertRestorable();
 
     // The hard-delete worker holds this lock while it purges, so a restore can't land mid-purge.
     let lock: Awaited<ReturnType<typeof keyStore.acquireLock>> | undefined;
@@ -971,7 +668,7 @@ export const projectServiceFactory = ({
     try {
       // Re-read under the lock: an overlapping restore may have just finished, and this one failing later
       // would cancel the revocations it queued.
-      await $findDeletedProject(projectId, dto.actor.org.id);
+      await projectManagementService.findDeletedProject({ actor: dto.actor, projectId });
 
       // Revoking a lease that expired while the project was deleted fails because the project can't be
       // resolved, and its retries may have run out, so queue those revocations again. They're queued
@@ -1022,8 +719,15 @@ export const projectServiceFactory = ({
           }
         }
 
+        const resourceLimits = await getResourceLimits(licenseService, project.orgId);
+        const isProjectCapped =
+          ProjectProductPolicy.forType(project.type).countsTowardProjectsPerOrgCap &&
+          resourceLimits.max(ResourceLimit.ProjectsPerOrg) !== null;
         const restored = await projectDAL.transaction(async (tx) => {
-          if (plan.isLimited(PlanLimit.Projects) && project.type === ProjectType.SecretManager) {
+          if (isProjectCapped) {
+            await tx.raw("SELECT pg_advisory_xact_lock(?)", [PgSqlLock.CreateProject(project.orgId)]);
+          }
+          if (plan.isLimited(PlanLimit.Projects) && ProjectProductPolicy.forType(project.type).countsTowardPlanLimit) {
             const currentProjectCount = await projectsService
               .within(sealKnexTransaction(tx))
               .lockAndCountWorkspaces(project.orgId);
@@ -1035,14 +739,17 @@ export const projectServiceFactory = ({
             }
           }
 
-          return projectDAL.restoreById(project.id, tx);
-        });
+          if (isProjectCapped) {
+            resourceLimits.assertWithin({
+              limit: ResourceLimit.ProjectsPerOrg,
+              used: await projectDAL.countActiveByTypeInOrgTree(dto.actor.org.rootOrgId, ProjectType.SecretManager, tx),
+              describe: (max) =>
+                `Your organization and its sub-organizations already have the maximum of ${max} Secrets Management projects. Delete a project before restoring this one.`
+            });
+          }
 
-        if (!restored) {
-          throw new BadRequestError({
-            message: "Cannot restore project: its deletion grace period has already elapsed."
-          });
-        }
+          return projectManagementService.within(sealKnexTransaction(tx)).restoreProject(project.id);
+        });
         restoredProject = restored;
       } catch (error) {
         // The project is still deleted, so the revocations queued above would only fail against it again.
@@ -1063,8 +770,7 @@ export const projectServiceFactory = ({
   };
 
   const permanentlyDeleteProject = async ({ projectId, ...dto }: { projectId: string } & TActorInput) => {
-    await $checkCanManageDeletedProjects(dto);
-    const project = await $findDeletedProject(projectId, dto.actor.org.id);
+    const project = await projectManagementService.findDeletedProject({ actor: dto.actor, projectId });
 
     let lock: Awaited<ReturnType<typeof keyStore.acquireLock>> | undefined;
     try {
@@ -1079,106 +785,12 @@ export const projectServiceFactory = ({
 
     try {
       // Ends the grace period so the hard-delete worker picks it up, and frees the slug right away.
-      const expiredProject = await projectDAL.expireSoftDeletedById(project.id, `del-${alphaNumericNanoId(20)}`);
-      if (!expiredProject) {
-        throw new NotFoundError({ message: `Deleted project with ID '${projectId}' not found` });
-      }
+      const expiredProject = await projectManagementService.expireDeletedProject(project.id);
 
       return { ...expiredProject, slug: project.slug };
     } finally {
       await lock.release();
     }
-  };
-
-  const getProjects = async ({ actor, includeRoles, type, limit, offset }: TListProjectsDTO) => {
-    const { projects: actorProjects, totalCount } = await projectDAL.findActorProjects({
-      actorType: actor.principal.type === ActorType.IDENTITY ? ActorType.IDENTITY : ActorType.USER,
-      actorId: actor.principal.id,
-      orgIds: [actor.org.id],
-      projectType: type,
-      limit,
-      offset
-    });
-    const workspaces = actorProjects.map((workspace) => ({
-      ...workspace,
-      deletedEnvironments: [] as {
-        id: string;
-        name: string;
-        slug: string;
-        deleteAfter: Date;
-        softDeletedAt: Date;
-        deletedBy:
-          | {
-              type: "user";
-              id: string;
-              email: string | null;
-              username: string | null;
-              firstName: string | null;
-              lastName: string | null;
-            }
-          | { type: "identity"; id: string; name: string }
-          | null;
-      }[]
-    }));
-
-    if (includeRoles) {
-      const permission = await orgPermissionService.getOrgPermission({ actor });
-
-      // `includeRoles` is specifically used by organization admins when inviting new users to the organizations to avoid looping redundant api calls.
-      permission.assert({ action: OrgPermissionMemberActions.Create, subject: OrgPermissionSubjects.Member });
-      const customRoles = await roleDAL.find({
-        $in: {
-          projectId: workspaces.map((workspace) => workspace.id)
-        }
-      });
-
-      const workspaceMappedToRoles = groupBy(customRoles, (role) => role.projectId as string);
-
-      const workspacesWithRoles = await Promise.all(
-        workspaces.map(async (workspace) => {
-          return {
-            ...workspace,
-            roles: [
-              ...(workspaceMappedToRoles[workspace.id] || []),
-              ...getPredefinedRoles({ projectId: workspace.id, projectType: workspace.type as ProjectType })
-            ]
-          };
-        })
-      );
-
-      return { projects: workspacesWithRoles, totalCount };
-    }
-
-    return { projects: workspaces, totalCount };
-  };
-
-  const getAccessibleProjectsWithSubOrgs = async ({ actorId, actorOrgId }: { actorId: string; actorOrgId: string }) => {
-    const organizations = await orgDAL.listOrganizationsWithSubOrgs({ actorId });
-    const currentOrganization = organizations.find((organization) => organization.id === actorOrgId);
-    const organizationIds = [actorOrgId];
-    for (const organization of currentOrganization?.subOrganizations ?? []) {
-      // eslint-disable-next-line no-await-in-loop -- Keep membership reads bounded to one database connection.
-      const membership = await orgDAL.findEffectiveOrgMembership({
-        actorType: ActorType.USER,
-        actorId,
-        orgId: organization.id,
-        status: OrgMembershipStatus.Accepted
-      });
-      if (membership?.isActive) organizationIds.push(organization.id);
-    }
-
-    const projects = await projectDAL.findUserProjects(actorId, organizationIds);
-    return projects.map(({ id, orgId, name, slug, type }) => ({ id, orgId, name, slug, type }));
-  };
-
-  const getAProject = async ({ filter, actor }: TGetProjectDTO) => {
-    const project = await projectDAL.findProjectByFilter(filter);
-
-    await secretsPermissionService.getProjectPermissionWithFolderGrants({ actor, projectId: project.id });
-
-    const deletedEnvironments = await projectDAL.findProjectDeletedEnvironments(project.id);
-
-    return { ...project, deletedEnvironments };
   };
 
   const updateProject = async ({ actor, update, filter }: TUpdateProjectDTO) => {
@@ -1188,13 +800,8 @@ export const projectServiceFactory = ({
     const permission = await projectPermissionService.getProjectPermission({ actor, projectId: project.id });
     permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
 
-    // PAM owns one implicit project per org, so its name, slug and delete protection are not the caller's to
-    // change. Create and delete are already guarded; this route was not.
-    if (project.type === ProjectType.PAM) {
-      throw new BadRequestError({
-        message: `${PROJECT_ACCESS_REQUEST_PRODUCT_LABELS[project.type]} is managed for your organization and cannot be renamed or reconfigured here.`
-      });
-    }
+    const productPolicy = ProjectProductPolicy.forType(project.type);
+    productPolicy.assertCanUpdate();
 
     if (update.secretDetectionIgnoreValues && !permission.hasRole({ slug: ProjectMembershipRole.Admin })) {
       throw new ForbiddenRequestError({
@@ -1202,11 +809,7 @@ export const projectServiceFactory = ({
       });
     }
 
-    if (project.type === ProjectType.CertificateManager && !permission.hasRole({ slug: ProjectMembershipRole.Admin })) {
-      throw new ForbiddenRequestError({
-        message: "Only admins can update Certificate Manager project settings"
-      });
-    }
+    productPolicy.assertUpdatableBy({ isAdmin: permission.hasRole({ slug: ProjectMembershipRole.Admin }) });
 
     if (update.auditLogsRetentionDays !== undefined) {
       permission.assert({ action: ProjectPermissionAuditLogsActions.Edit, subject: ProjectPermissionSub.AuditLogs });
@@ -1233,6 +836,17 @@ export const projectServiceFactory = ({
       }
     }
 
+    let defaultMembershipRole: string | undefined;
+    if (update.defaultMembershipRoleSlug !== undefined) {
+      if (!permission.hasBuiltInRole({ slug: ProjectMembershipRole.Admin })) {
+        throw new ForbiddenRequestError({ message: "Only project admins can change the default role" });
+      }
+      defaultMembershipRole = await projectRoleService.resolveDefaultRole({
+        projectId: project.id,
+        slug: update.defaultMembershipRoleSlug
+      });
+    }
+
     try {
       const updatedProject = await projectDAL.updateById(project.id, {
         name: update.name,
@@ -1247,7 +861,8 @@ export const projectServiceFactory = ({
         secretDetectionIgnoreValues: update.secretDetectionIgnoreValues,
         pitVersionLimit: update.pitVersionLimit,
         enforceEncryptedSecretManagerSecretMetadata: update.enforceEncryptedSecretManagerSecretMetadata,
-        auditLogsRetentionDays: update.auditLogsRetentionDays
+        auditLogsRetentionDays: update.auditLogsRetentionDays,
+        defaultMembershipRole
       });
 
       return updatedProject;
@@ -1268,53 +883,6 @@ export const projectServiceFactory = ({
       }
       throw err;
     }
-  };
-
-  const toggleAutoCapitalization = async ({
-    projectId,
-    actor,
-    autoCapitalization
-  }: TToggleProjectAutoCapitalizationDTO) => {
-    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
-    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
-
-    const updatedProject = await projectDAL.updateById(projectId, {
-      autoCapitalization,
-      enforceCapitalization: autoCapitalization
-    });
-
-    return updatedProject;
-  };
-
-  const toggleDeleteProtection = async ({
-    projectId,
-    actor,
-    hasDeleteProtection
-  }: TToggleProjectDeleteProtectionDTO) => {
-    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
-    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
-
-    const updatedProject = await projectDAL.updateById(projectId, { hasDeleteProtection });
-
-    return updatedProject;
-  };
-
-  const updateVersionLimit = async ({ actor, pitVersionLimit, workspaceSlug }: TUpdateProjectVersionLimitDTO) => {
-    const project = await projectDAL.findProjectBySlug(workspaceSlug, actor.org.id);
-    if (!project) {
-      throw new NotFoundError({
-        message: `Project with slug '${workspaceSlug}' not found`
-      });
-    }
-
-    const permission = await projectPermissionService.getProjectPermission({ actor, projectId: project.id });
-
-    if (!permission.hasRole({ slug: ProjectMembershipRole.Admin }))
-      throw new ForbiddenRequestError({
-        message: "Insufficient privileges, only admins are allowed to take this action"
-      });
-
-    return projectDAL.updateById(project.id, { pitVersionLimit });
   };
 
   const updateAuditLogsRetention = async ({ actor, auditLogsRetentionDays, filter }: TUpdateAuditLogsRetentionDTO) => {
@@ -1338,14 +906,6 @@ export const projectServiceFactory = ({
     }
 
     return projectDAL.updateById(project.id, { auditLogsRetentionDays });
-  };
-
-  const updateName = async ({ projectId, actor, name }: TUpdateProjectNameDTO) => {
-    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
-    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
-
-    const updatedProject = await projectDAL.updateById(projectId, { name });
-    return updatedProject;
   };
 
   const upgradeProject = async ({ projectId, actor, userPrivateKey }: TUpgradeProjectDTO) => {
@@ -1384,12 +944,8 @@ export const projectServiceFactory = ({
   } & TActorInput) => {
     if (projectId) return projectId;
     if (!projectSlug) throw new BadRequestError({ message: "You must provide projectSlug or workspaceId" });
-    const project = await getAProject({
-      filter: {
-        type: ProjectFilterType.SLUG,
-        orgId: actor.org.id,
-        slug: projectSlug
-      },
+    const project = await projectManagementService.getProject({
+      filter: { orgId: actor.org.id, slug: projectSlug },
       actor
     });
 
@@ -1454,6 +1010,59 @@ export const projectServiceFactory = ({
     return cas.map((ca) => expandInternalCa(ca));
   };
 
+  const $canReadCertificatesInApplication = async ({
+    actor,
+    projectId,
+    applicationId
+  }: {
+    actor: TActorContext;
+    projectId: string;
+    applicationId: string;
+  }) => {
+    const permission = await applicationPermissionService.getApplicationPermission({ actor, projectId, applicationId });
+    return permission.can({
+      action: ApplicationCertificatePermissionActions.Read,
+      subject: ApplicationPermissionSub.Certificates
+    });
+  };
+
+  // Membership is only a pre-filter: one bulk lookup of the caller's application memberships rejects a list naming an
+  // application it doesn't belong to without a permission check per ID; each application's role still decides
+  // whether it grants certificate Read.
+  const $canReadCertificatesInEveryApplication = async ({
+    actor,
+    projectId,
+    applicationIds
+  }: {
+    actor: TActorContext;
+    projectId: string;
+    applicationIds: string[];
+  }) => {
+    const { type: actorType, id: actorId } = actor.principal;
+    if (actorType !== ActorType.USER && actorType !== ActorType.IDENTITY) return false;
+
+    const memberships = await actorGrantsService.listResourceMemberships({
+      actor: actorType === ActorType.USER ? Actor.user(actorId) : Actor.identity(actorId),
+      projectId,
+      resourceTypes: [ResourceType.CertificateApplication]
+    });
+    const memberOf = new Set(memberships.filter((m) => m.isActive).map((m) => m.resourceId));
+    // Stored IDs are lowercase, and the route accepts any case of a UUID.
+    const uniqueIds = [...toIdSet(applicationIds)];
+    if (!uniqueIds.every((id) => memberOf.has(id))) return false;
+
+    for (const applicationId of uniqueIds) {
+      try {
+        // eslint-disable-next-line no-await-in-loop -- Up to 100 IDs; one at a time keeps their permission checks from all running at once.
+        if (!(await $canReadCertificatesInApplication({ actor, projectId, applicationId }))) return false;
+      } catch (err) {
+        if (err instanceof PermissionDeniedError) return false;
+        throw err;
+      }
+    }
+    return true;
+  };
+
   /**
    * Return list of certificates for project
    */
@@ -1472,6 +1081,7 @@ export const projectServiceFactory = ({
     metadataFilter,
     extendedKeyUsage,
     keyAlgorithm,
+    excludeKeyAlgorithm,
     signatureAlgorithm,
     keySizes,
     caIds,
@@ -1489,29 +1099,25 @@ export const projectServiceFactory = ({
     statusAt,
     excludeFriendlyNameFromSearch,
     filter,
-    actor
-  }: TListProjectCertsDTO) => {
+    actor,
+    authorizeByApplicationRoles = false
+  }: TListProjectCertsDTO & {
+    // Only the Certificate Manager search bounds applicationIds, so only it lets the caller's roles in the
+    // applications listed there authorize the read. A single applicationId is checked either way.
+    authorizeByApplicationRoles?: boolean;
+  }) => {
     const project = await projectDAL.findProjectByFilter(filter);
     const projectId = project.id;
 
-    const scopedToSingleApplication = Boolean(applicationId);
     let allowedByResource = false;
     let projectPermission: ProjectPermission | null = null;
 
-    if (scopedToSingleApplication) {
-      const resourcePermission = await applicationPermissionService.getApplicationPermission({
-        actor,
-        projectId,
-        applicationId: applicationId!
-      });
-      if (
-        resourcePermission.can({
-          action: ApplicationCertificatePermissionActions.Read,
-          subject: ApplicationPermissionSub.Certificates
-        })
-      ) {
-        allowedByResource = true;
-      }
+    if (applicationId) {
+      allowedByResource = await $canReadCertificatesInApplication({ actor, projectId, applicationId });
+    }
+
+    if (!allowedByResource && authorizeByApplicationRoles && applicationIds && applicationIds.length > 0) {
+      allowedByResource = await $canReadCertificatesInEveryApplication({ actor, projectId, applicationIds });
     }
 
     if (!allowedByResource) {
@@ -1543,6 +1149,7 @@ export const projectServiceFactory = ({
       ...(metadataFilter && { metadataFilter }),
       ...(extendedKeyUsage && { extendedKeyUsage }),
       ...(keyAlgorithm && { keyAlgorithm }),
+      ...(excludeKeyAlgorithm && excludeKeyAlgorithm.length > 0 && { excludeKeyAlgorithm }),
       ...(signatureAlgorithm && { signatureAlgorithm }),
       ...(keySizes && keySizes.length > 0 && { keySizes }),
       ...(caIds && { caIds }),
@@ -1603,7 +1210,7 @@ export const projectServiceFactory = ({
   };
 
   const searchCertificatesWithCurrentStatus = async (
-    dto: Omit<TListProjectCertsDTO, "sortByCurrentStatus" | "statusAt">
+    dto: Omit<TListProjectCertsDTO, "sortByCurrentStatus" | "statusAt"> & { authorizeByApplicationRoles: boolean }
   ) => {
     const statusAt = new Date();
     const { certificates, totalCount } = await listProjectCertificates({
@@ -1778,104 +1385,52 @@ export const projectServiceFactory = ({
     };
   };
 
-  const updateProjectKmsKey = async ({ projectId, kms, actor }: TUpdateProjectKmsDTO) => {
-    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
-
-    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Kms });
-
-    const secretManagerKmsKey = await kmsDataKeyService.updateProjectSecretManagerKmsKey({
-      projectId,
-      kms
-    });
-
-    return {
-      secretManagerKmsKey
-    };
-  };
-
-  const getProjectKmsBackup = async ({ projectId, actor }: { projectId: string } & TActorInput) => {
-    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
-
-    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Kms });
-
-    const plan = await licenseService.getPlan(actor.org.id);
-    if (!plan.has(PlanFeature.ExternalKms)) {
-      throw new BadRequestError({
-        message: "Failed to get KMS backup due to plan restriction. Upgrade to the enterprise plan."
-      });
-    }
-
-    const kmsBackup = await kmsDataKeyService.getProjectKeyBackup(projectId);
-    return kmsBackup;
-  };
-
-  const loadProjectKmsBackup = async ({ projectId, actor, backup }: TLoadProjectKmsBackupDTO) => {
-    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
-
-    permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Kms });
-
-    const plan = await licenseService.getPlan(actor.org.id);
-    if (!plan.has(PlanFeature.ExternalKms)) {
-      throw new BadRequestError({
-        message: "Failed to load KMS backup due to plan restriction. Upgrade to the enterprise plan."
-      });
-    }
-
-    const kmsBackup = await kmsDataKeyService.loadProjectKeyBackup(projectId, backup);
-    return kmsBackup;
-  };
-
-  const getProjectKmsKeys = async ({ projectId, actor }: TGetProjectKmsKey) => {
-    await projectPermissionService.getProjectPermission({ actor, projectId });
-
-    const kmsKeyId = await kmsDataKeyService.getProjectSecretManagerKmsKeyId(projectId);
-    const kmsKey = await kmsKeyService.getKmsById(kmsKeyId);
-
-    return { secretManagerKmsKey: kmsKey };
-  };
-
   const getProjectWorkflowIntegrationConfig = async ({
     actor,
     projectId,
     integration
   }: TGetProjectWorkflowIntegrationConfig) => {
-    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
-
-    permission.assert({ action: ProjectPermissionActions.Read, subject: ProjectPermissionSub.Settings });
-
-    if (integration === WorkflowIntegration.SLACK) {
-      const config = await projectSlackConfigDAL.findOne({
-        projectId
+    if (integration === WorkflowIntegrationProvider.Slack) {
+      const { config } = await projectChatConfigService.get({
+        actor,
+        projectId,
+        provider: WorkflowIntegrationProvider.Slack
       });
-
-      if (!config) {
-        throw new NotFoundError({
-          message: `Workflow integration config for project '${projectId}' and integration '${integration}' not found`
-        });
-      }
+      const record = config.toJSON();
 
       return {
-        ...config,
+        id: record.id,
+        projectId: record.projectId,
+        slackIntegrationId: record.integrationId,
+        isAccessRequestNotificationEnabled: record.isAccessRequestNotificationEnabled,
+        accessRequestChannels: record.accessRequestChannels,
+        isSecretRequestNotificationEnabled: record.isSecretRequestNotificationEnabled,
+        secretRequestChannels: record.secretRequestChannels,
+        isSecretSyncErrorNotificationEnabled: record.isSecretSyncErrorNotificationEnabled,
+        secretSyncErrorChannels: record.secretSyncErrorChannels,
         integration,
-        integrationId: config.slackIntegrationId
+        integrationId: record.integrationId
       };
     }
 
-    if (integration === WorkflowIntegration.MICROSOFT_TEAMS) {
-      const config = await projectMicrosoftTeamsConfigDAL.findOne({
-        projectId
+    if (integration === WorkflowIntegrationProvider.MicrosoftTeams) {
+      const { config } = await projectChatConfigService.get({
+        actor,
+        projectId,
+        provider: WorkflowIntegrationProvider.MicrosoftTeams
       });
-
-      if (!config) {
-        throw new NotFoundError({
-          message: `Workflow integration config for project '${projectId}' and integration '${integration}' not found`
-        });
-      }
+      const record = config.toJSON();
 
       return {
-        ...config,
+        id: record.id,
+        projectId: record.projectId,
+        microsoftTeamsIntegrationId: record.integrationId,
+        isAccessRequestNotificationEnabled: record.isAccessRequestNotificationEnabled,
+        accessRequestChannels: record.accessRequestChannels ?? {},
+        isSecretRequestNotificationEnabled: record.isSecretRequestNotificationEnabled,
+        secretRequestChannels: record.secretRequestChannels ?? {},
         integration,
-        integrationId: config.microsoftTeamsIntegrationId
+        integrationId: record.integrationId
       };
     }
 
@@ -1900,186 +1455,62 @@ export const projectServiceFactory = ({
     isSecretSyncErrorNotificationEnabled?: boolean;
     secretSyncErrorChannels?: string;
   }) => {
-    const project = await requestMemoize(requestMemoKeys.projectFindById(projectId), () =>
-      projectDAL.findById(projectId)
-    );
-    if (!project) {
-      throw new NotFoundError({
-        message: `Project with ID '${projectId}' not found`
-      });
-    }
-
-    if (integration === WorkflowIntegration.SLACK) {
-      const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
-
-      permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
-
-      const sanitizedAccessRequestChannels = validateSlackChannelsField.parse(accessRequestChannels);
-      const sanitizedSecretRequestChannels = validateSlackChannelsField.parse(secretRequestChannels);
-      const sanitizedSecretSyncErrorChannels = validateSlackChannelsField.parse(secretSyncErrorChannels);
-
-      const slackIntegration = await slackIntegrationDAL.findByIdWithWorkflowIntegrationDetails(integrationId);
-
-      if (!slackIntegration) {
-        throw new NotFoundError({
-          message: `Slack integration with ID '${integrationId}' not found`
-        });
-      }
-
-      if (slackIntegration.orgId !== actor.org.id) {
-        throw new ForbiddenRequestError({
-          message: "Selected slack integration is not in the same organization"
-        });
-      }
-
-      if (slackIntegration.orgId !== project.orgId) {
-        throw new ForbiddenRequestError({
-          message: "Selected slack integration is not in the same organization"
-        });
-      }
-
-      const updatedWorkflowIntegration = await projectSlackConfigDAL.transaction(async (tx) => {
-        const slackConfig = await projectSlackConfigDAL.findOne(
-          {
-            projectId
-          },
-          tx
-        );
-
-        if (slackConfig) {
-          return projectSlackConfigDAL.updateById(
-            slackConfig.id,
-            {
-              slackIntegrationId: integrationId,
-              isAccessRequestNotificationEnabled,
-              accessRequestChannels: sanitizedAccessRequestChannels,
-              isSecretRequestNotificationEnabled,
-              secretRequestChannels: sanitizedSecretRequestChannels,
-              isSecretSyncErrorNotificationEnabled,
-              secretSyncErrorChannels: sanitizedSecretSyncErrorChannels
-            },
-            tx
-          );
+    if (integration === WorkflowIntegrationProvider.Slack) {
+      const { config } = await projectChatConfigService.update({
+        actor,
+        projectId,
+        provider: WorkflowIntegrationProvider.Slack,
+        settings: {
+          integrationId,
+          isAccessRequestNotificationEnabled,
+          accessRequestChannels,
+          isSecretRequestNotificationEnabled,
+          secretRequestChannels,
+          isSecretSyncErrorNotificationEnabled,
+          secretSyncErrorChannels
         }
-
-        return projectSlackConfigDAL.create(
-          {
-            projectId,
-            slackIntegrationId: integrationId,
-            isAccessRequestNotificationEnabled,
-            accessRequestChannels: sanitizedAccessRequestChannels,
-            isSecretRequestNotificationEnabled,
-            secretRequestChannels: sanitizedSecretRequestChannels,
-            isSecretSyncErrorNotificationEnabled,
-            secretSyncErrorChannels: sanitizedSecretSyncErrorChannels
-          },
-          tx
-        );
       });
+      const record = config.toJSON();
 
       return {
-        ...updatedWorkflowIntegration,
-        accessRequestChannels: sanitizedAccessRequestChannels,
-        secretRequestChannels: sanitizedSecretRequestChannels,
-        secretSyncErrorChannels: sanitizedSecretSyncErrorChannels,
-        integrationId: slackIntegration.id,
-        integration: WorkflowIntegration.SLACK
+        id: record.id,
+        projectId: record.projectId,
+        slackIntegrationId: record.integrationId,
+        isAccessRequestNotificationEnabled: record.isAccessRequestNotificationEnabled,
+        isSecretRequestNotificationEnabled: record.isSecretRequestNotificationEnabled,
+        isSecretSyncErrorNotificationEnabled: record.isSecretSyncErrorNotificationEnabled,
+        accessRequestChannels: record.accessRequestChannels,
+        secretRequestChannels: record.secretRequestChannels,
+        secretSyncErrorChannels: record.secretSyncErrorChannels,
+        integrationId: record.integrationId,
+        integration: WorkflowIntegrationProvider.Slack
       } as const;
     }
-    if (integration === WorkflowIntegration.MICROSOFT_TEAMS) {
-      const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
-
-      permission.assert({ action: ProjectPermissionActions.Edit, subject: ProjectPermissionSub.Settings });
-
-      if (isAccessRequestNotificationEnabled && !accessRequestChannels) {
-        throw new BadRequestError({
-          message: "Access request channels are required when access request notifications are enabled"
-        });
-      }
-
-      if (isSecretRequestNotificationEnabled && !secretRequestChannels) {
-        throw new BadRequestError({
-          message: "Secret request channels are required when secret request notifications are enabled"
-        });
-      }
-
-      if (!secretRequestChannels && !accessRequestChannels) {
-        throw new BadRequestError({
-          message: "At least one of access request channels or secret request channels is required"
-        });
-      }
-
-      const microsoftTeamsIntegration =
-        await microsoftTeamsIntegrationDAL.findByIdWithWorkflowIntegrationDetails(integrationId);
-
-      if (!microsoftTeamsIntegration) {
-        throw new NotFoundError({
-          message: `Microsoft Teams integration with ID '${integrationId}' not found`
-        });
-      }
-
-      if (microsoftTeamsIntegration.status !== WorkflowIntegrationStatus.INSTALLED) {
-        throw new BadRequestError({
-          message: "Microsoft Teams integration is not properly installed in your tenant."
-        });
-      }
-
-      if (microsoftTeamsIntegration.orgId !== actor.org.id) {
-        throw new ForbiddenRequestError({
-          message: "Selected Microsoft Teams integration is not in the same organization"
-        });
-      }
-
-      if (microsoftTeamsIntegration.orgId !== project.orgId) {
-        throw new ForbiddenRequestError({
-          message: "Selected Microsoft Teams integration is not in the same organization"
-        });
-      }
-
-      const sanitizedAccessRequestChannels = validateMicrosoftTeamsChannelsSchema.parse(accessRequestChannels);
-      const sanitizedSecretRequestChannels = validateMicrosoftTeamsChannelsSchema.parse(secretRequestChannels);
-
-      const updatedWorkflowIntegration = await projectMicrosoftTeamsConfigDAL.transaction(async (tx) => {
-        const microsoftTeamsConfig = await projectMicrosoftTeamsConfigDAL.findOne(
-          {
-            projectId
-          },
-          tx
-        );
-
-        if (microsoftTeamsConfig) {
-          return projectMicrosoftTeamsConfigDAL.updateById(
-            microsoftTeamsConfig.id,
-            {
-              microsoftTeamsIntegrationId: integrationId,
-              isAccessRequestNotificationEnabled,
-              accessRequestChannels: sanitizedAccessRequestChannels || {},
-              isSecretRequestNotificationEnabled,
-              secretRequestChannels: sanitizedSecretRequestChannels || {}
-            },
-            tx
-          );
+    if (integration === WorkflowIntegrationProvider.MicrosoftTeams) {
+      const { config } = await projectChatConfigService.update({
+        actor,
+        projectId,
+        provider: WorkflowIntegrationProvider.MicrosoftTeams,
+        settings: {
+          integrationId,
+          isAccessRequestNotificationEnabled,
+          accessRequestChannels,
+          isSecretRequestNotificationEnabled,
+          secretRequestChannels
         }
-
-        return projectMicrosoftTeamsConfigDAL.create(
-          {
-            projectId,
-            microsoftTeamsIntegrationId: integrationId,
-            isAccessRequestNotificationEnabled,
-            accessRequestChannels: sanitizedAccessRequestChannels || {},
-            isSecretRequestNotificationEnabled,
-            secretRequestChannels: sanitizedSecretRequestChannels || {}
-          },
-          tx
-        );
       });
+      const record = config.toJSON();
 
       return {
-        ...updatedWorkflowIntegration,
-        accessRequestChannels: sanitizedAccessRequestChannels,
-        secretRequestChannels: sanitizedSecretRequestChannels,
-        integrationId: microsoftTeamsIntegration.id,
-        integration: WorkflowIntegration.MICROSOFT_TEAMS
+        id: record.id,
+        projectId: record.projectId,
+        microsoftTeamsIntegrationId: record.integrationId,
+        isAccessRequestNotificationEnabled: record.isAccessRequestNotificationEnabled,
+        isSecretRequestNotificationEnabled: record.isSecretRequestNotificationEnabled,
+        accessRequestChannels: record.accessRequestChannels ?? undefined,
+        secretRequestChannels: record.secretRequestChannels ?? undefined,
+        integrationId: record.integrationId,
+        integration: WorkflowIntegrationProvider.MicrosoftTeams
       } as const;
     }
 
@@ -2094,58 +1525,23 @@ export const projectServiceFactory = ({
     integrationId,
     integration
   }: TDeleteProjectWorkflowIntegration) => {
-    const permission = await projectPermissionService.getProjectPermission({ actor, projectId });
-
-    permission.assert({ action: ProjectPermissionActions.Delete, subject: ProjectPermissionSub.Settings });
-
-    if (integration === WorkflowIntegration.SLACK) {
-      const [deletedIntegration] = await projectSlackConfigDAL.delete({
-        projectId,
-        slackIntegrationId: integrationId
+    if (
+      integration !== WorkflowIntegrationProvider.Slack &&
+      integration !== WorkflowIntegrationProvider.MicrosoftTeams
+    ) {
+      throw new BadRequestError({
+        message: `Integration with ID '${integrationId}' not found`
       });
-
-      return deletedIntegration;
     }
 
-    if (integration === WorkflowIntegration.MICROSOFT_TEAMS) {
-      const [deletedIntegration] = await projectMicrosoftTeamsConfigDAL.delete({
-        projectId,
-        microsoftTeamsIntegrationId: integrationId
-      });
-
-      return deletedIntegration;
-    }
-
-    throw new BadRequestError({
-      message: `Integration with ID '${integrationId}' not found`
+    const deleted = await projectChatConfigService.delete({
+      actor,
+      projectId,
+      integrationId,
+      provider: integration
     });
-  };
 
-  const searchProjects = async ({
-    name,
-    offset,
-    actor,
-    limit,
-    type,
-    orderBy,
-    orderDirection,
-    projectIds
-  }: TSearchProjectsDTO) => {
-    // check user belong to org
-    await orgPermissionService.getOrgPermission({ actor });
-
-    return projectDAL.searchProjects({
-      limit,
-      offset,
-      name,
-      type,
-      projectIds,
-      orgId: actor.org.id,
-      actor: actor.principal.type,
-      actorId: actor.principal.id,
-      sortBy: orderBy,
-      sortDir: orderDirection
-    });
+    return { id: deleted.config.toJSON().id };
   };
 
   const requestProjectAccess = async ({ actor, comment, projectId }: TProjectAccessRequestDTO) => {
@@ -2165,6 +1561,12 @@ export const projectServiceFactory = ({
       return null;
     });
     if (projectMember) throw new BadRequestError({ message: "User already has access to the project" });
+
+    if (project.type === ProjectType.SecretManager && !comment?.trim()) {
+      throw new BadRequestError({
+        message: "A justification is required when requesting access to a Secrets Management project."
+      });
+    }
 
     const projectMembers = await projectMembershipDAL.findAllProjectMembers(projectId);
 
@@ -2238,7 +1640,7 @@ export const projectServiceFactory = ({
       comment: comment || null
     });
 
-    await notificationService.createUserNotifications(
+    await inAppNotificationService.createUserNotifications(
       projectMembers
         .filter((member) => member.roles.some((role) => role.role === ProjectMembershipRole.Admin))
         .map((member) => ({
@@ -2292,18 +1694,11 @@ export const projectServiceFactory = ({
   return {
     createProject,
     deleteProject,
-    listDeletedProjects,
     restoreProject,
     permanentlyDeleteProject,
     getProjectNamesByIds,
-    getProjects,
-    getAccessibleProjectsWithSubOrgs,
     updateProject,
     getProjectUpgradeStatus,
-    getAProject,
-    toggleAutoCapitalization,
-    toggleDeleteProtection,
-    updateName,
     upgradeProject,
     listProjectCas,
     listProjectCertificates,
@@ -2315,18 +1710,12 @@ export const projectServiceFactory = ({
     listProjectPkiCollections,
     listProjectCertificateTemplates,
     listProjectPkiSubscribers,
-    updateVersionLimit,
     updateAuditLogsRetention,
-    updateProjectKmsKey,
-    getProjectKmsBackup,
-    loadProjectKmsBackup,
-    getProjectKmsKeys,
     getProjectWorkflowIntegrationConfig,
     updateProjectWorkflowIntegration,
     deleteProjectWorkflowIntegration,
     requestProjectAccess,
     getMyPendingProjectAccessRequests,
-    searchProjects,
     extractProjectIdFromSlug,
     enableSecretBlindIndex,
     getSecretBlindIndexMigrationStatus

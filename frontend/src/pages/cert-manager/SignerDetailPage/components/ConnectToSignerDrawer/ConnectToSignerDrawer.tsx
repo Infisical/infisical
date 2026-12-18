@@ -34,6 +34,7 @@ import {
   SignerPermissionSub,
   useSignerPermission
 } from "@app/context/SignerPermissionContext";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { getAuthToken } from "@app/hooks/api/reactQuery";
 import { TSigner, useExportSignerCertificate } from "@app/hooks/api/signers";
 
@@ -81,7 +82,7 @@ const CommandBlock = ({ snippet }: { snippet: Snippet }) => {
 
   const onCopy = async () => {
     try {
-      await navigator.clipboard.writeText(snippet.code);
+      await copyToClipboard(snippet.code);
       setCopied(true);
     } catch {
       createNotification({ type: "error", text: "Could not copy to clipboard" });

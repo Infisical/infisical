@@ -1,6 +1,7 @@
 export {
   useBulkActOnSecretApprovalRequests,
   usePerformSecretApprovalRequestMerge,
+  useSubmitSecretApprovalAutoApproval,
   useUpdateSecretApprovalRequestStatus,
   useUpdateSecretApprovalReviewStatus
 } from "./mutation";

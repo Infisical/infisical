@@ -1,7 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest } from "@app/config/request";
 import { useOrganization } from "@app/context";
+
+import { fetchUserWorkspaces } from "../projects/queries";
+import { projectKeys } from "../projects/query-keys";
 
 const BASE_URL = "/api/v1/cert-manager/instance";
 
@@ -27,6 +30,30 @@ export const certManagerInstanceKeys = {
 export const fetchCertManagerInstanceState = async () => {
   const { data } = await apiRequest.get<TCertManagerInstanceState>(BASE_URL);
   return data;
+};
+
+export const fetchCertManagerInstanceAndMemberships = async (
+  queryClient: QueryClient,
+  orgId: string,
+  { freshInstance = false }: { freshInstance?: boolean } = {}
+) => {
+  const instanceQuery = {
+    queryKey: certManagerInstanceKeys.state(orgId),
+    queryFn: fetchCertManagerInstanceState
+  };
+  const [instance, memberProjects] = await Promise.all([
+    freshInstance
+      ? queryClient.fetchQuery({ ...instanceQuery, staleTime: 0 })
+      : queryClient.ensureQueryData(instanceQuery),
+    // fetchQuery rather than ensureQueryData: joining a project invalidates this list, and a stale
+    // copy would ignore the instance the user just joined.
+    queryClient.fetchQuery({
+      queryKey: projectKeys.getAllUserProjects(),
+      queryFn: () => fetchUserWorkspaces(),
+      staleTime: 60_000
+    })
+  ]);
+  return { instance, memberProjectIds: memberProjects.map((project) => project.id) };
 };
 
 export const useCertManagerInstanceState = () => {

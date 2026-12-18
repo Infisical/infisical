@@ -11,7 +11,6 @@ import {
   IdCardIcon,
   InboxIcon,
   KeyIcon,
-  KeyRoundIcon,
   LayoutDashboardIcon,
   MoonIcon,
   SearchIcon,
@@ -32,11 +31,6 @@ import {
   type GlobalCommandMenuSearchStatus
 } from "@app/components/v3/generic/Command";
 import { OrgIcon, ProjectIcon, SubOrgIcon } from "@app/components/v3/platform/ScopeIcons";
-import {
-  type Theme,
-  type ThemeChangeSource,
-  useTheme
-} from "@app/components/v3/platform/ThemeProvider";
 import {
   OrgPermissionActions,
   OrgPermissionAuditLogsActions,
@@ -65,6 +59,7 @@ import {
   ProjectPermissionSecretScanningFindingActions,
   ProjectPermissionSecretSyncActions
 } from "@app/context/ProjectPermissionContext/types";
+import { type Theme, type ThemeChangeSource, useTheme } from "@app/context/ThemeContext";
 import { setCertManagerActiveProjectCookie } from "@app/helpers/certManagerActiveProject";
 import { getOrganizationSwitchDestination } from "@app/helpers/organizationSwitch";
 import { getProjectDisplayName, getProjectLucideIcon, getProjectTitle } from "@app/helpers/project";
@@ -119,7 +114,8 @@ const projectIconClassNames: Record<ProjectType, string> = {
   [ProjectType.KMS]: "text-product-kms",
   [ProjectType.SecretScanning]: "text-product-ss",
   [ProjectType.PAM]: "text-product-pam",
-  [ProjectType.AgentVault]: "text-product-av"
+  [ProjectType.AgentVault]: "text-product-av",
+  [ProjectType.InfraManager]: "text-product-iac"
 };
 
 const NavigationCommandMenu = ({
@@ -433,15 +429,6 @@ const getAccountItems = (navigate: ReturnType<typeof useNavigate>): GlobalComman
     priority: 5,
     onSelect: () =>
       navigate({ to: "/personal-settings", search: { selectedTab: "authentication" } })
-  },
-  {
-    id: "account-api-keys",
-    label: "API Keys",
-    breadcrumb: "Account / Personal Settings",
-    icon: KeyRoundIcon,
-    keywords: ["tokens"],
-    priority: 5,
-    onSelect: () => navigate({ to: "/personal-settings", search: { selectedTab: "api-keys" } })
   }
 ];
 
@@ -752,7 +739,8 @@ const getProjectLandingItem = ({
       [ProjectType.KMS]: { label: "Overview", icon: KeyIcon },
       [ProjectType.SecretScanning]: { label: "Data Sources", icon: DatabaseIcon },
       [ProjectType.PAM]: { label: "Accounts", icon: FolderOpenIcon },
-      [ProjectType.AgentVault]: { label: "Sessions", icon: IdCardIcon }
+      [ProjectType.AgentVault]: { label: "Sessions", icon: IdCardIcon },
+      [ProjectType.InfraManager]: { label: "Overview", icon: LayoutDashboardIcon }
     };
 
   return {

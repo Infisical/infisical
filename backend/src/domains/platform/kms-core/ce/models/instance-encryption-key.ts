@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { isBase64 } from "@app/lib/base64";
 import { symmetricCipherService, SymmetricKeyAlgorithm } from "@app/lib/crypto/cipher";
+import { isBase64EncryptionKey } from "@app/lib/crypto/encryption-key-format";
 
 import { RootKey } from "./root-key";
 
@@ -29,21 +30,22 @@ export class InstanceEncryptionKey {
       });
     }
 
-    const isUtf8Key = Boolean(env.ENCRYPTION_KEY);
+    // A base64 256-bit ENCRYPTION_KEY is read as base64 even when the env reaching here was not relabelled (scripts,
+    // tests), so it resolves to the bytes a booting instance resolves.
+    const isUtf8Key = Boolean(env.ENCRYPTION_KEY) && !isBase64EncryptionKey(env.ENCRYPTION_KEY);
     const buffer = Buffer.from(encryptionKey, isUtf8Key ? "utf8" : "base64");
     if (buffer.length !== 32) {
       throw new RuleViolationError({
-        message: `The configured encryption key resolves to ${buffer.length} bytes, but 32 are required. Generate one with '${
-          isUtf8Key ? "openssl rand -hex 16" : "openssl rand -base64 32"
-        }'.`
+        message: `The configured encryption key resolves to ${buffer.length} bytes, but 32 are required. Generate a 256-bit key with 'openssl rand -base64 32'.`
       });
     }
 
     return new InstanceEncryptionKey(buffer);
   }
 
-  static fromRotationValue(value: string, isFipsEnabled: boolean): InstanceEncryptionKey {
-    return InstanceEncryptionKey.fromEnv(isFipsEnabled ? { ROOT_ENCRYPTION_KEY: value } : { ENCRYPTION_KEY: value });
+  // The operator sets the value as ENCRYPTION_KEY in every mode.
+  static fromRotationValue(value: string): InstanceEncryptionKey {
+    return InstanceEncryptionKey.fromEnv({ ENCRYPTION_KEY: value });
   }
 
   static assertConfigured(env: TInstanceEncryptionKeyEnv, isFipsEnabled: boolean): void {

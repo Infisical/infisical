@@ -10,13 +10,22 @@ import { BadRequestError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { secretsLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { getClientDisconnectSignal } from "@app/server/lib/client-disconnect";
-import { BaseSecretNameSchema, SecretNameSchema } from "@app/server/lib/schemas";
+import {
+  BaseSecretNameSchema,
+  SECRET_COMMENT_MAX_LENGTH,
+  SECRET_COMMENT_TOO_LONG,
+  SecretNameSchema
+} from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { getUserAgentType } from "@app/server/plugins/audit-log";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { fastJsonSerializerCompiler } from "@app/server/plugins/fastify-zod";
-import { ResourceMetadataWithEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
-import { SecretUpdateMode } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
+import { countReturnedSecrets, secretImportSearchSlot } from "@app/server/plugins/secrets-org-budget";
+import {
+  ResourceMetadataWithEncryptionSchema,
+  SecretMetadataInputSchema
+} from "@app/services/resource-metadata/resource-metadata-schema";
+import { limitSecretBatchSize, SecretUpdateMode } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
 import {
   PersonalOverridesBehavior,
   SecretImportReferencesBehavior,
@@ -324,6 +333,8 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
 
       if (!workspaceId || !environment) throw new BadRequestError({ message: "Missing project id or environment" });
 
+      const orgBudget = server.secretsOrgBudget(req, reply);
+      const readSlot = server.secretReadSlot(req, reply);
       const result = await server.services.secret.getSecretsRaw({
         secretImportReferencesBehavior: SecretImportReferencesBehavior.SourceEnvironment,
         personalOverridesBehavior: PersonalOverridesBehavior.IncludeAll,
@@ -338,10 +349,16 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
         recursive: req.query.recursive,
         tagSlugs: req.query.tagSlugs,
         ifNoneMatch: req.headers["if-none-match"],
-        abortSignal: getClientDisconnectSignal(reply)
+        abortSignal: getClientDisconnectSignal(reply),
+        // The service takes the slot only after its ETag check, so a 304 is never refused for a spent budget.
+        secretReadSlot: async (work, opts) => {
+          await orgBudget.check();
+          return readSlot(work, opts);
+        }
       });
 
       const { secrets, imports, etag, notModified } = result;
+      orgBudget.charge(countReturnedSecrets({ secrets, imports }));
 
       // Recorded before the 304 return: a client polling with an ETag is still using the secrets it holds.
       if (req.query.viewSecretValue) {
@@ -497,7 +514,7 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
       AuthMode.IDENTITY_ACCESS_TOKEN,
       AuthMode.OAUTH
     ]),
-    handler: async (req) => {
+    handler: async (req, reply) => {
       const { workspaceSlug } = req.query;
       let { secretPath, environment, workspaceId } = req.query;
       if (req.auth.actorType === ActorType.SERVICE) {
@@ -524,6 +541,7 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
       }
 
       const secret = await server.services.secret.getSecretByNameRaw({
+        secretReadSlot: secretImportSearchSlot(server.secretsOrgBudget(req, reply), server.secretReadSlot(req, reply)),
         actor: req.actor,
         expandSecretReferences: req.query.expandSecretReferences,
         environment,
@@ -620,8 +638,14 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
           .string()
           .transform((val) => (val.at(-1) === "\n" ? `${val.trim()}\n` : val.trim()))
           .describe(RAW_SECRETS.CREATE.secretValue),
-        secretComment: z.string().trim().optional().default("").describe(RAW_SECRETS.CREATE.secretComment),
-        secretMetadata: ResourceMetadataWithEncryptionSchema.optional(),
+        secretComment: z
+          .string()
+          .trim()
+          .max(SECRET_COMMENT_MAX_LENGTH, SECRET_COMMENT_TOO_LONG)
+          .optional()
+          .default("")
+          .describe(RAW_SECRETS.CREATE.secretComment),
+        secretMetadata: SecretMetadataInputSchema.optional(),
         tagIds: z.string().array().optional().describe(RAW_SECRETS.CREATE.tagIds),
         skipMultilineEncoding: z.boolean().nullish().describe(RAW_SECRETS.CREATE.skipMultilineEncoding),
         type: z.nativeEnum(SecretType).default(SecretType.Shared).describe(RAW_SECRETS.CREATE.type),
@@ -775,7 +799,7 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
         type: z.nativeEnum(SecretType).default(SecretType.Shared).describe(RAW_SECRETS.UPDATE.type),
         tagIds: z.string().array().optional().describe(RAW_SECRETS.UPDATE.tagIds),
         metadata: z.record(z.string()).optional(),
-        secretMetadata: ResourceMetadataWithEncryptionSchema.optional(),
+        secretMetadata: SecretMetadataInputSchema.optional(),
         secretReminderNote: z
           .string()
           .max(1024, "Secret reminder note cannot exceed 1024 characters")
@@ -794,7 +818,11 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
           .optional()
           .describe(RAW_SECRETS.UPDATE.secretReminderRecipients),
         newSecretName: SecretNameSchema.optional().describe(RAW_SECRETS.UPDATE.newSecretName),
-        secretComment: z.string().optional().describe(RAW_SECRETS.UPDATE.secretComment)
+        secretComment: z
+          .string()
+          .max(SECRET_COMMENT_MAX_LENGTH, SECRET_COMMENT_TOO_LONG)
+          .optional()
+          .describe(RAW_SECRETS.UPDATE.secretComment)
       }),
       response: {
         200: z.union([
@@ -1082,15 +1110,19 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
       AuthMode.IDENTITY_ACCESS_TOKEN,
       AuthMode.OAUTH
     ]),
-    handler: async (req) => {
+    handler: async (req, reply) => {
+      const orgBudget = server.secretsOrgBudget(req, reply);
+      await orgBudget.check();
       const { secrets, imports } = await server.services.secret.getSecrets({
         actor: req.actor,
         environment: req.query.environment,
         projectId: req.query.workspaceId,
         path: req.query.secretPath,
         includeImports: req.query.include_imports,
-        recursive: req.query.recursive
+        recursive: req.query.recursive,
+        secretReadSlot: server.secretReadSlot(req, reply)
       });
+      orgBudget.charge(countReturnedSecrets({ secrets, imports }));
 
       await server.services.auditLog.createAuditLog({
         projectId: req.query.workspaceId,
@@ -1176,8 +1208,9 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
       AuthMode.IDENTITY_ACCESS_TOKEN,
       AuthMode.OAUTH
     ]),
-    handler: async (req) => {
+    handler: async (req, reply) => {
       const secret = await server.services.secret.getSecretByName({
+        secretReadSlot: secretImportSearchSlot(server.secretsOrgBudget(req, reply), server.secretReadSlot(req, reply)),
         actor: req.actor,
         environment: req.query.environment,
         projectId: req.query.workspaceId,
@@ -1667,23 +1700,25 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
         workspaceId: z.string().trim(),
         environment: z.string().trim(),
         secretPath: z.string().trim().default("/").transform(removeTrailingSlash),
-        secrets: z
-          .object({
-            secretName: z.string().trim(),
-            secretKeyCiphertext: z.string().trim(),
-            secretKeyIV: z.string().trim(),
-            secretKeyTag: z.string().trim(),
-            secretValueCiphertext: z.string().trim(),
-            secretValueIV: z.string().trim(),
-            secretValueTag: z.string().trim(),
-            secretCommentCiphertext: z.string().trim().optional(),
-            secretCommentIV: z.string().trim().optional(),
-            secretCommentTag: z.string().trim().optional(),
-            metadata: z.record(z.string()).optional(),
-            skipMultilineEncoding: z.boolean().optional()
-          })
-          .array()
-          .min(1)
+        secrets: limitSecretBatchSize(
+          z
+            .object({
+              secretName: z.string().trim(),
+              secretKeyCiphertext: z.string().trim(),
+              secretKeyIV: z.string().trim(),
+              secretKeyTag: z.string().trim(),
+              secretValueCiphertext: z.string().trim(),
+              secretValueIV: z.string().trim(),
+              secretValueTag: z.string().trim(),
+              secretCommentCiphertext: z.string().trim().optional(),
+              secretCommentIV: z.string().trim().optional(),
+              secretCommentTag: z.string().trim().optional(),
+              metadata: z.record(z.string()).optional(),
+              skipMultilineEncoding: z.boolean().optional()
+            })
+            .array()
+            .min(1)
+        )
       }),
       response: {
         200: z.union([
@@ -1769,24 +1804,26 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
         workspaceId: z.string().trim(),
         environment: z.string().trim(),
         secretPath: z.string().trim().default("/").transform(removeTrailingSlash),
-        secrets: z
-          .object({
-            secretName: z.string().trim(),
-            type: z.nativeEnum(SecretType).default(SecretType.Shared),
-            secretValueCiphertext: z.string().trim(),
-            secretValueIV: z.string().trim(),
-            secretValueTag: z.string().trim(),
-            secretKeyCiphertext: z.string().trim(),
-            secretKeyIV: z.string().trim(),
-            secretKeyTag: z.string().trim(),
-            secretCommentCiphertext: z.string().trim().optional(),
-            secretCommentIV: z.string().trim().optional(),
-            secretCommentTag: z.string().trim().optional(),
-            skipMultilineEncoding: z.boolean().optional(),
-            tags: z.string().array().optional()
-          })
-          .array()
-          .min(1)
+        secrets: limitSecretBatchSize(
+          z
+            .object({
+              secretName: z.string().trim(),
+              type: z.nativeEnum(SecretType).default(SecretType.Shared),
+              secretValueCiphertext: z.string().trim(),
+              secretValueIV: z.string().trim(),
+              secretValueTag: z.string().trim(),
+              secretKeyCiphertext: z.string().trim(),
+              secretKeyIV: z.string().trim(),
+              secretKeyTag: z.string().trim(),
+              secretCommentCiphertext: z.string().trim().optional(),
+              secretCommentIV: z.string().trim().optional(),
+              secretCommentTag: z.string().trim().optional(),
+              skipMultilineEncoding: z.boolean().optional(),
+              tags: z.string().array().optional()
+            })
+            .array()
+            .min(1)
+        )
       }),
       response: {
         200: z.union([
@@ -1979,21 +2016,29 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
           .default("/")
           .transform(removeTrailingSlash)
           .describe(RAW_SECRETS.CREATE.secretPath),
-        secrets: z
-          .object({
-            secretKey: SecretNameSchema.describe(RAW_SECRETS.CREATE.secretName),
-            secretValue: z
-              .string()
-              .transform((val) => (val.at(-1) === "\n" ? `${val.trim()}\n` : val.trim()))
-              .describe(RAW_SECRETS.CREATE.secretValue),
-            secretComment: z.string().trim().optional().default("").describe(RAW_SECRETS.CREATE.secretComment),
-            skipMultilineEncoding: z.boolean().nullish().describe(RAW_SECRETS.CREATE.skipMultilineEncoding),
-            metadata: z.record(z.string()).optional(),
-            secretMetadata: ResourceMetadataWithEncryptionSchema.optional(),
-            tagIds: z.string().array().optional().describe(RAW_SECRETS.CREATE.tagIds)
-          })
-          .array()
-          .min(1)
+        secrets: limitSecretBatchSize(
+          z
+            .object({
+              secretKey: SecretNameSchema.describe(RAW_SECRETS.CREATE.secretName),
+              secretValue: z
+                .string()
+                .transform((val) => (val.at(-1) === "\n" ? `${val.trim()}\n` : val.trim()))
+                .describe(RAW_SECRETS.CREATE.secretValue),
+              secretComment: z
+                .string()
+                .trim()
+                .max(SECRET_COMMENT_MAX_LENGTH, SECRET_COMMENT_TOO_LONG)
+                .optional()
+                .default("")
+                .describe(RAW_SECRETS.CREATE.secretComment),
+              skipMultilineEncoding: z.boolean().nullish().describe(RAW_SECRETS.CREATE.skipMultilineEncoding),
+              metadata: z.record(z.string()).optional(),
+              secretMetadata: SecretMetadataInputSchema.optional(),
+              tagIds: z.string().array().optional().describe(RAW_SECRETS.CREATE.tagIds)
+            })
+            .array()
+            .min(1)
+        )
       }),
       response: {
         200: z.union([
@@ -2121,39 +2166,46 @@ export const registerDeprecatedSecretRouter = async (server: FastifyZodProvider)
           .optional()
           .default(SecretUpdateMode.FailOnNotFound)
           .describe(RAW_SECRETS.UPDATE.mode),
-        secrets: z
-          .object({
-            secretKey: SecretNameSchema.describe(RAW_SECRETS.UPDATE.secretName),
-            secretValue: z
-              .string()
-              .transform((val) => (val.at(-1) === "\n" ? `${val.trim()}\n` : val.trim()))
-              .optional()
-              .describe(RAW_SECRETS.UPDATE.secretValue),
-            secretPath: z
-              .string()
-              .trim()
-              .transform(removeTrailingSlash)
-              .optional()
-              .describe(RAW_SECRETS.UPDATE.secretPath),
-            secretComment: z.string().trim().optional().describe(RAW_SECRETS.UPDATE.secretComment),
-            skipMultilineEncoding: z.boolean().optional().describe(RAW_SECRETS.UPDATE.skipMultilineEncoding),
-            newSecretName: SecretNameSchema.optional().describe(RAW_SECRETS.UPDATE.newSecretName),
-            tagIds: z.string().array().optional().describe(RAW_SECRETS.UPDATE.tagIds),
-            secretReminderNote: z
-              .string()
-              .max(1024, "Secret reminder note cannot exceed 1024 characters")
-              .optional()
-              .nullable()
-              .describe(RAW_SECRETS.UPDATE.secretReminderNote),
-            secretMetadata: ResourceMetadataWithEncryptionSchema.optional(),
-            secretReminderRepeatDays: z
-              .number()
-              .optional()
-              .nullable()
-              .describe(RAW_SECRETS.UPDATE.secretReminderRepeatDays)
-          })
-          .array()
-          .min(1)
+        secrets: limitSecretBatchSize(
+          z
+            .object({
+              secretKey: SecretNameSchema.describe(RAW_SECRETS.UPDATE.secretName),
+              secretValue: z
+                .string()
+                .transform((val) => (val.at(-1) === "\n" ? `${val.trim()}\n` : val.trim()))
+                .optional()
+                .describe(RAW_SECRETS.UPDATE.secretValue),
+              secretPath: z
+                .string()
+                .trim()
+                .transform(removeTrailingSlash)
+                .optional()
+                .describe(RAW_SECRETS.UPDATE.secretPath),
+              secretComment: z
+                .string()
+                .trim()
+                .max(SECRET_COMMENT_MAX_LENGTH, SECRET_COMMENT_TOO_LONG)
+                .optional()
+                .describe(RAW_SECRETS.UPDATE.secretComment),
+              skipMultilineEncoding: z.boolean().optional().describe(RAW_SECRETS.UPDATE.skipMultilineEncoding),
+              newSecretName: SecretNameSchema.optional().describe(RAW_SECRETS.UPDATE.newSecretName),
+              tagIds: z.string().array().optional().describe(RAW_SECRETS.UPDATE.tagIds),
+              secretReminderNote: z
+                .string()
+                .max(1024, "Secret reminder note cannot exceed 1024 characters")
+                .optional()
+                .nullable()
+                .describe(RAW_SECRETS.UPDATE.secretReminderNote),
+              secretMetadata: SecretMetadataInputSchema.optional(),
+              secretReminderRepeatDays: z
+                .number()
+                .optional()
+                .nullable()
+                .describe(RAW_SECRETS.UPDATE.secretReminderRepeatDays)
+            })
+            .array()
+            .min(1)
+        )
       }),
       response: {
         200: z.union([

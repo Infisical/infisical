@@ -1,0 +1,75 @@
+---
+title: "Client and authentication"
+description: "Configure the C++ SDK client and log in to Infisical."
+---
+
+Every call to Infisical goes through an `Infisical::InfisicalClient`. The client logs in as a [machine identity](/documentation/platform/identities/machine-identities) when you create it, and then uses the access token it got for every request. The SDK can log in only with [Universal Auth](/documentation/platform/identities/universal-auth).
+
+## Create a client
+
+Build the client's configuration with `ConfigBuilder`, with the URL of your Infisical instance in `withHostUrl` and the machine identity's credentials in `withAuthentication`.
+
+<CodeGroup>
+```cpp US Cloud
+#include <libinfisical/InfisicalClient.h>
+
+Infisical::InfisicalClient client(
+    Infisical::ConfigBuilder()
+        .withHostUrl("https://app.infisical.com")
+        .withAuthentication(
+            Infisical::AuthenticationBuilder()
+                .withUniversalAuth("<client-id>", "<client-secret>")
+                .build())
+        .build());
+```
+
+```cpp EU Cloud
+#include <libinfisical/InfisicalClient.h>
+
+Infisical::InfisicalClient client(
+    Infisical::ConfigBuilder()
+        .withHostUrl("https://eu.infisical.com")
+        .withAuthentication(
+            Infisical::AuthenticationBuilder()
+                .withUniversalAuth("<client-id>", "<client-secret>")
+                .build())
+        .build());
+```
+
+```cpp Self-hosted
+#include <libinfisical/InfisicalClient.h>
+
+Infisical::InfisicalClient client(
+    Infisical::ConfigBuilder()
+        .withHostUrl("<your-instance-url>")
+        .withAuthentication(
+            Infisical::AuthenticationBuilder()
+                .withUniversalAuth("<client-id>", "<client-secret>")
+                .build())
+        .build());
+```
+</CodeGroup>
+
+If the client can't log in, its constructor throws an [`InfisicalError`](/sdks/languages/cpp/errors).
+
+**Parameters:**
+
+<ResponseField name="withHostUrl" type="std::string" required>
+  The URL of your Infisical instance.
+</ResponseField>
+
+<ResponseField name="withAuthentication" type="Infisical::Authentication" required>
+  The credentials to log in with, from `AuthenticationBuilder`.
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="withUniversalAuth(clientId, clientSecret)" type="std::string, std::string">
+      The machine identity's client ID and client secret.
+    </ResponseField>
+    <ResponseField name="withUniversalAuth()" type="none">
+      Reads the client ID and client secret from the `INFISICAL_MACHINE_IDENTITY_CLIENT_ID` and `INFISICAL_MACHINE_IDENTITY_CLIENT_SECRET` environment variables. Set both before you call `withUniversalAuth()`, because the program fails if either is missing.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Token lifetime
+
+The client doesn't renew its access token. If your application runs longer than the token lasts, create a new client before the token expires. The token lasts as long as the **Access Token TTL** of the machine identity's Universal Auth settings.

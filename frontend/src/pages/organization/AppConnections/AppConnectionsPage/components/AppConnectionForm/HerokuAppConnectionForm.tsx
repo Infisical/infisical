@@ -36,35 +36,16 @@ import {
   HerokuConnectionMethod,
   THerokuConnection
 } from "@app/hooks/api/appConnections/types/heroku-connection";
+import { herokuConnectionFormSchema as formSchema } from "@app/lib/schemas/app-connections";
 
 import { useAppConnectionForm, useAppConnectionFormDirtyState } from "./AppConnectionFormContext";
-import {
-  genericAppConnectionFieldsSchema,
-  GenericAppConnectionsFields
-} from "./GenericAppConnectionFields";
+import { GenericAppConnectionsFields } from "./GenericAppConnectionFields";
 
 type Props = {
   appConnection?: THerokuConnection;
   onSubmit: (formData: FormData) => Promise<void>;
   projectId: string | undefined | null;
 };
-
-const formSchema = z.discriminatedUnion("method", [
-  genericAppConnectionFieldsSchema.extend({
-    app: z.literal(AppConnection.Heroku),
-    method: z.literal(HerokuConnectionMethod.AuthToken),
-    credentials: z.object({
-      authToken: z.string().min(1, "Auth token is required")
-    })
-  }),
-  genericAppConnectionFieldsSchema.extend({
-    app: z.literal(AppConnection.Heroku),
-    method: z.literal(HerokuConnectionMethod.OAuth),
-    credentials: z.object({
-      code: z.string().min(1, "Code is required")
-    })
-  })
-]);
 
 type FormData = z.infer<typeof formSchema>;
 
@@ -264,6 +245,14 @@ export const HerokuConnectionForm = ({ appConnection, onSubmit: formSubmit, proj
 
         <SheetFooter className="sticky bottom-0 -mx-4 items-center border-t bg-popover">
           <Button
+            type="button"
+            variant="ghost"
+            onClick={onCancel}
+            isDisabled={isSubmitting || isRedirecting}
+          >
+            Cancel
+          </Button>
+          <Button
             type="submit"
             variant={scopeVariant}
             isPending={isSubmitting || isRedirecting}
@@ -279,14 +268,6 @@ export const HerokuConnectionForm = ({ appConnection, onSubmit: formSubmit, proj
               : isUpdate
                 ? "Reconnect to Heroku"
                 : "Connect to Heroku"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onCancel}
-            isDisabled={isSubmitting || isRedirecting}
-          >
-            Cancel
           </Button>
         </SheetFooter>
       </form>

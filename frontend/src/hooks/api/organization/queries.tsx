@@ -170,6 +170,7 @@ export const useUpdateOrg = () => {
       blockDuplicateSecretSyncDestinations,
       allowCrossProjectSecretSharing,
       requireGatewayPools,
+      mcpEnabled,
       secretShareBrandConfig
     }) => {
       return apiRequest.patch(`/api/v1/organization/${orgId}`, {
@@ -191,6 +192,7 @@ export const useUpdateOrg = () => {
         blockDuplicateSecretSyncDestinations,
         allowCrossProjectSecretSharing,
         requireGatewayPools,
+        mcpEnabled,
         secretShareBrandConfig
       });
     },
@@ -369,7 +371,8 @@ export const useSearchOrganizationGroups = ({
   search,
   roles,
   orderBy,
-  orderDirection
+  orderDirection,
+  enabled = true
 }: {
   organizationId: string;
   offset?: number;
@@ -378,6 +381,7 @@ export const useSearchOrganizationGroups = ({
   roles?: string[];
   orderBy?: string;
   orderDirection?: string;
+  enabled?: boolean;
 }) => {
   return useQuery({
     queryKey: organizationKeys.getOrgGroupsWithParams(organizationId, {
@@ -388,7 +392,7 @@ export const useSearchOrganizationGroups = ({
       orderBy,
       orderDirection
     }),
-    enabled: Boolean(organizationId),
+    enabled: Boolean(organizationId) && enabled,
     placeholderData: (prev) => prev,
     queryFn: async () => {
       const {
@@ -448,12 +452,16 @@ export const useGetAvailableOrgUsers = (enabled = true) =>
     enabled
   });
 
-export const useGetOrgProductStats = (orgId: string) =>
+export const useGetOrgProductStats = (
+  orgId: string,
+  options?: { enabled?: boolean; staleTime?: number }
+) =>
   useQuery({
     queryKey: organizationKeys.getOrgProductStats(orgId),
     queryFn: async () => {
       const { data } = await apiRequest.get<TOrgProductStats>("/api/v1/organization/product-stats");
       return data;
     },
-    enabled: Boolean(orgId)
+    enabled: Boolean(orgId) && (options?.enabled ?? true),
+    ...(options?.staleTime !== undefined && { staleTime: options.staleTime })
   });

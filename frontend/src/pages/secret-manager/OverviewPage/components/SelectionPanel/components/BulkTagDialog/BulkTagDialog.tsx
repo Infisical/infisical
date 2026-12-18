@@ -21,8 +21,14 @@ import {
   FieldLabel,
   Toggle
 } from "@app/components/v3";
-import { ProjectPermissionActions, ProjectPermissionSub, useProjectPermission } from "@app/context";
+import {
+  ProjectPermissionActions,
+  ProjectPermissionSub,
+  useProjectPermission,
+  useServerConfig
+} from "@app/context";
 import { ProjectPermissionSecretActions } from "@app/context/ProjectPermissionContext/types";
+import { chunkByCount } from "@app/helpers/parseNestedJson";
 import { useCreateWsTag, useGetWsTags, useUpdateSecretBatch } from "@app/hooks/api";
 import { ProjectEnv } from "@app/hooks/api/projects/types";
 import { SecretType, SecretV3RawSanitized } from "@app/hooks/api/secrets/types";
@@ -64,6 +70,9 @@ const BulkTagDialogContent = ({
   onClose
 }: ContentProps) => {
   const { permission } = useProjectPermission();
+  const {
+    config: { maxSecretsPerBatchRequest }
+  } = useServerConfig();
   const { mutateAsync: updateSecretBatch } = useUpdateSecretBatch();
   const { mutateAsync: createWsTag } = useCreateWsTag();
 
@@ -186,17 +195,20 @@ const BulkTagDialogContent = ({
             };
           });
 
-          const result = await updateSecretBatch({
-            projectId,
-            environment: envSlug,
-            secretPath,
-            secrets: secretUpdates
-          });
+          for (const chunk of chunkByCount(secretUpdates, maxSecretsPerBatchRequest)) {
+            // eslint-disable-next-line no-await-in-loop
+            const result = await updateSecretBatch({
+              projectId,
+              environment: envSlug,
+              secretPath,
+              secrets: chunk
+            });
 
-          if (result && "approval" in result) {
-            hasApprovalRequest = true;
-          } else {
-            hasDirectUpdate = true;
+            if (result && "approval" in result) {
+              hasApprovalRequest = true;
+            } else {
+              hasDirectUpdate = true;
+            }
           }
 
           return { environment: envSlug };
@@ -259,7 +271,9 @@ const BulkTagDialogContent = ({
         <DialogTitle>Bulk Tag Secrets</DialogTitle>
         <DialogDescription>
           Apply tags to {selectedSecretCount} selected secret{selectedSecretCount !== 1 ? "s" : ""}{" "}
-          across all environments.
+          {visibleEnvs.length === 1
+            ? `in ${visibleEnvs[0].name}.`
+            : "in each environment marked Tag below."}
         </DialogDescription>
       </DialogHeader>
       {selectedResources.length > 0 && (

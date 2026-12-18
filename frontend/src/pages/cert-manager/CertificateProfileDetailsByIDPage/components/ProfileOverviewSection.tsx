@@ -10,6 +10,7 @@ import {
   Trash2Icon
 } from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Badge,
@@ -121,8 +122,8 @@ export const ProfileOverviewSection = ({ profile, onEdit, onDelete, backContext 
                     variant="ghost"
                     size="xs"
                     aria-label="Copy profile ID"
-                    onClick={() => {
-                      navigator.clipboard.writeText(profile.id);
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(profile.id))) return;
                       setCopyTextId("Copied");
                     }}
                   >

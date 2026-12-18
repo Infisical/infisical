@@ -9,7 +9,7 @@ import {
   TrashIcon
 } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import { SecretScanningScanStatusBadge } from "@app/components/secret-scanning";
 import {
@@ -115,8 +115,8 @@ export const SecretScanningResourceRow = ({ resource, dataSource }: Props) => {
     });
   };
 
-  const handleCopyId = () => {
-    navigator.clipboard.writeText(id);
+  const handleCopyId = async () => {
+    if (!(await copyToClipboardOrNotify(id))) return;
     createNotification({ text: "Resource ID copied to clipboard", type: "info" });
   };
 
@@ -218,7 +218,8 @@ export const SecretScanningResourceRow = ({ resource, dataSource }: Props) => {
               <AlertDialogTitle>Remove {name}?</AlertDialogTitle>
               <AlertDialogDescription>
                 This {resourceDetails.singularNoun} won&apos;t be scanned anymore, and its scans and
-                findings are permanently deleted.
+                the secrets found in it are permanently deleted. A secret also found elsewhere keeps
+                its other locations.
                 {dataSource.isDiscoveryEnabled &&
                   " Discovery is on, so it's added back the next time someone pushes to it."}
               </AlertDialogDescription>

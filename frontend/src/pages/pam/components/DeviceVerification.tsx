@@ -1,0 +1,237 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CheckCircle2, RefreshCw, ShieldAlert, TerminalSquare } from "lucide-react";
+
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Button,
+  CopyButton,
+  Spinner
+} from "@app/components/v3";
+import {
+  fetchPamDeviceVerification,
+  PamAccessType,
+  PamDeviceVerificationStatus,
+  TPamDeviceVerification,
+  TPamDeviceVerificationTicket,
+  useStartPamDeviceVerification
+} from "@app/hooks/api/pam";
+
+const POLL_INTERVAL_MS = 2500;
+const MAX_POLL_FAILURES = 3;
+// Matches how long the server accepts a passed check
+const CHECK_VALIDITY_MS = 5 * 60 * 1000;
+
+type Props = {
+  accountId: string;
+  onVerified: (verificationId: string) => void;
+  onExpired?: () => void;
+  autoStart?: boolean;
+  accessType?: PamAccessType;
+  forRequest?: boolean;
+};
+
+export const DeviceVerification = ({
+  accountId,
+  onVerified,
+  onExpired,
+  autoStart,
+  accessType,
+  forRequest
+}: Props) => {
+  const startVerification = useStartPamDeviceVerification();
+  const [ticket, setTicket] = useState<TPamDeviceVerificationTicket | null>(null);
+  const [result, setResult] = useState<TPamDeviceVerification | null>(null);
+  const [isStale, setIsStale] = useState(false);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const staleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onExpiredRef = useRef(onExpired);
+  onExpiredRef.current = onExpired;
+  // Bumped on every start and unmount so a poll from an earlier attempt can't overwrite the current one.
+  const attemptRef = useRef(0);
+  const onVerifiedRef = useRef(onVerified);
+  onVerifiedRef.current = onVerified;
+
+  const stopPolling = () => {
+    attemptRef.current += 1;
+    if (pollRef.current) clearInterval(pollRef.current);
+    pollRef.current = null;
+    if (staleTimerRef.current) clearTimeout(staleTimerRef.current);
+    staleTimerRef.current = null;
+  };
+
+  const start = useCallback(async () => {
+    stopPolling();
+    const attempt = attemptRef.current;
+    setResult(null);
+    setIsStale(false);
+    let next: TPamDeviceVerificationTicket;
+    try {
+      next = await startVerification.mutateAsync({
+        accountId,
+        accessType,
+        forRequest
+      });
+    } catch {
+      setTicket(null);
+      return;
+    }
+    if (attempt !== attemptRef.current) return;
+    setTicket(next);
+    let failures = 0;
+    const handle = setInterval(async () => {
+      if (attempt !== attemptRef.current) {
+        clearInterval(handle);
+        return;
+      }
+      try {
+        const verification = await fetchPamDeviceVerification(next.id);
+        failures = 0;
+        if (attempt !== attemptRef.current) return;
+        if (verification.status === PamDeviceVerificationStatus.Pending) return;
+        stopPolling();
+        setResult(verification);
+        if (verification.status === PamDeviceVerificationStatus.Passed) {
+          const validForMs =
+            verification.validForSeconds !== undefined
+              ? verification.validForSeconds * 1000
+              : CHECK_VALIDITY_MS;
+          if (validForMs <= 0) {
+            setIsStale(true);
+            return;
+          }
+          onVerifiedRef.current(verification.id);
+          staleTimerRef.current = setTimeout(() => {
+            setIsStale(true);
+            onExpiredRef.current?.();
+          }, validForMs);
+        }
+      } catch {
+        failures += 1;
+        if (attempt !== attemptRef.current || failures < MAX_POLL_FAILURES) return;
+        stopPolling();
+        setResult({ id: next.id, status: PamDeviceVerificationStatus.Error });
+      }
+    }, POLL_INTERVAL_MS);
+    pollRef.current = handle;
+  }, [accountId, accessType, forRequest]);
+
+  useEffect(() => {
+    if (autoStart) start();
+    return stopPolling;
+  }, []);
+
+  if (!ticket) {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-muted">
+          You&apos;ll run one Infisical CLI command on this device to check it.
+        </p>
+        <Button variant="pam" isFullWidth isPending={startVerification.isPending} onClick={start}>
+          <TerminalSquare className="mr-1.5 size-4" />
+          Verify Device
+        </Button>
+      </div>
+    );
+  }
+
+  if (!result) {
+    const command = `infisical pam verify-device ${ticket.code} --domain '${window.location.origin}'`;
+    return (
+      <div className="flex flex-col gap-3">
+        <span className="text-sm text-foreground">Run this command on this device</span>
+        <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-container px-4 py-3">
+          <code className="font-mono text-sm break-all text-foreground">
+            <span className="text-product-pam">$</span> {command}
+          </code>
+          <CopyButton ariaLabel="Copy command" value={command} />
+        </div>
+        <div className="flex items-center gap-2 text-xs text-muted">
+          <Spinner size="xs" />
+          Waiting for the Infisical CLI. The code expires in 5 minutes.
+        </div>
+      </div>
+    );
+  }
+
+  if (result.status === PamDeviceVerificationStatus.Passed && isStale) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Alert variant="warning">
+          <ShieldAlert />
+          <AlertTitle>Device check expired</AlertTitle>
+          <AlertDescription>
+            A device check is valid for 5 minutes. Check this device again.
+          </AlertDescription>
+        </Alert>
+        <Button
+          variant="outline"
+          isFullWidth
+          onClick={start}
+          isPending={startVerification.isPending}
+        >
+          <RefreshCw className="mr-1.5 size-4" />
+          Check Again
+        </Button>
+      </div>
+    );
+  }
+
+  if (result.status === PamDeviceVerificationStatus.Passed) {
+    return (
+      <div className="flex flex-col gap-3">
+        <Alert variant="success">
+          <CheckCircle2 />
+          <AlertTitle>Device verified</AlertTitle>
+        </Alert>
+      </div>
+    );
+  }
+
+  if (result.status === PamDeviceVerificationStatus.Failed) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Alert variant="danger">
+          <ShieldAlert />
+          <AlertTitle>Device check failed</AlertTitle>
+          <AlertDescription>
+            {result.message ??
+              "This device doesn't meet your organization's device requirements. Contact your IT team."}
+          </AlertDescription>
+        </Alert>
+        <Button
+          variant="outline"
+          isFullWidth
+          onClick={start}
+          isPending={startVerification.isPending}
+        >
+          <RefreshCw className="mr-1.5 size-4" />
+          Check Again
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Alert variant="warning">
+        <ShieldAlert />
+        <AlertTitle>
+          {result.status === PamDeviceVerificationStatus.Expired
+            ? "Verification timed out"
+            : "Couldn't verify this device"}
+        </AlertTitle>
+        <AlertDescription>
+          {result.status === PamDeviceVerificationStatus.Expired
+            ? "The code expired before the Infisical CLI checked this device. Try again for a new code."
+            : (result.message ?? "Infisical couldn't check this device. Try again.")}
+        </AlertDescription>
+      </Alert>
+      <Button variant="outline" isFullWidth onClick={start} isPending={startVerification.isPending}>
+        <RefreshCw className="mr-1.5 size-4" />
+        Try Again
+      </Button>
+    </div>
+  );
+};

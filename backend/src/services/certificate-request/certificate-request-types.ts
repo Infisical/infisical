@@ -1,8 +1,13 @@
 import { TActorInput } from "@app/lib/types";
+import { TStoredCertificateChange } from "@app/services/certificate-common/certificate-change-attribution";
 import { TResolvedCustomExtension } from "@app/services/certificate-common/certificate-extension-fns";
 import { TCertificateIssuanceCaller } from "@app/services/certificate-common/certificate-permission-fns";
 
-import { CertificateIssuanceOperation, CertificateRequestStatus } from "../certificate-common/certificate-constants";
+import {
+  CaOperationFailureStage,
+  CertificateIssuanceOperation,
+  CertificateRequestStatus
+} from "../certificate-common/certificate-constants";
 import { EnrollmentType } from "../certificate-profile/certificate-profile-types";
 
 export { CertificateRequestStatus };
@@ -43,6 +48,8 @@ export type TCreateCertificateRequestDTO = {
   state?: string;
   locality?: string;
   domainComponents?: string[];
+  // Who asked for the certificate and how, shown on the certificate it renews.
+  requestedBy?: TStoredCertificateChange;
 } & (
   | { internal: true; actor?: undefined; enrollment?: undefined }
   | (TCertificateIssuanceCaller & { internal?: false })
@@ -64,6 +71,8 @@ export type TUpdateCertificateRequestStatusDTO = {
   operation?: CertificateIssuanceOperation;
   originalCertificateId?: string;
   error?: unknown;
+  // Defaults to the CA, since background jobs mostly fail while calling it.
+  failureStage?: CaOperationFailureStage;
 };
 
 export type TAttachCertificateToRequestDTO = {

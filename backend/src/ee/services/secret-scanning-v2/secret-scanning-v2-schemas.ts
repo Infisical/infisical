@@ -7,18 +7,30 @@ import {
   SecretScanningResourcesSchema,
   SecretScanningScansSchema
 } from "@app/db/schemas";
+import { CreateChannelInputSchema, MAX_CHANNELS_PER_ALERT } from "@app/domains/platform/alerting/ce/module";
 import { SecretScanningDataSource } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
 import { SecretScanningAlertEvent } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-events";
 import { SECRET_SCANNING_DATA_SOURCE_CONNECTION_MAP } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-maps";
 import { SecretScanningDataSources, SecretScanningFindings } from "@app/lib/api-docs";
 import { slugSchema } from "@app/server/lib/schemas";
-import { CreateChannelInputSchema } from "@app/server/routes/v1/alert-channel-schemas";
-import { MAX_CHANNELS_PER_ALERT } from "@app/services/alert/alert-types";
 
 type SecretScanningDataSourceSchemaOpts = {
   type: SecretScanningDataSource;
   isConnectionRequired: boolean;
 };
+
+// The config keys every data source type has; each type's config schema extends this. Each key has a default, so a
+// data source saved before the key existed reads as the default. Read them only through `getSecretScanningSharedConfig`:
+// the stored config can lack keys its type says are there.
+export const SecretScanningSharedConfigSchema = z.object({
+  isScanMergeCommitsEnabled: z
+    .boolean()
+    .default(true)
+    .describe(SecretScanningDataSources.CONFIG.SHARED.isScanMergeCommitsEnabled)
+});
+
+export const getSecretScanningSharedConfig = ({ config }: { config?: unknown }) =>
+  SecretScanningSharedConfigSchema.parse(config ?? {});
 
 export const BaseSecretScanningDataSourceSchema = ({
   type,
@@ -145,14 +157,26 @@ export const BaseSecretScanningFindingSchema = SecretScanningFindingsSchema.omit
   fingerprint: z.string().describe(SecretScanningFindings.DEPRECATED_FIRST_LOCATION),
   scanId: z.string().uuid().describe(SecretScanningFindings.DEPRECATED_FIRST_LOCATION),
   projectId: z.string(),
-  dataSourceId: z.string().uuid(),
-  dataSourceName: z.string(),
-  resourceName: z.string(),
-  locationCount: z.number()
+  dataSourceId: z.string().uuid().describe(SecretScanningFindings.DEPRECATED_NAMED_RESOURCE),
+  dataSourceName: z.string().describe(SecretScanningFindings.DEPRECATED_NAMED_RESOURCE),
+  resourceName: z.string().describe(SecretScanningFindings.DEPRECATED_NAMED_RESOURCE),
+  locationCount: z.number(),
+  resources: z
+    .object({
+      id: z.string().uuid(),
+      name: z.string(),
+      dataSourceId: z.string().uuid(),
+      dataSourceName: z.string(),
+      dataSourceType: z.string(),
+      locationCount: z.number()
+    })
+    .array()
+    .describe(SecretScanningFindings.RESOURCES)
 });
 
 export const SecretScanningFindingLocationSchema = SecretScanningFindingLocationsSchema.extend({
-  details: GitRepositoryScanFindingDetailsSchema
+  details: GitRepositoryScanFindingDetailsSchema,
+  resourceName: z.string()
 });
 
 export const SecretScanningResourceSchema = SecretScanningResourcesSchema;

@@ -2,6 +2,7 @@ import { subject } from "@casl/ability";
 import { format } from "date-fns";
 import { BanIcon, CheckIcon, ClipboardListIcon, PencilIcon, VaultIcon } from "lucide-react";
 
+import { copyToClipboardOrNotify } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
   Badge,
@@ -122,8 +123,8 @@ export const ProjectIdentityDetailsSection = ({
                   <TooltipTrigger asChild>
                     <IconButton
                       aria-label="Copy machine identity ID"
-                      onClick={() => {
-                        navigator.clipboard.writeText(identity.id);
+                      onClick={async () => {
+                        if (!(await copyToClipboardOrNotify(identity.id))) return;
                         setCopyTextId("Copied");
                       }}
                       variant={isCopyingId ? "ghost" : "ghost-muted"}

@@ -5,51 +5,48 @@
 // An approved revocation that fails tells the requester and the saved approvers who can still approve. Each test
 // has its own CA, so deleting it (which deletes its certificates) between the request and its approval makes the
 // approved revocation fail and send that notice.
-import { ProjectMembershipRole, OrgMembershipRole, TableName } from "@app/db/schemas";
+import { TableName } from "@app/db/schemas";
 import { ResourceMembershipRole } from "@app/db/schemas/models";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import {
+  ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
   ApprovalRequestStepStatus,
   ApproverType
 } from "@app/services/approval-policy/approval-policy-enums";
 import { CertStatus } from "@app/services/certificate/certificate-types";
-import { NotificationType } from "@app/services/notification/notification-types";
 
+import { spyOnAuditLogs } from "../../testUtils/audit-logs";
 import {
   addApplicationGroup,
   addApplicationUsers,
   createActiveCertManagerProject,
   createApplicationWithApiProfile,
+  createApprovalPolicy,
   createCertificateProfile,
   createInternalRootCa,
-  createRevocationApprovalPolicy,
-  decideRevocationRequest,
+  decideApprovalRequest,
   deleteCertificateProfile,
   deleteInternalCa,
   detachApplicationProfile,
-  getRevocationApprovalPolicy,
-  getRevocationRequest,
+  getApprovalPolicy,
+  getApprovalRequest,
   issueApplicationCertificate,
-  listApplicationRevocationRequests,
-  listProjectRevocationRequests,
+  listApplicationApprovalRequests,
+  listProjectApprovalRequests,
   removeApplicationMember,
   revokeCertificate,
-  TRevocationPolicyStep,
+  TApprovalPolicyStep,
   updateApplicationMemberRole,
-  updateRevocationApprovalPolicy
+  updateApprovalPolicy
 } from "../../testUtils/cert-manager";
 import { createEmptyOrg, createIsolatedOrgAndProject, deleteOrgs } from "../../testUtils/fixtures";
 import { createProjectGroup, deleteGroups, removeUserFromGroup } from "../../testUtils/groups";
 import { overrideLicenseFeatures } from "../../testUtils/license";
 import { listUserNotifications } from "../../testUtils/notifications";
 import { pollUntil, waitUntilBlockedBy } from "../../testUtils/poll";
-import {
-  addUserMembership,
-  createUser,
-  createUserAccessToken,
-  deactivateOrgMembership,
-  deleteUsers
-} from "../../testUtils/users";
+import { createProjectMemberUser, createUser, deactivateOrgMembership, deleteUsers } from "../../testUtils/users";
 
 const COMMON_NAME = "revoke-me.example.com";
 const NO_APPROVING_ROLE =
@@ -86,13 +83,8 @@ describe("Revocation approval when a saved approver's access changes", { timeout
     await deleteUsers(createdUserIds);
   });
 
-  const createApprover = async (label: string): Promise<TApprover> => {
-    const { userId, username } = await createUser(label);
-    createdUserIds.push(userId);
-    const orgMembershipId = await addUserMembership({ userId, orgId, role: OrgMembershipRole.Member });
-    await addUserMembership({ userId, orgId, projectId, role: ProjectMembershipRole.Member });
-    return { userId, username, orgMembershipId, token: await createUserAccessToken({ userId, orgId }) };
-  };
+  const createApprover = (label: string): Promise<TApprover> =>
+    createProjectMemberUser({ label, orgId, projectId, createdUserIds });
 
   // The org's admin creates the Application, so it is the Application's Admin and the requester. `approver` is the
   // saved approver whose access each test changes; `other` is a second approver who keeps Operator throughout.
@@ -104,7 +96,7 @@ describe("Revocation approval when a saved approver's access changes", { timeout
   }: {
     approverVia: "user" | "group";
     approverRole?: ResourceMembershipRole;
-    steps: (ids: { approver: { type: ApproverType; id: string }; otherId: string }) => TRevocationPolicyStep[];
+    steps: (ids: { approver: { type: ApproverType; id: string }; otherId: string }) => TApprovalPolicyStep[];
     maxRequestTtl?: string;
   }) => {
     const caId = await createInternalRootCa({ projectId, authToken: adminToken });
@@ -142,7 +134,8 @@ describe("Revocation approval when a saved approver's access changes", { timeout
       await addApplicationGroup({ applicationId: application.id, groupId, role: approverRole, authToken: adminToken });
     }
 
-    const policy = await createRevocationApprovalPolicy({
+    const policy = await createApprovalPolicy({
+      policyType: ApprovalPolicyType.CertRevocation,
       applicationId: application.id,
       profileSlug: profile.slug,
       steps: steps({
@@ -197,7 +190,12 @@ describe("Revocation approval when a saved approver's access changes", { timeout
   ) => {
     for (const decision of ["approve", "reject"] as const) {
       // eslint-disable-next-line no-await-in-loop
-      await decideRevocationRequest({ requestId, decision, authToken: token }).expect((res) => {
+      await decideApprovalRequest({
+        policyType: ApprovalPolicyType.CertRevocation,
+        requestId,
+        decision,
+        authToken: token
+      }).expect((res) => {
         expect(res.statusCode, `${decision}: ${res.payload}`).toBe(expected.statusCode);
         if (expected.message) expect(res.json().message, decision).toBe(expected.message);
       });
@@ -213,7 +211,12 @@ describe("Revocation approval when a saved approver's access changes", { timeout
   // and the revocation fails. The requester always gets the notice, so once theirs arrives the whole batch is written.
   const approveIntoFailure = async ({ other, deleteCa }: TFixture, requestId: string) => {
     await deleteCa();
-    const decided = await decideRevocationRequest({ requestId, decision: "approve", authToken: other.token });
+    const decided = await decideApprovalRequest({
+      policyType: ApprovalPolicyType.CertRevocation,
+      requestId,
+      decision: "approve",
+      authToken: other.token
+    });
     expect(decided.status).toBe("approved");
     await pollUntil({
       describe: `the requester's failure notice for request ${requestId}`,
@@ -226,10 +229,17 @@ describe("Revocation approval when a saved approver's access changes", { timeout
     const { approver, other } = fixture;
     const [toApprove, toReject, toFail] = requests;
 
-    expect((await getRevocationRequest({ requestId: toApprove.requestId, authToken: approver.token })).canReview).toBe(
-      true
-    );
-    const approved = await decideRevocationRequest({
+    expect(
+      (
+        await getApprovalRequest({
+          policyType: ApprovalPolicyType.CertRevocation,
+          requestId: toApprove.requestId,
+          authToken: approver.token
+        })
+      ).canReview
+    ).toBe(true);
+    const approved = await decideApprovalRequest({
+      policyType: ApprovalPolicyType.CertRevocation,
       requestId: toApprove.requestId,
       decision: "approve",
       authToken: approver.token
@@ -237,7 +247,8 @@ describe("Revocation approval when a saved approver's access changes", { timeout
     expect(approved.status).toBe("approved");
     expect(await certificateStatus(toApprove.certificateId)).toBe(CertStatus.REVOKED);
 
-    const rejected = await decideRevocationRequest({
+    const rejected = await decideApprovalRequest({
+      policyType: ApprovalPolicyType.CertRevocation,
       requestId: toReject.requestId,
       decision: "reject",
       authToken: approver.token
@@ -260,9 +271,21 @@ describe("Revocation approval when a saved approver's access changes", { timeout
     const { approver, other } = fixture;
     await expectRefused(requestId, approver.token, { statusCode: 403, message });
     if (canOpenRequest) {
-      expect((await getRevocationRequest({ requestId, authToken: approver.token })).canReview).toBe(false);
+      expect(
+        (
+          await getApprovalRequest({
+            policyType: ApprovalPolicyType.CertRevocation,
+            requestId,
+            authToken: approver.token
+          })
+        ).canReview
+      ).toBe(false);
     } else {
-      await getRevocationRequest({ requestId, authToken: approver.token }).expect((res) => {
+      await getApprovalRequest({
+        policyType: ApprovalPolicyType.CertRevocation,
+        requestId,
+        authToken: approver.token
+      }).expect((res) => {
         expect(res.statusCode, res.payload).toBe(403);
         expect(res.json().message).toBe("You are not a member of this certificate-application.");
       });
@@ -289,6 +312,37 @@ describe("Revocation approval when a saved approver's access changes", { timeout
     const requests = [await fixture.raiseRequest(), await fixture.raiseRequest(), await fixture.raiseRequest()];
 
     await expectCanStillDecide(fixture, requests);
+  });
+
+  test("a requester removed from the Application before the approval doesn't get the certificate revoked", async () => {
+    const fixture = await setUp({ approverVia: "user", steps: oneStep });
+    const certificateId = await fixture.issue();
+    const requestId = await revokeCertificate({ certificateId, authToken: fixture.other.token });
+    await removeApplicationMember({
+      applicationId: fixture.application.id,
+      kind: "users",
+      memberId: fixture.other.userId,
+      authToken: adminToken
+    });
+
+    const auditLogs = spyOnAuditLogs();
+    try {
+      const approved = await decideApprovalRequest({
+        policyType: ApprovalPolicyType.CertRevocation,
+        requestId,
+        decision: "approve",
+        authToken: fixture.approver.token
+      });
+
+      expect(approved.status).toBe("approved");
+      expect(await certificateStatus(certificateId)).toBe(CertStatus.ACTIVE);
+      const failures = auditLogs.events(EventType.CERT_REVOCATION_FAILED);
+      expect(failures.map(({ event }) => event.metadata.error)).toEqual([
+        `'other-approver' can no longer request revocation of certificates in Application '${fixture.application.name}', so the approved revocation didn't run. Someone who can still request it has to request it again.`
+      ]);
+    } finally {
+      auditLogs.restore();
+    }
   });
 
   test("an approver removed from the Application can't decide and isn't told the revocation failed", async () => {
@@ -373,7 +427,15 @@ describe("Revocation approval when a saved approver's access changes", { timeout
     const { certificateId, requestId } = await fixture.raiseRequest();
 
     await expectRefused(requestId, fixture.approver.token, { statusCode: 403, message: NOT_ELIGIBLE });
-    expect((await getRevocationRequest({ requestId, authToken: fixture.approver.token })).canReview).toBe(false);
+    expect(
+      (
+        await getApprovalRequest({
+          policyType: ApprovalPolicyType.CertRevocation,
+          requestId,
+          authToken: fixture.approver.token
+        })
+      ).canReview
+    ).toBe(false);
     expect(await certificateStatus(certificateId)).toBe(CertStatus.ACTIVE);
   });
 
@@ -381,10 +443,23 @@ describe("Revocation approval when a saved approver's access changes", { timeout
     const fixture = await setUp({ approverVia: "user", steps: oneStep });
     const { certificateId, requestId } = await fixture.raiseRequest();
 
-    await decideRevocationRequest({ requestId, decision: "reject", authToken: fixture.other.token });
+    await decideApprovalRequest({
+      policyType: ApprovalPolicyType.CertRevocation,
+      requestId,
+      decision: "reject",
+      authToken: fixture.other.token
+    });
 
     await expectRefused(requestId, fixture.approver.token, { statusCode: 400, message: "Request is not pending" });
-    expect((await getRevocationRequest({ requestId, authToken: fixture.approver.token })).canReview).toBe(false);
+    expect(
+      (
+        await getApprovalRequest({
+          policyType: ApprovalPolicyType.CertRevocation,
+          requestId,
+          authToken: fixture.approver.token
+        })
+      ).canReview
+    ).toBe(false);
     expect(await certificateStatus(certificateId)).toBe(CertStatus.ACTIVE);
   });
 
@@ -396,8 +471,21 @@ describe("Revocation approval when a saved approver's access changes", { timeout
       .where({ id: requestId })
       .update({ expiresAt: new Date(Date.now() - 60_000) });
 
-    expect((await getRevocationRequest({ requestId, authToken: fixture.approver.token })).canReview).toBe(false);
-    await decideRevocationRequest({ requestId, decision, authToken: fixture.approver.token }).expect((res) => {
+    expect(
+      (
+        await getApprovalRequest({
+          policyType: ApprovalPolicyType.CertRevocation,
+          requestId,
+          authToken: fixture.approver.token
+        })
+      ).canReview
+    ).toBe(false);
+    await decideApprovalRequest({
+      policyType: ApprovalPolicyType.CertRevocation,
+      requestId,
+      decision,
+      authToken: fixture.approver.token
+    }).expect((res) => {
       expect(res.statusCode, res.payload).toBe(400);
       expect(res.json().message).toBe("Request has expired");
     });
@@ -510,7 +598,8 @@ describe("Revocation approval when a saved approver's access changes", { timeout
       }
 
       // The same body naming an Operator is accepted, so the refusal below is about the Auditor.
-      await createRevocationApprovalPolicy({
+      await createApprovalPolicy({
+        policyType: ApprovalPolicyType.CertRevocation,
         applicationId: fixture.application.id,
         profileSlug: fixture.profile.slug,
         steps: [{ requiredApprovals: 1, approvers: [{ type: ApproverType.User, id: fixture.other.userId }] }],
@@ -522,7 +611,8 @@ describe("Revocation approval when a saved approver's access changes", { timeout
       const policiesBefore = await policyCount();
 
       const auditorRefusal = `Revocation approvers need an Admin or Operator role in the Application, so they can approve requests. These approvers are Auditors or aren't in the Application: ${kind}s ${auditorLabel}.`;
-      await createRevocationApprovalPolicy({
+      await createApprovalPolicy({
+        policyType: ApprovalPolicyType.CertRevocation,
         applicationId: fixture.application.id,
         profileSlug: fixture.profile.slug,
         steps: [{ requiredApprovals: 1, approvers: [auditorEntry] }],
@@ -533,7 +623,8 @@ describe("Revocation approval when a saved approver's access changes", { timeout
       });
       expect(await policyCount()).toBe(policiesBefore);
 
-      await updateRevocationApprovalPolicy({
+      await updateApprovalPolicy({
+        policyType: ApprovalPolicyType.CertRevocation,
         policyId: fixture.policy.id,
         steps: [{ requiredApprovals: 1, approvers: [auditorEntry] }],
         authToken: adminToken
@@ -541,7 +632,11 @@ describe("Revocation approval when a saved approver's access changes", { timeout
         expect(res.statusCode, res.payload).toBe(400);
         expect(JSON.parse(res.payload).message).toBe(auditorRefusal);
       });
-      const { steps } = await getRevocationApprovalPolicy({ policyId: fixture.policy.id, authToken: adminToken });
+      const { steps } = await getApprovalPolicy({
+        policyType: ApprovalPolicyType.CertRevocation,
+        policyId: fixture.policy.id,
+        authToken: adminToken
+      });
       expect(steps).toHaveLength(1);
       expect(steps[0].approvers).toHaveLength(2);
       expect(steps[0].approvers).toEqual(
@@ -578,13 +673,15 @@ describe("Revocation approval when a saved approver's access changes", { timeout
       expect(message).not.toContain(foreignGroupName);
     };
 
-    await createRevocationApprovalPolicy({
+    await createApprovalPolicy({
+      policyType: ApprovalPolicyType.CertRevocation,
       applicationId: fixture.application.id,
       profileSlug: fixture.profile.slug,
       steps: [{ requiredApprovals: 1, approvers }],
       authToken: adminToken
     }).expect(expectIdsOnly);
-    await updateRevocationApprovalPolicy({
+    await updateApprovalPolicy({
+      policyType: ApprovalPolicyType.CertRevocation,
       policyId: fixture.policy.id,
       steps: [{ requiredApprovals: 1, approvers }],
       authToken: adminToken
@@ -602,7 +699,8 @@ describe("Revocation approval when a saved approver's access changes", { timeout
       authToken: adminToken
     });
 
-    await createRevocationApprovalPolicy({
+    await createApprovalPolicy({
+      policyType: ApprovalPolicyType.CertRevocation,
       applicationId: fixture.application.id,
       profileSlug: fixture.profile.slug,
       steps: [{ requiredApprovals: 1, approvers: [{ type: ApproverType.User, id: elsewhere.userId }] }],
@@ -678,7 +776,15 @@ describe("Revocation approval when a saved approver's access changes", { timeout
         message:
           "You can't review this request because the group that names you as an approver no longer has a role in its Application that can approve requests."
       });
-      expect((await getRevocationRequest({ requestId, authToken: fixture.approver.token })).canReview).toBe(false);
+      expect(
+        (
+          await getApprovalRequest({
+            policyType: ApprovalPolicyType.CertRevocation,
+            requestId,
+            authToken: fixture.approver.token
+          })
+        ).canReview
+      ).toBe(false);
       expect(await certificateStatus(certificateId)).toBe(CertStatus.ACTIVE);
     }
   );
@@ -687,7 +793,13 @@ describe("Revocation approval when a saved approver's access changes", { timeout
     const fixture = await setUp({ approverVia: "user", steps: oneStep });
     const { requestId } = await fixture.raiseRequest();
     const listedIds = async () =>
-      (await listProjectRevocationRequests({ projectId, authToken: fixture.approver.token })).map(({ id }) => id);
+      (
+        await listProjectApprovalRequests({
+          policyType: ApprovalPolicyType.CertRevocation,
+          projectId,
+          authToken: fixture.approver.token
+        })
+      ).map(({ id }) => id);
     expect(await listedIds()).toContain(requestId);
 
     await removeApplicationMember({
@@ -718,7 +830,8 @@ describe("Revocation approval when a saved approver's access changes", { timeout
     fixture: { policy: { id: string }; other: TApprover },
     { certificateId, requestId }: { certificateId: string; requestId: string }
   ) => {
-    await updateRevocationApprovalPolicy({
+    await updateApprovalPolicy({
+      policyType: ApprovalPolicyType.CertRevocation,
       policyId: fixture.policy.id,
       steps: [{ requiredApprovals: 1, approvers: [{ type: ApproverType.User, id: fixture.other.userId }] }],
       authToken: adminToken
@@ -727,8 +840,15 @@ describe("Revocation approval when a saved approver's access changes", { timeout
     const replacementId = await revokeCertificate({ certificateId, authToken: adminToken });
     expect(replacementId).not.toBe(requestId);
 
-    expect((await getRevocationRequest({ requestId, authToken: adminToken })).status).toBe("cancelled");
-    const replacement = await getRevocationRequest({ requestId: replacementId, authToken: fixture.other.token });
+    expect(
+      (await getApprovalRequest({ policyType: ApprovalPolicyType.CertRevocation, requestId, authToken: adminToken }))
+        .status
+    ).toBe("cancelled");
+    const replacement = await getApprovalRequest({
+      policyType: ApprovalPolicyType.CertRevocation,
+      requestId: replacementId,
+      authToken: fixture.other.token
+    });
     expect(replacement.status).toBe("pending");
     expect(replacement.canReview).toBe(true);
     expect(replacement.steps.map((step) => step.approvers)).toEqual([
@@ -740,8 +860,16 @@ describe("Revocation approval when a saved approver's access changes", { timeout
 
   // The Application list is what the certificate pages read to decide whether Revoke can replace the request.
   const replaceableFlags = async (applicationId: string, requestId: string) => {
-    const listed = await listApplicationRevocationRequests({ applicationId, authToken: adminToken });
-    const fetched = await getRevocationRequest({ requestId, authToken: adminToken });
+    const listed = await listApplicationApprovalRequests({
+      policyType: ApprovalPolicyType.CertRevocation,
+      applicationId,
+      authToken: adminToken
+    });
+    const fetched = await getApprovalRequest({
+      policyType: ApprovalPolicyType.CertRevocation,
+      requestId,
+      authToken: adminToken
+    });
     return {
       listed: listed.find(({ id }) => id === requestId)?.approversCanNoLongerApprove,
       fetched: fetched.approversCanNoLongerApprove
@@ -776,7 +904,8 @@ describe("Revocation approval when a saved approver's access changes", { timeout
       ]
     });
     const pending = await fixture.raiseRequest();
-    const approved = await decideRevocationRequest({
+    const approved = await decideApprovalRequest({
+      policyType: ApprovalPolicyType.CertRevocation,
       requestId: pending.requestId,
       decision: "approve",
       authToken: fixture.other.token
@@ -815,7 +944,10 @@ describe("Revocation approval when a saved approver's access changes", { timeout
       expect(res.statusCode, res.payload).toBe(400);
       expect(res.json().message).toBe(`A revocation of certificate '${COMMON_NAME}' is already waiting for approval.`);
     });
-    expect((await getRevocationRequest({ requestId, authToken: adminToken })).status).toBe("pending");
+    expect(
+      (await getApprovalRequest({ policyType: ApprovalPolicyType.CertRevocation, requestId, authToken: adminToken }))
+        .status
+    ).toBe("pending");
     expect(await revocationRequestCount(certificateId)).toBe(1);
   });
 
@@ -856,7 +988,8 @@ describe("Revocation approval when a saved approver's access changes", { timeout
         .update({ status: ApprovalRequestStepStatus.InProgress, startedAt: new Date() });
 
       // The policy is repaired first, so the revocation gets past the policy check and reaches the pending request.
-      await updateRevocationApprovalPolicy({
+      await updateApprovalPolicy({
+        policyType: ApprovalPolicyType.CertRevocation,
         policyId: fixture.policy.id,
         steps: [
           { requiredApprovals: 1, approvers: [{ type: ApproverType.User, id: fixture.other.userId }] },
@@ -876,7 +1009,10 @@ describe("Revocation approval when a saved approver's access changes", { timeout
     const res = await revocation;
     expect(res?.statusCode, res?.payload).toBe(400);
     expect(res?.json().message).toBe(`A revocation of certificate '${COMMON_NAME}' is already waiting for approval.`);
-    expect((await getRevocationRequest({ requestId, authToken: adminToken })).status).toBe("pending");
+    expect(
+      (await getApprovalRequest({ policyType: ApprovalPolicyType.CertRevocation, requestId, authToken: adminToken }))
+        .status
+    ).toBe("pending");
     expect(await revocationRequestCount(certificateId)).toBe(1);
   });
 
@@ -890,7 +1026,8 @@ describe("Revocation approval when a saved approver's access changes", { timeout
       role: ResourceMembershipRole.Operator,
       authToken: adminToken
     });
-    await updateRevocationApprovalPolicy({
+    await updateApprovalPolicy({
+      policyType: ApprovalPolicyType.CertRevocation,
       policyId: fixture.policy.id,
       steps: [{ requiredApprovals: 1, approvers: [{ type: ApproverType.Group, id: emptyGroupId }] }],
       authToken: adminToken

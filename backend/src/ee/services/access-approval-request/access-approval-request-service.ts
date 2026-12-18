@@ -79,11 +79,8 @@ export const secretAccessApprovalRequestServiceFactory = ({
   approvalPolicyDAL,
   delegatedApprovalService,
   smtpService,
-  notificationService,
-  kmsDataKeyService,
-  projectSlackConfigDAL,
-  microsoftTeamsService,
-  projectMicrosoftTeamsConfigDAL,
+  inAppNotificationService,
+  secretsChatNotificationService,
   queueService,
   secretAccessApprovalGlobalResource,
   licenseService
@@ -382,6 +379,12 @@ export const secretAccessApprovalRequestServiceFactory = ({
       throw new BadRequestError({ message: constraintValidation.errors?.join("; ") ?? "Policy constraints not met" });
     }
 
+    if (policy.constraints.constraints.requireJustification && !note?.trim()) {
+      throw new BadRequestError({
+        message: `Policy '${policy.name}' requires a note explaining why you need access. Add a note and submit the request again.`
+      });
+    }
+
     const activeGrant = await secretAccessApprovalGlobalResource.canAccess(projectId, requestedByUserId, {
       envId,
       secretPath,
@@ -469,12 +472,8 @@ export const secretAccessApprovalRequestServiceFactory = ({
         {
           userDAL,
           userGroupMembershipDAL,
-          projectDAL,
-          projectSlackConfigDAL,
-          kmsDataKeyService,
-          microsoftTeamsService,
-          projectMicrosoftTeamsConfigDAL,
-          notificationService,
+          secretsChatNotificationService,
+          inAppNotificationService,
           smtpService
         }
       );
@@ -686,7 +685,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
             secretPath: verifyRequestedPermissions({ permissions: data.permissions }).secretPath,
             bypassReason: trimmedBypassReason
           },
-          { userDAL, userGroupMembershipDAL, notificationService, smtpService }
+          { userDAL, userGroupMembershipDAL, inAppNotificationService, smtpService }
         );
       }
 
@@ -808,12 +807,8 @@ export const secretAccessApprovalRequestServiceFactory = ({
           {
             userDAL,
             userGroupMembershipDAL,
-            projectDAL,
-            projectSlackConfigDAL,
-            kmsDataKeyService,
-            microsoftTeamsService,
-            projectMicrosoftTeamsConfigDAL,
-            notificationService,
+            secretsChatNotificationService,
+            inAppNotificationService,
             smtpService
           }
         );

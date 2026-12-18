@@ -13,6 +13,7 @@ import { delegatedOauthScopesOf, TPrincipal } from "@app/lib/auth/principal";
 import { narrowToProjectOauthScopes } from "./permissions/project-oauth-scopes";
 import { buildServiceTokenProjectPermission, ProjectPermissionSet } from "./permissions/project-permission-set";
 import { Project } from "./project";
+import { assertPrivilegeWithinBounds, TPrivilegeBoundsCheck } from "./project-privilege-bounds";
 
 export class ProjectPermission extends ActorPermission<ProjectPermissionSet> {
   private constructor(
@@ -82,6 +83,21 @@ export class ProjectPermission extends ActorPermission<ProjectPermissionSet> {
   // Built-in only; a custom role with the same slug never matches.
   hasBuiltInRole({ slug }: { slug: string }): boolean {
     return !this.isDelegated && this.grants.hasActiveBuiltInRole(slug);
+  }
+
+  // Refuses granting `rules` as an additional privilege to the member whose own permission is `target`.
+  assertCanGrantPrivilege({
+    target,
+    ...check
+  }: Pick<TPrivilegeBoundsCheck, "targetType" | "rules" | "targetIdentifier" | "message"> & {
+    target: ProjectPermission;
+  }): void {
+    assertPrivilegeWithinBounds({
+      ...check,
+      actorPermission: this,
+      targetPermission: target,
+      usesNewPrivilegeSystem: this.usesNewPrivilegeSystem
+    });
   }
 
   hasProjectEnforcement({ name }: { name: "enforceEncryptedSecretManagerSecretMetadata" }): boolean {

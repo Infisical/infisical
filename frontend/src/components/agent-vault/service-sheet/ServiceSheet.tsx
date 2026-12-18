@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import slugify from "@sindresorhus/slugify";
@@ -69,20 +69,17 @@ import {
   useCreateAgentVaultService,
   useUpdateAgentVaultService
 } from "@app/hooks/api/agentVault";
-import {
-  TAgentVaultService,
-  TAgentVaultVariable,
-  TAgentVaultVariableReference
-} from "@app/hooks/api/agentVault/types";
+import { TAgentVaultService, TAgentVaultVariableReference } from "@app/hooks/api/agentVault/types";
 import { onRequestError } from "@app/hooks/api/reactQuery";
 import { ApiErrorTypes, TApiErrors } from "@app/hooks/api/types";
 
 import { NATIVE_SERVICE_META } from "../nativeServiceMeta";
+import { BLANK_OAUTH_VARIABLE_FORM, TOAuthVariableFormValues } from "../oauthVariableForm";
 import { ServiceTemplateSelect } from "../ServiceTemplateSelect";
-import { VariableFormSheet } from "../VariableFormSheet";
 import { CredentialFields } from "./CredentialFields";
 import { DetailsFields } from "./DetailsFields";
 import { HookField } from "./HookField";
+import { MaskingFields } from "./MaskingFields";
 import { McpCredentialFields } from "./McpCredentialFields";
 import { McpDetailsFields } from "./McpDetailsFields";
 import { McpToolsFields, TLoadedMcpTools } from "./McpToolsFields";
@@ -102,12 +99,16 @@ import {
   isCredentialMemberProvided,
   isNativeService,
   isOAuthAuthorizationMissing,
+  isOAuthAuthorizationRejected,
+  isOAuthSettingsCredential,
   isOAuthVariableCredential,
   isOAuthVariableService,
+  maskingFormOf,
   MCP_SERVICE_STEP_FIELDS,
   McpToolScope,
   NATIVE_SERVICE_STEP_FIELDS,
   OAUTH_OWN_APP_REQUIRED_ERROR,
+  oauthFormSettingsOf,
   SERVICE_STEP_FIELDS,
   SERVICE_TYPE_LABELS,
   serviceHookDraftOf,
@@ -161,12 +162,10 @@ const BLANK_SERVICE_FORM: TServiceForm = {
   username: "",
   secret: "",
   oauthAuthorizationId: "",
-  oauthAuthorizedUrl: "",
+  oauthSettings: BLANK_OAUTH_VARIABLE_FORM,
+  oauthAuthorizedSettings: "",
   oauthScopes: [],
   oauthAuthorizationRejection: "",
-  oauthClientId: "",
-  oauthClientSecret: "",
-  oauthAutomaticSetup: false,
   oauthUsesVariable: false,
   oauthVariableKey: "",
   memberProvidedFields: [],
@@ -174,6 +173,7 @@ const BLANK_SERVICE_FORM: TServiceForm = {
   pathPrefixes: [],
   customHeaders: [],
   substitutions: [],
+  ...maskingFormOf(null),
   hook: serviceHookDraftOf(null)
 };
 
@@ -406,22 +406,6 @@ export const ServiceSheet = ({
   );
 
   const storedKeys = useMemo(() => storedVariableKeys(service), [service]);
-  // One dialog for every field. The request settles once the dialog has closed, not when the variable is
-  // saved: until then the dialog's focus trap would pull focus back from the field that asked.
-  const [newVariableKey, setNewVariableKey] = useState<string | null>(null);
-  const newVariableRequest = useRef<{
-    resolve: (variable: TAgentVaultVariable | null) => void;
-    created: TAgentVaultVariable | null;
-  } | null>(null);
-  const requestVariable = useCallback(
-    (key: string) =>
-      new Promise<TAgentVaultVariable | null>((resolve) => {
-        newVariableRequest.current?.resolve(null);
-        newVariableRequest.current = { resolve, created: null };
-        setNewVariableKey(key);
-      }),
-    []
-  );
 
   const [template, setTemplate] = useState<AgentVaultTemplate | null>(null);
 
@@ -491,10 +475,7 @@ export const ServiceSheet = ({
     [missing, oauthKeys]
   );
 
-  const serviceVariables = useMemo(
-    () => ({ missingKeys, storedKeys, requestVariable }),
-    [missingKeys, storedKeys, requestVariable]
-  );
+  const serviceVariables = useMemo(() => ({ missingKeys, storedKeys }), [missingKeys, storedKeys]);
 
   const discardActionRef = useRef<VoidFunction>(() => onOpenChange(false));
   const { confirmDiscard, isDiscardDialogOpen, requestDiscard, setIsDiscardDialogOpen } =
@@ -623,9 +604,7 @@ export const ServiceSheet = ({
         headerPrefix: isBearer ? credential.headerPrefix : "Bearer",
         secret: isBearer && !memberProvidedFields.length ? UNCHANGED_SECRET : "",
         memberProvidedFields,
-        // The admin-entered client every member signs in with, shown so it can be kept or changed.
-        oauthClientId:
-          credential.type === AgentVaultCredentialType.OAuth ? (credential.clientId ?? "") : "",
+        oauthSettings: oauthFormSettingsOf(service),
         oauthUsesVariable: isOAuthVariableService(service),
         oauthVariableKey: storedOAuthVariableKey(service),
         customHeaders: service.customHeaders.map((header) => ({
@@ -634,6 +613,7 @@ export const ServiceSheet = ({
           prefix: header.prefix,
           value: UNCHANGED_SECRET
         })),
+        ...maskingFormOf(service.responseMasking),
         hook: serviceHookDraftOf(service.hook)
       });
     } else if (service) {
@@ -666,7 +646,9 @@ export const ServiceSheet = ({
           return storedValue(AgentVaultVariableReferenceField.CredentialValue);
         })(),
         memberProvidedFields,
+        oauthUsesVariable: isOAuthVariableService(service),
         oauthVariableKey: storedOAuthVariableKey(service),
+        oauthSettings: oauthFormSettingsOf(service),
         methods: service.allowedMethods ?? [...HTTP_METHODS],
         pathPrefixes: service.allowedPathPrefixes ?? [],
         // The stored values never come back, so each row carries the sentinel until it is retyped.
@@ -682,6 +664,7 @@ export const ServiceSheet = ({
           surfaces: substitution.surfaces,
           value: UNCHANGED_SECRET
         })),
+        ...maskingFormOf(service.responseMasking),
         hook: serviceHookDraftOf(service.hook)
       });
     } else if (prefillHost) {
@@ -793,9 +776,7 @@ export const ServiceSheet = ({
       }
 
       const isMemberOAuthSave =
-        isMcp &&
-        data.credentialType === AgentVaultCredentialType.OAuth &&
-        isCredentialMemberProvided(data);
+        data.credentialType === AgentVaultCredentialType.OAuth && isCredentialMemberProvided(data);
       const isOwnAppRequired = isMemberOAuthSave && isRegistrationRequired(error);
       let memberOAuthSetupError: string | null = null;
       if (isOwnAppRequired) memberOAuthSetupError = serverMessage(error);
@@ -816,6 +797,27 @@ export const ServiceSheet = ({
         (serverResponse.details as { field?: string } | undefined)?.field === "credential.variable"
       ) {
         setError("oauthVariableKey", { type: "server", message: serverResponse.message });
+        setStep(stepKeys.indexOf(ServiceStep.Credential));
+        return;
+      }
+
+      // A sign-in setting the form couldn't check, such as an endpoint the API refuses to reach.
+      const refusedField =
+        serverResponse?.error === ApiErrorTypes.BadRequestError
+          ? ((serverResponse.details as { field?: string } | undefined)?.field ?? "")
+          : "";
+      const refusedSetting = refusedField.startsWith("credential.")
+        ? refusedField.slice("credential.".length)
+        : "";
+      if (
+        isOAuthSettingsCredential(data) &&
+        serverResponse?.error === ApiErrorTypes.BadRequestError &&
+        refusedSetting in BLANK_OAUTH_VARIABLE_FORM
+      ) {
+        setError(`oauthSettings.${refusedSetting as keyof TOAuthVariableFormValues}`, {
+          type: "server",
+          message: serverResponse.message
+        });
         setStep(stepKeys.indexOf(ServiceStep.Credential));
         return;
       }
@@ -878,7 +880,8 @@ export const ServiceSheet = ({
           allowedTools: ServiceStep.Tools,
           credential: ServiceStep.Credential,
           customHeaders: ServiceStep.Credential,
-          substitutions: ServiceStep.Credential
+          substitutions: ServiceStep.Credential,
+          responseMasking: ServiceStep.Masking
         };
 
         const FORM_FIELD_OF: Record<string, keyof TServiceForm> = {
@@ -919,6 +922,9 @@ export const ServiceSheet = ({
           let target = credentialPart ?? FORM_FIELD_OF[root] ?? (root as keyof TServiceForm);
           if (issue.path.length > 1 && (root === "customHeaders" || root === "substitutions")) {
             target = issue.path.join(".") as keyof TServiceForm;
+          }
+          if (root === "responseMasking") {
+            target = issue.path[1] === "jsonKeys" ? "maskJsonKeys" : "maskPatterns";
           }
 
           setError(target, { type: "server", message: issue.message });
@@ -979,7 +985,8 @@ export const ServiceSheet = ({
     credentialType,
     serverUrl,
     oauthAuthorizationId,
-    oauthAuthorizedUrl,
+    oauthSettings,
+    oauthAuthorizedSettings,
     oauthAuthorizationRejection,
     memberProvidedFields,
     oauthUsesVariable
@@ -987,7 +994,8 @@ export const ServiceSheet = ({
     "credentialType",
     "serverUrl",
     "oauthAuthorizationId",
-    "oauthAuthorizedUrl",
+    "oauthSettings",
+    "oauthAuthorizedSettings",
     "oauthAuthorizationRejection",
     "memberProvidedFields",
     "oauthUsesVariable"
@@ -1017,21 +1025,28 @@ export const ServiceSheet = ({
       credentialType,
       serverUrl,
       oauthAuthorizationId,
-      oauthAuthorizedUrl,
+      oauthSettings,
+      oauthAuthorizedSettings,
       memberProvidedFields,
       oauthUsesVariable
     },
     service
   );
   const isAwaitingAuthorization = current.step === ServiceStep.Credential && isAuthorizationMissing;
-  // Set once a sign-in expired or was refused, even when a saved login could stand in for it; only authorizing
-  // again or keeping the current login on the Credential step clears it.
-  const isAuthorizationRejected =
-    isMcp &&
-    credentialType === AgentVaultCredentialType.OAuth &&
-    !oauthUsesVariable &&
-    !isMcpCredentialMemberProvided &&
-    Boolean(oauthAuthorizationRejection);
+  // Only authorizing again or keeping the current login on the Credential step clears it.
+  const isAuthorizationRejected = isOAuthAuthorizationRejected(
+    {
+      serviceType: isMcp ? AgentVaultServiceType.Mcp : AgentVaultServiceType.Http,
+      serverUrl,
+      credentialType,
+      oauthUsesVariable,
+      memberProvidedFields,
+      oauthAuthorizationId,
+      oauthAuthorizationRejection,
+      oauthSettings
+    },
+    service
+  );
   const isTemplateStep = current.step === ServiceStep.Template;
   const saveLabel = isUpdate ? "Save" : "Add Service";
 
@@ -1163,6 +1178,7 @@ export const ServiceSheet = ({
                           storedType={service?.credential.type}
                           storedMemberFields={storedMemberFields(service)}
                           service={service}
+                          onSignInChange={setIsSigningIn}
                         />
                         <TransformationsFields openItem={openItem} onOpenChange={setOpenItem} />
                       </div>
@@ -1181,6 +1197,7 @@ export const ServiceSheet = ({
                       onSignInChange={setIsSigningIn}
                     />
                   )}
+                  {current.step === ServiceStep.Masking && <MaskingFields />}
                   {current.step === ServiceStep.Hook && <HookField />}
                   {current.step === ServiceStep.Review && (
                     <ReviewFields
@@ -1244,25 +1261,6 @@ export const ServiceSheet = ({
           )}
         </FormProvider>
 
-        <VariableFormSheet
-          isOpen={newVariableKey !== null}
-          onOpenChange={(open) => {
-            if (!open) setNewVariableKey(null);
-          }}
-          initialKey={newVariableKey ?? undefined}
-          onCreated={(variable) => {
-            if (newVariableRequest.current) newVariableRequest.current.created = variable;
-          }}
-          // The dialog opens from no trigger, so its default would drop focus on the body.
-          onCloseAutoFocus={(event) => {
-            const request = newVariableRequest.current;
-            if (!request) return;
-            event.preventDefault();
-            newVariableRequest.current = null;
-            request.resolve(request.created);
-          }}
-        />
-
         <AlertDialog
           open={Boolean(membersNotice)}
           onOpenChange={(open) => {
@@ -1275,7 +1273,7 @@ export const ServiceSheet = ({
               <AlertDialogDescription>{membersNotice?.description}</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel variant="outline">Cancel</AlertDialogCancel>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
               <AlertDialogAction
                 variant="danger"
                 onClick={() => {

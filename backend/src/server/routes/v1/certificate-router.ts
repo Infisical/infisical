@@ -17,16 +17,19 @@ import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { validateCaDateField } from "@app/services/certificate-authority/certificate-authority-validators";
+import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import {
   CertExtendedKeyUsageType,
   buildAltNamesSchema,
   buildCustomExtensionsSchema,
   certificateAttributesSchema,
   customExtensionRequestSchema,
+  customExtensionValueSchema,
   CertKeyUsageType,
   CertSubjectAlternativeNameType,
   csrSchema,
   CUSTOM_EXTENSIONS_WITH_CSR_ERROR_MESSAGE,
+  MAX_IMPORT_PEM_LENGTH,
   resolvedCustomExtensionSchema,
   subjectAlternativeNameSchema,
   subjectAttributeSchema
@@ -48,6 +51,7 @@ import {
   SanitizedCertificateSchema
 } from "@app/services/certificate/certificate-schemas";
 import {
+  CertificateDeletionStatus,
   CertificateRevocationStatus,
   CertKeyAlgorithm,
   CertSignatureAlgorithm,
@@ -59,6 +63,7 @@ import { ResourceMetadataNonEncryptionSchema } from "@app/services/resource-meta
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { booleanSchema } from "../sanitizedSchemas";
+import { DeleteCertResponseSchemas, sendDeletionPendingApproval } from "./certificate-delete-response";
 import { RevokeCertResponseSchemas, sendRevocationPendingApproval } from "./certificate-revoke-response";
 
 type CertificateServiceResponse = TCertificateIssuanceResponse | Omit<TCertificateIssuanceResponse, "privateKey">;
@@ -68,6 +73,12 @@ type CertificateServiceResponse = TCertificateIssuanceResponse | Omit<TCertifica
 // their format here (wildcards like *.example.com are valid); only bound the length, which
 // subjectAttributeSchema does against the varchar(255) columns they are persisted in.
 const subjectAttributeField = subjectAttributeSchema;
+
+const describedCustomExtensionItemSchema = customExtensionRequestSchema.extend({
+  oid: customExtensionRequestSchema.shape.oid.describe(CERTIFICATES.ATTRIBUTES.customExtensionOid),
+  value: customExtensionRequestSchema.shape.value.describe(CERTIFICATES.ATTRIBUTES.customExtensionValue),
+  critical: customExtensionRequestSchema.shape.critical.describe(CERTIFICATES.ATTRIBUTES.customExtensionCritical)
+});
 
 const { shape: attributeShape } = certificateAttributesSchema;
 const describedCertificateAttributesSchema = certificateAttributesSchema.extend({
@@ -99,13 +110,7 @@ const describedCertificateAttributesSchema = certificateAttributesSchema.extend(
     })
     .optional()
     .describe(CERTIFICATES.ATTRIBUTES.basicConstraints),
-  customExtensions: buildCustomExtensionsSchema(
-    customExtensionRequestSchema.extend({
-      oid: customExtensionRequestSchema.shape.oid.describe(CERTIFICATES.ATTRIBUTES.customExtensionOid),
-      value: customExtensionRequestSchema.shape.value.describe(CERTIFICATES.ATTRIBUTES.customExtensionValue),
-      critical: customExtensionRequestSchema.shape.critical.describe(CERTIFICATES.ATTRIBUTES.customExtensionCritical)
-    })
-  )
+  customExtensions: buildCustomExtensionsSchema(describedCustomExtensionItemSchema)
     .optional()
     .describe(CERTIFICATES.ATTRIBUTES.customExtensions)
 });
@@ -505,6 +510,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         200: z.object({
           status: z.nativeEnum(CertificateRequestStatus),
           certificate: z.string().nullable(),
+          certificateChain: z.string().nullable(),
           certificateId: z.string().nullable(),
           privateKey: z.string().nullable(),
           serialNumber: z.string().nullable(),
@@ -527,6 +533,9 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
             .optional(),
           metadata: z.array(z.object({ key: z.string(), value: z.string() })).optional(),
           customExtensions: z.array(resolvedCustomExtensionSchema).nullable().optional(),
+          applicationId: z.string().nullable().describe(CERTIFICATES.GET_REQUEST.applicationId),
+          applicationName: z.string().nullable().describe(CERTIFICATES.GET_REQUEST.applicationName),
+          profileName: z.string().nullable().describe(CERTIFICATES.GET_REQUEST.profileName),
           createdAt: z.date(),
           updatedAt: z.date()
         })
@@ -597,6 +606,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
           type: EventType.TRIGGER_CERTIFICATE_REQUEST_VALIDATION,
           metadata: {
             certificateRequestId: req.params.requestId,
+            ...(result.commonName && { commonName: result.commonName }),
             status: mappedStatus,
             orderStatus
           }
@@ -885,7 +895,7 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
           .min(1)
           .max(100)
           .optional()
-          .describe(PROJECTS.SEARCH_CERTIFICATES.applicationIds),
+          .describe(CERTIFICATES.SEARCH.applicationIds),
         enrollmentTypes: z
           .array(z.nativeEnum(EnrollmentType))
           .min(1)
@@ -915,6 +925,12 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
           .max(100)
           .optional()
           .describe(CERTIFICATES.SEARCH.keyAlgorithm),
+        excludeKeyAlgorithm: z
+          .array(z.string().trim().min(1).max(255))
+          .min(1)
+          .max(100)
+          .optional()
+          .describe(CERTIFICATES.SEARCH.excludeKeyAlgorithm),
         keySizes: z
           .array(z.number().int().positive())
           .min(1)
@@ -966,7 +982,9 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
         metadataFilter: metadata,
         sortBy,
         sortOrder,
-        excludeFriendlyNameFromSearch: true
+        excludeFriendlyNameFromSearch: true,
+        // applicationIds is capped at 100 above, so checking the caller's role in each of them is bounded.
+        authorizeByApplicationRoles: true
       });
     }
   });
@@ -1413,7 +1431,18 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
             .optional()
             .describe(CERTIFICATES.RENEW.renewalKeySource),
           csr: csrSchema.optional().describe(CERTIFICATES.RENEW.csr),
-          attributes: describedCertificateAttributesSchema.optional().describe(CERTIFICATES.RENEW.attributes),
+          attributes: describedCertificateAttributesSchema
+            .extend({
+              customExtensions: buildCustomExtensionsSchema(
+                describedCustomExtensionItemSchema.extend({
+                  value: customExtensionValueSchema.describe(CERTIFICATES.ATTRIBUTES.customExtensionValue)
+                })
+              )
+                .optional()
+                .describe(CERTIFICATES.RENEW.customExtensions)
+            })
+            .optional()
+            .describe(CERTIFICATES.RENEW.attributes),
           externalConfiguration: z
             .object({
               reissue: booleanSchema.optional().describe(CERTIFICATES.RENEW.reissue)
@@ -1674,6 +1703,24 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
               .describe(CERTIFICATES.GET.deletedByActorType),
             deletedByActorId: z.string().uuid().nullable().optional().describe(CERTIFICATES.GET.deletedByActorId),
             deletedByActorName: z.string().nullable().optional().describe(CERTIFICATES.GET.deletedByActorName),
+            deletedVia: z.nativeEnum(CertificateChangeVia).nullable().optional().describe(CERTIFICATES.GET.deletedVia),
+            revokedByActorType: z
+              .nativeEnum(ActorType)
+              .nullable()
+              .optional()
+              .describe(CERTIFICATES.GET.revokedByActorType),
+            revokedByActorId: z.string().uuid().nullable().optional().describe(CERTIFICATES.GET.revokedByActorId),
+            revokedByActorName: z.string().nullable().optional().describe(CERTIFICATES.GET.revokedByActorName),
+            revokedVia: z.nativeEnum(CertificateChangeVia).nullable().optional().describe(CERTIFICATES.GET.revokedVia),
+            renewedAt: z.date().nullable().optional().describe(CERTIFICATES.GET.renewedAt),
+            renewedByActorType: z
+              .nativeEnum(ActorType)
+              .nullable()
+              .optional()
+              .describe(CERTIFICATES.GET.renewedByActorType),
+            renewedByActorId: z.string().uuid().nullable().optional().describe(CERTIFICATES.GET.renewedByActorId),
+            renewedByActorName: z.string().nullable().optional().describe(CERTIFICATES.GET.renewedByActorName),
+            renewedVia: z.nativeEnum(CertificateChangeVia).nullable().optional().describe(CERTIFICATES.GET.renewedVia),
             metadata: z.array(z.object({ key: z.string(), value: z.string() })).optional()
           })
         })
@@ -1912,9 +1959,20 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       tags: [ApiDocsTags.PkiCertificates],
       description: "Import certificate",
       body: z.object({
-        certificatePem: z.string().trim().min(1).describe(CERTIFICATES.IMPORT.certificatePem),
-        privateKeyPem: z.string().trim().min(1).optional().describe(CERTIFICATES.IMPORT.privateKeyPem),
-        chainPem: z.string().trim().min(1).optional().describe(CERTIFICATES.IMPORT.chainPem),
+        certificatePem: z
+          .string()
+          .trim()
+          .min(1)
+          .max(MAX_IMPORT_PEM_LENGTH)
+          .describe(CERTIFICATES.IMPORT.certificatePem),
+        privateKeyPem: z
+          .string()
+          .trim()
+          .min(1)
+          .max(MAX_IMPORT_PEM_LENGTH)
+          .optional()
+          .describe(CERTIFICATES.IMPORT.privateKeyPem),
+        chainPem: z.string().trim().min(1).max(MAX_IMPORT_PEM_LENGTH).optional().describe(CERTIFICATES.IMPORT.chainPem),
         csr: csrSchema.optional().describe(CERTIFICATES.IMPORT.csr),
 
         friendlyName: z.string().trim().max(255).optional().describe(CERTIFICATES.IMPORT.friendlyName),
@@ -2065,22 +2123,23 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       operationId: "deleteCertificate",
       tags: [ApiDocsTags.PkiCertificates],
       description:
-        "Delete a certificate and its private key. Its details stay in the inventory with a deleted status. Deleting a certificate does not revoke it.",
+        "Delete a certificate and its private key. Its details stay in the inventory with a deleted status. Deleting a certificate does not revoke it. If a deletion approval policy in the certificate's Application covers its profile, the endpoint returns HTTP 202 and the certificate isn't deleted until the approval request is approved.",
       params: z.object({
         id: z.string().trim().uuid().describe(CERTIFICATES.DELETE.id)
       }),
-      response: {
-        200: z.object({
-          certificate: SanitizedCertificateSchema
-        })
-      }
+      response: DeleteCertResponseSchemas
     },
-    handler: async (req) => {
-      const { deletedCert, applicationName, statusAtDeletion } = await server.services.certificate.deleteCert({
+    handler: async (req, reply) => {
+      const result = await server.services.certificate.deleteCert({
         id: req.params.id,
         actor: req.actor,
         auditLogInfo: req.auditLogInfo
       });
+      if (result.status === CertificateDeletionStatus.PendingApproval) {
+        return sendDeletionPendingApproval(server, req, reply, result);
+      }
+
+      const { deletedCert, applicationName, statusAtDeletion } = result;
 
       await server.services.auditLog.createAuditLog({
         ...req.auditLogInfo,

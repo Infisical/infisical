@@ -122,7 +122,7 @@ func TestPaloAltoNetworksPkiSync_Sync(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.NotNilf(t, res.JSON200, "creating the sync returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-		cloudSyncSucceeded(t, tn.Admin.API.GetPaloAltoNetworksPkiSync, res.JSON200.Id.String(), nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetPaloAltoNetworksPkiSyncWithResponse), res.JSON200.Id.String(), nil)
 		state := fw.State(t)
 		pair := paloAltoKeyPair(t, state, cert)
 		require.Contains(t, state.Certificates[pair].PrivateKey, "-----BEGIN ENCRYPTED PRIVATE KEY-----")
@@ -176,7 +176,7 @@ func TestPaloAltoNetworksPkiSync_Sync(t *testing.T) {
 		tn := h.NewTenant(t)
 		g, cert := issued(t, tn)
 		s := newPaloAltoSync(t, tn, g, cert, nil, nil)
-		done := cloudSyncSucceeded(t, tn.Admin.API.GetPaloAltoNetworksPkiSync, s.id, nil)
+		done := cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetPaloAltoNetworksPkiSyncWithResponse), s.id, nil)
 		name := paloAltoKeyPair(t, s.fw.State(t), cert)
 		mark := s.fw.Mark(t)
 
@@ -186,7 +186,7 @@ func TestPaloAltoNetworksPkiSync_Sync(t *testing.T) {
 		// Assert
 		require.NotNilf(t, renewed.JSON200, "renewing returned %d: %s", renewed.StatusCode(), apierr.Body(renewed.Body))
 		s.trigger(t, tn)
-		cloudSyncSucceeded(t, tn.Admin.API.GetPaloAltoNetworksPkiSync, s.id, done.LastSyncedAt)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetPaloAltoNetworksPkiSyncWithResponse), s.id, done.LastSyncedAt)
 		s.fw.ExpectEvent[panos.CertificateImported](t, func(e panos.CertificateImported) bool { return e.Name == name && e.Category == "keypair" }, fakenet.Since(mark))
 		state := s.fw.State(t)
 		require.Equal(t, name, paloAltoKeyPair(t, state, pki.Certificate{Certificate: renewed.JSON200.Certificate}))
@@ -203,7 +203,7 @@ func TestPaloAltoNetworksPkiSync_Sync(t *testing.T) {
 		tn := h.NewTenant(t)
 		g, cert := issued(t, tn)
 		s := newPaloAltoSync(t, tn, g, cert, new(false), nil)
-		done := cloudSyncSucceeded(t, tn.Admin.API.GetPaloAltoNetworksPkiSync, s.id, nil)
+		done := cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetPaloAltoNetworksPkiSyncWithResponse), s.id, nil)
 		old := paloAltoKeyPair(t, s.fw.State(t), cert)
 		mark := s.fw.Mark(t)
 
@@ -213,7 +213,7 @@ func TestPaloAltoNetworksPkiSync_Sync(t *testing.T) {
 		// Assert
 		require.NotNilf(t, renewed.JSON200, "renewing returned %d: %s", renewed.StatusCode(), apierr.Body(renewed.Body))
 		s.trigger(t, tn)
-		cloudSyncSucceeded(t, tn.Admin.API.GetPaloAltoNetworksPkiSync, s.id, done.LastSyncedAt)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetPaloAltoNetworksPkiSyncWithResponse), s.id, done.LastSyncedAt)
 		s.fw.ExpectEvent[panos.CertificateDeleted](t, func(e panos.CertificateDeleted) bool { return e.Name == old }, fakenet.Since(mark))
 		state := s.fw.State(t)
 		fresh := paloAltoKeyPair(t, state, pki.Certificate{Certificate: renewed.JSON200.Certificate})
@@ -238,7 +238,7 @@ func TestPaloAltoNetworksPkiSync_Sync(t *testing.T) {
 		s := newPaloAltoSync(t, tn, g, cert, nil, refuse)
 
 		// Assert
-		cloudSyncAwait(t, tn.Admin.API.GetPaloAltoNetworksPkiSync, s.id, nil, "failed")
+		cloudSyncAwait(t, rawGet(tn.Admin.API.GetPaloAltoNetworksPkiSyncWithResponse), s.id, nil, "failed")
 		require.Equal(t, "Failed to sync certificate: Import failed. The maximum number of certificates has been reached", failureMessage(t, tn, s.id))
 		fw := s.fw.State(t)
 		require.Empty(t, fw.Certificates)
@@ -257,7 +257,7 @@ func TestPaloAltoNetworksPkiSync_RemoveCertificates(t *testing.T) {
 		tn := h.NewTenant(t)
 		g, cert := issued(t, tn)
 		s := newPaloAltoSync(t, tn, g, cert, nil, nil)
-		cloudSyncSucceeded(t, tn.Admin.API.GetPaloAltoNetworksPkiSync, s.id, nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetPaloAltoNetworksPkiSyncWithResponse), s.id, nil)
 		pair := paloAltoKeyPair(t, s.fw.State(t), cert)
 		mark := s.fw.Mark(t)
 
@@ -338,7 +338,7 @@ func TestPaloAltoNetworksSslTlsProfilePkiSync_Sync(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.NotNilf(t, res.JSON200, "creating the sync returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-		cloudSyncSucceeded(t, tn.Admin.API.GetPaloAltoNetworksSslTlsProfilePkiSync, res.JSON200.Id.String(), nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetPaloAltoNetworksSslTlsProfilePkiSyncWithResponse), res.JSON200.Id.String(), nil)
 		state := fw.State(t)
 		pair := paloAltoKeyPair(t, state, cert)
 		require.Equal(t, pair, state.Profiles["portal"])
@@ -352,7 +352,7 @@ func TestPaloAltoNetworksSslTlsProfilePkiSync_Sync(t *testing.T) {
 		tn := h.NewTenant(t)
 		g, cert := issued(t, tn)
 		s := newPaloAltoProfileSync(t, tn, g, cert, func(fw *panos.ControlPlane) { fw.Seed(t, panos.WithProfile("portal")) })
-		done := cloudSyncSucceeded(t, tn.Admin.API.GetPaloAltoNetworksSslTlsProfilePkiSync, s.id, nil)
+		done := cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetPaloAltoNetworksSslTlsProfilePkiSyncWithResponse), s.id, nil)
 		name := paloAltoKeyPair(t, s.fw.State(t), cert)
 		mark := s.fw.Mark(t)
 
@@ -362,7 +362,7 @@ func TestPaloAltoNetworksSslTlsProfilePkiSync_Sync(t *testing.T) {
 		// Assert
 		require.NotNilf(t, renewed.JSON200, "renewing returned %d: %s", renewed.StatusCode(), apierr.Body(renewed.Body))
 		s.triggerProfile(t, tn)
-		cloudSyncSucceeded(t, tn.Admin.API.GetPaloAltoNetworksSslTlsProfilePkiSync, s.id, done.LastSyncedAt)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetPaloAltoNetworksSslTlsProfilePkiSyncWithResponse), s.id, done.LastSyncedAt)
 		s.fw.ExpectEvent[panos.CertificateImported](t, func(e panos.CertificateImported) bool { return e.Name == name && e.Category == "keypair" }, fakenet.Since(mark))
 		state := s.fw.State(t)
 		require.Equal(t, name, paloAltoKeyPair(t, state, pki.Certificate{Certificate: renewed.JSON200.Certificate}))
@@ -383,7 +383,7 @@ func TestPaloAltoNetworksSslTlsProfilePkiSync_Sync(t *testing.T) {
 		s := newPaloAltoProfileSync(t, tn, g, cert, nil)
 
 		// Assert
-		cloudSyncAwait(t, tn.Admin.API.GetPaloAltoNetworksSslTlsProfilePkiSync, s.id, nil, "failed")
+		cloudSyncAwait(t, rawGet(tn.Admin.API.GetPaloAltoNetworksSslTlsProfilePkiSyncWithResponse), s.id, nil, "failed")
 		require.Equal(t, "SSL/TLS service profile 'portal' was not found. Create it on the device or update the sync.", failureMessage(t, tn, s.id))
 		require.Empty(t, s.fw.State(t).Certificates)
 	})
@@ -402,7 +402,7 @@ func TestPaloAltoNetworksSslTlsProfilePkiSync_RemoveCertificates(t *testing.T) {
 		s := newPaloAltoProfileSync(t, tn, g, cert, func(fw *panos.ControlPlane) {
 			fw.Seed(t, panos.WithProfile("portal"), panos.WithCertificate("fallback", syncedIntermediate(t, cert)))
 		})
-		cloudSyncSucceeded(t, tn.Admin.API.GetPaloAltoNetworksSslTlsProfilePkiSync, s.id, nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetPaloAltoNetworksSslTlsProfilePkiSyncWithResponse), s.id, nil)
 		pair := paloAltoKeyPair(t, s.fw.State(t), cert)
 		mark := s.fw.Mark(t)
 		var body api.RemovePaloAltoNetworksSslTlsProfilePkiSyncCertificatesJSONRequestBody

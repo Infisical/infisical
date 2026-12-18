@@ -34,8 +34,10 @@ type TChannelField = FieldArrayWithId<TCertificateAlertForm, "channels">;
 const ENTERPRISE_CHANNEL_TYPES = [
   AlertChannelType.SlackApp,
   AlertChannelType.Slack,
+  AlertChannelType.MicrosoftTeams,
   AlertChannelType.Webhook,
-  AlertChannelType.PagerDuty
+  AlertChannelType.PagerDuty,
+  AlertChannelType.IncidentIo
 ];
 
 export const CertificateAlertAddChannelMenu = ({
@@ -179,6 +181,9 @@ export const ChannelsStep = ({
           canRemove
           onRemove={() => onRemove(index)}
           renderRecipients={(props) => <EmailRecipientsField {...props} members={members} />}
+          allowsOneEmailToAllRecipients
+          getAlertDescription={() => form.getValues("description")?.trim()}
+          validateAlertDescription={() => form.trigger("description")}
         />
       ))}
     </div>

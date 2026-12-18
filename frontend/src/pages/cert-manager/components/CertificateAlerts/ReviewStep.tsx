@@ -1,5 +1,6 @@
 import { ReactNode } from "react";
 import { UseFormReturn, useWatch } from "react-hook-form";
+import { twMerge } from "tailwind-merge";
 
 import { PkiSyncFilterValueBadges } from "@app/components/pki-syncs/PkiSyncFilterBadges";
 import { Badge } from "@app/components/v3";
@@ -20,7 +21,8 @@ import {
   getFilterName,
   getNoFiltersDescription,
   isExpiryEventType,
-  isSignerEventType,
+  ALERT_SUBJECT_DEFINITIONS,
+  getAlertSubject,
   TCertificateAlertForm,
   TCertificateAlertScope,
   TMemberEmails,
@@ -40,8 +42,16 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
   </div>
 );
 
-const Detail = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="flex min-w-0 flex-col gap-1">
+const Detail = ({
+  label,
+  children,
+  className
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) => (
+  <div className={twMerge("flex min-w-0 flex-col gap-1", className)}>
     <span className="text-xs text-muted">{label}</span>
     <div className="text-sm break-words text-foreground">{children}</div>
   </div>
@@ -57,10 +67,11 @@ const describeChannel = (channel: TChannelForm, members: TMemberEmails): string 
       const groupCount = channel.recipients.filter(
         (recipient) => recipient.principalType === AlertPrincipalType.Group
       ).length;
-      return [
+      const recipients = [
         ...toRecipientEmails(channel.recipients, members),
         ...(groupCount ? [`${groupCount} group(s)`] : [])
       ].join(", ");
+      return channel.sendOneEmailToAllRecipients ? `Grouped email: ${recipients}` : recipients;
     }
     case AlertChannelType.Webhook:
       return channel.url ?? "";
@@ -70,8 +81,12 @@ const describeChannel = (channel: TChannelForm, members: TMemberEmails): string 
         .join(", ");
     case AlertChannelType.Slack:
       return "Slack Incoming Webhook";
+    case AlertChannelType.MicrosoftTeams:
+      return "Microsoft Teams Incoming Webhook";
     case AlertChannelType.PagerDuty:
       return "PagerDuty Events API v2";
+    case AlertChannelType.IncidentIo:
+      return channel.url || "incident.io HTTP alert source";
     default:
       return "";
   }
@@ -114,6 +129,11 @@ export const ReviewStep = ({ form, scope, members }: Props) => {
       <Section title="Basic Information">
         <div className="grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-4">
           <Detail label="Name">{values.name}</Detail>
+          {values.description && (
+            <Detail label="Description" className="col-span-full whitespace-pre-wrap lg:col-span-3">
+              <p className="wrap-anywhere">{values.description}</p>
+            </Detail>
+          )}
           <Detail label="Alert Type">{CERTIFICATE_ALERT_EVENT_LABELS[values.eventType]}</Detail>
           <Detail label="Status">
             <EnabledBadge enabled={values.enabled} />
@@ -126,13 +146,12 @@ export const ReviewStep = ({ form, scope, members }: Props) => {
               <EnabledBadge enabled={values.dailyReminder} />
             </Detail>
           )}
-          {values.description && <Detail label="Description">{values.description}</Detail>}
         </div>
       </Section>
 
       {scope.kind === CertificateAlertScopeKind.CertificateManager && (
         <Section
-          title={isSignerEventType(values.eventType) ? "Signer Filters" : "Certificate Filters"}
+          title={ALERT_SUBJECT_DEFINITIONS[getAlertSubject(values.eventType)].filtersStep.title}
         >
           {filterKinds.some((kind) => values[kind]?.length) ? (
             <div className="grid grid-cols-2 gap-x-6 gap-y-4">

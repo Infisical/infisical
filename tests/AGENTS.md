@@ -45,6 +45,9 @@ go test ./suites/secretmanager/secrets/... -count=1
 make down
 ```
 
+`make test-suites` starts the packages in `SLOW_SUITES` first; add a package there when it becomes
+one of the longest, or it starts late and holds up the end of the run.
+
 `-count=1` disables Go's result cache. Run `make down` after changing a container's
 configuration, or the old container is reused.
 
@@ -64,8 +67,9 @@ fixture/<product>/  one package per product: secretmanager, kms, pki, pam
 fixture/sso/        SAML and OIDC logins, for any suite whose claim needs an SSO session
 fakes/              one package per external provider
 internal/           wait, mail, id, apierr, spec
-clients/api/        generated client; never edit by hand. Its own Go module (required through
-                    a replace in go.mod), so `./...` leaves it out of vet, staticcheck and test
+clients/api/        API client: api.gen.go is generated from templates/ (never edit it by
+                    hand), runtime.go is hand-written. Its own Go module (required through a
+                    replace in go.mod); see docs/client.md
 ```
 
 - Platform fixtures live in `fixture`; each product's fixtures live in
@@ -79,8 +83,8 @@ clients/api/        generated client; never edit by hand. Its own Go module (req
 
 - `t.Parallel()` on every test and subtest under `Shared`; never under `Isolated`.
 - A package on `harness.Isolated` lives under `suitesisolated/` (or `harnesstest/isolated/`),
-  and nothing else uses it. CI cannot hold several isolated stacks beside the shared one, so
-  it runs these after the shared suites with `-p 1`; a layout test in `harness/` enforces it.
+  and nothing else uses it. A runner cannot hold several isolated stacks beside the shared one,
+  so CI runs these on their own jobs with `-p 1`; a layout test in `harness/` enforces it.
 - Every test body is `// Setup`, `// Action`, `// Assert`.
 - Assert with `testify/require` only.
 - Every test creates its own tenant.

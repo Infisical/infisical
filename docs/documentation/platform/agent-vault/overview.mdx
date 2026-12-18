@@ -43,8 +43,14 @@ Set up Agent Vault for where your agents run.
   <Card title="E2B" icon="/images/agent-vault-agents/e2b.svg" href="/documentation/platform/agent-vault/guides/e2b">
     Send each E2B sandbox's traffic to an Agent Vault proxy over SOCKS5 so the agent never has access to a credential.
   </Card>
+  <Card title="Vercel" icon="/images/agent-vault-agents/vercel.svg" href="/documentation/platform/agent-vault/guides/vercel">
+    Run an Agent Vault proxy and a non-root agent in each Vercel sandbox.
+  </Card>
   <Card title="Kubernetes" icon="/images/stack/kubernetes.png" href="/documentation/platform/agent-vault/guides/kubernetes">
     Learn how to run AI agents in Kubernetes pods that contain no credentials and can only connect to the Agent Vault proxy.
+  </Card>
+  <Card title="AWS Nitro Sandboxes" icon="/images/agent-vault-agents/aws.png" href="/documentation/platform/agent-vault/guides/aws-nitro-sandboxes">
+    Run each AI agent in its own Nitro Sandbox on Amazon EKS with no credentials in its pod.
   </Card>
   <Card title="Docker" icon="/images/agent-vault-agents/docker.svg" href="/documentation/platform/agent-vault/guides/docker">
     Run an Agent Vault proxy beside each agent container so the agent never has access to a credential.
@@ -57,8 +63,11 @@ Set up Agent Vault for where your agents run.
   <Card title="Services" icon="plug" href="/documentation/platform/agent-vault/services">
     Anything an AI agent talks to during a session, such as an API, an MCP server, a database, or an SSH server.
   </Card>
-  <Card title="Variables" icon="braces" href="/documentation/platform/agent-vault/variables">
-    Values you store once and use in any service in an Agent Vault project.
+  <Card title="OAuth variables" icon="key" href="/documentation/platform/agent-vault/oauth-variables">
+    Sign in to an OAuth provider once and use the sign-in as the credential of any HTTP or MCP service.
+  </Card>
+  <Card title="Moving off variables" icon="arrow-right-left" href="/documentation/platform/agent-vault/moving-off-variables">
+    Replace variables with values that you enter directly in services and personal values.
   </Card>
   <Card title="Skills" icon="book-open-text" href="/documentation/platform/agent-vault/skills">
     Instructions you keep in an Agent Vault project and install to your agents.

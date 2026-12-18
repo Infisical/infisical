@@ -5,27 +5,27 @@ import {
   AccessScope,
   AuditLogsSchema,
   GroupsSchema,
-  IncidentContactsSchema,
   OrgMembershipsSchema,
   OrgMembershipStatus,
   OrgRolesSchema
 } from "@app/db/schemas";
+import { AUDIT_LOG_MATCH_COUNT_CAP } from "@app/ee/services/audit-log/audit-log-count-fns";
 import { AuditLogEventClass } from "@app/ee/services/audit-log/audit-log-event-classes";
 import {
   AuditLogSettingsResponseSchema,
   updateAuditLogSettingsBodySchema
 } from "@app/ee/services/audit-log/audit-log-settings-schemas";
-import { EventType, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
+import { EventType, MAX_AUDIT_LOG_RANGE_MS, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { KeyStorePrefixes, KeyStoreTtls } from "@app/keystore/keystore";
 import { ApiDocsTags, AUDIT_LOG_SETTINGS, AUDIT_LOGS, ORGANIZATIONS } from "@app/lib/api-docs";
 import { ActorType, AuthMode, MfaMethod } from "@app/lib/auth/actor-types";
 import { getLastMidnightDateISO, removeTrailingSlash } from "@app/lib/fn";
 import { JobState } from "@app/queue/queue-service";
-import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
+import { aiPromptLimit, auditLogCountLimit, readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { GenericResourceNameSchema, slugSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { OrgWithSubOrgsSchema, sanitizedOrganizationSchema } from "@app/services/org/org-schema";
+import { sanitizedOrganizationSchema } from "@app/services/org/org-schema";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { integrationAuthPubSchema, SanitizedUserSchema } from "../sanitizedSchemas";
@@ -58,92 +58,88 @@ const commaSeparatedEnumList = <T extends z.EnumLike>(enumObj: T) => {
     .pipe(z.nativeEnum(enumObj).array().max(values.length).optional());
 };
 
-export const registerOrgRouter = async (server: FastifyZodProvider) => {
-  server.route({
-    method: "GET",
-    url: "/",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      operationId: "listOrganizations",
-      response: {
-        200: z.object({
-          organizations: sanitizedOrganizationSchema
-            .extend({
-              orgAuthMethod: z.string(),
-              userRole: z.string(),
-              userJoinedAt: z.date()
-            })
-            .array()
-        })
+const auditLogFilterFields = {
+  projectId: z.string().optional().describe(AUDIT_LOGS.EXPORT.projectId),
+  environment: z.string().optional().describe(AUDIT_LOGS.EXPORT.environment),
+  actorType: z.nativeEnum(ActorType).optional().describe(AUDIT_LOGS.EXPORT.actorType),
+  secretPath: z
+    .string()
+    .optional()
+    .transform((val) => (!val ? val : removeTrailingSlash(val)))
+    .describe(AUDIT_LOGS.EXPORT.secretPath),
+  secretKey: z.string().optional().describe(AUDIT_LOGS.EXPORT.secretKey),
+  eventType: commaSeparatedEnumList(EventType),
+  eventClass: commaSeparatedEnumList(AuditLogEventClass).describe(AUDIT_LOGS.EXPORT.eventClass),
+  userAgentType: z.nativeEnum(UserAgentType).optional().describe(AUDIT_LOGS.EXPORT.userAgentType),
+  eventMetadata: z
+    .string()
+    .optional()
+    .transform((val) => {
+      if (!val) {
+        return undefined;
       }
-    },
-    // Not open to AuthMode.OAUTH: with no org in context nothing narrows the result, so a token issued
-    // for one org would enumerate every org the user belongs to.
-    onRequest: verifyAuth([AuthMode.JWT], { requireOrg: false }),
-    handler: async (req) => {
-      const organizations = await server.services.org.findAllOrganizationOfUser(req.actor.id);
-      return { organizations };
-    }
-  });
 
-  /**
-   * List all organizations the user can access (root orgs) with their accessible sub-orgs (id, name, slug only).
-   */
-  server.route({
-    method: "GET",
-    url: "/accessible-with-sub-orgs",
-    config: {
-      rateLimit: readLimit,
-      skipOrgBlocklistCheck: true
-    },
-    schema: {
-      operationId: "listAccessibleOrganizationsWithSubOrgs",
-      response: {
-        200: z.object({
-          organizations: OrgWithSubOrgsSchema.array()
-        })
-      }
-    },
-    // Not open to AuthMode.OAUTH: with no org in context nothing narrows the result, so a token issued
-    // for one org would enumerate every org the user belongs to.
-    onRequest: verifyAuth([AuthMode.JWT], { requireOrg: false }),
-    handler: async (req) => {
-      const organizations = await server.services.org.findAllAccessibleOrganizationsWithSubOrgs(req.actor.id);
-      return { organizations };
-    }
-  });
+      const pairs = val.split(",");
 
-  server.route({
-    method: "GET",
-    url: "/:organizationId",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      operationId: "getOrganizationById",
-      params: z.object({
-        organizationId: z.string().trim()
-      }),
-      response: {
-        200: z.object({
-          organization: sanitizedOrganizationSchema.extend({
-            pamProjectId: z.string().nullable()
-          })
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT]),
-    handler: async (req) => {
-      const organization = await server.services.org.findOrganizationById({
-        actor: req.actor,
-        orgId: req.params.organizationId
+      return pairs.reduce(
+        (acc, pair) => {
+          const eqIdx = pair.indexOf("=");
+          if (eqIdx > 0) {
+            const key = pair.slice(0, eqIdx);
+            const value = pair.slice(eqIdx + 1);
+            if (value) acc[key] = value;
+          }
+          return acc;
+        },
+        {} as Record<string, string>
+      );
+    })
+    .describe(AUDIT_LOGS.EXPORT.eventMetadata),
+  startDate: z.string().datetime().optional().describe(AUDIT_LOGS.EXPORT.startDate),
+  endDate: z.string().datetime().optional().describe(AUDIT_LOGS.EXPORT.endDate),
+  actor: z.string().optional().describe(AUDIT_LOGS.EXPORT.actor),
+  certificate: z
+    .string()
+    .trim()
+    .min(1)
+    .max(255)
+    .regex(new RE2("^[^\\x00-\\x1f\\x7f]+$"), "Certificate filter can't contain control characters")
+    .optional()
+    .describe(AUDIT_LOGS.EXPORT.certificate)
+};
+
+const withinAuditLogDateRange = (el: { startDate?: string; endDate?: string }, ctx: z.RefinementCtx) => {
+  if (el.endDate && el.startDate) {
+    const startDate = new Date(el.startDate);
+    const endDate = new Date(el.endDate);
+    if (endDate < startDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["endDate"],
+        message: "End date cannot be before start date"
       });
-      return { organization };
     }
-  });
+    if (endDate.getTime() - startDate.getTime() > MAX_AUDIT_LOG_RANGE_MS) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["endDate"],
+        message: "Dates must be within 3 months"
+      });
+    }
+  }
+};
 
+const auditLogFilterQuerySchema = z.object(auditLogFilterFields).superRefine(withinAuditLogDateRange);
+
+const auditLogListQuerySchema = z
+  .object({
+    ...auditLogFilterFields,
+    offset: z.coerce.number().default(0).describe(AUDIT_LOGS.EXPORT.offset),
+    limit: z.coerce.number().max(1000).default(20).describe(AUDIT_LOGS.EXPORT.limit)
+  })
+  .superRefine(withinAuditLogDateRange);
+
+export const registerOrgRouter = async (server: FastifyZodProvider) => {
   server.route({
     method: "GET",
     url: "/:organizationId/integration-authorizations",
@@ -244,72 +240,7 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
       operationId: "listOrganizationAuditLogs",
       tags: [ApiDocsTags.AuditLogs],
       description: "Get all audit logs for an organization",
-      querystring: z
-        .object({
-          projectId: z.string().optional().describe(AUDIT_LOGS.EXPORT.projectId),
-          environment: z.string().optional().describe(AUDIT_LOGS.EXPORT.environment),
-          actorType: z.nativeEnum(ActorType).optional().describe(AUDIT_LOGS.EXPORT.actorType),
-          secretPath: z
-            .string()
-            .optional()
-            .transform((val) => (!val ? val : removeTrailingSlash(val)))
-            .describe(AUDIT_LOGS.EXPORT.secretPath),
-          secretKey: z.string().optional().describe(AUDIT_LOGS.EXPORT.secretKey),
-          eventType: commaSeparatedEnumList(EventType),
-          eventClass: commaSeparatedEnumList(AuditLogEventClass).describe(AUDIT_LOGS.EXPORT.eventClass),
-          userAgentType: z.nativeEnum(UserAgentType).optional().describe(AUDIT_LOGS.EXPORT.userAgentType),
-          eventMetadata: z
-            .string()
-            .optional()
-            .transform((val) => {
-              if (!val) {
-                return undefined;
-              }
-
-              const pairs = val.split(",");
-
-              return pairs.reduce(
-                (acc, pair) => {
-                  const eqIdx = pair.indexOf("=");
-                  if (eqIdx > 0) {
-                    const key = pair.slice(0, eqIdx);
-                    const value = pair.slice(eqIdx + 1);
-                    if (value) acc[key] = value;
-                  }
-                  return acc;
-                },
-                {} as Record<string, string>
-              );
-            })
-            .describe(AUDIT_LOGS.EXPORT.eventMetadata),
-          startDate: z.string().datetime().optional().describe(AUDIT_LOGS.EXPORT.startDate),
-          endDate: z.string().datetime().optional().describe(AUDIT_LOGS.EXPORT.endDate),
-          offset: z.coerce.number().default(0).describe(AUDIT_LOGS.EXPORT.offset),
-          limit: z.coerce.number().max(1000).default(20).describe(AUDIT_LOGS.EXPORT.limit),
-          actor: z.string().optional().describe(AUDIT_LOGS.EXPORT.actor)
-        })
-        .superRefine((el, ctx) => {
-          if (el.endDate && el.startDate) {
-            const startDate = new Date(el.startDate);
-            const endDate = new Date(el.endDate);
-            const maxAllowedDate = new Date(startDate);
-            maxAllowedDate.setMonth(maxAllowedDate.getMonth() + 3);
-            if (endDate < startDate) {
-              ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                path: ["endDate"],
-                message: "End date cannot be before start date"
-              });
-            }
-            if (endDate > maxAllowedDate) {
-              ctx.addIssue({
-                code: z.ZodIssueCode.custom,
-                path: ["endDate"],
-                message: "Dates must be within 3 months"
-              });
-            }
-          }
-        }),
+      querystring: auditLogListQuerySchema,
       response: {
         200: z.object({
           auditLogs: AuditLogsSchema.omit({
@@ -386,6 +317,106 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
 
       return { auditLogs };
     }
+  });
+
+  server.route({
+    method: "GET",
+    url: "/audit-logs/count",
+    config: {
+      rateLimit: auditLogCountLimit
+    },
+    schema: {
+      hide: false,
+      operationId: "countOrganizationAuditLogs",
+      tags: [ApiDocsTags.AuditLogs],
+      description: `Count audit logs for an organization that match the same filters as the export. The count stops at ${AUDIT_LOG_MATCH_COUNT_CAP.toLocaleString("en-US")}.`,
+      querystring: auditLogFilterQuerySchema,
+      response: {
+        200: z.object({
+          count: z.number().describe(AUDIT_LOGS.COUNT.count),
+          truncated: z.boolean().describe(AUDIT_LOGS.COUNT.truncated)
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
+    handler: async (req) => {
+      return server.services.auditLog.countAuditLogs({
+        filter: {
+          ...req.query,
+          endDate: req.query.endDate || new Date().toISOString(),
+          projectId: req.query.projectId,
+          startDate: req.query.startDate || getLastMidnightDateISO(),
+          auditLogActorId: req.query.actor,
+          actorType: req.query.actorType,
+          eventType: req.query.eventType,
+          eventClass: req.query.eventClass
+        },
+        actor: req.actor
+      });
+    }
+  });
+
+  server.route({
+    method: "POST",
+    url: "/audit-logs/generate-filter",
+    config: {
+      rateLimit: aiPromptLimit
+    },
+    schema: {
+      operationId: "generateOrganizationAuditLogFilter",
+      tags: [ApiDocsTags.AuditLogs],
+      description: "Turn a question in plain English into an audit log filter, using the organization's AI model",
+      body: z.object({
+        prompt: z.string().trim().min(1).max(500).describe(AUDIT_LOGS.GENERATE_FILTER.prompt),
+        projectId: z.string().trim().min(1).max(36).optional().describe(AUDIT_LOGS.GENERATE_FILTER.projectId),
+        timezone: z
+          .string()
+          .trim()
+          .min(1)
+          .max(64)
+          .refine((timeZone) => {
+            try {
+              return Boolean(new Intl.DateTimeFormat("en-US", { timeZone }));
+            } catch {
+              return false;
+            }
+          }, "Unknown time zone")
+          .default("UTC")
+          .describe(AUDIT_LOGS.GENERATE_FILTER.timezone),
+        currentFilters: z
+          .object({
+            property: z.string().trim().min(1).max(32),
+            value: z.string().trim().min(1).max(500)
+          })
+          .array()
+          .max(25)
+          .default([])
+          .describe(AUDIT_LOGS.GENERATE_FILTER.currentFilters)
+      }),
+      response: {
+        200: z.object({
+          filter: z
+            .object({
+              eventType: z.nativeEnum(EventType).array(),
+              actorType: z.nativeEnum(ActorType).nullable(),
+              actor: z.string().nullable(),
+              userAgentType: z.nativeEnum(UserAgentType).nullable(),
+              environment: z.string().nullable(),
+              secretPath: z.string().nullable(),
+              secretKey: z.string().nullable(),
+              certificate: z.string().nullable(),
+              startDate: z.string().datetime().nullable(),
+              endDate: z.string().datetime().nullable()
+            })
+            .describe(AUDIT_LOGS.GENERATE_FILTER.filter),
+          actorName: z.string().nullable().describe(AUDIT_LOGS.GENERATE_FILTER.actorName),
+          relativeTimeRange: z.string().nullable().describe(AUDIT_LOGS.GENERATE_FILTER.relativeTimeRange),
+          refinesCurrentSearch: z.boolean().describe(AUDIT_LOGS.GENERATE_FILTER.refinesCurrentSearch)
+        })
+      }
+    },
+    onRequest: verifyAuth([AuthMode.JWT]),
+    handler: async (req) => server.services.auditLogAiFilter.generateFilter(req.body, req.actor)
   });
 
   server.route({
@@ -559,6 +590,7 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
           .describe(
             "Require resources in the organization to connect through a gateway pool instead of an individual gateway"
           ),
+        mcpEnabled: z.boolean().optional().describe(ORGANIZATIONS.UPDATE.mcpEnabled),
         secretShareBrandConfig: z
           .object({
             primaryColor: z
@@ -610,84 +642,6 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
         message: "Successfully updated organization",
         organization
       };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/:organizationId/incidentContactOrg",
-    config: {
-      rateLimit: readLimit
-    },
-    schema: {
-      operationId: "listOrganizationIncidentContacts",
-      params: z.object({ organizationId: z.string().trim() }),
-      response: {
-        200: z.object({
-          incidentContactsOrg: IncidentContactsSchema.array()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
-    handler: async (req) => {
-      const incidentContactsOrg = await req.server.services.org.findIncidentContacts(
-        req.actor,
-        req.params.organizationId
-      );
-      return { incidentContactsOrg };
-    }
-  });
-
-  server.route({
-    method: "POST",
-    url: "/:organizationId/incidentContactOrg",
-    config: {
-      rateLimit: writeLimit
-    },
-    schema: {
-      operationId: "createOrganizationIncidentContact",
-      params: z.object({ organizationId: z.string().trim() }),
-      body: z.object({ email: z.string().email().trim() }),
-      response: {
-        200: z.object({
-          incidentContactsOrg: IncidentContactsSchema
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT]),
-    handler: async (req) => {
-      const incidentContactsOrg = await req.server.services.org.createIncidentContact(
-        req.actor,
-        req.params.organizationId,
-        req.body.email
-      );
-      return { incidentContactsOrg };
-    }
-  });
-
-  server.route({
-    method: "DELETE",
-    url: "/:organizationId/incidentContactOrg/:incidentContactId",
-    config: {
-      rateLimit: writeLimit
-    },
-    schema: {
-      operationId: "deleteOrganizationIncidentContact",
-      params: z.object({ organizationId: z.string().trim(), incidentContactId: z.string().trim() }),
-      response: {
-        200: z.object({
-          incidentContactsOrg: IncidentContactsSchema
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT]),
-    handler: async (req) => {
-      const incidentContactsOrg = await req.server.services.org.deleteIncidentContact(
-        req.actor,
-        req.params.organizationId,
-        req.params.incidentContactId
-      );
-      return { incidentContactsOrg };
     }
   });
 
@@ -759,38 +713,6 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
       });
 
       return { users };
-    }
-  });
-
-  server.route({
-    method: "GET",
-    url: "/identities/available",
-    schema: {
-      operationId: "listAvailableOrganizationMachineIdentities",
-      response: {
-        200: z.object({
-          identities: z
-            .object({
-              id: z.string().uuid(),
-              name: z.string(),
-              hasDeleteProtection: z.boolean()
-            })
-            .array()
-        })
-      }
-    },
-    onRequest: verifyAuth([AuthMode.JWT, AuthMode.OAUTH]),
-    handler: async (req) => {
-      const { identities } = await server.services.membershipIdentity.listAvailableIdentities({
-        actor: req.actor,
-        scopeData: {
-          orgId: req.actor.orgId,
-          scope: AccessScope.Organization
-        },
-        data: {}
-      });
-
-      return { identities };
     }
   });
 

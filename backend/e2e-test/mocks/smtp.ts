@@ -11,10 +11,12 @@ export const mockSmtpServer = (): TTestSmtpService => {
   return {
     sendMail: async (data) => {
       storage.push(data);
+      return { rejected: [] };
     },
     verify: async () => {
       return true;
     },
+    useOAuthAccessTokens: () => {},
     getEmails: () => storage,
     getLastEmail: () => storage[storage.length - 1],
     clear: () => {

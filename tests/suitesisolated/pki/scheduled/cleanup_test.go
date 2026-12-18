@@ -67,7 +67,7 @@ func TestCertificateCleanupJob(t *testing.T) {
 		require.NotNilf(t, res.JSON200, "turning cleanup on returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
 
 		// Action
-		runJob(t, h, api.CertificateCleanup)
+		runJob(t, h, api.TriggerAdminCronJobParamsJobNameCertificateCleanup)
 
 		// Assert
 		gone, err := tn.Admin.API.GetCertificateWithResponse(t.Context(), old, nil)
@@ -88,7 +88,7 @@ func TestCertificateCleanupJob(t *testing.T) {
 		old := importExpired(t, tn.Admin, g.App, time.Now().AddDate(0, 0, -5))
 
 		// Action
-		runJob(t, h, api.CertificateCleanup)
+		runJob(t, h, api.TriggerAdminCronJobParamsJobNameCertificateCleanup)
 
 		// Assert
 		require.Equal(t, old, pki.ReadCertificate(t, tn.Admin, old).JSON200.Certificate.Id)

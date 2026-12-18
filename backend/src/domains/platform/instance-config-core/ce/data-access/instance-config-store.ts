@@ -120,6 +120,7 @@ export class InstanceConfigStore implements TInstanceConfigStore {
           allowedStorageHostnames: record.allowedStorageHostnames,
           encryptedSlackClientId: record.encryptedSlackClientId,
           encryptedSlackClientSecret: record.encryptedSlackClientSecret,
+          encryptedSlackSigningSecret: record.encryptedSlackSigningSecret,
           encryptedMicrosoftTeamsAppId: record.encryptedMicrosoftTeamsAppId,
           encryptedMicrosoftTeamsClientSecret: record.encryptedMicrosoftTeamsClientSecret,
           encryptedMicrosoftTeamsBotId: record.encryptedMicrosoftTeamsBotId,

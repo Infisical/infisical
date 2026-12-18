@@ -1,17 +1,21 @@
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import {
+  TConnectionAccessService,
+  revealAzureAdcsCredentials,
+  TVenafiConnection
+} from "@app/domains/platform/app-connections/ce/module";
 /* eslint-disable no-continue, no-await-in-loop */
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import {
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
+import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { CronJobName, TCronJobFactory } from "@app/lib/cron/cron-job";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 
-import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
-import { decryptAppConnectionCredentials } from "../app-connection/app-connection-fns";
-import { getAzureADCSConnectionCredentials } from "../app-connection/azure-adcs/azure-adcs-connection-fns";
-import { TVenafiConnection } from "../app-connection/venafi/venafi-connection-types";
-import { splitPemChain } from "../certificate/certificate-fns";
 import { submitCsrToNativeAdcs } from "./ca-signing-config/adcs-native-signing-fns";
 import { submitCsrToAdcs } from "./ca-signing-config/adcs-signing-fns";
 import { TCaSigningConfigDALFactory } from "./ca-signing-config/ca-signing-config-dal";
@@ -40,10 +44,14 @@ type TCaAutoRenewalQueueFactoryDep = {
     TInternalCertificateAuthorityServiceFactory,
     "getCaCsr" | "importCertToCa" | "renewCaCert"
   >;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService: Pick<
+    TGatewayConnectionService,
+    "getPlatformConnectionDetailsByGatewayId" | "withProxy" | "agent"
+  >;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+  gatewayReadService: Pick<TGatewayReadService, "getGatewayById">;
 };
 
 export type TCaAutoRenewalQueueFactory = ReturnType<typeof caAutoRenewalQueueFactory>;
@@ -57,10 +65,11 @@ export const caAutoRenewalQueueFactory = ({
   internalCertificateAuthorityDAL,
   caSigningConfigDAL,
   internalCertificateAuthorityService,
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService,
-  gatewayV2Service,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayRoutingService,
+  gatewayReadService
 }: TCaAutoRenewalQueueFactoryDep) => {
   /**
    * Shared helper that handles the full Venafi certificate issuance flow:
@@ -100,17 +109,12 @@ export const caAutoRenewalQueueFactory = ({
       ...(maxPathLength !== undefined && { maxPathLength })
     });
 
-    const appConnection = await appConnectionDAL.findById(signingConfig.appConnectionId);
+    const appConnection = await connectionAccessService.reveal(signingConfig.appConnectionId);
     if (!appConnection) {
       throw new Error(`Venafi app connection ${signingConfig.appConnectionId} not found`);
     }
 
-    const credentials = (await decryptAppConnectionCredentials({
-      orgId: appConnection.orgId,
-      encryptedCredentials: appConnection.encryptedCredentials,
-      kmsDataKeyService,
-      projectId: appConnection.projectId
-    })) as TVenafiConnection["credentials"];
+    const credentials = appConnection.credentials as TVenafiConnection["credentials"];
 
     const { apiKey, region } = credentials;
 
@@ -235,11 +239,7 @@ export const caAutoRenewalQueueFactory = ({
       ...(maxPathLength !== undefined && { maxPathLength })
     });
 
-    const credentials = await getAzureADCSConnectionCredentials(
-      signingConfig.appConnectionId,
-      appConnectionDAL,
-      kmsDataKeyService
-    );
+    const credentials = await revealAzureAdcsCredentials(signingConfig.appConnectionId, connectionAccessService);
 
     const { certificate, certificateChain } = await submitCsrToAdcs({
       credentials: {
@@ -310,7 +310,13 @@ export const caAutoRenewalQueueFactory = ({
         template: destinationConfig.template,
         caName: destinationConfig.caName
       },
-      { appConnectionDAL, kmsDataKeyService, gatewayV2Service, gatewayPoolService }
+      {
+        connectionAccessService,
+        kmsDataKeyService,
+        gatewayConnectionService,
+        gatewayRoutingService,
+        gatewayReadService
+      }
     );
 
     await internalCertificateAuthorityService.importCertToCa({

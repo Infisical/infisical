@@ -12,11 +12,12 @@ import (
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/wait"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 	"github.com/stretchr/testify/require"
 )
 
 type notification struct {
-	ID     string
+	ID     openapi_types.UUID
 	Type   string
 	Title  string
 	Body   string
@@ -171,7 +172,7 @@ func listNotifications(ctx context.Context, user *harness.Principal) ([]notifica
 	out := make([]notification, 0, len(res.JSON200.Notifications))
 	for _, n := range res.JSON200.Notifications {
 		out = append(out, notification{
-			ID:     n.Id.String(),
+			ID:     n.Id,
 			Type:   n.Type,
 			Title:  n.Title,
 			Body:   deref(n.Body),

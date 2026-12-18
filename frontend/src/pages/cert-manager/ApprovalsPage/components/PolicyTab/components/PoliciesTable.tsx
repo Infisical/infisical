@@ -33,6 +33,7 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { useProject } from "@app/context";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { useToggle } from "@app/hooks";
 import {
   approvalPolicyQuery,
@@ -42,6 +43,8 @@ import {
   TApprovalPolicy
 } from "@app/hooks/api/approvalPolicies";
 import { UsePopUpState } from "@app/hooks/usePopUp";
+
+import { getCertPolicyTypeLabel, getPolicyOperation } from "./policyConstraints";
 
 type Props = {
   handlePopUpOpen: (
@@ -62,7 +65,7 @@ const PolicyActionsMenu = ({
 
   const handleCopyId = async () => {
     try {
-      await navigator.clipboard.writeText(policy.id);
+      await copyToClipboard(policy.id);
       setIsIdCopied.on();
       createNotification({ type: "info", text: "Approval policy ID copied to clipboard" });
       setTimeout(() => setIsIdCopied.off(), 2000);
@@ -144,6 +147,7 @@ export const PoliciesTable = ({ handlePopUpOpen, applicationId }: Props) => {
       <TableHeader>
         <TableRow>
           <TableHead>Policy Name</TableHead>
+          <TableHead>Type</TableHead>
           <TableHead>Profile Name</TableHead>
           <TableHead>Approval Steps</TableHead>
           <TableHead>Created</TableHead>
@@ -151,7 +155,7 @@ export const PoliciesTable = ({ handlePopUpOpen, applicationId }: Props) => {
         </TableRow>
       </TableHeader>
       <TableBody>
-        {isPoliciesLoading && <TableSkeletonRows columns={5} />}
+        {isPoliciesLoading && <TableSkeletonRows columns={6} />}
         {!isPoliciesLoading &&
           sortedPolicies.map((policy) => {
             const profileNames = getProfileNames(policy);
@@ -166,6 +170,11 @@ export const PoliciesTable = ({ handlePopUpOpen, applicationId }: Props) => {
                       </span>
                     )}
                   </div>
+                </TableCell>
+                <TableCell>
+                  <span className="text-sm text-foreground-secondary">
+                    {getCertPolicyTypeLabel(policy.type, getPolicyOperation(policy))}
+                  </span>
                 </TableCell>
                 <TableCell>
                   <div className="flex flex-wrap items-center gap-1">

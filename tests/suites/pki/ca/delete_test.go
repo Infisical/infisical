@@ -24,12 +24,12 @@ func TestInternalCA_Delete(t *testing.T) {
 		kept, gone := pki.NewInternalCA(t, proj), pki.NewInternalCA(t, proj)
 
 		// Action
-		res, err := tn.Admin.API.DeleteInternalCertificateAuthorityV1WithResponse(t.Context(), gone.ID.String())
+		res, err := tn.Admin.API.DeleteInternalCertificateAuthorityV1WithResponse(t.Context(), gone.ID)
 
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "deleting the CA: %s", apierr.Body(res.Body))
-		get, err := tn.Admin.API.GetInternalCertificateAuthorityV1WithResponse(t.Context(), gone.ID.String())
+		get, err := tn.Admin.API.GetInternalCertificateAuthorityV1WithResponse(t.Context(), gone.ID)
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusNotFound, get.StatusCode(), "reading the deleted CA: %s", apierr.Body(get.Body))
 		list, err := tn.Admin.API.ListInternalCertificateAuthoritiesV1WithResponse(t.Context(), nil)
@@ -48,12 +48,12 @@ func TestInternalCA_Delete(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		g := pki.NewApplicationGraph(t, tn, pki.AllowAll(t))
-		before, err := tn.Admin.API.GetInternalCertificateAuthorityV1WithResponse(t.Context(), g.CA.ID.String())
+		before, err := tn.Admin.API.GetInternalCertificateAuthorityV1WithResponse(t.Context(), g.CA.ID)
 		require.NoError(t, err)
 		require.NotNil(t, before.JSON200)
 
 		// Action
-		res, err := tn.Admin.API.DeleteInternalCertificateAuthorityV1WithResponse(t.Context(), g.CA.ID.String())
+		res, err := tn.Admin.API.DeleteInternalCertificateAuthorityV1WithResponse(t.Context(), g.CA.ID)
 
 		// Assert
 		require.NoError(t, err)

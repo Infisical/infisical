@@ -1,0 +1,66 @@
+---
+title: "Revoke a session"
+description: "Revoke an Agent Vault session with the Go SDK."
+---
+
+`client.AgentVault().Sessions().Revoke()` revokes a session. Revoke a session when its agent finishes, even if the agent fails. The proxy stops attaching credentials to the session's requests within one [poll interval](/documentation/platform/agent-vault/proxies#poll-interval).
+
+Set `TTL` close to how long the agent runs, so that the session expires soon after the agent finishes even if revoking the session fails.
+
+## Parameters
+
+<ResponseField name="sessionID" type="string" required>
+  The ID of the session.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="session" type="infisical.AgentVaultSession">
+  The revoked session, with `AccessBundle` and `Services` set to `nil`. To get them, call `Get`.
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+session, err := client.AgentVault().Sessions().Revoke("<session-id>")
+```
+
+```go When the agent finishes
+session, err := client.AgentVault().Sessions().Create(infisical.AgentVaultCreateSessionOptions{
+	ProjectID:    "<project-id>",
+	AccessBundle: "<access-bundle-name>",
+	TTL:          "1h",
+})
+if err != nil {
+	return err
+}
+defer client.AgentVault().Sessions().Revoke(session.ID)
+
+runAgent(session.Token) // Your code that starts the agent with the session token
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+  "label": "nightly deploy",
+  "actor": {
+    "type": "machineIdentity",
+    "id": "c3d4e5f6-a7b8-4c9d-0e1f-2a3b4c5d6e7f",
+    "name": "deploy-bot"
+  },
+  "onBehalfOf": null,
+  "status": "revoked",
+  "expiresAt": "2026-12-02T13:00:00Z",
+  "revokedAt": "2026-12-02T12:18:44Z",
+  "createdAt": "2026-12-02T12:00:00Z",
+  "accessBundle": null,
+  "services": null,
+  "metadata": { "runId": "8812" }
+}
+```
+
+</ResponseExample>

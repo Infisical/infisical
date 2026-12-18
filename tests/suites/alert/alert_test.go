@@ -195,3 +195,47 @@ func TestAlert_Create(t *testing.T) {
 		require.Equal(t, sink.URL, got.JSON200.Alert.Channels[0].Config["url"])
 	})
 }
+
+func TestAlert_Description(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	// Only Cert Manager alerts send their description. Other alerts could already save one as a note.
+	t.Run("should leave a machine identity alert's saved description out of the webhook", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		bot := tn.NewMachineIdentity(t)
+		sink := fixture.NewWebhookSink(t, tn, webhook.Service)
+		newAlert(t, tn.Admin, alertBody{
+			Name: "auth changes", Description: "Rotate the CI credential.", ResourceType: identityAuthentication,
+			ResourceID: bot.ID.String(), EventType: authMethodChanged, Channels: []channel{webhookChannel(sink.URL)},
+		})
+
+		// Action
+		addClientSecret(t, tn, bot, "ci-deploy")
+
+		// Assert
+		d := expectDelivery(t, sink)
+		require.Nil(t, d.Data.Alert.Description)
+	})
+
+	t.Run("should leave the description out of a machine identity channel test", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		bot := tn.NewMachineIdentity(t)
+		sink := fixture.NewWebhookSink(t, tn, webhook.Service)
+
+		// Action
+		res := testWebhookChannel(t, tn.Admin, bot.ID, sink.URL, "Unsaved text from the alert form")
+
+		// Assert
+		require.NotNilf(t, res.JSON200, "testing the channel returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
+		require.True(t, res.JSON200.Success)
+		d := expectDelivery(t, sink)
+		require.Nil(t, d.Data.Alert.Description)
+	})
+}

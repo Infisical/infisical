@@ -1,5 +1,7 @@
 import { index, layout, rootRoute, route, VirtualRouteNode } from "@tanstack/virtual-file-routes";
 
+import { v4Routes } from "./pages/v4/routes";
+
 const middleware = (fileName: string, virtualRoutes: VirtualRouteNode[]) =>
   layout(`middlewares/${fileName}`, virtualRoutes);
 
@@ -269,11 +271,6 @@ const certManagerRoutes = route("/organizations/$orgId/cert-manager", [
     route("/overview", "cert-manager/DashboardPage/route.tsx"),
     route("/policies", "cert-manager/PoliciesPage/route.tsx"),
     route("/inventory", "cert-manager/InventoryPage/route.tsx"),
-    route("/subscribers", [
-      index("cert-manager/PkiSubscribersPage/route.tsx"),
-      route("/$subscriberName", "cert-manager/PkiSubscriberDetailsByIDPage/route.tsx")
-    ]),
-    route("/certificate-templates", [index("cert-manager/PkiTemplateListPage/route.tsx")]),
     route("/certificate-authorities", "cert-manager/CertificateAuthoritiesPage/route.tsx"),
     route("/discovery", [
       index("cert-manager/DiscoveryPage/route.tsx"),
@@ -321,6 +318,13 @@ const certManagerRoutes = route("/organizations/$orgId/cert-manager", [
     route("/identities/$identityId", "project/IdentityDetailsByIDPage/route-cert-manager.tsx"),
     route("/members/$membershipId", "project/MemberDetailsByIDPage/route-cert-manager.tsx"),
     route("/groups/$groupId", "project/GroupDetailsByIDPage/route-cert-manager.tsx")
+  ]),
+  route("/subscribers", [
+    index("redirects/cert-manager-subscribers-redirect.tsx"),
+    route("/$subscriberName", "redirects/cert-manager-subscriber-redirect.tsx")
+  ]),
+  route("/certificate-templates", [
+    index("redirects/cert-manager-certificate-templates-redirect.tsx")
   ])
 ]);
 
@@ -335,6 +339,33 @@ const kmsRoutes = route("/organizations/$orgId/projects/kms/$projectId", [
     route("/identities/$identityId", "project/IdentityDetailsByIDPage/route-kms.tsx"),
     route("/members/$membershipId", "project/MemberDetailsByIDPage/route-kms.tsx"),
     route("/groups/$groupId", "project/GroupDetailsByIDPage/route-kms.tsx")
+  ])
+]);
+
+const infraManagerRoutes = route("/organizations/$orgId/projects/infra-management/$projectId", [
+  layout("infra-manager-layout", "infra-manager/layout.tsx", [
+    route("/overview", "infra-manager/InfraStacksPage/route-overview.tsx"),
+    route("/stacks", [
+      index("infra-manager/InfraStacksPage/route.tsx"),
+      route("/$stackId", [
+        route("/overview", "infra-manager/InfraOverviewPage/route.tsx"),
+        route("/runs", [
+          index("infra-manager/InfraRunsPage/route.tsx"),
+          route("/$runId", "infra-manager/InfraRunDetailPage/route.tsx")
+        ]),
+        route("/state", "infra-manager/InfraStatePage/route.tsx"),
+        route("/variables", "infra-manager/InfraVariablesPage/route-stack.tsx"),
+        route("/settings", "infra-manager/InfraStackSettingsPage/route.tsx")
+      ])
+    ]),
+    route("/variables", "infra-manager/InfraVariablesPage/route.tsx"),
+    route("/settings", "infra-manager/InfraSettingsPage/route.tsx"),
+    route("/audit-logs", "project/AuditLogsPage/route-infra-manager.tsx"),
+    route("/access-management", "project/AccessControlPage/route-infra-manager.tsx"),
+    route("/roles/$roleSlug", "project/RoleDetailsBySlugPage/route-infra-manager.tsx"),
+    route("/identities/$identityId", "project/IdentityDetailsByIDPage/route-infra-manager.tsx"),
+    route("/members/$membershipId", "project/MemberDetailsByIDPage/route-infra-manager.tsx"),
+    route("/groups/$groupId", "project/GroupDetailsByIDPage/route-infra-manager.tsx")
   ])
 ]);
 
@@ -392,6 +423,7 @@ const agentVaultRoutes = route("/organizations/$orgId/projects/agent-vault/$proj
     route("/skills", "agent-vault/AgentVaultSkillsPage/route.tsx"),
     route("/hooks", "agent-vault/AgentVaultHooksPage/route.tsx"),
     route("/proxies", "agent-vault/AgentVaultProxiesPage/route.tsx"),
+    route("/mcp-gateways", "agent-vault/AgentVaultMcpGatewaysPage/route.tsx"),
     route("/settings", "agent-vault/AgentVaultSettingsPage/route.tsx"),
     route("/audit-logs", "project/AuditLogsPage/route-agent-vault.tsx"),
 
@@ -480,6 +512,7 @@ export const routes = rootRoute("root.tsx", [
   route("/shared/new", "public/ShareSecretPage/route.tsx"),
   route("/secret-request/secret/$secretRequestId", "public/ViewSecretRequestByIDPage/route.tsx"),
   route("/share-secret", "public/ShareSecretPage/legacy-route.tsx"),
+  v4Routes,
   route("/cli-redirect", "auth/CliRedirectPage/route.tsx"),
   route("/account-blocked", "auth/AccountBlockedPage/route.tsx"),
   middleware("restrict-login-signup.tsx", [
@@ -529,6 +562,7 @@ export const routes = rootRoute("root.tsx", [
         "redirects/github-manifest-callback-redirect.tsx"
       ),
       route("/pam/access", "redirects/pam-access-redirect.tsx"),
+      route("/agent-vault/mcp/authorize", "agent-vault/AgentVaultMcpAuthorizePage/route.tsx"),
       layout("org-layout", "organization/layout.tsx", [
         organizationRoutes,
         route("/organizations/$orgId/secret-manager/$projectId", [
@@ -548,7 +582,8 @@ export const routes = rootRoute("root.tsx", [
           "redirects/secret-scanning-project-url-redirect.tsx"
         ),
         pamRoutes,
-        agentVaultRoutes
+        agentVaultRoutes,
+        infraManagerRoutes
       ])
     ])
   ])

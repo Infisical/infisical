@@ -1,63 +1,54 @@
 ---
 title: "SDKs"
-description: "Fetch secrets on demand from your application with Infisical's language-specific SDKs."
+description: "Fetch secrets from Infisical in your application code."
 sidebarTitle: "SDKs"
 icon: "boxes"
 ---
 
+Infisical's SDKs let your application log in to Infisical as a [machine identity](/documentation/platform/identities/machine-identities) and fetch secrets while it runs.
 
-
-From local development to production, Infisical SDKs provide the easiest way for your app to fetch back secrets from Infisical on demand.
-
--   Install and initialize a language-specific client SDK into your application
--   Provision the client scoped-access to a project and environment in Infisical
--   Fetch secrets on demand
+## Choose an SDK
 
 <CardGroup cols={2}>
-    <Card title="Node.js" href="/sdks/languages/node" icon="/images/sdks/languages/node.svg">
-      Manage secrets for your Node application on demand
-    </Card>
-    <Card href="/sdks/languages/python" title="Python" icon="/images/sdks/languages/python.svg">
-      Manage secrets for your Python application on demand
-    </Card>
-    <Card href="/sdks/languages/java" title="Java" icon="/images/sdks/languages/java.svg">
-      Manage secrets for your Java application on demand
-    </Card>
-    <Card href="/sdks/languages/dotnet" title=".NET" icon="/images/sdks/languages/dotnet.svg">
-      Manage secrets for your .NET application on demand
-    </Card>
-    <Card href="/sdks/languages/cpp" title="C++" icon="/images/sdks/languages/cpp.svg">
-      Manage secrets for your C++ application on demand
-    </Card>
-    <Card href="/sdks/languages/rust" title="Rust" icon="/images/sdks/languages/rust.svg">
-      Manage secrets for your Rust application on demand
-    </Card>
-     <Card href="/sdks/languages/go" title="Go" icon="/images/sdks/languages/go.svg">
-      Manage secrets for your Go application on demand
-    </Card>
-      <Card href="/sdks/languages/php" title="PHP" icon="/images/sdks/languages/php.svg">
-      Manage secrets for your PHP application on demand
-    </Card>
-    <Card href="/sdks/languages/ruby" title="Ruby" icon="/images/sdks/languages/ruby.svg">
-      Manage secrets for your Ruby application on demand
-    </Card>
+  <Card title="Python" href="/sdks/languages/python" icon="/images/sdks/languages/python.svg" />
+  <Card title="Node.js" href="/sdks/languages/node" icon="/images/sdks/languages/node.svg" />
+  <Card title="Go" href="/sdks/languages/go" icon="/images/sdks/languages/go.svg" />
+  <Card title=".NET" href="/sdks/languages/dotnet" icon="/images/sdks/languages/dotnet.svg" />
+  <Card title="Rust" href="/sdks/languages/rust" icon="/images/sdks/languages/rust.svg" />
+  <Card title="Java" href="/sdks/languages/java" icon="/images/sdks/languages/java.svg" />
+  <Card title="C++" href="/sdks/languages/cpp" icon="/images/sdks/languages/cpp.svg" />
+  <Card title="PHP" href="/sdks/languages/php" icon="/images/sdks/languages/php.svg" />
+  <Card title="Ruby" href="/sdks/languages/ruby" icon="/images/sdks/languages/ruby.svg" />
+  <Card title="Perl" href="/sdks/languages/perl" icon="/images/sdks/languages/perl.svg" />
 </CardGroup>
 
-<Card title="Did we miss your favorite language?">
-  We're always looking for new languages to support. If you'd like to see a new language added, please let us know by opening an issue on our [GitHub repository](https://github.com/Infisical/infisical/issues).
-</Card>
+<Tip>
+  If your language doesn't have an SDK, your application can call the [Infisical API](/api-reference/overview/introduction) directly. To ask for a new SDK, [open an issue on GitHub](https://github.com/Infisical/infisical/issues).
+</Tip>
 
-## FAQ
+## What each SDK supports
 
-<AccordionGroup>
-    <Accordion title="What if a request for a secret fails?">
-        The SDK caches every secret and falls back to the cached value if a request fails. If no cached
-        value ever-existed, the SDK falls back to whatever value is on the process environment.
-    </Accordion>
-    <Accordion title="Can I attach the environment variables to my process environment?">
-        Yes you can! The client SDK provides a method to attach the secrets to your process environment. When using the `listSecrets()` method, you
-        can pass a `attachToProcessEnv` parameter, which tells the SDK to attach all the found secrets to your process environment.
-        
-        Note: The exact parameter name may differ depending on the language.
-    </Accordion>
-</AccordionGroup>
+| SDK | Package | Secrets Management | Folders | Dynamic secrets | KMS | Certificates | Agent Vault |
+| --- | --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| [Python](/sdks/languages/python) | [`infisicalsdk`](https://pypi.org/project/infisicalsdk/) | ✓ | ✓ | ✓ | ✓ | | ✓ |
+| [Node.js](/sdks/languages/node) | [`@infisical/sdk`](https://www.npmjs.com/package/@infisical/sdk) | ✓ | ✓ | ✓ | ✓ | | ✓ |
+| [Go](/sdks/languages/go) | [`github.com/infisical/go-sdk`](https://pkg.go.dev/github.com/infisical/go-sdk) | ✓ | ✓ | ✓ | ✓ | | ✓ |
+| [.NET](/sdks/languages/dotnet) | [`Infisical.Sdk`](https://www.nuget.org/packages/Infisical.Sdk) | ✓ | | | | ✓ | |
+| [Rust](/sdks/languages/rust) | [`infisical`](https://crates.io/crates/infisical) | ✓ | | | ✓ | | |
+| [Java](/sdks/languages/java) | [`com.infisical:sdk`](https://central.sonatype.com/artifact/com.infisical/sdk) | ✓ | ✓ | | | | |
+| [C++](/sdks/languages/cpp) | [`infisical-cpp-sdk`](https://github.com/Infisical/infisical-cpp-sdk) | ✓ | | | | | |
+| [PHP](/sdks/languages/php) | [`infisical/php-sdk`](https://packagist.org/packages/infisical/php-sdk) | ✓ | | | | | |
+| [Ruby](/sdks/languages/ruby) | [`infisical-sdk`](https://rubygems.org/gems/infisical-sdk) | ✓ | | | | | |
+| [Perl](/sdks/languages/perl) | [`Infisical::SDK`](https://metacpan.org/pod/Infisical::SDK) | ✓ | | | | | |
+
+## When to use an SDK
+
+Use an SDK when your application code needs to read secrets itself, such as to fetch a secret when a request needs it or to lease short-lived database credentials. If your application only reads environment variables or files at startup, Infisical can deliver the secrets without any change to your code:
+
+- [`infisical secrets-manager run`](/cli/reference#secrets-manager-run) starts your application with its secrets as environment variables
+- The [Infisical Agent](/integrations/platforms/infisical-agent) writes secrets to files on a virtual machine or in a container
+- The [Kubernetes Operator](/integrations/platforms/kubernetes/overview) copies secrets into Kubernetes secrets
+
+<Tip>
+  Check out [Secrets delivery](/documentation/platform/secrets-mgmt/concepts/secrets-delivery) to choose the best way to deliver secrets for your use case.
+</Tip>

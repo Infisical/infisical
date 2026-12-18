@@ -44,6 +44,22 @@ describe("parseSessionLogRecords", () => {
     assert.equal(parseSessionLogRecords({ records: [record] }), null);
   });
 
+  it("keeps how an app's request arrived and which app made it", () => {
+    const appRecord = {
+      ...record,
+      via: "mcp-gateway",
+      client: { id: "https://claude.ai/client", name: "Claude", host: "claude.ai", key: "claude" }
+    };
+    assert.deepEqual(parseSessionLogRecords([appRecord]), [appRecord]);
+  });
+
+  it("drops a malformed app detail without dropping the record", () => {
+    const parsed = parseSessionLogRecords([{ ...record, client: { name: 42 } }]);
+    assert.equal(parsed?.length, 1);
+    assert.equal(parsed?.[0].client, undefined);
+    assert.equal(parsed?.[0].host, record.host);
+  });
+
   it("keeps the service type and MCP calls of an MCP record", () => {
     const mcpRecord = {
       ...record,
@@ -85,10 +101,90 @@ describe("parseSessionLogRecords", () => {
     assert.deepEqual(parseSessionLogRecords([hookRecord]), [hookRecord]);
   });
 
+  it("keeps what the proxy read from an LLM provider's response", () => {
+    const llmRecord = {
+      ...record,
+      method: "POST",
+      host: "api.anthropic.com",
+      path: "/v1/messages",
+      llm: {
+        provider: "anthropic",
+        model: "claude-opus-5-5",
+        streamed: true,
+        calls: [
+          {
+            model: "claude-opus-5-5",
+            inputTokens: 1800,
+            outputTokens: 950,
+            cacheReadInputTokens: 64000,
+            cacheWrite5mInputTokens: 2400,
+            cacheWrite1hInputTokens: 0,
+            cacheWrite30mInputTokens: 0,
+            cacheWrite12hInputTokens: 0,
+            webSearchRequests: 0,
+            speed: "fast"
+          }
+        ]
+      }
+    };
+    assert.deepEqual(parseSessionLogRecords([llmRecord]), [llmRecord]);
+  });
+
+  it("reads OpenAI's cache lifetimes as zero from a CLI that doesn't write them", () => {
+    const [parsed] = parseSessionLogRecords([
+      {
+        ...record,
+        llm: {
+          provider: "anthropic",
+          streamed: false,
+          calls: [
+            {
+              model: "claude-sonnet-5-5",
+              inputTokens: 1,
+              outputTokens: 2,
+              cacheReadInputTokens: 0,
+              cacheWrite5mInputTokens: 0,
+              cacheWrite1hInputTokens: 0,
+              webSearchRequests: 0
+            }
+          ]
+        }
+      }
+    ])!;
+    assert.equal(parsed.llm?.calls?.[0].cacheWrite30mInputTokens, 0);
+    assert.equal(parsed.llm?.calls?.[0].cacheWrite12hInputTokens, 0);
+  });
+
+  it("keeps an LLM request whose usage the proxy couldn't read", () => {
+    const [parsed] = parseSessionLogRecords([
+      {
+        ...record,
+        llm: { provider: "openai", streamed: true, unknownReason: "stream_without_usage" }
+      }
+    ])!;
+    assert.equal(parsed.llm?.unknownReason, "stream_without_usage");
+  });
+
+  it("drops a malformed LLM detail rather than the whole chunk", () => {
+    const [parsed] = parseSessionLogRecords([
+      { ...record, llm: { provider: "anthropic", streamed: true, calls: [{ model: "x" }] } }
+    ])!;
+    assert.equal(parsed.llm, undefined);
+    assert.equal(parsed.host, "api.github.com");
+  });
+
   it("drops a malformed hook outcome rather than the whole chunk", () => {
     const [parsed] = parseSessionLogRecords([{ ...record, status: 403, hook: "nope" }])!;
     assert.equal(parsed.hook, undefined);
     assert.equal(parsed.status, 403);
+    assert.equal(parsed.host, "api.github.com");
+  });
+
+  it("keeps that a reply was withheld, and drops a malformed flag rather than the whole chunk", () => {
+    const withheld = { ...record, status: 502, decision: "blocked", withheld: true };
+    assert.deepEqual(parseSessionLogRecords([withheld]), [withheld]);
+    const [parsed] = parseSessionLogRecords([{ ...record, withheld: "yes" }])!;
+    assert.equal(parsed.withheld, undefined);
     assert.equal(parsed.host, "api.github.com");
   });
 });

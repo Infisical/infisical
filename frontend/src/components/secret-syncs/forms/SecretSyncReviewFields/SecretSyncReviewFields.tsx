@@ -44,6 +44,7 @@ import { AzureDevOpsSyncReviewFields } from "./AzureDevOpsSyncReviewFields";
 import { AzureEntraIdScimSyncReviewFields } from "./AzureEntraIdScimSyncReviewFields";
 import { AzureKeyVaultSyncReviewFields } from "./AzureKeyVaultSyncReviewFields";
 import { BitbucketSyncReviewFields } from "./BitbucketSyncReviewFields";
+import { BuildkiteSyncReviewFields } from "./BuildkiteSyncReviewFields";
 import { CamundaSyncReviewFields } from "./CamundaSyncReviewFields";
 import { ChecklySyncReviewFields } from "./ChecklySyncReviewFields";
 import { ChefSyncReviewFields } from "./ChefSyncReviewFields";
@@ -138,10 +139,14 @@ const describeChannel = (channel: TChannelForm) => {
       return describeRecipients(channel.recipients);
     case AlertChannelType.Slack:
       return "Slack incoming webhook";
+    case AlertChannelType.MicrosoftTeams:
+      return "Microsoft Teams incoming webhook";
     case AlertChannelType.Webhook:
       return channel.url;
     case AlertChannelType.PagerDuty:
       return "PagerDuty Events API v2";
+    case AlertChannelType.IncidentIo:
+      return channel.url || "incident.io HTTP alert source";
     default:
       return "";
   }
@@ -395,6 +400,9 @@ export const SecretSyncReviewFields = () => {
       break;
     case SecretSync.Coolify:
       DestinationFieldsComponent = <CoolifySyncReviewFields />;
+      break;
+    case SecretSync.Buildkite:
+      DestinationFieldsComponent = <BuildkiteSyncReviewFields />;
       break;
     default:
       throw new Error(`Unhandled Destination Review Fields: ${destination}`);

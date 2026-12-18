@@ -148,6 +148,7 @@ export const useGetSecretApprovalRequestDetails = ({
   >;
 }) =>
   useQuery({
+    ...options,
     queryKey: secretApprovalRequestKeys.detail({ id }),
     queryFn: () => fetchSecretApprovalRequestDetails({ id }),
     enabled: Boolean(id) && (options?.enabled ?? true)

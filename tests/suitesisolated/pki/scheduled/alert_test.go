@@ -36,9 +36,9 @@ func waitAlertLastRun(t *testing.T, tn *harness.Tenant, alertID uuid.UUID, done 
 		return res.JSON200.Alert.LastRun.Timestamp
 	}
 	res := pki.Poll(t, "reading the alert", func(ctx context.Context) (*api.GetAlertByIdResponse, int, []byte, error) {
-		res, status, body, err := pki.ReadResponse(ctx, func(ctx context.Context) (*http.Response, error) {
-			return tn.Admin.API.GetAlertById(ctx, alertID)
-		}, api.ParseGetAlertByIdResponse)
+		res, status, body, err := pki.ReadResponse(ctx, func(ctx context.Context) (*api.GetAlertByIdResponse, error) {
+			return tn.Admin.API.GetAlertByIdWithResponse(ctx, alertID)
+		})
 		if err == nil && status == http.StatusOK && res.JSON200 == nil {
 			err = fmt.Errorf("content type %q", res.HTTPResponse.Header.Get("Content-Type"))
 		}
@@ -60,7 +60,7 @@ func TestCertificateExpiryAlertJob(t *testing.T) {
 		g.Issue(t, pki.ServerCertificate(first))
 		sink := fixture.NewWebhookSink(t, tn, webhook.Service)
 		alertID := fixture.NewCertificateExpiryAlert(t, tn.Admin, g.App.ID, "60d", sink.URL)
-		runJob(t, h, api.DailyAlertProcessing)
+		runJob(t, h, api.TriggerAdminCronJobParamsJobNameDailyAlertProcessing)
 		require.Contains(t, sink.ExpectEvent[webhook.DeliveryReceived](t, nil, fakenet.Within(alertDispatch)).Body, first)
 		firstRun := waitAlertLastRun(t, tn, alertID, func(at time.Time) bool { return !at.IsZero() })
 		second := id.Short() + ".expiring.test"
@@ -74,7 +74,7 @@ func TestCertificateExpiryAlertJob(t *testing.T) {
 			if at.After(firstRun) {
 				return true
 			}
-			runJob(t, h, api.DailyAlertProcessing)
+			runJob(t, h, api.TriggerAdminCronJobParamsJobNameDailyAlertProcessing)
 			return false
 		})
 

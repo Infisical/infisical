@@ -14,10 +14,6 @@ import { BREACHED_PASSWORD_ERROR } from "./errors";
 import { fetchAuthToken } from "./refresh";
 import {
   CompleteAccountSignupDTO,
-  Login1DTO,
-  Login1Res,
-  Login2DTO,
-  Login2Res,
   LoginLDAPDTO,
   LoginLDAPRes,
   LoginV3DTO,
@@ -41,23 +37,13 @@ export const authKeys = {
   getAuthToken: ["token"] as const
 };
 
-export const login1 = async (loginDetails: Login1DTO) => {
-  const { data } = await apiRequest.post<Login1Res>("/api/v3/auth/login1", loginDetails);
-  return data;
-};
-
-export const login2 = async (loginDetails: Login2DTO) => {
-  const { data } = await apiRequest.post<Login2Res>("/api/v3/auth/login2", loginDetails);
-  return data;
-};
-
 export const loginV3 = async (loginDetails: LoginV3DTO) => {
   const { data } = await apiRequest.post<LoginV3Res>("/api/v3/auth/login", loginDetails);
   return data;
 };
 
 export const loginLDAPRedirect = async (loginLDAPDetails: LoginLDAPDTO) => {
-  const { data } = await apiRequest.post<LoginLDAPRes>("/api/v1/ldap/login", loginLDAPDetails); // return if account is complete or not + provider auth token
+  const { data } = await apiRequest.post<LoginLDAPRes>("/api/v1/sso/ldap/login", loginLDAPDetails); // return if account is complete or not + provider auth token
   return data;
 };
 
@@ -104,19 +90,6 @@ export const useSelectOrganization = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: organizationKeys.getUserOrganizations });
       queryClient.invalidateQueries({ queryKey: projectKeys.getAllUserProjects() });
-    }
-  });
-};
-
-export const useLogin2 = () => {
-  return useMutation({
-    mutationFn: async (details: {
-      email: string;
-      clientProof: string;
-      password: string;
-      providerAuthToken?: string;
-    }) => {
-      return login2(details);
     }
   });
 };

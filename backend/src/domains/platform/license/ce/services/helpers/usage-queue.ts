@@ -5,10 +5,9 @@ import { logger } from "@app/lib/logger";
 import type { QueueJobs, QueueName, TQueueJobTypes } from "@app/queue";
 
 import { Meter } from "../../models/meter";
-import { TLicenseServer, TUsageReportCache } from "../dependencies";
+import { TLicenseServer, TUsageCounterRegistry, TUsageReportCache } from "../dependencies";
 import type { TMeteringEventInput } from "../usage-metering/service";
 import { MAX_USAGE_EVENTS_PER_REQUEST } from "./license-server-types";
-import { CounterRegistry } from "./usage-counters";
 
 // Names are frozen: old pods share these queues during a rolling deploy. Typed against the queue catalog without
 // importing it, since the queue module is in an import cycle with crypto.
@@ -29,7 +28,7 @@ export class UsageQueue {
     private readonly queueService: Pick<TDomainQueue, "queue">,
     private readonly licenseServer: TLicenseServer,
     private readonly usageReportCache: TUsageReportCache,
-    private readonly counterRegistry: CounterRegistry
+    private readonly counterRegistry: TUsageCounterRegistry
   ) {}
 
   // Debounced: replaces a pending event for the same org and dimension.

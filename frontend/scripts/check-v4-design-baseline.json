@@ -1,0 +1,39 @@
+{
+  "no-arbitrary-values": {
+    "src/pages/v4/agent-vault/free-usage/free-usage-meter.tsx": 2,
+    "src/pages/v4/agent-vault/setup-checklist/SetupChecklist.tsx": 5,
+    "src/pages/v4/organization/BillingPage/components/CommitmentView.tsx": 1,
+    "src/pages/v4/organization/BillingPage/components/ProductSheet.tsx": 1,
+    "src/pages/v4/secret-manager/OverviewPage/secrets/flows/dynamic-secret/fields.tsx": 2,
+    "src/pages/v4/secret-manager/OverviewPage/secrets/flows/dynamic-secret/providers/couchbase.tsx": 1,
+    "src/pages/v4/secret-manager/OverviewPage/secrets/flows/secret-rotation/types/accounts.tsx": 2
+  },
+  "no-inline-styles": {
+    "src/pages/v4/auth/components/AuthCellField.tsx": 1,
+    "src/pages/v4/cert-manager/components/pki-syncs/edit-sync-sheet.tsx": 1,
+    "src/pages/v4/cert-manager/DashboardPage/components/DonutCard.tsx": 1,
+    "src/pages/v4/organization/AuditLogsPage/AuditLogsPage.tsx": 1,
+    "src/pages/v4/pam/PamAccountAccessPage/access-gate.tsx": 1,
+    "src/pages/v4/pam/PamAccountAccessPage/data-explorer/browse-grid.tsx": 10,
+    "src/pages/v4/pam/PamAccountAccessPage/data-explorer/data-explorer.tsx": 13,
+    "src/pages/v4/pam/PamAccountAccessPage/data-explorer/filter-popover.tsx": 1,
+    "src/pages/v4/pam/PamAccountAccessPage/data-explorer/query-panel.tsx": 13,
+    "src/pages/v4/pam/PamAccountAccessPage/data-explorer/sidebar.tsx": 6,
+    "src/pages/v4/pam/PamAccountAccessPage/PamAccountAccessPage.tsx": 1,
+    "src/pages/v4/pam/PamAccountAccessPage/remote-desktop-session.tsx": 2,
+    "src/pages/v4/pam/PamAccountAccessPage/terminal-session.tsx": 1,
+    "src/pages/v4/pam/PamSessionsPage/rdp-replay.tsx": 3,
+    "src/pages/v4/secret-manager/OverviewPage/secrets/environment-picker.tsx": 1,
+    "src/pages/v4/secret-manager/OverviewPage/secrets/flows/secret-rotation/fields.tsx": 1,
+    "src/pages/v4/secret-manager/OverviewPage/secrets/import-secrets/import-secrets-sheet.tsx": 2,
+    "src/pages/v4/secret-manager/SecretApprovalsPage/change-requests/BulkReviewSheet.tsx": 1,
+    "src/pages/v4/secret-manager/SettingsPage/tags.tsx": 1,
+    "src/pages/v4/secret-scanning/SecretScanningDataSourceByIdPage/resources.tsx": 1,
+    "src/pages/v4/secret-sharing/public/BrandedLayout.tsx": 2
+  },
+  "no-restyle": {
+    "src/pages/v4/kms/keys/import-dialog.tsx": 1,
+    "src/pages/v4/organization/SsoPage/provisioning/scim.tsx": 1,
+    "src/pages/v4/secret-manager/OverviewPage/secrets/flows/dynamic-secret-flow.tsx": 4
+  }
+}

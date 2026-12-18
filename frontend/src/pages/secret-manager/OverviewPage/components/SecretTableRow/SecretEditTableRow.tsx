@@ -98,6 +98,7 @@ import {
   useSubscription
 } from "@app/context";
 import { ProjectPermissionSecretActions } from "@app/context/ProjectPermissionContext/types";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import {
   useDebounce,
   useDiscardChangesGuard,
@@ -126,6 +127,10 @@ import {
   overviewAnnotationChange,
   useOverviewTelemetry
 } from "../../OverviewTelemetry";
+import {
+  getChangeRequestId,
+  useNotifyChangeRequestSubmitted
+} from "../../useNotifyChangeRequestSubmitted";
 import { CreateSecretForm, TSecretEditChanges } from "../CreateSecretForm/CreateSecretForm";
 import {
   TABLE_ROW_ACTION_BAR_FORCE_VISIBLE_CLASS_NAME,
@@ -267,6 +272,7 @@ export const SecretEditTableRow = ({
   initialActionEntryPoint,
   onInitialActionHandled
 }: Props) => {
+  const notifyChangeRequestSubmitted = useNotifyChangeRequestSubmitted(secretPath);
   const telemetry = useOverviewTelemetry();
   const valueSheetFlow = useRef<OverviewFlowHandle>(undefined);
   const valueSheetOwner = useRef({});
@@ -993,10 +999,10 @@ export const SecretEditTableRow = ({
       if (isPendingCreate || (isBatchMode && hasPendingValueChange)) {
         // In batch mode with a queued value change, copy the pending value shown in the field
         // rather than refetching the (stale) committed server value.
-        await window.navigator.clipboard.writeText((watchedValue as string) ?? "");
+        await copyToClipboard((watchedValue as string) ?? "");
       } else {
         const { data } = await refetchSharedValue();
-        await window.navigator.clipboard.writeText(data?.value ?? "");
+        await copyToClipboard(data?.value ?? "");
       }
       attempt.flow({ ...flow, phase: "clipboard-written" });
       setIsCopied(true);
@@ -1044,10 +1050,9 @@ export const SecretEditTableRow = ({
       });
 
       if ("approval" in result) {
-        createNotification({
-          type: "info",
-          text: "Requested change has been sent for review"
-        });
+        notifyChangeRequestSubmitted([environment], "Requested change has been sent for review", [
+          getChangeRequestId(result)
+        ]);
       } else {
         createNotification({
           type: "success",

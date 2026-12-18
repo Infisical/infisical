@@ -8,7 +8,8 @@ const { getMock, postMock } = vi.hoisted(() => ({
   postMock: vi.fn()
 }));
 
-vi.mock("@app/lib/config/request", () => ({
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
   request: {
     get: (...args: unknown[]) => (getMock as any)(...args),
     post: (...args: unknown[]) => (postMock as any)(...args)
@@ -17,12 +18,13 @@ vi.mock("@app/lib/config/request", () => ({
 vi.mock("@app/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
-vi.mock("@app/services/app-connection/azure-client-secrets/azure-client-secrets-connection-fns", () => ({
-  getAzureConnectionAccessToken: vi.fn(async () => "access-token")
-}));
+// eslint-disable-next-line import/first
+import { AzureClientSecretsClient } from "@app/domains/platform/app-connections/ce/module";
 
 // eslint-disable-next-line import/first
 import { azureClientSecretRotationFactory } from "./azure-client-secret-rotation-fns";
+
+vi.spyOn(AzureClientSecretsClient.prototype, "getAccessToken").mockResolvedValue("access-token");
 
 const OBJECT_ID = "app-object-id";
 const OLD_KEY_ID = "old-key-id";
@@ -95,7 +97,6 @@ const makeFactory = () =>
       secretsMapping: { clientSecret: "AZURE_CLIENT_SECRET", clientId: "AZURE_CLIENT_ID" },
       rotationInterval: 30
     } as any,
-    {} as any,
     {} as any,
     {} as any,
     {} as any,

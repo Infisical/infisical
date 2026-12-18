@@ -40,6 +40,15 @@ import {
   useProjectPermission,
   useUser
 } from "@app/context";
+import {
+  byAdminThenName,
+  byName,
+  TFolderAccessActor,
+  toIdentityActor,
+  toOrgIdentityActor,
+  toOrgUserActor,
+  toUserActor
+} from "@app/helpers/folderAccess";
 import { useDebounce } from "@app/hooks";
 import {
   projectIdentityMembershipQuery,
@@ -65,15 +74,6 @@ import { analytics, AnalyticsEvent, FolderAccessSheetSource } from "@app/lib/ana
 
 import { ChangeOwnFolderAccessDialog, TOwnFolderAccessChange } from "./ChangeOwnFolderAccessDialog";
 import { FOLDER_ROLE_TIER_LABELS } from "./folder-access.const";
-import {
-  byAdminThenName,
-  byName,
-  TFolderAccessActor,
-  toIdentityActor,
-  toOrgIdentityActor,
-  toOrgUserActor,
-  toUserActor
-} from "./folder-access.utils";
 import {
   EMPTY_FOLDER_ACCESS_FILTER,
   FolderAccessFilter,

@@ -91,14 +91,7 @@ export class KmsCoreModule {
       deps.skipRotationState
     ).load();
 
-    const kmsRootKeyService = new KmsRootKeyService(
-      transactionRunner,
-      stores,
-      rootKey,
-      deps.env,
-      isFipsEnabled,
-      rootKeyWrappings
-    );
+    const kmsRootKeyService = new KmsRootKeyService(transactionRunner, stores, rootKey, deps.env, rootKeyWrappings);
     const cache = deps.keyStore ? new ProjectDataKeyCache(deps.keyStore) : undefined;
     const keyCipher = new KeyCipher(stores, rootKey, externalKms);
     const kmsDataKeyService = new KmsDataKeyService(transactionRunner, stores, rootKey, keyCipher, cache);

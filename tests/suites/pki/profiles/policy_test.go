@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/fixture/pki"
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
@@ -132,7 +133,7 @@ func TestCertificatePolicy_Create(t *testing.T) {
 		tn := h.NewTenant(t)
 		proj := pki.CertManager(t, tn)
 		body := pki.AllowAll(t)
-		body.Algorithms.KeyAlgorithm = &[]string{"RSA_9999"}
+		body.Algorithms.KeyAlgorithm = &[]api.CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm{"RSA_9999"}
 		body.ProjectId = new(proj.ID.String())
 		body.Name = "policy-" + id.Short()
 
@@ -145,5 +146,61 @@ func TestCertificatePolicy_Create(t *testing.T) {
 		require.Contains(t, string(res.Body), `"path":["algorithms","keyAlgorithm",0]`)
 		require.Contains(t, string(res.Body), "Unsupported key algorithm 'RSA_9999'. Use one of: ECDSA-P256, ECDSA-P384, ECDSA-P521, RSA-2048")
 		require.NotContains(t, policyNames(t, tn), body.Name)
+	})
+}
+
+func TestCertificatePolicy_Wildcards(t *testing.T) {
+	t.Parallel()
+	h := harness.From(t)
+
+	t.Run("should allow wildcards on a new policy and keep them blocked once turned off", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		policy := pki.NewPolicy(t, pki.CertManager(t, tn), pki.AllowAll(t))
+		require.True(t, readPolicy(t, tn, policy.ID).JSON200.CertificatePolicy.AllowWildcardCertificates)
+
+		// Action
+		updatePolicy(t, tn, policy.ID, api.UpdateCertificatePolicyJSONRequestBody{AllowWildcardCertificates: new(false)})
+
+		// Assert
+		require.False(t, readPolicy(t, tn, policy.ID).JSON200.CertificatePolicy.AllowWildcardCertificates)
+	})
+
+	t.Run("should keep wildcards blocked from create when a later edit leaves the setting out", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		body := pki.AllowAll(t)
+		body.AllowWildcardCertificates = new(false)
+		policy := pki.NewPolicy(t, pki.CertManager(t, tn), body)
+		require.False(t, readPolicy(t, tn, policy.ID).JSON200.CertificatePolicy.AllowWildcardCertificates)
+
+		// Action
+		updatePolicy(t, tn, policy.ID, api.UpdateCertificatePolicyJSONRequestBody{Description: new("edited " + id.Short())})
+
+		// Assert
+		require.False(t, readPolicy(t, tn, policy.ID).JSON200.CertificatePolicy.AllowWildcardCertificates)
+	})
+
+	t.Run("should refuse a wildcard name under a policy that blocks wildcards and still issue a specific one", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := pki.NewGraph(t, tn)
+		updatePolicy(t, tn, g.Policy.ID, api.UpdateCertificatePolicyJSONRequestBody{AllowWildcardCertificates: new(false)})
+		wildcard := "*." + id.Short() + ".wild.test"
+
+		// Action
+		res := pki.Request(t, g.Operator, g.App, g.Profile, pki.ServerCertificate(wildcard))
+
+		// Assert
+		require.Equalf(t, http.StatusBadRequest, res.StatusCode(), "answered: %s", apierr.Body(res.Body))
+		require.Equal(t, "Certificate request does not meet the certificate policy: This policy does not allow wildcard certificates, so the request's common name '"+wildcard+"' and DNS SAN '"+wildcard+"' cannot contain *.", apierr.Message(res.Body))
+		require.Zero(t, pki.Requests(t, g.Project, g.Profile))
+		g.Issue(t, pki.ServerCertificate(id.Short()+".wild.test"))
 	})
 }

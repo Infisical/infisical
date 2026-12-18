@@ -40,7 +40,7 @@ export const certificateSchema = z
         ])
       )
       .default(null),
-    keyAlgorithm: z.nativeEnum(SignerKeyAlgorithm).default(SignerKeyAlgorithm.RSA_2048),
+    keyAlgorithm: z.nativeEnum(SignerKeyAlgorithm).default(SignerKeyAlgorithm.RSA_3072),
     keySource: z.nativeEnum(CertKeySource).default(CertKeySource.Infisical),
     hsmConnectorId: z.string().uuid().optional().nullable(),
     externalOrderId: z.string().nullable().optional().default(null),

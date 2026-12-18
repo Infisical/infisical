@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ClipboardCheckIcon, Copy, Eye, EyeOff, Terminal } from "lucide-react";
 import { z } from "zod";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { OrgPermissionCan } from "@app/components/permissions";
 import {
   Accordion,
@@ -273,8 +273,8 @@ export const HoneyTokenModal = ({ isOpen, onOpenChange }: Props) => {
                       <IconButton
                         aria-label="copy signing key"
                         variant="outline"
-                        onClick={() => {
-                          navigator.clipboard.writeText(webhookSigningKey);
+                        onClick={async () => {
+                          if (!(await copyToClipboardOrNotify(webhookSigningKey))) return;
                           setTokenCopied(true);
                         }}
                       >
@@ -349,8 +349,8 @@ export const HoneyTokenModal = ({ isOpen, onOpenChange }: Props) => {
                     variant="outline"
                     size="xs"
                     className="absolute top-2 right-2"
-                    onClick={() => {
-                      navigator.clipboard.writeText(cfCommand);
+                    onClick={async () => {
+                      if (!(await copyToClipboardOrNotify(cfCommand))) return;
                       setCommandCopied(true);
                     }}
                   >

@@ -28,6 +28,7 @@ export type Organization = {
   enforceMfa: boolean;
   allowedMfaMethods?: MfaMethod[] | null;
   ssoMfaTrust: SsoMfaTrust;
+  trustSsoEmails: boolean;
   shouldUseNewPrivilegeSystem: boolean;
   allowSecretSharingOutsideOrganization?: boolean;
   userTokenExpiration?: string;
@@ -43,6 +44,7 @@ export type Organization = {
   blockDuplicateSecretSyncDestinations: boolean;
   allowCrossProjectSecretSharing: boolean;
   requireGatewayPools: boolean;
+  mcpEnabled: boolean;
   parentOrgId: string | null;
   rootOrgId: string | null;
   secretShareBrandConfig?: TSecretShareBrandConfig;
@@ -55,6 +57,7 @@ export type TOrgSsoSettings = {
   googleSsoAuthEnforced: boolean;
   bypassOrgAuthEnabled: boolean;
   ssoMfaTrust: SsoMfaTrust;
+  trustSsoEmails: boolean;
 };
 
 export type UpdateOrgSsoSettingsDTO = {
@@ -62,6 +65,7 @@ export type UpdateOrgSsoSettingsDTO = {
   googleSsoAuthEnforced?: boolean;
   bypassOrgAuthEnabled?: boolean;
   ssoMfaTrust?: SsoMfaTrust;
+  trustSsoEmails?: boolean;
 };
 
 export type UpdateOrgDTO = {
@@ -84,6 +88,7 @@ export type UpdateOrgDTO = {
   blockDuplicateSecretSyncDestinations?: boolean;
   allowCrossProjectSecretSharing?: boolean;
   requireGatewayPools?: boolean;
+  mcpEnabled?: boolean;
   secretShareBrandConfig?: TSecretShareBrandConfig;
 };
 

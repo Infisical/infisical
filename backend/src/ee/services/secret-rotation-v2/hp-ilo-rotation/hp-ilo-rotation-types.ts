@@ -1,7 +1,6 @@
 import { z } from "zod";
 
-import { THpeIloConnection } from "@app/services/app-connection/hpe-ilo";
-import { TSshConnection } from "@app/services/app-connection/ssh";
+import { TRedfishConnection, TSshConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateHpIloRotationSchema,
@@ -17,7 +16,7 @@ export type THpIloRotationInput = z.infer<typeof CreateHpIloRotationSchema>;
 export type THpIloRotationListItem = z.infer<typeof HpIloRotationListItemSchema>;
 
 export type THpIloRotationWithConnection = THpIloRotation & {
-  connection: TSshConnection | THpeIloConnection;
+  connection: TSshConnection | TRedfishConnection;
 };
 
 export type THpIloRotationGeneratedCredentials = z.infer<typeof HpIloRotationGeneratedCredentialsSchema>;

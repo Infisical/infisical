@@ -144,7 +144,7 @@ func TestOrganizationPlan_Read(t *testing.T) {
 		require.Empty(t, subScope.State(t).EntitlementFetches)
 	})
 
-	t.Run("should name the root org to the License Server when it fetches a sub-org's plan", func(t *testing.T) {
+	t.Run("should fetch a sub-org's plan under the root org's id only", func(t *testing.T) {
 		t.Parallel()
 
 		// Setup
@@ -157,11 +157,11 @@ func TestOrganizationPlan_Read(t *testing.T) {
 
 		// Assert
 		fetches := root.State(t).EntitlementFetches
-		require.NotEmpty(t, fetches)
+		require.NotEmpty(t, fetches, "the fetch goes to the root org's entitlements")
 		last := fetches[len(fetches)-1]
-		spec.Why(t, "the License Server fills its org directory from these, so they name the root, not the sub-org")
-		require.Equal(t, tn.OrgSlug, last.OrgSlug)
-		require.NotEmpty(t, last.OrgName)
+		spec.Why(t, "a plan fetch sends the org id alone, not its name or slug")
+		require.Empty(t, last.OrgSlug)
+		require.Empty(t, last.OrgName)
 	})
 
 	t.Run("should not fetch again on a second read, and fetch once when the cache is refreshed", func(t *testing.T) {

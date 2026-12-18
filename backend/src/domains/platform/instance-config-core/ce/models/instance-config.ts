@@ -165,7 +165,10 @@ export class InstanceConfig {
   }
 
   // Values left undefined stay as they are.
-  changeSlackCredentials(input: { clientId?: string; clientSecret?: string }, encrypt: TEncrypt): void {
+  changeSlackCredentials(
+    input: { clientId?: string; clientSecret?: string; signingSecret?: string },
+    encrypt: TEncrypt
+  ): void {
     this.slack = this.slack.change(input, encrypt);
   }
 

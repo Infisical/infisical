@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { THCVaultConnection } from "@app/services/app-connection/hc-vault";
+import { THCVaultConnection } from "@app/domains/platform/app-connections/ce/module";
 import { KvVersion } from "@app/services/external-migration/external-migration-types";
 
 import { CreateHCVaultSyncSchema, HCVaultSyncListItemSchema, HCVaultSyncSchema } from "./hc-vault-sync-schemas";

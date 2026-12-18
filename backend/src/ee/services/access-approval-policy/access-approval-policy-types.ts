@@ -54,6 +54,7 @@ export type TCreateAccessApprovalPolicy = {
   approvalsRequired?: { numberOfApprovals: number; stepNumber: number }[];
   maxTimePeriod?: string | null;
   requestExpirationTime?: string | null;
+  requireJustification?: boolean;
   delegatedApproval?: TDelegatedApprovalPolicyInput;
 } & TActorInput;
 
@@ -76,6 +77,7 @@ export type TUpdateAccessApprovalPolicy = {
   environments?: string[];
   maxTimePeriod?: string | null;
   requestExpirationTime?: string | null;
+  requireJustification?: boolean;
   delegatedApproval?: TDelegatedApprovalPolicyInput | null;
 } & TActorInput;
 
@@ -112,7 +114,7 @@ export type TSecretAccessApprovalPolicyServiceFactoryDep = {
   approvalPolicyBypassersDAL: Pick<TApprovalPolicyBypassersDALFactory, "insertMany" | "delete">;
   approvalPolicySecretEnvironmentDAL: Pick<
     TApprovalPolicySecretEnvironmentDALFactory,
-    "insertMany" | "delete" | "findPolicyByEnvIdsAndSecretPath" | "findByPolicyIdForUpdate"
+    "insertMany" | "delete" | "findPolicyByEnvIdsAndSecretPath" | "findByPolicyIdForUpdate" | "countPoliciesByEnvIds"
   >;
   approvalRequestDAL: Pick<TApprovalRequestDALFactory, "find" | "update" | "findPendingByPolicyIdForUpdate">;
   approvalRequestStepsDAL: Pick<TApprovalRequestStepsDALFactory, "create" | "delete">;

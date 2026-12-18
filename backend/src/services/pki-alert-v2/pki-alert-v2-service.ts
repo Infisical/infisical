@@ -4,6 +4,7 @@ import {
   TApplicationPermissionService
 } from "@app/domains/certificates/cert-manager/ce/module";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
@@ -16,8 +17,6 @@ import { logger } from "@app/lib/logger";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import { blockLocalAndPrivateIpAddresses } from "@app/lib/validator/validate-url";
-import { TNotificationServiceFactory } from "@app/services/notification/notification-service";
-import { NotificationType } from "@app/services/notification/notification-types";
 import { TPkiApplicationDALFactory } from "@app/services/pki-application/pki-application-dal";
 import { TProjectMembershipDALFactory } from "@app/services/project-membership/project-membership-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -82,7 +81,7 @@ type TPkiAlertV2ServiceFactoryDep = {
   licenseService: TLicenseService;
   smtpService: Pick<TSmtpService, "sendMail">;
   kmsDataKeyService: TKmsDataKeyService;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   projectMembershipDAL: Pick<TProjectMembershipDALFactory, "findAllProjectMembers">;
   projectDAL: Pick<TProjectDALFactory, "findById">;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
@@ -99,7 +98,7 @@ export const pkiAlertV2ServiceFactory = ({
   licenseService,
   smtpService,
   kmsDataKeyService,
-  notificationService,
+  inAppNotificationService,
   projectMembershipDAL,
   projectDAL,
   pkiApplicationDAL
@@ -774,7 +773,7 @@ export const pkiAlertV2ServiceFactory = ({
           const truncatedError =
             notificationError.length > 200 ? `${notificationError.substring(0, 200)}...` : notificationError;
 
-          await notificationService.createUserNotifications(
+          await inAppNotificationService.createUserNotifications(
             projectAdmins.map((admin) => ({
               userId: admin.userId,
               orgId: project.orgId,

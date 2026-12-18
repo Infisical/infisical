@@ -74,7 +74,7 @@ func TestImpervaPkiSync_Sync(t *testing.T) {
 		s := newImpervaSync(t, tn, g, cert, nil)
 
 		// Assert
-		cloudSyncSucceeded(t, tn.Admin.API.GetImpervaPkiSync, s.id, nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetImpervaPkiSyncWithResponse), s.id, nil)
 		site := s.cp.State(t).Sites[s.site]
 		require.Len(t, site.Certificates, 1)
 		uploaded := site.Certificates["RSA"]
@@ -91,7 +91,7 @@ func TestImpervaPkiSync_Sync(t *testing.T) {
 		tn := h.NewTenant(t)
 		g, cert := issued(t, tn)
 		s := newImpervaSync(t, tn, g, cert, nil)
-		done := cloudSyncSucceeded(t, tn.Admin.API.GetImpervaPkiSync, s.id, nil)
+		done := cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetImpervaPkiSyncWithResponse), s.id, nil)
 		mark := s.cp.Mark(t)
 
 		// Action
@@ -100,7 +100,7 @@ func TestImpervaPkiSync_Sync(t *testing.T) {
 		// Assert
 		require.NotNilf(t, renewed.JSON200, "renewing returned %d: %s", renewed.StatusCode(), apierr.Body(renewed.Body))
 		s.trigger(t, tn)
-		cloudSyncSucceeded(t, tn.Admin.API.GetImpervaPkiSync, s.id, done.LastSyncedAt)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetImpervaPkiSyncWithResponse), s.id, done.LastSyncedAt)
 		s.cp.ExpectEvent[imperva.CustomCertificateUploaded](t, func(e imperva.CustomCertificateUploaded) bool {
 			return e.Site == s.site && e.AuthType == "RSA"
 		}, fakenet.Since(mark))
@@ -118,7 +118,7 @@ func TestImpervaPkiSync_Sync(t *testing.T) {
 		tn := h.NewTenant(t)
 		g, cert := issued(t, tn)
 		s := newImpervaSync(t, tn, g, cert, nil)
-		cloudSyncSucceeded(t, tn.Admin.API.GetImpervaPkiSync, s.id, nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetImpervaPkiSyncWithResponse), s.id, nil)
 
 		// Action
 		res, err := tn.Admin.API.RemoveImpervaPkiSyncCertificatesWithResponse(t.Context(), s.id)
@@ -147,7 +147,7 @@ func TestImpervaPkiSync_Sync(t *testing.T) {
 		s := newImpervaSync(t, tn, g, cert, refuse)
 
 		// Assert
-		cloudSyncAwait(t, tn.Admin.API.GetImpervaPkiSync, s.id, nil, "failed")
+		cloudSyncAwait(t, rawGet(tn.Admin.API.GetImpervaPkiSyncWithResponse), s.id, nil, "failed")
 		require.Equal(t, "Failed to sync to Imperva: Bad Request: Invalid input. Imperva rejected the certificate. It has to cover at "+
 			"least one domain the website serves, and its key has to be RSA under 4096 bits or ECDSA P-256", failureMessage(t, tn, s.id))
 		require.Empty(t, s.cp.State(t).Sites[s.site].Certificates)

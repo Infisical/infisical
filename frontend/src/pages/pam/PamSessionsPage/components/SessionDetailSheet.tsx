@@ -368,6 +368,8 @@ export const SessionDetailSheet = ({ sessionId, isOpen, onOpenChange, onTerminat
     filteredEvents.forEach((event, i) => {
       if (isBrokenChunkMarker(event)) {
         prevTimestampLabel = null;
+        const last = items[items.length - 1];
+        if (last?.kind === "marker" && last.message === event.message) return;
         items.push({
           kind: "marker",
           key: `broken-chunk-${event.chunkIndex}`,

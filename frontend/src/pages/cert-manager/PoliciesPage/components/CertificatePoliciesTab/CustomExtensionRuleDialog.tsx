@@ -21,14 +21,14 @@ import {
   SelectTrigger,
   SelectValue
 } from "@app/components/v3";
-import { CustomExtensionOidSelect } from "@app/pages/cert-manager/components/CustomExtensionOidSelect";
 import {
   CertExtensionCriticality,
   CertExtensionInclude,
   customExtensionLabelFor,
   getPresetExtensionCriticality,
   isPresetExtensionOid
-} from "@app/pages/cert-manager/PoliciesPage/components/CertificatePoliciesTab/shared/certificate-constants";
+} from "@app/helpers/certificateConstants";
+import { CustomExtensionOidSelect } from "@app/pages/cert-manager/components/CustomExtensionOidSelect";
 
 export const ANY_CRITICALITY = "any";
 
@@ -233,7 +233,7 @@ export const CustomExtensionRuleDialog = ({
           </Field>
         </DialogBody>
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
           <Button type="button" onClick={handleConfirm}>

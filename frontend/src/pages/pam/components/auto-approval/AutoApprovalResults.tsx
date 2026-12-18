@@ -142,7 +142,7 @@ const RuleResults = ({ rules }: { rules: TRuleOutcome[] }) => (
 // Why a request was auto-approved, or why each rule did not approve it
 export const AutoApprovalResults = ({ outcome }: Props) => {
   const approvingRule = outcome.rules.find((rule) => rule.id === outcome.approvedByRuleId);
-  const isApproved = Boolean(outcome.approvedAt && approvingRule);
+  const isApproved = Boolean(outcome.approvedAt && (approvingRule || !outcome.rules.length));
 
   return (
     <div
@@ -159,7 +159,9 @@ export const AutoApprovalResults = ({ outcome }: Props) => {
         </p>
         <LinkedRecords inputs={outcome.inputs} />
       </div>
-      <RuleResults rules={isApproved && approvingRule ? [approvingRule] : outcome.rules} />
+      {outcome.rules.length > 0 && (
+        <RuleResults rules={isApproved && approvingRule ? [approvingRule] : outcome.rules} />
+      )}
     </div>
   );
 };

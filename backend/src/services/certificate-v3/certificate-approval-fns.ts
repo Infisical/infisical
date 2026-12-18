@@ -8,21 +8,24 @@ import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import { TKeyStoreFactory } from "@app/keystore/keystore";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
+import { ms } from "@app/lib/ms";
+import { getResourceLimits } from "@app/lib/resource-limits";
 import { validateAcmIssuanceInputs } from "@app/services/certificate-authority/aws-acm-public-ca/aws-acm-public-ca-certificate-authority-fns";
 import { validateAwsPcaCaIssuanceInputs } from "@app/services/certificate-authority/aws-pca/aws-pca-certificate-authority-validators";
 import { TCertificateAuthorityDALFactory } from "@app/services/certificate-authority/certificate-authority-dal";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { assertCaInProfileProject } from "@app/services/certificate-authority/certificate-authority-fns";
 import {
+  caAllowsOrderWithoutTtl,
   caSignsCsrAsSent,
   caUsesExternalIssuanceQueue
 } from "@app/services/certificate-authority/certificate-authority-maps";
 import { TCertificateIssuanceQueueFactory } from "@app/services/certificate-authority/certificate-issuance-queue";
-import { validateGoDaddyIssuanceInputs } from "@app/services/certificate-authority/godaddy/godaddy-certificate-authority-validators";
 import { TInternalCertificateAuthorityServiceFactory } from "@app/services/certificate-authority/internal/internal-certificate-authority-service";
 import {
   extractAlgorithmsFromCSR,
-  extractCertificateRequestFromCSR
+  extractCertificateRequestFromCSR,
+  extractCsrEncodedNames
 } from "@app/services/certificate-common/certificate-csr-utils";
 import {
   parseIssuedCustomExtensions,
@@ -31,7 +34,14 @@ import {
   TRequestCustomExtension,
   TResolvedCustomExtension
 } from "@app/services/certificate-common/certificate-extension-fns";
-import { describePolicyViolations } from "@app/services/certificate-policy/certificate-policy-fns";
+import {
+  toAsciiDomainComponents,
+  withAsciiDomainComponents
+} from "@app/services/certificate-common/certificate-idn-fns";
+import {
+  describePolicyViolations,
+  findMissingPolicyAlgorithmViolations
+} from "@app/services/certificate-policy/certificate-policy-fns";
 import { TCertificatePolicyServiceFactory } from "@app/services/certificate-policy/certificate-policy-service";
 import { TCertificateRequest } from "@app/services/certificate-policy/certificate-policy-types";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
@@ -45,6 +55,7 @@ import {
   ISSUER_NAMED_ENROLLMENT_TYPES,
   IssuerType
 } from "@app/services/certificate-profile/certificate-profile-types";
+import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
 import {
   CertificateApplicationAlertEvent,
   TCertificateAlertEventEmitter,
@@ -52,14 +63,20 @@ import {
 } from "@app/services/certificate/certificate-alert-events";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
-import { linkRenewedCertificate } from "@app/services/certificate/certificate-fns";
+import { assertCertificateNotDeleted, assertCertificateNotRevoked } from "@app/services/certificate/certificate-fns";
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import { CertKeyAlgorithm, CertSignatureAlgorithm, CertStatus } from "@app/services/certificate/certificate-types";
 import { TApiEnrollmentConfigDALFactory } from "@app/services/enrollment-config/api-enrollment-config-dal";
 import { TPkiAlertV2QueueServiceFactory } from "@app/services/pki-alert-v2/pki-alert-v2-queue";
 import { PkiAlertEventType } from "@app/services/pki-alert-v2/pki-alert-v2-types";
 import { TPkiApplicationProfileDALFactory } from "@app/services/pki-application/pki-application-profile-dal";
-import { queueCertificateFilterReconcile } from "@app/services/pki-sync/pki-sync-utils";
+import { TPkiSyncDALFactory } from "@app/services/pki-sync/pki-sync-dal";
+import {
+  linkRenewedCertificateWithSyncsAndMetadata,
+  queueCertificateFilterReconcile,
+  syncRenewedCertificate,
+  TRenewedCertificateSyncDAL
+} from "@app/services/pki-sync/pki-sync-utils";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import { copyMetadataFromRequestToCertificate } from "@app/services/resource-metadata/resource-metadata-fns";
@@ -79,6 +96,8 @@ import {
 } from "../certificate-common/certificate-issuance-utils";
 import {
   assertCertificateQuotaForProject,
+  assertCertificatesPerApplicationLimit,
+  replacesLiveCertificate,
   recordNewCertificateQuotaKey
 } from "../certificate-common/certificate-quota-fns";
 import {
@@ -98,7 +117,9 @@ import {
   applyIssuerNameOverride,
   applyProfileDefaults,
   buildIssuanceSubject,
-  formatIssuerAltNames
+  resolveSignedAltNameEntries,
+  ttlFromValidityDates,
+  validateExternalCaIssuanceInputs
 } from "./certificate-v3-fns";
 import { TAltNameEntry, TCertificateIssuanceResponse, TIssuerNameOverride } from "./certificate-v3-types";
 
@@ -111,8 +132,20 @@ export type TIssueCertificateFromApprovedRequestDeps = {
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findByIdWithConfigs">;
   certificateAuthorityDAL: Pick<TCertificateAuthorityDALFactory, "findByIdWithAssociatedCa">;
   internalCaService: Pick<TInternalCertificateAuthorityServiceFactory, "signCertFromCa" | "issueCertFromCa">;
-  certificateDAL: Pick<TCertificateDALFactory, "findById" | "updateById" | "transaction" | "create">;
+  certificateDAL: Pick<
+    TCertificateDALFactory,
+    | "findById"
+    | "findByIdForUpdate"
+    | "updateById"
+    | "transaction"
+    | "create"
+    | "primaryNode"
+    | "countByApplication"
+    | "countByProfileWithoutApplication"
+  >;
   pkiSyncQueue: Pick<TPkiSyncQueueFactory, "queuePkiSyncSyncCertificatesById" | "queuePkiSyncLinkMatchingCertificates">;
+  pkiSyncDAL: Pick<TPkiSyncDALFactory, "find">;
+  certificateSyncDAL: TRenewedCertificateSyncDAL & Pick<TCertificateSyncDALFactory, "primaryNode">;
   certificateBodyDAL: Pick<TCertificateBodyDALFactory, "create">;
   certificateSecretDAL: Pick<TCertificateSecretDALFactory, "create">;
   kmsDataKeyService: TKmsDataKeyService;
@@ -132,7 +165,10 @@ export type TIssueCertificateFromApprovedRequestDeps = {
 };
 
 export type TCertificateApprovalService = {
-  issueCertificate: (certificateRequestId: string) => Promise<TCertificateIssuanceResponse>;
+  issueCertificate: (
+    certificateRequestId: string,
+    renewalOfCertificateId?: string
+  ) => Promise<TCertificateIssuanceResponse>;
 };
 
 const buildRevalidationRequest = ({
@@ -199,7 +235,7 @@ const buildRevalidationRequest = ({
         profileDefaults
       );
 
-  const mappedRequest = mapEnumsForValidation(reconstructedRequest);
+  const mappedRequest = mapEnumsForValidation(withAsciiDomainComponents(reconstructedRequest));
   if (csr) {
     const { keyAlgorithm: csrKeyAlg, signatureAlgorithm: csrSigAlg } = extractAlgorithmsFromCSR(csr);
     mappedRequest.keyAlgorithm = csrKeyAlg;
@@ -252,6 +288,8 @@ export const certificateApprovalServiceFactory = (
     pkiApplicationProfileDAL,
     apiEnrollmentConfigDAL,
     pkiSyncQueue,
+    pkiSyncDAL,
+    certificateSyncDAL,
     pkiAlertV2Queue,
     certificateAlertEventEmitter,
     enrollmentPreSignHooks
@@ -259,6 +297,28 @@ export const certificateApprovalServiceFactory = (
 
   const $emitIssuanceAlert = (input: Omit<TCertificateAlertEventInput, "eventType">, tx: Knex) =>
     certificateAlertEventEmitter.emit({ ...input, eventType: CertificateApplicationAlertEvent.Issuance }, tx);
+
+  const $assertApprovedRequestWithinApplicationLimit = async ({
+    projectId,
+    applicationId,
+    profileId,
+    renewalOfCertificateId
+  }: {
+    projectId: string;
+    applicationId?: string | null;
+    profileId: string;
+    renewalOfCertificateId?: string;
+  }) => {
+    if (await replacesLiveCertificate(certificateDAL, renewalOfCertificateId)) return;
+    const project = await projectDAL.findById(projectId);
+    await assertCertificatesPerApplicationLimit({
+      resourceLimits: await getResourceLimits(licenseService, project.orgId),
+      certificateDAL,
+      projectId,
+      applicationId,
+      profileId
+    });
+  };
 
   const $queueIssuanceAlert = async (certificateId: string, projectId: string, applicationId?: string | null) => {
     try {
@@ -354,7 +414,8 @@ export const certificateApprovalServiceFactory = (
     certRequest: NonNullable<Awaited<ReturnType<TCertificateRequestDALFactory["findById"]>>>,
     certificateRequestId: string,
     profileId: string,
-    ttl: string
+    ttl: string,
+    renewalOfCertificateId?: string
   ): Promise<TCertificateIssuanceResponse> => {
     const { csr } = certRequest;
 
@@ -427,6 +488,12 @@ export const certificateApprovalServiceFactory = (
       ),
       profile.defaults
     );
+    // Read before converting domain components, as the order path does. An issuer name override
+    // replaces the CSR's names, so they are never signed.
+    const csrEncodedNames = issuerNameOverride ? undefined : extractCsrEncodedNames(csr || "");
+    if (reconstructedRequest.domainComponents) {
+      reconstructedRequest.domainComponents = toAsciiDomainComponents(reconstructedRequest.domainComponents);
+    }
     const { keyAlgorithm: reconstructedKeyAlg, signatureAlgorithm: reconstructedSigAlg } = extractAlgorithmsFromCSR(
       csr || ""
     );
@@ -444,6 +511,11 @@ export const certificateApprovalServiceFactory = (
     if (certRequest.notAfter) {
       mappedReconstructedRequest.notBefore = certRequest.notBefore || undefined;
       mappedReconstructedRequest.notAfter = certRequest.notAfter;
+    } else if (certRequest.notBefore) {
+      // A backdated notBefore makes the certificate longer than the TTL, so fix the end now and sign the same span the
+      // policy checks; letting the signer compute it later would sign past what the policy allowed.
+      mappedReconstructedRequest.notBefore = certRequest.notBefore;
+      mappedReconstructedRequest.notAfter = new Date(Date.now() + ms(ttl));
     } else {
       mappedReconstructedRequest.validity = { ttl };
     }
@@ -468,11 +540,18 @@ export const certificateApprovalServiceFactory = (
       deps: { projectDAL, licenseService, certManagerService, keyStore },
       isApprovedRequest: true
     });
+    await $assertApprovedRequestWithinApplicationLimit({
+      projectId: profile.projectId,
+      applicationId: certRequest.applicationId,
+      profileId: profile.id,
+      renewalOfCertificateId
+    });
 
     const revalidationResult = await certificatePolicyService.validateCertificateRequest(
       profile.certificatePolicyId,
       mappedReconstructedRequest,
       {
+        encodedNames: csrEncodedNames,
         issuerAddedExtensions: readStoredCustomExtensions(certRequest.customExtensions).filter(
           (extension) => extension.issuerAdded
         )
@@ -497,14 +576,14 @@ export const certificateApprovalServiceFactory = (
       apiEnrollmentConfigDAL
     });
 
+    let replacedCertificateId: string | null = null;
     const certResult = await internalCaService.signCertFromCa({
       isInternal: true,
       caId: ca.id,
       csr: csr || "",
       ttl,
       subjectOverride,
-      altNames: formatIssuerAltNames(issuerNameOverride),
-      altNameEntries,
+      altNameEntries: resolveSignedAltNameEntries(altNameEntries, issuerNameOverride),
       keyUsages: reconstructedRequest.keyUsages
         ? convertKeyUsageArrayToLegacy(reconstructedRequest.keyUsages)
         : undefined,
@@ -512,7 +591,7 @@ export const certificateApprovalServiceFactory = (
         ? convertExtendedKeyUsageArrayToLegacy(reconstructedRequest.extendedKeyUsages)
         : undefined,
       notBefore: normalizeDateForApi(certRequest.notBefore || undefined),
-      notAfter: normalizeDateForApi(certRequest.notAfter || undefined),
+      notAfter: normalizeDateForApi(mappedReconstructedRequest.notAfter),
       signatureAlgorithm: certRequest.signatureAlgorithm || undefined,
       keyAlgorithm: certRequest.keyAlgorithm || undefined,
       customExtensions: revalidationResult.resolvedCustomExtensions,
@@ -526,25 +605,14 @@ export const certificateApprovalServiceFactory = (
           new Date(newCert.notAfter)
         );
 
-        const updateData: {
-          profileId: string;
-          renewBeforeDays?: number;
-          applicationId?: string;
-          renewedFromCertificateId?: string;
-        } = { profileId };
+        const updateData: { profileId: string; renewBeforeDays?: number; applicationId?: string } = { profileId };
         if (finalRenewBeforeDays !== undefined) {
           updateData.renewBeforeDays = finalRenewBeforeDays;
         }
         if (certRequest.applicationId) {
           updateData.applicationId = certRequest.applicationId;
         }
-        if (certRequest.renewedFromCertificateId) {
-          updateData.renewedFromCertificateId = certRequest.renewedFromCertificateId;
-        }
         await certificateDAL.updateById(newCert.id, updateData, tx);
-        if (certRequest.renewedFromCertificateId) {
-          await linkRenewedCertificate(certificateDAL, certRequest.renewedFromCertificateId, newCert.id, tx);
-        }
 
         await certificateRequestDAL.updateById(
           certificateRequestId,
@@ -561,6 +629,21 @@ export const certificateApprovalServiceFactory = (
           certificateId: newCert.id,
           tx
         });
+
+        if (renewalOfCertificateId) {
+          // Locks the certificate the client renewed from, so a second re-enrollment with it waits and links to the new end.
+          const original = await certificateDAL.findByIdForUpdate(renewalOfCertificateId, tx);
+          if (original) {
+            assertCertificateNotDeleted(original);
+            assertCertificateNotRevoked(original);
+          }
+          replacedCertificateId = await linkRenewedCertificateWithSyncsAndMetadata(
+            { certificateDAL, certificateSyncDAL, resourceMetadataDAL },
+            renewalOfCertificateId,
+            newCert.id,
+            tx
+          );
+        }
 
         await $emitIssuanceAlert(
           {
@@ -580,6 +663,17 @@ export const certificateApprovalServiceFactory = (
 
     if (certResult.certificateId && certRequest.applicationId) {
       await queueCertificateFilterReconcile(certResult.certificateId, certRequest.applicationId, pkiSyncQueue);
+    }
+
+    if (replacedCertificateId) {
+      await syncRenewedCertificate(
+        {
+          renewedCertificateId: certResult.certificateId,
+          replacedCertificateId,
+          applicationId: certRequest.applicationId
+        },
+        { certificateSyncDAL, pkiSyncDAL, pkiSyncQueue }
+      );
     }
 
     const certificateString = extractCertificateFromBuffer(certificate as unknown as Buffer);
@@ -606,7 +700,8 @@ export const certificateApprovalServiceFactory = (
     certificateRequestId: string,
     profile: NonNullable<Awaited<ReturnType<TCertificateProfileDALFactory["findByIdWithConfigs"]>>>,
     altNames: TAltNameEntry[] | null,
-    ttl?: string
+    ttl?: string,
+    renewalOfCertificateId?: string
   ): Promise<TCertificateIssuanceResponse | null> => {
     if (!profile.caId) {
       return null;
@@ -647,21 +742,18 @@ export const certificateApprovalServiceFactory = (
       });
     }
 
-    if (caType === CaType.GODADDY) {
-      // Validate the CSR's actual contents when one is present, so an approved BYO CSR can't carry a
-      // non-RSA key or extra SANs the GoDaddy guard never saw.
-      const csrDerived = certRequest.csr ? extractCertificateRequestFromCSR(certRequest.csr) : undefined;
-      validateGoDaddyIssuanceInputs({
-        keyAlgorithm: certRequest.csr
-          ? extractAlgorithmsFromCSR(certRequest.csr).keyAlgorithm
-          : certRequest.keyAlgorithm || undefined,
-        altNames: csrDerived?.subjectAlternativeNames ?? altNames ?? undefined,
-        commonName: csrDerived?.commonName ?? certRequest.commonName ?? undefined
-      });
-    }
+    validateExternalCaIssuanceInputs(caType, {
+      csr: certRequest.csr,
+      keyAlgorithm: certRequest.keyAlgorithm || undefined,
+      altNames: altNames ?? undefined,
+      commonName: certRequest.commonName ?? undefined,
+      ttl
+    });
 
-    const effectiveTtl = ttl || "1y";
+    const queueTtl = caAllowsOrderWithoutTtl(caType) ? ttl : ttl || "1y";
 
+    // Read before buildRevalidationRequest converts domain components, as the order path does.
+    const csrEncodedNames = certRequest.csr ? extractCsrEncodedNames(certRequest.csr) : undefined;
     const mappedReconstructedRequest = buildRevalidationRequest({
       csr: certRequest.csr,
       commonName: certRequest.commonName,
@@ -680,7 +772,7 @@ export const certificateApprovalServiceFactory = (
       basicConstraints: certRequest.basicConstraints as { isCA: boolean; pathLength?: number | null } | null,
       customExtensions: toRequestCustomExtensions(certRequest.customExtensions),
       profileDefaults: profile.defaults,
-      ttl: effectiveTtl,
+      ttl: queueTtl,
       isCsrSignedAsSent: caSignsCsrAsSent(caType)
     });
 
@@ -693,10 +785,17 @@ export const certificateApprovalServiceFactory = (
       deps: { projectDAL, licenseService, certManagerService, keyStore },
       isApprovedRequest: true
     });
+    await $assertApprovedRequestWithinApplicationLimit({
+      projectId: profile.projectId,
+      applicationId: certRequest.applicationId,
+      profileId: profile.id,
+      renewalOfCertificateId
+    });
 
     const revalidationResult = await certificatePolicyService.validateCertificateRequest(
       profile.certificatePolicyId,
-      mappedReconstructedRequest
+      mappedReconstructedRequest,
+      csrEncodedNames ? { encodedNames: csrEncodedNames } : undefined
     );
     if (!revalidationResult.isValid) {
       throw new BadRequestError({
@@ -711,7 +810,7 @@ export const certificateApprovalServiceFactory = (
       profileId: profile.id,
       caId: profile.caId || "",
       caType,
-      ttl: effectiveTtl,
+      ttl: queueTtl,
       signatureAlgorithm: certRequest.signatureAlgorithm || "",
       keyAlgorithm: certRequest.keyAlgorithm || "",
       commonName: mappedReconstructedRequest.commonName || "",
@@ -728,7 +827,8 @@ export const certificateApprovalServiceFactory = (
       locality: mappedReconstructedRequest.locality || undefined,
       basicConstraints: certRequest.basicConstraints as { isCA: boolean; pathLength?: number | null } | null,
       customExtensions: revalidationResult.resolvedCustomExtensions,
-      ...(certRequest.applicationId && { applicationId: certRequest.applicationId })
+      ...(certRequest.applicationId && { applicationId: certRequest.applicationId }),
+      ...(renewalOfCertificateId && { isRenewal: true, originalCertificateId: renewalOfCertificateId })
     });
 
     return {
@@ -774,7 +874,13 @@ export const certificateApprovalServiceFactory = (
       | undefined;
     const effectiveKeyAlgorithm = certificateRequestInput.keyAlgorithm as CertKeyAlgorithm | undefined;
 
-    const effectiveAlgorithms = getEffectiveAlgorithms(effectiveSignatureAlgorithm, effectiveKeyAlgorithm);
+    const effectiveAlgorithms = getEffectiveAlgorithms(
+      effectiveSignatureAlgorithm,
+      effectiveKeyAlgorithm,
+      undefined,
+      undefined,
+      { isSelfSigned: true }
+    );
     const prepared = await prepareSelfSignedCertificate({
       certificateRequest: certificateRequestInput,
       policy: certPolicy,
@@ -1039,8 +1145,13 @@ export const certificateApprovalServiceFactory = (
     };
   };
 
-  const issueCertificate = async (certificateRequestId: string): Promise<TCertificateIssuanceResponse> => {
-    const certRequest = await certificateRequestDAL.findById(certificateRequestId);
+  const issueCertificate = async (
+    certificateRequestId: string,
+    approvedRenewalOfCertificateId?: string
+  ): Promise<TCertificateIssuanceResponse> => {
+    // Approval sets the request PENDING just before this runs, and a lagging replica would still show it awaiting
+    // approval.
+    const certRequest = await certificateRequestDAL.findById(certificateRequestId, certificateDAL.primaryNode());
     if (!certRequest) {
       throw new NotFoundError({ message: `Certificate request with ID '${certificateRequestId}' not found` });
     }
@@ -1055,14 +1166,26 @@ export const certificateApprovalServiceFactory = (
     if (!profileId) {
       throw new BadRequestError({ message: "Certificate request is missing profile ID" });
     }
-    const { ttl } = certRequest;
+    const { ttl: storedTtl } = certRequest;
     const altNames = certRequest.altNames as TAltNameEntry[] | null;
+    // A Microsoft Autoenrollment renewal held before its approval request named the renewed certificate names it only
+    // on the certificate request.
+    const renewalOfCertificateId = approvedRenewalOfCertificateId ?? certRequest.renewedFromCertificateId ?? undefined;
 
     await certificateRequestDAL.updateById(certificateRequestId, {
       status: CertificateRequestStatus.PENDING
     });
 
     try {
+      // Deleting or revoking a certificate doesn't cancel a re-enrollment of it waiting for approval.
+      if (renewalOfCertificateId) {
+        const original = await certificateDAL.findById(renewalOfCertificateId, certificateDAL.primaryNode());
+        if (original) {
+          assertCertificateNotDeleted(original);
+          assertCertificateNotRevoked(original);
+        }
+      }
+
       const enrollmentType = (certRequest.enrollmentType as EnrollmentType) || EnrollmentType.API;
       const targetProfile = await $getProfile(profileId);
 
@@ -1073,10 +1196,24 @@ export const certificateApprovalServiceFactory = (
         certificateRequestId,
         targetProfile,
         altNames,
-        ttl || undefined
+        storedTtl || undefined,
+        renewalOfCertificateId
       );
       if (externalCaResult) {
         return externalCaResult;
+      }
+
+      // A dated request is signed now, so its TTL is measured now and any TTL stored at submission is ignored; that
+      // keeps the renewal threshold in line with the certificate actually issued.
+      let ttl = storedTtl;
+      if (certRequest.notAfter) {
+        const requestedNotAfter = new Date(certRequest.notAfter);
+        if (requestedNotAfter.getTime() <= Date.now()) {
+          throw new BadRequestError({
+            message: `The requested end date (notAfter, ${requestedNotAfter.toISOString()}) passed while the request was waiting for approval, so no certificate was issued. Submit a new request with a later notAfter.`
+          });
+        }
+        ttl = ttlFromValidityDates({ notBefore: certRequest.notBefore, notAfter: requestedNotAfter });
       }
 
       if (!ttl) {
@@ -1084,7 +1221,13 @@ export const certificateApprovalServiceFactory = (
       }
 
       if (certRequest.csr) {
-        return await $processCSRSigningRequest(certRequest, certificateRequestId, profileId, ttl);
+        return await $processCSRSigningRequest(
+          certRequest,
+          certificateRequestId,
+          profileId,
+          ttl,
+          renewalOfCertificateId
+        );
       }
 
       const basicConstraints = certRequest.basicConstraints as { isCA: boolean; pathLength?: number } | null;
@@ -1096,7 +1239,8 @@ export const certificateApprovalServiceFactory = (
         altNames: altNames || undefined,
         validity: { ttl },
         notBefore: certRequest.notBefore || undefined,
-        notAfter: certRequest.notAfter || undefined,
+        // As in the CSR branch: with only notBefore, fix the end now so the policy checks the span that gets signed.
+        notAfter: certRequest.notAfter || (certRequest.notBefore ? new Date(Date.now() + ms(ttl)) : undefined),
         signatureAlgorithm: certRequest.signatureAlgorithm || undefined,
         keyAlgorithm: certRequest.keyAlgorithm || undefined,
         organization: certRequest.organization || undefined,
@@ -1109,8 +1253,11 @@ export const certificateApprovalServiceFactory = (
       };
 
       // Validate against certificate policy
+      // The policy refuses a TTL alongside dates, and the signer uses notAfter over the TTL, so a dated request is
+      // checked against its dates alone, as the CSR branch does.
       const mappedCertificateRequest = mapEnumsForValidation({
         ...certificateRequestInput,
+        validity: certificateRequestInput.notAfter ? undefined : certificateRequestInput.validity,
         subjectAlternativeNames: certificateRequestInput.altNames
       });
 
@@ -1125,9 +1272,21 @@ export const certificateApprovalServiceFactory = (
         mappedCertificateRequest
       );
 
-      if (!validationResult.isValid) {
+      const policyViolations = [
+        ...validationResult.errors,
+        ...findMissingPolicyAlgorithmViolations(
+          certPolicy,
+          {
+            keyAlgorithm: certificateRequestInput.keyAlgorithm,
+            signatureAlgorithm: certificateRequestInput.signatureAlgorithm
+          },
+          { isStoredRequest: true }
+        )
+      ];
+
+      if (policyViolations.length > 0) {
         throw new BadRequestError({
-          message: describePolicyViolations(validationResult.errors)
+          message: describePolicyViolations(policyViolations)
         });
       }
 
@@ -1140,6 +1299,12 @@ export const certificateApprovalServiceFactory = (
         altNames: (altNames ?? []).map((san) => san.value).join(","),
         deps: { projectDAL, licenseService, certManagerService, keyStore },
         isApprovedRequest: true
+      });
+      await $assertApprovedRequestWithinApplicationLimit({
+        projectId: targetProfile.projectId,
+        applicationId: certRequest.applicationId,
+        profileId: targetProfile.id,
+        renewalOfCertificateId
       });
 
       const issuerType = targetProfile?.issuerType || (targetProfile?.caId ? IssuerType.CA : IssuerType.SELF_SIGNED);

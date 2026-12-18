@@ -1,40 +1,158 @@
-import { OrganizationActionScope } from "@app/db/schemas";
-import type { TActorOrg } from "@app/domains/lib/actor-context";
-import { PermissionDeniedError } from "@app/domains/lib/errors";
+import crypto from "node:crypto";
 
-import { SsoPolicy } from "./sso-policy";
+import slugify from "@sindresorhus/slugify";
 
-// The org a request acts in, as the auth middleware loaded it.
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { asDate } from "@app/lib/fn/dates";
+import { alphaNumericNanoId } from "@app/lib/nanoid";
+
+// The columns of `organizations` Org Core owns. The rest of the row (SSO, MFA, AI, billing settings) belongs to other
+// domains and is read only as TOrganizationView, for API responses.
+export type TOrganizationRecord = {
+  id: string;
+  name: string;
+  slug: string;
+  // Null for a root org.
+  rootOrgId: string | null;
+  parentOrgId: string | null;
+  createdByUserId: string | null;
+  // New orgs write the org-scoped secret value digest from day one, so no backfill. The column defaults to false so an
+  // org an older replica creates mid-deploy isn't marked complete.
+  orgWideSecretValueTrackingEnabled: boolean;
+  shouldUseNewPrivilegeSystem: boolean;
+  privilegeUpgradeInitiatedAt: Date | null;
+  privilegeUpgradeInitiatedByUsername: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
 export class Organization {
-  private constructor(private readonly org: TActorOrg) {}
+  private constructor(
+    private readonly orgId: string,
+    private readonly orgName: string,
+    private readonly orgSlug: string,
+    private readonly rootOrgId: string | null,
+    private readonly parentOrgId: string | null,
+    private readonly createdByUserId: string | null,
+    private readonly orgWideSecretValueTrackingEnabled: boolean,
+    private shouldUseNewPrivilegeSystem: boolean,
+    private privilegeUpgradeInitiatedAt: Date | null,
+    private privilegeUpgradeInitiatedByUsername: string | null,
+    private readonly createdAt: Date,
+    private updatedAt: Date
+  ) {}
 
-  static fromActorOrg(org: TActorOrg): Organization {
-    return new Organization({ ...org, ssoPolicy: { ...org.ssoPolicy } });
+  // The random slug suffix lets two orgs share a name.
+  static create(
+    { name, createdByUserId = null }: { name: string; createdByUserId?: string | null },
+    now: Date = new Date()
+  ): Organization {
+    return Organization.restore({
+      id: crypto.randomUUID(),
+      name,
+      slug: slugify(`${name}-${alphaNumericNanoId(4)}`),
+      rootOrgId: null,
+      parentOrgId: null,
+      createdByUserId,
+      orgWideSecretValueTrackingEnabled: true,
+      shouldUseNewPrivilegeSystem: true,
+      privilegeUpgradeInitiatedAt: null,
+      privilegeUpgradeInitiatedByUsername: null,
+      createdAt: now,
+      updatedAt: now
+    });
+  }
+
+  // Org Management names the sub-org and checks its slug is free under the parent.
+  static createSubOrganization(
+    {
+      id,
+      name,
+      slug,
+      rootOrgId,
+      parentOrgId
+    }: { id: string; name: string; slug: string; rootOrgId: string; parentOrgId: string },
+    now: Date = new Date()
+  ): Organization {
+    return Organization.restore({
+      id,
+      name,
+      slug,
+      rootOrgId,
+      parentOrgId,
+      createdByUserId: null,
+      orgWideSecretValueTrackingEnabled: true,
+      shouldUseNewPrivilegeSystem: true,
+      privilegeUpgradeInitiatedAt: null,
+      privilegeUpgradeInitiatedByUsername: null,
+      createdAt: now,
+      updatedAt: now
+    });
+  }
+
+  static restore(record: TOrganizationRecord): Organization {
+    return new Organization(
+      record.id,
+      record.name,
+      record.slug,
+      record.rootOrgId ?? null,
+      record.parentOrgId ?? null,
+      record.createdByUserId ?? null,
+      Boolean(record.orgWideSecretValueTrackingEnabled),
+      Boolean(record.shouldUseNewPrivilegeSystem),
+      asDate(record.privilegeUpgradeInitiatedAt) ?? null,
+      record.privilegeUpgradeInitiatedByUsername ?? null,
+      asDate(record.createdAt),
+      asDate(record.updatedAt)
+    );
   }
 
   get id(): string {
-    return this.org.id;
+    return this.orgId;
   }
 
-  get rootOrgId(): string {
-    return this.org.rootOrgId;
+  get name(): string {
+    return this.orgName;
+  }
+
+  get slug(): string {
+    return this.orgSlug;
+  }
+
+  // The root of the org's tree: the org itself for a root org.
+  get rootId(): string {
+    return this.rootOrgId ?? this.orgId;
   }
 
   isSubOrg(): boolean {
-    return this.org.rootOrgId !== this.org.id;
+    return this.rootOrgId !== null;
   }
 
-  assertLevel(scope: OrganizationActionScope): void {
-    if (scope === OrganizationActionScope.ParentOrganization && this.isSubOrg()) {
-      throw new PermissionDeniedError({ message: "Child organization cannot do this operation" });
+  // One-way: denials are only recorded on the new privilege system.
+  upgradePrivilegeSystem({ initiatedByUsername, at }: { initiatedByUsername: string; at: Date }): void {
+    if (this.shouldUseNewPrivilegeSystem) {
+      throw new RuleViolationError({ message: "Privilege system already upgraded" });
     }
-    if (scope === OrganizationActionScope.ChildOrganization && !this.isSubOrg()) {
-      throw new PermissionDeniedError({ message: "Parent organization cannot do this operation" });
-    }
+    this.shouldUseNewPrivilegeSystem = true;
+    this.privilegeUpgradeInitiatedAt = at;
+    this.privilegeUpgradeInitiatedByUsername = initiatedByUsername;
+    this.updatedAt = at;
   }
 
-  // Comes from the root org: every session in the org tree has to satisfy it.
-  ssoPolicy(): SsoPolicy {
-    return SsoPolicy.restore({ rootOrgId: this.org.rootOrgId, ...this.org.ssoPolicy });
+  toJSON(): TOrganizationRecord {
+    return {
+      id: this.orgId,
+      name: this.orgName,
+      slug: this.orgSlug,
+      rootOrgId: this.rootOrgId,
+      parentOrgId: this.parentOrgId,
+      createdByUserId: this.createdByUserId,
+      orgWideSecretValueTrackingEnabled: this.orgWideSecretValueTrackingEnabled,
+      shouldUseNewPrivilegeSystem: this.shouldUseNewPrivilegeSystem,
+      privilegeUpgradeInitiatedAt: this.privilegeUpgradeInitiatedAt,
+      privilegeUpgradeInitiatedByUsername: this.privilegeUpgradeInitiatedByUsername,
+      createdAt: this.createdAt,
+      updatedAt: this.updatedAt
+    };
   }
 }

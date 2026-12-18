@@ -1,8 +1,13 @@
 ---
 title: "Supabase sync"
 sidebarTitle: "Supabase"
+icon: "/images/integrations/logos/supabase.png"
 description: "Learn how to configure a Supabase Sync for Infisical."
 ---
+
+import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+
+<SyncDeletionAgentNote />
 
 **Prerequisites:**
 
@@ -28,7 +33,7 @@ description: "Learn how to configure a Supabase Sync for Infisical."
                 - **Secret Path**: The folder path to retrieve secrets from.
 
                 <Tip>
-                    If you need to sync secrets from multiple folder locations, check out [secret imports](/documentation/platform/secret-reference#secret-imports).
+                    The sync sends every secret at the secret path, including secrets the folder imports. To send only some secrets, [give the destination its own folder](/integrations/secret-syncs/overview#secrets-a-sync-sends).
                 </Tip>
             </Step>
             <Step title="Configure destination">

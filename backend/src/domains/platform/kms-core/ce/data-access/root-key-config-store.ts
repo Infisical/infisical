@@ -11,6 +11,7 @@ const toModel = (row: TKmsRootConfig) =>
     encryptedRootKey: row.encryptedRootKey,
     encryptionStrategy: row.encryptionStrategy,
     kekLabel: row.kekLabel,
+    kekName: row.kekName,
     activatedAt: row.activatedAt,
     supersededAt: row.supersededAt,
     lastResolvedAt: row.lastResolvedAt,
@@ -54,6 +55,7 @@ export class RootKeyConfigStore implements TRootKeyConfigStore {
           encryptedRootKey: record.encryptedRootKey,
           encryptionStrategy: record.encryptionStrategy,
           ...(record.kekLabel != null ? { kekLabel: record.kekLabel } : {}),
+          ...(record.kekName != null ? { kekName: record.kekName } : {}),
           ...(record.activatedAt != null ? { activatedAt: record.activatedAt } : {}),
           ...(record.supersededAt != null ? { supersededAt: record.supersededAt } : {})
         } as never);
@@ -72,6 +74,7 @@ export class RootKeyConfigStore implements TRootKeyConfigStore {
           encryptedRootKey: record.encryptedRootKey,
           encryptionStrategy: record.encryptionStrategy,
           kekLabel: record.kekLabel,
+          kekName: record.kekName,
           activatedAt: record.activatedAt,
           supersededAt: record.supersededAt,
           lastResolvedAt: record.lastResolvedAt

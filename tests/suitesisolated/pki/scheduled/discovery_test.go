@@ -53,7 +53,7 @@ func TestDiscoveryScheduledScanJob(t *testing.T) {
 		discoveryID := newNetworkDiscovery(t, tn, pki.CertManager(t, tn), true)
 
 		// Action
-		runJob(t, h, api.PkiDiscoveryScheduledScan)
+		runJob(t, h, api.TriggerAdminCronJobParamsJobNamePkiDiscoveryScheduledScan)
 
 		// Assert
 		got := pki.ScanFinished(t, tn.Admin, discoveryID)
@@ -72,7 +72,7 @@ func TestDiscoveryScheduledScanJob(t *testing.T) {
 		due := newNetworkDiscovery(t, tn, proj, true)
 
 		// Action
-		runJob(t, h, api.PkiDiscoveryScheduledScan)
+		runJob(t, h, api.TriggerAdminCronJobParamsJobNamePkiDiscoveryScheduledScan)
 
 		// Assert
 		pki.ScanFinished(t, tn.Admin, due)

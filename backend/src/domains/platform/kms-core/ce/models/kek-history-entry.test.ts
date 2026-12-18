@@ -37,6 +37,7 @@ describe("KekHistoryEntry.restore", () => {
     const record = {
       id: "7c3c1d46-6c7b-4cd5-9a42-1d3a1f3e7f11",
       kekLabel: "abc",
+      kekName: null,
       activatedAt: new Date("2030-01-01T00:00:00.000Z"),
       supersededAt: null,
       retiredAt: null,

@@ -1,6 +1,8 @@
+import { AxiosError } from "axios";
 import { join } from "path";
 import RE2 from "re2";
 
+import { BitbucketClient, TBitbucketConnection } from "@app/domains/platform/app-connections/ce/module";
 import { SecretScanningFindingSeverity } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-enums";
 import {
   assertProviderRepositorySizeWithinLimit,
@@ -10,10 +12,12 @@ import {
   replaceNonChangesWithNewlines,
   toFindingDetails
 } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-fns";
+import { getSecretScanningSharedConfig } from "@app/ee/services/secret-scanning-v2/secret-scanning-v2-schemas";
 import {
   TSecretScanningFactoryGetDiffScanFindingsPayload,
   TSecretScanningFactoryGetDiffScanResourcePayload,
   TSecretScanningFactoryGetFullScanPath,
+  TSecretScanningFactoryGetResourceName,
   TSecretScanningFactoryInitialize,
   TSecretScanningFactoryListRawResources,
   TSecretScanningFactoryPostInitialization,
@@ -28,11 +32,6 @@ import { request } from "@app/lib/config/request";
 import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { BasicRepositoryRegex } from "@app/lib/regex";
-import {
-  getBitbucketUser,
-  listBitbucketRepositories,
-  TBitbucketConnection
-} from "@app/services/app-connection/bitbucket";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 
 import {
@@ -151,12 +150,40 @@ export const BitbucketSecretScanningFactory = () => {
       config: { workspaceSlug }
     } = dataSource;
 
-    const repos = await listBitbucketRepositories(connection, workspaceSlug);
+    const repos = await new BitbucketClient(connection).listRepositories(workspaceSlug);
 
     return repos.map(({ full_name, uuid }) => ({
       name: full_name,
       externalId: uuid
     }));
+  };
+
+  const getResourceName: TSecretScanningFactoryGetResourceName<TBitbucketDataSourceWithConnection> = async (
+    {
+      connection: {
+        credentials: { apiToken, email }
+      },
+      config: { workspaceSlug }
+    },
+    externalId
+  ) => {
+    try {
+      // Bitbucket takes a repository's UUID, braces included, where it takes a slug.
+      const { data } = await request.get<{ full_name: string }>(
+        `${IntegrationUrls.BITBUCKET_API_URL}/2.0/repositories/${encodeURIComponent(workspaceSlug)}/${encodeURIComponent(externalId)}`,
+        {
+          headers: {
+            Authorization: `Basic ${Buffer.from(`${email}:${apiToken}`).toString("base64")}`,
+            Accept: "application/json"
+          }
+        }
+      );
+
+      return data.full_name;
+    } catch (error) {
+      if (error instanceof AxiosError && error.response?.status === 404) return undefined;
+      throw error;
+    }
   };
 
   const getFullScanPath: TSecretScanningFactoryGetFullScanPath<TBitbucketDataSourceWithConnection> = async ({
@@ -176,7 +203,7 @@ export const BitbucketSecretScanningFactory = () => {
       throw new Error("Invalid Bitbucket repository name");
     }
 
-    const { username } = await getBitbucketUser({ email, apiToken });
+    const { username } = await new BitbucketClient(dataSource.connection).getUser();
 
     // Checked before the clone: measuring afterwards means the network, wall clock and ephemeral
     // disk have already been spent. Bitbucket reports `size` in bytes.
@@ -225,6 +252,7 @@ export const BitbucketSecretScanningFactory = () => {
     } = dataSource;
 
     const { push, repository } = payload;
+    const { isScanMergeCommitsEnabled } = getSecretScanningSharedConfig(dataSource);
 
     const allFindings: SecretMatch[] = [];
 
@@ -234,6 +262,22 @@ export const BitbucketSecretScanningFactory = () => {
       for (const commit of change.commits) {
         if (!GitCommitShaRegex.test(commit.hash)) {
           throw new Error("Invalid commit hash");
+        }
+
+        if (!isScanMergeCommitsEnabled) {
+          // eslint-disable-next-line no-await-in-loop
+          const { data: commitDetails } = await request.get<{ parents?: { hash: string }[] }>(
+            `${IntegrationUrls.BITBUCKET_API_URL}/2.0/repositories/${encodeURIComponent(repository.full_name)}/commit/${commit.hash}`,
+            {
+              headers: {
+                Authorization: authHeader,
+                Accept: "application/json"
+              }
+            }
+          );
+
+          // eslint-disable-next-line no-continue
+          if ((commitDetails.parents?.length ?? 0) > 1) continue;
         }
 
         // eslint-disable-next-line no-await-in-loop
@@ -270,7 +314,9 @@ export const BitbucketSecretScanningFactory = () => {
                 headers: {
                   Authorization: authHeader
                 },
-                responseType: "text"
+                responseType: "text",
+                // A file's diff can legitimately exceed the default response cap, and failing on it drops the whole push's findings.
+                maxContentLength: -1
               }
             );
 
@@ -364,6 +410,7 @@ export const BitbucketSecretScanningFactory = () => {
     initialize,
     postInitialization,
     listRawResources,
+    getResourceName,
     getFullScanPath,
     getDiffScanResourcePayload,
     getDiffScanFindingsPayload,

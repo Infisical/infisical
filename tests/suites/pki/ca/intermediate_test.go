@@ -25,7 +25,7 @@ func TestInternalCA_SignIntermediate(t *testing.T) {
 		root := pki.NewInternalCA(t, p)
 		inter := pki.NewPendingIntermediateCA(t, p)
 		csr := pki.PendingCSR(t, p, inter)
-		signed, err := tn.Admin.API.SignIntermediateCaWithResponse(t.Context(), root.ID.String(), api.SignIntermediateCaJSONRequestBody{
+		signed, err := tn.Admin.API.SignIntermediateCaWithResponse(t.Context(), root.ID, api.SignIntermediateCaJSONRequestBody{
 			Csr:           csr,
 			NotAfter:      time.Now().AddDate(1, 0, 0).UTC().Format(time.RFC3339),
 			MaxPathLength: new(float32(0)),
@@ -34,7 +34,7 @@ func TestInternalCA_SignIntermediate(t *testing.T) {
 		require.NotNilf(t, signed.JSON200, "signing returned %d: %s", signed.StatusCode(), apierr.Body(signed.Body))
 
 		// Action
-		res, err := tn.Admin.API.ImportCaCertificateWithResponse(t.Context(), inter.ID.String(), api.ImportCaCertificateJSONRequestBody{
+		res, err := tn.Admin.API.ImportCaCertificateWithResponse(t.Context(), inter.ID, api.ImportCaCertificateJSONRequestBody{
 			Certificate:      signed.JSON200.Certificate,
 			CertificateChain: signed.JSON200.CertificateChain,
 		})
@@ -59,7 +59,7 @@ func TestInternalCA_SignIntermediate(t *testing.T) {
 		root := pki.NewInternalCA(t, p)
 
 		// Action
-		res, err := tn.Admin.API.SignIntermediateCaWithResponse(t.Context(), root.ID.String(), api.SignIntermediateCaJSONRequestBody{
+		res, err := tn.Admin.API.SignIntermediateCaWithResponse(t.Context(), root.ID, api.SignIntermediateCaJSONRequestBody{
 			Csr:      "not a certificate signing request",
 			NotAfter: time.Now().AddDate(1, 0, 0).UTC().Format(time.RFC3339),
 		})
@@ -83,7 +83,7 @@ func TestInternalCA_SignIntermediate(t *testing.T) {
 		pastRoot := rootNotAfter.AddDate(0, 0, 1).Truncate(time.Second)
 
 		// Action
-		res, err := tn.Admin.API.SignIntermediateCaWithResponse(t.Context(), root.ID.String(), api.SignIntermediateCaJSONRequestBody{
+		res, err := tn.Admin.API.SignIntermediateCaWithResponse(t.Context(), root.ID, api.SignIntermediateCaJSONRequestBody{
 			Csr:      csr,
 			NotAfter: pastRoot.UTC().Format(time.RFC3339),
 		})

@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { ComponentProps, ReactNode, useEffect, useRef, useState } from "react";
 import { ChevronRightIcon } from "lucide-react";
 
 import {
@@ -15,7 +15,14 @@ import {
   ItemTitle
 } from "@app/components/v3";
 import { ProviderIcon } from "@app/components/v3/platform/ProviderIcon";
-import { ProjectPermissionSub, useProject, useProjectPermission } from "@app/context";
+import {
+  OrgPermissionSubjects,
+  ProjectPermissionSub,
+  useOrgPermission,
+  useProject,
+  useProjectPermission
+} from "@app/context";
+import { OrgPermissionAppConnectionActions } from "@app/context/OrgPermissionContext/types";
 import { ProjectPermissionAppConnectionActions } from "@app/context/ProjectPermissionContext/types";
 import { APP_CONNECTION_MAP, isFederatedAppConnection } from "@app/helpers/appConnections";
 import { useDiscardChangesGuard } from "@app/hooks";
@@ -50,14 +57,17 @@ const CreationLifecycle = ({
   return children;
 };
 
-export const useAppConnectionCreation = <TOption,>({
+const useAppConnectionCreationDialog = <TOption,>({
   apps,
   onCreated,
   onOpen,
-  onClose
-}: Props): ComboboxDialogCreationConfig<TOption> | undefined => {
-  const { currentProject } = useProject();
-  const { permission } = useProjectPermission();
+  onClose,
+  canCreate,
+  formProps
+}: Props & {
+  canCreate: boolean;
+  formProps: Pick<ComponentProps<typeof AppConnectionForm>, "projectId" | "projectType">;
+}): ComboboxDialogCreationConfig<TOption> | undefined => {
   const [selectedApp, setSelectedApp] = useState<AppConnection | null>(null);
   const [isDirty, setIsDirty] = useState(false);
   const [isPending, setIsPending] = useState(false);
@@ -84,14 +94,7 @@ export const useAppConnectionCreation = <TOption,>({
     requestDiscard();
   };
 
-  if (
-    !apps.length ||
-    !permission.can(
-      ProjectPermissionAppConnectionActions.Create,
-      ProjectPermissionSub.AppConnections
-    )
-  )
-    return undefined;
+  if (!apps.length || !canCreate) return undefined;
 
   const app = apps.length === 1 ? apps[0] : selectedApp;
   const label =
@@ -141,8 +144,7 @@ export const useAppConnectionCreation = <TOption,>({
             key={app}
             app={app}
             layout="dialog"
-            projectId={currentProject.id}
-            projectType={currentProject.type}
+            {...formProps}
             onDirtyChange={setIsDirty}
             onPendingChange={setIsPending}
             onComplete={(connection) => {
@@ -208,4 +210,29 @@ export const useAppConnectionCreation = <TOption,>({
       </CreationLifecycle>
     )
   };
+};
+
+export const useAppConnectionCreation = <TOption,>(props: Props) => {
+  const { currentProject } = useProject();
+  const { permission } = useProjectPermission();
+  return useAppConnectionCreationDialog<TOption>({
+    ...props,
+    canCreate: permission.can(
+      ProjectPermissionAppConnectionActions.Create,
+      ProjectPermissionSub.AppConnections
+    ),
+    formProps: { projectId: currentProject.id, projectType: currentProject.type }
+  });
+};
+
+export const useOrgAppConnectionCreation = <TOption,>(props: Props) => {
+  const { permission } = useOrgPermission();
+  return useAppConnectionCreationDialog<TOption>({
+    ...props,
+    canCreate: permission.can(
+      OrgPermissionAppConnectionActions.Create,
+      OrgPermissionSubjects.AppConnections
+    ),
+    formProps: {}
+  });
 };

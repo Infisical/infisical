@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
-import { TableName } from "@app/db/schemas";
+import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
+import { BadRequestError } from "@app/lib/errors";
 import { recordSecretSyncOutcomeMetric, recordSecretSyncStatusChangeMetric } from "@app/lib/telemetry/metrics";
 import { QueueJobs, QueueName } from "@app/queue";
 
@@ -9,6 +10,7 @@ import { SecretSync, SecretSyncInitialSyncBehavior } from "./secret-sync-enums";
 import { SecretSyncError } from "./secret-sync-errors";
 import { SecretSyncFns } from "./secret-sync-fns";
 import { secretSyncQueueFactory } from "./secret-sync-queue";
+import { buildSyncPayload } from "./secret-sync-recursive-fns";
 import { SecretSyncAction } from "./secret-sync-types";
 
 vi.mock("@app/lib/config/env", async (importOriginal) => ({
@@ -26,11 +28,6 @@ vi.mock("@app/lib/telemetry/metrics", async (importOriginal) => ({
   recordSecretSyncStatusChangeMetric: vi.fn()
 }));
 
-vi.mock("@app/services/app-connection/app-connection-fns", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/services/app-connection/app-connection-fns")>()),
-  decryptAppConnectionCredentials: vi.fn(async () => ({}))
-}));
-
 vi.mock("@app/services/secret-sync/secret-sync-recursive-fns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/services/secret-sync/secret-sync-recursive-fns")>()),
   buildSyncPayload: vi.fn(async () => ({}))
@@ -41,12 +38,19 @@ vi.mock("@app/services/secret-sync/secret-sync-fns", async (importOriginal) => {
   return {
     ...actual,
     enterpriseSyncCheck: vi.fn(async () => undefined),
-    SecretSyncFns: { ...actual.SecretSyncFns, syncSecrets: vi.fn() }
+    SecretSyncFns: { ...actual.SecretSyncFns, syncSecrets: vi.fn(), getSecrets: vi.fn() }
   };
 });
 
+const rawWrites = vi.hoisted(() => ({ createMany: vi.fn(), updateMany: vi.fn() }));
+vi.mock("@app/services/secret/secret-fns", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/services/secret/secret-fns")>()),
+  createManySecretsRawFnFactory: () => rawWrites.createMany,
+  updateManySecretsRawFnFactory: () => rawWrites.updateMany
+}));
+
 const ATTEMPTS = 5;
-const TX = { isTransaction: true };
+const TX = { isTransaction: true, executionPromise: Promise.resolve() };
 // Matches REQUEUE_LIMIT in the queue: at this count a lock failure stops requeueing and fails the sync.
 const REQUEUE_LIMIT = 120;
 const LAST_SYNCED_AT = new Date("2026-10-01T00:00:00.000Z");
@@ -56,8 +60,12 @@ type THandler = (job: unknown) => Promise<void>;
 
 // staleLoad: every attempt loads the sync as it was before the test, standing in for a job that read the row
 // before another job for the same sync finished.
-const createHarness = (initial: TSyncState, { lockFails = false, staleLoad = false } = {}) => {
+const createHarness = (
+  initial: TSyncState,
+  { lockFails = false, staleLoad = false, lock }: { lockFails?: boolean; staleLoad?: boolean; lock?: unknown } = {}
+) => {
   const handlers = new Map<string, THandler>();
+  const existingSyncIds = new Set<string>();
   const queueService = {
     start: vi.fn((name: string, fn: THandler) => {
       handlers.set(name, fn);
@@ -98,6 +106,7 @@ const createHarness = (initial: TSyncState, { lockFails = false, staleLoad = fal
       return { ...state };
     }),
     updateAndReturnIds: vi.fn(async () => [] as string[]),
+    findExistingIds: vi.fn(async (ids: string[]) => ids.filter((id) => existingSyncIds.has(id))),
     transaction: vi.fn(async <T>(callback: (tx: unknown) => Promise<T>) => callback(TX))
   };
   const eventEmitter = {
@@ -105,37 +114,33 @@ const createHarness = (initial: TSyncState, { lockFails = false, staleLoad = fal
       async () => undefined
     )
   };
-  const alertService = {
-    deleteAlertsForDeletedResources: vi.fn<
-      (input: { resourceType: string; resourceIds: string[] }, tx?: unknown) => Promise<number>
-    >(async () => 0),
-    findOrphanedResourceIds: vi.fn<
-      (input: { resourceType: string; resourceTable: string; limit: number }) => Promise<string[]>
-    >(async () => [])
-  };
+  const alertLifecycleService = new FakeAlertLifecycleService();
 
   const projectDAL = { findById: vi.fn(async () => undefined) };
-  const notificationService = { createUserNotifications: vi.fn(async () => undefined) };
+  const secretV2BridgeDAL = { invalidateSecretCacheByProjectId: vi.fn(async () => undefined) };
+  const inAppNotificationService = { createUserNotifications: vi.fn(async () => undefined) };
 
   const queue = secretSyncQueueFactory({
     queueService,
     secretSyncDAL,
     projectDAL,
-    notificationService,
+    secretV2BridgeDAL,
+    inAppNotificationService,
     keyStore: {
       acquireLock: vi.fn(async () => {
         if (lockFails) throw new Error("locked");
-        return { release: vi.fn(async () => undefined) };
+        return lock ?? { release: vi.fn(async () => undefined) };
       }),
       incrementByAndRefreshExpiryIfUnderLimit: vi.fn(async () => 1),
       decrementByOrDelete: vi.fn(async () => 0)
     },
     kmsDataKeyService: { createCipherPairWithDataKey: vi.fn(async () => ({ decryptor: () => Buffer.from("") })) },
+    connectionAccessService: { revealStored: vi.fn(async (stored: object) => ({ ...stored, credentials: {} })) },
     auditLogService: { createAuditLog: vi.fn(async () => undefined) },
     telemetryService: { sendPostHogEvents: vi.fn(async () => undefined) },
     licenseService: new FakeLicenseService(),
     eventEmitter,
-    alertService
+    alertLifecycleService
   } as never);
 
   const runSync = (attempt: number, data: Record<string, unknown> = {}) =>
@@ -160,12 +165,14 @@ const createHarness = (initial: TSyncState, { lockFails = false, staleLoad = fal
     state,
     runSync,
     runJob,
+    secretV2BridgeDAL,
     secretSyncDAL,
     eventEmitter,
-    alertService,
+    alertLifecycleService,
+    existingSyncIds,
     queueService,
     projectDAL,
-    notificationService,
+    inAppNotificationService,
     queue
   };
 };
@@ -337,6 +344,43 @@ describe("secret sync status change", () => {
   });
 });
 
+describe("secret sync lock extension", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  test("extends the lock by the wait plus a full lock duration, and releases the extended lock", async () => {
+    const extendedLock = { release: vi.fn(async () => undefined) };
+    const lock = { release: vi.fn(async () => undefined), extend: vi.fn(async () => extendedLock) };
+    syncSecrets.mockImplementation(async (_sync, _payload, { extendLockForWait }) => {
+      await extendLockForWait?.(30_000.4);
+      return {} as never;
+    });
+
+    await createHarness(healthy, { lock }).runSync(1);
+
+    // A jittered wait has fractional milliseconds, and redlock refuses a duration that isn't a whole number of them
+    expect(lock.extend).toHaveBeenCalledWith(30_001 + 5 * 60 * 1000);
+    expect(extendedLock.release).toHaveBeenCalledTimes(1);
+    expect(lock.release).not.toHaveBeenCalled();
+  });
+
+  test("passes a failed extension to the destination, which decides to stop", async () => {
+    const lock = {
+      release: vi.fn(async () => undefined),
+      extend: vi.fn(async () => {
+        throw new Error("lock expired");
+      })
+    };
+    syncSecrets.mockImplementation(async (_sync, _payload, { extendLockForWait }) => {
+      await extendLockForWait?.(30_000);
+      return {} as never;
+    });
+
+    await expect(createHarness(healthy, { lock }).runSync(ATTEMPTS)).rejects.toThrow("lock expired");
+  });
+});
+
 describe("failure alert event", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -402,35 +446,42 @@ describe("sync alert cleanup", () => {
     vi.clearAllMocks();
   });
 
-  test("the daily job reaps orphaned sync alerts batch by batch until a batch comes back short", async () => {
-    const { runJob, alertService } = createHarness(healthy);
-    let fullBatch: string[] = [];
-    alertService.findOrphanedResourceIds
-      .mockImplementationOnce(async ({ limit }) => {
-        fullBatch = Array.from({ length: limit }, (_, index) => `deleted-${index}`);
-        return fullBatch;
-      })
-      .mockResolvedValueOnce(["deleted-last"]);
+  test("the daily job pages through the alerts' sync ids and reaps each page's missing syncs", async () => {
+    const { runJob, alertLifecycleService } = createHarness(healthy);
+    const deletedIds = Array.from({ length: 501 }, (_, index) => `deleted-${String(index).padStart(3, "0")}`);
+    alertLifecycleService.seedResourceIds("secret.sync", deletedIds);
 
     await runJob(QueueJobs.DailySecretSyncRetry);
 
-    expect(alertService.findOrphanedResourceIds).toHaveBeenCalledTimes(2);
-    expect(alertService.findOrphanedResourceIds.mock.calls[0][0]).toMatchObject({
-      resourceType: "secret.sync",
-      resourceTable: TableName.SecretSync
-    });
-    expect(alertService.deleteAlertsForDeletedResources.mock.calls).toEqual([
-      [{ resourceType: "secret.sync", resourceIds: fullBatch }],
-      [{ resourceType: "secret.sync", resourceIds: ["deleted-last"] }]
+    expect(alertLifecycleService.resourceIdPages).toEqual([
+      { resourceType: "secret.sync", afterResourceId: undefined, limit: 500 },
+      { resourceType: "secret.sync", afterResourceId: deletedIds[499], limit: 500 }
+    ]);
+    expect(alertLifecycleService.deletedForDeletedResources).toMatchObject([
+      { resourceType: "secret.sync", resourceIds: deletedIds.slice(0, 500) },
+      { resourceType: "secret.sync", resourceIds: [deletedIds[500]] }
+    ]);
+  });
+
+  test("the daily job keeps the alerts of syncs that still exist", async () => {
+    const { runJob, alertLifecycleService, existingSyncIds } = createHarness(healthy);
+    const liveId = "3b6f8f0e-5c0a-4f43-8a3e-9a2b6d1c7e55";
+    existingSyncIds.add(liveId);
+    alertLifecycleService.seedResourceIds("secret.sync", [liveId, "deleted-1"]);
+
+    await runJob(QueueJobs.DailySecretSyncRetry);
+
+    expect(alertLifecycleService.deletedForDeletedResources).toMatchObject([
+      { resourceType: "secret.sync", resourceIds: ["deleted-1"] }
     ]);
   });
 
   test("the daily job deletes nothing when no sync alert is orphaned", async () => {
-    const { runJob, alertService } = createHarness(healthy);
+    const { runJob, alertLifecycleService } = createHarness(healthy);
 
     await runJob(QueueJobs.DailySecretSyncRetry);
 
-    expect(alertService.deleteAlertsForDeletedResources).not.toHaveBeenCalled();
+    expect(alertLifecycleService.deletedForDeletedResources).toHaveLength(0);
   });
 });
 
@@ -478,7 +529,7 @@ describe("secret sync failed notifications", () => {
   });
 
   test("skips without throwing when the project is not found, such as one pending deletion", async () => {
-    const { runJob, state, projectDAL, notificationService } = createHarness(failed);
+    const { runJob, state, projectDAL, inAppNotificationService } = createHarness(failed);
 
     await expect(
       runJob(QueueJobs.SecretSyncSendActionFailedNotifications, {
@@ -488,6 +539,60 @@ describe("secret sync failed notifications", () => {
     ).resolves.toBeUndefined();
 
     expect(projectDAL.findById).toHaveBeenCalledWith("project-1");
-    expect(notificationService.createUserNotifications).not.toHaveBeenCalled();
+    expect(inAppNotificationService.createUserNotifications).not.toHaveBeenCalled();
+  });
+});
+
+describe("secret sync whose first run imports", () => {
+  const getSecrets = vi.mocked(SecretSyncFns.getSecrets);
+  const sizeLimitError = () =>
+    new BadRequestError({
+      name: "ResourceLimitExceeded",
+      message: "This change would bring folder '/' of environment 'dev' over the 1 MB limit for one folder."
+    });
+  const importingSync = (initialSyncBehavior: SecretSyncInitialSyncBehavior) =>
+    ({ ...brandNew, syncOptions: { initialSyncBehavior } }) as TSyncState;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(buildSyncPayload).mockResolvedValue({
+      secrets: [{ key: "EXISTING", value: "old", id: "secret-1", comment: "", secretMetadata: [] }]
+    } as never);
+    getSecrets.mockResolvedValue({ NEW: { value: "new" }, EXISTING: { value: "changed" } } as never);
+    rawWrites.createMany.mockResolvedValue([]);
+    rawWrites.updateMany.mockResolvedValue([]);
+  });
+
+  test("fails a size limit refusal on the first attempt instead of retrying it", async () => {
+    const { state, runSync } = createHarness(importingSync(SecretSyncInitialSyncBehavior.ImportPrioritizeSource));
+    rawWrites.createMany.mockRejectedValue(sizeLimitError());
+
+    await expect(runSync(1)).resolves.toBeUndefined();
+
+    expect(state).toMatchObject({ syncStatus: "failed", lastSyncResult: "failed" });
+    expect(state.lastSyncMessage).toContain("Nothing was imported: This change would bring folder '/'");
+    expect(syncSecrets).not.toHaveBeenCalled();
+  });
+
+  test("says the new secrets went in when only the overwrite is refused, and drops the cache for them", async () => {
+    const { state, runSync, secretV2BridgeDAL } = createHarness(
+      importingSync(SecretSyncInitialSyncBehavior.ImportPrioritizeDestination)
+    );
+    rawWrites.updateMany.mockRejectedValue(sizeLimitError());
+
+    await expect(runSync(1)).resolves.toBeUndefined();
+
+    expect(state).toMatchObject({ syncStatus: "failed" });
+    expect(state.lastSyncMessage).toContain("New secrets were imported, but existing ones were not overwritten: ");
+    expect(secretV2BridgeDAL.invalidateSecretCacheByProjectId).toHaveBeenCalledWith("project-1");
+  });
+
+  test("still retries an import error that might not happen again", async () => {
+    const { state, runSync } = createHarness(importingSync(SecretSyncInitialSyncBehavior.ImportPrioritizeSource));
+    rawWrites.createMany.mockRejectedValue(new Error("connection reset"));
+
+    await expect(runSync(1)).rejects.toThrow("connection reset");
+
+    expect(state).not.toHaveProperty("syncStatus", "failed");
   });
 });

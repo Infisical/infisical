@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import {
   LITELLM_ADDITIONAL_OPTIONS_MAX_KEYS,
   LITELLM_FORBIDDEN_KEY_OPTIONS,
@@ -13,7 +14,6 @@ import {
 } from "@app/ee/services/secret-rotation-v2/secret-rotation-v2-schemas";
 import { SecretRotations } from "@app/lib/api-docs";
 import { SecretNameSchema } from "@app/server/lib/schemas";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 
 export const LiteLLMApiKeyRotationGeneratedCredentialsSchema = z
   .object({
@@ -115,7 +115,7 @@ export const UpdateLiteLLMApiKeyRotationSchema = BaseUpdateSecretRotationSchema(
 
 export const LiteLLMApiKeyRotationListItemSchema = z.object({
   name: z.literal("LiteLLM API Key"),
-  connection: z.literal(AppConnection.LiteLLM),
+  connection: z.literal(AppConnectionProvider.LiteLLM),
   type: z.literal(SecretRotation.LiteLLMApiKey),
   template: LiteLLMApiKeyRotationTemplateSchema
 });

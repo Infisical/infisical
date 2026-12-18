@@ -1,0 +1,62 @@
+---
+title: "Revoke access"
+description: "Revoke an Agent Vault access bundle with the Python SDK."
+---
+
+`client.agent_vault.access_bundles.revoke()` revokes an access bundle from users, machine identities, or groups. Pass at least one ID, and at most 100 in total. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+- If someone with the **Member** role no longer has any grant on the access bundle, the proxy stops attaching the bundle's credentials to their sessions and to the sessions that machine identities created on their behalf, as [Access changes](/documentation/platform/agent-vault/sessions#access-changes) describes (a session's inline services keep working, so to stop every credential, [revoke the session](/sdks/languages/python/agent-vault/revoke-session))
+- Admins can use every access bundle without a grant, so their sessions keep getting credentials after you revoke their grants (to stop one of their agents, [revoke its session](/sdks/languages/python/agent-vault/revoke-session))
+
+## Parameters
+
+<ResponseField name="access_bundle_id" type="str" required>
+  The ID of the access bundle.
+</ResponseField>
+
+<ResponseField name="user_ids" type="List[str]">
+  The IDs of the users to revoke the access bundle from.
+</ResponseField>
+
+<ResponseField name="machine_identity_ids" type="List[str]">
+  The IDs of the machine identities to revoke the access bundle from.
+</ResponseField>
+
+<ResponseField name="group_ids" type="List[str]">
+  The IDs of the groups to revoke the access bundle from.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="response" type="AgentVaultGrantChangeResponse">
+  The revoked grants in `members`, and the users, machine identities, and groups that didn't have the access bundle in `skipped`.
+</ResponseField>
+
+<RequestExample>
+
+```python Basic
+response = client.agent_vault.access_bundles.revoke(
+    access_bundle_id="<access-bundle-id>",
+    user_ids=["<user-id>"],  # Optional
+    machine_identity_ids=["<machine-identity-id>"],  # Optional
+    group_ids=["<group-id>"],  # Optional
+)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "members": [
+    {
+      "type": "user",
+      "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+    }
+  ],
+  "skipped": []
+}
+```
+
+</ResponseExample>

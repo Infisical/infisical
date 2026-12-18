@@ -24,6 +24,8 @@ Select any certificate to view its details:
 | **Cryptographic** | Key algorithm, signature algorithm, fingerprints |
 | **Metadata** | Custom key-value pairs for organization and tracking |
 
+If a certificate was revoked, renewed, or deleted, the **Overview** section also shows who made the change, when, and how, such as in the UI or with Terraform.
+
 Metadata is preserved across renewals and can be used to filter the certificate list.
 
 ## Actions
@@ -40,6 +42,8 @@ From the certificate details page, use the **Options** menu:
 | **Delete** | Remove the certificate and its private key. It stays in the inventory as **Deleted** |
 
 Deleting a certificate doesn't revoke it. Revoke it first if clients should stop trusting it.
+
+If a [deletion policy](/documentation/platform/pki/applications/approvals#deletion) covers the certificate's profile, deleting the certificate creates an approval request, and Infisical doesn't delete the certificate until the request is approved.
 
 ## Issuing certificates
 
@@ -154,6 +158,8 @@ Both automatic types reissue the certificate exactly as it is. To change the sub
 | **PEM** | NGINX, Apache, Docker, load balancers — separate files for cert, chain, and key |
 | **PKCS12** | Java apps, Windows IIS, mobile apps — single encrypted file with password |
 
+Certificates with a [composite](/documentation/platform/pki/reference/pqc-algorithms) certificate anywhere in their chain export only as PEM.
+
 ## Revocation
 
 Revoke a certificate when it's compromised or no longer needed. Specify a [reason code](https://datatracker.ietf.org/doc/html/rfc5280#section-5.3.1) (key compromise, superseded, etc.).
@@ -179,7 +185,7 @@ openssl verify -crl_check -CAfile chain.pem -CRLfile crl.pem cert.pem
     Get notified before certificates expire.
   </Card>
   <Card title="Approvals" icon="check-check" href="/documentation/platform/pki/applications/approvals">
-    Require human review before issuance or revocation.
+    Require human review before issuance, revocation, or deletion.
   </Card>
   <Card title="Enrollment Methods" icon="log-in" href="/documentation/platform/pki/applications/enrollment-methods/overview">
     Configure how certificates are requested.

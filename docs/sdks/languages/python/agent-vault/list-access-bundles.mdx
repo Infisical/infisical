@@ -1,0 +1,108 @@
+---
+title: "List access bundles"
+description: "List Agent Vault access bundles with the Python SDK."
+---
+
+`client.agent_vault.access_bundles.list()` lists the [access bundles](/documentation/platform/agent-vault/access-bundles) in an Agent Vault project. If the client logs in as a member, `list` returns only the access bundles granted to the member.
+
+If you pass `on_behalf_of_user_email` or `on_behalf_of_user_id`, the client must log in as a machine identity with a [delegation](/documentation/platform/agent-vault/sessions-on-behalf-of-users#set-up-a-delegation) that covers the user. `list` then returns only the access bundles that both the user and the machine identity can use, and `requires_setup` and `servicesRequiringSetup` refer to the user's personal values. You can't combine `on_behalf_of_user_email` or `on_behalf_of_user_id` with `granted`.
+
+## Parameters
+
+<ResponseField name="project_id" type="str" required>
+  The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to list access bundles from.
+</ResponseField>
+
+<ResponseField name="search" type="str">
+  Text to find in access bundle names and descriptions.
+</ResponseField>
+
+<ResponseField name="requires_setup" type="bool">
+  `True` to list only the access bundles with services that still need your [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values), or `False` to list the rest (defaults to listing both).
+</ResponseField>
+
+<ResponseField name="granted" type="bool">
+  `True` to list only the access bundles granted to you directly or through a group, or `False` to list the ones you can use only because you're an admin (defaults to listing both).
+</ResponseField>
+
+<ResponseField name="on_behalf_of_user_email" type="str">
+  The email address of a user, to list the access bundles that a session on behalf of the user could use (raises a `ValueError` if you also pass `on_behalf_of_user_id`).
+</ResponseField>
+
+<ResponseField name="on_behalf_of_user_id" type="str">
+  The ID of a user, to list the access bundles that a session on behalf of the user could use (raises a `ValueError` if you also pass `on_behalf_of_user_email`).
+</ResponseField>
+
+<ResponseField name="order_by" type="str">
+  What to sort the access bundles by, `name`, `serviceCount`, or `createdAt` (defaults to `createdAt`).
+</ResponseField>
+
+<ResponseField name="order_direction" type="str">
+  The direction to sort in, `asc` or `desc` (defaults to `desc`).
+</ResponseField>
+
+<ResponseField name="limit" type="int">
+  The maximum number of access bundles to return, from 1 to 100 (defaults to `20`).
+</ResponseField>
+
+<ResponseField name="offset" type="int">
+  The number of access bundles to skip (defaults to `0`).
+</ResponseField>
+
+## Returns
+
+<ResponseField name="response" type="ListAgentVaultAccessBundlesResponse">
+  The access bundles in `accessBundles`, and the total number of matching access bundles in `totalCount` (in each access bundle, `servicesRequiringSetup` lists the services that still need your personal values).
+</ResponseField>
+
+<RequestExample>
+
+```python Basic
+response = client.agent_vault.access_bundles.list(project_id="<project-id>")
+```
+
+```python With filters
+response = client.agent_vault.access_bundles.list(
+    project_id="<project-id>",
+    search="release",
+    requires_setup=False,
+    granted=True,
+    order_by="name",
+    order_direction="asc",
+    limit=20,
+    offset=0,
+)
+```
+
+```python On behalf of a user
+response = client.agent_vault.access_bundles.list(
+    project_id="<project-id>",
+    on_behalf_of_user_email="<user-email>",
+    requires_setup=False,
+)
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "accessBundles": [
+    {
+      "id": "e5f6a7b8-c9d0-4e1f-2a3b-4c5d6e7f8a9b",
+      "name": "release",
+      "description": "Release and deploy tools",
+      "serviceCount": 2,
+      "memberCount": 4,
+      "hostPatterns": ["api.github.com", "pypi.org"],
+      "servicesRequiringSetup": [],
+      "createdAt": "2026-11-18T14:22:10.000Z",
+      "updatedAt": "2026-11-25T09:41:37.000Z"
+    }
+  ],
+  "totalCount": 1
+}
+```
+
+</ResponseExample>

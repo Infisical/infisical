@@ -15,6 +15,7 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { useProject } from "@app/context";
+import { copyToClipboard } from "@app/helpers/clipboard";
 import { useTimedReset } from "@app/hooks";
 import { useGetSecretReferenceTree } from "@app/hooks/api";
 import { ApiErrorTypes, TApiErrors } from "@app/hooks/api/types";
@@ -67,7 +68,7 @@ const ResolvedValueContent = ({ environment, secretPath, secretKey }: Props) => 
 
   const handleCopy = async () => {
     try {
-      await window.navigator.clipboard.writeText(data?.value ?? "");
+      await copyToClipboard(data?.value ?? "");
       setIsCopied(true);
     } catch {
       // swallow; clipboard unavailable

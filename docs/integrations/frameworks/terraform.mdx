@@ -1,27 +1,24 @@
 ---
 title: "Terraform"
-description: "Learn how to fetch secrets from Infisical with Terraform using both traditional data sources and ephemeral resources"
-url: "https://registry.terraform.io/providers/Infisical/infisical/latest/docs"
+sidebarTitle: "Terraform provider"
+description: "Read Infisical secrets in Terraform with the Infisical provider, without storing them in the state file."
 ---
-{/* 
-This guide demonstrates how to use Infisical to manage secrets in your Terraform infrastructure code, supporting both traditional data sources and ephemeral resources for enhanced security. It uses:
 
-- Infisical (you can use [Infisical Cloud](https://app.infisical.com) or a [self-hosted instance of Infisical](https://infisical.com/docs/self-hosting/overview)) to store your secrets
-- The [Terraform Provider](https://registry.terraform.io/providers/Infisical/infisical/latest/docs) to fetch secrets for your infrastructure
+The Infisical Terraform provider lets your Terraform configuration read secrets from Infisical, so you don't keep passwords and API keys in `.tfvars` files or CI variables. You can also use the provider to manage Infisical itself, such as projects, secrets, and machine identities.
+
+<Card title="Infisical provider on the Terraform Registry" icon="book" href="https://registry.terraform.io/providers/Infisical/infisical/latest/docs">
+  The full reference for every resource, data source, and ephemeral resource in the provider.
+</Card>
 
 ## Prerequisites
 
-Before you begin, make sure you have:
+- Terraform 1.11 or later, to pass secrets to write-only arguments
+- A [machine identity](/documentation/platform/identities/machine-identities) with read access to the project's secrets, such as the **Viewer** role
+- The ID of the Infisical project, which you can copy from the project's settings
 
-- [Terraform](https://www.terraform.io/downloads.html) installed (v1.10.0+ for ephemeral resources)
-- An Infisical account with access to a project
-- Basic understanding of Terraform and infrastructure as code
+## Configure the provider
 
-## Project setup
-
-### Configure provider
-
-First, specify the Infisical provider in your Terraform configuration:
+The provider logs in to Infisical as your machine identity. Declare the provider in your configuration:
 
 ```hcl
 terraform {
@@ -33,206 +30,120 @@ terraform {
 }
 ```
 
-### Authentication
+Then pick the auth method that fits where Terraform runs:
 
-Configure the provider using one of these authentication methods:
+<Tabs>
+  <Tab title="Universal Auth">
+    Use [Universal Auth](/documentation/platform/identities/universal-auth) when Terraform runs on a machine with no cloud identity, such as your laptop or a VM. Pass the client ID and secret as variables, and never write them in the configuration:
 
-#### Machine identity (recommended)
-
-Using a Machine Identity, you can authenticate your Terraform provider using either [OIDC Auth](https://infisical.com/docs/documentation/platform/identities/oidc-auth/general) or [Universal Auth](https://infisical.com/docs/documentation/platform/identities/universal-auth) methods.
-
-```hcl
-provider "infisical" {
-  host          = "https://app.infisical.com" # Optional for cloud, required for self-hosted
-  auth {
-    universal { # or use oidc authentication method by providing an identity_id
-      client_id     = var.infisical_client_id
-      client_secret = var.infisical_client_secret
+    ```hcl
+    variable "infisical_client_id" {
+      type      = string
+      sensitive = true
     }
-  }
+
+    variable "infisical_client_secret" {
+      type      = string
+      sensitive = true
+    }
+
+    provider "infisical" {
+      host = "https://app.infisical.com" # If you self-host Infisical, use the address of your instance
+      auth = {
+        universal = {
+          client_id     = var.infisical_client_id
+          client_secret = var.infisical_client_secret
+        }
+      }
+    }
+    ```
+
+    Set the variables from the environment, such as `TF_VAR_infisical_client_id` and `TF_VAR_infisical_client_secret` from your CI/CD platform's secret store, rather than in a `.tfvars` file, which would put the client secret back on disk.
+  </Tab>
+  <Tab title="OIDC Auth">
+    Use [OIDC Auth](/documentation/platform/identities/oidc-auth/general) when Terraform runs in a CI/CD platform that issues OIDC tokens, such as GitHub Actions or GitLab CI. The provider reads the token from the `INFISICAL_AUTH_JWT` environment variable:
+
+    ```hcl
+    provider "infisical" {
+      host = "https://app.infisical.com"
+      auth = {
+        oidc = {
+          identity_id = "<machine-identity-id>"
+        }
+      }
+    }
+    ```
+  </Tab>
+  <Tab title="Environment variables">
+    Leave the provider block empty and set the auth method and credentials as environment variables:
+
+    ```hcl
+    provider "infisical" {}
+    ```
+
+    ```bash
+    export INFISICAL_AUTH_METHOD="universal"
+    export INFISICAL_UNIVERSAL_AUTH_CLIENT_ID="<machine-identity-client-id>"
+    export INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET="<machine-identity-client-secret>"
+    ```
+
+    If you self-host Infisical, set `INFISICAL_HOST` to the address of your instance as well.
+  </Tab>
+</Tabs>
+
+## Pass a secret to a resource
+
+Use the `infisical_secret` ephemeral resource to read a secret. Terraform doesn't save ephemeral values in the plan or the state file.
+
+Terraform accepts an ephemeral value only in a write-only argument, a provider block, or a provisioner. If you pass it to a normal argument, such as `password` on `aws_db_instance`, Terraform rejects the configuration. Many resources have a write-only version of their secret arguments, whose name ends in `_wo`.
+
+This example sets an RDS database's master password from the `RDS_MASTER_PASSWORD` secret in the `prod` environment:
+
+```hcl
+ephemeral "infisical_secret" "db_master_password" {
+  name         = "RDS_MASTER_PASSWORD"
+  env_slug     = "prod"
+  workspace_id = "<project-id>"
+  folder_path  = "/"
+}
+
+resource "aws_db_instance" "main" {
+  # ...
+  username            = "postgres"
+  password_wo         = ephemeral.infisical_secret.db_master_password.value
+  password_wo_version = 1
 }
 ```
-Learn more about [machine identities](/documentation/platform/identities/machine-identities).
 
-#### Service token (legacy)
+Terraform can't tell when a write-only value changes, because it doesn't store the value. After you change the secret in Infisical, increase `password_wo_version` so the next `terraform apply` sends the new password to AWS.
+
+## Read secrets with a data source
+
+If a resource has no write-only argument for the secret, read the secret with the `infisical_secrets` data source instead. The data source returns every secret in a folder:
+
+```hcl
+data "infisical_secrets" "prod" {
+  env_slug     = "prod"
+  workspace_id = "<project-id>"
+  folder_path  = "/"
+}
+
+resource "example_resource" "main" {
+  api_key = data.infisical_secrets.prod.secrets["API_KEY"].value
+}
+```
 
 <Warning>
-Machine Identity authentication is strongly recommended as the secure and modern method. Service tokens are considered legacy and will be deprecated in a future release.
+  Terraform saves data source values in the state file in plain text. Store the state in an encrypted backend that only the people and pipelines who run Terraform can read.
 </Warning>
 
-```hcl
-provider "infisical" {
-  host          = "https://app.infisical.com"
-  service_token = var.infisical_service_token
-}
-```
+## Next steps
 
-## Using secrets in Terraform
-
-Infisical provides two methods to fetch and use secrets in your Terraform configurations:
-
-### Method 1: Ephemeral resources (recommended)
-
-Ephemeral resources, introduced in Terraform v1.10, provide enhanced security by ensuring sensitive values are never persisted in state files. This is the recommended approach for handling secrets in your infrastructure code.
-
-```hcl
-# Fetch database credentials ephemerally
-ephemeral "infisical_secret" "db_creds" {
-  name         = "DB_CREDENTIALS"
-  env_slug     = "prod"
-  workspace_id = var.infisical_workspace_id
-  folder_path  = "/database"
-}
-
-# Use the credentials to configure a provider
-provider "postgresql" {
-  host     = data.aws_db_instance.example.address
-  port     = data.aws_db_instance.example.port
-  username = jsondecode(ephemeral.infisical_secret.db_creds.value)["username"]
-  password = jsondecode(ephemeral.infisical_secret.db_creds.value)["password"]
-}
-```
-
-Key benefits:
-- Values are never stored in state files
-- Secrets are fetched on-demand during each Terraform operation
-- Perfect for GitOps workflows
-- Improved security posture for your infrastructure as code
-
-### Method 2: Data sources
-
-For backwards compatibility or when working with older Terraform versions, you can use the traditional data source approach:
-
-```hcl
-# Fetch all secrets in a folder
-data "infisical_secrets" "my_secrets" {
-  env_slug     = "dev"
-  workspace_id = var.infisical_workspace_id
-  folder_path  = "/api"
-}
-
-# Use individual secrets
-resource "aws_db_instance" "example" {
-  username = data.infisical_secrets.my_secrets.secrets["DB_USER"]
-  password = data.infisical_secrets.my_secrets.secrets["DB_PASS"]
-}
-```
-
-<Warning>
-  When using data sources, secret values are stored in Terraform's state file. Ensure your state file is properly secured.
-</Warning>
-
-## Common use cases
-
-### Secure database credential management
-
-Manage database credentials securely without exposing sensitive information in your state files:
-
-```hcl
-# Fetch database credentials securely
-ephemeral "infisical_secret" "db_creds" {
-  name         = "DB_CREDENTIALS"
-  env_slug     = "prod"
-  workspace_id = var.infisical_workspace_id
-  folder_path  = "/database"
-}
-
-# Use the credentials in your database instance
-resource "aws_db_instance" "example" {
-  identifier        = "my-database"
-  allocated_storage = 20
-  engine            = "postgres"
-  engine_version    = "14.0"
-  instance_class    = "db.t3.micro"
-  
-  # Securely inject credentials from Infisical
-  username = jsondecode(ephemeral.infisical_secret.db_creds.value)["username"]
-  password = jsondecode(ephemeral.infisical_secret.db_creds.value)["password"]
-}
-```
-
-### GitOps workflow with OIDC
-
-To eliminate the need for static credentials, you can authenticate your workflow using [OpenID Connect (OIDC)](https://infisical.com/docs/documentation/platform/identities/oidc-auth/general) through providers like the [Infisical Secrets GitHub Action](https://github.com/Infisical/secrets-action).
-Once authenticated, you can securely access secrets through the Infisical provider:
-
-```hcl
-provider "infisical" {
-  # Auth credentials automatically injected from the environment
-}
-
-# Fetch deployment credentials
-ephemeral "infisical_secret" "deploy_token" {
-  name         = "DEPLOY_TOKEN"
-  env_slug     = "prod"
-  workspace_id = var.infisical_workspace_id
-  folder_path  = "/deployment"
-}
-```
-For detailed instructions on setting up OIDC authentication with GitHub Actions, refer to our [GitHub Actions OIDC guide](https://infisical.com/docs/documentation/platform/identities/oidc-auth/github).
-
-## Best practices
-
-1. **Use Ephemeral Resources**: Whenever possible, use ephemeral resources instead of data sources for improved security.
-
-2. **Organize Secrets**: Structure your secrets in Infisical using folders to maintain clean separation:
-   ```hcl
-   ephemeral "infisical_secret" "db_secret" {
-     folder_path = "/databases/postgresql"  # Organized by service
-     # ...
-   }
-   ```
-
-3. **Variable Usage**: Use Terraform variables for workspace IDs and environment slugs:
-   ```hcl
-   variable "environment" {
-     description = "Environment (dev, staging, prod)"
-     type        = string
-   }
-
-   ephemeral "infisical_secret" "secret" {
-     env_slug = var.environment
-     # ...
-   }
-   ```
-
-4. **Error Handling**: Add lifecycle blocks for critical secrets:
-   ```hcl
-   ephemeral "infisical_secret" "critical_secret" {
-     # ...
-     lifecycle {
-       postcondition {
-         condition     = length(self.value) > 0
-         error_message = "Critical secret must not be empty"
-       }
-     }
-   }
-   ```
-
-## FAQ
-
-<AccordionGroup>
-    <Accordion title="What happens if I'm using an older version of Terraform?">
-        If you're using Terraform < v1.10.0, you'll need to use the data source approach.
-        Consider upgrading to take advantage of the enhanced security features provided
-        by ephemeral resources.
-    </Accordion>
-    <Accordion title="Can I mix ephemeral resources and data sources?">
-        Yes, you can use both in the same configuration. However, we recommend using
-        ephemeral resources for any sensitive values to ensure they're not stored in state.
-    </Accordion>
-    <Accordion title="How do I secure my state file when using data sources?">
-        When using data sources, follow Terraform's best practices for state management:
-        - Use remote state with encryption at rest
-        - Implement proper access controls
-        - Consider using state encryption
-        - Treat the state like a secret
-        
-        Better yet, use ephemeral resources to avoid storing sensitive values in state entirely.
-    </Accordion>
-</AccordionGroup>
-
-See also:
-- [Machine Identity setup guide](/documentation/platform/identities/machine-identities)
-- [Terraform Provider Registry](https://registry.terraform.io/providers/Infisical/infisical/latest/docs)
-- [GitOps Best Practices](https://www.infisical.com/blog/gitops-best-practices) */}
+<CardGroup cols={2}>
+  <Card title="Machine identities" icon="robot" href="/documentation/platform/identities/machine-identities">
+    Create the identity that Terraform logs in as.
+  </Card>
+  <Card title="OIDC Auth for CI/CD" icon="key" href="/documentation/platform/identities/oidc-auth/general">
+    Log in from a pipeline without storing a client secret.
+  </Card>
+</CardGroup>

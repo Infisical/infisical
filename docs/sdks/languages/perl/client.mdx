@@ -1,0 +1,87 @@
+---
+title: "Client and authentication"
+description: "Configure the Perl SDK client and log in to Infisical."
+---
+
+Every call to Infisical goes through an `Infisical::SDK` client. You create the client once, log it in as a [machine identity](/documentation/platform/identities/machine-identities), and then use it for every request.
+
+Every method takes named arguments in snake case, such as `project_id`. If you pass an argument that the method doesn't take, such as `projectId`, the method throws an error and sends nothing to Infisical.
+
+## Create a client
+
+Create the client with the URL of your Infisical instance. The client uses US Cloud if you don't set a URL.
+
+<CodeGroup>
+```perl US Cloud
+use Infisical::SDK;
+
+my $client = Infisical::SDK->new;
+```
+
+```perl EU Cloud
+use Infisical::SDK;
+
+my $client = Infisical::SDK->new( site_url => 'https://eu.infisical.com' );
+```
+
+```perl Self-hosted
+use Infisical::SDK;
+
+my $client = Infisical::SDK->new( site_url => '<your-instance-url>' );
+```
+</CodeGroup>
+
+**Parameters:**
+
+<ResponseField name="site_url" type="string" default="https://app.infisical.com">
+  The URL of your Infisical instance, starting with `http://` or `https://`.
+</ResponseField>
+
+<ResponseField name="timeout" type="number" default="10">
+  The number of seconds to wait for each request.
+</ResponseField>
+
+<ResponseField name="max_retries" type="integer" default="4">
+  The number of times to [retry a request](/sdks/languages/perl/errors-and-retries#retries) after Infisical rate-limits it or after a temporary network error.
+</ResponseField>
+
+<ResponseField name="ua" type="object">
+  The HTTP client that the SDK sends requests with, such as an [HTTP::Tiny](https://metacpan.org/pod/HTTP::Tiny) object with proxy settings. Any object with HTTP::Tiny's `request` method works. The SDK ignores `timeout` when you pass `ua`, so set the timeout on this object.
+</ResponseField>
+
+## Log in
+
+Log in with the client ID and client secret of the machine identity's [Universal Auth](/documentation/platform/identities/universal-auth) method. After the client logs in, it sends the access token it got with every request.
+
+```perl
+$client->auth->universal_auth->login(
+    client_id     => '<client-id>',
+    client_secret => '<client-secret>',
+);
+```
+
+**Parameters:**
+
+<ResponseField name="client_id" type="string" default="$INFISICAL_UNIVERSAL_AUTH_CLIENT_ID">
+  The machine identity's client ID. Defaults to the value of the `INFISICAL_UNIVERSAL_AUTH_CLIENT_ID` environment variable.
+</ResponseField>
+
+<ResponseField name="client_secret" type="string" default="$INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET">
+  The machine identity's client secret. Defaults to the value of the `INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET` environment variable.
+</ResponseField>
+
+<ResponseField name="organization_slug" type="string">
+  The slug of a [sub-organization](/documentation/platform/sub-organizations) to log in to. Defaults to the organization where the machine identity was created.
+</ResponseField>
+
+**Returns:**
+
+<ResponseField name="client" type="Infisical::SDK">
+  The client, so you can create the client and log in with one statement:
+
+  ```perl
+  my $client = Infisical::SDK->new->auth->universal_auth->login;
+  ```
+</ResponseField>
+
+The client doesn't renew its access token. The token lasts as long as the **Access Token TTL** in the machine identity's Universal Auth settings. If your application runs longer than that, call `login` again before the token expires.

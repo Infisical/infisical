@@ -16,7 +16,8 @@ import {
   LucideIcon,
   PlusIcon,
   SearchIcon,
-  TriangleAlertIcon
+  TriangleAlertIcon,
+  ZapIcon
 } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
@@ -223,9 +224,9 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
   const showConfigurePoliciesCta =
     canCreatePolicies && (!canReadPolicies || (arePoliciesLoaded && secretPolicies?.length === 0));
 
-  const { requestId } = search;
+  const { requestId, focus } = search;
   const handleCloseRequestDetail = () => {
-    navigate({ search: (prev) => ({ ...prev, requestId: "" }) });
+    navigate({ search: (prev) => ({ ...prev, requestId: "", focus: undefined }) });
     refetch();
   };
 
@@ -682,9 +683,10 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
 
                   let statusDisplay: {
                     label: string;
-                    type: "success" | "danger" | "warning" | "info";
+                    type: "success" | "danger" | "warning" | "info" | "project";
                     icon: LucideIcon;
                     tooltipContent?: string;
+                    focusesAutoApproval?: boolean;
                   };
 
                   if (status === "close") {
@@ -704,6 +706,15 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
                           icon: BanIcon,
                           tooltipContent: closedAt
                         };
+                  } else if (secretApproval.canSubmitAutoApproval && !isMergable) {
+                    statusDisplay = {
+                      label: "Can Auto-Approve",
+                      type: "project",
+                      icon: ZapIcon,
+                      tooltipContent:
+                        "You opened this request and it can be approved automatically. Select to check it against the policy's auto-approval rules.",
+                      focusesAutoApproval: true
+                    };
                   } else if (requiresUserReview) {
                     statusDisplay = {
                       label: "Needs Review",
@@ -777,7 +788,30 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">
-                          {statusDisplay.tooltipContent ? (
+                          {statusDisplay.focusesAutoApproval && (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Badge variant={statusDisplay.type} asChild>
+                                  <Link
+                                    from={ROUTE_PATHS.SecretManager.ApprovalPage.path}
+                                    to="."
+                                    search={(prev) => ({
+                                      ...prev,
+                                      requestId: reqId,
+                                      focus: "auto-approval" as const
+                                    })}
+                                  >
+                                    <StatusIcon />
+                                    <span className="whitespace-nowrap">{statusDisplay.label}</span>
+                                  </Link>
+                                </Badge>
+                              </TooltipTrigger>
+                              <TooltipContent className="max-w-xs">
+                                {statusDisplay.tooltipContent}
+                              </TooltipContent>
+                            </Tooltip>
+                          )}
+                          {!statusDisplay.focusesAutoApproval && statusDisplay.tooltipContent && (
                             <Tooltip>
                               <TooltipTrigger asChild>
                                 <Badge variant={statusDisplay.type}>
@@ -787,7 +821,8 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
                               </TooltipTrigger>
                               <TooltipContent>{statusDisplay.tooltipContent}</TooltipContent>
                             </Tooltip>
-                          ) : (
+                          )}
+                          {!statusDisplay.focusesAutoApproval && !statusDisplay.tooltipContent && (
                             <Badge variant={statusDisplay.type}>
                               <StatusIcon />
                               <span className="whitespace-nowrap">{statusDisplay.label}</span>
@@ -899,6 +934,7 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
       <SecretApprovalRequestChanges
         approvalRequestId={requestId || ""}
         isOpen={Boolean(requestId)}
+        focusAutoApproval={focus === "auto-approval"}
         onOpenChange={(open) => {
           if (!open) handleCloseRequestDetail();
         }}

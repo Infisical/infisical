@@ -74,7 +74,7 @@ func TestF5BigIpPkiSync_Sync(t *testing.T) {
 		s := newF5Sync(t, tn, g, cert, nil, nil)
 
 		// Assert
-		cloudSyncSucceeded(t, tn.Admin.API.GetF5BigIpPkiSync, s.id, nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetF5BigIpPkiSyncWithResponse), s.id, nil)
 		state := s.bigip.State(t)
 		require.Equal(t, strings.TrimSpace(cert.Certificate), strings.TrimSpace(state.SSLCerts[path]))
 		require.Equal(t, strings.TrimSpace(cert.PrivateKey), strings.TrimSpace(state.SSLKeys[path]))
@@ -90,7 +90,7 @@ func TestF5BigIpPkiSync_Sync(t *testing.T) {
 		tn := h.NewTenant(t)
 		g, cert := issued(t, tn)
 		s := newF5Sync(t, tn, g, cert, nil, nil)
-		done := cloudSyncSucceeded(t, tn.Admin.API.GetF5BigIpPkiSync, s.id, nil)
+		done := cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetF5BigIpPkiSyncWithResponse), s.id, nil)
 		path := f5Path(cert.ID.String())
 
 		// Action
@@ -99,7 +99,7 @@ func TestF5BigIpPkiSync_Sync(t *testing.T) {
 		// Assert
 		require.NotNilf(t, renewed.JSON200, "renewing returned %d: %s", renewed.StatusCode(), apierr.Body(renewed.Body))
 		s.trigger(t, tn)
-		cloudSyncSucceeded(t, tn.Admin.API.GetF5BigIpPkiSync, s.id, done.LastSyncedAt)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetF5BigIpPkiSyncWithResponse), s.id, done.LastSyncedAt)
 		s.bigip.ExpectEvent[f5bigip.FileObjectInstalled](t, func(e f5bigip.FileObjectInstalled) bool { return e.Kind == "ssl-cert" && e.Path == path })
 		s.bigip.ExpectEvent[f5bigip.FileObjectInstalled](t, func(e f5bigip.FileObjectInstalled) bool { return e.Kind == "ssl-key" && e.Path == path })
 		state := s.bigip.State(t)
@@ -118,7 +118,7 @@ func TestF5BigIpPkiSync_Sync(t *testing.T) {
 		tn := h.NewTenant(t)
 		g, cert := issued(t, tn)
 		s := newF5Sync(t, tn, g, cert, nil, new(false))
-		done := cloudSyncSucceeded(t, tn.Admin.API.GetF5BigIpPkiSync, s.id, nil)
+		done := cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetF5BigIpPkiSyncWithResponse), s.id, nil)
 
 		// Action
 		renewed := pki.Renew(t, g.Operator, cert.ID, map[string]any{})
@@ -126,7 +126,7 @@ func TestF5BigIpPkiSync_Sync(t *testing.T) {
 		// Assert
 		require.NotNilf(t, renewed.JSON200, "renewing returned %d: %s", renewed.StatusCode(), apierr.Body(renewed.Body))
 		s.trigger(t, tn)
-		cloudSyncSucceeded(t, tn.Admin.API.GetF5BigIpPkiSync, s.id, done.LastSyncedAt)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetF5BigIpPkiSyncWithResponse), s.id, done.LastSyncedAt)
 		fresh := f5Path(renewed.JSON200.CertificateId)
 		old := f5Path(cert.ID.String())
 		s.bigip.ExpectEvent[f5bigip.FileObjectInstalled](t, func(e f5bigip.FileObjectInstalled) bool { return e.Kind == "ssl-cert" && e.Path == fresh })
@@ -147,7 +147,7 @@ func TestF5BigIpPkiSync_Sync(t *testing.T) {
 		tn := h.NewTenant(t)
 		g, cert := issued(t, tn)
 		s := newF5Sync(t, tn, g, cert, nil, nil)
-		cloudSyncSucceeded(t, tn.Admin.API.GetF5BigIpPkiSync, s.id, nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetF5BigIpPkiSyncWithResponse), s.id, nil)
 		path := f5Path(cert.ID.String())
 		other := f5bigip.CertKeyChainEntry{Name: "default", Cert: "/Common/default.crt", Key: "/Common/default.key"}
 		s.bigip.Seed(t, f5bigip.ClientSSLProfile("/Common/web-ssl", other,
@@ -183,7 +183,7 @@ func TestF5BigIpPkiSync_Sync(t *testing.T) {
 		s := newF5Sync(t, tn, g, cert, refuse, nil)
 
 		// Assert
-		cloudSyncAwait(t, tn.Admin.API.GetF5BigIpPkiSync, s.id, nil, "failed")
+		cloudSyncAwait(t, rawGet(tn.Admin.API.GetF5BigIpPkiSyncWithResponse), s.id, nil, "failed")
 		require.Equal(t, "Failed to sync certificate: "+reason, failureMessage(t, tn, s.id))
 		require.Empty(t, s.bigip.State(t).SSLCerts)
 	})

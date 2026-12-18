@@ -15,8 +15,6 @@ import {
   EmptyHeader,
   EmptyTitle
 } from "@app/components/v3";
-import { TCertificateProfileWithDetails } from "@app/hooks/api/certificateProfiles";
-import { CustomExtensionList } from "@app/pages/cert-manager/components/CustomExtensionList";
 import {
   CertExtendedKeyUsageType,
   CertKeyUsageType,
@@ -25,7 +23,10 @@ import {
   formatKeyUsage,
   formatRequestReferenceValue,
   formatSANType
-} from "@app/pages/cert-manager/PoliciesPage/components/CertificatePoliciesTab/shared/certificate-constants";
+} from "@app/helpers/certificateConstants";
+import { TCertificateProfileWithDetails } from "@app/hooks/api/certificateProfiles";
+import { getAlgorithmDisplayName } from "@app/hooks/api/certificates/constants";
+import { CustomExtensionList } from "@app/pages/cert-manager/components/CustomExtensionList";
 
 type Props = {
   profile: TCertificateProfileWithDetails;
@@ -111,7 +112,7 @@ export const ProfileDefaultsSection = ({ profile }: Props) => {
               <Detail>
                 <DetailLabel>Key Algorithm</DetailLabel>
                 <DetailValue>
-                  <Badge variant="neutral">{defaults.keyAlgorithm}</Badge>
+                  <Badge variant="neutral">{getAlgorithmDisplayName(defaults.keyAlgorithm)}</Badge>
                 </DetailValue>
               </Detail>
             )}
@@ -119,7 +120,9 @@ export const ProfileDefaultsSection = ({ profile }: Props) => {
               <Detail>
                 <DetailLabel>Signature Algorithm</DetailLabel>
                 <DetailValue>
-                  <Badge variant="neutral">{defaults.signatureAlgorithm}</Badge>
+                  <Badge variant="neutral">
+                    {getAlgorithmDisplayName(defaults.signatureAlgorithm)}
+                  </Badge>
                 </DetailValue>
               </Detail>
             )}

@@ -1,10 +1,12 @@
 ---
 title: "Jenkins sync"
-sidebarTitle: "Jenkins"
 description: "Learn how to configure a Jenkins sync for Infisical."
 ---
 
 import ConnectionFormFields from "/snippets/app-connections/jenkins/form-fields.mdx";
+import SyncDeletionAgentNote from "/snippets/integrations/secret-syncs/deletion-agent-note.mdx";
+
+<SyncDeletionAgentNote />
 
 A Jenkins Secret Sync pushes secrets from Infisical into Jenkins credentials, where your pipelines read them with the `withCredentials` step. Each Infisical secret becomes a Secret text credential whose ID is the secret's name, unless you customize key names to add a prefix or suffix.
 
@@ -52,7 +54,7 @@ If you'd rather have pipelines fetch secrets from Infisical when they run, witho
         </Note>
 
         <Tip>
-            If you need to sync secrets from multiple folder locations, use [secret imports](/documentation/platform/secret-reference#secret-imports).
+            The sync sends every secret at the secret path, including secrets the folder imports. To send only some secrets, [give the destination its own folder](/integrations/secret-syncs/overview#secrets-a-sync-sends).
         </Tip>
 
         Then select **Continue**.

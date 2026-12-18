@@ -1,6 +1,7 @@
 export {
   useCreateLDAPConfig,
   useCreateLDAPGroupMapping,
+  useDeleteLDAPConfig,
   useDeleteLDAPGroupMapping,
   useTestLDAPConnection,
   useUpdateLDAPConfig

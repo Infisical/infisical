@@ -48,6 +48,8 @@ export const domainComponentSchema = z
 
 export const MAX_DOMAIN_COMPONENTS = 50;
 
+export const MAX_IMPORT_PEM_LENGTH = 64 * 1024;
+
 /**
  * Domain components are persisted comma-joined into a single `varchar(255)` column
  * (certificate_requests.domainComponents, certificates.subjectDomainComponents), so the combined
@@ -77,6 +79,15 @@ export enum CertificateIssuanceOperation {
   RENEW = "renew"
 }
 
+// Where an issuance or renewal failed, which decides whether a failure notice may blame the CA.
+export enum CaOperationFailureStage {
+  // Infisical refused or failed before any CA call, for example a policy or eligibility check.
+  Infisical = "infisical",
+  Ca = "ca",
+  // The CA issued the certificate and Infisical stored it, but linking it to its request failed.
+  AttachingIssuedCertificate = "attaching-issued-certificate"
+}
+
 export enum CertSubjectAlternativeNameType {
   DNS_NAME = "dns_name",
   IP_ADDRESS = "ip_address",
@@ -84,6 +95,11 @@ export enum CertSubjectAlternativeNameType {
   URI = "uri",
   UPN = "upn"
 }
+
+export type TAltNameEntry = {
+  type: CertSubjectAlternativeNameType;
+  value: string;
+};
 
 export const ACME_SAN_TYPES: CertSubjectAlternativeNameType[] = [
   CertSubjectAlternativeNameType.DNS_NAME,
@@ -295,7 +311,13 @@ export enum CertKeyAlgorithm {
   SLH_DSA_SHAKE_192F = "SLH-DSA-SHAKE-192f",
   SLH_DSA_SHAKE_192S = "SLH-DSA-SHAKE-192s",
   SLH_DSA_SHAKE_256F = "SLH-DSA-SHAKE-256f",
-  SLH_DSA_SHAKE_256S = "SLH-DSA-SHAKE-256s"
+  SLH_DSA_SHAKE_256S = "SLH-DSA-SHAKE-256s",
+  MLDSA87_ECDSA_P384_SHA512 = "MLDSA87-ECDSA-P384-SHA512",
+  MLDSA65_ECDSA_P256_SHA512 = "MLDSA65-ECDSA-P256-SHA512",
+  MLDSA44_ECDSA_P256_SHA256 = "MLDSA44-ECDSA-P256-SHA256",
+  MLDSA65_RSA3072_PSS_SHA512 = "MLDSA65-RSA3072-PSS-SHA512",
+  MLDSA65_ED25519_SHA512 = "MLDSA65-Ed25519-SHA512",
+  MLDSA44_ED25519_SHA512 = "MLDSA44-Ed25519-SHA512"
 }
 
 export enum CertSignatureAlgorithm {
@@ -319,7 +341,13 @@ export enum CertSignatureAlgorithm {
   SLH_DSA_SHAKE_192F = "SLH-DSA-SHAKE-192f",
   SLH_DSA_SHAKE_192S = "SLH-DSA-SHAKE-192s",
   SLH_DSA_SHAKE_256F = "SLH-DSA-SHAKE-256f",
-  SLH_DSA_SHAKE_256S = "SLH-DSA-SHAKE-256s"
+  SLH_DSA_SHAKE_256S = "SLH-DSA-SHAKE-256s",
+  MLDSA87_ECDSA_P384_SHA512 = "MLDSA87-ECDSA-P384-SHA512",
+  MLDSA65_ECDSA_P256_SHA512 = "MLDSA65-ECDSA-P256-SHA512",
+  MLDSA44_ECDSA_P256_SHA256 = "MLDSA44-ECDSA-P256-SHA256",
+  MLDSA65_RSA3072_PSS_SHA512 = "MLDSA65-RSA3072-PSS-SHA512",
+  MLDSA65_ED25519_SHA512 = "MLDSA65-Ed25519-SHA512",
+  MLDSA44_ED25519_SHA512 = "MLDSA44-Ed25519-SHA512"
 }
 
 export enum CertificateRenewalErrorType {
@@ -349,17 +377,6 @@ export const CRL_REBUILD_MAX_LEAD_HOURS = 24;
 export const CRL_REBUILD_LEAD_HOURS_PER_VALIDITY_DAY = 12;
 export const CRL_VALIDITY_TOLERANCE_HOURS = 1;
 export const CRL_REVOCATION_CATCH_UP_MARGIN_MINUTES = 5;
-
-/**
- * Certificates we mint just-in-time are verified by gateways, relays, and agents on hosts whose
- * clocks we do not control. A notBefore of "now" makes a fresh certificate look not-yet-valid to a
- * host running behind us, and a notAfter of "issuance + ttl" makes a short-lived one look already
- * expired to a host running ahead of us, so widen the window by this tolerance at both ends.
- *
- * Lives here rather than next to the getNotBefore/getNotAfter helpers in certificate-authority-fns
- * so `@app/lib/ssh` can read it without importing that module and closing an import cycle.
- */
-export const CERT_CLOCK_SKEW_MS = 2 * 60 * 1000;
 
 // Policies store RSA and ECDSA algorithms in their own spelling; every other request value is stored as is.
 const POLICY_ALGORITHM_ALIASES = {

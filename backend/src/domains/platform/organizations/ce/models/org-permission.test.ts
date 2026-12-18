@@ -4,18 +4,22 @@ import { createMongoAbility, MongoAbility } from "@casl/ability";
 import { packRules, unpackRules } from "@casl/ability/extra";
 
 import { AccessScope, OrgMembershipRole } from "@app/db/schemas";
+import { Actor } from "@app/domains/lib/actor-context";
 import { Grant, RuleIdentity, TPermissionRule } from "@app/domains/platform/access-control/ce/module";
 import { buildAccessControl } from "@app/domains/platform/access-control/ce/testing/build-access-control";
 import { PAST, TSeedRole } from "@app/domains/platform/access-control/ce/testing/grant-fixture";
-import { ActorType } from "@app/lib/auth/actor-types";
 
 import { userPrincipal } from "../testing/actor-context-fixture";
 import { OrgPermission } from "./org-permission";
 import {
   orgAdminPermissions,
   orgMemberPermissions,
+  OrgPermissionActions,
+  OrgPermissionGatewayActions,
+  OrgPermissionGatewayPoolActions,
   OrgPermissionIdentityActions,
   OrgPermissionMemberActions,
+  OrgPermissionProjectActions,
   OrgPermissionSet,
   OrgPermissionSsoActions,
   OrgPermissionSubjects
@@ -39,7 +43,7 @@ const grantsWith = async ({ roles = [], customRules }: { roles?: TSeedRole[]; cu
     actor: { userId },
     roles: custom ? [...roles, { role: OrgMembershipRole.Custom, customRoleId: custom.id }] : roles
   });
-  return grantStore.findActorGrants({ type: ActorType.USER, id: userId }, { scope: AccessScope.Organization, orgId });
+  return grantStore.findActorGrants(Actor.user(userId), { scope: AccessScope.Organization, orgId });
 };
 
 describe("OrgPermission.fromGrants", () => {
@@ -100,6 +104,64 @@ describe("OrgPermission.fromGrants", () => {
     expect(permission.can(createMember)).toBe(true);
   });
 
+  test("should let secrets:write create projects and nothing else in the org", async () => {
+    // Setup
+    const grants = await grantsWith({ roles: [{ role: OrgMembershipRole.Admin }] });
+    const principal = userPrincipal({ oauth: { clientId: "client", scopes: ["secrets:write"] } });
+
+    // Action
+    const permission = OrgPermission.fromGrants({ grants, principal, usesNewPrivilegeSystem: false });
+
+    // Assert
+    expect(permission.can({ action: OrgPermissionActions.Create, subject: OrgPermissionSubjects.Workspace })).toBe(
+      true
+    );
+    expect(permission.can({ action: OrgPermissionProjectActions.Create, subject: OrgPermissionSubjects.Project })).toBe(
+      true
+    );
+    expect(permission.can(createMember)).toBe(false);
+  });
+
+  test("should keep the user's own gateway attach permissions for secrets:write and nothing else on gateways", async () => {
+    // Setup
+    const principal = userPrincipal({ oauth: { clientId: "client", scopes: ["secrets:write"] } });
+    const adminGrants = await grantsWith({ roles: [{ role: OrgMembershipRole.Admin }] });
+    const ruleless = await grantsWith({ customRules: [] });
+
+    // Action
+    const admin = OrgPermission.fromGrants({ grants: adminGrants, principal, usesNewPrivilegeSystem: false });
+    const withoutRules = OrgPermission.fromGrants({ grants: ruleless, principal, usesNewPrivilegeSystem: false });
+
+    // Assert
+    expect(
+      admin.can({ action: OrgPermissionGatewayActions.AttachGateways, subject: OrgPermissionSubjects.Gateway })
+    ).toBe(true);
+    expect(
+      admin.can({
+        action: OrgPermissionGatewayPoolActions.AttachGatewayPools,
+        subject: OrgPermissionSubjects.GatewayPool
+      })
+    ).toBe(true);
+    expect(
+      admin.can({ action: OrgPermissionGatewayActions.CreateGateways, subject: OrgPermissionSubjects.Gateway })
+    ).toBe(false);
+    expect(
+      withoutRules.can({ action: OrgPermissionGatewayActions.AttachGateways, subject: OrgPermissionSubjects.Gateway })
+    ).toBe(false);
+  });
+
+  test.each([["secrets:read"], ["secrets:describe"]])("should grant nothing in the org for %s", async (scope) => {
+    // Setup
+    const grants = await grantsWith({ roles: [{ role: OrgMembershipRole.Admin }] });
+    const principal = userPrincipal({ oauth: { clientId: "client", scopes: [scope] } });
+
+    // Action
+    const permission = OrgPermission.fromGrants({ grants, principal, usesNewPrivilegeSystem: false });
+
+    // Assert
+    expect(permission.rules).toEqual([]);
+  });
+
   test("should tell a held built-in role from a custom role that only shares its slug", async () => {
     // Setup
     const { grantStore, seed } = buildAccessControl();
@@ -112,10 +174,7 @@ describe("OrgPermission.fromGrants", () => {
       actor: { userId },
       roles: [{ role: OrgMembershipRole.Custom, customRoleId: fakeAdmin.id }]
     });
-    const grants = await grantStore.findActorGrants(
-      { type: ActorType.USER, id: userId },
-      { scope: AccessScope.Organization, orgId }
-    );
+    const grants = await grantStore.findActorGrants(Actor.user(userId), { scope: AccessScope.Organization, orgId });
 
     // Action
     const permission = OrgPermission.fromGrants({ grants, principal: userPrincipal(), usesNewPrivilegeSystem: false });
@@ -235,5 +294,26 @@ describe("Org roles and identity auth configuration", () => {
     // Assert
     expect(canEditAuth).toBe(false);
     expect(canEdit).toBe(true);
+  });
+});
+
+describe("Org member gateway pool defaults", () => {
+  const member = createMongoAbility<MongoAbility<OrgPermissionSet>>(orgMemberPermissions);
+
+  test("should let an org member list and attach gateway pools but not create, edit or delete them", () => {
+    // Action
+    const allowed = [
+      OrgPermissionGatewayPoolActions.ListGatewayPools,
+      OrgPermissionGatewayPoolActions.AttachGatewayPools
+    ].map((action) => member.can(action, OrgPermissionSubjects.GatewayPool));
+    const denied = [
+      OrgPermissionGatewayPoolActions.CreateGatewayPools,
+      OrgPermissionGatewayPoolActions.EditGatewayPools,
+      OrgPermissionGatewayPoolActions.DeleteGatewayPools
+    ].map((action) => member.can(action, OrgPermissionSubjects.GatewayPool));
+
+    // Assert
+    expect(allowed).toEqual([true, true]);
+    expect(denied).toEqual([false, false, false]);
   });
 });

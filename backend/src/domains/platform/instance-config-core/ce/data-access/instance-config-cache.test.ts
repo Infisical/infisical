@@ -31,6 +31,7 @@ const richConfig = () =>
     allowedStorageHostnames: ["a.example.com"],
     encryptedSlackClientId: Buffer.from([1, 2, 3]),
     encryptedSlackClientSecret: Buffer.from([4, 5, 6]),
+    encryptedSlackSigningSecret: Buffer.from([10, 11, 12]),
     encryptedEnvOverrides: Buffer.from([7, 8, 9]),
     createdAt: new Date("2030-01-01T00:00:00.000Z"),
     updatedAt: new Date("2030-02-02T00:00:00.000Z"),
@@ -145,6 +146,7 @@ const previousReleaseDalRow = (kmsCore: FakeKmsCore) => {
     enabledLoginMethods: ["email", "saml"],
     encryptedSlackClientId: encrypt(Buffer.from("old-slack-id")),
     encryptedSlackClientSecret: encrypt(Buffer.from("old-slack-secret")),
+    encryptedSlackSigningSecret: null,
     authConsentContent: null,
     pageFrameContent: null,
     adminIdentityIds: ["identity-1"],
@@ -207,7 +209,8 @@ describe("InstanceConfigCache.get", () => {
       if (!found) throw new Error("cache miss");
       expect(found.slackCredentials(decrypt).toJSON()).toEqual({
         clientId: "old-slack-id",
-        clientSecret: "old-slack-secret"
+        clientSecret: "old-slack-secret",
+        signingSecret: ""
       });
       expect(found.microsoftTeamsCredentials(decrypt).toJSON()).toEqual({
         appId: "old-teams-app",

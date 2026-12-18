@@ -33,23 +33,16 @@ import {
   useGetAppConnectionOption
 } from "@app/hooks/api/appConnections";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
+import { gitHubRadarConnectionFormSchema as formSchema } from "@app/lib/schemas/app-connections";
 
 import { GitHubRadarFormData } from "../../../OauthCallbackPage/OauthCallbackPage.types";
 import { useAppConnectionForm, useAppConnectionFormDirtyState } from "./AppConnectionFormContext";
-import {
-  genericAppConnectionFieldsSchema,
-  GenericAppConnectionsFields
-} from "./GenericAppConnectionFields";
+import { GenericAppConnectionsFields } from "./GenericAppConnectionFields";
 
 type Props = {
   appConnection?: TGitHubRadarConnection;
   projectId: string | undefined | null;
 };
-
-const formSchema = genericAppConnectionFieldsSchema.extend({
-  app: z.literal(AppConnection.GitHubRadar),
-  method: z.nativeEnum(GitHubRadarConnectionMethod)
-});
 
 type FormData = z.infer<typeof formSchema>;
 
@@ -178,20 +171,20 @@ export const GitHubRadarConnectionForm = ({ appConnection, projectId }: Props) =
         />
         <SheetFooter className="sticky bottom-0 -mx-4 items-center border-t bg-popover">
           <Button
+            type="button"
+            variant="ghost"
+            onClick={onCancel}
+            isDisabled={isSubmitting || isRedirecting}
+          >
+            Cancel
+          </Button>
+          <Button
             type="submit"
             variant={scopeVariant}
             isPending={isSubmitting || isRedirecting}
             isDisabled={isSubmitting || (!isUpdate && !isDirty) || isMissingConfig || isRedirecting}
           >
             {isUpdate ? "Reconnect to GitHub" : "Connect to GitHub"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onCancel}
-            isDisabled={isSubmitting || isRedirecting}
-          >
-            Cancel
           </Button>
         </SheetFooter>
       </form>

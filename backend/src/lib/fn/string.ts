@@ -50,3 +50,15 @@ export const sanitizeString = (dto: { unsanitizedString: string; tokens: string[
 export const sanitizeSqlLikeString = (value: string): string => {
   return String(value).replace(new RE2("[%_\\\\]", "g"), "\\$&");
 };
+
+// Upstream messages rarely end in a period, so one is added before another sentence follows.
+export const asSentence = (text: string) => {
+  const trimmed = text.trim();
+  return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+};
+
+// Shows user-written text literally inside one line of a Markdown notification body. "<" is escaped too, or
+// "<https://...>" would render as a link, and "&" or "&amp;" would be decoded. Line breaks become spaces, since a line
+// can start a heading or a list.
+export const escapeMarkdown = (text: string) =>
+  text.replace(/[\r\n]+/g, " ").replace(/[\\`*_[\]()#+\-!<>|~&]/g, "\\$&");

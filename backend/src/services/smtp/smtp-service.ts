@@ -1,10 +1,10 @@
 import { render } from "@react-email/components";
 import { createTransport } from "nodemailer";
 import SMTPTransport from "nodemailer/lib/smtp-transport";
+import type { XOAuth2ProvisionCallback } from "nodemailer/lib/xoauth2";
 import React from "react";
 
 import { getConfig } from "@app/lib/config/env";
-import { InternalServerError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 
 import {
@@ -42,6 +42,7 @@ import {
   PamFolderAdminAccessTemplate,
   PasswordResetTemplate,
   PasswordSetupTemplate,
+  PkiApprovalRequestDecidedTemplate,
   PkiApprovalRequestNeedsReviewTemplate,
   PkiExpirationAlertTemplate,
   ProjectAccessRequestTemplate,
@@ -62,6 +63,9 @@ import {
   UnlockAccountTemplate
 } from "./emails";
 import DynamicSecretLeaseRevocationFailedTemplate from "./emails/DynamicSecretLeaseRevocationFailedTemplate";
+import { SmtpTemplates } from "./smtp-templates";
+
+export { SmtpTemplates };
 
 export type TSmtpConfig = SMTPTransport.Options & Pick<SMTPTransport.MailOptions, "from">;
 export type TSmtpAttachment = {
@@ -77,63 +81,6 @@ export type TSmtpSendMail = {
   attachments?: TSmtpAttachment[];
 };
 export type TSmtpService = ReturnType<typeof smtpServiceFactory>;
-
-export enum SmtpTemplates {
-  SignupEmailVerification = "signupEmailVerification",
-  SignupExistingAccount = "signupExistingAccount",
-  EmailVerification = "emailVerification",
-  EmailChangeRequestNotification = "emailChangeRequestNotification",
-  EmailChangeExistingAccount = "emailChangeExistingAccount",
-  SecretReminder = "secretReminder",
-  EmailMfa = "emailMfa",
-  MfaRecoveryCodeUsed = "mfaRecoveryCodeUsed",
-  UnlockAccount = "unlockAccount",
-  AccessApprovalRequest = "accessApprovalRequest",
-  AccessApprovalRequestUpdated = "accessApprovalRequestUpdated",
-  AccessSecretRequestBypassed = "accessSecretRequestBypassed",
-  AccessPamRequestBypassed = "accessPamRequestBypassed",
-  AccessPamRequestAutoApproved = "accessPamRequestAutoApproved",
-  AccessPamRequest = "accessPamRequest",
-  PkiApprovalRequestNeedsReview = "pkiApprovalRequestNeedsReview",
-  SecretApprovalRequestNeedsReview = "secretApprovalRequestNeedsReview",
-  // HistoricalSecretList = "historicalSecretLeakIncident", not used anymore?
-  NewDeviceJoin = "newDevice",
-  LegacyPkiDeprecation = "legacyPkiDeprecation",
-  NativeIntegrationDeprecationOrgAdmin = "nativeIntegrationDeprecationOrgAdmin",
-  NativeIntegrationDeprecationProjectAdmin = "nativeIntegrationDeprecationProjectAdmin",
-  OrgInvite = "organizationInvitation",
-  SubOrgInvite = "subOrganizationInvitation",
-  OrgAssignment = "organizationAssignment",
-  OAuthPasswordReset = "oAuthPasswordReset",
-  ResetPassword = "passwordReset",
-  SetupPassword = "passwordSetup",
-  SecretLeakIncident = "secretLeakIncident",
-  WorkspaceInvite = "workspaceInvitation",
-  ScimUserProvisioned = "scimUserProvisioned",
-  ScimTokenExpired = "scimTokenExpired",
-  AgentVaultFreeUsageWarning = "agentVaultFreeUsageWarning",
-  AgentVaultFreeUsageLimit = "agentVaultFreeUsageLimit",
-  PkiExpirationAlert = "pkiExpirationAlert",
-  IntegrationSyncFailed = "integrationSyncFailed",
-  ExternalImportSuccessful = "externalImportSuccessful",
-  ExternalImportFailed = "externalImportFailed",
-  ExternalImportStarted = "externalImportStarted",
-  SecretRequestCompleted = "secretRequestCompleted",
-  ProjectAccessRequest = "projectAccess",
-  OrgAdminProjectDirectAccess = "orgAdminProjectFolderGrantAccess",
-  PamFolderAdminAccess = "pamFolderAdminAccess",
-  OrgAdminBreakglassAccess = "orgAdminBreakglassAccess",
-  ServiceTokenExpired = "serviceTokenExpired",
-  SecretScanningV2ScanFailed = "secretScanningV2ScanFailed",
-  SecretScanningV2SecretsDetected = "secretScanningV2SecretsDetected",
-  AccountDeletionConfirmation = "accountDeletionConfirmation",
-  HealthAlert = "healthAlert",
-  DynamicSecretLeaseRevocationFailed = "dynamicSecretLeaseRevocationFailed",
-  CredentialRotationFailed = "credentialRotationFailed",
-  AuditLogMigrationAlert = "auditLogMigrationAlert",
-  AuditReport = "auditReport",
-  AlertNotification = "alertNotification"
-}
 
 export enum SmtpHost {
   Sendgrid = "smtp.sendgrid.net",
@@ -170,6 +117,7 @@ const EmailTemplateMap: Record<SmtpTemplates, React.FC<any>> = {
   [SmtpTemplates.AccessPamRequestAutoApproved]: AccessPamRequestAutoApprovedTemplate,
   [SmtpTemplates.AccessPamRequest]: AccessPamRequestTemplate,
   [SmtpTemplates.PkiApprovalRequestNeedsReview]: PkiApprovalRequestNeedsReviewTemplate,
+  [SmtpTemplates.PkiApprovalRequestDecided]: PkiApprovalRequestDecidedTemplate,
   [SmtpTemplates.IntegrationSyncFailed]: IntegrationSyncFailedTemplate,
   [SmtpTemplates.OrgAdminBreakglassAccess]: OrgAdminBreakglassAccessTemplate,
   [SmtpTemplates.SecretLeakIncident]: SecretLeakIncidentTemplate,
@@ -222,14 +170,16 @@ export const smtpServiceFactory = (cfg: TSmtpConfig) => {
       })
     );
 
+    let rejected: string[] = [];
     if (isSmtpOn) {
-      await smtp.sendMail({
+      const info: SMTPTransport.SentMessageInfo = await smtp.sendMail({
         from: cfg.from,
         to: recipients.join(", "),
         subject: subjectLine,
         html: htmlToSend,
         attachments
       });
+      rejected = info.rejected;
     } else {
       logger.info("SMTP is not configured. Outputting it in terminal");
       logger.info({
@@ -239,6 +189,7 @@ export const smtpServiceFactory = (cfg: TSmtpConfig) => {
         html: htmlToSend
       });
     }
+    return { rejected };
   };
 
   const verify = async () => {
@@ -257,18 +208,10 @@ export const smtpServiceFactory = (cfg: TSmtpConfig) => {
     return isConnected;
   };
 
-  return { sendMail, verify };
-};
+  // set after construction: the token source needs the db and KMS, which are built later
+  const useOAuthAccessTokens = (provisionCallback: XOAuth2ProvisionCallback) => {
+    smtp.set("oauth2_provision_cb", provisionCallback);
+  };
 
-export const throwIfSmtpError = (err: unknown, logMessage: string) => {
-  logger.error(err, logMessage);
-  const { isCloud } = getConfig();
-  // We must always throw so the user is not left waiting for an email that never arrives.
-  // On cloud, we show a generic message to avoid exposing internal misconfiguration details.
-  throw new InternalServerError({
-    message: isCloud
-      ? "We could not send you an email. Please try again later."
-      : "Failed to send email. This is likely due to a misconfigured SMTP server. Please check your SMTP settings and try again.",
-    name: "SmtpError"
-  });
+  return { sendMail, verify, useOAuthAccessTokens };
 };

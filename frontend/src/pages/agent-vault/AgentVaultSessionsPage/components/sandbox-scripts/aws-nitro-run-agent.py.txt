@@ -1,0 +1,90 @@
+import os
+import secrets
+import signal
+import sys
+import time
+
+import yaml
+from infisical_sdk import InfisicalSDKClient
+from kubernetes import client as k8s, config
+from kubernetes.client.rest import ApiException
+
+NAMESPACE = "agents"
+
+# Clean up if the script is canceled, such as when CI cancels a job.
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+
+infisical = InfisicalSDKClient(host="https://app.infisical.com")
+infisical.auth.universal_auth.login(
+    client_id=os.environ["INFISICAL_UNIVERSAL_AUTH_CLIENT_ID"],
+    client_secret=os.environ["INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET"],
+)
+config.load_kube_config()
+core = k8s.CoreV1Api()
+
+# Unique per run, so runs started at the same time don't share names.
+run_id = f"{int(time.time())}-{secrets.token_hex(3)}"
+name = f"agent-{run_id}"
+print(f"Run ID: {run_id}", flush=True)
+
+# One session per run. The ttl outlasts the pod's 30-minute deadline.
+session = infisical.agent_vault.sessions.create(
+    project_id="<project-id>",
+    access_bundle="<access-bundle-name>",
+    ttl="35m",
+    label=f"eks run {run_id}",
+)
+
+
+def delete(fn, kind):
+    try:
+        fn(name, NAMESPACE)
+    except ApiException as e:
+        if e.status != 404:
+            print(f"Couldn't delete {kind} {name}: {e.reason}", file=sys.stderr)
+
+
+try:
+    core.create_namespaced_secret(NAMESPACE, {
+        "metadata": {"name": name},
+        "stringData": {"INFISICAL_AGENT_VAULT_SESSION_TOKEN": session.token},
+    })
+    with open("agent-pod.yaml") as f:
+        core.create_namespaced_pod(NAMESPACE, yaml.safe_load(f.read().replace("<run-id>", run_id)))
+
+    # Wait up to 7 minutes, so Auto Mode has time to launch a node.
+    for _ in range(210):
+        statuses = core.read_namespaced_pod(name, NAMESPACE).status.container_statuses
+        state = statuses[0].state if statuses else None
+        if state and (state.running or state.terminated):
+            break
+        time.sleep(2)
+    else:
+        sys.exit(f"The agent's pod didn't start: {state.waiting if state else 'not scheduled'}")
+
+    # Follow the agent's output until it exits.
+    logs = core.read_namespaced_pod_log(name, NAMESPACE, follow=True, _preload_content=False)
+    for chunk in logs.stream():
+        sys.stdout.write(chunk.decode())
+        sys.stdout.flush()
+
+    # Exit with the agent's exit code.
+    while True:
+        terminated = core.read_namespaced_pod(name, NAMESPACE).status.container_statuses[0].state.terminated
+        if terminated:
+            exit_code = terminated.exit_code
+            break
+        time.sleep(1)
+finally:
+    # Ignore further cancels, so they can't stop cleanup partway.
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    # Revoke first, so the session ends even if deleting the pod fails.
+    try:
+        infisical.agent_vault.sessions.revoke(session_id=session.id)
+    except Exception:
+        print(f"Couldn't revoke session {session.id}. Revoke it in your Agent Vault project.", file=sys.stderr)
+    delete(core.delete_namespaced_pod, "pod")
+    delete(core.delete_namespaced_secret, "Secret")
+
+sys.exit(exit_code)

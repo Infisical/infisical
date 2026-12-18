@@ -163,6 +163,7 @@ export const SecretSyncOptionsFields = ({ hideInitialSync, children }: Props) =>
     case SecretSync.Keeper:
     case SecretSync.Jenkins:
     case SecretSync.Coolify:
+    case SecretSync.Buildkite:
       AdditionalSyncOptionsFieldsComponent = null;
       break;
     case SecretSync.Spacelift:

@@ -95,7 +95,7 @@ func NewPendingIntermediateCA(tt *testing.T, p *Project) CA {
 // PendingCSR reads the CSR of a CA that waits for its certificate.
 func PendingCSR(tt *testing.T, p *Project, ca CA) string {
 	tt.Helper()
-	csr, err := p.tn.Admin.API.GetCaCsrWithResponse(tt.Context(), ca.ID.String(), nil)
+	csr, err := p.tn.Admin.API.GetCaCsrWithResponse(tt.Context(), ca.ID, nil)
 	require.NoError(tt, err, "reading the intermediate's CSR")
 	require.NotNilf(tt, csr.JSON200, "reading the intermediate's CSR returned %d: %s", csr.StatusCode(), apierr.Body(csr.Body))
 	return csr.JSON200.Csr
@@ -108,14 +108,14 @@ func NewIntermediateCA(tt *testing.T, p *Project, parent CA) CA {
 	client := p.tn.Admin.API
 	ca := NewPendingIntermediateCA(tt, p)
 
-	signed, err := client.SignIntermediateCaWithResponse(tt.Context(), parent.ID.String(), api.SignIntermediateCaJSONRequestBody{
+	signed, err := client.SignIntermediateCaWithResponse(tt.Context(), parent.ID, api.SignIntermediateCaJSONRequestBody{
 		Csr:      PendingCSR(tt, p, ca),
 		NotAfter: time.Now().AddDate(1, 0, 0).UTC().Format(time.RFC3339),
 	})
 	require.NoError(tt, err, "signing the intermediate")
 	require.NotNilf(tt, signed.JSON200, "signing the intermediate returned %d: %s", signed.StatusCode(), apierr.Body(signed.Body))
 
-	imp, err := client.ImportCaCertificateWithResponse(tt.Context(), ca.ID.String(), api.ImportCaCertificateJSONRequestBody{
+	imp, err := client.ImportCaCertificateWithResponse(tt.Context(), ca.ID, api.ImportCaCertificateJSONRequestBody{
 		Certificate:      signed.JSON200.Certificate,
 		CertificateChain: signed.JSON200.CertificateChain,
 	})

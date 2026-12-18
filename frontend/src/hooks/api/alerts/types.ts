@@ -60,11 +60,17 @@ export const ALERT_RESOURCE_EVENT_TYPES: Record<AlertResourceType, AlertEventTyp
 };
 
 // Resource types whose provider accepts plain email addresses as email channel recipients
-export const ALERT_RESOURCE_TYPES_WITH_EMAIL_ADDRESSES: string[] = [AlertResourceType.PamFolder];
+export const ALERT_RESOURCE_TYPES_WITH_EMAIL_ADDRESSES: string[] = [
+  AlertResourceType.PamFolder,
+  AlertResourceType.SecretSync,
+  AlertResourceType.SecretRotation,
+  AlertResourceType.HoneyToken
+];
 
 // Only secrets and secret scanning have a project-wide audience, so other resource types don't offer project
 // recipients
 export const ALERT_RESOURCE_TYPES_WITH_PROJECT_RECIPIENTS: string[] = [
+  AlertResourceType.IdentityAuthentication,
   AlertResourceType.SecretReminder,
   AlertResourceType.SecretRotation,
   AlertResourceType.SecretSync,
@@ -76,8 +82,10 @@ export enum AlertChannelType {
   Email = "email",
   SlackApp = "slack-app",
   Slack = "slack",
+  MicrosoftTeams = "microsoft-teams",
   Webhook = "webhook",
-  PagerDuty = "pagerduty"
+  PagerDuty = "pagerduty",
+  IncidentIo = "incident-io"
 }
 
 export enum WebhookAuthType {
@@ -140,7 +148,8 @@ export enum AlertRunStatus {
 export enum CertificateAlertResourceType {
   Application = "cert-manager.application",
   CertificateManager = "cert-manager",
-  Signer = "cert-manager.signer"
+  Signer = "cert-manager.signer",
+  CertificateAuthority = "cert-manager.certificate-authority"
 }
 
 export enum CertificateApplicationAlertEventType {
@@ -154,9 +163,14 @@ export enum SignerAlertEventType {
   CertificateExpiry = "cert-manager.signer.certificate.expiry"
 }
 
+export enum CaAlertEventType {
+  CertificateExpiry = "cert-manager.certificate-authority.certificate.expiry"
+}
+
 export type TCertificateAlertEventType =
   | CertificateApplicationAlertEventType
-  | SignerAlertEventType;
+  | SignerAlertEventType
+  | CaAlertEventType;
 
 export enum CertificateManagerAlertEventType {
   Expiry = "cert-manager.certificate.expiry",
@@ -237,8 +251,10 @@ export const ALERT_CHANNEL_TYPE_LABELS: Record<AlertChannelType, string> = {
   [AlertChannelType.Email]: "Email",
   [AlertChannelType.SlackApp]: "Slack",
   [AlertChannelType.Slack]: "Slack",
+  [AlertChannelType.MicrosoftTeams]: "Microsoft Teams",
   [AlertChannelType.Webhook]: "Webhook",
-  [AlertChannelType.PagerDuty]: "PagerDuty"
+  [AlertChannelType.PagerDuty]: "PagerDuty",
+  [AlertChannelType.IncidentIo]: "incident.io"
 };
 
 export const MAX_SLACK_APP_CHANNELS = 20;
@@ -285,6 +301,7 @@ export type TAlert = {
     profileIds?: string[];
     sources?: CertSource[];
     signerIds?: string[];
+    caIds?: string[];
     scanTriggers?: SecretScanningScanTrigger[];
   } | null;
   enabled: boolean;
@@ -334,6 +351,7 @@ export type TTestAlertChannelDTO = {
   channelType: AlertChannelType;
   config?: Record<string, unknown>;
   recipients?: TAlertChannelRecipient[];
+  description?: string;
 };
 
 export type TTestAlertChannelResponse = {
@@ -351,7 +369,7 @@ export type TUpdateAlertDTO = {
   channels?: TAlertChannelInput[];
 };
 
-const normalizeWebhookUrl = (url?: string) => {
+export const normalizeWebhookUrl = (url?: string) => {
   try {
     return new URL(url ?? "").href;
   } catch {
@@ -387,8 +405,10 @@ export const channelFormSchema = z
       )
       .default([]),
     integrationKey: z.string().optional(),
+    token: z.string().optional(),
     workflowIntegrationId: z.string().optional(),
     slackChannels: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
+    sendOneEmailToAllRecipients: z.boolean().optional(),
     recipients: z
       .array(
         z.object({
@@ -403,6 +423,7 @@ export const channelFormSchema = z
     hasBasicPassword: z.boolean().optional(),
     hasAuthHeaderValue: z.boolean().optional(),
     hasIntegrationKey: z.boolean().optional(),
+    hasToken: z.boolean().optional(),
     savedUrl: z.string().optional(),
     savedChannel: z
       .object({
@@ -446,6 +467,7 @@ export const channelFormSchema = z
         }
         break;
       case AlertChannelType.Slack:
+      case AlertChannelType.MicrosoftTeams:
         if ((isNew || !channel.hasWebhookUrl) && !channel.webhookUrl) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
@@ -484,6 +506,22 @@ export const channelFormSchema = z
           });
         }
         break;
+      case AlertChannelType.IncidentIo:
+        if (!channel.url) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["url"],
+            message: "URL is required"
+          });
+        }
+        if ((isNew || !channel.hasToken || isWebhookUrlChanged(channel)) && !channel.token) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["token"],
+            message: "Token is required"
+          });
+        }
+        break;
       default:
         break;
     }
@@ -493,6 +531,12 @@ export type TChannelForm = z.infer<typeof channelFormSchema>;
 
 // The part of an alert form the shared channel fields read and write.
 export type TChannelsForm = { channels: TChannelForm[] };
+
+// The limit `POST /api/v1/alerts`, `PATCH /api/v1/alerts/:alertId` and the channel test all enforce.
+export const alertDescriptionFormSchema = z
+  .string()
+  .trim()
+  .max(1000, "Description must be 1,000 characters or fewer");
 
 const alertFormBaseSchema = z.object({
   name: z.string().min(1, "Name is required").max(255),

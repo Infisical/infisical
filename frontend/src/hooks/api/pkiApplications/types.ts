@@ -1,5 +1,6 @@
 import { CaType } from "@app/hooks/api/ca/enums";
 import { ScepChallengeType } from "@app/hooks/api/certificateProfiles/types";
+import { OrderByDirection } from "@app/hooks/api/generic/types";
 
 /**
  * Mirror of backend's `ApplicationPermissionSub` for type-safe `permission.can(...)` checks
@@ -27,6 +28,7 @@ export enum PkiApplicationResourceActions {
   Create = "create",
   List = "list",
   RequestRevocation = "request-revocation",
+  RequestDeletion = "request-deletion",
   ReadPrivateKey = "read-private-key",
   Import = "import",
   SyncCertificates = "sync-certificates",
@@ -56,6 +58,7 @@ export type TPkiApplicationListItem = TPkiApplication & {
   profileCount: number;
   memberCount: number;
   certificateCount: number;
+  isMember: boolean;
 };
 
 export type TPkiApplicationProfile = {
@@ -172,6 +175,7 @@ export type TPkiApplicationEnrollmentState = {
   microsoftAutoenrollmentOtherProfiles: TMicrosoftAutoenrollmentOtherProfile[];
   caType: CaType;
   microsoftAutoenrollmentUnsupportedReason: string | null;
+  scepUnsupportedReason: string | null;
   estConfigured: boolean;
   acmeConfigured: boolean;
   scepConfigured: boolean;
@@ -226,11 +230,22 @@ export type TRemovePkiApplicationMemberDTO = {
   memberId: string;
 };
 
+export enum PkiApplicationOrderBy {
+  Name = "name",
+  ProfileCount = "profileCount",
+  MemberCount = "memberCount",
+  CertificateCount = "certificateCount",
+  CreatedAt = "createdAt"
+}
+
 export type TListPkiApplicationsParams = {
   search?: string;
   limit?: number;
   offset?: number;
+  orderBy?: PkiApplicationOrderBy;
+  orderDirection?: OrderByDirection;
   applicationIds?: string[];
+  isMember?: boolean;
 };
 
 export type TListPkiApplicationsResponse = {

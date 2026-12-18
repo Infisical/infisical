@@ -1,14 +1,8 @@
 /* eslint-disable no-continue */
 /* eslint-disable no-await-in-loop */
 import { TCertificateSyncs } from "@app/db/schemas";
-import {
-  createChefDataBagItem,
-  listChefDataBagItems,
-  removeChefDataBagItem,
-  updateChefDataBagItem
-} from "@app/ee/services/app-connections/chef";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
+import { ChefClient } from "@app/domains/domains";
+import { TGatewayConnectionService, TGatewayRoutingService } from "@app/domains/platform/gateway/ce/module";
 import { TChefDataBagItemContent } from "@app/ee/services/secret-sync/chef";
 import { logger } from "@app/lib/logger";
 import { TCertificateSyncDALFactory } from "@app/services/certificate-sync/certificate-sync-dal";
@@ -76,19 +70,19 @@ type TChefPkiSyncFactoryDeps = {
     | "findExternalIdentifiersInUse"
     | "claimExternalIdentifier"
   >;
-  gatewayV2Service?: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService?: Pick<TGatewayPoolServiceFactory, "resolveEffectiveGatewayId">;
+  gatewayConnectionService?: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
 };
 
 export const chefPkiSyncFactory = ({
   certificateDAL,
   certificateSyncDAL,
-  gatewayV2Service,
-  gatewayPoolService
+  gatewayConnectionService,
+  gatewayRoutingService
 }: TChefPkiSyncFactoryDeps) => {
   const $resolveGateway = async (pkiSync: TChefPkiSyncWithCredentials): Promise<string | null> => {
-    return gatewayPoolService
-      ? gatewayPoolService.resolveEffectiveGatewayId({
+    return gatewayRoutingService
+      ? gatewayRoutingService.resolveEffectiveGatewayId({
           gatewayId: pkiSync.connection.gatewayId,
           gatewayPoolId: pkiSync.connection.gatewayPoolId
         })
@@ -108,14 +102,13 @@ export const chefPkiSyncFactory = ({
 
     const dataBagItems = await withRateLimitRetry(
       () =>
-        listChefDataBagItems(
+        new ChefClient(
           {
             credentials: { serverUrl, userName, privateKey, orgName },
             gatewayId
           },
-          dataBagName,
-          gatewayV2Service
-        ),
+          gatewayConnectionService
+        ).listDataBagItems(dataBagName),
       {
         operation: "list-chef-data-bag-items",
         syncId
@@ -306,19 +299,14 @@ export const chefPkiSyncFactory = ({
         if (itemExists) {
           await withRateLimitRetry(
             () =>
-              updateChefDataBagItem(
-                {
-                  serverUrl,
-                  userName,
-                  privateKey,
-                  orgName,
-                  dataBagName,
-                  dataBagItemName: targetItemName,
-                  data: chefDataBagItem as unknown as TChefDataBagItemContent,
-                  gatewayId: effectiveGatewayId
-                },
-                gatewayV2Service
-              ),
+              new ChefClient(
+                { credentials: { serverUrl, userName, privateKey, orgName }, gatewayId: effectiveGatewayId },
+                gatewayConnectionService
+              ).updateDataBagItem({
+                dataBagName,
+                dataBagItemName: targetItemName,
+                data: chefDataBagItem as unknown as TChefDataBagItemContent
+              }),
             {
               operation: "update-chef-data-bag-item",
               syncId: pkiSync.id
@@ -327,18 +315,13 @@ export const chefPkiSyncFactory = ({
         } else {
           await withRateLimitRetry(
             () =>
-              createChefDataBagItem(
-                {
-                  serverUrl,
-                  userName,
-                  privateKey,
-                  orgName,
-                  dataBagName,
-                  data: chefDataBagItem as unknown as TChefDataBagItemContent,
-                  gatewayId: effectiveGatewayId
-                },
-                gatewayV2Service
-              ),
+              new ChefClient(
+                { credentials: { serverUrl, userName, privateKey, orgName }, gatewayId: effectiveGatewayId },
+                gatewayConnectionService
+              ).createDataBagItem({
+                dataBagName,
+                data: chefDataBagItem as unknown as TChefDataBagItemContent
+              }),
             {
               operation: "create-chef-data-bag-item",
               syncId: pkiSync.id
@@ -402,18 +385,10 @@ export const chefPkiSyncFactory = ({
           try {
             await withRateLimitRetry(
               () =>
-                removeChefDataBagItem(
-                  {
-                    serverUrl,
-                    userName,
-                    privateKey,
-                    orgName,
-                    dataBagName,
-                    dataBagItemName: itemName,
-                    gatewayId: effectiveGatewayId
-                  },
-                  gatewayV2Service
-                ),
+                new ChefClient(
+                  { credentials: { serverUrl, userName, privateKey, orgName }, gatewayId: effectiveGatewayId },
+                  gatewayConnectionService
+                ).removeDataBagItem({ dataBagName, dataBagItemName: itemName }),
               {
                 operation: "remove-chef-data-bag-item",
                 syncId: pkiSync.id
@@ -604,18 +579,10 @@ export const chefPkiSyncFactory = ({
       try {
         await withRateLimitRetry(
           () =>
-            removeChefDataBagItem(
-              {
-                serverUrl,
-                userName,
-                privateKey,
-                orgName,
-                dataBagName,
-                dataBagItemName: itemName,
-                gatewayId: effectiveGatewayId
-              },
-              gatewayV2Service
-            ),
+            new ChefClient(
+              { credentials: { serverUrl, userName, privateKey, orgName }, gatewayId: effectiveGatewayId },
+              gatewayConnectionService
+            ).removeDataBagItem({ dataBagName, dataBagItemName: itemName }),
           {
             operation: "remove-chef-data-bag-item",
             syncId: sync.id

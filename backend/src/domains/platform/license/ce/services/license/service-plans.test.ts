@@ -57,7 +57,7 @@ describe("LicenseService.getPlan", () => {
     expect(await queuedDimensions(queue)).toEqual([]);
   });
 
-  test("should name the root org to the License Server when fetching a sub-org's plan", async () => {
+  test("should send only the root org's id to the License Server when fetching a sub-org's plan", async () => {
     // Setup
     const { licenseService, licenseServer } = await buildLicense();
 
@@ -65,7 +65,7 @@ describe("LicenseService.getPlan", () => {
     await licenseService.getPlan(SUB_ORG_ID);
 
     // Assert
-    expect(licenseServer.fetchedOrgs).toEqual([{ id: ROOT.id, name: `org ${ROOT.id}`, slug: `org-${ROOT.id}` }]);
+    expect(licenseServer.fetchedOrgs).toEqual([{ id: ROOT.id }]);
   });
 
   test("should return the instance's plan on self-hosted without touching the key store", async () => {
@@ -268,11 +268,11 @@ describe("LicenseService.getPlan", () => {
     expect(await keyStore.getItem(`infisical-cloud-plan-${ROOT.id}`)).toBe(cachedPlan);
   });
 
-  test("should serve the free plan uncached when reading the org's name fails on a cache miss", async () => {
+  test("should serve the free plan uncached when resolving the root org fails on a cache miss", async () => {
     // Setup
     const { licenseService, licenseServer, keyStore } = await buildLicense({
       organizations: {
-        findOrganization: async () => {
+        findRootOrgId: async () => {
           throw new Error("replica timeout");
         }
       }
@@ -353,7 +353,7 @@ describe("LicenseService.refreshPlan", () => {
     // Setup
     const { licenseService, licenseServer } = await buildLicense({
       organizations: {
-        findOrganization: async () => {
+        findRootOrgId: async () => {
           throw new Error("replica timeout");
         }
       }
@@ -505,6 +505,37 @@ describe("LicenseService.refreshInstanceEntitlements", () => {
 
     // Assert
     await expect(result).rejects.toThrow("License Server unreachable");
+    expect(licenseService.getInstanceEntitlements().plan().slug).toBe("enterprise");
+  });
+});
+
+describe("LicenseService.bindInstanceLicense", () => {
+  test("should exchange the key again and serve the refreshed license", async () => {
+    // Setup
+    const licenseServer = selfHostedLicenseServer();
+    licenseServer.online = true;
+    const { licenseService } = await buildLicense({ licenseServer });
+    licenseServer.instance = { ...licenseServer.instance, features: { ...enterprisePlan(), slug: "pro" } };
+
+    // Action
+    await licenseService.bindInstanceLicense();
+
+    // Assert
+    expect(licenseServer.renewedTokens).toBe(1);
+    expect(licenseService.getInstanceEntitlements().plan().slug).toBe("pro");
+  });
+
+  test("should not throw and keep the current license when the License Server fails", async () => {
+    // Setup
+    const licenseServer = selfHostedLicenseServer();
+    licenseServer.online = true;
+    const { licenseService } = await buildLicense({ licenseServer });
+    licenseServer.refreshFailure = new Error("License Server unreachable");
+
+    // Action
+    await licenseService.bindInstanceLicense();
+
+    // Assert
     expect(licenseService.getInstanceEntitlements().plan().slug).toBe("enterprise");
   });
 });

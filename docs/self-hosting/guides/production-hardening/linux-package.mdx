@@ -1,0 +1,180 @@
+---
+title: "Harden a Linux package deployment"
+sidebarTitle: "Linux package"
+description: "Harden an Infisical Linux package deployment for production."
+---
+
+Apply the [recommendations for all deployments](/self-hosting/guides/production-hardening) first, then the ones on this page.
+
+## Built-in security features
+
+The [Infisical Linux package](/self-hosting/deployment-options/native/linux-package/installation), which you manage with `infisical-ctl`, includes these protections:
+
+- **Privilege dropping:** `chpst` runs the application as the dedicated `infisical` user, not `root`
+- **Service supervision:** `runsvdir` supervises the services and restarts them when they stop
+- **Standard directories:** Application files, data, and logs live in `/opt/infisical-core`, `/var/opt/infisical-core`, and `/var/log/infisical-core`
+
+## systemd hardening
+
+The package ships a systemd unit, `infisical-runsvdir.service`, that starts `runsvdir`. Harden it with a drop-in override, which leaves the original unit file unchanged:
+
+```bash
+sudo systemctl edit infisical-runsvdir.service
+```
+
+Add this content to the override file:
+
+```ini /etc/systemd/system/infisical-runsvdir.service.d/override.conf expandable
+[Service]
+RestartSec=10
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+
+# Read-only filesystem except for these paths
+ProtectSystem=strict
+ReadWritePaths=/opt/infisical-core
+ReadWritePaths=/var/opt/infisical-core
+ReadWritePaths=/var/log/infisical-core
+
+RuntimeDirectory=infisical-core
+
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+# No core dumps
+LimitCORE=0
+
+# No swap for this service
+MemorySwapMax=0
+```
+
+Reload systemd and restart the service:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl restart infisical-runsvdir.service
+```
+
+<Warning>
+  Don't set `User=` or `Group=` in the override. The package drops privileges to the `infisical` user with `chpst`, and these settings conflict with it and break the service.
+</Warning>
+
+<Warning>
+  Don't set `ProtectKernelTunables=true`. The `runsvdir-start` script adjusts `/proc/sys/fs/file-max` at startup, and this setting makes `/proc/sys` read-only. The service may still start, but it logs warnings and may perform worse.
+</Warning>
+
+## Configuration security
+
+Restrict access to `infisical.rb`, which holds credentials:
+
+```bash
+sudo chmod 600 /etc/infisical/infisical.rb
+sudo chown root:root /etc/infisical/infisical.rb
+```
+
+Use strong keys and encrypted connections in the configuration:
+
+```ruby /etc/infisical/infisical.rb
+# Generate with: openssl rand -base64 32
+infisical_core['ENCRYPTION_KEY'] = '<secure-random-base64-key>'
+
+# Generate with: openssl rand -base64 32
+infisical_core['AUTH_SECRET'] = '<secure-random-base64-key>'
+
+infisical_core['DB_CONNECTION_URI'] = 'postgres://user:pass@host:5432/db?sslmode=require'
+
+# TLS for Redis, if your Redis deployment supports it
+infisical_core['REDIS_URL'] = 'rediss://user:password@redis:6380'
+```
+
+Apply the configuration changes:
+
+```bash
+infisical-ctl reconfigure
+```
+
+## File permissions
+
+Set the ownership and permissions of the Infisical directories:
+
+```bash
+sudo chown -R root:root /opt/infisical-core
+sudo chmod 755 /opt/infisical-core
+
+sudo chown -R infisical:infisical /var/opt/infisical-core
+sudo chmod 750 /var/opt/infisical-core
+
+sudo chown -R infisical:infisical /var/log/infisical-core
+sudo chmod 750 /var/log/infisical-core
+```
+
+## System security
+
+Turn off swap, so sensitive data isn't written to disk:
+
+```bash
+sudo swapoff -a
+
+# Keep swap off after a reboot
+sudo sed -i '/swap/d' /etc/fstab
+```
+
+Turn off core dumps, which can expose encryption keys:
+
+```bash
+echo "* hard core 0" | sudo tee -a /etc/security/limits.conf
+ulimit -c 0
+```
+
+Synchronize the system clock, which JWT validation and audit log timestamps depend on. Most distributions turn on `systemd-timesyncd` by default, but you can use `chrony` or `ntpd` instead:
+
+```bash
+timedatectl status
+sudo systemctl enable --now systemd-timesyncd
+```
+
+## Network security
+
+Configure the host firewall:
+
+```bash
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+
+sudo ufw allow 8080/tcp
+
+# Only if Infisical terminates TLS
+sudo ufw allow 443/tcp
+
+sudo ufw --force enable
+```
+
+## Health monitoring
+
+Check the service's health and logs with `infisical-ctl`:
+
+```bash
+infisical-ctl status
+infisical-ctl tail
+```
+
+## Maintenance
+
+Watch the [Infisical releases](https://github.com/Infisical/infisical/releases) for new package versions, and update with your package manager:
+
+```bash
+# Debian and Ubuntu
+sudo apt-get update && sudo apt-get install --only-upgrade infisical-core
+
+# RHEL, CentOS, and Amazon Linux
+sudo yum update infisical-core
+```
+
+Then apply the new version:
+
+```bash
+infisical-ctl reconfigure
+```

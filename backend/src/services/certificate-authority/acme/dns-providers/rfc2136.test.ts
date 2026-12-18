@@ -45,21 +45,26 @@ vi.mock("@app/lib/delay", () => ({
 vi.mock("@app/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }));
-vi.mock("@app/services/app-connection/rfc2136", () => ({
-  getRfc2136ErrorMessage: (error: Error) => error.message,
-  executeWithRfc2136Client: (_connection: unknown, _deps: unknown, operation: (client: unknown) => Promise<unknown>) =>
-    operation({
-      findZone: vi.fn(),
-      updateTxtRecord: vi.fn().mockResolvedValue(undefined),
-      queryTxtRecord: queryTxtRecordMock
-    })
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
+  rfc2136ErrorMessage: (error: Error) => error.message
 }));
 
 // eslint-disable-next-line import/first
-import { TRfc2136Connection } from "@app/services/app-connection/rfc2136";
+import { Rfc2136Client, TRfc2136Connection } from "@app/domains/platform/app-connections/ce/module";
+// eslint-disable-next-line import/first
+import { TDnsUpdateClient } from "@app/lib/dns-update";
 
 // eslint-disable-next-line import/first
 import { rfc2136InsertTxtRecord, waitForPublicNameservers } from "./rfc2136";
+
+vi.spyOn(Rfc2136Client.prototype, "execute").mockImplementation((operation) =>
+  operation({
+    findZone: vi.fn(),
+    updateTxtRecord: vi.fn().mockResolvedValue(undefined),
+    queryTxtRecord: queryTxtRecordMock
+  } as unknown as TDnsUpdateClient)
+);
 
 const connection = { credentials: { host: "10.0.0.53", tsigSecret: "c2VjcmV0" } } as TRfc2136Connection;
 const deps = {} as Parameters<typeof rfc2136InsertTxtRecord>[4];
@@ -135,7 +140,7 @@ describe("rfc2136 public nameserver check", () => {
     resolveTxtByServer.set("45.33.10.2", missing);
 
     await expect(waitForPublicNameservers("corp.com", NAME, "token")).rejects.toThrow(
-      "Nameserver 'ns2.corp.com' still doesn't serve the challenge record"
+      "Nameserver 'ns2.corp.com' still doesn't serve the TXT record"
     );
   });
 
@@ -209,7 +214,7 @@ describe("rfc2136 public nameserver check", () => {
     resolveTxtByServer.set("45.33.10.1", missing);
 
     await expect(rfc2136InsertTxtRecord(connection, "corp.com", NAME, "token", deps)).rejects.toThrow(
-      "Nameserver 'ns1.corp.com' still doesn't serve the challenge record"
+      "Nameserver 'ns1.corp.com' still doesn't serve the TXT record"
     );
     expect(dnsMock.promises.resolveNs).toHaveBeenCalledWith("corp.com");
   });

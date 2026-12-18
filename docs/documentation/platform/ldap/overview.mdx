@@ -29,6 +29,8 @@ LDAP providers:
 
 Read the general instructions for configuring LDAP [here](/documentation/platform/ldap/general).
 
+After you set up LDAP, you can [enforce SSO](/documentation/platform/sso/overview#sso-enforcement) so members can only log in to your organization through LDAP.
+
 If the documentation for your required identity provider isn't shown in the list above, please reach out to [support@infisical.com](mailto:support@infisical.com) for assistance.
 
 ## FAQ
@@ -40,6 +42,8 @@ If the documentation for your required identity provider isn't shown in the list
     email spoofing. Accordingly, Infisical creates a new user for anyone provisioned
     through an external identity provider and requires an additional email
     verification step upon their first login.
+
+    To skip this step for one organization, [enforce SSO](/documentation/platform/sso/overview#sso-enforcement) with LDAP. Enforcement requires a [verified email domain](/documentation/platform/email-domain), so the domain and your directory are already authoritative for that email.
 
     On a self-hosted instance, a server admin can skip this step by enabling **Trust LDAP emails** in the
     [Server Admin Console](/documentation/platform/admin-panel/server-admin#trust-ldap-emails). This applies to

@@ -5,6 +5,7 @@ import { SlackAppCredentials } from "./slack-app-credentials";
 export type TEncryptedSlackCredentialsRecord = {
   encryptedSlackClientId?: Buffer | null;
   encryptedSlackClientSecret?: Buffer | null;
+  encryptedSlackSigningSecret?: Buffer | null;
 };
 
 export class EncryptedSlackCredentials extends EncryptedCredentials {
@@ -12,7 +13,8 @@ export class EncryptedSlackCredentials extends EncryptedCredentials {
 
   private constructor(
     private readonly clientId: Buffer | null,
-    private readonly clientSecret: Buffer | null
+    private readonly clientSecret: Buffer | null,
+    private readonly signingSecret: Buffer | null
   ) {
     super();
   }
@@ -20,26 +22,36 @@ export class EncryptedSlackCredentials extends EncryptedCredentials {
   static restore(record: TEncryptedSlackCredentialsRecord): EncryptedSlackCredentials {
     return new EncryptedSlackCredentials(
       record.encryptedSlackClientId ?? null,
-      record.encryptedSlackClientSecret ?? null
+      record.encryptedSlackClientSecret ?? null,
+      record.encryptedSlackSigningSecret ?? null
     );
   }
 
   // Values left undefined stay as they are.
-  change(input: { clientId?: string; clientSecret?: string }, encrypt: TEncrypt): EncryptedSlackCredentials {
+  change(
+    input: { clientId?: string; clientSecret?: string; signingSecret?: string },
+    encrypt: TEncrypt
+  ): EncryptedSlackCredentials {
     return new EncryptedSlackCredentials(
       this.encryptIfGiven("Slack client ID", input.clientId, this.clientId, encrypt),
-      this.encryptIfGiven("Slack client secret", input.clientSecret, this.clientSecret, encrypt)
+      this.encryptIfGiven("Slack client secret", input.clientSecret, this.clientSecret, encrypt),
+      this.encryptIfGiven("Slack signing secret", input.signingSecret, this.signingSecret, encrypt)
     );
   }
 
   decrypt(decrypt: TDecrypt): SlackAppCredentials {
     return SlackAppCredentials.restore({
       clientId: EncryptedCredentials.decryptText(this.clientId, decrypt),
-      clientSecret: EncryptedCredentials.decryptText(this.clientSecret, decrypt)
+      clientSecret: EncryptedCredentials.decryptText(this.clientSecret, decrypt),
+      signingSecret: EncryptedCredentials.decryptText(this.signingSecret, decrypt)
     });
   }
 
   toJSON(): Required<TEncryptedSlackCredentialsRecord> {
-    return { encryptedSlackClientId: this.clientId, encryptedSlackClientSecret: this.clientSecret };
+    return {
+      encryptedSlackClientId: this.clientId,
+      encryptedSlackClientSecret: this.clientSecret,
+      encryptedSlackSigningSecret: this.signingSecret
+    };
   }
 }

@@ -1,0 +1,46 @@
+---
+title: "Encrypt data"
+description: "Encrypt data with a KMS key from the Rust SDK."
+---
+
+`client.kms().encrypt()` encrypts data with an encryption key in a [KMS](/documentation/platform/kms/overview) project.
+
+The data must be encoded in base64. To encode text, call `infisical::encode_base64`.
+
+## Parameters
+
+Pass the required parameters to `EncryptRequest::builder()`.
+
+<ResponseField name="key_id" type="impl Into<String>" required>
+  The ID of an encryption key.
+</ResponseField>
+
+<ResponseField name="plaintext" type="impl Into<String>" required>
+  The data to encrypt, encoded in base64.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="ciphertext" type="String">
+  The encrypted data, which [`decrypt`](/sdks/languages/rust/kms/decrypt) takes.
+</ResponseField>
+
+<RequestExample>
+
+```rust Basic
+use infisical::encode_base64;
+use infisical::kms::EncryptRequest;
+
+let request = EncryptRequest::builder("<key-id>", encode_base64("4111 1111 1111 1111")).build();
+let ciphertext = client.kms().encrypt(request).await?;
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+"bW9jay1jaXBoZXJ0ZXh0LWJ5dGVzLWZvci1kb2NzLWV4YW1wbGU="
+```
+
+</ResponseExample>

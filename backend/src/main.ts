@@ -93,7 +93,7 @@ const run = async () => {
     envConfig
   });
 
-  const bootstrap = await bootstrapCheck({ db });
+  const bootstrap = await bootstrapCheck({ db, smtp });
 
   // eslint-disable-next-line
   process.on("SIGINT", async () => {

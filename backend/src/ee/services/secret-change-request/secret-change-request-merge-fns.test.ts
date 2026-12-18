@@ -198,7 +198,7 @@ describe("notifySecretApprovalBypass", () => {
           { id: "user-3", email: "eve@example.com" }
         ])
       },
-      notificationService: { createUserNotifications: vi.fn().mockResolvedValue(undefined) },
+      inAppNotificationService: { createUserNotifications: vi.fn().mockResolvedValue(undefined) },
       smtpService: { sendMail: vi.fn().mockResolvedValue(undefined) }
     };
     const fns = secretApprovalRequestMergeFnsFactory(
@@ -224,7 +224,7 @@ describe("notifySecretApprovalBypass", () => {
     expect(deps.smtpService.sendMail).toHaveBeenCalledWith(
       expect.objectContaining({ recipients: ["bob@example.com", "eve@example.com"] })
     );
-    expect(deps.notificationService.createUserNotifications).toHaveBeenCalledWith([
+    expect(deps.inAppNotificationService.createUserNotifications).toHaveBeenCalledWith([
       expect.objectContaining({ userId: "user-2" }),
       expect.objectContaining({ userId: "user-3" })
     ]);

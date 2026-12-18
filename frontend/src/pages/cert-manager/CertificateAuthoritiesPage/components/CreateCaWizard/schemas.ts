@@ -6,12 +6,11 @@ import {
   MAX_INTERNAL_CA_DISTRIBUTION_POINT_URLS
 } from "@app/hooks/api/ca";
 import { InternalCaType } from "@app/hooks/api/ca/enums";
+import { isKeyAlgorithmSupportedByKeySource } from "@app/hooks/api/ca/keyAlgorithms";
 import { CertKeyAlgorithm } from "@app/hooks/api/certificates/enums";
 import { CertKeySource } from "@app/hooks/api/signers";
 import { slugSchema } from "@app/lib/schemas";
 import { crlValidityDaysSchema } from "@app/pages/cert-manager/components/CrlValidityDaysField";
-
-import { isKeyAlgorithmSupportedByKeySource } from "./types";
 
 const isValidDate = (dateString: string) => !Number.isNaN(new Date(dateString).getTime());
 
@@ -49,6 +48,7 @@ export const caWizardSchema = z
   .object({
     name: slugSchema({ min: 1, max: 64, field: "Name" }),
     type: z.nativeEnum(InternalCaType).default(InternalCaType.ROOT),
+    hasDeleteProtection: z.boolean().default(false),
     organization: z.string().trim().default(""),
     ou: z.string().trim().default(""),
     country: z.string().trim().default(""),
@@ -59,7 +59,7 @@ export const caWizardSchema = z
     hsmConnectorId: z.string().uuid().optional().nullable(),
     appConnectionId: z.string().uuid().optional().nullable(),
     region: z.string().optional().nullable(),
-    keyAlgorithm: z.nativeEnum(CertKeyAlgorithm).default(CertKeyAlgorithm.ECDSA_P256),
+    keyAlgorithm: z.nativeEnum(CertKeyAlgorithm).default(CertKeyAlgorithm.ECDSA_P384),
     notAfter: z.string().trim().default(""),
     maxPathLength: z.string().default("-1"),
     isOcspEnabled: z.boolean().default(false),

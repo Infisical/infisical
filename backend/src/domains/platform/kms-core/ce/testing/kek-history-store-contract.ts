@@ -121,5 +121,40 @@ export const describeKekHistoryStoreContract = (name: string, setup: TSetup) => 
       await expect(result).rejects.toBeInstanceOf(DatabaseError);
       expect(await store.count()).toBe(1);
     });
+
+    test("should update the key name for all entries matching a label including retired ones", async () => {
+      // Setup
+      const { store } = await setup();
+      const first = KekHistoryEntry.create({
+        kekLabel: "reused",
+        kekName: "Initial",
+        activatedAt: new Date("2030-01-01T00:00:00.000Z")
+      });
+      first.retire(new Date("2030-02-01T00:00:00.000Z"));
+      const second = entry("reused", "2030-03-01T00:00:00.000Z");
+      const other = KekHistoryEntry.create({
+        kekLabel: "other",
+        kekName: "Untouched",
+        activatedAt: new Date("2030-04-01T00:00:00.000Z")
+      });
+      await store.insert(first);
+      await store.save(first);
+      await store.insert(second);
+      await store.insert(other);
+
+      // Action
+      const updated = await store.updateNameByLabel("reused", "Renamed");
+      const missing = await store.updateNameByLabel("missing", "Noop");
+      const rows = await store.findPage({ offset: 0, limit: 10 });
+
+      // Assert
+      expect(updated).toBe(2);
+      expect(missing).toBe(0);
+      expect(rows.map((row) => [row.kekLabel, row.kekName])).toEqual([
+        ["other", "Untouched"],
+        ["reused", "Renamed"],
+        ["reused", "Renamed"]
+      ]);
+    });
   });
 };

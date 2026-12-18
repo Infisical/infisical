@@ -149,6 +149,23 @@ Typography uses three intentional families:
 | Badge                   | `text-xs` (auto, via `Badge`)                                             | Never override                                                     |
 | Button                  | `text-sm` (md/sm/lg), `text-xs` (xs)                                      | Auto via `Button` sizing                                           |
 
+### v4 type families
+
+The v4 foundation (Cipher, `@infisical/cipher`) uses Archivo as the sans and
+Geist Mono as the mono, through its type role tokens. Mono is only for
+machine-readable values a person copies or compares character by character:
+secret keys, IDs and UUIDs, hashes, fingerprints, serials, IPs and hosts, paths,
+env var names, code and CLI snippets, key IDs, and optionally tabular numbers
+whose digits must align. Names people chose stay in the sans: project,
+organization, environment display name, role, group, identity, user, folder,
+key, certificate common name and connection names, including the crumbs,
+switcher options, titles and table primaries built from them. A slug takes mono
+only where it is shown or edited as the slug (a slug field, column or inline
+code reference), never as the display name. Never set a font family on html,
+body, `V4Scope`, the shell or a theme; reach mono only through a primitive's
+`mono` prop or the mono type role on a machine value. See
+rule/mono-machine-values and the `mono-named-entity` v4:lint check.
+
 On brand-forward surfaces, a short phrase may use the `text-highlight`
 utility to create the solid project-yellow text block. Keep the phrase short,
 use it as typographic emphasis rather than status or scope, and do not apply it
@@ -296,7 +313,7 @@ host component; don't override unless necessary.
 - **Forms inside Sheets/Dialog** — create / edit flows open in a Sheet or Dialog, never inline, never as a full-page route. **Pick by form size:** small forms (1–2 fields, e.g. "Add domain", "Rename") go in a centered `Dialog`; large or multi-step forms (multiple fields, scrollable detail, file uploads, wizard steps) go in a right-side `Sheet`. When in doubt, default to Dialog — Sheet is for cases where Dialog feels cramped.
 - **Authentication form stacks** — use `CardContent className="flex flex-col gap-4"` for the major vertical rhythm between fields, validation groups, and primary actions. Use a nested `flex flex-col gap-2` only for compact sets of equivalent actions such as social or SSO provider buttons. Use `FieldSeparator` between alternate authentication paths. Do not recreate sibling spacing with `mt-*`, `mb-*`, or `py-*`; keep a wrapper only when it owns animation, responsive visibility, conditional grouping, or tightly coupled control/error content.
 - **Spacing rhythm** — `gap-1.5` (intra-element), `gap-2 / gap-3` (adjacent elements), `p-4 / p-5` (section padding). Card = `p-5 gap-5`; Sheet header/footer = `p-4`.
-- **Sheet and Dialog footers** — actions sit right-aligned with the primary action last: `SheetFooter className="justify-end border-t"` (`DialogFooter` is right-aligned by default), then Cancel (`ghost`), then the primary button. Back navigation in a multi-step flow sits on the left with `mr-auto`, and wizard footers with status text on the left use `justify-between`. A single full-width action needs no alignment class.
+- **Sheet and Dialog footers** — actions sit right-aligned with the primary action last: `SheetFooter className="justify-end border-t"` (`DialogFooter` is right-aligned by default), then Cancel (`ghost`), then the primary button. Back to a previous step of a multi-step flow sits on the left with `mr-auto`, and wizard footers with status text on the left use `justify-between`. A destructive action such as Delete sits on the left too, never after the primary. Going back to the picker an item was chosen from (an app or provider list) is not a step: put a ghost chevron `IconButton` with an `aria-label` before the `SheetTitle` or `DialogTitle`, never a Back link in the body or footer. A single full-width action needs no alignment class.
 
 ## 6. Depth & Elevation
 
@@ -380,6 +397,10 @@ and the voice reflects that.
   "Could not rotate secret — token lacks `secrets:write` permission."
 - **Destructive confirmation** — name the resource and the consequence "Delete "API_KEY" — this cannot be undone."
 - **Success toasts** — past tense, specific: "Secret "API_KEY" created".
+- **Action feedback**: report what an action did (copied, saved, deleted, moved,
+  uploaded, or failed) with a toast, always. Never put it in a table footer or a
+  status line; those show only state that must stay visible, such as "Showing 5
+  of 120 after filter".
 
 ### Secrets & sensitive values
 

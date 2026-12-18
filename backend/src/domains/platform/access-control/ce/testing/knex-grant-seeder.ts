@@ -23,6 +23,13 @@ export class KnexGrantSeeder implements TGrantSeeder {
     resourceId,
     actor,
     isActive = true,
+    status,
+    lastLoginAuthMethod,
+    lastLoginTime,
+    inviteEmail,
+    lastInvitedAt,
+    createdAt,
+    updatedAt,
     roles = [{ role: "member" }]
   }: Parameters<TGrantSeeder["membership"]>[0]) {
     const [membership] = await this.db(TableName.Membership)
@@ -35,7 +42,14 @@ export class KnexGrantSeeder implements TGrantSeeder {
         actorUserId: "userId" in actor ? actor.userId : undefined,
         actorIdentityId: "identityId" in actor ? actor.identityId : undefined,
         actorGroupId: "groupId" in actor ? actor.groupId : undefined,
-        isActive
+        isActive,
+        status,
+        lastLoginAuthMethod,
+        lastLoginTime,
+        inviteEmail,
+        lastInvitedAt,
+        ...(createdAt ? ({ createdAt } as object) : {}),
+        ...(updatedAt ? ({ updatedAt } as object) : {})
       })
       .returning("*");
     const assignments = roles.length
@@ -69,17 +83,17 @@ export class KnexGrantSeeder implements TGrantSeeder {
     return row;
   }
 
-  async group({ orgId }: { orgId: string }) {
+  async group({ orgId, name, slug }: Parameters<TGrantSeeder["group"]>[0]) {
     const id = randomUUID();
     const [row] = await this.db(TableName.Groups)
-      .insert({ orgId, name: `group-${id}`, slug: `group-${id}` })
+      .insert({ orgId, name: name ?? `group-${id}`, slug: slug ?? `group-${id}` })
       .returning("*");
     return row;
   }
 
-  async groupMember({ groupId, ...actor }: { groupId: string } & TSeedActor) {
+  async groupMember({ groupId, isPending = false, ...actor }: { groupId: string; isPending?: boolean } & TSeedActor) {
     if ("userId" in actor) {
-      await this.db(TableName.UserGroupMembership).insert({ groupId, userId: actor.userId });
+      await this.db(TableName.UserGroupMembership).insert({ groupId, userId: actor.userId, isPending });
     } else {
       await this.db(TableName.IdentityGroupMembership).insert({ groupId, identityId: actor.identityId });
     }

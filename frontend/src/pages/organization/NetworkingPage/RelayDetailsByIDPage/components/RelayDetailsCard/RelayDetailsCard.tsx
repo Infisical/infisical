@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { CheckIcon, ClipboardListIcon, PencilIcon, TriangleAlertIcon } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { OrgPermissionCan } from "@app/components/permissions";
 import {
   Alert,
@@ -168,8 +168,8 @@ export const RelayDetailsCard = ({ relay }: { relay: TRelayWithAuthMethod }) => 
                 <span className="font-mono text-xs">{relay.id}</span>
                 <IconButton
                   aria-label="copy relay id"
-                  onClick={() => {
-                    navigator.clipboard.writeText(relay.id);
+                  onClick={async () => {
+                    if (!(await copyToClipboardOrNotify(relay.id))) return;
                     setCopyTextId("Copied");
                   }}
                   variant="ghost"

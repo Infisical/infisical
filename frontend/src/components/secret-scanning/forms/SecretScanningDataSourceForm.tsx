@@ -79,11 +79,11 @@ enum FormStep {
 const getDefaultConfig = (type: SecretScanningDataSource) => {
   switch (type) {
     case SecretScanningDataSource.GitHub:
-      return {};
+      return { isScanMergeCommitsEnabled: true };
     case SecretScanningDataSource.Bitbucket:
-      return { workspaceSlug: "" };
+      return { isScanMergeCommitsEnabled: true, workspaceSlug: "" };
     case SecretScanningDataSource.GitLab:
-      return { scope: GitLabDataSourceScope.Account };
+      return { isScanMergeCommitsEnabled: true, scope: GitLabDataSourceScope.Account };
     default:
       throw new Error(`Unhandled data source type: ${type}`);
   }
@@ -192,6 +192,7 @@ const getSteps = (type: SecretScanningDataSource, isEdit: boolean) => {
       fields: [
         "isHistoricalScanEnabled",
         "isScanNewCommitsEnabled",
+        "config.isScanMergeCommitsEnabled",
         "isDiscoveryEnabled"
       ] as TFormField[]
     },
@@ -597,7 +598,11 @@ const SecretScanningDataSourceFormContent = ({
           Step {stepIndex + 1} of {steps.length}
         </span>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={handleBack} isDisabled={isSubmitting}>
+          <Button
+            variant={step === firstStep ? "ghost" : "outline"}
+            onClick={handleBack}
+            isDisabled={isSubmitting}
+          >
             {step === firstStep ? "Cancel" : "Back"}
           </Button>
           {step !== FormStep.Provider && (

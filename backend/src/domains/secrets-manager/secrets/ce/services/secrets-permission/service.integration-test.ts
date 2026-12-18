@@ -2,12 +2,15 @@ import { randomUUID } from "node:crypto";
 
 import { AccessScope, ProjectMembershipRole, SecretFolderRole, TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { FakeActorAuditConfig } from "@app/domains/lib/actor-context/testing/fake-actor-audit-config";
 import { InMemoryKeyStore } from "@app/domains/lib/key-store/testing/in-memory-key-store";
 import { setupIntegration, TTenant } from "@app/domains/lib/testing/integration";
 import { accessControlServices } from "@app/domains/platform/access-control/ce/testing/access-control-services";
 import { KnexGrantSeeder } from "@app/domains/platform/access-control/ce/testing/knex-grant-seeder";
 import { ProjectPermissionSecretActions, ProjectPermissionSub } from "@app/domains/platform/projects/ce/module";
 import { buildProjectsModule } from "@app/domains/platform/projects/ce/testing/projects-module";
+import { FakeChatDeliveryService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-chat-delivery-service";
+import { FakeWorkflowIntegrationService } from "@app/domains/platform/workflow-integrations/ce/testing/fake-workflow-integration-service";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import type { TPrincipal } from "@app/lib/auth/principal";
 
@@ -29,10 +32,14 @@ describe("SecretsPermissionService.getSecretsPermission", () => {
       ...accessControlServices(h.db),
       projectPermissionService: buildProjectsModule(h.db).projectPermissionService,
       projectsService: buildProjectsModule(h.db).projectsService,
+      workflowIntegrationService: new FakeWorkflowIntegrationService(),
+      chatDeliveryService: new FakeChatDeliveryService(),
+      siteUrl: undefined,
       cacheMarkerTtlSeconds: 0
     }).secretsPermissionService;
 
   const actorIn = (tenant: TTenant, principal: TPrincipal): TActorContext => ({
+    audit: new FakeActorAuditConfig(),
     principal,
     org: {
       id: tenant.org.id,
@@ -108,7 +115,12 @@ describe("SecretsPermissionService.getSecretsPermission", () => {
         projectId: tenant.project.id
       })
       .returning("*");
-    const principal: TPrincipal = { type: ActorType.SERVICE, id: token.id, projectId: tenant.project.id };
+    const principal: TPrincipal = {
+      type: ActorType.SERVICE,
+      id: token.id,
+      name: "token",
+      projectId: tenant.project.id
+    };
 
     // Action
     const { permission } = await build().getSecretsPermission({
@@ -136,6 +148,9 @@ describe("SecretsPermissionService.getProjectMemberPermissions", () => {
       ...accessControlServices(h.db),
       projectPermissionService: buildProjectsModule(h.db).projectPermissionService,
       projectsService: buildProjectsModule(h.db).projectsService,
+      workflowIntegrationService: new FakeWorkflowIntegrationService(),
+      chatDeliveryService: new FakeChatDeliveryService(),
+      siteUrl: undefined,
       cacheMarkerTtlSeconds: 0
     }).secretsPermissionService;
 

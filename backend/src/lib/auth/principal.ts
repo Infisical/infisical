@@ -41,6 +41,8 @@ export type TIdentityPrincipal = {
 export type TServiceTokenPrincipal = {
   type: ActorType.SERVICE;
   id: string;
+  // The token's name, which audit logs record.
+  name: string;
   projectId: string;
 };
 
@@ -68,6 +70,21 @@ export const delegatedOauthScopesOf = (principal: TPrincipal | undefined): strin
   delegatedOauthOf(principal)?.scopes;
 
 export const platformPrincipal = (): TPlatformPrincipal => ({ type: ActorType.PLATFORM, id: "platform" });
+
+// `sessionRootOrgId` only for a session an org's IdP issued (SAML, OIDC, LDAP).
+export const userPrincipal = (
+  user: { id: string; username: string; email?: string | null },
+  authMethod: AuthMethod,
+  sessionRootOrgId?: string
+): TUserPrincipal => ({
+  type: ActorType.USER,
+  id: user.id,
+  username: user.username,
+  email: user.email ?? null,
+  authMethod,
+  isSuperAdmin: false,
+  sessionRootOrgId
+});
 
 export const isUserPrincipal = (principal: TPrincipal): principal is TUserPrincipal =>
   principal.type === ActorType.USER;

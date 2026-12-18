@@ -26,13 +26,13 @@ func TestInternalCA_AuditLog(t *testing.T) {
 		name := "renamed-" + id.Short()
 
 		// Action
-		upd, err := tn.Admin.API.UpdateInternalCertificateAuthorityV1WithResponse(t.Context(), ca.ID.String(), api.UpdateInternalCertificateAuthorityV1JSONRequestBody{
+		upd, err := tn.Admin.API.UpdateInternalCertificateAuthorityV1WithResponse(t.Context(), ca.ID, api.UpdateInternalCertificateAuthorityV1JSONRequestBody{
 			Name:   &name,
 			Status: new(api.UpdateInternalCertificateAuthorityV1JSONBodyStatusDisabled),
 		})
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, upd.StatusCode(), "updating the CA: %s", apierr.Body(upd.Body))
-		del, err := tn.Admin.API.DeleteInternalCertificateAuthorityV1WithResponse(t.Context(), ca.ID.String())
+		del, err := tn.Admin.API.DeleteInternalCertificateAuthorityV1WithResponse(t.Context(), ca.ID)
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, del.StatusCode(), "deleting the CA: %s", apierr.Body(del.Body))
 

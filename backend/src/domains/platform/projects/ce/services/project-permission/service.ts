@@ -1,7 +1,14 @@
 import { PackRule, packRules } from "@casl/ability/extra";
 
 import { AccessScope, ProjectMembershipRole, ProjectType } from "@app/db/schemas";
-import { ActorContextMemo, roleHolderOf, TActorContext } from "@app/domains/lib/actor-context";
+import {
+  Actor,
+  ActorContextMemo,
+  TActorContext,
+  TActorRecord,
+  TPrincipalActor,
+  TPrincipalActorKind
+} from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
 import {
   ActorGrants,
@@ -9,7 +16,6 @@ import {
   Permission,
   RuleIdentity,
   TActorGrantsService,
-  TGrantActor,
   TGroupService,
   TRoleService
 } from "@app/domains/platform/access-control/ce/module";
@@ -66,19 +72,19 @@ export type TProjectPermissionService = {
   }): Promise<TProjectRolePermission[]>;
   // One permission per active role and privilege, with `{{identity.*}}` placeholders filled in.
   getGrantPermissions(input: {
-    actor: TGrantActor & { name: string };
+    actor: TActorRecord<TPrincipalActorKind> & { name: string };
     orgId: string;
     projectId: string;
   }): Promise<Permission<ProjectPermissionSet>[]>;
   // No folder grants here: those belong to Secrets, which adds them for its projects.
   getPermissionAuditSources(input: {
-    target: TGrantActor;
+    target: TPrincipalActor;
     orgId: string;
     projectId: string;
   }): Promise<{ sources: TProjectPermissionAuditSource[]; grants: ActorGrants }>;
 };
 
-type TLoadedAccess = { project: Project; grants: ActorGrants; grantActor: TGrantActor };
+type TLoadedAccess = { project: Project; grants: ActorGrants; grantActor: TPrincipalActor };
 
 export class ProjectPermissionService implements TProjectPermissionService {
   private readonly rolesByType: Map<ProjectType, TProjectRoles>;
@@ -109,7 +115,7 @@ export class ProjectPermissionService implements TProjectPermissionService {
   async getProjectAccess(input: TGetProjectPermissionInput): Promise<ProjectAccess> {
     const access = await this.findProjectAccess(input);
     if (access) return access;
-    const grantActor = roleHolderOf(input.actor.principal, { projectId: input.projectId });
+    const grantActor = Actor.fromPrincipal(input.actor.principal, { projectId: input.projectId });
     throw new PermissionDeniedError({
       name: "ProjectMembershipNotFound",
       message: `You are not a member of this project with ID ${input.projectId}. Please assign this ${grantActor.type} to the project with the appropriate permissions, then try again.`
@@ -118,7 +124,7 @@ export class ProjectPermissionService implements TProjectPermissionService {
 
   async findProjectAccess({ actor, projectId, type }: TGetProjectPermissionInput): Promise<ProjectAccess | null> {
     const { principal } = actor;
-    const grantActor = roleHolderOf(principal, { projectId });
+    const grantActor = Actor.fromPrincipal(principal, { projectId });
     const { project, grants } = await this.memo.getOrCompute(actor, projectId, async () => {
       const loaded = await this.projectCache.getOrLoad({
         projectId,
@@ -188,14 +194,14 @@ export class ProjectPermissionService implements TProjectPermissionService {
     orgId,
     projectId
   }: {
-    actor: TGrantActor & { name: string };
+    actor: TActorRecord<TPrincipalActorKind> & { name: string };
     orgId: string;
     projectId: string;
   }): Promise<Permission<ProjectPermissionSet>[]> {
     const [project, grants] = await Promise.all([
       this.projectStore.findById(projectId),
       this.actorGrantsService.getActorGrants({
-        actor: { type: actor.type, id: actor.id },
+        actor: Actor.restore({ type: actor.type, id: actor.id }),
         scope: { scope: AccessScope.Project, orgId, projectId }
       })
     ]);
@@ -223,7 +229,7 @@ export class ProjectPermissionService implements TProjectPermissionService {
     orgId,
     projectId
   }: {
-    target: TGrantActor;
+    target: TPrincipalActor;
     orgId: string;
     projectId: string;
   }): Promise<{ sources: TProjectPermissionAuditSource[]; grants: ActorGrants }> {
@@ -285,7 +291,7 @@ export class ProjectPermissionService implements TProjectPermissionService {
     grants
   }: {
     principal: TPrincipal;
-    grantActor: TGrantActor;
+    grantActor: TPrincipalActor;
     grants: ActorGrants;
   }): RuleIdentity {
     const isPrincipal = principal.id === grantActor.id;

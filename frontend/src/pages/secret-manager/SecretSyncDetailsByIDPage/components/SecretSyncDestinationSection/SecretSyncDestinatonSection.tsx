@@ -12,6 +12,7 @@ import { AzureDevOpsSyncDestinationSection } from "./AzureDevOpsSyncDestinationS
 import { AzureEntraIdScimSyncDestinationSection } from "./AzureEntraIdScimSyncDestinationSection";
 import { AzureKeyVaultSyncDestinationSection } from "./AzureKeyVaultSyncDestinationSection";
 import { BitbucketSyncDestinationSection } from "./BitbucketSyncDestinationSection";
+import { BuildkiteSyncDestinationSection } from "./BuildkiteSyncDestinationSection";
 import { CamundaSyncDestinationSection } from "./CamundaSyncDestinationSection";
 import { ChecklySyncDestinationSection } from "./ChecklySyncDestinationSection";
 import { ChefSyncDestinationSection } from "./ChefSyncDestinationSection";
@@ -240,6 +241,9 @@ export const SecretSyncDestinationSection = ({ secretSync }: Props) => {
       break;
     case SecretSync.Coolify:
       DestinationComponents = <CoolifySyncDestinationSection secretSync={secretSync} />;
+      break;
+    case SecretSync.Buildkite:
+      DestinationComponents = <BuildkiteSyncDestinationSection secretSync={secretSync} />;
       break;
     default:
       throw new Error(`Unhandled Destination Section components: ${destination}`);

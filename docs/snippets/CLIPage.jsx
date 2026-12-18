@@ -113,7 +113,9 @@ export const CLIPage = ({ title, description, movedAnchors = {}, children }) => 
           if (hashNow) window.history.replaceState(window.history.state, "", window.location.pathname);
           return;
         }
-        if (hashNow !== reached && !hashNow.startsWith(`${reached}--`)) {
+        const hashTarget = hashNow ? document.getElementById(hashNow) : null;
+        const hashInReached = hashTarget && hashTarget.closest("[data-cli-command]") === document.getElementById(reached);
+        if (hashNow !== reached && !hashNow.startsWith(`${reached}--`) && !hashInReached) {
           window.history.replaceState(window.history.state, "", `#${reached}`);
         }
       });
@@ -135,6 +137,25 @@ export const CLIPage = ({ title, description, movedAnchors = {}, children }) => 
       el.scrollIntoView({ block: el.classList.contains("cli-row") ? "center" : "start" });
     };
     window.addEventListener("hashchange", onHashChange);
+
+    // Mintlify's router takes in-page links and lands only on headings it gave an id, which it
+    // never does inside a command, so a link to a section heading in a command's text needs this.
+    // Commands, flags and rows keep their own handling in CLICommand.
+    const onLinkClick = (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target.closest("a[href]");
+      const match = link ? link.getAttribute("href").match(/^(?:\/cli\/reference)?#(.+)$/) : null;
+      const el = match ? document.getElementById(decodeURIComponent(match[1])) : null;
+      if (!el || !root.contains(el) || el.matches("[data-cli-command], .cli-row")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      document.documentElement.dataset.cliJumpUntil = String(Date.now() + 1200);
+      pinned = el.closest("[data-cli-command]");
+      unpinEvents.forEach((type) => window.addEventListener(type, unpin, { passive: true }));
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      window.history.replaceState(window.history.state, "", `#${el.id}`);
+    };
+    root.addEventListener("click", onLinkClick, true);
     return () => {
       stopAligning();
       unpin();
@@ -142,6 +163,7 @@ export const CLIPage = ({ title, description, movedAnchors = {}, children }) => 
       clearTimeout(settle);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("hashchange", onHashChange);
+      root.removeEventListener("click", onLinkClick, true);
       window.dispatchEvent(new CustomEvent("cli-reference:active", { detail: { id: null } }));
     };
   }, []);

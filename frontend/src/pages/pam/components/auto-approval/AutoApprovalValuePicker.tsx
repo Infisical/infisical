@@ -4,18 +4,15 @@ import { useQuery } from "@tanstack/react-query";
 import { Combobox } from "@app/components/v3";
 import { useDebounce } from "@app/hooks";
 import {
-  approvalPolicyQuery,
-  ApprovalPolicyScope,
-  ApprovalPolicyType,
   AutoApprovalConstraintValue,
   TAutoApprovalCatalogConstraint,
   TAutoApprovalOption
 } from "@app/hooks/api/approvalPolicies";
 
+import { getAutoApprovalOptionsQuery, TAutoApprovalSource } from "./autoApprovalSource";
+
 type Props = {
-  policyType: ApprovalPolicyType;
-  scope: ApprovalPolicyScope;
-  scopeId: string;
+  source: TAutoApprovalSource;
   connectionId: string;
   subject: string;
   constraint: TAutoApprovalCatalogConstraint;
@@ -27,9 +24,7 @@ type Props = {
 };
 
 export const AutoApprovalValuePicker = ({
-  policyType,
-  scope,
-  scopeId,
+  source,
   connectionId,
   subject,
   constraint,
@@ -46,10 +41,7 @@ export const AutoApprovalValuePicker = ({
     isFetching,
     isError: isOptionsError
   } = useQuery({
-    ...approvalPolicyQuery.autoApprovalOptions({
-      policyType,
-      scope,
-      scopeId,
+    ...getAutoApprovalOptionsQuery(source, {
       connectionId,
       subject,
       constraint: constraint.id,
@@ -74,10 +66,7 @@ export const AutoApprovalValuePicker = ({
   // Saved values outside the first page of options get their labels from one extra lookup
   const unlabelled = values.filter((value) => !labels.has(value));
   const { data: savedOptions } = useQuery({
-    ...approvalPolicyQuery.autoApprovalOptions({
-      policyType,
-      scope,
-      scopeId,
+    ...getAutoApprovalOptionsQuery(source, {
       connectionId,
       subject,
       constraint: constraint.id,

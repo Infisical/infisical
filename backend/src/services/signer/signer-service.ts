@@ -12,7 +12,8 @@ import {
   TCertificates,
   TPkiSignerCertificateRevocations,
   TPkiSigners,
-  ProjectType
+  ProjectType,
+  TableName
 } from "@app/db/schemas";
 import {
   SignerPermissionActions,
@@ -22,8 +23,10 @@ import {
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TemporaryAccess } from "@app/domains/platform/access-control/ce/module";
+import { TInAppNotificationService, NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { TIdentityService } from "@app/domains/platform/machine-identities/ce/module";
 import {
   ProjectPermissionCodeSigningActions,
   ProjectPermissionSub,
@@ -45,12 +48,15 @@ import {
 } from "@app/lib/csr/pkcs11-algorithm-map";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, DatabaseError, ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
+import { groupBy } from "@app/lib/fn";
+import { fillActivityPeriods } from "@app/lib/knex/activity-periods";
 import { logger } from "@app/lib/logger";
+import { ResourceLimit } from "@app/lib/resource-limits";
+import { OrderByDirection } from "@app/lib/types";
 import { THsmConnectorServiceFactory } from "@app/services/hsm-connector/hsm-connector-service";
 import { lockAndAssertActiveOrgAccess } from "@app/services/org/org-access-fns";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
-import { findUsersWithOrgAccess } from "../alert/alert-principal-scope-fns";
 import {
   TApprovalPolicyDALFactory,
   TApprovalPolicyStepApproversDALFactory,
@@ -77,6 +83,7 @@ import {
   TCodeSigningGrantAttributes,
   TCodeSigningRequestData
 } from "../approval-policy/code-signing/code-signing-policy-types";
+import { assertCertManagerOrgResourceLimit } from "../cert-manager-instance/cert-manager-resource-limit-fns";
 import { assertAdcsRevocationReasonSupported } from "../certificate-authority/adcs/adcs-certificate-authority-fns";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority/certificate-authority-dal";
 import { CaCapability, CaStatus, CaType } from "../certificate-authority/certificate-authority-enums";
@@ -88,6 +95,12 @@ import {
 import { TDigiCertCertificateAuthorityFns } from "../certificate-authority/digicert/digicert-certificate-authority-fns";
 import { MAX_CS_VALIDITY_DAYS } from "../certificate-authority/digicert/digicert-code-signing-fns";
 import { TInternalCertificateAuthorityServiceFactory } from "../certificate-authority/internal/internal-certificate-authority-service";
+import {
+  attributeChangeToActor,
+  CertificateChangeVia,
+  toStoredCertificateChange,
+  TStoredCertificateChange
+} from "../certificate-common/certificate-change-attribution";
 import { DigiCertExternalMetadataSchema } from "../certificate-common/external-metadata-schemas";
 import { TCertificateBodyDALFactory } from "../certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
@@ -101,8 +114,7 @@ import { TCertificateServiceFactory } from "../certificate/certificate-service";
 import { CertExtendedKeyUsage, CertKeyAlgorithm, CertStatus, CrlReason } from "../certificate/certificate-types";
 import { TMembershipDALFactory } from "../membership/membership-dal";
 import { TMembershipRoleDALFactory } from "../membership/membership-role-dal";
-import { TNotificationServiceFactory } from "../notification/notification-service";
-import { NotificationType } from "../notification/notification-types";
+import { findUsersWithOrgAccess } from "../membership/org-access-fns";
 import { TProjectDALFactory } from "../project/project-dal";
 import { isBuiltInSignerRole, unknownSignerRoleMessage } from "../signer-membership/signer-membership-service";
 import { TUserDALFactory } from "../user/user-dal";
@@ -122,6 +134,7 @@ import {
   TSignerCertificateRequestStatus,
   TUnsettledSignerRevocationStatus
 } from "./signer-enums";
+import { assertSignerInActorOrg } from "./signer-fns";
 import { formatSignerIssuanceErrorReason } from "./signer-issuance-errors";
 import {
   assertDigiCertCodeSigningKey,
@@ -146,6 +159,9 @@ import {
   TExportCertificateDTO,
   TGetPublicKeyDTO,
   TGetSignerDTO,
+  MAX_SIGNING_ACTIVITY_SIGNERS,
+  SigningActivityOrderBy,
+  TGetSigningActivityBySignerDTO,
   TGetSigningActivityTrendDTO,
   TGetSigningOperationDTO,
   TImportCertificateDTO,
@@ -163,6 +179,11 @@ import {
 import { TSigningOperationDALFactory } from "./signing-operation-dal";
 
 const MAX_DATA_BYTES = 128;
+const SIGNING_ACTIVITY_DAYS_BACK: Record<SigningActivityRange, number> = {
+  [SigningActivityRange.SevenDays]: 7,
+  [SigningActivityRange.ThirtyDays]: 30,
+  [SigningActivityRange.SixMonths]: 180
+};
 const DEFAULT_CERTIFICATE_TTL_DAYS = 365;
 const MAX_AUTO_RENEWAL_RETRY_BACKOFF_MS = 7 * 24 * 60 * 60 * 1000;
 const MIN_AUTO_RENEWAL_RETRY_BACKOFF_MS = 24 * 60 * 60 * 1000;
@@ -300,10 +321,11 @@ type TSignerServiceFactoryDep = {
   >;
   membershipRoleDAL: Pick<TMembershipRoleDALFactory, "create" | "delete" | "find">;
   userGroupMembershipDAL: Pick<TUserGroupMembershipDALFactory, "find">;
-  notificationService: Pick<TNotificationServiceFactory, "createUserNotifications">;
+  inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   keyStore: Pick<TKeyStoreFactory, "acquireLock" | "getItem" | "setItemWithExpiry">;
   orgDAL: Pick<TOrgDALFactory, "lockActorsForOrgAccess" | "findActorsWithActiveOrgAccess" | "findMembership">;
-  userDAL: Pick<TUserDALFactory, "find">;
+  userDAL: Pick<TUserDALFactory, "find" | "findById">;
+  machineIdentityService: Pick<TIdentityService, "findById">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   licenseService: TLicenseService;
 };
@@ -490,10 +512,23 @@ export const signerServiceFactory = ({
   orgDAL,
   keyStore,
   userGroupMembershipDAL,
-  notificationService,
+  inAppNotificationService,
   userDAL,
+  machineIdentityService,
   auditLogService
 }: TSignerServiceFactoryDep) => {
+  // Who asked for a revocation, recorded on it so one DigiCert approves later still names them. A revocation opened
+  // before this was recorded has none.
+  const $requesterOfRevocation = (revocation: TPkiSignerCertificateRevocations): TStoredCertificateChange | null =>
+    revocation.requestedByActorType && revocation.requestedVia
+      ? {
+          actorType: revocation.requestedByActorType as ActorType,
+          actorId: revocation.requestedByActorId ?? null,
+          actorName: revocation.requestedByActorName ?? null,
+          via: revocation.requestedVia as CertificateChangeVia
+        }
+      : null;
+
   const hsmCertIssuanceDeps = {
     certificateAuthorityDAL,
     internalCertificateAuthorityService,
@@ -511,6 +546,9 @@ export const signerServiceFactory = ({
   const $loadSignerResourcePermission = async (signerId: string, projectId: string, actor: TActorContext) =>
     signerPermissionService.getSignerPermission({ actor, projectId, signerId });
 
+  const $findSignerForActor = async (signerId: string, actor: TActorContext) =>
+    assertSignerInActorOrg(await signerDAL.findByIdWithOwnerOrgId(signerId), signerId, actor);
+
   const $readFreshSigner = (signerId: string) =>
     signerDAL.transaction((tx) => signerDAL.findByIdWithCertificate(signerId, tx));
 
@@ -519,8 +557,7 @@ export const signerServiceFactory = ({
     action: SignerPermissionActions,
     fn: (signer: TSignerWithCertificate) => Promise<T>
   ): Promise<T> => {
-    const signer = await signerDAL.findById(dto.signerId);
-    if (!signer) throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
+    const signer = await $findSignerForActor(dto.signerId, dto.actor);
 
     const permission = await $loadSignerResourcePermission(signer.id, signer.projectId, dto.actor);
     permission.assert({ action, subject: SignerPermissionSub.Signer });
@@ -773,6 +810,25 @@ export const signerServiceFactory = ({
         message: "Failed to create code signer due to plan restriction. Upgrade plan to access PKI code signing."
       });
     }
+
+    const signerWithSameName = await signerDAL.transaction((tx) =>
+      signerDAL.findOne({ projectId: dto.projectId, name: dto.name }, tx)
+    );
+    if (signerWithSameName) {
+      throw new BadRequestError({
+        message: `A signer with the name '${dto.name}' already exists in this organization`
+      });
+    }
+
+    await assertCertManagerOrgResourceLimit({
+      licenseService,
+      dal: signerDAL,
+      orgId: dto.actor.org.id,
+      limit: ResourceLimit.PkiSignersPerOrg,
+      table: TableName.PkiSigners,
+      describe: (max) =>
+        `Your organization already has the maximum of ${max} code signers. Delete signers you no longer use before creating another.`
+    });
 
     const usingExistingCert = Boolean(dto.certificateId);
     const usingCa = Boolean(dto.caId);
@@ -1250,6 +1306,8 @@ export const signerServiceFactory = ({
       offset: dto.offset,
       limit: dto.limit,
       search: dto.search,
+      orderBy: dto.orderBy,
+      orderDirection: dto.orderDirection,
       signerIds
     });
 
@@ -1262,10 +1320,11 @@ export const signerServiceFactory = ({
   };
 
   const getById = async (dto: TGetSignerDTO) => {
-    const signer = await signerDAL.findByIdWithCertificate(dto.signerId);
-    if (!signer) {
-      throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
-    }
+    const signer = assertSignerInActorOrg(
+      await signerDAL.findByIdWithCertificate(dto.signerId),
+      dto.signerId,
+      dto.actor
+    );
 
     const permission = await $loadSignerResourcePermission(signer.id, signer.projectId, dto.actor);
 
@@ -1332,10 +1391,7 @@ export const signerServiceFactory = ({
   };
 
   const checkIssuanceNow = async (dto: TGetSignerDTO) => {
-    const signer = await signerDAL.findById(dto.signerId);
-    if (!signer) {
-      throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
-    }
+    const signer = await $findSignerForActor(dto.signerId, dto.actor);
 
     const permission = await $loadSignerResourcePermission(signer.id, signer.projectId, dto.actor);
 
@@ -1346,10 +1402,7 @@ export const signerServiceFactory = ({
   };
 
   const getMyPermissions = async (dto: TGetSignerDTO) => {
-    const signer = await signerDAL.findById(dto.signerId);
-    if (!signer) {
-      throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
-    }
+    const signer = await $findSignerForActor(dto.signerId, dto.actor);
 
     const permission = await $loadSignerResourcePermission(signer.id, signer.projectId, dto.actor);
 
@@ -1360,10 +1413,7 @@ export const signerServiceFactory = ({
   };
 
   const update = async (dto: TUpdateSignerDTO) => {
-    const existingSigner = await signerDAL.findById(dto.signerId);
-    if (!existingSigner) {
-      throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
-    }
+    const existingSigner = await $findSignerForActor(dto.signerId, dto.actor);
 
     const { projectId } = existingSigner;
 
@@ -1975,7 +2025,7 @@ export const signerServiceFactory = ({
       );
       if (!adminUserIds.size) return;
 
-      await notificationService.createUserNotifications(
+      await inAppNotificationService.createUserNotifications(
         [...adminUserIds].map((userId) => ({
           userId,
           orgId: project.orgId,
@@ -2089,7 +2139,8 @@ export const signerServiceFactory = ({
       await certificateService.completeOwnedCertificateRevocation({
         certificateId: certificate.id,
         revocationReason: revocation.revocationReason as CrlReason,
-        orgId: project.orgId
+        orgId: project.orgId,
+        revokedBy: $requesterOfRevocation(revocation)
       });
     }
     const settledSigner = await $settleRevocation(
@@ -2189,7 +2240,15 @@ export const signerServiceFactory = ({
       : null;
   };
 
-  const revokeWithCertificate = async (certificateId: string, revokeCertificate: (tx: Knex) => Promise<boolean>) => {
+  // pendingRevocation is a signer revocation still waiting at DigiCert that recorded who asked, so a revocation found by
+  // the sync before the signer's own approval check is still credited to them, with the reason they picked.
+  const revokeWithCertificate = async (
+    certificateId: string,
+    revokeCertificate: (
+      tx: Knex,
+      context: { pendingRevocation: { requester: TStoredCertificateChange; revocationReason: CrlReason } | null }
+    ) => Promise<boolean>
+  ) => {
     const signerIds = (await signerDAL.transaction((tx) => signerDAL.find({ certificateId }, { tx })))
       .map((signer) => signer.id)
       .sort();
@@ -2208,7 +2267,17 @@ export const signerServiceFactory = ({
               lockedSigners.push(lockedSigner);
             }
           }
-          if (!(await revokeCertificate(tx))) return { isCertificateRevoked: false, revokedSigners: [] };
+          let pendingRevocation: { requester: TStoredCertificateChange; revocationReason: CrlReason } | null = null;
+          for (const signer of lockedSigners) {
+            const unsettled = await signerRevocationDAL.findUnsettledForSigner(signer.id, tx);
+            const requester = unsettled?.caRequestId ? $requesterOfRevocation(unsettled) : null;
+            if (unsettled && requester) {
+              pendingRevocation ??= { requester, revocationReason: unsettled.revocationReason as CrlReason };
+            }
+          }
+          if (!(await revokeCertificate(tx, { pendingRevocation }))) {
+            return { isCertificateRevoked: false, revokedSigners: [] };
+          }
           const currentSigners = await signerDAL.find({ certificateId }, { tx });
           if (currentSigners.some(({ id }) => !signerIds.includes(id))) throw new SignerAttachedDuringRevocationError();
 
@@ -2336,6 +2405,16 @@ export const signerServiceFactory = ({
     }
     if (signer.caType === CaType.ADCS) assertAdcsRevocationReasonSupported(dto.revocationReason);
     const keepOrderId = isRetry ? undefined : await signerIssuanceService.cancelPendingDigiCertReissue(signer.id);
+    const requestedBy = await toStoredCertificateChange(
+      { userDAL, machineIdentityService },
+      attributeChangeToActor(dto.actor)
+    );
+    const requester = {
+      requestedByActorType: requestedBy.actorType,
+      requestedByActorId: requestedBy.actorId,
+      requestedByActorName: requestedBy.actorName,
+      requestedVia: requestedBy.via
+    };
 
     return signerDAL.transaction(async (tx) => {
       const lockedSigner = await signerDAL.findByIdForUpdate(signer.id, tx);
@@ -2357,8 +2436,10 @@ export const signerServiceFactory = ({
             unsettledRevocation.id,
             {
               status: SignerRevocationStatus.Submitting,
-              revocationReason: dto.revocationReason,
-              failureReason: null
+              failureReason: null,
+              // A retry that resumes the request already at DigiCert keeps that request's requester and reason;
+              // $submitRevocation replaces both if it has to send a new request instead.
+              ...(unsettledRevocation.caRequestId ? {} : { revocationReason: dto.revocationReason, ...requester })
             },
             tx
           )
@@ -2368,7 +2449,8 @@ export const signerServiceFactory = ({
               certificateId: lockedSigner.certificateId,
               status: SignerRevocationStatus.Submitting,
               revocationReason: dto.revocationReason,
-              previousSignerStatus: lockedSigner.status
+              previousSignerStatus: lockedSigner.status,
+              ...requester
             },
             tx
           );
@@ -2382,16 +2464,23 @@ export const signerServiceFactory = ({
       return {
         revocation: openedRevocation as TPkiSignerCertificateRevocations,
         certificate: lockedCertificate,
-        isRetryOfUnknownOutcome: Boolean(unsettledRevocation)
+        isRetryOfUnknownOutcome: Boolean(unsettledRevocation),
+        requester
       };
     });
   };
 
   const $submitRevocation = async (
     signer: TSignerWithCertificate,
-    { revocation, certificate, isRetryOfUnknownOutcome }: Awaited<ReturnType<typeof $openRevocation>>,
+    {
+      revocation: openedRevocation,
+      certificate,
+      isRetryOfUnknownOutcome,
+      requester
+    }: Awaited<ReturnType<typeof $openRevocation>>,
     dto: TRevokeSignerCertificateDTO
   ) => {
+    let revocation = openedRevocation;
     if (certificate.status === CertStatus.REVOKED) {
       await $settleRevocation(revocation, { status: SignerRevocationStatus.Completed });
       return $buildRevokeResponse(signer, certificate);
@@ -2401,11 +2490,21 @@ export const signerServiceFactory = ({
       const resumed = await $resumeDigiCertRevocation(revocation, revocation.caRequestId, certificate);
       if (resumed === DigiCertRevocationRequestStatus.Approved) return $buildRevokeResponse(signer, certificate);
       if (resumed) return $buildRevokeResponse(signer, certificate, { caRequestId: revocation.caRequestId });
+      revocation =
+        (await signerRevocationDAL.updateIfUnsettled(revocation.id, {
+          revocationReason: dto.revocationReason,
+          ...requester
+        })) ?? revocation;
     }
 
     let revokeResult: Awaited<ReturnType<typeof signerIssuanceService.revokeAtCa>>;
     try {
-      revokeResult = await signerIssuanceService.revokeAtCa(certificate, dto.revocationReason, dto.actor.org.id);
+      revokeResult = await signerIssuanceService.revokeAtCa(
+        certificate,
+        dto.revocationReason,
+        dto.actor.org.id,
+        attributeChangeToActor(dto.actor)
+      );
     } catch (err) {
       const recheckedCertificate = await signerDAL.transaction((tx) => certificateDAL.findById(certificate.id, tx));
       if (recheckedCertificate?.status === CertStatus.REVOKED) {
@@ -2456,8 +2555,11 @@ export const signerServiceFactory = ({
     );
 
   const exportCertificate = async (dto: TExportCertificateDTO) => {
-    const signer = await signerDAL.findByIdWithCertificate(dto.signerId);
-    if (!signer) throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
+    const signer = assertSignerInActorOrg(
+      await signerDAL.findByIdWithCertificate(dto.signerId),
+      dto.signerId,
+      dto.actor
+    );
 
     const permission = await $loadSignerResourcePermission(signer.id, signer.projectId, dto.actor);
     permission.assert({ action: SignerPermissionActions.ExportCertificate, subject: SignerPermissionSub.Signer });
@@ -2640,10 +2742,11 @@ export const signerServiceFactory = ({
   };
 
   const sign = async (dto: TSignDataDTO) => {
-    const signer = await signerDAL.findByIdWithCertificate(dto.signerId);
-    if (!signer) {
-      throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
-    }
+    const signer = assertSignerInActorOrg(
+      await signerDAL.findByIdWithCertificate(dto.signerId),
+      dto.signerId,
+      dto.actor
+    );
 
     const { projectId } = signer;
 
@@ -2868,10 +2971,7 @@ export const signerServiceFactory = ({
   };
 
   const getPublicKey = async (dto: TGetPublicKeyDTO) => {
-    const signer = await signerDAL.findById(dto.signerId);
-    if (!signer) {
-      throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
-    }
+    const signer = await $findSignerForActor(dto.signerId, dto.actor);
 
     const { projectId } = signer;
 
@@ -2927,7 +3027,12 @@ export const signerServiceFactory = ({
 
     const publicKeyDer = publicKeyObject.export({ format: "der", type: "spki" });
 
-    const keyAlgorithm = getKeyAlgorithmFamily(publicKeyObject);
+    // getKeyAlgorithmFamily answers RSA_4096 for every RSA key because sign keys its signing service on it,
+    // so the size a verifier needs comes from the key itself.
+    const keyAlgorithm =
+      publicKeyObject.asymmetricKeyType === "rsa"
+        ? `RSA_${publicKeyObject.asymmetricKeyDetails?.modulusLength}`
+        : getKeyAlgorithmFamily(publicKeyObject);
 
     return {
       publicKey: publicKeyDer.toString("base64"),
@@ -2935,6 +3040,59 @@ export const signerServiceFactory = ({
       signerName: signer.name,
       projectId
     };
+  };
+
+  const $canReadSigner = async (signerId: string, projectId: string, actor: TActorContext) => {
+    const signerPermission = await $loadSignerResourcePermission(signerId, projectId, actor);
+    return signerPermission.can({ action: SignerPermissionActions.Read, subject: SignerPermissionSub.Signer });
+  };
+
+  const $resolveReadableSignerIds = async ({
+    projectId,
+    actor,
+    isProjectAdmin
+  }: {
+    projectId: string;
+    actor: TActorContext;
+    isProjectAdmin: boolean;
+  }) => {
+    if (isProjectAdmin) return undefined;
+
+    const memberships = await membershipDAL.findResourceMembershipsForActor({
+      projectId,
+      resourceType: ResourceType.Signer,
+      actorType: actor.principal.type === ActorType.IDENTITY ? ActorType.IDENTITY : ActorType.USER,
+      actorId: actor.principal.id
+    });
+    const memberSignerIds = Array.from(
+      new Set(memberships.map((m) => m.scopeResourceId).filter((id): id is string => Boolean(id)))
+    );
+    const readable = await Promise.all(memberSignerIds.map((id) => $canReadSigner(id, projectId, actor)));
+    return memberSignerIds.filter((_, i) => readable[i]);
+  };
+
+  const $resolveRequestedSigners = async ({
+    projectId,
+    actor,
+    signerIds
+  }: {
+    projectId: string;
+    actor: TActorContext;
+    signerIds: string[];
+  }) => {
+    const signers = await signerDAL.find({ projectId, $in: { id: signerIds } });
+    const missingSignerId = signerIds.find((id) => !signers.some((signer) => signer.id === id));
+    if (missingSignerId) {
+      throw new NotFoundError({ message: `Signer with ID '${missingSignerId}' not found` });
+    }
+    const readable = await Promise.all(signers.map((signer) => $canReadSigner(signer.id, projectId, actor)));
+    const unreadableSigner = signers.find((_, i) => !readable[i]);
+    if (unreadableSigner) {
+      throw new ForbiddenRequestError({
+        message: `You do not have permission to read signer '${unreadableSigner.id}'`
+      });
+    }
+    return signers;
   };
 
   const getActivityTrend = async (dto: TGetSigningActivityTrendDTO) => {
@@ -2946,55 +3104,27 @@ export const signerServiceFactory = ({
 
     permission.assert({ action: ProjectPermissionCodeSigningActions.Read, subject: ProjectPermissionSub.CodeSigners });
 
-    const canReadSigner = async (signerId: string) => {
-      const signerPermission = await $loadSignerResourcePermission(signerId, dto.projectId, dto.actor);
-      return signerPermission.can({ action: SignerPermissionActions.Read, subject: SignerPermissionSub.Signer });
-    };
-
     const isProjectAdmin = permission.hasRole({ slug: ProjectMembershipRole.Admin });
-    const isCacheable = Boolean(dto.signerId) || isProjectAdmin;
+    const requestedSignerIds = dto.signerIds ?? (dto.signerId ? [dto.signerId] : undefined);
+    const isCacheable = requestedSignerIds ? requestedSignerIds.length === 1 : isProjectAdmin;
 
-    let signerIds: string[] | undefined;
-    if (dto.signerId) {
-      const signer = await signerDAL.findById(dto.signerId);
-      if (!signer || signer.projectId !== dto.projectId) {
-        throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
-      }
-      if (!(await canReadSigner(signer.id))) {
-        throw new ForbiddenRequestError({ message: `You do not have permission to read signer '${dto.signerId}'` });
-      }
-      signerIds = [signer.id];
-    } else if (!isProjectAdmin) {
-      const memberships = await membershipDAL.findResourceMembershipsForActor({
-        projectId: dto.projectId,
-        resourceType: ResourceType.Signer,
-        actorType: dto.actor.principal.type === ActorType.IDENTITY ? ActorType.IDENTITY : ActorType.USER,
-        actorId: dto.actor.principal.id
-      });
-      const memberSignerIds = Array.from(
-        new Set(memberships.map((m) => m.scopeResourceId).filter((id): id is string => Boolean(id)))
-      );
-      const readable = await Promise.all(memberSignerIds.map(canReadSigner));
-      signerIds = memberSignerIds.filter((_, i) => readable[i]);
-    }
-
-    const daysBackByRange: Record<SigningActivityRange, number> = {
-      [SigningActivityRange.SevenDays]: 7,
-      [SigningActivityRange.ThirtyDays]: 30,
-      [SigningActivityRange.SixMonths]: 180
-    };
+    const signerIds = requestedSignerIds
+      ? (
+          await $resolveRequestedSigners({ projectId: dto.projectId, actor: dto.actor, signerIds: requestedSignerIds })
+        ).map((signer) => signer.id)
+      : await $resolveReadableSignerIds({ projectId: dto.projectId, actor: dto.actor, isProjectAdmin });
 
     const fetchPeriods = () =>
       signingOperationDAL.getActivityTrend({
         projectId: dto.projectId,
         signerIds,
-        daysBack: daysBackByRange[dto.range]
+        daysBack: SIGNING_ACTIVITY_DAYS_BACK[dto.range]
       });
 
     const periods = isCacheable
       ? await withCache({
           keyStore,
-          key: KeyStorePrefixes.SigningActivityTrend(dto.projectId, dto.range, dto.signerId),
+          key: KeyStorePrefixes.SigningActivityTrend(dto.projectId, dto.range, requestedSignerIds?.[0]),
           ttlSeconds: KeyStoreTtls.SigningActivityTrendInSeconds,
           fetcher: fetchPeriods
         })
@@ -3003,11 +3133,98 @@ export const signerServiceFactory = ({
     return { periods };
   };
 
+  const getActivityBySigner = async (dto: TGetSigningActivityBySignerDTO) => {
+    const permission = await projectPermissionService.getProjectPermission({
+      actor: dto.actor,
+      projectId: dto.projectId,
+      type: ProjectType.CertificateManager
+    });
+
+    permission.assert({ action: ProjectPermissionCodeSigningActions.Read, subject: ProjectPermissionSub.CodeSigners });
+
+    const isProjectAdmin = permission.hasRole({ slug: ProjectMembershipRole.Admin });
+    const requestedSigners = dto.signerIds
+      ? await $resolveRequestedSigners({ projectId: dto.projectId, actor: dto.actor, signerIds: dto.signerIds })
+      : undefined;
+    const signerIds = requestedSigners
+      ? requestedSigners.map((signer) => signer.id)
+      : await $resolveReadableSignerIds({ projectId: dto.projectId, actor: dto.actor, isProjectAdmin });
+
+    const fetchActivity = async () => {
+      const { window, rows } = await signingOperationDAL.getActivityBySigner({
+        projectId: dto.projectId,
+        signerIds,
+        daysBack: SIGNING_ACTIVITY_DAYS_BACK[dto.range]
+      });
+
+      const countOf = (item: { success: number; failed: number }) => item.success + item.failed;
+      const sumCounts = (items: { success: number; failed: number }[]) =>
+        items.reduce((sum, item) => sum + countOf(item), 0);
+
+      let signers: { id: string; name: string }[] = requestedSigners ?? [];
+      if (!requestedSigners && (!signerIds || signerIds.length)) {
+        signers = await signerDAL.findNamesByProjectId(dto.projectId, signerIds);
+      }
+      const sortValue = (item: { success: number; failed: number }) =>
+        dto.orderBy === SigningActivityOrderBy.Failed ? item.failed : countOf(item);
+      const direction = dto.orderDirection === OrderByDirection.DESC ? -1 : 1;
+
+      const rowsBySignerId = groupBy(rows, (row) => row.signerId);
+      const signerTotals = signers
+        .map((signer) => {
+          const signerRows = rowsBySignerId[signer.id] ?? [];
+          return {
+            signerId: signer.id,
+            signerName: signer.name,
+            success: signerRows.reduce((sum, row) => sum + row.success, 0),
+            failed: signerRows.reduce((sum, row) => sum + row.failed, 0)
+          };
+        })
+        .sort(
+          (a, b) =>
+            direction * (sortValue(a) - sortValue(b)) ||
+            direction * (countOf(a) - countOf(b)) ||
+            a.signerName.localeCompare(b.signerName)
+        );
+      const chartedSignerIds = signerTotals
+        .slice(
+          0,
+          requestedSigners || signerTotals.length <= MAX_SIGNING_ACTIVITY_SIGNERS
+            ? signerTotals.length
+            : MAX_SIGNING_ACTIVITY_SIGNERS - 1
+        )
+        .map((totals) => totals.signerId);
+      const rowsByPeriod = groupBy(rows, (row) => row.period);
+
+      return {
+        signerTotals,
+        periods: fillActivityPeriods(window, (period) => {
+          const periodRows = rowsByPeriod[period] ?? [];
+          return {
+            signerCounts: Object.fromEntries(
+              chartedSignerIds.map((signerId) => [
+                signerId,
+                sumCounts(periodRows.filter((row) => row.signerId === signerId))
+              ])
+            ),
+            otherCount: sumCounts(periodRows.filter((row) => !chartedSignerIds.includes(row.signerId)))
+          };
+        })
+      };
+    };
+
+    return isProjectAdmin && !requestedSigners
+      ? withCache({
+          keyStore,
+          key: KeyStorePrefixes.SigningActivityBySigner(dto.projectId, dto.range, dto.orderBy, dto.orderDirection),
+          ttlSeconds: KeyStoreTtls.SigningActivityTrendInSeconds,
+          fetcher: fetchActivity
+        })
+      : fetchActivity();
+  };
+
   const listOperations = async (dto: TListSigningOperationsDTO) => {
-    const signer = await signerDAL.findById(dto.signerId);
-    if (!signer) {
-      throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
-    }
+    const signer = await $findSignerForActor(dto.signerId, dto.actor);
 
     const permission = await $loadSignerResourcePermission(signer.id, signer.projectId, dto.actor);
     permission.assert({ action: SignerPermissionActions.Read, subject: SignerPermissionSub.Signer });
@@ -3024,10 +3241,7 @@ export const signerServiceFactory = ({
   };
 
   const getOperationById = async (dto: TGetSigningOperationDTO) => {
-    const signer = await signerDAL.findById(dto.signerId);
-    if (!signer) {
-      throw new NotFoundError({ message: `Signer with ID '${dto.signerId}' not found` });
-    }
+    const signer = await $findSignerForActor(dto.signerId, dto.actor);
 
     const permission = await $loadSignerResourcePermission(signer.id, signer.projectId, dto.actor);
     permission.assert({ action: SignerPermissionActions.Read, subject: SignerPermissionSub.Signer });
@@ -3140,6 +3354,7 @@ export const signerServiceFactory = ({
     sign,
     getPublicKey,
     getActivityTrend,
+    getActivityBySigner,
     listOperations,
     getOperationById,
     autoRenewCertificate,

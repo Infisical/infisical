@@ -105,9 +105,15 @@ export class RootKeyRing {
     currentKekLabel: string | null
   ): {
     encryptionStrategy: RootKeyEncryptionStrategy | null;
-    active: { label: string | null; activatedAt: Date };
-    staged: { label: string | null; createdAt: Date } | null;
-    expiring: { label: string | null; supersededAt: Date; lastResolvedAt: Date | null; expiresAt: Date } | null;
+    active: { label: string | null; name: string | null; activatedAt: Date };
+    staged: { label: string | null; name: string | null; createdAt: Date } | null;
+    expiring: {
+      label: string | null;
+      name: string | null;
+      supersededAt: Date;
+      lastResolvedAt: Date | null;
+      expiresAt: Date;
+    } | null;
   } {
     const active = this.requireActive();
     const { staged, retained } = this;
@@ -116,13 +122,15 @@ export class RootKeyRing {
       active: {
         // The in-memory label covers an active row the boot backfill hasn't labelled yet.
         label: active.kekLabel ?? currentKekLabel,
+        name: active.kekName,
         activatedAt: active.activatedAt ?? active.createdAt
       },
-      staged: staged ? { label: staged.kekLabel, createdAt: staged.createdAt } : null,
+      staged: staged ? { label: staged.kekLabel, name: staged.kekName, createdAt: staged.createdAt } : null,
       expiring:
         retained?.supersededAt && retained.removalEligibleAt(retentionDays)
           ? {
               label: retained.kekLabel,
+              name: retained.kekName,
               supersededAt: retained.supersededAt,
               lastResolvedAt: retained.lastResolvedAt,
               expiresAt: retained.removalEligibleAt(retentionDays) as Date

@@ -18,15 +18,17 @@ import RE2 from "re2";
 
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  AWSRegion
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection, AWSRegion } from "@app/services/app-connection/app-connection-enums";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { buildIdempotencyToken } from "@app/services/certificate-common/certificate-issuance-utils";
 import { CertificateRequestCancelledError } from "@app/services/certificate-common/certificate-request-errors";
 import { ExternalMetadataSchema } from "@app/services/certificate-common/external-metadata-schemas";
@@ -45,12 +47,12 @@ import {
   CrlReason
 } from "@app/services/certificate/certificate-types";
 
+import { caAppConnectionNotFoundError } from "../certificate-authority-app-connection-errors";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import {
   awsInstanceCredentialsMissingError,
   awsTransientError,
-  caAppConnectionNotFoundError,
   caNotFoundError,
   duplicateCaNameError,
   externalCaNotSavedError,
@@ -86,8 +88,10 @@ const CRL_REASON_TO_ACM_REVOCATION_REASON_MAP: Record<CrlReason, RevocationReaso
 };
 
 type TAwsAcmPublicCaCertificateAuthorityFnsDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "saveRefreshedCredentials" | "connectForProject"
+  >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     "create" | "transaction" | "findByIdWithAssociatedCa" | "updateById" | "findWithAssociatedCa" | "findById"
@@ -134,6 +138,7 @@ export const castDbEntryToAwsAcmPublicCaCertificateAuthority = (
     id: ca.id,
     type: CaType.AWS_ACM_PUBLIC_CA,
     enableDirectIssuance: ca.enableDirectIssuance,
+    hasDeleteProtection: ca.hasDeleteProtection,
     name: ca.name,
     projectId: ca.projectId,
     configuration: {
@@ -147,8 +152,7 @@ export const castDbEntryToAwsAcmPublicCaCertificateAuthority = (
 };
 
 export const AwsAcmPublicCaCertificateAuthorityFns = ({
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   certificateAuthorityDAL,
   externalCertificateAuthorityDAL,
   certificateDAL,
@@ -170,33 +174,33 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     projectId: string;
     actor: TActorContext;
   }) => {
-    const appConnection = await appConnectionDAL.findById(appConnectionId);
+    const appConnection = await connectionAccessService.findById(appConnectionId);
     if (!appConnection) {
-      throw caAppConnectionNotFoundError(appConnectionId, AppConnection.AWS);
+      throw caAppConnectionNotFoundError(appConnectionId, AppConnectionProvider.AWS);
     }
-    if (appConnection.app !== AppConnection.AWS) {
+    if (appConnection.app !== AppConnectionProvider.AWS) {
       throw new BadRequestError({
         message: `App connection with ID '${appConnectionId}' is not an AWS connection`
       });
     }
-    await appConnectionService.validateAppConnectionUsageById(
-      appConnection.app as AppConnection,
+    await connectionAccessService.connectForProject(
+      appConnection.app as AppConnectionProvider,
       { connectionId: appConnectionId, projectId },
       actor
     );
 
     if (dnsAppConnectionId && dnsAppConnectionId !== appConnectionId) {
-      const dnsAppConnection = await appConnectionDAL.findById(dnsAppConnectionId);
+      const dnsAppConnection = await connectionAccessService.findById(dnsAppConnectionId);
       if (!dnsAppConnection) {
         throw new NotFoundError({ message: `DNS app connection with ID '${dnsAppConnectionId}' not found` });
       }
-      if (dnsAppConnection.app !== AppConnection.AWS) {
+      if (dnsAppConnection.app !== AppConnectionProvider.AWS) {
         throw new BadRequestError({
           message: `DNS app connection with ID '${dnsAppConnectionId}' is not an AWS connection`
         });
       }
-      await appConnectionService.validateAppConnectionUsageById(
-        dnsAppConnection.app as AppConnection,
+      await connectionAccessService.connectForProject(
+        dnsAppConnection.app as AppConnectionProvider,
         { connectionId: dnsAppConnectionId, projectId },
         actor
       );
@@ -209,8 +213,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       acmClient = await createAcmClient({
         appConnectionId,
         region,
-        appConnectionDAL,
-        kmsDataKeyService,
+        connectionAccessService,
         instanceConfigService
       });
       await acmClient.send(new ListCertificatesCommand({ MaxItems: 1 }));
@@ -287,8 +290,10 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     projectId,
     configuration,
     actor,
-    status
+    status,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     status: CaStatus;
     name: string;
     projectId: string;
@@ -306,8 +311,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
 
     const dnsConnection = await resolveDnsAwsConnection({
       dnsAppConnectionId,
-      appConnectionDAL,
-      kmsDataKeyService
+      connectionAccessService
     });
     await assertHostedZoneReachableForSetup(dnsConnection, dnsAppConnectionId, hostedZoneId);
 
@@ -317,6 +321,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
           {
             projectId,
             enableDirectIssuance: false,
+            hasDeleteProtection,
             name,
             status
           },
@@ -359,8 +364,10 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     status,
     configuration,
     actor,
-    name
+    name,
+    hasDeleteProtection
   }: {
+    hasDeleteProtection?: boolean;
     id: string;
     status?: CaStatus;
     configuration: TUpdateAwsAcmPublicCaCertificateAuthorityDTO["configuration"];
@@ -381,8 +388,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
 
       const dnsConnection = await resolveDnsAwsConnection({
         dnsAppConnectionId,
-        appConnectionDAL,
-        kmsDataKeyService
+        connectionAccessService
       });
       await assertHostedZoneReachableForSetup(dnsConnection, dnsAppConnectionId, hostedZoneId);
     }
@@ -406,12 +412,13 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
         );
       }
 
-      if (name || status) {
+      if (name || status || hasDeleteProtection !== undefined) {
         await certificateAuthorityDAL.updateById(
           id,
           {
             name,
-            status
+            status,
+            hasDeleteProtection
           },
           tx
         );
@@ -473,7 +480,11 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     locality,
     keyUsages = [],
     extendedKeyUsages = [],
-    isCancelled
+    isCancelled,
+    canWriteForRenewal,
+    onRenewalAccepted,
+    renewalAccepted,
+    onOrderAccepted
   }: {
     caId: string;
     profileId?: string;
@@ -493,6 +504,10 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     keyUsages?: string[];
     extendedKeyUsages?: string[];
     isCancelled?: () => Promise<boolean>;
+    canWriteForRenewal?: (params: { submitsRenewal: boolean }) => Promise<boolean>;
+    onRenewalAccepted?: () => Promise<void>;
+    renewalAccepted?: boolean;
+    onOrderAccepted?: () => Promise<void>;
   }) => {
     validateAcmIssuanceInputs({
       csr,
@@ -557,8 +572,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       acmClient = await createAcmClient({
         appConnectionId,
         region: issuanceRegion,
-        appConnectionDAL,
-        kmsDataKeyService,
+        connectionAccessService,
         instanceConfigService
       });
 
@@ -575,11 +589,13 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       const alreadyRenewedByAws = Boolean(awsSerial && storedSerial && awsSerial !== storedSerial);
 
       if (!alreadyRenewedByAws) {
-        if (detail.DomainValidationOptions) {
+        const renewalInProgress =
+          Boolean(renewalAccepted) || detail.RenewalSummary?.RenewalStatus === "PENDING_VALIDATION";
+        const mayWrite = (await canWriteForRenewal?.({ submitsRenewal: !renewalInProgress })) ?? true;
+        if (mayWrite && detail.DomainValidationOptions) {
           const dnsConnection = await resolveDnsAwsConnection({
             dnsAppConnectionId,
-            appConnectionDAL,
-            kmsDataKeyService
+            connectionAccessService
           });
           for (const dv of detail.DomainValidationOptions) {
             if (dv.ResourceRecord?.Name && dv.ResourceRecord?.Value) {
@@ -597,10 +613,11 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
           }
         }
 
-        const renewalInProgress = detail.RenewalSummary?.RenewalStatus === "PENDING_VALIDATION";
         if (!renewalInProgress) {
+          await canWriteForRenewal?.({ submitsRenewal: true });
           await acmClient.send(new RenewCertificateCommand({ CertificateArn: certificateArn }));
         }
+        await onRenewalAccepted?.();
 
         const afterRenew = await acmClient.send(new DescribeCertificateCommand({ CertificateArn: certificateArn }));
         const renewStatus = afterRenew.Certificate?.RenewalSummary?.RenewalStatus;
@@ -614,7 +631,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
         const renewalComplete = Boolean(newSerial && storedSerial && newSerial !== storedSerial);
         if (!renewalComplete) {
           throw new AcmPendingError(
-            `AWS ACM renewal for ${certificateArn} has not completed yet (status=${renewStatus ?? "unknown"}) — will retry`
+            `AWS ACM renewal for ${certificateArn} has not completed yet (status=${renewStatus ?? "unknown"})`
           );
         }
       }
@@ -623,8 +640,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       acmClient = await createAcmClient({
         appConnectionId,
         region,
-        appConnectionDAL,
-        kmsDataKeyService,
+        connectionAccessService,
         instanceConfigService
       });
 
@@ -651,6 +667,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
         throw new BadRequestError({ message: "AWS ACM did not return a certificate ARN" });
       }
       certificateArn = requestResult.CertificateArn;
+      await onOrderAccepted?.();
 
       const describe = await acmClient.send(new DescribeCertificateCommand({ CertificateArn: certificateArn }));
       const detail = describe.Certificate;
@@ -661,8 +678,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       if (detail.DomainValidationOptions) {
         const dnsConnection = await resolveDnsAwsConnection({
           dnsAppConnectionId,
-          appConnectionDAL,
-          kmsDataKeyService
+          connectionAccessService
         });
         for (const dv of detail.DomainValidationOptions) {
           if (dv.ResourceRecord?.Name && dv.ResourceRecord?.Value) {
@@ -681,7 +697,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       }
 
       if (detail.Status === CertificateStatus.PENDING_VALIDATION) {
-        throw new AcmPendingError(`AWS ACM certificate ${certificateArn} is still pending DNS validation — will retry`);
+        throw new AcmPendingError(`AWS ACM certificate ${certificateArn} is still pending DNS validation`);
       }
       if (
         detail.Status === CertificateStatus.FAILED ||
@@ -707,9 +723,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       // relation for the renewed cert body yet and returns "must have at least one relation of type
       // EXPORT". This is transient — let the queue retry loop handle it.
       if (error instanceof Error && new RE2("relation of type EXPORT", "i").test(error.message)) {
-        throw new AcmPendingError(
-          `AWS ACM export not yet available for ${certificateArn} (${error.message}) — will retry`
-        );
+        throw new AcmPendingError(`AWS ACM export not yet available for ${certificateArn} (${error.message})`);
       }
       throw error;
     }
@@ -859,7 +873,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
       logger.info(
         `Skipping AWS ACM revoke for superseded certificate — ARN now points at renewed cert [certificateId=${cert.id}] [renewedByCertificateId=${cert.renewedByCertificateId}]`
       );
-      return;
+      return { alreadyRevoked: false };
     }
 
     const parsedMetadata = ExternalMetadataSchema.safeParse(cert.externalMetadata);
@@ -873,8 +887,7 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
     const acmClient = await createAcmClient({
       appConnectionId,
       region: parsedMetadata.data.region,
-      appConnectionDAL,
-      kmsDataKeyService,
+      connectionAccessService,
       instanceConfigService
     });
     const revocationReason = CRL_REASON_TO_ACM_REVOCATION_REASON_MAP[reason];
@@ -904,12 +917,13 @@ export const AwsAcmPublicCaCertificateAuthorityFns = ({
         logger.info(
           `AWS ACM certificate already revoked upstream, treating as success [caId=${caId}] [certificateId=${cert.id}] [certificateArn=${certificateArn}]`
         );
-        return;
+        return { alreadyRevoked: true };
       }
       throw new BadRequestError({
         message: `Failed to revoke certificate via AWS Certificate Manager: ${error instanceof Error ? error.message : "Unknown error"}`
       });
     }
+    return { alreadyRevoked: false };
   };
 
   return {

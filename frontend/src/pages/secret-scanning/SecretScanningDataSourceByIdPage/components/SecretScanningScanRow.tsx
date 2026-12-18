@@ -8,7 +8,7 @@ import {
   RotateCwIcon
 } from "lucide-react";
 
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { SecretScanningScanStatusBadge } from "@app/components/secret-scanning";
 import {
   Badge,
@@ -49,8 +49,8 @@ export const SecretScanningScanRow = ({ scan }: Props) => {
   const totalFindings = resolvedFindings + unresolvedFindings;
   const isHistorical = type === SecretScanningScanType.Historical;
 
-  const handleCopyId = () => {
-    navigator.clipboard.writeText(id);
+  const handleCopyId = async () => {
+    if (!(await copyToClipboardOrNotify(id))) return;
     createNotification({ text: "Scan ID copied to clipboard", type: "info" });
   };
 

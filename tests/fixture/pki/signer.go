@@ -132,9 +132,9 @@ func WaitSigner(tt *testing.T, as *harness.Principal, signerID uuid.UUID, opts .
 func PollSigner(tt *testing.T, as *harness.Principal, signerID uuid.UUID, done func(*api.GetSignerByIdResponse) bool, opts ...wait.Option) *api.GetSignerByIdResponse {
 	tt.Helper()
 	return Poll(tt, "reading the signer", func(ctx context.Context) (*api.GetSignerByIdResponse, int, []byte, error) {
-		res, status, body, err := ReadResponse(ctx, func(ctx context.Context) (*http.Response, error) {
-			return as.API.GetSignerById(ctx, signerID)
-		}, api.ParseGetSignerByIdResponse)
+		res, status, body, err := ReadResponse(ctx, func(ctx context.Context) (*api.GetSignerByIdResponse, error) {
+			return as.API.GetSignerByIdWithResponse(ctx, signerID)
+		})
 		if err == nil && status == http.StatusOK && res.JSON200 == nil {
 			err = fmt.Errorf("content type %q", res.HTTPResponse.Header.Get("Content-Type"))
 		}

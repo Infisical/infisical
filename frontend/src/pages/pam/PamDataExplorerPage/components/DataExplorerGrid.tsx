@@ -40,6 +40,7 @@ type DataExplorerGridProps = {
     rowCount: number | null;
     command: string;
     executionTimeMs: number;
+    messages?: string[];
   }>;
   isLoading: boolean;
   onRefresh?: () => Promise<void>;
@@ -136,6 +137,9 @@ const SELECT_COLUMN: ColumnDef<RowData> = {
   enableResizing: false
 };
 
+// Identity, computed, rowversion and temporal period columns reject written values
+const isGeneratedAlways = (col: ColumnInfo) => col.identityGeneration === "ALWAYS";
+
 function buildColumnDefs(
   cols: ColumnInfo[],
   primaryKeys: string[],
@@ -159,7 +163,8 @@ function buildColumnDefs(
         label: col.name,
         typeLabel: col.type,
         cell: pgTypeToCellOpts(),
-        columnIndicator
+        columnIndicator,
+        readOnly: isGeneratedAlways(col)
       },
       size: getColumnSize(col, Boolean(columnIndicator)),
       minSize: 80,
@@ -196,6 +201,9 @@ function hasMaskedKey(row: Record<string, unknown>, primaryKeys: string[]): bool
   });
 }
 
+const containsPlaceholder = (values: Record<string, unknown>) =>
+  Object.values(values).some((value) => String(value ?? "").includes(MASKED_VALUE));
+
 export const DataExplorerGrid = ({
   tableDetail,
   tableType,
@@ -209,16 +217,22 @@ export const DataExplorerGrid = ({
 }: DataExplorerGridProps) => {
   const executeStatements = useCallback(
     async (statements: string[]) => {
-      await executeQuery(connectionId, wrapInTransaction(statements));
+      await executeQuery(connectionId, wrapInTransaction(statements, dialect));
     },
-    [executeQuery, connectionId]
+    [executeQuery, connectionId, dialect]
   );
 
   const [originalData, setOriginalData] = useState<Record<string, unknown>[]>([]);
   const [currentData, setCurrentData] = useState<Record<string, unknown>[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
+  const [totalCount, setTotalCount] = useState<number | null>(0);
+  const [pageRowCount, setPageRowCount] = useState(0);
+  const [rowLimitNotice, setRowLimitNotice] = useState<string | null>(null);
+  // The account's row cap, kept once seen: the last page fits under it and carries no notice
+  const [rowCap, setRowCap] = useState<number | null>(null);
   const [offset, setOffset] = useState(0);
   const [pageSize, setPageSize] = useState(50);
+  // Max Rows Returned can cap a page below its size, so page by the cap the gateway reports.
+  const pageStep = rowCap !== null ? Math.min(rowCap, pageSize) : pageSize;
   const [filters, setFilters] = useState<FilterCondition[]>([]);
   const [sorts, setSorts] = useState<SortCondition[]>([]);
   const [executionTimeMs, setExecutionTimeMs] = useState<number | null>(null);
@@ -232,6 +246,10 @@ export const DataExplorerGrid = ({
   const primaryKeys = tableDetail?.primaryKeys ?? [];
   const foreignKeys = tableDetail?.foreignKeys ?? [];
   const tableColumns = tableDetail?.columns ?? [];
+  const columnTypes = useMemo(
+    () => Object.fromEntries(tableColumns.map((c) => [c.name, c.type])),
+    [tableColumns]
+  );
   const hasMaskedKeys = originalData.some((row) => hasMaskedKey(row, primaryKeys));
   const canEditRows = primaryKeys.length > 0 && supportsRowEditing(dialect) && !hasMaskedKeys;
   const primaryKeysRef = useRef(primaryKeys);
@@ -266,9 +284,10 @@ export const DataExplorerGrid = ({
           limit: ps,
           offset: o,
           primaryKeys,
+          columns: tableColumns,
           dialect
         });
-        const countSql = buildCountQuery({ schema, table, filters: f, dialect });
+        const countSql = buildCountQuery({ schema, table, filters: f, columnTypes, dialect });
 
         // These two queries don't share a database snapshot (the backend processes them
         // sequentially, not in a single transaction), so the count could be off by 1 if
@@ -288,7 +307,15 @@ export const DataExplorerGrid = ({
         setOriginalData(taggedRows);
         setCurrentData(taggedRows);
         setExecutionTimeMs(dataResult.executionTimeMs);
-        setTotalCount(Number(countResult.rows[0]?.count ?? 0));
+        // Output masking can hide the count, since it is computed rather than read from a column.
+        const count = Number(countResult.rows[0]?.count ?? 0);
+        setTotalCount(Number.isFinite(count) && countResult.rows[0]?.count !== null ? count : null);
+        setPageRowCount(dataResult.rows.length);
+        const notice =
+          dataResult.messages?.find((message) => message.includes("(Max Rows Returned)")) ?? null;
+        setRowLimitNotice(notice);
+        const cap = Number(notice?.match(/returned (\d+) /)?.[1]);
+        if (cap > 0) setRowCap(cap);
         setNewRowTempIds(new Set());
         setSelectedRowCount(0);
         selectedRowsRef.current = [];
@@ -306,7 +333,17 @@ export const DataExplorerGrid = ({
         setIsDataLoading(false);
       }
     },
-    [tableDetail, schema, table, primaryKeys, executeQuery, connectionId, dialect]
+    [
+      tableDetail,
+      tableColumns,
+      columnTypes,
+      schema,
+      table,
+      primaryKeys,
+      executeQuery,
+      connectionId,
+      dialect
+    ]
   );
 
   // Fetch data when filters/sorts/pagination change.
@@ -418,6 +455,7 @@ export const DataExplorerGrid = ({
               schema,
               table,
               primaryKeyMatch: getPkMatch(row, primaryKeys),
+              columnTypes,
               dialect
             })
           );
@@ -447,7 +485,7 @@ export const DataExplorerGrid = ({
           });
           const rowCount = await fetchData(offset, pageSize, filters, sorts);
           if (rowCount === 0 && offset > 0) {
-            setOffset(Math.max(0, offset - pageSize));
+            setOffset(Math.max(0, offset - pageStep));
           }
         } catch (err) {
           createNotification({
@@ -461,6 +499,7 @@ export const DataExplorerGrid = ({
     [
       currentData,
       primaryKeys,
+      columnTypes,
       schema,
       table,
       dialect,
@@ -468,6 +507,7 @@ export const DataExplorerGrid = ({
       fetchData,
       offset,
       pageSize,
+      pageStep,
       filters,
       sorts
     ]
@@ -482,6 +522,7 @@ export const DataExplorerGrid = ({
     setIsSaving(true);
     try {
       const statements: string[] = [];
+      let keepsPlaceholder = false;
 
       // Inserts (new rows)
       currentData.forEach((row) => {
@@ -490,6 +531,7 @@ export const DataExplorerGrid = ({
         const values: Record<string, unknown> = {};
         tableColumns.forEach((col) => {
           if (
+            !isGeneratedAlways(col) &&
             row[col.name] !== null &&
             row[col.name] !== undefined &&
             String(row[col.name]) !== ""
@@ -497,7 +539,8 @@ export const DataExplorerGrid = ({
             values[col.name] = row[col.name];
           }
         });
-        statements.push(buildInsertQuery({ schema, table, row: values, dialect }));
+        keepsPlaceholder ||= containsPlaceholder(values);
+        statements.push(buildInsertQuery({ schema, table, row: values, columnTypes, dialect }));
       });
 
       // Updates (changed rows) — use PK-based lookup so prepends don't misalign
@@ -509,17 +552,19 @@ export const DataExplorerGrid = ({
         if (!original) return;
         const changes: Record<string, unknown> = {};
         tableColumns.forEach((col) => {
-          if (!cellValuesEqual(row[col.name], original[col.name])) {
+          if (!isGeneratedAlways(col) && !cellValuesEqual(row[col.name], original[col.name])) {
             changes[col.name] = row[col.name];
           }
         });
         if (Object.keys(changes).length > 0) {
+          keepsPlaceholder ||= containsPlaceholder(changes);
           statements.push(
             buildUpdateQuery({
               schema,
               table,
               changes,
               primaryKeyMatch: getPkMatch(original, primaryKeys),
+              columnTypes,
               dialect
             })
           );
@@ -528,6 +573,17 @@ export const DataExplorerGrid = ({
 
       if (statements.length === 0) {
         createNotification({ text: "No changes to save", type: "info" });
+        setIsSaving(false);
+        return;
+      }
+
+      // A masked cell opens with the placeholder in it, so saving it as is would overwrite the hidden value.
+      if (keepsPlaceholder) {
+        createNotification({
+          title: "Save failed",
+          text: `A changed cell still contains ${MASKED_VALUE}, which would overwrite the hidden value. Replace the whole value, or discard the change.`,
+          type: "error"
+        });
         setIsSaving(false);
         return;
       }
@@ -565,6 +621,7 @@ export const DataExplorerGrid = ({
     originalDataByPk,
     newRowTempIds,
     tableColumns,
+    columnTypes,
     primaryKeys,
     schema,
     table,
@@ -663,6 +720,7 @@ export const DataExplorerGrid = ({
             schema,
             table,
             primaryKeyMatch: getPkMatch(row, primaryKeys),
+            columnTypes,
             dialect
           })
         );
@@ -692,7 +750,7 @@ export const DataExplorerGrid = ({
         });
         const rowCount = await fetchData(offset, pageSize, filters, sorts);
         if (rowCount === 0 && offset > 0) {
-          setOffset(Math.max(0, offset - pageSize));
+          setOffset(Math.max(0, offset - pageStep));
         }
       } catch (err) {
         createNotification({
@@ -715,6 +773,7 @@ export const DataExplorerGrid = ({
     fetchData,
     offset,
     pageSize,
+    pageStep,
     filters,
     sorts
   ]);
@@ -743,6 +802,9 @@ export const DataExplorerGrid = ({
         selectedRowCount={selectedRowCount}
         onDeleteSelected={handleDeleteSelected}
         totalCount={totalCount}
+        pageRowCount={pageRowCount}
+        rowLimitNotice={rowLimitNotice}
+        pageStep={pageStep}
         offset={offset}
         pageSize={pageSize}
         onOffsetChange={handleOffsetChange}

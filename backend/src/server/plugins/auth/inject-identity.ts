@@ -4,25 +4,32 @@ import fp from "fastify-plugin";
 import jwt, { type JwtPayload } from "jsonwebtoken";
 
 import { TServiceTokens, TUsers } from "@app/db/schemas";
+import type { TScimService } from "@app/domains/domains";
 import type { TActorOrg } from "@app/domains/lib/actor-context";
+import {
+  readClientCertificateHeader,
+  type TAccessTokenService,
+  type TClientCertificateHeaderKeys,
+  type TIdentityAccessTokenJwtPayload
+} from "@app/domains/platform/machine-identities/ce/module";
+import type { TSessionService } from "@app/domains/platform/user-accounts/ce/module";
+import { AuthModeJwtTokenPayload } from "@app/domains/platform/user-accounts/ce/module";
 import { TScimTokenJwtPayload } from "@app/ee/services/scim/scim-types";
 import { ActorType, AuthMethod, AuthMode, AuthTokenType, MfaMethod } from "@app/lib/auth/actor-types";
+import { MCP_ENDPOINT_PATH, OauthDelegationMode } from "@app/lib/auth/oauth";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
-import { BadRequestError, UnauthorizedError } from "@app/lib/errors";
+import { BadRequestError, NotFoundError, ScimRequestError, UnauthorizedError } from "@app/lib/errors";
 import { removeTrailingSlash } from "@app/lib/fn";
+import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { RequestContextKey } from "@app/lib/request-context/request-context-keys";
+import { requestMemoize } from "@app/lib/request-context/request-memoizer";
 import {
-  AuthModeJwtTokenPayload,
   TAgentVaultProxyAccessTokenJwtPayload,
   TGatewayAccessTokenJwtPayload,
   TKmipServerAccessTokenJwtPayload,
   TRelayAccessTokenJwtPayload
 } from "@app/services/auth/auth-type";
-import { readClientCertificateHeader } from "@app/services/identity-access-token/identity-access-token-fns";
-import { TIdentityAccessTokenJwtPayload } from "@app/services/identity-access-token/identity-access-token-types";
-import { MCP_ENDPOINT_PATH } from "@app/services/oauth-client/oauth-client-fns";
-import { OauthDelegationMode } from "@app/services/oauth-client/oauth-client-types";
 
 import { invalidSignatureMessage } from "./invalid-signature-message";
 
@@ -32,6 +39,8 @@ export type TAuthMode =
       actorType: ActorType.USER;
       userId: string;
       tokenVersionId: string; // the session id of token used
+      // Set for OAuth tokens, whose MCP tool calls keep it current (markSessionUsed).
+      sessionLastUsed?: Date;
       user: TUsers;
       orgId: string;
       rootOrgId: string;
@@ -178,6 +187,12 @@ export const extractAuth = async (req: FastifyRequest, jwtSecret: string) => {
         });
       }
 
+      if (decodedToken?.oauthResourceKind) {
+        throw new UnauthorizedError({
+          message: "This token was issued for another server and can't be used with the Infisical API."
+        });
+      }
+
       if (decodedToken?.oauthClientId) {
         return {
           authMode: AuthMode.OAUTH,
@@ -238,7 +253,16 @@ export const extractAuth = async (req: FastifyRequest, jwtSecret: string) => {
 
 // ! Important: You can only 100% count on the `req.actor.orgId` field being present when the auth method is Identity Access Token (Machine Identity).
 export const injectIdentity = fp(
-  async (server: FastifyZodProvider, opt: { shouldForwardWritesToPrimaryInstance?: boolean }) => {
+  async (
+    server: FastifyZodProvider,
+    opt: {
+      shouldForwardWritesToPrimaryInstance?: boolean;
+      sessionService: TSessionService;
+      scimService: Pick<TScimService, "checkToken">;
+      accessTokenService: Pick<TAccessTokenService, "validate">;
+      clientCertificateHeaderKeys: TClientCertificateHeaderKeys;
+    }
+  ) => {
     server.decorateRequest("auth");
     server.decorateRequest("shouldForwardWritesToPrimaryInstance", Boolean(opt.shouldForwardWritesToPrimaryInstance));
 
@@ -252,6 +276,13 @@ export const injectIdentity = fp(
           userId: user.id
         });
       }
+    };
+
+    // The user read here is the one later reads in the request look up by id, so they get it from the memo.
+    const authenticateUserToken = async (token: AuthModeJwtTokenPayload) => {
+      const session = await opt.sessionService.authenticateAccessToken(token);
+      await requestMemoize(requestMemoKeys.userFindById(session.user.id), async () => session.user);
+      return session;
     };
 
     server.addHook("onRequest", async (req) => {
@@ -334,7 +365,7 @@ export const injectIdentity = fp(
       switch (authMode) {
         case AuthMode.JWT: {
           const { user, tokenVersionId, orgId, orgName, rootOrgId, parentOrgId, org } =
-            await server.services.authToken.fnValidateJwtIdentity(token);
+            await authenticateUserToken(token);
           requestContext.set(RequestContextKey.OrgId, orgId);
           requestContext.set(RequestContextKey.OrgName, orgName);
           requestContext.set(RequestContextKey.UserAuthInfo, {
@@ -368,8 +399,8 @@ export const injectIdentity = fp(
             });
           }
 
-          const { user, tokenVersionId, orgId, orgName, rootOrgId, parentOrgId, org } =
-            await server.services.authToken.fnValidateJwtIdentity(token);
+          const { user, tokenVersionId, sessionLastUsed, orgId, orgName, rootOrgId, parentOrgId, org } =
+            await authenticateUserToken(token);
           requestContext.set(RequestContextKey.OrgId, orgId);
           requestContext.set(RequestContextKey.OrgName, orgName);
           if (token.delegation !== OauthDelegationMode.Full) {
@@ -385,6 +416,7 @@ export const injectIdentity = fp(
             user,
             userId: user.id,
             tokenVersionId,
+            sessionLastUsed,
             actorType,
             orgId,
             rootOrgId,
@@ -400,11 +432,11 @@ export const injectIdentity = fp(
           break;
         }
         case AuthMode.IDENTITY_ACCESS_TOKEN: {
-          const identity = await server.services.identityAccessToken.fnValidateIdentityAccessTokenFast(
+          const identity = await opt.accessTokenService.validate({
             token,
-            req.realIp,
-            readClientCertificateHeader(req.headers)
-          );
+            ipAddress: req.realIp,
+            clientCertificate: readClientCertificateHeader(req.headers, opt.clientCertificateHeaderKeys)
+          });
           const isInstanceAdmin = await server.services.instanceConfigService.isInstanceAdminIdentity(
             identity.identityId
           );
@@ -475,7 +507,12 @@ export const injectIdentity = fp(
           });
         }
         case AuthMode.SCIM_TOKEN: {
-          const { orgId, scimTokenId } = await server.services.scim.fnValidateScimToken(token);
+          const scimToken = await opt.scimService.checkToken(token.scimTokenId);
+          if (scimToken.status === "unknown") throw new UnauthorizedError();
+          if (scimToken.status === "expired") {
+            throw new ScimRequestError({ detail: "The access token expired", status: 401 });
+          }
+          const { orgId, scimTokenId } = scimToken;
           requestContext.set(RequestContextKey.OrgId, orgId);
 
           req.auth = {
@@ -491,7 +528,10 @@ export const injectIdentity = fp(
           break;
         }
         case AuthMode.GATEWAY_ACCESS_TOKEN: {
-          const gateway = await server.services.gatewayV2.getGatewayById({ gatewayId: token.gatewayId });
+          const gateway = await server.services.gatewayRead.findGatewayForToken(token.gatewayId);
+          if (!gateway) {
+            throw new NotFoundError({ message: `Gateway ${token.gatewayId} not found` });
+          }
 
           if (gateway.tokenVersion !== token.tokenVersion) {
             throw new UnauthorizedError({ message: "Gateway token has been revoked" });
@@ -512,7 +552,10 @@ export const injectIdentity = fp(
           break;
         }
         case AuthMode.RELAY_ACCESS_TOKEN: {
-          const relay = await server.services.relay.getRelayById({ relayId: token.relayId });
+          const relay = await server.services.gatewayRead.findRelayForToken(token.relayId);
+          if (!relay) {
+            throw new NotFoundError({ message: `Relay with ID ${token.relayId} not found` });
+          }
 
           if (relay.tokenVersion !== token.tokenVersion) {
             throw new UnauthorizedError({ message: "Relay token has been revoked" });
@@ -567,7 +610,7 @@ export const injectIdentity = fp(
           if (!proxy || proxy.tokenVersion !== token.tokenVersion) {
             throw new UnauthorizedError({
               name: "ProxyTokenRejected",
-              message: "Agent Vault proxy token has been revoked"
+              message: "This Agent Vault token has been revoked"
             });
           }
 

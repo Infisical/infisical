@@ -73,7 +73,7 @@ export const INITIAL_WIZARD_STATE: WizardState = {
   commonName: "",
   certificateTtlDays: 365,
   certificateRenewBeforeDays: null,
-  keyAlgorithm: SignerKeyAlgorithm.RSA_2048,
+  keyAlgorithm: SignerKeyAlgorithm.RSA_3072,
   keySource: CertKeySource.Infisical,
   hsmConnectorId: null,
   externalOrderId: null,

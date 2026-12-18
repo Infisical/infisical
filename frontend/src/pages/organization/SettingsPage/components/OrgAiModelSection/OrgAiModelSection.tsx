@@ -129,7 +129,7 @@ export const OrgAiModelSection = () => {
 
   const onSubmit = async (data: FormData) => {
     await updateConfig.mutateAsync(data);
-    createNotification({ text: "AI features saved", type: "success" });
+    createNotification({ text: "Model selection saved", type: "success" });
   };
 
   const turnOff = async () => {
@@ -142,7 +142,7 @@ export const OrgAiModelSection = () => {
     <form onSubmit={handleSubmit(onSubmit)}>
       <Card className="gap-0 overflow-hidden p-0">
         <CardHeader className="p-6">
-          <CardTitle>AI Features</CardTitle>
+          <CardTitle>Model Selection</CardTitle>
           <CardDescription>
             The model Infisical uses for AI features, such as AI checks in auto-approval rules.
           </CardDescription>

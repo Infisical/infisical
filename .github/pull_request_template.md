@@ -2,6 +2,8 @@
 
 <!-- What problem does this solve? What was the behavior before, and what is it now? Add all relevant context. Link related issues/tickets. -->
 
+<!-- A frontend change made in only v3 or only v4 needs a line starting "No counterpart:" with the reason on the same line, or the v3/v4 Parity check fails. -->
+
 ## Screenshots
 
 <!-- If UI/UX changes, add screenshots or videos. Delete if not applicable. -->
@@ -18,6 +20,13 @@
 - [ ] Breaking
 - [ ] Docs
 - [ ] Chore
+
+## Self-hosted upgrade impact
+
+<!-- Tick exactly one. "Yes" if a self-hosted operator has to do or know something to upgrade (see upgrade-impact/changes/README.md). CI fails if the box and the files disagree. -->
+
+- [ ] None
+- [ ] Yes, I added a fragment under `upgrade-impact/changes/`
 
 ## Checklist
 

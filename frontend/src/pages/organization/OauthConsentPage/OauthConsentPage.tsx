@@ -38,18 +38,20 @@ import {
   OrgIcon,
   RadioGroup,
   RadioGroupItem,
+  ScrollableContent,
   Skeleton
 } from "@app/components/v3";
 import { cn } from "@app/components/v3/utils";
 import { SessionStorageKeys } from "@app/const";
 import { useUser } from "@app/context";
+import { SECRETS_MANAGEMENT_ACCESS_LEVELS } from "@app/helpers/oauthAccessLevels";
+import { getSsoEnforcementError } from "@app/helpers/ssoEnforcement";
 import { useGetOauthAuthorizeInfo, useOauthConsent } from "@app/hooks/api";
 import {
   TOrgWithSubOrgs,
   useGetOrganizationById,
   useGetOrganizationsWithSubOrgs
 } from "@app/hooks/api/organization/queries";
-import { getSsoEnforcementError } from "@app/pages/auth/SelectOrgPage/SelectOrg.utils";
 
 // The user picks one access level per product rather than individual scopes. A level is offered when the application
 // asked for the scope it is named by (`requires`), and only scopes the application asked for are ever granted.
@@ -57,35 +59,7 @@ const PRODUCT_ACCESS = [
   {
     key: "secrets-management",
     product: "Secrets Management",
-    levels: [
-      {
-        level: "describe",
-        title: "Describe Only",
-        badge: { label: "Metadata", variant: "neutral" },
-        requires: "secrets:describe",
-        scopes: ["secrets:describe"],
-        description:
-          "See projects, environments, folders, and metadata about secrets. Secret values are never readable."
-      },
-      {
-        level: "read",
-        title: "Read Only",
-        badge: { label: "Read Values", variant: "info" },
-        requires: "secrets:read",
-        scopes: ["secrets:read"],
-        description:
-          "Everything in Describe Only, plus the ability to read secrets, including their values."
-      },
-      {
-        level: "full",
-        title: "Full Access",
-        badge: { label: "Read + Write", variant: "warning" },
-        requires: "secrets:write",
-        scopes: ["secrets:describe", "secrets:read", "secrets:write"],
-        description:
-          "Everything in Read Only, plus create, change and delete secrets, create folders, and create projects."
-      }
-    ],
+    levels: SECRETS_MANAGEMENT_ACCESS_LEVELS,
     // A capability is granted when any one of its scopes is. The MCP tools accept read in place of describe.
     capabilities: [
       {
@@ -93,9 +67,28 @@ const PRODUCT_ACCESS = [
         anyOf: ["secrets:describe", "secrets:read"]
       },
       { label: "See secret keys and metadata", anyOf: ["secrets:describe", "secrets:read"] },
+      { label: "See insights, such as stale secrets", anyOf: ["secrets:describe", "secrets:read"] },
+      { label: "See audit logs", anyOf: ["secrets:describe", "secrets:read"] },
+      { label: "List dynamic secrets", anyOf: ["secrets:describe", "secrets:read"] },
       { label: "Read secret values", anyOf: ["secrets:read"], isSensitive: true },
       { label: "Create and change secrets", anyOf: ["secrets:write"], isSensitive: true },
       { label: "Delete secrets", anyOf: ["secrets:write"], isSensitive: true },
+      {
+        label: "Create, change and delete environments",
+        anyOf: ["secrets:write"],
+        isSensitive: true
+      },
+      { label: "Create, change and delete secret imports", anyOf: ["secrets:write"] },
+      {
+        label: "Create, change and delete dynamic secrets, and attach gateways to them",
+        anyOf: ["secrets:write"],
+        isSensitive: true
+      },
+      {
+        label: "Create, renew and revoke dynamic secret leases",
+        anyOf: ["secrets:write"],
+        isSensitive: true
+      },
       { label: "Create folders and projects", anyOf: ["secrets:write"] }
     ]
   } as const
@@ -156,6 +149,8 @@ export const OauthConsentPage = () => {
     isPublicClient &&
     Boolean(organization?.rootOrgId) &&
     organization?.id !== organization?.rootOrgId;
+  // A public client can only be granted the MCP server, which the backend refuses while the organization has it off.
+  const isMcpTurnedOff = isPublicClient && organization?.mcpEnabled === false;
   const { data: userOrganizations } = useGetOrganizationsWithSubOrgs();
   const switchableOrganizations = (userOrganizations ?? []).filter(
     ({ id }) => id !== organizationId
@@ -457,26 +452,33 @@ export const OauthConsentPage = () => {
                 </span>
               </AccordionTrigger>
               <AccordionContent className="px-3.5 group-data-[variant=ghost]/accordion:pb-2">
-                <ul>
-                  {capabilities.map(({ label, isGranted, isSensitive }) => (
-                    <li
-                      key={label}
-                      className={cn(
-                        "flex min-h-7.5 items-center gap-2.5 text-sm",
-                        isGranted ? "text-foreground" : "text-muted"
-                      )}
-                    >
-                      {isGranted ? (
-                        <CheckIcon aria-hidden className="size-3.5 shrink-0 text-success" />
-                      ) : (
-                        <XIcon aria-hidden className="size-3.5 shrink-0 text-muted" />
-                      )}
-                      <span className="sr-only">{isGranted ? "Allowed:" : "Not allowed:"}</span>
-                      <span className="min-w-0 flex-1">{label}</span>
-                      {isGranted && isSensitive && <Badge variant="warning">Sensitive</Badge>}
-                    </li>
-                  ))}
-                </ul>
+                <ScrollableContent
+                  aria-label={`What ${clientName} can do`}
+                  size="sm"
+                  edgeBehavior="fade"
+                  outline={false}
+                >
+                  <ul>
+                    {capabilities.map(({ label, isGranted, isSensitive }) => (
+                      <li
+                        key={label}
+                        className={cn(
+                          "flex min-h-7.5 items-center gap-2.5 text-sm",
+                          isGranted ? "text-foreground" : "text-muted"
+                        )}
+                      >
+                        {isGranted ? (
+                          <CheckIcon aria-hidden className="size-3.5 shrink-0 text-success" />
+                        ) : (
+                          <XIcon aria-hidden className="size-3.5 shrink-0 text-muted" />
+                        )}
+                        <span className="sr-only">{isGranted ? "Allowed:" : "Not allowed:"}</span>
+                        <span className="min-w-0 flex-1">{label}</span>
+                        {isGranted && isSensitive && <Badge variant="warning">Sensitive</Badge>}
+                      </li>
+                    ))}
+                  </ul>
+                </ScrollableContent>
               </AccordionContent>
             </AccordionItem>
           </Accordion>
@@ -486,11 +488,11 @@ export const OauthConsentPage = () => {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-page px-4 py-10">
+    <div className="flex h-dvh flex-col items-center overflow-y-auto bg-page px-4 py-10">
       <PageTitle title="Authorize Application" />
       <link rel="icon" href="/infisical.ico" />
 
-      <Card className="w-full max-w-md gap-5 p-6 pt-7">
+      <Card className="my-auto w-full max-w-md shrink-0 gap-5 p-6 pt-7">
         {renderHeader()}
         {renderDetails()}
 
@@ -528,6 +530,14 @@ export const OauthConsentPage = () => {
             </AlertDescription>
           </Alert>
         )}
+        {isRequestValidated && isMcpTurnedOff && (
+          <Alert variant="danger">
+            <AlertDescription>
+              MCP access is turned off for {organization?.name}. An organization admin can turn it
+              back on in Organization Settings.
+            </AlertDescription>
+          </Alert>
+        )}
         {isRequestValidated && isPkceMissing && (
           <Alert variant="danger">
             <AlertDescription>
@@ -558,7 +568,8 @@ export const OauthConsentPage = () => {
                 !isRequestValidated ||
                 isPkceMissing ||
                 isNothingGranted ||
-                isSubOrganizationSession
+                isSubOrganizationSession ||
+                isMcpTurnedOff
               }
             >
               <span className="truncate">

@@ -7,12 +7,14 @@ import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
 import { removeTrailingSlash } from "@app/lib/fn";
 import { isValidFolderName } from "@app/lib/validator";
 import { readLimit, secretsLimit } from "@app/server/config/rateLimiter";
-import { SecretNameSchema } from "@app/server/lib/schemas";
+import { SECRET_COMMENT_MAX_LENGTH, SECRET_COMMENT_TOO_LONG, SecretNameSchema } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
+import { getUserAgentType } from "@app/server/plugins/audit-log";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { booleanSchema, secretRawSchema } from "@app/server/routes/sanitizedSchemas";
 import { commitChangesResponseSchema, resourceChangeSchema } from "@app/services/folder-commit/folder-commit-schemas";
-import { ResourceMetadataWithEncryptionSchema } from "@app/services/resource-metadata/resource-metadata-schema";
+import { SecretMetadataInputSchema } from "@app/services/resource-metadata/resource-metadata-schema";
+import { limitSecretBatchSize } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 const commitChangeSummarySchema = z.object({
@@ -565,21 +567,26 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
         message: z.string().trim().max(255).optional(),
         changes: z.object({
           secrets: z.object({
-            create: z
-              .array(
+            create: limitSecretBatchSize(
+              z.array(
                 z.object({
                   secretKey: SecretNameSchema,
                   secretValue: z.string().transform((val) => (val.at(-1) === "\n" ? `${val.trim()}\n` : val.trim())),
-                  secretComment: z.string().trim().optional().default(""),
+                  secretComment: z
+                    .string()
+                    .trim()
+                    .max(SECRET_COMMENT_MAX_LENGTH, SECRET_COMMENT_TOO_LONG)
+                    .optional()
+                    .default(""),
                   skipMultilineEncoding: z.boolean().optional(),
                   metadata: z.record(z.string()).optional(),
-                  secretMetadata: ResourceMetadataWithEncryptionSchema.optional(),
+                  secretMetadata: SecretMetadataInputSchema.optional(),
                   tagIds: z.string().array().optional()
                 })
               )
-              .optional(),
-            update: z
-              .array(
+            ).optional(),
+            update: limitSecretBatchSize(
+              z.array(
                 z.object({
                   secretKey: SecretNameSchema,
                   newSecretName: SecretNameSchema.optional(),
@@ -587,17 +594,22 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
                     .string()
                     .transform((val) => (val.at(-1) === "\n" ? `${val.trim()}\n` : val.trim()))
                     .optional(),
-                  secretComment: z.string().trim().optional().default(""),
+                  secretComment: z
+                    .string()
+                    .trim()
+                    .max(SECRET_COMMENT_MAX_LENGTH, SECRET_COMMENT_TOO_LONG)
+                    .optional()
+                    .default(""),
                   skipMultilineEncoding: z
                     .boolean()
                     .nullish()
                     .transform((val) => (val === null ? false : val)),
                   metadata: z.record(z.string()).optional(),
-                  secretMetadata: ResourceMetadataWithEncryptionSchema.optional(),
+                  secretMetadata: SecretMetadataInputSchema.optional(),
                   tagIds: z.string().array().optional()
                 })
               )
-              .optional(),
+            ).optional(),
             delete: z
               .array(
                 z.object({
@@ -706,6 +718,32 @@ export const registerPITRouter = async (server: FastifyZodProvider) => {
           event
         });
       }
+
+      const secretChangeCounts = [
+        [PostHogEventTypes.SecretCreated, result.secrets.created.length],
+        [PostHogEventTypes.SecretUpdated, result.secrets.updated.length],
+        [PostHogEventTypes.SecretDeleted, result.secrets.deleted.length]
+      ] as const;
+      await Promise.all(
+        secretChangeCounts
+          .filter(([, numberOfSecrets]) => numberOfSecrets > 0)
+          .map(([event, numberOfSecrets]) =>
+            server.services.telemetry.sendPostHogEvents({
+              event,
+              distinctId: getTelemetryDistinctId(req),
+              organizationId: req.actor.orgId,
+              properties: {
+                numberOfSecrets,
+                projectId: req.body.projectId,
+                environment: req.body.environment,
+                secretPath: req.body.secretPath,
+                channel: getUserAgentType(req.headers["user-agent"]),
+                ...req.auditLogInfo,
+                actorType: req.actor.type
+              }
+            })
+          )
+      );
 
       const foldersToCreate = req.body.changes.folders?.create;
       if (foldersToCreate && foldersToCreate.length > 0) {

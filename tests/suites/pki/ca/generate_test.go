@@ -28,11 +28,11 @@ func TestInternalCA_GenerateCertificate(t *testing.T) {
 		notAfter := notBefore.AddDate(1, 0, 0)
 
 		// Action
-		gen, err := tn.Admin.API.GenerateCaCertificateWithResponse(t.Context(), pending.ID.String(), api.GenerateCaCertificateJSONRequestBody{
+		gen, err := tn.Admin.API.GenerateCaCertificateWithResponse(t.Context(), pending.ID, api.GenerateCaCertificateJSONRequestBody{
 			NotBefore:     notBefore.Format(time.RFC3339),
 			NotAfter:      notAfter.Format(time.RFC3339),
 			MaxPathLength: new(float32(0)),
-			ParentCaId:    new(root.ID.String()),
+			ParentCaId:    new(root.ID),
 		})
 
 		// Assert

@@ -79,7 +79,7 @@ func TestAwsPcaCA_Lifecycle(t *testing.T) {
 		r.Acct.Seed(t, aws.SeedPrivateCA(inactive, "DISABLED"))
 
 		// Action
-		res, err := tn.Admin.API.UpdateAwsPcaCertificateAuthorityV1WithBodyWithResponse(t.Context(), r.ID.String(), "application/json",
+		res, err := tn.Admin.API.UpdateAwsPcaCertificateAuthorityV1WithBodyWithResponse(t.Context(), r.ID, "application/json",
 			bytes.NewReader(jsonBody(t, map[string]any{"configuration": map[string]any{
 				"appConnectionId": r.Conn.ID, "certificateAuthorityArn": inactive, "region": "us-east-1"}})))
 
@@ -87,7 +87,7 @@ func TestAwsPcaCA_Lifecycle(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, http.StatusBadRequest, res.StatusCode())
 		require.Equal(t, "AWS Private CA '"+inactive+"' is not ACTIVE (current status: DISABLED)", apierr.Message(res.Body))
-		got, err := tn.Admin.API.GetAwsPcaCertificateAuthorityV1WithResponse(t.Context(), r.ID.String())
+		got, err := tn.Admin.API.GetAwsPcaCertificateAuthorityV1WithResponse(t.Context(), r.ID)
 		require.NoError(t, err)
 		require.Equal(t, r.ARN, decode(t, got.Body)["configuration"].(map[string]any)["certificateAuthorityArn"])
 	})

@@ -124,6 +124,40 @@ export type TPlanFeatures = {
   enterprisePamAccount: boolean | null;
   crossProjectSecretSharing: boolean;
   secretsFolderRbac: boolean;
+  secretsProjectsPerOrgLimit?: number | null;
+  secretsTagsPerProjectLimit?: number | null;
+  secretsImportsPerFolderLimit?: number | null;
+  secretsSyncsPerProjectLimit?: number | null;
+  secretsRotationsPerProjectLimit?: number | null;
+  secretsWebhooksPerProjectLimit?: number | null;
+  secretsServiceTokensPerProjectLimit?: number | null;
+  secretsIntegrationAuthsPerProjectLimit?: number | null;
+  secretsApprovalPoliciesPerEnvironmentLimit?: number | null;
+  secretsProjectTemplatesPerOrgLimit?: number | null;
+  secretsValidationRulesPerEnvironmentLimit?: number | null;
+  secretsFoldersPerEnvironmentLimit?: number | null;
+  pamFoldersPerOrgLimit?: number | null;
+  pamAccountsPerFolderLimit?: number | null;
+  pamAccountTemplatesPerOrgLimit?: number | null;
+  pamDiscoverySourcesPerOrgLimit?: number | null;
+  pamMembersPerFolderLimit?: number | null;
+  pamMembersPerAccountLimit?: number | null;
+  pamPendingAccessRequestsPerUserLimit?: number | null;
+  pamPostgresRecordingStorageGbPerOrgLimit?: number | null;
+  pamActivePostgresRecordingSessionsPerOrgLimit?: number | null;
+  pamDiscoveredAccountsPerSourceLimit?: number | null;
+  pamDependenciesPerAccountLimit?: number | null;
+  pamCliSessionsPerUserLimit?: number | null;
+  pkiApplicationsPerOrgLimit?: number | null;
+  pkiCertificateProfilesPerOrgLimit?: number | null;
+  pkiCertificatePoliciesPerOrgLimit?: number | null;
+  pkiSyncsPerOrgLimit?: number | null;
+  pkiSignersPerOrgLimit?: number | null;
+  pkiDiscoveryJobsPerOrgLimit?: number | null;
+  pkiApprovalPoliciesPerOrgLimit?: number | null;
+  pkiMembersPerApplicationLimit?: number | null;
+  pkiPendingCertificateRequestsPerOrgLimit?: number | null;
+  pkiCertificatesPerApplicationLimit?: number | null;
 };
 
 // Each value is the plan field holding that flag.
@@ -207,7 +241,41 @@ export enum PlanLimit {
   InternalCertificateAuthorities = "maxInternalCas",
   Certificates = "maxCertificates",
   WildcardCertificates = "maxWildcardCertificates",
-  SansPerCertificate = "maxSansPerCertificate"
+  SansPerCertificate = "maxSansPerCertificate",
+  SecretsProjectsPerOrg = "secretsProjectsPerOrgLimit",
+  SecretsTagsPerProject = "secretsTagsPerProjectLimit",
+  SecretsImportsPerFolder = "secretsImportsPerFolderLimit",
+  SecretsSyncsPerProject = "secretsSyncsPerProjectLimit",
+  SecretsRotationsPerProject = "secretsRotationsPerProjectLimit",
+  SecretsWebhooksPerProject = "secretsWebhooksPerProjectLimit",
+  SecretsServiceTokensPerProject = "secretsServiceTokensPerProjectLimit",
+  SecretsIntegrationAuthsPerProject = "secretsIntegrationAuthsPerProjectLimit",
+  SecretsApprovalPoliciesPerEnvironment = "secretsApprovalPoliciesPerEnvironmentLimit",
+  SecretsProjectTemplatesPerOrg = "secretsProjectTemplatesPerOrgLimit",
+  SecretsValidationRulesPerEnvironment = "secretsValidationRulesPerEnvironmentLimit",
+  SecretsFoldersPerEnvironment = "secretsFoldersPerEnvironmentLimit",
+  PamFoldersPerOrg = "pamFoldersPerOrgLimit",
+  PamAccountsPerFolder = "pamAccountsPerFolderLimit",
+  PamAccountTemplatesPerOrg = "pamAccountTemplatesPerOrgLimit",
+  PamDiscoverySourcesPerOrg = "pamDiscoverySourcesPerOrgLimit",
+  PamMembersPerFolder = "pamMembersPerFolderLimit",
+  PamMembersPerAccount = "pamMembersPerAccountLimit",
+  PamPendingAccessRequestsPerUser = "pamPendingAccessRequestsPerUserLimit",
+  PamPostgresRecordingStorageGbPerOrg = "pamPostgresRecordingStorageGbPerOrgLimit",
+  PamActivePostgresRecordingSessionsPerOrg = "pamActivePostgresRecordingSessionsPerOrgLimit",
+  PamDiscoveredAccountsPerSource = "pamDiscoveredAccountsPerSourceLimit",
+  PamDependenciesPerAccount = "pamDependenciesPerAccountLimit",
+  PamCliSessionsPerUser = "pamCliSessionsPerUserLimit",
+  PkiApplicationsPerOrg = "pkiApplicationsPerOrgLimit",
+  PkiCertificateProfilesPerOrg = "pkiCertificateProfilesPerOrgLimit",
+  PkiCertificatePoliciesPerOrg = "pkiCertificatePoliciesPerOrgLimit",
+  PkiSyncsPerOrg = "pkiSyncsPerOrgLimit",
+  PkiSignersPerOrg = "pkiSignersPerOrgLimit",
+  PkiDiscoveryJobsPerOrg = "pkiDiscoveryJobsPerOrgLimit",
+  PkiApprovalPoliciesPerOrg = "pkiApprovalPoliciesPerOrgLimit",
+  PkiMembersPerApplication = "pkiMembersPerApplicationLimit",
+  PkiPendingCertificateRequestsPerOrg = "pkiPendingCertificateRequestsPerOrgLimit",
+  PkiCertificatesPerApplication = "pkiCertificatesPerApplicationLimit"
 }
 
 const deepFreeze = <T>(value: T): T => {
@@ -217,6 +285,8 @@ const deepFreeze = <T>(value: T): T => {
   }
   return value;
 };
+
+export const DEFAULT_PKI_DISCOVERY_JOBS_PER_ORG = 50;
 
 export class Plan {
   // Names shown to the customer when a feature is refused.
@@ -327,10 +397,12 @@ export class Plan {
     return Boolean(this.features[feature]);
   }
 
-  assert(feature: PlanFeature): void {
+  // The refusal names the feature unless the caller words its own.
+  assert(feature: PlanFeature, message?: string): void {
     if (!this.has(feature)) {
       throw new RuleViolationError({
-        message: `Your current plan does not include ${Plan.featureNames[feature]}. Upgrade your plan to use it.`
+        message:
+          message ?? `Your current plan does not include ${Plan.featureNames[feature]}. Upgrade your plan to use it.`
       });
     }
   }
@@ -348,6 +420,11 @@ export class Plan {
         return typeof maxCas === "number" && typeof maxInternalCas === "number"
           ? Math.max(maxCas, maxInternalCas)
           : (maxCas ?? null);
+      }
+      case PlanLimit.PkiDiscoveryJobsPerOrg: {
+        const cap = this.features.pkiDiscoveryJobsPerOrgLimit;
+        if (cap === undefined) return DEFAULT_PKI_DISCOVERY_JOBS_PER_ORG;
+        return typeof cap === "number" ? cap : null;
       }
       default: {
         // Offline v1 licenses are a frozen snapshot, so a newer limit can be missing.

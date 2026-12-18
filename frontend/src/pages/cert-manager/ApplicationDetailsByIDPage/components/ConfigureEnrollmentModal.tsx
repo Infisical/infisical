@@ -21,7 +21,7 @@ import {
   CertificateEnrollmentUpgradeIntent,
   useUpgradeGate
 } from "@app/components/license/UpgradeGate";
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import {
   Alert,
   AlertDescription,
@@ -184,8 +184,8 @@ const CopyableField = ({
         <InputGroupAddon align="inline-end">
           <InputGroupButton
             aria-label={`copy ${label || "value"}`}
-            onClick={() => {
-              navigator.clipboard.writeText(value);
+            onClick={async () => {
+              if (!(await copyToClipboardOrNotify(value))) return;
               setCopied.on();
               setTimeout(() => setCopied.off(), COPY_RESET_MS);
             }}
@@ -952,7 +952,12 @@ const AcmePanel = ({
       </fieldset>
       <SheetFooter className="justify-end border-t">
         {enabled && (
-          <DisableEnrollmentButton method="ACME" onConfirmed={onDisable} isPending={isPending} />
+          <DisableEnrollmentButton
+            method="ACME"
+            consequence="They can't answer challenges or finalize orders already in progress either. An order that was already finalized can still finish, and certificates already issued can still be downloaded. If you enable ACME enrollment again, registered clients can order again. Enabling it creates new EAB credentials, so new clients need the new EAB KID and EAB Secret unless Skip EAB binding is on."
+            onConfirmed={onDisable}
+            isPending={isPending}
+          />
         )}
         <Button type="button" variant="ghost" onClick={onCancelPending} isDisabled={isPending}>
           Cancel
@@ -2200,7 +2205,8 @@ export const ConfigureEnrollmentModal = ({
   initialMethod
 }: Props) => {
   const profileId = profile?.profileId ?? "";
-  const { data, isLoading } = useGetPkiApplicationEnrollment(applicationId, profileId);
+  const { data, isLoading, isError } = useGetPkiApplicationEnrollment(applicationId, profileId);
+  const isLoadFailed = isError && !data;
 
   const configuredMethods: EnrollmentMethod[] = [];
   if (data?.api) configuredMethods.push("api");
@@ -2233,6 +2239,10 @@ export const ConfigureEnrollmentModal = ({
     est: !subscription.pkiEst,
     scep: !subscription.pkiScep,
     "microsoft-autoenrollment": !subscription.pkiMicrosoftAutoenrollment
+  };
+  const unsupportedReasons: Partial<Record<EnrollmentMethod, string | null>> = {
+    scep: data?.scepUnsupportedReason,
+    "microsoft-autoenrollment": data?.microsoftAutoenrollmentUnsupportedReason
   };
 
   useEffect(() => {
@@ -2348,9 +2358,18 @@ export const ConfigureEnrollmentModal = ({
           </SheetDescription>
         </SheetHeader>
 
-        {!profile || isLoading ? (
-          <div className="flex flex-1 items-center justify-center p-4">
-            <Spinner size="sm" />
+        {!profile || isLoading || isLoadFailed ? (
+          <div className="flex min-h-0 flex-1 items-center justify-center p-4">
+            {isLoadFailed ? (
+              <Empty className="border">
+                <EmptyHeader>
+                  <EmptyTitle>Couldn&apos;t load enrollment methods</EmptyTitle>
+                  <EmptyDescription>Close this sheet and try again.</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <Spinner size="sm" />
+            )}
           </div>
         ) : (
           <Tabs
@@ -2388,10 +2407,7 @@ export const ConfigureEnrollmentModal = ({
                   <DropdownMenuContent align="end">
                     {addableMethods.map((m) => {
                       const isLocked = lockedMethods[m] ?? false;
-                      const unsupportedReason =
-                        m === "microsoft-autoenrollment"
-                          ? (data?.microsoftAutoenrollmentUnsupportedReason ?? null)
-                          : null;
+                      const unsupportedReason = unsupportedReasons[m] ?? null;
                       const isUnsupported = Boolean(unsupportedReason);
                       const item = (
                         <DropdownMenuItem

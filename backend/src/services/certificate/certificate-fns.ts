@@ -1,11 +1,21 @@
+import { AsnConvert } from "@peculiar/asn1-schema";
+import { Certificate } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
+import * as asn1js from "asn1js";
+import type { KeyObject } from "crypto";
 import { Knex } from "knex";
 import forge from "node-forge";
+import * as pkijs from "pkijs";
 import RE2 from "re2";
 
+import { splitPemChain } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
+import { isCompositeAlgorithm } from "@app/lib/crypto/pqc/composite";
+import { pqcOidToName } from "@app/lib/crypto/pqc/pqc-utils";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { toArrayBuffer } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
+import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import { SUPPORTED_GENERAL_NAME_TYPES } from "@app/services/certificate-common/certificate-constants";
 import {
   parseExternallyIssuedCustomExtensions,
@@ -150,23 +160,6 @@ export const normalizePemText = (pemText: string) => {
   return blocks.length && blocks.length === beginMarkerCount ? blocks.join("\n") : pemText.trim();
 };
 
-export const splitPemChain = (pemText: string) => {
-  const re2Pattern = new RE2("-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----", "g");
-
-  return re2Pattern.match(pemText) || [];
-};
-
-export const parsePemCertificateChain = (chainPem: string): x509.X509Certificate[] | null => {
-  const chainBlocks = splitPemChain(chainPem);
-  if (chainBlocks.length !== (chainPem.match(/-----BEGIN /g) ?? []).length) return null;
-
-  try {
-    return chainBlocks.map((pem) => new x509.X509Certificate(pem));
-  } catch {
-    return null;
-  }
-};
-
 /**
  * Return the public and private key of certificate
  * Note: credentials are returned as PEM strings
@@ -208,67 +201,157 @@ export const getCertificateCredentials = async ({
   };
 };
 
+// pkijs doesn't export the PKCS#12 bag and attribute OIDs (RFC 7292)
+const PKCS12_OID = {
+  certBag: "1.2.840.113549.1.12.10.1.3",
+  pkcs8ShroudedKeyBag: "1.2.840.113549.1.12.10.1.2",
+  localKeyId: "1.2.840.113549.1.9.21",
+  friendlyName: "1.2.840.113549.1.9.20"
+} as const;
+
+// The MAC, and PBKDF2 for the key's AES-256 encryption key, stay on SHA-1 with 2048 iterations, the profile
+// Infisical's exports have always had: OpenJDK 8 before 8u345 and Java 11 before 11.0.12 can't verify a SHA-256 MAC.
+const PKCS12_ITERATION_COUNT = 2048;
+// Both salts keep node-forge's length. With pkijs's own 64-byte key salt, the key Windows Server 2025 imported
+// couldn't be opened from Windows PowerShell 5.1: GetRSAPrivateKey failed with "Invalid provider type specified" and
+// Remove-Item -DeleteKey with "Keyset does not exist".
+const PKCS12_SALT_BYTES = 8;
+
+export enum Pkcs12KeyEncryption {
+  Aes256 = "aes256",
+  // pbeWithSHAAnd3-KeyTripleDES-CBC: Windows Server 2016 and earlier can't import a key encrypted with AES.
+  TripleDes = "3des"
+}
+
 export const generatePkcs12FromCertificate = async ({
   certificate,
   certificateChain,
   privateKey,
   password,
-  alias
+  alias,
+  keyEncryption = Pkcs12KeyEncryption.Aes256
 }: {
   certificate: string;
   certificateChain: string;
   privateKey: string;
   password: string;
   alias: string;
+  keyEncryption?: Pkcs12KeyEncryption;
 }): Promise<Buffer> => {
   try {
     if (!password || password.trim() === "") {
       throw new BadRequestError({ message: "Password is required for PKCS12 keystore generation" });
     }
 
-    // node-forge only builds keystores from RSA keys, and cannot read PQC keys at all
-    let keyType: string | undefined;
+    let keyObject: KeyObject | undefined;
     try {
-      keyType = crypto.nativeCrypto.createPrivateKey({
-        key: privateKey,
-        format: "pem",
-        type: "pkcs8"
-      }).asymmetricKeyType;
+      keyObject = crypto.nativeCrypto.createPrivateKey({ key: privateKey, format: "pem", type: "pkcs8" });
     } catch {
-      keyType = undefined;
+      keyObject = undefined;
     }
 
-    if (keyType !== "rsa") {
+    if (keyObject?.asymmetricKeyType !== "rsa") {
       throw new BadRequestError({
         message: "PKCS#12 export is not supported for this key type. Use PEM format instead."
       });
     }
 
-    const cert = forge.pki.certificateFromPem(certificate);
-    const key = forge.pki.privateKeyFromPem(privateKey);
-
-    const chainCerts = [];
-    if (certificateChain) {
-      const chainPems = splitPemChain(certificateChain);
-      for (const chainPem of chainPems) {
-        try {
-          const chainCert = forge.pki.certificateFromPem(chainPem);
-          chainCerts.push(chainCert);
-        } catch (error) {
-          // Skip invalid certificates in chain
-        }
+    // Each certificate goes in as the bytes Infisical stored, never re-encoded: an encoder that writes NULL parameters
+    // into an ECDSA-signed certificate's outer signature algorithm (as node-forge does) makes clients reject it
+    const certificateDers = [new crypto.nativeCrypto.X509Certificate(certificate).raw];
+    for (const chainPem of certificateChain ? splitPemChain(certificateChain) : []) {
+      try {
+        certificateDers.push(new crypto.nativeCrypto.X509Certificate(chainPem).raw);
+      } catch {
+        // Skip invalid certificates in chain
       }
     }
 
-    // Generate PKCS12 file
-    const p12Asn1 = forge.pkcs12.toPkcs12Asn1(key, [cert, ...chainCerts], password, {
-      algorithm: "aes256", // Modern AES-256 encryption
-      friendlyName: alias
+    // Importers pair the key with its certificate through localKeyId, the certificate's SHA-1 thumbprint
+    const localKeyId = crypto.nativeCrypto.createHash("sha1").update(certificateDers[0]).digest();
+    const pairingAttributes = () => [
+      new pkijs.Attribute({
+        type: PKCS12_OID.localKeyId,
+        values: [new asn1js.OctetString({ valueHex: toArrayBuffer(localKeyId) })]
+      }),
+      ...(alias
+        ? [new pkijs.Attribute({ type: PKCS12_OID.friendlyName, values: [new asn1js.BmpString({ value: alias })] })]
+        : [])
+    ];
+
+    const certificateBags = certificateDers.map(
+      (der, index) =>
+        new pkijs.SafeBag({
+          bagId: PKCS12_OID.certBag,
+          bagValue: new pkijs.CertBag({
+            certId: pkijs.id_CertBag_X509Certificate,
+            certValue: new asn1js.OctetString({ valueHex: toArrayBuffer(der) })
+          }),
+          ...(index === 0 ? { bagAttributes: pairingAttributes() } : {})
+        })
+    );
+
+    // Encrypted by node-forge rather than by pkijs, which always uses a 64-byte salt. forge turns the password into
+    // both keys, this one and the MAC's, so Infisical's .p12 import (node-forge) reads the export whatever the
+    // password. OpenSSL reads the password as UTF-8, so it can't decrypt the key when the password has characters
+    // like ä or €.
+    const encryptedKeyInfo = forge.pki.encryptPrivateKeyInfo(
+      forge.asn1.fromDer(keyObject.export({ format: "der", type: "pkcs8" }).toString("binary")),
+      password,
+      { algorithm: keyEncryption, saltSize: PKCS12_SALT_BYTES, count: PKCS12_ITERATION_COUNT, prfAlgorithm: "sha1" }
+    );
+    const shroudedKey = pkijs.PKCS8ShroudedKeyBag.fromBER(
+      toArrayBuffer(Buffer.from(forge.asn1.toDer(encryptedKeyInfo).getBytes(), "binary"))
+    );
+    const keyBag = new pkijs.SafeBag({
+      bagId: PKCS12_OID.pkcs8ShroudedKeyBag,
+      bagValue: shroudedKey,
+      bagAttributes: pairingAttributes()
     });
 
-    const p12Der = forge.asn1.toDer(p12Asn1).getBytes();
+    const authenticatedSafe = new pkijs.AuthenticatedSafe({
+      parsedValue: {
+        safeContents: [
+          { privacyMode: 0, value: new pkijs.SafeContents({ safeBags: certificateBags }) },
+          { privacyMode: 0, value: new pkijs.SafeContents({ safeBags: [keyBag] }) }
+        ]
+      }
+    });
+    await authenticatedSafe.makeInternalValues({ safeContents: [{}, {}] });
 
-    return Buffer.from(p12Der, "binary");
+    // pkijs's PFX.makeInternalValues would use a 64-byte salt and take the password as UTF-8, which can't carry an
+    // unpaired surrogate: its MAC would then disagree with the key above
+    const authSafeBytes = authenticatedSafe.toSchema().toBER(false);
+    const macSalt = crypto.randomBytes(PKCS12_SALT_BYTES);
+    const macKey = forge.pkcs12.generateKey(
+      password,
+      forge.util.createBuffer(macSalt.toString("binary")),
+      3,
+      PKCS12_ITERATION_COUNT,
+      20
+    );
+    const hmac = forge.hmac.create();
+    hmac.start("sha1", macKey);
+    hmac.update(Buffer.from(authSafeBytes).toString("binary"));
+    const mac = Buffer.from(hmac.digest().getBytes(), "binary");
+    const pfx = new pkijs.PFX({
+      authSafe: new pkijs.ContentInfo({
+        contentType: pkijs.ContentInfo.DATA,
+        content: new asn1js.OctetString({ valueHex: authSafeBytes })
+      }),
+      macData: new pkijs.MacData({
+        mac: new pkijs.DigestInfo({
+          digestAlgorithm: new pkijs.AlgorithmIdentifier({
+            algorithmId: pkijs.id_sha1
+          }),
+          digest: new asn1js.OctetString({ valueHex: toArrayBuffer(mac) })
+        }),
+        macSalt: new asn1js.OctetString({ valueHex: toArrayBuffer(macSalt) }),
+        iterations: PKCS12_ITERATION_COUNT
+      })
+    });
+
+    return Buffer.from(pfx.toSchema().toBER(false));
   } catch (error) {
     if (error instanceof BadRequestError) throw error;
     throw new BadRequestError({
@@ -387,7 +470,7 @@ const RSA_KEY_ALGORITHMS: Record<number, CertKeyAlgorithm> = {
   4096: CertKeyAlgorithm.RSA_4096
 };
 
-const RSA_SIGNATURE_ALGORITHMS: Record<string, CertSignatureAlgorithm> = {
+export const RSA_SIGNATURE_ALGORITHMS: Record<string, CertSignatureAlgorithm> = {
   "SHA-256": CertSignatureAlgorithm.RSA_SHA256,
   "SHA-384": CertSignatureAlgorithm.RSA_SHA384,
   "SHA-512": CertSignatureAlgorithm.RSA_SHA512
@@ -397,6 +480,19 @@ export const ECDSA_SIGNATURE_ALGORITHMS: Record<string, CertSignatureAlgorithm> 
   "SHA-256": CertSignatureAlgorithm.ECDSA_SHA256,
   "SHA-384": CertSignatureAlgorithm.ECDSA_SHA384,
   "SHA-512": CertSignatureAlgorithm.ECDSA_SHA512
+};
+
+// PQC names come from the OIDs because @peculiar/x509 only knows them once the PQC OpenSSL has loaded.
+const getPqcAlgorithmNames = (certObj: x509.X509Certificate) => {
+  try {
+    const cert = AsnConvert.parse(certObj.rawData, Certificate);
+    return {
+      keyAlgorithm: pqcOidToName(cert.tbsCertificate.subjectPublicKeyInfo.algorithm.algorithm),
+      signatureAlgorithm: pqcOidToName(cert.signatureAlgorithm.algorithm)
+    };
+  } catch {
+    return { keyAlgorithm: null, signatureAlgorithm: null };
+  }
 };
 
 // Import accepts certificates the issuance enums do not cover, such as Ed25519 and secp256k1, so an
@@ -410,6 +506,8 @@ export const extractCertificateAlgorithms = (source: TCertificateSource) => {
     return {};
   }
 
+  const pqc = getPqcAlgorithmNames(certObj);
+
   const publicKeyAlgorithm = certObj.publicKey.algorithm as {
     name: string;
     modulusLength?: number;
@@ -419,7 +517,9 @@ export const extractCertificateAlgorithms = (source: TCertificateSource) => {
   const hashName = signature.hash?.name ?? "";
 
   let keyAlgorithm: string = publicKeyAlgorithm.name;
-  if (publicKeyAlgorithm.name.startsWith("RSA")) {
+  if (pqc.keyAlgorithm) {
+    keyAlgorithm = pqc.keyAlgorithm;
+  } else if (publicKeyAlgorithm.name.startsWith("RSA")) {
     const bits = publicKeyAlgorithm.modulusLength;
     keyAlgorithm = (bits && RSA_KEY_ALGORITHMS[bits]) || (bits ? `RSA_${bits}` : "RSA");
   } else if (publicKeyAlgorithm.name === "ECDSA") {
@@ -428,7 +528,9 @@ export const extractCertificateAlgorithms = (source: TCertificateSource) => {
   }
 
   let signatureAlgorithm: string = signature.name;
-  if (signature.name === "RSASSA-PKCS1-v1_5") {
+  if (pqc.signatureAlgorithm) {
+    signatureAlgorithm = pqc.signatureAlgorithm;
+  } else if (signature.name === "RSASSA-PKCS1-v1_5") {
     signatureAlgorithm = RSA_SIGNATURE_ALGORITHMS[hashName] ?? `RSA-${hashName || "UNKNOWN"}`;
   } else if (signature.name === "ECDSA") {
     signatureAlgorithm = ECDSA_SIGNATURE_ALGORITHMS[hashName] ?? `ECDSA-${hashName || "UNKNOWN"}`;
@@ -436,6 +538,22 @@ export const extractCertificateAlgorithms = (source: TCertificateSource) => {
 
   return { keyAlgorithm, signatureAlgorithm };
 };
+
+export const findNonCompositeCertificate = (certObjs: x509.X509Certificate[]) => {
+  for (const certObj of certObjs) {
+    const { keyAlgorithm } = extractCertificateAlgorithms(certObj);
+    if (!isCompositeAlgorithm(keyAlgorithm)) return { certObj, keyAlgorithm };
+  }
+  return undefined;
+};
+
+export const containsCompositeCertificate = (...pemTexts: (string | null | undefined)[]) =>
+  pemTexts
+    .flatMap((pemText) => (pemText ? splitPemChain(pemText) : []))
+    .some((certificatePem) => {
+      const { keyAlgorithm, signatureAlgorithm } = extractCertificateAlgorithms(Buffer.from(certificatePem));
+      return isCompositeAlgorithm(keyAlgorithm) || isCompositeAlgorithm(signatureAlgorithm);
+    });
 
 /**
  * Extract certificate fields including subject attributes, fingerprints, and basic constraints.
@@ -581,6 +699,10 @@ type TDeletableCertificate = {
 export const getCertificateDisplayName = (certificate: Omit<TDeletableCertificate, "deletedAt">) =>
   certificate.friendlyName || certificate.commonName || certificate.serialNumber;
 
+// How a renewal names the certificate it replaces, which can differ from the common name the renewal requests.
+export const getRenewedCertificateName = (certificate: { commonName?: string | null; altNames?: string | null }) =>
+  certificate.commonName || certificate.altNames?.split(",")[0]?.trim() || undefined;
+
 export const assertCertificateNotDeleted = (
   certificate: TDeletableCertificate,
   consequence = "It can no longer be renewed or changed."
@@ -592,11 +714,42 @@ export const assertCertificateNotDeleted = (
   });
 };
 
+// An ACME server identifies the certificate to revoke by the certificate itself, and deleting a certificate removes
+// its stored body.
+export const assertAcmeCertificateNotDeleted = (certificate: TDeletableCertificate, caName: string) =>
+  assertCertificateNotDeleted(
+    certificate,
+    `Infisical no longer has the certificate that ACME CA '${caName}' needs to revoke it. Revoke it directly at the ACME server.`
+  );
+
+export const assertCertificateNotRevoked = (
+  certificate: Omit<TDeletableCertificate, "deletedAt"> & { status: string; revokedAt?: Date | null }
+) => {
+  if (certificate.status !== CertStatus.REVOKED) return;
+
+  const revokedOn = certificate.revokedAt ? ` on ${new Date(certificate.revokedAt).toISOString()}` : "";
+  throw new BadRequestError({
+    message: `Certificate '${getCertificateDisplayName(certificate)}' was revoked${revokedOn}. It can no longer be renewed.`
+  });
+};
+
 export const assertCertificateMaterialAvailable = (certificate: TDeletableCertificate) =>
   assertCertificateNotDeleted(certificate, "Its certificate and private key are no longer available.");
 
 export const softDeleteCertificates = async (
-  { certificateIds, actorType, actorId }: { certificateIds: string[]; actorType: string; actorId?: string | null },
+  {
+    certificateIds,
+    actorType,
+    actorId,
+    actorName,
+    via
+  }: {
+    certificateIds: string[];
+    actorType: string;
+    actorId?: string | null;
+    actorName?: string | null;
+    via: CertificateChangeVia;
+  },
   {
     certificateDAL,
     certificateBodyDAL,
@@ -618,7 +771,13 @@ export const softDeleteCertificates = async (
 
   const deletedCertificates = await certificateDAL.update(
     { $in: { id: certificateIds }, deletedAt: null },
-    { deletedAt: new Date(), deletedByActorType: actorType, deletedByActorId: actorId ?? null },
+    {
+      deletedAt: new Date(),
+      deletedByActorType: actorType,
+      deletedByActorId: actorId ?? null,
+      deletedByActorName: actorName ?? null,
+      deletedVia: via
+    },
     tx
   );
   const deletedIds = deletedCertificates.map((cert) => cert.id);
@@ -636,17 +795,77 @@ export const softDeleteCertificates = async (
   };
 };
 
+// Stops before `excludeId`, so relinking a certificate that already replaced this one doesn't walk onto itself.
+// A chain that loops back on itself stops at the certificate whose replacement was already visited.
+export const findEndOfRenewalChain = async (
+  certificateDAL: Pick<TCertificateDALFactory, "findById">,
+  certificateId: string,
+  { tx, excludeId }: { tx?: Knex; excludeId?: string } = {}
+) => {
+  const visited = new Set([certificateId]);
+  let latestCertificateId = certificateId;
+  for (;;) {
+    // eslint-disable-next-line no-await-in-loop
+    const certificate = await certificateDAL.findById(latestCertificateId, tx);
+    const next = certificate?.renewedByCertificateId;
+    if (!next || next === excludeId || visited.has(next)) return latestCertificateId;
+    visited.add(next);
+    latestCertificateId = next;
+  }
+};
+
+// Returns the certificate the new one replaced, or null when it was left unlinked.
 export const linkRenewedCertificate = async (
   certificateDAL: Pick<TCertificateDALFactory, "findById" | "updateById">,
   originalCertificateId: string,
   renewedCertificateId: string,
   tx?: Knex
-) => {
-  const originalCertificate = await certificateDAL.findById(originalCertificateId, tx);
+): Promise<string | null> => {
+  // A certificate has one replacement, so renewing one that's already renewed (an EST or SCEP client that
+  // re-enrolls again with its old certificate) links the new certificate to the latest one in that chain.
+  const latestCertificateId = await findEndOfRenewalChain(certificateDAL, originalCertificateId, {
+    tx,
+    excludeId: renewedCertificateId
+  });
+  const latestCertificate = await certificateDAL.findById(latestCertificateId, tx);
 
-  if (originalCertificate?.orderId) {
-    await certificateDAL.updateById(renewedCertificateId, { orderId: originalCertificate.orderId }, tx);
+  // A chain that loops stops at a certificate that still has a replacement, which keeps its link.
+  if (latestCertificate?.renewedByCertificateId && latestCertificate.renewedByCertificateId !== renewedCertificateId) {
+    await certificateDAL.updateById(renewedCertificateId, { renewedFromCertificateId: null }, tx);
+    return null;
   }
 
-  await certificateDAL.updateById(originalCertificateId, { renewedByCertificateId: renewedCertificateId }, tx);
+  await certificateDAL.updateById(
+    renewedCertificateId,
+    {
+      renewedFromCertificateId: latestCertificateId,
+      ...(latestCertificate?.orderId && { orderId: latestCertificate.orderId })
+    },
+    tx
+  );
+
+  await certificateDAL.updateById(latestCertificateId, { renewedByCertificateId: renewedCertificateId }, tx);
+  return latestCertificateId;
+};
+
+export const assertSignatureAlgorithmsMatch = (certificates: x509.X509Certificate[]) => {
+  for (const certificate of certificates) {
+    const { tbsCertificate, signatureAlgorithm } = AsnConvert.parse(certificate.rawData, Certificate);
+    if (!tbsCertificate.signature.isEqual(signatureAlgorithm)) {
+      throw new BadRequestError({
+        message: `Certificate '${certificate.subject}' names a different signature algorithm inside its signed content than outside it, so its signature can't be trusted. Import the certificate exactly as its issuer produced it.`
+      });
+    }
+    const invalidCompositeIdentifier = [
+      tbsCertificate.signature,
+      signatureAlgorithm,
+      tbsCertificate.subjectPublicKeyInfo.algorithm
+    ].find(({ algorithm, parameters }) => isCompositeAlgorithm(pqcOidToName(algorithm)) && parameters !== undefined);
+    if (invalidCompositeIdentifier) {
+      const compositeAlgorithm = pqcOidToName(invalidCompositeIdentifier.algorithm);
+      throw new BadRequestError({
+        message: `Certificate '${certificate.subject}' has parameters on its ${compositeAlgorithm} key or signature algorithm, which composite algorithms don't allow. Import a certificate generated by a tool that supports RFC 10073 composite keys.`
+      });
+    }
+  }
 };

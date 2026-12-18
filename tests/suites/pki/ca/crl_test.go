@@ -127,7 +127,7 @@ func TestInternalCA_Crl(t *testing.T) {
 		ca := pki.NewInternalCA(t, pki.CertManager(t, owner))
 
 		// Action
-		res, err := other.Admin.API.GetCaCrlsWithResponse(t.Context(), ca.ID.String())
+		res, err := other.Admin.API.GetCaCrlsWithResponse(t.Context(), ca.ID)
 
 		// Assert
 		require.NoError(t, err)

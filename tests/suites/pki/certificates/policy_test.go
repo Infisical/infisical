@@ -1,6 +1,8 @@
 package certificates_test
 
 import (
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"net/http"
 	"testing"
 
@@ -9,6 +11,7 @@ import (
 	"github.com/Infisical/infisical/tests/harness"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/id"
+	"github.com/Infisical/infisical/tests/internal/spec"
 	"github.com/stretchr/testify/require"
 )
 
@@ -17,6 +20,32 @@ func allowSANs(t *testing.T, allowed ...string) api.CreateCertificatePolicyJSONR
 	t.Helper()
 	body := pki.AllowAll(t)
 	(*body.Sans)[0].Allowed = &allowed
+	return body
+}
+
+// allowCommonNames narrows AllowAll's common names to the allowed patterns.
+func allowCommonNames(t *testing.T, allowed ...string) api.CreateCertificatePolicyJSONRequestBody {
+	t.Helper()
+	body := pki.AllowAll(t)
+	var cn api.CreateCertificatePolicyJSONBody_Subject_Item
+	require.NoError(t, cn.FromCreateCertificatePolicyJSONBodySubject0(api.CreateCertificatePolicyJSONBodySubject0{
+		Type:    api.CreateCertificatePolicyJSONBodySubject0TypeCommonName,
+		Allowed: &allowed,
+	}))
+	body.Subject = &[]api.CreateCertificatePolicyJSONBody_Subject_Item{cn}
+	return body
+}
+
+// allowIPsExcept adds to AllowAll an IP address SAN rule allowing any address but the
+// denied patterns.
+func allowIPsExcept(t *testing.T, denied ...string) api.CreateCertificatePolicyJSONRequestBody {
+	t.Helper()
+	body := pki.AllowAll(t)
+	ip := (*body.Sans)[0]
+	ip.Type = api.CreateCertificatePolicyJSONBodySansTypeIpAddress
+	ip.Allowed = &[]string{"*"}
+	ip.Denied = &denied
+	*body.Sans = append(*body.Sans, ip)
 	return body
 }
 
@@ -123,7 +152,7 @@ func TestCertificate_Policy(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		policy := pki.AllowAll(t)
-		policy.Algorithms.KeyAlgorithm = &[]string{"ECDSA-P256"}
+		policy.Algorithms.KeyAlgorithm = &[]api.CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm{"ECDSA-P256"}
 		g := pki.NewGraph(t, tn, pki.WithPolicy(policy))
 
 		// Action
@@ -162,7 +191,7 @@ func TestCertificate_Policy(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		policy := allowSANs(t, "*.allowed.test")
-		policy.Algorithms.KeyAlgorithm = &[]string{"ECDSA-P256"}
+		policy.Algorithms.KeyAlgorithm = &[]api.CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm{"ECDSA-P256"}
 		policy.Validity.Max = new("30d")
 		g := pki.NewGraph(t, tn, pki.WithPolicy(policy))
 		body := withSAN(pki.ServerCertificate(id.Short()+".allowed.test"), "x.denied.test")
@@ -178,6 +207,23 @@ func TestCertificate_Policy(t *testing.T) {
 			"Requested validity '90d' exceeds the policy's maximum of '30d'. Request a TTL of 30d or less.")
 	})
 
+	t.Run("should refuse an ECDSA CSR when the policy does not allow the algorithm the RSA CA signs it with", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		policy := pki.AllowAll(t)
+		policy.Algorithms.Signature = &[]api.CreateCertificatePolicyJSONBodyAlgorithmsSignature{"SHA384-RSA"}
+		g := pki.NewGraph(t, tn, pki.WithPolicy(policy))
+		csr := newECDSACSR(t, id.Short()+".csr.test")
+
+		// Action
+		res := pki.Request(t, g.Operator, g.App, g.Profile, csrRequest(csr))
+
+		// Assert
+		requireRefused(t, g, res, "Certificate request does not meet the certificate policy: Signature algorithm 'RSA-SHA256' is not allowed by the policy. Allowed signature algorithms: RSA-SHA384.")
+	})
+
 	t.Run("should refuse a CSR naming a DNS name outside the allowed pattern", func(t *testing.T) {
 		t.Parallel()
 
@@ -191,5 +237,56 @@ func TestCertificate_Policy(t *testing.T) {
 
 		// Assert
 		requireRefused(t, g, res, "Certificate request does not meet the certificate policy: dns_name SAN value 'x.denied.test' does not match allowed patterns: '*.allowed.test'.")
+	})
+	t.Run("should refuse a common name whose signed form the policy does not allow, naming that form", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, `The CA reads the quotes as DN syntax and signs only what they enclose, so the
+			certificate would name admin.example.test, which workload-* does not allow.`)
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := pki.NewGraph(t, tn, pki.WithPolicy(allowCommonNames(t, "workload-*")))
+		body := pki.ServerCertificate(id.Short() + ".quoted.test")
+		body.Attributes.CommonName = new(`workload-"admin.example.test"`)
+
+		// Action
+		res := pki.Request(t, g.Operator, g.App, g.Profile, body)
+
+		// Assert
+		requireRefused(t, g, res, `Certificate request does not meet the certificate policy: common_name value 'workload-"admin.example.test"' (signed as 'admin.example.test') does not match allowed patterns: 'workload-*'.`)
+	})
+
+	t.Run("should refuse a CSR whose subject repeats CN with a value the policy does not allow", func(t *testing.T) {
+		t.Parallel()
+		spec.Why(t, "The request is read from the last CN, but the certificate carries every one of them.")
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := pki.NewGraph(t, tn, pki.WithPolicy(allowCommonNames(t, "api.example.test")))
+		csr, _ := newCSRFrom(t, x509.CertificateRequest{
+			Subject:  pkix.Name{ExtraNames: pki.CommonNames("*.example.test", "api.example.test")},
+			DNSNames: []string{"api.example.test"},
+		})
+
+		// Action
+		res := pki.Request(t, g.Operator, g.App, g.Profile, csrRequest(csr))
+
+		// Assert
+		requireRefused(t, g, res, "Certificate request does not meet the certificate policy: common_name value '*.example.test' is not in the allowed values: 'api.example.test'.")
+	})
+
+	t.Run("should refuse an IPv6 address matching a denied wildcard pattern", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		g := pki.NewGraph(t, tn, pki.WithPolicy(allowIPsExcept(t, "fd00:*")))
+		body := withAltName(pki.ServerCertificate(id.Short()+".ipv6.test"), api.CreateCertificateJSONBodyAttributesAltNamesTypeIpAddress, "fd00::1")
+
+		// Action
+		res := pki.Request(t, g.Operator, g.App, g.Profile, body)
+
+		// Assert
+		requireRefused(t, g, res, "Certificate request does not meet the certificate policy: ip_address SAN 'fd00::1' matches the denied pattern 'fd00:*'. Remove it from the request, or from the profile's default SANs if a default added it.")
 	})
 }

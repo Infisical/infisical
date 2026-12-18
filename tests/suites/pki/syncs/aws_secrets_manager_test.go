@@ -52,7 +52,7 @@ func newSecretsManagerSync(t *testing.T, tn *harness.Tenant, g *pki.Graph, prese
 	res, err := tn.Admin.API.CreateAwsSecretsManagerPkiSyncWithResponse(t.Context(), body)
 	require.NoError(t, err)
 	require.NotNilf(t, res.JSON200, "creating the sync returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-	return secretsManagerSync{id: res.JSON200.Id.String(), get: tn.Admin.API.GetAwsSecretsManagerPkiSync, acct: acct, conn: conn}
+	return secretsManagerSync{id: res.JSON200.Id.String(), get: rawGet(tn.Admin.API.GetAwsSecretsManagerPkiSyncWithResponse), acct: acct, conn: conn}
 }
 
 func (s secretsManagerSync) trigger(t *testing.T, tn *harness.Tenant) {

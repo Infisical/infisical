@@ -1,13 +1,11 @@
 import { z } from "zod";
 
-import {
-  WorkflowIntegration,
-  WorkflowIntegrationStatus
-} from "@app/services/workflow-integration/workflow-integration-types";
+import { TSlackPayload } from "@app/lib/slack/slack-webhook";
 
-import { PamNotificationEvent } from "../pam/pam-enums";
+import { PamAccessType, PamNotificationEvent } from "../pam/pam-enums";
+import { escapeSlackMrkdwn } from "./pam-chat-messages";
 
-export const escapeMarkdown = (text: string) => text.replace(/[\\`*_[\]()#+\-!>|~]/g, "\\$&");
+const SLACK_REQUEST_COLOR = "#1f6feb";
 
 const NotificationChannelsSchema = z.array(z.object({ id: z.string(), name: z.string() }));
 const NotificationEventsSchema = z.array(z.nativeEnum(PamNotificationEvent));
@@ -24,20 +22,21 @@ export const parseNotificationEvents = (value: unknown) => {
 
 export type TFolderNotificationConfigRow = {
   workflowIntegrationId: string;
-  integration: string;
-  status: string;
   channels?: unknown;
   events?: unknown;
 };
 
 // Channel ids are merged per integration so overlapping configs can't post the same message twice
-export const getSlackSendTargets = (configs: TFolderNotificationConfigRow[], event: PamNotificationEvent) => {
+export const getSlackSendTargets = (
+  configs: TFolderNotificationConfigRow[],
+  event: PamNotificationEvent,
+  installedSlackIntegrationIds: Set<string>
+) => {
   const channelIdsByIntegration = new Map<string, Set<string>>();
 
   for (const config of configs) {
     const isSubscribed =
-      config.integration === WorkflowIntegration.SLACK &&
-      config.status === WorkflowIntegrationStatus.INSTALLED &&
+      installedSlackIntegrationIds.has(config.workflowIntegrationId) &&
       parseNotificationEvents(config.events).includes(event);
 
     if (isSubscribed) {
@@ -54,4 +53,67 @@ export const getSlackSendTargets = (configs: TFolderNotificationConfigRow[], eve
     workflowIntegrationId,
     channelIds: [...channelIds]
   }));
+};
+
+export const buildPamAccessRequestSlackMessage = ({
+  requesterName,
+  accountName,
+  folderName,
+  accessType,
+  duration,
+  reason,
+  approvalUrl
+}: {
+  requesterName: string;
+  accountName: string;
+  folderName: string;
+  accessType?: PamAccessType;
+  duration: string;
+  reason?: string;
+  approvalUrl: string;
+}): TSlackPayload => {
+  const accessLabel = accessType === PamAccessType.Credential ? "credential access" : "access";
+  const summary = `${requesterName} requested ${accessLabel} to ${accountName}`;
+  const fields: Array<{ type: "mrkdwn"; text: string }> = [
+    { type: "mrkdwn", text: `*Requester:*\n${escapeSlackMrkdwn(requesterName)}` },
+    { type: "mrkdwn", text: `*Account:*\n${escapeSlackMrkdwn(accountName)}` },
+    ...(folderName ? [{ type: "mrkdwn" as const, text: `*Folder:*\n${escapeSlackMrkdwn(folderName)}` }] : []),
+    {
+      type: "mrkdwn",
+      text: `*Access Type:*\n${accessType === PamAccessType.Credential ? "Credentials" : "Session"}`
+    },
+    { type: "mrkdwn", text: `*Duration:*\n${escapeSlackMrkdwn(duration)}` }
+  ];
+
+  return {
+    text: escapeSlackMrkdwn(summary),
+    blocks: [{ type: "header", text: { type: "plain_text", text: "PAM Access Request", emoji: true } }],
+    attachments: [
+      {
+        color: SLACK_REQUEST_COLOR,
+        blocks: [
+          { type: "section", text: { type: "mrkdwn", text: `${escapeSlackMrkdwn(summary)}.` } },
+          { type: "section", fields },
+          ...(reason
+            ? [
+                {
+                  type: "section" as const,
+                  text: { type: "mrkdwn" as const, text: `*Reason:*\n${escapeSlackMrkdwn(reason)}` }
+                }
+              ]
+            : []),
+          {
+            type: "actions",
+            elements: [
+              {
+                type: "button",
+                text: { type: "plain_text", text: "View in Infisical", emoji: true },
+                url: approvalUrl
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  };
 };

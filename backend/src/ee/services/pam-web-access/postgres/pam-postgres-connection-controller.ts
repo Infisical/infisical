@@ -11,8 +11,22 @@ import {
   type TTabScopedMessage
 } from "../pam-data-explorer-ws-types";
 import { DATA_EXPLORER_MAX_RESULT_BYTES, estimateRowBytes } from "../pam-web-access-fns";
-import { sendCancelRequest, splitPostgresStatements } from "./pam-postgres-data-explorer-fns";
-import { getTableDetailQuery } from "./pam-postgres-data-explorer-metadata";
+import {
+  buildSearchPathStartupOption,
+  sendCancelRequest,
+  splitPostgresStatements
+} from "./pam-postgres-data-explorer-fns";
+import {
+  GATEWAY_ROW_LIMIT_NOTICE,
+  getColumnNamesQuery,
+  getTableColumnsQuery,
+  getTableConstraintsQuery,
+  queryAllRows,
+  TColumnNameRow,
+  TColumnRow,
+  TConstraintRow,
+  toTableDetail
+} from "./pam-postgres-data-explorer-metadata";
 
 const pgTypes = {
   getTypeParser: (oid: number) => {
@@ -26,6 +40,7 @@ const pgTypes = {
 };
 
 const MAX_ROWS = 1000;
+const MAX_NOTICES = 50;
 const FIRST_BATCH_ROWS = 10;
 const MAX_BATCH_ROWS = 250;
 
@@ -69,7 +84,17 @@ export const createPostgresConnectionController = async (
   params: ControllerParams,
   { lexicalFallback = false } = {}
 ): Promise<TConnectionController> => {
-  const { relayPort, username, database, sessionId, connectionId, sendResponse, onUnexpectedTermination } = params;
+  const {
+    relayPort,
+    username,
+    database,
+    connectionDetails,
+    sessionId,
+    connectionId,
+    sendResponse,
+    onUnexpectedTermination
+  } = params;
+  const { schema } = connectionDetails as { schema?: unknown };
 
   const pgClient = new pg.Client({
     host: "localhost",
@@ -80,6 +105,9 @@ export const createPostgresConnectionController = async (
     ssl: false,
     connectionTimeoutMillis: 30_000,
     statement_timeout: 30_000,
+    // A startup option rather than a SET, so it is in place before the first statement and the session recording
+    // doesn't show a query the user never ran
+    options: typeof schema === "string" && schema ? buildSearchPathStartupOption(schema) : undefined,
     types: pgTypes
   });
 
@@ -149,44 +177,25 @@ export const createPostgresConnectionController = async (
         switch (message.type) {
           case DataExplorerClientMessageType.GetTableDetail: {
             try {
-              const query = getTableDetailQuery(message.schema, message.table);
-              const result = await pgClient.query<{ result: string }>(query.text, query.values);
-              const rawDetail = result.rows[0]?.result;
-              if (!rawDetail) {
-                sendResponse({
-                  type: DataExplorerServerMessageType.Error,
-                  id: message.id,
-                  connectionId,
-                  transactionOpen: isInTransaction,
-                  error: "Table not found or no metadata available"
-                });
-                break;
+              const columnsQuery = getTableColumnsQuery(message.schema, message.table);
+              const constraintsQuery = getTableConstraintsQuery(message.schema, message.table);
+              const columns = await queryAllRows<TColumnRow>(pgClient, columnsQuery, "attnum");
+              const constraints = await queryAllRows<TConstraintRow>(pgClient, constraintsQuery, "conname");
+              const targetIds = [
+                ...new Set(constraints.filter((con) => con.contype === "f").map((con) => String(con.confrelid)))
+              ];
+              let targetColumnNames: TColumnNameRow[] = [];
+              if (targetIds.length) {
+                const namesQuery = getColumnNamesQuery(targetIds);
+                targetColumnNames = await queryAllRows<TColumnNameRow>(pgClient, namesQuery, "attrelid, attnum");
               }
-              const detail =
-                typeof rawDetail === "string"
-                  ? (JSON.parse(rawDetail) as Record<string, unknown>)
-                  : (rawDetail as unknown as Record<string, unknown>);
+              const detail = toTableDetail(columns, constraints, targetColumnNames);
               sendResponse({
                 type: DataExplorerServerMessageType.TableDetail,
                 id: message.id,
                 connectionId,
                 transactionOpen: isInTransaction,
-                data: detail as {
-                  columns: {
-                    name: string;
-                    type: string;
-                    nullable: boolean;
-                    identityGeneration: string | null;
-                  }[];
-                  primaryKeys: string[];
-                  foreignKeys: {
-                    constraintName: string;
-                    columns: string[];
-                    targetSchema: string;
-                    targetTable: string;
-                    targetColumns: string[];
-                  }[];
-                }
+                data: detail
               });
             } catch (err) {
               await sendQueryError(message.id, err);
@@ -195,6 +204,15 @@ export const createPostgresConnectionController = async (
           }
 
           case DataExplorerClientMessageType.Query: {
+            // Only the gateway's row limit notice: column masking doesn't apply to notice text, so a routine's
+            // RAISE NOTICE could carry a masked value.
+            const notices: string[] = [];
+            const onNotice = (notice: { message?: string }) => {
+              if (notices.length < MAX_NOTICES && notice.message && GATEWAY_ROW_LIMIT_NOTICE.test(notice.message)) {
+                notices.push(notice.message);
+              }
+            };
+            pgClient.on("notice", onNotice);
             try {
               const startTime = performance.now();
               const stmtTexts = await splitPostgresStatements(
@@ -240,10 +258,13 @@ export const createPostgresConnectionController = async (
                 isTruncated: lastIsTruncated,
                 transactionOpen: isInTransaction,
                 command: lastCommand,
-                executionTimeMs
+                executionTimeMs,
+                messages: notices.length > 0 ? notices : undefined
               });
             } catch (err) {
               await sendQueryError(message.id, err);
+            } finally {
+              pgClient.off("notice", onNotice);
             }
             break;
           }

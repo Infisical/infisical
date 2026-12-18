@@ -180,7 +180,7 @@ export const AppConnectionsTable = ({ projectId, projectType }: Props) => {
 
           return (
             APP_CONNECTION_MAP[app].name.toLowerCase().includes(searchValue) ||
-            getAppConnectionMethodDetails(method).name.toLowerCase().includes(searchValue) ||
+            getAppConnectionMethodDetails(method, app).name.toLowerCase().includes(searchValue) ||
             name.toLowerCase().includes(searchValue)
           );
         })
@@ -194,10 +194,13 @@ export const AppConnectionsTable = ({ projectId, projectType }: Props) => {
                 .toLowerCase()
                 .localeCompare(connectionTwo.name.toLowerCase());
             case AppConnectionsOrderBy.Method:
-              return getAppConnectionMethodDetails(connectionOne.method)
+              return getAppConnectionMethodDetails(connectionOne.method, connectionOne.app)
                 .name.toLowerCase()
                 .localeCompare(
-                  getAppConnectionMethodDetails(connectionTwo.method).name.toLowerCase()
+                  getAppConnectionMethodDetails(
+                    connectionTwo.method,
+                    connectionTwo.app
+                  ).name.toLowerCase()
                 );
             case AppConnectionsOrderBy.ManagedBy:
               if (!connectionOne.project) return 1;

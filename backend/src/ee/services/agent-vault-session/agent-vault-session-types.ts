@@ -10,9 +10,11 @@ import {
   AgentVaultMemberType,
   AgentVaultServiceType,
   AgentVaultSessionScope,
+  AgentVaultSessionSource,
   AgentVaultSessionStatus,
   AgentVaultSubstitutionSurface
 } from "../agent-vault/agent-vault-enums";
+import { TAgentVaultResponseMasking } from "../agent-vault/agent-vault-response-masking-schemas";
 import { TAgentVaultServiceTypeFields } from "../agent-vault/agent-vault-service-type-fns";
 
 /** Exactly one of the two names the user. */
@@ -34,6 +36,7 @@ export type TAgentVaultInlineServiceInput = {
   allowedMethods?: AgentVaultHttpMethod[] | null;
   allowedPathPrefixes?: string[] | null;
   allowedTools?: string[] | null;
+  responseMasking?: TAgentVaultResponseMasking | null;
   credential:
     | {
         type: AgentVaultCredentialType.Bearer;
@@ -193,6 +196,7 @@ export type TListSessionsDTO = {
   ctx: TActorContext;
   scope: AgentVaultSessionScope;
   statuses?: AgentVaultSessionStatus[];
+  sources?: AgentVaultSessionSource[];
   limit: number;
   offset: number;
   search?: string;

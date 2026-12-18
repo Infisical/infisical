@@ -54,6 +54,8 @@ export enum TableName {
   AlertChannelMembership = "alert_channel_memberships",
   AlertHistory = "alert_history",
   AlertHistoryTarget = "alert_history_target",
+  AlertSlackMessage = "alert_slack_messages",
+  ApprovalRequestSlackMessage = "approval_request_slack_messages",
   EventOutbox = "event_outbox",
   Groups = "groups",
   GroupProjectMembership = "group_project_memberships",
@@ -74,6 +76,7 @@ export enum TableName {
   UserAction = "user_actions",
   UserSecretActivation = "user_secret_activation",
   SignupOnboardingResponse = "signup_onboarding_responses",
+  SmtpOAuthRefreshToken = "smtp_oauth_refresh_tokens",
   SuperAdmin = "super_admin",
   // dropped with the SSH product; member kept for historical migrations
   ProjectSshConfig = "project_ssh_configs",
@@ -279,6 +282,7 @@ export enum TableName {
   PamResourceFavorite = "pam_resource_favorites",
   PamDomain = "pam_domains",
   PamAccountPolicy = "pam_account_policies",
+  PamDeviceVerification = "pam_device_verifications",
   AgentVaultAccessBundle = "agent_vault_access_bundles",
   AgentVaultService = "agent_vault_services",
   AgentVaultServiceCustomHeader = "agent_vault_service_custom_headers",
@@ -288,15 +292,27 @@ export enum TableName {
   AgentVaultPersonalValue = "agent_vault_personal_values",
   AgentVaultPersonalValueReference = "agent_vault_personal_value_references",
   AgentVaultSession = "agent_vault_sessions",
+  IacProjectSettings = "iac_project_settings",
+  IacStack = "iac_stacks",
+  IacVcsConnection = "iac_vcs_connections",
+  IacVariable = "iac_variables",
+  IacRun = "iac_runs",
+  IacRunJob = "iac_run_jobs",
+  IacRunLog = "iac_run_logs",
+  IacStateVersion = "iac_state_versions",
   AgentVaultSessionAccessBundle = "agent_vault_session_access_bundles",
   AgentVaultSessionInlineService = "agent_vault_session_inline_services",
   AgentVaultSessionService = "agent_vault_session_services",
   AgentVaultSessionSkill = "agent_vault_session_skills",
   AgentVaultSessionStats = "agent_vault_session_stats",
+  AgentVaultSessionLlmUsage = "agent_vault_session_llm_usage",
+  AgentVaultSessionLlmUnknownUsage = "agent_vault_session_llm_unknown_usage",
+  AgentVaultSessionCountedChunk = "agent_vault_session_counted_chunks",
   AgentVaultDelegation = "agent_vault_delegations",
   AgentVaultDelegationSubject = "agent_vault_delegation_subjects",
   AgentVaultProxy = "agent_vault_proxies",
   AgentVaultSessionLogConfig = "agent_vault_session_log_configs",
+  AgentVaultAllowedAppConfig = "agent_vault_allowed_app_configs",
   AgentVaultSkill = "agent_vault_skills",
   AgentVaultSkillVersion = "agent_vault_skill_versions",
   AgentVaultAccessBundleSkill = "agent_vault_access_bundle_skills",
@@ -366,6 +382,7 @@ export enum TableName {
 
   // OAuth 2.0 authorization server (Infisical as an OAuth provider)
   OauthClient = "oauth_clients",
+  OauthAuthorization = "oauth_authorizations",
 
   // Honey Tokens
   HoneyTokenConfig = "honey_token_configs",
@@ -427,7 +444,9 @@ export enum ProjectMembershipRole {
   Viewer = "viewer",
   NoAccess = "no-access",
   // kms
-  KmsCryptographicOperator = "cryptographic-operator"
+  KmsCryptographicOperator = "cryptographic-operator",
+  IacOperator = "iac-operator",
+  IacPlanner = "iac-planner"
 }
 
 export enum ResourceMembershipRole {
@@ -452,7 +471,9 @@ export enum ResourceType {
   Signer = "pki-signer",
   PamFolder = "pam-folder",
   PamAccount = "pam-account",
-  AgentVaultAccessBundle = "agent-vault-access-bundle"
+  AgentVaultAccessBundle = "agent-vault-access-bundle",
+  AgentVaultService = "agent-vault-service",
+  AgentVaultSkill = "agent-vault-skill"
 }
 
 export enum SecretEncryptionAlgo {
@@ -504,20 +525,9 @@ export enum ProjectType {
   KMS = "kms",
   SecretScanning = "secret-scanning",
   PAM = "pam",
-  AgentVault = "agent-vault"
+  AgentVault = "agent-vault",
+  IacManagement = "infra-management"
 }
-
-// These products resolve every non-admin slug to their member rule set, so a viewer, no-access or
-// custom role would promise less access than it grants. Write paths reject those roles outright;
-// rows written before a product joined this list are not re-validated.
-const ADMIN_MEMBER_ONLY_PRODUCT_LABELS: Partial<Record<ProjectType, string>> = {
-  [ProjectType.CertificateManager]: "Certificate Manager",
-  [ProjectType.PAM]: "Privileged Access Manager",
-  [ProjectType.AgentVault]: "Agent Vault"
-};
-
-export const getAdminMemberOnlyProductLabel = (projectType?: string | null) =>
-  projectType ? ADMIN_MEMBER_ONLY_PRODUCT_LABELS[projectType as ProjectType] : undefined;
 
 export enum OrganizationActionScope {
   ChildOrganization = "child-organization-only",

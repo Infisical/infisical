@@ -1,0 +1,39 @@
+---
+title: "Get a key's public key"
+sidebarTitle: "Get a public key"
+description: "Fetch the public key of a KMS signing key with the Node.js SDK."
+---
+
+`client.kms().signing().getPublicKey()` fetches the public key of a signing key, so that you can verify signatures outside Infisical.
+
+## Parameters
+
+<ResponseField name="options" type="KmsGetPublicKeyOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="keyId" type="string" required>
+      The ID of a signing key.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="publicKey" type="string">
+  The public key.
+</ResponseField>
+
+<RequestExample>
+
+```typescript Basic
+const publicKey = await client.kms().signing().getPublicKey({ keyId: "<key-id>" });
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+"MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEA..."
+```
+
+</ResponseExample>

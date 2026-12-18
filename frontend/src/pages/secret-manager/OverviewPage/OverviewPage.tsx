@@ -33,6 +33,7 @@ import {
   DownloadIcon,
   EyeIcon,
   EyeOffIcon,
+  FileTextIcon,
   GitCommitIcon,
   InfoIcon,
   LockIcon,
@@ -63,7 +64,7 @@ import {
   UpgradeIntent,
   useUpgradeGate
 } from "@app/components/license/UpgradeGate";
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import { PageTitle } from "@app/components/PageTitle";
 import { ProjectPermissionCan } from "@app/components/permissions";
 import {
@@ -79,6 +80,7 @@ import { RotateSecretRotationV2Modal } from "@app/components/secret-rotations-v2
 import { ViewSecretRotationV2GeneratedCredentialsModal } from "@app/components/secret-rotations-v2/ViewSecretRotationV2GeneratedCredentials";
 import { CreateSecretSyncModal } from "@app/components/secret-syncs";
 import { CommitHistorySheet } from "@app/components/secrets/CommitHistorySheet";
+import { OverviewFileDrop } from "@app/components/secrets/OverviewFileDrop";
 import {
   Alert,
   AlertDialog,
@@ -143,6 +145,7 @@ import {
   ProjectPermissionSub,
   useProject,
   useProjectPermission,
+  useServerConfig,
   useSubscription,
   useUser
 } from "@app/context";
@@ -296,6 +299,7 @@ import { type CopySecretsInvocation, CopySecretsSheet } from "./components/CopyS
 import { CreateDynamicSecretForm } from "./components/CreateDynamicSecretForm";
 import { CreateSecretForm } from "./components/CreateSecretForm";
 import { EditDynamicSecretForm } from "./components/EditDynamicSecretForm";
+import { EnvironmentPager } from "./components/EnvironmentPager";
 import { SecretsActivationNudge } from "./components/InviteMembersNudge/SecretsActivationNudge";
 import { ImportSecretsSheet } from "./components/SecretDropzone";
 import type { EnvironmentSecretAction } from "./components/SecretTableRow/SecretEditTableRow";
@@ -325,6 +329,10 @@ import {
   overviewResponsePhase,
   withOverviewTelemetry
 } from "./OverviewTelemetry";
+import {
+  getChangeRequestId,
+  useNotifyChangeRequestSubmitted
+} from "./useNotifyChangeRequestSubmitted";
 import { useNotifySecretsCreated } from "./useNotifySecretsCreated";
 
 export enum EntryType {
@@ -399,6 +407,19 @@ const overviewRowKey = (rowType: string, ...parts: (string | number)[]) =>
 const getSecretSortValue = (orderBy: DashboardSecretsOrderBy, orderDirection: OrderByDirection) =>
   `${orderBy}:${orderDirection}`;
 
+// A commit is saved in one request so it applies all or nothing, and the server caps its creates and
+// updates separately, so a save past the cap is refused here with a message instead of a 422
+const getCommitLimitError = (
+  createCount: number,
+  updateCount: number,
+  maxSecretsPerBatchRequest?: number | null
+) =>
+  maxSecretsPerBatchRequest && Math.max(createCount, updateCount) > maxSecretsPerBatchRequest
+    ? new Error(
+        `A save can create at most ${maxSecretsPerBatchRequest} secrets and update at most ${maxSecretsPerBatchRequest} secrets. Save some of the changes first, then save the rest.`
+      )
+    : undefined;
+
 const SECRET_SORT_OPTIONS = [
   {
     label: "Name (A to Z)",
@@ -444,6 +465,9 @@ type UpgradeRequest = {
 
 const OverviewPageContent = () => {
   const { t } = useTranslation();
+  const {
+    config: { maxSecretsPerBatchRequest }
+  } = useServerConfig();
 
   const router = useRouter();
   const navigate = useNavigate({
@@ -560,6 +584,38 @@ const OverviewPageContent = () => {
       [EntryType.SECRET_ROTATION]: {}
     });
   }, []);
+
+  const keepSelectedEntries = useCallback(
+    (keep: { type: EntryType.FOLDER | EntryType.SECRET; name: string; environment: string }[]) => {
+      lastSelectedEntryRef.current = null;
+      setSelectedEntries((currentSelections) => {
+        const next: typeof currentSelections = {
+          [EntryType.FOLDER]: {},
+          [EntryType.SECRET]: {},
+          [EntryType.SECRET_ROTATION]: {}
+        };
+        keep.forEach(({ type, name, environment }) => {
+          if (type === EntryType.FOLDER) {
+            const folder = currentSelections[EntryType.FOLDER][name]?.[environment];
+            if (folder)
+              next[EntryType.FOLDER][name] = {
+                ...next[EntryType.FOLDER][name],
+                [environment]: folder
+              };
+            return;
+          }
+          const secret = currentSelections[EntryType.SECRET][name]?.[environment];
+          if (secret)
+            next[EntryType.SECRET][name] = {
+              ...next[EntryType.SECRET][name],
+              [environment]: secret
+            };
+        });
+        return next;
+      });
+    },
+    []
+  );
 
   // These are keyed by secret key, which is arbitrary user input, so they must not be plain
   // objects: a secret named "toString"/"constructor"/"__proto__" would otherwise read back a
@@ -1730,6 +1786,7 @@ const OverviewPageContent = () => {
       [handlePopUpOpen]
     )
   );
+  const notifyChangeRequestSubmitted = useNotifyChangeRequestSubmitted(secretPath);
   const { openUpgradeGate: openSharedUpgradeGate, upgradeGate } = useUpgradeGate();
   const [commitHistoryEnv, setCommitHistoryEnv] = useState<{ slug: string; name: string } | null>(
     null
@@ -1882,13 +1939,12 @@ const OverviewPageContent = () => {
     if (status === ExternalMigrationImportStatus.ApprovalRequired) {
       const pendingCount = approvalRequiredPaths?.length ?? vaultPaths.length;
 
-      createNotification({
-        type: "info",
-        text:
-          pendingCount > 1
-            ? `Secret change request created for ${pendingCount} Vault paths. Awaiting approval.`
-            : "Secret change request created successfully. Awaiting approval."
-      });
+      notifyChangeRequestSubmitted(
+        [singleEnvSlug],
+        pendingCount > 1
+          ? `Secret change request created for ${pendingCount} Vault paths. Awaiting approval.`
+          : "Secret change request created successfully. Awaiting approval."
+      );
     } else {
       const folderCount = importedPaths?.length ?? 0;
       const source =
@@ -1924,6 +1980,19 @@ const OverviewPageContent = () => {
     });
   };
 
+  const enterFolder = (path: string) => {
+    setSearchFilter("");
+    return navigate({
+      search: (prev) => ({
+        ...prev,
+        secretPath: `${secretPath === "/" ? "" : secretPath}/${path}`
+      })
+    }).then(() => {
+      setFilter(DEFAULT_FILTER_STATE);
+      setSearchFilter("");
+    });
+  };
+
   const handleFolderCreate = async (folderName: string, description: string | null) => {
     const flow = {
       action: "create" as const,
@@ -1931,6 +2000,7 @@ const OverviewPageContent = () => {
       source: "form" as const
     };
     const attempt = overviewTelemetry.startFlow(flow);
+    const { location } = router.state;
     const promises = visibleEnvs
       .map((env) => {
         const environment = env.slug;
@@ -1976,6 +2046,9 @@ const OverviewPageContent = () => {
         type: "success",
         text: "Successfully created folder"
       });
+      if (router.state.location === location && responseCount === promises.length) {
+        await enterFolder(folderName);
+      }
     } else {
       createNotification({
         type: "error",
@@ -2410,10 +2483,9 @@ const OverviewPageContent = () => {
     const result = await createSecretInEnvironment(env, key, value, type, comment, source);
 
     if ("approval" in result) {
-      createNotification({
-        type: "info",
-        text: "Requested change has been sent for review"
-      });
+      notifyChangeRequestSubmitted([env], "Requested change has been sent for review", [
+        getChangeRequestId(result)
+      ]);
     } else {
       notifySecretsCreated(1, type === SecretType.Shared ? [{ environment: env, key, value }] : []);
 
@@ -2459,15 +2531,17 @@ const OverviewPageContent = () => {
     const createdEnvs = envsWithOutcome(false);
 
     if (approvalEnvs.length) {
-      createNotification({
-        type: "info",
-        text:
-          environments.length === 1
-            ? "Requested change has been sent for review"
-            : `Change request submitted for ${
-                approvalEnvs.length > 1 ? "environments" : "environment"
-              }: ${approvalEnvs.join(", ")}`
-      });
+      notifyChangeRequestSubmitted(
+        approvalEnvs,
+        environments.length === 1
+          ? "Requested change has been sent for review"
+          : `Change request submitted for ${
+              approvalEnvs.length > 1 ? "environments" : "environment"
+            }: ${approvalEnvs.join(", ")}`,
+        results.map((result) =>
+          result.status === "fulfilled" ? getChangeRequestId(result.value) : undefined
+        )
+      );
     }
 
     if (createdEnvs.length) {
@@ -2632,10 +2706,9 @@ const OverviewPageContent = () => {
     );
 
     if ("approval" in result) {
-      createNotification({
-        type: "info",
-        text: "Requested change has been sent for review"
-      });
+      notifyChangeRequestSubmitted([env], "Requested change has been sent for review", [
+        getChangeRequestId(result)
+      ]);
     } else {
       createNotification({
         type: "success",
@@ -2650,6 +2723,21 @@ const OverviewPageContent = () => {
     const edits = getUnsavedEdits().map((edit) => ({ edit, changes: edit.getChanges() }));
     const changes = edits.flatMap((edit) => edit.changes);
     if (!changes.length || isCommittingUnsavedEditsRef.current) return false;
+
+    const commitLimitError = [...new Set(changes.map((change) => change.environment))]
+      .map((environment) => {
+        const envChanges = changes.filter((change) => change.environment === environment);
+        return getCommitLimitError(
+          envChanges.filter((change) => change.isCreate).length,
+          envChanges.filter((change) => !change.isCreate).length,
+          maxSecretsPerBatchRequest
+        );
+      })
+      .find(Boolean);
+    if (commitLimitError) {
+      showSecretWriteErrors([{ error: commitLimitError }]);
+      return false;
+    }
 
     isCommittingUnsavedEditsRef.current = true;
     setCommittingUnsavedEdits(true);
@@ -2767,10 +2855,11 @@ const OverviewPageContent = () => {
         });
       }
       if (reviewEnvironmentNames.length > 0) {
-        createNotification({
-          type: "info",
-          text: `Change request opened for ${reviewEnvironmentNames.join(", ")}`
-        });
+        notifyChangeRequestSubmitted(
+          reviewEnvironments,
+          `Change request opened for ${reviewEnvironmentNames.join(", ")}`,
+          commits.map(({ commit }) => commit?.approval?.id)
+        );
       }
       return failedEnvironments.length < commits.length;
     } catch (error) {
@@ -2842,10 +2931,9 @@ const OverviewPageContent = () => {
       });
 
     if ("approval" in result) {
-      createNotification({
-        type: "info",
-        text: "Requested change has been sent for review"
-      });
+      notifyChangeRequestSubmitted([env], "Requested change has been sent for review", [
+        getChangeRequestId(result)
+      ]);
     } else {
       createNotification({
         type: "success",
@@ -3156,6 +3244,12 @@ const OverviewPageContent = () => {
         throw new Error(
           "Another save is still in progress. Wait for it to finish, then save again."
         );
+      const commitLimitError = getCommitLimitError(
+        changes.secrets.filter((change) => change.type === PendingAction.Create).length,
+        changes.secrets.filter((change) => change.type === PendingAction.Update).length,
+        maxSecretsPerBatchRequest
+      );
+      if (commitLimitError) throw commitLimitError;
       isSavingPendingRef.current = true;
       setIsSavingPending(true);
       const environment = singleVisibleEnv.slug;
@@ -3176,6 +3270,7 @@ const OverviewPageContent = () => {
         });
 
         let isApprovalRequested = false;
+        let changeRequestId: string | undefined;
         let appliedSecrets: SecretV3Raw[] = [];
         try {
           if (!isSingleChange) {
@@ -3187,6 +3282,7 @@ const OverviewPageContent = () => {
               message
             });
             isApprovalRequested = Boolean(result.approval);
+            changeRequestId = result.approval?.id;
             appliedSecrets = [...result.secrets.created, ...result.secrets.updated];
           } else if (secretChange) {
             let result: object;
@@ -3231,6 +3327,7 @@ const OverviewPageContent = () => {
               });
             }
             isApprovalRequested = "approval" in result;
+            changeRequestId = getChangeRequestId(result);
             if (secretChange.type !== PendingAction.Delete && "secret" in result)
               appliedSecrets = [result.secret as SecretV3Raw];
           } else if (folderChange.type === PendingAction.Create) {
@@ -3288,12 +3385,13 @@ const OverviewPageContent = () => {
         });
 
         if (isApprovalRequested) {
-          createNotification({
-            type: "info",
-            text: isSingleChange
+          notifyChangeRequestSubmitted(
+            [environment],
+            isSingleChange
               ? "Requested change has been sent for review"
-              : "Requested changes have been sent for review"
-          });
+              : "Requested changes have been sent for review",
+            [changeRequestId]
+          );
           return [];
         }
 
@@ -3353,7 +3451,9 @@ const OverviewPageContent = () => {
       updateFolder,
       deleteFolder,
       checkSecretsActivation,
-      notifySecretsCreated
+      notifySecretsCreated,
+      notifyChangeRequestSubmitted,
+      maxSecretsPerBatchRequest
     ]
   );
 
@@ -3516,16 +3616,7 @@ const OverviewPageContent = () => {
       resourceType: "folder"
     });
 
-    setSearchFilter("");
-    navigate({
-      search: (prev) => ({
-        ...prev,
-        secretPath: `${routerSearch.secretPath === "/" ? "" : routerSearch.secretPath}/${path}`
-      })
-    }).then(() => {
-      setFilter(DEFAULT_FILTER_STATE);
-      setSearchFilter("");
-    });
+    enterFolder(path);
   };
 
   const handleClearTags = useCallback(() => {
@@ -3876,6 +3967,10 @@ const OverviewPageContent = () => {
     Math.max(isSingleEnvView ? 280 : 240, tableWidth * 0.8);
 
   const getColumnWidths = (tableWidth: number, saved: number[] | undefined) => {
+    if (!isSingleEnvView && tableWidth < 520) {
+      const columnWidth = Math.max(112, Math.floor((tableWidth - 40) / 2));
+      return columnMinWidths.map(() => columnWidth);
+    }
     const hasSavedWidths =
       Array.isArray(saved) &&
       saved.length === columnMinWidths.length &&
@@ -3967,7 +4062,10 @@ const OverviewPageContent = () => {
       type="button"
       aria-label={`Resize ${index === 0 ? "Name" : visibleEnvs[index - 1].name} column`}
       title="Drag or use arrow keys to resize"
-      className="group absolute top-0 -right-1 z-20 h-full w-2 cursor-col-resize touch-none focus-visible:outline-none"
+      className={twMerge(
+        "group absolute top-0 -right-1 z-20 h-full w-2 cursor-col-resize touch-none focus-visible:outline-none",
+        !isSingleEnvView && "@max-[520px]:hidden"
+      )}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.preventDefault();
@@ -4251,6 +4349,32 @@ const OverviewPageContent = () => {
   return withOverviewTelemetry(
     overviewTelemetry,
     <div className="mx-auto flex max-w-8xl flex-col">
+      <OverviewFileDrop
+        disabled={
+          isOverviewPending ||
+          isOverviewError ||
+          !visibleEnvs.length ||
+          popUp.importSecrets.isOpen ||
+          !canCreateSecrets
+        }
+        onFile={(file) => {
+          overviewTelemetry.flow({
+            action: "import",
+            resourceType: "mixed",
+            source: "drop",
+            phase: "input-received"
+          });
+          setImportSecretsInitialFile(file);
+          handlePopUpOpen("importSecrets");
+        }}
+      >
+        <div className="pointer-events-none fixed inset-0 z-50 grid animate-in place-items-center bg-black/50 p-4 duration-150 fade-in-0">
+          <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-popover px-8 py-6 text-foreground shadow-md">
+            <FileTextIcon className="size-6 text-muted" />
+            <p className="text-sm font-medium">Drop to import secrets</p>
+          </div>
+        </div>
+      </OverviewFileDrop>
       <PageTitle title={t("dashboard.title")} />
       <meta property="og:title" content={String(t("dashboard.og-title"))} />
       <meta name="og:description" content={String(t("dashboard.og-description"))} />
@@ -4438,6 +4562,7 @@ const OverviewPageContent = () => {
             <FolderBreadcrumb secretPath={secretPath} />
             {isTableVisible && !isSingleEnvView && (
               <>
+                <EnvironmentPager tableRef={tableRef} count={visibleEnvs.length} />
                 <Button
                   variant="ghost"
                   size="xs"
@@ -4448,12 +4573,12 @@ const OverviewPageContent = () => {
                   {areAllRowsExpanded ? (
                     <>
                       <ChevronsDownUpIcon />
-                      Close All
+                      <span className="max-sm:sr-only">Close All</span>
                     </>
                   ) : (
                     <>
                       <ChevronsUpDownIcon />
-                      Open All
+                      <span className="max-sm:sr-only">Open All</span>
                     </>
                   )}
                 </Button>
@@ -4469,12 +4594,12 @@ const OverviewPageContent = () => {
                       {isRevealAll ? (
                         <>
                           <EyeOffIcon />
-                          Hide Values
+                          <span className="max-sm:sr-only">Hide Values</span>
                         </>
                       ) : (
                         <>
                           <EyeIcon />
-                          Show Values
+                          <span className="max-sm:sr-only">Show Values</span>
                         </>
                       )}
                     </Button>
@@ -4527,8 +4652,8 @@ const OverviewPageContent = () => {
                 <Table
                   ref={tableRef}
                   className="w-full table-fixed border-separate border-spacing-0 [&_tbody>tr>td:nth-child(2)]:pl-1 [&_thead>tr>th:nth-child(2)>button]:pl-1"
-                  containerClassName="overscroll-x-none rounded-t-none"
-                  style={{ minWidth: 40 + minColumnTotal }}
+                  containerClassName="@container overscroll-x-none rounded-t-none"
+                  style={{ minWidth: isSingleEnvView ? 40 + minColumnTotal : undefined }}
                 >
                   <colgroup>
                     <col className="w-10" />
@@ -4556,9 +4681,7 @@ const OverviewPageContent = () => {
                       </TableHead>
                       <TableHead
                         className={twMerge(
-                          isSingleEnvView
-                            ? "relative min-w-[280px]"
-                            : "sticky left-10 min-w-[240px]",
+                          isSingleEnvView ? "relative min-w-[280px]" : "sticky left-10",
                           "z-10 border-r bg-container p-0"
                         )}
                       >
@@ -4624,7 +4747,7 @@ const OverviewPageContent = () => {
                         visibleEnvs?.map(({ name, slug, id }, index) => {
                           return (
                             <TableHead
-                              className="relative min-w-[240px] border-r p-0 text-left whitespace-nowrap last:border-r-0"
+                              className="relative border-r p-0 text-left whitespace-nowrap last:border-r-0"
                               key={`secret-overview-${name}-${index + 1}`}
                             >
                               <DropdownMenu>
@@ -4637,7 +4760,7 @@ const OverviewPageContent = () => {
                                         ? `. Currently sorting by ${activeSecretSort?.label ?? "recency"}`
                                         : ""
                                     }`}
-                                    className="flex h-full w-full min-w-[240px] cursor-pointer items-center justify-between gap-x-2 px-3 text-sm font-medium text-muted hover:bg-foreground/5 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+                                    className="flex h-full w-full cursor-pointer items-center justify-between gap-x-2 px-3 text-sm font-medium text-muted hover:bg-foreground/5 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
                                   >
                                     <span
                                       className={twMerge(
@@ -4698,8 +4821,8 @@ const OverviewPageContent = () => {
                                   </DropdownMenuSub>
                                   <DropdownMenuSeparator />
                                   <DropdownMenuItem
-                                    onClick={() => {
-                                      navigator.clipboard.writeText(slug);
+                                    onClick={async () => {
+                                      if (!(await copyToClipboardOrNotify(slug))) return;
                                       createNotification({
                                         type: "info",
                                         text: "Environment slug copied to clipboard"
@@ -5285,16 +5408,6 @@ const OverviewPageContent = () => {
                               setImportSecretsInitialStep(step);
                               handlePopUpOpen("importSecrets");
                             }}
-                            onImportFile={(file) => {
-                              overviewTelemetry.flow({
-                                action: "import",
-                                resourceType: "mixed",
-                                source: "drop",
-                                phase: "input-received"
-                              });
-                              setImportSecretsInitialFile(file);
-                              handlePopUpOpen("importSecrets");
-                            }}
                             onAddSecret={() => {
                               overviewTelemetry.interaction({
                                 action: "create-entry",
@@ -5347,6 +5460,7 @@ const OverviewPageContent = () => {
         secretPath={secretPath}
         selectedEntries={selectedEntries}
         resetSelectedEntries={resetSelectedEntries}
+        keepSelectedEntries={keepSelectedEntries}
         importedBy={importedBy}
         secretsToDeleteKeys={secretsToDeleteKeys}
         usedBySecretSyncs={usedBySecretSyncs}

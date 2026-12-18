@@ -90,6 +90,7 @@ export type TKekHistoryStore = {
   findCurrent(options?: TReadOptions): Promise<KekHistoryEntry | null>;
   insert(entry: KekHistoryEntry): Promise<void>;
   save(entry: KekHistoryEntry): Promise<void>;
+  updateNameByLabel(kekLabel: string, kekName: string | null): Promise<number>;
 };
 
 export type TLegacyEncryptionKeyStore = {

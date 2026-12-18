@@ -1,8 +1,5 @@
-/**
- * Retrieves a raw value from a nested object using dot notation, arrays
- * included, so a claim like `groups: ["devs"]` is reachable. Only an absent
- * path yields `undefined`; `null`, `false`, `0` and `""` are values.
- */
+// Unlike getValueByDot, returns arrays and objects too, and only an absent path is undefined: null, false, 0 and ""
+// are values.
 export const getRawValueByDot = (obj: Record<string, unknown> | null | undefined, path: string): unknown => {
   if (!obj) {
     return undefined;

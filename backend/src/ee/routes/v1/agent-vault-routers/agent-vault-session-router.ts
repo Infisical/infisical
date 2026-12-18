@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { AgentVaultSessionLlmUsageViewSchema } from "@app/ee/services/agent-vault-llm-usage/agent-vault-llm-usage-schemas";
 import {
   agentVaultSessionLabelSchema,
   agentVaultSessionLabelUpdateSchema,
@@ -19,6 +20,7 @@ import {
 import {
   AgentVaultCredentialType,
   AgentVaultSessionScope,
+  AgentVaultSessionSource,
   AgentVaultSessionStatus
 } from "@app/ee/services/agent-vault/agent-vault-enums";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
@@ -55,6 +57,13 @@ const SessionAccessBundleSchema = z.object({
   name: z.string()
 });
 
+const AgentVaultSessionClientSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  host: z.string().nullable(),
+  key: z.string().nullable()
+});
+
 const SessionMetadataReadSchema = z.record(z.string(), z.string()).describe(AGENT_VAULT.SESSION.metadataRead);
 
 const SessionSchema = z.object({
@@ -63,6 +72,8 @@ const SessionSchema = z.object({
   metadata: SessionMetadataReadSchema,
   actor: AgentVaultSessionActorSchema,
   onBehalfOf: AgentVaultSessionOnBehalfOfSchema.nullable().describe(AGENT_VAULT.SESSION.onBehalfOfSession),
+  source: z.nativeEnum(AgentVaultSessionSource).describe(AGENT_VAULT.SESSION.source),
+  client: AgentVaultSessionClientSchema.nullable().describe(AGENT_VAULT.SESSION.client),
   status: z.nativeEnum(AgentVaultSessionStatus),
   expiresAt: z.date().nullable().describe(AGENT_VAULT.SESSION.expiresAt),
   revokedAt: z.date().nullable(),
@@ -82,7 +93,8 @@ const SessionWithAccessBundleSchema = SessionSchema.extend({
   accessBundle: SessionAccessBundleSchema.nullable().describe(AGENT_VAULT.SESSION.accessBundleRead),
   services: SessionServicesSchema,
   skills: SessionSkillsSchema,
-  stats: SessionStatsSchema.nullable().describe(AGENT_VAULT.SESSION.stats)
+  stats: SessionStatsSchema.nullable().describe(AGENT_VAULT.SESSION.stats),
+  llmUsage: AgentVaultSessionLlmUsageViewSchema.nullable()
 });
 
 // CLI 0.43.132+ and the Python SDK send the list form. Keep until 2027-01-04, then remove.
@@ -112,6 +124,8 @@ const EXAMPLE_SESSION = {
   metadata: { runId: "8812", slackChannel: "#deploys" },
   actor: { type: "machineIdentity", id: "7b1e4f2a-9c3d-4a6b-8e5f-1d2c3b4a5e6f", name: "deploy-bot" },
   onBehalfOf: null,
+  source: "token",
+  client: null,
   status: "active",
   expiresAt: "2026-11-01T02:00:00.000Z",
   revokedAt: null,
@@ -119,7 +133,34 @@ const EXAMPLE_SESSION = {
   accessBundle: EXAMPLE_ACCESS_BUNDLE,
   services: [],
   skills: [],
-  stats: { requests: 1284, brokered: 1102 }
+  stats: { requests: 1284, brokered: 1102 },
+  llmUsage: {
+    estimatedCostUsd: 1.8423,
+    requests: 214,
+    inputTokens: 182400,
+    outputTokens: 61250,
+    cacheReadInputTokens: 2310000,
+    cacheWriteInputTokens: 96000,
+    unpricedRequests: 0,
+    unknownRequests: 2,
+    models: [
+      {
+        provider: "anthropic",
+        model: "claude-sonnet-5-5",
+        requests: 212,
+        inputTokens: 182400,
+        outputTokens: 61250,
+        cacheReadInputTokens: 2310000,
+        cacheWriteInputTokens: 96000,
+        webSearchRequests: 0,
+        estimatedCostUsd: 1.8423,
+        unpricedRequests: 0,
+        calls: 212,
+        unpricedCalls: 0
+      }
+    ],
+    unknown: [{ provider: "openai", reason: "stream_without_usage", requests: 2 }]
+  }
 };
 
 // What a session that lists services by name reads back, matching the create example's request.
@@ -178,6 +219,14 @@ export const registerAgentVaultSessionRouter = async (server: FastifyZodProvider
           .transform((val) => (val ? [...new Set(val.split(",").map((status) => status.trim()))] : undefined))
           .pipe(z.nativeEnum(AgentVaultSessionStatus).array().optional())
           .describe(AGENT_VAULT.SESSION.status),
+        source: z
+          .string()
+          .trim()
+          .max(32)
+          .optional()
+          .transform((val) => (val ? [...new Set(val.split(",").map((source) => source.trim()))] : undefined))
+          .pipe(z.nativeEnum(AgentVaultSessionSource).array().optional())
+          .describe(AGENT_VAULT.SESSION.sourceFilter),
         search: z
           .string()
           .trim()
@@ -200,12 +249,13 @@ export const registerAgentVaultSessionRouter = async (server: FastifyZodProvider
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const { projectId: requestedProjectId, status, metadata, ...query } = req.query;
+      const { projectId: requestedProjectId, status, source, metadata, ...query } = req.query;
       const projectId = await resolveRequestedProjectId(req, requestedProjectId, "query");
       return server.services.agentVaultSession.listSessions({
         projectId,
         ctx: actorContext(req),
         statuses: status,
+        sources: source,
         metadataFilter: metadata,
         ...query
       });
@@ -463,7 +513,9 @@ export const registerAgentVaultSessionRouter = async (server: FastifyZodProvider
           namedSkillCount: session.skills.length - inlineSkillCount,
           metadataCount: Object.keys(session.metadata).length,
           ttlSeconds,
-          isOnBehalfOfUser: Boolean(onBehalfOf)
+          isOnBehalfOfUser: Boolean(onBehalfOf),
+          source: AgentVaultSessionSource.Token,
+          clientKey: null
         }
       });
 
@@ -520,7 +572,9 @@ export const registerAgentVaultSessionRouter = async (server: FastifyZodProvider
               label: session.label,
               previousLabel,
               metadata: session.metadata,
-              ...describeSessionForAudit(session)
+              ...describeSessionForAudit(session),
+              source: session.source,
+              ...(session.client && { client: session.client })
             }
           }
         });
@@ -562,7 +616,13 @@ export const registerAgentVaultSessionRouter = async (server: FastifyZodProvider
           projectId,
           event: {
             type: EventType.AGENT_VAULT_SESSION_REVOKE,
-            metadata: { sessionId: session.id, label: session.label, ...describeSessionForAudit(session) }
+            metadata: {
+              sessionId: session.id,
+              label: session.label,
+              ...describeSessionForAudit(session),
+              source: session.source,
+              ...(session.client && { client: session.client })
+            }
           }
         });
 

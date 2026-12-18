@@ -3,7 +3,6 @@ import { Controller, useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "@tanstack/react-router";
 import { FileBadge, InfoIcon, Plus, Tags, Trash2 } from "lucide-react";
-import { z } from "zod";
 
 import { createNotification } from "@app/components/notifications";
 import {
@@ -29,165 +28,48 @@ import {
   TextArea
 } from "@app/components/v3";
 import { useOrganization, useProject } from "@app/context";
+import { buildManagedRequest } from "@app/helpers/buildManagedRequest";
+import { CertSubjectAttributeType } from "@app/helpers/certificateConstants";
+import {
+  adcsFormSchema,
+  AWS_PCA_MAX_CA_PATH_LENGTH,
+  awsPcaFormSchema,
+  type FormData,
+  RequestMethod,
+  strictFormSchema
+} from "@app/helpers/certificateIssuanceForm";
+import {
+  detectSanTypeFromValue,
+  EXTERNAL_CA_TEMPLATE_HINT,
+  isExternalTemplateCa,
+  rowErrorsOf,
+  ZEROSSL_TTL_HINT
+} from "@app/helpers/certificateUtils";
 import { useGetCert } from "@app/hooks/api";
 import { CaType } from "@app/hooks/api/ca";
 import { caSupportsCapability } from "@app/hooks/api/ca/constants";
 import { CaCapability } from "@app/hooks/api/ca/enums";
 import { useGetCertificatePolicyById } from "@app/hooks/api/certificatePolicies";
 import { EnrollmentType, useListCertificateProfiles } from "@app/hooks/api/certificateProfiles";
-import { buildExtendedKeyUsageToggleSchema } from "@app/hooks/api/certificates/constants";
-import { CertificateRequestStatus, CertKeyUsage } from "@app/hooks/api/certificates/enums";
+import { getSignatureIncompatibilityReason } from "@app/hooks/api/certificates/constants";
+import { CertificateRequestStatus } from "@app/hooks/api/certificates/enums";
 import { useUnifiedCertificateIssuance } from "@app/hooks/api/certificates/mutations";
 import { useListPkiApplicationProfiles } from "@app/hooks/api/pkiApplications";
 import { wasErrorReported } from "@app/hooks/api/reactQuery";
+import { useCertificatePolicy } from "@app/hooks/useCertificatePolicy";
 import { UsePopUpState } from "@app/hooks/usePopUp";
 import { useWizardSteps } from "@app/hooks/useWizardSteps";
 import { PkiDocsUrls } from "@app/pages/cert-manager/pki-docs-urls";
-import {
-  CertSubjectAlternativeNameType,
-  CertSubjectAttributeType
-} from "@app/pages/cert-manager/PoliciesPage/components/CertificatePoliciesTab/shared/certificate-constants";
 
 import { AlgorithmSelectors } from "./AlgorithmSelectors";
 import { BasicConstraintsField } from "./BasicConstraintsField";
-import { buildManagedRequest } from "./buildManagedRequest";
-import {
-  detectSanTypeFromValue,
-  EXTERNAL_CA_TEMPLATE_HINT,
-  isExternalTemplateCa,
-  rowErrorsOf
-} from "./certificateUtils";
 import { CertificateWizardSheet, WizardStep } from "./CertificateWizardSheet";
 import { KeyUsageSection } from "./KeyUsageSection";
 import { RequestCustomExtensionsField } from "./RequestCustomExtensionsField";
 import { SubjectAltNamesField } from "./SubjectAltNamesField";
 import { SubjectAttributesField } from "./SubjectAttributesField";
-import { useCertificatePolicy } from "./useCertificatePolicy";
 import { usePolicyGuidance } from "./usePolicyGuidance";
 import { ValidityField } from "./ValidityField";
-
-enum RequestMethod {
-  MANAGED = "managed",
-  CSR = "csr"
-}
-
-const subjectAttributesField = z
-  .array(
-    z.object({
-      type: z.nativeEnum(CertSubjectAttributeType),
-      value: z.string().min(1, "Value is required")
-    })
-  )
-  .optional();
-
-const subjectAltNamesField = z
-  .array(
-    z.object({
-      type: z.nativeEnum(CertSubjectAlternativeNameType),
-      value: z.string().min(1, "Value is required"),
-      isFromCommonName: z.boolean().optional()
-    })
-  )
-  .default([]);
-
-const basicConstraintsField = z
-  .object({
-    isCA: z.boolean().default(false),
-    pathLength: z.number().min(0).nullable().optional()
-  })
-  .optional();
-
-const keyUsagesField = z
-  .object({
-    [CertKeyUsage.DIGITAL_SIGNATURE]: z.boolean().optional(),
-    [CertKeyUsage.KEY_ENCIPHERMENT]: z.boolean().optional(),
-    [CertKeyUsage.NON_REPUDIATION]: z.boolean().optional(),
-    [CertKeyUsage.DATA_ENCIPHERMENT]: z.boolean().optional(),
-    [CertKeyUsage.KEY_AGREEMENT]: z.boolean().optional(),
-    [CertKeyUsage.KEY_CERT_SIGN]: z.boolean().optional(),
-    [CertKeyUsage.CRL_SIGN]: z.boolean().optional(),
-    [CertKeyUsage.ENCIPHER_ONLY]: z.boolean().optional(),
-    [CertKeyUsage.DECIPHER_ONLY]: z.boolean().optional()
-  })
-  .default({});
-
-const extendedKeyUsagesField = z
-  .object({
-    ...buildExtendedKeyUsageToggleSchema(z.boolean().optional())
-  })
-  .default({});
-
-type CaFormVariant = "default" | "adcs" | "awsPca";
-
-// Mirrored in backend aws-pca-certificate-authority-enums.ts; update both.
-const AWS_PCA_MAX_CA_PATH_LENGTH = 3;
-
-const buildFormSchema = (variant: CaFormVariant) => {
-  const isAdcs = variant === "adcs";
-  const baseSchema = z.object({
-    profileId: z.string().min(1, "Profile is required"),
-    ttl: isAdcs ? z.string().trim().optional() : z.string().trim().min(1, "TTL is required"),
-    metadata: z
-      .array(
-        z.object({
-          key: z.string().trim().min(1, "Key is required"),
-          value: z.string().trim().default("")
-        })
-      )
-      .optional()
-  });
-
-  const csrSchema = baseSchema.extend({
-    requestMethod: z.literal(RequestMethod.CSR),
-    csr: z.string().min(1, "CSR is required")
-  });
-
-  const managedSchema = baseSchema.extend({
-    requestMethod: z.literal(RequestMethod.MANAGED),
-    subjectAttributes: subjectAttributesField,
-    subjectAltNames: subjectAltNamesField,
-    basicConstraints: basicConstraintsField,
-    signatureAlgorithm: isAdcs
-      ? z.string().optional()
-      : z.string().min(1, "Signature algorithm is required"),
-    keyAlgorithm: z.string().min(1, "Key algorithm is required"),
-    keyUsages: keyUsagesField,
-    extendedKeyUsages: extendedKeyUsagesField,
-    customExtensions: z
-      .array(z.object({ oid: z.string(), value: z.string(), critical: z.boolean().optional() }))
-      .optional()
-  });
-
-  return z
-    .discriminatedUnion("requestMethod", [csrSchema, managedSchema])
-    .superRefine((data, ctx) => {
-      if (variant !== "awsPca" || data.requestMethod !== RequestMethod.MANAGED) return;
-      if (!data.basicConstraints?.isCA) return;
-
-      const { pathLength } = data.basicConstraints;
-      if (pathLength === undefined || pathLength === null) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["basicConstraints", "pathLength"],
-          message: `AWS Private CA requires a path length between 0 and ${AWS_PCA_MAX_CA_PATH_LENGTH} for CA certificates`
-        });
-        return;
-      }
-      if (pathLength > AWS_PCA_MAX_CA_PATH_LENGTH) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["basicConstraints", "pathLength"],
-          message: `AWS Private CA supports a maximum path length of ${AWS_PCA_MAX_CA_PATH_LENGTH}`
-        });
-      }
-    });
-};
-
-const strictFormSchema = buildFormSchema("default");
-const adcsFormSchema = buildFormSchema("adcs");
-const awsPcaFormSchema = buildFormSchema("awsPca");
-
-export type FormData = z.infer<typeof adcsFormSchema>;
 
 type Props = {
   popUp: UsePopUpState<["issueCertificate"]>;
@@ -375,6 +257,7 @@ export const CertificateIssuanceModal = ({
 
   const actualSelectedProfileId = watch("profileId");
   const watchedIsCA = watch("basicConstraints.isCA") || false;
+  const watchedKeyAlgorithm = watch("keyAlgorithm");
   const actualSelectedProfile = useMemo(
     () => availableProfiles.find((p) => p.id === actualSelectedProfileId),
     [availableProfiles, actualSelectedProfileId]
@@ -388,6 +271,21 @@ export const CertificateIssuanceModal = ({
     setValue("customExtensions", []);
   }, [actualSelectedProfileId, setValue]);
 
+  const watchedSignatureAlgorithm = watch("signatureAlgorithm");
+  const profileCaKeyAlgorithm = actualSelectedProfile?.certificateAuthority?.keyAlgorithm;
+  useEffect(() => {
+    if (!watchedSignatureAlgorithm) return;
+    if (
+      getSignatureIncompatibilityReason(
+        watchedSignatureAlgorithm,
+        profileCaKeyAlgorithm,
+        watchedKeyAlgorithm
+      )
+    ) {
+      setValue("signatureAlgorithm", "");
+    }
+  }, [watchedSignatureAlgorithm, profileCaKeyAlgorithm, watchedKeyAlgorithm, setValue]);
+
   const externalCaType = actualSelectedProfile?.certificateAuthority?.externalType;
   const isAdcsProfile = isExternalTemplateCa(externalCaType);
   const caSupportsCustomExtensions = caSupportsCapability(
@@ -398,6 +296,8 @@ export const CertificateIssuanceModal = ({
 
   const isAwsPcaProfile = externalCaType === CaType.AWS_PCA;
   isAwsPcaProfileRef.current = isAwsPcaProfile;
+
+  const isZeroSslProfile = externalCaType === CaType.ZEROSSL;
 
   const digicertProductNameId =
     externalCaType === CaType.DIGICERT
@@ -842,6 +742,7 @@ export const CertificateIssuanceModal = ({
             <SubjectAltNamesField
               control={control}
               allowedSanTypes={constraints.allowedSanTypes}
+              allowsWildcards={policyData?.allowWildcardCertificates !== false}
               error={
                 (formState.errors as { subjectAltNames?: { message?: string } }).subjectAltNames
                   ?.message
@@ -861,6 +762,7 @@ export const CertificateIssuanceModal = ({
               control={control}
               className="mb-4"
               label="Time to Live (TTL)"
+              description={isZeroSslProfile ? ZEROSSL_TTL_HINT : undefined}
               hint={policy.ttlHint}
               policyError={policy.ttlError}
               revealPolicyError={policy.isRevealed("ttl")}
@@ -874,6 +776,8 @@ export const CertificateIssuanceModal = ({
                 availableSignatureAlgorithms={availableSignatureAlgorithms}
                 availableKeyAlgorithms={availableKeyAlgorithms}
                 caKeyAlgorithm={actualSelectedProfile?.certificateAuthority?.keyAlgorithm}
+                isExternalCa={actualSelectedProfile?.certificateAuthority?.isExternal}
+                requiredKeyUsages={constraints.requiredKeyUsages}
                 hideSignatureAlgorithm={isAdcsProfile}
                 signatureError={
                   (formState.errors as { signatureAlgorithm?: { message?: string } })
@@ -893,6 +797,7 @@ export const CertificateIssuanceModal = ({
                     namePrefix="keyUsages"
                     options={filteredKeyUsages}
                     requiredUsages={constraints.requiredKeyUsages}
+                    keyAlgorithm={watchedKeyAlgorithm}
                   />
                   <KeyUsageSection
                     control={control}

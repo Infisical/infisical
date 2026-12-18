@@ -12,17 +12,20 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { DeserializeMiddleware } from "@smithy/types";
 
+import {
+  AppConnectionProvider,
+  AWSRegion,
+  TAppConnection,
+  AwsClient,
+  TAwsConnectionConfig,
+  S3CompatibleClient
+} from "@app/domains/platform/app-connections/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { createS3Client } from "@app/lib/aws/s3";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError } from "@app/lib/errors";
 import { chunkArray } from "@app/lib/fn";
 import { logger } from "@app/lib/logger";
-import { AppConnection, AWSRegion } from "@app/services/app-connection/app-connection-enums";
-import { TAppConnection } from "@app/services/app-connection/app-connection-types";
-import { getAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-fns";
-import { TAwsConnectionConfig } from "@app/services/app-connection/aws/aws-connection-types";
-import { getS3CompatibleConnectionConfig } from "@app/services/app-connection/s3-compatible";
 
 import {
   PAM_RECORDING_MAX_CHUNK_BYTES,
@@ -36,15 +39,13 @@ import {
   TPamRecordingStorageProvider
 } from "../pam-recording-storage-types";
 
-export const PAM_RECORDING_CONNECTION_APPS = [AppConnection.AWS, AppConnection.S3Compatible];
-
 export const resolveS3RecordingAccess = async (
   appConnection: TAppConnection,
   region: string | undefined,
   instanceConfigService: TInstanceConfigService
 ): Promise<Pick<TPamRecordingResolvedConfig, "region" | "endpoint" | "getHttpsAgent" | "awsCredentials">> => {
-  if (appConnection.app === AppConnection.S3Compatible) {
-    const s3Config = await getS3CompatibleConnectionConfig(appConnection, instanceConfigService);
+  if (appConnection.app === AppConnectionProvider.S3Compatible) {
+    const s3Config = await new S3CompatibleClient(appConnection, instanceConfigService).getConfig();
     return {
       region: s3Config.region,
       endpoint: s3Config.endpoint,
@@ -53,7 +54,7 @@ export const resolveS3RecordingAccess = async (
     };
   }
 
-  if (appConnection.app !== AppConnection.AWS) {
+  if (appConnection.app !== AppConnectionProvider.AWS) {
     throw new BadRequestError({
       message: "Recording connection must be an AWS or S3-Compatible Storage connection"
     });
@@ -63,11 +64,10 @@ export const resolveS3RecordingAccess = async (
     throw new BadRequestError({ message: "Select the AWS region of the recording bucket" });
   }
 
-  const awsConfig = await getAwsConnectionConfig(
+  const awsConfig = await new AwsClient(
     appConnection as unknown as TAwsConnectionConfig,
-    instanceConfigService,
-    region as AWSRegion
-  );
+    instanceConfigService
+  ).getConfig(region as AWSRegion);
   return { region, awsCredentials: awsConfig.credentials };
 };
 

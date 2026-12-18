@@ -33,6 +33,14 @@ export const appConnections = [
     category: "Cloud Providers",
   },
   {
+    name: "Azure Blob Storage",
+    slug: "azure-blob-storage",
+    path: "/integrations/app-connections/azure-blob-storage",
+    description:
+      "Learn how to connect your Azure storage account to store PAM session recordings.",
+    category: "Cloud Providers",
+  },
+  {
     name: "Azure App Configuration",
     slug: "azure-app-configuration",
     path: "/integrations/app-connections/azure-app-configuration",
@@ -63,6 +71,13 @@ export const appConnections = [
     description:
       "Learn how to connect your Azure ADCS to pull secrets from Infisical.",
     category: "Cloud Providers",
+  },
+  {
+    name: "Kubernetes",
+    slug: "kubernetes",
+    path: "/integrations/app-connections/kubernetes",
+    description: "Learn how to connect Infisical to a Kubernetes cluster.",
+    category: "DevOps Tools",
   },
   {
     name: "SSH",
@@ -614,11 +629,11 @@ export const appConnections = [
     category: "Networking & DNS",
   },
   {
-    name: "HPE iLO",
-    slug: "hpe-ilo",
-    path: "/integrations/app-connections/hpe-ilo",
+    name: "Redfish",
+    slug: "redfish",
+    path: "/integrations/app-connections/redfish",
     description:
-      "Learn how to connect HPE iLO to manage iLO local accounts with Infisical.",
+      "Learn how to connect a Redfish service, such as HPE iLO, to manage its local accounts with Infisical.",
     category: "Networking & DNS",
   },
   {
@@ -738,6 +753,22 @@ export const appConnections = [
     category: "Monitoring",
   },
   {
+    name: "SentinelOne",
+    slug: "sentinelone",
+    path: "/integrations/app-connections/sentinelone",
+    description:
+      "Learn how to connect SentinelOne so Infisical can check device posture before PAM access.",
+    category: "Security",
+  },
+  {
+    name: "Linear",
+    slug: "linear",
+    path: "/integrations/app-connections/linear",
+    description:
+      "Learn how to connect Linear so Infisical can read your Linear issues.",
+    category: "SaaS",
+  },
+  {
     name: "Jenkins",
     slug: "jenkins",
     path: "/integrations/app-connections/jenkins",
@@ -752,5 +783,21 @@ export const appConnections = [
     description:
       "Learn how to connect Coolify to sync secrets from Infisical.",
     category: "Hosting",
+  },
+  {
+    name: "Buildkite",
+    slug: "buildkite",
+    path: "/integrations/app-connections/buildkite",
+    description:
+      "Learn how to connect Buildkite to sync secrets from Infisical.",
+    category: "CI/CD",
+  },
+  {
+    name: "ZeroSSL",
+    slug: "zerossl",
+    path: "/integrations/app-connections/zerossl",
+    description:
+      "Connect ZeroSSL with an API access key to issue and manage SSL certificates.",
+    category: "Security",
   },
 ];

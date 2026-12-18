@@ -1,8 +1,10 @@
-import { ApprovalNotificationEvent } from "@app/services/approval-policy/approval-policy-enums";
+import { ApprovalNotificationEvent, ApprovalRequestClosure } from "@app/services/approval-policy/approval-policy-enums";
 
 import {
   buildPamAccessRequestEvent,
   PAM_FOLDER_RESOURCE_TYPE,
+  PamAccessRequestCancelledEventV1,
+  PamAccessRequestExpiredEventV1,
   PamAccessRequestEvent
 } from "./pam-access-request-events";
 
@@ -27,5 +29,14 @@ describe("buildPamAccessRequestEvent", () => {
         targetIds: ["request-1"]
       }
     });
+  });
+
+  test("emits closed events for cancelled and expired requests", () => {
+    expect(buildPamAccessRequestEvent({ ...request, event: ApprovalRequestClosure.Cancelled })?.type).toBe(
+      PamAccessRequestCancelledEventV1.type
+    );
+    expect(buildPamAccessRequestEvent({ ...request, event: ApprovalRequestClosure.Expired })?.type).toBe(
+      PamAccessRequestExpiredEventV1.type
+    );
   });
 });

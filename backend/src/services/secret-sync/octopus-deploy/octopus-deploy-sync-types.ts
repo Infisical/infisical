@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TOctopusDeployConnection } from "@app/services/app-connection/octopus-deploy";
+import { TOctopusDeployConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateOctopusDeploySyncSchema,

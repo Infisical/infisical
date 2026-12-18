@@ -14,10 +14,11 @@ export type TClearPersonalValuesDeps = {
 
 /**
  * Losing a service clears the values an actor saved for it, so being given it again starts from nothing. A group's
- * revoke reaches its members, and anyone who still reaches the service through any bundle keeps theirs. The services
- * are `accessBundleId`'s, or `serviceIds` (a deleted bundle's, read before its links went), or with neither every
- * service in the project, for an actor leaving Agent Vault. `everyActor` covers everyone who saved a value for them,
- * for a service taken out of a bundle.
+ * revoke reaches its members, and anyone who still holds the service, through any bundle, a grant of the service
+ * itself or the admin role, keeps theirs. The services are `accessBundleId`'s, or `serviceIds` (a deleted bundle's,
+ * read before its links went, or the one whose own grant was revoked), or with neither every service in the project,
+ * for an actor leaving Agent Vault. `everyActor` covers everyone who saved a value for them, for a service taken out
+ * of a bundle.
  *
  * Call it after the change is written in `tx`. Cleanups in one project run one at a time, so of two changes that
  * each leave the other's access in place (a demotion and the revoke of the last grant), the second checks against
@@ -69,7 +70,10 @@ export const clearPersonalValuesAfterRevoke = async (
 export type TClearPersonalValuesInProjectsDeps = Omit<TClearPersonalValuesDeps, "agentVaultPersonalValueDAL"> & {
   agentVaultPersonalValueDAL: Pick<
     TAgentVaultPersonalValueDALFactory,
-    "deleteForActorsWithoutGrant" | "findProjectIdsWithValues" | "findProjectIdsWithAnyValues"
+    | "deleteForActorsWithoutGrant"
+    | "findProjectIdsWithValues"
+    | "findProjectIdsWithAnyValues"
+    | "findProjectIdsWithValuesInOrgs"
   >;
 };
 
@@ -116,6 +120,22 @@ export const clearPersonalValuesInProjects = async (
       { projectId, userIds: actorUserIds, identityIds: actorIdentityIds, groupIds: [] },
       tx
     );
+  }
+};
+
+// Finds the orgs' projects in the query, since org exit can't pass a large org's project ids.
+export const clearPersonalValuesInOrgs = async (
+  deps: TClearPersonalValuesInProjectsDeps,
+  { orgIds, userIds = [], identityIds = [] }: { orgIds: string[]; userIds?: string[]; identityIds?: string[] },
+  tx: Knex
+) => {
+  const valueProjectIds = await deps.agentVaultPersonalValueDAL.findProjectIdsWithValuesInOrgs(
+    { orgIds, userIds, identityIds },
+    tx
+  );
+  for (const projectId of valueProjectIds) {
+    // eslint-disable-next-line no-await-in-loop
+    await clearPersonalValuesAfterRevoke(deps, { projectId, userIds, identityIds, groupIds: [] }, tx);
   }
 };
 

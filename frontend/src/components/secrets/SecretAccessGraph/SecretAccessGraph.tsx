@@ -15,7 +15,7 @@ import { format } from "date-fns";
 import { MaximizeIcon, MinusIcon, PlusIcon } from "lucide-react";
 
 import { IconButton } from "@app/components/v3";
-import { useTheme } from "@app/components/v3/platform/ThemeProvider";
+import { useTheme } from "@app/context/ThemeContext";
 
 import { buildAccessGraph, TAccessGraphInput } from "./buildAccessGraph";
 import { BandLabelNode, LaneEdge, ReaderNode, SecretNode } from "./nodes";

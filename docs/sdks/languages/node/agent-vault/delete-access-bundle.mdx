@@ -1,0 +1,42 @@
+---
+title: "Delete an access bundle"
+description: "Delete an Agent Vault access bundle with the Node.js SDK."
+---
+
+`client.agentVault().accessBundles.delete()` deletes an [access bundle](/documentation/platform/agent-vault/access-bundles). The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+When you delete an access bundle, the sessions that use it stop getting credentials for the bundle's services, as [Access changes](/documentation/platform/agent-vault/sessions#access-changes) describes. A session's [inline services](/sdks/languages/node/agent-vault/create-session#create-a-session-with-inline-services) keep working, so to stop every credential that a session gets, [revoke the session](/sdks/languages/node/agent-vault/revoke-session).
+
+## Parameters
+
+<ResponseField name="accessBundleId" type="string" required>
+  The ID of the access bundle.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="accessBundle" type="AgentVaultAccessBundle">
+  The deleted access bundle.
+</ResponseField>
+
+<RequestExample>
+
+```typescript Basic
+const accessBundle = await client.agentVault().accessBundles.delete("<access-bundle-id>");
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "id": "e5f6a7b8-c9d0-4e1f-2a3b-4c5d6e7f8a9b",
+  "name": "release-tools",
+  "description": "Release and deploy tools",
+  "createdAt": "2026-12-02T12:30:00.000Z",
+  "updatedAt": "2026-12-02T12:36:15.000Z"
+}
+```
+
+</ResponseExample>

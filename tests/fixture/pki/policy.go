@@ -63,11 +63,11 @@ func AllowAll(tt *testing.T) api.CreateCertificatePolicyJSONRequestBody {
 		api.CreateCertificatePolicyJSONBodyExtendedKeyUsagesAllowedTimeStamping,
 	}}
 	body.Algorithms = &struct {
-		KeyAlgorithm *[]string `json:"keyAlgorithm,omitempty"`
-		Signature    *[]string `json:"signature,omitempty"`
+		KeyAlgorithm *[]api.CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm `json:"keyAlgorithm,omitempty"`
+		Signature    *[]api.CreateCertificatePolicyJSONBodyAlgorithmsSignature    `json:"signature,omitempty"`
 	}{
-		Signature:    &[]string{"SHA256-RSA", "SHA384-RSA", "SHA512-RSA", "SHA256-ECDSA", "SHA384-ECDSA", "SHA512-ECDSA"},
-		KeyAlgorithm: &[]string{"RSA-2048", "RSA-3072", "RSA-4096", "ECDSA-P256", "ECDSA-P384", "ECDSA-P521"},
+		Signature:    &[]api.CreateCertificatePolicyJSONBodyAlgorithmsSignature{"SHA256-RSA", "SHA384-RSA", "SHA512-RSA", "SHA256-ECDSA", "SHA384-ECDSA", "SHA512-ECDSA"},
+		KeyAlgorithm: &[]api.CreateCertificatePolicyJSONBodyAlgorithmsKeyAlgorithm{"RSA-2048", "RSA-3072", "RSA-4096", "ECDSA-P256", "ECDSA-P384", "ECDSA-P521"},
 	}
 	return body
 }

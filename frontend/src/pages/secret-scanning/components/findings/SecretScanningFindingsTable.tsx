@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNowStrict } from "date-fns";
 import { ChevronDownIcon, FilterIcon, ShieldCheckIcon, XIcon } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
 import { createNotification } from "@app/components/notifications";
 import { ProjectPermissionCan } from "@app/components/permissions";
+import { SecretScanningDataSourceIcon } from "@app/components/secret-scanning";
 import {
   Button,
   Card,
@@ -29,7 +31,6 @@ import {
   EmptyMedia,
   EmptyTitle,
   Pagination,
-  ProviderIcon,
   SelectedActionBar,
   Skeleton,
   Table,
@@ -46,13 +47,16 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import {
+  formatLocationCount,
+  formatResourceCount,
+  formatSecretScanningRule,
   RESOURCE_DESCRIPTION_HELPER,
-  SECRET_SCANNING_DATA_SOURCE_MAP,
   SECRET_SCANNING_FINDING_STATUS_MAP,
   SECRET_SCANNING_FINDING_STATUS_ORDER
 } from "@app/helpers/secretScanningV2";
 import { OrderByDirection } from "@app/hooks/api/generic/types";
 import {
+  secretScanningFindingLocationsQueryOptions,
   SecretScanningFindingOrderBy,
   SecretScanningFindingStatus,
   TSecretScanningDataSource,
@@ -77,6 +81,7 @@ const DEFAULT_SORT: TSort = {
 };
 
 const ALL_OPTION = "all";
+const PREFETCH_DWELL_MS = 150;
 
 type ResourceFilterProps = {
   dataSource: Pick<TSecretScanningDataSource, "id" | "type">;
@@ -212,10 +217,35 @@ export const SecretScanningFindingsTable = ({
     ? (findings.find((f) => f.id === openFinding.id) ?? openFinding)
     : undefined;
   const openIndex = openFinding ? pageIds.indexOf(openFinding.id) : -1;
+  const previousFinding = openIndex > 0 ? findings[openIndex - 1] : undefined;
+  const nextFinding = openIndex >= 0 ? findings[openIndex + 1] : undefined;
+  const previousId = previousFinding?.id;
+  const nextId = nextFinding?.id;
+  const queryClient = useQueryClient();
+  const prefetchLocations = useCallback(
+    (findingId: string) => {
+      queryClient.prefetchInfiniteQuery(secretScanningFindingLocationsQueryOptions(findingId));
+    },
+    [queryClient]
+  );
+  // each uncached prefetch is one request and one audit log event, so only rows with intent and the open finding's neighbours
+  const intent = useRef<number>(undefined);
+  const prefetchOnIntent = (findingId: string) => {
+    window.clearTimeout(intent.current);
+    intent.current = window.setTimeout(() => prefetchLocations(findingId), PREFETCH_DWELL_MS);
+  };
+  useEffect(() => () => window.clearTimeout(intent.current), []);
+  useEffect(() => {
+    if (previousId) prefetchLocations(previousId);
+    if (nextId) prefetchLocations(nextId);
+  }, [previousId, nextId, prefetchLocations]);
+  const openPrevious = useCallback(() => {
+    if (previousFinding) setOpenFinding(previousFinding);
+  }, [previousFinding]);
+  const openNext = useCallback(() => {
+    if (nextFinding) setOpenFinding(nextFinding);
+  }, [nextFinding]);
 
-  const resourceLabel = selectedDataSource
-    ? RESOURCE_DESCRIPTION_HELPER[selectedDataSource.type].singularTitle
-    : "Resource";
   const isFiltered =
     statusFilter !== "all" ||
     Boolean(resourceFilter) ||
@@ -247,7 +277,8 @@ export const SecretScanningFindingsTable = ({
         return {
           orderBy,
           orderDirection:
-            orderBy === SecretScanningFindingOrderBy.LastDetectedAt
+            orderBy === SecretScanningFindingOrderBy.LastDetectedAt ||
+            orderBy === SecretScanningFindingOrderBy.LocationCount
               ? OrderByDirection.DESC
               : OrderByDirection.ASC
         };
@@ -445,11 +476,7 @@ export const SecretScanningFindingsTable = ({
                     <DropdownMenuSeparator />
                     {dataSources.map((option) => (
                       <DropdownMenuRadioItem key={option.id} value={option.id}>
-                        <ProviderIcon
-                          alt={`${SECRET_SCANNING_DATA_SOURCE_MAP[option.type].name} data source`}
-                          icon={SECRET_SCANNING_DATA_SOURCE_MAP[option.type].image}
-                          className="size-4"
-                        />
+                        <SecretScanningDataSourceIcon type={option.type} className="size-4" />
                         <span className="truncate">{option.name}</span>
                       </DropdownMenuRadioItem>
                     ))}
@@ -481,8 +508,12 @@ export const SecretScanningFindingsTable = ({
                       onCheckedChange={() => setSelectedIds(isPageSelected ? [] : pageIds)}
                     />
                   </TableHead>
-                  {renderSortableHead(SecretScanningFindingOrderBy.ResourceName, resourceLabel)}
                   {renderSortableHead(SecretScanningFindingOrderBy.Rule, "Rule")}
+                  {renderSortableHead(
+                    SecretScanningFindingOrderBy.LocationCount,
+                    "Locations",
+                    "w-36"
+                  )}
                   {renderSortableHead(
                     SecretScanningFindingOrderBy.LastDetectedAt,
                     "Last Detected",
@@ -508,17 +539,18 @@ export const SecretScanningFindingsTable = ({
                 {!isPending &&
                   findings.map((finding) => {
                     const isSelected = selectedIds.includes(finding.id);
-                    const source = SECRET_SCANNING_DATA_SOURCE_MAP[finding.dataSourceType];
 
                     return (
                       <TableRow
                         key={finding.id}
                         data-state={isSelected ? "selected" : undefined}
                         onClick={isPlaceholderData ? undefined : () => setOpenFinding(finding)}
+                        onPointerEnter={() => prefetchOnIntent(finding.id)}
+                        onPointerLeave={() => window.clearTimeout(intent.current)}
                       >
                         <TableCell onClick={(e) => e.stopPropagation()}>
                           <Checkbox
-                            aria-label={`Select finding ${finding.rule}`}
+                            aria-label={`Select finding ${formatSecretScanningRule(finding.rule)}`}
                             isChecked={isSelected}
                             isDisabled={isPlaceholderData}
                             onCheckedChange={() =>
@@ -531,24 +563,16 @@ export const SecretScanningFindingsTable = ({
                           />
                         </TableCell>
                         <TableCell isTruncatable>
-                          <p className="flex items-center gap-1.5 truncate">
-                            {!isScoped && (
-                              <ProviderIcon
-                                alt={`${source.name} data source ${finding.dataSourceName}`}
-                                title={finding.dataSourceName}
-                                icon={source.image}
-                                className="size-3.5"
-                              />
-                            )}
-                            {finding.resourceName}
+                          {formatSecretScanningRule(finding.rule)}
+                        </TableCell>
+                        <TableCell>
+                          <p className="whitespace-nowrap">
+                            {formatLocationCount(finding.locationCount)}
                           </p>
-                          <p className="truncate text-xs text-muted">
-                            {finding.locationCount === 1
-                              ? "1 location"
-                              : `${finding.locationCount} locations`}
+                          <p className="text-xs whitespace-nowrap text-muted">
+                            {formatResourceCount(finding.resources)}
                           </p>
                         </TableCell>
-                        <TableCell isTruncatable>{finding.rule}</TableCell>
                         <TableCell>
                           {formatDistanceToNowStrict(new Date(finding.lastDetectedAt), {
                             addSuffix: true
@@ -617,15 +641,15 @@ export const SecretScanningFindingsTable = ({
 
       <FindingDetailSheet
         finding={visibleOpenFinding}
+        focusResourceId={
+          (resourceFilter || scanFilter) && visibleOpenFinding?.resources.length
+            ? visibleOpenFinding.resources[0].id
+            : null
+        }
         position={openIndex >= 0 ? { index: openIndex, total: findings.length } : null}
         onClose={() => setOpenFinding(null)}
-        onPrevious={() => {
-          if (openIndex > 0) setOpenFinding(findings[openIndex - 1]);
-        }}
-        onNext={() => {
-          if (openIndex >= 0 && openIndex < findings.length - 1)
-            setOpenFinding(findings[openIndex + 1]);
-        }}
+        onPrevious={openPrevious}
+        onNext={openNext}
         onChangeStatus={(status) =>
           visibleOpenFinding && handleChangeStatus([visibleOpenFinding], status)
         }

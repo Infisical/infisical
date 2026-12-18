@@ -6,9 +6,6 @@ export const projectKeys = {
   allProjectQueries: () => ["projects"] as const,
   getProjectById: (projectId: string) =>
     [...projectKeys.allProjectQueries(), { projectId }] as const,
-  getProjectSecrets: (projectId: string) => [{ projectId }, "project-secrets"] as const,
-  getProjectIndexStatus: (projectId: string) => [{ projectId }, "project-index-status"] as const,
-  getProjectUpgradeStatus: (projectId: string) => [{ projectId }, "project-upgrade-status"],
   getProjectMemberships: (orgId: string) => [{ orgId }, "project-memberships"],
   getProjectAuthorization: (projectId: string) => [{ projectId }, "project-authorizations"],
   getProjectIntegrations: (projectId: string) => [{ projectId }, "project-integrations"],
@@ -86,6 +83,7 @@ export const projectKeys = {
     metadataFilter,
     extendedKeyUsage,
     keyAlgorithm,
+    excludeKeyAlgorithm,
     signatureAlgorithm,
     keySizes,
     caIds,
@@ -115,6 +113,7 @@ export const projectKeys = {
     metadataFilter?: Array<{ key: string; value?: string }>;
     extendedKeyUsage?: string;
     keyAlgorithm?: string | string[];
+    excludeKeyAlgorithm?: string[];
     signatureAlgorithm?: string;
     keySizes?: number[];
     caIds?: string[];
@@ -146,6 +145,7 @@ export const projectKeys = {
         metadataFilter,
         extendedKeyUsage,
         keyAlgorithm,
+        excludeKeyAlgorithm,
         signatureAlgorithm,
         keySizes,
         caIds,
@@ -162,12 +162,8 @@ export const projectKeys = {
       }
     ] as const,
   getProjectPkiAlerts: (projectId: string) => [{ projectId }, "project-pki-alerts"] as const,
-  getProjectPkiSubscribers: (projectId: string) =>
-    [{ projectId }, "project-pki-subscribers"] as const,
   getProjectPkiCollections: (projectId: string) =>
     [{ projectId }, "project-pki-collections"] as const,
-  getProjectCertificateTemplates: (projectId: string) =>
-    [{ projectId }, "project-certificate-templates"] as const,
   getProjectWorkflowIntegrationConfig: (
     projectId: string,
     integration: WorkflowIntegrationPlatform

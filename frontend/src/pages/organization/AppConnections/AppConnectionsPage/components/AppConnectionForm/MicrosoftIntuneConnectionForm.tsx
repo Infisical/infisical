@@ -26,22 +26,10 @@ import {
   MicrosoftIntuneConnectionMethod,
   TMicrosoftIntuneConnection
 } from "@app/hooks/api/appConnections/types/microsoft-intune-connection";
+import { microsoftIntuneConnectionFormSchema as formSchema } from "@app/lib/schemas/app-connections";
 
 import { useAppConnectionForm, useAppConnectionFormDirtyState } from "./AppConnectionFormContext";
-import {
-  genericAppConnectionFieldsSchema,
-  GenericAppConnectionsFields
-} from "./GenericAppConnectionFields";
-
-const formSchema = genericAppConnectionFieldsSchema.extend({
-  app: z.literal(AppConnection.MicrosoftIntune),
-  method: z.literal(MicrosoftIntuneConnectionMethod.ClientSecret),
-  credentials: z.object({
-    tenantId: z.string().trim().min(1, "Tenant ID is required"),
-    clientId: z.string().trim().min(1, "Client ID is required"),
-    clientSecret: z.string().trim().min(1, "Client Secret is required")
-  })
-});
+import { GenericAppConnectionsFields } from "./GenericAppConnectionFields";
 
 type FormData = z.infer<typeof formSchema>;
 
@@ -215,6 +203,9 @@ export const MicrosoftIntuneConnectionForm = ({ appConnection, onSubmit }: Props
         />
 
         <SheetFooter className="sticky bottom-0 -mx-4 items-center border-t bg-popover">
+          <Button type="button" variant="ghost" onClick={onCancel} isDisabled={isSubmitting}>
+            Cancel
+          </Button>
           <Button
             type="submit"
             variant={scopeVariant}
@@ -222,9 +213,6 @@ export const MicrosoftIntuneConnectionForm = ({ appConnection, onSubmit }: Props
             isDisabled={isSubmitting || (!isUpdate && !isDirty)}
           >
             {isUpdate ? "Reconnect to Microsoft Intune" : "Connect to Microsoft Intune"}
-          </Button>
-          <Button type="button" variant="outline" onClick={onCancel} isDisabled={isSubmitting}>
-            Cancel
           </Button>
         </SheetFooter>
       </form>

@@ -1,9 +1,12 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { randomUUID } from "node:crypto";
 
-import { TableName } from "@app/db/schemas";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
+import { EventType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { recordSecretRotationOutcomeMetric, recordSecretRotationStatusChangeMetric } from "@app/lib/telemetry/metrics";
 import { fnSecretBulkUpdate } from "@app/services/secret-v2-bridge/secret-v2-bridge-fns";
@@ -18,9 +21,11 @@ const rotateCredentials = vi.fn<(inactive: unknown, callback: TRotationCallback)
 // What a provider does on success: issue new credentials and hand them to the service to persist.
 const runCallback = async (_inactive: unknown, callback: TRotationCallback) => callback({});
 
+const mockConfig = vi.hoisted(() => ({ isCloud: false }));
+
 vi.mock("@app/lib/config/env", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/lib/config/env")>()),
-  getConfig: () => ({})
+  getConfig: () => mockConfig
 }));
 
 vi.mock("@app/lib/logger", () => ({
@@ -31,11 +36,6 @@ vi.mock("@app/lib/telemetry/metrics", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/lib/telemetry/metrics")>()),
   recordSecretRotationOutcomeMetric: vi.fn(),
   recordSecretRotationStatusChangeMetric: vi.fn()
-}));
-
-vi.mock("@app/services/app-connection/app-connection-fns", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@app/services/app-connection/app-connection-fns")>()),
-  decryptAppConnection: vi.fn(async () => ({}))
 }));
 
 vi.mock("@app/services/secret-v2-bridge/secret-write-cipher-fns", () => ({
@@ -69,6 +69,14 @@ vi.mock("./stripe-api-key/stripe-api-key-rotation-fns", () => ({
   stripeApiKeyRotationFactory: () => ({ rotateCredentials, getSecretsPayload: () => [] })
 }));
 
+vi.mock("./gitlab-service-account-token/gitlab-service-account-token-rotation-fns", () => ({
+  gitLabServiceAccountTokenRotationFactory: () => ({ rotateCredentials, getSecretsPayload: () => [] })
+}));
+
+vi.mock("./gitlab-group-access-token/gitlab-group-access-token-rotation-fns", () => ({
+  gitLabGroupAccessTokenRotationFactory: () => ({ rotateCredentials, getSecretsPayload: () => [] })
+}));
+
 vi.mock("./unix-linux-local-account-rotation/unix-linux-local-account-rotation-fns", () => ({
   unixLinuxLocalAccountRotationFactory: () => ({
     issueCredentials: async (callback: TRotationCallback) => callback({ username: "app", password: "reconciled" })
@@ -94,13 +102,18 @@ const rotation = (rotationStatus: SecretRotationStatus, type = SecretRotation.St
     connection: {
       id: "connection-1",
       orgId: "org-1",
-      app: type === SecretRotation.StripeApiKey ? "stripe" : "ssh"
+      app:
+        {
+          [SecretRotation.StripeApiKey]: "stripe",
+          [SecretRotation.GitLabServiceAccountToken]: "gitlab",
+          [SecretRotation.GitLabGroupAccessToken]: "gitlab"
+        }[type as string] ?? "ssh"
     },
     folder: { id: "folder-1", path: "/" },
     environment: { id: "env-1", slug: "dev", name: "Development" }
   }) as unknown as TSecretRotationV2Raw;
 
-const TX = { name: "rotation-transaction" };
+const TX = { name: "rotation-transaction", executionPromise: Promise.resolve() };
 
 const actor = {
   principal: { type: ActorType.USER, id: "user-1", authMethod: AuthMethod.EMAIL },
@@ -119,6 +132,8 @@ const createService = ({
   type?: SecretRotation;
 }) => {
   const stored = { rotationStatus: storedStatus };
+  const alertLifecycleService = new FakeAlertLifecycleService();
+  const existingRotationIds = new Set<string>();
   const release = vi.fn(async () => undefined);
   const deps = {
     keyStore: {
@@ -133,6 +148,7 @@ const createService = ({
         encryptor: () => ({ cipherTextBlob: Buffer.from("encrypted") })
       }))
     },
+    connectionAccessService: { revealStored: vi.fn(async () => ({})) },
     licenseService: new FakeLicenseService().setPlan("org-1", { secretRotation: true }),
     secretsPermissionService: {
       getSecretsPermission: vi.fn(async () => ({
@@ -154,21 +170,18 @@ const createService = ({
         ...rotation(stored.rotationStatus, type),
         ...Object.assign(stored, data)
       })),
-      deleteById: vi.fn(async () => rotation(stored.rotationStatus, type))
+      deleteById: vi.fn(async () => rotation(stored.rotationStatus, type)),
+      // Postgres compares uuids case-insensitively and returns them lowercase.
+      findExistingIds: vi.fn(async (ids: string[]) =>
+        ids.map((id) => id.toLowerCase()).filter((id) => existingRotationIds.has(id))
+      )
     },
     eventEmitter: {
       emit: vi.fn<(events: { type: string; data: Record<string, unknown> }[], tx?: unknown) => Promise<void>>(
         async () => undefined
       )
     },
-    alertService: {
-      deleteAlertsForDeletedResources: vi.fn<
-        (input: { resourceType: string; resourceIds: string[] }, tx?: unknown) => Promise<number>
-      >(async () => 0),
-      findOrphanedResourceIds: vi.fn<
-        (input: { resourceType: string; resourceTable: string; limit: number }) => Promise<string[]>
-      >(async () => [])
-    },
+    alertLifecycleService,
     auditLogService: { createAuditLog: vi.fn(async () => undefined) },
     secretV2BridgeDAL: { invalidateSecretCacheByProjectId: vi.fn(async () => undefined) },
     secretQueueService: { syncSecrets: vi.fn(async () => undefined) },
@@ -176,7 +189,13 @@ const createService = ({
     queueService: { queue: vi.fn(async () => undefined) }
   };
 
-  return { service: secretRotationV2ServiceFactory(deps as never), stored, deps };
+  return {
+    service: secretRotationV2ServiceFactory(deps as never),
+    stored,
+    deps,
+    alertLifecycleService,
+    existingRotationIds
+  };
 };
 
 const outcomeCalls = () => vi.mocked(recordSecretRotationOutcomeMetric).mock.calls.map(([params]) => params);
@@ -441,7 +460,7 @@ describe("rotation alert cleanup", () => {
   });
 
   test("deleting a rotation reaps its alerts in the delete transaction", async () => {
-    const { service, deps } = createService({ storedStatus: SecretRotationStatus.Success });
+    const { service, deps, alertLifecycleService } = createService({ storedStatus: SecretRotationStatus.Success });
 
     await service.deleteSecretRotation(
       {
@@ -453,41 +472,257 @@ describe("rotation alert cleanup", () => {
       actor as never
     );
 
-    expect(deps.alertService.deleteAlertsForDeletedResources).toHaveBeenCalledWith(
-      { resourceType: "secret.rotation", resourceIds: ["rotation-1"] },
-      TX
-    );
+    expect(alertLifecycleService.deletedForDeletedResources).toHaveLength(1);
+    const [deletion] = alertLifecycleService.deletedForDeletedResources;
+    expect(deletion).toMatchObject({ resourceType: "secret.rotation", resourceIds: ["rotation-1"] });
+    expect(deletion.transaction).not.toBeNull();
     expect(deps.secretRotationV2DAL.deleteById).toHaveBeenCalledWith("rotation-1", TX);
   });
 
-  test("the orphan sweep reaps batch by batch until a batch comes back short", async () => {
-    const { service, deps } = createService({ storedStatus: SecretRotationStatus.Success });
-    let fullBatch: string[] = [];
-    deps.alertService.findOrphanedResourceIds
-      .mockImplementationOnce(async ({ limit }) => {
-        fullBatch = Array.from({ length: limit }, (_, index) => `deleted-${index}`);
-        return fullBatch;
-      })
-      .mockResolvedValueOnce(["deleted-last"]);
+  test("the orphan sweep pages through the alerts' resource ids and reaps each page's missing rotations", async () => {
+    const { service, alertLifecycleService } = createService({ storedStatus: SecretRotationStatus.Success });
+    const deletedIds = Array.from({ length: 501 }, (_, index) => `deleted-${String(index).padStart(3, "0")}`);
+    alertLifecycleService.seedResourceIds("secret.rotation", deletedIds);
 
     await service.reapOrphanedRotationAlerts();
 
-    expect(deps.alertService.findOrphanedResourceIds).toHaveBeenCalledTimes(2);
-    expect(deps.alertService.findOrphanedResourceIds.mock.calls[0][0]).toMatchObject({
-      resourceType: "secret.rotation",
-      resourceTable: TableName.SecretRotationV2
-    });
-    expect(deps.alertService.deleteAlertsForDeletedResources.mock.calls).toEqual([
-      [{ resourceType: "secret.rotation", resourceIds: fullBatch }],
-      [{ resourceType: "secret.rotation", resourceIds: ["deleted-last"] }]
+    expect(alertLifecycleService.resourceIdPages).toEqual([
+      { resourceType: "secret.rotation", afterResourceId: undefined, limit: 500 },
+      { resourceType: "secret.rotation", afterResourceId: deletedIds[499], limit: 500 }
+    ]);
+    expect(alertLifecycleService.deletedForDeletedResources).toMatchObject([
+      { resourceType: "secret.rotation", resourceIds: deletedIds.slice(0, 500) },
+      { resourceType: "secret.rotation", resourceIds: [deletedIds[500]] }
     ]);
   });
 
-  test("the orphan sweep deletes nothing when no rotation alert is orphaned", async () => {
-    const { service, deps } = createService({ storedStatus: SecretRotationStatus.Success });
+  test("the orphan sweep keeps the alerts of rotations that still exist", async () => {
+    const { service, alertLifecycleService, existingRotationIds } = createService({
+      storedStatus: SecretRotationStatus.Success
+    });
+    const liveId = randomUUID();
+    existingRotationIds.add(liveId);
+    alertLifecycleService.seedResourceIds("secret.rotation", [liveId, "deleted-1"]);
 
     await service.reapOrphanedRotationAlerts();
 
-    expect(deps.alertService.deleteAlertsForDeletedResources).not.toHaveBeenCalled();
+    expect(alertLifecycleService.deletedForDeletedResources).toMatchObject([
+      { resourceType: "secret.rotation", resourceIds: ["deleted-1"] }
+    ]);
+  });
+
+  test("the orphan sweep keeps an alert that names a live rotation in uppercase", async () => {
+    const { service, alertLifecycleService, existingRotationIds } = createService({
+      storedStatus: SecretRotationStatus.Success
+    });
+    const liveId = randomUUID();
+    existingRotationIds.add(liveId);
+    alertLifecycleService.seedResourceIds("secret.rotation", [liveId.toUpperCase()]);
+
+    await service.reapOrphanedRotationAlerts();
+
+    expect(alertLifecycleService.deletedForDeletedResources).toHaveLength(0);
+  });
+
+  test("the orphan sweep deletes nothing when no rotation alert is orphaned", async () => {
+    const { service, alertLifecycleService, existingRotationIds } = createService({
+      storedStatus: SecretRotationStatus.Success
+    });
+    const liveId = randomUUID();
+    existingRotationIds.add(liveId);
+    alertLifecycleService.seedResourceIds("secret.rotation", [liveId]);
+
+    await service.reapOrphanedRotationAlerts();
+
+    expect(alertLifecycleService.deletedForDeletedResources).toHaveLength(0);
+  });
+});
+
+const EDITOR_AUDIT_LOG_INFO = {
+  actor: { type: ActorType.USER, metadata: { userId: "editor-1", email: "editor@example.com" } }
+};
+
+describe.each([SecretRotation.GitLabServiceAccountToken, SecretRotation.GitLabGroupAccessToken])(
+  "updating the rotation interval of a %s rotation",
+  (type) => {
+    const update = (
+      service: ReturnType<typeof createService>["service"],
+      payload: { rotationInterval?: number; description?: string }
+    ) =>
+      service.updateSecretRotation(
+        { type, rotationId: "rotation-1", auditLogInfo: EDITOR_AUDIT_LOG_INFO, ...payload } as never,
+        actor as never
+      );
+
+    const createGitLabService = () => {
+      const created = createService({
+        storedStatus: SecretRotationStatus.Success,
+        type
+      });
+      created.deps.secretRotationV2DAL.transaction.mockImplementation(async (callback) =>
+        callback({ ...TX, raw: vi.fn(async () => undefined) })
+      );
+      return created;
+    };
+
+    beforeEach(() => {
+      vi.clearAllMocks();
+      rotateCredentials.mockImplementation(runCallback);
+    });
+
+    test("rotates GitLab credentials right away so the new token's expiry follows the new interval", async () => {
+      const { service, deps } = createGitLabService();
+
+      await update(service, { rotationInterval: 30 });
+
+      expect(rotateCredentials).toHaveBeenCalledTimes(1);
+      expect(deps.secretRotationV2DAL.findById).toHaveBeenCalledTimes(2);
+      expect(deps.secretRotationV2DAL.findById).toHaveBeenLastCalledWith("rotation-1", expect.anything());
+      expect(deps.secretRotationV2DAL.updateById).toHaveBeenLastCalledWith(
+        "rotation-1",
+        expect.objectContaining({ isLastRotationManual: true, rotationStatus: SecretRotationStatus.Success }),
+        expect.anything()
+      );
+      expect(deps.queueService.queue).not.toHaveBeenCalled();
+    });
+
+    test("does not rotate when the interval is unchanged", async () => {
+      const { service } = createGitLabService();
+
+      await update(service, { rotationInterval: 1, description: "same interval" });
+
+      expect(rotateCredentials).not.toHaveBeenCalled();
+    });
+
+    test("reports that the interval was saved when the immediate rotation fails", async () => {
+      const { service, deps } = createGitLabService();
+      rotateCredentials.mockRejectedValue(new Error("GitLab is down"));
+
+      await expect(update(service, { rotationInterval: 30 })).rejects.toThrow(
+        "The rotation interval was updated, but rotating the credentials for the new interval failed"
+      );
+      expect(deps.secretRotationV2DAL.updateById).toHaveBeenCalledWith(
+        "rotation-1",
+        expect.objectContaining({ rotationInterval: 30 }),
+        expect.anything()
+      );
+      expect(deps.auditLogService.createAuditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actor: EDITOR_AUDIT_LOG_INFO.actor,
+          event: {
+            type: EventType.UPDATE_SECRET_ROTATION,
+            metadata: { rotationId: "rotation-1", rotationName: "rotation", type, rotationInterval: 30 }
+          }
+        })
+      );
+    });
+
+    const createEditOnlyGitLabService = () => {
+      const created = createGitLabService();
+      created.deps.secretsPermissionService.getSecretsPermission.mockResolvedValue({
+        permission: Permission.fromRules({
+          rules: [
+            { action: ["read", "edit"], subject: "secret-rotation" },
+            { action: "manage", subject: "secrets" }
+          ]
+        }),
+        folderGrants: FolderGrants.none()
+      });
+      return created;
+    };
+
+    test("refuses an interval change from a role that can edit but not rotate, before writing anything", async () => {
+      const { service, deps } = createEditOnlyGitLabService();
+
+      await expect(update(service, { rotationInterval: 30 })).rejects.toThrow();
+
+      expect(rotateCredentials).not.toHaveBeenCalled();
+      expect(deps.secretRotationV2DAL.updateById).not.toHaveBeenCalled();
+      expect(deps.auditLogService.createAuditLog).not.toHaveBeenCalled();
+    });
+
+    test("lets a role that can edit but not rotate change other fields", async () => {
+      const { service, deps } = createEditOnlyGitLabService();
+
+      await update(service, { rotationInterval: 1, description: "same interval" });
+
+      expect(rotateCredentials).not.toHaveBeenCalled();
+      expect(deps.secretRotationV2DAL.updateById).toHaveBeenCalled();
+    });
+
+    test("refuses an update sent to the other GitLab rotation's endpoint", async () => {
+      const { service, deps } = createGitLabService();
+      const otherType =
+        type === SecretRotation.GitLabServiceAccountToken
+          ? SecretRotation.GitLabGroupAccessToken
+          : SecretRotation.GitLabServiceAccountToken;
+
+      await expect(
+        service.updateSecretRotation(
+          { type: otherType, rotationId: "rotation-1", rotationInterval: 30 } as never,
+          actor as never
+        )
+      ).rejects.toThrow("is not configured for");
+      expect(deps.secretRotationV2DAL.updateById).not.toHaveBeenCalled();
+    });
+  }
+);
+describe("create rotation cap", () => {
+  afterEach(() => {
+    mockConfig.isCloud = false;
+  });
+
+  const createDeps = (rotationCount: number) => ({
+    licenseService: new FakeLicenseService().setPlan("org-1", {
+      secretRotation: true,
+      secretsRotationsPerProjectLimit: 500
+    }),
+    secretsPermissionService: {
+      getSecretsPermission: vi.fn(async () => ({
+        permission: Permission.fromRules({ rules: [{ action: "manage", subject: "all" }] }),
+        folderGrants: FolderGrants.none()
+      }))
+    },
+    projectBotService: { getBotKey: vi.fn(async () => ({ shouldUseSecretV2Bridge: true })) },
+    secretRotationV2DAL: {
+      countByProject: vi.fn(async () => rotationCount),
+      transaction: vi.fn(<T>(cb: (tx: unknown) => Promise<T>) => cb({}))
+    },
+    folderDAL: { findBySecretPath: vi.fn(async () => undefined) }
+  });
+
+  const createInput = {
+    type: SecretRotation.StripeApiKey,
+    projectId: "project-1",
+    secretPath: "/",
+    environment: "dev",
+    name: "rotation",
+    connectionId: "connection-1",
+    parameters: {},
+    secretsMapping: { apiKey: "STRIPE_KEY" },
+    rotationInterval: 1,
+    isAutoRotationEnabled: false
+  };
+
+  test("refuses a new rotation on Infisical Cloud once the project is at the cap", async () => {
+    mockConfig.isCloud = true;
+    const deps = createDeps(500);
+    const service = secretRotationV2ServiceFactory(deps as never);
+
+    await expect(service.createSecretRotation(createInput as never, actor as never)).rejects.toThrow(
+      "Project already has the maximum of 500 secret rotations"
+    );
+    expect(deps.secretRotationV2DAL.countByProject).toHaveBeenCalledWith("project-1", {});
+    expect(deps.folderDAL.findBySecretPath).not.toHaveBeenCalled();
+  });
+
+  test("does not count rotations on a self-hosted instance", async () => {
+    const deps = createDeps(500);
+    const service = secretRotationV2ServiceFactory(deps as never);
+
+    await expect(service.createSecretRotation(createInput as never, actor as never)).rejects.toThrow(
+      "Could not find folder"
+    );
+    expect(deps.secretRotationV2DAL.countByProject).not.toHaveBeenCalled();
   });
 });

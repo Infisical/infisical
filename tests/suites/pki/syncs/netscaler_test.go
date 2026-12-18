@@ -77,7 +77,7 @@ func TestNetScalerPkiSync_Sync(t *testing.T) {
 		s := newNetscalerSync(t, tn, g, cert, nil, nil)
 
 		// Assert
-		cloudSyncSucceeded(t, tn.Admin.API.GetNetscalerPkiSync, s.id, nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetNetscalerPkiSyncWithResponse), s.id, nil)
 		state := s.adc.State(t)
 		require.Equal(t, &netscaler.CertKey{Cert: "/nsconfig/ssl/" + name + ".cer", Key: "/nsconfig/ssl/" + name + ".key"}, state.CertKeys[name])
 		require.True(t, strings.HasPrefix(state.Files["/nsconfig/ssl/"+name+".cer"], strings.TrimSpace(cert.Certificate)))
@@ -93,7 +93,7 @@ func TestNetScalerPkiSync_Sync(t *testing.T) {
 		tn := h.NewTenant(t)
 		g, cert := issued(t, tn)
 		s := newNetscalerSync(t, tn, g, cert, nil, nil)
-		done := cloudSyncSucceeded(t, tn.Admin.API.GetNetscalerPkiSync, s.id, nil)
+		done := cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetNetscalerPkiSyncWithResponse), s.id, nil)
 		name := netscalerCertKey(cert.ID.String())
 
 		// Action
@@ -102,7 +102,7 @@ func TestNetScalerPkiSync_Sync(t *testing.T) {
 		// Assert
 		require.NotNilf(t, renewed.JSON200, "renewing returned %d: %s", renewed.StatusCode(), apierr.Body(renewed.Body))
 		s.trigger(t, tn)
-		cloudSyncSucceeded(t, tn.Admin.API.GetNetscalerPkiSync, s.id, done.LastSyncedAt)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetNetscalerPkiSyncWithResponse), s.id, done.LastSyncedAt)
 		s.adc.ExpectEvent[netscaler.CertKeyUpdated](t, func(e netscaler.CertKeyUpdated) bool { return e.Name == name })
 		state := s.adc.State(t)
 		require.Len(t, state.CertKeys, 1)
@@ -119,7 +119,7 @@ func TestNetScalerPkiSync_Sync(t *testing.T) {
 		s := newNetscalerSync(t, tn, g, cert, nil, func(b *api.CreateNetscalerPkiSyncJSONRequestBody) {
 			b.SyncOptions.PreserveItemOnRenewal = new(false)
 		})
-		done := cloudSyncSucceeded(t, tn.Admin.API.GetNetscalerPkiSync, s.id, nil)
+		done := cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetNetscalerPkiSyncWithResponse), s.id, nil)
 
 		// Action
 		renewed := pki.Renew(t, g.Operator, cert.ID, map[string]any{})
@@ -127,7 +127,7 @@ func TestNetScalerPkiSync_Sync(t *testing.T) {
 		// Assert
 		require.NotNilf(t, renewed.JSON200, "renewing returned %d: %s", renewed.StatusCode(), apierr.Body(renewed.Body))
 		s.trigger(t, tn)
-		cloudSyncSucceeded(t, tn.Admin.API.GetNetscalerPkiSync, s.id, done.LastSyncedAt)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetNetscalerPkiSyncWithResponse), s.id, done.LastSyncedAt)
 		fresh := netscalerCertKey(renewed.JSON200.CertificateId)
 		old := netscalerCertKey(cert.ID.String())
 		s.adc.ExpectEvent[netscaler.CertKeyCreated](t, func(e netscaler.CertKeyCreated) bool { return e.Name == fresh })
@@ -146,7 +146,7 @@ func TestNetScalerPkiSync_Sync(t *testing.T) {
 		g, cert := issued(t, tn)
 		s := newNetscalerSync(t, tn, g, cert, func(adc *netscaler.ControlPlane) { adc.Seed(t, netscaler.VServer("vs-web")) },
 			func(b *api.CreateNetscalerPkiSyncJSONRequestBody) { b.DestinationConfig.VserverName = new("vs-web") })
-		cloudSyncSucceeded(t, tn.Admin.API.GetNetscalerPkiSync, s.id, nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetNetscalerPkiSyncWithResponse), s.id, nil)
 		name := netscalerCertKey(cert.ID.String())
 		require.Equal(t, []string{name}, s.adc.State(t).VServers["vs-web"])
 
@@ -179,7 +179,7 @@ func TestNetScalerPkiSync_Sync(t *testing.T) {
 		s := newNetscalerSync(t, tn, g, cert, refuse, nil)
 
 		// Assert
-		cloudSyncAwait(t, tn.Admin.API.GetNetscalerPkiSync, s.id, nil, "failed")
+		cloudSyncAwait(t, rawGet(tn.Admin.API.GetNetscalerPkiSyncWithResponse), s.id, nil, "failed")
 		require.Equal(t, "Failed to sync certificate: "+reason, failureMessage(t, tn, s.id))
 		require.Empty(t, s.adc.State(t).CertKeys)
 	})

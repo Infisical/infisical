@@ -2,6 +2,23 @@ import { AxiosError, AxiosRequestConfig } from "axios";
 
 import { OrganizationActionScope } from "@app/db/schemas";
 import { TActorContext } from "@app/domains/lib/actor-context";
+import {
+  assertPlatformGitHubHostAllowed,
+  gitHubAppJwtHeaders,
+  requestWithGitHubGateway,
+  resolveGitHubAppCredentials,
+  resolveGitHubGatewayConnectionDetails,
+  resolveGitHubInstanceApiUrl,
+  sanitizeGitHubAxiosError,
+  signGitHubAppJwt
+} from "@app/domains/platform/app-connections/ce/module";
+import {
+  getMissingGatewayMessage,
+  TGatewayAttachService,
+  TGatewayConnectionService,
+  TGatewayReadService,
+  TGatewayRoutingService
+} from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
 import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
@@ -18,28 +35,14 @@ import {
   TProjectPermissionService
 } from "@app/domains/platform/projects/ce/module";
 import { EventType, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
-import { TGatewayV2ServiceFactory } from "@app/ee/services/gateway-v2/gateway-v2-service";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
 import { ActorType, AuthMethod } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
-import { getMissingGatewayMessage } from "@app/lib/gateway-v2/gateway-errors";
 import { logger } from "@app/lib/logger";
 import { safeRequest } from "@app/lib/validator/safe-request";
-import {
-  assertPlatformGitHubHostAllowed,
-  buildGitHubAppJwtHeaders,
-  getGitHubGatewayConnectionDetails,
-  getGitHubInstanceApiUrl,
-  requestWithGitHubGateway,
-  resolveGitHubAppCredentials,
-  sanitizeGitHubAxiosError,
-  signGitHubAppJwt
-} from "@app/services/app-connection/github/github-connection-fns";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TGitHubAppDALFactory } from "./github-app-dal";
@@ -61,12 +64,10 @@ type TGitHubAppServiceFactoryDep = {
   kmsDataKeyService: TKmsDataKeyService;
   keyStore: Pick<TKeyStoreFactory, "setItemWithExpiryNX" | "deleteItem">;
   licenseService: TLicenseService;
-  gatewayV2Service: Pick<TGatewayV2ServiceFactory, "getPlatformConnectionDetailsByGatewayId">;
-  gatewayPoolService: Pick<
-    TGatewayPoolServiceFactory,
-    "resolveAttachableGatewayFromPool" | "resolveEffectiveGatewayId"
-  >;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "find">;
+  gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
+  gatewayRoutingService: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
+  gatewayAttachService: Pick<TGatewayAttachService, "resolveAttachableGatewayFromPool">;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
   auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   userDAL: Pick<TUserDALFactory, "findById">;
   instanceConfigService: TInstanceConfigService;
@@ -82,9 +83,10 @@ export const gitHubAppServiceFactory = ({
   kmsDataKeyService,
   keyStore,
   licenseService,
-  gatewayV2Service,
-  gatewayPoolService,
-  gatewayV2DAL,
+  gatewayConnectionService,
+  gatewayRoutingService,
+  gatewayAttachService,
+  gatewayReadService,
   auditLogService,
   userDAL,
   instanceConfigService
@@ -129,7 +131,7 @@ export const gitHubAppServiceFactory = ({
 
     permission.assert({ action: OrgPermissionGatewayActions.AttachGateways, subject: OrgPermissionSubjects.Gateway });
 
-    const [gatewayV2] = await gatewayV2DAL.find({ id: gatewayId, orgId: actor.org.id });
+    const gatewayV2 = await gatewayReadService.findGatewayById({ gatewayId, orgId: actor.org.id });
     if (!gatewayV2) {
       throw new NotFoundError({ message: getMissingGatewayMessage(gatewayId) });
     }
@@ -144,7 +146,7 @@ export const gitHubAppServiceFactory = ({
       return;
     }
     if (gatewayPoolId) {
-      await gatewayPoolService.resolveAttachableGatewayFromPool({
+      await gatewayAttachService.resolveAttachableGatewayFromPool({
         poolId: gatewayPoolId,
         orgId: actor.org.id,
         actor
@@ -235,12 +237,12 @@ export const gitHubAppServiceFactory = ({
     // credential operation on the app.
     assertPlatformGitHubHostAllowed(host ?? undefined);
 
-    const apiBaseUrl = await getGitHubInstanceApiUrl({
+    const apiBaseUrl = await resolveGitHubInstanceApiUrl({
       credentials: { host: host ?? undefined, instanceType: instanceType ?? "cloud" }
     });
 
     const appJwt = signGitHubAppJwt(appId, privateKey);
-    const headers = buildGitHubAppJwtHeaders(appJwt);
+    const headers = gitHubAppJwtHeaders(appJwt);
 
     const installationIds: number[] = [];
     let page = 1;
@@ -554,7 +556,7 @@ export const gitHubAppServiceFactory = ({
       try {
         let manifestResponse: TGitHubAppManifestResponse;
         try {
-          const apiBaseUrl = await getGitHubInstanceApiUrl({
+          const apiBaseUrl = await resolveGitHubInstanceApiUrl({
             credentials: { host: githubHost || undefined, instanceType }
           });
 
@@ -568,14 +570,17 @@ export const gitHubAppServiceFactory = ({
             }
           };
 
-          const effectiveGatewayId = await gatewayPoolService.resolveEffectiveGatewayId({ gatewayId, gatewayPoolId });
+          const effectiveGatewayId = await gatewayRoutingService.resolveEffectiveGatewayId({
+            gatewayId,
+            gatewayPoolId
+          });
 
           const { data } = effectiveGatewayId
             ? await requestWithGitHubGateway<TGitHubAppManifestResponse>(
                 { gatewayId: effectiveGatewayId },
-                gatewayV2Service,
+                gatewayConnectionService,
                 requestConfig,
-                await getGitHubGatewayConnectionDetails(effectiveGatewayId, apiBaseUrl, gatewayV2Service)
+                await resolveGitHubGatewayConnectionDetails(effectiveGatewayId, apiBaseUrl, gatewayConnectionService)
               )
             : await safeRequest.request<TGitHubAppManifestResponse>(requestConfig);
           manifestResponse = data;

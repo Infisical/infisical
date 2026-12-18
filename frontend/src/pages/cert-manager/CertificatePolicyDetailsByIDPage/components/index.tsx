@@ -6,3 +6,4 @@ export { PolicyNoRulesSection } from "./PolicyNoRulesSection";
 export { PolicySansRulesSection } from "./PolicySansRulesSection";
 export { PolicySubjectRulesSection } from "./PolicySubjectRulesSection";
 export { PolicyValiditySection } from "./PolicyValiditySection";
+export { PolicyWildcardsSection } from "./PolicyWildcardsSection";

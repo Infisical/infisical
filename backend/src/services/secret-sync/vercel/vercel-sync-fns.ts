@@ -1,7 +1,11 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import { AxiosError, isAxiosError } from "axios";
+import pLimit from "p-limit";
+import RE2 from "re2";
 
-import { request } from "@app/lib/config/request";
+import { isRetryableRequestError, request } from "@app/lib/config/request";
+import { chunkArray } from "@app/lib/fn";
+import { logger } from "@app/lib/logger";
 import { IntegrationUrls } from "@app/services/integration-auth/integration-list";
 import { SecretSyncError } from "@app/services/secret-sync/secret-sync-errors";
 import { matchesSchema } from "@app/services/secret-sync/secret-sync-fns";
@@ -23,28 +27,62 @@ function isVercelDefaultEnvType(value: string): value is DefaultVercelEnvType {
 const MAX_RETRIES = 5;
 const RATE_LIMIT_DELAY_MS = 60000;
 const MIN_RATE_LIMIT_DELAY_MS = 3000;
+// Vercel gives every request in a burst the same Retry-After (the time left in its window), so the
+// retries are spread over an extra 0-50% of it instead of all landing at the same instant.
+const RATE_LIMIT_JITTER_RATIO = 0.5;
+const ONGOING_UPDATE_DELAY_MS = 1000;
+const WRITE_BATCH_SIZE = 100;
+// A replaced variable is deleted before its replacement is written, so a failed create leaves those keys
+// missing until the sync is retried. Replacing a few at a time keeps that to a few keys.
+const REPLACEMENT_BATCH_SIZE = 10;
+const PER_VARIABLE_CONCURRENCY = 5;
+// Vercel rejects a shared env var update with more than 50 ids.
+const SHARED_ENV_UPDATE_BATCH_SIZE = 50;
+const SHARED_ENV_PAGE_SIZE = 50;
+const SHARED_ENV_MAX_PAGES = 1000;
 
 // Vercel answers with these codes when a request can never succeed as sent, so retrying only repeats the
 // failure. The message shown to the user is the one Vercel returned.
 // the env_size_too_large is a new set of errors that we are seeing, but are not documented yet but it happening in some cases
 const NON_RETRYABLE_VERCEL_ERRORS = new Set(["bad_request", "env_key_invalid_characters", "envs_size_too_large"]);
 
+const VERCEL_ENV_VAR_NAME_PATTERN = new RE2(/^[A-Za-z_][A-Za-z0-9_]*$/);
+
+const VERCEL_ENV_VAR_NAME_RULE =
+  "Vercel environment variable names can only contain letters, digits, and underscores, and can't start with a digit.";
+
+// Checked before anything is written, so a bad name can't leave a sync half applied.
+const assertVercelEnvVarNames = (names: string[]) => {
+  const invalidNames = names.filter((name) => !VERCEL_ENV_VAR_NAME_PATTERN.test(name));
+  if (!invalidNames.length) return;
+
+  throw new SecretSyncError({
+    secretKey: invalidNames[0],
+    shouldRetry: false,
+    message: `${VERCEL_ENV_VAR_NAME_RULE} Rename the secrets that failed this check: ${invalidNames
+      .map((name) => `"${name}"`)
+      .join(", ")}.`
+  });
+};
+
 const sleep = async (ms: number) =>
   new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
 
-// Retry-After is either seconds or an HTTP date. It can only shorten the wait, never extend it,
+// Retry-After is either seconds or an HTTP date. It can only shorten the base wait, never extend it,
 // and never drop below the floor: 0 (or an already elapsed date) would otherwise retry every in-flight request at once.
 const getRateLimitDelayMs = (error: AxiosError) => {
+  const jitter = (delayMs: number) => delayMs + Math.random() * delayMs * RATE_LIMIT_JITTER_RATIO;
+
   const retryAfter = String(error.response?.headers?.["retry-after"] ?? "").trim();
-  if (!retryAfter) return RATE_LIMIT_DELAY_MS;
+  if (!retryAfter) return jitter(RATE_LIMIT_DELAY_MS);
 
   const seconds = Number(retryAfter);
   const delayMs = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retryAfter) - Date.now();
-  if (Number.isNaN(delayMs)) return RATE_LIMIT_DELAY_MS;
+  if (Number.isNaN(delayMs)) return jitter(RATE_LIMIT_DELAY_MS);
 
-  return Math.min(Math.max(delayMs, MIN_RATE_LIMIT_DELAY_MS), RATE_LIMIT_DELAY_MS);
+  return jitter(Math.min(Math.max(delayMs, MIN_RATE_LIMIT_DELAY_MS), RATE_LIMIT_DELAY_MS));
 };
 
 // Vercel isn't consistent about casing, e.g. BAD_REQUEST alongside envs_size_too_large.
@@ -58,6 +96,102 @@ const toVercelSyncError = (error: unknown, secretKey?: string) => {
     isNonRetryable && typeof vercelError?.message === "string" && vercelError.message ? vercelError.message : undefined;
 
   return new SecretSyncError({ error, secretKey, shouldRetry: !isNonRetryable, message });
+};
+
+// Vercel locks a project's environment variables while it applies a write, and refuses a concurrent
+// write to the same project with this code until the first one finishes.
+const isOngoingUpdateError = (error: unknown) =>
+  isAxiosError(error) &&
+  error.response?.status === 400 &&
+  (error.response.data as { error?: { code?: unknown } } | undefined)?.error?.code === "envs_ongoing_update";
+
+const withVercelRetry = async <T>(fn: () => Promise<T>, attempt = 0): Promise<T> => {
+  try {
+    return await fn();
+  } catch (error) {
+    if (attempt >= MAX_RETRIES) throw error;
+
+    if (isAxiosError(error) && error.response?.status === 429) {
+      await sleep(getRateLimitDelayMs(error));
+      return withVercelRetry(fn, attempt + 1);
+    }
+    if (isOngoingUpdateError(error)) {
+      await sleep(ONGOING_UPDATE_DELAY_MS * (1 + Math.random() * 2));
+      return withVercelRetry(fn, attempt + 1);
+    }
+    throw error;
+  }
+};
+
+// The shared client retries a 429 on its own a few hundred milliseconds later, ignoring Retry-After, which
+// multiplies every rate-limited call. withVercelRetry owns 429s here; the client keeps network and 5xx retries.
+const vercelRequestConfig = (apiToken: string) => ({
+  headers: {
+    Authorization: `Bearer ${apiToken}`,
+    "Accept-Encoding": "application/json"
+  },
+  "axios-retry": {
+    retryCondition: (error: AxiosError) => error.response?.status !== 429 && isRetryableRequestError(error)
+  }
+});
+
+type TVercelBatchFailure = {
+  id?: string | null;
+  error?: { code?: string; message?: string; envVarKey?: string };
+};
+
+// Batch endpoints accept every item they can and list the rest in `failed`. When nothing in the batch
+// is accepted, Vercel answers 400 instead, with the same `failed` list.
+const getBatchFailures = (error: unknown) => {
+  if (!isAxiosError(error)) return undefined;
+  const failed = (error.response?.data as { failed?: unknown } | undefined)?.failed;
+  return Array.isArray(failed) && failed.length ? (failed as TVercelBatchFailure[]) : undefined;
+};
+
+const sendInBatches = async <T>(
+  items: T[],
+  batchSize: number,
+  send: (batch: T[]) => Promise<{ data: { failed?: TVercelBatchFailure[] } }>,
+  keyOf: (item: T) => string
+) => {
+  const failures: TVercelBatchFailure[] = [];
+
+  for await (const batch of chunkArray(items, batchSize)) {
+    try {
+      const { data } = await withVercelRetry(() => send(batch));
+      failures.push(...(data.failed ?? []));
+    } catch (error) {
+      const batchFailures = getBatchFailures(error);
+      if (!batchFailures) throw toVercelSyncError(error, batch.length === 1 ? keyOf(batch[0]) : undefined);
+      failures.push(...batchFailures);
+    }
+  }
+
+  return failures;
+};
+
+// Failed items don't always name their key, so it's looked up by id.
+const throwBatchFailures = (
+  failures: TVercelBatchFailure[],
+  { shouldRetry, action, keyById }: { shouldRetry: boolean; action?: string; keyById?: Map<string, string> }
+) => {
+  if (!failures.length) return;
+
+  const [{ id, error }] = failures;
+  const vercelMessage = error?.message || "Vercel rejected the request.";
+  const message = action ? `Failed to ${action}: ${vercelMessage}` : vercelMessage;
+
+  throw new SecretSyncError({
+    secretKey: error?.envVarKey ?? (id ? keyById?.get(id) : undefined),
+    shouldRetry,
+    message: failures.length > 1 ? `${message} (${failures.length - 1} more failed)` : message
+  });
+};
+
+// Vercel only returns a decrypted value when one variable is read at a time.
+const decryptAll = <T extends { type: string }>(items: T[], decrypt: (item: T) => Promise<T>) => {
+  const limit = pLimit(PER_VARIABLE_CONCURRENCY);
+  return Promise.all(items.map((item) => (item.type === "encrypted" ? limit(() => decrypt(item)) : item)));
 };
 
 const getVercelSecretsWithRetries = async (
@@ -87,10 +221,7 @@ const getVercelSecretsWithRetries = async (
       `${IntegrationUrls.VERCEL_API_URL}/v9/projects/${destinationConfig.app}/env?teamId=${destinationConfig.teamId}`,
       {
         params,
-        headers: {
-          Authorization: `Bearer ${apiToken}`,
-          "Accept-Encoding": "application/json"
-        }
+        ...vercelRequestConfig(apiToken)
       }
     );
     return data.envs;
@@ -133,10 +264,7 @@ const getDecryptedVercelSecret = async (
       `${IntegrationUrls.VERCEL_API_URL}/v9/projects/${destinationConfig.app}/env/${secret.id}?teamId=${destinationConfig.teamId}`,
       {
         params,
-        headers: {
-          Authorization: `Bearer ${apiToken}`,
-          "Accept-Encoding": "application/json"
-        }
+        ...vercelRequestConfig(apiToken)
       }
     );
 
@@ -151,7 +279,12 @@ const getDecryptedVercelSecret = async (
   }
 };
 
-const getVercelSecrets = async (secretSync: TVercelSyncWithCredentials): Promise<VercelApiSecret[]> => {
+// Values of encrypted records are only fetched when `decrypt` is set: syncing upserts values without
+// comparing, so only imports need them all.
+const getVercelSecrets = async (
+  secretSync: TVercelSyncWithCredentials,
+  { decrypt }: { decrypt: boolean } = { decrypt: true }
+): Promise<VercelApiSecret[]> => {
   const { destinationConfig } = secretSync;
 
   const secrets = await getVercelSecretsWithRetries(secretSync);
@@ -185,166 +318,9 @@ const getVercelSecrets = async (secretSync: TVercelSyncWithCredentials): Promise
     return false;
   });
 
-  // For secrets of type "encrypted", we need to get their decrypted value
-  const secretsWithValues = await Promise.all(
-    filteredSecrets.map(async (secret) => {
-      if (secret.type === "encrypted") {
-        const decryptedSecret = await getDecryptedVercelSecret(secretSync, secret);
-        return decryptedSecret;
-      }
-      return secret;
-    })
-  );
+  if (!decrypt) return filteredSecrets;
 
-  return secretsWithValues;
-};
-
-const deleteSecret = async (
-  secretSync: TVercelSyncWithCredentials,
-  vercelSecret: VercelApiSecret,
-  attempt = 0
-): Promise<void> => {
-  const {
-    destinationConfig,
-    connection: {
-      credentials: { apiToken }
-    }
-  } = secretSync;
-
-  if (destinationConfig.scope !== VercelSyncScope.Project) {
-    throw new SecretSyncError({
-      message: "Invalid scope for Vercel secret sync",
-      shouldRetry: false
-    });
-  }
-
-  try {
-    await request.delete(
-      `${IntegrationUrls.VERCEL_API_URL}/v9/projects/${destinationConfig.app}/env/${vercelSecret.id}?teamId=${destinationConfig.teamId}`,
-      {
-        headers: {
-          Authorization: `Bearer ${apiToken}`,
-          "Accept-Encoding": "application/json"
-        }
-      }
-    );
-  } catch (error) {
-    if (isAxiosError(error) && error.response?.status === 429 && attempt < MAX_RETRIES) {
-      await sleep(getRateLimitDelayMs(error));
-      return await deleteSecret(secretSync, vercelSecret, attempt + 1);
-    }
-    throw toVercelSyncError(error, vercelSecret.key);
-  }
-};
-
-const createSecret = async (
-  secretSync: TVercelSyncWithCredentials,
-  secretMap: TSecretMap,
-  key: string,
-  attempt = 0
-): Promise<void> => {
-  try {
-    const {
-      destinationConfig,
-      connection: {
-        credentials: { apiToken }
-      }
-    } = secretSync;
-
-    if (destinationConfig.scope !== VercelSyncScope.Project) {
-      throw new SecretSyncError({
-        message: "Invalid scope for Vercel secret sync",
-        shouldRetry: false
-      });
-    }
-
-    await request.post(
-      `${IntegrationUrls.VERCEL_API_URL}/v10/projects/${destinationConfig.app}/env?teamId=${destinationConfig.teamId}`,
-      {
-        key,
-        value: secretMap[key].value,
-        type: destinationConfig.sensitive ? "sensitive" : "encrypted",
-        target: isVercelDefaultEnvType(destinationConfig.env) ? [destinationConfig.env] : [],
-        customEnvironmentIds: !isVercelDefaultEnvType(destinationConfig.env) ? [destinationConfig.env] : [],
-        ...(destinationConfig.env === VercelEnvironmentType.Preview && destinationConfig.branch
-          ? { gitBranch: destinationConfig.branch }
-          : {})
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${apiToken}`,
-          "Accept-Encoding": "application/json"
-        }
-      }
-    );
-  } catch (error) {
-    if (isAxiosError(error) && error.response?.status === 429 && attempt < MAX_RETRIES) {
-      await sleep(getRateLimitDelayMs(error));
-      return await createSecret(secretSync, secretMap, key, attempt + 1);
-    }
-    throw toVercelSyncError(error, key);
-  }
-};
-
-const updateSecret = async (
-  secretSync: TVercelSyncWithCredentials,
-  secretMap: TSecretMap,
-  vercelSecret: VercelApiSecret,
-  attempt = 0
-): Promise<void> => {
-  try {
-    const {
-      destinationConfig,
-      connection: {
-        credentials: { apiToken }
-      }
-    } = secretSync;
-
-    if (destinationConfig.scope !== VercelSyncScope.Project) {
-      throw new SecretSyncError({
-        message: "Invalid scope for Vercel secret sync",
-        shouldRetry: false
-      });
-    }
-
-    let target = [...vercelSecret.target];
-    if (isVercelDefaultEnvType(destinationConfig.env) && !vercelSecret.target.includes(destinationConfig.env)) {
-      target = [...target, destinationConfig.env];
-    }
-    let customEnvironmentIds = [...(vercelSecret.customEnvironmentIds || [])];
-    if (
-      !isVercelDefaultEnvType(destinationConfig.env) &&
-      !vercelSecret.customEnvironmentIds?.includes(destinationConfig.env)
-    ) {
-      customEnvironmentIds = [...customEnvironmentIds, destinationConfig.env];
-    }
-
-    await request.patch(
-      `${IntegrationUrls.VERCEL_API_URL}/v9/projects/${destinationConfig.app}/env/${vercelSecret.id}?teamId=${destinationConfig.teamId}`,
-      {
-        ...(vercelSecret.type !== "sensitive" && { key: vercelSecret.key }),
-        value: secretMap[vercelSecret.key].value,
-        type: vercelSecret.type,
-        target,
-        customEnvironmentIds,
-        ...(destinationConfig.env === VercelEnvironmentType.Preview && destinationConfig.branch
-          ? { gitBranch: destinationConfig.branch }
-          : {})
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${apiToken}`,
-          "Accept-Encoding": "application/json"
-        }
-      }
-    );
-  } catch (error) {
-    if (isAxiosError(error) && error.response?.status === 429 && attempt < MAX_RETRIES) {
-      await sleep(getRateLimitDelayMs(error));
-      return await updateSecret(secretSync, secretMap, vercelSecret, attempt + 1);
-    }
-    throw toVercelSyncError(error, vercelSecret.key);
-  }
+  return decryptAll(filteredSecrets, (secret) => getDecryptedVercelSecret(secretSync, secret));
 };
 
 type ProjectDestinationConfig = Extract<
@@ -384,66 +360,105 @@ const projectRecordMatchesSyncScope = (vercelSecret: VercelApiSecret, destinatio
 const isProjectSecretOwnedByThisSync = (vercelSecret: VercelApiSecret, destinationConfig: ProjectDestinationConfig) =>
   !isProjectRecordMerged(vercelSecret) && projectRecordMatchesSyncScope(vercelSecret, destinationConfig);
 
-// Remove the sync's env from an existing Vercel project record, preserving the original value
-// for the remaining environments. Falls back to a full delete if removing our env would leave
-// the record with no scope at all.
-const detachEnvFromProjectSecret = async (
-  secretSync: TVercelSyncWithCredentials,
-  vercelSecret: VercelApiSecret,
-  attempt = 0
-): Promise<void> => {
-  const {
-    destinationConfig,
-    connection: {
-      credentials: { apiToken }
-    }
-  } = secretSync;
+// Upsert writes into the record whose (key, target or custom environment, gitBranch) matches. A record
+// that also covers other environments is split: those keep the old value, and this sync's environment
+// gets its own record. Only the value and type of the matched scope change.
+const upsertProjectSecrets = async (
+  apiToken: string,
+  destinationConfig: ProjectDestinationConfig,
+  items: { key: string; value: string; type: string; comment?: string }[]
+) => {
+  const isDefaultEnv = isVercelDefaultEnvType(destinationConfig.env);
+  const scope = {
+    target: isDefaultEnv ? [destinationConfig.env] : [],
+    customEnvironmentIds: isDefaultEnv ? [] : [destinationConfig.env],
+    ...(destinationConfig.env === VercelEnvironmentType.Preview && destinationConfig.branch
+      ? { gitBranch: destinationConfig.branch }
+      : {})
+  };
 
-  if (destinationConfig.scope !== VercelSyncScope.Project) {
-    throw new SecretSyncError({
-      message: "Invalid scope for Vercel secret sync",
-      shouldRetry: false
-    });
-  }
-
-  const newTarget = vercelSecret.target.filter((t) => t !== destinationConfig.env);
-  const newCustomEnvironmentIds = (vercelSecret.customEnvironmentIds ?? []).filter(
-    (id) => id !== destinationConfig.env
+  const failures = await sendInBatches(
+    items,
+    WRITE_BATCH_SIZE,
+    (batch) =>
+      request.post<{ failed?: TVercelBatchFailure[] }>(
+        `${IntegrationUrls.VERCEL_API_URL}/v10/projects/${destinationConfig.app}/env?teamId=${destinationConfig.teamId}&upsert=true`,
+        batch.map((item) => ({ ...item, ...scope })),
+        vercelRequestConfig(apiToken)
+      ),
+    (item) => item.key
   );
 
-  if (newTarget.length === 0 && newCustomEnvironmentIds.length === 0) {
-    await deleteSecret(secretSync, vercelSecret);
-    return;
-  }
+  throwBatchFailures(failures, {
+    shouldRetry: failures.some(
+      (failure) => !NON_RETRYABLE_VERCEL_ERRORS.has(String(failure.error?.code ?? "").toLowerCase())
+    )
+  });
+};
 
-  try {
-    await request.patch(
-      `${IntegrationUrls.VERCEL_API_URL}/v9/projects/${destinationConfig.app}/env/${vercelSecret.id}?teamId=${destinationConfig.teamId}`,
-      {
-        ...(vercelSecret.type !== "sensitive" && { key: vercelSecret.key }),
-        type: vercelSecret.type,
-        target: newTarget,
-        customEnvironmentIds: newCustomEnvironmentIds
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${apiToken}`,
-          "Accept-Encoding": "application/json"
+const deleteProjectSecrets = async (
+  apiToken: string,
+  destinationConfig: ProjectDestinationConfig,
+  secrets: VercelApiSecret[]
+) =>
+  sendInBatches(
+    secrets,
+    WRITE_BATCH_SIZE,
+    (batch) =>
+      request
+        .delete(
+          `${IntegrationUrls.VERCEL_API_URL}/v1/projects/${destinationConfig.app}/env?teamId=${destinationConfig.teamId}`,
+          { data: { ids: batch.map((secret) => secret.id) }, ...vercelRequestConfig(apiToken) }
+        )
+        .catch((error: unknown) => {
+          // Vercel skips ids that no longer exist and answers 404 only when none of them do, so the
+          // variables are already gone.
+          if (isAxiosError(error) && error.response?.status === 404) return { data: {} };
+          throw error;
+        }),
+    (secret) => secret.key
+  );
+
+// Only used for records an upsert can't write over (see syncSecrets), since Vercel takes one update at a time.
+// The body starts from the record's own key, type and scope, so only what an item overrides changes.
+const updateProjectSecrets = async (
+  apiToken: string,
+  destinationConfig: ProjectDestinationConfig,
+  items: { secret: VercelApiSecret; changes: { value?: string; target?: string[]; customEnvironmentIds?: string[] } }[]
+) => {
+  const limit = pLimit(PER_VARIABLE_CONCURRENCY);
+  await Promise.all(
+    items.map(({ secret, changes }) =>
+      limit(async () => {
+        try {
+          await withVercelRetry(() =>
+            request.patch(
+              `${IntegrationUrls.VERCEL_API_URL}/v9/projects/${destinationConfig.app}/env/${secret.id}?teamId=${destinationConfig.teamId}`,
+              {
+                ...(secret.type !== "sensitive" && { key: secret.key }),
+                type: secret.type,
+                target: secret.target,
+                customEnvironmentIds: secret.customEnvironmentIds ?? [],
+                ...(secret.gitBranch ? { gitBranch: secret.gitBranch } : {}),
+                ...changes
+              },
+              vercelRequestConfig(apiToken)
+            )
+          );
+        } catch (error) {
+          throw toVercelSyncError(error, secret.key);
         }
-      }
-    );
-  } catch (error) {
-    if (isAxiosError(error) && error.response?.status === 429 && attempt < MAX_RETRIES) {
-      await sleep(getRateLimitDelayMs(error));
-      return detachEnvFromProjectSecret(secretSync, vercelSecret, attempt + 1);
-    }
-    throw toVercelSyncError(error, vercelSecret.key);
-  }
+      })
+    )
+  );
 };
 
 // ===== Team-scoped shared environment variable functions =====
 
 type TeamDestinationConfig = Extract<TVercelSyncWithCredentials["destinationConfig"], { scope: VercelSyncScope.Team }>;
+
+const sharedEnvUrl = (destinationConfig: TeamDestinationConfig, path = "") =>
+  `${IntegrationUrls.VERCEL_API_URL}/v1/env${path}?teamId=${destinationConfig.teamId}`;
 
 const setsEqual = (a: readonly string[] | undefined, b: readonly string[] | undefined) => {
   const av = a ?? [];
@@ -499,45 +514,49 @@ const listTeamSharedEnvVarsWithRetries = async (
     });
   }
 
-  const allEnvVars: VercelSharedEnvVar[] = [];
-  let hasMore = true;
-  let params: Record<string, string | number> = {};
-  let totalRetries = 0;
+  const envVarsById = new Map<string, VercelSharedEnvVar>();
+  let boundary: { createdAt: number; ids: string[] } | undefined;
 
-  while (hasMore) {
+  for (let page = 0; page < SHARED_ENV_MAX_PAGES; page += 1) {
+    // Pages are ordered by creation time and `until` excludes its own millisecond, while a batch create gives
+    // many variables the same one. So each page asks up to and including the previous page's last millisecond
+    // and excludes the variables already read there, which stays exact however many share it.
+    const params = {
+      limit: SHARED_ENV_PAGE_SIZE,
+      ...(boundary ? { until: boundary.createdAt + 1, exclude_ids: boundary.ids.join(",") } : {})
+    };
+    let listResponse: { data: VercelSharedEnvVar[]; pagination?: { next: number | null } };
     try {
       // eslint-disable-next-line no-await-in-loop
-      const { data: listResponse } = await request.get<{
-        data: VercelSharedEnvVar[];
-        pagination: { next: number | null };
-      }>(`${IntegrationUrls.VERCEL_API_URL}/v1/env?teamId=${destinationConfig.teamId}`, {
-        params,
-        headers: {
-          Authorization: `Bearer ${apiToken}`,
-          "Accept-Encoding": "application/json"
-        }
-      });
-
-      allEnvVars.push(...listResponse.data);
-
-      if (listResponse.pagination?.next && listResponse.data.length > 0) {
-        params = { ...params, until: listResponse.pagination.next };
-      } else {
-        hasMore = false;
-      }
+      ({ data: listResponse } = await withVercelRetry(() =>
+        request.get<{ data: VercelSharedEnvVar[]; pagination?: { next: number | null } }>(
+          sharedEnvUrl(destinationConfig),
+          { params, ...vercelRequestConfig(apiToken) }
+        )
+      ));
     } catch (error) {
-      if (isAxiosError(error) && error.response?.status === 429 && totalRetries < MAX_RETRIES) {
-        totalRetries += 1;
-        // eslint-disable-next-line no-await-in-loop
-        await sleep(getRateLimitDelayMs(error));
-      } else {
-        const syncError = toVercelSyncError(error);
-        throw syncError.shouldRetry ? error : syncError;
-      }
+      const syncError = toVercelSyncError(error);
+      throw syncError.shouldRetry ? error : syncError;
     }
+
+    const { data } = listResponse;
+    for (const envVar of data) envVarsById.set(envVar.id, envVar);
+
+    if (!listResponse.pagination?.next || !data.length) return [...envVarsById.values()];
+
+    const lastCreatedAt = data[data.length - 1].createdAt ?? 0;
+    const idsAtLastCreatedAt = data.filter((envVar) => envVar.createdAt === lastCreatedAt).map((envVar) => envVar.id);
+    boundary = {
+      createdAt: lastCreatedAt,
+      ids: boundary?.createdAt === lastCreatedAt ? [...boundary.ids, ...idsAtLastCreatedAt] : idsAtLastCreatedAt
+    };
   }
 
-  return allEnvVars;
+  logger.warn(
+    { teamId: destinationConfig.teamId, count: envVarsById.size },
+    `Vercel shared environment variable listing stopped after ${SHARED_ENV_MAX_PAGES} pages`
+  );
+  return [...envVarsById.values()];
 };
 
 const getDecryptedTeamSharedEnvVar = async (
@@ -563,10 +582,7 @@ const getDecryptedTeamSharedEnvVar = async (
     const { data: decryptedEnvVar } = await request.get<VercelSharedEnvVar>(
       `${IntegrationUrls.VERCEL_API_URL}/v1/env/${envVar.id}?teamId=${destinationConfig.teamId}`,
       {
-        headers: {
-          Authorization: `Bearer ${apiToken}`,
-          "Accept-Encoding": "application/json"
-        }
+        ...vercelRequestConfig(apiToken)
       }
     );
     return decryptedEnvVar;
@@ -583,16 +599,7 @@ const getDecryptedTeamSharedEnvVar = async (
 const getTeamSharedEnvVars = async (secretSync: TVercelSyncWithCredentials): Promise<VercelSharedEnvVar[]> => {
   const envVars = await listTeamSharedEnvVarsWithRetries(secretSync);
 
-  const envVarsWithValues = await Promise.all(
-    envVars.map(async (envVar) => {
-      if (envVar.type === "encrypted") {
-        return getDecryptedTeamSharedEnvVar(secretSync, envVar);
-      }
-      return envVar;
-    })
-  );
-
-  return envVarsWithValues;
+  return decryptAll(envVars, (envVar) => getDecryptedTeamSharedEnvVar(secretSync, envVar));
 };
 
 const getOwnedTeamSharedEnvVars = async (secretSync: TVercelSyncWithCredentials): Promise<VercelSharedEnvVar[]> => {
@@ -608,30 +615,14 @@ const getOwnedTeamSharedEnvVars = async (secretSync: TVercelSyncWithCredentials)
   return allSharedEnvVars.filter((envVar) => isTeamSharedEnvVarOwnedByThisSync(envVar, teamDestinationConfig));
 };
 
-const createTeamSharedEnvVar = async (
-  secretSync: TVercelSyncWithCredentials,
-  key: string,
-  value: string,
-  attempt = 0
-): Promise<void> => {
-  const {
-    destinationConfig,
-    connection: {
-      credentials: { apiToken }
-    }
-  } = secretSync;
+// When sensitive is enabled, the Development environment is not supported by Vercel.
+const getEffectiveTargetEnvironments = (destinationConfig: TeamDestinationConfig) =>
+  destinationConfig.sensitive
+    ? destinationConfig.targetEnvironments?.filter((env) => env !== VercelEnvironmentType.Development)
+    : destinationConfig.targetEnvironments;
 
-  if (destinationConfig.scope !== VercelSyncScope.Team) {
-    throw new SecretSyncError({
-      message: "Invalid scope for team-level Vercel secret sync",
-      shouldRetry: false
-    });
-  }
-
-  // When sensitive is enabled, the Development environment is not supported by Vercel.
-  const effectiveTargetEnvironments = destinationConfig.targetEnvironments?.filter(
-    (env) => !destinationConfig.sensitive || env !== VercelEnvironmentType.Development
-  );
+const assertSensitiveTeamSyncHasTarget = (destinationConfig: TeamDestinationConfig, secretKey: string) => {
+  const effectiveTargetEnvironments = getEffectiveTargetEnvironments(destinationConfig);
 
   if (
     destinationConfig.sensitive &&
@@ -641,205 +632,96 @@ const createTeamSharedEnvVar = async (
     throw new SecretSyncError({
       message:
         "Marking secrets as sensitive in Vercel is not supported for development environments. Add another target environment or disable Sensitive.",
-      secretKey: key,
+      secretKey,
       shouldRetry: false
     });
-  }
-
-  try {
-    const { data: createResponse } = await request.post<{
-      created: VercelSharedEnvVar[];
-      failed: { error: { code: string; message: string } }[];
-    }>(
-      `${IntegrationUrls.VERCEL_API_URL}/v1/env?teamId=${destinationConfig.teamId}`,
-      {
-        evs: [{ key, value }],
-        type: destinationConfig.sensitive ? "sensitive" : "encrypted",
-        ...(effectiveTargetEnvironments?.length ? { target: effectiveTargetEnvironments } : {}),
-        ...(destinationConfig.targetProjects !== undefined ? { projectId: destinationConfig.targetProjects } : {}),
-        applyToAllCustomEnvironments: Boolean(destinationConfig.applyToAllCustomEnvironments)
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${apiToken}`,
-          "Accept-Encoding": "application/json"
-        }
-      }
-    );
-
-    if (createResponse.failed?.length > 0) {
-      throw new SecretSyncError({
-        message: `Failed to create shared env var: ${createResponse.failed[0].error.message}`,
-        secretKey: key,
-        shouldRetry: false
-      });
-    }
-  } catch (error) {
-    if (error instanceof SecretSyncError) throw error;
-    if (isAxiosError(error) && error.response?.status === 429 && attempt < MAX_RETRIES) {
-      await sleep(getRateLimitDelayMs(error));
-      return createTeamSharedEnvVar(secretSync, key, value, attempt + 1);
-    }
-    throw toVercelSyncError(error, key);
   }
 };
 
-const updateTeamSharedEnvVar = async (
-  secretSync: TVercelSyncWithCredentials,
-  envVar: VercelSharedEnvVar,
-  value: string,
-  attempt = 0
-): Promise<void> => {
-  const {
-    destinationConfig,
-    connection: {
-      credentials: { apiToken }
-    }
-  } = secretSync;
+const createTeamSharedEnvVars = async (
+  apiToken: string,
+  destinationConfig: TeamDestinationConfig,
+  entries: { key: string; value: string }[]
+) => {
+  const effectiveTargetEnvironments = getEffectiveTargetEnvironments(destinationConfig);
 
-  if (destinationConfig.scope !== VercelSyncScope.Team) {
-    throw new SecretSyncError({
-      message: "Invalid scope for team-level Vercel secret sync",
-      shouldRetry: false
-    });
-  }
-
-  const isExistingSensitive = envVar.type === "sensitive";
-
-  // When sensitive is enabled, the Development environment is not supported by Vercel.
-  const effectiveTargetEnvironments = destinationConfig.targetEnvironments?.filter(
-    (env) => !(destinationConfig.sensitive || isExistingSensitive) || env !== VercelEnvironmentType.Development
+  const failures = await sendInBatches(
+    entries,
+    WRITE_BATCH_SIZE,
+    (batch) =>
+      request.post<{ failed?: TVercelBatchFailure[] }>(
+        sharedEnvUrl(destinationConfig),
+        {
+          evs: batch,
+          type: destinationConfig.sensitive ? "sensitive" : "encrypted",
+          ...(effectiveTargetEnvironments?.length ? { target: effectiveTargetEnvironments } : {}),
+          ...(destinationConfig.targetProjects !== undefined ? { projectId: destinationConfig.targetProjects } : {}),
+          applyToAllCustomEnvironments: Boolean(destinationConfig.applyToAllCustomEnvironments)
+        },
+        vercelRequestConfig(apiToken)
+      ),
+    (entry) => entry.key
   );
 
-  if (
-    (destinationConfig.sensitive || isExistingSensitive) &&
-    !destinationConfig.applyToAllCustomEnvironments &&
-    (!effectiveTargetEnvironments || effectiveTargetEnvironments.length === 0)
-  ) {
-    throw new SecretSyncError({
-      message:
-        "Marking secrets as sensitive in Vercel is not supported for development environments. Add another target environment or disable Sensitive.",
-      secretKey: envVar.key,
-      shouldRetry: false
-    });
-  }
-
-  try {
-    const { data: updateResponse } = await request.patch<{
-      updated: VercelSharedEnvVar[];
-      failed: { error: { code: string; message: string } }[];
-    }>(
-      `${IntegrationUrls.VERCEL_API_URL}/v1/env?teamId=${destinationConfig.teamId}`,
-      {
-        updates: {
-          [envVar.id]: {
-            value,
-            ...(effectiveTargetEnvironments !== undefined ? { target: effectiveTargetEnvironments } : {}),
-            ...(destinationConfig.targetProjects !== undefined ? { projectId: destinationConfig.targetProjects } : {}),
-            applyToAllCustomEnvironments: Boolean(destinationConfig.applyToAllCustomEnvironments)
-          }
-        }
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${apiToken}`,
-          "Accept-Encoding": "application/json"
-        }
-      }
-    );
-
-    if (updateResponse.failed?.length > 0) {
-      throw new SecretSyncError({
-        message: `Failed to update shared env var: ${updateResponse.failed[0].error.message}`,
-        secretKey: envVar.key,
-        shouldRetry: false
-      });
-    }
-  } catch (error) {
-    if (error instanceof SecretSyncError) throw error;
-    if (isAxiosError(error) && error.response?.status === 429 && attempt < MAX_RETRIES) {
-      await sleep(getRateLimitDelayMs(error));
-      return updateTeamSharedEnvVar(secretSync, envVar, value, attempt + 1);
-    }
-    throw toVercelSyncError(error, envVar.key);
-  }
+  throwBatchFailures(failures, { shouldRetry: false, action: "create shared env var" });
 };
 
-const deleteTeamSharedEnvVar = async (
-  secretSync: TVercelSyncWithCredentials,
-  envVar: VercelSharedEnvVar,
-  attempt = 0
-): Promise<void> => {
-  const {
-    destinationConfig,
-    connection: {
-      credentials: { apiToken }
-    }
-  } = secretSync;
+const updateTeamSharedEnvVars = async (
+  apiToken: string,
+  destinationConfig: TeamDestinationConfig,
+  updates: { envVar: VercelSharedEnvVar; body: Record<string, unknown> }[],
+  action: string
+) => {
+  const failures = await sendInBatches(
+    updates,
+    SHARED_ENV_UPDATE_BATCH_SIZE,
+    (batch) =>
+      request.patch<{ failed?: TVercelBatchFailure[] }>(
+        sharedEnvUrl(destinationConfig),
+        { updates: Object.fromEntries(batch.map(({ envVar, body }) => [envVar.id, body])) },
+        vercelRequestConfig(apiToken)
+      ),
+    ({ envVar }) => envVar.key
+  );
 
-  if (destinationConfig.scope !== VercelSyncScope.Team) {
-    throw new SecretSyncError({
-      message: "Invalid scope for team-level Vercel secret sync",
-      shouldRetry: false
-    });
-  }
-
-  try {
-    const { data: deleteResponse } = await request.delete<{
-      deleted: string[];
-      failed: { error: { code: string; message: string } }[];
-    }>(`${IntegrationUrls.VERCEL_API_URL}/v1/env?teamId=${destinationConfig.teamId}`, {
-      data: { ids: [envVar.id] },
-      headers: {
-        Authorization: `Bearer ${apiToken}`,
-        "Accept-Encoding": "application/json"
-      }
-    });
-
-    if (deleteResponse.failed?.length > 0) {
-      throw new SecretSyncError({
-        message: `Failed to delete shared env var: ${deleteResponse.failed[0].error.message}`,
-        secretKey: envVar.key,
-        shouldRetry: false
-      });
-    }
-  } catch (error) {
-    if (error instanceof SecretSyncError) throw error;
-    if (isAxiosError(error) && error.response?.status === 429 && attempt < MAX_RETRIES) {
-      await sleep(getRateLimitDelayMs(error));
-      return deleteTeamSharedEnvVar(secretSync, envVar, attempt + 1);
-    }
-    throw toVercelSyncError(error, envVar.key);
-  }
+  throwBatchFailures(failures, {
+    shouldRetry: false,
+    action,
+    keyById: new Map(updates.map(({ envVar }) => [envVar.id, envVar.key]))
+  });
 };
 
-// Detach this sync's scope from a team shared env var that strictly covers it. PATCHes the
-// var to remove our targets and projects, preserving its original value/type for the remaining
-// scopes. If the detach would leave the var with no scope at all, falls back to a full delete.
-const detachTeamSharedEnvVar = async (
-  secretSync: TVercelSyncWithCredentials,
-  envVar: VercelSharedEnvVar,
-  attempt = 0
-): Promise<void> => {
-  const {
-    destinationConfig,
-    connection: {
-      credentials: { apiToken }
+const deleteTeamSharedEnvVars = async (
+  apiToken: string,
+  destinationConfig: TeamDestinationConfig,
+  envVars: VercelSharedEnvVar[]
+) => {
+  const failures = await sendInBatches(
+    envVars,
+    WRITE_BATCH_SIZE,
+    (batch) =>
+      request.delete<{ failed?: TVercelBatchFailure[] }>(sharedEnvUrl(destinationConfig), {
+        data: { ids: batch.map((envVar) => envVar.id) },
+        ...vercelRequestConfig(apiToken)
+      }),
+    (envVar) => envVar.key
+  );
+
+  // A variable that is already gone is what a delete wants.
+  throwBatchFailures(
+    failures.filter((failure) => failure.error?.code !== "id_not_found"),
+    {
+      shouldRetry: false,
+      action: "delete shared env var",
+      keyById: new Map(envVars.map((envVar) => [envVar.id, envVar.key]))
     }
-  } = secretSync;
+  );
+};
 
-  if (destinationConfig.scope !== VercelSyncScope.Team) {
-    throw new SecretSyncError({
-      message: "Invalid scope for team-level Vercel secret sync",
-      shouldRetry: false
-    });
-  }
-
-  const ourEffectiveTargets =
-    (destinationConfig.sensitive
-      ? destinationConfig.targetEnvironments?.filter((env) => env !== VercelEnvironmentType.Development)
-      : destinationConfig.targetEnvironments) ?? [];
-  const ourTargetsSet = new Set<string>(ourEffectiveTargets);
+// Removing this sync's scope from a shared env var that overlaps it, keeping the original value and
+// type for its remaining scopes. Returns undefined when nothing would remain, so the var is deleted instead.
+const getTeamDetachUpdate = (envVar: VercelSharedEnvVar, destinationConfig: TeamDestinationConfig) => {
+  const ourTargetsSet = new Set<string>(getEffectiveTargetEnvironments(destinationConfig) ?? []);
 
   // Vercel's conflict space for team shared env vars spans (key, target) and the
   // applyToAllCustomEnvironments flag — projectId is metadata about which projects see the
@@ -848,61 +730,23 @@ const detachTeamSharedEnvVar = async (
 
   // If our sync wants all-custom coverage and the existing var also has it, we must release
   // that claim on the existing var so our new dedicated record can take it.
-  const ourApplyAll = Boolean(destinationConfig.applyToAllCustomEnvironments);
-  const varApplyAll = Boolean(envVar.applyToAllCustomEnvironments);
-  const newApplyAll = ourApplyAll ? false : varApplyAll;
+  const newApplyAll = destinationConfig.applyToAllCustomEnvironments
+    ? false
+    : Boolean(envVar.applyToAllCustomEnvironments);
 
-  if (newTarget.length === 0 && !newApplyAll) {
-    // No scope remains — the var has nothing to cover. Full delete.
-    await deleteTeamSharedEnvVar(secretSync, envVar);
-    return;
-  }
+  if (newTarget.length === 0 && !newApplyAll) return undefined;
 
-  try {
-    const { data: updateResponse } = await request.patch<{
-      updated: VercelSharedEnvVar[];
-      failed: { error: { code: string; message: string } }[];
-    }>(
-      `${IntegrationUrls.VERCEL_API_URL}/v1/env?teamId=${destinationConfig.teamId}`,
-      {
-        updates: {
-          [envVar.id]: {
-            target: newTarget,
-            applyToAllCustomEnvironments: newApplyAll
-          }
-        }
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${apiToken}`,
-          "Accept-Encoding": "application/json"
-        }
-      }
-    );
-
-    if (updateResponse.failed?.length > 0) {
-      throw new SecretSyncError({
-        message: `Failed to detach scope from shared env var: ${updateResponse.failed[0].error.message}`,
-        secretKey: envVar.key,
-        shouldRetry: false
-      });
-    }
-  } catch (error) {
-    if (error instanceof SecretSyncError) throw error;
-    if (isAxiosError(error) && error.response?.status === 429 && attempt < MAX_RETRIES) {
-      await sleep(getRateLimitDelayMs(error));
-      return detachTeamSharedEnvVar(secretSync, envVar, attempt + 1);
-    }
-    throw toVercelSyncError(error, envVar.key);
-  }
+  return { target: newTarget, applyToAllCustomEnvironments: newApplyAll };
 };
 
 export const VercelSyncFns = {
   syncSecrets: async (secretSync: TVercelSyncWithCredentials, payload: TSecretSyncPayload) => {
     const secretMap = payload.flatten();
+    assertVercelEnvVarNames(Object.keys(secretMap));
+    const { apiToken } = secretSync.connection.credentials;
     if (secretSync.destinationConfig.scope === VercelSyncScope.Team) {
       const teamDestinationConfig = secretSync.destinationConfig;
-      const allSharedEnvVars = await getTeamSharedEnvVars(secretSync);
+      const allSharedEnvVars = await listTeamSharedEnvVarsWithRetries(secretSync);
 
       // Vercel allows multiple shared env var records with the same key when their
       // (target, applyToAllCustomEnvironments) scopes do not overlap. Group by key so we
@@ -915,9 +759,14 @@ export const VercelSyncFns = {
         sharedEnvVarsByKey.set(envVar.key, arr);
       }
 
-      const { sensitive } = secretSync.destinationConfig;
+      const detachUpdates: { envVar: VercelSharedEnvVar; body: Record<string, unknown> }[] = [];
+      // Each create carries the records it replaces, which can only be deleted right before it is written.
+      const creates: { key: string; value: string; replaced: VercelSharedEnvVar[] }[] = [];
+      const deletesBeforeUpdate: VercelSharedEnvVar[] = [];
+      const valueUpdates: { envVar: VercelSharedEnvVar; body: Record<string, unknown> }[] = [];
+      const effectiveTargetEnvironments = getEffectiveTargetEnvironments(teamDestinationConfig);
 
-      for await (const key of Object.keys(secretMap)) {
+      for (const [key, { value }] of Object.entries(secretMap)) {
         const records = sharedEnvVarsByKey.get(key) ?? [];
         const ownedRecord = records.find((r) => isTeamSharedEnvVarOwnedByThisSync(r, teamDestinationConfig));
         const conflictingRecords = records.filter(
@@ -927,127 +776,201 @@ export const VercelSyncFns = {
         // Detach our scope from any sibling that overlaps ours before any create/recreate —
         // including ahead of the sensitivity-flip delete+create branch, whose CREATE would
         // otherwise collide with the sibling.
-        for await (const conflict of conflictingRecords) {
-          await detachTeamSharedEnvVar(secretSync, conflict);
+        const replaced: VercelSharedEnvVar[] = [];
+        for (const conflict of conflictingRecords) {
+          const detachUpdate = getTeamDetachUpdate(conflict, teamDestinationConfig);
+          if (detachUpdate) detachUpdates.push({ envVar: conflict, body: detachUpdate });
+          else replaced.push(conflict);
         }
 
-        if (!ownedRecord) {
-          await createTeamSharedEnvVar(secretSync, key, secretMap[key].value);
-          // eslint-disable-next-line no-continue
-          continue;
-        }
+        assertSensitiveTeamSyncHasTarget(teamDestinationConfig, key);
 
-        // Vercel does not allow changing a secret's `type` between encrypted and sensitive
-        // via PATCH, so we delete and recreate when the desired sensitivity differs.
-        const existingIsSensitive = ownedRecord.type === "sensitive";
-        const sensitivityChanged = existingIsSensitive !== Boolean(sensitive);
+        // Vercel refuses to change the type of a sensitive variable, so turning sensitive off deletes and
+        // recreates it. Turning it on is a plain update.
+        const turningSensitiveOff = ownedRecord?.type === "sensitive" && !teamDestinationConfig.sensitive;
+        const turningSensitiveOn = ownedRecord && ownedRecord.type !== "sensitive" && teamDestinationConfig.sensitive;
 
-        if (sensitivityChanged) {
-          await deleteTeamSharedEnvVar(secretSync, ownedRecord);
-          await createTeamSharedEnvVar(secretSync, key, secretMap[key].value);
-          // eslint-disable-next-line no-continue
-          continue;
-        }
-
-        if (ownedRecord.value !== secretMap[key].value) {
-          await updateTeamSharedEnvVar(secretSync, ownedRecord, secretMap[key].value);
+        if (!ownedRecord || turningSensitiveOff) {
+          creates.push({ key, value, replaced: ownedRecord ? [...replaced, ownedRecord] : replaced });
+        } else {
+          deletesBeforeUpdate.push(...replaced);
+          valueUpdates.push({
+            envVar: ownedRecord,
+            body: {
+              value,
+              ...(turningSensitiveOn ? { type: "sensitive" } : {}),
+              ...(effectiveTargetEnvironments !== undefined ? { target: effectiveTargetEnvironments } : {}),
+              ...(teamDestinationConfig.targetProjects !== undefined
+                ? { projectId: teamDestinationConfig.targetProjects }
+                : {}),
+              applyToAllCustomEnvironments: Boolean(teamDestinationConfig.applyToAllCustomEnvironments)
+            }
+          });
         }
       }
+
+      await updateTeamSharedEnvVars(apiToken, teamDestinationConfig, detachUpdates, "detach scope from shared env var");
+      for await (const batch of chunkArray(
+        creates.filter(({ replaced }) => replaced.length),
+        REPLACEMENT_BATCH_SIZE
+      )) {
+        await deleteTeamSharedEnvVars(
+          apiToken,
+          teamDestinationConfig,
+          batch.flatMap(({ replaced }) => replaced)
+        );
+        await createTeamSharedEnvVars(
+          apiToken,
+          teamDestinationConfig,
+          batch.map(({ key, value }) => ({ key, value }))
+        );
+      }
+      await createTeamSharedEnvVars(
+        apiToken,
+        teamDestinationConfig,
+        creates.filter(({ replaced }) => !replaced.length).map(({ key, value }) => ({ key, value }))
+      );
+      if (deletesBeforeUpdate.length) {
+        await deleteTeamSharedEnvVars(apiToken, teamDestinationConfig, deletesBeforeUpdate);
+      }
+      await updateTeamSharedEnvVars(apiToken, teamDestinationConfig, valueUpdates, "update shared env var");
 
       if (secretSync.syncOptions.disableSecretDeletion) return;
 
-      const ownedEnvVars = allSharedEnvVars.filter((envVar) =>
-        isTeamSharedEnvVarOwnedByThisSync(envVar, teamDestinationConfig)
+      await deleteTeamSharedEnvVars(
+        apiToken,
+        teamDestinationConfig,
+        allSharedEnvVars.filter(
+          (envVar) =>
+            isTeamSharedEnvVarOwnedByThisSync(envVar, teamDestinationConfig) &&
+            !secretMap[envVar.key] &&
+            matchesSchema(envVar.key, secretSync.environment?.slug || "", secretSync.syncOptions.keySchema)
+        )
       );
-
-      for await (const sharedEnvVar of ownedEnvVars) {
-        if (!matchesSchema(sharedEnvVar.key, secretSync.environment?.slug || "", secretSync.syncOptions.keySchema))
-          // eslint-disable-next-line no-continue
-          continue;
-
-        if (!secretMap[sharedEnvVar.key]) {
-          await deleteTeamSharedEnvVar(secretSync, sharedEnvVar);
-        }
-      }
 
       return;
     }
 
     const projectDestinationConfig = secretSync.destinationConfig;
-    const vercelSecrets = await getVercelSecrets(secretSync);
+    const vercelSecrets = await getVercelSecrets(secretSync, { decrypt: false });
 
-    // Vercel allows multiple project records with the same key when their (target, gitBranch)
-    // scopes don't overlap (e.g. a branch-agnostic Preview record alongside a branch-specific
-    // one). Group by key so we don't drop siblings — a key-only Map would keep just one, then act
-    // on the wrong record and collide with the invisible sibling on create/patch.
-    const vercelSecretsByKey = new Map<string, VercelApiSecret[]>();
-    for (const vercelSecret of vercelSecrets) {
-      const records = vercelSecretsByKey.get(vercelSecret.key) ?? [];
-      records.push(vercelSecret);
-      vercelSecretsByKey.set(vercelSecret.key, records);
-    }
+    const ownedSecretsByKey = new Map(
+      vercelSecrets
+        .filter((vercelSecret) => isProjectSecretOwnedByThisSync(vercelSecret, projectDestinationConfig))
+        .map((vercelSecret) => [vercelSecret.key, vercelSecret])
+    );
 
-    // Create or update secrets
-    for await (const key of Object.keys(secretMap)) {
-      const records = vercelSecretsByKey.get(key) ?? [];
+    const typeFor = (owned: VercelApiSecret | undefined) => {
+      if (projectDestinationConfig.sensitive) return "sensitive";
+      // An existing plain record stays plain; a sensitive one becomes encrypted once sensitive is turned off.
+      if (owned && owned.type !== "sensitive") return owned.type;
+      return "encrypted";
+    };
 
-      // The dedicated record for this sync's exact env/branch scope, if any.
-      const ownedRecord = records.find((record) => isProjectSecretOwnedByThisSync(record, projectDestinationConfig));
+    // A record created through a Vercel integration (such as Infisical's old Vercel integration) carries its
+    // configurationId, and an upsert refuses to write over it with "already exists". Those are updated by id,
+    // or deleted and recreated when they must switch between sensitive and not, which an update can't do.
+    // One that also covers other environments has this sync's environment detached from it instead, so the
+    // others keep their value and the upsert gives this environment a record of its own.
+    const integrationOwned = Object.keys(secretMap).flatMap((key) => {
+      const owned = ownedSecretsByKey.get(key);
+      return owned?.configurationId ? [owned] : [];
+    });
+    const replaced = integrationOwned.filter(
+      (owned) => (owned.type === "sensitive") !== (typeFor(owned) === "sensitive")
+    );
+    const updatedById = integrationOwned.filter((owned) => !replaced.includes(owned));
+    const sharedIntegrationRecords = vercelSecrets.filter(
+      (vercelSecret) =>
+        vercelSecret.configurationId &&
+        vercelSecret.key in secretMap &&
+        isProjectRecordMerged(vercelSecret) &&
+        projectRecordMatchesSyncScope(vercelSecret, projectDestinationConfig)
+    );
+    // Both lose this environment's value before the upsert writes it again, so they're cleared a batch at a
+    // time and rewritten before the next batch: a failed write leaves at most one batch of keys missing.
+    const clearedBeforeUpsert = [
+      ...replaced.map((secret) => ({ secret, detach: false })),
+      ...sharedIntegrationRecords.map((secret) => ({ secret, detach: true }))
+    ];
+    const writtenSeparately = new Set([
+      ...integrationOwned.map((owned) => owned.key),
+      ...sharedIntegrationRecords.map((secret) => secret.key)
+    ]);
 
-      // Merged records (cover other environments too) that overlap our exact scope: detach our
-      // env from each — preserving the original value for the remaining environments — so a
-      // dedicated record can own our scope. The branch scope must match too: a branch-agnostic
-      // merged record does not conflict with a branch-specific sync (and vice versa), so detaching
-      // it would wrongly strip our env from every other branch it covers.
-      const mergedRecords = records.filter(
-        (record) =>
-          record.id !== ownedRecord?.id &&
-          isProjectRecordMerged(record) &&
-          projectRecordMatchesSyncScope(record, projectDestinationConfig)
+    const toUpsertItem = (key: string) => {
+      const owned = ownedSecretsByKey.get(key);
+      // Upsert clears a comment it isn't sent.
+      return {
+        key,
+        value: secretMap[key].value,
+        type: typeFor(owned),
+        ...(owned?.comment ? { comment: owned.comment } : {})
+      };
+    };
+
+    for await (const batch of chunkArray(clearedBeforeUpsert, REPLACEMENT_BATCH_SIZE)) {
+      await deleteProjectSecrets(
+        apiToken,
+        projectDestinationConfig,
+        batch.filter(({ detach }) => !detach).map(({ secret }) => secret)
       );
-      for await (const merged of mergedRecords) {
-        await detachEnvFromProjectSecret(secretSync, merged);
-      }
-
-      if (!ownedRecord) {
-        await createSecret(secretSync, secretMap, key);
-        // eslint-disable-next-line no-continue
-        continue;
-      }
-
-      // Vercel does not allow changing a secret's `type` between encrypted and sensitive
-      // via PATCH, so we delete and recreate when the desired sensitivity differs.
-      const existingIsSensitive = ownedRecord.type === "sensitive";
-      const sensitivityChanged = existingIsSensitive !== Boolean(projectDestinationConfig.sensitive);
-
-      if (sensitivityChanged) {
-        await deleteSecret(secretSync, ownedRecord);
-        await createSecret(secretSync, secretMap, key);
-      } else if (ownedRecord.value !== secretMap[key].value) {
-        await updateSecret(secretSync, secretMap, ownedRecord);
-      }
+      await updateProjectSecrets(
+        apiToken,
+        projectDestinationConfig,
+        batch
+          .filter(({ detach }) => detach)
+          .map(({ secret }) => ({
+            secret,
+            changes: {
+              target: secret.target.filter((env) => env !== projectDestinationConfig.env),
+              customEnvironmentIds: (secret.customEnvironmentIds ?? []).filter(
+                (id) => id !== projectDestinationConfig.env
+              )
+            }
+          }))
+      );
+      await upsertProjectSecrets(
+        apiToken,
+        projectDestinationConfig,
+        batch.map(({ secret }) => toUpsertItem(secret.key))
+      );
     }
+
+    await upsertProjectSecrets(
+      apiToken,
+      projectDestinationConfig,
+      Object.keys(secretMap)
+        .filter((key) => !writtenSeparately.has(key))
+        .map(toUpsertItem)
+    );
+
+    // Sensitive values can't be read back, so those are always written.
+    const currentValues = await decryptAll(updatedById, (secret) => getDecryptedVercelSecret(secretSync, secret));
+    await updateProjectSecrets(
+      apiToken,
+      projectDestinationConfig,
+      updatedById
+        .filter((secret, i) => secret.type === "sensitive" || currentValues[i].value !== secretMap[secret.key].value)
+        .map((secret) => ({ secret, changes: { value: secretMap[secret.key].value } }))
+    );
 
     // Delete secrets if disableSecretDeletion is not set
     if (secretSync.syncOptions.disableSecretDeletion) return;
 
-    for await (const vercelSecret of vercelSecrets) {
-      if (!matchesSchema(vercelSecret.key, secretSync.environment?.slug || "", secretSync.syncOptions.keySchema))
-        // eslint-disable-next-line no-continue
-        continue;
-
-      // Only delete records this sync owns (its exact env/branch scope). This skips merged
-      // multi-env rows — a delete would drop the whole record, not just our scope — and sibling
-      // records on a different branch scope, which this sync doesn't manage.
-      if (!isProjectSecretOwnedByThisSync(vercelSecret, projectDestinationConfig)) {
-        // eslint-disable-next-line no-continue
-        continue;
-      }
-
-      if (!secretMap[vercelSecret.key]) {
-        await deleteSecret(secretSync, vercelSecret);
-      }
-    }
+    // Only delete records this sync owns (its exact env/branch scope). This skips merged
+    // multi-env rows — a delete would drop the whole record, not just our scope — and sibling
+    // records on a different branch scope, which this sync doesn't manage.
+    await deleteProjectSecrets(
+      apiToken,
+      projectDestinationConfig,
+      vercelSecrets.filter(
+        (vercelSecret) =>
+          isProjectSecretOwnedByThisSync(vercelSecret, projectDestinationConfig) &&
+          !secretMap[vercelSecret.key] &&
+          matchesSchema(vercelSecret.key, secretSync.environment?.slug || "", secretSync.syncOptions.keySchema)
+      )
+    );
   },
 
   getSecrets: async (secretSync: TVercelSyncWithCredentials): Promise<TSecretMap> => {
@@ -1062,24 +985,28 @@ export const VercelSyncFns = {
 
   removeSecrets: async (secretSync: TVercelSyncWithCredentials, payload: TSecretSyncPayload) => {
     const secretMap = payload.flatten();
+    const { apiToken } = secretSync.connection.credentials;
     if (secretSync.destinationConfig.scope === VercelSyncScope.Team) {
-      const sharedEnvVars = await getOwnedTeamSharedEnvVars(secretSync);
+      const teamDestinationConfig = secretSync.destinationConfig;
+      const sharedEnvVars = await listTeamSharedEnvVarsWithRetries(secretSync);
 
-      for await (const sharedEnvVar of sharedEnvVars) {
-        if (sharedEnvVar.key in secretMap) {
-          await deleteTeamSharedEnvVar(secretSync, sharedEnvVar);
-        }
-      }
+      await deleteTeamSharedEnvVars(
+        apiToken,
+        teamDestinationConfig,
+        sharedEnvVars.filter(
+          (envVar) => isTeamSharedEnvVarOwnedByThisSync(envVar, teamDestinationConfig) && envVar.key in secretMap
+        )
+      );
 
       return;
     }
 
-    const vercelSecrets = await getVercelSecrets(secretSync);
+    const vercelSecrets = await getVercelSecrets(secretSync, { decrypt: false });
 
-    for await (const vercelSecret of vercelSecrets) {
-      if (vercelSecret.key in secretMap) {
-        await deleteSecret(secretSync, vercelSecret);
-      }
-    }
+    await deleteProjectSecrets(
+      apiToken,
+      secretSync.destinationConfig,
+      vercelSecrets.filter((vercelSecret) => vercelSecret.key in secretMap)
+    );
   }
 };

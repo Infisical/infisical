@@ -12,7 +12,10 @@ import {
   PamAccountSettingsOverridesSchema,
   PamTemplateSettingsSchema
 } from "../pam-account-template/pam-account-template-schemas";
-import { PamRecordingStorageBackend } from "../pam-session-recording/pam-recording-enums";
+import {
+  isExternalRecordingBackend,
+  PAM_RECORDING_BACKEND_DETAILS
+} from "../pam-session-recording/pam-recording-backends";
 import {
   GcpServiceAccountAuthMethod,
   PamAccountType,
@@ -108,10 +111,29 @@ export const ORACLE_MAX_PASSWORD_LENGTH = 30;
 
 export const ORACLE_MIN_GATEWAY_VERSION = "v0.43.133";
 
+const isControlCharacter = (ch: string) => {
+  const code = ch.codePointAt(0) ?? 0;
+  return code < 32 || code === 127;
+};
+
+// 63 is PostgreSQL's identifier limit. The name is sent in the session's startup message, where a control character
+// (a NUL most of all) would corrupt the packet.
+const postgresDefaultSchema = boundedOptionalString(63).refine(
+  (value) => value === undefined || !Array.from(value).some(isControlCharacter),
+  "Default Schema can't contain control characters"
+);
+
+const postgresDefaultSchemaHint = {
+  label: "Default Schema",
+  tooltip:
+    "The schema Web Access sessions open in, entered exactly as named (case-sensitive). Leave it empty to open public."
+};
+
 const postgresConnectionDetails = z.object({
   host: z.string().trim().min(1).max(255),
   port: z.coerce.number(),
   database: z.string().trim().min(1).max(255),
+  schema: postgresDefaultSchema,
   sslEnabled: z.boolean(),
   sslRejectUnauthorized: z.boolean(),
   sslCertificate: optionalTrimmedString
@@ -157,6 +179,7 @@ export const ACCOUNT_TYPE_CONFIGS = {
     }),
     ui: {
       port: { defaultValue: 5432 },
+      schema: postgresDefaultSchemaHint,
       authMethod: {
         label: "Auth Method",
         defaultValue: PamPostgresAuthMethod.Password,
@@ -223,6 +246,7 @@ export const ACCOUNT_TYPE_CONFIGS = {
     sanitizedCredentials: z.object({ username: z.string() }),
     ui: {
       port: { defaultValue: 26257 },
+      schema: postgresDefaultSchemaHint,
       sslEnabled: { label: "SSL Enabled", defaultValue: true },
       sslRejectUnauthorized: {
         label: "Reject Unauthorized",
@@ -1088,6 +1112,53 @@ const getAccountTypeConfig = (accountType: PamAccountType | string) => {
   return config;
 };
 
+// Room for a full CA bundle such as the AWS RDS global bundle.
+export const MAX_ACCOUNT_CA_CERTIFICATE_LENGTH = 262_144;
+
+const ACCOUNT_INPUT_MAX_LENGTHS: Record<string, number> = {
+  username: 256,
+  password: 256,
+  sslCertificate: MAX_ACCOUNT_CA_CERTIFICATE_LENGTH,
+  winrmCaCert: MAX_ACCOUNT_CA_CERTIFICATE_LENGTH,
+  ldapCaCert: MAX_ACCOUNT_CA_CERTIFICATE_LENGTH,
+  ldapTlsServerName: 255
+};
+const ACCOUNT_INPUT_PORT_FIELDS = new Set(["port", "rdpPort", "winrmPort"]);
+const ACCOUNT_INPUT_MAX_HOSTS = 50;
+
+// Stored rows are re-parsed with these schemas (sessions, rotation, heartbeat): bound request bodies only.
+export const boundAccountInput = <T extends z.ZodTypeAny>(schema: T) =>
+  z.ZodEffects.create(schema, {
+    type: "refinement",
+    refinement: (value: unknown, ctx) => {
+      if (!value || typeof value !== "object") return;
+      Object.entries(value as Record<string, unknown>).forEach(([field, fieldValue]) => {
+        const maxLength = ACCOUNT_INPUT_MAX_LENGTHS[field];
+        if (maxLength && typeof fieldValue === "string" && fieldValue.length > maxLength) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [field],
+            message: `Must be at most ${maxLength} characters`
+          });
+        }
+        if (
+          ACCOUNT_INPUT_PORT_FIELDS.has(field) &&
+          typeof fieldValue === "number" &&
+          (!Number.isInteger(fieldValue) || fieldValue < 1 || fieldValue > 65535)
+        ) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field], message: "Must be a port from 1 to 65535" });
+        }
+        if (field === "hosts" && Array.isArray(fieldValue) && fieldValue.length > ACCOUNT_INPUT_MAX_HOSTS) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [field],
+            message: `Must list at most ${ACCOUNT_INPUT_MAX_HOSTS} hosts`
+          });
+        }
+      });
+    }
+  });
+
 export const validateConnectionDetails = (accountType: PamAccountType, data: unknown) => {
   return getAccountTypeConfig(accountType).connectionDetails.parse(data) as z.output<
     (typeof ACCOUNT_TYPE_CONFIGS)[TSupportedAccountType]["connectionDetails"]
@@ -1334,10 +1405,12 @@ export const getAccountAccessibilityIssues = (account: {
     const overridesParsed = PamAccountSettingsOverridesSchema.safeParse(account.settingsOverrides ?? {});
     const parsedOverrides = overridesParsed.success ? overridesParsed.data : null;
 
+    const backend = parsedTemplateSettings?.recordingStorageBackend;
+    const settingsKey = isExternalRecordingBackend(backend) ? PAM_RECORDING_BACKEND_DETAILS[backend].settingsKey : null;
     const hasRecordingConfig = Boolean(
-      parsedTemplateSettings?.recordingStorageBackend === PamRecordingStorageBackend.AwsS3 &&
+      settingsKey &&
       (account.recordingConnectionId || account.templateRecordingConnectionId) &&
-      (parsedOverrides?.recordingS3Config || parsedTemplateSettings?.recordingS3Config)
+      (parsedOverrides?.[settingsKey] || parsedTemplateSettings?.[settingsKey])
     );
     if (!hasRecordingConfig) issues.push(PamAccountAccessibilityIssue.NoRecordingConfig);
   }

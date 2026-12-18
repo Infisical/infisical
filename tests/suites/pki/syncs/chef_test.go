@@ -76,7 +76,7 @@ func TestChefPkiSync_Sync(t *testing.T) {
 		s := newChefSync(t, tn, g, cert, nil, nil)
 
 		// Assert
-		cloudSyncSucceeded(t, tn.Admin.API.GetChefPkiSync, s.id, nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetChefPkiSyncWithResponse), s.id, nil)
 		items := s.cp.State(t).DataBags["certificates"]
 		require.Len(t, items, 1)
 		for name, item := range items {
@@ -94,7 +94,7 @@ func TestChefPkiSync_Sync(t *testing.T) {
 		tn := h.NewTenant(t)
 		g, cert := issued(t, tn)
 		s := newChefSync(t, tn, g, cert, nil, nil)
-		done := cloudSyncSucceeded(t, tn.Admin.API.GetChefPkiSync, s.id, nil)
+		done := cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetChefPkiSyncWithResponse), s.id, nil)
 		item := chefItemName(cert.ID.String())
 
 		// Action
@@ -103,7 +103,7 @@ func TestChefPkiSync_Sync(t *testing.T) {
 		// Assert
 		require.NotNilf(t, renewed.JSON200, "renewing returned %d: %s", renewed.StatusCode(), apierr.Body(renewed.Body))
 		s.trigger(t, tn)
-		cloudSyncSucceeded(t, tn.Admin.API.GetChefPkiSync, s.id, done.LastSyncedAt)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetChefPkiSyncWithResponse), s.id, done.LastSyncedAt)
 		s.cp.ExpectEvent[chef.DataBagItemUpdated](t, func(e chef.DataBagItemUpdated) bool { return e.Item == item })
 		items := s.cp.State(t).DataBags["certificates"]
 		require.Len(t, items, 1)
@@ -119,7 +119,7 @@ func TestChefPkiSync_Sync(t *testing.T) {
 		tn := h.NewTenant(t)
 		g, cert := issued(t, tn)
 		s := newChefSync(t, tn, g, cert, nil, new(false))
-		done := cloudSyncSucceeded(t, tn.Admin.API.GetChefPkiSync, s.id, nil)
+		done := cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetChefPkiSyncWithResponse), s.id, nil)
 		old := chefItemName(cert.ID.String())
 
 		// Action
@@ -128,7 +128,7 @@ func TestChefPkiSync_Sync(t *testing.T) {
 		// Assert
 		require.NotNilf(t, renewed.JSON200, "renewing returned %d: %s", renewed.StatusCode(), apierr.Body(renewed.Body))
 		s.trigger(t, tn)
-		cloudSyncSucceeded(t, tn.Admin.API.GetChefPkiSync, s.id, done.LastSyncedAt)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetChefPkiSyncWithResponse), s.id, done.LastSyncedAt)
 		s.cp.ExpectEvent[chef.DataBagItemDeleted](t, func(e chef.DataBagItemDeleted) bool { return e.Item == old })
 		items := s.cp.State(t).DataBags["certificates"]
 		fresh := chefItemName(renewed.JSON200.CertificateId)
@@ -146,7 +146,7 @@ func TestChefPkiSync_Sync(t *testing.T) {
 		g, cert := issued(t, tn)
 		unmanaged := map[string]any{"dataBags": map[string]any{"certificates": map[string]any{"web": map[string]any{"id": "web"}}}}
 		s := newChefSync(t, tn, g, cert, func(cp *chef.ControlPlane) { cp.Seed(t, unmanaged) }, nil)
-		cloudSyncSucceeded(t, tn.Admin.API.GetChefPkiSync, s.id, nil)
+		cloudSyncSucceeded(t, rawGet(tn.Admin.API.GetChefPkiSyncWithResponse), s.id, nil)
 		item := chefItemName(cert.ID.String())
 
 		// Action
@@ -178,7 +178,7 @@ func TestChefPkiSync_Sync(t *testing.T) {
 		s := newChefSync(t, tn, g, cert, refuse, nil)
 
 		// Assert
-		cloudSyncAwait(t, tn.Admin.API.GetChefPkiSync, s.id, nil, "failed")
+		cloudSyncAwait(t, rawGet(tn.Admin.API.GetChefPkiSyncWithResponse), s.id, nil, "failed")
 		require.Equal(t, "Failed to sync certificate: Failed to create Chef data bag item: Request failed with status code 403", failureMessage(t, tn, s.id))
 		require.Empty(t, s.cp.State(t).DataBags["certificates"])
 	})

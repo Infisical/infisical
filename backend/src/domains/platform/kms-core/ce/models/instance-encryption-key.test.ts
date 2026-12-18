@@ -38,25 +38,42 @@ describe("InstanceEncryptionKey.fromEnv", () => {
     const results = [() => InstanceEncryptionKey.fromEnv(utf8), () => InstanceEncryptionKey.fromEnv(base64)];
 
     // Assert
-    expect(results[0]).toThrow("resolves to 5 bytes, but 32 are required. Generate one with 'openssl rand -hex 16'.");
-    expect(results[1]).toThrow(
-      "resolves to 16 bytes, but 32 are required. Generate one with 'openssl rand -base64 32'."
+    expect(results[0]).toThrow(
+      "resolves to 5 bytes, but 32 are required. Generate a 256-bit key with 'openssl rand -base64 32'."
     );
+    expect(results[1]).toThrow(
+      "resolves to 16 bytes, but 32 are required. Generate a 256-bit key with 'openssl rand -base64 32'."
+    );
+  });
+
+  test("should read a base64 256-bit ENCRYPTION_KEY as base64, like ROOT_ENCRYPTION_KEY", () => {
+    // Setup
+    const asEncryptionKey = { ENCRYPTION_KEY: BASE64_KEY };
+    const asRootEncryptionKey = { ROOT_ENCRYPTION_KEY: BASE64_KEY };
+
+    // Action
+    const kek = InstanceEncryptionKey.fromEnv(asEncryptionKey);
+    const rootKey = RootKey.generate();
+
+    // Assert
+    expect(kek.label).toBe(InstanceEncryptionKey.fromEnv(asRootEncryptionKey).label);
+    expect(
+      InstanceEncryptionKey.fromEnv(asRootEncryptionKey).unwrapRootKey(kek.wrapRootKey(rootKey)).equals(rootKey)
+    ).toBe(true);
   });
 });
 
 describe("InstanceEncryptionKey.fromRotationValue", () => {
-  test("should resolve a value the way a booting instance resolves the same environment", () => {
+  test("should resolve a value the way a booting instance resolves it as ENCRYPTION_KEY", () => {
     // Setup
-    const hex = "0123456789abcdef0123456789abcdef";
+    const value = BASE64_KEY;
 
     // Action
-    const software = InstanceEncryptionKey.fromRotationValue(hex, false);
-    const fips = InstanceEncryptionKey.fromRotationValue(BASE64_KEY, true);
+    const kek = InstanceEncryptionKey.fromRotationValue(value);
 
     // Assert
-    expect(software.label).toBe(InstanceEncryptionKey.fromEnv({ ENCRYPTION_KEY: hex }).label);
-    expect(fips.label).toBe(InstanceEncryptionKey.fromEnv({ ROOT_ENCRYPTION_KEY: BASE64_KEY }).label);
+    expect(kek.label).toBe(InstanceEncryptionKey.fromEnv({ ENCRYPTION_KEY: value }).label);
+    expect(kek.label).toBe(InstanceEncryptionKey.fromEnv({ ROOT_ENCRYPTION_KEY: value }).label);
   });
 });
 

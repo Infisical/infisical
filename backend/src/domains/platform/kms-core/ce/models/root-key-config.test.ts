@@ -502,6 +502,55 @@ describe("RootKeyConfig.toJSON", () => {
     row.labelWith("derived");
 
     // Assert
-    expect(row.toJSON()).toEqual({ ...source, kekLabel: "derived", supersededAt: null, lastResolvedAt: null });
+    expect(row.toJSON()).toEqual({
+      ...source,
+      kekLabel: "derived",
+      kekName: null,
+      supersededAt: null,
+      lastResolvedAt: null
+    });
+  });
+});
+
+describe("RootKeyConfig.rename", () => {
+  test("should trim the name and clear it when given null or whitespace", () => {
+    // Setup
+    const row = active();
+
+    // Action
+    row.rename("  Production Q4 2026  ");
+    const afterSet = row.kekName;
+    row.rename("   ");
+    const afterWhitespace = row.kekName;
+    row.rename("Keep");
+    row.rename(null);
+
+    // Assert
+    expect(afterSet).toBe("Production Q4 2026");
+    expect(afterWhitespace).toBeNull();
+    expect(row.kekName).toBeNull();
+  });
+
+  test("should refuse a name longer than 64 characters or with control characters", () => {
+    // Setup
+    const row = active();
+
+    // Action & Assert
+    expect(() => row.rename("a".repeat(65))).toThrow("64 characters or fewer");
+    expect(() => row.rename("bad\nname")).toThrow();
+    expect(row.kekName).toBeNull();
+  });
+
+  test("should carry staged and active names across promotion", () => {
+    // Setup
+    const current = active({ kekLabel: "old", kekName: "Old Key" });
+    const staged = RootKeyConfig.stage({ encryptedRootKey: randomBytes(60), kekLabel: "next", kekName: "New Key" });
+
+    // Action
+    const previous = current.promote(staged, "fallback", NOW);
+
+    // Assert
+    expect(current.kekName).toBe("New Key");
+    expect(previous.kekName).toBe("Old Key");
   });
 });

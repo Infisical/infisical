@@ -1,3 +1,4 @@
+import { TAutoApprovalConfigResponse } from "../approvalPolicies/types";
 import { DelegatedApprovalPolicyType } from "../delegatedApprovals/enums";
 import {
   TDelegatedApprovalPolicyInput,
@@ -26,8 +27,10 @@ export type TAccessApprovalPolicy = {
   allowedSelfApprovals: boolean;
   bypassForMachineIdentities?: boolean;
   enforceOnSecretImports?: boolean;
+  autoApproval?: TAutoApprovalConfigResponse;
   maxTimePeriod?: string | null;
   requestExpirationTime?: string | null;
+  requireJustification?: boolean;
   delegatedApproval?: TDelegatedApprovalPolicyInput | null;
 };
 
@@ -135,6 +138,7 @@ export type TAccessApprovalRequest = {
     allowedSelfApprovals: boolean;
     maxTimePeriod?: string | null;
     requestExpirationTime?: string | null;
+    requireJustification?: boolean;
     delegatedApproval?: { type: DelegatedApprovalPolicyType } | null;
   };
 
@@ -242,6 +246,7 @@ export type TCreateAccessPolicyDTO = {
   approvalsRequired?: { numberOfApprovals: number; stepNumber: number }[];
   maxTimePeriod?: string | null;
   requestExpirationTime?: string | null;
+  requireJustification?: boolean;
   delegatedApproval?: TDelegatedApprovalPolicyInput;
 };
 
@@ -260,6 +265,7 @@ export type TUpdateAccessPolicyDTO = {
   approvalsRequired?: { numberOfApprovals: number; stepNumber: number }[];
   maxTimePeriod?: string | null;
   requestExpirationTime?: string | null;
+  requireJustification?: boolean;
   delegatedApproval?: TDelegatedApprovalPolicyInput | null;
 };
 

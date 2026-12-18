@@ -18,6 +18,11 @@ actions:
   - target: $.paths['/api/v1/organization/audit-logs'].get.parameters[?(@.name == 'eventType' || @.name == 'eventClass')].schema
     update:
       type: string
+  - target: $.paths['/api/v1/organization/audit-logs/count'].get.parameters[?(@.name == 'eventType' || @.name == 'eventClass')].schema.allOf
+    remove: true
+  - target: $.paths['/api/v1/organization/audit-logs/count'].get.parameters[?(@.name == 'eventType' || @.name == 'eventClass')].schema
+    update:
+      type: string
   - target: $.paths['/api/v2/users/me'].delete.parameters[?(@.name == 'lastMemberOrganizationIds')].schema.allOf
     remove: true
   - target: $.paths['/api/v2/users/me'].delete.parameters[?(@.name == 'lastMemberOrganizationIds')].schema
@@ -125,6 +130,11 @@ actions:
   - target: $.paths['/api/v2/folders'].get.parameters[?(@.name == 'recursive')].schema
     update:
       type: boolean
+  - target: $.paths['/api/v1/cert-manager/applications'].get.parameters[?(@.name == 'isMember')].schema.anyOf
+    remove: true
+  - target: $.paths['/api/v1/cert-manager/applications'].get.parameters[?(@.name == 'isMember')].schema
+    update:
+      type: boolean
   # Each access request permission is [action, subject, conditions]; the spec types every
   # element as a string, so the conditions object could not be sent.
   - target: $.paths['/api/v1/access-approvals/requests'].post.requestBody.content['application/json'].schema.properties.permissions.items.items
@@ -188,6 +198,64 @@ actions:
   - target: $.paths['/api/v1/approval-policies/cert-code-signing/requests/{requestId}/approve'].post
     update:
       operationId: approveCertCodeSigningApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/secret-change/auto-approval/catalog'].get
+    update:
+      operationId: getSecretChangeApprovalPolicyAutoApprovalCatalog
+  # PAM access is another approval type on the same generic routes.
+  - target: $.paths['/api/v1/approval-policies/pam-access'].post
+    update:
+      operationId: createPamAccessApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/pam-access'].get
+    update:
+      operationId: listPamAccessApprovalPolicies
+  - target: $.paths['/api/v1/approval-policies/pam-access/{policyId}'].get
+    update:
+      operationId: getPamAccessApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/pam-access/{policyId}'].patch
+    update:
+      operationId: updatePamAccessApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/pam-access/{policyId}'].delete
+    update:
+      operationId: deletePamAccessApprovalPolicy
+  - target: $.paths['/api/v1/approval-policies/pam-access/requests'].get
+    update:
+      operationId: listPamAccessApprovalRequests
+  - target: $.paths['/api/v1/approval-policies/pam-access/requests'].post
+    update:
+      operationId: createPamAccessApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/pam-access/requests/{requestId}'].get
+    update:
+      operationId: getPamAccessApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/pam-access/requests/{requestId}/approve'].post
+    update:
+      operationId: approvePamAccessApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/pam-access/requests/{requestId}/reject'].post
+    update:
+      operationId: rejectPamAccessApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/pam-access/auto-approval/catalog'].get
+    update:
+      operationId: getPamAccessAutoApprovalCatalog
+  - target: $.paths['/api/v1/approval-policies/pam-access/auto-approval/options'].get
+    update:
+      operationId: listPamAccessAutoApprovalOptions
+  - target: $.paths['/api/v1/approval-policies/pam-access/check-policy-match'].post
+    update:
+      operationId: checkPamAccessPolicyMatch
+  - target: $.paths['/api/v1/approval-policies/pam-access/requests/{requestId}/cancel'].post
+    update:
+      operationId: cancelPamAccessApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/pam-access/requests/{requestId}/break-glass'].post
+    update:
+      operationId: breakGlassPamAccessApprovalRequest
+  - target: $.paths['/api/v1/approval-policies/pam-access/grants'].get
+    update:
+      operationId: listPamAccessApprovalGrants
+  - target: $.paths['/api/v1/approval-policies/pam-access/grants/{grantId}'].get
+    update:
+      operationId: getPamAccessApprovalGrant
+  - target: $.paths['/api/v1/approval-policies/pam-access/grants/{grantId}/revoke'].post
+    update:
+      operationId: revokePamAccessApprovalGrant
   - target: $.paths['/api/v1/cert-manager/certificates/certificate-requests'].get.parameters[?(@.name == 'profileIds')].schema.allOf
     remove: true
   - target: $.paths['/api/v1/cert-manager/certificates/certificate-requests'].get.parameters[?(@.name == 'profileIds')].schema
@@ -249,3 +317,49 @@ actions:
                   schema:
                     type: string
                     format: binary
+  # Every route declares the same 4xx/5xx bodies inline, so the generator emitted a struct,
+  # a statusCode enum and a decode branch per status per operation. Pointing them at shared
+  # schemas gives one type each, held by the embedded Response in runtime.go; its test
+  # checks these status lists against Response's fields.
+  #
+  # 422 is a schema of its own: a validation failure's message is a list of issues, so it
+  # is untyped and optional there, where every other status has a string.
+  - target: $.components
+    update:
+      schemas:
+        ApiError:
+          type: object
+          required: [reqId, statusCode, message, error]
+          properties:
+            reqId:
+              type: string
+            statusCode:
+              type: number
+            message:
+              type: string
+            error:
+              type: string
+            details: {}
+        ApiValidationError:
+          type: object
+          required: [reqId, statusCode, error]
+          properties:
+            reqId:
+              type: string
+            statusCode:
+              type: number
+            message: {}
+            error:
+              type: string
+  - target: $.paths.*.*.responses['400','401','403','404','500'].content['application/json'].schema
+    remove: true
+  - target: $.paths.*.*.responses['400','401','403','404','500'].content['application/json']
+    update:
+      schema:
+        $ref: '#/components/schemas/ApiError'
+  - target: $.paths.*.*.responses['422'].content['application/json'].schema
+    remove: true
+  - target: $.paths.*.*.responses['422'].content['application/json']
+    update:
+      schema:
+        $ref: '#/components/schemas/ApiValidationError'

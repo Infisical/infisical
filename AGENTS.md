@@ -2,6 +2,15 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Temporary: v3 and v4 frontends run side by side
+
+Until v3 is removed, make every user-facing frontend change in both v3 and v4: pages, components, copy, forms, validation, permission gating, routes and links, and fields a page shows, including ones a backend change adds. v4 is `frontend/src/pages/v4/`, built on Cipher with its own rules (see [v4 app](frontend/AGENTS.md#v4-app-srcpagesv4)); v3 is every other page under `frontend/src/`.
+
+- A change to a hook or API type under `frontend/src/hooks/api/` does not reach v4 by itself. v4 pages read data only through `useV4Adapter(domain)`, so also update that domain under `frontend/src/pages/v4/data/<domain>/`: the adapter contract (`contract*.ts`), the live wiring (`live*.ts`) and a demo fixture (`demo*.ts`).
+- When the v4 route for a page is still a `readiness: "none"` stub rendering `NotPortedPage`, make the change in v3 only and don't port the page.
+- When a change has no counterpart (an unported v4 stub, a v4-only switch or Cipher pin, a v3 page v4 has no equivalent of), add a line to the PR description that starts with `No counterpart:` and says why, naming the stub route when there is one.
+- Reviewers block PRs that cover only one side without that line.
+
 ## Essential Commands
 
 - `make reviewable-api` / `make reviewable-ui` — lint:fix + type:check (run before PRs). Neither checks [`backend/CODE_QUALITY.md`](backend/CODE_QUALITY.md); review backend changes against it yourself.
@@ -24,6 +33,7 @@ infisical/
 ├── e2e/                   # External Playwright suite — gates prod deploys against gamma (see e2e/AGENTS.md)
 ├── tests/                 # Go blackbox suite — real containers, HTTP only (see tests/AGENTS.md)
 ├── docs/                  # Documentation site (Mintlify-based)
+├── upgrade-impact/        # Self-hosted upgrade notes: per-PR fragments and the release aggregator
 ├── build-versions.env            # Versions pinned across several Dockerfiles (see Dependency Policy)
 ├── docker-compose.dev.yml        # Local dev (PostgreSQL, Redis, backend, frontend, Nginx)
 ├── docker-compose.prod.yml       # Production deployment stack
@@ -51,6 +61,28 @@ Infisical supports self-hosted deployment via Docker. Key considerations:
 - **`Dockerfile.fips.standalone-infisical`** — FIPS 140-2 compliant variant for regulated environments. Be strict about not introducing dependencies that break FIPS compliance.
 - **`docker-compose.prod.yml`** — production compose with backend, PostgreSQL, and Redis.
 - New backend dependencies should be evaluated carefully — they affect container size, FIPS compliance, and the encryption boundary. Check `docs/` for self-hosted deployment documentation when in doubt.
+
+### Self-Hosted Upgrade Impact
+
+**When your change means a self-hosted operator has to do or know something to upgrade, add a fragment in the same change, without being asked.** Create `upgrade-impact/changes/<short-kebab-case-name>.yaml`, fill it in for an operator (what is different for a running instance and the exact step to take), and tell the user you added it. Each release collects the fragments added since the previous one into the upgrade notes operators read, and nobody reviews the whole release for impact afterwards, so a change with no fragment ships unannounced.
+
+Decide by effect, not by the kind of change: **would an instance that works today, or a script calling its API, behave differently after the upgrade with nobody changing anything?** A `fix` or `feat` counts when the answer is yes. Most past notes came from those: a new limit or validation that refuses input the API used to accept, an endpoint or response field that moved, a feature that now needs a license, a notification that reaches different people.
+
+Write one when the change:
+- removes or changes an API, CLI flag, default or behavior that existing setups rely on, including a new limit, validation or status code on an existing route (`breaking`);
+- removes, renames or newly requires an environment variable, or changes its default (`config`; check every edit to `backend/src/lib/config/env.ts`);
+- changes the Docker image, entrypoint, ports, startup order, or the Postgres or Redis version required (`deployment`);
+- adds a migration that rewrites or backfills a large table, deletes or merges data, or cannot be rolled back (`database`);
+- makes rolling back unsafe, or misbehaves while pods of the previous version still run during a rolling deploy (`known-issue`);
+- leaves anything else an operator should check before or after upgrading (`known-issue`).
+
+Write none when the answer is no: new features and endpoints, fixes to behavior nobody could rely on, refactors, docs, changes that only affect Infisical Cloud, and ordinary additive migrations (a table, a nullable column, an index, built concurrently or not), which the release lists by itself. A fragment on every change would bury the ones that matter.
+
+A change with several separate effects gets one fragment per effect, each a thing an operator acts on by itself. Keep `description` and `action` to one or two sentences each: a release prints the fragment as a single bullet in a list operators read before upgrading, and a long one gets skimmed along with its neighbors. Say what changes and what to do, name the endpoint, variable or limit involved, and leave out how the code works, why the change was made, and cases that need no action. When you touch `env.ts`, a migration, a Dockerfile, or the request or response schema of an existing route and decide no fragment is needed, say so and why in your final message, so the author can overrule it.
+
+Read [`upgrade-impact/changes/README.md`](upgrade-impact/changes/README.md) before writing one or deciding a borderline case: it has the format, the meaning of each `impactLevel`, an example per category, and the changes that look like they need a fragment but do not. Start the file with `make new-upgrade-impact-fragment NAME=<short-kebab-case-name>` and check it with `make validate-upgrade-impact-fragments`. Never edit, rename or delete a fragment that is already on `main`: the release pull request deletes the ones it collected, and until it merges a moved file is counted again and an edit never ships.
+
+In the pull request description, tick exactly one box under "Self-hosted upgrade impact": **Yes** when the PR adds a fragment, **None** otherwise. `validate-pr-description.yml` fails when the box and the files disagree, when a PR marked `Breaking` (or titled with `!`) adds no fragment, or when a PR edits or renames a fragment already on its base branch. It only comments, without failing, when a PR that ticks None touches env, Docker or migration files, or when a PR deletes a fragment.
 
 ### Dependency Policy
 
@@ -98,7 +130,7 @@ If the user wrote or edited the docs prose themselves, don't just accept it. Tel
 
 The style guide covers writing for users (not implementers), Mintlify component usage, cross-referencing, page structure, the sentence-level writing rules in section 5, and the bolding and UI conventions in section 11.
 
-The CLI reference exists twice: `docs/cli/reference.mdx` renders the page, and `docs/cli/reference-agents.mdx` is a plain Markdown copy that agents read. The reference page's Markdown version holds only a pointer to it. When you change a command in one, make the same change in the other (see [docs/CONTRIBUTING.MD](docs/CONTRIBUTING.MD#editing-the-cli-reference)).
+The CLI reference (`docs/cli/reference.mdx`) is generated from `docs/cli/reference-source/*.yaml`: edit the YAML, run `make cli-reference`, and commit both. Never edit `reference.mdx` by hand; `check-cli-reference.yml` fails the PR when it doesn't match the YAML. See [docs/CONTRIBUTING.MD](docs/CONTRIBUTING.MD#editing-the-cli-reference).
 
 Run `make lint-docs-branch` after any change under `docs/`. It runs [Vale](https://vale.sh) over the docs and enforces the mechanical half of the style guide: sentence case in headings and frontmatter titles, product and vendor spellings, spelling against a curated vocabulary, `$` prompts in code blocks, and em dash density. See [docs/CONTRIBUTING.MD](docs/CONTRIBUTING.MD) for how to extend the vocabulary or suppress a rule. It lints only the `.mdx` files the branch touched; `make lint-docs` checks every page. The `Check docs style` GitHub workflow runs that same script, so local and CI agree by construction. Every rule except `Infisical.EmDashes` reports at error level, including `Infisical.UIActions` (click/tap where the verb should be select) and `Infisical.Contractions`, so the run fails if either one reports a finding. `Infisical.EmDashes` reports at warning level and never changes the exit code -- read the printed output, not just the status. Note that Vale cannot see prose indented four or more spaces inside components -- roughly half of this repo -- and reports nothing about what it skipped, so a clean run does not mean a nested page was checked.
 
@@ -131,28 +163,42 @@ and destructure only the keys you need, because that object holds plaintext secr
 Infisical Cloud refuses blocked orgs and users with a 403 `OrganizationBlocked` or `AccountBlocked` whose message
 the frontend shows (`frontend/src/helpers/blocklist.ts`). The list lives on the License Server; every pod holds it in memory
 through `backend/src/domains/platform/blocklist/` (refreshed every 5 minutes, last list kept on failure; a pod whose boot load failed retries every 30 seconds
-until one succeeds and enforces nothing until then). The only check is
-`blocklistService.findBlock` in `server/plugins/auth/inject-actor-context.ts`, so a route that skips the auth plugin
-(`/api/v3/auth/*`, token refresh, identity login) is not covered: a blocked user can still sign in, but every call after
-that is refused. Match blocks there, not in services. A route a member of a blocked org needs to leave it (load the
+until one succeeds and enforces nothing until then). The check is `blocklistService.findBlock` in
+`server/plugins/auth/inject-actor-context.ts`, so a route that skips the auth plugin (`/api/v3/auth/*`, token refresh,
+identity login) is not covered: a blocked user can still sign in, but every call after that is refused. Match blocks
+there, not in services. The exceptions are code that acts for a user whose own request never reaches the plugin, which
+repeats the match with that user and their org: Slack approval buttons (`approvalSlackInteractionService`) and app tokens
+at an Agent Vault MCP gateway (`verifyResourceAccessToken`, where the plugin only sees the gateway). A route a member of a blocked org needs to leave it (load the
 account, list orgs, switch, log out) sets `skipOrgBlocklistCheck`, which skips only the org match.
 
 ### Service Factory + Manual DI (Backend)
 
 No IoC container. Every service is a factory function with explicit dependencies, wired in `backend/src/server/routes/index.ts`; see `backend/AGENTS.md`.
 
+### Workflow Integrations (Slack and Teams)
+
+Slack and Microsoft Teams app installs and posting to their channels belong to the Workflow Integrations domain
+(`backend/src/domains/platform/workflow-integrations/`). A product that posts keeps its own "which event, which
+channels" settings keyed by an integration id, renders the message itself, and calls
+`chatDeliveryService.post({ orgId, integrationId, message: ChatMessage.slack(...), channelIds })`; it checks a stored id
+with `workflowIntegrationService.findInOrg`. Never read `workflow_integrations`, `slack_integrations` or
+`microsoft_teams_integrations`, or decrypt a bot token, outside the domain. Slack DMs, ephemeral replies and modals go
+through `chatDeliveryService` too, and Slack's button clicks arrive at the domain's `POST /slack/interactions`, which
+checks Slack's signature and hands the body to the one handler registered with `slackInteractionService.registerHandler`
+(Approvals). See its `AGENTS.md`.
+
 ### Alerting
 
-All user-facing "notify me when X happens" features share one module: `backend/src/services/alert/`. It owns the alert CRUD, the channel stack (email, Slack, webhook, PagerDuty), recipients, dedup, history, and dispatch. To alert on a new resource, register an `IResourceAlertProvider` on the shared registry — do not stand up a per-domain alert service, channel table, or notification cron. See `backend/AGENTS.md` for the provider contract and invariants.
+All user-facing "notify me when X happens" features share one domain, Alerting (`backend/src/domains/platform/alerting/`). It owns the alert CRUD, the channel stack (email, Slack, Microsoft Teams, webhook, PagerDuty, incident.io), recipients, dedup, history, dispatch and the alert tables, which nothing outside it reads or writes. To alert on a new resource, implement a `TResourceAlertProvider` next to the code that owns the resource and register it with `alerting.registerProvider` before `alerting.start()`, which seals the registry. Do not stand up a per-domain alert service, channel table, or notification cron: users manage every alert in one place, with the same channels, dedup and history. See `backend/AGENTS.md` for the provider rules.
 
-**If you touch a code path that deletes or detaches an alertable resource, it must reap that resource's alerts.** `alerts.resourceId` has no foreign key, so nothing cascades and the alert is left dangling. Use `alertService.deleteAlertsForDeletedResource` when the row is gone (unscoped, reaps across every org) and `deleteAlertsForResource` when the resource only left a scope. See the alerting invariants in `backend/AGENTS.md`.
+**If you touch a code path that deletes or detaches an alertable resource, it must reap that resource's alerts.** `alerts.resourceId` has no foreign key, so nothing cascades and the alert is left dangling. Inside the delete transaction, call `alertLifecycleService.within(sealKnexTransaction(tx)).deleteAlertsForDeletedResource` when the row is gone (unscoped, reaps across every org) and `deleteAlertsForResource` when the resource only left a scope. See the alerting rules in `backend/AGENTS.md`.
 
 ### Approvals
 
 All "someone has to approve this before it happens" features share one module:
 `backend/src/services/approval-policy/`, which owns policies, requests, steps, grants, break-glass, and
 the generic `/v1/<policy-type>/approval-policies` endpoints. Current types: PAM access, certificate
-requests, certificate revocation, code signing.
+requests, certificate revocation, certificate deletion, code signing.
 
 A policy type plugs in through **one** extension point, a `TApprovalResource` (see its doc comment),
 constructed with its own dependencies and registered in the `approvalResources` map in
@@ -167,21 +213,40 @@ for product vocabulary only: resolving the resource a request names, notificatio
 Any rule about what is *allowed* belongs in the resource, or the product's own API and the shared API
 stop agreeing.
 
+Approver Slack DMs live in `services/approval-policy/slack-direct-message/`; they reach Slack only through Workflow
+Integrations (`chatDeliveryService.sendSlackDirectMessage`, `postSlackEphemeral`, `openSlackModal`), which also verifies
+each click's signature before `approvalSlackInteractionServiceFactory` (the registered interaction handler) sees it. A type opts in by returning `slackDirectMessage` from `buildNotification` for a new request and implementing `allowsSlackDecisions`, which every button click re-checks. The close rewrite takes its wording from the type's alert provider `messageResolver` and skips types without one. A new type needs that resolver too, or its DMs keep showing the request as pending. Clicks act as the approver the DM was sent to, so `approvalSlackInteractionService` refuses anyone without an accepted, active org membership, the same bar as signing in; keep that check when adding another way to decide from outside a session.
+
+Every path in `approval-policy-service.ts` that commits a pending request as cancelled or expired calls `$emitClosures` in the same transaction, or the request's Slack message keeps showing it as pending. Code outside the service closes requests through its methods (`cancelRequest`, `reapScope`, `reapSubject`, `expireOverdueRequests`), never by updating `approval_requests` directly.
+
 A new approval type's `postApprovalRoutine` must never throw, because it runs after the approval has committed. Throwing
 can't undo the approval, would fail the approver's request for an approval that went through, and never reaches the
-requester. `approveRequest` runs it once, for the approval that completes the request. When the approved
-action fails there, record the failure in the audit log and call
-`approvalPolicyService.notifyApprovedActionFailed`, which tells the requester and the request's approvers why
-(`ApprovalNotificationEvent.ApprovedActionFailed`); the resource's `buildNotification` supplies the wording, and its
-`filterActiveApprovers` drops approvers who have since lost access to the scope, since the request's approver list
-outlives their removal. Certificate
-revocation (`certificateService.revokeApprovedCertificate`) is the reference. Certificate issuance
-(`cert-request-policy-factory.ts`) doesn't follow this pattern: its status updates, failure recording and telemetry
-run outside any guard, so it can still throw, and a failed issuance is audited but nobody is notified. Don't copy it.
+requester. `approveRequest` runs it for the approval that completes the request, and `createRequest` runs it for a
+request an auto-approval rule approves, where a throw fails the requester's call instead. When the approved action fails
+there, record the failure in the audit log and call `approvalPolicyService.notifyApprovedActionFailed`, which tells the
+requester and the approvers why (`ApprovalNotificationEvent.ApprovedActionFailed`), leaving out any approver the
+resource's `filterActiveApprovers` drops; the resource's `buildNotification` supplies the wording. Certificate
+revocation (`certificateService.revokeApprovedCertificate`) is the reference. Certificate issuance and renewal
+(`cert-request-policy-factory.ts`) notify through it when the approved action fails, and their
+`filterActiveApprovers` keeps approvers still in the request's Application in any role (or, for a policy without one,
+users still in Certificate Management and every approver group, whose membership is never checked there), but approve
+and reject don't recheck that yet. Read
+`backend/src/services/certificate-request/AGENTS.md` before changing how an issuance or renewal failure is recorded or
+reported.
 
 Auto-approval rules (`approval-policy/auto-approval/`) live on the policy and are evaluated once in
 `createRequest`, outside any transaction, failing closed. Another service becomes checkable by adding a
-provider to `AUTO_APPROVAL_PROVIDER_REGISTRY`, keyed by its App Connection, not by per-product code. A
+provider to `AUTO_APPROVAL_PROVIDER_REGISTRY`, keyed by its App Connection, not by per-product code. When you add
+a provider or condition, decide whether secrets management policies may use it and list it in
+`SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY` (`auto-approval-types.ts`), which is listed by hand so
+nothing new reaches secrets management by default. Secret change policies save `autoApproval` on create and
+update through `autoApprovalService.validateConfig` with `availability` set to that constant, which refuses anything
+it doesn't list, and their rule builder reads PAM's `GET /api/v1/approval-policies/secret-change/auto-approval/{catalog,options}`
+(project scope only), whose secret change handlers (`approval-policy-routers/index.ts`) call the secret change policy
+service, which checks SecretApproval permissions and passes the same constant to `getCatalog` and `listOptions`. Those three also take the calling policy's `policyType`, and a
+condition whose `TAutoApprovalConstraint.policyTypes` leaves that type out is never offered or saved; PAM passes no
+availability, so set `policyTypes` on a condition only one product should offer (the Jira ticket's created before /
+after the secret change checks, which read `ctx.changeRequestedAt`). A
 resource gates them per request with `allowsAutoApproval`. A policy may have rules and no approvers (no
 steps): then a request no rule approves is refused at submission, and only break-glass gets past it. The
 engine itself adds a reuse check (`not-used-before`) to every input, answered from the policy's approved
@@ -189,9 +254,33 @@ requests' evidence and claimed under an advisory lock in the auto-approve transa
 stored evidence holds data fetched from that service, so responses return only its outcome (`autoApproval`),
 never `autoApprovalEvidence`.
 
+Secret change requests evaluate the rules only when the user who opened the request asks, never in the secret write
+endpoints, which must not wait on an external call. The opener calls
+`POST /api/v1/secret-approval-requests/:id/auto-approval` with the form fields (a Jira ticket), or with none when the
+policy has a rule that reads no request form field. Each request is checked once, as PAM checks only at creation:
+`$findAutoApprovalBlocker` refuses a request that already has `autoApprovalEvidence`, and a call refused before
+`evaluate` (a malformed or missing field) doesn't count. A request a
+machine identity opened is never auto-approved (`$findAutoApprovalBlocker`), because the requester check and the Jira
+assignee check only know users. `canSubmitAutoApproval` and `policy.isAutoApprovalInputRequired` on
+`GET /api/v1/secret-approval-requests/:id` tell the opener's UI whether to offer the check and whether it needs a field.
+Which rules and conditions passed (`autoApproval` on `GET /api/v1/secret-approval-requests/:id`) goes only to the
+request's approvers and project admins, including an opener who is one of them (with the AI's reasoning hidden, as in
+PAM); any other caller gets `autoApproval` with only `approvedAt` (empty `rules` and `inputs`) once a rule approved it,
+and the submit response gets only `autoApprovedAt`. An approval sets
+`autoApprovedAt` and leaves the request `open`: `mergeSecretApprovalRequest` then needs no reviews, but a user still
+merges it. A rejecting review clears `autoApprovedAt` in `reviewApproval`, and a request with any rejection can't be
+auto-approved (`$findAutoApprovalBlocker`), so a rejection is never overridden by a rule. Because these requests never reach
+`approved`, their reuse check is `hasAutoApprovedRequestLinkingRecord`, and both it and PAM's claim records through
+`claimUnusedAutoApprovalRecords` (`approval-request-fns.ts`).
+
 An `ai` condition has the organization's AI model judge the request against the admin's prompt. It runs last,
 only when the rest of its rule passed and no earlier rule approved, and anything but a clean approval falls
 through to the approvers. See AI Features below.
+
+A `device-posture` condition has no settings: it checks the requester's device against the resource's own device
+posture policy (for PAM, the account template's). Only a resource with `supportsDevicePosture` can hold one, and that
+resource supplies the device check and the policy to judge it by through `getAutoApprovalDevice`; the engine evaluates
+it like any deterministic condition and fails closed without one.
 
 A policy on the global approval system can hand its requests to a delegated approval system (ServiceNow)
 through `backend/src/services/delegated-approval/`, which owns the `delegated_approval_policies` and
@@ -288,10 +377,13 @@ the provider reads that field alone and ignores `state`.
 
 One model per organization (an Anthropic connection plus a model ID on `organizations`, set under Organization
 Settings > General) serves every AI feature, through `backend/src/services/ai/`. An app connection becomes usable
-as AI context by adding read-only tools to `APP_CONNECTION_AI_TOOLS` (`services/app-connection/app-connection-ai-tools.ts`);
-Jira is the first. Requester text and tool results are untrusted: they stay out of the system prompt, and the
+as AI context by adding read-only tools to `APP_CONNECTION_AI_TOOLS` (`domains/platform/app-connections/ce/clients/app-connection-ai-tools.ts`);
+Jira and Linear have them. Requester text and tool results are untrusted: they stay out of the system prompt, and the
 model is asked to answer through `submit_decision` (`tool_choice` stays `auto`, since thinking models reject a
 forced tool), and a reply without it does not approve.
+A feature that needs one structured answer (the audit log search in `audit-log-ai-filter-service.ts`) calls
+`aiService.generateStructuredOutput` with a zod schema instead of calling Anthropic itself. Keep its system prompt
+static, since it is cached, and put the request's own details in the prompt through `toUntrustedJson`.
 
 ### Object Storage
 
@@ -343,7 +435,8 @@ When a section in a package file grows past about 30 lines of internals, move th
 1. **Backend**: Create service module, migration, wire DI, add routes — see checklist in `backend/AGENTS.md`
 2. **Frontend**: Add API hooks in `src/hooks/api/<domain>/`, create page/view, wire route — see `frontend/AGENTS.md` for routing and component patterns
 3. Check the backend work against [`backend/CODE_QUALITY.md`](backend/CODE_QUALITY.md)
-4. Run `make reviewable-api` and `make reviewable-ui` before submitting
+4. Add an upgrade impact fragment if self-hosted operators are affected (see Self-Hosted Upgrade Impact)
+5. Run `make reviewable-api` and `make reviewable-ui` before submitting
 
 ## Backend Development
 
@@ -367,11 +460,11 @@ Run `make lint-docs-branch` after any change under `docs/` (or `make lint-docs` 
 
 ## UI Development
 
-When building frontend UI, follow [DESIGN.md](DESIGN.md) for the v3 design system — colors, typography, components, and voice.
+When building v3 frontend UI, follow [DESIGN.md](DESIGN.md) for the v3 design system: colors, typography, components, and voice. v4 pages under `frontend/src/pages/v4/` use Cipher instead (see [v4 app](frontend/AGENTS.md#v4-app-srcpagesv4)).
 
 Before deprecating or removing a shared frontend component, follow the component lifecycle rules in [`frontend/AGENTS.md`](frontend/AGENTS.md).
 
-Pickers for entities a user may need to create first (app connections, gateways, and similar) must offer an inline "Create new X" row, gated on the create permission, so the user never has to leave the flow. Build them with the v3 `Combobox` and its `creation` prop, which renders that row. For app connections, use `creation.mode = "dialog"` and have `renderForm` render `AppConnectionForm` with the app preset, selecting the new connection and calling `complete` in its `onComplete`, and route `onDismiss` and the form's cancel through `useDiscardChangesGuard` (see `components/app-connections/useConnectionCreation.tsx`). A federated connection (`isFederatedAppConnection`) is the exception: keep the dialog open on it with `isNewConnection`, and select it and call `complete` only after it verifies. The provider can trust it only once it exists, its setup values are shown there, and selecting it earlier starts lookups (such as GCP project discovery) that fail and are not refetched.
+Pickers for entities a user may need to create first (app connections, gateways, and similar) must offer an inline "Create new X" row, gated on the create permission, so the user never has to leave the flow. On v3 pages, build them with the v3 `Combobox` and its `creation` prop, which renders that row. For app connections, use `creation.mode = "dialog"` and have `renderForm` render `AppConnectionForm` with the app preset, selecting the new connection and calling `complete` in its `onComplete`, and route `onDismiss` and the form's cancel through `useDiscardChangesGuard` (see `components/app-connections/useConnectionCreation.tsx`). A federated connection (`isFederatedAppConnection`) is the exception: keep the dialog open on it with `isNewConnection`, and select it and call `complete` only after it verifies. The provider can trust it only once it exists, its setup values are shown there, and selecting it earlier starts lookups (such as GCP project discovery) that fail and are not refetched.
 
 ## Issue and PR Guidelines
 

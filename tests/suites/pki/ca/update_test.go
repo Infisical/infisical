@@ -25,7 +25,7 @@ func TestInternalCA_Update(t *testing.T) {
 		name := "renamed-" + id.Short()
 
 		// Action
-		res, err := tn.Admin.API.UpdateInternalCertificateAuthorityV1WithResponse(t.Context(), ca.ID.String(), api.UpdateInternalCertificateAuthorityV1JSONRequestBody{
+		res, err := tn.Admin.API.UpdateInternalCertificateAuthorityV1WithResponse(t.Context(), ca.ID, api.UpdateInternalCertificateAuthorityV1JSONRequestBody{
 			Name:   &name,
 			Status: new(api.UpdateInternalCertificateAuthorityV1JSONBodyStatusDisabled),
 		})
@@ -33,7 +33,7 @@ func TestInternalCA_Update(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "updating the CA: %s", apierr.Body(res.Body))
-		got, err := tn.Admin.API.GetInternalCertificateAuthorityV1WithResponse(t.Context(), ca.ID.String())
+		got, err := tn.Admin.API.GetInternalCertificateAuthorityV1WithResponse(t.Context(), ca.ID)
 		require.NoError(t, err)
 		require.NotNilf(t, got.JSON200, "reading the CA returned %d: %s", got.StatusCode(), apierr.Body(got.Body))
 		require.Equal(t, name, got.JSON200.Name)

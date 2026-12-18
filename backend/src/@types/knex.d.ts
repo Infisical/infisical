@@ -29,6 +29,9 @@ import {
   TAgentVaultAccessBundleSkillsInsert,
   TAgentVaultAccessBundleSkillsUpdate,
   TAgentVaultAccessBundlesUpdate,
+  TAgentVaultAllowedAppConfigs,
+  TAgentVaultAllowedAppConfigsInsert,
+  TAgentVaultAllowedAppConfigsUpdate,
   TAgentVaultDelegations,
   TAgentVaultDelegationsInsert,
   TAgentVaultDelegationSubjects,
@@ -104,6 +107,12 @@ import {
   TAlertHistoryTargetInsert,
   TAlertHistoryTargetUpdate,
   TAlertHistoryUpdate,
+  TAlertSlackMessages,
+  TAlertSlackMessagesInsert,
+  TAlertSlackMessagesUpdate,
+  TApprovalRequestSlackMessages,
+  TApprovalRequestSlackMessagesInsert,
+  TApprovalRequestSlackMessagesUpdate,
   TAlerts,
   TAlertsInsert,
   TAlertsUpdate,
@@ -419,6 +428,9 @@ import {
   TMemberships,
   TMembershipsInsert,
   TMembershipsUpdate,
+  TOauthAuthorizations,
+  TOauthAuthorizationsInsert,
+  TOauthAuthorizationsUpdate,
   TOauthClients,
   TOauthClientsInsert,
   TOauthClientsUpdate,
@@ -752,6 +764,9 @@ import {
   TSlackIntegrations,
   TSlackIntegrationsInsert,
   TSlackIntegrationsUpdate,
+  TSmtpOauthRefreshTokens,
+  TSmtpOauthRefreshTokensInsert,
+  TSmtpOauthRefreshTokensUpdate,
   TSuperAdmin,
   TSuperAdminInsert,
   TSuperAdminUpdate,
@@ -804,6 +819,26 @@ import {
 } from "@app/db/schemas/certificate-requests";
 import { TEmailDomains, TEmailDomainsInsert, TEmailDomainsUpdate } from "@app/db/schemas/email-domains";
 import {
+  TIacProjectSettings,
+  TIacProjectSettingsInsert,
+  TIacProjectSettingsUpdate
+} from "@app/db/schemas/iac-project-settings";
+import { TIacRunJobs, TIacRunJobsInsert, TIacRunJobsUpdate } from "@app/db/schemas/iac-run-jobs";
+import { TIacRunLogs, TIacRunLogsInsert, TIacRunLogsUpdate } from "@app/db/schemas/iac-run-logs";
+import { TIacRuns, TIacRunsInsert, TIacRunsUpdate } from "@app/db/schemas/iac-runs";
+import { TIacStacks, TIacStacksInsert, TIacStacksUpdate } from "@app/db/schemas/iac-stacks";
+import {
+  TIacStateVersions,
+  TIacStateVersionsInsert,
+  TIacStateVersionsUpdate
+} from "@app/db/schemas/iac-state-versions";
+import { TIacVariables, TIacVariablesInsert, TIacVariablesUpdate } from "@app/db/schemas/iac-variables";
+import {
+  TIacVcsConnections,
+  TIacVcsConnectionsInsert,
+  TIacVcsConnectionsUpdate
+} from "@app/db/schemas/iac-vcs-connections";
+import {
   TIdentityAuthTemplates,
   TIdentityAuthTemplatesInsert,
   TIdentityAuthTemplatesUpdate
@@ -839,6 +874,11 @@ import {
   TPamAccountTemplatesUpdate
 } from "@app/db/schemas/pam-account-templates";
 import { TPamAccounts, TPamAccountsInsert, TPamAccountsUpdate } from "@app/db/schemas/pam-accounts";
+import {
+  TPamDeviceVerifications,
+  TPamDeviceVerificationsInsert,
+  TPamDeviceVerificationsUpdate
+} from "@app/db/schemas/pam-device-verifications";
 import {
   TPamDiscoveredAccounts,
   TPamDiscoveredAccountsInsert,
@@ -1202,6 +1242,11 @@ declare module "knex/types/tables" {
       TSignupOnboardingResponsesInsert,
       TSignupOnboardingResponsesUpdate
     >;
+    [TableName.SmtpOAuthRefreshToken]: KnexOriginal.CompositeTableType<
+      TSmtpOauthRefreshTokens,
+      TSmtpOauthRefreshTokensInsert,
+      TSmtpOauthRefreshTokensUpdate
+    >;
     [TableName.SuperAdmin]: KnexOriginal.CompositeTableType<TSuperAdmin, TSuperAdminInsert, TSuperAdminUpdate>;
     [TableName.Project]: KnexOriginal.CompositeTableType<TProjects, TProjectsInsert, TProjectsUpdate>;
     [TableName.Environment]: KnexOriginal.CompositeTableType<
@@ -1448,6 +1493,11 @@ declare module "knex/types/tables" {
     [TableName.EmailDomains]: KnexOriginal.CompositeTableType<TEmailDomains, TEmailDomainsInsert, TEmailDomainsUpdate>;
     [TableName.SamlConfig]: KnexOriginal.CompositeTableType<TSamlConfigs, TSamlConfigsInsert, TSamlConfigsUpdate>;
     [TableName.OauthClient]: KnexOriginal.CompositeTableType<TOauthClients, TOauthClientsInsert, TOauthClientsUpdate>;
+    [TableName.OauthAuthorization]: KnexOriginal.CompositeTableType<
+      TOauthAuthorizations,
+      TOauthAuthorizationsInsert,
+      TOauthAuthorizationsUpdate
+    >;
     [TableName.OidcConfig]: KnexOriginal.CompositeTableType<TOidcConfigs, TOidcConfigsInsert, TOidcConfigsUpdate>;
     [TableName.LdapConfig]: KnexOriginal.CompositeTableType<TLdapConfigs, TLdapConfigsInsert, TLdapConfigsUpdate>;
     [TableName.LdapGroupMap]: KnexOriginal.CompositeTableType<
@@ -1628,6 +1678,16 @@ declare module "knex/types/tables" {
       TAlertHistoryTarget,
       TAlertHistoryTargetInsert,
       TAlertHistoryTargetUpdate
+    >;
+    [TableName.AlertSlackMessage]: KnexOriginal.CompositeTableType<
+      TAlertSlackMessages,
+      TAlertSlackMessagesInsert,
+      TAlertSlackMessagesUpdate
+    >;
+    [TableName.ApprovalRequestSlackMessage]: KnexOriginal.CompositeTableType<
+      TApprovalRequestSlackMessages,
+      TApprovalRequestSlackMessagesInsert,
+      TApprovalRequestSlackMessagesUpdate
     >;
     [TableName.AppConnection]: KnexOriginal.CompositeTableType<
       TAppConnections,
@@ -1963,6 +2023,11 @@ declare module "knex/types/tables" {
       TAgentVaultSessionLogConfigsInsert,
       TAgentVaultSessionLogConfigsUpdate
     >;
+    [TableName.AgentVaultAllowedAppConfig]: KnexOriginal.CompositeTableType<
+      TAgentVaultAllowedAppConfigs,
+      TAgentVaultAllowedAppConfigsInsert,
+      TAgentVaultAllowedAppConfigsUpdate
+    >;
     [TableName.AgentVaultSessionStats]: KnexOriginal.CompositeTableType<
       TAgentVaultSessionStats,
       TAgentVaultSessionStatsInsert,
@@ -1997,6 +2062,11 @@ declare module "knex/types/tables" {
       TPamAccountPolicies,
       TPamAccountPoliciesInsert,
       TPamAccountPoliciesUpdate
+    >;
+    [TableName.PamDeviceVerification]: KnexOriginal.CompositeTableType<
+      TPamDeviceVerifications,
+      TPamDeviceVerificationsInsert,
+      TPamDeviceVerificationsUpdate
     >;
     [TableName.PamSession]: KnexOriginal.CompositeTableType<TPamSessions, TPamSessionsInsert, TPamSessionsUpdate>;
     [TableName.PamSessionEventBatch]: KnexOriginal.CompositeTableType<
@@ -2187,6 +2257,26 @@ declare module "knex/types/tables" {
       TSecretValidationRules,
       TSecretValidationRulesInsert,
       TSecretValidationRulesUpdate
+    >;
+    [TableName.IacProjectSettings]: KnexOriginal.CompositeTableType<
+      TIacProjectSettings,
+      TIacProjectSettingsInsert,
+      TIacProjectSettingsUpdate
+    >;
+    [TableName.IacVcsConnection]: KnexOriginal.CompositeTableType<
+      TIacVcsConnections,
+      TIacVcsConnectionsInsert,
+      TIacVcsConnectionsUpdate
+    >;
+    [TableName.IacStack]: KnexOriginal.CompositeTableType<TIacStacks, TIacStacksInsert, TIacStacksUpdate>;
+    [TableName.IacVariable]: KnexOriginal.CompositeTableType<TIacVariables, TIacVariablesInsert, TIacVariablesUpdate>;
+    [TableName.IacRun]: KnexOriginal.CompositeTableType<TIacRuns, TIacRunsInsert, TIacRunsUpdate>;
+    [TableName.IacRunJob]: KnexOriginal.CompositeTableType<TIacRunJobs, TIacRunJobsInsert, TIacRunJobsUpdate>;
+    [TableName.IacRunLog]: KnexOriginal.CompositeTableType<TIacRunLogs, TIacRunLogsInsert, TIacRunLogsUpdate>;
+    [TableName.IacStateVersion]: KnexOriginal.CompositeTableType<
+      TIacStateVersions,
+      TIacStateVersionsInsert,
+      TIacStateVersionsUpdate
     >;
   }
 }

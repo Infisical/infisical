@@ -11,6 +11,8 @@ import {
   SecretScanningExecPhase
 } from "@app/ee/services/secret-scanning/secret-scanning-exec";
 
+import { getPullRequestScanCheckRunResult } from "./github/github-secret-scanning-fns";
+import { SecretScanningFindingStatus } from "./secret-scanning-v2-enums";
 import { SecretScanningAlertEvent } from "./secret-scanning-v2-events";
 import {
   assertClonedRepositoryWithinSizeLimit,
@@ -344,16 +346,22 @@ describe("replaceNonChangesWithNewlines", () => {
 const counts = { locations: 3, findings: 2, unresolvedFindings: 2 };
 const dataSource = { id: "ds-1", projectId: "project-1" };
 
+type TLocation = { id: string; status: string; fingerprint: string; rule: string; details: unknown; isNew: boolean };
+
 const buildOutcome = ({
   closes = true,
   projectExists = true,
   createdUnresolved = 1,
-  reopened = 0
+  reopened = 0,
+  scannedLocations = [],
+  coveredLocations = []
 }: {
   closes?: boolean;
   projectExists?: boolean;
   createdUnresolved?: number;
   reopened?: number;
+  scannedLocations?: TLocation[];
+  coveredLocations?: TLocation[];
 } = {}) => {
   const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn("tx"));
   const emit = vi.fn<(events: { type: string; data: Record<string, unknown> }[]) => Promise<void>>(async () => {});
@@ -368,11 +376,14 @@ const buildOutcome = ({
       findings: {
         transaction,
         persistLocations: vi.fn(async () => ({
-          scannedLocations: [],
+          scannedLocations: [...scannedLocations],
           reopenedFindings: Array.from({ length: reopened }, (_, i) => ({ id: `reopened-${i}`, rule: "rule" }))
         })),
         countByScanId: vi.fn(async () => counts),
-        countUnresolvedCreatedByScanId: vi.fn(async () => createdUnresolved)
+        countNewUnresolvedByScanId: vi.fn(async () => createdUnresolved)
+      },
+      locations: {
+        findScannedByFingerprints: vi.fn(async () => coveredLocations)
       }
     } as unknown as TScanOutcomeDeps["secretScanningV2DAL"],
     projectDAL: {
@@ -438,6 +449,111 @@ describe("completeDiffScan", () => {
     expect(result.counts).toBeNull();
     expect(result.reopenedFindings).toHaveLength(1);
     expect(emit).not.toHaveBeenCalled();
+  });
+
+  test("counts the locations the previous check matched at covered commits as matched, in the result and its metadata", async () => {
+    const location = (id: string, fingerprint: string) => ({
+      id,
+      status: "unresolved",
+      fingerprint,
+      rule: "rule",
+      details: {},
+      isNew: false
+    });
+    const { deps } = buildOutcome({
+      scannedLocations: [location("f-new", "c:file:rule:1:1")],
+      coveredLocations: [location("f-old", "a:file:rule:1:1")]
+    });
+    const getMetadata = vi.fn((locations: { id: string }[]) => ({ findingIds: locations.map(({ id }) => id) }));
+
+    const result = await completeDiffScan(deps, {
+      dataSource,
+      resourceId: "r-1",
+      scanId: "scan-1",
+      rows: [row],
+      covered: { commitShas: ["a", "c"], fingerprints: ["a:file:rule:1:1", "c:file:rule:1:1"] },
+      getMetadata
+    });
+
+    // The scan matched c's location itself, so only a's is loaded.
+    expect(deps.secretScanningV2DAL.locations.findScannedByFingerprints).toHaveBeenCalledWith(
+      { resourceId: "r-1", fingerprints: ["a:file:rule:1:1"] },
+      "tx"
+    );
+    expect(result.scannedLocations.map(({ fingerprint }) => fingerprint)).toEqual([
+      "c:file:rule:1:1",
+      "a:file:rule:1:1"
+    ]);
+    expect(getMetadata).toHaveBeenCalledWith(result.scannedLocations);
+  });
+
+  test("keeps the next check failing on a carried unresolved finding, and passing once it's ignored or a false positive", async () => {
+    // A check that scans only the new commit b, while commit a was covered by the previous check, which found f-old.
+    const runNextCheck = async (status: SecretScanningFindingStatus) => {
+      const { deps } = buildOutcome({
+        coveredLocations: [
+          {
+            id: "f-old",
+            status,
+            fingerprint: "a:config.js:github-pat:2:17",
+            rule: "github-pat",
+            details: { file: "config.js", startLine: 2, endLine: 2, commit: "a", description: "Token.", link: "" },
+            isNew: false
+          }
+        ]
+      });
+      let findingIds: string[] = [];
+      const getMetadata = (locations: { id: string }[]) => {
+        findingIds = locations.map(({ id }) => id);
+        return { findingIds };
+      };
+
+      const { scannedLocations } = await completeDiffScan(deps, {
+        dataSource,
+        resourceId: "r-1",
+        scanId: "scan-2",
+        rows: [],
+        covered: { commitShas: ["a"], fingerprints: ["a:config.js:github-pat:2:17"] },
+        getMetadata
+      });
+
+      return {
+        findingIds,
+        conclusion: getPullRequestScanCheckRunResult({
+          findings: scannedLocations,
+          scannedCommitCount: 1,
+          totalCommitCount: 2,
+          coveredCommitCount: 1
+        }).conclusion
+      };
+    };
+
+    await expect(runNextCheck(SecretScanningFindingStatus.Unresolved)).resolves.toEqual({
+      findingIds: ["f-old"],
+      conclusion: "failure"
+    });
+    await expect(runNextCheck(SecretScanningFindingStatus.Ignore)).resolves.toEqual({
+      findingIds: ["f-old"],
+      conclusion: "success"
+    });
+    await expect(runNextCheck(SecretScanningFindingStatus.FalsePositive)).resolves.toEqual({
+      findingIds: ["f-old"],
+      conclusion: "success"
+    });
+  });
+
+  test("carries nothing when the previous check matched nothing in the covered commits", async () => {
+    const { deps } = buildOutcome();
+
+    await completeDiffScan(deps, {
+      dataSource,
+      resourceId: "r-1",
+      scanId: "scan-1",
+      rows: [row],
+      covered: { commitShas: ["a"], fingerprints: [] }
+    });
+
+    expect(deps.secretScanningV2DAL.locations.findScannedByFingerprints).not.toHaveBeenCalled();
   });
 });
 

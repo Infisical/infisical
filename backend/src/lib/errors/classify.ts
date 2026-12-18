@@ -2,9 +2,13 @@ import { ForbiddenError } from "@casl/ability";
 import jwt from "jsonwebtoken";
 
 import {
+  AuthenticationRefusedError,
+  DependencyTimeoutError,
   EntityNotFoundError,
   ExternalSystemError,
   PermissionDeniedError,
+  QuotaExceededError,
+  RateLimitedError,
   RuleViolationError,
   StateConflictError
 } from "@app/domains/lib/errors";
@@ -27,6 +31,7 @@ import {
   PolicyViolationError,
   RateLimitError,
   ScimRequestError,
+  ServerBusyError,
   UnauthorizedError
 } from "./index";
 
@@ -73,7 +78,7 @@ const getErrorCode = (err: unknown): string | undefined =>
  */
 export const classifyError = (err: unknown): ErrorType => {
   if (err instanceof jwt.JsonWebTokenError) return "auth";
-  if (err instanceof UnauthorizedError) return "auth";
+  if (err instanceof UnauthorizedError || err instanceof AuthenticationRefusedError) return "auth";
   if (
     err instanceof ForbiddenError ||
     err instanceof PermissionDeniedError ||
@@ -81,7 +86,14 @@ export const classifyError = (err: unknown): ErrorType => {
     err instanceof PermissionBoundaryError
   )
     return "permission";
-  if (err instanceof RateLimitError || err instanceof DailyQuotaExceededError) return "rate_limit";
+  if (
+    err instanceof RateLimitError ||
+    err instanceof DailyQuotaExceededError ||
+    err instanceof QuotaExceededError ||
+    err instanceof RateLimitedError ||
+    err instanceof ServerBusyError
+  )
+    return "rate_limit";
   if (err instanceof NotFoundError || err instanceof EntityNotFoundError) return "not_found";
   // StateConflictError only gets here outside HTTP: the HTTP error handler maps it to ConflictError first.
   if (
@@ -94,7 +106,7 @@ export const classifyError = (err: unknown): ErrorType => {
   // A varchar(n) overflow is a rejected input, so it should not inflate the db-error rate.
   if (err instanceof DatabaseError)
     return hasPostgresErrorCode(err, PostgresErrorCode.StringDataRightTruncation) ? "validation" : "db";
-  if (err instanceof GatewayTimeoutError) return "timeout";
+  if (err instanceof GatewayTimeoutError || err instanceof DependencyTimeoutError) return "timeout";
   if (err instanceof CryptographyError) return "cryptography";
   if (err instanceof PolicyViolationError) return "policy";
   if (err instanceof ScimRequestError) return "scim";

@@ -51,7 +51,7 @@ func newKeyVaultSync(t *testing.T, tn *harness.Tenant, g *pki.Graph, versioning 
 	res, err := tn.Admin.API.CreateAzureKeyVaultPkiSyncWithResponse(t.Context(), body)
 	require.NoError(t, err)
 	require.NotNilf(t, res.JSON200, "creating the sync returned %d: %s", res.StatusCode(), apierr.Body(res.Body))
-	return keyVaultSync{id: res.JSON200.Id.String(), get: tn.Admin.API.GetAzureKeyVaultPkiSync, kv: kv, vault: vault}
+	return keyVaultSync{id: res.JSON200.Id.String(), get: rawGet(tn.Admin.API.GetAzureKeyVaultPkiSyncWithResponse), kv: kv, vault: vault}
 }
 
 func (s keyVaultSync) trigger(t *testing.T, tn *harness.Tenant) {

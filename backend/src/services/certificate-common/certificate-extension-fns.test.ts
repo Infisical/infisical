@@ -391,7 +391,9 @@ describe("resolveCustomExtensions", () => {
       rules: [{ oid: SID_OID, required: ["release.", "a,b"] }]
     });
 
-    expect(errors[0]).toContain("matching one of: 'release.', 'a,b'.");
+    expect(errors[0]).toBe(
+      `This policy requires custom extension '${SID_OID}' matching one of: 'release.', 'a,b'. Supply it on the request.`
+    );
   });
 
   it("accepts a request SID inside the allowed AD domain", () => {

@@ -22,7 +22,7 @@ func TestInternalCA_Disable(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
 		g := pki.NewGraph(t, tn)
-		upd, err := tn.Admin.API.UpdateInternalCertificateAuthorityV1WithResponse(t.Context(), g.CA.ID.String(), api.UpdateInternalCertificateAuthorityV1JSONRequestBody{
+		upd, err := tn.Admin.API.UpdateInternalCertificateAuthorityV1WithResponse(t.Context(), g.CA.ID, api.UpdateInternalCertificateAuthorityV1JSONRequestBody{
 			Status: new(api.UpdateInternalCertificateAuthorityV1JSONBodyStatusDisabled),
 		})
 		require.NoError(t, err)

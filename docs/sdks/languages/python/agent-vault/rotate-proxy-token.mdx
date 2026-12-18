@@ -1,0 +1,51 @@
+---
+title: "Rotate a proxy token"
+description: "Issue a new Agent Vault proxy token with the Python SDK."
+---
+
+`client.agent_vault.proxies.rotate_token()` issues a new proxy token. The client must log in as a user or machine identity with the **Admin** role in the [Agent Vault project](/documentation/platform/agent-vault/access-control#product-membership).
+
+Issue a new proxy token if the current token leaked. Rotating the token also restores a revoked proxy's access. The old token stops working right away. To restart the proxy and its agents, follow the steps in [Rotate a proxy's token](/documentation/platform/agent-vault/proxies#rotate-a-proxy’s-token).
+
+## Parameters
+
+<ResponseField name="proxy_id" type="str" required>
+  The ID of the proxy.
+</ResponseField>
+
+## Returns
+
+<ResponseField name="response" type="AgentVaultProxyWithTokenResponse">
+  The proxy in `proxy`, and the new proxy token in `proxyToken` (Infisical returns the token only once).
+</ResponseField>
+
+<RequestExample>
+
+```python Basic
+response = client.agent_vault.proxies.rotate_token(proxy_id="<proxy-id>")
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "proxy": {
+    "id": "f1e2d3c4-b5a6-4978-8a6b-5c4d3e2f1a0b",
+    "name": "edge-proxy",
+    "description": "Proxy for CI runners",
+    "heartbeat": null,
+    "isHealthy": false,
+    "rootCaFingerprint": "<sha-256-fingerprint>",
+    "rootCaExpiresAt": "2036-12-02T12:15:00.000Z",
+    "trafficPolicy": "service-hosts",
+    "allowedHosts": "pypi.org",
+    "pollInterval": 30,
+    "createdAt": "2026-12-01T09:00:00.000Z"
+  },
+  "proxyToken": "<proxy-token>"
+}
+```
+
+</ResponseExample>

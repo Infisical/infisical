@@ -8,11 +8,24 @@ import {
   GenericCreateCertificateAuthorityFieldsSchema,
   GenericUpdateCertificateAuthorityFieldsSchema
 } from "../certificate-authority-schemas";
+import { ExternalCaDnsZoneSchema, ExternalCaStoredDnsZoneSchema } from "../dns-providers/external-ca-dns-zones-schemas";
 
 export enum DigiCertCaPurpose {
   Ssl = "ssl",
   CodeSigning = "code_signing"
 }
+
+const DIGICERT_MAX_DNS_ZONES = 20;
+
+const DigiCertDnsZoneSchema = ExternalCaDnsZoneSchema.extend({
+  appConnectionId: ExternalCaDnsZoneSchema.shape.appConnectionId.describe(
+    CertificateAuthorities.CONFIGURATIONS.DIGICERT.dnsZoneAppConnectionId
+  )
+});
+
+const DigiCertStoredDnsZoneSchema = ExternalCaStoredDnsZoneSchema.extend({
+  appConnectionId: DigiCertDnsZoneSchema.shape.appConnectionId
+});
 
 export const DigiCertCertificateAuthorityConfigurationSchema = z.object({
   appConnectionId: z.string().uuid().trim().describe("The ID of the DigiCert app connection to issue through."),
@@ -41,12 +54,20 @@ export const DigiCertCertificateAuthorityConfigurationSchema = z.object({
       telephone: z.string().trim().min(1).max(32).describe("The contact's telephone number, 1 to 32 characters.")
     })
     .optional()
-    .describe("Contact info for the user who approves first-time code signing orders for the organization")
+    .describe("Contact info for the user who approves first-time code signing orders for the organization"),
+  dnsZones: DigiCertDnsZoneSchema.array()
+    .max(DIGICERT_MAX_DNS_ZONES)
+    .optional()
+    .describe(CertificateAuthorities.CONFIGURATIONS.DIGICERT.dnsZones)
 });
 
 export const DigiCertCertificateAuthoritySchema = BaseCertificateAuthoritySchema.extend({
   type: z.literal(CaType.DIGICERT),
-  configuration: DigiCertCertificateAuthorityConfigurationSchema
+  configuration: DigiCertCertificateAuthorityConfigurationSchema.extend({
+    dnsZones: DigiCertStoredDnsZoneSchema.array()
+      .optional()
+      .describe(CertificateAuthorities.CONFIGURATIONS.DIGICERT.dnsZones)
+  })
 });
 
 export const CreateDigiCertCertificateAuthoritySchema = GenericCreateCertificateAuthorityFieldsSchema(
@@ -65,6 +86,13 @@ export const UpdateDigiCertCertificateAuthoritySchema = GenericUpdateCertificate
   )
 });
 
+export const DigiCertDcvRecheckMetadataSchema = z.object({
+  digicertDcv: z.object({
+    domainIds: z.record(z.string(), z.number().int()),
+    waitStartedAt: z.string().datetime()
+  })
+});
+
 export const DigiCertCertificateRequestMetadataSchema = z.object({
   digicert: z.object({
     orderId: z.number().int(),
@@ -76,6 +104,7 @@ export const DigiCertCertificateRequestMetadataSchema = z.object({
     lastCheckStatus: z.string().optional(),
     isRenewal: z.boolean().optional(),
     originalCertificateId: z.string().uuid().optional(),
-    previousCertificateId: z.number().int().optional()
+    previousCertificateId: z.number().int().optional(),
+    domainValidationFailures: z.string().array().optional()
   })
 });

@@ -11,6 +11,8 @@ export type TGatewayV2 = {
   directHeartbeat: string | null;
   cliVersion: string | null;
   cliVersionReportedAt: string | null;
+  // Only the list and the single-gateway read return it; null when no update is recommended.
+  recommendedCliVersion?: string | null;
   canRevoke: boolean;
   connectedResourcesCount: number;
   identity: {
@@ -150,6 +152,11 @@ export type TGatewayConnectedPamAccountTemplate = {
   type: string;
 };
 
+export type TGatewayConnectedIacProject = {
+  id: string;
+  name: string;
+};
+
 export type TGatewayConnectedResources = {
   appConnections: TGatewayConnectedAppConnection[];
   dynamicSecrets: TGatewayConnectedDynamicSecret[];
@@ -157,9 +164,13 @@ export type TGatewayConnectedResources = {
   pkiDiscoveryConfigs: TGatewayConnectedPkiDiscoveryConfig[];
   pamAccounts?: TGatewayConnectedPamAccount[];
   pamAccountTemplates?: TGatewayConnectedPamAccountTemplate[];
+  iacProjects: TGatewayConnectedIacProject[];
 };
 
 export enum GatewayCapability {
   CertificateScan = "certificateScan",
-  WindowsCertificateScan = "windowsCertificateScan"
+  WindowsCertificateScan = "windowsCertificateScan",
+  AdcsKerberos = "adcsKerberos",
+  KubernetesCertificateScan = "kubernetesCertificateScan",
+  IacRuns = "iacRuns"
 }

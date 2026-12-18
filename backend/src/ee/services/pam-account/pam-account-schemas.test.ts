@@ -3,13 +3,16 @@ import { describe, expect, test } from "vitest";
 import { PamAccountType, PamPostgresAuthMethod, PamSnowflakeAuthMethod } from "../pam/pam-enums";
 import {
   accountTypeRequiresRecording,
+  ACCOUNT_TYPE_CONFIGS,
   applyForcedFields,
+  boundAccountInput,
   buildPamAccountTypeMetadata,
   collectCredentialSecrets,
   gatewaySupportsAccountType,
   gatewaySupportsClickHouseNative,
   getAccountAccessibilityIssues,
   isCredentialConfigured,
+  MAX_ACCOUNT_CA_CERTIFICATE_LENGTH,
   PamAccountAccessibilityIssue,
   PamAccountTypeMetadataSchema,
   PamFieldDescriptorSchema,
@@ -64,6 +67,7 @@ describe("buildPamAccountTypeMetadata", () => {
       "host",
       "port",
       "database",
+      "schema",
       "sslEnabled",
       "sslRejectUnauthorized",
       "sslCertificate"
@@ -76,6 +80,11 @@ describe("buildPamAccountTypeMetadata", () => {
       widget: "number",
       required: true,
       defaultValue: 5432
+    });
+    expect(fieldByKey(postgres!.connectionFields, "schema")).toMatchObject({
+      widget: "text",
+      required: false,
+      label: "Default Schema"
     });
     expect(fieldByKey(postgres!.connectionFields, "sslEnabled")).toMatchObject({ widget: "boolean" });
 
@@ -416,6 +425,47 @@ describe("Snowflake accounts", () => {
   });
 });
 
+describe("Postgres default schema", () => {
+  const connection = {
+    host: "db.internal",
+    port: 5432,
+    database: "infisical",
+    sslEnabled: false,
+    sslRejectUnauthorized: false
+  };
+
+  test("is optional, and an empty value is the same as leaving it out", () => {
+    expect(validateConnectionDetails(PamAccountType.Postgres, connection)).not.toHaveProperty("schema");
+    expect(validateConnectionDetails(PamAccountType.Postgres, { ...connection, schema: "  " })).toMatchObject({
+      schema: undefined
+    });
+  });
+
+  test("keeps the name as entered apart from surrounding whitespace", () => {
+    expect(validateConnectionDetails(PamAccountType.Postgres, { ...connection, schema: " My Schema " })).toMatchObject({
+      schema: "My Schema"
+    });
+  });
+
+  test("rejects a name PostgreSQL would truncate", () => {
+    expect(() =>
+      validateConnectionDetails(PamAccountType.Postgres, { ...connection, schema: "a".repeat(64) })
+    ).toThrow();
+  });
+
+  test("rejects control characters, which would corrupt the session's startup message", () => {
+    expect(() =>
+      validateConnectionDetails(PamAccountType.Postgres, { ...connection, schema: "analytics\u0000user" })
+    ).toThrow("Default Schema can't contain control characters");
+  });
+
+  test("applies to CockroachDB accounts too", () => {
+    expect(
+      validateConnectionDetails(PamAccountType.CockroachDB, { ...connection, port: 26257, schema: "analytics" })
+    ).toMatchObject({ schema: "analytics" });
+  });
+});
+
 describe("isCredentialConfigured", () => {
   test("Postgres/MySQL require a non-empty password", () => {
     expect(isCredentialConfigured(PamAccountType.Postgres, { username: "u", password: "p" })).toBe(true);
@@ -626,5 +676,61 @@ describe("gatewaySupportsAccountType", () => {
 
   test("Windows AD is proxied over the Windows protocol, so that is what a gateway reports", () => {
     expect(gatewaySupportsAccountType(PamAccountType.WindowsAd, ["windows"])).toBe(true);
+  });
+});
+
+describe("boundAccountInput", () => {
+  const sshDetails = boundAccountInput(ACCOUNT_TYPE_CONFIGS[PamAccountType.SSH].connectionDetails);
+  const sshCredentials = boundAccountInput(ACCOUNT_TYPE_CONFIGS[PamAccountType.SSH].credentials);
+  const postgresDetails = boundAccountInput(ACCOUNT_TYPE_CONFIGS[PamAccountType.Postgres].connectionDetails);
+  const adDetails = boundAccountInput(ACCOUNT_TYPE_CONFIGS[PamAccountType.WindowsAd].connectionDetails);
+  const postgresBase = {
+    host: "db.internal",
+    port: 5432,
+    database: "app",
+    sslEnabled: true,
+    sslRejectUnauthorized: true
+  };
+
+  test("refuses a port outside 1-65535 on request bodies", () => {
+    expect(sshDetails.safeParse({ host: "box", port: 0 }).success).toBe(false);
+    expect(sshDetails.safeParse({ host: "box", port: 70000 }).success).toBe(false);
+    expect(sshDetails.safeParse({ host: "box", port: 22.5 }).success).toBe(false);
+    expect(sshDetails.safeParse({ host: "box", port: 22 }).success).toBe(true);
+  });
+
+  test("refuses oversized credentials and certificates", () => {
+    expect(sshCredentials.safeParse({ authMethod: "password", username: "u".repeat(257), password: "p" }).success).toBe(
+      false
+    );
+    expect(
+      sshCredentials.safeParse({ authMethod: "password", username: "admin", password: "p".repeat(257) }).success
+    ).toBe(false);
+    expect(
+      postgresDetails.safeParse({ ...postgresBase, sslCertificate: "c".repeat(MAX_ACCOUNT_CA_CERTIFICATE_LENGTH + 1) })
+        .success
+    ).toBe(false);
+    expect(
+      postgresDetails.safeParse({ ...postgresBase, sslCertificate: "c".repeat(MAX_ACCOUNT_CA_CERTIFICATE_LENGTH) })
+        .success
+    ).toBe(true);
+  });
+
+  test("refuses more than 50 Active Directory hosts", () => {
+    const base = {
+      domain: "corp.example.com",
+      dcAddress: "dc1.corp.example.com",
+      port: 389,
+      rdpPort: 3389,
+      useLdaps: false,
+      ldapRejectUnauthorized: true
+    };
+    const hosts = (n: number) => Array.from({ length: n }, (_, i) => `host${i}.corp.example.com`);
+    expect(adDetails.safeParse({ ...base, hosts: hosts(51) }).success).toBe(false);
+    expect(adDetails.safeParse({ ...base, hosts: hosts(50) }).success).toBe(true);
+  });
+
+  test("leaves stored rows parseable: the unbounded schemas still accept them", () => {
+    expect(validateConnectionDetails(PamAccountType.SSH, { host: "box", port: 0 })).toMatchObject({ port: 0 });
   });
 });

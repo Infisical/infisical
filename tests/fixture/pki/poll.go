@@ -1,14 +1,14 @@
 package pki
 
 import (
-	"bytes"
 	"context"
+	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"testing"
 	"time"
 
+	"github.com/Infisical/infisical/tests/clients/api"
 	"github.com/Infisical/infisical/tests/internal/apierr"
 	"github.com/Infisical/infisical/tests/internal/wait"
 	"github.com/stretchr/testify/require"
@@ -23,20 +23,39 @@ const pollReadTimeout = 10 * time.Second
 // that read could not decode, for which read returns the status and body with its error.
 func Poll[T any](tt *testing.T, what string, read func(ctx context.Context) (T, int, []byte, error), done func(T) bool, opts ...wait.Option) T {
 	tt.Helper()
+	return pollDescribed(tt, what, read, done, nil, opts...)
+}
+
+func pollDescribed[T any](tt *testing.T, what string, read func(ctx context.Context) (T, int, []byte, error), done func(T) bool, describe func(T) string, opts ...wait.Option) T {
+	tt.Helper()
+	v, err := waitDescribed(tt.Context(), what, read, done, describe, opts...)
+	require.NoError(tt, err)
+	return v
+}
+
+func waitDescribed[T any](ctx context.Context, what string, read func(ctx context.Context) (T, int, []byte, error), done func(T) bool, describe func(T) string, opts ...wait.Option) (T, error) {
 	type outcome struct {
 		v   T
 		err error
 	}
-	got, err := wait.For(tt.Context(), func(ctx context.Context) (outcome, bool, error) {
+	var lastRead string
+	got, err := wait.For(ctx, func(ctx context.Context) (outcome, bool, error) {
 		v, stop, err := pollOnce(ctx, what, read, done)
 		if !stop {
+			if err == nil && describe != nil {
+				lastRead = describe(v)
+			}
 			return outcome{}, false, err
 		}
 		return outcome{v: v, err: err}, true, err
 	}, opts...)
-	require.NoErrorf(tt, err, "waiting on %s", what)
-	require.NoError(tt, got.err)
-	return got.v
+	if err != nil && lastRead != "" {
+		return got.v, fmt.Errorf("waiting on %s, last read still %s: %w", what, lastRead, err)
+	}
+	if err != nil {
+		return got.v, fmt.Errorf("waiting on %s: %w", what, err)
+	}
+	return got.v, got.err
 }
 
 // pollOnce is one read of Poll. stop reports whether the wait ends, on done or on a
@@ -58,24 +77,17 @@ func pollOnce[T any](ctx context.Context, what string, read func(ctx context.Con
 	return v, done(v), nil
 }
 
-// ReadResponse does one read for Poll with a generated client's raw method and its Parse
-// function. Unlike the WithResponse methods, it keeps the status and body when the body
-// does not decode, so Poll ends the wait on a malformed 200 instead of retrying it.
-func ReadResponse[R any](ctx context.Context, do func(context.Context) (*http.Response, error), parse func(*http.Response) (R, error)) (R, int, []byte, error) {
-	var zero R
-	res, err := do(ctx)
-	if err != nil {
-		return zero, 0, nil, err
+// ReadResponse does one read for Poll with a generated WithResponse method. A body that
+// does not decode comes back as an *api.DecodeError, which keeps the status and body, so
+// Poll ends the wait on a malformed 200 instead of retrying it.
+func ReadResponse[R api.Responder](ctx context.Context, call func(context.Context) (R, error)) (R, int, []byte, error) {
+	res, err := call(ctx)
+	if decodeErr, ok := errors.AsType[*api.DecodeError](err); ok {
+		return res, decodeErr.StatusCode, decodeErr.Body, err
 	}
-	body, err := io.ReadAll(res.Body)
-	_ = res.Body.Close()
 	if err != nil {
-		return zero, 0, nil, err
+		return res, 0, nil, err
 	}
-	res.Body = io.NopCloser(bytes.NewReader(body))
-	parsed, err := parse(res)
-	if err != nil {
-		return zero, res.StatusCode, body, err
-	}
-	return parsed, res.StatusCode, body, nil
+	base := res.Base()
+	return res, base.StatusCode(), base.Body, nil
 }

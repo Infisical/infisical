@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { ClientClosedRequestError } from "@app/lib/errors";
+import { BadRequestError, ClientClosedRequestError } from "@app/lib/errors";
 
 import { fnSecretsFromImports, fnSecretsV2FromImports } from "./secret-import-fns";
 
@@ -71,6 +71,29 @@ describe("fnSecretsV2FromImports", () => {
     expect(imports[0].secrets.map((s) => s.secretValue)).toEqual(["expanded-A", "expanded-B"]);
   });
 
+  it("reports the rows each level loads before decrypting them", async () => {
+    const decryptor = vi.fn((value?: Buffer | null) => value?.toString() ?? "");
+    const reported: number[] = [];
+    const { args } = makeArgs({ decryptor, onSecretsLoaded: (count) => reported.push(count) });
+
+    await fnSecretsV2FromImports(args);
+
+    expect(reported).toEqual([2]);
+  });
+
+  it("decrypts nothing when the loaded rows are refused", async () => {
+    const decryptor = vi.fn((value?: Buffer | null) => value?.toString() ?? "");
+    const { args } = makeArgs({
+      decryptor,
+      onSecretsLoaded: () => {
+        throw new Error("refused");
+      }
+    });
+
+    await expect(fnSecretsV2FromImports(args)).rejects.toThrow("refused");
+    expect(decryptor).not.toHaveBeenCalled();
+  });
+
   it("stops before reading any import when the client already disconnected", async () => {
     const controller = new AbortController();
     controller.abort();
@@ -109,6 +132,18 @@ describe("fnSecretsV2FromImports", () => {
     });
 
     await expect(fnSecretsV2FromImports(args)).rejects.toBeInstanceOf(ClientClosedRequestError);
+  });
+
+  it("fails instead of returning the unexpanded value of a secret too large to expand", async () => {
+    const tooLarge = new BadRequestError({ name: "SecretReferenceExpansionTooLarge", message: "too large" });
+    const { args } = makeArgs({
+      expandSecretReferences: async ({ secretKey }) => {
+        if (secretKey === "B") throw tooLarge;
+        return `expanded-${secretKey}`;
+      }
+    });
+
+    await expect(fnSecretsV2FromImports(args)).rejects.toBe(tooLarge);
   });
 
   it("keeps other expansion failures non-fatal", async () => {
@@ -192,5 +227,37 @@ describe("fnSecretsFromImports", () => {
     await fnSecretsFromImports(args);
 
     expect(findByManySecretPath).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports the running total of rows after each level loads", async () => {
+    const { args, rootImport, find, findByFolderIds } = makeLegacyArgs();
+    find
+      .mockResolvedValueOnce([
+        { id: "A", folderId: "shared-folder" },
+        { id: "B", folderId: "shared-folder" }
+      ])
+      .mockResolvedValueOnce([{ id: "C", folderId: "shared-folder" }]);
+    findByFolderIds.mockResolvedValueOnce([
+      { ...rootImport, id: "deeper-import", folderId: "shared-folder", importPath: "/deeper" }
+    ] as Awaited<ReturnType<LegacyArgs["secretImportDAL"]["findByFolderIds"]>>);
+    const reported: number[] = [];
+
+    await fnSecretsFromImports({ ...args, onSecretsLoaded: (count) => reported.push(count) });
+
+    expect(reported).toEqual([2, 3]);
+  });
+
+  it("loads no deeper level when the loaded rows are refused", async () => {
+    const { args, findByFolderIds } = makeLegacyArgs();
+
+    await expect(
+      fnSecretsFromImports({
+        ...args,
+        onSecretsLoaded: () => {
+          throw new Error("refused");
+        }
+      })
+    ).rejects.toThrow("refused");
+    expect(findByFolderIds).not.toHaveBeenCalled();
   });
 });

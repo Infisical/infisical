@@ -1,4 +1,5 @@
 import path from "path";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import { BaseSequencer, type TestSpecification } from "vitest/node";
 
@@ -24,7 +25,22 @@ class PathSequencer extends BaseSequencer {
   }
 }
 
+// Vitest loads the test environment (and the server it imports) through a plain Vite module runner that, unlike the
+// one for test files, does not provide CommonJS globals. src/ reads files relative to __dirname at runtime (the
+// OpenAPI spec, the license key, the disposable email list), so define it from import.meta for that environment only:
+// test files already get it, and a second declaration there is a syntax error.
+const environmentCjsDirname = (): Plugin => ({
+  name: "e2e-environment-cjs-dirname",
+  transform(code, id) {
+    if (this.environment.name !== "__vitest__" || id.includes("/node_modules/") || !/\b__dirname\b/.test(code)) {
+      return null;
+    }
+    return { code: `const __dirname = import.meta.dirname; ${code}`, map: null };
+  }
+});
+
 export default defineConfig({
+  plugins: [environmentCjsDirname()],
   test: {
     globals: true,
     env: {
@@ -37,16 +53,15 @@ export default defineConfig({
     environment: "./e2e-test/vitest-environment-knex.ts",
     include: ["./e2e-test/**/*.spec.ts"],
     // Runs per test file, after the environment is up — see each file for why.
-    setupFiles: ["./e2e-test/setup/reset-shared-org-flags.ts", "./e2e-test/setup/reset-fakes.ts"],
+    setupFiles: [
+      "./e2e-test/setup/await-test-server.ts",
+      "./e2e-test/setup/reset-shared-org-flags.ts",
+      "./e2e-test/setup/reset-fakes.ts"
+    ],
     sequence: { sequencer: PathSequencer },
     pool: "forks",
-    poolOptions: {
-      forks: {
-        singleFork: true,
-        minForks: 1,
-        maxForks: 1
-      }
-    },
+    maxWorkers: 1,
+    isolate: false,
     fileParallelism: false,
 
     // The AWS IAM user secret rotation provider and the AWS app connection are replaced by fakes
@@ -56,14 +71,17 @@ export default defineConfig({
     //
     // Entries match the *import specifier*, which is what keeps this surgical rather than
     // sweeping: "./aws-iam-user-secret/aws-iam-user-secret-rotation-fns" is imported only by
-    // secret-rotation-v2-service.ts, and "./aws-connection-fns" only by aws/index.ts. The
-    // full-path entry covers the twelve modules that import the connection functions directly,
-    // of which secret-sync-maps.ts matters here: it calls getAwsAccountId on every sync
-    // creation, which would otherwise be a real STS request that fails slowly and silently.
+    // secret-rotation-v2-service.ts. The AWS client entry matches "./aws/client" (registry) and "./clients/aws/client"
+    // (module.ts) but not the lookups' "./client", which would swap every provider's client. Without it, every sync
+    // create calls real STS via AwsClient.getAccountId and fails slowly and silently.
     //
     // An ordered array rather than an object so the exact @app/… entry is matched before the
     // generic "@app" prefix alias in resolve.alias below.
     alias: [
+      // Vite resolves a bare built-in name through node_modules before treating it as a built-in, so with the npm
+      // polyfills installed as transitive dependencies, `import { EventEmitter } from "events"` would load the
+      // CommonJS polyfill, which has no named EventEmitter export, and every spec would fail to start.
+      { find: /^(buffer|events|process|punycode|string_decoder)$/, replacement: "node:$1" },
       {
         find: /^\.\/default-features$/,
         replacement: path.resolve(__dirname, "./e2e-test/fakes/default-features")
@@ -73,12 +91,8 @@ export default defineConfig({
         replacement: path.resolve(__dirname, "./e2e-test/fakes/aws-iam-user-secret-rotation-fns")
       },
       {
-        find: /^@app\/services\/app-connection\/aws\/aws-connection-fns$/,
-        replacement: path.resolve(__dirname, "./e2e-test/fakes/aws-connection-fns")
-      },
-      {
-        find: "./aws-connection-fns",
-        replacement: path.resolve(__dirname, "./e2e-test/fakes/aws-connection-fns")
+        find: /^\.\/(clients\/)?aws\/client$/,
+        replacement: path.resolve(__dirname, "./e2e-test/fakes/aws-client")
       },
       {
         find: /^@app\/lib\/aws\/s3$/,
@@ -90,11 +104,15 @@ export default defineConfig({
         find: /^@app\/services\/object-storage\/object-storage-default-fns$/,
         replacement: path.resolve(__dirname, "./e2e-test/fakes/object-storage-default-fns")
       },
-      // Pass-through wrapper that hands a spec the real job, to run on demand. Only
-      // server/routes/index.ts imports this specifier.
+      // Pass-through wrappers that hand a spec the real job, to run on demand. Only
+      // server/routes/index.ts imports either specifier.
       {
         find: /^@app\/services\/reminder\/reminder-queue$/,
         replacement: path.resolve(__dirname, "./e2e-test/fakes/reminder-queue")
+      },
+      {
+        find: /^@app\/services\/certificate-v3\/certificate-v3-queue$/,
+        replacement: path.resolve(__dirname, "./e2e-test/fakes/certificate-v3-queue")
       },
       // Records the secret events so specs can read them, and lets a spec deliver pending events on demand. Only
       // domains.ts imports this specifier.
@@ -111,7 +129,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      "@app": path.resolve(__dirname, "./src")
+      "@app": path.resolve(__dirname, "./src"),
+      "e2e-test": path.resolve(__dirname, "./e2e-test")
     }
   }
 });

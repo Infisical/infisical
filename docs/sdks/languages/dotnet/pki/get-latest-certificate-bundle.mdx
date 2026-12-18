@@ -1,0 +1,71 @@
+---
+title: "Get the latest certificate bundle"
+description: "Fetch a PKI subscriber's latest certificate with the .NET SDK."
+---
+
+<Warning>
+  PKI subscribers are being removed on December 15, 2026. Until the .NET SDK supports
+  [certificate applications](/documentation/platform/pki/applications/overview), issue certificates
+  by calling the [application API
+  endpoints](/documentation/platform/pki/applications/enrollment-methods/api) directly. Certificates
+  you've already issued stay valid.
+</Warning>
+
+`client.Pki().Subscribers().RetrieveLatestCertificateBundleAsync()` fetches the newest certificate of a PKI subscriber that hasn't expired or been revoked, with its chain and private key.
+
+## Parameters
+
+<ResponseField name="options" type="RetrieveLatestCertificateBundleOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="SubscriberName" type="string" required>
+      The name of the subscriber.
+    </ResponseField>
+    <ResponseField name="ProjectId" type="string" required>
+      The ID of the Certificate Management project that the subscriber is in.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="bundle" type="CertificateBundle">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="Certificate" type="string">
+      The certificate, in PEM format.
+    </ResponseField>
+    <ResponseField name="CertificateChain" type="string">
+      The certificate's chain, in PEM format, or `null` if the certificate has no chain.
+    </ResponseField>
+    <ResponseField name="PrivateKey" type="string">
+      The certificate's private key, in PEM format.
+    </ResponseField>
+    <ResponseField name="SerialNumber" type="string">
+      The certificate's serial number.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```csharp Basic
+CertificateBundle bundle = await client.Pki().Subscribers().RetrieveLatestCertificateBundleAsync(new RetrieveLatestCertificateBundleOptions
+{
+    SubscriberName = "<subscriber-name>",
+    ProjectId = "<project-id>",
+});
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "Certificate": "-----BEGIN CERTIFICATE-----\nMIIC...\n-----END CERTIFICATE-----",
+  "CertificateChain": "-----BEGIN CERTIFICATE-----\nMIIB...\n-----END CERTIFICATE-----",
+  "PrivateKey": "-----BEGIN PRIVATE KEY-----\nMIIE...\n-----END PRIVATE KEY-----",
+  "SerialNumber": "4f:1a:9c:2e:7b:30:d5:88"
+}
+```
+
+</ResponseExample>

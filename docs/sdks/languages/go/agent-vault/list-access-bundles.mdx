@@ -1,0 +1,117 @@
+---
+title: "List access bundles"
+description: "List Agent Vault access bundles with the Go SDK."
+---
+
+`client.AgentVault().AccessBundles().List()` lists the [access bundles](/documentation/platform/agent-vault/access-bundles) in an Agent Vault project. If the client logs in as a member, `List` returns only the access bundles granted to the member.
+
+If you set `OnBehalfOf`, the client must log in as a machine identity with a [delegation](/documentation/platform/agent-vault/sessions-on-behalf-of-users#set-up-a-delegation) that covers the user. `List` then returns only the access bundles that both the user and the machine identity can use, and `RequiresSetup` and `ServicesRequiringSetup` refer to the user's personal values. You can't combine `OnBehalfOf` with `Granted`.
+
+## Parameters
+
+<ResponseField name="options" type="infisical.AgentVaultListAccessBundlesOptions" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="ProjectID" type="string" required>
+      The ID of the [Agent Vault project](/documentation/platform/agent-vault/projects#find-the-project-id) to list access bundles from.
+    </ResponseField>
+    <ResponseField name="Search" type="string">
+      Text to find in access bundle names and descriptions.
+    </ResponseField>
+    <ResponseField name="RequiresSetup" type="*bool">
+      `true` to list only the access bundles with services that still need your [personal values](/documentation/platform/agent-vault/access-bundles#set-up-your-personal-values), or `false` to list the rest. Defaults to listing both.
+    </ResponseField>
+    <ResponseField name="Granted" type="*bool">
+      `true` to list only the access bundles granted to you directly or through a group, or `false` to list the ones you can use only because you're an admin. Defaults to listing both.
+    </ResponseField>
+    <ResponseField name="OnBehalfOf" type="*infisical.AgentVaultOnBehalfOf">
+      A user, to list the access bundles that a session on behalf of the user could use. Set `UserEmail` or `UserID`, not both, or `List` returns an error.
+      <Expandable title="properties">
+        <ResponseField name="UserEmail" type="string">
+          The user's email address.
+        </ResponseField>
+        <ResponseField name="UserID" type="string">
+          The user's ID.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="OrderBy" type="string" default="createdAt">
+      The field to sort the access bundles by, `name`, `serviceCount`, or `createdAt`.
+    </ResponseField>
+    <ResponseField name="OrderDirection" type="infisical.AgentVaultOrderDirection" default="AgentVaultOrderDirectionDesc">
+      The direction to sort in, `AgentVaultOrderDirectionAsc` or `AgentVaultOrderDirectionDesc`.
+    </ResponseField>
+    <ResponseField name="Limit" type="int" default="20">
+      The maximum number of access bundles to return, from 1 to 100.
+    </ResponseField>
+    <ResponseField name="Offset" type="int" default="0">
+      The number of access bundles to skip.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Returns
+
+<ResponseField name="result" type="infisical.AgentVaultListAccessBundlesResult">
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="AccessBundles" type="[]infisical.AgentVaultAccessBundleSummary">
+      The matching access bundles, up to `Limit` of them. In each access bundle, `ServicesRequiringSetup` lists the services that still need your personal values.
+    </ResponseField>
+    <ResponseField name="TotalCount" type="int">
+      The total number of matching access bundles.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<RequestExample>
+
+```go Basic
+result, err := client.AgentVault().AccessBundles().List(infisical.AgentVaultListAccessBundlesOptions{
+	ProjectID: "<project-id>",
+})
+```
+
+```go With filters
+result, err := client.AgentVault().AccessBundles().List(infisical.AgentVaultListAccessBundlesOptions{
+	ProjectID:      "<project-id>",
+	Search:         "release",
+	RequiresSetup:  infisical.BoolPtr(false),
+	Granted:        infisical.BoolPtr(true),
+	OrderBy:        "name",
+	OrderDirection: infisical.AgentVaultOrderDirectionAsc,
+	Limit:          20,
+	Offset:         0,
+})
+```
+
+```go On behalf of a user
+result, err := client.AgentVault().AccessBundles().List(infisical.AgentVaultListAccessBundlesOptions{
+	ProjectID:     "<project-id>",
+	OnBehalfOf:    &infisical.AgentVaultOnBehalfOf{UserEmail: "<user-email>"},
+	RequiresSetup: infisical.BoolPtr(false),
+})
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Response
+{
+  "accessBundles": [
+    {
+      "id": "e5f6a7b8-c9d0-4e1f-2a3b-4c5d6e7f8a9b",
+      "name": "release",
+      "description": "Release and deploy tools",
+      "serviceCount": 2,
+      "memberCount": 4,
+      "hostPatterns": ["api.github.com", "registry.npmjs.org"],
+      "servicesRequiringSetup": [],
+      "createdAt": "2026-11-18T14:22:10Z",
+      "updatedAt": "2026-11-25T09:41:37Z"
+    }
+  ],
+  "totalCount": 1
+}
+```
+
+</ResponseExample>

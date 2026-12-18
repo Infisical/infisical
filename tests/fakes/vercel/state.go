@@ -44,4 +44,7 @@ type Env struct {
 	GitBranch            string   `json:"gitBranch,omitempty"`
 	CreatedAt            int64    `json:"createdAt"`
 	UpdatedAt            int64    `json:"updatedAt"`
+	// ConfigurationID is set on a record created through a Vercel integration, such as
+	// Infisical's old Vercel Marketplace integration.
+	ConfigurationID string `json:"configurationId,omitempty"`
 }

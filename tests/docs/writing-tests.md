@@ -47,11 +47,14 @@ func TestSecret_Create(t *testing.T) {
 | `harness.Isolated` | the package's own Postgres, Redis, and Infisical | the test writes instance-wide state: super-admin config, login methods, encryption strategy, run modes |
 
 `Isolated` costs a full boot per package, so an `Isolated` package lives under
-`suitesisolated/`, where `make test-isolated` and CI run one package at a time after the
-shared suites; a layout test in `harness/` fails a misplaced one. Containers the test talks to through Infisical,
+`suitesisolated/`, where `make test-isolated` and CI's isolated jobs run one package at a
+time; a layout test in `harness/` fails a misplaced one. Containers the test talks to through Infisical,
 such as a rotation target database, are added with `harness.WithInfra(...)`. Instance-wide
 environment, such as `RELAY_AUTH_SECRET`, is set with `harness.WithInfisicalEnv(k, v)`,
-which only an `Isolated` package may use.
+which only an `Isolated` package may use. `harness.WithClickHouse()`, also `Isolated` only, adds a ClickHouse and has
+the instance store audit logs there instead of Postgres. Keep an `Isolated` package's directory name short: it is
+part of the instance's hostname (`inf-pkg-suitesisolated-<package>-infisical-<image id>`), and past the 63 characters
+a DNS label allows, every sign-in fails with a 500 because the session cookie's domain is invalid.
 
 ## Structure
 

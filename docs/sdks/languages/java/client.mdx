@@ -1,0 +1,168 @@
+---
+title: "Client and authentication"
+description: "Configure the Java SDK client and log in to Infisical."
+---
+
+Every call to Infisical goes through an `InfisicalSdk` client. You create the client once, log it in as a [machine identity](/documentation/platform/identities/machine-identities), and then use it for every request.
+
+## Create a client
+
+Build the client's configuration with `SdkConfig.Builder`, and pass the URL of your Infisical instance to `withSiteUrl`. If you use the US region of Infisical Cloud, you can leave `withSiteUrl` out.
+
+<CodeGroup>
+```java US Cloud
+import com.infisical.sdk.InfisicalSdk;
+import com.infisical.sdk.config.SdkConfig;
+
+InfisicalSdk sdk = new InfisicalSdk(new SdkConfig.Builder().build());
+```
+
+```java EU Cloud
+import com.infisical.sdk.InfisicalSdk;
+import com.infisical.sdk.config.SdkConfig;
+
+InfisicalSdk sdk = new InfisicalSdk(
+    new SdkConfig.Builder()
+        .withSiteUrl("https://eu.infisical.com")
+        .build());
+```
+
+```java Self-hosted
+import com.infisical.sdk.InfisicalSdk;
+import com.infisical.sdk.config.SdkConfig;
+
+InfisicalSdk sdk = new InfisicalSdk(
+    new SdkConfig.Builder()
+        .withSiteUrl("<your-instance-url>")
+        .build());
+```
+</CodeGroup>
+
+**Parameters:**
+
+<ResponseField name="siteUrl" type="String" default="https://app.infisical.com">
+  The URL of your Infisical instance, passed to `withSiteUrl`. Include `https://`, because the SDK adds `http://` to a URL without a scheme.
+</ResponseField>
+
+## Log in
+
+The client logs in with one of the machine identity's [authentication methods](/documentation/platform/identities/machine-identities#authentication-methods). After the client logs in, it sends the access token it got with every request. `sdk.Folders()` and `sdk.Projects()` return `null` until the client logs in.
+
+The client doesn't renew its access token. If your application runs longer than the token lasts, log in again before the token expires.
+
+### Universal Auth
+
+Log in with the client ID and client secret of the machine identity's [Universal Auth](/documentation/platform/identities/universal-auth) method.
+
+```java
+sdk.Auth().UniversalAuthLogin("<client-id>", "<client-secret>");
+```
+
+**Parameters:**
+
+<ResponseField name="clientId" type="String" required>
+  The machine identity's client ID.
+</ResponseField>
+
+<ResponseField name="clientSecret" type="String" required>
+  The machine identity's client secret.
+</ResponseField>
+
+### AWS auth
+
+Log in with the AWS IAM role of the EC2 instance that the application runs on, through the machine identity's [AWS Auth](/documentation/platform/identities/aws-auth) method. The SDK gets the credentials from the instance profile.
+
+AWS auth needs the `auth` module of the AWS SDK for Java, which the Infisical SDK doesn't install for you. Add it to your build file:
+
+<CodeGroup>
+```xml Maven
+<dependency>
+    <groupId>software.amazon.awssdk</groupId>
+    <artifactId>auth</artifactId>
+    <version>2.34.8</version>
+</dependency>
+```
+
+```groovy Gradle
+implementation group: 'software.amazon.awssdk', name: 'auth', version: '2.34.8'
+```
+</CodeGroup>
+
+Then log in:
+
+```java
+sdk.Auth().AwsAuthLogin("<machine-identity-id>");
+```
+
+**Parameters:**
+
+<ResponseField name="identityId" type="String" required>
+  The ID of the machine identity.
+</ResponseField>
+
+To log in with other AWS credentials, sign the login request with `AwsAuthProvider` and pass the result to `AwsAuthLogin`:
+
+```java
+import com.infisical.sdk.auth.AwsAuthProvider;
+import software.amazon.awssdk.auth.credentials.AwsSessionCredentials;
+
+AwsSessionCredentials credentials = AwsSessionCredentials.create("<access-key-id>", "<secret-access-key>", "<session-token>");
+
+sdk.Auth().AwsAuthLogin(
+    AwsAuthProvider.defaultProvider()
+        .fromCredentials("<aws-region>", credentials, credentials.sessionToken())
+        .toLoginInput("<machine-identity-id>"));
+```
+
+### LDAP auth
+
+Log in with the credentials of an LDAP user, through the machine identity's [LDAP Auth](/documentation/platform/identities/ldap-auth/general) method.
+
+```java
+import com.infisical.sdk.models.LdapAuthLoginInput;
+
+sdk.Auth().LdapAuthLogin(
+    LdapAuthLoginInput.builder()
+        .identityId("<machine-identity-id>")
+        .username("<username>")
+        .password("<password>")
+        .build());
+```
+
+**Parameters:**
+
+<ResponseField name="input" type="LdapAuthLoginInput" required>
+  <Expandable title="properties" defaultOpen>
+    <ResponseField name="identityId" type="String" required>
+      The ID of the machine identity.
+    </ResponseField>
+    <ResponseField name="username" type="String" required>
+      The LDAP user's username.
+    </ResponseField>
+    <ResponseField name="password" type="String" required>
+      The LDAP user's password.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Access token
+
+If you already have an access token for a machine identity, set it on the client instead of logging in.
+
+```java
+sdk.Auth().SetAccessToken("<access-token>");
+```
+
+## Revoke the access token
+
+When your application no longer needs the access token, revoke it so that no one else can use it.
+
+```java
+sdk.Auth().RevokeToken();
+```
+
+To revoke a different access token, pass it to `RevokeToken`:
+
+```java
+sdk.Auth().RevokeToken("<access-token>");
+```
