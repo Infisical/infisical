@@ -1,6 +1,4 @@
-import { EventModificationType } from "@app/domains/platform/events/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
-import { TEventEmitter } from "@app/lib/knex/event-emitter";
 
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
 import { TSecretImportDALFactory } from "../secret-import/secret-import-dal";
@@ -24,15 +22,6 @@ export type TPinnedImportSource = {
   secretPath: string;
 };
 
-export type TFnEmitPinnedImportModified = {
-  eventEmitter: TEventEmitter;
-  secretImportId: string;
-  projectId: string;
-  environment: string;
-  secretPath: string;
-  modificationType: EventModificationType;
-};
-
 export type TFnAssertPinnedImportNotCyclic = {
   folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath">;
   secretImportDAL: Pick<TSecretImportDALFactory, "findOne">;
@@ -44,8 +33,10 @@ export type TFnAssertPinnedImportNotCyclic = {
 export type TFnResolveSourcePins = {
   secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestSharedVersionsByFolderId">;
   secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "findPinsByImportFolderId">;
-  sourceFolderId: string;
+  sourceFolderId?: string;
 };
+
+export type TSourcePin = { secretId: string; secretVersionId: string; version: number };
 
 export type TFnPinSourceVersions = {
   folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath">;
@@ -59,13 +50,9 @@ export type TFnPinSourceVersions = {
 export type TPinnedImportSourcePath = { envId: string; secretPath: string };
 
 export type TFnReconcileImportPins = {
-  secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestSharedVersionsByFolderId">;
-  secretImportVersionDAL: Pick<
-    TSecretImportVersionDALFactory,
-    "findPinsByImportFolderId" | "upsertNewerPins" | "find" | "delete"
-  >;
+  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "upsertNewerPins" | "find" | "delete">;
   secretImportId: string;
-  sourceFolderId: string;
+  sourcePins: TSourcePin[];
 };
 
 export type TReconcileImportPinsResult = {

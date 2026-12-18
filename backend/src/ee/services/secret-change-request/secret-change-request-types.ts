@@ -441,6 +441,7 @@ export type TSecretChangeRequestServiceFactoryDep = {
     | "primaryNode"
     | "insertImportVersions"
     | "findImportVersionsBySecretChangeIds"
+    | "findImportVersionSummariesBySecretChangeIds"
     | "findOpenBySecretImportId"
   >;
   secretImportDAL: Pick<TSecretImportDALFactory, "findOne" | "updateById">;

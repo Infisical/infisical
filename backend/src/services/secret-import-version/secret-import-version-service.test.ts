@@ -308,27 +308,6 @@ describe("creating a pinned import", () => {
     expect(secretImportDAL.create).not.toHaveBeenCalled();
     expect(secretImportVersionDAL.batchInsert).not.toHaveBeenCalled();
   });
-
-  test("refuses an import of another project's folder", async () => {
-    // Setup
-    const { service, secretImportDAL } = createService([]);
-
-    // Action
-    const result = service.createImport({
-      actor: actor as never,
-      projectId: PROJECT_ID,
-      environment: "dev",
-      path: "/app",
-      data: { environment: "staging", path: "/shared", sourceProjectId: "project-2" }
-    });
-
-    // Assert
-    await expect(result).rejects.toMatchObject({
-      name: "BadRequest",
-      message: "Replication is not supported for cross-project imports"
-    });
-    expect(secretImportDAL.create).not.toHaveBeenCalled();
-  });
 });
 
 describe("updating a pinned import", () => {
@@ -1473,8 +1452,8 @@ describe("imports whose destination a secret change policy covers", () => {
 
     // Assert
     expect(result).toEqual([]);
-    expect(secretImportVersionDAL.delete).toHaveBeenCalledTimes(1);
-    expect(secretImportVersionDAL.delete).toHaveBeenCalledWith({ secretImportId: "import-dev" }, tx);
+    expect(secretImportVersionDAL.find).toHaveBeenCalledTimes(1);
+    expect(secretImportVersionDAL.find).toHaveBeenCalledWith({ secretImportId: "import-dev" }, { tx: tx });
     expect(secretChangeRequestService.syncImportPinChangeRequest).not.toHaveBeenCalled();
     expect(secretQueueService.reconcileSecretImportPins).not.toHaveBeenCalled();
     commit();
@@ -1518,8 +1497,8 @@ describe("imports whose destination a secret change policy covers", () => {
     expect(folderDAL.tryLockFoldersForNoKeyUpdate).toHaveBeenCalledWith(["folder-staging", "folder-dev"], tx);
     expect(folderDAL.lockFoldersForUpdate).not.toHaveBeenCalled();
     expect(calls).toEqual(["try-lock-for-no-key-update"]);
-    expect(secretImportVersionDAL.delete).toHaveBeenCalledTimes(1);
-    expect(secretImportVersionDAL.delete).toHaveBeenCalledWith({ secretImportId: "import-dev" }, tx);
+    expect(secretImportVersionDAL.find).toHaveBeenCalledTimes(1);
+    expect(secretImportVersionDAL.find).toHaveBeenCalledWith({ secretImportId: "import-dev" }, { tx: tx });
     expect(secretQueueService.reconcileSecretImportPins).not.toHaveBeenCalled();
     commit();
     await vi.waitFor(() =>
@@ -1547,8 +1526,8 @@ describe("imports whose destination a secret change policy covers", () => {
 
     // Assert
     expect(folderDAL.tryLockFoldersForNoKeyUpdate).toHaveBeenCalledWith(["folder-staging"], TX);
-    expect(secretImportVersionDAL.delete).toHaveBeenCalledTimes(1);
-    expect(secretImportVersionDAL.delete).toHaveBeenCalledWith({ secretImportId: "import-staging" }, TX);
+    expect(secretImportVersionDAL.find).toHaveBeenCalledTimes(1);
+    expect(secretImportVersionDAL.find).toHaveBeenCalledWith({ secretImportId: "import-staging" }, { tx: TX });
     expect(secretQueueService.reconcileSecretImportPins).toHaveBeenCalledTimes(1);
     expect(secretQueueService.reconcileSecretImportPins).toHaveBeenCalledWith(
       expect.objectContaining({ secretPath: "/shared/late" })

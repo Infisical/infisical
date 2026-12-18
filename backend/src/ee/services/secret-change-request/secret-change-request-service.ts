@@ -505,7 +505,6 @@ export const secretChangeRequestServiceFactory = ({
     auditLogService,
     secretQueueService,
     writeSecretChangeRequest: $writeSecretChangeRequest,
-    findSecretChangeRequestOrThrow: $findSecretChangeRequestOrThrow,
     runSecretChangeRequestSideEffects
   });
 

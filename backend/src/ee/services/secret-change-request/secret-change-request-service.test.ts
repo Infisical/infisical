@@ -343,6 +343,7 @@ const buildService = ({
       primaryNode: vi.fn().mockReturnValue(PRIMARY),
       insertImportVersions: vi.fn().mockResolvedValue([]),
       findImportVersionsBySecretChangeIds: vi.fn().mockResolvedValue([]),
+      findImportVersionSummariesBySecretChangeIds: vi.fn().mockResolvedValue([]),
       findOpenBySecretImportId: vi.fn().mockResolvedValue([])
     },
     secretImportDAL: {
@@ -2601,6 +2602,7 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
     createdAt: new Date("2026-01-01"),
     updatedAt: new Date("2026-01-01"),
     secretId: "secret-a",
+    secretKey: "API_KEY",
     toVersion: {
       id: "version-a-3",
       version: 3,
@@ -2731,6 +2733,7 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
     const { service, deps } = buildService();
     deps.secretChangeRequestDAL.findOpenBySecretImportId.mockResolvedValue([OPEN_REQUEST]);
     deps.secretChangeRequestDAL.findImportVersionsBySecretChangeIds.mockResolvedValue([STORED_UPDATE_LINE]);
+    deps.secretChangeRequestDAL.findImportVersionSummariesBySecretChangeIds.mockResolvedValue([STORED_UPDATE_LINE]);
 
     const result = await sync(service);
 
@@ -2744,6 +2747,7 @@ describe("secretChangeRequest change requests for a secret import's pinned versi
     const { service, deps } = buildService();
     deps.secretChangeRequestDAL.findOpenBySecretImportId.mockResolvedValue([OPEN_REQUEST]);
     deps.secretChangeRequestDAL.findImportVersionsBySecretChangeIds.mockResolvedValue([STORED_UPDATE_LINE]);
+    deps.secretChangeRequestDAL.findImportVersionSummariesBySecretChangeIds.mockResolvedValue([STORED_UPDATE_LINE]);
     const newerLine = { ...UPDATE_LINE, toSecretVersionId: "version-a-4" };
 
     const result = await sync(service, [newerLine]);

@@ -10,7 +10,7 @@ import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-
 import { TSecretVersionV2DALFactory } from "../secret-v2-bridge/secret-version-dal";
 import { TSecretQueueFactory } from "../secret/secret-queue";
 import { TSecretImportVersionDALFactory } from "./secret-import-version-dal";
-import { reconcileImportPins } from "./secret-import-version-fns";
+import { reconcileImportPins, resolveSourcePins } from "./secret-import-version-fns";
 import { TSecretImportVersionServiceFactory } from "./secret-import-version-service";
 
 type TSecretImportVersionQueueFactoryDep = {
@@ -84,9 +84,10 @@ export const secretImportVersionQueueFactory = ({
 
     const isRerun = job.attemptsStarted > 1;
 
+    const skipped = { outcome: PinReconcileOutcome.Skipped, upsertedCount: 0, deletedCount: 0 };
     const reconcileDestination = async (secretImport: (typeof pinnedImports)[number]) => {
       const [destinationFolder] = await folderDAL.findSecretPathByFolderIds(projectId, [secretImport.folderId]);
-      if (!destinationFolder) return PinReconcileOutcome.Skipped;
+      if (!destinationFolder) return skipped;
 
       const heldImports = await secretImportVersionService.findImportsHeldByChangePolicy([secretImport], {
         projectId,
@@ -96,11 +97,11 @@ export const secretImportVersionQueueFactory = ({
       if (heldImport) {
         await secretImportDAL.transaction((tx) =>
           secretImportVersionService.holdImportPinsForApproval(
-            { ...heldImport.holdDto, projectId, actor, actorId, actorOrgId: orgId },
+            { ...heldImport, secretImportId: secretImport.id, projectId, actor, actorId, actorOrgId: orgId },
             tx
           )
         );
-        return PinReconcileOutcome.Skipped;
+        return skipped;
       }
 
       const pinChanges = await secretImportDAL.transaction(async (tx) => {
@@ -117,28 +118,15 @@ export const secretImportVersionQueueFactory = ({
         }
         const currentSourceFolder = await folderDAL.findBySecretPath(projectId, environmentSlug, secretPath, tx);
         if (currentSourceFolder?.id !== sourceFolder?.id) return null;
-        if (!sourceFolder) {
-          const removedPins = await secretImportVersionDAL.delete({ secretImportId: current.id }, tx);
-          return { upsertedCount: 0, deletedCount: removedPins.length };
-        }
-        return reconcileImportPins(
-          {
-            secretVersionV2BridgeDAL,
-            secretImportVersionDAL,
-            secretImportId: current.id,
-            sourceFolderId: sourceFolder.id
-          },
+        const sourcePins = await resolveSourcePins(
+          { secretVersionV2BridgeDAL, secretImportVersionDAL, sourceFolderId: sourceFolder?.id },
           tx
         );
+        return reconcileImportPins({ secretImportVersionDAL, secretImportId: current.id, sourcePins }, tx);
       });
-      if (pinChanges === null) return PinReconcileOutcome.Skipped;
+      if (pinChanges === null) return skipped;
 
       const hasChanged = pinChanges.upsertedCount + pinChanges.deletedCount > 0;
-      if (hasChanged) {
-        logger.info(
-          `Reconciled secret import pins [jobId=${job.id}] [importId=${secretImport.id}] [projectId=${projectId}] [upsertedCount=${pinChanges.upsertedCount}] [deletedCount=${pinChanges.deletedCount}]`
-        );
-      }
       if (hasChanged || isRerun) {
         await secretQueueService.syncSecrets({
           projectId,
@@ -168,7 +156,7 @@ export const secretImportVersionQueueFactory = ({
           isReplicationSuccess: true
         });
       }
-      return hasChanged ? PinReconcileOutcome.Changed : PinReconcileOutcome.Unchanged;
+      return { outcome: hasChanged ? PinReconcileOutcome.Changed : PinReconcileOutcome.Unchanged, ...pinChanges };
     };
 
     let hasChanges = false;
@@ -176,9 +164,9 @@ export const secretImportVersionQueueFactory = ({
     /* eslint-disable no-await-in-loop */
     for (const secretImport of pinnedImports) {
       try {
-        const outcome = await reconcileDestination(secretImport);
+        const { outcome, upsertedCount, deletedCount } = await reconcileDestination(secretImport);
         logger.info(
-          `Reconciled secret import pins [jobId=${job.id}] [importId=${secretImport.id}] [projectId=${projectId}] [environment=${environmentSlug}] [secretPath=${secretPath}] [outcome=${outcome}]`
+          `Reconciled secret import pins [jobId=${job.id}] [importId=${secretImport.id}] [projectId=${projectId}] [environment=${environmentSlug}] [secretPath=${secretPath}] [outcome=${outcome}] [upsertedCount=${upsertedCount}] [deletedCount=${deletedCount}]`
         );
         if (outcome === PinReconcileOutcome.Changed) hasChanges = true;
       } catch (error) {

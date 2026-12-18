@@ -13,6 +13,20 @@ export const parsePathFromReplicatedPath = (secretPath: string) => {
   return secretPath.slice(0, i);
 };
 
+type TImportChangeRequest = {
+  isReplicated?: boolean;
+  secretImportId?: string | null;
+  secretPath?: string;
+};
+
+export const isImportChangeRequest = (request?: TImportChangeRequest) =>
+  Boolean(request?.isReplicated || request?.secretImportId);
+
+export const getImportRequestDestinationPath = (request?: TImportChangeRequest) =>
+  request?.secretImportId
+    ? request.secretPath || ""
+    : parsePathFromReplicatedPath(request?.secretPath || "");
+
 export const camelCaseToSpaces = (input: string) => {
   return input.replace(/([a-z])([A-Z])/g, "$1 $2");
 };

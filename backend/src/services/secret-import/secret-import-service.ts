@@ -22,7 +22,7 @@ import { unique } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
 import { requestMemoize } from "@app/lib/request-context/request-memoizer";
-import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
+import { getResourceLimits } from "@app/lib/resource-limits";
 
 import { TOrgDALFactory } from "../org/org-dal";
 import { TProjectBotServiceFactory } from "../project-bot/project-bot-service";
@@ -39,10 +39,11 @@ import { TSecretDALFactory } from "../secret/secret-dal";
 import { decryptSecretRaw } from "../secret/secret-fns";
 import { TSecretQueueFactory } from "../secret/secret-queue";
 import { TSecretImportDALFactory } from "./secret-import-dal";
-import { SecretImportModifiedEventV1 } from "./secret-import-events";
 import {
+  assertImportsPerFolderWithinLimit,
   assertSourceNotImported,
   countImportedSecrets,
+  emitSecretImportModified,
   fnSecretsFromImports,
   fnSecretsV2FromImports,
   getImportedSecretsSizeKey
@@ -158,13 +159,6 @@ export const secretImportServiceFactory = ({
 
     return imports.map((imp) => ({ ...imp, isAccessRevoked: revokedIds.has(imp.id) }));
   };
-
-  const $emitImportModified = (
-    secretImportId: string,
-    scope: { projectId: string; environment: string; secretPath: string },
-    modificationType: EventModificationType,
-    tx: Knex
-  ) => eventEmitter.emit([SecretImportModifiedEventV1.build({ secretImportId, ...scope, modificationType })], tx);
 
   // a rename can carry the folder under a policy between the request's first read and the write. renames lock every
   // folder they move, so locking this one orders the two, and the path read after the lock is where the import lands.
@@ -306,14 +300,11 @@ export const secretImportServiceFactory = ({
         },
         tx
       );
-      if (resourceLimits.max(ResourceLimit.ImportsPerFolder) !== null) {
-        resourceLimits.assertWithin({
-          limit: ResourceLimit.ImportsPerFolder,
-          used: await secretImportDAL.countByFolderId(folder.id, tx),
-          describe: (max) =>
-            `Folder '${secretPath}' already has the maximum of ${max} secret imports. Remove imports you no longer use before adding another.`
-        });
-      }
+      await assertImportsPerFolderWithinLimit(
+        { resourceLimits, secretImportDAL },
+        { folderId: folder.id, folderPath: secretPath },
+        tx
+      );
       if (!isCrossProjectImport) {
         await $assertDirectImportAllowedInFolder(projectId, environment, folder.id, tx);
       }
@@ -330,10 +321,15 @@ export const secretImportServiceFactory = ({
         tx
       );
 
-      await $emitImportModified(
-        doc.id,
-        { projectId, environment, secretPath: folder.path },
-        EventModificationType.Created,
+      await emitSecretImportModified(
+        eventEmitter,
+        {
+          secretImportId: doc.id,
+          projectId,
+          environment,
+          secretPath: folder.path,
+          modificationType: EventModificationType.Created
+        },
         tx
       );
       return doc;
@@ -538,10 +534,15 @@ export const secretImportServiceFactory = ({
         tx
       );
 
-      await $emitImportModified(
-        doc.id,
-        { projectId, environment, secretPath: folder.path },
-        EventModificationType.Updated,
+      await emitSecretImportModified(
+        eventEmitter,
+        {
+          secretImportId: doc.id,
+          projectId,
+          environment,
+          secretPath: folder.path,
+          modificationType: EventModificationType.Updated
+        },
         tx
       );
       return doc;
@@ -606,10 +607,15 @@ export const secretImportServiceFactory = ({
         await secretImportDAL.updateAllPosition(folder.id, doc.position, -1, 1, tx);
       }
 
-      await $emitImportModified(
-        doc.id,
-        { projectId, environment, secretPath: folder.path },
-        EventModificationType.Deleted,
+      await emitSecretImportModified(
+        eventEmitter,
+        {
+          secretImportId: doc.id,
+          projectId,
+          environment,
+          secretPath: folder.path,
+          modificationType: EventModificationType.Deleted
+        },
         tx
       );
 
@@ -1123,15 +1129,17 @@ export const secretImportServiceFactory = ({
     hasNestedImports.forEach((isNested, idx) => {
       if (isNested) countableSourceFolderIds[idx] = undefined;
     });
-    const pinnedCounts = await secretImportVersionDAL.countPinnedKeysNotInDestination(
-      imports.flatMap((imp, idx) => (imp.isPinned && countableSourceFolderIds[idx] ? [imp.id] : []))
-    );
-    const pinnedCountByImportId = new Map(pinnedCounts.map(({ secretImportId, count }) => [secretImportId, count]));
     const countPairs = imports.flatMap((imp, idx) => {
       const sourceFolderId = countableSourceFolderIds[idx];
       return sourceFolderId && !imp.isPinned ? [{ sourceFolderId, destinationFolderId: imp.folderId }] : [];
     });
-    const counts = await secretV2BridgeDAL.countKeysNotInFolder(countPairs);
+    const [pinnedCounts, counts] = await Promise.all([
+      secretImportVersionDAL.countPinnedKeysNotInDestination(
+        imports.flatMap((imp, idx) => (imp.isPinned && countableSourceFolderIds[idx] ? [imp.id] : []))
+      ),
+      secretV2BridgeDAL.countKeysNotInFolder(countPairs)
+    ]);
+    const pinnedCountByImportId = new Map(pinnedCounts.map(({ secretImportId, count }) => [secretImportId, count]));
     const countByPair = new Map(
       counts.map(({ sourceFolderId, destinationFolderId, count }) => [
         `${sourceFolderId}:${destinationFolderId}`,

@@ -565,49 +565,29 @@ export const secretFolderDALFactory = (db: TDbClient) => {
     }
   };
 
-  const lockFoldersForNoKeyUpdate = async (folderIds: string[], tx: Knex) => {
+  const $lockFolders = async (
+    folderIds: string[],
+    tx: Knex,
+    { mode, skipLocked, name }: { mode: "noKeyUpdate" | "share"; skipLocked: boolean; name: string }
+  ) => {
     if (!folderIds.length) return [];
     try {
-      const folders = await tx(TableName.SecretFolder)
-        .whereIn("id", folderIds)
-        .orderBy("id")
-        .forNoKeyUpdate()
-        .select(selectAllTableCols(TableName.SecretFolder));
-      return folders;
+      const query = tx(TableName.SecretFolder).whereIn("id", folderIds).orderBy("id");
+      const locked = mode === "share" ? query.forShare() : query.forNoKeyUpdate();
+      return await (skipLocked ? locked.skipLocked() : locked).select(selectAllTableCols(TableName.SecretFolder));
     } catch (error) {
-      throw new DatabaseError({ error, name: "lockFoldersForNoKeyUpdate" });
+      throw new DatabaseError({ error, name });
     }
   };
 
-  const tryLockFoldersForNoKeyUpdate = async (folderIds: string[], tx: Knex) => {
-    if (!folderIds.length) return [];
-    try {
-      const folders = await tx(TableName.SecretFolder)
-        .whereIn("id", folderIds)
-        .orderBy("id")
-        .forNoKeyUpdate()
-        .skipLocked()
-        .select(selectAllTableCols(TableName.SecretFolder));
-      return folders;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "tryLockFoldersForNoKeyUpdate" });
-    }
-  };
+  const lockFoldersForNoKeyUpdate = (folderIds: string[], tx: Knex) =>
+    $lockFolders(folderIds, tx, { mode: "noKeyUpdate", skipLocked: false, name: "lockFoldersForNoKeyUpdate" });
 
-  const tryLockFoldersForShare = async (folderIds: string[], tx: Knex) => {
-    if (!folderIds.length) return [];
-    try {
-      const folders = await tx(TableName.SecretFolder)
-        .whereIn("id", folderIds)
-        .orderBy("id")
-        .forShare()
-        .skipLocked()
-        .select(selectAllTableCols(TableName.SecretFolder));
-      return folders;
-    } catch (error) {
-      throw new DatabaseError({ error, name: "tryLockFoldersForShare" });
-    }
-  };
+  const tryLockFoldersForNoKeyUpdate = (folderIds: string[], tx: Knex) =>
+    $lockFolders(folderIds, tx, { mode: "noKeyUpdate", skipLocked: true, name: "tryLockFoldersForNoKeyUpdate" });
+
+  const tryLockFoldersForShare = (folderIds: string[], tx: Knex) =>
+    $lockFolders(folderIds, tx, { mode: "share", skipLocked: true, name: "tryLockFoldersForShare" });
 
   // Folders the user created. The root is created with the environment, and a reserved replication folder
   // is hidden and already bounded by the imports-per-folder cap, so neither counts. Null isReserved is a

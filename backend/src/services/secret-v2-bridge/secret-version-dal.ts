@@ -312,7 +312,13 @@ export const secretVersionV2BridgeDALFactory = (db: TDbClient) => {
                 .whereRaw(
                   `"${TableName.SecretChangeRequestImportVersion}"."fromSecretVersionId" = "${TableName.SecretVersionV2}"."id"`
                 )
-                .orWhereRaw(
+          )
+          .whereNotExists(
+            (qb) =>
+              void qb
+                .select(tx.raw("1"))
+                .from(TableName.SecretChangeRequestImportVersion)
+                .whereRaw(
                   `"${TableName.SecretChangeRequestImportVersion}"."toSecretVersionId" = "${TableName.SecretVersionV2}"."id"`
                 )
           )

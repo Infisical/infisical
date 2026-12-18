@@ -716,19 +716,25 @@ export const secretQueueFactory = ({
         environmentSlug: environment,
         environmentName
       });
-      await reconcileSecretImportPins({
-        _deDupeReplicationQueue: deDupeReplicationQueue,
-        _deDupeQueue: deDupeQueue,
-        _depth: depth,
-        projectId,
-        orgId,
-        secretPath,
-        actorId,
-        actor,
-        excludeReplication,
-        environmentSlug: environment,
-        environmentName
-      });
+      const pinnedImports = await secretImportDAL.find(
+        { importEnv: folder.envId, importPath: folder.path, isPinned: true },
+        { limit: 1 }
+      );
+      if (pinnedImports.length) {
+        await reconcileSecretImportPins({
+          _deDupeReplicationQueue: deDupeReplicationQueue,
+          _deDupeQueue: deDupeQueue,
+          _depth: depth,
+          projectId,
+          orgId,
+          secretPath,
+          actorId,
+          actor,
+          excludeReplication,
+          environmentSlug: environment,
+          environmentName
+        });
+      }
     }
   });
 

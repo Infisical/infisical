@@ -75,7 +75,11 @@ import {
 } from "@app/hooks/api";
 import { ApprovalStatus, CommitType } from "@app/hooks/api/types";
 import { analytics, AnalyticsEvent } from "@app/lib/analytics";
-import { formatReservedPaths, parsePathFromReplicatedPath } from "@app/lib/fn/string";
+import {
+  formatReservedPaths,
+  getImportRequestDestinationPath,
+  isImportChangeRequest
+} from "@app/lib/fn/string";
 import {
   AutoApprovalRequestInputs,
   getInputKey,
@@ -213,9 +217,7 @@ export const SecretApprovalRequestChanges = ({
     });
 
   const pinnedImportId = secretApprovalRequestDetails?.secretImportId;
-  const approvalSecretPath = pinnedImportId
-    ? secretApprovalRequestDetails?.secretPath || ""
-    : parsePathFromReplicatedPath(secretApprovalRequestDetails?.secretPath || "");
+  const approvalSecretPath = getImportRequestDestinationPath(secretApprovalRequestDetails);
   const { data: secretImports } = useGetSecretImports({
     environment: secretApprovalRequestDetails?.environment || "",
     projectId,
@@ -430,7 +432,7 @@ export const SecretApprovalRequestChanges = ({
   const importSource = `${replicatedImport?.importEnv?.slug ?? ""} ${
     replicatedImport?.importPath ?? ""
   }`.trim();
-  const isReplicated = secretApprovalRequestDetails?.isReplicated || Boolean(pinnedImportId);
+  const isReplicated = isImportChangeRequest(secretApprovalRequestDetails);
   const getChangesStatusAlert = () => {
     if (hasMerged) {
       return {

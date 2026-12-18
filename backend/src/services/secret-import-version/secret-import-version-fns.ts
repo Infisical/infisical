@@ -5,15 +5,13 @@ import { MAX_REPLICATION_DEPTH } from "@app/ee/services/secret-replication/secre
 import { BadRequestError, NotFoundError, throwIfClientDisconnected } from "@app/lib/errors";
 import { chunkArray, groupBy, unique } from "@app/lib/fn";
 
-import { SecretImportModifiedEventV1 } from "../secret-import/secret-import-events";
-import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "../secret/secret-fns";
+import { toImportedSecretFields } from "../secret-import/secret-import-fns";
 import { SecretOperations } from "../secret/secret-types";
 import {
   ImportPinLineOp,
   TFnApplyImportPinLines,
   TFnAssertPinnedImportNotCyclic,
   TFnComputeImportPinDiff,
-  TFnEmitPinnedImportModified,
   TFnFindPinnedImportOrThrow,
   TFnPinSourceVersions,
   TFnReconcileImportPins,
@@ -27,19 +25,11 @@ import {
   TPinnedImportSecrets,
   TPinnedSecretVersion,
   TReconcileImportPinsResult,
+  TSourcePin,
   TUnpinnedImport
 } from "./secret-import-version-types";
 
 const STALE_PIN_DELETE_CHUNK_SIZE = 1000;
-
-export const emitPinnedImportModified = (
-  { eventEmitter, secretImportId, projectId, environment, secretPath, modificationType }: TFnEmitPinnedImportModified,
-  tx: Knex
-) =>
-  eventEmitter.emit(
-    [SecretImportModifiedEventV1.build({ secretImportId, projectId, environment, secretPath, modificationType })],
-    tx
-  );
 
 export const assertPinnedImportNotCyclic = async ({
   folderDAL,
@@ -64,7 +54,8 @@ export const assertPinnedImportNotCyclic = async ({
 export const resolveSourcePins = async (
   { secretVersionV2BridgeDAL, secretImportVersionDAL, sourceFolderId }: TFnResolveSourcePins,
   tx?: Knex
-) => {
+): Promise<TSourcePin[]> => {
+  if (!sourceFolderId) return [];
   const latestVersions = await secretVersionV2BridgeDAL.findLatestSharedVersionsByFolderId(sourceFolderId, tx);
   const importedPins = await secretImportVersionDAL.findPinsByImportFolderId(sourceFolderId, tx);
 
@@ -108,10 +99,9 @@ export const pinSourceVersions = async (
 };
 
 export const reconcileImportPins = async (
-  { secretVersionV2BridgeDAL, secretImportVersionDAL, secretImportId, sourceFolderId }: TFnReconcileImportPins,
+  { secretImportVersionDAL, secretImportId, sourcePins }: TFnReconcileImportPins,
   tx: Knex
 ): Promise<TReconcileImportPinsResult> => {
-  const sourcePins = await resolveSourcePins({ secretVersionV2BridgeDAL, secretImportVersionDAL, sourceFolderId }, tx);
   const upsertedCount = await secretImportVersionDAL.upsertNewerPins(
     sourcePins.map(({ secretId, secretVersionId }) => ({ secretImportId, secretVersionId, secretId })),
     tx
@@ -135,9 +125,7 @@ export const computeImportPinDiff = async (
   { secretVersionV2BridgeDAL, secretImportVersionDAL, secretImportId, sourceFolderId }: TFnComputeImportPinDiff,
   tx: Knex
 ): Promise<TImportPinLine[]> => {
-  const sourcePins = sourceFolderId
-    ? await resolveSourcePins({ secretVersionV2BridgeDAL, secretImportVersionDAL, sourceFolderId }, tx)
-    : [];
+  const sourcePins = await resolveSourcePins({ secretVersionV2BridgeDAL, secretImportVersionDAL, sourceFolderId }, tx);
   const currentPins = await secretImportVersionDAL.findPinsByImportId(secretImportId, tx);
   const currentPinBySecretId = new Map(currentPins.map((pin) => [pin.secretId, pin]));
   const sourceSecretIds = new Set(sourcePins.map(({ secretId }) => secretId));
@@ -314,19 +302,14 @@ export const resolvePinnedKeyWinners = async ({
   return versions.filter((version) => (winnerByKey.get(version.key) ?? version) === version);
 };
 
-export const toPinnedImportedSecret = ({
+const toPinnedImportedSecret = ({
   version,
-  decryptor,
-  viewSecretValue,
-  environment,
-  secretPath
+  ...readOptions
 }: TFnToPinnedImportedSecret): TPinnedImportedSecret => ({
   id: version.secretId,
-  _id: version.secretId,
   version: version.version,
   type: version.type,
   key: version.key,
-  secretKey: version.key,
   encryptedValue: version.encryptedValue,
   encryptedComment: version.encryptedComment,
   reminderNote: version.reminderNote,
@@ -337,19 +320,8 @@ export const toPinnedImportedSecret = ({
   folderId: version.folderId,
   createdAt: version.createdAt,
   updatedAt: version.updatedAt,
-  secretValue: viewSecretValue ? decryptor(version.encryptedValue) : INFISICAL_SECRET_VALUE_HIDDEN_MASK,
-  secretValueHidden: !viewSecretValue,
-  secretComment: decryptor(version.encryptedComment),
-  secretTags: version.tags,
   tags: version.tags,
-  secretMetadata: version.secretMetadata.map((meta) => ({
-    key: meta.key,
-    value: meta.encryptedValue ? decryptor(meta.encryptedValue) : meta.value || "",
-    isEncrypted: Boolean(meta.encryptedValue)
-  })),
-  environment,
-  secretPath,
-  workspace: ""
+  ...toImportedSecretFields({ ...version, id: version.secretId }, readOptions)
 });
 
 export type TPinnedImportReader = ReturnType<typeof pinnedImportReaderFactory>;

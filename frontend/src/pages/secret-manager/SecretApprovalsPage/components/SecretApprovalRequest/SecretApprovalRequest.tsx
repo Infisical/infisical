@@ -97,7 +97,11 @@ import {
   TBulkChangeRequestResult,
   TSecretApprovalRequest
 } from "@app/hooks/api/secretApprovalRequest/types";
-import { formatReservedPaths, parsePathFromReplicatedPath } from "@app/lib/fn/string";
+import {
+  formatReservedPaths,
+  isImportChangeRequest,
+  parsePathFromReplicatedPath
+} from "@app/lib/fn/string";
 
 import { BulkReviewChangeRequestsSheet } from "./components/BulkReviewChangeRequestsSheet";
 import {
@@ -663,8 +667,7 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
                     updatedAt,
                     environment,
                     secretPath,
-                    isReplicated,
-                    secretImportId
+                    isReplicated
                   } = secretApproval;
 
                   const isMergable = isChangeRequestMergeable(secretApproval);
@@ -755,11 +758,7 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
                           to="."
                           search={(prev) => ({ ...prev, requestId: reqId })}
                         >
-                          {generateCommitText(
-                            commits,
-                            isReplicated || Boolean(secretImportId),
-                            true
-                          )}
+                          {generateCommitText(commits, isImportChangeRequest(secretApproval), true)}
                         </RowLink>
                       </TableCell>
                       <TableCell title={environmentDisplayName}>{environmentDisplayName}</TableCell>

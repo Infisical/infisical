@@ -13,7 +13,7 @@ import { format, formatDistanceToNowStrict } from "date-fns";
 import { EnforcementLevel } from "@app/hooks/api/policies/enums";
 import { ProjectMembershipRole } from "@app/hooks/api/roles/types";
 import { ApprovalStatus } from "@app/hooks/api/secretApprovalRequest/types";
-import { parsePathFromReplicatedPath } from "@app/lib/fn/string";
+import { getImportRequestDestinationPath, isImportChangeRequest } from "@app/lib/fn/string";
 
 import { AutoApprovalOutcome } from "../../../components/auto-approval-outcome";
 import { useV4Adapter } from "../../../data/adapters";
@@ -65,10 +65,8 @@ export const RequestDetail = ({
   const { data: imports } = secrets.useSecretImports({
     projectId,
     environment: request?.environment ?? "",
-    path: request?.secretImportId
-      ? request.secretPath
-      : parsePathFromReplicatedPath(request?.secretPath ?? ""),
-    enabled: Boolean(request?.isReplicated || request?.secretImportId)
+    path: getImportRequestDestinationPath(request),
+    enabled: isImportChangeRequest(request)
   });
 
   const go = useGo();
@@ -130,7 +128,7 @@ export const RequestDetail = ({
     mergeBlocked = "Only policy bypassers can merge without approval";
   else if (isMergeable && !canMerge) mergeBlocked = mergeRoleReason;
 
-  const isImportRequest = Boolean(request.isReplicated || request.secretImportId);
+  const isImportRequest = isImportChangeRequest(request);
   const importSource = (() => {
     const legacyReplicated = request.isReplicated
       ? imports?.find((entry) => request.secretPath.includes(entry.id) && entry.isReplication)

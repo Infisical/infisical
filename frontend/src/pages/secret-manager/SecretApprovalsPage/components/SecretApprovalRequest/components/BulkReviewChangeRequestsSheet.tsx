@@ -47,7 +47,7 @@ import {
 } from "@app/hooks/api/secretApprovalRequest/types";
 import { ApprovalStatus } from "@app/hooks/api/types";
 import { analytics, AnalyticsEvent } from "@app/lib/analytics";
-import { formatReservedPaths } from "@app/lib/fn/string";
+import { formatReservedPaths, isImportChangeRequest } from "@app/lib/fn/string";
 
 import {
   doesChangeRequestNeedUserReview,
@@ -542,7 +542,7 @@ const BulkReviewChangeRequestsSheetContent = ({
                       </IconButton>
                       {generateCommitText(
                         details?.commits ?? request.commits,
-                        request.isReplicated || Boolean(request.secretImportId)
+                        isImportChangeRequest(request)
                       )}
                       <span className="text-sm text-muted">#{request.slug}</span>
                       <span className="text-sm text-foreground">{getAuthorName(request)}</span>

@@ -586,6 +586,7 @@ export const secretChangeRequestDALFactory = (db: TDbClient) => {
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
         secretId: row.toSecretId ?? row.fromSecretId ?? null,
+        secretKey: row.toKey ?? row.fromKey ?? null,
         toVersion:
           row.toSecretVersionId && row.toKey !== null
             ? {
@@ -614,6 +615,43 @@ export const secretChangeRequestDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findImportVersionSummariesBySecretChangeIds = async (secretChangeIds: string[], tx?: Knex) => {
+    if (!secretChangeIds.length) return [];
+    try {
+      const rows = (await (tx || db.replicaNode())(TableName.SecretChangeRequestImportVersion)
+        .whereIn(`${TableName.SecretChangeRequestImportVersion}.secretChangeId`, secretChangeIds)
+        .leftJoin(
+          { toVersion: TableName.SecretVersionV2 },
+          "toVersion.id",
+          `${TableName.SecretChangeRequestImportVersion}.toSecretVersionId`
+        )
+        .leftJoin(
+          { fromVersion: TableName.SecretVersionV2 },
+          "fromVersion.id",
+          `${TableName.SecretChangeRequestImportVersion}.fromSecretVersionId`
+        )
+        .select(
+          db.ref("secretChangeId").withSchema(TableName.SecretChangeRequestImportVersion),
+          db.ref("op").withSchema(TableName.SecretChangeRequestImportVersion),
+          db.ref("fromSecretVersionId").withSchema(TableName.SecretChangeRequestImportVersion),
+          db.ref("toSecretVersionId").withSchema(TableName.SecretChangeRequestImportVersion),
+          db.raw(`COALESCE("toVersion"."secretId", "fromVersion"."secretId") as "secretId"`),
+          db.raw(`COALESCE("toVersion"."key", "fromVersion"."key") as "secretKey"`)
+        )
+        .orderBy(`${TableName.SecretChangeRequestImportVersion}.id`, "asc")) as {
+        secretChangeId: string;
+        op: string;
+        fromSecretVersionId: string | null;
+        toSecretVersionId: string | null;
+        secretId: string | null;
+        secretKey: string | null;
+      }[];
+      return rows;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "FindImportVersionSummariesBySecretChangeIds" });
+    }
+  };
+
   const findOpenBySecretImportId = async (secretImportId: string, tx: Knex) => {
     try {
       const rows = (await tx(TableName.SecretChangeRequests)
@@ -637,13 +675,12 @@ export const secretChangeRequestDALFactory = (db: TDbClient) => {
 
   const findCommitSummariesBySecretChangeId = async (secretChangeId: string, tx?: Knex) => {
     const rows = await commitOrm.find({ secretChangeId }, { tx });
-    const importVersions = await findImportVersionsBySecretChangeIds([secretChangeId], tx);
+    const importVersions = await findImportVersionSummariesBySecretChangeIds([secretChangeId], tx);
     return [
       ...rows.map(({ key, op }) => ({ secretKey: key, operation: op })),
-      ...importVersions.flatMap(({ op, toVersion, fromVersion }) => {
-        const secretKey = toVersion?.key ?? fromVersion?.key;
-        return secretKey ? [{ secretKey, operation: toCommitOperation(op) }] : [];
-      })
+      ...importVersions.flatMap(({ op, secretKey }) =>
+        secretKey ? [{ secretKey, operation: toCommitOperation(op) }] : []
+      )
     ];
   };
 
@@ -664,6 +701,7 @@ export const secretChangeRequestDALFactory = (db: TDbClient) => {
     insertImportVersions: (lines: TSecretChangeRequestImportVersionsInsert[], tx: Knex) =>
       importVersionOrm.batchInsert(lines, tx),
     findImportVersionsBySecretChangeIds,
+    findImportVersionSummariesBySecretChangeIds,
     findOpenBySecretImportId
   };
 };

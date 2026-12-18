@@ -6,6 +6,8 @@ import { KmsDataKey, TKmsDataKeyService } from "@app/domains/platform/kms-core/c
 import { generateCacheKeyFromData } from "@app/lib/crypto/cache";
 import { ConflictError, throwIfAnySettledClientClosed, throwIfClientDisconnected } from "@app/lib/errors";
 import { canonicalizeSecretPath, groupBy, unique } from "@app/lib/fn";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
+import { ResourceLimit, TResourceLimits } from "@app/lib/resource-limits";
 
 import { TOrgDALFactory } from "../org/org-dal";
 import { TProjectFolderGrantDALFactory } from "../project-folder-grant/project-folder-grant-dal";
@@ -19,6 +21,7 @@ import { TSecretDALFactory } from "../secret/secret-dal";
 import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "../secret/secret-fns";
 import { PersonalOverridesBehavior, SecretsOrderBy } from "../secret/secret-types";
 import { TSecretImportDALFactory } from "./secret-import-dal";
+import { SecretImportModifiedEventV1 } from "./secret-import-events";
 import {
   TDirectImportPinSlot,
   TFnAddPinnedImportSecrets,
@@ -77,6 +80,61 @@ export type TSecretImportSecretsV2 = {
 };
 
 export const LEVEL_BREAK = 10;
+
+export const emitSecretImportModified = (
+  eventEmitter: TEventEmitter,
+  event: Parameters<typeof SecretImportModifiedEventV1.build>[0],
+  tx: Knex
+) => eventEmitter.emit([SecretImportModifiedEventV1.build(event)], tx);
+
+export const assertImportsPerFolderWithinLimit = async (
+  {
+    resourceLimits,
+    secretImportDAL
+  }: { resourceLimits: TResourceLimits; secretImportDAL: Pick<TSecretImportDALFactory, "countByFolderId"> },
+  { folderId, folderPath }: { folderId: string; folderPath: string },
+  tx: Knex
+) => {
+  if (resourceLimits.max(ResourceLimit.ImportsPerFolder) === null) return;
+  resourceLimits.assertWithin({
+    limit: ResourceLimit.ImportsPerFolder,
+    used: await secretImportDAL.countByFolderId(folderId, tx),
+    describe: (max) =>
+      `Folder '${folderPath}' already has the maximum of ${max} secret imports. Remove imports you no longer use before adding another.`
+  });
+};
+
+export const toImportedSecretFields = (
+  item: {
+    id: string;
+    key: string;
+    encryptedValue?: Buffer | null;
+    encryptedComment?: Buffer | null;
+    tags: TSecretImportSecretsV2["secrets"][number]["secretTags"];
+    secretMetadata: { key: string; value?: string | null; encryptedValue?: Buffer | null }[];
+  },
+  {
+    decryptor,
+    viewSecretValue,
+    environment,
+    secretPath
+  }: { decryptor: (value?: Buffer | null) => string; viewSecretValue: boolean; environment: string; secretPath: string }
+) => ({
+  secretKey: item.key,
+  secretMetadata: item.secretMetadata.map((metadata) => ({
+    key: metadata.key,
+    value: metadata.encryptedValue ? decryptor(metadata.encryptedValue) : metadata.value || "",
+    isEncrypted: Boolean(metadata.encryptedValue)
+  })),
+  secretValue: viewSecretValue ? decryptor(item.encryptedValue) : INFISICAL_SECRET_VALUE_HIDDEN_MASK,
+  secretValueHidden: !viewSecretValue,
+  secretTags: item.tags,
+  secretComment: decryptor(item.encryptedComment),
+  environment,
+  secretPath,
+  workspace: "", // This field should not be used, it's only here to keep the older Python SDK versions backwards compatible with the new Postgres backend.
+  _id: item.id // The old Python SDK depends on the _id field being returned. We return this to keep the older Python SDK versions backwards compatible with the new Postgres backend.
+});
 
 // A second import of the same source adds nothing the first does not. A direct and a replicated import of one source
 // may coexist: replacing a direct import with a replicated one under a change policy adds the replicated import
@@ -631,20 +689,12 @@ export const fnSecretsV2FromImports = async ({
         )
         .map((item) => ({
           ...item,
-          secretKey: item.key,
-          secretMetadata: item.secretMetadata.map((metadata) => ({
-            key: metadata.key,
-            value: metadata.encryptedValue ? activeDecryptor(metadata.encryptedValue) : metadata.value || "",
-            isEncrypted: Boolean(metadata.encryptedValue)
-          })),
-          secretValue: viewSecretValue ? activeDecryptor(item.encryptedValue) : INFISICAL_SECRET_VALUE_HIDDEN_MASK,
-          secretValueHidden: !viewSecretValue,
-          secretTags: item.tags,
-          secretComment: activeDecryptor(item.encryptedComment),
-          environment: importEnv.slug,
-          secretPath: readSecretPath,
-          workspace: "", // This field should not be used, it's only here to keep the older Python SDK versions backwards compatible with the new Postgres backend.
-          _id: item.id // The old Python SDK depends on the _id field being returned. We return this to keep the older Python SDK versions backwards compatible with the new Postgres backend.
+          ...toImportedSecretFields(item, {
+            decryptor: activeDecryptor,
+            viewSecretValue,
+            environment: importEnv.slug,
+            secretPath: readSecretPath
+          })
         }));
 
       const targetSecrets = rootImportedSecrets ?? secretsWithDuplicate;

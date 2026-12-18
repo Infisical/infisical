@@ -1,11 +1,12 @@
 import { Knex } from "knex";
 
-import { TApprovalRequests, TSecretChangeRequests } from "@app/db/schemas";
+import { TApprovalRequests, TProjects, TSecretChangeRequests } from "@app/db/schemas";
 import { EventType, SecretApprovalEvent } from "@app/ee/services/audit-log/audit-log-types";
 import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { unique } from "@app/lib/fn";
+import { runAfterCommit } from "@app/lib/knex";
 import { logger } from "@app/lib/logger";
 import { ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 import { applyImportPinLines, toCommitOperation } from "@app/services/secret-import-version/secret-import-version-fns";
@@ -16,6 +17,7 @@ import {
   formatImportPinLinesAsCommits
 } from "./secret-change-request-details-fns";
 import { TSecretChangeRequestFnsFactory } from "./secret-change-request-fns";
+import { TSecretChangePolicy } from "../secret-change-policy/secret-change-policy-types";
 import { buildRequestedByActor, TSecretApprovalCommitConflict } from "./secret-change-request-merge-fns";
 import {
   ImportPinChangeRequestOutcome,
@@ -41,18 +43,21 @@ type TSecretChangeRequestSecretImportsFnsFactoryDep = Pick<
   writeSecretChangeRequest: (
     input: TWriteSecretChangeRequestInput,
     tx: Knex
-  ) => Promise<{ approvalRequest: TApprovalRequests }>;
-  findSecretChangeRequestOrThrow: (
-    requestId: string,
-    tx?: Knex
-  ) => Promise<{ approvalRequest: TApprovalRequests; secretChangeRequest: TSecretChangeRequests }>;
+  ) => Promise<{
+    approvalRequest: TApprovalRequests;
+    secretChangeRequest: TSecretChangeRequests;
+    policy: TSecretChangePolicy;
+  }>;
   runSecretChangeRequestSideEffects: TSecretChangeRequestFnsFactory["runSecretChangeRequestSideEffects"];
 };
 
 type TOpenImportPinRequest = { secretChangeId: string; approvalRequestId: string };
 
 type TAnnounceImportPinChangeRequest = {
-  approvalRequestId: string;
+  approvalRequest: TApprovalRequests;
+  secretChangeRequest: TSecretChangeRequests;
+  policy: TSecretChangePolicy;
+  project: TProjects;
   projectId: string;
   environment: string;
   secretPath: string;
@@ -65,13 +70,8 @@ type TAnnounceImportPinChangeRequest = {
 const toLineKey = (line: TSecretChangeRequestImportVersionInput) =>
   `${line.op}:${line.fromSecretVersionId ?? ""}:${line.toSecretVersionId ?? ""}`;
 
-const toSecretKeys = (lines: { toVersion?: { key: string }; fromVersion?: { key: string } }[]) =>
-  unique(
-    lines.flatMap(({ toVersion, fromVersion }) => {
-      const secretKey = toVersion?.key ?? fromVersion?.key;
-      return secretKey ? [secretKey] : [];
-    })
-  );
+const toSecretKeys = (lines: { secretKey: string | null }[]) =>
+  unique(lines.flatMap(({ secretKey }) => (secretKey ? [secretKey] : [])));
 
 export type TSecretChangeRequestSecretImportsFnsFactory = ReturnType<typeof secretChangeRequestSecretImportsFnsFactory>;
 
@@ -87,7 +87,6 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
   auditLogService,
   secretQueueService,
   writeSecretChangeRequest,
-  findSecretChangeRequestOrThrow,
   runSecretChangeRequestSideEffects
 }: TSecretChangeRequestSecretImportsFnsFactoryDep) => {
   const closeOpenRequests = async (openRequests: TOpenImportPinRequest[], closedByUserId: string | null, tx: Knex) => {
@@ -100,7 +99,10 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
   };
 
   const announceImportPinChangeRequest = async ({
-    approvalRequestId,
+    approvalRequest,
+    secretChangeRequest,
+    policy,
+    project,
     projectId,
     environment,
     secretPath,
@@ -110,16 +112,10 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
     actorOrgId
   }: TAnnounceImportPinChangeRequest) => {
     try {
-      const primary = secretChangeRequestDAL.primaryNode();
-      const { approvalRequest, secretChangeRequest } = await findSecretChangeRequestOrThrow(approvalRequestId, primary);
-      const policy = await secretChangePolicyService.findSecretChangePolicyById(
-        approvalRequest.policyId as string,
-        primary
+      const lines = await secretChangeRequestDAL.findImportVersionsBySecretChangeIds(
+        [secretChangeRequest.id],
+        secretChangeRequestDAL.primaryNode()
       );
-      const project = await projectDAL.findById(projectId, primary);
-      if (!policy || !project) return;
-
-      const lines = await secretChangeRequestDAL.findImportVersionsBySecretChangeIds([secretChangeRequest.id], primary);
       const secretKeys = toSecretKeys(lines);
 
       await runSecretChangeRequestSideEffects({
@@ -166,7 +162,7 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
     } catch (error) {
       logger.error(
         error,
-        `Failed to announce the change request of a secret import [requestId=${approvalRequestId}] [secretImportId=${secretImportId}]`
+        `Failed to announce the change request of a secret import [requestId=${approvalRequest.id}] [secretImportId=${secretImportId}]`
       );
     }
   };
@@ -194,7 +190,7 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
     }
 
     if (openRequests.length === 1) {
-      const openLines = await secretChangeRequestDAL.findImportVersionsBySecretChangeIds(
+      const openLines = await secretChangeRequestDAL.findImportVersionSummariesBySecretChangeIds(
         [openRequests[0].secretChangeId],
         tx
       );
@@ -218,7 +214,7 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
     await closeOpenRequests(openRequests, closedByUserId, tx);
     const project = await projectDAL.findById(projectId, tx);
     if (!project) throw new NotFoundError({ message: `Project with ID '${projectId}' not found` });
-    const { approvalRequest } = await writeSecretChangeRequest(
+    const created = await writeSecretChangeRequest(
       {
         policyId: policy.id,
         folderId,
@@ -236,7 +232,8 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
 
     const announce = () =>
       announceImportPinChangeRequest({
-        approvalRequestId: approvalRequest.id,
+        ...created,
+        project,
         projectId,
         environment,
         secretPath,
@@ -245,14 +242,9 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
         actorId,
         actorOrgId
       });
-    const commit = (tx as unknown as Partial<Knex.Transaction>).executionPromise;
-    if (commit) {
-      void commit.then(announce, () => undefined);
-    } else {
-      await announce();
-    }
+    await runAfterCommit(tx, announce);
 
-    return { outcome: ImportPinChangeRequestOutcome.Opened, approvalRequestId: approvalRequest.id };
+    return { outcome: ImportPinChangeRequestOutcome.Opened, approvalRequestId: created.approvalRequest.id };
   };
 
   const closeImportPinChangeRequests: TSecretChangeRequestMethods["closeImportPinChangeRequests"] = async (
@@ -405,7 +397,7 @@ export const secretChangeRequestSecretImportsFnsFactory = ({
   };
 
   const findImportPinCommitsBySecretChangeIds = async (secretChangeIds: string[]) => {
-    const lines = await secretChangeRequestDAL.findImportVersionsBySecretChangeIds(secretChangeIds);
+    const lines = await secretChangeRequestDAL.findImportVersionSummariesBySecretChangeIds(secretChangeIds);
     return lines.map(({ op, secretId, secretChangeId }) => ({ op: toCommitOperation(op), secretId, secretChangeId }));
   };
 

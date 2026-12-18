@@ -17,15 +17,21 @@ import { MAX_REPLICATION_DEPTH } from "@app/ee/services/secret-replication/secre
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ConflictError, NotFoundError } from "@app/lib/errors";
 import { groupBy, unique } from "@app/lib/fn";
+import { runAfterCommit } from "@app/lib/knex";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { logger } from "@app/lib/logger";
-import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
+import { getResourceLimits } from "@app/lib/resource-limits";
 
 import { TProjectEnvDALFactory } from "../project-env/project-env-dal";
 import { TProjectDALFactory } from "../project/project-dal";
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
 import { TSecretImportDALFactory } from "../secret-import/secret-import-dal";
-import { assertSourceNotImported } from "../secret-import/secret-import-fns";
+import {
+  assertImportsPerFolderWithinLimit,
+  assertSourceNotImported,
+  emitSecretImportModified
+} from "../secret-import/secret-import-fns";
+import { TDeleteSecretImportDTO, TUpdateSecretImportDTO } from "../secret-import/secret-import-types";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretVersionV2DALFactory } from "../secret-v2-bridge/secret-version-dal";
 import { TSecretQueueFactory } from "../secret/secret-queue";
@@ -33,15 +39,14 @@ import { TSecretImportVersionDALFactory } from "./secret-import-version-dal";
 import {
   assertPinnedImportNotCyclic,
   computeImportPinDiff,
-  emitPinnedImportModified,
   findPinnedImportOrThrow,
   pinnedImportReaderFactory,
   pinSourceVersions,
-  reconcileImportPins
+  reconcileImportPins,
+  resolveSourcePins
 } from "./secret-import-version-fns";
 import {
   TCreatePinnedSecretImportDTO,
-  TDeletePinnedSecretImportDTO,
   THoldImportPinsForApprovalDTO,
   TMovePinsOfUpdatedSecretsDTO,
   TPinCreatedSecretsDTO,
@@ -49,8 +54,8 @@ import {
   TPinWriteActor,
   TReconcilePinsOfSourcePathsDTO,
   TRemovePinsOfDeletedSecretsDTO,
-  TSyncPinnedImportDestinationsDTO,
-  TUpdatePinnedSecretImportDTO
+  TSourcePin,
+  TSyncPinnedImportDestinationsDTO
 } from "./secret-import-version-types";
 
 type TSecretImportVersionServiceFactoryDep = {
@@ -154,14 +159,38 @@ export const secretImportVersionServiceFactory = ({
       actor: actor.principal.type
     });
 
-  const $resolveHeldImports = async <T extends TPolicyCheckedImport>(
-    secretImports: T[],
-    { projectId, actor }: Pick<TPinWriteActor, "projectId" | "actor">,
+  const $syncImportDestination = ({
+    actor,
+    projectId,
+    environment,
+    secretPath,
+    environmentName
+  }: Pick<TCreatePinnedSecretImportDTO, "actor" | "projectId" | "environment"> & {
+    secretPath: string;
+    environmentName: string;
+  }) =>
+    secretQueueService.syncSecrets({
+      secretPath,
+      orgId: actor.org.id,
+      projectId,
+      environmentSlug: environment,
+      environmentName,
+      actorId: actor.principal.id,
+      actor: actor.principal.type,
+      events: [{ type: ProjectEvents.SecretImportMutation, projectId, secretPath, environment }]
+    });
+
+  const $closedByUserId = ({ principal }: TCreatePinnedSecretImportDTO["actor"]) =>
+    principal.type === ActorType.USER ? principal.id : null;
+
+  const findImportsHeldByChangePolicy = async (
+    secretImports: TPolicyCheckedImport[],
+    { projectId, actor }: TPinPolicyScope,
     tx?: Knex
   ) => {
     const heldImports = new Map<
       string,
-      { secretImport: T; holdDto: Omit<THoldImportPinsForApprovalDTO, keyof TPinWriteActor> }
+      Omit<THoldImportPinsForApprovalDTO, keyof TPinWriteActor | "secretImportId">
     >();
     const candidates = secretImports.filter(({ ignoreChangePolicy }) => !ignoreChangePolicy);
     if (!candidates.length || (actor !== ActorType.USER && actor !== ActorType.IDENTITY)) return heldImports;
@@ -194,15 +223,11 @@ export const secretImportVersionServiceFactory = ({
         const policy = policyByPath.get(destinationFolder.path);
         if (!shouldApplyPolicy(policy, actor)) return;
         heldImports.set(secretImport.id, {
-          secretImport,
-          holdDto: {
-            secretImportId: secretImport.id,
-            policyId: policy.id,
-            destinationFolder: {
-              id: destinationFolder.id,
-              path: destinationFolder.path,
-              environmentSlug: destinationFolder.environmentSlug
-            }
+          policyId: policy.id,
+          destinationFolder: {
+            id: destinationFolder.id,
+            path: destinationFolder.path,
+            environmentSlug: destinationFolder.environmentSlug
           }
         });
       });
@@ -223,10 +248,6 @@ export const secretImportVersionServiceFactory = ({
       subject: ProjectPermissionSub.SecretImports,
       fields: { environment, secretPath }
     });
-
-    if (data.sourceProjectId && data.sourceProjectId !== projectId) {
-      throw new BadRequestError({ message: "Replication is not supported for cross-project imports" });
-    }
 
     SecretReadAccess.assert(permission, ProjectPermissionSecretActions.DescribeSecret, {
       environment: data.environment,
@@ -271,14 +292,11 @@ export const secretImportVersionServiceFactory = ({
         },
         tx
       );
-      if (resourceLimits.max(ResourceLimit.ImportsPerFolder) !== null) {
-        resourceLimits.assertWithin({
-          limit: ResourceLimit.ImportsPerFolder,
-          used: await secretImportDAL.countByFolderId(folder.id, tx),
-          describe: (max) =>
-            `Folder '${secretPath}' already has the maximum of ${max} secret imports. Remove imports you no longer use before adding another.`
-        });
-      }
+      await assertImportsPerFolderWithinLimit(
+        { resourceLimits, secretImportDAL },
+        { folderId: folder.id, folderPath: secretPath },
+        tx
+      );
       const lastPos = await secretImportDAL.findLastImportPosition(folder.id, tx);
       const doc = await secretImportDAL.create(
         {
@@ -292,7 +310,7 @@ export const secretImportVersionServiceFactory = ({
         },
         tx
       );
-      const heldImports = await $resolveHeldImports([doc], { projectId, actor: actor.principal.type }, tx);
+      const heldImports = await findImportsHeldByChangePolicy([doc], { projectId, actor: actor.principal.type }, tx);
       const isHeld = heldImports.has(doc.id);
       let createdImport = doc;
       if (isHeld) {
@@ -307,9 +325,9 @@ export const secretImportVersionServiceFactory = ({
           tx
         );
       }
-      await emitPinnedImportModified(
+      await emitSecretImportModified(
+        eventEmitter,
         {
-          eventEmitter,
           secretImportId: doc.id,
           projectId,
           environment,
@@ -324,15 +342,12 @@ export const secretImportVersionServiceFactory = ({
     if (isCreateHeld) {
       await $queueReconcileOfSource({ actor, projectId, sourceEnv: importEnv, sourcePath: data.path });
     }
-    await secretQueueService.syncSecrets({
-      secretPath,
-      orgId: actor.org.id,
+    await $syncImportDestination({
+      actor,
       projectId,
-      environmentSlug: environment,
-      environmentName: folder.environment.name,
-      actorId: actor.principal.id,
-      actor: actor.principal.type,
-      events: [{ type: ProjectEvents.SecretImportMutation, projectId, secretPath, environment }]
+      environment,
+      secretPath,
+      environmentName: folder.environment.name
     });
     await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
     return { ...secImport, importEnv };
@@ -345,7 +360,7 @@ export const secretImportVersionServiceFactory = ({
     actor,
     data,
     id
-  }: TUpdatePinnedSecretImportDTO) => {
+  }: TUpdateSecretImportDTO) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
     permission.assert({
       action: ProjectPermissionActions.Edit,
@@ -414,11 +429,11 @@ export const secretImportVersionServiceFactory = ({
           tx
         );
         await secretChangeRequestService.closeImportPinChangeRequests(
-          { secretImportId: id, closedByUserId: actor.principal.type === ActorType.USER ? actor.principal.id : null },
+          { secretImportId: id, closedByUserId: $closedByUserId(actor) },
           tx
         );
         await secretImportVersionDAL.delete({ secretImportId: id }, tx);
-        const heldImports = await $resolveHeldImports([current], { projectId, actor: actor.principal.type }, tx);
+        const heldImports = await findImportsHeldByChangePolicy([current], { projectId, actor: actor.principal.type }, tx);
         isRepointHeld = heldImports.has(id);
         if (!isRepointHeld) {
           await pinSourceVersions(
@@ -455,9 +470,9 @@ export const secretImportVersionServiceFactory = ({
         },
         tx
       );
-      await emitPinnedImportModified(
+      await emitSecretImportModified(
+        eventEmitter,
         {
-          eventEmitter,
           secretImportId: doc.id,
           projectId,
           environment,
@@ -473,15 +488,12 @@ export const secretImportVersionServiceFactory = ({
       await $queueReconcileOfSource({ actor, projectId, sourceEnv, sourcePath });
     }
     if (isSourceChanging) {
-      await secretQueueService.syncSecrets({
-        secretPath,
-        orgId: actor.org.id,
+      await $syncImportDestination({
+        actor,
         projectId,
-        environmentSlug: environment,
-        environmentName: folder.environment.name,
-        actorId: actor.principal.id,
-        actor: actor.principal.type,
-        events: [{ type: ProjectEvents.SecretImportMutation, projectId, secretPath, environment }]
+        environment,
+        secretPath,
+        environmentName: folder.environment.name
       });
     }
     await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
@@ -494,7 +506,7 @@ export const secretImportVersionServiceFactory = ({
     projectId,
     actor,
     id
-  }: TDeletePinnedSecretImportDTO) => {
+  }: TDeleteSecretImportDTO) => {
     const { permission } = await secretsPermissionService.getSecretsPermission({ actor, projectId });
     permission.assert({
       action: ProjectPermissionActions.Delete,
@@ -513,14 +525,14 @@ export const secretImportVersionServiceFactory = ({
       await folderDAL.lockFoldersForUpdate([folder.id], tx);
       const current = await findPinnedImportOrThrow({ secretImportDAL, folderId: folder.id, id }, tx);
       await secretChangeRequestService.closeImportPinChangeRequests(
-        { secretImportId: id, closedByUserId: actor.principal.type === ActorType.USER ? actor.principal.id : null },
+        { secretImportId: id, closedByUserId: $closedByUserId(actor) },
         tx
       );
       await secretImportDAL.delete({ folderId: folder.id, id }, tx);
       await secretImportDAL.updateAllPosition(folder.id, current.position, -1, 1, tx);
-      await emitPinnedImportModified(
+      await emitSecretImportModified(
+        eventEmitter,
         {
-          eventEmitter,
           secretImportId: current.id,
           projectId,
           environment,
@@ -539,15 +551,12 @@ export const secretImportVersionServiceFactory = ({
       return { ...current, importEnv };
     });
 
-    await secretQueueService.syncSecrets({
-      secretPath,
-      orgId: actor.org.id,
+    await $syncImportDestination({
+      actor,
       projectId,
-      environmentSlug: environment,
-      environmentName: folder.environment.name,
-      actorId: actor.principal.id,
-      actor: actor.principal.type,
-      events: [{ type: ProjectEvents.SecretImportMutation, projectId, secretPath, environment }]
+      environment,
+      secretPath,
+      environmentName: folder.environment.name
     });
     await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId);
     return secImport;
@@ -627,7 +636,7 @@ export const secretImportVersionServiceFactory = ({
     );
     if (!directImports.length) return [];
 
-    const heldImports = await $resolveHeldImports(directImports, policyScope, tx);
+    const heldImports = await findImportsHeldByChangePolicy(directImports, policyScope, tx);
     const freeImports = directImports.filter(({ id }) => !heldImports.has(id));
     if (!freeImports.length) return [];
 
@@ -648,7 +657,7 @@ export const secretImportVersionServiceFactory = ({
   const $findWritableImportIdsPinningSecrets = async (secretIds: string[], policyScope: TPinPolicyScope, tx: Knex) => {
     const pinningImports = await secretImportVersionDAL.findImportsPinningSecretIds(secretIds, tx);
     if (!pinningImports.length) return [];
-    const heldImports = await $resolveHeldImports(pinningImports, policyScope, tx);
+    const heldImports = await findImportsHeldByChangePolicy(pinningImports, policyScope, tx);
 
     const blockedImportIds = new Set(heldImports.keys());
     const unblockedImports = pinningImports.filter(({ id }) => !blockedImportIds.has(id));
@@ -661,7 +670,7 @@ export const secretImportVersionServiceFactory = ({
         unblockedImports.map(({ id }, index) => [id, sourceFolders[index]?.id] as const)
       );
       const blockedSourceFolderIds = new Set(
-        Array.from(heldImports.values(), ({ holdDto }) => holdDto.destinationFolder.id)
+        pinningImports.flatMap(({ id, folderId }) => (heldImports.has(id) ? [folderId] : []))
       );
       for (let depth = 0; depth <= MAX_REPLICATION_DEPTH; depth += 1) {
         const newlyBlocked = unblockedImports.filter(({ id }) => {
@@ -748,19 +757,10 @@ export const secretImportVersionServiceFactory = ({
     const lockedImports = currentImports.filter(({ folderId }) => lockedFolderIds.has(folderId));
     const busyImports = currentImports.filter(({ folderId }) => !lockedFolderIds.has(folderId));
 
-    const heldImports = await $resolveHeldImports(lockedImports, pinWriteActor, tx);
-    const importsLeftToWorker = [
-      ...busyImports,
-      ...Array.from(heldImports.values(), ({ secretImport }) => secretImport)
-    ];
+    const heldImports = await findImportsHeldByChangePolicy(lockedImports, pinWriteActor, tx);
+    const importsLeftToWorker = [...busyImports, ...lockedImports.filter(({ id }) => heldImports.has(id))];
     if (importsLeftToWorker.length) {
-      const queueReconcile = () => $queueReconcileOfImportsLeftToWorker(importsLeftToWorker, pinWriteActor);
-      const commit = (tx as unknown as Partial<Knex.Transaction>).executionPromise;
-      if (commit) {
-        void commit.then(queueReconcile, () => undefined);
-      } else {
-        await queueReconcile();
-      }
+      await runAfterCommit(tx, () => $queueReconcileOfImportsLeftToWorker(importsLeftToWorker, pinWriteActor));
     }
 
     const freeImports = lockedImports.filter(({ id }) => !heldImports.has(id));
@@ -768,20 +768,21 @@ export const secretImportVersionServiceFactory = ({
       freeImports.map(({ importEnv, importPath }) => ({ envId: importEnv, secretPath: importPath })),
       tx
     );
+    const sourcePinsByFolderId = new Map<string | undefined, TSourcePin[]>();
     const changedImportIds: string[] = [];
     /* eslint-disable no-await-in-loop */
     for (const [index, freeImport] of freeImports.entries()) {
       const sourceFolderId = sourceFolders[index]?.id;
-      if (sourceFolderId) {
-        const { upsertedCount, deletedCount } = await reconcileImportPins(
-          { secretVersionV2BridgeDAL, secretImportVersionDAL, secretImportId: freeImport.id, sourceFolderId },
-          tx
-        );
-        if (upsertedCount + deletedCount > 0) changedImportIds.push(freeImport.id);
-      } else {
-        const removedPins = await secretImportVersionDAL.delete({ secretImportId: freeImport.id }, tx);
-        if (removedPins.length) changedImportIds.push(freeImport.id);
+      let sourcePins = sourcePinsByFolderId.get(sourceFolderId);
+      if (!sourcePins) {
+        sourcePins = await resolveSourcePins({ secretVersionV2BridgeDAL, secretImportVersionDAL, sourceFolderId }, tx);
+        sourcePinsByFolderId.set(sourceFolderId, sourcePins);
       }
+      const { upsertedCount, deletedCount } = await reconcileImportPins(
+        { secretImportVersionDAL, secretImportId: freeImport.id, sourcePins },
+        tx
+      );
+      if (upsertedCount + deletedCount > 0) changedImportIds.push(freeImport.id);
     }
     /* eslint-enable no-await-in-loop */
     return changedImportIds;
@@ -851,7 +852,7 @@ export const secretImportVersionServiceFactory = ({
     getSecretsFromPinnedImports: pinnedImportReader.getSecretsFromPinnedImports,
     findUnpinnedImportsInPinnedChains: pinnedImportReader.findUnpinnedImportsInPinnedChains,
     holdImportPinsForApproval,
-    findImportsHeldByChangePolicy: $resolveHeldImports,
+    findImportsHeldByChangePolicy,
     pinCreatedSecrets,
     movePinsOfUpdatedSecrets,
     removePinsOfDeletedSecrets,

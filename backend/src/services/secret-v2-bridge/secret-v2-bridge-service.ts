@@ -29,7 +29,7 @@ import {
   ServerBusyError,
   throwIfClientDisconnected
 } from "@app/lib/errors";
-import { diff, groupBy, takeDistinctKeyScanWindow, unique } from "@app/lib/fn";
+import { canonicalizeSecretPath, diff, groupBy, takeDistinctKeyScanWindow, unique } from "@app/lib/fn";
 import { setKnexStringValue } from "@app/lib/knex";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { dataKeysOn } from "@app/lib/knex/kms-core-tx";
@@ -2448,7 +2448,7 @@ export const secretV2BridgeServiceFactory = ({
             sourceFolder: {
               id: folderId,
               envId: folder.envId,
-              path: `/${secretPath.split("/").filter(Boolean).join("/")}`
+              path: canonicalizeSecretPath(secretPath)
             },
             secretIds: modifiedSecretsInDB.filter((el) => el.type === SecretType.Shared).map((el) => el.id),
             projectId,

@@ -100,14 +100,7 @@ const createQueue = ({
             .filter(({ id }) => heldImportIds.includes(id))
             .map((secretImport) => [
               secretImport.id,
-              {
-                secretImport,
-                holdDto: {
-                  secretImportId: secretImport.id,
-                  policyId: "policy-1",
-                  destinationFolder: destinations[secretImport.folderId]
-                }
-              }
+              { policyId: "policy-1", destinationFolder: destinations[secretImport.folderId] }
             ])
         )
     ),
@@ -366,8 +359,8 @@ describe("a source path whose folder was renamed or deleted", () => {
     expect(folderDAL.lockFoldersForNoKeyUpdate.mock.invocationCallOrder[0]).toBeLessThan(
       secretImportVersionDAL.delete.mock.invocationCallOrder[0]
     );
-    expect(secretImportVersionDAL.delete).toHaveBeenCalledWith({ secretImportId: "import-staging" }, TX);
-    expect(secretImportVersionDAL.upsertNewerPins).not.toHaveBeenCalled();
+    expect(secretImportVersionDAL.delete).toHaveBeenCalledWith({ $in: { id: ["pin-a", "pin-b"] } }, TX);
+    expect(secretImportVersionDAL.upsertNewerPins).toHaveBeenCalledWith([], TX);
     expect(secretQueueService.syncSecrets).toHaveBeenCalledWith(
       expect.objectContaining({ environmentSlug: "staging" })
     );

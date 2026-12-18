@@ -312,38 +312,17 @@ export const secretImportDALFactory = (db: TDbClient) => {
   // stored row, so renumbering must see imports whose source environment or project is soft-deleted.
   const findIncludingExpired = (folderId: string, tx?: Knex) => secretImportOrm.find({ folderId }, { tx });
 
-  const findByFolderIds = async (folderIds: string[], tx?: Knex) => {
-    try {
-      const docs = await (tx || db.replicaNode())(TableName.SecretImport)
-        .whereIn("folderId", folderIds)
-        .where("isReplication", false)
-        .join(TableName.Environment, `${TableName.SecretImport}.importEnv`, `${TableName.Environment}.id`)
-        .join(TableName.Project, `${TableName.Environment}.projectId`, `${TableName.Project}.id`)
-        .whereNull(`${TableName.Environment}.deleteAfter`)
-        .whereNull(`${TableName.Project}.deleteAfter`)
-        .select(
-          db.ref("*").withSchema(TableName.SecretImport) as unknown as keyof TSecretImports,
-          db.ref("slug").withSchema(TableName.Environment),
-          db.ref("name").withSchema(TableName.Environment),
-          db.ref("id").withSchema(TableName.Environment).as("envId"),
-          db.ref("projectId").withSchema(TableName.Environment).as("envProjectId")
-        )
-        .orderBy("position", "asc");
-      return docs.map(({ envId, envProjectId, slug, name, ...el }) => ({
-        ...el,
-        importEnv: { id: envId, slug, name, projectId: envProjectId }
-      }));
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Find secret imports" });
-    }
-  };
-
-  const findPinnedByFolderIds = async (folderIds: string[], tx?: Knex) => {
+  const $findByFolderIdsWithEnv = async (
+    folderIds: string[],
+    filter: { isReplication: false } | { isPinned: true },
+    name: string,
+    tx?: Knex
+  ) => {
     try {
       if (!folderIds.length) return [];
       const docs = await (tx || db.replicaNode())(TableName.SecretImport)
         .whereIn("folderId", folderIds)
-        .where("isPinned", true)
+        .where(filter)
         .join(TableName.Environment, `${TableName.SecretImport}.importEnv`, `${TableName.Environment}.id`)
         .join(TableName.Project, `${TableName.Environment}.projectId`, `${TableName.Project}.id`)
         .whereNull(`${TableName.Environment}.deleteAfter`)
@@ -356,14 +335,20 @@ export const secretImportDALFactory = (db: TDbClient) => {
           db.ref("projectId").withSchema(TableName.Environment).as("envProjectId")
         )
         .orderBy("position", "asc");
-      return docs.map(({ envId, envProjectId, slug, name, ...el }) => ({
+      return docs.map(({ envId, envProjectId, slug, name: envName, ...el }) => ({
         ...el,
-        importEnv: { id: envId, slug, name, projectId: envProjectId }
+        importEnv: { id: envId, slug, name: envName, projectId: envProjectId }
       }));
     } catch (error) {
-      throw new DatabaseError({ error, name: "Find pinned secret imports" });
+      throw new DatabaseError({ error, name });
     }
   };
+
+  const findByFolderIds = (folderIds: string[], tx?: Knex) =>
+    $findByFolderIdsWithEnv(folderIds, { isReplication: false }, "Find secret imports", tx);
+
+  const findPinnedByFolderIds = (folderIds: string[], tx?: Knex) =>
+    $findByFolderIdsWithEnv(folderIds, { isPinned: true }, "Find pinned secret imports", tx);
 
   const findPinnedReadingPaths = async (sourcePaths: { envId: string; secretPath: string }[], tx?: Knex) => {
     try {

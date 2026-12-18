@@ -32,6 +32,7 @@ import {
   type TBulkChangeRequestResult
 } from "@app/hooks/api/secretApprovalRequest/types";
 import { analytics, AnalyticsEvent } from "@app/lib/analytics";
+import { isImportChangeRequest } from "@app/lib/fn/string";
 
 import { toast } from "../../../access/toast";
 import { useV4Adapter, useV4Mode } from "../../../data/adapters";
@@ -125,7 +126,7 @@ const GroupHeading = ({
   <Inline gap={8} align="center">
     <strong>{environmentName(request.environment)}</strong>
     <Meta>{pathOf(request)}</Meta>
-    {(request.isReplicated || request.secretImportId) && <Badge size="sm">Replication</Badge>}
+    {isImportChangeRequest(request) && <Badge size="sm">Replication</Badge>}
   </Inline>
 );
 

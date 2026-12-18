@@ -19,6 +19,7 @@ import { ActorType } from "@app/lib/auth/actor-types";
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { unique } from "@app/lib/fn";
+import { runAfterCommit } from "@app/lib/knex";
 import { logger } from "@app/lib/logger";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { requestMemoKeys } from "@app/lib/request-context/memo-keys";
@@ -375,12 +376,7 @@ export const secretChangeRequestFnsFactory = ({
       });
     // Posting reads chat settings on the pool and calls Slack or Teams, so it never runs while the caller's transaction
     // is open: it waits for the commit, and a request that rolls back is never announced.
-    const commit = (tx as Partial<Knex.Transaction> | undefined)?.executionPromise;
-    if (commit) {
-      void commit.then(notifyChat, () => undefined);
-    } else {
-      await notifyChat();
-    }
+    await runAfterCommit(tx, notifyChat);
 
     await $sendApproverNotifications({ policy, requestId: approvalRequest.id, projectId: project.id, tx });
 
