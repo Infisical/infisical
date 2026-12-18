@@ -105,9 +105,17 @@ Infisical used to store Application policies as text. If a profile still holds a
 
 If the certificate policy's rule for Application policies matches only the old value or marks the extension critical, neither the profile nor the policy can be saved first. Make the changes in this order:
 
-1. Remove the Application policies default from the profile
-2. Update the policy's rule so it matches the list of OIDs, then save the policy, which also clears the rule's criticality setting
-3. Add the default back to the profile as a list of OIDs
+<Steps>
+  <Step>
+    Remove the Application policies default from the profile.
+  </Step>
+  <Step>
+    Update the policy's rule so it matches the list of OIDs, then save the policy, which also clears the rule's criticality setting.
+  </Step>
+  <Step>
+    Add the default back to the profile as a list of OIDs.
+  </Step>
+</Steps>
 </Note>
 
 
