@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getProviderReference } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
+import { getProviderReference } from "@app/helpers/certificateTable";
 
 import { CaType } from "../ca/enums";
 

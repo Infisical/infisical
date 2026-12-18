@@ -1,8 +1,8 @@
 import { z } from "zod";
 
+import { AppConnectionProvider, AWSRegion } from "@app/domains/platform/app-connections/ce/module";
 import { SecretSyncs } from "@app/lib/api-docs";
 import { CharacterType, characterValidator } from "@app/lib/validator/validate-string";
-import { AppConnection, AWSRegion } from "@app/services/app-connection/app-connection-enums";
 import { SecretSync } from "@app/services/secret-sync/secret-sync-enums";
 import {
   addPreserveFolderStructureIssues,
@@ -142,7 +142,7 @@ export const UpdateAwsParameterStoreSyncSchema = GenericUpdateSecretSyncFieldsSc
 export const AwsParameterStoreSyncListItemSchema = z
   .object({
     name: z.literal("AWS Parameter Store"),
-    connection: z.literal(AppConnection.AWS),
+    connection: z.literal(AppConnectionProvider.AWS),
     destination: z.literal(SecretSync.AWSParameterStore),
     canImportSecrets: z.literal(true),
     canRemoveSecretsOnDeletion: z.literal(true),

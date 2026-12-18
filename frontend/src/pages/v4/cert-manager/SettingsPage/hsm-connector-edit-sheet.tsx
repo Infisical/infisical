@@ -222,15 +222,15 @@ const EditForm = ({
             </form>
           </SheetBody>
           <SheetFooter>
-            <Button variant="accent" type="submit" form={formId} loading={pending}>
-              Save changes
-            </Button>
             <Button
               variant="ghost"
               onClick={requestDiscard}
               disabledReason={pending ? "Wait for the save to finish" : undefined}
             >
               Cancel
+            </Button>
+            <Button variant="accent" type="submit" form={formId} loading={pending}>
+              Save changes
             </Button>
           </SheetFooter>
         </SheetContent>

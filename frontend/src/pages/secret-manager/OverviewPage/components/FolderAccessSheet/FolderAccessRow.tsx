@@ -28,13 +28,6 @@ import {
   TooltipContent,
   TooltipTrigger
 } from "@app/components/v3";
-import { SecretFolderRole, TFolderAccess } from "@app/hooks/api/folderAccess";
-
-import {
-  DEFAULT_TEMPORARY_RANGE,
-  FOLDER_ROLE_TIER_LABELS,
-  TEMPORARY_RANGE_PRESETS
-} from "./folder-access.const";
 import {
   formatExpirationTime,
   formatExpiryFull,
@@ -43,7 +36,14 @@ import {
   isValidTemporaryRange,
   subfolderToggleLabelOf,
   TFolderAccessActor
-} from "./folder-access.utils";
+} from "@app/helpers/folderAccess";
+import { SecretFolderRole, TFolderAccess } from "@app/hooks/api/folderAccess";
+
+import {
+  DEFAULT_TEMPORARY_RANGE,
+  FOLDER_ROLE_TIER_LABELS,
+  TEMPORARY_RANGE_PRESETS
+} from "./folder-access.const";
 import { TierDropdown } from "./TierDropdown";
 
 const ROW_CLASS_NAME = "flex items-center gap-3 py-3";

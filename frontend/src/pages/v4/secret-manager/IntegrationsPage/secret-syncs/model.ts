@@ -1,3 +1,4 @@
+import { getSecretSyncDestinationColValues } from "@app/helpers/secretSyncDestination";
 import { SECRET_SYNC_MAP } from "@app/helpers/secretSyncs";
 import {
   SecretSync,
@@ -6,7 +7,6 @@ import {
 } from "@app/hooks/api/secretSyncs/enums";
 import type { TSecretSync } from "@app/hooks/api/secretSyncs/types";
 import { AwsSecretsManagerSyncMappingBehavior } from "@app/hooks/api/secretSyncs/types/aws-secrets-manager-sync";
-import { getSecretSyncDestinationColValues } from "@app/pages/secret-manager/IntegrationsListPage/components/SecretSyncsTab/SecretSyncTable/helpers";
 
 import { orgHref } from "../../../links";
 import { integrationsHref, SECRET_SYNCS_TAB } from "../native-model";

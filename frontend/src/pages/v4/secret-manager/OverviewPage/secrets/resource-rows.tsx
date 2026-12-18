@@ -50,7 +50,6 @@ import { providerMedia } from "@app/pages/v4/components/provider-label";
 
 import type { ScopeState } from "../../../data/secrets/contract";
 import { v4Path } from "../../../links";
-import { notPorted } from "../../../not-ported";
 import { nameLabel } from "../../../shell/resource-name";
 import { ResourceKindIcon } from "../../resource-kind-icon";
 import { withoutDefaults } from "../../search-defaults";
@@ -61,7 +60,6 @@ import {
   type Secret,
   selectionKey
 } from "../secrets-model";
-import { isRotationTypeSupported } from "./flows/secret-rotation/model";
 import { childPath } from "./flows/shared";
 import { useOverviewAnalytics } from "./overview-analytics";
 import {
@@ -314,17 +312,14 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
         ProjectPermissionSecretRotationActions.Read,
         "validate this rotation's credentials"
       );
-      const unsupported = isRotationTypeSupported(item)
-        ? undefined
-        : notPorted(`${item.provider} rotations`);
-      const credentialsBlock =
-        rotationGate(
-          ProjectPermissionSecretRotationActions.ReadGeneratedCredentials,
-          "view this rotation's generated credentials"
-        ) ?? unsupported;
-      const editBlock =
-        rotationGate(ProjectPermissionSecretRotationActions.Edit, "edit this rotation") ??
-        unsupported;
+      const credentialsBlock = rotationGate(
+        ProjectPermissionSecretRotationActions.ReadGeneratedCredentials,
+        "view this rotation's generated credentials"
+      );
+      const editBlock = rotationGate(
+        ProjectPermissionSecretRotationActions.Edit,
+        "edit this rotation"
+      );
       const block = rotationGate(
         ProjectPermissionSecretRotationActions.Delete,
         "delete this rotation"
@@ -415,7 +410,7 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
     },
     actions: (entry, ctx) => {
       const item = entry as Of<"honey">;
-      const run = (action: "details" | "edit" | "revoke") => () =>
+      const run = (action: "details" | "edit" | "revoke" | "delete") => () =>
         ctx.onAction({ kind: "honey", action, entry: item });
       const honeyGate = (action: ProjectPermissionHoneyTokenActions, verb: string) =>
         item.status === "revoked"
@@ -432,6 +427,13 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
         ProjectPermissionHoneyTokenActions.Revoke,
         "revoke this honey token"
       );
+      const deleteBlock = gate(
+        ctx,
+        ProjectPermissionSub.HoneyTokens,
+        ProjectPermissionHoneyTokenActions.Revoke,
+        { environment: item.environment, secretPath: item.path },
+        "delete this honey token"
+      );
       return {
         inline: [],
         menu: (
@@ -446,15 +448,25 @@ const specs: Record<Exclude<ResourceKind, "secret" | "folder" | "import">, Spec>
               Edit
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              disabledReason={revokeBlock}
-
-              variant="destructive"
-              onSelect={run("revoke")}
-            >
-              <Icon name="alert" />
-              Revoke
-            </DropdownMenuItem>
+            {item.status === "revoked" ? (
+              <DropdownMenuItem
+                disabledReason={deleteBlock}
+                variant="destructive"
+                onSelect={run("delete")}
+              >
+                <Icon name="trash" />
+                Delete
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem
+                disabledReason={revokeBlock}
+                variant="destructive"
+                onSelect={run("revoke")}
+              >
+                <Icon name="alert" />
+                Revoke
+              </DropdownMenuItem>
+            )}
           </>
         )
       };
@@ -943,11 +955,11 @@ function ImportEnvCell({ entry, source }: { entry?: Of<"import">; source: Import
         reason: `${entry.sourceProjectName ?? "The source project"} revoked access to these secrets.`
       };
     const state = source.state(entry);
-    const total =
-      state === "loaded" && !entry.hasNestedImports ? source.secrets(entry).length : undefined;
+    const names =
+      state === "loaded" ? new Set(source.secrets(entry).map((secret) => secret.name)) : undefined;
+    const total = names?.size;
     // The backend counts a replication import from its source folder, which includes secrets still waiting on approval.
     if (entry.replicated) return replicationOf(entry, total);
-    const count = entry.importedCount ?? total;
     if (state === "failed")
       return {
         tone: "bad" as const,
@@ -955,13 +967,14 @@ function ImportEnvCell({ entry, source }: { entry?: Of<"import">; source: Import
         label: "Unavailable",
         reason: "Couldn't load the secrets in this folder."
       };
-    if (entry.hasNestedImports)
-      return {
-        tone: "neutral" as const,
-        icon: FolderInputIcon,
-        label: "Nested imports",
-        reason: `${sourceLabelOf(entry)} also imports secrets from other folders.`
-      };
+    const ownKeys = names && source.ownKeys(entry);
+    const listed = names && [...names].filter((name) => !ownKeys?.has(name)).length;
+    // The backend count sees every override in this folder but not the value permission filter, and the listed
+    // count is the reverse, so each can only be too high.
+    const count =
+      listed !== undefined && entry.importedCount !== undefined
+        ? Math.min(listed, entry.importedCount)
+        : (listed ?? entry.importedCount);
     return {
       count,
       reason:

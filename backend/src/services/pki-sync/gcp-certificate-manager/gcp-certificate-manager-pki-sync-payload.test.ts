@@ -14,7 +14,10 @@ const { requestMock } = vi.hoisted(() => ({
   }
 }));
 
-vi.mock("@app/lib/config/request", () => ({ request: requestMock }));
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
+  request: requestMock
+}));
 
 const lastCall = (mock: { mock: { calls: unknown[][] } }): TCapturedCall =>
   mock.mock.calls[0] as unknown as TCapturedCall;

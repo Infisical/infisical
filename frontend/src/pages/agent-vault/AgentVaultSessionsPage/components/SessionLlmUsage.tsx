@@ -5,11 +5,6 @@ import { twMerge } from "tailwind-merge";
 import { ServiceIcon } from "@app/components/agent-vault/ServiceIconStack";
 import { ScrollableContent, Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
 import {
-  TAgentVaultSessionLlmUsage,
-  TAgentVaultSessionLogLlmDetail
-} from "@app/hooks/api/agentVault/types";
-
-import {
   ESTIMATED_COST_NOTE,
   formatEstimatedCostUsd,
   formatTokenCount,
@@ -19,7 +14,12 @@ import {
   llmProviderLabel,
   llmUnknownUsageMessage,
   OPENAI_WEB_SEARCH_NOTE
-} from "./llmUsage.utils";
+} from "@app/helpers/agentVaultLlmUsage";
+import {
+  TAgentVaultSessionLlmUsage,
+  TAgentVaultSessionLogLlmDetail
+} from "@app/hooks/api/agentVault/types";
+
 import { SessionAccessHoverCard } from "./SessionAccessHoverCard";
 
 // Backticks in the messages mark code, such as the OpenAI option that makes a stream report its usage.

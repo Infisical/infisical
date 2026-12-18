@@ -114,6 +114,7 @@ const CrlSettingsDialog = ({
   const [validity, setValidity] = useState(String(currentValidity));
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
   const isExpired = expired(ca);
+  const { openUpgradeGate, upgradeGate } = useUpgradeGate();
   const { requestDiscard, discardDialogProps } = useDiscardChangesGuard({
     isDirty:
       JSON.stringify(urls.map((url) => url.value)) !== JSON.stringify(current) ||
@@ -170,6 +171,12 @@ const CrlSettingsDialog = ({
                 urls={urls}
                 errors={errors}
                 locked={!plan?.caCrl}
+                onLockedAdd={() =>
+                  openUpgradeGate({
+                    intent: CertificateRevocationListsUpgradeIntent,
+                    paywallKey: "cert-manager.ca-distribution-points"
+                  })
+                }
                 onChange={(next) => {
                   setUrls(next);
                   setErrors({});
@@ -193,15 +200,15 @@ const CrlSettingsDialog = ({
             )}
           </form>
           <DialogFooter>
-            <Button variant="accent" type="submit" form={formId} loading={pending}>
-              Save
-            </Button>
             <Button
               variant="ghost"
               disabledReason={pending ? "Wait for the save to finish" : undefined}
               onClick={requestDiscard}
             >
               Cancel
+            </Button>
+            <Button variant="accent" type="submit" form={formId} loading={pending}>
+              Save
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -210,6 +217,7 @@ const CrlSettingsDialog = ({
         {...discardDialogProps}
         description="Your changes to the CRL settings will be lost."
       />
+      {upgradeGate}
     </>
   );
 };

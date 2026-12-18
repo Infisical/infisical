@@ -1,6 +1,6 @@
 import snowflake from "snowflake-sdk";
 
-import { executeSnowflakeSql, quoteSnowflakeIdent } from "@app/services/app-connection/snowflake";
+import { executeSnowflakeSql, quoteSnowflakeIdent } from "@app/domains/platform/app-connections/ce/module";
 
 // Unqualified, so it resolves against the database the session already opened
 export const SCHEMAS_QUERY = `SELECT SCHEMA_NAME AS "name"

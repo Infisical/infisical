@@ -1,7 +1,7 @@
 import { HttpStatusCode } from "axios";
 
+import { KubernetesConnectionMethod } from "@app/domains/platform/app-connections/ce/module";
 import { KubernetesScanFailureKind } from "@app/domains/platform/gateway/ce/module";
-import { KubernetesConnectionMethod } from "@app/services/app-connection/kubernetes";
 
 import {
   buildKubernetesInstallationName,

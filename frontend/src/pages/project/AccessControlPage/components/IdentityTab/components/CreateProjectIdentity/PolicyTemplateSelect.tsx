@@ -3,11 +3,8 @@ import { InfoIcon } from "lucide-react";
 
 import { Combobox, Tooltip, TooltipContent, TooltipTrigger } from "@app/components/v3";
 import { ProjectPermissionSub } from "@app/context";
+import { PROJECT_PERMISSION_OBJECT, RoleTemplates } from "@app/helpers/projectRolePermissions";
 import { ProjectType } from "@app/hooks/api/projects/types";
-import {
-  PROJECT_PERMISSION_OBJECT,
-  RoleTemplates
-} from "@app/pages/project/RoleDetailsBySlugPage/components/ProjectRoleModifySection.utils";
 
 import { TCreateProjectIdentityForm } from "./schema";
 

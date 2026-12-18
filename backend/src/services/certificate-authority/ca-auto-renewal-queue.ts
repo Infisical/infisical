@@ -1,3 +1,8 @@
+import {
+  TConnectionAccessService,
+  revealAzureAdcsCredentials,
+  TVenafiConnection
+} from "@app/domains/platform/app-connections/ce/module";
 /* eslint-disable no-continue, no-await-in-loop */
 import {
   TGatewayConnectionService,
@@ -11,10 +16,6 @@ import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { QueueJobs, QueueName, TQueueServiceFactory } from "@app/queue";
 
-import { TAppConnectionDALFactory } from "../app-connection/app-connection-dal";
-import { decryptAppConnectionCredentials } from "../app-connection/app-connection-fns";
-import { getAzureADCSConnectionCredentials } from "../app-connection/azure-adcs/azure-adcs-connection-fns";
-import { TVenafiConnection } from "../app-connection/venafi/venafi-connection-types";
 import { submitCsrToNativeAdcs } from "./ca-signing-config/adcs-native-signing-fns";
 import { submitCsrToAdcs } from "./ca-signing-config/adcs-signing-fns";
 import { TCaSigningConfigDALFactory } from "./ca-signing-config/ca-signing-config-dal";
@@ -43,7 +44,7 @@ type TCaAutoRenewalQueueFactoryDep = {
     TInternalCertificateAuthorityServiceFactory,
     "getCaCsr" | "importCertToCa" | "renewCaCert"
   >;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">;
   kmsDataKeyService: TKmsDataKeyService;
   gatewayConnectionService: Pick<
     TGatewayConnectionService,
@@ -64,7 +65,7 @@ export const caAutoRenewalQueueFactory = ({
   internalCertificateAuthorityDAL,
   caSigningConfigDAL,
   internalCertificateAuthorityService,
-  appConnectionDAL,
+  connectionAccessService,
   kmsDataKeyService,
   gatewayConnectionService,
   gatewayRoutingService,
@@ -108,17 +109,12 @@ export const caAutoRenewalQueueFactory = ({
       ...(maxPathLength !== undefined && { maxPathLength })
     });
 
-    const appConnection = await appConnectionDAL.findById(signingConfig.appConnectionId);
+    const appConnection = await connectionAccessService.reveal(signingConfig.appConnectionId);
     if (!appConnection) {
       throw new Error(`Venafi app connection ${signingConfig.appConnectionId} not found`);
     }
 
-    const credentials = (await decryptAppConnectionCredentials({
-      orgId: appConnection.orgId,
-      encryptedCredentials: appConnection.encryptedCredentials,
-      kmsDataKeyService,
-      projectId: appConnection.projectId
-    })) as TVenafiConnection["credentials"];
+    const credentials = appConnection.credentials as TVenafiConnection["credentials"];
 
     const { apiKey, region } = credentials;
 
@@ -243,11 +239,7 @@ export const caAutoRenewalQueueFactory = ({
       ...(maxPathLength !== undefined && { maxPathLength })
     });
 
-    const credentials = await getAzureADCSConnectionCredentials(
-      signingConfig.appConnectionId,
-      appConnectionDAL,
-      kmsDataKeyService
-    );
+    const credentials = await revealAzureAdcsCredentials(signingConfig.appConnectionId, connectionAccessService);
 
     const { certificate, certificateChain } = await submitCsrToAdcs({
       credentials: {
@@ -318,7 +310,13 @@ export const caAutoRenewalQueueFactory = ({
         template: destinationConfig.template,
         caName: destinationConfig.caName
       },
-      { appConnectionDAL, kmsDataKeyService, gatewayConnectionService, gatewayRoutingService, gatewayReadService }
+      {
+        connectionAccessService,
+        kmsDataKeyService,
+        gatewayConnectionService,
+        gatewayRoutingService,
+        gatewayReadService
+      }
     );
 
     await internalCertificateAuthorityService.importCertToCa({

@@ -29,6 +29,7 @@ import {
   TooltipTrigger
 } from "@app/components/v3";
 import { useProject } from "@app/context";
+import { getCertManagerLink } from "@app/helpers/certManagerLink";
 import {
   SIGNER_TABLE_PAGE_SIZE,
   SignerStatus,
@@ -42,7 +43,6 @@ import {
   useListSigningOperations
 } from "@app/hooks/api/signers";
 
-import { getCertManagerLink } from "../../cert-manager-link";
 import { ConnectToSignerDrawer } from "./ConnectToSignerDrawer";
 
 type Props = {

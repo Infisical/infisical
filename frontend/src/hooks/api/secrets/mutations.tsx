@@ -2,17 +2,17 @@ import { MutationOptions, useMutation, useQueryClient } from "@tanstack/react-qu
 
 import { apiRequest } from "@app/config/request";
 import { dashboardKeys } from "@app/hooks/api/dashboard/queries";
-import {
-  PendingChanges,
-  PendingSecretCreate,
-  PendingSecretDelete,
-  PendingSecretUpdate
-} from "@app/pages/secret-manager/SecretDashboardPage/SecretMainPage.store";
 
 import { commitKeys } from "../folderCommits/queries";
 import { secretApprovalRequestKeys } from "../secretApprovalRequest/queries";
 import { folderQueryKeys } from "../secretFolders/queries";
 import { PendingAction } from "../secretFolders/types";
+import {
+  PendingChanges,
+  PendingSecretCreate,
+  PendingSecretDelete,
+  PendingSecretUpdate
+} from "./pendingChanges";
 import { invalidateProjectSecrets, secretKeys } from "./queries";
 import {
   TCreateCommitResponse,

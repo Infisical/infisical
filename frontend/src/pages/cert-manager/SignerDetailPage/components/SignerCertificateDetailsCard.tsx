@@ -18,6 +18,7 @@ import {
   EmptyTitle
 } from "@app/components/v3";
 import { useProject } from "@app/context";
+import { getCertManagerLink } from "@app/helpers/certManagerLink";
 import { caStatusToNameMap, getCaStatusBadgeVariant } from "@app/hooks/api/ca/constants";
 import { CaStatus, CaType } from "@app/hooks/api/ca/enums";
 import {
@@ -27,7 +28,6 @@ import {
   TSigner
 } from "@app/hooks/api/signers";
 
-import { getCertManagerLink } from "../../cert-manager-link";
 import { CertificateAuthorityTab } from "../../CertificateAuthoritiesPage/CertificateAuthoritiesPage";
 
 const NotSet = () => <span className="text-muted">-</span>;

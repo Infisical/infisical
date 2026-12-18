@@ -2,6 +2,7 @@ import type { IconName } from "@infisical/cipher/ui/icon";
 import { HashIcon, MailIcon } from "lucide-react";
 import { z } from "zod";
 
+import { getCertSourceLabel } from "@app/helpers/certificateTable";
 import {
   ALERT_CHANNEL_TYPE_LABELS,
   alertDescriptionFormSchema,
@@ -26,7 +27,6 @@ import {
 import { toChannelForm } from "@app/hooks/api/alerts/utils";
 import { CertSource } from "@app/hooks/api/certificates/enums";
 import type { OrgUser } from "@app/hooks/api/users/types";
-import { getCertSourceLabel } from "@app/pages/cert-manager/CertificatesPage/components/CertificatesTable.utils";
 
 export enum CertificateAlertScopeKind {
   Application = "application",
@@ -682,7 +682,7 @@ export const describeChannel = (channel: TChannelForm, members: TMemberEmails): 
           !members.emailByUserId.has(recipient.principalId)
       ).length;
       const labels = projectRecipientLabels();
-      return [
+      const recipients = [
         ...channel.recipients.flatMap(({ principalType }) =>
           labels[principalType] ? [labels[principalType]] : []
         ),
@@ -690,6 +690,7 @@ export const describeChannel = (channel: TChannelForm, members: TMemberEmails): 
         ...(unnamedCount ? [pluralize(unnamedCount, "member")] : []),
         ...(groupCount ? [pluralize(groupCount, "group")] : [])
       ].join(", ");
+      return channel.sendOneEmailToAllRecipients ? `Grouped email: ${recipients}` : recipients;
     }
     case AlertChannelType.Webhook:
       return channel.url ?? "";

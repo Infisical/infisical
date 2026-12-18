@@ -424,6 +424,14 @@ export const AzureAppConfigurationConnectionForm = ({
         )}
 
         <SheetFooter className="sticky bottom-0 -mx-4 items-center border-t bg-popover">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={onCancel}
+            isDisabled={isSubmitting || isRedirecting}
+          >
+            Cancel
+          </Button>
           {isConfiguringManagedIdentity ? (
             <Button variant={scopeVariant} isDisabled>
               Create Connection
@@ -440,14 +448,6 @@ export const AzureAppConfigurationConnectionForm = ({
               {submitLabel}
             </Button>
           )}
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={onCancel}
-            isDisabled={isSubmitting || isRedirecting}
-          >
-            Cancel
-          </Button>
           {isConfiguringManagedIdentity && (
             <span className="text-xs text-muted">Configure the federated credential first.</span>
           )}

@@ -2,7 +2,13 @@ import { isAxiosError } from "axios";
 import { z } from "zod";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
+import {
+  AnthropicClient,
+  anthropicErrorMessage,
+  TAnthropicConnection,
+  TConnectionAccessService,
+  AppConnectionProvider
+} from "@app/domains/platform/app-connections/ce/module";
 import {
   OrgPermissionActions,
   OrgPermissionSubjects,
@@ -10,16 +16,6 @@ import {
 } from "@app/domains/platform/organizations/ce/module";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import {
-  createAnthropicMessage,
-  getAnthropicErrorMessage,
-  listAnthropicModels,
-  TAnthropicConnection
-} from "@app/services/app-connection/anthropic";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
 import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { runAiJudge } from "./ai-judge-fns";
@@ -32,28 +28,20 @@ const AI_STRUCTURED_OUTPUT_TIMEOUT_MS = 60_000;
 
 type TAiServiceFactoryDep = {
   orgDAL: Pick<TOrgDALFactory, "findById" | "updateById">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "connectAppConnectionById">;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "connect" | "reveal">;
   orgPermissionService: TOrgPermissionService;
-  kmsDataKeyService: TKmsDataKeyService;
 };
 
 export type TAiServiceFactory = ReturnType<typeof aiServiceFactory>;
 
-export const aiServiceFactory = ({
-  orgDAL,
-  appConnectionDAL,
-  appConnectionService,
-  orgPermissionService,
-  kmsDataKeyService
-}: TAiServiceFactoryDep) => {
+export const aiServiceFactory = ({ orgDAL, connectionAccessService, orgPermissionService }: TAiServiceFactoryDep) => {
   // The org's model with its connection, or null when AI features are off
   const getOrgAiModel = async (orgId: string) => {
     const org = await orgDAL.findById(orgId);
     if (!org?.aiConnectionId || !org.aiModel) return null;
 
-    const connection = await appConnectionDAL.findById(org.aiConnectionId);
-    if (!connection || connection.orgId !== orgId || connection.app !== AppConnection.Anthropic) return null;
+    const connection = await connectionAccessService.findById(org.aiConnectionId);
+    if (!connection || connection.orgId !== orgId || connection.app !== AppConnectionProvider.Anthropic) return null;
 
     return { connectionId: connection.id, connectionName: connection.name, model: org.aiModel };
   };
@@ -81,7 +69,7 @@ export const aiServiceFactory = ({
       throw new BadRequestError({ message: "Choose a model for the AI connection" });
     }
 
-    const raw = await appConnectionDAL.findById(connectionId);
+    const raw = await connectionAccessService.findById(connectionId);
     if (!raw || raw.orgId !== actor.org.id) {
       throw new NotFoundError({ message: `Could not find App Connection with ID '${connectionId}'` });
     }
@@ -91,18 +79,18 @@ export const aiServiceFactory = ({
       });
     }
 
-    const connection = await appConnectionService.connectAppConnectionById<TAnthropicConnection>(
-      AppConnection.Anthropic,
+    const connection = await connectionAccessService.connect<TAnthropicConnection>(
+      AppConnectionProvider.Anthropic,
       connectionId,
       actor
     );
 
     let models: { id: string }[];
     try {
-      models = await listAnthropicModels(connection);
+      models = await new AnthropicClient(connection).listModels();
     } catch (error) {
       throw new BadRequestError({
-        message: `Couldn't check the model with Anthropic: ${getAnthropicErrorMessage(error)}`
+        message: `Couldn't check the model with Anthropic: ${anthropicErrorMessage(error)}`
       });
     }
     if (!models.some((candidate) => candidate.id === model)) {
@@ -143,9 +131,9 @@ export const aiServiceFactory = ({
       const configured = await getOrgAiModel(orgId);
       if (!configured) return fail("The organization has no AI model set up");
 
-      const raw = await appConnectionDAL.findById(configured.connectionId);
+      const raw = await connectionAccessService.reveal(configured.connectionId);
       if (!raw) return fail("The organization's AI connection is no longer available");
-      connection = (await decryptAppConnection(raw, kmsDataKeyService)) as TAnthropicConnection;
+      connection = raw as TAnthropicConnection;
       model = configured.model;
     } catch (error) {
       logger.error(error, `Failed to load the organization's AI model [orgId=${orgId}]`);
@@ -158,18 +146,21 @@ export const aiServiceFactory = ({
     try {
       return await runAiJudge({
         sendMessage: (body) =>
-          createAnthropicMessage(connection, body, { signal: controller.signal, timeoutMs: AI_MESSAGE_TIMEOUT_MS }),
+          new AnthropicClient(connection).createMessage(body, {
+            signal: controller.signal,
+            timeoutMs: AI_MESSAGE_TIMEOUT_MS
+          }),
         describeError: (error) => {
           if (controller.signal.aborted) return `The AI didn't decide within ${Math.round(timeoutMs / 1000)} seconds`;
           logger.warn(
             {
-              message: getAnthropicErrorMessage(error),
+              message: anthropicErrorMessage(error),
               code: isAxiosError(error) ? error.code : undefined,
               status: isAxiosError(error) ? error.response?.status : undefined
             },
             `AI judge model call failed [orgId=${orgId}] [connectionId=${connection.id}]`
           );
-          return getAnthropicErrorMessage(error);
+          return anthropicErrorMessage(error);
         },
         model,
         instructions,
@@ -205,8 +196,8 @@ export const aiServiceFactory = ({
     }
 
     // The request spends the connection's key for this actor, so they need the Connect permission on it
-    const connection = await appConnectionService.connectAppConnectionById<TAnthropicConnection>(
-      AppConnection.Anthropic,
+    const connection = await connectionAccessService.connect<TAnthropicConnection>(
+      AppConnectionProvider.Anthropic,
       configured.connectionId,
       actor
     );
@@ -216,7 +207,7 @@ export const aiServiceFactory = ({
     try {
       const { data, error } = await runAiStructuredOutput({
         sendMessage: (body) =>
-          createAnthropicMessage(connection, body, {
+          new AnthropicClient(connection).createMessage(body, {
             signal: controller.signal,
             timeoutMs: AI_STRUCTURED_OUTPUT_TIMEOUT_MS
           }),
@@ -226,13 +217,13 @@ export const aiServiceFactory = ({
           }
           logger.warn(
             {
-              message: getAnthropicErrorMessage(err),
+              message: anthropicErrorMessage(err),
               code: isAxiosError(err) ? err.code : undefined,
               status: isAxiosError(err) ? err.response?.status : undefined
             },
             `AI structured output call failed [orgId=${orgId}] [connectionId=${connection.id}]`
           );
-          return `The AI model request failed: ${getAnthropicErrorMessage(err)}`;
+          return `The AI model request failed: ${anthropicErrorMessage(err)}`;
         },
         model,
         system,

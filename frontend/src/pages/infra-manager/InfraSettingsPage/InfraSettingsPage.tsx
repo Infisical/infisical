@@ -1,16 +1,17 @@
+import { ReactNode } from "react";
 import { useSearch } from "@tanstack/react-router";
 import { SettingsIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
-import { PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from "@app/components/v3";
+import { PageHeader, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from "@app/components/v3";
 import { useProject } from "@app/context";
 import { useInfraProject } from "@app/hooks/api/infraManager";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import { ProjectGeneralTab } from "@app/pages/project/SettingsPage/components/ProjectGeneralTab";
 
 import { InfraLoadError } from "../components/InfraLoadError";
+import { InfraVariablesPage } from "../InfraVariablesPage/InfraVariablesPage";
 import { ExecutionSection } from "./components/ExecutionSection";
-import { RunBehaviorSection } from "./components/RunBehaviorSection";
 import { VersionControlSection } from "./components/VersionControlSection";
 
 export const InfraSettingsPage = () => {
@@ -19,9 +20,13 @@ export const InfraSettingsPage = () => {
     from: "/_authenticate/_inject-org-details/_org-layout/organizations/$orgId/projects/infra-management/$projectId/_infra-manager-layout/settings"
   });
   const createdConnection = connectionId ? { id: connectionId, name: connectionName ?? "" } : null;
-  const { isPending, settingsLoadError: loadError } = useInfraProject(projectId);
-  // The forms read their initial values once, so they mount only after the settings have loaded.
-  const formKey = `${projectId}-${isPending}`;
+  const { isPending, settingsLoadError: loadError } = useInfraProject(projectId, null);
+  // The forms read their initial values once, and one built from settings that are loading or failed to load would
+  // save defaults over the real ones.
+  const guarded = (form: ReactNode) => {
+    if (isPending) return <Skeleton className="h-48 w-full" />;
+    return loadError ? <InfraLoadError message={loadError} /> : form;
+  };
 
   return (
     <div className="mx-auto mb-6 flex w-full max-w-8xl flex-col">
@@ -30,27 +35,21 @@ export const InfraSettingsPage = () => {
         scope={ProjectType.InfraManager}
         icon={SettingsIcon}
         title="Settings"
-        description="How this project runs and where its configuration comes from."
+        description="The gateway, repository and shared variables every stack in this project uses."
       />
-      <Tabs defaultValue={selectedTab ?? (createdConnection ? "version-control" : "execution")}>
+      <Tabs defaultValue={selectedTab ?? (createdConnection ? "version-control" : "general")}>
         <TabsList>
+          <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="execution">Execution</TabsTrigger>
           <TabsTrigger value="version-control">Version Control</TabsTrigger>
-          <TabsTrigger value="general">General</TabsTrigger>
+          <TabsTrigger value="shared-variables">Shared Variables</TabsTrigger>
         </TabsList>
-        {/* A form built from settings that failed to load would save defaults over the real ones. */}
-        <TabsContent value="execution">
-          {loadError ? <InfraLoadError message={loadError} /> : <ExecutionSection key={formKey} />}
-        </TabsContent>
+        <TabsContent value="execution">{guarded(<ExecutionSection key={projectId} />)}</TabsContent>
         <TabsContent value="version-control">
-          {loadError ? (
-            <InfraLoadError message={loadError} />
-          ) : (
-            <div className="flex flex-col gap-6">
-              <VersionControlSection key={formKey} createdConnection={createdConnection} />
-              <RunBehaviorSection key={`run-${formKey}`} />
-            </div>
-          )}
+          {guarded(<VersionControlSection key={projectId} createdConnection={createdConnection} />)}
+        </TabsContent>
+        <TabsContent value="shared-variables">
+          <InfraVariablesPage embedded />
         </TabsContent>
         <TabsContent value="general">
           <ProjectGeneralTab />

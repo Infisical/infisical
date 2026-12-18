@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { MoreHorizontalIcon, PencilIcon, PlusIcon, TrashIcon, VariableIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
@@ -33,10 +34,11 @@ import {
   TabsList,
   TabsTrigger
 } from "@app/components/v3";
-import { ProjectPermissionSub, useProject, useProjectPermission } from "@app/context";
+import { ProjectPermissionSub, useOrganization, useProjectPermission } from "@app/context";
 import { ProjectPermissionIacVariableActions } from "@app/context/ProjectPermissionContext/types";
 import {
   formatInfraRelativeTime,
+  INFRA_STACK_COPY,
   infraManagerActions,
   InfraVariableCategory,
   TInfraVariable,
@@ -46,6 +48,8 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { InfraLoadError } from "../components/InfraLoadError";
 import { runInfraAction } from "../components/runInfraAction";
+import { StackNav } from "../components/StackNav";
+import { useInfraScope } from "../components/useInfraScope";
 import { VariableSheet } from "./components/VariableSheet";
 
 const CATEGORY_TABS: Record<InfraVariableCategory, string> = {
@@ -92,14 +96,17 @@ const RowActions = ({
   </DropdownMenu>
 );
 
-export const InfraVariablesPage = () => {
-  const { projectId } = useProject();
+// `embedded` renders the project's shared variables inside the settings page, which has its own header.
+export const InfraVariablesPage = ({ embedded = false }: { embedded?: boolean }) => {
+  const scope = useInfraScope();
+  const { projectId, stackId } = scope;
+  const { currentOrg } = useOrganization();
   const { permission } = useProjectPermission();
   const canManageEnvironment = permission.can(
     ProjectPermissionIacVariableActions.ManageEnvironment,
     ProjectPermissionSub.IacVariables
   );
-  const { variables, loadError } = useInfraProject(projectId);
+  const { variables, inheritedVariables, loadError } = useInfraProject(projectId, stackId);
   const [category, setCategory] = useState(InfraVariableCategory.Terraform);
   const [variableSheet, setVariableSheet] = useState<{ variable: TInfraVariable | null } | null>(
     null
@@ -107,18 +114,28 @@ export const InfraVariablesPage = () => {
   const [variableToDelete, setVariableToDelete] = useState<TInfraVariable | null>(null);
 
   const displayed = variables.filter((variable) => variable.category === category);
+  const inherited = inheritedVariables.filter((variable) => variable.category === category);
   const isReadOnlyCategory =
     category === InfraVariableCategory.Environment && !canManageEnvironment;
 
   return (
-    <div className="mx-auto mb-6 flex w-full max-w-8xl flex-col gap-5">
-      <PageTitle title="Variables" />
-      <PageHeader
-        scope={ProjectType.InfraManager}
-        icon={VariableIcon}
-        title="Variables"
-        description="Inputs and secrets that every run in this project receives."
-      />
+    <div
+      className={
+        embedded ? "flex flex-col gap-5" : "mx-auto mb-6 flex w-full max-w-8xl flex-col gap-5"
+      }
+    >
+      {!embedded && (
+        <>
+          <PageTitle title="Variables" />
+          <StackNav />
+          <PageHeader
+            scope={ProjectType.InfraManager}
+            icon={VariableIcon}
+            title="Variables"
+            description={INFRA_STACK_COPY.stackVariablesDescription}
+          />
+        </>
+      )}
       <InfraLoadError message={loadError} />
 
       <Card>
@@ -214,6 +231,62 @@ export const InfraVariablesPage = () => {
         )}
       </Card>
 
+      {inherited.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Shared Variables</CardTitle>
+            <CardDescription>{INFRA_STACK_COPY.inheritedDescription}</CardDescription>
+            <CardAction>
+              <Button variant="outline" asChild>
+                <Link
+                  to="/organizations/$orgId/projects/infra-management/$projectId/settings"
+                  params={{ orgId: currentOrg.id, projectId }}
+                  search={{ selectedTab: "shared-variables" }}
+                >
+                  Manage
+                </Link>
+              </Button>
+            </CardAction>
+          </CardHeader>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-1/4">Key</TableHead>
+                <TableHead className="w-2/5">Value</TableHead>
+                <TableHead>Updated</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {inherited.map((variable) => (
+                <TableRow key={variable.id}>
+                  <TableCell>
+                    <span className="flex flex-col gap-0.5">
+                      <span className="flex items-center gap-2 font-mono text-sm">
+                        <span className={variable.isOverridden ? "text-muted line-through" : ""}>
+                          {variable.key}
+                        </span>
+                        {variable.isOverridden && <Badge variant="warning">Overridden</Badge>}
+                        {variable.hcl && <Badge variant="neutral">HCL</Badge>}
+                        {variable.sensitive && <Badge variant="neutral">Sensitive</Badge>}
+                      </span>
+                      {variable.description && (
+                        <span className="text-xs text-muted">{variable.description}</span>
+                      )}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <VariableValue variable={variable} />
+                  </TableCell>
+                  <TableCell className="text-sm text-muted">
+                    {formatInfraRelativeTime(variable.updatedAt)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Card>
+      )}
+
       <VariableSheet
         isOpen={Boolean(variableSheet)}
         onOpenChange={(isOpen) => !isOpen && setVariableSheet(null)}
@@ -230,7 +303,7 @@ export const InfraVariablesPage = () => {
         onConfirm={() => {
           if (!variableToDelete) return;
           runInfraAction(
-            infraManagerActions.deleteVariable(projectId, variableToDelete.id),
+            infraManagerActions.deleteVariable(scope, variableToDelete.id),
             `Variable "${variableToDelete.key}" deleted`,
             "Couldn't delete the variable"
           );

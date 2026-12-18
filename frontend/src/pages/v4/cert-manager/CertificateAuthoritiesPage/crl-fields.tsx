@@ -58,11 +58,13 @@ export const CrlUrlsField = ({
   urls,
   errors,
   locked,
+  onLockedAdd,
   onChange
 }: {
   urls: CrlUrl[];
   errors: FieldErrors;
   locked: boolean;
+  onLockedAdd?: () => void;
   onChange: (urls: CrlUrl[]) => void;
 }) => (
   <Field
@@ -94,8 +96,12 @@ export const CrlUrlsField = ({
           variant="outline"
           size="sm"
           icon="plus"
-          disabledReason={addUrlBlock(locked, urls.length)}
-          onClick={() => onChange([...urls, { id: crypto.randomUUID(), value: "" }])}
+          disabledReason={addUrlBlock(locked && !onLockedAdd, urls.length)}
+          onClick={() =>
+            locked && onLockedAdd
+              ? onLockedAdd()
+              : onChange([...urls, { id: crypto.randomUUID(), value: "" }])
+          }
         >
           Add URL
         </Button>

@@ -337,7 +337,7 @@ export const GatewaysPanel = ({
           }
         />
       )}
-      <Enforcement onUpgrade={() => onDialogChange("upgrade")} />
+      <Enforcement onUpgrade={() => onDialogChange("upgrade-require-pools")} />
       <NameDialog
         open={dialog === "gateway"}
         onOpenChange={(open) => !open && onDialogChange(undefined)}

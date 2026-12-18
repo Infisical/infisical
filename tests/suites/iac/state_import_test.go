@@ -17,7 +17,7 @@ import (
 
 func (proj *iacProject) importState(t *testing.T, as *harness.Principal, state []byte) *api.ImportIacStateResponse {
 	t.Helper()
-	res, err := as.API.ImportIacStateWithBodyWithResponse(t.Context(), proj.project.ID, "application/json", bytes.NewReader(state))
+	res, err := as.API.ImportIacStateWithBodyWithResponse(t.Context(), proj.project.ID, proj.stackID, "application/json", bytes.NewReader(state))
 	require.NoError(t, err)
 	return res
 }
@@ -39,7 +39,7 @@ func TestIacState_Import(t *testing.T) {
 		_, apply := proj.applying(t)
 		read, err := apply.api.GetIacJobStateWithResponse(t.Context())
 		require.NoError(t, err)
-		current, err := tn.Admin.API.GetIacStateWithResponse(t.Context(), proj.project.ID)
+		current, err := tn.Admin.API.GetIacStateWithResponse(t.Context(), proj.project.ID, proj.stackID)
 
 		// Assert
 		require.NoError(t, err)
@@ -56,27 +56,6 @@ func TestIacState_Import(t *testing.T) {
 		require.Nil(t, audited["replacedStateVersionId"])
 	})
 
-	t.Run("should import into a project nobody has opened yet", func(t *testing.T) {
-		t.Parallel()
-
-		// Setup
-		tn := h.NewTenant(t)
-		project := fixture.NewProject(t, tn, fixture.WithProjectType("infra-management"))
-
-		// Action
-		imported, err := tn.Admin.API.ImportIacStateWithBodyWithResponse(t.Context(), project.ID, "application/json",
-			bytes.NewReader(stateDocument(t, 3)))
-
-		// Assert
-		require.NoError(t, err)
-		require.NotNilf(t, imported.JSON200, "importing returned %d: %s", imported.StatusCode(), apierr.Body(imported.Body))
-		current, err := tn.Admin.API.GetIacStateWithResponse(t.Context(), project.ID)
-		require.NoError(t, err)
-		require.NotNil(t, current.JSON200)
-		require.NotNil(t, current.JSON200.State)
-		require.Equal(t, imported.JSON200.StateVersion.Id, current.JSON200.State.Version.Id)
-	})
-
 	t.Run("should keep the earlier version when an admin imports over existing state", func(t *testing.T) {
 		t.Parallel()
 
@@ -84,7 +63,7 @@ func TestIacState_Import(t *testing.T) {
 		tn := h.NewTenant(t)
 		proj := newIacProject(t, tn)
 		proj.applied(t, 1)
-		before, err := tn.Admin.API.GetIacStateWithResponse(t.Context(), proj.project.ID)
+		before, err := tn.Admin.API.GetIacStateWithResponse(t.Context(), proj.project.ID, proj.stackID)
 		require.NoError(t, err)
 		require.NotNil(t, before.JSON200)
 		require.NotNil(t, before.JSON200.State)
@@ -93,7 +72,7 @@ func TestIacState_Import(t *testing.T) {
 		// Action
 		imported := proj.importState(t, tn.Admin, stateDocument(t, 2))
 		again := proj.importState(t, tn.Admin, stateDocument(t, 2))
-		first, err := tn.Admin.API.DownloadIacStateVersionWithResponse(t.Context(), proj.project.ID, firstID)
+		first, err := tn.Admin.API.DownloadIacStateVersionWithResponse(t.Context(), proj.project.ID, proj.stackID, firstID)
 
 		// Assert
 		require.NoError(t, err)
@@ -126,7 +105,7 @@ func TestIacState_Import(t *testing.T) {
 
 		// Assert
 		require.NotNilf(t, imported.JSON200, "importing returned %d: %s", imported.StatusCode(), apierr.Body(imported.Body))
-		stored, err := tn.Admin.API.DownloadIacStateVersionWithResponse(t.Context(), proj.project.ID, uuid.MustParse(imported.JSON200.StateVersion.Id))
+		stored, err := tn.Admin.API.DownloadIacStateVersionWithResponse(t.Context(), proj.project.ID, proj.stackID, uuid.MustParse(imported.JSON200.StateVersion.Id))
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, stored.StatusCode(), "downloading: %s", apierr.Body(stored.Body))
 		require.True(t, bytes.Equal(state, stored.Body), "the stored state differs from the %d bytes that were imported", len(state))
@@ -174,7 +153,7 @@ func TestIacState_Import(t *testing.T) {
 		tn := h.NewTenant(t)
 		proj := newIacProject(t, tn)
 		other := proj.project.NewUser(t, fixture.WithRoles("admin"))
-		locked, err := tn.Admin.API.LockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
+		locked, err := tn.Admin.API.LockIacStateWithBodyWithResponse(t.Context(), proj.project.ID, proj.stackID, "application/json",
 			bytes.NewReader([]byte(`{"reason":"migrating state"}`)))
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, locked.StatusCode(), "locking: %s", apierr.Body(locked.Body))
@@ -188,7 +167,7 @@ func TestIacState_Import(t *testing.T) {
 		require.Equal(t, http.StatusConflict, refused.StatusCode())
 		require.Equal(t, 0, versionsAfterRefusal)
 		require.Equalf(t, http.StatusOK, allowed.StatusCode(), "the lock holder's import: %s", apierr.Body(allowed.Body))
-		require.NotNil(t, proj.lock(t).JSON200.Settings.Lock, "importing released the lock")
+		require.NotNil(t, proj.lock(t).JSON200.Stack.Lock, "importing released the lock")
 	})
 
 	t.Run("should refuse a file that is not a current-format state", func(t *testing.T) {

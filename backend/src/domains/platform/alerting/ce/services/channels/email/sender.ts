@@ -8,7 +8,7 @@ import { TAlertChannelSender, TAlertPayload, TChannelSendInput, TChannelSendResu
 
 const MAX_ITEMS_DISPLAYED = 50;
 
-export const EmailChannelConfigSchema = z.object({}).strip();
+export const EmailChannelConfigSchema = z.object({ sendOneEmailToAllRecipients: z.boolean().optional() }).strip();
 
 const buildSubstitutions = (payload: TAlertPayload) => ({
   alertName: payload.alert.name,
@@ -29,7 +29,7 @@ const buildSubstitutions = (payload: TAlertPayload) => ({
   remainingCount: Math.max(payload.items.length - MAX_ITEMS_DISPLAYED, 0)
 });
 
-// Emails one recipient per send. SMTP has no idempotency key, so a failed send is reported, never retried here.
+// SMTP has no idempotency key, so a failed send is reported, never retried here.
 export class EmailChannelSender implements TAlertChannelSender {
   readonly channelType = AlertChannelType.Email;
 
@@ -41,23 +41,26 @@ export class EmailChannelSender implements TAlertChannelSender {
 
   constructor(private readonly mailer: Pick<TDomainMailer, "sendMail">) {}
 
-  async send({ channel, config, payload, recipient }: TChannelSendInput): Promise<TChannelSendResult> {
+  async send({ channel, config, payload, recipients }: TChannelSendInput): Promise<TChannelSendResult> {
     EmailChannelConfigSchema.parse(config);
 
-    if (!recipient?.email) {
+    const addresses = (recipients ?? []).map((recipient) => recipient.email);
+    if (addresses.length === 0) {
       return { success: false, error: "No recipient for email channel" };
     }
 
     try {
-      await this.mailer.sendMail({
-        recipients: [recipient.email],
+      const { rejected } = await this.mailer.sendMail({
+        recipients: addresses,
         subjectLine: `Infisical ${payload.resourceKind} ${payload.eventLabel} Alert`,
         substitutions: buildSubstitutions(payload),
         template: SmtpTemplates.AlertNotification
       });
-      return { success: true };
+      return { success: true, ...(rejected.length ? { rejectedRecipients: rejected } : {}) };
     } catch (err) {
-      const error = err instanceof Error ? err.message : String(err);
+      const code = err instanceof Error ? (err as { code?: string }).code : undefined;
+      const fallback = code ? `Delivery failed (${code})` : "Delivery failed";
+      const error = err instanceof Error ? err.message || fallback : String(err);
       logger.info({ channelId: channel.id, error }, `Alert email delivery failed [channelId=${channel.id}]`);
       return { success: false, error };
     }

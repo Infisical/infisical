@@ -1,17 +1,22 @@
 import { ReactNode, useMemo, useState } from "react";
-import { linkOptions } from "@tanstack/react-router";
+import { linkOptions, useNavigate } from "@tanstack/react-router";
 import { format } from "date-fns";
 import {
+  BotIcon,
   ChevronDownIcon,
+  CircleAlertIcon,
   CircleCheckIcon,
   KeyIcon,
+  LinkIcon,
   MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
   SearchIcon,
   TrashIcon,
   TriangleAlertIcon,
-  UnlinkIcon
+  UnlinkIcon,
+  UserIcon,
+  UsersIcon
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
@@ -27,6 +32,13 @@ import {
   isNativeService,
   SERVICE_TYPE_LABELS
 } from "@app/components/agent-vault/service-sheet/serviceSchema";
+import {
+  ORG_CONNECTION_LABELS,
+  OrgConnection,
+  orgConnectionOf,
+  orgConnectionReasonOf,
+  serviceTargetText
+} from "@app/components/agent-vault/serviceConnection";
 import { ServiceIcon } from "@app/components/agent-vault/ServiceIconStack";
 import { createNotification } from "@app/components/notifications";
 import {
@@ -49,10 +61,10 @@ import {
   EmptyHeader,
   EmptyTitle,
   IconButton,
+  OverflowBadgeList,
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
-  OverflowBadgeList,
   Pagination,
   Skeleton,
   Table,
@@ -73,7 +85,11 @@ import {
   useDeleteAgentVaultService,
   useRemoveAgentVaultAccessBundleService
 } from "@app/hooks/api/agentVault";
-import { TAgentVaultBundleRef, TAgentVaultService } from "@app/hooks/api/agentVault/types";
+import {
+  TAgentVaultBundleRef,
+  TAgentVaultDirectGrantCounts,
+  TAgentVaultService
+} from "@app/hooks/api/agentVault/types";
 import { AgentVaultDocsUrls } from "@app/pages/agent-vault/agent-vault-docs-urls";
 
 export enum ServiceSortColumn {
@@ -103,7 +119,73 @@ const SORT_COMPARATORS: Record<
     new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
 };
 
-type TListedService = TAgentVaultService & { accessBundles?: TAgentVaultBundleRef[] };
+type TListedService = TAgentVaultService & {
+  accessBundles?: TAgentVaultBundleRef[];
+  directGrantCounts?: TAgentVaultDirectGrantCounts;
+  accessCounts?: TAgentVaultDirectGrantCounts;
+};
+
+const EmptyCell = () => <span className="text-sm text-muted">&mdash;</span>;
+
+const countLabel = (count: number, one: string, many: string) =>
+  `${count} ${count === 1 ? one : many}`;
+
+// Everyone who can use the service, whether granted directly or through a bundle.
+const AccessCell = ({
+  service,
+  orgId,
+  projectId
+}: {
+  service: TListedService;
+  orgId: string;
+  projectId: string;
+}) => {
+  // The API leaves the counts out for whoever can't manage members, who can still see the bundles.
+  if (!service.accessCounts) {
+    const bundles = service.accessBundles ?? [];
+    if (!bundles.length) return <EmptyCell />;
+    return (
+      <OverflowBadgeList
+        items={bundles}
+        getKey={(bundle) => bundle.id}
+        getLabel={(bundle) => bundle.name}
+        getLinkProps={(bundle) =>
+          linkOptions({
+            to: "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId",
+            params: { orgId, projectId, accessBundleId: bundle.id }
+          })
+        }
+      />
+    );
+  }
+  const { users, groups, machineIdentities } = service.accessCounts;
+  const counts = [
+    { key: "users", Icon: UserIcon, label: countLabel(users, "User", "Users"), count: users },
+    { key: "groups", Icon: UsersIcon, label: countLabel(groups, "Group", "Groups"), count: groups },
+    {
+      key: "identities",
+      Icon: BotIcon,
+      label: countLabel(machineIdentities, "Machine Identity", "Machine Identities"),
+      count: machineIdentities
+    }
+  ].filter(({ count }) => count > 0);
+  if (!counts.length) return <EmptyCell />;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <div className="flex items-center gap-1.5">
+          {counts.map(({ key, Icon, label }) => (
+            <Badge key={key} variant="neutral">
+              <Icon />
+              {label}
+            </Badge>
+          ))}
+        </div>
+      </TooltipTrigger>
+      <TooltipContent>Directly or through an access bundle</TooltipContent>
+    </Tooltip>
+  );
+};
 
 export type TServicesServerPaging = {
   search: string;
@@ -133,7 +215,6 @@ type Props = {
   onSetUp: (service: TAgentVaultService) => void;
   // Set when the page lists one page of a server-side search and sort, rather than every service at once.
   serverPaging?: TServicesServerPaging;
-  emptyDescription?: string;
   // The first load hasn't finished, so an empty list doesn't mean there are no services yet.
   isPending?: boolean;
   // Set when the list couldn't be read, so a failure never looks like an empty project.
@@ -180,6 +261,102 @@ const TargetCell = ({ service }: { service: TAgentVaultService }) => {
       {target}
     </span>
   );
+};
+
+const ORG_CONNECTION_BADGES = {
+  [OrgConnection.Connected]: { variant: "success", Icon: CircleCheckIcon, label: "Connected" },
+  [OrgConnection.MissingScopes]: {
+    variant: "warning",
+    Icon: TriangleAlertIcon,
+    label: "Missing Scopes"
+  },
+  [OrgConnection.NeedsReauthorization]: {
+    variant: "danger",
+    Icon: CircleAlertIcon,
+    label: "Needs Reauthorization"
+  },
+  [OrgConnection.NotConnected]: {
+    variant: "warning",
+    Icon: CircleAlertIcon,
+    label: "Not Connected"
+  }
+} as const;
+
+const OrgConnectionCell = ({
+  service,
+  orgId,
+  projectId,
+  canManage,
+  onEdit
+}: {
+  service: TListedService;
+  orgId: string;
+  projectId: string;
+  canManage: boolean;
+  onEdit: (service: TListedService) => void;
+}) => {
+  const navigate = useNavigate();
+  const connection = orgConnectionOf(service);
+  const reason = orgConnectionReasonOf(service, connection);
+  const withReason = (content: ReactNode) =>
+    reason ? (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="inline-flex">{content}</span>
+        </TooltipTrigger>
+        <TooltipContent className="max-w-xs">{reason}</TooltipContent>
+      </Tooltip>
+    ) : (
+      content
+    );
+  if (connection === OrgConnection.EachMember || connection === OrgConnection.Passthrough)
+    return withReason(
+      <span className="text-sm whitespace-nowrap text-muted">
+        {ORG_CONNECTION_LABELS[connection]}
+      </span>
+    );
+  const { variant, Icon, label } = ORG_CONNECTION_BADGES[connection];
+  const badge = (
+    <Badge variant={variant}>
+      <Icon />
+      {label}
+    </Badge>
+  );
+  if (connection === OrgConnection.Connected) return badge;
+
+  const { credential } = service;
+  const isVariable =
+    credential.type === AgentVaultCredentialType.OAuth && credential.source === "variable";
+  // Without the variable (hidden from whoever can't read variables) or the right to edit, there's nothing to press.
+  if (!canManage || (isVariable && !credential.variable)) return withReason(badge);
+
+  const button = (
+    <Button
+      variant="outline"
+      size="xs"
+      onClick={() => {
+        if (isVariable) {
+          navigate({
+            to: "/organizations/$orgId/projects/agent-vault/$projectId/variables",
+            params: { orgId, projectId }
+          });
+          return;
+        }
+        onEdit(service);
+      }}
+    >
+      <LinkIcon />
+      {connection === OrgConnection.NotConnected ? "Connect" : "Reconnect"}
+    </Button>
+  );
+  if (connection === OrgConnection.MissingScopes)
+    return (
+      <div className="flex items-center gap-2">
+        {withReason(badge)}
+        {button}
+      </div>
+    );
+  return withReason(button);
 };
 
 // A connection missing scopes still works for what it was granted, so it stays configured but asks to reconnect.
@@ -232,7 +409,6 @@ export const ServicesCard = ({
   onEdit,
   onSetUp,
   serverPaging,
-  emptyDescription: emptyDescriptionOverride,
   isPending = false,
   onRetryLoad,
   marksAppAvailability = false
@@ -304,8 +480,7 @@ export const ServicesCard = ({
     ? Boolean(serverPaging.search.trim()) || Boolean(serverPaging.isFiltered)
     : Boolean(search.trim());
   let emptyDescription = "Try a different search term or filter.";
-  if (!isNarrowed && emptyDescriptionOverride) emptyDescription = emptyDescriptionOverride;
-  else if (!isNarrowed) {
+  if (!isNarrowed) {
     emptyDescription = isBundle
       ? "Add services to give this bundle access to external hosts."
       : "Add a service for each API, MCP server, database or SSH server agents need.";
@@ -412,19 +587,19 @@ export const ServicesCard = ({
                 sortDirection={sortColumn === ServiceSortColumn.Name ? sortDirection : "none"}
                 onSortChange={(direction) => handleSort(ServiceSortColumn.Name, direction)}
               >
-                Name
+                {isBundle ? "Name" : "Service"}
                 <ChevronDownIcon className={sortIconClassName(ServiceSortColumn.Name)} />
               </TableHead>
-              <TableHead
-                sortDirection={sortColumn === ServiceSortColumn.Type ? sortDirection : "none"}
-                onSortChange={(direction) => handleSort(ServiceSortColumn.Type, direction)}
-              >
-                Type
-                <ChevronDownIcon className={sortIconClassName(ServiceSortColumn.Type)} />
-              </TableHead>
-              {serverPaging ? (
-                <TableHead>Target</TableHead>
-              ) : (
+              {isBundle && (
+                <TableHead
+                  sortDirection={sortColumn === ServiceSortColumn.Type ? sortDirection : "none"}
+                  onSortChange={(direction) => handleSort(ServiceSortColumn.Type, direction)}
+                >
+                  Type
+                  <ChevronDownIcon className={sortIconClassName(ServiceSortColumn.Type)} />
+                </TableHead>
+              )}
+              {isBundle && (
                 <TableHead
                   sortDirection={sortColumn === ServiceSortColumn.Target ? sortDirection : "none"}
                   onSortChange={(direction) => handleSort(ServiceSortColumn.Target, direction)}
@@ -433,14 +608,20 @@ export const ServicesCard = ({
                   <ChevronDownIcon className={sortIconClassName(ServiceSortColumn.Target)} />
                 </TableHead>
               )}
-              {!isBundle && <TableHead>Access Bundles</TableHead>}
-              <TableHead
-                sortDirection={sortColumn === ServiceSortColumn.Created ? sortDirection : "none"}
-                onSortChange={(direction) => handleSort(ServiceSortColumn.Created, direction)}
-              >
-                Created
-                <ChevronDownIcon className={sortIconClassName(ServiceSortColumn.Created)} />
-              </TableHead>
+              {isBundle ? (
+                <TableHead
+                  sortDirection={sortColumn === ServiceSortColumn.Created ? sortDirection : "none"}
+                  onSortChange={(direction) => handleSort(ServiceSortColumn.Created, direction)}
+                >
+                  Created
+                  <ChevronDownIcon className={sortIconClassName(ServiceSortColumn.Created)} />
+                </TableHead>
+              ) : (
+                <>
+                  <TableHead>Connection</TableHead>
+                  <TableHead>Access</TableHead>
+                </>
+              )}
               <TableHead className="w-0" />
               <TableHead variant="action" />
             </TableRow>
@@ -450,7 +631,7 @@ export const ServicesCard = ({
               Array.from({ length: 3 }).map((_, index) => (
                 // eslint-disable-next-line react/no-array-index-key
                 <TableRow key={`service-skeleton-${index}`}>
-                  {Array.from({ length: isBundle ? 5 : 6 }).map((__, cell) => (
+                  {Array.from({ length: isBundle ? 5 : 4 }).map((__, cell) => (
                     // eslint-disable-next-line react/no-array-index-key
                     <TableCell key={`service-skeleton-${index}-${cell}`}>
                       <Skeleton className="h-4 w-full" />
@@ -468,10 +649,22 @@ export const ServicesCard = ({
                         hostPattern={hostPatternOf(service)}
                         serviceType={service.type}
                       />
-                      <span className="truncate" title={service.name}>
+                      <span
+                        className="truncate"
+                        title={isBundle ? service.name : (service.description ?? service.name)}
+                      >
                         {service.name}
                       </span>
-                      {service.credential.type === AgentVaultCredentialType.OAuth &&
+                      {!isBundle && (
+                        <span
+                          className="min-w-0 flex-1 basis-0 truncate font-mono text-xs text-muted"
+                          title={serviceTargetText(service)}
+                        >
+                          {serviceTargetText(service)}
+                        </span>
+                      )}
+                      {isBundle &&
+                        service.credential.type === AgentVaultCredentialType.OAuth &&
                         service.credential.status &&
                         service.credential.status !== AgentVaultOauthStatus.Connected &&
                         (service.credential.variable ? (
@@ -502,7 +695,7 @@ export const ServicesCard = ({
                           </TooltipContent>
                         </Tooltip>
                       )}
-                      {service.description && (
+                      {isBundle && service.description && (
                         <span
                           className="min-w-0 flex-1 truncate text-sm text-muted"
                           title={service.description}
@@ -512,43 +705,45 @@ export const ServicesCard = ({
                       )}
                     </div>
                   </TableCell>
-                  <TableCell>
-                    <span className="text-sm">{SERVICE_TYPE_LABELS[service.type]}</span>
-                  </TableCell>
-                  <TableCell>
-                    <TargetCell service={service} />
-                  </TableCell>
-                  {!isBundle && (
+                  {isBundle && (
                     <TableCell>
-                      {service.accessBundles?.length ? (
-                        <OverflowBadgeList
-                          items={service.accessBundles}
-                          getKey={(bundle) => bundle.id}
-                          getLabel={(bundle) => bundle.name}
-                          getLinkProps={(bundle) =>
-                            linkOptions({
-                              to: "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId",
-                              params: { orgId: currentOrg.id, projectId, accessBundleId: bundle.id }
-                            })
-                          }
-                        />
-                      ) : (
-                        <span className="text-sm text-muted">&mdash;</span>
-                      )}
+                      <span className="text-sm">{SERVICE_TYPE_LABELS[service.type]}</span>
                     </TableCell>
                   )}
-                  <TableCell>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span className="text-sm">
-                          {format(new Date(service.createdAt), "MMM d, yyyy")}
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {format(new Date(service.createdAt), "MMM d, yyyy h:mm a")}
-                      </TooltipContent>
-                    </Tooltip>
-                  </TableCell>
+                  {isBundle && (
+                    <TableCell>
+                      <TargetCell service={service} />
+                    </TableCell>
+                  )}
+                  {isBundle ? (
+                    <TableCell>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className="text-sm">
+                            {format(new Date(service.createdAt), "MMM d, yyyy")}
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {format(new Date(service.createdAt), "MMM d, yyyy h:mm a")}
+                        </TooltipContent>
+                      </Tooltip>
+                    </TableCell>
+                  ) : (
+                    <>
+                      <TableCell>
+                        <OrgConnectionCell
+                          service={service}
+                          orgId={currentOrg.id}
+                          projectId={projectId}
+                          canManage={canManage}
+                          onEdit={onEdit}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <AccessCell service={service} orgId={currentOrg.id} projectId={projectId} />
+                      </TableCell>
+                    </>
+                  )}
                   <TableCell>
                     <div className="flex justify-center">
                       {service.personalValues && (

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { errorMessage } from "../../../access/toast";
 import { useV4Adapter } from "../../../data/adapters";
 import type { TWebAccessChannel } from "../../../data/pam/web-access/contract";
+import { useGatedWebAccess } from "../access-gate";
 import { MFA_FAILED, mfaSessionIdOf } from "../web-access";
 import type {
   DataExplorerClientMessage,
@@ -44,7 +45,7 @@ export const useDataExplorerSession = ({
   onConnectionClosed: (connectionId: string) => void;
   onReconnected: () => void;
 }) => {
-  const webAccess = useV4Adapter("pam").useWebAccess();
+  const webAccess = useGatedWebAccess();
   const runMfa = useV4Adapter("pamAccess").useMfaChallenge();
   const [isConnected, setIsConnected] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);

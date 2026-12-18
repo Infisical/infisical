@@ -88,7 +88,7 @@ const buildDeps = () => {
   };
   const deps = {
     certificateAuthorityDAL: { findByIdWithAssociatedCa: vi.fn() },
-    appConnectionDAL: { findById: vi.fn() },
+    connectionAccessService: { findById: vi.fn() },
     kmsDataKeyService: { createCipherPairWithDataKey: vi.fn() },
     certificateRequestDAL: {
       updateById: vi.fn(),
