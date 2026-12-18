@@ -1,10 +1,9 @@
 import { vi } from "vitest";
 
-import { ProjectType } from "@app/db/schemas";
+import { ProjectType, TProjectTemplatesV2 } from "@app/db/schemas";
 import { DatabaseErrorCode } from "@app/lib/error-codes";
 import { BadRequestError, ConflictError, DatabaseError, NotFoundError } from "@app/lib/errors";
 
-import { TProjectTemplateV2Row } from "./project-template-v2-dal";
 import { projectTemplateV2ServiceFactory } from "./project-template-v2-service";
 import { TProjectTemplateV2Definition, TProjectTemplateV2Input } from "./project-template-v2-types";
 
@@ -26,14 +25,11 @@ const definition: TProjectTemplateV2Definition = {
   identities: { strict: false, items: [] }
 };
 
-const storedTemplate = (overrides: Partial<TProjectTemplateV2Row> = {}): TProjectTemplateV2Row => ({
+const storedTemplate = (overrides: Partial<TProjectTemplatesV2> = {}): TProjectTemplatesV2 => ({
   id: TEMPLATE_ID,
   orgId: "org-1",
   name: "backend-service",
   description: null,
-  type: ProjectType.SecretManager,
-  version: 2,
-  roles: [],
   revision: 3,
   definition,
   lastAppliedRevision: null,
@@ -92,8 +88,8 @@ const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) =
     updateIfRevision: vi.fn(
       async (
         { revision }: { revision: number },
-        data: Partial<TProjectTemplateV2Row>
-      ): Promise<TProjectTemplateV2Row | undefined> =>
+        data: Partial<TProjectTemplatesV2>
+      ): Promise<TProjectTemplatesV2 | undefined> =>
         revision === template.revision
           ? { ...template, ...data, definition: JSON.parse(data.definition as string), revision: revision + 1 }
           : undefined
@@ -101,7 +97,7 @@ const buildService = ({ template = storedTemplate(), hasFeature = true } = {}) =
     create: vi.fn(),
     deleteById: vi.fn(async () => template),
     transaction: async <T>(fn: (tx: object) => Promise<T>) => fn({}),
-    countByTypeInOrgTree: vi.fn(async () => 0),
+    countInOrgTree: vi.fn(async () => 0),
     findUsersByUsernames: vi.fn(async () => [] as { userId: string; username: string }[])
   };
 
@@ -253,12 +249,13 @@ describe("project template v2 service", () => {
     expect(template.identities).toEqual([]);
   });
 
-  test("refuses a template of another project type for a new project", async () => {
-    const { service } = buildService();
+  test("refuses a template for a project that isn't Secrets Management", async () => {
+    const { service, dal } = buildService();
 
     await expect(
       service.getTemplateForProject({ actor, templateId: TEMPLATE_ID, type: ProjectType.KMS })
-    ).rejects.toThrow(BadRequestError);
+    ).rejects.toThrow("Project templates can only be used for Secrets Management projects.");
+    expect(dal.findByIdInOrg).not.toHaveBeenCalled();
   });
 
   test("keeps a deactivated member who still belongs to the organization", async () => {
@@ -318,7 +315,6 @@ describe("project template v2 service", () => {
     const result = service.createTemplate({
       actor,
       name: "backend-service",
-      type: ProjectType.SecretManager,
       template: NEW_TEMPLATE
     });
 
@@ -345,27 +341,13 @@ describe("project template v2 service", () => {
     expect(getPlan).not.toHaveBeenCalled();
   });
 
-  test("refuses a project type that doesn't support templates", async () => {
-    const { service } = buildService();
-
-    const result = service.createTemplate({
-      actor,
-      name: "certs",
-      type: ProjectType.CertificateManager,
-      template: NEW_TEMPLATE
-    });
-
-    await expect(result).rejects.toThrow("Certificate Manager project templates are not supported");
-  });
-
   test("lists the built-in default first, beside the organization's own templates", async () => {
     const { service } = buildService();
 
     const result = await service.listTemplates({
       actor,
       offset: 0,
-      limit: 100,
-      type: ProjectType.SecretManager
+      limit: 100
     });
 
     expect(result.templates.map(({ name, isDefault }) => ({ name, isDefault }))).toEqual([
@@ -381,8 +363,7 @@ describe("project template v2 service", () => {
     const secondPage = await service.listTemplates({
       actor,
       offset: 1,
-      limit: 1,
-      type: ProjectType.SecretManager
+      limit: 1
     });
 
     expect(dal.findByOrgPaginated).toHaveBeenCalledWith(expect.objectContaining({ offset: 0, limit: 1 }));
@@ -397,8 +378,7 @@ describe("project template v2 service", () => {
       actor,
       offset: 0,
       limit: 100,
-      search: "backend",
-      type: ProjectType.SecretManager
+      search: "backend"
     });
 
     expect(result.templates.map((template) => template.name)).toEqual(["backend-service"]);
@@ -410,7 +390,6 @@ describe("project template v2 service", () => {
     const result = service.createTemplate({
       actor,
       name: "backend-service",
-      type: ProjectType.SecretManager,
       template: NEW_TEMPLATE
     });
 
@@ -420,12 +399,11 @@ describe("project template v2 service", () => {
 
   test("opens the listed built-in default read-only", async () => {
     const { service, dal } = buildService();
-    const [listed] = (await service.listTemplates({ actor, offset: 0, limit: 1, type: ProjectType.SecretManager }))
-      .templates;
+    const [listed] = (await service.listTemplates({ actor, offset: 0, limit: 1 })).templates;
 
     const template = await service.getTemplateById({ actor, templateId: listed.id });
 
-    expect(template).toMatchObject({ isDefault: true, name: "default", type: ProjectType.SecretManager });
+    expect(template).toMatchObject({ isDefault: true, name: "default" });
     expect(template.environments.items.map((environment) => environment.slug)).toEqual(["dev", "staging", "prod"]);
     await expect(
       service.updateTemplate({

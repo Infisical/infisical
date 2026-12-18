@@ -950,16 +950,26 @@ const TemplateField = ({
   const { data: subscription } = productSettings.useSubscription(orgId);
   const canRead = permission.can(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates);
   const licensed = Boolean(subscription?.projectTemplates);
+  const isSecretManager = projectType === ProjectType.SecretManager;
   const { data: templates } = productSettings.useProjectTemplatesV2(
-    { type: projectType },
-    { enabled: canRead && licensed }
+    {},
+    { enabled: canRead && licensed && isSecretManager }
   );
-  const options = templates?.projectTemplates.length
-    ? templates.projectTemplates.map((template) => ({
-        value: projectTemplateOptionValue(template),
-        label: template.name,
-        badge: template.version === 1 ? <Badge tone="soft">Legacy</Badge> : undefined
-      }))
+  // Only Secrets Management has project templates; other products keep their legacy ones.
+  const { data: legacyTemplates = [] } = productSettings.useProjectTemplates({
+    enabled: canRead && licensed && !isSecretManager
+  });
+  const legacyOptions = legacyTemplates
+    .filter((template) => template.type === projectType)
+    .map((template) => ({ value: template.name, label: template.name }));
+  const v2Options = (templates?.projectTemplates ?? []).map((template) => ({
+    value: projectTemplateOptionValue(template),
+    label: template.name,
+    badge: template.version === 1 ? <Badge tone="soft">Legacy</Badge> : undefined
+  }));
+  const listed = isSecretManager ? v2Options : legacyOptions;
+  const options = listed.length
+    ? listed
     : Object.values(InfisicalProjectTemplate).map((name) => ({ value: name, label: name }));
   const firstOption = options[0]?.value;
   const isValueListed = options.some((option) => option.value === value);

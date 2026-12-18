@@ -1,7 +1,5 @@
 import { TProjectPermission } from "@app/hooks/api/roles/types";
 
-import { ProjectType } from "../projects/types";
-
 export type TProjectTemplateV2Section<T> = {
   strict: boolean;
   items: T[];
@@ -50,7 +48,6 @@ export type TProjectTemplateV2 = {
   orgId: string;
   name: string;
   description: string | null;
-  type: ProjectType;
   // Infisical's built-in template: not stored, so it opens read-only.
   isDefault: boolean;
   revision: number;
@@ -67,15 +64,15 @@ export type TProjectTemplateV2 = {
   };
 };
 
-// The list also returns legacy templates (version 1), read and edited through the v1 API, and Infisical's built-in
-// default (isDefault), listed first for each type; it isn't stored.
+// Project templates v2 are for Secrets Management projects only. The list also returns legacy Secrets Management
+// templates (version 1), read and edited through the v1 API, and Infisical's built-in default (isDefault), listed
+// first; it isn't stored.
 export type TProjectTemplateV2Summary = Pick<
   TProjectTemplateV2,
   | "id"
   | "orgId"
   | "name"
   | "description"
-  | "type"
   | "revision"
   | "lastAppliedRevision"
   | "lastAppliedAt"
@@ -106,7 +103,6 @@ export type TListProjectTemplatesV2DTO = {
   offset?: number;
   limit?: number;
   search?: string;
-  type?: ProjectType;
 };
 
 export type TListProjectTemplatesV2Response = {
@@ -119,7 +115,6 @@ export type TProjectTemplateV2Response = { projectTemplate: TProjectTemplateV2 }
 export type TCreateProjectTemplateV2DTO = {
   name: string;
   description?: string | null;
-  type: ProjectType;
 } & Partial<TProjectTemplateV2Input>;
 
 export type TUpdateProjectTemplateV2DTO = {

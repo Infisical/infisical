@@ -34,7 +34,6 @@ import {
 } from "@app/components/v3";
 import { OrgPermissionActions, OrgPermissionSubjects, useSubscription } from "@app/context";
 import { useDebounce, usePopUp } from "@app/hooks";
-import { ProjectType } from "@app/hooks/api/projects/types";
 import { useDeleteProjectTemplate } from "@app/hooks/api/projectTemplates";
 import {
   TProjectTemplateV2Summary,
@@ -45,7 +44,6 @@ import {
 import { ProjectTemplateV2DetailsModal } from "./ProjectTemplateV2DetailsModal";
 
 type Props = {
-  projectType: ProjectType;
   getTemplateLink: (templateId: string) => LinkOptions;
   getLegacyTemplateLink: (templateId: string) => LinkOptions;
 };
@@ -61,11 +59,7 @@ const isNeverLinked = (template: TProjectTemplateV2Summary) =>
 
 const tableColumnKeys = ["name", "linked", "applied", "actions"];
 
-export const ProjectTemplatesV2Section = ({
-  projectType,
-  getTemplateLink,
-  getLegacyTemplateLink
-}: Props) => {
+export const ProjectTemplatesV2Section = ({ getTemplateLink, getLegacyTemplateLink }: Props) => {
   const navigate = useNavigate();
   const { subscription } = useSubscription();
   const [search, setSearch] = useState("");
@@ -73,7 +67,6 @@ export const ProjectTemplatesV2Section = ({
 
   // Not gated on the plan: after a downgrade, saved templates stay listed so they can still be deleted.
   const { data, isPending } = useListProjectTemplatesV2({
-    type: projectType,
     search: debouncedSearch || undefined
   });
   const templates = data?.projectTemplates ?? [];
@@ -252,7 +245,6 @@ export const ProjectTemplatesV2Section = ({
         </CardContent>
       </Card>
       <ProjectTemplateV2DetailsModal
-        projectType={projectType}
         isOpen={popUp.addTemplate.isOpen}
         onOpenChange={(isOpen) => handlePopUpToggle("addTemplate", isOpen)}
         onCreated={(template) => navigate(getTemplateLink(template.id))}

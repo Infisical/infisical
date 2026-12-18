@@ -787,31 +787,14 @@ export type TAuditLogProjectTemplate = {
   projectManagedIdentities?: { name: string; roles: string[] }[] | null;
 };
 
-type TAuditLogProjectTemplateV2Section<T> = { strict: boolean; items: T[] };
-
-// The template as saved, so an admin can see who changed which item. Members carry both their id and the name
-// they had at the time, since the user, group or identity can later be renamed or deleted.
+// The template as saved. The definition holds its environments, roles and members, each member with its id and the
+// name it had at the time, since the user, group or identity can later be renamed or deleted.
 export type TAuditLogProjectTemplateV2 = {
-  templateId: string;
-  templateName: string;
-  type: ProjectType;
+  id: string;
+  name: string;
   description: string | null;
   revision: number;
-  environments: TAuditLogProjectTemplateV2Section<{ id: string; name: string; slug: string; position: number }>;
-  roles: TAuditLogProjectTemplateV2Section<{
-    id: string;
-    name: string;
-    slug: string;
-    permissions: Record<string, unknown>[];
-  }>;
-  users: TAuditLogProjectTemplateV2Section<{ id: string; userId: string; username: string | null; roles: string[] }>;
-  groups: TAuditLogProjectTemplateV2Section<{ id: string; groupId: string; slug: string | null; roles: string[] }>;
-  identities: TAuditLogProjectTemplateV2Section<{
-    id: string;
-    identityId: string | null;
-    identityName: string | null;
-    roles: string[];
-  }>;
+  definition: Record<string, unknown>;
 };
 
 export type TProjectAuditLogEvent =

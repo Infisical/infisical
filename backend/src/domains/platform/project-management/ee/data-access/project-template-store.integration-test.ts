@@ -48,42 +48,6 @@ describe("ProjectTemplateStore on Postgres", () => {
     expect(count).toBe(2);
   });
 
-  test("should hide v2 templates but count their names and toward the cap", async () => {
-    // Setup
-    const org = await h.factories.organization();
-    const store = new ProjectTemplateStore(poolStoreConnection(h.db, () => h.db));
-    const [v2] = await h
-      .db(TableName.ProjectTemplates)
-      .insert({
-        orgId: org.id,
-        name: "linked",
-        type: ProjectType.SecretManager,
-        version: 2,
-        roles: JSON.stringify([]),
-        definition: JSON.stringify({})
-      })
-      .returning("id");
-
-    // Action
-    const [byId, byName, listed, nameTaken, count, deleted] = await Promise.all([
-      store.findById(v2.id as string),
-      store.findByName({ orgId: org.id, name: "linked" }),
-      store.listByOrg({ orgId: org.id }),
-      store.isNameTaken({ orgId: org.id, name: "linked" }),
-      store.countByTypeInOrgTree({ rootOrgId: org.id, type: ProjectType.SecretManager }),
-      store.deleteById(v2.id as string)
-    ]);
-
-    // Assert
-    expect(byId).toBeNull();
-    expect(byName).toBeNull();
-    expect(listed).toEqual([]);
-    expect(nameTaken).toBe(true);
-    expect(count).toBe(1);
-    expect(deleted).toBeNull();
-    expect(await h.db(TableName.ProjectTemplates).where({ id: v2.id }).first()).toBeDefined();
-  });
-
   test("should leave no template and no members when the transaction rolls back", async () => {
     // Setup
     const org = await h.factories.organization();

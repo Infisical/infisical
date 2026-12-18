@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { ProjectType } from "@app/db/schemas";
 import { InfisicalProjectTemplate } from "@app/domains/platform/project-management/ee/module";
 import { ProjectPermissionV2Schema } from "@app/domains/platform/projects/ce/module";
 import { EventType } from "@app/ee/services/audit-log/audit-log-types";
@@ -94,7 +93,6 @@ const ProjectTemplateV2Schema = z.object({
   orgId: z.string().uuid(),
   name: z.string(),
   description: z.string().nullable(),
-  type: z.nativeEnum(ProjectType),
   isDefault: z.boolean().describe(ProjectTemplatesV2.LIST.isDefault),
   revision: z.number(),
   lastAppliedRevision: z.number().nullable(),
@@ -160,7 +158,6 @@ const ProjectTemplateV2SummarySchema = ProjectTemplateV2Schema.pick({
   orgId: true,
   name: true,
   description: true,
-  type: true,
   revision: true,
   lastAppliedRevision: true,
   lastAppliedAt: true,
@@ -171,32 +168,13 @@ const ProjectTemplateV2SummarySchema = ProjectTemplateV2Schema.pick({
   linkedProjectCount: z.number()
 });
 
-// Spreads every access control section, so a new section reaches the audit log without another change here.
-const toAuditTemplate = ({
+// The definition spreads every access control section, so a new section reaches the audit log without another change.
+const toAuditTemplate = ({ id, name, description, revision, environments, accessControl }: TProjectTemplateV2View) => ({
   id,
   name,
-  type,
   description,
   revision,
-  environments,
-  accessControl
-}: TProjectTemplateV2View) => ({
-  templateId: id,
-  templateName: name,
-  type,
-  description,
-  revision,
-  environments,
-  ...accessControl,
-  groups: {
-    ...accessControl.groups,
-    items: accessControl.groups.items.map(({ id: itemId, groupId, slug, roles }) => ({
-      id: itemId,
-      groupId,
-      slug,
-      roles
-    }))
-  }
+  definition: { environments, ...accessControl }
 });
 
 export const registerProjectTemplateV2Router = async (server: FastifyZodProvider) => {
@@ -211,12 +189,11 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
       operationId: "listProjectTemplatesV2",
       tags: [ApiDocsTags.ProjectTemplates],
       description:
-        "List the project templates in the organization, without their environments, roles or members. Includes legacy (version 1) templates, and Infisical's built-in default template for each project type.",
+        "List the project templates in the organization, without their environments, roles or members. Project templates are for Secrets Management projects. Includes legacy (version 1) Secrets Management templates and Infisical's built-in default template.",
       querystring: z.object({
         offset: z.coerce.number().int().min(0).default(0).describe(ProjectTemplatesV2.LIST.offset),
         limit: z.coerce.number().int().min(1).max(100).default(100).describe(ProjectTemplatesV2.LIST.limit),
-        search: z.string().trim().max(64).optional().describe(ProjectTemplatesV2.LIST.search),
-        type: z.nativeEnum(ProjectType).optional().describe(ProjectTemplatesV2.LIST.type)
+        search: z.string().trim().max(64).optional().describe(ProjectTemplatesV2.LIST.search)
       }),
       response: {
         200: z.object({
@@ -300,11 +277,10 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
       operationId: "createProjectTemplateV2",
       tags: [ApiDocsTags.ProjectTemplates],
       description:
-        "Create a project template. A section left out has strict set to false and no items, except environments on a Secrets Management template, which default to Development, Staging and Production. Projects created from the template stay linked to it.",
+        "Create a Secrets Management project template. A section left out has strict set to false and no items, except environments, which default to Development, Staging and Production. Projects created from the template stay linked to it.",
       body: z.object({
         name: nameSchema,
         description: descriptionSchema,
-        type: z.nativeEnum(ProjectType).describe(TEMPLATE.type),
         environments: CreateTemplateSchema.environments.optional(),
         accessControl: CreateTemplateSchema.accessControl.partial().optional().describe(TEMPLATE.accessControl)
       }),
@@ -316,18 +292,15 @@ export const registerProjectTemplateV2Router = async (server: FastifyZodProvider
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req, res) => {
-      const { name, description, type, environments, accessControl } = req.body;
+      const { name, description, environments, accessControl } = req.body;
       const empty = EMPTY_PROJECT_TEMPLATE_V2;
 
       const projectTemplate = await server.services.projectTemplateV2.createTemplate({
         actor: req.actor,
         name,
         description,
-        type,
         template: {
-          environments:
-            environments ??
-            (type === ProjectType.SecretManager ? DEFAULT_PROJECT_TEMPLATE_V2_ENVIRONMENTS : empty.environments),
+          environments: environments ?? DEFAULT_PROJECT_TEMPLATE_V2_ENVIRONMENTS,
           accessControl: {
             roles: accessControl?.roles ?? empty.accessControl.roles,
             users: accessControl?.users ?? empty.accessControl.users,

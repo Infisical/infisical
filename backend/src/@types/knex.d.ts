@@ -608,6 +608,9 @@ import {
   TProjectTemplates,
   TProjectTemplatesInsert,
   TProjectTemplatesUpdate,
+  TProjectTemplatesV2,
+  TProjectTemplatesV2Insert,
+  TProjectTemplatesV2Update,
   TProjectTemplateUserMemberships,
   TProjectTemplateUserMembershipsInsert,
   TProjectTemplateUserMembershipsUpdate,
@@ -1651,6 +1654,11 @@ declare module "knex/types/tables" {
       TProjectTemplateIdentityMemberships,
       TProjectTemplateIdentityMembershipsInsert,
       TProjectTemplateIdentityMembershipsUpdate
+    >;
+    [TableName.ProjectTemplateV2]: KnexOriginal.CompositeTableType<
+      TProjectTemplatesV2,
+      TProjectTemplatesV2Insert,
+      TProjectTemplatesV2Update
     >;
     [TableName.ProjectTemplateV2ProjectLink]: KnexOriginal.CompositeTableType<
       TProjectTemplateV2ProjectLinks,

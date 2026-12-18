@@ -25,7 +25,6 @@ import {
   OrgPermissionActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
-import { ProjectTypePermissionSubjects } from "@app/helpers/projectRolePermissions";
 import {
   countTemplateV2Changes,
   draftToTemplateV2Input,
@@ -42,7 +41,6 @@ import type { TProjectTemplateV2 } from "@app/hooks/api/projectTemplatesV2";
 import type { TProjectRole } from "@app/hooks/api/roles/types";
 
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
-import { KMS_KEY_SUBJECTS, PROJECT_SUBJECTS } from "../../../access/roles/catalog";
 import { projectToApi } from "../../../access/roles/permissions-model";
 import { RoleEditor } from "../../../access/roles/role-detail";
 import { failed, saved, toast } from "../../../access/toast";
@@ -69,11 +67,6 @@ const READ_ONLY = "This is a read-only template";
 
 const roleLink = (templateHref: string, key: string) =>
   `${templateHref}?role=${encodeURIComponent(key)}`;
-
-const KMS_TEMPLATE_SUBJECTS = [...PROJECT_SUBJECTS, ...KMS_KEY_SUBJECTS].filter(
-  (subject) =>
-    (ProjectTypePermissionSubjects[ProjectType.KMS] as Record<string, boolean>)[subject.subject]
-);
 
 const pendingNoun = (count: number) => (count === 1 ? "pending change" : "pending changes");
 
@@ -130,8 +123,7 @@ const TemplateV2RoleEditor = ({
       backHref={links.template}
       backLabel={draft.name}
       describable={false}
-      projectType={template.type}
-      subjects={template.type === ProjectType.KMS ? KMS_TEMPLATE_SUBJECTS : undefined}
+      projectType={ProjectType.SecretManager}
       can={{ edit: canEdit, create: canEdit, delete: canEdit }}
       references={{ environments: draft.environments.items.map((item) => item.slug) }}
       vaultConnections={[]}
@@ -148,7 +140,11 @@ const TemplateV2RoleEditor = ({
         });
       }}
       update={async ({ name, slug }) => {
-        const problem = templateV2RoleProblem(template.type, draft, { key: role.key, name, slug });
+        const problem = templateV2RoleProblem(ProjectType.SecretManager, draft, {
+          key: role.key,
+          name,
+          slug
+        });
         if (problem) {
           failed(problem.message);
           return false;
@@ -159,7 +155,7 @@ const TemplateV2RoleEditor = ({
         return true;
       }}
       duplicate={async ({ name, slug }) => {
-        const problem = templateV2RoleProblem(template.type, draft, { name, slug });
+        const problem = templateV2RoleProblem(ProjectType.SecretManager, draft, { name, slug });
         if (problem) {
           failed(problem.message);
           return false;
@@ -211,7 +207,6 @@ const TemplateV2Editor = ({
   const leaving = useRef(false);
   const savedDraft = useMemo(() => templateV2ToDraft(base), [base]);
   const changes = countTemplateV2Changes(savedDraft, draft);
-  const withEnvironments = base.type === ProjectType.SecretManager;
 
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) =>
@@ -228,7 +223,6 @@ const TemplateV2Editor = ({
 
   const save = async () => {
     if (
-      withEnvironments &&
       draft.environments.items.some((row) => {
         const errors = templateV2EnvironmentErrors(draft.environments.items, row);
         return errors.name || errors.slug;
@@ -244,7 +238,7 @@ const TemplateV2Editor = ({
         revision: base.revision,
         name: draft.name,
         description: draft.description || null,
-        ...draftToTemplateV2Input(draft, { withEnvironments })
+        ...draftToTemplateV2Input(draft, { withEnvironments: true })
       });
       reset(next);
       setConflict(false);
@@ -285,7 +279,7 @@ const TemplateV2Editor = ({
   // A save resets the draft to the saved template, so edits made while it runs would be lost.
   const sectionProps: SectionProps = {
     draft,
-    projectType: base.type,
+    projectType: ProjectType.SecretManager,
     canEdit: canEdit && !update.isPending,
     readOnlyReason: base.isDefault ? READ_ONLY : undefined,
     onChange: setDraft
@@ -309,7 +303,7 @@ const TemplateV2Editor = ({
             title={draft.name}
             badges={
               <>
-                <Badge tone="soft">{productOf(base.type).label}</Badge>
+                <Badge tone="soft">{productOf(ProjectType.SecretManager).label}</Badge>
                 {base.isDefault && <Badge tone="soft">Built-in</Badge>}
               </>
             }
@@ -362,9 +356,7 @@ const TemplateV2Editor = ({
               {`Project template "${base.name}" was changed by someone else after you loaded it. Reload it to get the latest version, then make your changes again.`}
             </Alert>
           )}
-          {withEnvironments && (
-            <TemplateV2EnvironmentsCard {...sectionProps} showErrors={showErrors} />
-          )}
+          <TemplateV2EnvironmentsCard {...sectionProps} showErrors={showErrors} />
           <TemplateV2RolesCard
             {...sectionProps}
             roleHref={(key) => roleLink(links.template, key)}
@@ -495,7 +487,7 @@ export const TemplateV2Detail = ({
         missing={[orgPermission(OrgPermissionActions.Read, OrgPermissionSubjects.ProjectTemplates)]}
       />
     );
-  else if (!template || template.type !== projectType)
+  else if (!template || projectType !== ProjectType.SecretManager)
     body = (
       <EmptyState
         icon="layout-grid"

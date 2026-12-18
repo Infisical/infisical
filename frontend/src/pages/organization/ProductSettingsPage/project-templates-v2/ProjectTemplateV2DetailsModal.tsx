@@ -21,7 +21,6 @@ import {
   TextArea
 } from "@app/components/v3";
 import { useDiscardChangesGuard } from "@app/hooks";
-import { ProjectType } from "@app/hooks/api/projects/types";
 import { TProjectTemplateV2, useCreateProjectTemplateV2 } from "@app/hooks/api/projectTemplatesV2";
 import { slugSchema } from "@app/lib/schemas";
 
@@ -35,7 +34,6 @@ type TFormData = z.infer<typeof formSchema>;
 type Props = {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
-  projectType: ProjectType;
   // Without `details`, the dialog creates a template; with them, it edits the editor's draft.
   details?: TFormData;
   onSave?: (details: TFormData) => void;
@@ -49,7 +47,6 @@ type FormProps = Omit<Props, "isOpen" | "onOpenChange"> & {
 };
 
 const ProjectTemplateV2Form = ({
-  projectType,
   details,
   onSave,
   onCreated,
@@ -80,8 +77,7 @@ const ProjectTemplateV2Form = ({
 
     const template = await createTemplate.mutateAsync({
       name: data.name,
-      description: data.description || null,
-      type: projectType
+      description: data.description || null
     });
     createNotification({ text: `Created project template "${template.name}"`, type: "success" });
     onDone();

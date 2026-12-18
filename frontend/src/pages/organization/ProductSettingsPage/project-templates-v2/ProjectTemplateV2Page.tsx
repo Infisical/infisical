@@ -58,9 +58,8 @@ type EditorProps = {
   onReload: () => void;
 };
 
-const findBlockingProblem = (draft: TProjectTemplateV2Draft, withEnvironments: boolean) => {
+const findBlockingProblem = (draft: TProjectTemplateV2Draft) => {
   if (
-    withEnvironments &&
     draft.environments.items.some((env) =>
       Object.values(templateV2EnvironmentErrors(draft.environments.items, env)).some(Boolean)
     )
@@ -96,16 +95,15 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
     permission.can(OrgPermissionActions.Delete, OrgPermissionSubjects.ProjectTemplates);
   // A save resets the draft to the saved template, so edits made while it runs would be lost.
   const canEditSections = canEdit && !updateTemplate.isPending;
-  const withEnvironments = template.type === ProjectType.SecretManager;
   const changeCount = countTemplateV2Changes(savedDraft, draft);
-  const blockingProblem = findBlockingProblem(draft, withEnvironments);
+  const blockingProblem = findBlockingProblem(draft);
   const draftRoles = draft.roles.items;
   const roleOptions = useMemo(
     () => [
-      ...platformTemplateRoles(template.type),
+      ...platformTemplateRoles(ProjectType.SecretManager),
       ...draftRoles.map(({ slug, name }) => ({ slug, name }))
     ],
-    [template.type, draftRoles]
+    [draftRoles]
   );
 
   // Stable per section, so memoized rows don't re-render when another part of the draft changes.
@@ -137,7 +135,7 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
         revision: template.revision,
         name: draft.name,
         description: draft.description.trim() || null,
-        ...draftToTemplateV2Input(draft, { withEnvironments })
+        ...draftToTemplateV2Input(draft, { withEnvironments: true })
       });
       createNotification({ text: `Saved project template "${draft.name}"`, type: "success" });
     } catch (error) {
@@ -163,11 +161,11 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
         Back to Templates
       </Button>
       <PageHeader
-        scope={template.type}
+        scope={ProjectType.SecretManager}
         title={draft.name}
         description={
           <>
-            {getProjectTitle(template.type)}
+            {getProjectTitle(ProjectType.SecretManager)}
             {draft.description && (
               <>
                 <span className="px-2 text-surface-selected">&bull;</span>
@@ -249,18 +247,16 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
         </Alert>
       )}
       <div className="flex flex-col gap-6 pb-8">
-        {withEnvironments && (
-          <TemplateV2EnvironmentsSection
-            section={draft.environments}
-            onChange={sectionChange.environments}
-            isEditable={canEditSections}
-            environmentLimit={subscription.environmentLimit}
-            showErrors={hasTriedSaving}
-          />
-        )}
+        <TemplateV2EnvironmentsSection
+          section={draft.environments}
+          onChange={sectionChange.environments}
+          isEditable={canEditSections}
+          environmentLimit={subscription.environmentLimit}
+          showErrors={hasTriedSaving}
+        />
         <TemplateV2RolesSection
           draft={draft}
-          projectType={template.type}
+          projectType={ProjectType.SecretManager}
           onChange={sectionChange.roles}
           isEditable={canEditSections}
         />
@@ -284,7 +280,6 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
         />
       </div>
       <ProjectTemplateV2DetailsModal
-        projectType={template.type}
         isOpen={popUp.editDetails.isOpen}
         onOpenChange={(isOpen) => handlePopUpToggle("editDetails", isOpen)}
         details={{ name: draft.name, description: draft.description }}
@@ -318,7 +313,7 @@ export const ProjectTemplateV2Page = ({ templateId, projectType, onBack }: Props
         <PageLoader />
       </div>
     );
-  else if (!template || template.type !== projectType)
+  else if (!template || projectType !== ProjectType.SecretManager)
     body = (
       <Empty className="border border-dashed">
         <EmptyHeader>

@@ -3378,11 +3378,10 @@ export const ProjectTemplatesV2 = {
     offset: "The number of project templates to skip.",
     limit: "The maximum number of project templates to return.",
     search: "Only return project templates whose name contains this text.",
-    type: "Only return project templates of this project type.",
     version:
       "1 for a legacy template, read and edited through /api/v1/project-templates and applied only when a project is created. 2 for a template that stays linked to the projects created from it.",
     isDefault:
-      "True for Infisical's built-in default template, listed first for each project type. It isn't stored: it can be retrieved but not edited or deleted, and creating a project without a template uses it."
+      "True for Infisical's built-in default template, listed first. It isn't stored: it can be retrieved but not edited or deleted, and creating a project without a template uses it."
   },
   GET: {
     templateId: "The ID of the project template to retrieve."
@@ -3390,7 +3389,6 @@ export const ProjectTemplatesV2 = {
   TEMPLATE: {
     name: "The name of the project template. Must be slug-friendly.",
     description: "An optional description of the project template.",
-    type: "The project type that projects created from this template have. It can't be changed later.",
     revision:
       "The revision of the project template your changes are based on. If the template has been saved since, the request is refused with a 409 so no one's changes are overwritten.",
     strict:

@@ -1,6 +1,5 @@
 import { AxiosError } from "axios";
 
-import { hasProjectTemplates } from "@app/helpers/project";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import {
   HoneyTokenConfigStatus,
@@ -294,7 +293,6 @@ const templatesV2 = createFixtureStore<TemplateV2Fixture[]>([
     orgId: "demo-org",
     name: "production-services",
     description: "Customer-facing services that deploy to production.",
-    type: ProjectType.SecretManager,
     revision: 4,
     lastAppliedRevision: 4,
     lastAppliedAt: at(2),
@@ -370,7 +368,6 @@ const templatesV2 = createFixtureStore<TemplateV2Fixture[]>([
     orgId: "demo-org",
     name: "mobile-apps",
     description: "Someone else edits this one while you do: your first save conflicts.",
-    type: ProjectType.SecretManager,
     revision: 2,
     lastAppliedRevision: null,
     lastAppliedAt: null,
@@ -388,33 +385,6 @@ const templatesV2 = createFixtureStore<TemplateV2Fixture[]>([
       roles: section([]),
       users: section([
         { id: "user-v2-sam", userId: "user-sam", username: "sam.cho@acme.dev", roles: ["member"] }
-      ]),
-      groups: section([]),
-      identities: section([])
-    }
-  },
-  {
-    id: "template-v2-kms-signing",
-    orgId: "demo-org",
-    name: "signing-keys",
-    description: "Keys for signing release artifacts.",
-    type: ProjectType.KMS,
-    revision: 1,
-    lastAppliedRevision: null,
-    lastAppliedAt: null,
-    createdAt: at(8),
-    updatedAt: at(8),
-    linkedProjectCount: 0,
-    environments: section([]),
-    accessControl: {
-      roles: section([]),
-      users: section([
-        {
-          id: "user-v2-kms-maya",
-          userId: "user-maya",
-          username: "maya.patel@acme.dev",
-          roles: ["cryptographic-operator"]
-        }
       ]),
       groups: section([]),
       identities: section([])
@@ -445,14 +415,13 @@ const summaryOf = ({
   ...summary
 }: TemplateV2Fixture): TProjectTemplateV2Summary => ({ ...summary, version: 2, isDefault: false });
 
-const builtInId = (type: ProjectType) => `template-builtin-${type}`;
+const BUILT_IN_ID = "template-builtin-secret-manager";
 
 const legacySummaryOf = (legacy: TProjectTemplate): TProjectTemplateV2Summary => ({
   id: legacy.id,
   orgId: "demo-org",
   name: legacy.name,
   description: legacy.description ?? null,
-  type: legacy.type,
   version: 1,
   isDefault: false,
   revision: 1,
@@ -463,12 +432,11 @@ const legacySummaryOf = (legacy: TProjectTemplate): TProjectTemplateV2Summary =>
   linkedProjectCount: 0
 });
 
-const defaultSummaryOf = (type: ProjectType): TProjectTemplateV2Summary => ({
-  id: builtInId(type),
+const defaultSummary: TProjectTemplateV2Summary = {
+  id: BUILT_IN_ID,
   orgId: "demo-org",
   name: InfisicalProjectTemplate.Default,
-  description: `Infisical's ${type} default project template`,
-  type,
+  description: "Infisical's default Secrets Management project template",
   version: 2,
   isDefault: true,
   revision: 1,
@@ -477,7 +445,7 @@ const defaultSummaryOf = (type: ProjectType): TProjectTemplateV2Summary => ({
   createdAt: at(400),
   updatedAt: at(400),
   linkedProjectCount: 0
-});
+};
 
 const viewOf = ({
   linkedProjectCount: _count,
@@ -488,22 +456,15 @@ const viewOf = ({
 });
 
 const defaultViewOf = (templateId: string): TProjectTemplateV2 | undefined => {
-  const type = Object.values(ProjectType).find(
-    (projectType) => builtInId(projectType) === templateId
-  );
-  if (!type) return undefined;
-  const { version: _version, linkedProjectCount: _count, ...summary } = defaultSummaryOf(type);
+  if (templateId !== BUILT_IN_ID) return undefined;
+  const { version: _version, linkedProjectCount: _count, ...summary } = defaultSummary;
   return {
     ...summary,
-    environments: section(
-      type === ProjectType.SecretManager
-        ? [
-            { id: `${templateId}-dev`, name: "Development", slug: "dev", position: 1 },
-            { id: `${templateId}-staging`, name: "Staging", slug: "staging", position: 2 },
-            { id: `${templateId}-prod`, name: "Production", slug: "prod", position: 3 }
-          ]
-        : []
-    ),
+    environments: section([
+      { id: `${templateId}-dev`, name: "Development", slug: "dev", position: 1 },
+      { id: `${templateId}-staging`, name: "Staging", slug: "staging", position: 2 },
+      { id: `${templateId}-prod`, name: "Production", slug: "prod", position: 3 }
+    ]),
     accessControl: {
       roles: section([]),
       users: section([]),
@@ -619,18 +580,19 @@ export const productSettingsDemo: ProductSettingsAdapter = {
     templates.update((current) => current.filter((item) => item.id !== templateId));
     return {};
   }),
-  useProjectTemplatesV2: ({ type, search }) => {
+  useProjectTemplatesV2: ({ search }) => {
     const needle = search?.toLowerCase();
-    const matches = (item: { type: ProjectType; name: string }) =>
-      (!type || item.type === type) && (!needle || item.name.includes(needle));
+    const matches = (item: { name: string }) => !needle || item.name.includes(needle);
     const v2 = templatesV2.use().filter(matches);
     const legacy = templates
       .use()
-      .filter((item) => item.name !== InfisicalProjectTemplate.Default && matches(item));
-    const defaults = (type ? [type] : Object.values(ProjectType))
-      .filter(hasProjectTemplates)
-      .map(defaultSummaryOf)
-      .filter(matches);
+      .filter(
+        (item) =>
+          item.type === ProjectType.SecretManager &&
+          item.name !== InfisicalProjectTemplate.Default &&
+          matches(item)
+      );
+    const defaults = [defaultSummary].filter(matches);
     const rows = [
       ...defaults,
       ...v2.map(summaryOf).sort((a, b) => a.name.localeCompare(b.name)),
@@ -653,14 +615,13 @@ export const productSettingsDemo: ProductSettingsAdapter = {
       }
     };
   },
-  useCreateProjectTemplateV2: fixtureMutation(({ name, description, type, ...input }) => {
+  useCreateProjectTemplateV2: fixtureMutation(({ name, description, ...input }) => {
     assertTemplateV2NameFree(name);
     const created: TemplateV2Fixture = {
       id: `template-v2-${crypto.randomUUID()}`,
       orgId: "demo-org",
       name,
       description: description ?? null,
-      type,
       revision: 1,
       lastAppliedRevision: null,
       lastAppliedAt: null,
@@ -669,18 +630,14 @@ export const productSettingsDemo: ProductSettingsAdapter = {
       linkedProjectCount: 0,
       ...resolveTemplateInput({
         ...input,
-        environments:
-          input.environments ??
-          (type === ProjectType.SecretManager
-            ? {
-                strict: false,
-                items: [
-                  { name: "Development", slug: "dev", position: 1 },
-                  { name: "Staging", slug: "staging", position: 2 },
-                  { name: "Production", slug: "prod", position: 3 }
-                ]
-              }
-            : undefined)
+        environments: input.environments ?? {
+          strict: false,
+          items: [
+            { name: "Development", slug: "dev", position: 1 },
+            { name: "Staging", slug: "staging", position: 2 },
+            { name: "Production", slug: "prod", position: 3 }
+          ]
+        }
       })
     };
     templatesV2.update((current) => [...current, created]);

@@ -60,7 +60,7 @@ import { usePopUp } from "@app/hooks";
 import { useCreateWorkspace, useGetExternalKmsList, useGetUserProjects } from "@app/hooks/api";
 import { INTERNAL_KMS_KEY_ID } from "@app/hooks/api/kms/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
-import { InfisicalProjectTemplate } from "@app/hooks/api/projectTemplates";
+import { InfisicalProjectTemplate, useListProjectTemplates } from "@app/hooks/api/projectTemplates";
 import { useListProjectTemplatesV2 } from "@app/hooks/api/projectTemplatesV2";
 
 const formSchema = z.object({
@@ -124,19 +124,29 @@ const NewProjectForm = ({ onOpenChange, projectType: fixedProjectType }: NewProj
   });
 
   const selectedProjectType = watch("type");
+  const canUseTemplates = Boolean(canReadProjectTemplates && subscription?.projectTemplates);
+  const isSecretManager = selectedProjectType === ProjectType.SecretManager;
   const { data: projectTemplates } = useListProjectTemplatesV2(
-    { type: selectedProjectType },
-    { enabled: Boolean(canReadProjectTemplates && subscription?.projectTemplates) }
+    {},
+    { enabled: canUseTemplates && isSecretManager }
   );
-  const templateOptions = useMemo(
-    () =>
-      (projectTemplates?.projectTemplates ?? []).map((template) => ({
-        value: projectTemplateOptionValue(template),
+  const { data: legacyTemplates } = useListProjectTemplates({
+    enabled: canUseTemplates && !isSecretManager,
+    select: (templates) => templates.filter((template) => template.type === selectedProjectType)
+  });
+  const templateOptions = useMemo(() => {
+    if (!isSecretManager)
+      return (legacyTemplates ?? []).map((template) => ({
+        value: template.name,
         label: template.name,
-        isLegacy: template.version === 1
-      })),
-    [projectTemplates]
-  );
+        isLegacy: false
+      }));
+    return (projectTemplates?.projectTemplates ?? []).map((template) => ({
+      value: projectTemplateOptionValue(template),
+      label: template.name,
+      isLegacy: template.version === 1
+    }));
+  }, [isSecretManager, legacyTemplates, projectTemplates]);
 
   useEffect(() => {
     if (!templateOptions.length) return;

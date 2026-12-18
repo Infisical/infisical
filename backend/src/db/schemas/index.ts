@@ -247,6 +247,7 @@ export * from "./project-template-user-memberships";
 export * from "./project-templates";
 export * from "./project-template-v2-project-links";
 export * from "./project-template-v2-resource-links";
+export * from "./project-templates-v2";
 export * from "./project-user-additional-privilege";
 export * from "./project-user-membership-roles";
 export * from "./projects";

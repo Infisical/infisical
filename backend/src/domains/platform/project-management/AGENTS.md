@@ -78,10 +78,9 @@ project's own KMS key. It sits above the products in `createDomains`, so it may 
   own encryption key (`projectEncryptionService`). Template rules live on the `ProjectTemplate` model; a template and
   its members are written in one domain transaction. Project create applies a template through
   `projectTemplateService.getTemplateByName`, which also returns the roles as stored (`packedRoles`) to copy.
-  `project_templates` also holds v2 templates (`version = 2`), which legacy `ee/services/project-template-v2` reads
-  and writes until it moves into this domain: keep every `ProjectTemplateStore` read and write filtered to
-  `version = 1` so the v1 API never returns or changes a v2 template, but check names (`isNameTaken`) and the plan's
-  template cap across both versions, since they are listed together and share the cap. What a v2 template created in
+  v2 templates live in their own `project_templates_v2` table, owned by legacy `ee/services/project-template-v2`
+  until it moves into this domain; it reads `project_templates` only to list both versions together. What a v2
+  template created in
   a project (environments, custom roles, memberships, project-managed identities) is read-only there for every
   actor: `projectRoleService`, `authorizeUpdate` / `authorizeRemoval` / `authorizeRemovals`, Machine Identities'
   `ProjectIdentityService` and legacy `project-env-service` call `TTemplateManagedResources.assertNotManaged` before

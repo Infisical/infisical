@@ -72,7 +72,6 @@ export type TProjectTemplateV2View = {
   orgId: string;
   name: string;
   description: string | null;
-  type: ProjectType;
   // Infisical's built-in template, which isn't stored and can't be changed or deleted.
   isDefault: boolean;
   revision: number;
@@ -98,7 +97,6 @@ export type TProjectTemplateV2Summary = Pick<
   | "orgId"
   | "name"
   | "description"
-  | "type"
   | "revision"
   | "lastAppliedRevision"
   | "lastAppliedAt"
@@ -112,7 +110,6 @@ export type TListProjectTemplatesV2DTO = {
   offset: number;
   limit: number;
   search?: string;
-  type?: ProjectType;
 };
 
 export type TGetProjectTemplateV2DTO = {
@@ -124,7 +121,6 @@ export type TCreateProjectTemplateV2DTO = {
   actor: TActorContext;
   name: string;
   description?: string | null;
-  type: ProjectType;
   template: TProjectTemplateV2Input;
 };
 
@@ -158,6 +154,7 @@ export enum ProjectTemplateV2ResourceType {
 export type TGetProjectTemplateV2ForProjectDTO = {
   actor: TActorContext;
   templateId: string;
+  // The type of the project being created; only Secrets Management projects can use a template.
   type: ProjectType;
 };
 

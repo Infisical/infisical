@@ -17,14 +17,7 @@ export const ProjectTemplatesSchema = z.object({
   createdAt: z.date(),
   updatedAt: z.date(),
   type: z.string().default("secret-manager"),
-  projectManagedIdentities: z.unknown().nullable().optional(),
-  version: z.number().default(1),
-  revision: z.number().default(1),
-  definition: z.unknown().nullable().optional(),
-  lastAppliedRevision: z.number().nullable().optional(),
-  lastAppliedAt: z.date().nullable().optional(),
-  lastAppliedByActorType: z.string().nullable().optional(),
-  lastAppliedByActorId: z.string().uuid().nullable().optional()
+  projectManagedIdentities: z.unknown().nullable().optional()
 });
 
 export type TProjectTemplates = z.infer<typeof ProjectTemplatesSchema>;

@@ -25,7 +25,6 @@ import {
   OrgPermissionActions,
   OrgPermissionSubjects
 } from "@app/context/OrgPermissionContext/types";
-import type { ProjectType } from "@app/hooks/api/projects/types";
 import type { TProjectTemplateV2Summary } from "@app/hooks/api/projectTemplatesV2";
 
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
@@ -44,11 +43,9 @@ const BUILT_IN_REASON = "Infisical's built-in template can't be changed";
 const isLegacy = (template: TProjectTemplateV2Summary) => template.version === 1;
 
 export const ProjectTemplatesSection = ({
-  projectType,
   templateHref,
   legacyTemplateHref
 }: {
-  projectType: ProjectType;
   templateHref: (templateId: string) => string;
   legacyTemplateHref: (templateId: string) => string;
 }) => {
@@ -59,7 +56,7 @@ export const ProjectTemplatesSection = ({
   const { data: subscription } = productSettings.useSubscription(orgId);
   const licensed = Boolean(subscription?.projectTemplates);
   // Not gated on the plan: after a downgrade, saved templates stay listed so they can still be deleted.
-  const { data, isPending } = productSettings.useProjectTemplatesV2({ type: projectType });
+  const { data, isPending } = productSettings.useProjectTemplatesV2({});
   const templates = data?.projectTemplates ?? [];
   const createTemplate = productSettings.useCreateProjectTemplateV2();
   const deleteTemplate = productSettings.useDeleteProjectTemplateV2();
@@ -242,8 +239,7 @@ export const ProjectTemplatesSection = ({
             try {
               const created = await createTemplate.mutateAsync({
                 name,
-                description: description || undefined,
-                type: projectType
+                description: description || undefined
               });
               saved(`Project template "${created.name}" created`);
               go(templateHref(created.id));
