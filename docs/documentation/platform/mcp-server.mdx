@@ -161,13 +161,15 @@ The agent can do what your [Certificate Manager access](/documentation/platform/
 
 `certificate-manager.get-certificate` returns a certificate's details, the certificate, and its chain when known, without its private key. For a deleted certificate still in the inventory, it returns only the details, with the status `deleted`. With Full Access, `certificate-manager.get-private-key` returns a certificate's private key when Certificate Manager holds one: it generated the key pair, or the key was supplied when the certificate was imported. `certificate-manager.request-certificate` and `certificate-manager.renew-certificate` return the issued certificate and its chain, or, while the request waits for approval or for an external certificate authority, its status and a certificate request ID that `certificate-manager.get-request` checks.
 
-`certificate-manager.request-certificate` issues from a certificate profile once the profile is attached to an Application with API enrollment turned on, or has its own API enrollment. `certificate-manager.create-application` does both for the profiles it attaches. To use a profile in an existing Application, [configure API enrollment](/documentation/platform/pki/applications/enrollment-methods/api) for it in Certificate Manager.
-
 If an [approval policy](/documentation/platform/pki/applications/approvals) covers a request, renewal, revocation, or deletion the agent makes, the agent gets a pending approval request instead.
 
 <Warning>
   With Full Access, the private key of each certificate the agent reads with `certificate-manager.get-private-key` goes to the MCP client and to the AI model the client uses. So do the external account binding (EAB) key the agent sends to create an ACME certificate authority and the keystore password it sends to create a certificate sync.
 </Warning>
+
+#### Request certificates
+
+`certificate-manager.request-certificate` issues from a certificate profile once the profile is attached to an Application with API enrollment turned on, or has its own API enrollment. `certificate-manager.create-application` does both for the profiles it attaches. To use a profile in an existing Application, [configure API enrollment](/documentation/platform/pki/applications/enrollment-methods/api) for it in Certificate Manager.
 
 ## Disconnect a client
 

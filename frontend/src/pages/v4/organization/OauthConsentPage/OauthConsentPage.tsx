@@ -11,7 +11,7 @@ import {
   DropdownMenuTrigger
 } from "@infisical/cipher/ui/dropdown-menu";
 import { Halftone } from "@infisical/cipher/ui/halftone";
-import { Icon, type IconName } from "@infisical/cipher/ui/icon";
+import { Icon } from "@infisical/cipher/ui/icon";
 import { Inset } from "@infisical/cipher/ui/inset";
 import { Grid, Inline, Stack } from "@infisical/cipher/ui/layout";
 import { DataList } from "@infisical/cipher/ui/list";
@@ -36,12 +36,14 @@ import {
 import { getSsoEnforcementError } from "@app/helpers/ssoEnforcement";
 import type { TOauthAuthorizeInfo } from "@app/hooks/api/oauthClients/types";
 import type { TOrgWithSubOrgs } from "@app/hooks/api/organization/queries";
+import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { errorMessage, failed } from "../../access/toast";
 import { AuthPage } from "../../auth/components/AuthPage";
 import { useV4Adapter, useV4Mode } from "../../data/adapters";
 import { liveQueryClient } from "../../data/live-query-client";
 import { v4Path } from "../../links";
+import { productOf } from "../../shell/navigation";
 
 const ROUTE = v4Path("/organization/oauth-consent");
 const PAGE_TITLE = "Authorize Application";
@@ -58,9 +60,9 @@ const LEVEL_LABEL: Record<TRequestedProductAccess["levels"][number]["level"], st
   full: "Full access"
 };
 
-const PRODUCT_ICON: Record<string, IconName> = {
-  "secrets-management": "key",
-  "certificate-manager": "cert"
+const PRODUCT_TYPE: Record<string, ProjectType> = {
+  "secrets-management": ProjectType.SecretManager,
+  "certificate-manager": ProjectType.CertificateManager
 };
 
 const LEVEL_SUMMARY: Record<string, Record<string, string>> = {
@@ -111,7 +113,7 @@ const ProductAccess = ({
       backdrop={<Halftone seed={productAccess.key} tone="accent" bounds="header" width={160} />}
       title={
         <Inline gap={8} align="center" wrap={false}>
-          <Icon name={PRODUCT_ICON[productAccess.key]} size={16} />
+          <Icon name={productOf(PRODUCT_TYPE[productAccess.key]).icon} size={16} />
           {productAccess.product}
         </Inline>
       }
