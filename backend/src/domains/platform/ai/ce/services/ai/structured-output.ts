@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zodToJsonSchema } from "zod-to-json-schema";
 
 import {
   TAnthropicContentBlock,
@@ -7,13 +8,21 @@ import {
   TAnthropicMessageResponse
 } from "@app/domains/platform/app-connections/ce/module";
 
-import { toAiToolInputSchema } from "../../models/ai-tool";
-import type { TAiStructuredOutputTool } from "../ai/service";
+import type { TAiStructuredOutputTool } from "./service";
 
 export const AI_STRUCTURED_OUTPUT_LIMITS = {
   maxRounds: 3,
   // Leaves room for thinking, which some models do before the tool call
   maxTokens: 8192
+};
+
+export const toAiToolInputSchema = (schema: z.AnyZodObject) => {
+  const jsonSchema = zodToJsonSchema(schema, { target: "jsonSchema7", $refStrategy: "none" }) as Record<
+    string,
+    unknown
+  >;
+  delete jsonSchema.$schema;
+  return jsonSchema;
 };
 
 export type TAiStructuredOutputResult<T> = { data: T; error: null } | { data: null; error: string };

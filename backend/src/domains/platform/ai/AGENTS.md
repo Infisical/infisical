@@ -9,9 +9,8 @@ clear the org's Anthropic connection and model ID, checking the model is one the
 `updateAiSettings`.** This domain has no table of its own and never queries `organizations`.
 
 Depends on Organizations (permissions, the org row), App Connections (`connectionAccessService` for the Anthropic
-connection and its client) and, for its router, Audit Log (`TOrgAiConfigRouterDeps`). No domain imports it; products
-and services above the domains (audit log search, auto-approval) take `aiService` or `orgAiConfigService` from
-`AiModule`.
+connection and its client) and, for its router, Audit Log (`TOrgAiConfigRouterDeps`), so none of those may import it.
+Its callers (audit log search, auto-approval) take `aiService` or `orgAiConfigService` from `AiModule`.
 
 **The AI domain does not know which tools a feature offers.** The caller builds the `TAiTool[]` the judge may call from
 connections it already loaded and authorized, and passes them to `runJudge`. Auto-approval does this in

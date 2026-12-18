@@ -9,15 +9,27 @@ import {
 } from "@app/domains/platform/app-connections/ce/module";
 import { logger } from "@app/lib/logger";
 
-import { TAiTool } from "../../models/ai-tool";
 import { TAiModelClient } from "../dependencies";
-import { runAiJudge } from "../helpers/ai-judge";
-import { runAiStructuredOutput } from "../helpers/structured-output";
 import { TOrgAiConfigService } from "../org-ai-config/service";
+import { runAiJudge } from "./ai-judge";
+import { runAiStructuredOutput } from "./structured-output";
 
 const AI_JUDGE_TIMEOUT_MS = 90_000;
 const AI_MESSAGE_TIMEOUT_MS = 30_000;
 const AI_STRUCTURED_OUTPUT_TIMEOUT_MS = 60_000;
+
+export type TAiToolResult = { result: unknown; summary: string };
+
+// A read-only lookup bound to one connection, ready to hand to a model. The caller builds it from a connection it
+// already loaded and authorized; the AI judge only runs it.
+export type TAiTool = {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  connectionId: string;
+  connectionName: string;
+  run: (input: unknown, signal?: AbortSignal) => Promise<TAiToolResult>;
+};
 
 export type TAiJudgeToolCall = {
   tool: string;

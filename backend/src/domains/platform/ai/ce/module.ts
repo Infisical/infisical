@@ -6,8 +6,6 @@ import { AiService, TAiService } from "./services/ai/service";
 import { TAiModelClient } from "./services/dependencies";
 import { OrgAiConfigService, TOrgAiConfigService } from "./services/org-ai-config/service";
 
-export type { TAiTool, TAiToolResult } from "./models/ai-tool";
-export { toAiToolInputSchema } from "./models/ai-tool";
 export type { TOrgAiModel } from "./models/org-ai-config";
 export { UntrustedData } from "./models/untrusted-data";
 export { registerOrgAiConfigRouter } from "./router/org-ai-config-router";
@@ -17,8 +15,11 @@ export type {
   TAiJudgeToolCall,
   TAiRequestContext,
   TAiService,
-  TAiStructuredOutputTool
+  TAiStructuredOutputTool,
+  TAiTool,
+  TAiToolResult
 } from "./services/ai/service";
+export { toAiToolInputSchema } from "./services/ai/structured-output";
 export type { TOrgAiConfigService } from "./services/org-ai-config/service";
 
 export type TAiDeps = {

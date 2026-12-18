@@ -9,9 +9,8 @@ import {
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 
-import { TAiTool } from "../../models/ai-tool";
 import { UntrustedData } from "../../models/untrusted-data";
-import type { TAiJudgeResult, TAiJudgeToolCall, TAiRequestContext } from "../ai/service";
+import type { TAiJudgeResult, TAiJudgeToolCall, TAiRequestContext, TAiTool } from "./service";
 
 export const AI_JUDGE_DECISION_TOOL = "submit_decision";
 

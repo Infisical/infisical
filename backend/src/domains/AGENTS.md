@@ -30,7 +30,7 @@ src/domains/
 │   ├── resource-auth/          # login for gateways, relays, KMIP servers and Agent Vault proxies
 │   ├── gateway/                # gateways, pools, relays, tunnels and the gateway agent
 │   ├── app-connections/
-│   ├── ai/                     # the org's AI model config and the judge and structured-output calls; above App Connections, no domain imports it
+│   ├── ai/                     # the org's AI model config and the judge and structured-output calls; above App Connections and Organizations
 │   ├── workflow-integrations/  # Slack and Microsoft Teams installs, and posting to their channels
 │   ├── alerting/               # alerts on other products' resources: channels, recipients, dispatch, history
 │   ├── machine-identities/     # machine identities, their 13 auth methods and identity access tokens

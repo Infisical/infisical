@@ -5,9 +5,8 @@ import {
   TAnthropicMessageResponse
 } from "@app/domains/platform/app-connections/ce/module";
 
-import type { TAiTool } from "../../models/ai-tool";
-import type { TAiRequestContext } from "../ai/service";
 import { AI_JUDGE_DECISION_TOOL, AI_JUDGE_LIMITS, runAiJudge } from "./ai-judge";
+import type { TAiRequestContext, TAiTool } from "./service";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 

@@ -4,7 +4,7 @@ import { PermissionDeniedError, RuleViolationError } from "@app/domains/lib/erro
 import { TAnthropicContentBlock, TAnthropicMessageResponse } from "@app/domains/platform/app-connections/ce/module";
 
 import { buildAi } from "../../testing/build-ai";
-import { AI_JUDGE_DECISION_TOOL } from "../helpers/ai-judge";
+import { AI_JUDGE_DECISION_TOOL } from "./ai-judge";
 import { TAiRequestContext } from "./service";
 
 vi.mock("@app/lib/logger", () => ({

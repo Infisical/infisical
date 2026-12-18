@@ -28,10 +28,6 @@ export class OrgAiConfig {
     private readonly modelValue: string
   ) {}
 
-  static restore({ orgId, connectionId, connectionName, model }: TOrgAiConfigRecord): OrgAiConfig {
-    return new OrgAiConfig(orgId, connectionId, connectionName, model);
-  }
-
   // What the org has saved, if it still works: null when AI is off, or the connection is gone, another org's or not
   // Anthropic.
   static resolve({
