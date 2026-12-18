@@ -12,10 +12,12 @@ import { AuthPageLayout } from "@app/components/auth/AuthPageLayout";
 import { AuthTermsNotice } from "@app/components/auth/AuthTermsNotice";
 import CodeInputStep from "@app/components/auth/CodeInputStep";
 import InitialSignupStep from "@app/components/auth/InitialSignupStep";
+import MfaSetupPromptStep from "@app/components/auth/MfaSetupPromptStep";
 import { OnboardingProgress } from "@app/components/auth/OnboardingPageLayout";
 import { OnboardingStepTransition } from "@app/components/auth/OnboardingStepTransition";
 import ProductSelectionStep from "@app/components/auth/ProductSelectionStep";
 import SignupCompleteStep from "@app/components/auth/SignupCompleteStep";
+import { resolveMfaSetupOffer } from "@app/components/auth/signupMfaSetup";
 import { getSignupProduct, SignupProductType } from "@app/components/auth/signupProducts";
 import {
   bindSignupTrialIntent,
@@ -42,6 +44,7 @@ enum SignupSection {
   UserInfo = "user-info",
   ProductSelect = "product-select",
   InviteTeam = "invite-team",
+  MfaSetup = "mfa-setup",
   Complete = "complete"
 }
 
@@ -67,6 +70,7 @@ export const SignUpPage = ({ invite }: SignUpPageProps) => {
     isInvite ? SignupSection.UserInfo : SignupSection.Email
   );
   const [orgId, setOrgId] = useState("");
+  const [offerMfaSetup, setOfferMfaSetup] = useState(false);
   const [inviteEmails, setInviteEmails] = useState<string[]>([]);
   const projectCache = useRef<Partial<Record<SignupProductType, Project>>>({});
   // An empty selection means "just exploring".
@@ -145,6 +149,12 @@ export const SignUpPage = ({ invite }: SignUpPageProps) => {
           return;
         }
 
+        if (await resolveMfaSetupOffer(inviteOrgId)) {
+          setOrgId(inviteOrgId);
+          setSection(SignupSection.MfaSetup);
+          return;
+        }
+
         navigate({
           to: "/organizations/$orgId/projects",
           params: { orgId: inviteOrgId }
@@ -170,7 +180,22 @@ export const SignUpPage = ({ invite }: SignUpPageProps) => {
     if (newOrgId) {
       setOrgId(newOrgId);
     }
+    // Resolved in the background: the products and invite steps give it time, and the progress
+    // indicator gains the extra step once it lands.
+    resolveMfaSetupOffer(newOrgId).then(setOfferMfaSetup);
     setSection(SignupSection.ProductSelect);
+  };
+
+  const finishWorkspaceSetup = () => {
+    setSection(offerMfaSetup ? SignupSection.MfaSetup : SignupSection.Complete);
+  };
+
+  const handleMfaSetupComplete = () => {
+    if (isInvite) {
+      navigate({ to: "/organizations/$orgId/projects", params: { orgId } });
+      return;
+    }
+    setSection(SignupSection.Complete);
   };
 
   const handleProductSelectComplete = (
@@ -179,12 +204,12 @@ export const SignUpPage = ({ invite }: SignUpPageProps) => {
   ) => {
     setSelectedProducts(products);
     setCreatedProjects(projects);
-    // The invite step needs a working email service; skip straight to the summary without one.
-    setSection(serverDetails?.emailConfigured ? SignupSection.InviteTeam : SignupSection.Complete);
-  };
-
-  const handleInviteComplete = () => {
-    setSection(SignupSection.Complete);
+    // The invite step needs a working email service; skip straight past it without one.
+    if (serverDetails?.emailConfigured) {
+      setSection(SignupSection.InviteTeam);
+      return;
+    }
+    finishWorkspaceSetup();
   };
 
   const renderView = () => {
@@ -242,7 +267,15 @@ export const SignUpPage = ({ invite }: SignUpPageProps) => {
               project ? [project.id] : []
             )}
             grantPamAccess={selectedProducts.includes(ProjectType.PAM)}
-            onComplete={handleInviteComplete}
+            onComplete={finishWorkspaceSetup}
+          />
+        );
+      case SignupSection.MfaSetup:
+        return (
+          <MfaSetupPromptStep
+            orgId={orgId || (localStorage.getItem("orgData.id") ?? "")}
+            entry={isInvite ? "joined-org" : "org-created"}
+            onComplete={handleMfaSetupComplete}
           />
         );
       case SignupSection.Complete:
@@ -284,11 +317,15 @@ export const SignUpPage = ({ invite }: SignUpPageProps) => {
   const isWorkspaceSetup =
     section === SignupSection.ProductSelect ||
     section === SignupSection.InviteTeam ||
+    section === SignupSection.MfaSetup ||
     section === SignupSection.Complete;
 
-  const postAuthSteps = serverDetails?.emailConfigured
-    ? [SignupSection.ProductSelect, SignupSection.InviteTeam, SignupSection.Complete]
-    : [SignupSection.ProductSelect, SignupSection.Complete];
+  const postAuthSteps = [
+    SignupSection.ProductSelect,
+    ...(serverDetails?.emailConfigured ? [SignupSection.InviteTeam] : []),
+    ...(offerMfaSetup ? [SignupSection.MfaSetup] : []),
+    SignupSection.Complete
+  ];
   const stepIndicator =
     !isInvite && isWorkspaceSetup ? (
       <OnboardingProgress
@@ -308,6 +345,7 @@ export const SignUpPage = ({ invite }: SignUpPageProps) => {
         {section === SignupSection.VerifyCode ||
         section === SignupSection.UserInfo ||
         section === SignupSection.ProductSelect ||
+        section === SignupSection.MfaSetup ||
         section === SignupSection.Complete ? (
           <div className="w-full">{renderView()}</div>
         ) : (

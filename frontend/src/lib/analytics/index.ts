@@ -108,6 +108,8 @@ export type {
   SecretsAddResourceAction,
   SecretsAddResourceMenuLevel,
   SecretsAddResourceMenuSource,
+  SignupMfaPromptEntry,
+  SignupMfaPromptResolvedProperties,
   V4ExposureReason,
   V4SwitchSource
 } from "./events";

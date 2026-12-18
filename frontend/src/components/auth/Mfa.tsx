@@ -105,11 +105,13 @@ export const Mfa = ({
       setEnrollableMethods(methods.enrollableMethods);
       if (methods.usableMethods.length) {
         setActiveMethod(methods.challengeMethod);
-        return;
+        return methods;
       }
       if (methods.enrollableMethods.length) setShowEnrollment(true);
+      return methods;
     } catch {
       // Keep the method select-organization returned; the user can still verify it or use a recovery code.
+      return undefined;
     }
   };
 
@@ -217,6 +219,63 @@ export const Mfa = ({
     await completeLogin();
   };
 
+  const handleRejectedCode = async (error: unknown) => {
+    if (isMfaTokenExpiredError(error)) {
+      setIsLoading(false);
+      await handleMfaTokenExpired();
+      return;
+    }
+    if (typeof triesLeft === "number") {
+      const newTriesLeft = triesLeft - 1;
+      setTriesLeft(newTriesLeft);
+      if (newTriesLeft <= 0) {
+        createNotification({
+          text: "User is temporary locked due to multiple failed login attempts. Try again later. You can also reset your password now to proceed.",
+          type: "error"
+        });
+        SecurityClient.setMfaToken("");
+        SecurityClient.setToken("");
+        SecurityClient.setSignupToken("");
+        await logout.mutateAsync();
+        navigate({ to: "/login" });
+        return;
+      }
+    } else {
+      setTriesLeft(MAX_MFA_ATTEMPTS - 1);
+    }
+    setIsLoading(false);
+  };
+
+  // Confirming a new authenticator doesn't spend its code, so the same code answers the challenge
+  // the re-run org selection raises and the user isn't asked for a second one.
+  const verifyWithEnrollmentCode = async (code: string) => {
+    setIsLoading(true);
+
+    let sessionToken: string;
+    try {
+      ({ token: sessionToken } = await verifyMfaToken({
+        email,
+        mfaCode: code,
+        mfaMethod: MfaMethod.TOTP
+      }));
+    } catch (error) {
+      if (!isMfaTokenExpiredError(error)) {
+        createNotification({
+          text: "Enter the current code from your authenticator app to finish signing in.",
+          type: "info"
+        });
+      }
+      await handleRejectedCode(error);
+      return;
+    }
+
+    try {
+      await finalizeAfterMfaVerification(sessionToken, MfaMethod.TOTP, false);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const verifyMfa = async () => {
     if (!mfaCode.trim() || !isCodeComplete) return;
 
@@ -234,30 +293,7 @@ export const Mfa = ({
           });
       sessionToken = result.token;
     } catch (error) {
-      if (isMfaTokenExpiredError(error)) {
-        setIsLoading(false);
-        await handleMfaTokenExpired();
-        return;
-      }
-      if (typeof triesLeft === "number") {
-        const newTriesLeft = triesLeft - 1;
-        setTriesLeft(newTriesLeft);
-        if (newTriesLeft <= 0) {
-          createNotification({
-            text: "User is temporary locked due to multiple failed login attempts. Try again later. You can also reset your password now to proceed.",
-            type: "error"
-          });
-          SecurityClient.setMfaToken("");
-          SecurityClient.setToken("");
-          SecurityClient.setSignupToken("");
-          await logout.mutateAsync();
-          navigate({ to: "/login" });
-          return;
-        }
-      } else {
-        setTriesLeft(MAX_MFA_ATTEMPTS - 1);
-      }
-      setIsLoading(false);
+      await handleRejectedCode(error);
       return;
     }
 
@@ -414,10 +450,13 @@ export const Mfa = ({
       <AuthPageLayout variant="focused" showFooter={false} contentClassName="max-w-xl">
         <MfaEnrollment
           methods={enrollableMethods.length ? enrollableMethods : [activeMethod]}
-          onComplete={async () => {
+          onComplete={async (result) => {
             setShowEnrollment(false);
             await successCallback();
-            await loadMethods();
+            const methods = await loadMethods();
+            if (result.method === MfaMethod.TOTP && methods?.challengeMethod === MfaMethod.TOTP) {
+              await verifyWithEnrollmentCode(result.totpCode);
+            }
           }}
           onUseRecoveryCode={hasRecoveryCodes ? switchToRecoveryCode : undefined}
         />
