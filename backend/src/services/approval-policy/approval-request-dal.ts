@@ -7,14 +7,6 @@ import { ormify, selectAllTableCols } from "@app/lib/knex";
 
 import { ApprovalPolicyType, ApprovalRequestStatus, ApproverType } from "./approval-policy-enums";
 
-type TLinkedRecordFilter = {
-  policyId: string;
-  connectionId: string;
-  subject: string;
-  stableId: string;
-  recordId: string;
-};
-
 // Approval Request
 export type TApprovalRequestDALFactory = ReturnType<typeof approvalRequestDALFactory>;
 export const approvalRequestDALFactory = (db: TDbClient) => {
@@ -78,32 +70,6 @@ export const approvalRequestDALFactory = (db: TDbClient) => {
       }, {});
     } catch (error) {
       throw new DatabaseError({ error, name: "Find approval request steps by request ids" });
-    }
-  };
-
-  const $whereEvidenceLinksRecord = (
-    qb: Knex.QueryBuilder,
-    { connectionId, subject, stableId, recordId }: Omit<TLinkedRecordFilter, "policyId">
-  ) => {
-    void qb
-      .whereRaw(`"autoApprovalEvidence" -> 'inputs' @> ?::jsonb`, [
-        JSON.stringify([{ connectionId, subject, stableId }])
-      ])
-      .orWhereRaw(`"autoApprovalEvidence" -> 'inputs' @> ?::jsonb`, [
-        JSON.stringify([{ connectionId, subject, id: recordId }])
-      ]);
-  };
-
-  // Whether an approved request on the policy already linked this record through an auto-approval request form field
-  const hasApprovedRequestLinkingRecord = async ({ policyId, ...record }: TLinkedRecordFilter, tx?: Knex) => {
-    try {
-      const row = await (tx || db.replicaNode())(TableName.ApprovalRequests)
-        .where({ policyId, status: ApprovalRequestStatus.Approved })
-        .where((qb) => $whereEvidenceLinksRecord(qb, record))
-        .first("id");
-      return Boolean(row);
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Check approved request linking record" });
     }
   };
 
@@ -244,7 +210,6 @@ export const approvalRequestDALFactory = (db: TDbClient) => {
   return {
     ...orm,
     findStepsByRequestIds,
-    hasApprovedRequestLinkingRecord,
     findByProjectId,
     findByIdForUpdate,
     findPendingByPolicyIdForUpdate,
