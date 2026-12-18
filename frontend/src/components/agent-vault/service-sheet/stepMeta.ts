@@ -49,7 +49,7 @@ const hookStep = (kind: THookStepKind): StepMeta => ({
   rightLabel: "HOOK",
   rightDescription: HOOK_STEP_RIGHT[kind],
   rightTip:
-    "A service has at most one hook, and one hook can check many services. Change a hook's URL or secret on the Hooks page.",
+    "A service has at most one hook, and one hook can check many services. Pick a hook, then select Edit Hook to change its URL or secret.",
   docsUrl: AgentVaultDocsUrls.hooks
 });
 

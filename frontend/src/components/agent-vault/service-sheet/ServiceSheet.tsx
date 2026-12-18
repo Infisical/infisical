@@ -1198,7 +1198,7 @@ export const ServiceSheet = ({
                     />
                   )}
                   {current.step === ServiceStep.Masking && <MaskingFields />}
-                  {current.step === ServiceStep.Hook && <HookField />}
+                  {current.step === ServiceStep.Hook && <HookField serviceId={service?.id} />}
                   {current.step === ServiceStep.Review && (
                     <ReviewFields
                       showHooks={canReadHooks}
