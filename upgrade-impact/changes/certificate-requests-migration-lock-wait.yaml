@@ -1,5 +1,0 @@
-category: known-issue
-impactLevel: high
-title: Startup migration on certificate_requests waits up to 10 seconds for each lock
-description: A startup migration adds a constraint to certificate_requests and waits at most 10 seconds for each lock on the table and its partitions. If a long query or transaction holds one, the migration fails and the new version exits at startup.
-action: Upgrade when no long-running queries or transactions are open on certificate_requests or its partitions. If startup reports a lock timeout, wait for the blocking transaction to finish and start the new version again.
