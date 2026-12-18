@@ -6,6 +6,7 @@ import { ProjectVersion } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { PermissionDeniedError } from "@app/domains/lib/errors";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
 import { TPlanFeatures } from "@app/domains/platform/license/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import {
@@ -43,7 +44,7 @@ const ORG_ID = "org-1";
 const PROJECT_ID = "project-1";
 const ENV_DEV = { id: "env-dev", name: "Development", slug: "dev", projectId: PROJECT_ID };
 const ENV_PROD = { id: "env-prod", name: "Production", slug: "prod", projectId: PROJECT_ID };
-const TX = { isTx: true } as unknown as Knex;
+const TX = { isTx: true, executionPromise: Promise.resolve() } as unknown as Knex;
 
 const allow = (action: ProjectPermissionActions) =>
   createMongoAbility<ProjectPermissionSet>([{ action, subject: ProjectPermissionSub.SecretApproval }], {
@@ -191,7 +192,8 @@ const buildService = ({
       })),
       getCatalog: vi.fn().mockResolvedValue({ apps: [], fieldApps: [], requesterApps: [], ai: {}, connections: [] }),
       listOptions: vi.fn().mockResolvedValue({ options: [{ value: "Done", label: "Done" }] })
-    }
+    },
+    alertLifecycleService: new FakeAlertLifecycleService()
   };
 
   const service = secretChangePolicyServiceFactory(
@@ -851,6 +853,9 @@ describe("secretChangePolicy deleteSecretApprovalPolicy", () => {
       TX
     );
     expect(deps.approvalPolicyDAL.deleteById).toHaveBeenCalledWith("policy-1", TX);
+    const [reap] = deps.alertLifecycleService.deletedForDeletedResource;
+    expect(reap).toMatchObject({ resourceType: "secret.change-policy", resourceId: "policy-1" });
+    expect(reap.transaction).not.toBeNull();
     const [lockOrder] = deps.approvalPolicyDAL.findByIdForUpdate.mock.invocationCallOrder;
     const [closeOrder] = deps.approvalRequestDAL.update.mock.invocationCallOrder;
     const [deleteOrder] = deps.approvalPolicyDAL.deleteById.mock.invocationCallOrder;
