@@ -1,7 +1,5 @@
 import type { IconName } from "@infisical/cipher/ui/icon";
 
-import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
-import { AgentVaultVariableScope } from "@app/hooks/api/agentVault/enums";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
 export type ShellLevel =
@@ -24,6 +22,7 @@ export type ShellNavItem = {
   search?: Record<string, string>;
   count?: number;
   drillIn?: boolean;
+  defaultOpen?: boolean;
   children?: readonly ShellNavItem[];
 };
 
@@ -614,33 +613,6 @@ export const pamSections: readonly ShellNavSection[] = [
 
 export const agentVaultSections = (base: string): readonly ShellNavSection[] => [
   {
-    label: "My resources",
-    items: [
-      { id: "services", label: "Services", icon: "proxy", path: `${base}/services` },
-      { id: "skills", label: "Skills", icon: "book", path: `${base}/skills` },
-      {
-        id: "access-bundles",
-        label: "Access bundles",
-        icon: "package",
-        path: `${base}/access-bundles`
-      },
-      {
-        id: "personal-variables",
-        label: "Personal variables",
-        icon: "braces",
-        path: `${base}/variables`,
-        search: { selectedTab: AgentVaultVariableScope.Personal }
-      },
-      {
-        id: "my-connected-apps",
-        label: "Connected apps",
-        icon: "cable",
-        path: `${base}/connected-apps`
-      }
-    ]
-  },
-  {
-    label: "Administration",
     items: [
       {
         id: "sessions",
@@ -649,69 +621,47 @@ export const agentVaultSections = (base: string): readonly ShellNavSection[] => 
         path: `${base}/sessions`
       },
       {
-        id: "all-resources",
-        label: "All resources",
-        icon: "layers",
-        path: `${base}/services`,
-        search: allResourcesSearch,
-        children: [
-          {
-            id: "all-services",
-            label: "Services",
-            icon: "proxy",
-            path: `${base}/services`,
-            search: allResourcesSearch
-          },
-          {
-            id: "all-skills",
-            label: "Skills",
-            icon: "book",
-            path: `${base}/skills`,
-            search: allResourcesSearch
-          },
-          {
-            id: "all-access-bundles",
-            label: "Access bundles",
-            icon: "package",
-            path: `${base}/access-bundles`,
-            search: allResourcesSearch
-          }
-        ]
+        id: "my-connected-apps",
+        label: "Agent connections",
+        icon: "cable",
+        path: `${base}/connected-apps`
+      }
+    ]
+  },
+  {
+    label: "Resources",
+    items: [
+      { id: "services", label: "Services", icon: "proxy", path: `${base}/services` },
+      { id: "skills", label: "Skills", icon: "book", path: `${base}/skills` }
+    ]
+  },
+  {
+    label: "Infrastructure",
+    items: [
+      {
+        id: "proxies",
+        label: "Proxies",
+        icon: "server",
+        path: `${base}/proxies`
       },
       {
-        id: "infrastructure",
-        label: "Infrastructure",
-        icon: "network",
-        path: `${base}/proxies`,
-        children: [
-          {
-            id: "proxies",
-            label: "Proxies",
-            icon: "server",
-            path: `${base}/proxies`
-          },
-          {
-            id: "mcp-gateways",
-            label: "MCP gateways",
-            icon: "globe",
-            path: `${base}/mcp-gateways`
-          }
-        ]
-      },
-      {
-        id: "global-variables",
-        label: "Global variables",
-        icon: "braces",
-        path: `${base}/variables`,
-        search: { selectedTab: AgentVaultVariableScope.Global }
-      },
-      { id: "hooks", label: "Hooks", icon: "webhook", path: `${base}/hooks` },
+        id: "mcp-gateways",
+        label: "MCP gateways",
+        icon: "globe",
+        path: `${base}/mcp-gateways`
+      }
+    ]
+  },
+  {
+    label: "Administration",
+    items: [
       access(base),
       audit(base),
       settings(base, (tab) => [
         tab("general", "General", "settings", "tab-project-general"),
+        tab("hooks", "Hooks", "webhook", "tab-hooks"),
         tab("session-logs", "Session logs", "history", "tab-session-logs"),
-        tab("connected-apps-settings", "Connected apps", "cable", "tab-connected-apps"),
+        tab("connected-apps-settings", "Allowed MCP apps", "cable", "tab-connected-apps"),
         tab("audit-log-settings", "Audit logs", "history", "tab-audit-logs")
       ])
     ]

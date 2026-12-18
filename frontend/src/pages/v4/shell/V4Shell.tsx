@@ -35,6 +35,7 @@ import { orgHref } from "../links";
 import { V4_DEMO_ORG_ID } from "../mode";
 import { useResolveV4Href } from "../resolveV4Href";
 import { usePendingApprovals } from "../secret-manager/pending-approvals";
+import { CliNotes } from "../agent-vault/resources/cli-notes";
 import { useAgentVaultNav } from "./agent-vault-nav";
 import { type ShellBannerContext, type ShellBannerScope, PageFrame, ShellBanners } from "./banners";
 import { useShellChrome } from "./chrome";
@@ -501,6 +502,7 @@ export const V4Shell = ({
             <RoutePageEndMarks />
           </AppInset>
           {chrome.dialog}
+          {at.level === "agent-vault" && <CliNotes />}
           <CommandPalette
             orgId={orgId}
             projectId={at.projectId}

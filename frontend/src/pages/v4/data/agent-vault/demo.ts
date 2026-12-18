@@ -1111,7 +1111,12 @@ const demoMcpAuthorizationRequest = (
     organization: DEMO_MCP_ORG,
     refusal: null,
     project: DEMO_MCP_PROJECT,
-    mcpGateway: { name: "prod-us-east", publicUrl: "https://mcp.acme.com" },
+    // Prototype: the managed MCP gateway; the page appends /mcp to its URL.
+    mcpGateway: {
+      name: "Managed by Infisical",
+      // Same ID as MANAGED_MCP_GATEWAY_ID in connect-app-button.tsx.
+      publicUrl: `${window.location.origin.replace(/^http:\/\/localhost:\d+$/, "https://app.infisical.com")}/api/agent-vault/mcp-gateways/3f9c2a71-8b4e-4d2a-9e61-5c7d0b8a4f12`
+    },
     services
   };
 };

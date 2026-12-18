@@ -418,16 +418,20 @@ type TCreateNowValues = {
 
 type TCreateNowResult = { servicesError?: string; skillsError?: string } | undefined;
 
-const ServicesField = ({
+export const ServicesField = ({
   projectId,
   value,
   error,
-  onChange
+  onChange,
+  bare,
+  description = "The project's services this session reaches, beside or instead of an access bundle."
 }: {
   projectId: string;
   value: TAgentVaultProjectService[];
   error?: string;
   onChange: (services: TAgentVaultProjectService[]) => void;
+  description?: string;
+  bare?: boolean;
 }) => {
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
@@ -438,14 +442,11 @@ const ServicesField = ({
     limit: SERVICE_PICKER_LIMIT
   });
   const listed = data?.services ?? [];
-  const selectedIds = new Set(value.map((service) => service.id));
-  const known = [...value, ...listed.filter((service) => !selectedIds.has(service.id))];
-  return (
-    <Field
-      label="Services"
-      error={error}
-      description="The project's services this session reaches, beside or instead of an access bundle."
-    >
+  // Keep the list's own order, so picking an option never moves it under the pointer. Picks the current search
+  // hides stay known at the end.
+  const listedIds = new Set(listed.map((service) => service.id));
+  const known = [...listed, ...value.filter((service) => !listedIds.has(service.id))];
+  const select = (
       <MultiSelect
         label="Services"
         placeholder="Pick services"
@@ -465,20 +466,29 @@ const ServicesField = ({
           onChange(known.filter((service) => picked.has(service.id)));
         }}
       />
+  );
+  if (bare) return select;
+  return (
+    <Field label="Services" error={error} description={description}>
+      {select}
     </Field>
   );
 };
 
-const SkillsField = ({
+export const SkillsField = ({
   projectId,
   value,
   error,
-  onChange
+  onChange,
+  bare,
+  description = "The project's skills an agent gets with this session, beside or instead of an access bundle's."
 }: {
   projectId: string;
   value: TAgentVaultSkill[];
   error?: string;
   onChange: (skills: TAgentVaultSkill[]) => void;
+  description?: string;
+  bare?: boolean;
 }) => {
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
@@ -487,14 +497,9 @@ const SkillsField = ({
     limit: SKILL_PICKER_LIMIT
   });
   const listed = data?.skills ?? [];
-  const selectedIds = new Set(value.map((skill) => skill.id));
-  const known = [...value, ...listed.filter((skill) => !selectedIds.has(skill.id))];
-  return (
-    <Field
-      label="Skills"
-      error={error}
-      description="The project's skills an agent gets with this session, beside or instead of an access bundle's."
-    >
+  const listedIds = new Set(listed.map((skill) => skill.id));
+  const known = [...listed, ...value.filter((skill) => !listedIds.has(skill.id))];
+  const select = (
       <MultiSelect
         label="Skills"
         placeholder="Pick skills"
@@ -514,6 +519,11 @@ const SkillsField = ({
           onChange(known.filter((skill) => picked.has(skill.id)));
         }}
       />
+  );
+  if (bare) return select;
+  return (
+    <Field label="Skills" error={error} description={description}>
+      {select}
     </Field>
   );
 };

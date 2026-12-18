@@ -11,7 +11,7 @@ import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Stack } from "@infisical/cipher/ui/layout";
+import { Inline, InlineGrow, Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
@@ -44,7 +44,15 @@ import { descriptionLine } from "../resources/shared";
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/hooks");
 const TABLE = "agentVaultHooksTable";
 
-const Hooks = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
+export const Hooks = ({
+  orgId,
+  projectId,
+  embedded
+}: {
+  orgId: string;
+  projectId: string;
+  embedded?: boolean;
+}) => {
   const resources = useV4Adapter("agentVaultResources");
   const { permission } = useProjectPermission(projectId);
   const can = (action: ProjectPermissionAgentVaultHookActions) =>
@@ -191,36 +199,47 @@ const Hooks = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   return (
     <>
       <Stack gap={24}>
-        <PageHeader
-          title="Hooks"
-          description="Let your own server allow or refuse requests from an agent."
-          badges={<DocumentationLink href={AgentVaultDocs.hooks} subject="hooks" />}
-          actions={
-            canCreate ? (
-              <Button variant="accent" icon="plus" onClick={startCreate}>
-                Create hook
-              </Button>
-            ) : undefined
-          }
-        />
-        <FilterBar
-          label="Hook filters"
-          searchValue={search}
-          search={
-            <Input
-              icon="search"
-              aria-label="Search hooks"
-              placeholder="Search hooks..."
-              slashShortcut
-              maxLength={255}
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setPage(1);
-              }}
+        {!embedded && (
+          <PageHeader
+            title="Hooks"
+            description="Let your own server allow or refuse requests from an agent."
+            badges={<DocumentationLink href={AgentVaultDocs.hooks} subject="hooks" />}
+            actions={
+              canCreate ? (
+                <Button variant="accent" icon="plus" onClick={startCreate}>
+                  Create hook
+                </Button>
+              ) : undefined
+            }
+          />
+        )}
+        <Inline gap={12} align="center">
+          <InlineGrow>
+            <FilterBar
+              label="Hook filters"
+              searchValue={search}
+              search={
+                <Input
+                  icon="search"
+                  aria-label="Search hooks"
+                  placeholder="Search hooks..."
+                  slashShortcut
+                  maxLength={255}
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setPage(1);
+                  }}
+                />
+              }
             />
-          }
-        />
+          </InlineGrow>
+          {embedded && canCreate && (
+            <Button variant="accent" icon="plus" onClick={startCreate}>
+              Create hook
+            </Button>
+          )}
+        </Inline>
         <DataTable
           label="Hooks"
           rows={hooks}

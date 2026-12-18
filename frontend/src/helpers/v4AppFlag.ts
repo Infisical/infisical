@@ -2,7 +2,8 @@ import { analytics, type V4SwitchSource } from "@app/lib/analytics";
 
 const PREFERENCE_KEY = "v4-app";
 
-const PREVIEW_HOST = /^pr-\d+\.preview\.infisical\.com$/;
+// Prototype: app.infisical.work hosts the Agent Vault access tokens mockup in demo mode.
+const PREVIEW_HOST = /^(pr-\d+\.preview\.infisical\.com|app\.infisical\.work)$/;
 
 export const isPreviewDeploy = () => PREVIEW_HOST.test(window.location.hostname);
 

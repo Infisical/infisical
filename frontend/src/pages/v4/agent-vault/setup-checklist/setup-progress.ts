@@ -85,18 +85,16 @@ export const useAgentVaultSetupProgress = (orgId: string, projectId: string) => 
   const hasSession = (sessions.data?.totalCount ?? 0) > 0;
   const completedCount = [
     hasConnectedProxyOrMcpGateway,
-    Boolean(newestBundle),
     hasService,
     hasSession
   ].filter(Boolean).length;
 
   let nextStep: AgentVaultSetupStep | null = null;
   if (!hasConnectedProxyOrMcpGateway) nextStep = AgentVaultSetupStep.Proxy;
-  else if (!newestBundle) nextStep = AgentVaultSetupStep.AccessBundle;
   else if (!hasService) nextStep = AgentVaultSetupStep.Service;
   else if (!hasSession) nextStep = AgentVaultSetupStep.Session;
 
-  const isIncomplete = canSetUp && isLoaded && completedCount < 4;
+  const isIncomplete = canSetUp && isLoaded && completedCount < 3;
 
   return {
     isPermissionLoaded,
@@ -129,7 +127,6 @@ export const agentVaultSetupStepLink = (
   projectId: string,
   progress?: Pick<TAgentVaultSetupProgress, "hasProxy" | "hasMcpGateway" | "newestBundle">
 ) => {
-  const newestBundleId = progress?.newestBundle?.id;
   if (step === AgentVaultSetupStep.Proxy && progress?.hasMcpGateway && !progress.hasProxy)
     return {
       to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/mcp-gateways"),
@@ -140,21 +137,13 @@ export const agentVaultSetupStepLink = (
       to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/proxies"),
       params: { orgId, projectId }
     } as const;
-  if (step === AgentVaultSetupStep.Service && newestBundleId)
-    return {
-      to: v4Path(
-        "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
-      ),
-      params: { orgId, projectId, accessBundleId: newestBundleId },
-      search: allResourcesSearch
-    } as const;
   if (step === AgentVaultSetupStep.Session)
     return {
-      to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/sessions"),
+      to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/connected-apps"),
       params: { orgId, projectId }
     } as const;
   return {
-    to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/access-bundles"),
+    to: v4Path("/organizations/$orgId/projects/agent-vault/$projectId/services"),
     params: { orgId, projectId },
     search: allResourcesSearch
   } as const;

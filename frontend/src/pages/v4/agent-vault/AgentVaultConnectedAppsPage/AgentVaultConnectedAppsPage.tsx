@@ -1,4 +1,9 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
+import {
+  FilterBar,
+  type FilterBarField,
+  type FilterBarFilter
+} from "@infisical/cipher/patterns/filter-bar";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -9,15 +14,23 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from "@infisical/cipher/ui/alert-dialog";
-import { DataTable, type DataTableRowActions } from "@infisical/cipher/ui/data-table";
+import {
+  DataTable,
+  type DataTableColumn,
+  type DataTableRowActions
+} from "@infisical/cipher/ui/data-table";
+import { Badge } from "@infisical/cipher/ui/badge";
 import { DocumentationLink } from "@infisical/cipher/ui/documentation-link";
+import { Input } from "@infisical/cipher/ui/input";
 import { DropdownMenuItem } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
-import { Stack } from "@infisical/cipher/ui/layout";
+import { Media } from "@infisical/cipher/ui/item";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { SmallText } from "@infisical/cipher/ui/text";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
-import { useParams } from "@tanstack/react-router";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { UnplugIcon } from "lucide-react";
 
 import { PageTitle } from "@app/components/PageTitle";
@@ -26,6 +39,7 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
+import { isAllResourcesView } from "@app/helpers/agentVaultResourceView";
 import { AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultSession } from "@app/hooks/api/agentVault/types";
 
@@ -35,52 +49,332 @@ import { RESTRICTED } from "../../access/ui";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
-import { useProjectName } from "../../shell/resource-name";
+import {
+  accessText,
+  AccessTokenSheet,
+  AppConnectionSheet,
+  appAccessOf,
+  ConnectAgentCards,
+  ConnectAgentMenu,
+  McpConnectDialog,
+  NewAccessTokenSheet,
+  PROTOTYPE_ME,
+  startedText,
+  type TAccess,
+  type TConnectKind,
+  useAppAccess,
+  revokeAccessToken,
+  type TAccessToken,
+  useAccessTokens
+} from "../resources/agent-connections";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
-import { ConnectAppButton, useAgentVaultMcpEndpoints } from "../resources/connect-app-button";
-import { appColumn, appOfRow, connectedColumn, loadFailed, useConnections } from "./connections";
+import { ResourceViewToggle } from "../resources/resource-view-toggle";
+import { memberColumn } from "../AgentVaultSettingsPage/connected-apps/connected-apps-tab";
+import { appOfRow, loadFailed, useConnections } from "./connections";
+import { McpAppHost, McpAppMedia } from "../resources/mcp-app";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/connected-apps");
 
+type TRowMeta = {
+  member: string;
+  lastUsedAt: string | null;
+  access: TAccess;
+};
+
+type TRow =
+  | ({ kind: "app"; id: string; session: TAgentVaultSession } & TRowMeta)
+  | ({ kind: "token"; id: string; token: TAccessToken } & TRowMeta);
+
+const DAY = 86_400_000;
+const FILTER_THROUGH = "through";
+const FILTER_MEMBER = "member";
+const FILTER_SERVICE = "service";
+const FILTER_LAST_USED = "lastUsed";
+const LAST_USED_OPTIONS = [
+  { value: "week", label: "Used in the last 7 days" },
+  { value: "stale", label: "Not used in 30 days" },
+  { value: "never", label: "Never used" }
+];
+
+const matchesLastUsed = (row: TRow, value: string) => {
+  const age = row.lastUsedAt ? Date.now() - new Date(row.lastUsedAt).getTime() : null;
+  if (value === "never") return age === null;
+  if (value === "week") return age !== null && age <= 7 * DAY;
+  return age === null || age > 30 * DAY;
+};
+
+const nameOf = (row: TRow) =>
+  row.kind === "token" ? row.token.name : mcpAppLabel(appOfRow(row.session));
+
+// The same person and machine icons the Sessions page uses for who a run belongs to.
+const Owner = ({
+  isMachine,
+  children,
+  onBehalfOf
+}: {
+  isMachine?: boolean;
+  children: ReactNode;
+  onBehalfOf?: string;
+}) => (
+  <Inline gap={8} align="center" wrap={false}>
+    <Icon
+      name={isMachine ? "machine" : "user"}
+      label={isMachine ? "Machine identity" : "User"}
+    />
+    <Stack gap={0}>
+      <span>{children}</span>
+      {onBehalfOf && <SmallText muted>On behalf of {onBehalfOf}</SmallText>}
+    </Stack>
+  </Inline>
+);
+
+const memberCol: DataTableColumn<TRow> = {
+  id: "member",
+  header: "Identity",
+  minWidth: 160,
+  text: (row) => row.member,
+  render: (row) =>
+    row.kind === "token" ? (
+      <Owner isMachine={row.token.ownerIsMachine} onBehalfOf={row.token.onBehalfOf}>
+        {row.token.owner}
+      </Owner>
+    ) : (
+      <Owner>{memberColumn.render?.(row.session, 0)}</Owner>
+    )
+};
+
+const columns: DataTableColumn<TRow>[] = [
+  {
+    id: "agent",
+    header: "Agent",
+    primary: true,
+    sortable: true,
+    grow: true,
+    minWidth: 200,
+    text: nameOf,
+    media: (row) =>
+      row.kind === "token" ? (
+        <Media icon="key" size="sm" />
+      ) : (
+        <McpAppMedia app={appOfRow(row.session)} />
+      ),
+    render: (row) => (row.kind === "token" ? row.token.name : appOfRow(row.session).name),
+    badges: (row) => (row.kind === "app" ? <McpAppHost app={appOfRow(row.session)} /> : null)
+  },
+  {
+    id: "through",
+    header: "Connected through",
+    width: 180,
+    render: (row) => (
+      <Badge
+        tone={row.kind === "token" ? "ok" : "info"}
+        icon={row.kind === "token" ? "key" : "globe"}
+      >
+        {row.kind === "token" ? "Access token" : "MCP gateway"}
+      </Badge>
+    )
+  },
+  {
+    id: "access",
+    header: "Can access",
+    width: 180,
+    render: (row) =>
+      row.kind === "token"
+        ? accessText(row.token)
+        : accessText(row.access)
+  },
+  {
+    id: "lastUsed",
+    header: "Last used",
+    width: 132,
+    sortable: true,
+    render: (row) => (row.lastUsedAt ? startedText(row.lastUsedAt) : "Never")
+  },
+  {
+    id: "expires",
+    header: "Expires",
+    width: 120,
+    render: (row) => {
+      if (row.kind === "app") return "—";
+      if (!row.token.expiresAt) return "Never";
+      const minutes = Math.round((new Date(row.token.expiresAt).getTime() - Date.now()) / 60_000);
+      if (minutes < 120) return `In ${minutes} min`;
+      const days = Math.round((minutes * 60_000) / DAY);
+      return `In ${days} ${days === 1 ? "day" : "days"}`;
+    }
+  }
+];
+
 const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
-  const project = useProjectName(projectId);
-  const mcpEndpoints = useAgentVaultMcpEndpoints(projectId);
+  const navigate = useNavigate();
+  const { connect, selectedTab, token: tokenFromUrl } = useSearch({ from: route });
   const revoke = useV4Adapter("agentVault").useRevokeSession(orgId, projectId);
   const { permission } = useProjectPermission(projectId);
-  const { rows, isPending, isLoadFailed, pagination } = useConnections(
+  const canSeeAll = permission.can(
+    ProjectPermissionAgentVaultSessionActions.ReadAny,
+    ProjectPermissionSub.AgentVaultSessions
+  );
+  const isAll = isAllResourcesView(selectedTab, canSeeAll);
+  const {
+    rows: appRows,
+    isPending,
+    isLoadFailed,
+    pagination
+  } = useConnections(
     orgId,
     projectId,
-    AgentVaultSessionScope.Mine
+    isAll ? AgentVaultSessionScope.All : AgentVaultSessionScope.Mine
   );
+  const allTokens = useAccessTokens();
+  const tokens = isAll ? allTokens : allTokens.filter((token) => token.owner === PROTOTYPE_ME);
+  const appAccess = useAppAccess();
+  const resources = useV4Adapter("agentVaultResources");
+  const { data: projectServices } = resources.useServices(projectId, {
+    orderBy: "name",
+    orderDirection: "asc",
+    limit: 100
+  });
+  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState<FilterBarFilter[]>([]);
+  // From a connection's panel: close it and show everything that identity has connected.
+  const showIdentity = (identity: string) => {
+    setOpenTokenId(undefined);
+    setOpenAppId(undefined);
+    setFilters([{ field: FILTER_MEMBER, values: [identity] }]);
+  };
+  const [sort, setSort] = useState<{ columnId: string; direction: "asc" | "desc" }>({
+    columnId: "lastUsed",
+    direction: "desc"
+  });
+  const [openAppId, setOpenAppId] = useState<string>();
+  const openApp = appRows.find((session) => session.id === openAppId);
   const [disconnecting, setDisconnecting] = useState<TAgentVaultSession>();
+  const [revoking, setRevoking] = useState<TAccessToken>();
+  const [openTokenId, setOpenTokenId] = useState<string | undefined>(tokenFromUrl);
   const canDisconnect = permission.can(
     ProjectPermissionAgentVaultSessionActions.Revoke,
     ProjectPermissionSub.AgentVaultSessions
   );
-  // Without an MCP gateway that can take sign-ins there's nothing to connect to, unless the viewer can set one up.
-  // A failed load says so, rather than telling the member to ask for a gateway that may already exist.
-  const hasNoGateway =
-    mcpEndpoints.isLoaded &&
-    !mcpEndpoints.isLoadFailed &&
-    mcpEndpoints.endpoints.length === 0 &&
-    !mcpEndpoints.canEditProxies;
-  let emptyDescription = "Use your services from Claude, ChatGPT and other apps.";
-  if (mcpEndpoints.isLoadFailed)
-    emptyDescription = "Couldn't load your MCP gateways. Refresh the page to try again.";
-  else if (hasNoGateway) emptyDescription = "Ask a project admin to set up an MCP gateway.";
+  const choose = (kind?: TConnectKind) =>
+    navigate({
+      to: route,
+      params: { orgId, projectId },
+      search: { ...(selectedTab ? { selectedTab } : {}), ...(kind ? { connect: kind } : {}) }
+    });
+  const openToken = tokens.find((token) => token.id === openTokenId);
+  // Prototype: an app's last use is its latest conversation.
+  const appLastUsedAt = new Date(Date.now() - 4 * 60_000).toISOString();
+  const allRows: TRow[] = [
+    ...tokens.map((token) => ({
+      kind: "token" as const,
+      id: token.id,
+      token,
+      member: token.owner,
+      lastUsedAt: token.lastUsedAt,
+      access: token
+    })),
+    ...appRows.map((session) => ({
+      kind: "app" as const,
+      id: session.id,
+      session,
+      member: memberColumn.text?.(session) ?? "",
+      lastUsedAt: appLastUsedAt,
+      access: appAccessOf(appAccess, session.id, appOfRow(session).name)
+    }))
+  ];
+  const valuesOf = (field: string) => filters.find((filter) => filter.field === field)?.values ?? [];
+  const term = search.trim().toLowerCase();
+  const rows = allRows
+    .filter((row) => !term || `${nameOf(row)} ${row.member}`.toLowerCase().includes(term))
+    .filter((row) => {
+      const through = valuesOf(FILTER_THROUGH);
+      return !through.length || through.includes(row.kind);
+    })
+    .filter((row) => {
+      const members = valuesOf(FILTER_MEMBER);
+      return !members.length || members.includes(row.member);
+    })
+    .filter((row) => {
+      const services = valuesOf(FILTER_SERVICE);
+      return (
+        !services.length ||
+        row.access.allServices ||
+        services.some((service) => row.access.services.includes(service))
+      );
+    })
+    .filter((row) => {
+      const lastUsed = valuesOf(FILTER_LAST_USED);
+      return !lastUsed.length || lastUsed.some((value) => matchesLastUsed(row, value));
+    })
+    .sort((a, b) => {
+      const direction = sort.direction === "asc" ? 1 : -1;
+      if (sort.columnId === "agent") return nameOf(a).localeCompare(nameOf(b)) * direction;
+      const time = (row: TRow) => (row.lastUsedAt ? new Date(row.lastUsedAt).getTime() : 0);
+      return (time(a) - time(b)) * direction;
+    });
+  const filterFields: FilterBarField[] = [
+    {
+      key: FILTER_THROUGH,
+      label: "Connected through",
+      type: "multi-select",
+      options: [
+        { value: "app", label: "MCP gateway" },
+        { value: "token", label: "Access token" }
+      ]
+    },
+    ...(isAll
+      ? [
+          {
+            key: FILTER_MEMBER,
+            label: "Identity",
+            type: "multi-select" as const,
+            options: [...new Set(allRows.map((row) => row.member))]
+              .sort()
+              .map((member) => ({ value: member, label: member }))
+          }
+        ]
+      : []),
+    {
+      key: FILTER_SERVICE,
+      label: "Can reach service",
+      type: "multi-select",
+      options: [...new Set((projectServices?.services ?? []).map((service) => service.name))].map(
+        (name) => ({ value: name, label: name })
+      )
+    },
+    { key: FILTER_LAST_USED, label: "Last used", type: "multi-select", options: LAST_USED_OPTIONS }
+  ];
 
-  const rowActions: DataTableRowActions<TAgentVaultSession> = {
+  const rowActions: DataTableRowActions<TRow> = {
     menuLabel: "Connection options",
-    renderMenu: (row) => (
-      <DropdownMenuItem
-        variant="destructive"
-        disabledReason={canDisconnect ? undefined : RESTRICTED}
-        onSelect={() => setDisconnecting(row)}
-      >
-        <Icon icon={UnplugIcon} />
-        Disconnect
-      </DropdownMenuItem>
-    )
+    renderMenu: (row) =>
+      row.kind === "token" ? (
+        <>
+          <DropdownMenuItem onSelect={() => setOpenTokenId(row.token.id)}>
+            <Icon name={row.member === PROTOTYPE_ME ? "pencil" : "eye"} />
+            {row.member === PROTOTYPE_ME ? "View and edit" : "View"}
+          </DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onSelect={() => setRevoking(row.token)}>
+            <Icon name="trash" />
+            Revoke token
+          </DropdownMenuItem>
+        </>
+      ) : (
+        <>
+          <DropdownMenuItem onSelect={() => setOpenAppId(row.session.id)}>
+            <Icon name={row.member === PROTOTYPE_ME ? "pencil" : "eye"} />
+            {row.member === PROTOTYPE_ME ? "View and edit" : "View"}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            variant="destructive"
+            disabledReason={canDisconnect ? undefined : RESTRICTED}
+            onSelect={() => setDisconnecting(row.session)}
+          >
+            <Icon icon={UnplugIcon} />
+            Disconnect
+          </DropdownMenuItem>
+        </>
+      )
   };
 
   const app = disconnecting ? mcpAppLabel(appOfRow(disconnecting)) : "";
@@ -88,28 +382,50 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
     <>
       <Stack gap={24}>
         <PageHeader
-          title="Connected apps"
+          title="Agent connections"
           description={
-            project.name ? `Apps you connected to ${project.name}.` : "Apps you connected."
+            isAll
+              ? "Every connected agent, who connected it, and what it can reach."
+              : "Agents you connected, and what each one can reach."
           }
           badges={<DocumentationLink href={AgentVaultDocs.appsGuide} subject="apps" />}
-          actions={
-            <ConnectAppButton
-              {...mcpEndpoints}
-              orgId={orgId}
-              projectId={projectId}
-              variant="accent"
+          actions={<ConnectAgentMenu onChoose={choose} />}
+        />
+        <FilterBar
+          label="Connection filters"
+          editor="batched"
+          fields={filterFields}
+          value={filters}
+          onChange={setFilters}
+          searchValue={search}
+          search={
+            <Input
+              icon="search"
+              aria-label="Search connections"
+              placeholder={isAll ? "Search agents or identities..." : "Search agents..."}
+              slashShortcut
+              maxLength={255}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
             />
+          }
+          actions={
+            canSeeAll ? <ResourceViewToggle isAll={isAll} noun="connections" /> : undefined
           }
         />
         <DataTable
-          label="Connected apps"
+          label="Agent connections"
           rows={rows}
-          columns={[appColumn, connectedColumn]}
+          columns={isAll ? [columns[0], memberCol, ...columns.slice(1)] : columns}
           loading={isPending}
           getRowId={(row) => row.id}
-          rowLabel={(row) => mcpAppLabel(appOfRow(row))}
+          rowLabel={nameOf}
           rowActions={rowActions}
+          sort={sort}
+          onSortChange={setSort}
+          onRowActivate={(row) =>
+            row.kind === "token" ? setOpenTokenId(row.token.id) : setOpenAppId(row.session.id)
+          }
           empty={
             isLoadFailed ? (
               loadFailed
@@ -118,15 +434,78 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
                 size="sm"
                 media="bare"
                 icon="cable"
-                title="No apps connected yet"
-                description={emptyDescription}
-                actions={<ConnectAppButton {...mcpEndpoints} orgId={orgId} projectId={projectId} />}
+                title="No agents connected yet"
+                description="Pick how your agent connects. Either way, you choose which of your services it can use."
+                actions={<ConnectAgentCards onChoose={choose} />}
               />
             )
           }
-          pagination={pagination}
+          pagination={tokens.length ? undefined : pagination}
         />
       </Stack>
+      <McpConnectDialog
+        orgId={orgId}
+        projectId={projectId}
+        open={connect === "mcp"}
+        onOpenChange={(open) => !open && choose()}
+      />
+      <NewAccessTokenSheet
+        projectId={projectId}
+        open={connect === "token"}
+        onOpenChange={(open) => !open && choose()}
+        onDone={setOpenTokenId}
+      />
+      {openApp && (
+        <AppConnectionSheet
+          projectId={projectId}
+          id={openApp.id}
+          name={appOfRow(openApp).name}
+          member={memberColumn.text?.(openApp) ?? ""}
+          connectedAt={openApp.createdAt}
+          onShowIdentity={
+            isAll ? () => showIdentity(memberColumn.text?.(openApp) ?? "") : undefined
+          }
+          onOpenChange={(open) => !open && setOpenAppId(undefined)}
+          onDisconnect={() => {
+            setOpenAppId(undefined);
+            setDisconnecting(openApp);
+          }}
+        />
+      )}
+      {openToken && (
+        <AccessTokenSheet
+          projectId={projectId}
+          token={openToken}
+          onShowIdentity={isAll ? () => showIdentity(openToken.owner) : undefined}
+          onOpenChange={(open) => !open && setOpenTokenId(undefined)}
+          onRevoke={() => setRevoking(openToken)}
+        />
+      )}
+      <AlertDialog open={Boolean(revoking)} onOpenChange={(open) => !open && setRevoking(undefined)}>
+        <AlertDialogContent tone="danger">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{`Revoke ${revoking?.name ?? ""}?`}</AlertDialogTitle>
+            <AlertDialogDescription>
+              Any agent using this token loses access right away. Its past sessions stay in the log.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (!revoking) return;
+                revokeAccessToken(revoking.id);
+                if (openTokenId === revoking.id) setOpenTokenId(undefined);
+                saved(`Revoked ${revoking.name}`);
+                setRevoking(undefined);
+              }}
+            >
+              Revoke token
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog
         open={Boolean(disconnecting)}
         onOpenChange={(open) => !open && setDisconnecting(undefined)}
@@ -170,13 +549,13 @@ export const AgentVaultConnectedAppsPage = () => {
   if (isPending)
     return (
       <>
-        <PageTitle title="Connected apps" />
-        <PageLoader label="Loading connected apps" />
+        <PageTitle title="Agent connections" />
+        <PageLoader label="Loading agent connections" />
       </>
     );
   return (
     <TooltipProvider>
-      <PageTitle title="Connected apps" />
+      <PageTitle title="Agent connections" />
       <MemberView key={projectId} orgId={orgId} projectId={projectId} />
     </TooltipProvider>
   );

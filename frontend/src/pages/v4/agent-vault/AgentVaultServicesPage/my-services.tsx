@@ -40,6 +40,7 @@ import {
 } from "../AgentVaultSessionsPage/create-session-sheet";
 import { AgentVaultIntro } from "../intro";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
+import { ConnectAgentLinkButton } from "../resources/agent-connections";
 import { ConnectAppButton, useAgentVaultMcpEndpoints } from "../resources/connect-app-button";
 import { ManageAccessSheet, type TManageAccessTarget } from "../resources/manage-access-sheet";
 import { MyServicesTable } from "../resources/my-services-table";
@@ -155,7 +156,7 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
       media="bare"
       icon="proxy"
       title="No services granted to you"
-      description="Ask an admin to grant you the services you need, directly or through an access bundle."
+      description="Ask an admin to grant you the services you need."
     />
   );
   if (canManageServices)
@@ -165,7 +166,7 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
         media="bare"
         icon="proxy"
         title="No services granted to you"
-        description="Services granted to you, directly or through an access bundle, show up here."
+        description="Services granted to you show up here."
         actions={
           <Button
             variant="outline"
@@ -220,13 +221,7 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
           badges={<DocumentationLink href={AgentVaultDocs.services} subject="services" />}
           actions={
             <>
-              <ConnectAppButton {...mcpEndpoints} orgId={orgId} projectId={projectId} />
-              <CreateSessionButton
-                orgId={orgId}
-                projectId={projectId}
-                variant={requiringSetup?.totalCount ? "outline" : "accent"}
-                onClick={() => setIsStartingSession(true)}
-              />
+              <ConnectAgentLinkButton orgId={orgId} projectId={projectId} />
             </>
           }
         />
@@ -258,13 +253,15 @@ export const MyServices = ({ orgId, projectId }: { orgId: string; projectId: str
               />
             }
             actions={
-              !isLoading &&
-              !loadError &&
-              counts &&
-              totalCount > 0 &&
-              statusFilter === undefined && (
-                <SmallText muted>{`${counts.connected} of ${totalCount} connected`}</SmallText>
-              )
+              <>
+                {!isLoading &&
+                  !loadError &&
+                  counts &&
+                  totalCount > 0 &&
+                  statusFilter === undefined && (
+                    <SmallText muted>{`${counts.connected} of ${totalCount} connected`}</SmallText>
+                  )}
+              </>
             }
           />
           <MyServicesTable

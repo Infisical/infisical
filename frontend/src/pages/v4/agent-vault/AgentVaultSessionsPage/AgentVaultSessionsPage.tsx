@@ -75,6 +75,8 @@ import {
   useCanStartSession
 } from "./create-session-sheet";
 import { RevokeSessionDialog } from "./revoke-session-dialog";
+import { useAccessTokens, useConnectionSessions } from "../resources/agent-connections";
+import { SessionConnectionCell, sessionDuration } from "./session-reach";
 import { SessionDetailsSheet } from "./session-details-sheet";
 import { SessionLogAlerts } from "./session-log-alerts";
 import {
@@ -102,6 +104,7 @@ import {
 } from "./sessions";
 
 const METADATA_FIELD = "metadata";
+const CONNECTION_FIELD = "connection";
 
 const FILTER_FIELDS: FilterBarField[] = [
   {
@@ -482,7 +485,7 @@ const SessionsEmpty = ({
         media="bare"
         icon="package"
         title="Nothing granted to you yet"
-        description="Ask an admin to grant you an access bundle, or a service or skill on its own."
+        description="Ask an admin to grant you the services and skills you need."
       />
     );
   return (
@@ -491,7 +494,7 @@ const SessionsEmpty = ({
       media="bare"
       icon="id-card"
       title="No sessions yet"
-      description="Add a service first, then create a session with it, on its own or through an access bundle. Agents also need a proxy to route through."
+      description="A session appears here each time a connected agent runs. Add a service, then connect an agent."
       actions={
         <Button variant="outline" asChild>
           <Link
@@ -518,7 +521,7 @@ const sessionColumns = ({
 }): DataTableColumn<TAgentVaultSession>[] => [
   {
     id: "label",
-    header: "Label",
+    header: "Session",
     primary: true,
     width: 224,
     text: (row) => row.label ?? "",
@@ -531,7 +534,7 @@ const sessionColumns = ({
         {row.label ? (
           <span className="truncate">{row.label}</span>
         ) : (
-          <Meta mono={false}>No label</Meta>
+          <Meta mono={false}>Unnamed</Meta>
         )}
       </RowButton>
     )
@@ -551,30 +554,25 @@ const sessionColumns = ({
     secondary: identityBehalf
   },
   {
-    id: "access",
-    header: "Access",
+    id: "connection",
+    header: "Connection",
     width: 264,
-    render: (row) => {
-      if (appOf(row)) return <AppSessionAccess session={row} />;
-      return toAccessItems(row).length ? (
-        <Access session={row} orgId={orgId} projectId={projectId} />
-      ) : null;
-    }
+    render: (row) =>
+      appOf(row) ? <Meta mono={false}>MCP gateway</Meta> : <SessionConnectionCell session={row} />
   },
   {
     id: "created",
-    header: "Created",
+    header: "Started",
     width: 176,
     render: (row) => (
       <Meta mono={false}>{format(new Date(row.createdAt), "MMM dd, yyyy hh:mm a")}</Meta>
     )
   },
   {
-    id: "expires",
-    header: "Expires",
-    width: 112,
-    render: (row) =>
-      row.status === AgentVaultSessionStatus.Revoked ? null : <Expiry session={row} />
+    id: "duration",
+    header: "Duration",
+    width: 128,
+    render: (row) => <Meta mono={false}>{sessionDuration(row)}</Meta>
   },
   {
     id: "status",
@@ -594,7 +592,7 @@ const sessionColumns = ({
 const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const agentVault = useV4Adapter("agentVault");
   const navigate = useNavigate();
-  const { sessionId } = useSearch({ from: route });
+  const { sessionId, connection: connectionFromUrl } = useSearch({ from: route });
   const [focusLabel, setFocusLabel] = useState(false);
   const [sessionToRevoke, setSessionToRevoke] = useState<TAgentVaultSession | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -620,7 +618,13 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
 
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search);
-  const [filters, setFilters] = useState<FilterBarFilter[]>([]);
+  // "View all sessions" on a connection lands here with its ID, which starts out as an applied filter.
+  const [filters, setFilters] = useState<FilterBarFilter[]>(() =>
+    connectionFromUrl ? [{ field: CONNECTION_FIELD, values: [connectionFromUrl] }] : []
+  );
+  const connection = filters.find((filter) => filter.field === CONNECTION_FIELD)?.values[0];
+  const connectionSessions = useConnectionSessions(connection);
+  const tokens = useAccessTokens();
   const [scope, setScope] = useState(() => {
     const stored = getUserTablePreference(
       TABLE,
@@ -648,7 +652,39 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
   });
   const canStartSession = useCanStartSession(orgId, projectId);
 
-  const sessions = data?.sessions ?? [];
+  // Prototype: the connection filter narrows the loaded page on the client.
+  const sessions = (data?.sessions ?? []).filter((session) => {
+    if (!connection) return true;
+    const app = appOf(session);
+    // An MCP app's connection is its app session in the demo data.
+    if (app) return session.id === connection;
+    return (
+      connectionSessions?.owner === displayName(session.actor) &&
+      connectionSessions.ids.has(session.id)
+    );
+  });
+  // Options are keyed by ID, since two connections can share a name; the owner tells them apart in the list.
+  const filterFields: FilterBarField[] = [
+    ...FILTER_FIELDS,
+    {
+      key: CONNECTION_FIELD,
+      label: "Connection",
+      type: "select",
+      options: [
+        ...tokens.map((token) => ({
+          value: token.id,
+          label: token.name,
+          description: token.owner
+        })),
+        ...(data?.sessions ?? []).flatMap((session) => {
+          const app = appOf(session);
+          return app
+            ? [{ value: session.id, label: mcpAppLabel(app), description: displayName(session.actor) }]
+            : [];
+        })
+      ]
+    }
+  ];
   const totalCount = data?.totalCount ?? 0;
 
   useEffect(() => {
@@ -657,7 +693,7 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
   }, [totalCount, page, perPage, isPending]);
 
   const isFiltered =
-    Boolean(debouncedSearch.trim()) || statuses.length > 0 || Boolean(metadataFilter);
+    Boolean(debouncedSearch.trim()) || statuses.length > 0 || Boolean(metadataFilter) || Boolean(connection);
   useAgentVaultCreateIntent(() => setIsCreateOpen(true), canStartSession);
 
   const columns = sessionColumns({ orgId, projectId, onOpen: (id) => setSessionId(id) });
@@ -667,8 +703,8 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
     renderMenu: (row) => (
       <SessionMenu
         session={row}
-        canEdit={canActOn(row, "edit")}
-        canRevoke={canActOn(row, "revoke")}
+        canEdit={false}
+        canRevoke={false}
         onView={() => setSessionId(row.id)}
         onEdit={() => setSessionId(row.id, true)}
         onRevoke={() => setSessionToRevoke(row)}
@@ -681,32 +717,35 @@ const Sessions = ({ orgId, projectId }: { orgId: string; projectId: string }) =>
       <Stack gap={24}>
         <PageHeader
           title="Sessions"
-          description="Create sessions that let your agents reach the services they need."
+          description="Every run of every agent in this project. Access comes from the agent's connection."
           badges={<DocumentationLink href={AGENT_VAULT_DOCS.sessions} subject="sessions" />}
-          actions={
-            <CreateSessionButton
-              orgId={orgId}
-              projectId={projectId}
-              onClick={() => setIsCreateOpen(true)}
-            />
-          }
         />
         <AgentVaultIntro />
         {canReadSessionLogSettings && <SessionLogAlerts orgId={orgId} projectId={projectId} />}
         <FilterBar
           label="Session filters"
           editor="batched"
-          fields={FILTER_FIELDS}
+          fields={filterFields}
           value={filters}
           onChange={(next) => {
             setFilters(next);
             setPage(1);
+            // Keeps the link shareable: the URL carries the connection filter, by ID.
+            navigate({
+              to: route,
+              params: { orgId, projectId },
+              search: (prev) => ({
+                ...prev,
+                connection: next.find((filter) => filter.field === CONNECTION_FIELD)?.values[0]
+              }),
+              replace: true
+            });
           }}
           search={
             <Input
               icon="search"
               aria-label="Search sessions"
-              placeholder="Search by label, identity, email, app, or access bundle..."
+              placeholder="Search by name, member, email, app, or connection..."
               slashShortcut
               maxLength={255}
               value={search}

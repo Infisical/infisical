@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { FilterBar } from "@infisical/cipher/patterns/filter-bar";
-import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import {
   DataTable,
@@ -12,14 +11,14 @@ import { DropdownMenuItem, DropdownMenuSeparator } from "@infisical/cipher/ui/dr
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
-import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
 import { RowButton } from "@infisical/cipher/ui/row-link";
 import { Meta } from "@infisical/cipher/ui/text";
-import { Tooltip, TooltipProvider, TooltipText } from "@infisical/cipher/ui/tooltip";
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
+import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import { PageTitle } from "@app/components/PageTitle";
 import {
@@ -47,53 +46,18 @@ import { v4Path } from "../../links";
 import { PageLoader } from "../../shell/project-gate";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { ManageAccessSheet, type TManageAccessTarget } from "../resources/manage-access-sheet";
+import { GrantCounts } from "../resources/services-table";
 import { DateCell, descriptionLine } from "../resources/shared";
 import { downloadSkillVersion } from "../resources/skill-download";
 import { CreateSkillDialog, DeleteSkillDialog, SkillSheet } from "../resources/skills";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/skills");
-const detailRoute = v4Path(
-  "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
-);
 const TABLE = "agentVaultSkillsTable";
-const BUNDLES_SHOWN = 2;
 
-const Bundles = ({ skill, fromAllView }: { skill: TAgentVaultSkill; fromAllView: boolean }) => {
-  const { orgId, projectId } = useParams({ from: route });
-  const { accessBundles: bundles } = skill;
-  // The all-resources view describes the skill, not the viewer, so it leaves out the viewer's own grant.
-  const isGranted = skill.isGranted && !fromAllView;
-  // Not "unused": a skill in no bundle can still be granted to members directly.
-  if (!bundles.length && !isGranted) return <Meta>None</Meta>;
-  // The caller's own grant on the skill comes first and takes one of the shown places.
-  const bundlesShown = isGranted ? BUNDLES_SHOWN - 1 : BUNDLES_SHOWN;
-  const hidden = bundles.slice(bundlesShown);
-  return (
-    <Inline gap={4} align="center" wrap={false}>
-      {isGranted && (
-        <TooltipText content="Granted on its own, to you or a group you're in, without an access bundle">
-          <Badge tone="soft">Direct grant</Badge>
-        </TooltipText>
-      )}
-      {bundles.slice(0, bundlesShown).map((bundle) => (
-        <Badge key={bundle.id} tone="outline" asChild>
-          <Link
-            to={detailRoute}
-            params={{ orgId, projectId, accessBundleId: bundle.id }}
-            search={fromAllView ? allResourcesSearch : undefined}
-            onClick={(event) => event.stopPropagation()}
-          >
-            {bundle.name}
-          </Link>
-        </Badge>
-      ))}
-      {hidden.length > 0 && (
-        <Tooltip content={hidden.map((bundle) => bundle.name).join(", ")}>
-          <Meta tabIndex={0}>+{hidden.length}</Meta>
-        </Tooltip>
-      )}
-    </Inline>
-  );
+// Prototype: skills don't return who holds them yet, so the counts are made up from the skill's ID.
+const skillGrantCounts = (skill: TAgentVaultSkill) => {
+  const seed = [...skill.id].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return { users: 1 + (seed % 4), groups: seed % 2, machineIdentities: seed % 3 === 0 ? 1 : 0 };
 };
 
 const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => {
@@ -156,10 +120,10 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
       secondary: (skill) => descriptionLine(skill.description)
     },
     {
-      id: "accessBundles",
-      header: isAll ? "Access bundles" : "Access",
-      width: 224,
-      render: (skill) => <Bundles skill={skill} fromAllView={isAll} />
+      id: "access",
+      header: "Access",
+      width: 160,
+      render: (skill) => <GrantCounts counts={skillGrantCounts(skill)} />
     },
     {
       id: "version",
@@ -226,8 +190,8 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
       title="No skills granted to you"
       description={
         canManageSkills
-          ? "Skills granted to you, directly or through an access bundle, show up here."
-          : "Ask an admin to grant you the skills you need, directly or through an access bundle."
+          ? "Skills granted to you show up here."
+          : "Ask an admin to grant you the skills you need."
       }
       actions={
         canManageSkills ? (
@@ -246,7 +210,7 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
         media="bare"
         icon="book"
         title="No skills yet"
-        description="A skill holds instructions agents follow, delivered through access bundles or direct grants."
+        description="A skill holds instructions agents follow. Grant it to the members or groups whose agents need it."
         actions={
           canCreate ? (
             <Button variant="outline" icon="plus" onClick={() => setCreating(true)}>
@@ -261,11 +225,11 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
     <>
       <Stack gap={24}>
         <PageHeader
-          title={isAll ? "All skills" : "Skills"}
+          title="Skills"
           description={
             isAll
-              ? "Write the instructions agents follow once, then add each skill to the access bundles that need it or grant it to members directly."
-              : "The instructions your agents get, granted to you directly or through access bundles."
+              ? "Write the instructions agents follow once, then grant each skill to members or groups."
+              : "The instructions your agents get."
           }
           badges={<DocumentationLink href={AgentVaultDocs.skills} subject="skills" />}
           actions={
@@ -375,7 +339,7 @@ export const AgentVaultSkillsPage = () => {
   );
   return (
     <TooltipProvider>
-      <PageTitle title={isAll ? "All Skills" : "Skills"} />
+      <PageTitle title="Skills" />
       {canRead ? (
         <Skills key={`${projectId}:${isAll}`} projectId={projectId} isAll={isAll} />
       ) : (

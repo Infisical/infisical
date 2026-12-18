@@ -137,7 +137,7 @@ const TARGET_COPY = {
     noun: "service",
     docsUrl: AgentVaultDocs.serviceDirectGrants,
     docsSubject: "direct grants",
-    description: (name: string) => `Who holds ${name} on its own, without an access bundle.`,
+    description: (name: string) => `Who can use ${name}.`,
     grantedTitle: "Granted",
     candidatesTitle: "Not granted",
     grantedLabel: "Members granted",
@@ -148,13 +148,13 @@ const TARGET_COPY = {
     everyoneHolds: "Everyone in this project is already granted this service.",
     alreadyHolds: "is already granted this service",
     revokeDescription:
-      "They keep this service if an access bundle, a group, or the Admin role still gives it to them. Otherwise their sessions lose it at the next proxy poll, and their personal values for it are deleted."
+      "They keep this service if a group or the Admin role still gives it to them. Otherwise their sessions lose it at the next proxy poll, and their personal values for it are deleted."
   },
   [AgentVaultGrantTargetType.Skill]: {
     noun: "skill",
     docsUrl: AgentVaultDocs.skillDirectGrants,
     docsSubject: "direct grants",
-    description: (name: string) => `Who holds ${name} on its own, without an access bundle.`,
+    description: (name: string) => `Who can use ${name}.`,
     grantedTitle: "Granted",
     candidatesTitle: "Not granted",
     grantedLabel: "Members granted",
@@ -165,7 +165,7 @@ const TARGET_COPY = {
     everyoneHolds: "Everyone in this project is already granted this skill.",
     alreadyHolds: "is already granted this skill",
     revokeDescription:
-      "They keep this skill if an access bundle, a group, or the Admin role still gives it to them. Otherwise their agents stop receiving it the next time one starts."
+      "They keep this skill if a group or the Admin role still gives it to them. Otherwise their agents stop receiving it the next time one starts."
   }
 };
 

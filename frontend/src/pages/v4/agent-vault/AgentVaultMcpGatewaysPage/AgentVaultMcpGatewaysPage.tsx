@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
   DiscardChangesAlertDialog
 } from "@infisical/cipher/ui/alert-dialog";
+import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Code } from "@infisical/cipher/ui/code";
 import { CodeBlock } from "@infisical/cipher/ui/code-block";
@@ -71,10 +72,17 @@ import { slugSchema } from "@app/lib/schemas";
 import { CopyButton } from "../../access/org/detail-parts";
 import { useProjectPermission } from "../../access/permissions";
 import { failed, readableFailure, saved } from "../../access/toast";
+import { RESTRICTED } from "../../access/ui";
 import { usePageSize } from "../../components/use-page-size";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
+import {
+  MANAGED_MCP_GATEWAY_ID,
+  managedMcpGatewayUrl,
+  setManagedMcpGatewayEnabled,
+  useManagedMcpGatewayEnabled
+} from "../resources/connect-app-button";
 import { ProxyStatus } from "../resources/proxy-status";
 import { DateCell, descriptionLine } from "../resources/shared";
 
@@ -451,12 +459,20 @@ const McpGatewayTokenDialog = ({
   );
 };
 
+const MANAGED_NAME = "Managed by Infisical";
+
 type TConfirm = {
-  kind: "rotate" | "revoke" | "delete";
+  kind: "rotate" | "revoke" | "delete" | "off";
   mcpGateway: TAgentVaultMcpGateway;
 };
 
 const CONFIRM_COPY = {
+  off: {
+    title: (_name: string) => "Disable the managed MCP gateway?",
+    description:
+      "Apps connected through it stop working right away, and members can't connect new ones. If you enable it again, members connect their apps again.",
+    action: "Disable"
+  },
   rotate: {
     title: (name: string) => `Rotate the token for ${name}?`,
     description: "The current token stops working. Restart the MCP gateway with the new token.",
@@ -547,8 +563,22 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
     limit: perPage,
     offset: (page - 1) * perPage
   });
-  const mcpGateways = data?.mcpGateways ?? [];
-  const totalCount = data?.totalCount ?? 0;
+  const isManagedOn = useManagedMcpGatewayEnabled();
+  // Prototype: the project's managed MCP gateway is always the first row, whatever the sort.
+  const managedRow = {
+    id: MANAGED_MCP_GATEWAY_ID,
+    name: MANAGED_NAME,
+    mcpUrl: managedMcpGatewayUrl(),
+    createdAt: "2026-10-02T09:00:00.000Z",
+    heartbeat: null
+  } as unknown as TAgentVaultMcpGateway;
+  const isManaged = (mcpGateway: TAgentVaultMcpGateway) => mcpGateway.id === MANAGED_MCP_GATEWAY_ID;
+  const mcpGateways = [...(page === 1 ? [managedRow] : []), ...(data?.mcpGateways ?? [])];
+  const totalCount = (data?.totalCount ?? 0) + 1;
+  const setManaged = (enabled: boolean) => {
+    setManagedMcpGatewayEnabled(enabled);
+    saved(`Managed MCP gateway ${enabled ? "enabled" : "disabled"}`);
+  };
   useResetPageHelper({ totalCount, offset: (page - 1) * perPage, setPage });
   const remove = resources.useDeleteMcpGateway(projectId);
   const revoke = resources.useRevokeMcpGatewayAccess(projectId);
@@ -569,13 +599,21 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
           {mcpGateway.name}
         </span>
       ),
-      secondary: (mcpGateway) => descriptionLine(mcpGateway.description)
+      secondary: (mcpGateway) =>
+        isManaged(mcpGateway) ? null : descriptionLine(mcpGateway.description)
     },
     {
       id: "status",
       header: "Status",
       width: 136,
-      render: (mcpGateway) => <ProxyStatus proxy={mcpGateway} />
+      render: (mcpGateway) =>
+        isManaged(mcpGateway) ? (
+          <Badge tone={isManagedOn ? "ok" : "soft"} dot>
+            {isManagedOn ? "Enabled" : "Disabled"}
+          </Badge>
+        ) : (
+          <ProxyStatus proxy={mcpGateway} />
+        )
     },
     {
       id: "mcpUrl",
@@ -618,24 +656,50 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
                 {
                   label: "Edit settings",
                   icon: "pencil",
+                  disabledReason: (mcpGateway) =>
+                    isManaged(mcpGateway)
+                      ? "Infisical runs this MCP gateway, so it has no settings to edit."
+                      : undefined,
                   onSelect: (mcpGateway) => setDialog({ mcpGateway })
                 }
               ]
             : undefined,
-          renderMenu: hasMenu
-            ? (mcpGateway) => (
-                <McpGatewayMenu
-                  canIssueTokens={canIssueTokens}
-                  canRevoke={canRevoke}
-                  canDelete={canDelete}
-                  onConfirm={(kind) => setConfirm({ kind, mcpGateway })}
-                />
-              )
-            : undefined
+          menuDisabledReason: (mcpGateway) =>
+            isManaged(mcpGateway) && !showsSettings ? RESTRICTED : undefined,
+          renderMenu: (mcpGateway) => {
+            if (isManaged(mcpGateway))
+              return isManagedOn ? (
+                <DropdownMenuItem
+                  variant="destructive"
+                  onSelect={() => setConfirm({ kind: "off", mcpGateway })}
+                >
+                  <Icon icon={UnplugIcon} />
+                  Disable
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem onSelect={() => setManaged(true)}>
+                  <Icon name="check" />
+                  Enable
+                </DropdownMenuItem>
+              );
+            return hasMenu ? (
+              <McpGatewayMenu
+                canIssueTokens={canIssueTokens}
+                canRevoke={canRevoke}
+                canDelete={canDelete}
+                onConfirm={(kind) => setConfirm({ kind, mcpGateway })}
+              />
+            ) : null;
+          }
         }
       : undefined;
 
   const runConfirm = async ({ kind, mcpGateway }: TConfirm) => {
+    if (kind === "off") {
+      setManaged(false);
+      setConfirm(undefined);
+      return;
+    }
     try {
       if (kind === "rotate") {
         const result = await rotate.mutateAsync(mcpGateway.id);
@@ -663,7 +727,7 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
           title="MCP gateways"
           description={
             <>
-              Manage the MCP gateways that let agents access your MCP services via one URL.
+              The MCP URLs that apps such as Claude and ChatGPT connect to.
               {canReadConnectedApps && (
                 <>
                   {" "}
@@ -685,7 +749,7 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
           badges={<DocumentationLink href={AgentVaultDocs.mcpGateways} subject="MCP gateways" />}
           actions={
             canCreate ? (
-              <Button variant="accent" icon="plus" onClick={() => setDialog({})}>
+              <Button variant="outline" icon="plus" onClick={() => setDialog({})}>
                 Create MCP gateway
               </Button>
             ) : undefined
@@ -764,8 +828,13 @@ const McpGateways = ({ projectId }: { projectId: string }) => {
           // A new key per confirm, so text typed to confirm one action never carries over to the next.
           key={confirm ? `${confirm.kind}-${confirm.mcpGateway.id}` : undefined}
           tone={confirm?.kind === "rotate" ? "neutral" : "danger"}
+          icon={confirm?.kind === "off" ? UnplugIcon : undefined}
           pending={isConfirmPending}
-          confirmText={confirm && confirm.kind !== "rotate" ? confirm.kind : undefined}
+          confirmText={
+            confirm && (confirm.kind === "revoke" || confirm.kind === "delete")
+              ? confirm.kind
+              : undefined
+          }
         >
           <AlertDialogHeader>
             <AlertDialogTitle>

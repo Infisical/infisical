@@ -26,7 +26,6 @@ import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import { List, ListRow } from "@infisical/cipher/ui/list";
 import { Loader } from "@infisical/cipher/ui/loader";
 import { MultiStep } from "@infisical/cipher/ui/multi-step";
 import {
@@ -447,36 +446,15 @@ export const DeleteSkillDialog = ({
   onDeleted?: () => void;
 }) => {
   const remove = useV4Adapter("agentVaultResources").useDeleteSkill(projectId);
-  const bundles = skill?.accessBundles ?? [];
   return (
     <AlertDialog open={Boolean(skill)} onOpenChange={onOpenChange}>
       <AlertDialogContent tone="danger" confirmText="delete">
         <AlertDialogHeader>
           <AlertDialogTitle>{`Delete ${skill?.name ?? ""}?`}</AlertDialogTitle>
           <AlertDialogDescription>
-            {bundles.length
-              ? "Deleting it removes it from every access bundle below, revokes its direct grants and deletes every version. This cannot be undone."
-              : "This skill isn't in any access bundle. Its direct grants are revoked and every version of it is deleted. This cannot be undone."}
+            Everyone loses access to it and every version of it is deleted. This cannot be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {bundles.length > 0 && (
-          <List
-            label="Access bundles"
-            title={`Used by ${bundles.length} access bundle${bundles.length === 1 ? "" : "s"}`}
-            variant="framed"
-            size="sm"
-          >
-            {bundles.map((bundle) => (
-              <ListRow
-                key={bundle.id}
-                value={bundle.id}
-                label={bundle.name}
-                title={bundle.name}
-                media={<Icon name="package" />}
-              />
-            ))}
-          </List>
-        )}
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction

@@ -71,13 +71,15 @@ export const AllowedAppsSheet = ({
   projectId,
   projectName,
   open,
-  onOpenChange
+  onOpenChange,
+  inline
 }: {
   orgId: string;
   projectId: string;
   projectName: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  inline?: boolean;
 }) => {
   const settings = useV4Adapter("agentVaultSettings");
   const { organization } = useV4Session();
@@ -100,7 +102,7 @@ export const AllowedAppsSheet = ({
   );
   const { value, save, pending } = useAutosave({
     value: stored,
-    errorMessage: "Couldn't update the allowed apps. Try again.",
+    errorMessage: "Couldn't update the allowed MCP apps. Try again.",
     onSave: async (next) => {
       const changes = changesOf(stored, next);
       if (!changes.apps && changes.allowOtherApps === undefined) return;
@@ -130,21 +132,15 @@ export const AllowedAppsSheet = ({
   const isLoadFailed = Boolean(error) && !data;
   const isOtherApps = turningOff?.key === null;
 
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent size="md" pending={pending}>
-        <SheetHeader>
-          <SheetTitle>Allowed apps</SheetTitle>
-          <SheetDescription>{`Choose which apps members can connect to ${projectName} through its MCP gateways.`}</SheetDescription>
-        </SheetHeader>
-        <SheetBody>
+  const list = (
+    <>
           {isLoadFailed && (
             <EmptyState
               ghost={false}
               size="sm"
               media="bare"
               icon="alert"
-              title="Couldn't load the allowed apps"
+              title="Couldn't load the allowed MCP apps"
               description="Refresh the page to try again."
             />
           )}
@@ -181,7 +177,9 @@ export const AllowedAppsSheet = ({
               />
             </Stack>
           )}
-        </SheetBody>
+    </>
+  );
+  const confirmTurnOff = (
         <AlertDialog
           open={Boolean(turningOff)}
           onOpenChange={(isOpen) => !isOpen && setTurningOff(undefined)}
@@ -214,6 +212,23 @@ export const AllowedAppsSheet = ({
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+  );
+  if (inline)
+    return (
+      <>
+        <div style={{ maxWidth: 640 }}>{list}</div>
+        {confirmTurnOff}
+      </>
+    );
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent size="md" pending={pending}>
+        <SheetHeader>
+          <SheetTitle>Allowed MCP apps</SheetTitle>
+          <SheetDescription>{`Choose which apps members can connect to ${projectName} through its MCP gateways.`}</SheetDescription>
+        </SheetHeader>
+        <SheetBody>{list}</SheetBody>
+        {confirmTurnOff}
       </SheetContent>
     </Sheet>
   );

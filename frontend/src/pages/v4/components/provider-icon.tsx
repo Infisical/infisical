@@ -25,6 +25,7 @@ const providerIconVariants: Record<string, { onLight?: string; onDark?: string }
   "Okta.png": { onLight: "Okta.on-light.png" },
   "OpenAI.png": { onDark: "OpenAIWhite.png" },
   "OpenAIWhite.png": { onLight: "OpenAI.png" },
+  "OpenCode.svg": { onDark: "OpenCode.on-dark.svg" },
   "PlanetScale.png": { onLight: "PlanetScale.on-light.png" },
   "Railway.png": { onLight: "Railway.on-light.png" },
   "Redfish.png": { onLight: "Redfish.on-light.png" },

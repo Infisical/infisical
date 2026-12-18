@@ -47,7 +47,7 @@ import {
 import { AgentVaultDocs } from "../../resources/agent-vault-utils";
 import { AllowedAppsSheet } from "./allowed-apps-sheet";
 
-const memberColumn: DataTableColumn<TAgentVaultSession> = {
+export const memberColumn: DataTableColumn<TAgentVaultSession> = {
   id: "member",
   header: "Member",
   minWidth: 180,
@@ -160,7 +160,7 @@ export const AllowedAppsButton = () => {
   return (
     <>
       <Button variant="outline" icon="settings" onClick={() => setIsOpen(true)}>
-        Allowed apps
+        Allowed MCP apps
       </Button>
       <AllowedAppsSheet
         key={projectId}
@@ -171,6 +171,22 @@ export const AllowedAppsButton = () => {
         onOpenChange={setIsOpen}
       />
     </>
+  );
+};
+
+export const AllowedAppsTab = () => {
+  const { orgId, projectId } = useProjectScope();
+  const project = useProjectName(projectId);
+  return (
+    <AllowedAppsSheet
+      key={projectId}
+      orgId={orgId}
+      projectId={projectId}
+      projectName={project.name ?? "this project"}
+      open
+      onOpenChange={() => {}}
+      inline
+    />
   );
 };
 

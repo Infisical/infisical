@@ -37,9 +37,9 @@ export const SESSION_STATUS: Record<
   AgentVaultSessionStatus,
   { label: string; tone: "ok" | "bad" | "neutral"; icon: "check-c" | "x" | "clock" }
 > = {
-  [AgentVaultSessionStatus.Active]: { label: "Active", tone: "ok", icon: "check-c" },
-  [AgentVaultSessionStatus.Revoked]: { label: "Revoked", tone: "bad", icon: "x" },
-  [AgentVaultSessionStatus.Expired]: { label: "Expired", tone: "neutral", icon: "clock" }
+  [AgentVaultSessionStatus.Active]: { label: "Running", tone: "ok", icon: "check-c" },
+  [AgentVaultSessionStatus.Revoked]: { label: "Stopped", tone: "bad", icon: "x" },
+  [AgentVaultSessionStatus.Expired]: { label: "Ended", tone: "neutral", icon: "clock" }
 };
 
 export const actorName = (actor: TAgentVaultSessionActor) => {

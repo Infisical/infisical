@@ -50,10 +50,10 @@ import { failed, saved } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { targetOf } from "./agent-vault-utils";
+import { ConnectionCell, type TActiveSignIn } from "./my-services-table";
 import { OAuthStatusBadge } from "./service-oauth";
 import {
   AppAvailabilityBadge,
-  BadgeList,
   DateCell,
   descriptionLine,
   ServiceNameCell,
@@ -75,21 +75,10 @@ const EmptyCell = () => <span className={css.mutedText}>&mdash;</span>;
 const countLabel = (count: number, one: string, many: string) =>
   `${count} ${count === 1 ? one : many}`;
 
-// Everyone who can use the service, whether granted directly or through a bundle.
-const AccessCell = ({ service }: { service: TListedService }) => {
-  // The API leaves the counts out for whoever can't manage members, who can still see the bundles.
-  if (!service.accessCounts) {
-    const bundles = service.accessBundles ?? [];
-    if (!bundles.length) return <EmptyCell />;
-    return (
-      <BadgeList
-        label={`Access bundles with ${service.name}`}
-        caption="Access bundles"
-        items={bundles.map((bundle) => ({ id: bundle.id, name: bundle.name, icon: "package" }))}
-      />
-    );
-  }
-  const { users, groups, machineIdentities } = service.accessCounts;
+// Everyone who can use a service or skill. The API leaves the counts out for whoever can't manage members.
+export const GrantCounts = ({ counts: granted }: { counts?: TAgentVaultDirectGrantCounts }) => {
+  if (!granted) return <EmptyCell />;
+  const { users, groups, machineIdentities } = granted;
   const counts = [
     { key: "users", icon: "user", label: countLabel(users, "user", "users"), count: users },
     { key: "groups", icon: "users", label: countLabel(groups, "group", "groups"), count: groups },
@@ -103,13 +92,16 @@ const AccessCell = ({ service }: { service: TListedService }) => {
   const shown = counts.filter(({ count }) => count > 0);
   if (!shown.length) return <EmptyCell />;
   return (
-    <Inline gap={4} align="center" wrap={false}>
-      {shown.map(({ key, icon, label }) => (
-        <Badge key={key} tone="soft" icon={icon} reason="Directly or through an access bundle">
-          {label}
-        </Badge>
-      ))}
-    </Inline>
+    <Tooltip content={shown.map(({ label }) => label).join(", ")}>
+      <Inline gap={12} align="center" wrap={false} tabIndex={0}>
+        {shown.map(({ key, icon, label, count }) => (
+          <Inline key={key} gap={4} align="center" wrap={false}>
+            <Icon name={icon} label={label} />
+            <Meta>{count}</Meta>
+          </Inline>
+        ))}
+      </Inline>
+    </Tooltip>
   );
 };
 
@@ -311,10 +303,13 @@ export const ServicesTable = ({
   showsSetupBadge = false,
   marksAppAvailability = false,
   onManageAccess,
-  onOpen
+  onOpen,
+  ownConnection
 }: {
   projectId: string;
   accessBundleId?: string;
+  // Prototype: an admin can use every service, so their own credential shows beside the project's connection.
+  ownConnection?: { signIn?: TActiveSignIn; onConnect: (service: TAgentVaultService) => void };
   services: readonly TListedService[];
   canManage: boolean;
   loading: boolean;
@@ -410,24 +405,68 @@ export const ServicesTable = ({
         ? (service) => <AppAvailabilityBadge service={service} />
         : undefined
     },
-    {
-      id: "connection",
-      header: "Connection",
-      width: 248,
-      render: (service) => (
-        <OrgConnectionCell
-          service={service}
-          projectId={projectId}
-          canManage={canManage}
-          onEdit={onEdit}
-        />
-      )
-    },
+    ...(ownConnection
+      ? [
+          // One status per row: whichever credential this person's agents would use, with the button that fixes it.
+          {
+            id: "status",
+            header: "Status",
+            width: 248,
+            render: (service: TListedService) => {
+              const connection = orgConnectionOf(service);
+              if (connection === OrgConnection.EachMember)
+                return (
+                  <ConnectionCell
+                    service={service}
+                    canManage={canManage}
+                    signIn={ownConnection.signIn}
+                    onConnect={ownConnection.onConnect}
+                  />
+                );
+              if (connection === OrgConnection.Passthrough) return <EmptyCell />;
+              return (
+                <OrgConnectionCell
+                  service={service}
+                  projectId={projectId}
+                  canManage={canManage}
+                  onEdit={onEdit}
+                />
+              );
+            }
+          } satisfies DataTableColumn<TListedService>,
+          {
+            id: "credential",
+            header: "Credential",
+            width: 168,
+            render: (service: TListedService) => {
+              const connection = orgConnectionOf(service);
+              let label = "Shared";
+              if (connection === OrgConnection.EachMember) label = "Each member's own";
+              else if (connection === OrgConnection.Passthrough) label = "Pass-through";
+              return <span className={css.mutedText}>{label}</span>;
+            }
+          } satisfies DataTableColumn<TListedService>
+        ]
+      : [
+          {
+            id: "connection",
+            header: "Connection",
+            width: 248,
+            render: (service: TListedService) => (
+              <OrgConnectionCell
+                service={service}
+                projectId={projectId}
+                canManage={canManage}
+                onEdit={onEdit}
+              />
+            )
+          } satisfies DataTableColumn<TListedService>
+        ]),
     {
       id: "access",
       header: "Access",
-      width: 376,
-      render: (service) => <AccessCell service={service} />
+      width: 180,
+      render: (service) => <GrantCounts counts={service.accessCounts} />
     }
   ];
 
@@ -506,7 +545,7 @@ export const ServicesTable = ({
             <AlertDialogDescription>
               {isBundle
                 ? "Sessions on this bundle lose the service at the next proxy poll. It stays in the project, and members who can't reach it another way lose their personal values for it."
-                : "It leaves every access bundle it's in, its direct grants are revoked, agents lose the credential at the next proxy poll, and members' personal values for it are deleted. This cannot be undone."}
+                : "Everyone loses access to it, agents lose the credential at the next proxy poll, and members' personal values for it are deleted. This cannot be undone."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

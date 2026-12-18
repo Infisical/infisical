@@ -920,34 +920,8 @@ const supportProxies: TAgentVaultProxy[] = [
   }
 ];
 
-const seedMcpGateways: TAgentVaultMcpGateway[] = [
-  {
-    id: uuid("d3", 1),
-    projectId: "agent-platform",
-    name: "mcp-prod",
-    description: "MCP access for Claude and ChatGPT",
-    publicUrl: "https://mcp.acme.com",
-    mcpUrl: "https://mcp.acme.com/mcp",
-    heartbeat: at(-1),
-    isHealthy: true,
-    pollInterval: 60,
-    createdAt: at(-40 * DAY),
-    updatedAt: at(-40 * DAY)
-  },
-  {
-    id: uuid("d3", 2),
-    projectId: "agent-platform",
-    name: "mcp-eu",
-    description: null,
-    publicUrl: "https://mcp-eu.acme.com",
-    mcpUrl: "https://mcp-eu.acme.com/mcp",
-    heartbeat: null,
-    isHealthy: false,
-    pollInterval: 60,
-    createdAt: at(-1 * DAY),
-    updatedAt: at(-1 * DAY)
-  }
-];
+// Prototype: only the managed MCP gateway, which the page adds itself; no self-hosted ones.
+const seedMcpGateways: TAgentVaultMcpGateway[] = [];
 
 const supportBundles: TDemoBundle[] = [
   {

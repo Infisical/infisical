@@ -47,7 +47,6 @@ const setupSteps = ({
   hasProxy,
   hasMcpGateway,
   hasConnectedProxyOrMcpGateway,
-  newestBundle,
   hasService,
   hasSession
 }: TAgentVaultSetupProgress): Step[] => [
@@ -58,24 +57,17 @@ const setupSteps = ({
     isComplete: hasConnectedProxyOrMcpGateway
   },
   {
-    step: AgentVaultSetupStep.AccessBundle,
-    title: "Create an access bundle",
-    description: "A bundle groups the services an agent can reach.",
-    isComplete: Boolean(newestBundle)
-  },
-  {
     step: AgentVaultSetupStep.Service,
     title: "Add a service",
     description: "Name an API the agent can call and the credential to attach.",
-    isComplete: hasService,
-    isBlocked: !newestBundle
+    isComplete: hasService
   },
   {
     step: AgentVaultSetupStep.Session,
-    title: "Create a session",
-    description: "Get a token an agent runs with.",
+    title: "Connect an agent",
+    description: "Sign in from an MCP app, or create an access token for an agent.",
     isComplete: hasSession,
-    isBlocked: !newestBundle
+    isBlocked: !hasService
   }
 ];
 

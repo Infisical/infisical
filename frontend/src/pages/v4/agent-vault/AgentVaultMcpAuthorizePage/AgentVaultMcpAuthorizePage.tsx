@@ -42,6 +42,7 @@ import type {
   TAgentVaultMcpAuthorizationRequest,
   TAgentVaultMcpAuthorizationService,
   TAgentVaultMcpOrgRef,
+  TAgentVaultSkill,
   TGetAgentVaultMcpAuthorizationRequestDTO
 } from "@app/hooks/api/agentVault/types";
 import { ProjectType } from "@app/hooks/api/projects/types";
@@ -50,6 +51,8 @@ import { failed, saved } from "../../access/toast";
 import { AuthPage } from "../../auth/components/AuthPage";
 import { ProviderIcon } from "../../components/provider-icon";
 import { useV4Adapter, useV4Mode } from "../../data/adapters";
+import { SkillsField } from "../AgentVaultSessionsPage/create-session-sheet";
+import { AllOrChoose, rememberApprovedAppAccess } from "../resources/agent-connections";
 import { liveQueryClient } from "../../data/live-query-client";
 import { v4Path } from "../../links";
 import { productOf } from "../../shell/navigation";
@@ -197,6 +200,12 @@ const McpAuthorize = () => {
   const denyAuthorization = agentVault.useDenyMcpAuthorization();
   const [redirectingTo, setRedirectingTo] = useState<"allow" | "deny" | null>(null);
   const [showsAllServices, setShowsAllServices] = useState(false);
+  // Prototype: the app reaches everything its member has unless they choose, and can be changed later in Agent
+  // connections without signing in again.
+  const [allServices, setAllServices] = useState(true);
+  const [pickedServiceIds, setPickedServiceIds] = useState<string[]>([]);
+  const [allSkills, setAllSkills] = useState(true);
+  const [pickedSkills, setPickedSkills] = useState<TAgentVaultSkill[]>([]);
   const serviceOrder = useRef<Map<string, number> | null>(null);
   const resources = useV4Adapter("agentVaultResources");
   const projectId = (params ? request.data?.project?.id : undefined) ?? "";
@@ -287,6 +296,16 @@ const McpAuthorize = () => {
         resource: params.resource,
         orgId: data.organization.id,
         projectId: data.project.id
+      });
+      rememberApprovedAppAccess(data.app.name, {
+        allServices,
+        allSkills,
+        services: allServices
+          ? []
+          : (data.services ?? [])
+              .filter((service) => pickedServiceIds.includes(service.id))
+              .map((service) => service.name),
+        skills: allSkills ? [] : pickedSkills.map((skill) => skill.name)
       });
       returnTo(callbackUrl, "allow");
     } catch (error) {
@@ -382,6 +401,7 @@ const McpAuthorize = () => {
   else if (oauthService && (oauthAuthorize.isWaiting || connectOauth.isPending))
     allowReason = `Finish or cancel the ${oauthService.name} sign-in first`;
   else if (denyAuthorization.isPending) allowReason = "Denying the request";
+  else if (!allServices && pickedServiceIds.length === 0) allowReason = "Pick at least one service";
 
   const renderBody = () => {
     if (request.isPending) return <Skeleton lines={4} />;
@@ -401,7 +421,8 @@ const McpAuthorize = () => {
 
     const { services, order } = orderApprovalServices(data.services ?? [], serviceOrder.current);
     serviceOrder.current = order;
-    const visibleServices = showsAllServices ? services : services.slice(0, VISIBLE_SERVICES);
+    const visibleServices =
+      showsAllServices || !allServices ? services : services.slice(0, VISIBLE_SERVICES);
     const servicesNeedingSetup = services.filter(needsMemberSetup);
 
     return (
@@ -454,11 +475,21 @@ const McpAuthorize = () => {
         {!refusal && (
           <Stack gap={8}>
             <Text>{appName} will be able to use:</Text>
+            <AllOrChoose
+              label="Services"
+              allLabel="All my services"
+              chooseLabel="Choose services"
+              isAll={allServices}
+              onChange={setAllServices}
+            />
             {services.length ? (
               <List
                 label="Services"
                 variant="framed"
                 size="sm"
+                selection={allServices ? "none" : "multiple"}
+                selectedIds={pickedServiceIds}
+                onSelectionChange={setPickedServiceIds}
                 footer={
                   services.length > visibleServices.length ? (
                     <Inline justify="between" align="center">
@@ -487,7 +518,7 @@ const McpAuthorize = () => {
               </List>
             ) : (
               <Text muted>
-                No MCP services yet. Once your access bundles include one, {appName} can use it
+                No MCP services yet. Once an admin grants you one, {appName} can use it
                 without connecting again.
               </Text>
             )}
@@ -500,10 +531,30 @@ const McpAuthorize = () => {
             )}
             {services.length > 0 && (
               <Meta mono={false}>
-                Includes MCP services you get access to later. You can disconnect it in Connected
-                apps.
+                {allServices
+                  ? "Includes MCP services you get access to later."
+                  : "Only the services you tick."}{" "}
+                You can change this later in Agent connections.
               </Meta>
             )}
+            <Stack gap={8}>
+              <Text>Skills</Text>
+              <AllOrChoose
+                label="Skills"
+                allLabel="All my skills"
+                chooseLabel="Choose skills"
+                isAll={allSkills}
+                onChange={setAllSkills}
+              />
+              {!allSkills && (
+                <SkillsField
+                  bare
+                  projectId={projectId}
+                  value={pickedSkills}
+                  onChange={setPickedSkills}
+                />
+              )}
+            </Stack>
           </Stack>
         )}
 

@@ -54,7 +54,6 @@ const recordItems = (record: TAgentVaultSessionLogRecord): DataListItem[] => {
     Boolean(record.service) && ["Service", record.service],
     !isNative && ["Path", <Meta key="path">{record.path || "/"}</Meta>],
     hasHttpStatus && ["Upstream", `${record.host} returned ${httpStatusLabel(record.status)}`],
-    Boolean(record.accessBundle) && ["Access bundle", record.accessBundle],
     Boolean(record.hook) && [
       "Hook",
       [record.hook?.decision, record.hook?.reason ?? record.hook?.cause].filter(Boolean).join(": ")

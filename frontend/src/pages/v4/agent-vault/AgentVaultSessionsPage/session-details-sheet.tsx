@@ -21,31 +21,25 @@ import {
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
 import { Meta, StatusText } from "@infisical/cipher/ui/text";
-import { Tooltip } from "@infisical/cipher/ui/tooltip";
-import { Link } from "@tanstack/react-router";
 
 import { hostPatternOf } from "@app/components/agent-vault/service-sheet/serviceSchema";
 import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
-import { allResourcesSearch } from "@app/helpers/agentVaultResourceView";
-import { AgentVaultMemberType, AgentVaultSessionStatus } from "@app/hooks/api/agentVault/enums";
+import { AgentVaultMemberType } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultSession, TAgentVaultSessionActor } from "@app/hooks/api/agentVault/types";
 
 import { MetadataEditor } from "../../access/org/metadata-editor";
 import { readableFailure, saved } from "../../access/toast";
-import { NoExpiry } from "../../components/no-expiry";
 import { useV4Adapter } from "../../data/adapters";
-import { v4Path } from "../../links";
 import { McpAppLine } from "../resources/mcp-app";
 import { NameList, ServiceIcon } from "../resources/shared";
-import { AppSessionAccess, AppSessionExpiry } from "./app-session";
+import { AppSessionAccess } from "./app-session";
 import { SessionLlmCostDetail } from "./session-llm-usage";
 import { SessionLogsPanel } from "./session-logs-panel";
+import { SessionConnectionDetail, sessionDuration, SessionServicesDetail } from "./session-reach";
 import {
   actorName,
   actorSubtitle,
   appOf,
-  canEditSession,
-  formatSessionExpiry,
   formatTimestamp,
   inlineServiceHookText,
   inlineServiceTarget,
@@ -57,10 +51,8 @@ import {
   sessionInlineSkills,
   sessionLabelSchema,
   sessionMetadataErrors,
-  sessionNamedServices,
   sessionNamedSkills,
-  type TMetadataErrors,
-  useCanActOnSession
+  type TMetadataErrors
 } from "./sessions";
 
 const ActorValue = ({ actor }: { actor: TAgentVaultSessionActor }) => {
@@ -279,11 +271,7 @@ const SessionStrip = ({
   projectId: string;
   session: TAgentVaultSession;
 }) => {
-  const hasExpired = Boolean(
-    session.expiresAt && new Date(session.expiresAt).getTime() <= Date.now()
-  );
   const inlineServices = sessionInlineServices(session);
-  const namedServices = sessionNamedServices(session);
   const app = appOf(session);
   return (
     <Grid gap={16} role="group" aria-label="Session details">
@@ -295,6 +283,8 @@ const SessionStrip = ({
           </DetailValue>
         </Detail>
       )}
+      {!app && <SessionConnectionDetail orgId={orgId} projectId={projectId} session={session} />}
+      {!app && <SessionServicesDetail projectId={projectId} session={session} />}
       <Detail>
         <DetailLabel>
           {session.actor.type === AgentVaultMemberType.MachineIdentity
@@ -318,56 +308,6 @@ const SessionStrip = ({
           <DetailLabel>Services</DetailLabel>
           <DetailValue>
             <AppSessionAccess session={session} />
-          </DetailValue>
-        </Detail>
-      )}
-      {session.accessBundle && (
-        <Detail>
-          <DetailLabel>Access bundle</DetailLabel>
-          <DetailValue>
-            {session.accessBundle.id ? (
-              <Button
-                variant="link"
-                underline="hover"
-                icon="package"
-                asChild
-                style={{ maxWidth: "100%" }}
-                title={session.accessBundle.name}
-              >
-                <Link
-                  to={v4Path(
-                    "/organizations/$orgId/projects/agent-vault/$projectId/access-bundles/$accessBundleId"
-                  )}
-                  params={{ orgId, projectId, accessBundleId: session.accessBundle.id }}
-                  search={allResourcesSearch}
-                >
-                  <span className="truncate">{session.accessBundle.name}</span>
-                </Link>
-              </Button>
-            ) : (
-              <Meta mono={false}>{`${session.accessBundle.name} (deleted)`}</Meta>
-            )}
-          </DetailValue>
-        </Detail>
-      )}
-      {namedServices.length > 0 && (
-        <Detail>
-          <DetailLabel>Services</DetailLabel>
-          <DetailValue>
-            <NameList
-              label="Services"
-              caption="The project's services, named when the session was created."
-              shown={SHOWN_NAMED_SERVICES}
-              items={namedServices.map((service) => ({
-                id: service.id,
-                name: service.name,
-                media: <ServiceIcon hostPattern={service.hostPattern} serviceType={service.type} />,
-                tooltip: service.description
-                  ? `A project service this session names. ${service.description}`
-                  : "A project service this session names",
-                detail: service.description
-              }))}
-            />
           </DetailValue>
         </Detail>
       )}
@@ -403,29 +343,13 @@ const SessionStrip = ({
       )}
       <SkillDetails session={session} />
       <Detail>
-        <DetailLabel>Created</DetailLabel>
+        <DetailLabel>Started</DetailLabel>
         <DetailValue>{formatTimestamp(session.createdAt)}</DetailValue>
       </Detail>
-      {session.revokedAt && (
-        <Detail>
-          <DetailLabel>Revoked</DetailLabel>
-          <DetailValue>{formatTimestamp(session.revokedAt)}</DetailValue>
-        </Detail>
-      )}
-      {session.status !== AgentVaultSessionStatus.Revoked && (
-        <Detail>
-          <DetailLabel>{hasExpired && !app ? "Expired" : "Expires"}</DetailLabel>
-          <DetailValue>
-            {app && <AppSessionExpiry app={app} />}
-            {!app && session.expiresAt && (
-              <Tooltip content={formatTimestamp(session.expiresAt)}>
-                <span>{formatSessionExpiry(session.expiresAt)}</span>
-              </Tooltip>
-            )}
-            {!app && !session.expiresAt && <NoExpiry />}
-          </DetailValue>
-        </Detail>
-      )}
+      <Detail>
+        <DetailLabel>Duration</DetailLabel>
+        <DetailValue>{sessionDuration(session)}</DetailValue>
+      </Detail>
       {session.stats && (
         <Detail>
           <DetailLabel>Requests</DetailLabel>
@@ -449,42 +373,13 @@ const SessionStrip = ({
   );
 };
 
-const useHeaderActions = (
-  projectId: string,
-  session: TAgentVaultSession | undefined,
-  onEdit: () => void,
-  onRevoke: (session: TAgentVaultSession) => void
-) => {
-  const canActOn = useCanActOnSession(projectId);
-  if (!session) return undefined;
-  const canEdit = canEditSession(session) && canActOn(session, "edit");
-  const canRevoke =
-    session.status === AgentVaultSessionStatus.Active && canActOn(session, "revoke");
-  if (!canEdit && !canRevoke) return undefined;
-  return (
-    <>
-      {canEdit && (
-        <Button variant="outline" icon="pencil" onClick={onEdit}>
-          Edit
-        </Button>
-      )}
-      {canRevoke && (
-        <Button variant="outline" icon="x" onClick={() => onRevoke(session)}>
-          Revoke session
-        </Button>
-      )}
-    </>
-  );
-};
-
 export const SessionDetailsSheet = ({
   orgId,
   projectId,
   sessionId,
   loaded,
   focusLabel,
-  onClose,
-  onRevoke
+  onClose
 }: {
   orgId: string;
   projectId: string;
@@ -506,14 +401,13 @@ export const SessionDetailsSheet = ({
     setOpenedFor(sessionId);
     setEditing(Boolean(sessionId) && focusLabel);
   }
-  const actions = useHeaderActions(projectId, session, () => setEditing(true), onRevoke);
   const status = session && SESSION_STATUS[session.status];
   const app = session ? appOf(session) : null;
 
   return (
     <Sheet open={Boolean(sessionId)} onOpenChange={(open) => !open && onClose()}>
       <SheetContent size="workspace" onOpenAutoFocus={(event) => event.preventDefault()}>
-        <SheetHeader actions={actions}>
+        <SheetHeader>
           <SheetTitle>{session?.label ?? (app ? mcpAppLabel(app) : "Session")}</SheetTitle>
           {status && (
             <SheetDescription asChild>

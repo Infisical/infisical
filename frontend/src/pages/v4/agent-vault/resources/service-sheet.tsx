@@ -829,7 +829,7 @@ export const ServiceSheet = ({
   const memberProvidedField = (label: string, toggle: ReactNode) => (
     <Field label={label} actions={toggle} wide>
       <Input
-        disabledReason={`Each member sets their own ${label.toLowerCase()} from the access bundle page.`}
+        disabledReason={`Each member sets their own ${label.toLowerCase()} from Services.`}
         icon="lock"
         aria-label={`${label}, set by each member`}
         placeholder="Set by each member"

@@ -5,6 +5,7 @@ import {
   ProjectPermissionAgentVaultSessionActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import { canManageAgentVaultHooks } from "@app/helpers/agentVaultPermissions";
 
 import { useProjectPermission } from "../../access/permissions";
 import { useProjectScope } from "../../access/project/scope";
@@ -12,10 +13,16 @@ import { orgHref } from "../../links";
 import { ProjectAuditLogSettings } from "../../project/AuditLogsPage/settings";
 import { ProjectGeneralSettings } from "../../project/SettingsPage/general";
 import { ProjectSettingsLayout } from "../../project/SettingsPage/layout";
-import { AllowedAppsButton, ConnectedAppsTab } from "./connected-apps/connected-apps-tab";
+import { Hooks } from "../AgentVaultHooksPage/AgentVaultHooksPage";
+import { AllowedAppsTab } from "./connected-apps/connected-apps-tab";
 import { SessionLogsTab } from "./session-logs/session-logs";
 
 const AgentVaultGeneral = () => <ProjectGeneralSettings dangerNeedsDeletePermission />;
+
+const AgentVaultHooksTab = () => {
+  const { orgId, projectId } = useProjectScope();
+  return <Hooks orgId={orgId} projectId={projectId} embedded />;
+};
 
 export const AgentVaultSettingsPage = () => {
   const { selectedTab } = useSearch({
@@ -38,6 +45,13 @@ export const AgentVaultSettingsPage = () => {
       tabs={[
         { key: "tab-project-general", name: "General", Body: AgentVaultGeneral },
         {
+          key: "tab-hooks",
+          name: "Hooks",
+          description: "Let your own server allow or refuse requests from an agent.",
+          hidden: !canManageAgentVaultHooks(permission),
+          Body: AgentVaultHooksTab
+        },
+        {
           key: "tab-session-logs",
           name: "Session logs",
           description: "Record your agents' requests and choose where the logs are stored.",
@@ -46,12 +60,10 @@ export const AgentVaultSettingsPage = () => {
         },
         {
           key: "tab-connected-apps",
-          name: "Connected apps",
-          description:
-            "Choose which apps members can connect through MCP gateways, and see and revoke every connection.",
+          name: "Allowed MCP apps",
+          description: "Choose which apps members can connect through MCP gateways.",
           hidden: !canReadConnectedApps,
-          actions: <AllowedAppsButton />,
-          Body: ConnectedAppsTab
+          Body: AllowedAppsTab
         },
         { key: "tab-audit-logs", name: "Audit logs", Body: ProjectAuditLogSettings }
       ]}

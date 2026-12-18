@@ -36,7 +36,7 @@ export type TActiveSignIn = {
   onCancel: () => void;
 };
 
-const ConnectionCell = ({
+export const ConnectionCell = ({
   service,
   canManage,
   signIn,

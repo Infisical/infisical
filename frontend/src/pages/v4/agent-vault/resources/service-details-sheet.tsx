@@ -178,10 +178,8 @@ export const ServiceDetailsSheet = ({
   onEdit: (service: TAgentVaultService) => void;
   onOpenChange: (open: boolean) => void;
 }) => {
-  const tabs = [
-    ...(canManageGrants ? [ServiceDetailsTab.DirectAccess] : []),
-    ServiceDetailsTab.AccessBundles
-  ];
+  // Prototype: access bundles are gone, so who can use the service is the only tab.
+  const tabs = canManageGrants ? [ServiceDetailsTab.DirectAccess] : [];
   const [chosenTab, setChosenTab] = useState(initialTab);
   const activeTab = chosenTab && tabs.includes(chosenTab) ? chosenTab : tabs[0];
   const tabsId = useId();
@@ -193,7 +191,7 @@ export const ServiceDetailsSheet = ({
   const grants = service?.directGrantCounts;
   const grantCount = grants ? grants.users + grants.groups + grants.machineIdentities : undefined;
   const labels: Record<ServiceDetailsTab, { label: string; count?: number }> = {
-    [ServiceDetailsTab.DirectAccess]: { label: "Direct access", count: grantCount },
+    [ServiceDetailsTab.DirectAccess]: { label: "Who can use it", count: grantCount },
     [ServiceDetailsTab.AccessBundles]: {
       label: "Access bundles",
       count: service?.accessBundles?.length
@@ -249,8 +247,7 @@ export const ServiceDetailsSheet = ({
             {activeTab === ServiceDetailsTab.DirectAccess ? (
               <Stack gap={16}>
                 <SmallText muted>
-                  Users, groups and machine identities who can use this service without an access
-                  bundle.{" "}
+                  Users, groups and machine identities who can use this service.{" "}
                   <DocumentationLink
                     href={AgentVaultDocs.serviceDirectGrants}
                     subject="direct grants"

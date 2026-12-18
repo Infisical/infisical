@@ -1,16 +1,15 @@
 import { z } from "zod";
 
-// Services, skills and access bundles each have two sidebar rows on one route: the caller's own under My
-// resources, and every one in the project under Administration, which this tab selects. The shell matches a
-// row to the URL by `selectedTab`, so the tab has to use that name.
+// Services and skills have one sidebar row each. Someone who manages them switches the page between every one in
+// the project ("all", their default) and their own ("mine"); everyone else only ever sees their own.
 export const ALL_RESOURCES_TAB = "all";
+export const MY_RESOURCES_TAB = "mine";
 
 export const allResourcesSearch = { selectedTab: ALL_RESOURCES_TAB } as const;
 
 export const agentVaultResourceViewSearchParams = z.object({
-  selectedTab: z.literal(ALL_RESOURCES_TAB).optional().catch(undefined)
+  selectedTab: z.enum([ALL_RESOURCES_TAB, MY_RESOURCES_TAB]).optional().catch(undefined)
 });
 
-// A link to the Administration view still lands on the caller's own list for someone who can't manage the resource.
 export const isAllResourcesView = (selectedTab: string | undefined, canManage: boolean) =>
-  canManage && selectedTab === ALL_RESOURCES_TAB;
+  canManage && selectedTab !== MY_RESOURCES_TAB;

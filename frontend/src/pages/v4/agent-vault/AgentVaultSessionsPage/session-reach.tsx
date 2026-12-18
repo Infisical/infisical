@@ -1,0 +1,118 @@
+import { Badge } from "@infisical/cipher/ui/badge";
+import { Button } from "@infisical/cipher/ui/button";
+import { Detail, DetailLabel, DetailValue } from "@infisical/cipher/ui/detail";
+import { Icon } from "@infisical/cipher/ui/icon";
+import { Inline, Stack } from "@infisical/cipher/ui/layout";
+import { Link } from "@tanstack/react-router";
+
+import { AgentVaultMemberType, AgentVaultSessionStatus } from "@app/hooks/api/agentVault/enums";
+import type { TAgentVaultSession } from "@app/hooks/api/agentVault/types";
+
+import { v4Path } from "../../links";
+import { ServiceChips, useSessionConnection } from "../resources/agent-connections";
+import { actorName, sessionNamedServices } from "./sessions";
+
+// A machine identity's code creates a token per run; a person's token is named after them here.
+export const fallbackConnectionName = (session: TAgentVaultSession) =>
+  session.actor.type === AgentVaultMemberType.MachineIdentity
+    ? `run-${session.id.slice(-4)}`
+    : `${actorName(session.actor).toLowerCase().split(" ")[0]}-agent`;
+
+// Prototype: a session's copy of the token it ran under, falling back to a made-up one for demo sessions that
+// no token in the prototype store started.
+const useConnection = (session: TAgentVaultSession) => {
+  const services = sessionNamedServices(session).map((service) => service.name);
+  const owner = actorName(session.actor);
+  return useSessionConnection(session.id, owner, {
+    name: fallbackConnectionName(session),
+    services: services.length ? services : ["github-api", "sentry"]
+  });
+};
+
+export const SessionConnectionDetail = ({
+  orgId,
+  projectId,
+  session
+}: {
+  orgId: string;
+  projectId: string;
+  session: TAgentVaultSession;
+}) => {
+  const connection = useConnection(session);
+  return (
+    <Detail>
+      <DetailLabel>Connection</DetailLabel>
+      <DetailValue>
+        <Stack gap={4} align="start">
+          <Inline gap={8} align="center" wrap={false}>
+            <Icon name="key" />
+            <span className="truncate">{connection.name}</span>
+            {/* A running session's token can't be revoked, so the badge is only for ended ones. */}
+            {!connection.tokenId && session.status !== AgentVaultSessionStatus.Active && (
+              <Badge tone="soft">Revoked</Badge>
+            )}
+          </Inline>
+          {connection.tokenId && (
+            <Button variant="link" underline="hover" asChild>
+              <Link
+                to={v4Path("/organizations/$orgId/projects/agent-vault/$projectId/connected-apps")}
+                params={{ orgId, projectId }}
+                search={{ token: connection.tokenId }}
+              >
+                View connection
+              </Link>
+            </Button>
+          )}
+        </Stack>
+      </DetailValue>
+    </Detail>
+  );
+};
+
+// The Sessions table's Connection column.
+export const SessionConnectionCell = ({ session }: { session: TAgentVaultSession }) => {
+  const connection = useConnection(session);
+  return (
+    <Inline gap={8} align="center" wrap={false}>
+      <Icon name="key" />
+      <span className="truncate">{connection.name}</span>
+    </Inline>
+  );
+};
+
+const minutesText = (minutes: number) => {
+  if (minutes < 1) return "Under a minute";
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+};
+
+export const sessionDuration = (session: TAgentVaultSession) => {
+  if (session.status === AgentVaultSessionStatus.Active) return "Running";
+  const ended = session.revokedAt ?? session.expiresAt;
+  if (!ended) return "Unknown";
+  const minutes = Math.round(
+    (new Date(ended).getTime() - new Date(session.createdAt).getTime()) / 60_000
+  );
+  return minutesText(Math.max(minutes, 0));
+};
+
+// What the session could reach: its copy of the token's services when the run started.
+export const SessionServicesDetail = ({
+  projectId,
+  session
+}: {
+  projectId: string;
+  session: TAgentVaultSession;
+}) => {
+  const connection = useConnection(session);
+  return (
+    <Detail>
+      <DetailLabel>Services</DetailLabel>
+      <DetailValue>
+        <ServiceChips projectId={projectId} names={connection.services} />
+      </DetailValue>
+    </Detail>
+  );
+};
