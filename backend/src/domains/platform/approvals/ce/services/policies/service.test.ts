@@ -260,3 +260,59 @@ describe("ApprovalPolicyService.deleteById", () => {
     expect(type.hooks("postRejectionRoutine")).toHaveLength(2);
   });
 });
+
+describe("ApprovalPolicyService secret environments", () => {
+  test("should find a secret access policy by the environments and path it governs, until they are removed", async () => {
+    // Setup
+    const h = buildApprovals();
+    const policy = await h.seed.policy({ type: ApprovalPolicyType.SecretAccess });
+    const [envA, envB] = [randomUUID(), randomUUID()];
+    await h.memory.transactionRunner.run(({ tx }) =>
+      h.policies.within(tx).addSecretEnvironments(policy.id, [
+        { envId: envA, secretPath: "/prod" },
+        { envId: envB, secretPath: "/prod" }
+      ])
+    );
+
+    // Action
+    const found = await h.policies.findSecretAccessPolicyForPath({ envIds: [envB], secretPath: "/prod" });
+    const counts = await h.memory.transactionRunner.run(({ tx }) =>
+      h.policies.within(tx).countPoliciesByEnvIds([envA, envB])
+    );
+    const inEnvironment = await h.module.reads.listSecretEnvironments({ envId: envA, policyIds: [policy.id] });
+    await h.memory.transactionRunner.run(({ tx }) => h.policies.within(tx).removeSecretEnvironments(policy.id));
+    const afterRemoval = await h.memory.transactionRunner.run(({ tx }) =>
+      h.policies.within(tx).findPolicyInEnvironment(envA)
+    );
+
+    // Assert
+    expect(found).toEqual({ policyId: policy.id, policyName: policy.name, envId: envB });
+    expect(counts).toEqual({ [envA]: 1, [envB]: 1 });
+    expect(inEnvironment).toEqual([{ policyId: policy.id, envId: envA, secretPath: "/prod" }]);
+    expect(afterRemoval).toBeNull();
+  });
+});
+
+describe("ApprovalPolicyService.listPoliciesNamingApprover", () => {
+  test("should list the project's policies of the type naming one of the users", async () => {
+    // Setup
+    const h = buildApprovals();
+    const member = randomUUID();
+    const named = await h.seed.policy({ type: ApprovalPolicyType.SecretAccess, steps: [step([userApprover(member)])] });
+    await h.seed.policy({
+      projectId: named.projectId,
+      type: ApprovalPolicyType.SecretChange,
+      steps: [step([userApprover(member)])]
+    });
+
+    // Action
+    const policies = await h.policies.listPoliciesNamingApprover({
+      projectId: named.projectId,
+      type: ApprovalPolicyType.SecretAccess,
+      userIds: [member]
+    });
+
+    // Assert
+    expect(policies).toEqual([{ id: named.id, name: named.name }]);
+  });
+});

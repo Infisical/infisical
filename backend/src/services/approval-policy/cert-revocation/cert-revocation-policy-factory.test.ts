@@ -149,7 +149,10 @@ const setup = (
     findPolicy: vi.fn(),
     listPendingRequests: vi.fn(),
     listActiveGrants: vi.fn(),
-    findRequest: vi.fn()
+    findRequest: vi.fn(),
+    listPoliciesByIds: vi.fn(),
+    listRequestsByIds: vi.fn(),
+    listSecretEnvironments: vi.fn()
   };
   return { deps, reads, resource: certRevocationApprovalResourceFactory(deps as never) };
 };

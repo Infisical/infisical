@@ -224,9 +224,12 @@ export class InMemoryApprovalRequestStore implements TApprovalRequestStore {
     return rows.map((row) => this.read(row.id) as ApprovalRequest);
   }
 
-  async deleteInScope(scope: { type: string; scopeType: string; scopeId: string }) {
+  async deleteInScope(scope: { type?: string; scopeType: string; scopeId: string }) {
     this.select(
-      (row) => row.type === scope.type && row.scopeType === scope.scopeType && row.scopeId === scope.scopeId
+      (row) =>
+        (scope.type === undefined || row.type === scope.type) &&
+        row.scopeType === scope.scopeType &&
+        row.scopeId === scope.scopeId
     ).forEach((row) => {
       this.rows.delete(row.id);
       this.state.rows.grants.forEach((grant) => {

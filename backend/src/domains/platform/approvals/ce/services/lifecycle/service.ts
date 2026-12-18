@@ -14,7 +14,13 @@ import {
   ApprovalRequestGrantStatus,
   ApprovalRequestStatus
 } from "../../models/enums";
-import { TApprovalGrantSpec, TApprovalGrantView, TApprovalsStores } from "../dependencies";
+import {
+  TApprovalGrantSpec,
+  TApprovalGrantView,
+  TApprovalsStores,
+  TApproverSubjectFilter,
+  TUserApproversInScopes
+} from "../dependencies";
 import { ApprovalContext, TApprovalsPoolStores } from "../helpers/approval-context";
 
 const EXPIRE_BATCH_SIZE = 500;
@@ -30,6 +36,15 @@ export type TApprovalLifecycleTransaction = {
   // Deletes the scope's policies and requests outright, for a resource deleted with its history (a code signing
   // signer). Grants stay, with no request.
   purgeScope(policyType: ApprovalPolicyType, scopeType: ApprovalPolicyScope, scopeId: string): Promise<void>;
+  // The same for every type with policies in the scope (a PKI Application).
+  purgeScopeOfAllTypes(scopeType: ApprovalPolicyScope, scopeId: string): Promise<void>;
+  // Take a user or group that left a project, or lost the role to approve, off its policies' steps or bypass lists.
+  // Their pending requests keep the approvers they were raised with.
+  removeApprover(subject: TApproverSubjectFilter): Promise<void>;
+  removeBypasser(subject: TApproverSubjectFilter): Promise<void>;
+  removeUserApprovers(input: TUserApproversInScopes & { projectIds: string[] }): Promise<void>;
+  // Takes the users off the steps, then the bypass lists, of the policies in the orgs' projects.
+  removeUsersFromPoliciesInOrgs(input: TUserApproversInScopes & { orgIds: string[] }): Promise<void>;
   // Cancels the pending requests and revokes the active grants for the thing the inputs name. Returns the grant
   // revocation follow-ups, which the caller runs after its own commit.
   reapSubject(policyType: ApprovalPolicyType, input: TReapSubjectInput): Promise<() => Promise<void>>;
@@ -95,6 +110,22 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
           const scope = { type: policyType, scopeType, scopeId };
           await stores.approvalRequestStore.deleteInScope(scope);
           await stores.approvalPolicyStore.deleteInScope(scope);
+        }),
+      purgeScopeOfAllTypes: (scopeType, scopeId) =>
+        transactionRunner.run(async ({ stores }) => {
+          await stores.approvalRequestStore.deleteInScope({ scopeType, scopeId });
+          await stores.approvalPolicyStore.deleteInScope({ scopeType, scopeId });
+        }),
+      removeApprover: (subject) =>
+        transactionRunner.run(({ stores }) => stores.approvalPolicyStore.removeStepApprover(subject)),
+      removeBypasser: (subject) =>
+        transactionRunner.run(({ stores }) => stores.approvalPolicyStore.removeBypasser(subject)),
+      removeUserApprovers: (input) =>
+        transactionRunner.run(({ stores }) => stores.approvalPolicyStore.removeUserStepApprovers(input)),
+      removeUsersFromPoliciesInOrgs: (input) =>
+        transactionRunner.run(async ({ stores }) => {
+          await stores.approvalPolicyStore.removeUserStepApproversInOrgs(input);
+          await stores.approvalPolicyStore.removeUserBypassersInOrgs(input);
         }),
       issueGrant: (request, spec, breakGlass) =>
         transactionRunner.run(async ({ stores }) => {

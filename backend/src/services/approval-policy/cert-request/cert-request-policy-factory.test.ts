@@ -43,7 +43,10 @@ describe("certRequestApprovalResourceFactory.matchPolicy", () => {
         findPolicy: vi.fn(),
         listPendingRequests: vi.fn(),
         listActiveGrants: vi.fn(),
-        findRequest: vi.fn()
+        findRequest: vi.fn(),
+        listPoliciesByIds: vi.fn(),
+        listRequestsByIds: vi.fn(),
+        listSecretEnvironments: vi.fn()
       },
       "project-1",
       { profileName: "web-servers", operation }

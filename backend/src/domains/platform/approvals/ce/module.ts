@@ -29,6 +29,7 @@ import { PostgresApprovalsLocks } from "./data-access/approvals-locks";
 import { AutoApprovalConfigStore } from "./data-access/auto-approval-config-store";
 import { DelegatedApprovalPolicyStore } from "./data-access/delegated-approval-policy-store";
 import { DelegatedApprovalRequestStore } from "./data-access/delegated-approval-request-store";
+import { PolicySecretEnvironmentStore } from "./data-access/policy-secret-environment-store";
 import { TAutoApprovalProviderRegistry } from "./models/auto-approval-types";
 import { DelegatedApprovalPolicyType } from "./models/delegated-enums";
 import { ApprovalAccessService, TApprovalAccessService } from "./services/access/service";
@@ -275,6 +276,7 @@ const buildStoreAccess = (db: TDbClient) => ({
       delegatedApprovalPolicyStore: new DelegatedApprovalPolicyStore(connection),
       delegatedApprovalRequestStore: new DelegatedApprovalRequestStore(connection),
       approvalSlackMessageStore: new ApprovalSlackMessageStore(connection),
+      policySecretEnvironmentStore: new PolicySecretEnvironmentStore(connection),
       locks: new PostgresApprovalsLocks(trx, locks)
     };
   }),
@@ -285,7 +287,8 @@ const buildStoreAccess = (db: TDbClient) => ({
     autoApprovalConfigStore: new AutoApprovalConfigStore(poolStoreConnection(db)),
     delegatedApprovalPolicyStore: new DelegatedApprovalPolicyStore(poolStoreConnection(db)),
     delegatedApprovalRequestStore: new DelegatedApprovalRequestStore(poolStoreConnection(db)),
-    approvalSlackMessageStore: new ApprovalSlackMessageStore(poolStoreConnection(db))
+    approvalSlackMessageStore: new ApprovalSlackMessageStore(poolStoreConnection(db)),
+    policySecretEnvironmentStore: new PolicySecretEnvironmentStore(poolStoreConnection(db))
   }
 });
 

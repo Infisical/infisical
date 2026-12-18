@@ -1,6 +1,14 @@
 import { ApprovalPolicy, TApprovalPolicyRecord } from "../models/approval-policy";
+import { TApproverRecord } from "../models/approver";
 import { ApproverType } from "../models/enums";
-import { TApprovalPolicyStore, TPolicyScopeFilter, TRequestableScope } from "../services/dependencies";
+import {
+  TApprovalPolicyStore,
+  TApproverLookup,
+  TApproverSubjectFilter,
+  TPolicyScopeFilter,
+  TRequestableScope,
+  TUserApproversInScopes
+} from "../services/dependencies";
 import { clone, InMemoryApprovalsState } from "./in-memory-approvals-state";
 
 const inScope = (policy: TApprovalPolicyRecord, filter: { scopeType?: string | null; scopeId?: string | null }) => {
@@ -11,6 +19,18 @@ const inScope = (policy: TApprovalPolicyRecord, filter: { scopeType?: string | n
   }
   return true;
 };
+
+const inScopeType = (policy: TApprovalPolicyRecord, filter: { scopeType?: string; scopeId?: string }) =>
+  typeof filter.scopeType !== "string" ||
+  (policy.scopeType === filter.scopeType && (typeof filter.scopeId !== "string" || policy.scopeId === filter.scopeId));
+
+const isSubject = (approver: TApproverRecord, filter: { userId?: string; groupId?: string }) =>
+  filter.userId
+    ? approver.type === ApproverType.User && approver.id === filter.userId
+    : approver.type === ApproverType.Group && approver.id === filter.groupId;
+
+const isOneOfUsers = (approver: TApproverRecord, userIds: string[]) =>
+  approver.type === ApproverType.User && userIds.includes(approver.id);
 
 const hasApprover = (policy: TApprovalPolicyRecord) => policy.steps.some((step) => step.approvers.length > 0);
 
@@ -112,6 +132,26 @@ export class InMemoryApprovalPolicyStore implements TApprovalPolicyStore {
     );
   }
 
+  async listNamingApprover(filter: TApproverLookup) {
+    if (!filter.projectId && !filter.organizationId) return [];
+    if (!filter.userIds?.length && !filter.groupId) return [];
+    const names = (approver: TApproverRecord) =>
+      filter.userIds?.length
+        ? isOneOfUsers(approver, filter.userIds)
+        : approver.type === ApproverType.Group && approver.id === filter.groupId;
+    return [...this.rows.values()]
+      .filter(
+        (policy) =>
+          (filter.projectId
+            ? policy.projectId === filter.projectId
+            : policy.organizationId === filter.organizationId) &&
+          (!filter.type || policy.type === filter.type) &&
+          inScopeType(policy, filter) &&
+          policy.steps.some((policyStep) => policyStep.approvers.some(names))
+      )
+      .map((policy) => ({ id: policy.id, name: policy.name }));
+  }
+
   async create(policy: ApprovalPolicy) {
     if (this.rows.has(policy.id)) throw new Error(`Approval policy ${policy.id} already exists`);
     this.rows.set(policy.id, clone(policy.toJSON()));
@@ -142,19 +182,85 @@ export class InMemoryApprovalPolicyStore implements TApprovalPolicyStore {
     return this.read(policy.id) as ApprovalPolicy;
   }
 
-  // Steps, bypassers and auto-approval rules cascade; requests keep their rows with policyId set null.
+  // Steps, bypassers, auto-approval rules and secret environments cascade; requests keep their rows with policyId
+  // set null.
   async deleteById(id: string) {
     this.rows.delete(id);
     this.state.rows.autoApprovalConfigs.delete(id);
+    this.state.rows.secretEnvironments = this.state.rows.secretEnvironments.filter((row) => row.policyId !== id);
     this.state.rows.requests.forEach((request) => {
       if (request.policyId === id) Object.assign(request, { policyId: null });
     });
   }
 
-  async deleteInScope(scope: { type: string; scopeType: string; scopeId: string }) {
+  async deleteInScope(scope: { type?: string; scopeType: string; scopeId: string }) {
     const ids = [...this.rows.values()]
-      .filter((row) => row.type === scope.type && row.scopeType === scope.scopeType && row.scopeId === scope.scopeId)
+      .filter(
+        (row) =>
+          (scope.type === undefined || row.type === scope.type) &&
+          row.scopeType === scope.scopeType &&
+          row.scopeId === scope.scopeId
+      )
       .map((row) => row.id);
     await Promise.all(ids.map((id) => this.deleteById(id)));
+  }
+
+  private rewrite(
+    matches: (policy: TApprovalPolicyRecord) => boolean,
+    keeps: { approver?: (approver: TApproverRecord) => boolean; bypasser?: (bypasser: TApproverRecord) => boolean }
+  ) {
+    [...this.rows.values()].filter(matches).forEach((policy) => {
+      const { approver, bypasser } = keeps;
+      this.rows.set(policy.id, {
+        ...policy,
+        steps: approver
+          ? policy.steps.map((policyStep) => ({ ...policyStep, approvers: policyStep.approvers.filter(approver) }))
+          : policy.steps,
+        bypassers: bypasser ? policy.bypassers.filter(bypasser) : policy.bypassers
+      });
+    });
+  }
+
+  async removeStepApprover(filter: TApproverSubjectFilter) {
+    if (!filter.userId && !filter.groupId) return;
+    this.rewrite((policy) => policy.projectId === filter.projectId && inScopeType(policy, filter), {
+      approver: (approver) => !isSubject(approver, filter)
+    });
+  }
+
+  async removeBypasser(filter: TApproverSubjectFilter) {
+    if (!filter.userId && !filter.groupId) return;
+    this.rewrite((policy) => policy.projectId === filter.projectId && inScopeType(policy, filter), {
+      bypasser: (bypasser) => !isSubject(bypasser, filter)
+    });
+  }
+
+  async removeUserStepApprovers({
+    projectIds,
+    userIds,
+    scopeTypes
+  }: TUserApproversInScopes & { projectIds: string[] }) {
+    this.rewrite(
+      (policy) =>
+        projectIds.includes(policy.projectId) && policy.scopeType !== null && scopeTypes.includes(policy.scopeType),
+      { approver: (approver) => !isOneOfUsers(approver, userIds) }
+    );
+  }
+
+  // In memory a project's org is the org its policies name.
+  async removeUserStepApproversInOrgs({ orgIds, userIds, scopeTypes }: TUserApproversInScopes & { orgIds: string[] }) {
+    this.rewrite(
+      (policy) =>
+        orgIds.includes(policy.organizationId) && policy.scopeType !== null && scopeTypes.includes(policy.scopeType),
+      { approver: (approver) => !isOneOfUsers(approver, userIds) }
+    );
+  }
+
+  async removeUserBypassersInOrgs({ orgIds, userIds, scopeTypes }: TUserApproversInScopes & { orgIds: string[] }) {
+    this.rewrite(
+      (policy) =>
+        orgIds.includes(policy.organizationId) && policy.scopeType !== null && scopeTypes.includes(policy.scopeType),
+      { bypasser: (bypasser) => !isOneOfUsers(bypasser, userIds) }
+    );
   }
 }

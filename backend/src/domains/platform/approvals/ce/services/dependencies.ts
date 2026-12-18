@@ -38,6 +38,7 @@ import {
   ApproverType,
   PolicyManagementAction
 } from "../models/enums";
+import { PolicySecretEnvironment, TPolicySecretEnvironmentRecord } from "../models/policy-secret-environment";
 
 // Which policies of one type a read covers. scopeType null means project-level policies only; undefined means any.
 export type TPolicyScopeFilter = {
@@ -48,6 +49,27 @@ export type TPolicyScopeFilter = {
 };
 
 export type TRequestableScope = { scopeId: string; hasApprovers: boolean };
+
+// The user or group a membership change takes off a project's policies. Naming neither matches nothing.
+export type TApproverSubjectFilter = {
+  projectId: string;
+  scopeType?: string;
+  scopeId?: string;
+  userId?: string;
+  groupId?: string;
+};
+
+// Policies of one project or one org naming any of the users, or the group, as a step approver. Naming neither, or
+// neither a project nor an org, matches nothing.
+export type TApproverLookup = {
+  type?: string;
+  scopeType?: string;
+  scopeId?: string;
+  userIds?: string[];
+  groupId?: string;
+} & ({ projectId: string; organizationId?: undefined } | { projectId?: undefined; organizationId: string });
+
+export type TUserApproversInScopes = { userIds: string[]; scopeTypes: string[] };
 
 export type TApprovalPolicyStore = {
   findById(id: string, options?: TReadOptions): Promise<ApprovalPolicy | null>;
@@ -73,11 +95,44 @@ export type TApprovalPolicyStore = {
     filter: { projectId: string; userId: string; groupIds: string[]; type?: string; scopeType?: string },
     options?: TReadOptions
   ): Promise<boolean>;
+  listNamingApprover(filter: TApproverLookup, options?: TReadOptions): Promise<{ id: string; name: string }[]>;
   create(policy: ApprovalPolicy): Promise<ApprovalPolicy>;
   // Writes the policy row and replaces its steps and bypassers.
   save(policy: ApprovalPolicy): Promise<ApprovalPolicy>;
   deleteById(id: string): Promise<void>;
-  deleteInScope(scope: { type: string; scopeType: string; scopeId: string }): Promise<void>;
+  // Without a type, deletes the scope's policies of every type.
+  deleteInScope(scope: { type?: string; scopeType: string; scopeId: string }): Promise<void>;
+  // Take the user or group off the steps, or the bypass lists, of the project's policies that name it. The policy
+  // rows are not written, so their updatedAt stays.
+  removeStepApprover(filter: TApproverSubjectFilter): Promise<void>;
+  removeBypasser(filter: TApproverSubjectFilter): Promise<void>;
+  removeUserStepApprovers(filter: TUserApproversInScopes & { projectIds: string[] }): Promise<void>;
+  // Select the orgs' projects (pending deletion included) in the query: a large org's ids would pass the bind limit.
+  removeUserStepApproversInOrgs(filter: TUserApproversInScopes & { orgIds: string[] }): Promise<void>;
+  removeUserBypassersInOrgs(filter: TUserApproversInScopes & { orgIds: string[] }): Promise<void>;
+};
+
+// Owns approval_policy_secret_environments: the environments and secret path each secrets management policy governs.
+export type TPolicySecretEnvironmentStore = {
+  listInEnvironment(
+    filter: { envId: string; policyIds: string[] },
+    options?: TReadOptions
+  ): Promise<PolicySecretEnvironment[]>;
+  // Locks the policy's rows until the caller commits.
+  lockByPolicyId(policyId: string): Promise<void>;
+  create(environments: PolicySecretEnvironment[]): Promise<void>;
+  deleteByPolicyId(policyId: string): Promise<void>;
+  // A secret access policy, other than the excluded one, governing exactly this path in one of the environments.
+  findSecretAccessPolicyForPath(
+    filter: { envIds: string[]; secretPath: string; excludePolicyId?: string },
+    options?: TReadOptions
+  ): Promise<{ policyId: string; policyName: string; envId: string } | null>;
+  findPolicyInEnvironment(
+    envId: string,
+    options?: TReadOptions
+  ): Promise<{ policyName: string; policyType: ApprovalPolicyType } | null>;
+  // Distinct policies per environment; an environment with none is left out.
+  countPoliciesByEnvIds(envIds: string[], options?: TReadOptions): Promise<Record<string, number>>;
 };
 
 export type TRequestFilter = {
@@ -103,8 +158,9 @@ export type TApprovalRequestStore = {
   findByIdForUpdate(id: string): Promise<ApprovalRequest | null>;
   listPendingByPolicyForUpdate(policyId: string): Promise<ApprovalRequest[]>;
   listIdsByPolicy(policyId: string): Promise<string[]>;
-  // Deletes the scope's requests with their steps and decisions; their grants stay, with no request.
-  deleteInScope(scope: { type: string; scopeType: string; scopeId: string }): Promise<void>;
+  // Deletes the scope's requests with their steps and decisions; their grants stay, with no request. Without a type,
+  // deletes the scope's requests of every type.
+  deleteInScope(scope: { type?: string; scopeType: string; scopeId: string }): Promise<void>;
   listByIds(ids: string[], options?: TReadOptions): Promise<ApprovalRequest[]>;
   // Newest first, as every list page shows them.
   list(filter: TRequestFilter, options?: TReadOptions): Promise<ApprovalRequest[]>;
@@ -251,6 +307,7 @@ export type TApprovalsStores = {
   delegatedApprovalPolicyStore: TDelegatedApprovalPolicyStore;
   delegatedApprovalRequestStore: TDelegatedApprovalRequestStore;
   approvalSlackMessageStore: TApprovalSlackMessageStore;
+  policySecretEnvironmentStore: TPolicySecretEnvironmentStore;
   locks: TApprovalsLocks;
 };
 
@@ -283,8 +340,15 @@ export type TApprovalReads = {
     options?: TReadOptions
   ): Promise<TApprovalPolicyView[]>;
   findPolicy(policyId: string, options?: TReadOptions): Promise<TApprovalPolicyView | null>;
+  listPoliciesByIds(policyIds: string[], options?: TReadOptions): Promise<TApprovalPolicyView[]>;
   // No permission check: for code that already decided the caller may see it.
   findRequest(requestId: string, options?: TReadOptions): Promise<TApprovalRequestView | null>;
+  listRequestsByIds(requestIds: string[], options?: TReadOptions): Promise<TApprovalRequestView[]>;
+  // What the policies govern in one environment, for a secrets management type's matchPolicy.
+  listSecretEnvironments(
+    filter: { envId: string; policyIds: string[] },
+    options?: TReadOptions
+  ): Promise<TPolicySecretEnvironmentRecord[]>;
   listPendingRequests(
     filter: { type: string; projectId: string; requester: TRequesterFilter },
     options?: TReadOptions

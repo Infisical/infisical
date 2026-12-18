@@ -18,6 +18,7 @@ import {
   EnforcementLevel,
   PolicyManagementAction
 } from "../../models/enums";
+import { PolicySecretEnvironment } from "../../models/policy-secret-environment";
 import { TPolicyStepRecord } from "../../models/policy-step";
 import { TAutoApprovalCatalog } from "../auto-approval/service";
 import {
@@ -25,6 +26,7 @@ import {
   TApprovalApprover,
   TApprovalPolicyView,
   TApprovalsStores,
+  TApproverLookup,
   TAutoApprovalConfigInput,
   TRequestableScope
 } from "../dependencies";
@@ -70,7 +72,21 @@ export type TApprovalPolicyTransaction = {
   lockForUpdate(policyId: string): Promise<boolean>;
   // Changes only what the caller passes.
   changePolicy(policyId: string, changes: TPolicyChangesInput, options?: TStepCheckOptions): Promise<void>;
+  // The environments and secret path a secrets management policy governs.
+  addSecretEnvironments(policyId: string, environments: TSecretEnvironmentInput[]): Promise<void>;
+  removeSecretEnvironments(policyId: string): Promise<void>;
+  lockSecretEnvironments(policyId: string): Promise<void>;
+  findSecretAccessPolicyForPath(input: TSecretAccessPathInput): Promise<TSecretAccessPathMatch | null>;
+  findPolicyInEnvironment(envId: string): Promise<{ policyName: string; policyType: ApprovalPolicyType } | null>;
+  // Distinct policies per environment; an environment with none is left out.
+  countPoliciesByEnvIds(envIds: string[]): Promise<Record<string, number>>;
 };
+
+export type TSecretEnvironmentInput = { envId: string; secretPath: string };
+
+export type TSecretAccessPathInput = { envIds: string[]; secretPath: string; excludePolicyId?: string };
+
+export type TSecretAccessPathMatch = { policyId: string; policyName: string; envId: string };
 
 export type TPolicyChangesInput = {
   name?: string;
@@ -164,6 +180,10 @@ export type TApprovalPolicyService = {
   // For a product that owns one policy per resource and edits it inside its own transaction (a code signing
   // signer). The caller has authorized the actor and checked the approvers.
   within(tx: TTransaction): TApprovalPolicyTransaction;
+  // No permission check: for a product refusing to remove a member its policies still name.
+  listPoliciesNamingApprover(filter: TApproverLookup): Promise<{ id: string; name: string }[]>;
+  // A secret access policy, other than the excluded one, governing exactly this path in one of the environments.
+  findSecretAccessPolicyForPath(input: TSecretAccessPathInput): Promise<TSecretAccessPathMatch | null>;
 };
 
 const toStepRecord = (step: TPolicyStepInput) => ({
@@ -264,8 +284,34 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
           if (steps !== undefined) policy.changeSteps(steps, options);
           if (bypassers !== undefined) policy.changeBypassers(bypassers);
           await stores.approvalPolicyStore.save(policy);
-        })
+        }),
+      addSecretEnvironments: (policyId, environments) =>
+        runner.run(({ stores }) =>
+          stores.policySecretEnvironmentStore.create(
+            environments.map(({ envId, secretPath }) =>
+              PolicySecretEnvironment.restore({ policyId, envId, secretPath })
+            )
+          )
+        ),
+      removeSecretEnvironments: (policyId) =>
+        runner.run(({ stores }) => stores.policySecretEnvironmentStore.deleteByPolicyId(policyId)),
+      lockSecretEnvironments: (policyId) =>
+        runner.run(({ stores }) => stores.policySecretEnvironmentStore.lockByPolicyId(policyId)),
+      findSecretAccessPolicyForPath: (input) =>
+        runner.run(({ stores }) => stores.policySecretEnvironmentStore.findSecretAccessPolicyForPath(input)),
+      findPolicyInEnvironment: (envId) =>
+        runner.run(({ stores }) => stores.policySecretEnvironmentStore.findPolicyInEnvironment(envId)),
+      countPoliciesByEnvIds: (envIds) =>
+        runner.run(({ stores }) => stores.policySecretEnvironmentStore.countPoliciesByEnvIds(envIds))
     };
+  }
+
+  listPoliciesNamingApprover(filter: TApproverLookup) {
+    return this.stores.approvalPolicyStore.listNamingApprover(filter);
+  }
+
+  findSecretAccessPolicyForPath(input: TSecretAccessPathInput) {
+    return this.stores.policySecretEnvironmentStore.findSecretAccessPolicyForPath(input);
   }
 
   async create(policyType: ApprovalPolicyType, input: TCreatePolicyInput, actor: TApprovalActor) {

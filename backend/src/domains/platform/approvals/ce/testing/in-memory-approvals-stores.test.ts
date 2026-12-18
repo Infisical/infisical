@@ -9,6 +9,7 @@ import { describeApprovalSlackMessageStoreContract } from "./approval-slack-mess
 import { ApprovalsSeeder, step, userApprover } from "./approvals-fixture";
 import { describeDelegatedApprovalStoreContract } from "./delegated-approval-store-contract";
 import { InMemoryApprovalsStores } from "./in-memory-approvals-stores";
+import { describePolicyMaintenanceStoreContract } from "./policy-maintenance-store-contract";
 
 const NOW = new Date("2026-12-17T10:00:00Z");
 
@@ -200,5 +201,15 @@ describeApprovalSlackMessageStoreContract("InMemoryApprovalSlackMessageStore", a
         workflowIntegrationId: randomUUID()
       };
     }
+  };
+});
+
+describePolicyMaintenanceStoreContract("InMemory", async () => {
+  const { stores } = setup();
+  return {
+    policies: stores.approvalPolicyStore,
+    environments: stores.policySecretEnvironmentStore,
+    newProject: async () => ({ orgId: randomUUID(), projectId: randomUUID(), envIds: [randomUUID(), randomUUID()] }),
+    newUserId: async () => randomUUID()
   };
 });

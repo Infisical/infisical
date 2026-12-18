@@ -43,7 +43,8 @@ import {
   TApprovalType,
   TAutoApprovalConfigStore,
   TDelegatedApprovalPolicyStore,
-  TDelegatedApprovalRequestStore
+  TDelegatedApprovalRequestStore,
+  TPolicySecretEnvironmentStore
 } from "../dependencies";
 import { TApprovalTypeRegistry } from "../type-registry/registry";
 
@@ -55,6 +56,7 @@ export type TApprovalsPoolStores = {
   delegatedApprovalPolicyStore: TDelegatedApprovalPolicyStore;
   delegatedApprovalRequestStore: TDelegatedApprovalRequestStore;
   approvalSlackMessageStore: TApprovalSlackMessageStore;
+  policySecretEnvironmentStore: TPolicySecretEnvironmentStore;
 };
 
 export type TApprovalsServiceDeps = {
@@ -90,8 +92,16 @@ export class ApprovalContext {
         (await stores.approvalPolicyStore.listByScope(filter, options)).map((policy) => policy.toJSON()),
       findPolicy: async (policyId, options) =>
         (await stores.approvalPolicyStore.findById(policyId, options))?.toJSON() ?? null,
+      listPoliciesByIds: async (policyIds, options) =>
+        (await stores.approvalPolicyStore.listByIds(policyIds, options)).map((policy) => policy.toJSON()),
       findRequest: async (requestId, options) =>
         (await stores.approvalRequestStore.findById(requestId, options))?.toJSON() ?? null,
+      listRequestsByIds: async (requestIds, options) =>
+        (await stores.approvalRequestStore.listByIds(requestIds, options)).map((request) => request.toJSON()),
+      listSecretEnvironments: async (filter, options) =>
+        (await stores.policySecretEnvironmentStore.listInEnvironment(filter, options)).map((environment) =>
+          environment.toJSON()
+        ),
       listPendingRequests: async (filter, options) =>
         (await stores.approvalRequestStore.listPendingByRequester(filter, options)).map((request) => request.toJSON()),
       listActiveGrants: async ({ type, projectId, grantee }, options) =>

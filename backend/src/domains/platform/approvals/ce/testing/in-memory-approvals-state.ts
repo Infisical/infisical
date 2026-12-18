@@ -5,6 +5,7 @@ import { TApprovalSlackMessageRecord } from "../models/approval-slack-message";
 import { TAutoApprovalConfigRecord } from "../models/auto-approval-config";
 import { TDelegatedApprovalPolicyRecord } from "../models/delegated-approval-policy";
 import { TDelegatedApprovalRequestRecord } from "../models/delegated-approval-request";
+import { TPolicySecretEnvironmentRecord } from "../models/policy-secret-environment";
 
 type TRows = {
   policies: Map<string, TApprovalPolicyRecord>;
@@ -14,6 +15,7 @@ type TRows = {
   delegatedPolicies: Map<string, TDelegatedApprovalPolicyRecord>;
   delegatedRequests: Map<string, TDelegatedApprovalRequestRecord>;
   slackMessages: Map<string, TApprovalSlackMessageRecord & { seq: number }>;
+  secretEnvironments: TPolicySecretEnvironmentRecord[];
   seq: number;
 };
 
@@ -25,6 +27,7 @@ const emptyRows = (): TRows => ({
   delegatedPolicies: new Map(),
   delegatedRequests: new Map(),
   slackMessages: new Map(),
+  secretEnvironments: [],
   seq: 0
 });
 

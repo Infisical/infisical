@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import {
   ApprovalNotificationEvent,
+  ApprovalPolicyScope,
   ApprovalPolicyType,
   ApprovalRequestGrantStatus,
   ApprovalRequestStatus
@@ -193,5 +194,99 @@ describe("ApprovalLifecycleService.notifyApprovedActionFailed", () => {
 
     // Assert
     expect(h.notifier.notifications).toEqual([]);
+  });
+});
+
+describe("ApprovalLifecycleService.within(tx).purgeScopeOfAllTypes", () => {
+  test("should delete the scope's policies and requests of every type, closing nothing", async () => {
+    // Setup
+    const h = buildApprovals({ now: () => NOW });
+    const scope = { scopeType: ApprovalPolicyScope.PkiApplication, scopeId: randomUUID() };
+    const revocation = await h.seed.policy({ type: ApprovalPolicyType.CertRevocation, ...scope });
+    const issuance = await h.seed.policy({ type: ApprovalPolicyType.CertRequest, ...scope });
+    const elsewhere = await h.seed.policy({ ...scope, scopeId: randomUUID() });
+    const request = await h.seed.request(revocation);
+    const kept = await h.seed.request(elsewhere);
+
+    // Action
+    await h.memory.transactionRunner.run(({ tx }) =>
+      h.lifecycle.within(tx).purgeScopeOfAllTypes(scope.scopeType, scope.scopeId)
+    );
+
+    // Assert
+    expect(await h.stores.approvalPolicyStore.listByIds([revocation.id, issuance.id, elsewhere.id])).toEqual([
+      expect.objectContaining({ id: elsewhere.id })
+    ]);
+    expect(await h.stores.approvalRequestStore.findById(request.id)).toBeNull();
+    expect(await h.stores.approvalRequestStore.findById(kept.id)).not.toBeNull();
+    expect(h.events.emittedInTransaction).toEqual([]);
+  });
+});
+
+describe("ApprovalLifecycleService.within(tx) approver removal", () => {
+  test("should take a member off the steps and bypass lists while their pending requests keep them", async () => {
+    // Setup
+    const h = buildApprovals({ now: () => NOW });
+    const member = randomUUID();
+    const stays = randomUUID();
+    const policy = await h.seed.policy({
+      scopeType: ApprovalPolicyScope.PamFolder,
+      scopeId: randomUUID(),
+      steps: [step([userApprover(member), userApprover(stays)])],
+      bypassers: [userApprover(member)]
+    });
+    const request = await h.seed.request(policy);
+    const subject = { projectId: policy.projectId, scopeType: ApprovalPolicyScope.PamFolder, userId: member };
+
+    // Action
+    await h.memory.transactionRunner.run(async ({ tx }) => {
+      await h.lifecycle.within(tx).removeApprover(subject);
+      await h.lifecycle.within(tx).removeBypasser(subject);
+    });
+
+    // Assert
+    const stored = await h.stores.approvalPolicyStore.findById(policy.id);
+    expect(stored?.steps[0].approvers).toEqual([userApprover(stays)]);
+    expect(stored?.bypassers).toEqual([]);
+    expect((await h.stores.approvalRequestStore.findById(request.id))?.toJSON().steps[0].approvers).toEqual([
+      userApprover(member),
+      userApprover(stays)
+    ]);
+  });
+
+  test("should take users leaving an org off the steps and bypass lists of the scope types given", async () => {
+    // Setup
+    const h = buildApprovals({ now: () => NOW });
+    const member = randomUUID();
+    const stays = randomUUID();
+    const folder = await h.seed.policy({
+      scopeType: ApprovalPolicyScope.PamFolder,
+      scopeId: randomUUID(),
+      steps: [step([userApprover(member), userApprover(stays)])],
+      bypassers: [userApprover(member)]
+    });
+    const signer = await h.seed.policy({
+      organizationId: folder.organizationId,
+      scopeType: ApprovalPolicyScope.Signer,
+      scopeId: randomUUID(),
+      steps: [step([userApprover(member)])]
+    });
+
+    // Action
+    await h.memory.transactionRunner.run(({ tx }) =>
+      h.lifecycle.within(tx).removeUsersFromPoliciesInOrgs({
+        orgIds: [folder.organizationId],
+        userIds: [member],
+        scopeTypes: [ApprovalPolicyScope.PamFolder]
+      })
+    );
+
+    // Assert
+    const stored = await h.stores.approvalPolicyStore.findById(folder.id);
+    expect(stored?.steps[0].approvers).toEqual([userApprover(stays)]);
+    expect(stored?.bypassers).toEqual([]);
+    expect((await h.stores.approvalPolicyStore.findById(signer.id))?.steps[0].approvers).toEqual([
+      userApprover(member)
+    ]);
   });
 });

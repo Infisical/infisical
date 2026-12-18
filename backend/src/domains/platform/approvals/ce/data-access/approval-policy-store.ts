@@ -8,7 +8,14 @@ import { ApprovalPolicy, TPolicyEnvelope } from "../models/approval-policy";
 import { Approver, TApproverRecord } from "../models/approver";
 import { EnforcementLevel } from "../models/enums";
 import { TPolicyStepRecord } from "../models/policy-step";
-import { TApprovalPolicyStore, TPolicyScopeFilter, TRequestableScope } from "../services/dependencies";
+import {
+  TApprovalPolicyStore,
+  TApproverLookup,
+  TApproverSubjectFilter,
+  TPolicyScopeFilter,
+  TRequestableScope,
+  TUserApproversInScopes
+} from "../services/dependencies";
 
 const P = TableName.ApprovalPolicies;
 const S = TableName.ApprovalPolicySteps;
@@ -136,6 +143,23 @@ const whereScope = (query: Knex.QueryBuilder, filter: { scopeType?: string | nul
   }
   return query;
 };
+
+// Unlike whereScope, a missing scope type matches every policy and a scope id alone narrows nothing.
+const whereScopeType = (query: Knex.QueryBuilder, filter: { scopeType?: string; scopeId?: string }) => {
+  if (typeof filter.scopeType === "string") {
+    void query.where(`${P}.scopeType`, filter.scopeType);
+    if (typeof filter.scopeId === "string") void query.where(`${P}.scopeId`, filter.scopeId);
+  }
+  return query;
+};
+
+const whereSubject = (query: Knex.QueryBuilder, table: string, filter: { userId?: string; groupId?: string }) => {
+  if (filter.userId) return query.where(`${table}.userId`, filter.userId);
+  return query.where(`${table}.groupId`, filter.groupId as string);
+};
+
+const orgProjectIds = (knex: Knex, orgIds: string[]) =>
+  knex(TableName.Project).whereRaw(`?? = ANY(?::uuid[])`, ["orgId", orgIds]).select("id");
 
 const rowFields = (policy: ApprovalPolicy) => {
   const record = policy.toJSON();
@@ -297,6 +321,34 @@ export class ApprovalPolicyStore implements TApprovalPolicyStore {
     }
   }
 
+  async listNamingApprover(filter: TApproverLookup, options?: TReadOptions): Promise<{ id: string; name: string }[]> {
+    try {
+      const knex = this.connection.reader(options);
+      const query = knex(P).innerJoin(S, `${S}.policyId`, `${P}.id`).innerJoin(SA, `${SA}.policyStepId`, `${S}.id`);
+
+      if (filter.projectId) {
+        void query.where(`${P}.projectId`, filter.projectId);
+      } else if (filter.organizationId) {
+        void query.where(`${P}.organizationId`, filter.organizationId);
+      } else {
+        return [];
+      }
+      if (filter.type) void query.where(`${P}.type`, filter.type);
+      whereScopeType(query, filter);
+      if (filter.userIds?.length) {
+        void query.whereIn(`${SA}.userId`, filter.userIds);
+      } else if (filter.groupId) {
+        void query.where(`${SA}.groupId`, filter.groupId);
+      } else {
+        return [];
+      }
+
+      return await query.distinct(`${P}.id`, `${P}.name`).select<{ id: string; name: string }[]>();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "List approval policies naming an approver" });
+    }
+  }
+
   async create(policy: ApprovalPolicy): Promise<ApprovalPolicy> {
     try {
       const knex = this.connection.writer();
@@ -348,11 +400,122 @@ export class ApprovalPolicyStore implements TApprovalPolicyStore {
     }
   }
 
-  async deleteInScope(scope: { type: string; scopeType: string; scopeId: string }): Promise<void> {
+  async deleteInScope({ type, scopeType, scopeId }: { type?: string; scopeType: string; scopeId: string }) {
     try {
-      await this.connection.writer()(P).where(scope).delete();
+      await this.connection
+        .writer()(P)
+        .where({ scopeType, scopeId, ...(type !== undefined && { type }) })
+        .delete();
     } catch (error) {
       throw new DatabaseError({ error, name: "Delete approval policies in scope" });
+    }
+  }
+
+  async removeStepApprover(filter: TApproverSubjectFilter): Promise<void> {
+    if (!filter.userId && !filter.groupId) return;
+    try {
+      const knex = this.connection.writer();
+      const affected = (await whereSubject(
+        whereScopeType(
+          knex(P)
+            .where(`${P}.projectId`, filter.projectId)
+            .innerJoin(S, `${S}.policyId`, `${P}.id`)
+            .innerJoin(SA, `${SA}.policyStepId`, `${S}.id`),
+          filter
+        ),
+        SA,
+        filter
+      )
+        .distinct(`${P}.id`, `${P}.name`)
+        .select<{ id: string; name: string }[]>()) as { id: string; name: string }[];
+      if (!affected.length) return;
+
+      const stepIds = (
+        await knex(S)
+          .whereIn(
+            "policyId",
+            affected.map((policy) => policy.id)
+          )
+          .select<{ id: string }[]>("id")
+      ).map((step) => step.id);
+      if (!stepIds.length) return;
+
+      await whereSubject(knex(SA).whereIn("policyStepId", stepIds), SA, filter).delete();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete step approvers by subject" });
+    }
+  }
+
+  async removeBypasser(filter: TApproverSubjectFilter): Promise<void> {
+    if (!filter.userId && !filter.groupId) return;
+    try {
+      const knex = this.connection.writer();
+      const policyIds = (
+        await whereScopeType(knex(P).where(`${P}.projectId`, filter.projectId), filter).select<{ id: string }[]>(
+          `${P}.id`
+        )
+      ).map((policy) => policy.id);
+      if (!policyIds.length) return;
+
+      await whereSubject(knex(B).whereIn("policyId", policyIds), B, filter).delete();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete bypassers by subject" });
+    }
+  }
+
+  async removeUserStepApprovers({
+    projectIds,
+    userIds,
+    scopeTypes
+  }: TUserApproversInScopes & { projectIds: string[] }): Promise<void> {
+    if (!projectIds.length || !userIds.length || !scopeTypes.length) return;
+    try {
+      const knex = this.connection.writer();
+      const stepIds = knex(P)
+        .whereIn(`${P}.projectId`, projectIds)
+        .whereIn(`${P}.scopeType`, scopeTypes)
+        .innerJoin(S, `${S}.policyId`, `${P}.id`)
+        .select(`${S}.id`);
+      await knex(SA).whereIn("policyStepId", stepIds).whereIn("userId", userIds).delete();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete user step approvers in projects" });
+    }
+  }
+
+  async removeUserStepApproversInOrgs({
+    orgIds,
+    userIds,
+    scopeTypes
+  }: TUserApproversInScopes & { orgIds: string[] }): Promise<void> {
+    if (!orgIds.length || !userIds.length || !scopeTypes.length) return;
+    try {
+      const knex = this.connection.writer();
+      const stepIds = knex(P)
+        .whereIn(`${P}.projectId`, orgProjectIds(knex, orgIds))
+        .whereIn(`${P}.scopeType`, scopeTypes)
+        .innerJoin(S, `${S}.policyId`, `${P}.id`)
+        .select(`${S}.id`);
+      await knex(SA).whereIn("policyStepId", stepIds).whereIn("userId", userIds).delete();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete user step approvers in orgs" });
+    }
+  }
+
+  async removeUserBypassersInOrgs({
+    orgIds,
+    userIds,
+    scopeTypes
+  }: TUserApproversInScopes & { orgIds: string[] }): Promise<void> {
+    if (!orgIds.length || !userIds.length || !scopeTypes.length) return;
+    try {
+      const knex = this.connection.writer();
+      const policyIds = knex(P)
+        .whereIn("projectId", orgProjectIds(knex, orgIds))
+        .whereIn("scopeType", scopeTypes)
+        .select("id");
+      await knex(B).whereIn("policyId", policyIds).whereIn("userId", userIds).delete();
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Delete user bypassers in orgs" });
     }
   }
 }
