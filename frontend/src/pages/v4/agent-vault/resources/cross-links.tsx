@@ -6,11 +6,17 @@ import { Stack } from "@infisical/cipher/ui/layout";
 import { Link, useParams } from "@tanstack/react-router";
 
 import {
+  ProjectPermissionIdentityActions,
+  ProjectPermissionMemberActions,
+  ProjectPermissionSub
+} from "@app/context/ProjectPermissionContext/types";
+import {
   AgentVaultSessionScope,
   AgentVaultSessionSource,
   AgentVaultSessionStatus
 } from "@app/hooks/api/agentVault/enums";
 
+import { useProjectPermission } from "../../access/permissions";
 import { useV4Adapter } from "../../data/adapters";
 import { v4Path } from "../../links";
 import { actorName } from "../AgentVaultSessionsPage/sessions";
@@ -60,8 +66,14 @@ export const IdentityLink = ({ name, children }: { name: string; children?: Reac
     orgId?: string;
     projectId?: string;
   };
+  const { permission } = useProjectPermission(projectId);
   const page = ACCESS_PAGES[name];
-  if (!page) return <span>{children ?? name}</span>;
+  // Members can't open Access control, so for them a name stays plain text instead of leading to a locked page.
+  const canOpen =
+    page?.kind === "identity"
+      ? permission.can(ProjectPermissionIdentityActions.Read, ProjectPermissionSub.Identity)
+      : permission.can(ProjectPermissionMemberActions.Read, ProjectPermissionSub.Member);
+  if (!page || !canOpen) return <span>{children ?? name}</span>;
   const link =
     page.kind === "member"
       ? {

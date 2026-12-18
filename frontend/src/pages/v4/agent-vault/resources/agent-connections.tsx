@@ -37,11 +37,16 @@ import { Heading, Meta, Text } from "@infisical/cipher/ui/text";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 
 import type { TAgentVaultProjectService, TAgentVaultSkill } from "@app/hooks/api/agentVault/types";
+import {
+  ProjectPermissionAgentVaultSessionActions,
+  ProjectPermissionSub
+} from "@app/context/ProjectPermissionContext/types";
 
 import { saved, toast } from "../../access/toast";
 import { useV4Adapter } from "../../data/adapters";
 import { ProviderIcon } from "../../components/provider-icon";
 import { v4Path } from "../../links";
+import { useProjectPermission } from "../../access/permissions";
 import { ServicesField, SkillsField } from "../AgentVaultSessionsPage/create-session-sheet";
 import { AgentSetup } from "./agent-setup";
 import { McpGatewayConnectBody, useAgentVaultMcpEndpoints } from "./connect-app-button";
@@ -820,6 +825,11 @@ const ConnectionSheet = ({
   const [editing, setEditing] = useState(false);
   const resolved = useResolvedAccess(projectId, access);
   const chipLinks = useChipLinks(projectId, access);
+  const { permission } = useProjectPermission(projectId);
+  const canSeeSessions = permission.can(
+    ProjectPermissionAgentVaultSessionActions.ReadAny,
+    ProjectPermissionSub.AgentVaultSessions
+  );
   const serviceMediaOf = (serviceName: string) => {
     const service = resolved.services.find(({ name }) => name === serviceName);
     return service ? serviceMedia(service) : undefined;
@@ -885,6 +895,8 @@ const ConnectionSheet = ({
                   />
                 </Stack>
               </Stack>
+              {/* Sessions are an admin view; members see their connections and access only. */}
+              {canSeeSessions && (
               <Stack gap={8}>
                 <Inline gap={8} align="center" justify="between">
                   <Heading level={3} size="subsection">
@@ -943,6 +955,7 @@ const ConnectionSheet = ({
                   emptySessions
                 )}
               </Stack>
+              )}
             </Stack>
           </SheetBody>
           <SheetFooter>
