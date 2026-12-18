@@ -14,6 +14,10 @@ grants and break-glass. Read `src/domains/AGENTS.md` first; this file covers onl
 - Rules about what is allowed belong in the type's hooks (`assertCanSubmit`, `assertCanReview`, `canAccess`), not in
   the product's own service, or the product's API and the generic `/v1/approval-policies/<type>/...` endpoints stop
   agreeing.
+- The generic endpoints are `registerApprovalPolicyRouter` (`router/approval-policy-router.ts`). A type's schemas,
+  whether callers may open requests (`allowRequestCreation`), its request auth modes and the audit subject of a
+  request live in the products, so `server/routes/v1/approval-policy-router-config.ts` passes them in as
+  `TApprovalPolicyRouterConfig`; a new type adds its entry there.
 
 ## Grants
 
@@ -112,8 +116,8 @@ details builders, decision notifiers, the project membership check and the platf
 (`TApprovalSlackDecisionLegacyPorts`, `services/approval-policy/slack-decision-legacy-ports.ts`) still live outside
 the domain, reached through `registerLegacyPorts` (`services/approval-policy/approvals-legacy-ports.ts`), a declared
 exception to "a domain never takes legacy services". `start()` refuses to run without them. Audit events cross the
-module as `unknown`; `services/approval-policy/approvals-legacy-shapes.ts` names them again for the routes that log
-them. Don't widen the ports: new behavior goes into the domain.
+module as `unknown`; the generic router casts them to the Audit Log catalog's `TAuditLogEvent`, and
+`services/approval-policy/approvals-legacy-shapes.ts` names them again for the legacy routes that log them. Don't widen the ports: new behavior goes into the domain.
 
 ## Still outside the module
 

@@ -202,8 +202,9 @@ or adding a type. Current types: PAM access, certificate
 requests, certificate revocation, certificate deletion, code signing.
 
 A policy type plugs in through **one** extension point, a `TApprovalType`, constructed with its own dependencies
-and registered with `approvals.registerType` in `server/routes/index.ts`; that also gives it the generic `/v1/approval-policies/<type>/...` endpoints,
-which every type now uses for policy CRUD, requests, approve, reject and grant revocation. **Do not stand up a per-product approval service, request table, or review
+and registered with `approvals.registerType` in `server/routes/index.ts`; its schemas in
+`server/routes/v1/approval-policy-router-config.ts` give it the generic `/v1/approval-policies/<type>/...` endpoints
+(the domain's `ce/router/approval-policy-router.ts`), which every type now uses for policy CRUD, requests, approve, reject and grant revocation. **Do not stand up a per-product approval service, request table, or review
 endpoint**: secret access (`ee/services/access-approval-*`) and secret change
 (`ee/services/secret-change-policy/`, `ee/services/secret-change-request/`) approvals both run on this module and no
 longer read the legacy `access_approval_*` / `secret_approval_*` tables. The one exception is
@@ -244,7 +245,7 @@ list it in `SECRETS_MANAGEMENT_AUTO_APPROVAL_AVAILABILITY` (`ce/models/auto-appr
 hand so nothing new reaches secrets management by default. Secret change policies save `autoApproval` on create and
 update through `autoApprovalService.validateConfig` with `availability` set to that constant, which refuses anything
 it doesn't list, and their rule builder reads PAM's `GET /api/v1/approval-policies/secret-change/auto-approval/{catalog,options}`
-(project scope only), whose secret change handlers (`approval-policy-routers/index.ts`) call the secret change policy
+(project scope only), whose secret change handlers (`approval-policy-router-config.ts`) call the secret change policy
 service, which checks SecretApproval permissions and passes the same constant to `getCatalog` and `listOptions`. Those three also take the calling policy's `policyType`, and a
 condition whose `TAutoApprovalConstraint.policyTypes` leaves that type out is never offered or saved; PAM passes no
 availability, so set `policyTypes` on a condition only one product should offer (the Jira ticket's created before /

@@ -176,6 +176,15 @@ export {
   AutoApprovalSelectedSchema,
   AutoApprovalSiblingsSchema
 } from "./router/auto-approval-schemas";
+export { registerApprovalPolicyRouter } from "./router/approval-policy-router";
+export type {
+  TApprovalPolicyEndpointsConfig,
+  TApprovalPolicyRouterConfig,
+  TApprovalPolicyRouterServices,
+  TApprovalPolicyTypeRoutes,
+  TAutoApprovalEndpointHandlers,
+  TAutoApprovalEndpointsConfig
+} from "./router/approval-policy-router";
 export {
   getAutoApprovalSummary,
   getClosestFailedRule,

@@ -1,70 +1,46 @@
-import { FastifyRequest } from "fastify";
+import { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 
+import { RuleViolationError } from "@app/domains/lib/errors";
+import { PostHogEventTypes, TTelemetryRecorder } from "@app/domains/lib/telemetry";
 import {
-  AutoApprovalCatalogSchema,
-  AutoApprovalSelectedSchema,
-  AutoApprovalSiblingsSchema,
-  getAutoApprovalSummary,
-  TAutoApprovalService
-} from "@app/domains/platform/approvals/ce/module";
-import { EventType } from "@app/ee/services/audit-log/audit-log-types";
+  EventType,
+  type TAuditLogApprovalRequestSubject,
+  type TAuditLogEvent,
+  type TAuditLogRecorderService
+} from "@app/domains/platform/audit-log/ce/module";
 import { APPROVAL_POLICY_AUTO_APPROVAL } from "@app/lib/api-docs";
 import { ActorType, AuthMode } from "@app/lib/auth/actor-types";
-import { BadRequestError } from "@app/lib/errors";
-import { logger } from "@app/lib/logger";
 import { readLimit, writeLimit } from "@app/server/config/rateLimiter";
 import { auditSafeText } from "@app/server/lib/schemas";
 import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
+import { withRoutePrefix } from "@app/server/lib/with-route-prefix";
 import { isUserSessionAuth } from "@app/server/plugins/auth/inject-identity";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import {
-  ApprovalAuditAction,
-  ApprovalPolicyScope,
-  ApprovalPolicyType
-} from "@app/services/approval-policy/approval-policy-enums";
-import {
-  TApprovalPolicyInputs,
-  TCreatePolicyDTO,
-  TCreateRequestDTO,
-  TUpdatePolicyDTO
-} from "@app/services/approval-policy/approval-policy-types";
-import { getApprovalRequestSubjectMetadata } from "@app/services/approval-policy/approval-request-fns";
-import { asAuditEvent } from "@app/services/approval-policy/approvals-legacy-shapes";
-import {
-  CreateCertDeletionPolicySchema,
-  UpdateCertDeletionPolicySchema
-} from "@app/services/approval-policy/cert-deletion/cert-deletion-policy-schemas";
-import {
-  CreateCertRequestPolicySchema,
-  UpdateCertRequestPolicySchema
-} from "@app/services/approval-policy/cert-request/cert-request-policy-schemas";
-import {
-  CreateCertRevocationPolicySchema,
-  UpdateCertRevocationPolicySchema
-} from "@app/services/approval-policy/cert-revocation/cert-revocation-policy-schemas";
-import {
-  CreateCodeSigningPolicySchema,
-  UpdateCodeSigningPolicySchema
-} from "@app/services/approval-policy/code-signing/code-signing-policy-schemas";
-import {
-  CreatePamAccessPolicySchema,
-  UpdatePamAccessPolicySchema
-} from "@app/services/approval-policy/pam-access/pam-access-policy-schemas";
-import { PostHogEventTypes, TPostHogEvent } from "@app/services/telemetry/telemetry-types";
 
-type TCreatePolicySchema =
-  | typeof CreatePamAccessPolicySchema
-  | typeof CreateCertRequestPolicySchema
-  | typeof CreateCertRevocationPolicySchema
-  | typeof CreateCertDeletionPolicySchema
-  | typeof CreateCodeSigningPolicySchema;
-type TUpdatePolicySchema =
-  | typeof UpdatePamAccessPolicySchema
-  | typeof UpdateCertRequestPolicySchema
-  | typeof UpdateCertRevocationPolicySchema
-  | typeof UpdateCertDeletionPolicySchema
-  | typeof UpdateCodeSigningPolicySchema;
+import { getAutoApprovalSummary } from "../models/auto-approval-rules";
+import { ApprovalAuditAction, ApprovalPolicyScope, ApprovalPolicyType } from "../models/enums";
+import type { TApprovalAccessService } from "../services/access/service";
+import type { TAutoApprovalService } from "../services/auto-approval/service";
+import type { TApprovalDecisionService } from "../services/decisions/service";
+import type { TApprovalGrantService } from "../services/grants/service";
+import type { TApprovalPolicyService, TCreatePolicyInput, TUpdatePolicyInput } from "../services/policies/service";
+import type { TApprovalRequestService, TCreateRequestInput } from "../services/requests/service";
+import {
+  AutoApprovalCatalogSchema,
+  AutoApprovalSelectedSchema,
+  AutoApprovalSiblingsSchema
+} from "./auto-approval-schemas";
+
+export type TApprovalPolicyRouterServices = {
+  approvalPolicyService: TApprovalPolicyService;
+  approvalRequestService: TApprovalRequestService;
+  approvalDecisionService: TApprovalDecisionService;
+  approvalGrantService: TApprovalGrantService;
+  approvalAccessService: TApprovalAccessService;
+  auditLogRecorderService: TAuditLogRecorderService;
+  telemetry: TTelemetryRecorder;
+};
 
 const PKI_APPROVAL_POLICY_TYPES = new Set<ApprovalPolicyType>([
   ApprovalPolicyType.CertRequest,
@@ -94,6 +70,43 @@ export type TAutoApprovalEndpointHandlers = {
   ) => ReturnType<TAutoApprovalService["listOptions"]>;
 };
 
+export type TAutoApprovalEndpointsConfig = {
+  scopeSchema?: z.ZodType<ApprovalPolicyScope>;
+  handlers?: TAutoApprovalEndpointHandlers;
+};
+
+export type TApprovalPolicyEndpointsConfig = {
+  createPolicySchema: z.ZodType<unknown>;
+  updatePolicySchema: z.ZodType<unknown>;
+  policyResponseSchema: z.ZodObject<z.ZodRawShape>;
+  createRequestSchema?: z.ZodType<Omit<TCreateRequestInput, "requesterName" | "requesterEmail" | "machineIdentityId">>;
+  requestResponseSchema: z.ZodObject<z.ZodRawShape>;
+  grantResponseSchema: z.ZodObject<z.ZodRawShape>;
+  inputsSchema: z.ZodType<unknown>;
+  checkPolicyMatchResponseSchema: z.ZodObject<z.ZodRawShape>;
+  // Whether callers may open an approval request directly. Policy types whose requests are
+  // only ever created server-side, as part of the flow being gated, must leave this off.
+  allowRequestCreation?: boolean;
+  // Auth modes the request actions accept. Policy administration stays JWT-only regardless; a type
+  // whose requests are raised and reviewed by delegated tokens widens this.
+  requestAuthModes?: AuthMode[];
+};
+
+// A type gets either the whole set of endpoints or, when its policies live elsewhere, only the auto-approval lookups.
+export type TApprovalPolicyTypeRoutes =
+  | { endpoints: "all"; config: TApprovalPolicyEndpointsConfig }
+  | { endpoints: "auto-approval"; config: TAutoApprovalEndpointsConfig };
+
+// The per-type schemas and the subject of a request's audit event belong to the products, which the module can't
+// import, so the mount site passes them in.
+export type TApprovalPolicyRouterConfig = {
+  types: Partial<Record<ApprovalPolicyType, TApprovalPolicyTypeRoutes>>;
+  getRequestSubjectMetadata: (request: { type: string; requestData: unknown }) => TAuditLogApprovalRequestSubject;
+};
+
+// buildAuditEvent returns unknown because the type that builds the event lives outside the module.
+const asAuditEvent = (event: unknown) => event as TAuditLogEvent | null;
+
 const refineAutoApprovalScopeId = ({ scope, id }: { scope: ApprovalPolicyScope; id: string }, ctx: z.RefinementCtx) => {
   if (scope !== ApprovalPolicyScope.Project && !z.string().uuid().safeParse(id).success) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["id"], message: `Invalid ${scope} ID` });
@@ -102,22 +115,19 @@ const refineAutoApprovalScopeId = ({ scope, id }: { scope: ApprovalPolicyScope; 
 
 // A type whose policies aren't on these endpoints (secret change) passes its own handlers, so its product
 // service keeps deciding who may read the catalog and which checks it offers.
-export const registerAutoApprovalEndpoints = ({
-  server,
-  policyType,
-  scopeSchema = z.nativeEnum(ApprovalPolicyScope),
-  handlers = {
-    getCatalog: ({ scope, scopeId }, actor) =>
-      server.services.approvals.approvalPolicyService.getAutoApprovalCatalog(policyType, scope, scopeId, actor),
-    listOptions: (query, actor) =>
-      server.services.approvals.approvalPolicyService.listAutoApprovalOptions(policyType, query, actor)
-  }
-}: {
-  server: FastifyZodProvider;
-  policyType: ApprovalPolicyType;
-  scopeSchema?: z.ZodType<ApprovalPolicyScope>;
-  handlers?: TAutoApprovalEndpointHandlers;
-}) => {
+const registerAutoApprovalEndpoints = (
+  server: FastifyZodProvider,
+  services: TApprovalPolicyRouterServices,
+  policyType: ApprovalPolicyType,
+  {
+    scopeSchema = z.nativeEnum(ApprovalPolicyScope),
+    handlers = {
+      getCatalog: ({ scope, scopeId }, actor) =>
+        services.approvalPolicyService.getAutoApprovalCatalog(policyType, scope, scopeId, actor),
+      listOptions: (query, actor) => services.approvalPolicyService.listAutoApprovalOptions(policyType, query, actor)
+    }
+  }: TAutoApprovalEndpointsConfig = {}
+) => {
   server.route({
     method: "GET",
     url: "/auto-approval/catalog",
@@ -184,45 +194,24 @@ export const registerAutoApprovalEndpoints = ({
   });
 };
 
-export const registerApprovalPolicyEndpoints = ({
-  server,
-  policyType,
-  createPolicySchema,
-  updatePolicySchema,
-  policyResponseSchema,
-  createRequestSchema,
-  requestResponseSchema,
-  grantResponseSchema,
-  inputsSchema,
-  checkPolicyMatchResponseSchema,
-  allowRequestCreation = true,
-  requestAuthModes = [AuthMode.JWT]
-}: {
-  server: FastifyZodProvider;
-  policyType: ApprovalPolicyType;
-  createPolicySchema: TCreatePolicySchema;
-  updatePolicySchema: TUpdatePolicySchema;
-  policyResponseSchema: z.ZodObject<z.ZodRawShape>;
-  createRequestSchema?: z.ZodType<TCreateRequestDTO>;
-  requestResponseSchema: z.ZodObject<z.ZodRawShape>;
-  grantResponseSchema: z.ZodObject<z.ZodRawShape>;
-  inputsSchema: z.ZodType<TApprovalPolicyInputs>;
-  checkPolicyMatchResponseSchema: z.ZodObject<z.ZodRawShape>;
-  // Whether callers may open an approval request directly. Policy types whose requests are
-  // only ever created server-side, as part of the flow being gated, must leave this off.
-  allowRequestCreation?: boolean;
-  // Auth modes the request actions accept. Policy administration stays JWT-only regardless; a type
-  // whose requests are raised and reviewed by delegated tokens widens this.
-  requestAuthModes?: AuthMode[];
-}) => {
-  const sendTelemetry = async (event: TPostHogEvent) => {
-    try {
-      await server.services.telemetry.sendPostHogEvents(event);
-    } catch (err) {
-      logger.error(err, `Failed to send ${policyType} approval telemetry`);
-    }
-  };
-
+const registerApprovalPolicyEndpoints = (
+  server: FastifyZodProvider,
+  services: TApprovalPolicyRouterServices,
+  policyType: ApprovalPolicyType,
+  getRequestSubjectMetadata: TApprovalPolicyRouterConfig["getRequestSubjectMetadata"],
+  {
+    createPolicySchema,
+    updatePolicySchema,
+    policyResponseSchema,
+    createRequestSchema,
+    requestResponseSchema,
+    grantResponseSchema,
+    inputsSchema,
+    checkPolicyMatchResponseSchema,
+    allowRequestCreation = true,
+    requestAuthModes = [AuthMode.JWT]
+  }: TApprovalPolicyEndpointsConfig
+) => {
   // Policies
   server.route({
     method: "POST",
@@ -242,15 +231,13 @@ export const registerApprovalPolicyEndpoints = ({
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const { policy } = await server.services.approvals.approvalPolicyService.create(
+      const { policy } = await services.approvalPolicyService.create(
         policyType,
-        req.body as TCreatePolicyDTO,
+        req.body as TCreatePolicyInput,
         req.actor
       );
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await services.auditLogRecorderService.record(req.actor, {
         projectId: policy.projectId,
         event: {
           type: EventType.APPROVAL_POLICY_CREATE,
@@ -262,9 +249,8 @@ export const registerApprovalPolicyEndpoints = ({
       });
 
       if (PKI_APPROVAL_POLICY_TYPES.has(policyType)) {
-        await sendTelemetry({
+        services.telemetry.record(req, {
           event: PostHogEventTypes.PkiApprovalPolicyCreated,
-          distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
             policyType,
@@ -299,16 +285,14 @@ export const registerApprovalPolicyEndpoints = ({
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const { policies, projectId } = await server.services.approvals.approvalPolicyService.list(
+      const { policies, projectId } = await services.approvalPolicyService.list(
         policyType,
         req.query.scope,
         req.query.id,
         req.actor
       );
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await services.auditLogRecorderService.record(req.actor, {
         projectId,
         event: {
           type: EventType.APPROVAL_POLICY_LIST,
@@ -343,15 +327,9 @@ export const registerApprovalPolicyEndpoints = ({
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const { policy } = await server.services.approvals.approvalPolicyService.getById(
-        req.params.policyId,
-        req.actor,
-        policyType
-      );
+      const { policy } = await services.approvalPolicyService.getById(req.params.policyId, req.actor, policyType);
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await services.auditLogRecorderService.record(req.actor, {
         projectId: policy.projectId,
         event: {
           type: EventType.APPROVAL_POLICY_GET,
@@ -388,16 +366,14 @@ export const registerApprovalPolicyEndpoints = ({
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const { policy } = await server.services.approvals.approvalPolicyService.updateById(
+      const { policy } = await services.approvalPolicyService.updateById(
         req.params.policyId,
-        req.body as TUpdatePolicyDTO,
+        req.body as TUpdatePolicyInput,
         req.actor,
         policyType
       );
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await services.auditLogRecorderService.record(req.actor, {
         projectId: policy.projectId,
         event: {
           type: EventType.APPROVAL_POLICY_UPDATE,
@@ -410,9 +386,8 @@ export const registerApprovalPolicyEndpoints = ({
       });
 
       if (PKI_APPROVAL_POLICY_TYPES.has(policyType)) {
-        await sendTelemetry({
+        services.telemetry.record(req, {
           event: PostHogEventTypes.PkiApprovalPolicyUpdated,
-          distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
             policyType,
@@ -446,15 +421,13 @@ export const registerApprovalPolicyEndpoints = ({
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const { policyId, projectId } = await server.services.approvals.approvalPolicyService.deleteById(
+      const { policyId, projectId } = await services.approvalPolicyService.deleteById(
         req.params.policyId,
         req.actor,
         policyType
       );
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await services.auditLogRecorderService.record(req.actor, {
         projectId,
         event: {
           type: EventType.APPROVAL_POLICY_DELETE,
@@ -466,9 +439,8 @@ export const registerApprovalPolicyEndpoints = ({
       });
 
       if (PKI_APPROVAL_POLICY_TYPES.has(policyType)) {
-        await sendTelemetry({
+        services.telemetry.record(req, {
           event: PostHogEventTypes.PkiApprovalPolicyDeleted,
-          distinctId: getTelemetryDistinctId(req),
           organizationId: req.actor.orgId,
           properties: {
             policyType,
@@ -483,7 +455,7 @@ export const registerApprovalPolicyEndpoints = ({
   });
 
   if (allowRequestCreation) {
-    registerAutoApprovalEndpoints({ server, policyType });
+    registerAutoApprovalEndpoints(server, services, policyType);
   }
 
   // Requests
@@ -508,16 +480,14 @@ export const registerApprovalPolicyEndpoints = ({
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const { requests, projectId } = await server.services.approvals.approvalRequestService.listRequests(
+      const { requests, projectId } = await services.approvalRequestService.listRequests(
         policyType,
         req.query.scope,
         req.query.id,
         req.actor
       );
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await services.auditLogRecorderService.record(req.actor, {
         projectId,
         event: {
           type: EventType.APPROVAL_REQUEST_LIST,
@@ -567,10 +537,10 @@ export const registerApprovalPolicyEndpoints = ({
           requesterEmail = "";
           machineIdentityId = req.auth.identityId;
         } else {
-          throw new BadRequestError({ message: "Unsupported auth mode for approval requests." });
+          throw new RuleViolationError({ message: "Unsupported auth mode for approval requests." });
         }
 
-        const { request, grantId } = await server.services.approvals.approvalRequestService.createRequest(
+        const { request, grantId } = await services.approvalRequestService.createRequest(
           policyType,
           {
             requesterName,
@@ -581,12 +551,10 @@ export const registerApprovalPolicyEndpoints = ({
           req.actor
         );
 
-        await server.services.auditLog.createAuditLog({
-          ...req.auditLogInfo,
-          orgId: req.actor.orgId,
+        await services.auditLogRecorderService.record(req.actor, {
           projectId: request.projectId,
           event: asAuditEvent(
-            await server.services.approvals.approvalAccessService.buildAuditEvent({
+            await services.approvalAccessService.buildAuditEvent({
               action: ApprovalAuditAction.RequestCreated,
               request,
               actorId: req.actor.id
@@ -600,7 +568,7 @@ export const registerApprovalPolicyEndpoints = ({
               requesterEmail: request.requesterEmail,
               justification: req.body.justification || undefined,
               requestDuration: req.body.requestDuration || "infinite",
-              ...getApprovalRequestSubjectMetadata(request)
+              ...getRequestSubjectMetadata(request)
             }
           }
         });
@@ -609,13 +577,11 @@ export const registerApprovalPolicyEndpoints = ({
           ? getAutoApprovalSummary(request.autoApprovalEvidence)
           : null;
         if (autoApprovalSummary) {
-          await server.services.auditLog.createAuditLog({
-            ...req.auditLogInfo,
+          await services.auditLogRecorderService.record(req.actor, {
             actor: { type: ActorType.PLATFORM, metadata: {} },
-            orgId: req.actor.orgId,
             projectId: request.projectId,
             event: asAuditEvent(
-              await server.services.approvals.approvalAccessService.buildAuditEvent({
+              await services.approvalAccessService.buildAuditEvent({
                 action: ApprovalAuditAction.RequestAutoApproved,
                 request,
                 grantId,
@@ -629,16 +595,15 @@ export const registerApprovalPolicyEndpoints = ({
                 requesterName: request.requesterName,
                 requesterEmail: request.requesterEmail,
                 ...autoApprovalSummary,
-                ...getApprovalRequestSubjectMetadata(request)
+                ...getRequestSubjectMetadata(request)
               }
             }
           });
         }
 
         if (PKI_APPROVAL_POLICY_TYPES.has(policyType)) {
-          await sendTelemetry({
+          services.telemetry.record(req, {
             event: PostHogEventTypes.PkiApprovalRequestCreated,
-            distinctId: getTelemetryDistinctId(req),
             organizationId: req.actor.orgId,
             properties: {
               policyType,
@@ -673,14 +638,9 @@ export const registerApprovalPolicyEndpoints = ({
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const { request } = await server.services.approvals.approvalRequestService.getRequestById(
-        req.params.requestId,
-        req.actor
-      );
+      const { request } = await services.approvalRequestService.getRequestById(req.params.requestId, req.actor);
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await services.auditLogRecorderService.record(req.actor, {
         projectId: request.projectId,
         event: {
           type: EventType.APPROVAL_REQUEST_GET,
@@ -690,7 +650,7 @@ export const registerApprovalPolicyEndpoints = ({
             requesterName: request.requesterName,
             requesterEmail: request.requesterEmail,
             status: request.status,
-            ...getApprovalRequestSubjectMetadata(request)
+            ...getRequestSubjectMetadata(request)
           }
         }
       });
@@ -722,19 +682,17 @@ export const registerApprovalPolicyEndpoints = ({
     },
     onRequest: verifyAuth(requestAuthModes),
     handler: async (req) => {
-      const { request } = await server.services.approvals.approvalDecisionService.approveRequest(
+      const { request } = await services.approvalDecisionService.approveRequest(
         req.params.requestId,
         req.body,
         req.actor,
         policyType
       );
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await services.auditLogRecorderService.record(req.actor, {
         projectId: request.projectId,
         event: asAuditEvent(
-          await server.services.approvals.approvalAccessService.buildAuditEvent({
+          await services.approvalAccessService.buildAuditEvent({
             action: ApprovalAuditAction.RequestReviewed,
             request,
             actorId: req.actor.id,
@@ -748,18 +706,18 @@ export const registerApprovalPolicyEndpoints = ({
             requesterName: request.requesterName,
             requesterEmail: request.requesterEmail,
             comment: req.body.comment,
-            ...getApprovalRequestSubjectMetadata(request)
+            ...getRequestSubjectMetadata(request)
           }
         }
       });
 
-      const telemetry = await server.services.approvals.approvalAccessService.buildTelemetryEvent({
+      const telemetry = await services.approvalAccessService.buildTelemetryEvent({
         action: ApprovalAuditAction.RequestReviewed,
         request,
         distinctId: getTelemetryDistinctId(req),
         decision: "approved"
       });
-      if (telemetry) await sendTelemetry({ ...telemetry, distinctId: getTelemetryDistinctId(req) } as TPostHogEvent);
+      if (telemetry) services.telemetry.record(req, telemetry);
 
       return { request };
     }
@@ -788,19 +746,17 @@ export const registerApprovalPolicyEndpoints = ({
     },
     onRequest: verifyAuth(requestAuthModes),
     handler: async (req) => {
-      const { request, bypassMetadata } = await server.services.approvals.approvalDecisionService.approveRequest(
+      const { request, bypassMetadata } = await services.approvalDecisionService.approveRequest(
         req.params.requestId,
         req.body,
         req.actor,
         policyType
       );
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await services.auditLogRecorderService.record(req.actor, {
         projectId: request.projectId,
         event: asAuditEvent(
-          await server.services.approvals.approvalAccessService.buildAuditEvent({
+          await services.approvalAccessService.buildAuditEvent({
             action: ApprovalAuditAction.RequestBypassed,
             request,
             grantId: bypassMetadata?.grantId,
@@ -815,18 +771,18 @@ export const registerApprovalPolicyEndpoints = ({
             requesterName: request.requesterName,
             requesterEmail: request.requesterEmail,
             comment: req.body.bypassReason,
-            ...getApprovalRequestSubjectMetadata(request)
+            ...getRequestSubjectMetadata(request)
           }
         }
       });
 
-      const telemetry = await server.services.approvals.approvalAccessService.buildTelemetryEvent({
+      const telemetry = await services.approvalAccessService.buildTelemetryEvent({
         action: ApprovalAuditAction.RequestBypassed,
         request,
         distinctId: getTelemetryDistinctId(req),
         decision: "approved"
       });
-      if (telemetry) await sendTelemetry({ ...telemetry, distinctId: getTelemetryDistinctId(req) } as TPostHogEvent);
+      if (telemetry) services.telemetry.record(req, telemetry);
 
       return { request };
     }
@@ -855,19 +811,17 @@ export const registerApprovalPolicyEndpoints = ({
     },
     onRequest: verifyAuth(requestAuthModes),
     handler: async (req) => {
-      const { request } = await server.services.approvals.approvalDecisionService.rejectRequest(
+      const { request } = await services.approvalDecisionService.rejectRequest(
         req.params.requestId,
         req.body,
         req.actor,
         policyType
       );
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await services.auditLogRecorderService.record(req.actor, {
         projectId: request.projectId,
         event: asAuditEvent(
-          await server.services.approvals.approvalAccessService.buildAuditEvent({
+          await services.approvalAccessService.buildAuditEvent({
             action: ApprovalAuditAction.RequestReviewed,
             request,
             actorId: req.actor.id,
@@ -881,18 +835,18 @@ export const registerApprovalPolicyEndpoints = ({
             requesterName: request.requesterName,
             requesterEmail: request.requesterEmail,
             comment: req.body.comment,
-            ...getApprovalRequestSubjectMetadata(request)
+            ...getRequestSubjectMetadata(request)
           }
         }
       });
 
-      const telemetry = await server.services.approvals.approvalAccessService.buildTelemetryEvent({
+      const telemetry = await services.approvalAccessService.buildTelemetryEvent({
         action: ApprovalAuditAction.RequestReviewed,
         request,
         distinctId: getTelemetryDistinctId(req),
         decision: "rejected"
       });
-      if (telemetry) await sendTelemetry({ ...telemetry, distinctId: getTelemetryDistinctId(req) } as TPostHogEvent);
+      if (telemetry) services.telemetry.record(req, telemetry);
 
       return { request };
     }
@@ -918,14 +872,9 @@ export const registerApprovalPolicyEndpoints = ({
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const { request } = await server.services.approvals.approvalRequestService.cancelRequest(
-        req.params.requestId,
-        req.actor
-      );
+      const { request } = await services.approvalRequestService.cancelRequest(req.params.requestId, req.actor);
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await services.auditLogRecorderService.record(req.actor, {
         projectId: request.projectId,
         event: {
           type: EventType.APPROVAL_REQUEST_CANCEL,
@@ -934,7 +883,7 @@ export const registerApprovalPolicyEndpoints = ({
             approvalRequestId: request.id,
             requesterName: request.requesterName,
             requesterEmail: request.requesterEmail,
-            ...getApprovalRequestSubjectMetadata(request)
+            ...getRequestSubjectMetadata(request)
           }
         }
       });
@@ -965,16 +914,14 @@ export const registerApprovalPolicyEndpoints = ({
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const { grants, projectId } = await server.services.approvals.approvalGrantService.listGrants(
+      const { grants, projectId } = await services.approvalGrantService.listGrants(
         policyType,
         req.query.scope,
         req.query.id,
         req.actor
       );
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await services.auditLogRecorderService.record(req.actor, {
         projectId,
         event: {
           type: EventType.APPROVAL_REQUEST_GRANT_LIST,
@@ -1009,14 +956,9 @@ export const registerApprovalPolicyEndpoints = ({
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN, AuthMode.OAUTH]),
     handler: async (req) => {
-      const { grant } = await server.services.approvals.approvalGrantService.getGrantById(
-        req.params.grantId,
-        req.actor
-      );
+      const { grant } = await services.approvalGrantService.getGrantById(req.params.grantId, req.actor);
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await services.auditLogRecorderService.record(req.actor, {
         projectId: grant.projectId,
         event: {
           type: EventType.APPROVAL_REQUEST_GRANT_GET,
@@ -1055,20 +997,18 @@ export const registerApprovalPolicyEndpoints = ({
     },
     onRequest: verifyAuth(requestAuthModes),
     handler: async (req) => {
-      const { grant, request } = await server.services.approvals.approvalGrantService.revokeGrant(
+      const { grant, request } = await services.approvalGrantService.revokeGrant(
         req.params.grantId,
         req.body,
         req.actor,
         policyType
       );
 
-      await server.services.auditLog.createAuditLog({
-        ...req.auditLogInfo,
-        orgId: req.actor.orgId,
+      await services.auditLogRecorderService.record(req.actor, {
         projectId: grant.projectId,
         event: (request &&
           asAuditEvent(
-            await server.services.approvals.approvalAccessService.buildAuditEvent({
+            await services.approvalAccessService.buildAuditEvent({
               action: ApprovalAuditAction.GrantRevoked,
               request,
               grantId: grant.id,
@@ -1085,12 +1025,12 @@ export const registerApprovalPolicyEndpoints = ({
       });
 
       if (request) {
-        const telemetry = await server.services.approvals.approvalAccessService.buildTelemetryEvent({
+        const telemetry = await services.approvalAccessService.buildTelemetryEvent({
           action: ApprovalAuditAction.GrantRevoked,
           request,
           distinctId: getTelemetryDistinctId(req)
         });
-        if (telemetry) await sendTelemetry({ ...telemetry, distinctId: getTelemetryDistinctId(req) } as TPostHogEvent);
+        if (telemetry) services.telemetry.record(req, telemetry);
       }
 
       return { grant };
@@ -1116,13 +1056,34 @@ export const registerApprovalPolicyEndpoints = ({
     },
     onRequest: verifyAuth([AuthMode.JWT, AuthMode.IDENTITY_ACCESS_TOKEN]),
     handler: async (req) => {
-      const result = await server.services.approvals.approvalAccessService.checkPolicyMatch(
+      const result = await services.approvalAccessService.checkPolicyMatch(
         policyType,
-        req.body,
+        req.body as { projectId: string; inputs: unknown },
         req.actor
       );
 
       return result;
     }
   });
+};
+
+export const registerApprovalPolicyRouter = async (
+  server: FastifyInstance,
+  services: TApprovalPolicyRouterServices,
+  { types, getRequestSubjectMetadata }: TApprovalPolicyRouterConfig
+) => {
+  for (const [type, routes] of Object.entries(types)) {
+    const typeServer = withRoutePrefix(server, `/${type}`);
+    if (routes.endpoints === "all") {
+      registerApprovalPolicyEndpoints(
+        typeServer,
+        services,
+        type as ApprovalPolicyType,
+        getRequestSubjectMetadata,
+        routes.config
+      );
+    } else {
+      registerAutoApprovalEndpoints(typeServer, services, type as ApprovalPolicyType, routes.config);
+    }
+  }
 };
