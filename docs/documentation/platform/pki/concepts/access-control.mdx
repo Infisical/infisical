@@ -10,20 +10,51 @@ Certificate Management uses a layered access model that separates infrastructure
 
 | Role | What they can do |
 |------|------------------|
-| **Product Admin** | Full control: create and manage CAs, Policies, Profiles, Applications, and Signers. Assign members to Applications and Signers. |
-| **Product Member** | Operate within the Applications and Signers they're assigned to. |
+| **Product Admin** | Create CAs, Policies, Profiles, Applications, and Signers. Assign members to Applications and Signers, and assign roles on CAs, Policies, and Profiles. |
+| **Product Member** | View every CA, Policy, and Profile, and change the ones they hold a [role](#ca-policy-and-profile-access) on. Operate within the Applications and Signers they're assigned to. |
 
-**Product Admins** manage the shared infrastructure that all teams use:
+**Product Admins** set up the shared infrastructure that all teams use:
 
-- Certificate Authorities (internal and external)
-- Certificate Policies
-- Certificate Profiles
+- Creating Certificate Authorities (internal and external)
+- Creating Certificate Policies
+- Creating Certificate Profiles
 - Creating Applications and assigning members
 - Creating Signers and assigning members
 
 **Product Members** are assigned to specific Applications and Signers by Product Admins. They operate within those assigned resources.
 
 This separation means teams can issue certificates and sign code without needing access to the underlying CAs or policies.
+
+## CA, policy, and profile access
+
+Every Certificate Management member can view every [Certificate Authority](/documentation/platform/pki/ca/overview), [certificate policy](/documentation/platform/pki/settings/policies), and [certificate profile](/documentation/platform/pki/settings/profiles). To change one, you need one of two roles on that item:
+
+| Role | What they can do |
+|------|------------------|
+| **Operator** | Edit the item, and use a CA or policy in a certificate profile. On an internal CA, also renew the CA certificate, regenerate its CRL, sign intermediate CSRs, and cross-sign it. On a profile, also reveal its ACME EAB secret. |
+| **Admin** | Everything an Operator can do, plus delete the item and manage who has access to it. On a CA, also turn delete protection on or off. |
+
+Some actions involve more than one item, so you need the Operator or Admin role on each of them:
+
+- To sign an intermediate CA with a parent CA in Infisical, you need a role on both the intermediate CA and the parent CA.
+- To create a certificate profile, you need a role on the CA and the policy the profile uses.
+
+Whoever creates a CA, policy, or profile becomes its Admin. Each item must keep at least one Admin with an active Certificate Management role, so you can't remove or demote the last one.
+
+Product Admins don't get the Operator or Admin role on an item automatically. To change an item, a Product Admin selects **Get admin access** on it to become its Admin.
+
+### Grant access to a CA, policy, or profile
+
+Users, machine identities, and groups can hold the Operator or Admin role on an item, as long as they have an active Certificate Management role. The item's Admins and any Product Admin can grant them:
+
+<Steps>
+  <Step>
+    Open the CA, policy, or profile and select **Manage access** on its **Access** card. For an external CA, select **Manage access** in the CA's options menu on the **Certificate Authorities** page.
+  </Step>
+  <Step>
+    Choose the user, machine identity, or group, pick **Operator** or **Admin**, and select **Add**.
+  </Step>
+</Steps>
 
 ## Application access
 
@@ -52,5 +83,6 @@ Product Admins create Signers and assign members. Assigned members can then use 
 This model follows the [principle of least privilege](https://en.wikipedia.org/wiki/Principle_of_least_privilege):
 
 - Product admins set up infrastructure once
+- Only the members assigned to a CA, policy, or profile can change it
 - Teams operate within their assigned Applications and Signers
 - No one has more access than they need
