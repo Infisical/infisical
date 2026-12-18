@@ -87,7 +87,7 @@ const createService = ({
   projectAccess = "member" as "member" | "none"
 } = {}) => {
   const cancelledAt = new Date("2026-01-02T00:00:00.000Z");
-  const cancelPendingRequest = vi
+  const cancelRequest = vi
     .fn()
     .mockResolvedValue(
       stillPending ? { ...pendingRequest, status: ApprovalRequestStatus.Cancelled, updatedAt: cancelledAt } : null
@@ -116,12 +116,11 @@ const createService = ({
     },
     secretAccessApprovalPolicyDAL: { findSecretAccessPolicies },
     secretsPermissionService: { getSecretsPermission },
-    delegatedApprovalService: { findRequest: vi.fn().mockResolvedValue(delegated) },
-    approvalLifecycleService: { cancelPendingRequest },
+    delegatedApprovalService: { findRequest: vi.fn().mockResolvedValue(delegated), cancelRequest },
     approvalDecisionService: { approveRequest, rejectRequest }
   } as never);
 
-  return { service, cancelPendingRequest, approveRequest, rejectRequest, findSecretAccessPolicies };
+  return { service, cancelRequest, approveRequest, rejectRequest, findSecretAccessPolicies };
 };
 
 const cancelAs = (service: ReturnType<typeof createService>["service"], actorId: string) =>
@@ -132,11 +131,11 @@ const cancelAs = (service: ReturnType<typeof createService>["service"], actorId:
 
 describe("secretAccessApprovalRequestService.cancelAccessRequest", () => {
   test("lets the requester cancel their own pending delegated request", async () => {
-    const { service, cancelPendingRequest } = createService();
+    const { service, cancelRequest } = createService();
 
     const result = await cancelAs(service, "requester");
 
-    expect(cancelPendingRequest).toHaveBeenCalledWith("req-1");
+    expect(cancelRequest).toHaveBeenCalledWith("req-1");
     expect(result.projectId).toBe("project-1");
     expect(result.request).toMatchObject({
       id: "req-1",
@@ -147,27 +146,27 @@ describe("secretAccessApprovalRequestService.cancelAccessRequest", () => {
   });
 
   test("lets a user who can edit approval policies cancel someone else's request", async () => {
-    const { service, cancelPendingRequest } = createService({ permission: canEditPolicies });
+    const { service, cancelRequest } = createService({ permission: canEditPolicies });
 
     await cancelAs(service, "policy-admin");
 
-    expect(cancelPendingRequest).toHaveBeenCalledWith("req-1");
+    expect(cancelRequest).toHaveBeenCalledWith("req-1");
   });
 
   test("refuses someone else's request when the actor cannot edit approval policies", async () => {
-    const { service, cancelPendingRequest } = createService();
+    const { service, cancelRequest } = createService();
 
     await expect(cancelAs(service, "bystander")).rejects.toBeInstanceOf(PermissionDeniedError);
-    expect(cancelPendingRequest).not.toHaveBeenCalled();
+    expect(cancelRequest).not.toHaveBeenCalled();
   });
 
   test("refuses a request that is not reviewed in an external approval system", async () => {
-    const { service, cancelPendingRequest } = createService({ delegated: null });
+    const { service, cancelRequest } = createService({ delegated: null });
 
     await expect(cancelAs(service, "requester")).rejects.toThrow(
       "Access request with ID 'req-1' is not reviewed in an external approval system. Reject it instead."
     );
-    expect(cancelPendingRequest).not.toHaveBeenCalled();
+    expect(cancelRequest).not.toHaveBeenCalled();
   });
 
   test("refuses a request that was closed before the lock was taken", async () => {

@@ -406,7 +406,8 @@ export class ApprovalsModule {
       transactionRunner,
       stores,
       deps.connectionAccessService,
-      deps.eventEmitterService
+      deps.eventEmitterService,
+      this.approvalLifecycleService
     );
     this.delegatedApprovalCallbackService = new DelegatedApprovalCallbackService(
       transactionRunner,

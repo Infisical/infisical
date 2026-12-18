@@ -102,7 +102,7 @@ export type TSecretAccessApprovalRequestServiceFactoryDep = {
   >;
   delegatedApprovalService: Pick<
     TDelegatedApprovalService,
-    "within" | "findRequest" | "listRequests" | "retryDispatch"
+    "within" | "findRequest" | "listRequests" | "retryDispatch" | "cancelRequest"
   >;
   smtpService: Pick<TSmtpService, "sendMail">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
@@ -117,5 +117,5 @@ export type TSecretAccessApprovalRequestServiceFactoryDep = {
   approvalRequestService: Pick<TApprovalRequestService, "within">;
   approvalDecisionService: Pick<TApprovalDecisionService, "approveRequest" | "rejectRequest">;
   approvalGrantService: Pick<TApprovalGrantService, "within">;
-  approvalLifecycleService: Pick<TApprovalLifecycleService, "expireRequestIfOverdue" | "cancelPendingRequest">;
+  approvalLifecycleService: Pick<TApprovalLifecycleService, "expireRequestIfOverdue">;
 };

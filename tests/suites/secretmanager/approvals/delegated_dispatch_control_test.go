@@ -74,8 +74,7 @@ func TestDelegatedAccessRequest_CancelDispatch(t *testing.T) {
 
 	t.Run("should cancel a request ServiceNow holds and free the policy for editing when the requester cancels", func(t *testing.T) {
 		t.Parallel()
-		spec.Why(t, "The legacy access request list reports a cancelled request as rejected, and cancelling "+
-			"leaves the ServiceNow row as it was.")
+		spec.Why(t, "The legacy access request list reports every cancelled request as rejected.")
 
 		// Setup
 		req := newWaitingDelegatedRequest(t)
@@ -87,7 +86,12 @@ func TestDelegatedAccessRequest_CancelDispatch(t *testing.T) {
 		// Assert
 		require.NoError(t, err)
 		require.Equalf(t, http.StatusOK, res.StatusCode(), "cancelling: %s", apierr.Body(res.Body))
-		require.Equal(t, delegatedState{status: "rejected", delegated: "waiting_approval"}, req.current(t))
+		require.Equal(t, delegatedState{
+			status:    "rejected",
+			delegated: "failed",
+			reason:    "This request was cancelled in Infisical, so a decision made in ServiceNow no longer applies.",
+		}, req.current(t))
+		require.Equal(t, http.StatusForbidden, req.callback(t, req.record.CallbackToken))
 		require.Equal(t, http.StatusOK, req.renamePolicy(t))
 		require.Equal(t, "renamed", accessPolicyName(t, req.proj, req.policyID))
 	})
@@ -108,7 +112,7 @@ func TestDelegatedAccessRequest_CancelDispatch(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, http.StatusBadRequest, res.StatusCode())
 		require.Equal(t, "Only pending requests can be cancelled", apierr.Message(res.Body))
-		require.Equal(t, delegatedState{status: "rejected", delegated: "waiting_approval"}, req.current(t))
+		require.Equal(t, "failed", req.current(t).delegated)
 	})
 
 	t.Run("should refuse a member who cannot edit approval policies cancelling another user's request and keep it pending", func(t *testing.T) {

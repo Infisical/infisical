@@ -309,6 +309,56 @@ describe("DelegatedApprovalService.retryDispatch", () => {
   });
 });
 
+describe("DelegatedApprovalService.cancelRequest", () => {
+  test.each([
+    ["pending dispatch", async () => {}],
+    ["failed dispatch", failDispatch],
+    [
+      "waiting for approval",
+      async (approvals: Awaited<ReturnType<typeof setup>>) => {
+        await approvals.stores.delegatedApprovalRequestStore.apply(
+          approvals.delegatedRequest.id,
+          DelegatedRequestTransition.deliver("snow-1")
+        );
+      }
+    ]
+  ])("cancels a request that is %s and closes its delegated row", async (_, arrange) => {
+    // Setup
+    const approvals = await setup();
+    await arrange(approvals);
+
+    // Action
+    const cancelled = await approvals.service.cancelRequest(approvals.approvalRequest.id);
+
+    // Assert
+    expect(cancelled?.status).toBe(ApprovalRequestStatus.Cancelled);
+    expect((await approvals.readApproval(approvals.approvalRequest.id))?.status).toBe(ApprovalRequestStatus.Cancelled);
+    const delegated = await approvals.readDelegated(approvals.delegatedRequest.id);
+    expect([delegated?.status, delegated?.details.statusReason]).toEqual([
+      DelegatedApprovalRequestStatus.Failed,
+      "This request was cancelled in Infisical, so a decision made in ServiceNow no longer applies."
+    ]);
+  });
+
+  test("leaves a request that is no longer pending as it was", async () => {
+    // Setup
+    const approvals = await setup();
+    await approvals.stores.delegatedApprovalRequestStore.apply(
+      approvals.delegatedRequest.id,
+      DelegatedRequestTransition.deliver("snow-1")
+    );
+    await approvals.service.cancelRequest(approvals.approvalRequest.id);
+    const before = await approvals.readDelegated(approvals.delegatedRequest.id);
+
+    // Action
+    const cancelled = await approvals.service.cancelRequest(approvals.approvalRequest.id);
+
+    // Assert
+    expect(cancelled).toBeNull();
+    expect(await approvals.readDelegated(approvals.delegatedRequest.id)).toEqual(before);
+  });
+});
+
 describe("DelegatedApprovalService.assertPlanAllowsPolicyEdit", () => {
   test("refuses the edit when the org's plan lacks enterprise app connections", async () => {
     // Setup

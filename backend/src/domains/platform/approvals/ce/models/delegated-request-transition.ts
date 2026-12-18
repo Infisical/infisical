@@ -92,6 +92,16 @@ export class DelegatedRequestTransition {
     });
   }
 
+  // Someone cancelled the request in Infisical, so a callback the delegated approval system sends later is refused.
+  // Conditional on the status the canceller read, since dispatch moves the row without locking the approval request.
+  static cancel(from: DelegatedApprovalRequestStatus, reason: string) {
+    return new DelegatedRequestTransition({
+      expected: { status: from },
+      columns: { status: DelegatedApprovalRequestStatus.Failed, decisionReadRequestedAt: null },
+      details: { statusReason: toStatusReason(reason) }
+    });
+  }
+
   static decide(isApproved: boolean) {
     return new DelegatedRequestTransition({
       expected: { status: DelegatedApprovalRequestStatus.WaitingApproval },

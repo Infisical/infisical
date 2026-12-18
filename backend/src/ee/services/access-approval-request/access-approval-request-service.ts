@@ -932,7 +932,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
     }
 
     const auditDetails = await $describeRequestForAudit(request);
-    const cancelled = request.policyId ? await approvalLifecycleService.cancelPendingRequest(requestId) : null;
+    const cancelled = request.policyId ? await delegatedApprovalService.cancelRequest(requestId) : null;
     if (!cancelled) throw new BadRequestError({ message: "Only pending requests can be cancelled" });
 
     return {

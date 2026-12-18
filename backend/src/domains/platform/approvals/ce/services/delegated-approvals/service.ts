@@ -11,10 +11,12 @@ import {
 } from "@app/domains/platform/app-connections/ce/module";
 import type { TEventEmitterService } from "@app/domains/platform/events/ce/module";
 
+import { TApprovalRequestRecord } from "../../models/approval-request";
 import { DelegatedApprovalPolicy, TDelegatedApprovalPolicyRecord } from "../../models/delegated-approval-policy";
 import { DelegatedApprovalRequest, TDelegatedApprovalRequestRecord } from "../../models/delegated-approval-request";
 import { DelegatedApprovalPolicyType } from "../../models/delegated-enums";
 import { DelegatedRequestTransition } from "../../models/delegated-request-transition";
+import { ApprovalRequestStatus } from "../../models/enums";
 import { TApprovalRequestView, TApprovalsStores } from "../dependencies";
 import { TApprovalsPoolStores } from "../helpers/approval-context";
 import {
@@ -27,6 +29,7 @@ import {
   TDelegatedApprovalListItem
 } from "../helpers/delegated-approval";
 import { delegatedApprovalDispatchRequested } from "../helpers/delegated-approval-events";
+import type { TApprovalLifecycleService } from "../lifecycle/service";
 
 export type TDelegatedApprovalPolicyInput = {
   type: DelegatedApprovalPolicyType;
@@ -77,7 +80,12 @@ export type TDelegatedApprovalService = {
     delegatedRequest: TDelegatedApprovalRequestRecord;
     delegatedPolicy: TDelegatedApprovalPolicyRecord;
   }>;
+  // Cancels a pending request and closes its delegated row, so the delegated approval system's later decision is
+  // refused. The caller checks who may cancel. Null when the request is gone or no longer pending.
+  cancelRequest(requestId: string): Promise<TApprovalRequestRecord | null>;
 };
+
+const DELEGATED_CANCEL_ATTEMPTS = 3;
 
 const RETRY_DISPATCH_BLOCKER_MESSAGES: Record<DelegatedApprovalRequestBlocker, string> = {
   [DelegatedApprovalRequestBlocker.Missing]: "Only pending requests can be sent again",
@@ -95,7 +103,8 @@ export class DelegatedApprovalService implements TDelegatedApprovalService {
       TConnectionAccessService,
       "connectForProject" | "within" | "assertProviderOnPlan"
     >,
-    private readonly eventEmitterService: Pick<TEventEmitterService, "within">
+    private readonly eventEmitterService: Pick<TEventEmitterService, "within">,
+    private readonly approvalLifecycleService: Pick<TApprovalLifecycleService, "within">
   ) {}
 
   within(tx: TTransaction): TDelegatedApprovalTransaction {
@@ -235,6 +244,35 @@ export class DelegatedApprovalService implements TDelegatedApprovalService {
     });
 
     return { delegatedRequest: resent, delegatedPolicy: delegatedPolicy.toJSON() };
+  }
+
+  cancelRequest(requestId: string) {
+    return this.transactionRunner.run(async ({ stores, tx }) => {
+      const lifecycle = this.approvalLifecycleService.within(tx);
+      const locked = await lifecycle.lockRequest(requestId);
+      if (locked?.status !== ApprovalRequestStatus.Pending) return null;
+
+      // Dispatch can move the row between the read and the write, so a lost write reads the row again.
+      for (let attempt = 0; attempt < DELEGATED_CANCEL_ATTEMPTS; attempt += 1) {
+        // eslint-disable-next-line no-await-in-loop
+        const delegated = await stores.delegatedApprovalRequestStore.findByRequestId(requestId, {
+          readFrom: ReadFrom.Primary
+        });
+        if (!delegated || delegated.isFinal) break;
+        // eslint-disable-next-line no-await-in-loop
+        const cancelled = await stores.delegatedApprovalRequestStore.apply(
+          delegated.id,
+          DelegatedRequestTransition.cancel(
+            delegated.status,
+            `This request was cancelled in Infisical, so a decision made in ${DELEGATED_APPROVAL_NAME_MAP[delegated.providerType]} no longer applies.`
+          )
+        );
+        if (cancelled) break;
+      }
+
+      await lifecycle.closePendingRequest(requestId, ApprovalRequestStatus.Cancelled);
+      return lifecycle.lockRequest(requestId);
+    });
   }
 
   // The approval policy must exist and be a type a delegated approval system may review, and the connection must be

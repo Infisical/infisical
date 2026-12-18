@@ -319,7 +319,8 @@ can never close a request the user resent, and concurrent resends call the provi
 events for one request stay serial. A second event for a request that was already delivered is marked delivered
 without calling the provider. A delegated request has
 no Infisical approvers, so `POST /api/v1/access-approvals/requests/:requestId/cancel-delegated-dispatch` is the only way to close
-one from Infisical: the requester, or anyone who can edit the policy, sets it `cancelled`, which is also how a
+one from Infisical: the requester, or anyone who can edit the policy, sets it `cancelled` and its delegated row
+`failed` (`delegatedApprovalService.cancelRequest`), so a later callback is refused, which is also how a
 policy blocked by pending requests is freed for editing. Every provider implements `TDelegatedApprovalProvider` against the same
 `TDelegatedApprovalDispatchInput` and registers in `DELEGATED_APPROVAL_PROVIDER_MAP`
 (`delegated-approval/providers/<name>/`); a new policy type adds an arm to `TDelegatedApprovalDispatchDetails` and a
