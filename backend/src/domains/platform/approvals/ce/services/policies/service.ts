@@ -2,7 +2,7 @@ import { EntityNotFoundError, PermissionDeniedError, RuleViolationError } from "
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 import { DatabaseError } from "@app/lib/errors";
 
-import { ApprovalPolicy, TCreateApprovalPolicyInput } from "../../models/approval-policy";
+import { ApprovalPolicy, TCreateApprovalPolicyInput, TStepCheckOptions } from "../../models/approval-policy";
 import { ApproverIdentity } from "../../models/approver-identity";
 import {
   ApprovalPolicyScope,
@@ -55,7 +55,7 @@ export type TScopeConfiguration = {
 };
 
 export type TApprovalPolicyTransaction = {
-  createScopePolicy(input: TCreateApprovalPolicyInput): Promise<TApprovalPolicyView>;
+  createScopePolicy(input: TCreateApprovalPolicyInput, options?: TStepCheckOptions): Promise<TApprovalPolicyView>;
   // Reads through the caller's transaction, without a lock.
   findPolicy(policyId: string): Promise<TApprovalPolicyView | null>;
   // Takes a share lock that a policy update waits out, for a request checked against the policy as it stands.
@@ -63,7 +63,7 @@ export type TApprovalPolicyTransaction = {
   // Takes the row lock an update holds; false when the policy is gone.
   lockForUpdate(policyId: string): Promise<boolean>;
   // Changes only what the caller passes.
-  changePolicy(policyId: string, changes: TPolicyChangesInput): Promise<void>;
+  changePolicy(policyId: string, changes: TPolicyChangesInput, options?: TStepCheckOptions): Promise<void>;
 };
 
 export type TPolicyChangesInput = {
@@ -229,9 +229,9 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
   within(tx: TTransaction): TApprovalPolicyTransaction {
     const runner = this.transactionRunner.within(tx);
     return {
-      createScopePolicy: (input) =>
+      createScopePolicy: (input, options) =>
         runner.run(async ({ stores }) =>
-          (await stores.approvalPolicyStore.create(ApprovalPolicy.create(input))).toJSON()
+          (await stores.approvalPolicyStore.create(ApprovalPolicy.create(input, options))).toJSON()
         ),
       findPolicy: (policyId) =>
         runner.run(
@@ -243,7 +243,11 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
         ),
       lockForUpdate: (policyId) =>
         runner.run(async ({ stores }) => Boolean(await stores.approvalPolicyStore.findByIdForUpdate(policyId))),
-      changePolicy: (policyId, { name, enforcementLevel, bypassForMachineIdentities, constraints, steps, bypassers }) =>
+      changePolicy: (
+        policyId,
+        { name, enforcementLevel, bypassForMachineIdentities, constraints, steps, bypassers },
+        options
+      ) =>
         runner.run(async ({ stores }) => {
           const policy = await stores.approvalPolicyStore.findByIdForUpdate(policyId);
           if (!policy) throw new EntityNotFoundError({ message: "Policy not found" });
@@ -251,7 +255,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
           if (enforcementLevel !== undefined) policy.changeEnforcement(enforcementLevel);
           if (bypassForMachineIdentities !== undefined) policy.changeMachineIdentityBypass(bypassForMachineIdentities);
           if (constraints !== undefined) policy.changeConstraints(constraints);
-          if (steps !== undefined) policy.changeSteps(steps);
+          if (steps !== undefined) policy.changeSteps(steps, options);
           if (bypassers !== undefined) policy.changeBypassers(bypassers);
           await stores.approvalPolicyStore.save(policy);
         })

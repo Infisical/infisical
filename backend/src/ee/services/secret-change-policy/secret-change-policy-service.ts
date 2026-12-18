@@ -176,27 +176,30 @@ export const secretChangePolicyServiceFactory = ({
         tx
       );
 
-      const doc = await approvalPolicyService.within(sealKnexTransaction(tx)).createScopePolicy({
-        projectId,
-        organizationId: actor.org.id,
-        type: ApprovalPolicyType.SecretChange,
-        name,
-        enforcementLevel: toPolicyEnforcementLevel(enforcementLevel),
-        bypassForMachineIdentities,
-        conditions: [],
-        constraints: { allowedSelfApprovals, enforceOnSecretImports },
-        scopeType: null,
-        scopeId: null,
-        steps: [
-          {
-            name: null,
-            requiredApprovals: approvals,
-            notifyApprovers: false,
-            approvers: toPolicyApprovers(userApproverIds, groupApprovers)
-          }
-        ],
-        bypassers: toPolicyApprovers(bypasserUserIds, groupBypassers)
-      });
+      const doc = await approvalPolicyService.within(sealKnexTransaction(tx)).createScopePolicy(
+        {
+          projectId,
+          organizationId: actor.org.id,
+          type: ApprovalPolicyType.SecretChange,
+          name,
+          enforcementLevel: toPolicyEnforcementLevel(enforcementLevel),
+          bypassForMachineIdentities,
+          conditions: [],
+          constraints: { allowedSelfApprovals, enforceOnSecretImports },
+          scopeType: null,
+          scopeId: null,
+          steps: [
+            {
+              name: null,
+              requiredApprovals: approvals,
+              notifyApprovers: false,
+              approvers: toPolicyApprovers(userApproverIds, groupApprovers)
+            }
+          ],
+          bypassers: toPolicyApprovers(bypasserUserIds, groupBypassers)
+        },
+        { skipCompletionCheck: true }
+      );
 
       await approvalPolicySecretEnvironmentDAL.insertMany(
         envs.map((env) => ({ policyId: doc.id, envId: env.id, secretPath })),

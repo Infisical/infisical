@@ -57,6 +57,15 @@ describe("ApprovalPolicy", () => {
       );
     });
 
+    test("should save steps that can't complete when the caller skips the check", () => {
+      const steps = [{ name: null, requiredApprovals: 2, notifyApprovers: false, approvers: [user("a"), user("a")] }];
+
+      const created = ApprovalPolicy.create(createInput({ steps }), { skipCompletionCheck: true });
+      created.changeSteps([{ ...steps[0], approvers: [] }], { skipCompletionCheck: true });
+
+      expect(created.steps.map((step) => step.approvers)).toEqual([[]]);
+    });
+
     test("should not count a step that names a group", () => {
       const policy = ApprovalPolicy.create(
         createInput({ steps: [{ name: null, requiredApprovals: 5, notifyApprovers: false, approvers: [group("g")] }] })
