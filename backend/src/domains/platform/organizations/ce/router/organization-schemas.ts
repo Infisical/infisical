@@ -33,7 +33,6 @@ export const sanitizedOrganizationSchema = OrganizationsSchema.pick({
   allowCrossProjectSecretSharing: true,
   requireGatewayPools: true,
   mcpEnabled: true,
-  secretClassificationEnabled: true,
   rootOrgId: true,
   parentOrgId: true,
   secretShareBrandConfig: true

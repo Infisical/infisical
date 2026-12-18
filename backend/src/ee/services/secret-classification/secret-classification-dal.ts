@@ -8,42 +8,28 @@ const WRITE_CHUNK_SIZE = 1000;
 export type TSecretClassificationDALFactory = ReturnType<typeof secretClassificationDALFactory>;
 
 export const secretClassificationDALFactory = (db: TDbClient) => {
-  // The join drops secrets deleted while their type waited to be saved, and secrets of organizations that have
-  // classification off. A sub-organization follows its root organization's choice, and `isEnabledByDefault` decides
-  // for root organizations that never chose.
-  const upsertTypes = async (rows: { secretId: string; type: string }[], isEnabledByDefault: boolean) => {
+  // A secret deleted while its type waited to be saved is skipped, since the foreign key would refuse it. One deleted
+  // between the lookup and the insert fails the flush, and the next flush retries without it.
+  const upsertTypes = async (rows: { secretId: string; type: string }[]) => {
     try {
       for (const chunk of chunkArray(rows, WRITE_CHUNK_SIZE)) {
         // eslint-disable-next-line no-await-in-loop
-        await db.raw(
-          `
-          INSERT INTO ?? ("secretId", "type")
-          SELECT input."secretId", input."type"
-          FROM unnest(?::uuid[], ?::text[]) AS input("secretId", "type")
-          JOIN ?? secret ON secret."id" = input."secretId"
-          JOIN ?? folder ON folder."id" = secret."folderId"
-          JOIN ?? environment ON environment."id" = folder."envId"
-          JOIN ?? project ON project."id" = environment."projectId"
-          JOIN ?? organization ON organization."id" = project."orgId"
-          JOIN ?? root ON root."id" = COALESCE(organization."rootOrgId", organization."id")
-          WHERE COALESCE(root."secretClassificationEnabled", ?)
-          ON CONFLICT ("secretId") DO UPDATE SET "type" = excluded."type"
-          WHERE ??."type" IS DISTINCT FROM excluded."type"
-          `,
-          [
-            TableName.SecretClassification,
-            chunk.map((row) => row.secretId),
-            chunk.map((row) => row.type),
-            TableName.SecretV2,
-            TableName.SecretFolder,
-            TableName.Environment,
-            TableName.Project,
-            TableName.Organization,
-            TableName.Organization,
-            isEnabledByDefault,
-            TableName.SecretClassification
-          ]
-        );
+        const existingSecrets = await db(TableName.SecretV2)
+          .whereIn(
+            "id",
+            chunk.map((row) => row.secretId)
+          )
+          .select("id");
+        const existing = new Set(existingSecrets.map((secret) => secret.id));
+        const liveRows = chunk.filter((row) => existing.has(row.secretId));
+        if (liveRows.length) {
+          // eslint-disable-next-line no-await-in-loop
+          await db(TableName.SecretClassification)
+            .insert(liveRows)
+            .onConflict("secretId")
+            .merge(["type"])
+            .where(`${TableName.SecretClassification}.type`, "<>", db.raw("excluded.??", ["type"]));
+        }
       }
     } catch (error) {
       throw new DatabaseError({ error, name: "Upsert secret classifications" });
@@ -61,25 +47,5 @@ export const secretClassificationDALFactory = (db: TDbClient) => {
     }
   };
 
-  const deleteByRootOrgId = async (rootOrgId: string) => {
-    try {
-      await db(TableName.SecretClassification)
-        .whereIn("secretId", (query) => {
-          void query
-            .from(TableName.SecretV2)
-            .join(TableName.SecretFolder, `${TableName.SecretV2}.folderId`, `${TableName.SecretFolder}.id`)
-            .join(TableName.Environment, `${TableName.SecretFolder}.envId`, `${TableName.Environment}.id`)
-            .join(TableName.Project, `${TableName.Environment}.projectId`, `${TableName.Project}.id`)
-            .join(TableName.Organization, `${TableName.Project}.orgId`, `${TableName.Organization}.id`)
-            .where(`${TableName.Organization}.id`, rootOrgId)
-            .orWhere(`${TableName.Organization}.rootOrgId`, rootOrgId)
-            .select(`${TableName.SecretV2}.id`);
-        })
-        .delete();
-    } catch (error) {
-      throw new DatabaseError({ error, name: "Delete organization secret classifications" });
-    }
-  };
-
-  return { upsertTypes, deleteBySecretIds, deleteByRootOrgId };
+  return { upsertTypes, deleteBySecretIds };
 };

@@ -1,9 +1,8 @@
 import RE2 from "re2";
 import { describe, expect, test } from "vitest";
 
-import { BETTERLEAKS_RULES } from "./betterleaks-rules";
+import { CLASSIFICATION_RULES } from "./classification-rules";
 import { classifySecretValue } from "./index";
-import { INFISICAL_RULES } from "./infisical-rules";
 
 const GCP_SERVICE_ACCOUNT = JSON.stringify({
   type: "service_account",
@@ -23,7 +22,7 @@ const STRIPE_KEY = fake("sk_", "live_", "4eC39HqLyjWDarjtT1zdp7dc");
 
 describe("classifySecretValue", () => {
   test("should compile every rule", () => {
-    [...INFISICAL_RULES, ...BETTERLEAKS_RULES].forEach((rule) => {
+    CLASSIFICATION_RULES.forEach((rule) => {
       expect(() => new RE2(rule.regex), rule.id).not.toThrow();
       expect(rule.keywords.length, rule.id).toBeGreaterThan(0);
     });

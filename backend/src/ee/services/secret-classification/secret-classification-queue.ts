@@ -45,6 +45,8 @@ export const secretClassificationQueueServiceFactory = ({
     secrets: { id: string; value?: string | null }[],
     { clearUnmatched }: { clearUnmatched: boolean }
   ) => {
+    if (!getConfig().isSecretClassificationEnabled) return;
+
     let gateKey: string | undefined;
     try {
       const classified = secrets.flatMap(({ id, value }): TClassifiedSecret[] => {
@@ -103,7 +105,7 @@ export const secretClassificationQueueServiceFactory = ({
     const cleared: string[] = [];
     typeBySecretId.forEach((type, secretId) => (type ? typed.push({ secretId, type }) : cleared.push(secretId)));
 
-    await secretClassificationDAL.upsertTypes(typed, getConfig().isCloud);
+    await secretClassificationDAL.upsertTypes(typed);
     await secretClassificationDAL.deleteBySecretIds(cleared);
     await keyStore.streamTrim(KeyStorePrefixes.SecretClassificationStream, lastId, true);
     logger.info(
@@ -134,7 +136,7 @@ export const secretClassificationQueueServiceFactory = ({
       pattern: "* * * * *",
       runHashTtlS: 60 * 60,
       handlerTimeoutMs: FLUSH_TIMEOUT_MS,
-      enabled: !getConfig().isSecondaryInstance,
+      enabled: getConfig().isSecretClassificationEnabled && !getConfig().isSecondaryInstance,
       handler: $consumeStream
     });
   };

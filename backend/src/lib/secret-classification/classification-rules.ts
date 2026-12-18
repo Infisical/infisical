@@ -1,12 +1,32 @@
-/*! Rules copied from betterleaks' default configuration, as shipped in the Infisical CLI:
+/*! Most rules are copied from betterleaks' default configuration, as shipped in the Infisical CLI:
   https://github.com/Infisical/cli/blob/d99d81d6a4a3ebe3d78cd8472d656aa095645b7f/detect/config/betterleaks.toml
   MIT License. Copyright (c) 2026 Zachary Rice */
 
 import { TSecretClassificationRule } from "./secret-classification-types";
 
-// Only the rules that recognize a credential from its value alone: high confidence, no variable name or file path
-// needed, a keyword the value itself contains, and not an identifier that is no secret by itself. `entropy` is the rule's own false positive floor.
-export const BETTERLEAKS_RULES: TSecretClassificationRule[] = [
+// A connection string counts only when it carries a password, in the URL's user info or as a parameter.
+const connectionString = (id: string, scheme: string, keyword = id): TSecretClassificationRule => ({
+  id: `${id}-connection-string`,
+  regex: `^(?:jdbc:)?${scheme}://(?:[^\\s:@/]*:[^\\s@/]+@\\S+|\\S+[?&;]password=[^\\s&;]+\\S*)$`,
+  keywords: [keyword]
+});
+
+// Every rule recognizes a credential from its value alone. From betterleaks we take only the rules with high
+// confidence, no variable name or file path needed, a keyword the value itself contains, and not an identifier that
+// is no secret by itself. `entropy` is the rule's own false positive floor.
+export const CLASSIFICATION_RULES: TSecretClassificationRule[] = [
+  // Not in betterleaks.
+  connectionString("postgres", "postgres(?:ql)?"),
+  connectionString("mysql", "mysql"),
+  connectionString("mssql", "sqlserver", "sqlserver"),
+  connectionString("redis", "rediss?"),
+  connectionString("clickhouse", "clickhouse"),
+  {
+    id: "oracle-connection-string",
+    regex: "^jdbc:oracle:thin:[^\\s/@]+/[^\\s@]+@\\S+$",
+    keywords: ["jdbc:oracle"]
+  },
+  { id: "fireworks-api-key", regex: "^fw_[A-Za-z0-9]{20,}$", keywords: ["fw_"], entropy: 3 },
   {
     id: "1password-secret-key",
     regex: "\\bA3-[A-Z0-9]{6}-(?:(?:[A-Z0-9]{11})|(?:[A-Z0-9]{6}-[A-Z0-9]{5}))-[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}\\b",

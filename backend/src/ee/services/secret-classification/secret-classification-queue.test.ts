@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { secretClassificationQueueServiceFactory } from "./secret-classification-queue";
 
+const config = vi.hoisted(() => ({ isSecretClassificationEnabled: true, isSecondaryInstance: false }));
+
 vi.mock("@app/lib/config/env", () => ({
-  getConfig: () => ({ isCloud: false, isSecondaryInstance: false })
+  getConfig: () => config
 }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
@@ -64,6 +66,7 @@ const buildQueue = () => {
 describe("secretClassificationQueue", () => {
   let harness: ReturnType<typeof buildQueue>;
   beforeEach(() => {
+    config.isSecretClassificationEnabled = true;
     harness = buildQueue();
   });
 
@@ -109,5 +112,13 @@ describe("secretClassificationQueue", () => {
     await harness.queue.record([{ id: "a", value: STRIPE_KEY }], { clearUnmatched: true });
 
     expect(harness.stream.join()).not.toContain(STRIPE_KEY);
+  });
+
+  test("should record nothing when classification is off for the instance", async () => {
+    config.isSecretClassificationEnabled = false;
+
+    await harness.queue.record([{ id: "a", value: STRIPE_KEY }], { clearUnmatched: true });
+
+    expect(harness.stream).toEqual([]);
   });
 });

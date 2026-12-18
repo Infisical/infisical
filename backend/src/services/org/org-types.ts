@@ -56,7 +56,6 @@ export type TUpdateOrgDTO = {
     allowCrossProjectSecretSharing: boolean;
     requireGatewayPools: boolean;
     mcpEnabled: boolean;
-    secretClassificationEnabled: boolean;
     secretShareBrandConfig: TSecretShareBrandConfig;
   }>;
   orgId: string;

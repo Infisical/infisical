@@ -590,12 +590,6 @@ export const registerOrgRouter = async (server: FastifyZodProvider) => {
           .describe(
             "Require resources in the organization to connect through a gateway pool instead of an individual gateway"
           ),
-        secretClassificationEnabled: z
-          .boolean()
-          .optional()
-          .describe(
-            "Detect the type of credential each secret holds from its value. Only the type is stored. Disabling it deletes the types stored for the organization"
-          ),
         mcpEnabled: z.boolean().optional().describe(ORGANIZATIONS.UPDATE.mcpEnabled),
         secretShareBrandConfig: z
           .object({

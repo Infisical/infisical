@@ -1,7 +1,6 @@
 import RE2 from "re2";
 
-import { BETTERLEAKS_RULES } from "./betterleaks-rules";
-import { INFISICAL_RULES } from "./infisical-rules";
+import { CLASSIFICATION_RULES } from "./classification-rules";
 import { TSecretClassificationRule } from "./secret-classification-types";
 
 const MAX_VALUE_LENGTH = 1000;
@@ -10,7 +9,7 @@ const TEST_KEY_PREFIXES = ["sk_test_", "rk_test_"];
 let compiledRules: (Omit<TSecretClassificationRule, "regex"> & { pattern: RE2 })[] | undefined;
 
 const getRules = () => {
-  compiledRules ??= [...INFISICAL_RULES, ...BETTERLEAKS_RULES].map(({ regex, ...rule }) => ({
+  compiledRules ??= CLASSIFICATION_RULES.map(({ regex, ...rule }) => ({
     ...rule,
     pattern: new RE2(regex)
   }));

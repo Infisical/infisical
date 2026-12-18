@@ -13,22 +13,9 @@ export async function up(knex: Knex): Promise<void> {
     });
     await createOnUpdateTrigger(knex, TableName.SecretClassification);
   }
-
-  if (!(await knex.schema.hasColumn(TableName.Organization, "secretClassificationEnabled"))) {
-    await knex.schema.table(TableName.Organization, (t) => {
-      // Null means the instance default: on for Infisical Cloud, off when self-hosted.
-      t.boolean("secretClassificationEnabled").nullable();
-    });
-  }
 }
 
 export async function down(knex: Knex): Promise<void> {
-  if (await knex.schema.hasColumn(TableName.Organization, "secretClassificationEnabled")) {
-    await knex.schema.table(TableName.Organization, (t) => {
-      t.dropColumn("secretClassificationEnabled");
-    });
-  }
-
   await dropOnUpdateTrigger(knex, TableName.SecretClassification);
   await knex.schema.dropTableIfExists(TableName.SecretClassification);
 }

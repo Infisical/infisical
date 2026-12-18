@@ -1326,8 +1326,7 @@ export const registerRoutes = async (
     auditLogService,
     certificatePolicyDAL,
     pamSessionDAL,
-    gatewayConnectionService,
-    secretClassificationDAL
+    gatewayConnectionService
   });
 
   const subOrgService = subOrgServiceFactory({

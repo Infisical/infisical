@@ -526,7 +526,6 @@ export interface OrgUpdateEvent {
     scannerProductEnabled?: boolean;
     shareSecretsProductEnabled?: boolean;
     mcpEnabled?: boolean;
-    secretClassificationEnabled?: boolean;
   };
 }
 

@@ -53948,9 +53948,6 @@ type UpdateOrganizationJSONBody struct {
 	ScannerProductEnabled *bool `json:"scannerProductEnabled,omitempty"`
 	ScimEnabled           *bool `json:"scimEnabled,omitempty"`
 
-	// SecretClassificationEnabled Detect the type of credential each secret holds from its value. Only the type is stored. Disabling it deletes the types stored for the organization
-	SecretClassificationEnabled *bool `json:"secretClassificationEnabled,omitempty"`
-
 	// SecretShareBrandConfig Custom branding configuration for secret sharing pages
 	SecretShareBrandConfig *struct {
 		PrimaryColor   *UpdateOrganizationJSONBody_SecretShareBrandConfig_PrimaryColor   `json:"primaryColor,omitempty"`
@@ -110368,7 +110365,6 @@ type ListAdminOrganizationsResponse struct {
 			RootOrgId                   *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled       *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                 *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig      interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled       *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled  *bool               `json:"shareSecretsProductEnabled,omitempty"`
@@ -110433,7 +110429,6 @@ type DeleteAdminOrganizationResponse struct {
 			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled           *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`
@@ -132010,7 +132005,6 @@ type ListOrganizationsResponse struct {
 			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled           *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`
@@ -132133,7 +132127,6 @@ type ListAccessibleOrganizationsWithSubOrgsResponse struct {
 			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled           *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`
@@ -132835,7 +132828,6 @@ type GetOrganizationByIdResponse struct {
 			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled           *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`
@@ -132889,7 +132881,6 @@ type UpdateOrganizationResponse struct {
 			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled           *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`
@@ -148853,7 +148844,6 @@ type CreateOrganizationResponse struct {
 			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled           *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`
@@ -148911,7 +148901,6 @@ type UpgradePrivilegeSystemResponse struct {
 			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled           *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`
@@ -149011,7 +149000,6 @@ type DeleteOrganizationResponse struct {
 			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled           *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`
@@ -151423,7 +151411,6 @@ type ListUserOrganizationsResponse struct {
 			RootOrgId                             *openapi_types.UUID `json:"rootOrgId,omitempty"`
 			ScannerProductEnabled                 *bool               `json:"scannerProductEnabled,omitempty"`
 			ScimEnabled                           *bool               `json:"scimEnabled,omitempty"`
-			SecretClassificationEnabled           *bool               `json:"secretClassificationEnabled,omitempty"`
 			SecretShareBrandConfig                interface{}         `json:"secretShareBrandConfig,omitempty"`
 			SecretsProductEnabled                 *bool               `json:"secretsProductEnabled,omitempty"`
 			ShareSecretsProductEnabled            *bool               `json:"shareSecretsProductEnabled,omitempty"`
