@@ -12,6 +12,8 @@ const GATEWAY_CONNECT_TIMEOUT_MS = 30_000;
 // The gateway connects to the resource and checks it before it answers, which can take a login timeout
 const GATEWAY_READY_TIMEOUT_MS = 90_000;
 const WS_HIGH_WATER_MARK = 1024 * 1024;
+// Far more browser input than the gateway can owe while it is reading, so past it the gateway has stopped
+const MAX_PENDING_GATEWAY_BYTES = 8 * 1024 * 1024;
 const FRAME_HEADER_BYTES = 4;
 
 export const encodeFrame = (payload: string): Buffer => {
@@ -102,6 +104,13 @@ export const handleGatewayWebAccessSession = async (
   const forwardToGateway = (payload: string) => {
     if (closedHere || !tunnel.writable) return;
     tunnel.write(encodeFrame(payload));
+    if (tunnel.writableLength > MAX_PENDING_GATEWAY_BYTES) {
+      logger.warn(
+        `The gateway stopped reading a web access session's messages, so it is ending [sessionId=${sessionId}]`
+      );
+      // Not teardown(): the session is lost, and the close handler tells the browser so
+      tunnel.destroy();
+    }
   };
 
   return new Promise<TSessionHandlerResult>((resolve, reject) => {

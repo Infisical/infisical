@@ -40,6 +40,8 @@ type TFakeGateway = {
   received: () => string[];
   send: (msg: unknown) => void;
   sendRaw: (bytes: Buffer) => void;
+  stopReading: () => void;
+  startReading: () => void;
   close: () => void;
   connected: Promise<void>;
 };
@@ -70,6 +72,8 @@ const startFakeGateway = async (): Promise<TFakeGateway> => {
     received: () => frames,
     send: (msg) => conn?.write(encodeFrame(JSON.stringify(msg))),
     sendRaw: (bytes) => conn?.write(bytes),
+    stopReading: () => conn?.pause(),
+    startReading: () => conn?.resume(),
     close: () => conn?.end(),
     connected
   };
@@ -171,6 +175,30 @@ describe("handleGatewayWebAccessSession", () => {
     expect((JSON.parse(socket.sent[1]) as { rows: { big: string }[] }).rows[0].big).toHaveLength(big.length);
 
     await result.cleanup();
+  });
+
+  test("a gateway that stops reading the browser's messages ends the session", async () => {
+    const gateway = await startFakeGateway();
+    const { ctx, socket, sessionEnds, onCleanup } = buildContext(gateway.port);
+    const session = handleGatewayWebAccessSession(ctx, { accountType: "postgres" });
+    await gateway.connected;
+    gateway.send({ type: "ready", data: "", prompt: "" });
+    await session;
+
+    gateway.stopReading();
+    const query = JSON.stringify({ type: "query", sql: "x".repeat(60 * 1024) });
+    // Well past what the kernel buffers between the two ends, which the platform then holds
+    for (let i = 0; i < 512 && !socket.closed; i += 1) {
+      socket.emit("message", Buffer.from(query), false);
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((resolve) => {
+        setImmediate(resolve);
+      });
+    }
+    await waitFor(() => socket.closed);
+    expect(sessionEnds).toEqual([SessionEndReason.ConnectionLost]);
+    expect(onCleanup).toHaveBeenCalled();
+    gateway.startReading();
   });
 
   test("a gateway that closes the session ends it with the platform's reason", async () => {
