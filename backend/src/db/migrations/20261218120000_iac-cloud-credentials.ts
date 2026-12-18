@@ -15,12 +15,12 @@ export async function up(knex: Knex): Promise<void> {
     t.foreign("stackId").references("id").inTable(TableName.IacStack).onDelete("CASCADE");
     t.string("provider", 32).notNullable();
     t.uuid("appConnectionId").notNullable();
-    t.foreign("appConnectionId").references("id").inTable(TableName.AppConnection).onDelete("CASCADE");
+    // No cascade: deleting a connection runs use is refused, so a stack never silently falls back to another role.
+    t.foreign("appConnectionId").references("id").inTable(TableName.AppConnection);
     t.index("appConnectionId");
-    // Null plans with the same connection as applies. Deleting the plan connection removes the credentials rather
-    // than clearing this, which would hand plans the apply role.
+    // Null plans with the same connection as applies.
     t.uuid("planAppConnectionId");
-    t.foreign("planAppConnectionId").references("id").inTable(TableName.AppConnection).onDelete("CASCADE");
+    t.foreign("planAppConnectionId").references("id").inTable(TableName.AppConnection);
     t.index("planAppConnectionId");
     t.string("region", 32).notNullable();
     t.integer("sessionDurationSeconds").notNullable();

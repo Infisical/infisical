@@ -102,17 +102,6 @@ describe("IaC cloud credentials", () => {
     expect(found?.region).toBe("ap-southeast-2");
   });
 
-  test("should hand a plan job no credentials, never the apply connection, once the plan connection is deleted", async () => {
-    const { iac, save, claim, connection } = await setup();
-    const planConnectionId = await connection("plan");
-    await save(null, { planAppConnectionId: planConnectionId });
-    const { token } = await claim();
-
-    await h.db(TableName.AppConnection).where({ id: planConnectionId }).delete();
-
-    expect(await iac.iacExecutorService.getCloudCredential(token)).toBeNull();
-  });
-
   test("should fall back to the project's credentials when the stack's own are removed", async () => {
     const { iac, save, claim, admin, projectId, stackId } = await setup();
     await save(null);
@@ -169,12 +158,18 @@ describe("IaC cloud credentials", () => {
     expect(found?.region).toBe("us-east-1");
   });
 
-  test("should remove a stack's credentials with the app connection they use", async () => {
-    const { iac, save, admin, projectId, applyConnectionId } = await setup();
-    await save(null);
+  test("should refuse deleting an app connection that plans or applies still use", async () => {
+    const { iac, save, claim, connection, applyConnectionId } = await setup();
+    const planConnectionId = await connection("plan");
+    await save(null, { planAppConnectionId: planConnectionId });
+    const { token } = await claim();
 
-    await h.db(TableName.AppConnection).where({ id: applyConnectionId }).delete();
-
-    expect(await iac.iacCloudCredentialService.findCredential({ actor: admin, projectId, stackId: null })).toBeNull();
+    await expect(h.db(TableName.AppConnection).where({ id: planConnectionId }).delete()).rejects.toThrow(
+      "iac_cloud_credentials_planappconnectionid_foreign"
+    );
+    await expect(h.db(TableName.AppConnection).where({ id: applyConnectionId }).delete()).rejects.toThrow(
+      "iac_cloud_credentials_appconnectionid_foreign"
+    );
+    expect((await iac.iacExecutorService.getCloudCredential(token))?.appConnectionId).toBe(planConnectionId);
   });
 });
