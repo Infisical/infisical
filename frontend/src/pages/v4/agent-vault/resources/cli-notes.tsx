@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Accordion,
   AccordionContent,
@@ -18,7 +18,9 @@ import {
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
 import { Tabs } from "@infisical/cipher/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@infisical/cipher/ui/toggle-group";
 import { Heading, Text } from "@infisical/cipher/ui/text";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 
 // Prototype only: how the CLI would work with access tokens. None of it is built.
 
@@ -198,6 +200,65 @@ const Guide = ({ guide }: { guide: TGuide }) => (
   </Stack>
 );
 
+const MEMBER_SCENARIO = "agent-vault-member";
+
+// Prototype: flips the demo between an admin and a member of the project, which the demo reads from ?scenario=.
+const VIEW_KEY = "agentVaultDemoView";
+
+const readView = () => {
+  try {
+    return window.localStorage.getItem(VIEW_KEY) === "member" ? "member" : "admin";
+  } catch {
+    return "admin";
+  }
+};
+
+const storeView = (view: string) => {
+  try {
+    window.localStorage.setItem(VIEW_KEY, view);
+  } catch {
+    // Storage can be blocked; the view then lasts only until the next link drops ?scenario=.
+  }
+};
+
+const withView = (pathname: string, searchStr: string, view: string) => {
+  const search = new URLSearchParams(searchStr);
+  if (view === "member") search.set("scenario", MEMBER_SCENARIO);
+  else search.delete("scenario");
+  const query = search.toString();
+  return `${pathname}${query ? `?${query}` : ""}`;
+};
+
+// Prototype: flips the demo between an admin and a member of the project. The demo reads the role from
+// ?scenario=, which sidebar links drop, so the chosen view is remembered and put back on every page.
+const ViewAsSwitch = () => {
+  const navigate = useNavigate();
+  const location = useRouterState({ select: (state) => state.location });
+  const isMember =
+    (location.search as { scenario?: unknown }).scenario === MEMBER_SCENARIO;
+  useEffect(() => {
+    if (readView() === "member" && !isMember)
+      navigate({ href: withView(location.pathname, location.searchStr, "member"), replace: true });
+  }, [location.pathname, location.searchStr, isMember, navigate]);
+  const switchTo = (view: string) => {
+    storeView(view);
+    navigate({ href: withView(location.pathname, location.searchStr, view) });
+  };
+  return (
+    <ToggleGroup
+      type="single"
+      aria-label="View as"
+      value={isMember ? "member" : "admin"}
+      onValueChange={(next) => {
+        if (next) switchTo(next);
+      }}
+    >
+      <ToggleGroupItem value="admin">View as admin</ToggleGroupItem>
+      <ToggleGroupItem value="member">View as member</ToggleGroupItem>
+    </ToggleGroup>
+  );
+};
+
 export const CliNotes = () => {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState(GUIDES[0].value);
@@ -205,9 +266,12 @@ export const CliNotes = () => {
   return (
     <>
       <div style={{ position: "fixed", right: 24, bottom: 24, zIndex: 40 }}>
-        <Button variant="outline" icon="terminal" onClick={() => setOpen(true)}>
-          Using the CLI
-        </Button>
+        <Inline gap={8} align="center" wrap={false}>
+          <ViewAsSwitch />
+          <Button variant="outline" icon="terminal" onClick={() => setOpen(true)}>
+            Using the CLI
+          </Button>
+        </Inline>
       </div>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent size="lg">
