@@ -2,6 +2,7 @@ import { UnrecoverableError } from "bullmq";
 
 import { ReadFrom } from "@app/domains/lib/data-access";
 import { TTransactionRunner } from "@app/domains/lib/transactions";
+import { TMembershipService } from "@app/domains/platform/access-control/ce/module";
 import { TConnectionAccessService } from "@app/domains/platform/app-connections/ce/module";
 import { EventType } from "@app/domains/platform/audit-log/ce/module";
 import { EventResultStatus } from "@app/domains/platform/events/ce/module";
@@ -83,6 +84,7 @@ export class DelegatedApprovalDecisionService implements TDelegatedApprovalDecis
     private readonly connectionAccessService: Pick<TConnectionAccessService, "revealMany">,
     private readonly registry: Pick<TApprovalTypeRegistry, "find">,
     private readonly providers: TDelegatedApprovalProviders,
+    private readonly membershipService: Pick<TMembershipService, "findProjectMemberIds">,
     private readonly legacyPorts: { get(): TApprovalsLegacyPorts }
   ) {}
 
@@ -168,11 +170,12 @@ export class DelegatedApprovalDecisionService implements TDelegatedApprovalDecis
       );
     }
 
-    const isRequesterProjectMember = await ports.isUserProjectMember({
-      projectId: approvalRequest.projectId,
-      userId: approvalRequest.requesterId
-    });
-    if (!isRequesterProjectMember) {
+    // A direct membership or one through a group, read from the primary so a removal that just committed counts.
+    const { userIds: memberIds } = await this.membershipService.findProjectMemberIds(
+      { projectId: approvalRequest.projectId, userIds: [approvalRequest.requesterId], groupIds: [] },
+      { readFrom: ReadFrom.Primary }
+    );
+    if (!memberIds.has(approvalRequest.requesterId)) {
       return this.terminal(
         context,
         "The user who created this access request is no longer a member of this project, so the request was cancelled."

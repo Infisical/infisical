@@ -3157,8 +3157,6 @@ export const registerRoutes = async (
         eventEmitter
       },
       delegatedApproval: buildDelegatedApprovalLegacyPorts({
-        db,
-        membershipDAL,
         auditLogService,
         secretAccessApprovalRequestService
       }),

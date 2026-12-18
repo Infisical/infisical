@@ -441,6 +441,7 @@ export class ApprovalsModule {
         deps.connectionAccessService,
         this.registry,
         providers,
+        deps.membershipService,
         this.legacyPorts
       )
     );

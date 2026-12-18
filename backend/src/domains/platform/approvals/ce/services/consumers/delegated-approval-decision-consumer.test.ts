@@ -259,7 +259,7 @@ describe("DelegatedApprovalDecisionConsumer", () => {
     // Setup
     const requesterId = randomUUID();
     const approvals = await setup({ requesterId });
-    approvals.delegatedPorts.nonMembers.add(requesterId);
+    approvals.directory.projectNonMembers.add(requesterId);
 
     // Action
     const [result] = await approvals.consumer.handle([approvals.event()]);

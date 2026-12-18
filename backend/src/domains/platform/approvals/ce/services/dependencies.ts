@@ -663,8 +663,7 @@ export type TDelegatedApprovalDecisionNotifier = (notification: {
   decision: DelegatedApprovalDecision;
 }) => Promise<void>;
 
-// Declared exception until secret access requests, project memberships and the legacy audit log writer move into
-// domains: what delegated approval needs from them comes in through registerLegacyPorts.
+// Declared exception until secret access requests and the legacy audit log writer move into domains: what delegated approval needs from them comes in through registerLegacyPorts.
 export type TDelegatedApprovalLegacyPorts = {
   // What the delegated approval system is shown for a request, per policy type. Also what its approved permissions are
   // compared against.
@@ -672,8 +671,6 @@ export type TDelegatedApprovalLegacyPorts = {
   // The product's own notification (the access request webhook) once a decision is applied. May throw; the caller
   // logs it.
   decisionNotifiers: Record<TDelegatedApprovalSupportedPolicyType, TDelegatedApprovalDecisionNotifier>;
-  // Read from the primary: a direct membership or one through a group.
-  isUserProjectMember(input: { projectId: string; userId: string }): Promise<boolean>;
   // Records an audit log with the platform as its actor. May throw; the caller logs it.
   recordPlatformAuditLog(input: { orgId: string; projectId: string; event: TAuditLogEvent }): Promise<void>;
 };

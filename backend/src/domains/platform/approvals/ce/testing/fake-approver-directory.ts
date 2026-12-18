@@ -24,6 +24,9 @@ type TUserRow = {
 // Groups and users as Access Control and User Accounts answer for them, over one in-memory list. Reads outside a
 // transaction and through membershipService.within(tx) see the same rows, so a change between them shows in the second.
 export class FakeApproverDirectory {
+  // Every user and group is a member of every project until a test adds a user here.
+  readonly projectNonMembers = new Set<string>();
+
   private readonly groups = new Map<string, TGroupRow>();
 
   private readonly users = new Map<string, TUserRow>();
@@ -101,11 +104,10 @@ export class FakeApproverDirectory {
     listMembers: async () => {
       throw new Error("FakeApproverDirectory.membershipService.listMembers was called but the test did not set it");
     },
-    findProjectMemberIds: async () => {
-      throw new Error(
-        "FakeApproverDirectory.membershipService.findProjectMemberIds was called but the test did not set it"
-      );
-    },
+    findProjectMemberIds: async ({ userIds, groupIds }) => ({
+      userIds: new Set(userIds.filter((userId) => !this.projectNonMembers.has(userId))),
+      groupIds: new Set(groupIds)
+    }),
     within: () =>
       ({
         findUserGroupsInOrg: async ({ orgId, userId }: { orgId: string; userId: string }) =>

@@ -9,14 +9,12 @@ import {
   TDelegatedApprovalLegacyPorts
 } from "../services/dependencies";
 
-// The legacy pieces delegated approval reaches through ports. Every requester is a project member until a test says
-// otherwise, and every secret access request asks for the same permissions unless a test replaces buildDetails.
+// The legacy pieces delegated approval reaches through ports. Every secret access request asks for the same
+// permissions unless a test replaces buildDetails.
 export class FakeDelegatedApprovalLegacyPorts implements TDelegatedApprovalLegacyPorts {
   readonly auditLogs: { orgId: string; projectId: string; event: TAuditLogEvent }[] = [];
 
   readonly notifications: { approvalRequestId: string; decision: DelegatedApprovalDecision }[] = [];
-
-  readonly nonMembers = new Set<string>();
 
   buildDetails: (request: TApprovalRequestView) => TDelegatedApprovalDispatchDetails = () => ({
     policyType: ApprovalPolicyType.SecretAccess,
@@ -43,8 +41,6 @@ export class FakeDelegatedApprovalLegacyPorts implements TDelegatedApprovalLegac
       decision: DelegatedApprovalDecision;
     }) => this.notify(notification)
   };
-
-  isUserProjectMember = async ({ userId }: { projectId: string; userId: string }) => !this.nonMembers.has(userId);
 
   recordPlatformAuditLog = async (input: { orgId: string; projectId: string; event: TAuditLogEvent }) => {
     this.auditLogs.push(input);

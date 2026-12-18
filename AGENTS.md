@@ -367,7 +367,7 @@ after commit. A mismatch, a record for another
 request, or any other `UnrecoverableError` goes through `failDelegatedApprovalRequest`: the delegated row
 becomes `failed` with a readable `statusReason`, the approval request is cancelled, and nothing can retry
 it. A request whose requester was deleted (`requesterId` is set null) or is no longer a member of the
-project, directly or through a group (`membershipDAL.isUserProjectMember`), takes the same path before the
+project, directly or through a group (`membershipService.findProjectMemberIds`), takes the same path before the
 decision is read back. The secret access `prepareGrant` refuses a non-member too, on both approval
 paths: removing a member reaps only the privileges that already exist, so one written afterwards would take
 effect if the user were ever added back. Every outcome is audited as
