@@ -147,3 +147,35 @@ describe("AwsAuth.findCallerRefusal", () => {
     });
   });
 });
+
+describe("AwsAuth.findCallerRefusal for an account root principal", () => {
+  const ROOT_REFUSAL = {
+    reasonCode: "root_principal_not_supported",
+    message: "Access denied: AWS account root principals cannot use AWS Auth."
+  };
+
+  test.each([
+    { binding: "an allowed account", allowedAccountIds: ACCOUNT_ID, allowedPrincipalArns: "" },
+    { binding: "an account wildcard ARN", allowedAccountIds: "", allowedPrincipalArns: `arn:aws:iam::${ACCOUNT_ID}:*` }
+  ])("should refuse root even when it matches $binding", ({ allowedAccountIds, allowedPrincipalArns }) => {
+    // Setup
+    const awsAuth = create(allowedAccountIds, allowedPrincipalArns);
+
+    // Action
+    const refusal = awsAuth.findCallerRefusal({ accountId: ACCOUNT_ID, arn: `arn:aws:iam::${ACCOUNT_ID}:root` });
+
+    // Assert
+    expect(refusal).toEqual(ROOT_REFUSAL);
+  });
+
+  test("should refuse root for a config stored without a binding", () => {
+    // Setup
+    const awsAuth = unbound();
+
+    // Action
+    const refusal = awsAuth.findCallerRefusal({ accountId: ACCOUNT_ID, arn: `arn:aws:iam::${ACCOUNT_ID}:root` });
+
+    // Assert
+    expect(refusal).toEqual(ROOT_REFUSAL);
+  });
+});
