@@ -437,7 +437,7 @@ export const Mfa = ({
   const recoveryActions = hasRecoveryActions && (
     <Stack gap={8}>
       <Inline justify="between">
-        {!showRecoveryCodeInput && activeMethod === MfaMethod.EMAIL ? (
+        {!showRecoveryCodeInput && activeMethod === MfaMethod.EMAIL && (
           <Button
             type="button"
             variant="link"
@@ -450,8 +450,6 @@ export const Mfa = ({
           >
             {resendLabel}
           </Button>
-        ) : (
-          <span />
         )}
         {showRecoveryToggle && (
           <Button

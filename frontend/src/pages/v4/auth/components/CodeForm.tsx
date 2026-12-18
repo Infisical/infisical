@@ -66,6 +66,7 @@ export const CodeForm = ({
         <Field label={label} error={hasChangedSinceError ? undefined : error}>
           <InputOTP
             maxLength={length}
+            containerClassName="w-full"
             value={value}
             autoFocus
             disabled={isDisabled}
@@ -75,9 +76,9 @@ export const CodeForm = ({
               onChange(next);
             }}
           >
-            <InputOTPGroup>
+            <InputOTPGroup className="flex-1">
               {Array.from({ length }, (_, index) => (
-                <InputOTPSlot key={index} index={index} />
+                <InputOTPSlot key={index} index={index} className="flex-1" />
               ))}
             </InputOTPGroup>
           </InputOTP>
