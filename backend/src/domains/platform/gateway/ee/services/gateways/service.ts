@@ -75,6 +75,7 @@ export type TGatewayCapabilities = {
   outputMasking?: boolean;
   columnMasking?: boolean;
   maxRowsReturned?: boolean;
+  pamWebAccess?: boolean;
   certificateScan?: boolean;
   windowsCertificateScan?: boolean;
   adcsKerberos?: boolean;
