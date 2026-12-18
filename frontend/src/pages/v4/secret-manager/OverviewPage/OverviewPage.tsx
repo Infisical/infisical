@@ -948,15 +948,17 @@ const OverviewPageContent = () => {
   const hasFolder = (slug: string, folderPath: string) =>
     foldersBySlug.get(slug)?.has(folderPath) ?? false;
   const visibleSlugs = new Set(visibleEnvironments.map((environment) => environment.value));
+  const missingPath = normalizeFolderPath(path);
   const closestFolder =
-    path
+    missingPath
       .split("/")
       .filter(Boolean)
       .slice(0, -1)
       .map((_, index, segments) => `/${segments.slice(0, segments.length - index).join("/")}`)
       .find((ancestor) => [...visibleSlugs].some((slug) => hasFolder(slug, ancestor))) ?? "/";
   const hiddenHolders = projectEnvironments.filter(
-    (environment) => !visibleSlugs.has(environment.value) && hasFolder(environment.value, path)
+    (environment) =>
+      !visibleSlugs.has(environment.value) && hasFolder(environment.value, missingPath)
   );
   const loading =
     (overview.isPending || projectQuery.isPending) && !noEnvironments && !legacy && !failed;
@@ -2577,12 +2579,13 @@ const OverviewPageContent = () => {
             <>
               {hiddenHolders.length > 0 && (
                 <Button
-                  onClick={() =>
+                  onClick={() => {
                     setEnvironmentIds([
                       ...visibleEnvironments.map((environment) => environment.value),
                       ...hiddenHolders.map((environment) => environment.value)
-                    ])
-                  }
+                    ]);
+                    setSort({ field: "name", direction: "asc" });
+                  }}
                 >
                   Show {hiddenHolders.length === 1 ? hiddenHolders[0].label : "environments"}
                 </Button>
