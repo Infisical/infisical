@@ -340,6 +340,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
         });
       }
     }
+    await type?.assertWithinPolicyLimit?.({ actor, reads: this.context.reads });
 
     const bypassers = input.bypassers ?? [];
     const policy = ApprovalPolicy.create({

@@ -5,7 +5,6 @@ import { z } from "zod";
 
 import { ExternalSystemError, RuleViolationError } from "@app/domains/lib/errors";
 import { request } from "@app/lib/config/request";
-import { isBadRequestError } from "@app/lib/errors/guards";
 import { logger } from "@app/lib/logger";
 import { safeRequest } from "@app/lib/validator";
 
@@ -20,6 +19,7 @@ import {
   TMicrosoftIntuneConnectionCredentials
 } from "../../models/providers/microsoft-intune/microsoft-intune-connection-types";
 import { AzureTokenClient } from "../shared-azure/client";
+import { assertIntuneNotificationAccepted, INTUNE_SUCCESS_CODE, toIntuneDiscoveryError } from "./errors";
 
 // Intune's well-known first-party app id; its service principal exposes the SCEP validation endpoint.
 const INTUNE_WELL_KNOWN_APP_ID = "0000000a-0000-0000-c000-000000000000";
@@ -29,8 +29,6 @@ const INTUNE_API_VERSION = "2018-02-20";
 const INTUNE_PKI_CONNECTOR_API_VERSION = "5019-05-05";
 export const INTUNE_MAX_REVOCATION_REQUESTS = 500;
 const INTUNE_PKI_CONNECTOR_TIMEOUT_MS = 30_000;
-// Intune returns this (case-insensitively) in the `code` field when a SCEP request passes validation.
-const INTUNE_SUCCESS_CODE = "success";
 
 export const MicrosoftEntraTokenResource = {
   Graph: "https://graph.microsoft.com/.default",
@@ -52,96 +50,12 @@ const ENTRA_TOKEN_EXPIRY_SKEW_SECONDS = 300;
 
 const INTUNE_SERVICE_HOST = "manage.microsoft.com";
 
-const assertIntuneServiceUri = (uri: string, serviceLabel: string) => {
-  let parsed: URL;
-  try {
-    parsed = new URL(uri);
-  } catch {
-    throw new RuleViolationError({ message: `Microsoft Intune returned a malformed ${serviceLabel} service URL.` });
-  }
-
-  const isIntuneHost = parsed.hostname === INTUNE_SERVICE_HOST || parsed.hostname.endsWith(`.${INTUNE_SERVICE_HOST}`);
-  if (parsed.protocol !== "https:" || !isIntuneHost) {
-    throw new RuleViolationError({
-      message: `Refusing the ${serviceLabel} service at '${parsed.host}' because it is not an HTTPS ${INTUNE_SERVICE_HOST} endpoint.`
-    });
-  }
-};
-
-const discoverIntuneServiceUri = async ({
-  graphAccessToken,
-  serviceName,
-  serviceLabel,
-  notFoundMessage
-}: {
-  graphAccessToken: string;
-  serviceName: string;
-  serviceLabel: string;
-  notFoundMessage: string;
-}) => {
-  try {
-    const { data } = await request.get<TMicrosoftGraphServicePrincipalEndpointsResponse>(
-      `https://graph.microsoft.com/v1.0/servicePrincipals(appId='${INTUNE_WELL_KNOWN_APP_ID}')/endpoints`,
-      {
-        headers: {
-          Authorization: `Bearer ${graphAccessToken}`,
-          Accept: "application/json"
-        }
-      }
-    );
-
-    const endpoint = data.value?.find((e) => e.providerName === serviceName);
-    if (!endpoint?.uri) {
-      throw new RuleViolationError({ message: notFoundMessage });
-    }
-
-    const serviceUri = endpoint.uri.replace(/\/+$/, "");
-    assertIntuneServiceUri(serviceUri, serviceLabel);
-
-    return serviceUri;
-  } catch (err) {
-    if (isBadRequestError(err)) throw err;
-    if (err instanceof AxiosError) {
-      throw new RuleViolationError({
-        message: `Failed to discover the Intune ${serviceLabel} service: ${
-          (err.response?.data as { error?: { message?: string } })?.error?.message || err.message
-        }`
-      });
-    }
-    throw new ExternalSystemError({ message: `Failed to discover the Intune ${serviceLabel} service` });
-  }
-};
-
-const intuneScepActionHeaders = (intuneAccessToken: string, apiVersion = INTUNE_API_VERSION) => ({
-  Authorization: `Bearer ${intuneAccessToken}`,
-  "Content-Type": "application/json",
-  Accept: "application/json",
-  "api-version": apiVersion,
-  "client-request-id": randomUUID()
-});
-
-const assertIntuneNotificationAccepted = (data: TIntuneScepValidationResponse | undefined, action: string) => {
-  if (data?.code && data.code.toLowerCase() !== INTUNE_SUCCESS_CODE) {
-    throw new RuleViolationError({
-      message: `Microsoft Intune rejected the SCEP ${action}: ${data.errorDescription || data.code}`
-    });
-  }
-};
-
 const IntuneRevocationRequestsResponseSchema = z.object({ value: z.array(z.unknown()) });
 
 const IntuneRevocationRequestSchema = z.object({
   requestContext: z.string().min(1),
   serialNumber: z.string().min(1),
   issuerName: z.string().nullish()
-});
-
-const intunePkiConnectorRequestConfig = (intuneAccessToken: string) => ({
-  timeout: INTUNE_PKI_CONNECTOR_TIMEOUT_MS,
-  headers: {
-    ...intuneScepActionHeaders(intuneAccessToken, INTUNE_PKI_CONNECTOR_API_VERSION),
-    UserAgent: INTUNE_CALLER_INFO
-  }
 });
 
 export class MicrosoftIntuneClient {
@@ -176,9 +90,61 @@ export class MicrosoftIntuneClient {
     }
   }
 
+  private static assertIntuneServiceUri(uri: string, serviceLabel: string) {
+    let parsed: URL;
+    try {
+      parsed = new URL(uri);
+    } catch {
+      throw new RuleViolationError({ message: `Microsoft Intune returned a malformed ${serviceLabel} service URL.` });
+    }
+
+    const isIntuneHost = parsed.hostname === INTUNE_SERVICE_HOST || parsed.hostname.endsWith(`.${INTUNE_SERVICE_HOST}`);
+    if (parsed.protocol !== "https:" || !isIntuneHost) {
+      throw new RuleViolationError({
+        message: `Refusing the ${serviceLabel} service at '${parsed.host}' because it is not an HTTPS ${INTUNE_SERVICE_HOST} endpoint.`
+      });
+    }
+  }
+
+  private static async discoverIntuneServiceUri({
+    graphAccessToken,
+    serviceName,
+    serviceLabel,
+    notFoundMessage
+  }: {
+    graphAccessToken: string;
+    serviceName: string;
+    serviceLabel: string;
+    notFoundMessage: string;
+  }) {
+    try {
+      const { data } = await request.get<TMicrosoftGraphServicePrincipalEndpointsResponse>(
+        `https://graph.microsoft.com/v1.0/servicePrincipals(appId='${INTUNE_WELL_KNOWN_APP_ID}')/endpoints`,
+        {
+          headers: {
+            Authorization: `Bearer ${graphAccessToken}`,
+            Accept: "application/json"
+          }
+        }
+      );
+
+      const endpoint = data.value?.find((e) => e.providerName === serviceName);
+      if (!endpoint?.uri) {
+        throw new RuleViolationError({ message: notFoundMessage });
+      }
+
+      const serviceUri = endpoint.uri.replace(/\/+$/, "");
+      MicrosoftIntuneClient.assertIntuneServiceUri(serviceUri, serviceLabel);
+
+      return serviceUri;
+    } catch (err) {
+      throw toIntuneDiscoveryError(err, serviceLabel);
+    }
+  }
+
   // eslint-disable-next-line class-methods-use-this
   async discoverScepValidationServiceUri(graphAccessToken: string) {
-    return discoverIntuneServiceUri({
+    return MicrosoftIntuneClient.discoverIntuneServiceUri({
       graphAccessToken,
       serviceName: SCEP_VALIDATION_SERVICE_NAME,
       serviceLabel: "SCEP validation",
@@ -189,7 +155,7 @@ export class MicrosoftIntuneClient {
 
   // eslint-disable-next-line class-methods-use-this
   async discoverPkiConnectorServiceUri(graphAccessToken: string) {
-    return discoverIntuneServiceUri({
+    return MicrosoftIntuneClient.discoverIntuneServiceUri({
       graphAccessToken,
       serviceName: PKI_CONNECTOR_SERVICE_NAME,
       serviceLabel: "certificate revocation",
@@ -226,6 +192,26 @@ export class IntuneServiceClient {
     private readonly intuneAccessToken: string
   ) {}
 
+  private static intuneScepActionHeaders(intuneAccessToken: string, apiVersion = INTUNE_API_VERSION) {
+    return {
+      Authorization: `Bearer ${intuneAccessToken}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "api-version": apiVersion,
+      "client-request-id": randomUUID()
+    };
+  }
+
+  private static intunePkiConnectorRequestConfig(intuneAccessToken: string) {
+    return {
+      timeout: INTUNE_PKI_CONNECTOR_TIMEOUT_MS,
+      headers: {
+        ...IntuneServiceClient.intuneScepActionHeaders(intuneAccessToken, INTUNE_PKI_CONNECTOR_API_VERSION),
+        UserAgent: INTUNE_CALLER_INFO
+      }
+    };
+  }
+
   async validateScepRequest({
     transactionId,
     certificateRequest
@@ -243,7 +229,7 @@ export class IntuneServiceClient {
             callerInfo: INTUNE_CALLER_INFO
           }
         },
-        { headers: intuneScepActionHeaders(this.intuneAccessToken) }
+        { headers: IntuneServiceClient.intuneScepActionHeaders(this.intuneAccessToken) }
       );
 
       if (data?.code && data.code.toLowerCase() === INTUNE_SUCCESS_CODE) {
@@ -278,7 +264,7 @@ export class IntuneServiceClient {
     const { data } = await safeRequest.post<TIntuneScepValidationResponse>(
       `${this.serviceUri}/ScepActions/successNotification`,
       { notification: { ...notification, callerInfo: INTUNE_CALLER_INFO } },
-      { headers: intuneScepActionHeaders(this.intuneAccessToken) }
+      { headers: IntuneServiceClient.intuneScepActionHeaders(this.intuneAccessToken) }
     );
 
     assertIntuneNotificationAccepted(data, "success notification");
@@ -293,7 +279,7 @@ export class IntuneServiceClient {
     const { data } = await safeRequest.post<TIntuneScepValidationResponse>(
       `${this.serviceUri}/ScepActions/failureNotification`,
       { notification: { ...notification, callerInfo: INTUNE_CALLER_INFO } },
-      { headers: intuneScepActionHeaders(this.intuneAccessToken) }
+      { headers: IntuneServiceClient.intuneScepActionHeaders(this.intuneAccessToken) }
     );
 
     assertIntuneNotificationAccepted(data, "failure notification");
@@ -303,7 +289,7 @@ export class IntuneServiceClient {
     const { data } = await safeRequest.post<unknown>(
       `${this.serviceUri}/CertificateAuthorityRequests/downloadRevocationRequests`,
       { downloadParameters: { maxRequests: INTUNE_MAX_REVOCATION_REQUESTS, issuerName: caConfiguration } },
-      { ...intunePkiConnectorRequestConfig(this.intuneAccessToken), "axios-retry": { retries: 0 } }
+      { ...IntuneServiceClient.intunePkiConnectorRequestConfig(this.intuneAccessToken), "axios-retry": { retries: 0 } }
     );
 
     if (data === undefined || data === null || data === "") return [];
@@ -328,7 +314,7 @@ export class IntuneServiceClient {
     const { data } = await safeRequest.post<{ value?: boolean }>(
       `${this.serviceUri}/CertificateAuthorityRequests/uploadRevocationResults`,
       { results },
-      intunePkiConnectorRequestConfig(this.intuneAccessToken)
+      IntuneServiceClient.intunePkiConnectorRequestConfig(this.intuneAccessToken)
     );
 
     if (data?.value === false) {

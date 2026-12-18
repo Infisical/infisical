@@ -85,6 +85,7 @@ export type TApprovalPolicyStore = {
     options?: TReadOptions
   ): Promise<ApprovalPolicy[]>;
   listByIds(ids: string[], options?: TReadOptions): Promise<ApprovalPolicy[]>;
+  countInProjects(filter: TPolicyCountFilter, options?: TReadOptions): Promise<number>;
   // Scopes whose policy can grant a request: it names an approver or holds an auto-approval rule.
   listRequestableScopes(
     filter: { type: string; scopeType: string; scopeIds: string[] },
@@ -326,6 +327,8 @@ export type TApprovalActor = TActorContext & {
 
 export type TApprovalApprover = { type: ApproverType; id: string };
 
+export type TPolicyCountFilter = { types: string[]; projectIds: string[]; excludeScopeType?: string };
+
 // Read access to Approvals' own data, handed to a type's hooks as an argument so a type never builds its own queries
 // on the approval tables and the module and the types it serves need no wiring cycle.
 export type TApprovalReads = {
@@ -335,6 +338,7 @@ export type TApprovalReads = {
   ): Promise<TApprovalPolicyView[]>;
   findPolicy(policyId: string, options?: TReadOptions): Promise<TApprovalPolicyView | null>;
   listPoliciesByIds(policyIds: string[], options?: TReadOptions): Promise<TApprovalPolicyView[]>;
+  countPolicies(filter: TPolicyCountFilter, options?: TReadOptions): Promise<number>;
   // No permission check: for code that already decided the caller may see it.
   findRequest(requestId: string, options?: TReadOptions): Promise<TApprovalRequestView | null>;
   listRequestsByIds(requestIds: string[], options?: TReadOptions): Promise<TApprovalRequestView[]>;
@@ -351,6 +355,7 @@ export type TApprovalReads = {
     filter: { type: string; projectId: string; grantee: TRequesterFilter },
     options?: TReadOptions
   ): Promise<TApprovalGrantView[]>;
+  listGrantsByRequestIds(requestIds: string[], options?: TReadOptions): Promise<TApprovalGrantView[]>;
 };
 
 export type TApprovalNotification = {
@@ -449,6 +454,8 @@ export type TApprovalType = {
     bypassReason?: string;
     failureReason?: string;
   }): Promise<TApprovalNotification | null>;
+  // Set for a type whose events announce a request again, as Requested, each time a later step starts.
+  announcesEachStep?: boolean;
   // Called inside the transaction to build the outbox event, so it must not touch the database.
   buildEvent?(args: {
     event: ApprovalNotificationEvent | ApprovalRequestClosure;
@@ -471,6 +478,9 @@ export type TApprovalType = {
   assertCanSubmit?(args: { projectId: string; actor: TApprovalActor }): Promise<void>;
   // Runs after the actor may manage the scope and before anything else a policy create checks (a plan gate).
   beforeCreatePolicy?(args: { projectId: string; actor: TApprovalActor }): Promise<void>;
+  // Runs after the one-policy-per-scope check, so a second policy for such a scope is told so rather than refused at
+  // the type's cap.
+  assertWithinPolicyLimit?(args: { actor: TApprovalActor; reads: TApprovalReads }): Promise<void>;
   // Set where the requester may never approve their own request; refused before any other review check.
   selfApprovalMessage?: string;
   // Set for a type whose requests and grants another product manages: cancel and revoke are refused with these.

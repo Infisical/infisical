@@ -5,7 +5,8 @@ import {
   RESOURCE_SCOPE,
   ResourceMembershipRole,
   ResourceType,
-  ProjectType
+  ProjectType,
+  TableName
 } from "@app/db/schemas";
 import {
   ApplicationPermissionActions,
@@ -17,6 +18,7 @@ import { ReadFrom } from "@app/domains/lib/data-access";
 import { sealKnexTransaction } from "@app/domains/lib/transactions";
 import type { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TApprovalLifecycleService } from "@app/domains/platform/approvals/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectPermissionApplicationActions,
   ProjectPermissionCertificateProfileActions,
@@ -26,8 +28,10 @@ import {
 import { PgSqlLock } from "@app/keystore/keystore";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, DatabaseError, NotFoundError } from "@app/lib/errors";
+import { ResourceLimit } from "@app/lib/resource-limits";
 
 import { ApprovalPolicyScope } from "../approval-policy/approval-policy-enums";
+import { assertCertManagerOrgResourceLimit } from "../cert-manager-instance/cert-manager-resource-limit-fns";
 import { deleteAlertsTargetingOnlyResource } from "../certificate/cert-manager-alert-fns";
 import {
   CERT_MANAGER_APPLICATION_RESOURCE_TYPE,
@@ -75,6 +79,7 @@ type TPkiApplicationServiceFactoryDep = {
   projectPermissionService: TProjectPermissionService;
   applicationPermissionService: TApplicationPermissionService;
   alertLifecycleService: Pick<TAlertLifecycleService, "within">;
+  licenseService: Pick<TLicenseService, "getPlan">;
 };
 
 export type TPkiApplicationServiceFactory = ReturnType<typeof pkiApplicationServiceFactory>;
@@ -88,7 +93,8 @@ export const pkiApplicationServiceFactory = ({
   pkiSyncDAL,
   projectPermissionService,
   applicationPermissionService,
-  alertLifecycleService
+  alertLifecycleService,
+  licenseService
 }: TPkiApplicationServiceFactoryDep) => {
   const $loadProjectPermission = (projectId: string, actor: TActorContext) =>
     projectPermissionService.getProjectPermission({ actor, projectId, type: ProjectType.CertificateManager });
@@ -108,6 +114,16 @@ export const pkiApplicationServiceFactory = ({
     if (existing) {
       throw new BadRequestError({ message: `An application with name '${name}' already exists in this organization.` });
     }
+
+    await assertCertManagerOrgResourceLimit({
+      licenseService,
+      dal: pkiApplicationDAL,
+      orgId: actor.org.id,
+      limit: ResourceLimit.PkiApplicationsPerOrg,
+      table: TableName.PkiApplication,
+      describe: (max) =>
+        `Your organization already has the maximum of ${max} applications. Delete applications you no longer use before creating another.`
+    });
 
     if (profileIds && profileIds.length > 0) {
       const profilesInProject = await pkiApplicationProfileDAL.findProfilesInProject(profileIds, projectId);

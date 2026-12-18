@@ -13,7 +13,8 @@ import {
   ExchangeCodeAzureAppConfigurationResponse,
   TAzureAppConfigurationConnectionConfig
 } from "../../models/providers/azure-app-configuration/azure-app-configuration-connection-types";
-import { azureTokenErrorMessage, AzureTokenClient, exchangeAzureAuthorizationCode } from "../shared-azure/client";
+import { AzureTokenClient, exchangeAzureAuthorizationCode } from "../shared-azure/client";
+import { azureTokenErrorMessage } from "../shared-azure/errors";
 
 export const azureAppConfigurationConnectionOption = ({
   INF_APP_CONNECTION_AZURE_APP_CONFIGURATION_CLIENT_ID

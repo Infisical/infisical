@@ -1,4 +1,13 @@
-import { ApprovalPolicyType, TApprovalPolicyView, TApprovalType } from "@app/domains/platform/approvals/ce/module";
+import {
+  ApprovalNotificationEvent,
+  ApprovalPolicyType,
+  TApprovalPolicyView,
+  TApprovalType
+} from "@app/domains/platform/approvals/ce/module";
+import {
+  buildSecretAccessRequestEvent,
+  SecretAccessRequestEvent
+} from "@app/ee/services/access-approval-request/access-approval-request-events";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
@@ -22,6 +31,13 @@ import {
   TSecretAccessRequestData
 } from "./secret-access-policy-types";
 
+const SECRET_ACCESS_EVENTS: Partial<Record<string, SecretAccessRequestEvent>> = {
+  [ApprovalNotificationEvent.Requested]: SecretAccessRequestEvent.Requested,
+  [ApprovalNotificationEvent.Approved]: SecretAccessRequestEvent.Approved,
+  [ApprovalNotificationEvent.Rejected]: SecretAccessRequestEvent.Denied,
+  [ApprovalNotificationEvent.Bypassed]: SecretAccessRequestEvent.Bypassed
+};
+
 type TSecretAccessApprovalGlobalResourceDep = {
   additionalPrivilegeDAL: Pick<TAdditionalPrivilegeDALFactory, "create" | "find" | "findOne">;
   membershipDAL: Pick<TMembershipDALFactory, "isUserProjectMember" | "lockUserProjectMemberships" | "transaction">;
@@ -38,6 +54,16 @@ export const secretAccessApprovalGlobalResourceFactory = ({
 
     cancelRefusedMessage: "This is a secret access request. Manage it from the access requests instead.",
     revokeRefusedMessage: "This grant is for a secret access request. Revoke it from the access request instead.",
+
+    announcesEachStep: true,
+
+    // The request is created with its approvers' notice skipped, and the access request service emits Requested for it.
+    buildEvent: ({ event, request }) => {
+      const type = SECRET_ACCESS_EVENTS[event];
+      return type && request.policyId
+        ? buildSecretAccessRequestEvent(type, { ...request, policyId: request.policyId })
+        : null;
+    },
 
     allowsSelfRejection: true,
 

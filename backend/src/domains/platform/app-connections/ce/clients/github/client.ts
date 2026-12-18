@@ -341,29 +341,6 @@ export const requestGitHubInstallationAccessToken = <T>({
     headers: gitHubAppJwtHeaders(appJwt, accept)
   });
 
-const parseGitHubLinkHeader = (linkHeader: string | undefined): Record<string, string> => {
-  if (!linkHeader) return {};
-
-  const links: Record<string, string> = {};
-  const segments = linkHeader.split(",");
-  const re = new RE2(/<([^>]+)>;\s*rel="([^"]+)"/);
-
-  for (const segment of segments) {
-    const match = re.exec(segment.trim());
-    if (match) {
-      const url = match[1];
-      const rel = match[2];
-      links[rel] = url;
-    }
-  }
-  return links;
-};
-
-function extractNextPageUrl(linkHeader: string | undefined): string | null {
-  const links = parseGitHubLinkHeader(linkHeader);
-  return links.next || null;
-}
-
 type GitHubOrganization = {
   login: string;
   id: number;
@@ -404,76 +381,99 @@ type TGitHubUserInstallation = {
   };
 };
 
-const listGitHubUserInstallations = async (
-  apiBaseUrl: string,
-  accessToken: string,
-  requestFn: (
-    requestConfig: AxiosRequestConfig & { url: string }
-  ) => Promise<AxiosResponse<{ installations: TGitHubUserInstallation[] }>>
-): Promise<TGitHubUserInstallation[]> => {
-  const installations: TGitHubUserInstallation[] = [];
-  const MAX_PAGES = 100;
-  for (let page = 1; page <= MAX_PAGES; page += 1) {
-    // eslint-disable-next-line no-await-in-loop
-    const { data } = await requestFn({
-      url: `https://${apiBaseUrl}/user/installations`,
-      method: "GET",
-      params: { per_page: 100, page },
-      headers: {
-        Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${accessToken}`,
-        "X-GitHub-Api-Version": "2022-11-28"
-      }
-    });
-
-    const pageInstallations = data.installations ?? [];
-    installations.push(...pageInstallations);
-
-    if (pageInstallations.length < 100) {
-      break;
-    }
-  }
-
-  return installations;
-};
-
-const exchangeGitHubOAuthCode = async ({
-  host,
-  clientId,
-  clientSecret,
-  code,
-  requestFn
-}: {
-  host: string;
-  clientId: string;
-  clientSecret: string;
-  code: string;
-  requestFn: (requestConfig: AxiosRequestConfig & { url: string }) => Promise<AxiosResponse<GithubTokenRespData>>;
-}): Promise<AxiosResponse<GithubTokenRespData>> => {
-  const { SITE_URL } = getConfig();
-
-  return requestFn({
-    url: `https://${host}/login/oauth/access_token`,
-    method: "POST",
-    data: {
-      client_id: clientId,
-      client_secret: clientSecret,
-      code,
-      redirect_uri: `${SITE_URL}/organization/app-connections/github/oauth/callback`
-    },
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json"
-    }
-  });
-};
-
 // Validation is static since it runs on the create input (an OAuth code), before a connection exists.
 export class GitHubClient {
   constructor(
     private readonly connection: TGitHubConnection,
     private readonly deps: TGitHubClientDeps
   ) {}
+
+  private static parseGitHubLinkHeader(linkHeader: string | undefined): Record<string, string> {
+    if (!linkHeader) return {};
+
+    const links: Record<string, string> = {};
+    const segments = linkHeader.split(",");
+    const re = new RE2(/<([^>]+)>;\s*rel="([^"]+)"/);
+
+    for (const segment of segments) {
+      const match = re.exec(segment.trim());
+      if (match) {
+        const url = match[1];
+        const rel = match[2];
+        links[rel] = url;
+      }
+    }
+    return links;
+  }
+
+  private static extractNextPageUrl(linkHeader: string | undefined): string | null {
+    const links = GitHubClient.parseGitHubLinkHeader(linkHeader);
+    return links.next || null;
+  }
+
+  private static async listGitHubUserInstallations(
+    apiBaseUrl: string,
+    accessToken: string,
+    requestFn: (
+      requestConfig: AxiosRequestConfig & { url: string }
+    ) => Promise<AxiosResponse<{ installations: TGitHubUserInstallation[] }>>
+  ): Promise<TGitHubUserInstallation[]> {
+    const installations: TGitHubUserInstallation[] = [];
+    const MAX_PAGES = 100;
+    for (let page = 1; page <= MAX_PAGES; page += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      const { data } = await requestFn({
+        url: `https://${apiBaseUrl}/user/installations`,
+        method: "GET",
+        params: { per_page: 100, page },
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: `Bearer ${accessToken}`,
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      });
+
+      const pageInstallations = data.installations ?? [];
+      installations.push(...pageInstallations);
+
+      if (pageInstallations.length < 100) {
+        break;
+      }
+    }
+
+    return installations;
+  }
+
+  private static async exchangeGitHubOAuthCode({
+    host,
+    clientId,
+    clientSecret,
+    code,
+    requestFn
+  }: {
+    host: string;
+    clientId: string;
+    clientSecret: string;
+    code: string;
+    requestFn: (requestConfig: AxiosRequestConfig & { url: string }) => Promise<AxiosResponse<GithubTokenRespData>>;
+  }): Promise<AxiosResponse<GithubTokenRespData>> {
+    const { SITE_URL } = getConfig();
+
+    return requestFn({
+      url: `https://${host}/login/oauth/access_token`,
+      method: "POST",
+      data: {
+        client_id: clientId,
+        client_secret: clientSecret,
+        code,
+        redirect_uri: `${SITE_URL}/organization/app-connections/github/oauth/callback`
+      },
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json"
+      }
+    });
+  }
 
   async getAppAuthToken() {
     const appConnection = this.connection;
@@ -592,7 +592,7 @@ export class GitHubClient {
     const firstResponse = await fetchPage(initialUrlObj.toString());
     results = results.concat(toItems(firstResponse.data));
 
-    const linkHeader = parseGitHubLinkHeader(firstResponse.headers.link as string | undefined);
+    const linkHeader = GitHubClient.parseGitHubLinkHeader(firstResponse.headers.link as string | undefined);
     const lastPageUrl = linkHeader.last;
 
     // If there's a last page URL, get its page number and concurrently fetch every page starting from 2 to last
@@ -614,7 +614,7 @@ export class GitHubClient {
       }
     } else {
       // Fallback in case last link isn't present
-      let url: string | null = extractNextPageUrl(firstResponse.headers.link as string | undefined);
+      let url: string | null = GitHubClient.extractNextPageUrl(firstResponse.headers.link as string | undefined);
       let i = 1;
 
       while (url && i < maxIterations) {
@@ -622,7 +622,7 @@ export class GitHubClient {
         const response = await fetchPage(url);
         results = results.concat(toItems(response.data));
 
-        url = extractNextPageUrl(response.headers.link as string | undefined);
+        url = GitHubClient.extractNextPageUrl(response.headers.link as string | undefined);
         i += 1;
       }
     }
@@ -784,7 +784,7 @@ export class GitHubClient {
     }
 
     try {
-      tokenResp = await exchangeGitHubOAuthCode({
+      tokenResp = await GitHubClient.exchangeGitHubOAuthCode({
         host,
         clientId,
         clientSecret,
@@ -829,7 +829,7 @@ export class GitHubClient {
       }
 
       // installations are scoped to this GitHub App since the token is a user-to-server token
-      const installations = await listGitHubUserInstallations(
+      const installations = await GitHubClient.listGitHubUserInstallations(
         apiBaseUrl,
         tokenResp.data.access_token,
         (requestConfig) =>

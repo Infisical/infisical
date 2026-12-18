@@ -5,6 +5,8 @@ import type {
   TApprovalReads,
   TApprovalRequestView
 } from "@app/domains/platform/approvals/ce/module";
+import { ApprovalNotificationEvent } from "@app/domains/platform/approvals/ce/module";
+import { SecretAccessRequestEvent } from "@app/ee/services/access-approval-request/access-approval-request-events";
 
 import { secretAccessApprovalGlobalResourceFactory } from "./secret-access-policy-factory";
 
@@ -69,6 +71,50 @@ const buildResource = ({
 
   return { resource, isUserProjectMember, lockUserProjectMemberships, createPrivilege, findPrivileges };
 };
+
+describe("secretAccessApprovalGlobalResource.buildEvent", () => {
+  const request = {
+    id: "req-1",
+    organizationId: "org-1",
+    projectId: "proj-1",
+    policyId: "policy-1",
+    currentStep: 2
+  } as TApprovalRequestView;
+
+  test.each([
+    [ApprovalNotificationEvent.Requested, SecretAccessRequestEvent.Requested],
+    [ApprovalNotificationEvent.Approved, SecretAccessRequestEvent.Approved],
+    [ApprovalNotificationEvent.Rejected, SecretAccessRequestEvent.Denied],
+    [ApprovalNotificationEvent.Bypassed, SecretAccessRequestEvent.Bypassed]
+  ])("emits a %s request as the policy's %s alert event, naming the current step", (event, expected) => {
+    const { resource } = buildResource();
+
+    expect(resource.buildEvent({ event, request })).toMatchObject({
+      type: expected,
+      data: {
+        orgId: "org-1",
+        projectId: "proj-1",
+        resourceType: "secret.access-policy",
+        resourceId: "policy-1",
+        targetIds: ["req-1"],
+        stepNumber: 2
+      }
+    });
+  });
+
+  test("emits nothing for an event alerts don't cover or a request whose policy is gone", () => {
+    const { resource } = buildResource();
+
+    expect(resource.buildEvent({ event: ApprovalNotificationEvent.ApprovedActionFailed, request })).toBeNull();
+    expect(
+      resource.buildEvent({ event: ApprovalNotificationEvent.Requested, request: { ...request, policyId: null } })
+    ).toBeNull();
+  });
+
+  test("announces each later step of a request", () => {
+    expect(buildResource().resource.announcesEachStep).toBe(true);
+  });
+});
 
 describe("secretAccessApprovalGlobalResource.prepareGrant", () => {
   test("returns the grant for a requester who is still a member of the project", async () => {

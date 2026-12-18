@@ -21,6 +21,7 @@ import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "@app/services/secret/secret-
 import { SecretOperations } from "@app/services/secret/secret-types";
 import { ChangeRequestWebhookAction } from "@app/services/webhook/webhook-types";
 
+import { SecretChangeRequestEvent } from "./secret-change-request-events";
 import { secretChangeRequestServiceFactory } from "./secret-change-request-service";
 import { ApprovalStatus, RequestState } from "./secret-change-request-types";
 
@@ -758,6 +759,62 @@ describe("secretChangeRequest reviewApproval", () => {
     expect(result).toMatchObject({ id: "approval-1", status: ApprovalStatus.REJECTED, comment: null });
   });
 
+  test("emits approved only for the review that meets the last required approval, and rejected for a rejection", async () => {
+    const pending = buildService();
+    await review(pending.service);
+
+    const completing = buildService();
+    const approvedStep = {
+      ...REQUEST_STEP,
+      approvals: [
+        {
+          id: "approval-1",
+          stepId: "step-1",
+          approverUserId: "approver-1",
+          decision: ApprovalRequestApprovalDecision.Approved
+        }
+      ]
+    };
+    completing.deps.requests.steps
+      .mockResolvedValueOnce([REQUEST_STEP])
+      .mockResolvedValueOnce([REQUEST_STEP])
+      .mockResolvedValueOnce([approvedStep]);
+    await review(completing.service);
+
+    const rejecting = buildService();
+    await review(rejecting.service, { status: ApprovalStatus.REJECTED });
+
+    expect(pending.deps.eventEmitter.emit).not.toHaveBeenCalled();
+    expect(completing.deps.eventEmitter.emit.mock.calls).toMatchObject([
+      [
+        [{ type: SecretChangeRequestEvent.Approved, data: { resourceId: "policy-1", targetIds: ["request-1"] } }],
+        OWN_TX
+      ]
+    ]);
+    expect(rejecting.deps.eventEmitter.emit.mock.calls).toMatchObject([
+      [[{ type: SecretChangeRequestEvent.Rejected }], OWN_TX]
+    ]);
+  });
+
+  test("emits rejected again only when the reviewer's previous decision was not a rejection", async () => {
+    const reviewedBefore = (decision: ApprovalRequestApprovalDecision) => [
+      {
+        ...REQUEST_STEP,
+        approvals: [{ id: "approval-9", stepId: "step-1", approverUserId: "approver-1", decision }]
+      }
+    ];
+    const reRejecting = buildService({ requestSteps: reviewedBefore(ApprovalRequestApprovalDecision.Rejected) });
+    await review(reRejecting.service, { status: ApprovalStatus.REJECTED, comment: "fix the typo first" });
+
+    const changingMind = buildService({ requestSteps: reviewedBefore(ApprovalRequestApprovalDecision.Approved) });
+    await review(changingMind.service, { status: ApprovalStatus.REJECTED });
+
+    expect(reRejecting.deps.eventEmitter.emit).not.toHaveBeenCalled();
+    expect(changingMind.deps.eventEmitter.emit.mock.calls).toMatchObject([
+      [[{ type: SecretChangeRequestEvent.Rejected }], OWN_TX]
+    ]);
+  });
+
   test("lets a project admin, the committer and a group member review", async () => {
     const { service, deps, hasRole } = buildService();
 
@@ -1029,8 +1086,7 @@ describe("secretChangeRequest mergeSecretApprovalRequest", () => {
       environmentName: "Development",
       secretPath: "/app",
       actorId: "user-1",
-      approverUserIds: ["approver-1"],
-      bypassReason: "incident response"
+      approverUserIds: ["approver-1"]
     });
     expect(result).toMatchObject({ isMergedViaBypass: true, approval: { bypassReason: "incident response" } });
   });

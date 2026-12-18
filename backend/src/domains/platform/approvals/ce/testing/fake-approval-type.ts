@@ -65,6 +65,10 @@ export class FakeApprovalType implements TApprovalType {
 
   updateConstraints?: TApprovalType["updateConstraints"];
 
+  announcesEachStep?: boolean;
+
+  assertWithinPolicyLimit?: TApprovalType["assertWithinPolicyLimit"];
+
   constructor(type: ApprovalPolicyType = ApprovalPolicyType.PamAccess) {
     this.type = type;
   }

@@ -1,4 +1,4 @@
-import { AxiosError, HttpStatusCode } from "axios";
+import { AxiosError } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { request } from "@app/lib/config/request";
@@ -12,6 +12,7 @@ import {
   TBitbucketRepo,
   TBitbucketWorkspace
 } from "../../models/providers/bitbucket/bitbucket-connection-types";
+import { ensureBitbucketRateLimitNotExceeded } from "./errors";
 
 const BITBUCKET_MAX_PAGES = 10;
 const BITBUCKET_PAGE_SIZE = 100;
@@ -29,16 +30,6 @@ interface BitbucketPaginatedResponse<T> {
   values: T[];
   next?: string;
 }
-
-const ensureBitbucketRateLimitNotExceeded = (error: unknown): never => {
-  if (error instanceof AxiosError && error.response?.status === HttpStatusCode.TooManyRequests) {
-    throw new RuleViolationError({
-      message:
-        "Request to Bitbucket was blocked due to rate limiting. Bitbucket's rate limit window is 1 hour. Please try again later."
-    });
-  }
-  throw error;
-};
 
 export const bitbucketConnectionOption = () => ({
   name: "Bitbucket" as const,

@@ -100,6 +100,51 @@ export const describeApprovalStoresContract = (name: string, setup: () => Promis
       };
     };
 
+    test("should count the policies of the given types in the given projects, leaving out the excluded scope", async () => {
+      // Setup
+      const { policies, project, newProject } = await scenario();
+      const other = await newProject();
+      const save = (
+        type: ApprovalPolicyType,
+        inProject: { orgId: string; projectId: string },
+        scopeType: ApprovalPolicyScope | null = null
+      ) =>
+        policies.create(
+          ApprovalPolicy.create({
+            projectId: inProject.projectId,
+            organizationId: inProject.orgId,
+            type,
+            name: `Policy ${randomUUID()}`,
+            conditions: {},
+            constraints: {},
+            steps: [],
+            scopeType,
+            scopeId: scopeType ? randomUUID() : null
+          })
+        );
+      await save(ApprovalPolicyType.CertRequest, project);
+      await save(ApprovalPolicyType.CertCodeSigning, project, ApprovalPolicyScope.Signer);
+      await save(ApprovalPolicyType.CertRevocation, project, ApprovalPolicyScope.PkiApplication);
+      await save(ApprovalPolicyType.SecretAccess, project);
+      await save(ApprovalPolicyType.CertRequest, other);
+      const types = [
+        ApprovalPolicyType.CertRequest,
+        ApprovalPolicyType.CertRevocation,
+        ApprovalPolicyType.CertCodeSigning
+      ];
+
+      // Action
+      const counted = await policies.countInProjects(
+        { types, projectIds: [project.projectId], excludeScopeType: ApprovalPolicyScope.Signer },
+        primary
+      );
+      const inNoProject = await policies.countInProjects({ types, projectIds: [] }, primary);
+
+      // Assert
+      expect(counted).toBe(2);
+      expect(inNoProject).toBe(0);
+    });
+
     test("should list only the active grants of the policy's requests", async () => {
       // Setup
       const { grants, createPolicy, createRequest, createGrant } = await scenario();

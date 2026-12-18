@@ -9,6 +9,7 @@ import {
   TApprovalType
 } from "@app/domains/platform/approvals/ce/module";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
+import { TLicenseService } from "@app/domains/platform/license/ce/module";
 import {
   ProjectPermissionCodeSigningActions,
   ProjectPermissionSub,
@@ -17,11 +18,13 @@ import {
 import { getConfig } from "@app/lib/config/env";
 import { BadRequestError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
+import { TOrgDALFactory } from "@app/services/org/org-dal";
 import { isSignerRequestRevocable } from "@app/services/signer/signer-request-fns";
 import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
 import { buildCertManagerApprovalUrl } from "../pki-approvers/cert-manager-approval-url";
+import { buildPkiApprovalPolicyCap } from "../pki-approvers/certificate-action-policy-fns";
 import { buildPkiDecisionNotification } from "../pki-approvers/pki-decision-notification";
 import { normalizeCodeSigningScope } from "./code-signing-policy-fns";
 import {
@@ -33,12 +36,18 @@ import {
 
 type TCodeSigningApprovalResourceDep = {
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
+  licenseService: Pick<TLicenseService, "getPlan">;
+  orgDAL: Pick<TOrgDALFactory, "primaryNode">;
 };
 
 export const codeSigningApprovalResourceFactory = ({
-  projectPermissionService
+  projectPermissionService,
+  licenseService,
+  orgDAL
 }: TCodeSigningApprovalResourceDep): TApprovalType => ({
   type: ApprovalPolicyType.CertCodeSigning,
+
+  assertWithinPolicyLimit: buildPkiApprovalPolicyCap({ licenseService, orgDAL }),
 
   matchPolicy: async (reads, projectId, rawInputs) => {
     const inputs = rawInputs as TCodeSigningPolicyInputs;

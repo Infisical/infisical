@@ -110,6 +110,46 @@ describe("ApprovalPolicyService.create", () => {
     expect(stored.map((policy) => policy.name)).toEqual(["Production access"]);
   });
 
+  test("should tell a second policy on a single-policy scope so before checking the type's policy limit", async () => {
+    // Setup
+    const projectId = randomUUID();
+    const type = folderScopedType(projectId);
+    const h = buildApprovals({ types: [type] });
+    const actor = approvalUser({ orgId: randomUUID() });
+    const input = createInput(projectId, { scope: ApprovalPolicyScope.PamFolder, scopeId: randomUUID() });
+    await h.policies.create(ApprovalPolicyType.PamAccess, input, actor);
+    type.assertWithinPolicyLimit = vi.fn(async () => {
+      throw new RuleViolationError({ message: "At the cap" });
+    });
+
+    // Action
+    const second = h.policies.create(ApprovalPolicyType.PamAccess, { ...input, name: "Another" }, actor);
+
+    // Assert
+    await expect(second).rejects.toThrow("already governs this scope");
+    expect(type.assertWithinPolicyLimit).not.toHaveBeenCalled();
+  });
+
+  test("should refuse a policy the type's policy limit refuses, saving nothing", async () => {
+    // Setup
+    const projectId = randomUUID();
+    const type = new FakeApprovalType();
+    type.assertWithinPolicyLimit = vi.fn(async () => {
+      throw new RuleViolationError({ message: "At the cap" });
+    });
+    const h = buildApprovals({ types: [type] });
+    const actor = approvalUser({ orgId: randomUUID() });
+
+    // Action
+    const created = h.policies.create(ApprovalPolicyType.PamAccess, createInput(projectId), actor);
+
+    // Assert
+    await expect(created).rejects.toThrow("At the cap");
+    expect(vi.mocked(type.assertWithinPolicyLimit).mock.calls[0][0].actor).toBe(actor);
+    const stored = await h.stores.approvalPolicyStore.listByScope({ type: ApprovalPolicyType.PamAccess, projectId });
+    expect(stored).toHaveLength(0);
+  });
+
   test("should allow one policy on each scope of a single-policy type", async () => {
     // Setup
     const projectId = randomUUID();

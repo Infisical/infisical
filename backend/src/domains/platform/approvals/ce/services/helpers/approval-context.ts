@@ -94,6 +94,7 @@ export class ApprovalContext {
         (await stores.approvalPolicyStore.findById(policyId, options))?.toJSON() ?? null,
       listPoliciesByIds: async (policyIds, options) =>
         (await stores.approvalPolicyStore.listByIds(policyIds, options)).map((policy) => policy.toJSON()),
+      countPolicies: (filter, options) => stores.approvalPolicyStore.countInProjects(filter, options),
       findRequest: async (requestId, options) =>
         (await stores.approvalRequestStore.findById(requestId, options))?.toJSON() ?? null,
       listRequestsByIds: async (requestIds, options) =>
@@ -110,7 +111,9 @@ export class ApprovalContext {
             { type, projectId, grantee, status: ApprovalRequestGrantStatus.Active },
             options
           )
-        ).map((grant) => grant.toJSON())
+        ).map((grant) => grant.toJSON()),
+      listGrantsByRequestIds: async (requestIds, options) =>
+        (await stores.approvalGrantStore.listByRequestIds(requestIds, options)).map((grant) => grant.toJSON())
     };
   }
 

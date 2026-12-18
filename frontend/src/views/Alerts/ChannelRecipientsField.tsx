@@ -25,14 +25,18 @@ type RecipientOption = {
 };
 
 const projectOptions = (projectId: string): RecipientOption[] =>
-  ([AlertPrincipalType.ProjectMembers, AlertPrincipalType.ProjectAdmins] as const).map(
-    (principalType) => ({
-      principalType,
-      principalId: projectId,
-      label: ALERT_PROJECT_RECIPIENT_LABELS[principalType],
-      groupLabel: "Project"
-    })
-  );
+  (
+    [
+      AlertPrincipalType.Approvers,
+      AlertPrincipalType.ProjectMembers,
+      AlertPrincipalType.ProjectAdmins
+    ] as const
+  ).map((principalType) => ({
+    principalType,
+    principalId: projectId,
+    label: ALERT_PROJECT_RECIPIENT_LABELS[principalType],
+    groupLabel: "Project"
+  }));
 
 const userLabel = (user: { firstName?: string; lastName?: string; username?: string }): string =>
   user.username || `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || "Unknown user";
@@ -175,12 +179,18 @@ const OrgRecipientSelect = ({ orgId, ...props }: SelectProps & { orgId: string }
   );
 };
 
+type TProjectRecipientRules = {
+  allowProjectRecipients?: boolean;
+  allowApproverRecipients?: boolean;
+};
+
 const ProjectRecipientSelect = ({
   projectId,
   orgId,
   allowProjectRecipients,
+  allowApproverRecipients,
   ...props
-}: SelectProps & { projectId: string; orgId: string; allowProjectRecipients?: boolean }) => {
+}: SelectProps & TProjectRecipientRules & { projectId: string; orgId: string }) => {
   const { data: users = [], isLoading: isUsersLoading } = useGetWorkspaceUsers(projectId, true);
   const { data: orgUsers = [] } = useGetOrgUsers(orgId);
   const { data: groups = [], isLoading: isGroupsLoading } = useListWorkspaceGroups(projectId);
@@ -200,7 +210,11 @@ const ProjectRecipientSelect = ({
   return (
     <RecipientSelect
       options={[
-        ...(allowProjectRecipients ? projectWide : []),
+        ...projectWide.filter(({ principalType }) =>
+          principalType === AlertPrincipalType.Approvers
+            ? allowApproverRecipients
+            : allowProjectRecipients
+        ),
         ...buildOptions(eligibleUsers, groupOptions)
       ]}
       labelledOptions={[...projectWide, ...buildOptions(users, groupOptions)]}
@@ -210,9 +224,14 @@ const ProjectRecipientSelect = ({
   );
 };
 
-type Props = SelectProps & { projectId?: string; allowProjectRecipients?: boolean };
+type Props = SelectProps & TProjectRecipientRules & { projectId?: string };
 
-export const ChannelRecipientsField = ({ projectId, allowProjectRecipients, ...props }: Props) => {
+export const ChannelRecipientsField = ({
+  projectId,
+  allowProjectRecipients,
+  allowApproverRecipients,
+  ...props
+}: Props) => {
   const { currentOrg } = useOrganization();
 
   return projectId ? (
@@ -220,6 +239,7 @@ export const ChannelRecipientsField = ({ projectId, allowProjectRecipients, ...p
       projectId={projectId}
       orgId={currentOrg.id}
       allowProjectRecipients={allowProjectRecipients}
+      allowApproverRecipients={allowApproverRecipients}
       {...props}
     />
   ) : (

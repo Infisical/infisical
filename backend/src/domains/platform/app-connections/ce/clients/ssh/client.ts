@@ -11,12 +11,14 @@ import {
   TGatewayConnectionService,
   TGatewayRoutingService
 } from "@app/domains/platform/gateway/ce/module";
+import { delay } from "@app/lib/delay";
 import { logger } from "@app/lib/logger";
 import { blockLocalAndPrivateIpAddresses, lookupFromCheckedAddresses } from "@app/lib/validator";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { SshConnectionMethod } from "../../models/providers/ssh/ssh-connection-enums";
 import { TSshConnectionConfig } from "../../models/providers/ssh/ssh-connection-types";
+import { isRetryableError, KNOWN_HOST_KEY_EXAMPLE } from "./errors";
 
 export const SSH_SERVER_HOST_KEY_ALGORITHMS = [
   "rsa-sha2-512",
@@ -34,8 +36,6 @@ const WHITESPACE = new RE2("\\s+");
 const BASE64 = new RE2("^[A-Za-z0-9+/]+={0,2}$");
 
 export type TKnownHostKey = { keyType: string; key: Buffer };
-
-const KNOWN_HOST_KEY_EXAMPLE = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQAB...";
 
 export const parseKnownHostKeys = (value: string): TKnownHostKey[] => {
   const keys: TKnownHostKey[] = [];
@@ -112,11 +112,6 @@ const SSH_TIMEOUT = 50_000;
 const SSH_RETRY_DELAY = 5_000;
 const SSH_MAX_RETRIES = 2;
 
-const delay = (ms: number): Promise<void> =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-
 export type TSshConnectionOptions = {
   expectedHostKeys?: string;
   maxRetries?: number;
@@ -130,122 +125,6 @@ export const sshConnectionOption = () => {
     app: AppConnectionProvider.SSH as const,
     methods: Object.values(SshConnectionMethod) as [SshConnectionMethod.Password, SshConnectionMethod.SshKey]
   };
-};
-
-const attemptSshConnection = (
-  credentials: TSshConnectionConfig,
-  targetHost: string,
-  targetPort: number,
-  expectedHostKeys?: string,
-  targetAddresses?: string[]
-): Promise<Client> => {
-  return new Promise((resolve, reject) => {
-    const client = new Client();
-
-    let hostKeyRejected = false;
-    let presentedKeyType: string | undefined;
-
-    const connectConfig: ConnectConfig = {
-      host: targetHost,
-      port: targetPort,
-      readyTimeout: SSH_TIMEOUT,
-      tryKeyboard: false,
-      ...(expectedHostKeys
-        ? {
-            hostVerifier: (hostKey: Buffer) => {
-              const matches = presentedKeyMatchesKnownHosts(hostKey, expectedHostKeys);
-              if (!matches) {
-                hostKeyRejected = true;
-                presentedKeyType = describeKeyType(hostKey);
-              }
-              return matches;
-            }
-          }
-        : {}),
-      algorithms: {
-        serverHostKey: expectedHostKeys
-          ? negotiableAlgorithmsForKnownHosts(expectedHostKeys)
-          : [...SSH_SERVER_HOST_KEY_ALGORITHMS]
-      }
-    };
-
-    client.on("error", (err: Error) => {
-      client.destroy();
-      if (hostKeyRejected) {
-        reject(
-          new Error(
-            `SSH Error: the ${presentedKeyType} host key presented by ${credentials.credentials.host} is not one of this sync's trusted host keys, so no credential was sent. Either the host was rebuilt and its keys need re-reading, or this is not the host you expect.`
-          )
-        );
-        return;
-      }
-      if (err instanceof Error) {
-        if (
-          err.message.includes("authentication") ||
-          err.message.includes("All configured authentication methods failed") ||
-          err.message.includes("publickey")
-        ) {
-          reject(new Error("SSH Error: Account credentials invalid."));
-          return;
-        }
-
-        if (err.message === "Connection timeout") {
-          reject(new Error("SSH Error: Connection timeout. Verify that the SSH server is reachable"));
-          return;
-        }
-      }
-
-      reject(new Error(`SSH Error: ${err.message}`));
-    });
-
-    client.on("ready", () => {
-      resolve(client);
-    });
-
-    client.on("timeout", () => {
-      client.destroy();
-      reject(new Error("SSH Connection Timeout"));
-    });
-
-    switch (credentials.method) {
-      case SshConnectionMethod.Password: {
-        const { credentials: inputCredentials } = credentials;
-        connectConfig.username = inputCredentials.username;
-        connectConfig.password = inputCredentials.password;
-        break;
-      }
-      case SshConnectionMethod.SshKey: {
-        const { credentials: inputCredentials } = credentials;
-        connectConfig.username = inputCredentials.username;
-        connectConfig.privateKey = inputCredentials.privateKey;
-        if (inputCredentials.passphrase) {
-          connectConfig.passphrase = inputCredentials.passphrase;
-        }
-        break;
-      }
-      default: {
-        throw new ExternalSystemError({
-          message: `Unhandled connection method: ${(credentials as { method: string }).method}`
-        });
-      }
-    }
-
-    const sock = targetAddresses?.length
-      ? net.connect({ host: targetHost, port: targetPort, lookup: lookupFromCheckedAddresses(targetAddresses) })
-      : undefined;
-    try {
-      client.connect(sock ? { ...connectConfig, sock } : connectConfig);
-    } catch (err) {
-      // ssh2 throws on an unusable key before it takes over the socket
-      sock?.destroy();
-      throw err;
-    }
-  });
-};
-
-const isRetryableError = (errorMessage: string): boolean => {
-  const lowerMessage = errorMessage.toLowerCase();
-  return lowerMessage.includes("timeout") || lowerMessage.includes("timed out");
 };
 
 export const toSshExecCredentials = (config: TSshConnectionConfig): SshExecCredentials => {
@@ -334,6 +213,117 @@ export class SshClient<TGatewayConnection extends TSshGatewayConnectionService =
     private readonly deps: TSshClientDeps<TGatewayConnection> = {}
   ) {}
 
+  private static attemptSshConnection(
+    credentials: TSshConnectionConfig,
+    targetHost: string,
+    targetPort: number,
+    expectedHostKeys?: string,
+    targetAddresses?: string[]
+  ): Promise<Client> {
+    return new Promise((resolve, reject) => {
+      const client = new Client();
+
+      let hostKeyRejected = false;
+      let presentedKeyType: string | undefined;
+
+      const connectConfig: ConnectConfig = {
+        host: targetHost,
+        port: targetPort,
+        readyTimeout: SSH_TIMEOUT,
+        tryKeyboard: false,
+        ...(expectedHostKeys
+          ? {
+              hostVerifier: (hostKey: Buffer) => {
+                const matches = presentedKeyMatchesKnownHosts(hostKey, expectedHostKeys);
+                if (!matches) {
+                  hostKeyRejected = true;
+                  presentedKeyType = describeKeyType(hostKey);
+                }
+                return matches;
+              }
+            }
+          : {}),
+        algorithms: {
+          serverHostKey: expectedHostKeys
+            ? negotiableAlgorithmsForKnownHosts(expectedHostKeys)
+            : [...SSH_SERVER_HOST_KEY_ALGORITHMS]
+        }
+      };
+
+      client.on("error", (err: Error) => {
+        client.destroy();
+        if (hostKeyRejected) {
+          reject(
+            new Error(
+              `SSH Error: the ${presentedKeyType} host key presented by ${credentials.credentials.host} is not one of this sync's trusted host keys, so no credential was sent. Either the host was rebuilt and its keys need re-reading, or this is not the host you expect.`
+            )
+          );
+          return;
+        }
+        if (err instanceof Error) {
+          if (
+            err.message.includes("authentication") ||
+            err.message.includes("All configured authentication methods failed") ||
+            err.message.includes("publickey")
+          ) {
+            reject(new Error("SSH Error: Account credentials invalid."));
+            return;
+          }
+
+          if (err.message === "Connection timeout") {
+            reject(new Error("SSH Error: Connection timeout. Verify that the SSH server is reachable"));
+            return;
+          }
+        }
+
+        reject(new Error(`SSH Error: ${err.message}`));
+      });
+
+      client.on("ready", () => {
+        resolve(client);
+      });
+
+      client.on("timeout", () => {
+        client.destroy();
+        reject(new Error("SSH Connection Timeout"));
+      });
+
+      switch (credentials.method) {
+        case SshConnectionMethod.Password: {
+          const { credentials: inputCredentials } = credentials;
+          connectConfig.username = inputCredentials.username;
+          connectConfig.password = inputCredentials.password;
+          break;
+        }
+        case SshConnectionMethod.SshKey: {
+          const { credentials: inputCredentials } = credentials;
+          connectConfig.username = inputCredentials.username;
+          connectConfig.privateKey = inputCredentials.privateKey;
+          if (inputCredentials.passphrase) {
+            connectConfig.passphrase = inputCredentials.passphrase;
+          }
+          break;
+        }
+        default: {
+          throw new ExternalSystemError({
+            message: `Unhandled connection method: ${(credentials as { method: string }).method}`
+          });
+        }
+      }
+
+      const sock = targetAddresses?.length
+        ? net.connect({ host: targetHost, port: targetPort, lookup: lookupFromCheckedAddresses(targetAddresses) })
+        : undefined;
+      try {
+        client.connect(sock ? { ...connectConfig, sock } : connectConfig);
+      } catch (err) {
+        // ssh2 throws on an unusable key before it takes over the socket
+        sock?.destroy();
+        throw err;
+      }
+    });
+  }
+
   /** Connects to `targetHost`:`targetPort` with this connection's credentials. The caller destroys the client. */
   async connect(targetHost: string, targetPort: number, options?: TSshConnectionOptions): Promise<Client> {
     const maxRetries = options?.maxRetries ?? SSH_MAX_RETRIES;
@@ -346,7 +336,7 @@ export class SshClient<TGatewayConnection extends TSshGatewayConnectionService =
       try {
         logger.info(`[host=${targetHost}] [port=${targetPort}] SSH connection attempt ${attempt}/${maxRetries}`);
         // eslint-disable-next-line no-await-in-loop
-        const client = await attemptSshConnection(
+        const client = await SshClient.attemptSshConnection(
           this.connection,
           targetHost,
           targetPort,

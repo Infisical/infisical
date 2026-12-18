@@ -28,11 +28,6 @@ export const convexConnectionOption = () => {
   };
 };
 
-const convexApiHeaders = (accessToken: string) => ({
-  Authorization: `Bearer ${accessToken}`,
-  Accept: "application/json"
-});
-
 // A deployment's own API takes the same token under its own scheme
 export const convexDeploymentHeaders = (accessToken: string) => ({
   Authorization: `Convex ${accessToken}`,
@@ -47,7 +42,7 @@ export class ConvexClient {
   }
 
   private get headers() {
-    return convexApiHeaders(this.connection.credentials.accessToken);
+    return ConvexClient.convexApiHeaders(this.connection.credentials.accessToken);
   }
 
   async validateCredentials() {
@@ -144,5 +139,12 @@ export class ConvexClient {
     throw new Error(
       `Convex returned more than ${CONVEX_DEPLOYMENT_MAX_PAGES * CONVEX_DEPLOYMENT_PAGE_SIZE} deployments for one team, which exceeds the listing cap.`
     );
+  }
+
+  private static convexApiHeaders(accessToken: string) {
+    return {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: "application/json"
+    };
   }
 }

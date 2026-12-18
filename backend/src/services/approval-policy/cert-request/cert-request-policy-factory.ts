@@ -38,7 +38,10 @@ import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { getApprovalRequestAuditLabel } from "../approval-request-fns";
 import { findLiveApproverEntries, PKI_APPROVER_RULES } from "../pki-approvers/application-approver-checks";
 import { buildCertManagerApprovalUrl } from "../pki-approvers/cert-manager-approval-url";
-import { buildCertificateApprovalPlanGate } from "../pki-approvers/certificate-action-policy-fns";
+import {
+  buildCertificateApprovalPlanGate,
+  buildPkiApprovalPolicyCap
+} from "../pki-approvers/certificate-action-policy-fns";
 import { buildPkiDecisionNotification } from "../pki-approvers/pki-decision-notification";
 import {
   getRenewedCertificateId,
@@ -355,6 +358,7 @@ export const certRequestApprovalResourceFactory = ({
   },
 
   beforeCreatePolicy: buildCertificateApprovalPlanGate(licenseService),
+  assertWithinPolicyLimit: buildPkiApprovalPolicyCap({ licenseService, orgDAL }),
 
   postRejectionRoutine: async (request) => {
     const { certificateRequestId: certReqId, renewal } = request.requestData.requestData as TCertRequestRequestData;

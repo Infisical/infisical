@@ -1,8 +1,7 @@
 import { useFormContext } from "react-hook-form";
 
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@app/components/v3";
-
-import { TFormSchema } from "./ProjectRoleModifySection.utils";
+import { TFormSchema } from "@app/helpers/projectRolePermissions";
 
 // This is made into seperate component because watch subscribes to all permissions
 // thus keeping in top level casues render on all ones

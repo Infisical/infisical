@@ -182,7 +182,12 @@ export class ApprovalDecisionService implements TApprovalDecisionService {
       if (reviewOutcome.completesRequest && grantSpec === undefined) throw new CompletedConcurrentlyError();
 
       const saved = await stores.approvalRequestStore.save(locked);
-      if (!reviewOutcome.completesRequest) return { approved: saved, outcome: reviewOutcome, grant: null };
+      if (!reviewOutcome.completesRequest) {
+        if (reviewOutcome.kind === ReviewOutcomeKind.StepAdvanced && type.announcesEachStep) {
+          await this.context.emitWithin(tx, ApprovalNotificationEvent.Requested, [saved]);
+        }
+        return { approved: saved, outcome: reviewOutcome, grant: null };
+      }
 
       const issued = grantSpec ? await stores.approvalGrantStore.create(ApprovalGrant.issue(grantSpec, saved)) : null;
       await this.context.emitWithin(tx, ApprovalNotificationEvent.Approved, [saved]);

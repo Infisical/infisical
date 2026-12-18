@@ -98,6 +98,13 @@ vi.mock("../certificate-authority/certificate-authority-fns", async (importOrigi
   };
 });
 
+const config = vi.hoisted(() => ({ isCloud: false }));
+
+vi.mock("@app/lib/config/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@app/lib/config/env")>();
+  return { ...actual, getConfig: () => ({ ...actual.getConfig(), isCloud: config.isCloud }) };
+});
+
 vi.mock("@app/lib/logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }
 }));
@@ -143,6 +150,9 @@ describe("CertificateV3Service", () => {
     | "canRenewFromCsr"
     | "findCertificatesMatchingSyncFilters"
     | "findActiveCertificatesByIds"
+    | "countByApplication"
+    | "countByProfileWithoutApplication"
+    | "primaryNode"
   > = {
     findOne: vi.fn(),
     findById: vi.fn(),
@@ -155,6 +165,9 @@ describe("CertificateV3Service", () => {
     getOriginatingRequestByCertId: vi.fn().mockResolvedValue({ enrollmentType: null, csr: null }),
     hasRenewalAwaitingApproval: vi.fn().mockResolvedValue(false),
     canRenewFromCsr: vi.fn().mockResolvedValue(false),
+    countByApplication: vi.fn().mockResolvedValue(0),
+    countByProfileWithoutApplication: vi.fn().mockResolvedValue(0),
+    primaryNode: vi.fn(),
     create: vi.fn().mockResolvedValue({
       id: "new-cert-id",
       serialNumber: "123456789",
@@ -267,7 +280,8 @@ describe("CertificateV3Service", () => {
     create: vi.fn(),
     transaction: vi.fn(),
     transitionFromPending: vi.fn(),
-    attachCertificate: vi.fn()
+    attachCertificate: vi.fn(),
+    countPendingInOrgTree: vi.fn().mockResolvedValue(0)
   };
 
   const mockApprovalPolicyService = {
@@ -3057,6 +3071,24 @@ describe("CertificateV3Service", () => {
         expect(mockCertificateRequestService.createCertificateRequest).toHaveBeenCalledWith(
           expect.objectContaining({ basicConstraints: { isCA: true, pathLength: 1 } })
         );
+      });
+
+      it("refuses a queued order at the pending request cap before writing the request", async () => {
+        setupCa(CaType.AWS_PCA);
+        vi.mocked(mockApprovalPolicyService.matchPolicy).mockResolvedValue(null);
+        licenseService.defaultPlan = { ...licenseService.defaultPlan, pkiPendingCertificateRequestsPerOrgLimit: 1 };
+        vi.mocked(mockCertificateRequestDAL.countPendingInOrgTree).mockResolvedValueOnce(1);
+        config.isCloud = true;
+        try {
+          await expect(
+            service.orderCertificate({ profileId, certificateOrder: caOrder, ...mockActorContext })
+          ).rejects.toMatchObject({ name: "ResourceLimitExceeded" });
+        } finally {
+          config.isCloud = false;
+        }
+
+        expect(mockCertificateRequestService.createCertificateRequest).not.toHaveBeenCalled();
+        expect(mockCertificateIssuanceQueue.queueCertificateIssuance).not.toHaveBeenCalled();
       });
 
       // The approval branch writes its own request row, and issuance later reads it back.

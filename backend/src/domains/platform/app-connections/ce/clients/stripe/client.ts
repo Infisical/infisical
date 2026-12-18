@@ -102,74 +102,6 @@ type TStripeClientDeps = {
 // Validating an auth code has no stored connection yet
 type TStripeValidationDeps = Pick<TStripeClientDeps, "instanceConfigService">;
 
-const requestStripeTokens = async (params: Record<string, string>, INF_APP_CONNECTION_STRIPE_SECRET_KEY?: string) => {
-  const { data } = await request.post<TStripeOAuthTokenResponse>(
-    IntegrationUrls.STRIPE_TOKEN_URL,
-    new URLSearchParams(params),
-    {
-      headers: {
-        Authorization: `Bearer ${stripeSecretKey(INF_APP_CONNECTION_STRIPE_SECRET_KEY)}`,
-        "Content-Type": "application/x-www-form-urlencoded"
-      }
-    }
-  );
-
-  return data;
-};
-
-/**
- * The exchange is also the only proof that the installer controls the account they are claiming: a
- * client-supplied account ID would be unverified.
- */
-const exchangeStripeOAuthCode = async (
-  code: string,
-  INF_APP_CONNECTION_STRIPE_SECRET_KEY?: string
-): Promise<TStripeConnectionCredentials> => {
-  let data: TStripeOAuthTokenResponse;
-
-  try {
-    data = await requestStripeTokens({ grant_type: "authorization_code", code }, INF_APP_CONNECTION_STRIPE_SECRET_KEY);
-  } catch (error) {
-    if (!(error instanceof AxiosError)) throw error;
-
-    const errorCode = stripeOAuthErrorCode(error);
-
-    logger.warn(
-      `exchangeStripeOAuthCode: Stripe rejected the authorization code [status=${error.response?.status}] [error=${errorCode}]`
-    );
-
-    throw new RuleViolationError({
-      message:
-        errorCode === "invalid_grant"
-          ? "The Stripe authorization expired or was already used. Install the app from Stripe again to reconnect."
-          : `Stripe rejected the app installation (status ${error.response?.status ?? "unknown"}). Install the app from Stripe again to reconnect.`
-    });
-  }
-
-  const accountId = data?.stripe_user_id ?? data?.account_id;
-
-  if (!accountId || !data.refresh_token) {
-    throw new RuleViolationError({
-      message:
-        "Stripe did not return an account ID and refresh token for the installed app. Reinstall the app and try again."
-    });
-  }
-
-  return { accountId, refreshToken: data.refresh_token };
-};
-
-/**
- * Probes the Managed API Keys API with the same credentials rotation will use, so a connection that
- * cannot manage keys fails here rather than at rotation time.
- */
-const assertCanManageApiKeys = async (accountId: string, INF_APP_CONNECTION_STRIPE_SECRET_KEY?: string) => {
-  try {
-    await request.get(STRIPE_API_KEYS_URL, stripeAppRequestConfig(accountId, INF_APP_CONNECTION_STRIPE_SECRET_KEY));
-  } catch (error) {
-    throwStripeApiKeyManagementError(accountId, error);
-  }
-};
-
 /** Acts for the Infisical Stripe App on one connection's Stripe account. */
 export class StripeClient {
   constructor(connection: { id: string }, deps: TStripeClientDeps);
@@ -181,12 +113,89 @@ export class StripeClient {
     private readonly deps: TStripeClientDeps | TStripeValidationDeps
   ) {}
 
+  private static async requestStripeTokens(
+    params: Record<string, string>,
+    INF_APP_CONNECTION_STRIPE_SECRET_KEY?: string
+  ) {
+    const { data } = await request.post<TStripeOAuthTokenResponse>(
+      IntegrationUrls.STRIPE_TOKEN_URL,
+      new URLSearchParams(params),
+      {
+        headers: {
+          Authorization: `Bearer ${stripeSecretKey(INF_APP_CONNECTION_STRIPE_SECRET_KEY)}`,
+          "Content-Type": "application/x-www-form-urlencoded"
+        }
+      }
+    );
+
+    return data;
+  }
+
+  /**
+   * The exchange is also the only proof that the installer controls the account they are claiming: a
+   * client-supplied account ID would be unverified.
+   */
+  private static async exchangeStripeOAuthCode(
+    code: string,
+    INF_APP_CONNECTION_STRIPE_SECRET_KEY?: string
+  ): Promise<TStripeConnectionCredentials> {
+    let data: TStripeOAuthTokenResponse;
+
+    try {
+      data = await StripeClient.requestStripeTokens(
+        { grant_type: "authorization_code", code },
+        INF_APP_CONNECTION_STRIPE_SECRET_KEY
+      );
+    } catch (error) {
+      if (!(error instanceof AxiosError)) throw error;
+
+      const errorCode = stripeOAuthErrorCode(error);
+
+      logger.warn(
+        `exchangeStripeOAuthCode: Stripe rejected the authorization code [status=${error.response?.status}] [error=${errorCode}]`
+      );
+
+      throw new RuleViolationError({
+        message:
+          errorCode === "invalid_grant"
+            ? "The Stripe authorization expired or was already used. Install the app from Stripe again to reconnect."
+            : `Stripe rejected the app installation (status ${error.response?.status ?? "unknown"}). Install the app from Stripe again to reconnect.`
+      });
+    }
+
+    const accountId = data?.stripe_user_id ?? data?.account_id;
+
+    if (!accountId || !data.refresh_token) {
+      throw new RuleViolationError({
+        message:
+          "Stripe did not return an account ID and refresh token for the installed app. Reinstall the app and try again."
+      });
+    }
+
+    return { accountId, refreshToken: data.refresh_token };
+  }
+
+  /**
+   * Probes the Managed API Keys API with the same credentials rotation will use, so a connection that
+   * cannot manage keys fails here rather than at rotation time.
+   */
+  private static async assertCanManageApiKeys(accountId: string, INF_APP_CONNECTION_STRIPE_SECRET_KEY?: string) {
+    try {
+      await request.get(STRIPE_API_KEYS_URL, stripeAppRequestConfig(accountId, INF_APP_CONNECTION_STRIPE_SECRET_KEY));
+    } catch (error) {
+      throwStripeApiKeyManagementError(accountId, error);
+    }
+  }
+
   async validateCredentials() {
     const config = this.connection as TStripeConnectionConfig;
     const { INF_APP_CONNECTION_STRIPE_SECRET_KEY } = await this.deps.instanceConfigService.getOverridableEnv();
-    const credentials = await exchangeStripeOAuthCode(config.credentials.code, INF_APP_CONNECTION_STRIPE_SECRET_KEY);
+    const credentials = await StripeClient.exchangeStripeOAuthCode(
+      config.credentials.code,
+      INF_APP_CONNECTION_STRIPE_SECRET_KEY
+    );
 
-    await assertCanManageApiKeys(credentials.accountId, INF_APP_CONNECTION_STRIPE_SECRET_KEY);
+    await StripeClient.assertCanManageApiKeys(credentials.accountId, INF_APP_CONNECTION_STRIPE_SECRET_KEY);
 
     return credentials;
   }
@@ -257,7 +266,7 @@ export class StripeClient {
     let data: TStripeOAuthTokenResponse;
 
     try {
-      data = await requestStripeTokens(
+      data = await StripeClient.requestStripeTokens(
         { grant_type: "refresh_token", refresh_token: credentials.refreshToken },
         INF_APP_CONNECTION_STRIPE_SECRET_KEY
       );

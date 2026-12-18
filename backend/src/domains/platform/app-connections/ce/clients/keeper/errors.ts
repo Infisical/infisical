@@ -19,3 +19,6 @@ export const keeperErrorReason = (body: unknown) => {
 
   return undefined;
 };
+
+export const redactSensitiveValues = (text: string, sensitiveValues: string[]) =>
+  sensitiveValues.filter(Boolean).reduce((redacted, value) => redacted.split(value).join("[REDACTED]"), text);

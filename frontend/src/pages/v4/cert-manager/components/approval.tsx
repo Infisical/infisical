@@ -4,13 +4,19 @@ import { StatusText } from "@infisical/cipher/ui/text";
 import { formatDistanceToNow } from "date-fns";
 
 import { truncateSerialNumber } from "@app/components/utilities/serialNumberUtils";
-import { ApprovalPolicyType, ApproverType } from "@app/hooks/api/approvalPolicies/types";
+import {
+  APPLICATION_POLICY_TYPE_LABELS,
+  ApprovalPolicyType,
+  ApproverType,
+  isApplicationPolicyType,
+  isCertificateActionPolicyType
+} from "@app/hooks/api/approvalPolicies/types";
 import {
   ApprovalRequestStatus,
   ApprovalRequestStepStatus,
   type CertRequestRequestData,
-  type CertRevocationRequestData,
   type CodeSigningRequestData,
+  type TCertificateActionRequestData,
   type TApprovalRequest
 } from "@app/hooks/api/approvalRequests/types";
 
@@ -60,19 +66,22 @@ export const certDataOf = (request: TApprovalRequest) => {
   return data && "certificateRequestId" in data ? (data as CertRequestRequestData) : null;
 };
 
-export const revocationDataOf = (request: TApprovalRequest) =>
-  request.type === ApprovalPolicyType.CertRevocation
-    ? (request.requestData?.requestData as CertRevocationRequestData | undefined)
+export const policyTypeLabel = (type: ApprovalPolicyType) =>
+  isApplicationPolicyType(type) ? APPLICATION_POLICY_TYPE_LABELS[type] : "Issuance";
+
+export const certificateActionDataOf = (request: TApprovalRequest) =>
+  isCertificateActionPolicyType(request.type)
+    ? (request.requestData?.requestData as TCertificateActionRequestData | undefined)
     : undefined;
 
 export const applicationRequestSummaryOf = (request: TApprovalRequest) => {
-  const revocation = revocationDataOf(request);
-  if (revocation)
+  const action = certificateActionDataOf(request);
+  if (action)
     return {
-      typeLabel: "Revocation",
-      commonName: revocation.commonName || revocation.serialNumber,
-      displayName: revocation.commonName || truncateSerialNumber(revocation.serialNumber),
-      profileName: revocation.profileName
+      typeLabel: policyTypeLabel(request.type),
+      commonName: action.commonName || action.serialNumber,
+      displayName: action.commonName || truncateSerialNumber(action.serialNumber),
+      profileName: action.profileName
     };
   const data = certDataOf(request);
   const commonName = data?.certificateRequest?.commonName ?? "";
@@ -83,9 +92,6 @@ export const applicationRequestSummaryOf = (request: TApprovalRequest) => {
     profileName: data?.profileName ?? ""
   };
 };
-
-export const policyTypeLabel = (type: ApprovalPolicyType) =>
-  type === ApprovalPolicyType.CertRevocation ? "Revocation" : "Issuance";
 
 export const signingDataOf = (request: TApprovalRequest) => {
   const data = request.requestData?.requestData;

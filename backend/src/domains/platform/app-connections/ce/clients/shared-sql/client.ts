@@ -45,140 +45,6 @@ const SQL_CONNECTION_CLIENT_VERSION: Partial<Record<keyof typeof SQL_CONNECTION_
 export const sqlConnectionVerifyQuery = (app: keyof typeof SQL_CONNECTION_CLIENT_MAP) =>
   app === AppConnectionProvider.OracleDB ? "SELECT 1 FROM DUAL" : "Select 1";
 
-const getConnectionConfig = ({
-  app,
-  credentials: { host, sslCertificate, sslEnabled, sslRejectUnauthorized }
-}: {
-  app: TSqlConnection["app"];
-  credentials: Pick<TSqlConnection["credentials"], "host" | "sslCertificate" | "sslEnabled" | "sslRejectUnauthorized">;
-}) => {
-  switch (app) {
-    case AppConnectionProvider.Postgres: {
-      return {
-        ssl: sslEnabled
-          ? {
-              rejectUnauthorized: sslRejectUnauthorized,
-              ca: sslCertificate,
-              ...getTlsServerNameOptions(host)
-            }
-          : false
-      };
-    }
-    case AppConnectionProvider.MsSql: {
-      return {
-        options: sslEnabled
-          ? {
-              trustServerCertificate: !sslRejectUnauthorized,
-              encrypt: true,
-              cryptoCredentialsDetails: sslCertificate ? { ca: sslCertificate } : {}
-            }
-          : { encrypt: false }
-      };
-    }
-    case AppConnectionProvider.MySql: {
-      return {
-        ssl: sslEnabled
-          ? {
-              rejectUnauthorized: sslRejectUnauthorized,
-              ca: sslCertificate
-            }
-          : false
-      };
-    }
-
-    case AppConnectionProvider.OracleDB: {
-      return {
-        ssl: sslEnabled
-          ? {
-              sslCA: sslCertificate,
-              sslServerDNMatch: sslRejectUnauthorized
-            }
-          : false
-      };
-    }
-    default:
-      throw new Error(`Unhandled SQL Connection Config: ${app as AppConnectionProvider}`);
-  }
-};
-
-// MySQL and MSSQL keep the configured host, which they use for the TLS server name, the certificate check and the
-// login, and open the socket to the checked addresses
-const withCheckedAddresses = (
-  app: TSqlConnection["app"],
-  host: string,
-  port: number,
-  checkedAddresses: string[],
-  connectionConfig: ReturnType<typeof getConnectionConfig>
-) => {
-  if (!checkedAddresses.every((address) => net.isIP(address))) return connectionConfig;
-  const lookup = lookupFromCheckedAddresses(checkedAddresses);
-
-  switch (app) {
-    case AppConnectionProvider.MySql:
-      // Same socket setup as mysql2 uses by default when it opens the connection itself
-      return {
-        ...connectionConfig,
-        stream: () => net.connect({ host, port, lookup }).setNoDelay(true).setKeepAlive(true)
-      };
-    case AppConnectionProvider.MsSql:
-      return {
-        ...connectionConfig,
-        options: {
-          ...("options" in connectionConfig ? connectionConfig.options : {}),
-          connector: async (...[options, defaultLookup, signal]: Parameters<typeof connectInSequence>) => {
-            if (options.host === host) return connectInSequence(options, lookup as typeof defaultLookup, signal);
-
-            // A redirect host goes through the same host check, and the connection uses its checked addresses. The
-            // check stops waiting when tedious aborts the attempt, as tedious does for its own address request.
-            signal.throwIfAborted();
-            const redirectAddresses = await Promise.race([
-              verifyHostInputValidity({ host: options.host, isDynamicSecret: false }),
-              new Promise<never>((_, reject) => {
-                signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-              })
-            ]);
-            const redirectLookup = redirectAddresses.every((address) => net.isIP(address))
-              ? (lookupFromCheckedAddresses(redirectAddresses) as typeof defaultLookup)
-              : defaultLookup;
-            return connectInSequence(options, redirectLookup, signal);
-          }
-        }
-      };
-    default:
-      return connectionConfig;
-  }
-};
-
-// if TNS_ADMIN is set and the directory exists, we assume it's a wallet connection for OracleDB
-const isOracleWalletConnection = (app: AppConnectionProvider): boolean => {
-  const { TNS_ADMIN } = getConfig();
-
-  return app === AppConnectionProvider.OracleDB && !!TNS_ADMIN && fs.existsSync(TNS_ADMIN);
-};
-
-const getOracleWalletKnexClient = (
-  credentials: Pick<TSqlConnection["credentials"], "username" | "password" | "database">
-): Knex => {
-  if (oracledb.thin) {
-    try {
-      oracledb.initOracleClient();
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : String(err);
-      throw new RuleViolationError({
-        message: `Failed to initialize Oracle client: ${errorMessage}. See documentation for instructions: https://infisical.com/docs/integrations/app-connections/oracledb#mutual-tls-wallet`
-      });
-    }
-  }
-  return knex({
-    client: SQL_CONNECTION_CLIENT_MAP[AppConnectionProvider.OracleDB],
-    connection: {
-      user: credentials.username,
-      password: credentials.password,
-      connectString: credentials.database
-    }
-  });
-};
-
 // PlanetScale requires the connection username in `<user>.<branch>` form so its proxy can route to
 // the correct branch, but the underlying DB role is just `<user>`. Strip the branch suffix for
 // role-level statements (ALTER USER / ALTER LOGIN). Only applies to PlanetScale hosts so that
@@ -215,6 +81,21 @@ export const SQL_CONNECTION_ALTER_LOGIN_STATEMENT: Record<
   ]
 };
 
+type TSqlTlsServerNameOptions = ReturnType<typeof getTlsServerNameOptions>;
+
+type TSqlDriverConnectionConfig =
+  | {
+      ssl:
+        | false
+        | ({ rejectUnauthorized: boolean; ca: string | undefined } & TSqlTlsServerNameOptions)
+        | { sslCA: string | undefined; sslServerDNMatch: boolean };
+    }
+  | {
+      options:
+        | { trustServerCertificate: boolean; encrypt: true; cryptoCredentialsDetails: { ca?: string } }
+        | { encrypt: false };
+    };
+
 export type TSqlClientDeps = {
   gatewayConnectionService: Pick<TGatewayConnectionService, "getPlatformConnectionDetailsByGatewayId" | "withProxy">;
   gatewayRoutingService?: Pick<TGatewayRoutingService, "resolveEffectiveGatewayId">;
@@ -226,6 +107,143 @@ export class SqlClient {
     private readonly deps: TSqlClientDeps
   ) {}
 
+  private static getConnectionConfig({
+    app,
+    credentials: { host, sslCertificate, sslEnabled, sslRejectUnauthorized }
+  }: {
+    app: TSqlConnection["app"];
+    credentials: Pick<
+      TSqlConnection["credentials"],
+      "host" | "sslCertificate" | "sslEnabled" | "sslRejectUnauthorized"
+    >;
+  }): TSqlDriverConnectionConfig {
+    switch (app) {
+      case AppConnectionProvider.Postgres: {
+        return {
+          ssl: sslEnabled
+            ? {
+                rejectUnauthorized: sslRejectUnauthorized,
+                ca: sslCertificate,
+                ...getTlsServerNameOptions(host)
+              }
+            : false
+        };
+      }
+      case AppConnectionProvider.MsSql: {
+        return {
+          options: sslEnabled
+            ? {
+                trustServerCertificate: !sslRejectUnauthorized,
+                encrypt: true,
+                cryptoCredentialsDetails: sslCertificate ? { ca: sslCertificate } : {}
+              }
+            : { encrypt: false }
+        };
+      }
+      case AppConnectionProvider.MySql: {
+        return {
+          ssl: sslEnabled
+            ? {
+                rejectUnauthorized: sslRejectUnauthorized,
+                ca: sslCertificate
+              }
+            : false
+        };
+      }
+
+      case AppConnectionProvider.OracleDB: {
+        return {
+          ssl: sslEnabled
+            ? {
+                sslCA: sslCertificate,
+                sslServerDNMatch: sslRejectUnauthorized
+              }
+            : false
+        };
+      }
+      default:
+        throw new Error(`Unhandled SQL Connection Config: ${app as AppConnectionProvider}`);
+    }
+  }
+
+  // MySQL and MSSQL keep the configured host, which they use for the TLS server name, the certificate check and the
+  // login, and open the socket to the checked addresses
+  private static withCheckedAddresses(
+    app: TSqlConnection["app"],
+    host: string,
+    port: number,
+    checkedAddresses: string[],
+    connectionConfig: TSqlDriverConnectionConfig
+  ) {
+    if (!checkedAddresses.every((address) => net.isIP(address))) return connectionConfig;
+    const lookup = lookupFromCheckedAddresses(checkedAddresses);
+
+    switch (app) {
+      case AppConnectionProvider.MySql:
+        // Same socket setup as mysql2 uses by default when it opens the connection itself
+        return {
+          ...connectionConfig,
+          stream: () => net.connect({ host, port, lookup }).setNoDelay(true).setKeepAlive(true)
+        };
+      case AppConnectionProvider.MsSql:
+        return {
+          ...connectionConfig,
+          options: {
+            ...("options" in connectionConfig ? connectionConfig.options : {}),
+            connector: async (...[options, defaultLookup, signal]: Parameters<typeof connectInSequence>) => {
+              if (options.host === host) return connectInSequence(options, lookup as typeof defaultLookup, signal);
+
+              // A redirect host goes through the same host check, and the connection uses its checked addresses. The
+              // check stops waiting when tedious aborts the attempt, as tedious does for its own address request.
+              signal.throwIfAborted();
+              const redirectAddresses = await Promise.race([
+                verifyHostInputValidity({ host: options.host, isDynamicSecret: false }),
+                new Promise<never>((_, reject) => {
+                  signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+                })
+              ]);
+              const redirectLookup = redirectAddresses.every((address) => net.isIP(address))
+                ? (lookupFromCheckedAddresses(redirectAddresses) as typeof defaultLookup)
+                : defaultLookup;
+              return connectInSequence(options, redirectLookup, signal);
+            }
+          }
+        };
+      default:
+        return connectionConfig;
+    }
+  }
+
+  // if TNS_ADMIN is set and the directory exists, we assume it's a wallet connection for OracleDB
+  private static isOracleWalletConnection(app: AppConnectionProvider): boolean {
+    const { TNS_ADMIN } = getConfig();
+
+    return app === AppConnectionProvider.OracleDB && !!TNS_ADMIN && fs.existsSync(TNS_ADMIN);
+  }
+
+  private static getOracleWalletKnexClient(
+    credentials: Pick<TSqlConnection["credentials"], "username" | "password" | "database">
+  ): Knex {
+    if (oracledb.thin) {
+      try {
+        oracledb.initOracleClient();
+      } catch (err) {
+        const errorMessage = err instanceof Error ? err.message : String(err);
+        throw new RuleViolationError({
+          message: `Failed to initialize Oracle client: ${errorMessage}. See documentation for instructions: https://infisical.com/docs/integrations/app-connections/oracledb#mutual-tls-wallet`
+        });
+      }
+    }
+    return knex({
+      client: SQL_CONNECTION_CLIENT_MAP[AppConnectionProvider.OracleDB],
+      connection: {
+        user: credentials.username,
+        password: credentials.password,
+        connectString: credentials.database
+      }
+    });
+  }
+
   /** Connects directly, without a gateway. The caller destroys the client. */
   private async connect() {
     const {
@@ -233,8 +251,8 @@ export class SqlClient {
       credentials: { host: baseHost, database, port, password, username }
     } = this.connection;
 
-    if (isOracleWalletConnection(app)) {
-      return getOracleWalletKnexClient({ username, password, database });
+    if (SqlClient.isOracleWalletConnection(app)) {
+      return SqlClient.getOracleWalletKnexClient({ username, password, database });
     }
 
     const checkedAddresses = await verifyHostInputValidity({ host: baseHost, isDynamicSecret: false });
@@ -248,7 +266,13 @@ export class SqlClient {
       user: username,
       password,
       connectionTimeoutMillis: EXTERNAL_REQUEST_TIMEOUT,
-      ...withCheckedAddresses(app, baseHost, port, checkedAddresses, getConnectionConfig(this.connection))
+      ...SqlClient.withCheckedAddresses(
+        app,
+        baseHost,
+        port,
+        checkedAddresses,
+        SqlClient.getConnectionConfig(this.connection)
+      )
     };
 
     const client = knex({
@@ -294,8 +318,8 @@ export class SqlClient {
 
       const createClient = (proxyPort: number): Knex => {
         const { database, username, password } = credentials;
-        if (isOracleWalletConnection(app)) {
-          return getOracleWalletKnexClient({ username, password, database });
+        if (SqlClient.isOracleWalletConnection(app)) {
+          return SqlClient.getOracleWalletKnexClient({ username, password, database });
         }
 
         return knex({
@@ -308,7 +332,7 @@ export class SqlClient {
             user: credentials.username,
             password: credentials.password,
             connectionTimeoutMillis: EXTERNAL_REQUEST_TIMEOUT,
-            ...getConnectionConfig({ app, credentials })
+            ...SqlClient.getConnectionConfig({ app, credentials })
           }
         });
       };

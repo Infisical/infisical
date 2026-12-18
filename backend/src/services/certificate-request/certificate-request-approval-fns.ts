@@ -9,10 +9,12 @@ import {
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError } from "@app/lib/errors";
 import { ms } from "@app/lib/ms";
+import { TResourceLimits } from "@app/lib/resource-limits";
 
 import { ApprovalPolicyType, CertRequestPolicyOperation } from "../approval-policy/approval-policy-enums";
 import { parseCertRequestPolicyOperation } from "../approval-policy/cert-request/cert-request-policy-schemas";
 import { TCertRequestPolicy, TCertRequestRequestData } from "../approval-policy/cert-request/cert-request-policy-types";
+import { assertPendingCertificateRequestsLimit } from "../certificate-common/certificate-quota-fns";
 import { TCertificateDALFactory } from "../certificate/certificate-dal";
 import { TCertificateRequestDALFactory } from "./certificate-request-dal";
 
@@ -83,7 +85,7 @@ export const holdCertificateRequestForApproval = async (
     certificateRequestDAL,
     approvalRequestService
   }: {
-    certificateRequestDAL: Pick<TCertificateRequestDALFactory, "updateById">;
+    certificateRequestDAL: Pick<TCertificateRequestDALFactory, "updateById" | "countPendingInOrgTree">;
     approvalRequestService: Pick<TApprovalRequestService, "within">;
   },
   {
@@ -94,6 +96,7 @@ export const holdCertificateRequestForApproval = async (
     requestData,
     justification,
     requester,
+    resourceLimits,
     tx
   }: {
     approvalPolicy: TCertificateRequestApprovalPolicy;
@@ -103,9 +106,12 @@ export const holdCertificateRequestForApproval = async (
     requestData: Omit<TCertRequestRequestData, "certificateRequestId">;
     justification: string;
     requester: { actor: ActorType; actorId: string; name: string; email: string };
+    resourceLimits: TResourceLimits;
     tx: Knex;
   }
 ) => {
+  await assertPendingCertificateRequestsLimit({ resourceLimits, certificateRequestDAL, orgId: organizationId, tx });
+
   const certificateRequest = await createCertificateRequest();
 
   const { request: approvalRequest, notifyApprovers } = await approvalRequestService

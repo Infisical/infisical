@@ -1,7 +1,12 @@
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { RuleViolationError } from "@app/domains/lib/errors";
-import { ApprovalPolicyType, TApprovalType } from "@app/domains/platform/approvals/ce/module";
+import { ApprovalPolicyScope, ApprovalPolicyType, TApprovalType } from "@app/domains/platform/approvals/ce/module";
 import { PlanFeature, TLicenseService } from "@app/domains/platform/license/ce/module";
+import { getResourceLimits, ResourceLimit } from "@app/lib/resource-limits";
+import { certManagerProjectIdsInOrgTree } from "@app/services/cert-manager-instance/cert-manager-resource-limit-fns";
+import { TOrgDALFactory } from "@app/services/org/org-dal";
 
+import { PKI_APPROVAL_POLICY_TYPES } from "../approval-policy-enums";
 import { approverKey, TApproverEntry } from "../approval-policy-fns";
 import { TApprovingPeople } from "./application-approver-checks";
 
@@ -57,4 +62,32 @@ export const buildCertificateApprovalPlanGate =
           "Failed to create certificate approval policy due to plan restriction. Upgrade plan to use certificate approvals."
       });
     }
+  };
+
+type TPkiPolicyCapDeps = {
+  licenseService: Pick<TLicenseService, "getPlan">;
+  orgDAL: Pick<TOrgDALFactory, "primaryNode">;
+};
+
+export const buildPkiApprovalPolicyCap =
+  ({ licenseService, orgDAL }: TPkiPolicyCapDeps): NonNullable<TApprovalType["assertWithinPolicyLimit"]> =>
+  async ({ actor, reads }) => {
+    const resourceLimits = await getResourceLimits(licenseService, actor.orgId);
+    if (resourceLimits.max(ResourceLimit.PkiApprovalPoliciesPerOrg) === null) return;
+
+    const projects = (await certManagerProjectIdsInOrgTree(orgDAL.primaryNode(), actor.orgId)) as { id: string }[];
+    const used = await reads.countPolicies(
+      {
+        types: PKI_APPROVAL_POLICY_TYPES,
+        projectIds: projects.map((project) => project.id),
+        excludeScopeType: ApprovalPolicyScope.Signer
+      },
+      { readFrom: ReadFrom.Primary }
+    );
+    resourceLimits.assertWithin({
+      limit: ResourceLimit.PkiApprovalPoliciesPerOrg,
+      used,
+      describe: (max) =>
+        `Your organization already has the maximum of ${max} certificate approval policies. Delete policies you no longer use before creating another.`
+    });
   };

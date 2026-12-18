@@ -20,13 +20,13 @@ import {
   ProjectPermissionMemberActions,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
-import type { TAccessApprovalRequest } from "@app/hooks/api/accessApproval/types";
-import { ApprovalStatus } from "@app/hooks/api/secretApprovalRequest/types";
 import {
   type AccessRequestState,
   getAccessRequestState,
   parseAccessDurationMs
-} from "@app/pages/secret-manager/SecretApprovalsPage/components/AccessApprovalRequest/AccessApprovalRequest.utils";
+} from "@app/helpers/accessApprovalRequest";
+import type { TAccessApprovalRequest } from "@app/hooks/api/accessApproval/types";
+import { ApprovalStatus } from "@app/hooks/api/secretApprovalRequest/types";
 
 import { useProjectPermission } from "../../../access/permissions";
 import { usePageSize } from "../../../components/use-page-size";

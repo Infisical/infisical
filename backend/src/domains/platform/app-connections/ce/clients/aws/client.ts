@@ -33,47 +33,6 @@ import { TAppConnectionRaw } from "../../models/app-connection-types";
 import { AwsConnectionMethod, AwsLoadBalancerType } from "../../models/providers/aws/aws-connection-enums";
 import { TAwsConnectionConfig } from "../../models/providers/aws/aws-connection-types";
 
-// Regional and VPC PrivateLink STS endpoints reject requests whose SigV4 credential scope region
-// doesn't match the endpoint's region. In AWS STS hosts the region is the label following the "sts"
-// (or "sts-fips") service label (e.g. sts.eu-west-1.amazonaws.com,
-// vpce-0abc.sts.eu-west-1.vpce.amazonaws.com), so parse it out of the host. Returns undefined for the
-// global endpoint (sts.amazonaws.com) and non-AWS hosts (e.g. LocalStack), where the caller's region
-// is used and region scoping isn't enforced.
-const getStsSigningRegion = (stsEndpoint?: string) => {
-  if (!stsEndpoint) {
-    return {
-      region: null,
-      isValidEndpoint: false
-    };
-  }
-
-  try {
-    const { hostname } = new URL(stsEndpoint);
-
-    const labels = hostname.split(".");
-    const stsLabelIndex = labels.findIndex((label) => label === "sts" || label === "sts-fips");
-    const region = stsLabelIndex === -1 ? undefined : labels[stsLabelIndex + 1];
-
-    // the global endpoint (sts.amazonaws.com) has the domain in the region position, not a region
-    if (region === "amazonaws") {
-      return {
-        region: null,
-        isValidEndpoint: false
-      };
-    }
-
-    return {
-      region,
-      isValidEndpoint: true
-    };
-  } catch {
-    return {
-      region: null,
-      isValidEndpoint: false
-    };
-  }
-};
-
 export const awsConnectionOption = ({
   INF_APP_CONNECTION_AWS_ACCESS_KEY_ID
 }: {
@@ -146,7 +105,7 @@ export class AwsClient {
       case AwsConnectionMethod.AssumeRole: {
         const { INF_APP_CONNECTION_AWS_ACCESS_KEY_ID, INF_APP_CONNECTION_AWS_SECRET_ACCESS_KEY } =
           await this.instanceConfigService.getOverridableEnv();
-        const stsRegion = getStsSigningRegion(credentials.stsEndpoint);
+        const stsRegion = AwsClient.getStsSigningRegion(credentials.stsEndpoint);
 
         const client = new STSClient({
           region: stsRegion.region || region,
@@ -238,7 +197,7 @@ export class AwsClient {
   async validateCredentials() {
     const stsEndpoint =
       this.connection.method === AwsConnectionMethod.AssumeRole ? this.connection.credentials.stsEndpoint : undefined;
-    const stsRegion = getStsSigningRegion(stsEndpoint);
+    const stsRegion = AwsClient.getStsSigningRegion(stsEndpoint);
 
     if (stsEndpoint && (!stsRegion.region || !(Object.values(AWSRegion) as string[]).includes(stsRegion.region))) {
       throw new RuleViolationError({
@@ -293,7 +252,7 @@ export class AwsClient {
 
     const stsEndpoint =
       this.connection.method === AwsConnectionMethod.AssumeRole ? this.connection.credentials.stsEndpoint : undefined;
-    const stsRegion = getStsSigningRegion(stsEndpoint);
+    const stsRegion = AwsClient.getStsSigningRegion(stsEndpoint);
 
     const sts = new STSClient({
       region: stsRegion.region ?? awsConfig.region,
@@ -477,5 +436,46 @@ export class AwsClient {
     } while (marker);
 
     return listeners;
+  }
+
+  // Regional and VPC PrivateLink STS endpoints reject requests whose SigV4 credential scope region
+  // doesn't match the endpoint's region. In AWS STS hosts the region is the label following the "sts"
+  // (or "sts-fips") service label (e.g. sts.eu-west-1.amazonaws.com,
+  // vpce-0abc.sts.eu-west-1.vpce.amazonaws.com), so parse it out of the host. Returns undefined for the
+  // global endpoint (sts.amazonaws.com) and non-AWS hosts (e.g. LocalStack), where the caller's region
+  // is used and region scoping isn't enforced.
+  private static getStsSigningRegion(stsEndpoint?: string) {
+    if (!stsEndpoint) {
+      return {
+        region: null,
+        isValidEndpoint: false
+      };
+    }
+
+    try {
+      const { hostname } = new URL(stsEndpoint);
+
+      const labels = hostname.split(".");
+      const stsLabelIndex = labels.findIndex((label) => label === "sts" || label === "sts-fips");
+      const region = stsLabelIndex === -1 ? undefined : labels[stsLabelIndex + 1];
+
+      // the global endpoint (sts.amazonaws.com) has the domain in the region position, not a region
+      if (region === "amazonaws") {
+        return {
+          region: null,
+          isValidEndpoint: false
+        };
+      }
+
+      return {
+        region,
+        isValidEndpoint: true
+      };
+    } catch {
+      return {
+        region: null,
+        isValidEndpoint: false
+      };
+    }
   }
 }

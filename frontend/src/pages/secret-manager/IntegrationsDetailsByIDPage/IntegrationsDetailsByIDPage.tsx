@@ -21,6 +21,7 @@ import {
 import { ConfirmationAlertDialog, PageHeader } from "@app/components/v3/platform";
 import { ROUTE_PATHS } from "@app/const/routes";
 import { OrgPermissionActions, OrgPermissionSubjects, useProject } from "@app/context";
+import { integrationSlugNameMapping } from "@app/helpers/integrationNames";
 import { usePopUp, useToggle } from "@app/hooks";
 import { useGetIntegration } from "@app/hooks/api";
 import { useDeleteIntegration, useSyncIntegration } from "@app/hooks/api/integrations/queries";
@@ -30,7 +31,6 @@ import { IntegrationAuditLogsSection } from "./components/IntegrationAuditLogsSe
 import { IntegrationConnectionSection } from "./components/IntegrationConnectionSection";
 import { IntegrationDetailsSection } from "./components/IntegrationDetailsSection";
 import { IntegrationSettingsSection } from "./components/IntegrationSettingsSection";
-import { integrationSlugNameMapping } from "./IntegrationsDetailsByIDPage.utils";
 
 export const IntegrationDetailsByIDPage = () => {
   const { t } = useTranslation();

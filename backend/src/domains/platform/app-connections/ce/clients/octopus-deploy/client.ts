@@ -15,6 +15,7 @@ import {
   TOctopusDeploySpace,
   TOctopusDeploySpaceResponse
 } from "../../models/providers/octopus-deploy/octopus-deploy-connection-types";
+import { octopusDeployErrorMessage } from "./errors";
 
 export const octopusDeployConnectionOption = () => ({
   name: "Octopus Deploy" as const,
@@ -70,7 +71,7 @@ export class OctopusDeployClient {
       }));
     } catch (error: unknown) {
       if (error instanceof AxiosError) {
-        const errorMessage = (error.response?.data as { error: { ErrorMessage: string } })?.error?.ErrorMessage;
+        const errorMessage = octopusDeployErrorMessage(error.response?.data);
 
         throw new RuleViolationError({
           message: `Failed to list Octopus Deploy spaces: ${errorMessage || "Unknown error"}`,
@@ -103,7 +104,7 @@ export class OctopusDeployClient {
       }));
     } catch (error: unknown) {
       if (error instanceof AxiosError) {
-        const errorMessage = (error.response?.data as { error: { ErrorMessage: string } })?.error?.ErrorMessage;
+        const errorMessage = octopusDeployErrorMessage(error.response?.data);
 
         throw new RuleViolationError({
           message: `Failed to list Octopus Deploy projects: ${errorMessage || "Unknown error"}`,
@@ -161,7 +162,7 @@ export class OctopusDeployClient {
       return scopeValues;
     } catch (error: unknown) {
       if (error instanceof AxiosError) {
-        const errorMessage = (error.response?.data as { error: { ErrorMessage: string } })?.error?.ErrorMessage;
+        const errorMessage = octopusDeployErrorMessage(error.response?.data);
 
         throw new RuleViolationError({
           message: `Failed to get Octopus Deploy scope values: ${errorMessage || "Unknown error"}`,

@@ -19,6 +19,7 @@ import {
 } from "@app/services/approval-policy/approval-policy-enums";
 import { assertApprovalPolicyEnvironmentCapacity } from "@app/services/approval-policy/approval-policy-environment-limit-fns";
 
+import { SECRET_ACCESS_POLICY_RESOURCE_TYPE } from "../access-approval-request/access-approval-request-events";
 import {
   approvalPolicyMembershipVerifierFactory,
   buildSecretAccessPolicySteps,
@@ -67,7 +68,8 @@ export const secretAccessApprovalPolicyServiceFactory = ({
   licenseService,
   approvalPolicyService,
   approvalRequestService,
-  approvalLifecycleService
+  approvalLifecycleService,
+  alertLifecycleService
 }: TSecretAccessApprovalPolicyServiceFactoryDep) => {
   const { verifyProjectSubjectsMembership } = approvalPolicyMembershipVerifierFactory({ projectDAL });
 
@@ -663,6 +665,9 @@ export const secretAccessApprovalPolicyServiceFactory = ({
       if (revokedGrants.length) {
         await additionalPrivilegeDAL.delete({ $in: { grantId: revokedGrants.map((grant) => grant.id) } }, tx);
       }
+      await alertLifecycleService
+        .within(sealKnexTransaction(tx))
+        .deleteAlertsForDeletedResource({ resourceType: SECRET_ACCESS_POLICY_RESOURCE_TYPE, resourceId: policy.id });
     });
 
     return policy;

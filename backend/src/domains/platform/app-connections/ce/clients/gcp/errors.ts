@@ -1,6 +1,7 @@
 import { AxiosError } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
+import { GatewayTimeoutError } from "@app/lib/errors";
 
 export type TGoogleApiError = {
   error?: {
@@ -10,6 +11,8 @@ export type TGoogleApiError = {
     details?: { "@type"?: string; reason?: string }[];
   };
 };
+
+export type TGcpStsErrorResponse = { error?: string; error_description?: string };
 
 const GOOGLE_API_MESSAGE_MAX_LENGTH = 500;
 
@@ -63,4 +66,25 @@ export const toGcpDiscoveryError = (error: unknown, context: { api: string; gcpP
   }
 
   return new RuleViolationError({ message: `${context.api} request failed: ${message}` });
+};
+
+export const withoutTrailingPeriod = (text: string) => (text.endsWith(".") ? text.slice(0, -1) : text);
+
+// Only a 4xx is GCP refusing the request. A timeout, network error or 5xx is GCP failing
+export const isGcpRefusal = (error: unknown) => {
+  const status = error instanceof AxiosError ? error.response?.status : undefined;
+  return status !== undefined && status >= 400 && status < 500;
+};
+
+export const toGcpUpstreamError = (error: unknown, service: string, detail: string, timeoutMs: number) => {
+  if (error instanceof AxiosError && (error.code === AxiosError.ECONNABORTED || error.code === AxiosError.ETIMEDOUT)) {
+    return new GatewayTimeoutError({
+      message: `${service} did not respond within ${timeoutMs / 1000} seconds. Try again later.`
+    });
+  }
+
+  const status = error instanceof AxiosError ? error.response?.status : undefined;
+  return new RuleViolationError({
+    message: `${service} could not complete the request${status ? ` (HTTP ${status})` : ""}: ${withoutTrailingPeriod(detail)}. Try again later.`
+  });
 };

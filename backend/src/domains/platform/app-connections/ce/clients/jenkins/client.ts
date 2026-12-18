@@ -3,12 +3,13 @@ import { AxiosRequestConfig, isAxiosError } from "axios";
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { logger, sanitizeUrlForLog } from "@app/lib/logger";
+import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { JenkinsConnectionMethod } from "../../models/providers/jenkins/jenkins-connection-enums";
 import { TJenkinsFolder, TJenkinsRequestConfig } from "../../models/providers/jenkins/jenkins-connection-types";
 import { gatewayHttpRequest, resolveRequestGatewayId, TGatewayRequestDeps } from "../shared-gateway/gateway-request";
+import { toLoggableAxiosError } from "../shared-http/errors";
 import { jenkinsErrorMessage } from "./errors";
 
 type TJenkinsRequest = {
@@ -36,33 +37,17 @@ export const jenkinsConnectionOption = () => ({
   methods: Object.values(JenkinsConnectionMethod) as [JenkinsConnectionMethod.ApiToken]
 });
 
-const toLoggableError = (error: unknown) => {
-  if (isAxiosError(error)) {
-    return {
-      name: error.name,
-      code: error.code,
-      status: error.response?.status,
-      message: error.message,
-      url: error.config?.url ? sanitizeUrlForLog(error.config.url) : undefined,
-      stack: error.stack
-    };
-  }
-
-  if (error instanceof Error) return { name: error.name, message: error.message, stack: error.stack };
-
-  return { message: String(error) };
-};
-
-// The tree parameter cannot recurse, so each level is spelled out. The innermost level asks only for
-// names, which shows whether a folder at the depth limit has anything below it.
-const getFolderTreeQuery = (depth: number): string =>
-  depth === 0 ? "jobs[name]" : `jobs[name,fullName,${getFolderTreeQuery(depth - 1)}]`;
-
 export class JenkinsClient {
   constructor(
     private readonly connection: TJenkinsRequestConfig & { id?: string },
     private readonly deps: TGatewayRequestDeps = {}
   ) {}
+
+  // The tree parameter cannot recurse, so each level is spelled out. The innermost level asks only for
+  // names, which shows whether a folder at the depth limit has anything below it.
+  private static getFolderTreeQuery(depth: number): string {
+    return depth === 0 ? "jobs[name]" : `jobs[name,fullName,${JenkinsClient.getFolderTreeQuery(depth - 1)}]`;
+  }
 
   resolveInstanceUrl() {
     return removeTrailingSlash(this.connection.credentials.instanceUrl);
@@ -140,7 +125,7 @@ export class JenkinsClient {
     } catch (error) {
       if (isBadRequestError(error)) throw error;
 
-      logger.error(toLoggableError(error), "Failed to validate Jenkins connection credentials");
+      logger.error(toLoggableAxiosError(error), "Failed to validate Jenkins connection credentials");
       throw new RuleViolationError({
         message: `Unable to validate Jenkins connection: ${
           isAxiosError(error) && error.response?.status === 403
@@ -167,12 +152,15 @@ export class JenkinsClient {
       rootItems = await this.paginate<TJenkinsItemResponse>({
         path: "/api/json",
         field: "jobs",
-        tree: getFolderTreeQuery(JENKINS_MAX_FOLDER_DEPTH)
+        tree: JenkinsClient.getFolderTreeQuery(JENKINS_MAX_FOLDER_DEPTH)
       });
     } catch (error) {
       if (isBadRequestError(error)) throw error;
 
-      logger.error(toLoggableError(error), `Failed to list Jenkins folders [appConnectionId=${this.connection.id}]`);
+      logger.error(
+        toLoggableAxiosError(error),
+        `Failed to list Jenkins folders [appConnectionId=${this.connection.id}]`
+      );
       throw new RuleViolationError({
         message: `Failed to list Jenkins folders: ${jenkinsErrorMessage(error, "verify the instance URL, username and API token")}`
       });

@@ -21,38 +21,6 @@ export const auth0ConnectionOption = () => {
   };
 };
 
-const authorizeAuth0Connection = async ({
-  clientId,
-  clientSecret,
-  domain,
-  audience
-}: TAuth0ConnectionConfig["credentials"]) => {
-  const instanceUrl = domain.startsWith("http") ? domain : `https://${domain}`;
-  await blockLocalAndPrivateIpAddresses(instanceUrl);
-
-  const { data } = await safeRequest.request<TAuth0AccessTokenResponse>({
-    method: "POST",
-    url: `${removeTrailingSlash(instanceUrl)}/oauth/token`,
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    data: new URLSearchParams({
-      grant_type: "client_credentials", // this will need to be resolved if we support methods other than client credentials
-      client_id: clientId,
-      client_secret: clientSecret,
-      audience
-    })
-  });
-
-  if (data.token_type !== "Bearer") {
-    throw new Error(`Unhandled token type: ${data.token_type}`);
-  }
-
-  return {
-    accessToken: data.access_token,
-    // cap token lifespan to 10 minutes
-    expiresAt: Math.min(data.expires_in * 1000, 600000) + Date.now()
-  };
-};
-
 export class Auth0Client {
   constructor(connection: TAuth0Connection, connectionAccessService: TRefreshedCredentialsWriter);
 
@@ -72,7 +40,7 @@ export class Auth0Client {
       return accessToken;
     }
 
-    const authData = await authorizeAuth0Connection(credentials);
+    const authData = await Auth0Client.authorizeAuth0Connection(credentials);
 
     const updatedCredentials: TAuth0Connection["credentials"] = {
       ...credentials,
@@ -90,7 +58,7 @@ export class Auth0Client {
   async validateCredentials() {
     const { credentials } = this.connection;
     try {
-      const { accessToken, expiresAt } = await authorizeAuth0Connection(credentials);
+      const { accessToken, expiresAt } = await Auth0Client.authorizeAuth0Connection(credentials);
 
       return {
         ...credentials,
@@ -136,5 +104,37 @@ export class Auth0Client {
     return (
       clients.filter((client) => client.client_id !== connectionClientId && client.name !== "All Applications") ?? []
     );
+  }
+
+  private static async authorizeAuth0Connection({
+    clientId,
+    clientSecret,
+    domain,
+    audience
+  }: TAuth0ConnectionConfig["credentials"]) {
+    const instanceUrl = domain.startsWith("http") ? domain : `https://${domain}`;
+    await blockLocalAndPrivateIpAddresses(instanceUrl);
+
+    const { data } = await safeRequest.request<TAuth0AccessTokenResponse>({
+      method: "POST",
+      url: `${removeTrailingSlash(instanceUrl)}/oauth/token`,
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      data: new URLSearchParams({
+        grant_type: "client_credentials", // this will need to be resolved if we support methods other than client credentials
+        client_id: clientId,
+        client_secret: clientSecret,
+        audience
+      })
+    });
+
+    if (data.token_type !== "Bearer") {
+      throw new Error(`Unhandled token type: ${data.token_type}`);
+    }
+
+    return {
+      accessToken: data.access_token,
+      // cap token lifespan to 10 minutes
+      expiresAt: Math.min(data.expires_in * 1000, 600000) + Date.now()
+    };
   }
 }

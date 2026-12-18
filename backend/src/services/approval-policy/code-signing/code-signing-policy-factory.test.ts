@@ -13,8 +13,10 @@ vi.mock("@app/lib/config/env", () => ({
 
 describe("codeSigningApprovalResourceFactory.buildNotification", () => {
   const resource = codeSigningApprovalResourceFactory({
-    projectPermissionService: { getProjectPermission: vi.fn() }
-  });
+    projectPermissionService: { getProjectPermission: vi.fn() },
+    licenseService: { getPlan: vi.fn() },
+    orgDAL: { primaryNode: vi.fn() }
+  } as never);
   const request = {
     id: "approval-1",
     type: "cert-code-signing",
@@ -54,8 +56,10 @@ describe("codeSigningApprovalResourceFactory.buildNotification", () => {
 
 describe("codeSigningApprovalResourceFactory.prepareGrant", () => {
   const resource = codeSigningApprovalResourceFactory({
-    projectPermissionService: { getProjectPermission: vi.fn() }
-  });
+    projectPermissionService: { getProjectPermission: vi.fn() },
+    licenseService: { getPlan: vi.fn() },
+    orgDAL: { primaryNode: vi.fn() }
+  } as never);
 
   it("grants the requested signer for the requested window and signing count", async () => {
     const before = Date.now();
@@ -82,8 +86,10 @@ describe("codeSigningApprovalResourceFactory.prepareGrant", () => {
 
 describe("codeSigningApprovalResourceFactory.canAccess", () => {
   const resource = codeSigningApprovalResourceFactory({
-    projectPermissionService: { getProjectPermission: vi.fn() }
-  });
+    projectPermissionService: { getProjectPermission: vi.fn() },
+    licenseService: { getPlan: vi.fn() },
+    orgDAL: { primaryNode: vi.fn() }
+  } as never);
 
   it("finds an active grant for the signer among the actor's user and machine identity grants", async () => {
     const grant = { id: "grant-1", attributes: { signerId: "signer-1" }, expiresAt: null };
@@ -109,8 +115,10 @@ describe("codeSigningApprovalResourceFactory.canAccess", () => {
 
 describe("codeSigningApprovalResourceFactory.assertCanWithdraw", () => {
   const resource = codeSigningApprovalResourceFactory({
-    projectPermissionService: { getProjectPermission: vi.fn() }
-  });
+    projectPermissionService: { getProjectPermission: vi.fn() },
+    licenseService: { getPlan: vi.fn() },
+    orgDAL: { primaryNode: vi.fn() }
+  } as never);
   const now = new Date("2026-06-01T00:00:00Z");
 
   it("allows withdrawing a pending request or an approved one with access left", () => {
@@ -145,7 +153,9 @@ describe("codeSigningApprovalResourceFactory.assertCanManagePolicy", () => {
     codeSigningApprovalResourceFactory({
       projectPermissionService: {
         getProjectPermission: vi.fn().mockResolvedValue({ hasRole: () => isAdmin })
-      } as never
+      } as never,
+      licenseService: {} as never,
+      orgDAL: {} as never
     });
 
   it("refuses deleting a signer's own policy and points to the signer", async () => {
@@ -196,7 +206,9 @@ describe("codeSigningApprovalResourceFactory.assertCanManagePolicy", () => {
 describe("codeSigningApprovalResourceFactory request rules", () => {
   const build = (permission: unknown = {}) =>
     codeSigningApprovalResourceFactory({
-      projectPermissionService: { getProjectPermission: vi.fn().mockResolvedValue(permission) } as never
+      projectPermissionService: { getProjectPermission: vi.fn().mockResolvedValue(permission) } as never,
+      licenseService: {} as never,
+      orgDAL: {} as never
     });
   const policy = (constraints: { maxWindowDuration?: string | null; maxSignings?: number | null }) =>
     ({ constraints: { version: 1, constraints } }) as never;

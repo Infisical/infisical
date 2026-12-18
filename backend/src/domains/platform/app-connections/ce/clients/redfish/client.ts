@@ -1,4 +1,4 @@
-import { AxiosRequestConfig, HttpStatusCode, isAxiosError } from "axios";
+import { AxiosRequestConfig } from "axios";
 import net from "net";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
@@ -7,13 +7,12 @@ import {
   getMissingGatewayMessage,
   TGatewayConnectionService
 } from "@app/domains/platform/gateway/ce/module";
-import { isBadRequestError } from "@app/lib/errors/guards";
 import { safeRequest } from "@app/lib/validator";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { RedfishConnectionMethod } from "../../models/providers/redfish/redfish-connection-enums";
 import { TRedfishConnectionConfig } from "../../models/providers/redfish/redfish-connection-types";
-import { redfishTlsErrorMessage } from "./errors";
+import { toRedfishValidationError } from "./errors";
 
 export const REDFISH_DEFAULT_PORT = 443;
 const REDFISH_REQUEST_TIMEOUT_MS = 30_000;
@@ -131,44 +130,7 @@ export class RedfishClient {
         url: REDFISH_ACCOUNTS_PATH
       });
     } catch (error: unknown) {
-      const tlsErrorMessage = redfishTlsErrorMessage(error, hostname);
-      if (tlsErrorMessage) {
-        throw new RuleViolationError({ message: `Unable to validate connection: ${tlsErrorMessage}` });
-      }
-
-      if (isBadRequestError(error)) throw error;
-
-      if (isAxiosError(error)) {
-        if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT") {
-          throw new RuleViolationError({
-            message: `Unable to validate connection: Redfish service at '${hostname}' did not respond within ${REDFISH_REQUEST_TIMEOUT_MS / 1000} seconds.`
-          });
-        }
-        if (error.response?.status === HttpStatusCode.Unauthorized) {
-          throw new RuleViolationError({
-            message: `Unable to validate connection: Redfish service at '${hostname}' rejected the username or password.`
-          });
-        }
-        if (error.response?.status === HttpStatusCode.Forbidden) {
-          throw new RuleViolationError({
-            message: `Unable to validate connection: the account is not permitted to read accounts on '${hostname}'. Check the account's privileges.`
-          });
-        }
-        if (error.response?.status === HttpStatusCode.NotFound) {
-          throw new RuleViolationError({
-            message: `Unable to validate connection: '${hostname}' does not expose the Redfish account service. Verify the hostname points to a server management controller with Redfish enabled.`
-          });
-        }
-        if (error.response) {
-          throw new RuleViolationError({
-            message: `Unable to validate connection: Redfish service at '${hostname}' responded with status ${error.response.status}.`
-          });
-        }
-      }
-
-      throw new RuleViolationError({
-        message: `Unable to validate connection: ${error instanceof Error ? error.message : `verify that Redfish service at '${hostname}' is reachable`}`
-      });
+      throw toRedfishValidationError(error, hostname, REDFISH_REQUEST_TIMEOUT_MS);
     }
 
     if (!accounts || typeof accounts !== "object" || !Array.isArray(accounts.Members)) {

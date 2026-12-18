@@ -1,12 +1,11 @@
 import { z } from "zod";
 
-import { RuleViolationError } from "@app/domains/lib/errors";
 import { AI_JUDGE_LIMITS, toUntrustedJson } from "@app/services/ai/ai-judge-fns";
 import { defineAiTool } from "@app/services/ai/ai-types";
 
 import { TLinearConnection, TLinearIssue, TLinearUser } from "../../models/providers/linear/linear-connection-types";
 import { LINEAR_ISSUE_IDENTIFIER_REGEX, LinearClient } from "./client";
-import { isLinearNotFoundError, linearErrorMessage } from "./errors";
+import { toLinearToolError } from "./errors";
 
 const MAX_DESCRIPTION_LENGTH = 1500;
 const MAX_COMMENT_LENGTH = 500;
@@ -31,13 +30,6 @@ const toPerson = (user?: TLinearUser | null) =>
   user ? { name: user.name || user.displayName || null, email: user.email ?? null } : null;
 
 const isSameUser = (a?: TLinearUser | null, b?: TLinearUser | null) => Boolean(a?.id && b?.id && a.id === b.id);
-
-const toToolError = (error: unknown, identifier?: string) => {
-  if (identifier && isLinearNotFoundError(error)) {
-    return new RuleViolationError({ message: `${identifier} doesn't exist, or the Linear connection can't see it` });
-  }
-  return new RuleViolationError({ message: linearErrorMessage(error) });
-};
 
 const toIssueFields = (issue: TLinearIssue) => ({
   identifier: issue.identifier,
@@ -105,7 +97,7 @@ export const LINEAR_AI_TOOLS = {
       try {
         issue = await new LinearClient(conn).getIssue(identifier, { signal: deps.signal, commentCount: MAX_COMMENTS });
       } catch (error) {
-        throw toToolError(error, identifier);
+        throw toLinearToolError(error, identifier);
       }
       const result = toIssue(issue);
       const assignee = result.assignee?.name ? `, assigned to ${result.assignee.name}` : ", unassigned";
@@ -124,7 +116,7 @@ export const LINEAR_AI_TOOLS = {
       try {
         users = await new LinearClient(conn).findUsersByEmail(email, deps.signal);
       } catch (error) {
-        throw toToolError(error);
+        throw toLinearToolError(error);
       }
       const result = users.slice(0, MAX_USERS).map((user) => ({ ...toPerson(user)!, active: user.active ?? null }));
       return {
@@ -143,7 +135,7 @@ export const LINEAR_AI_TOOLS = {
       try {
         page = await new LinearClient(conn).searchIssues({ term, first: MAX_SEARCH_RESULTS }, deps.signal);
       } catch (error) {
-        throw toToolError(error);
+        throw toLinearToolError(error);
       }
       const issues = page.issues.slice(0, MAX_SEARCH_RESULTS).map((issue) => ({
         identifier: issue.identifier,

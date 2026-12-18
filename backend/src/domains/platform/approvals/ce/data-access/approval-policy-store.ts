@@ -13,6 +13,7 @@ import {
   TApprovalPolicyStore,
   TApproverLookup,
   TApproverSubjectFilter,
+  TPolicyCountFilter,
   TPolicyScopeFilter,
   TRequestableScope,
   TUserApproversInScopes
@@ -253,6 +254,26 @@ export class ApprovalPolicyStore implements TApprovalPolicyStore {
       return await withRelations(knex, rows);
     } catch (error) {
       throw new DatabaseError({ error, name: "List approval policies by ids" });
+    }
+  }
+
+  async countInProjects(filter: TPolicyCountFilter, options?: TReadOptions): Promise<number> {
+    if (!filter.types.length || !filter.projectIds.length) return 0;
+    const { excludeScopeType } = filter;
+    try {
+      const knex = this.connection.reader(options);
+      const query = knex(P)
+        .whereIn(`${P}.type`, filter.types)
+        .where(inList(knex, `${P}.projectId`, filter.projectIds, "text"));
+      if (excludeScopeType) {
+        void query.where((qb) => {
+          void qb.whereNull(`${P}.scopeType`).orWhereNot(`${P}.scopeType`, excludeScopeType);
+        });
+      }
+      const [result] = (await query.count(`${P}.id as count`)) as unknown as [{ count: string }];
+      return Number(result.count);
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Count approval policies in projects" });
     }
   }
 

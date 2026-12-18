@@ -24,8 +24,6 @@ export const qoveryAuthHeaders = (accessToken: string) => ({
   Accept: "application/json"
 });
 
-const sleep = () => delay(applyJitter(QOVERY_RETRY_DELAY_MS));
-
 type TQoveryResource = { id: string; name: string };
 
 export const qoveryConnectionOption = () => {
@@ -104,6 +102,10 @@ export class QoveryClient {
     return results;
   }
 
+  private static sleep() {
+    return delay(applyJitter(QOVERY_RETRY_DELAY_MS));
+  }
+
   private async listResources(path: string): Promise<TQoveryResource[]> {
     const results = await this.paginate<TQoveryResource>(`${QOVERY_DEFAULT_API_URL}${path}`);
 
@@ -122,7 +124,7 @@ export class QoveryClient {
         error.response?.status === HttpStatusCode.TooManyRequests &&
         attempt < QOVERY_MAX_RETRIES
       ) {
-        await sleep();
+        await QoveryClient.sleep();
 
         return this.getWithRetry<T>(url, params, attempt + 1);
       }

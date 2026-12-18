@@ -14,13 +14,13 @@ import {
   TSecretsPermissionService
 } from "@app/domains/secrets-manager/secrets/ce/module";
 import { TUserGroupMembershipDALFactory } from "@app/ee/services/group/user-group-membership-dal";
+import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { TActorInput } from "@app/lib/types";
 import { TQueueServiceFactory } from "@app/queue";
 import { TAdditionalPrivilegeDALFactory } from "@app/services/additional-privilege/additional-privilege-dal";
 import { TSecretAccessApprovalGlobalResource } from "@app/services/approval-policy/secret-access/secret-access-policy-factory";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
-import { TSmtpService } from "@app/services/smtp/smtp-service";
 import { TUserDALFactory } from "@app/services/user/user-dal";
 
 import { TSecretAccessApprovalPolicyDALFactory } from "../access-approval-policy/access-approval-policy-dal";
@@ -104,7 +104,6 @@ export type TSecretAccessApprovalRequestServiceFactoryDep = {
     TDelegatedApprovalService,
     "within" | "findRequest" | "listRequests" | "retryDispatch" | "cancelRequest"
   >;
-  smtpService: Pick<TSmtpService, "sendMail">;
   inAppNotificationService: Pick<TInAppNotificationService, "createUserNotifications">;
   secretsChatNotificationService: TSecretsChatNotificationService;
   queueService: Pick<TQueueServiceFactory, "queue">;
@@ -118,4 +117,5 @@ export type TSecretAccessApprovalRequestServiceFactoryDep = {
   approvalDecisionService: Pick<TApprovalDecisionService, "approveRequest" | "rejectRequest">;
   approvalGrantService: Pick<TApprovalGrantService, "within">;
   approvalLifecycleService: Pick<TApprovalLifecycleService, "expireRequestIfOverdue">;
+  eventEmitter: TEventEmitter;
 };

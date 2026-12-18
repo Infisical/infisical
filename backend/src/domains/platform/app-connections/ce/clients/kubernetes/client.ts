@@ -29,6 +29,7 @@ import {
 } from "../../models/providers/kubernetes/kubernetes-connection-types";
 import {
   describeKubernetesValidationError,
+  KUBERNETES_VALIDATION_ERROR_PREFIX,
   KubernetesResponseError,
   kubernetesRequestFailure,
   kubernetesResponseMessage
@@ -41,7 +42,6 @@ export const KUBERNETES_DEFAULT_API_PORT = 443;
 const KUBERNETES_REQUEST_TIMEOUT_MS = 15_000;
 const GATEWAY_PROXY_BODY_IDLE_MS = 1_000;
 const MAX_VERSION_RESPONSE_BYTES = 64 * 1024;
-const VALIDATION_ERROR_PREFIX = "Unable to validate connection: ";
 
 type TKubernetesVersionResponse = { gitVersion?: string };
 
@@ -109,21 +109,21 @@ export const readBodyUntilIdle = (stream: Readable, idleMs = GATEWAY_PROXY_BODY_
     );
   });
 
-const parseJsonObject = (body: string): Record<string, unknown> | undefined => {
-  try {
-    const parsed: unknown = JSON.parse(body);
-    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
 /** Always goes through the connection's gateway. */
 export class KubernetesClient {
   constructor(
     private readonly connection: TKubernetesConnectionConfig,
     private readonly deps: TKubernetesGatewayDeps
   ) {}
+
+  private static parseJsonObject(body: string): Record<string, unknown> | undefined {
+    try {
+      const parsed: unknown = JSON.parse(body);
+      return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : undefined;
+    } catch {
+      return undefined;
+    }
+  }
 
   async validateCredentials() {
     const config = this.connection;
@@ -141,7 +141,7 @@ export class KubernetesClient {
           `Failed to reach the gateway while validating a Kubernetes connection [gatewayId=${config.gatewayId ?? "none"}] [error=${error.message}]`
         );
         throw new RuleViolationError({
-          message: `${VALIDATION_ERROR_PREFIX}${describeKubernetesValidationError(error, config)}`
+          message: `${KUBERNETES_VALIDATION_ERROR_PREFIX}${describeKubernetesValidationError(error, config)}`
         });
       }
       throw error;
@@ -168,12 +168,12 @@ export class KubernetesClient {
         `Failed to validate Kubernetes connection [method=${config.method}] [gatewayId=${config.gatewayId ?? "none"}]`
       );
       throw new RuleViolationError({
-        message: `${VALIDATION_ERROR_PREFIX}${describeKubernetesValidationError(error, config)}`
+        message: `${KUBERNETES_VALIDATION_ERROR_PREFIX}${describeKubernetesValidationError(error, config)}`
       });
     }
     if (typeof version?.gitVersion !== "string") {
       throw new RuleViolationError({
-        message: `${VALIDATION_ERROR_PREFIX}the cluster URL did not respond like a Kubernetes API server. Check the URL.`
+        message: `${KUBERNETES_VALIDATION_ERROR_PREFIX}the cluster URL did not respond like a Kubernetes API server. Check the URL.`
       });
     }
   }
@@ -201,7 +201,7 @@ export class KubernetesClient {
             timeout: KUBERNETES_REQUEST_TIMEOUT_MS,
             signal: AbortSignal.timeout(KUBERNETES_REQUEST_TIMEOUT_MS)
           });
-          const body = parseJsonObject(await readBodyUntilIdle(response.data));
+          const body = KubernetesClient.parseJsonObject(await readBodyUntilIdle(response.data));
           if (response.status < 200 || response.status >= 300) {
             throw new KubernetesResponseError(response.status, kubernetesResponseMessage(body));
           }

@@ -1,9 +1,9 @@
-import { AxiosRequestConfig, isAxiosError } from "axios";
+import { AxiosRequestConfig } from "axios";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
 import { isBadRequestError } from "@app/lib/errors/guards";
 import { removeTrailingSlash } from "@app/lib/fn";
-import { logger, sanitizeUrlForLog } from "@app/lib/logger";
+import { logger } from "@app/lib/logger";
 
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import {
@@ -17,6 +17,7 @@ import {
   TPortainerStackResponse
 } from "../../models/providers/portainer/portainer-connection-types";
 import { gatewayHttpRequest, resolveRequestGatewayId, TGatewayRequestDeps } from "../shared-gateway/gateway-request";
+import { toLoggableAxiosError } from "../shared-http/errors";
 import { portainerErrorMessage } from "./errors";
 
 type TPortainerEnvironmentResponse = {
@@ -44,23 +45,6 @@ export const portainerConnectionOption = () => ({
 // Portainer 2.45 moved the Git settings onto a Source referenced by WorkflowID; older releases only have GitConfig
 export const isPortainerGitStack = (stack: Pick<TPortainerStackResponse, "WorkflowID" | "GitConfig">) =>
   Boolean(stack.WorkflowID) || Boolean(stack.GitConfig?.URL);
-
-const toLoggableError = (error: unknown) => {
-  if (isAxiosError(error)) {
-    return {
-      name: error.name,
-      code: error.code,
-      status: error.response?.status,
-      message: error.message,
-      url: error.config?.url ? sanitizeUrlForLog(error.config.url) : undefined,
-      stack: error.stack
-    };
-  }
-
-  if (error instanceof Error) return { name: error.name, message: error.message, stack: error.stack };
-
-  return { message: String(error) };
-};
 
 export class PortainerClient {
   constructor(
@@ -115,7 +99,7 @@ export class PortainerClient {
     } catch (error) {
       if (isBadRequestError(error)) throw error;
 
-      logger.error(toLoggableError(error), "Failed to validate Portainer connection credentials");
+      logger.error(toLoggableAxiosError(error), "Failed to validate Portainer connection credentials");
       throw new RuleViolationError({
         message: `Unable to validate Portainer connection: ${portainerErrorMessage(error, "verify the instance URL and API token")}`
       });
@@ -133,7 +117,7 @@ export class PortainerClient {
     } catch (error) {
       if (isBadRequestError(error)) throw error;
 
-      logger.error(toLoggableError(error), "Failed to list Portainer environments");
+      logger.error(toLoggableAxiosError(error), "Failed to list Portainer environments");
       throw new RuleViolationError({
         message: `Failed to list Portainer environments: ${portainerErrorMessage(error, "verify the instance URL and API token")}`
       });
@@ -159,7 +143,7 @@ export class PortainerClient {
     } catch (error) {
       if (isBadRequestError(error)) throw error;
 
-      logger.error(toLoggableError(error), "Failed to list Portainer stacks");
+      logger.error(toLoggableAxiosError(error), "Failed to list Portainer stacks");
       throw new RuleViolationError({
         message: `Failed to list Portainer stacks: ${portainerErrorMessage(error, "verify the instance URL and API token")}`
       });

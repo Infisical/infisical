@@ -406,6 +406,66 @@ describe("ApprovalDecisionService step progression", () => {
     expect(await grantsFor(h, request.id)).toEqual([]);
   });
 
+  test("should emit no event when a step completes for a type that does not announce each step", async () => {
+    // Setup
+    const h = buildApprovals({ types: [new FakeApprovalType()], now: () => NOW });
+    const orgId = randomUUID();
+    const [first, second] = [approvalUser({ orgId }), approvalUser({ orgId })];
+    const policy = await h.seed.policy({
+      organizationId: orgId,
+      steps: [step([userApprover(first.id)]), step([userApprover(second.id)])]
+    });
+    const request = await h.seed.request(policy);
+
+    // Action
+    await h.decisions.approveRequest(request.id, {}, first, ApprovalPolicyType.PamAccess);
+
+    // Assert
+    expect(h.events.emittedInTransaction).toEqual([]);
+  });
+
+  test("should announce the request again, in the approval's transaction, when the next step starts for a type that asks", async () => {
+    // Setup
+    const type = new FakeApprovalType();
+    type.announcesEachStep = true;
+    const h = buildApprovals({ types: [type], now: () => NOW });
+    const orgId = randomUUID();
+    const [first, second] = [approvalUser({ orgId }), approvalUser({ orgId })];
+    const policy = await h.seed.policy({
+      organizationId: orgId,
+      steps: [step([userApprover(first.id)]), step([userApprover(second.id)])]
+    });
+    const request = await h.seed.request(policy);
+
+    // Action
+    await h.decisions.approveRequest(request.id, {}, first, ApprovalPolicyType.PamAccess);
+
+    // Assert
+    expect(h.events.emittedInTransaction.flatMap(({ events }) => events.map((event) => event.type))).toEqual([
+      `approvals.request.${ApprovalNotificationEvent.Requested}`
+    ]);
+  });
+
+  test("should not announce the request again while the current step still needs approvals", async () => {
+    // Setup
+    const type = new FakeApprovalType();
+    type.announcesEachStep = true;
+    const h = buildApprovals({ types: [type], now: () => NOW });
+    const orgId = randomUUID();
+    const [first, other, second] = [approvalUser({ orgId }), approvalUser({ orgId }), approvalUser({ orgId })];
+    const policy = await h.seed.policy({
+      organizationId: orgId,
+      steps: [step([userApprover(first.id), userApprover(other.id)], 2), step([userApprover(second.id)])]
+    });
+    const request = await h.seed.request(policy);
+
+    // Action
+    await h.decisions.approveRequest(request.id, {}, first, ApprovalPolicyType.PamAccess);
+
+    // Assert
+    expect(h.events.emittedInTransaction).toEqual([]);
+  });
+
   test("should approve the request once the last step's approver approves", async () => {
     // Setup
     const type = new FakeApprovalType();

@@ -5,6 +5,7 @@ import {
   TApprovalPolicyStore,
   TApproverLookup,
   TApproverSubjectFilter,
+  TPolicyCountFilter,
   TPolicyScopeFilter,
   TRequestableScope,
   TUserApproversInScopes
@@ -89,6 +90,15 @@ export class InMemoryApprovalPolicyStore implements TApprovalPolicyStore {
 
   async listByIds(ids: string[]) {
     return this.filter((policy) => ids.includes(policy.id));
+  }
+
+  async countInProjects({ types, projectIds, excludeScopeType }: TPolicyCountFilter) {
+    return this.filter(
+      (policy) =>
+        types.includes(policy.type) &&
+        projectIds.includes(policy.projectId) &&
+        (!excludeScopeType || policy.scopeType !== excludeScopeType)
+    ).length;
   }
 
   async listRequestableScopes(filter: { type: string; scopeType: string; scopeIds: string[] }) {

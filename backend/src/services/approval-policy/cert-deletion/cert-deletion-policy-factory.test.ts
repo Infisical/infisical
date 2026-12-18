@@ -78,7 +78,9 @@ const setup = (policies: unknown[] = [], memberships: TTestMembership[] = []) =>
     findRequest: vi.fn(),
     listPoliciesByIds: vi.fn(),
     listRequestsByIds: vi.fn(),
-    listSecretEnvironments: vi.fn()
+    listSecretEnvironments: vi.fn(),
+    countPolicies: vi.fn(),
+    listGrantsByRequestIds: vi.fn()
   };
   return { deps, reads, resource: certDeletionApprovalResourceFactory(deps as never) };
 };

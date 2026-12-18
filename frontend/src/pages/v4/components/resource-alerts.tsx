@@ -85,7 +85,7 @@ import {
 import { useV4Adapter } from "../data/adapters";
 import { availableFirst } from "./available-first";
 
-const EVENT_LABELS: Record<AlertEventType, string> = {
+export const EVENT_LABELS: Record<AlertEventType, string> = {
   [AlertEventType.IdentityAuthenticationExpiry]: "Credential expiration",
   [AlertEventType.IdentityAuthMethodChanged]: "Auth method change",
   [AlertEventType.PamAccessRequested]: "Access requested",
@@ -96,12 +96,20 @@ const EVENT_LABELS: Record<AlertEventType, string> = {
   [AlertEventType.SecretRotationFailed]: "Rotation failure",
   [AlertEventType.SecretSyncFailed]: "Sync failure",
   [AlertEventType.HoneyTokenTriggered]: "Honey token triggered",
+  [AlertEventType.SecretAccessRequested]: "Access requested",
+  [AlertEventType.SecretAccessRequestApproved]: "Request approved",
+  [AlertEventType.SecretAccessRequestDenied]: "Request denied",
+  [AlertEventType.SecretAccessRequestBypassed]: "Break-glass used",
+  [AlertEventType.SecretChangeRequested]: "Change requested",
+  [AlertEventType.SecretChangeRequestApproved]: "Request approved",
+  [AlertEventType.SecretChangeRequestRejected]: "Request rejected",
+  [AlertEventType.SecretChangeRequestBypassed]: "Merged without approval",
   [AlertEventType.SecretScanningSecretsDetected]: "Secrets detected",
   [AlertEventType.SecretScanningScanFailed]: "Scan failure",
   [AlertEventType.GatewayOffline]: "Gateway offline"
 };
 
-const DEFAULT_NAMES: Record<AlertEventType, string> = {
+export const DEFAULT_NAMES: Record<AlertEventType, string> = {
   [AlertEventType.IdentityAuthenticationExpiry]: "Credential expiration alert",
   [AlertEventType.IdentityAuthMethodChanged]: "Auth method change alert",
   [AlertEventType.PamAccessRequested]: "Access requested alert",
@@ -112,6 +120,14 @@ const DEFAULT_NAMES: Record<AlertEventType, string> = {
   [AlertEventType.SecretRotationFailed]: "Rotation failure alert",
   [AlertEventType.SecretSyncFailed]: "Sync failure alert",
   [AlertEventType.HoneyTokenTriggered]: "Honey token trigger alert",
+  [AlertEventType.SecretAccessRequested]: "Access requested alert",
+  [AlertEventType.SecretAccessRequestApproved]: "Request approved alert",
+  [AlertEventType.SecretAccessRequestDenied]: "Request denied alert",
+  [AlertEventType.SecretAccessRequestBypassed]: "Break-glass alert",
+  [AlertEventType.SecretChangeRequested]: "Change requested alert",
+  [AlertEventType.SecretChangeRequestApproved]: "Request approved alert",
+  [AlertEventType.SecretChangeRequestRejected]: "Request rejected alert",
+  [AlertEventType.SecretChangeRequestBypassed]: "Merged without approval alert",
   [AlertEventType.SecretScanningSecretsDetected]: "Secrets detected",
   [AlertEventType.SecretScanningScanFailed]: "Secret scanning failed",
   [AlertEventType.GatewayOffline]: "Gateway offline alert"

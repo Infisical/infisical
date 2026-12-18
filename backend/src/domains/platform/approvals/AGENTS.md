@@ -14,6 +14,13 @@ grants and break-glass. Read `src/domains/AGENTS.md` first; this file covers onl
 - Rules about what is allowed belong in the type's hooks (`assertCanSubmit`, `assertCanReview`, `canAccess`), not in
   the product's own service, or the product's API and the generic `/v1/approval-policies/<type>/...` endpoints stop
   agreeing.
+- A type whose requests feed alerts returns its outbox event from `buildEvent`, which the domain emits in the
+  decision's own transaction (`ApprovalContext.emitWithin`). Don't also emit it from the product's service for a
+  decision the domain made, or every alert goes out twice. Set `announcesEachStep` when the type's alerts reach the
+  approvers step by step, so Requested fires again as each later step starts.
+- A cap on how many policies of a type an org may hold goes in `assertWithinPolicyLimit`, counted with
+  `reads.countPolicies` from the primary. It runs after the one-policy-per-scope check, so a second policy for such a
+  scope is told the scope is taken rather than refused at the cap; plan gates go in `beforeCreatePolicy`.
 - The generic endpoints are `registerApprovalPolicyRouter` (`router/approval-policy-router.ts`). A type's schemas,
   whether callers may open requests (`allowRequestCreation`), its request auth modes and the audit subject of a
   request live in the products, so `server/routes/v1/approval-policy-router-config.ts` passes them in as

@@ -13,7 +13,7 @@ import {
   TDigiCertOrganization,
   TDigiCertProduct
 } from "../../models/providers/digicert/digicert-connection-types";
-import { digiCertErrorMessage } from "./errors";
+import { digiCertErrorMessage, toDigiCertListError } from "./errors";
 
 export const digiCertConnectionOption = () => {
   return {
@@ -143,12 +143,7 @@ export class DigiCertClient {
         status: org.status
       }));
     } catch (error: unknown) {
-      if (error instanceof AxiosError) {
-        throw new RuleViolationError({
-          message: `Failed to list DigiCert organizations: ${digiCertErrorMessage(error)}`
-        });
-      }
-      throw error;
+      throw toDigiCertListError(error, "list DigiCert organizations");
     }
   }
 
@@ -169,12 +164,7 @@ export class DigiCertClient {
 
       return { isValidated: isDigiCertOrgValidatedForProduct(data.validations, productNameId) };
     } catch (error: unknown) {
-      if (error instanceof AxiosError) {
-        throw new RuleViolationError({
-          message: `Failed to check DigiCert organization validation: ${digiCertErrorMessage(error)}`
-        });
-      }
-      throw error;
+      throw toDigiCertListError(error, "check DigiCert organization validation");
     }
   }
 
@@ -225,12 +215,7 @@ export class DigiCertClient {
 
       return collected;
     } catch (error: unknown) {
-      if (error instanceof AxiosError) {
-        throw new RuleViolationError({
-          message: `Failed to list DigiCert orders: ${digiCertErrorMessage(error)}`
-        });
-      }
-      throw error;
+      throw toDigiCertListError(error, "list DigiCert orders");
     }
   }
 
@@ -254,12 +239,7 @@ export class DigiCertClient {
         validationType: product.validation_type
       }));
     } catch (error: unknown) {
-      if (error instanceof AxiosError) {
-        throw new RuleViolationError({
-          message: `Failed to list DigiCert products: ${digiCertErrorMessage(error)}`
-        });
-      }
-      throw error;
+      throw toDigiCertListError(error, "list DigiCert products");
     }
   }
 }

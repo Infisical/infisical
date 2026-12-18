@@ -77,8 +77,15 @@ and the code that talks to each provider.
   - `client.ts`: `<System>Client`, built per connection (constructor just stores the connection and deps, no I/O).
     Syncs, rotations, PKI, DNS and dynamic secrets call it instead of hitting the API themselves. Also exports
     `<provider>ConnectionOption()` and pure helpers that need no connection.
-  - `errors.ts` maps the provider's errors. `lookups.ts` holds `<System>Lookups`, what the provider's routes look up
-    as the actor, built in `clients/provider-lookups.ts`.
+  - `errors.ts` holds every error mapper, `is...Error` guard, error body type and error message constant for the
+    provider; none live at the top of `client.ts`, `lookups.ts` or `ai-tools.ts`. It never imports a value from
+    `client.ts`, so pass what it needs (a timeout, a host) as an argument. Its exports reach `ce/module.ts` through
+    `export *`, so give them provider-prefixed names. Log a provider error with `toLoggableAxiosError`
+    (`clients/shared-http/errors.ts`), never the raw error, whose body and headers can hold credentials.
+  - A helper only its client class uses is a `private static` method of that class (`class-methods-use-this` refuses
+    a plain one). Keep it at module level only when another file or test imports it, or a module-level export calls it.
+  - `lookups.ts` holds `<System>Lookups`, what the provider's routes look up as the actor, built in
+    `clients/provider-lookups.ts`.
   - When two callers send the same request differently, keep two methods or an explicit option. Don't merge them.
   - An HTTP provider that can tunnel takes `TGatewayRequestDeps` and goes through `resolveRequestGatewayId` and
     `gatewayHttpRequest` (`clients/shared-gateway/gateway-request.ts`). No copies of the proxy code.

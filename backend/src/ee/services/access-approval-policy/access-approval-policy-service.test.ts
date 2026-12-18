@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
 import { Permission } from "@app/domains/platform/access-control/ce/module";
+import { FakeAlertLifecycleService } from "@app/domains/platform/alerting/ce/testing/fake-alert-lifecycle-service";
 import { Plan } from "@app/domains/platform/license/ce/module";
 import { testFeatures } from "@app/domains/platform/license/ce/testing/test-features";
 import { ActorType } from "@app/lib/auth/actor-types";
@@ -62,6 +63,7 @@ const createService = ({ policy = storedPolicy as unknown, pendingCount = 0 } = 
   const deletePrivileges = vi.fn().mockResolvedValue([]);
   const validateConnection = vi.fn().mockResolvedValue(undefined);
   const createDelegatedPolicy = vi.fn().mockResolvedValue(undefined);
+  const alertLifecycleService = new FakeAlertLifecycleService();
 
   const service = secretAccessApprovalPolicyServiceFactory({
     projectDAL: {
@@ -107,7 +109,8 @@ const createService = ({ policy = storedPolicy as unknown, pendingCount = 0 } = 
       })
     },
     approvalRequestService: { within: () => ({ lockPendingRequests, resnapshotPendingSteps }) },
-    approvalLifecycleService: { within: () => ({ deletePolicy }) }
+    approvalLifecycleService: { within: () => ({ deletePolicy }) },
+    alertLifecycleService
   } as never);
 
   return {
@@ -119,7 +122,8 @@ const createService = ({ policy = storedPolicy as unknown, pendingCount = 0 } = 
     deletePolicy,
     deletePrivileges,
     validateConnection,
-    createDelegatedPolicy
+    createDelegatedPolicy,
+    alertLifecycleService
   };
 };
 
@@ -337,12 +341,15 @@ describe("secretAccessApprovalPolicyService.updateAccessApprovalPolicy", () => {
 });
 
 describe("secretAccessApprovalPolicyService.deleteAccessApprovalPolicy", () => {
-  test("deletes the policy through Approvals and removes the revoked grants' privileges", async () => {
-    const { service, deletePolicy, deletePrivileges } = createService();
+  test("deletes the policy through Approvals and removes the revoked grants' privileges and the policy's alerts", async () => {
+    const { service, deletePolicy, deletePrivileges, alertLifecycleService } = createService();
 
     await service.deleteAccessApprovalPolicy({ actor, policyId: POLICY_ID });
 
     expect(deletePolicy).toHaveBeenCalledWith(POLICY_ID, { revokedByUserId: "admin" });
     expect(deletePrivileges).toHaveBeenCalledWith({ $in: { grantId: ["grant-1", "grant-2"] } }, TX);
+    const [reap] = alertLifecycleService.deletedForDeletedResource;
+    expect(reap).toMatchObject({ resourceType: "secret.access-policy", resourceId: POLICY_ID });
+    expect(reap.transaction).not.toBeNull();
   });
 });

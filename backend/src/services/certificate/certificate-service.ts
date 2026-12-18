@@ -46,6 +46,7 @@ import { BadRequestError, ForbiddenRequestError, NotFoundError, PermissionBounda
 import { asSentence } from "@app/lib/fn/string";
 import { logger } from "@app/lib/logger";
 import { ms } from "@app/lib/ms";
+import { getResourceLimits } from "@app/lib/resource-limits";
 import { Pkcs12PasswordSchema } from "@app/lib/validator/password-policy";
 import { ApprovalPolicyType, ApprovalRequestStatus } from "@app/services/approval-policy/approval-policy-enums";
 import {
@@ -97,6 +98,8 @@ import {
 import { certificateNotFoundError } from "@app/services/certificate-common/certificate-errors";
 import {
   assertCertificateQuotaForProject,
+  assertCertificatesPerApplicationLimit,
+  isLiveCertificate,
   recordNewCertificateQuotaKey
 } from "@app/services/certificate-common/certificate-quota-fns";
 import { certificateHasWildcard } from "@app/services/certificate-common/certificate-quota-key";
@@ -248,6 +251,8 @@ type TCertificateServiceFactoryDep = {
     | "primaryNode"
     | "findPendingRevocationApprovalRequest"
     | "findPendingDeletionApprovalRequest"
+    | "countByApplication"
+    | "countByProfileWithoutApplication"
   >;
   pkiApplicationDAL: Pick<TPkiApplicationDALFactory, "findById">;
   certificateProfileDAL: Pick<TCertificateProfileDALFactory, "findById" | "findByIdWithConfigs">;
@@ -3027,6 +3032,15 @@ export const certificateServiceFactory = ({
       hasWildcard: profileImportHasWildcard,
       deps: { projectDAL, licenseService, certManagerService, keyStore }
     });
+    if (notAfter > new Date()) {
+      await assertCertificatesPerApplicationLimit({
+        resourceLimits: await getResourceLimits(licenseService, actor.org.id),
+        certificateDAL,
+        projectId,
+        applicationId,
+        profileId
+      });
+    }
 
     let renewBeforeDays: number | undefined;
     if (profileId && linkage) {
@@ -3409,6 +3423,15 @@ export const certificateServiceFactory = ({
     if (!permission.hasRole({ slug: ProjectMembershipRole.Admin })) {
       throw new ForbiddenRequestError({
         message: "Only project admins can assign certificates to an Application."
+      });
+    }
+
+    if (isLiveCertificate(cert)) {
+      await assertCertificatesPerApplicationLimit({
+        resourceLimits: await getResourceLimits(licenseService, actor.org.id),
+        certificateDAL,
+        projectId: cert.projectId,
+        applicationId
       });
     }
 

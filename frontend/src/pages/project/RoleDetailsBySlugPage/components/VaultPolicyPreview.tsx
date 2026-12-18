@@ -2,7 +2,7 @@ import type { JSX } from "react";
 import { CircleCheckIcon, CircleXIcon } from "lucide-react";
 import { twMerge } from "tailwind-merge";
 
-import { PolicyBlock, PolicyLine } from "./VaultPolicyAnalyzer.utils";
+import { PolicyBlock, PolicyLine } from "@app/helpers/vaultPolicyAnalyzer";
 
 type Props = {
   blocks: PolicyBlock[];

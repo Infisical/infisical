@@ -24,6 +24,6 @@ export const useErrorContext = (error?: unknown) => {
       status === 403 && axios?.response?.data?.error === "ProjectMembershipNotFound",
     details,
     projectId,
-    homeHref: orgId ? orgHref(orgId) : undefined
+    homeHref: orgId ? orgHref(orgId, "/projects") : undefined
   };
 };

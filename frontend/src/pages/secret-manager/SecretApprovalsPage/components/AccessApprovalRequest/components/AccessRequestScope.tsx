@@ -4,9 +4,12 @@ import picomatch from "picomatch";
 
 import { cn } from "@app/components/v3/utils";
 import { useProject } from "@app/context";
+import {
+  buildFolderTree,
+  type FolderTreeNode,
+  isGlobPath
+} from "@app/helpers/accessApprovalRequest";
 import { useListProjectEnvironmentsFolders } from "@app/hooks/api/secretFolders/queries";
-
-import { buildFolderTree, type FolderTreeNode, isGlobPath } from "../AccessApprovalRequest.utils";
 
 const ROW_PADDING_PX = 8;
 const INDENT_PX = 12;

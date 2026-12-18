@@ -7,6 +7,7 @@ import { isBadRequestError } from "@app/lib/errors/guards";
 import { AppConnectionProvider } from "../../models/app-connection-enums";
 import { VenafiConnectionMethod, VenafiRegion } from "../../models/providers/venafi/venafi-connection-enums";
 import { TVenafiConnectionConfig } from "../../models/providers/venafi/venafi-connection-types";
+import { venafiErrorMessage } from "./errors";
 
 type TVenafiCredentials = {
   apiKey: string;
@@ -93,8 +94,7 @@ export class VenafiClient {
       }
       if (error instanceof AxiosError) {
         throw new RuleViolationError({
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-          message: `Failed to validate credentials: ${error.response?.data?.error || error.message || "Unknown error"}`
+          message: `Failed to validate credentials: ${venafiErrorMessage(error)}`
         });
       }
       throw new RuleViolationError({
@@ -121,8 +121,7 @@ export class VenafiClient {
     } catch (error: unknown) {
       if (error instanceof AxiosError) {
         throw new RuleViolationError({
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-          message: `Failed to list Venafi applications: ${error.response?.data?.error || error.message || "Unknown error"}`
+          message: `Failed to list Venafi applications: ${venafiErrorMessage(error)}`
         });
       }
       throw new RuleViolationError({
@@ -169,8 +168,7 @@ export class VenafiClient {
       if (isBadRequestError(error)) throw error;
       if (error instanceof AxiosError) {
         throw new RuleViolationError({
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-          message: `Failed to list Venafi issuing templates: ${error.response?.data?.error || error.message || "Unknown error"}`
+          message: `Failed to list Venafi issuing templates: ${venafiErrorMessage(error)}`
         });
       }
       throw new RuleViolationError({

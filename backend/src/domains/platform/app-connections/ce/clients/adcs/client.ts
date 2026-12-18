@@ -52,50 +52,6 @@ export const ADCS_KERBEROS_GATEWAY_POOL_FILTER: {
     "No online gateway in the connection's pool supports Kerberos for ADCS. Check that the pool's gateways are online and on the latest version."
 };
 
-const buildAdcsRequestAuth = (
-  auth: TADCSConnectionAuth
-): Pick<AdcsRpcRequestBody, "authMethod" | "username" | "password" | "realm" | "kdcAddress" | "spn"> => {
-  switch (auth.method) {
-    case ADCSConnectionMethod.UsernamePassword:
-      return {
-        authMethod: AdcsRpcAuthMethod.UsernamePassword,
-        username: auth.credentials.username,
-        password: auth.credentials.password
-      };
-    case ADCSConnectionMethod.Kerberos:
-      return {
-        authMethod: AdcsRpcAuthMethod.Kerberos,
-        username: auth.credentials.username,
-        password: auth.credentials.password,
-        realm: auth.credentials.realm,
-        ...(auth.credentials.kdcAddress ? { kdcAddress: auth.credentials.kdcAddress } : {}),
-        ...(auth.credentials.spn ? { spn: auth.credentials.spn } : {})
-      };
-    default:
-      throw new RuleViolationError({
-        message: `Unsupported ADCS connection method '${(auth as { method: string }).method}'`
-      });
-  }
-};
-
-// The gateway drops a DOMAIN\ prefix or UPN suffix and signs in as <name>@<realm>, so another domain's name would
-// silently name a different account. The NetBIOS domain name differs from the realm, so a prefix can't be compared.
-const assertKerberosUsernameMatchesRealm = (username: string, realm: string) => {
-  if (username.includes("\\")) {
-    throw new RuleViolationError({
-      message: "Enter the pre-Windows 2000 logon name without a domain, such as svc-pki."
-    });
-  }
-  const atIndex = username.lastIndexOf("@");
-  if (atIndex === -1) return;
-
-  if (username.slice(atIndex + 1).toUpperCase() !== realm.toUpperCase()) {
-    throw new RuleViolationError({
-      message: `Username '${username}' doesn't match Realm '${realm}'. Use the pre-Windows 2000 logon name.`
-    });
-  }
-};
-
 // AD CS speaks DCOM, which we can't reach from the platform, so this connection always needs a gateway.
 export class AdcsClient {
   constructor(
@@ -203,7 +159,7 @@ export class AdcsClient {
               port,
               endpoint: args.endpoint,
               body: {
-                ...buildAdcsRequestAuth(args),
+                ...AdcsClient.buildAdcsRequestAuth(args),
                 caName: args.caName,
                 params: args.params
               }
@@ -263,7 +219,7 @@ export class AdcsClient {
     const auth = parsed.data;
 
     if (auth.method === ADCSConnectionMethod.Kerberos) {
-      assertKerberosUsernameMatchesRealm(auth.credentials.username, auth.credentials.realm);
+      AdcsClient.assertKerberosUsernameMatchesRealm(auth.credentials.username, auth.credentials.realm);
     }
 
     try {
@@ -301,6 +257,50 @@ export class AdcsClient {
         ? `The certificate authority name "${caName}" was discovered from the host, but the gateway could not reach the certificate authority to list its templates. Verify the gateway can connect to the AD CS host over DCOM (MS-WCCE).`
         : `Could not reach certificate authority "${caName}" through the gateway. Verify the certificate authority name is correct and that the gateway can connect to the AD CS host.`;
       throw new RuleViolationError({ message: `${guidance}${extraDetail}` });
+    }
+  }
+
+  private static buildAdcsRequestAuth(
+    auth: TADCSConnectionAuth
+  ): Pick<AdcsRpcRequestBody, "authMethod" | "username" | "password" | "realm" | "kdcAddress" | "spn"> {
+    switch (auth.method) {
+      case ADCSConnectionMethod.UsernamePassword:
+        return {
+          authMethod: AdcsRpcAuthMethod.UsernamePassword,
+          username: auth.credentials.username,
+          password: auth.credentials.password
+        };
+      case ADCSConnectionMethod.Kerberos:
+        return {
+          authMethod: AdcsRpcAuthMethod.Kerberos,
+          username: auth.credentials.username,
+          password: auth.credentials.password,
+          realm: auth.credentials.realm,
+          ...(auth.credentials.kdcAddress ? { kdcAddress: auth.credentials.kdcAddress } : {}),
+          ...(auth.credentials.spn ? { spn: auth.credentials.spn } : {})
+        };
+      default:
+        throw new RuleViolationError({
+          message: `Unsupported ADCS connection method '${(auth as { method: string }).method}'`
+        });
+    }
+  }
+
+  // The gateway drops a DOMAIN\ prefix or UPN suffix and signs in as <name>@<realm>, so another domain's name would
+  // silently name a different account. The NetBIOS domain name differs from the realm, so a prefix can't be compared.
+  private static assertKerberosUsernameMatchesRealm(username: string, realm: string) {
+    if (username.includes("\\")) {
+      throw new RuleViolationError({
+        message: "Enter the pre-Windows 2000 logon name without a domain, such as svc-pki."
+      });
+    }
+    const atIndex = username.lastIndexOf("@");
+    if (atIndex === -1) return;
+
+    if (username.slice(atIndex + 1).toUpperCase() !== realm.toUpperCase()) {
+      throw new RuleViolationError({
+        message: `Username '${username}' doesn't match Realm '${realm}'. Use the pre-Windows 2000 logon name.`
+      });
     }
   }
 }

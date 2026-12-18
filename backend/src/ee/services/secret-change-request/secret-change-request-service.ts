@@ -46,6 +46,7 @@ import {
   buildSecretApprovalCommitValueAccess,
   formatSecretApprovalCommitsV2Bridge
 } from "./secret-change-request-details-fns";
+import { buildSecretChangeRequestEvent, SecretChangeRequestEvent } from "./secret-change-request-events";
 import {
   buildAutoApprovalAuditMetadata,
   groupUserIdsByGroupId,
@@ -110,7 +111,6 @@ export const secretChangeRequestServiceFactory = ({
   userDAL,
   machineIdentityService,
   secretsChatNotificationService,
-  smtpService,
   inAppNotificationService,
   queueService,
   telemetryService
@@ -145,8 +145,7 @@ export const secretChangeRequestServiceFactory = ({
     secretChangeRequestDAL,
     validateSecrets,
     userDAL,
-    inAppNotificationService,
-    smtpService
+    inAppNotificationService
   });
 
   const { resolveRequester, queueChangeRequestWebhook, runSecretChangeRequestSideEffects } =
@@ -156,7 +155,6 @@ export const secretChangeRequestServiceFactory = ({
       projectDAL,
       projectEnvDAL,
       secretsChatNotificationService,
-      smtpService,
       inAppNotificationService,
       queueService,
       telemetryService
@@ -344,6 +342,11 @@ export const secretChangeRequestServiceFactory = ({
     if (approvalSecretTags.length) {
       await secretChangeRequestDAL.insertApprovalSecretV2Tags(approvalSecretTags, tx);
     }
+
+    await eventEmitter.emit(
+      [buildSecretChangeRequestEvent(SecretChangeRequestEvent.Requested, { ...approvalRequest, policyId: policy.id })],
+      tx
+    );
 
     return { policy, approvalRequest, secretChangeRequest, commits: approvalCommits };
   };
@@ -566,6 +569,12 @@ export const secretChangeRequestServiceFactory = ({
       );
       const mergedApprovalRequest = await approvalRevisableReviewService.within(sealed).merge(approvalRequest.id);
       await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId, tx);
+      if (bypass.isMergedViaBypass) {
+        await eventEmitter.emit(
+          [buildSecretChangeRequestEvent(SecretChangeRequestEvent.Bypassed, { ...locked, policyId: policy.id })],
+          tx
+        );
+      }
 
       return { secrets, approvalRequest: mergedApprovalRequest, secretChangeRequest: mergedChangeRequest, bypass };
     });
@@ -605,8 +614,7 @@ export const secretChangeRequestServiceFactory = ({
         environmentName: folder.environmentName,
         secretPath: folder.path,
         actorId: actor.principal.id,
-        approverUserIds: unique(policy.userApprovers.map((approver) => approver.userId)),
-        bypassReason: merged.bypass.bypassReason
+        approverUserIds: unique(policy.userApprovers.map((approver) => approver.userId))
       });
     }
 
@@ -665,6 +673,7 @@ export const secretChangeRequestServiceFactory = ({
       status === ApprovalStatus.APPROVED
         ? ApprovalRequestApprovalDecision.Approved
         : ApprovalRequestApprovalDecision.Rejected;
+    const liveApprovers = await approvalRevisableReviewService.liveApproversOf(approvalRequest);
 
     const review = await secretChangeRequestDAL.transaction(async (tx) => {
       const sealed = sealKnexTransaction(tx);
@@ -672,9 +681,29 @@ export const secretChangeRequestServiceFactory = ({
       if (!locked || locked.status !== ApprovalRequestStatus.Open) {
         throw new BadRequestError({ message: "You can only review open approval requests" });
       }
-      return approvalRevisableReviewService
+      const isFullyApproved = (request: TApprovalRequestView) =>
+        !approvalRevisableReviewService.reviewShortfall(request, liveApprovers);
+      const previous = locked.steps
+        .find((step) => step.stepNumber === locked.currentStep)
+        ?.approvals.find((approval) => approval.approverUserId === actor.principal.id);
+
+      const reviewed = await approvalRevisableReviewService
         .within(sealed)
         .review(approvalRequest.id, { userId: actor.principal.id, decision, comment });
+
+      const request = { ...locked, policyId: policy.id };
+      if (decision === ApprovalRequestApprovalDecision.Rejected) {
+        // Rejecting again, such as to change the comment, is not a new rejection.
+        if (previous?.decision !== ApprovalRequestApprovalDecision.Rejected) {
+          await eventEmitter.emit([buildSecretChangeRequestEvent(SecretChangeRequestEvent.Rejected, request)], tx);
+        }
+      } else if (!isFullyApproved(locked)) {
+        const after = await approvalLifecycleService.within(sealed).lockRequest(approvalRequest.id);
+        if (after && isFullyApproved(after)) {
+          await eventEmitter.emit([buildSecretChangeRequestEvent(SecretChangeRequestEvent.Approved, request)], tx);
+        }
+      }
+      return reviewed;
     });
 
     try {
@@ -941,6 +970,12 @@ export const secretChangeRequestServiceFactory = ({
       const updatedApprovalRequest = await approvalRevisableReviewService
         .within(sealed)
         .recordAutoApproval(approvalRequest.id, evidence);
+      if (evidence.approvedByRuleId) {
+        await eventEmitter.emit(
+          [buildSecretChangeRequestEvent(SecretChangeRequestEvent.Approved, { ...locked, policyId: policy.id })],
+          tx
+        );
+      }
       return { approvalRequest: updatedApprovalRequest, secretChangeRequest: lockedChangeRequest };
     });
 

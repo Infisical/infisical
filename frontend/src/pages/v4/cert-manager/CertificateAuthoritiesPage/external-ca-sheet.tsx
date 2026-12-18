@@ -15,7 +15,6 @@ import {
 } from "@infisical/cipher/ui/dropdown-menu";
 import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
-import { Icon } from "@infisical/cipher/ui/icon";
 import { Input } from "@infisical/cipher/ui/input";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
 import { Loader } from "@infisical/cipher/ui/loader";
@@ -28,6 +27,7 @@ import {
   SheetHeader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
+import { Switch } from "@infisical/cipher/ui/switch";
 import { Heading, SmallText } from "@infisical/cipher/ui/text";
 import slugify from "@sindresorhus/slugify";
 import { z } from "zod";
@@ -60,13 +60,14 @@ import {
 import { slugSchema } from "@app/lib/schemas";
 
 import { failed, saved } from "../../access/toast";
+import { PickerBackTitle } from "../../components/picker-back-title";
 import { ProviderIcon } from "../../components/provider-icon";
 import { ProviderLabel, providerMedia } from "../../components/provider-label";
 import { RegionCombobox } from "../../components/region-combobox";
 import { useV4Adapter } from "../../data/adapters";
 import { useUpgradeGate } from "../../license/useUpgradeGate";
 import { ConnectionField } from "./install/forms";
-import { CA_DOCS } from "./scope";
+import { CA_DELETE_PROTECTION_DESCRIPTION, CA_DOCS } from "./scope";
 
 const UNCHANGED_CREDENTIAL = "__INFISICAL_UNCHANGED__";
 
@@ -238,6 +239,7 @@ const blank = (type: ExternalCaType) => ({
   type,
   name: "",
   status: CaStatus.ACTIVE,
+  hasDeleteProtection: false,
   connectionId: "",
   dnsProvider: AcmeDnsProvider.ROUTE53,
   hostedZoneId: "",
@@ -1447,35 +1449,6 @@ const ProviderPicker = ({
   />
 );
 
-const ProviderHeading = ({
-  type,
-  pending,
-  onChange
-}: {
-  type: CaType;
-  pending: boolean;
-  onChange: () => void;
-}) => {
-  const provider = PROVIDERS.find((entry) => entry.type === type);
-  return (
-    <Inline gap={12} align="center" justify="between">
-      <Inline gap={8} align="center">
-        {provider?.image ? <ProviderIcon icon={provider.image} alt="" /> : <Icon name="lock" />}
-        <Heading level={3} size="subsection">
-          {provider?.name}
-        </Heading>
-      </Inline>
-      <Button
-        variant="link"
-        disabledReason={pending ? "Wait for the save to finish" : undefined}
-        onClick={onChange}
-      >
-        Change provider
-      </Button>
-    </Inline>
-  );
-};
-
 const NameField = ({
   draft,
   error,
@@ -1544,9 +1517,7 @@ const ExternalCaForm = ({
   draft,
   form,
   projectId,
-  pending,
   requiresContact,
-  onChangeProvider,
   onSubmit
 }: {
   formId: string;
@@ -1554,9 +1525,7 @@ const ExternalCaForm = ({
   draft: Draft;
   form: DraftForm;
   projectId: string;
-  pending: boolean;
   requiresContact: boolean;
-  onChangeProvider: () => void;
   onSubmit: () => void;
 }) => (
   <form
@@ -1568,12 +1537,10 @@ const ExternalCaForm = ({
     }}
   >
     <Stack gap={16}>
-      {ca ? (
+      {ca && (
         <Field label="CA ID" wide>
           <Input value={ca.id} mono readOnly />
         </Field>
-      ) : (
-        <ProviderHeading type={draft.type} pending={pending} onChange={onChangeProvider} />
       )}
       <NameField
         draft={draft}
@@ -1590,6 +1557,15 @@ const ExternalCaForm = ({
         patch={form.patch}
         csRequiresContact={requiresContact}
       />
+      {!ca && (
+        <Switch
+          layout="row"
+          label="Delete protection"
+          description={CA_DELETE_PROTECTION_DESCRIPTION}
+          checked={draft.hasDeleteProtection}
+          onCheckedChange={(checked) => form.set("hasDeleteProtection", checked)}
+        />
+      )}
     </Stack>
   </form>
 );
@@ -1610,7 +1586,10 @@ const useSaveExternalCa = (
         saved(`CA ${draft.name} updated`);
         return true;
       }
-      const created = await create.mutateAsync(body as TCreateCertificateAuthorityDTO);
+      const created = await create.mutateAsync({
+        ...body,
+        hasDeleteProtection: draft.hasDeleteProtection
+      } as TCreateCertificateAuthorityDTO);
       saved(`CA ${draft.name} created`);
       onCreated?.(created);
       return true;
@@ -1656,15 +1635,6 @@ const ExternalCaFooterActions = ({
 }) => (
   <>
     <Button
-      variant="accent"
-      type="submit"
-      form={formId}
-      loading={pending}
-      disabledReason={checking ? "Checking DigiCert validation" : undefined}
-    >
-      {editing ? "Update" : "Create"}
-    </Button>
-    <Button
       variant="ghost"
       disabledReason={
         pending ? `Wait for the CA to be ${editing ? "updated" : "created"}` : undefined
@@ -1672,6 +1642,15 @@ const ExternalCaFooterActions = ({
       onClick={onCancel}
     >
       Cancel
+    </Button>
+    <Button
+      variant="accent"
+      type="submit"
+      form={formId}
+      loading={pending}
+      disabledReason={checking ? "Checking DigiCert validation" : undefined}
+    >
+      {editing ? "Update" : "Create"}
     </Button>
   </>
 );
@@ -1742,7 +1721,22 @@ export const ExternalCaSheet = ({
       <Sheet open={open} onOpenChange={(next) => !next && !pending && guarded(close)}>
         <SheetContent size="md" pending={pending || codeSigning.checking}>
           <SheetHeader>
-            <SheetTitle>{sheetTitle(draft, editing)}</SheetTitle>
+            {draft && !editing ? (
+              <PickerBackTitle
+                label="Change provider"
+                disabledReason={pending ? "Wait for the save to finish" : undefined}
+                onBack={() =>
+                  guarded(() => {
+                    form.reset();
+                    setPicked(undefined);
+                  })
+                }
+              >
+                <SheetTitle>{sheetTitle(draft, editing)}</SheetTitle>
+              </PickerBackTitle>
+            ) : (
+              <SheetTitle>{sheetTitle(draft, editing)}</SheetTitle>
+            )}
           </SheetHeader>
           <SheetBody>
             {!draft && editing && fetching && <Loader label="Loading CA" />}
@@ -1754,14 +1748,7 @@ export const ExternalCaSheet = ({
                 draft={draft}
                 form={form}
                 projectId={projectId}
-                pending={pending}
                 requiresContact={codeSigning.requiresContact}
-                onChangeProvider={() =>
-                  guarded(() => {
-                    form.reset();
-                    setPicked(undefined);
-                  })
-                }
                 onSubmit={submit}
               />
             )}

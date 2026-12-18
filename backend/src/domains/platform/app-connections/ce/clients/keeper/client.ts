@@ -14,7 +14,7 @@ import {
   TKeeperListSharedFoldersRow,
   TKeeperSharedFolder
 } from "../../models/providers/keeper/keeper-connection-types";
-import { KeeperCommandError, keeperErrorReason } from "./errors";
+import { KeeperCommandError, keeperErrorReason, redactSensitiveValues } from "./errors";
 
 export const KEEPER_UID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -23,9 +23,6 @@ export const KEEPER_UID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 export const isAddressableKeeperUid = (uid: string) => KEEPER_UID_PATTERN.test(uid) && !uid.startsWith("-");
 
 export const quoteKeeperArg = (value: string) => `'${value.replace(/'/g, `'"'"'`)}'`;
-
-const redactSensitiveValues = (text: string, sensitiveValues: string[]) =>
-  sensitiveValues.filter(Boolean).reduce((redacted, value) => redacted.split(value).join("[REDACTED]"), text);
 
 export const keeperConnectionOption = () => {
   return {

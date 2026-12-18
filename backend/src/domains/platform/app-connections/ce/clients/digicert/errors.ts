@@ -1,5 +1,7 @@
 import { AxiosError } from "axios";
 
+import { RuleViolationError } from "@app/domains/lib/errors";
+
 type TDigiCertErrorResponse = { errors?: { code?: string; message?: string }[] };
 
 export const digiCertErrorMessage = (error: unknown) => {
@@ -13,4 +15,11 @@ export const digiCertErrorMessage = (error: unknown) => {
     return error.message || "Unknown error";
   }
   return (error as Error).message || "Unknown error";
+};
+
+export const toDigiCertListError = (error: unknown, action: string): Error => {
+  if (error instanceof AxiosError) {
+    return new RuleViolationError({ message: `Failed to ${action}: ${digiCertErrorMessage(error)}` });
+  }
+  return error as Error;
 };

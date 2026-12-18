@@ -29,14 +29,6 @@ export const s3CompatibleConnectionOption = () => {
   };
 };
 
-const buildCustomHostAgent = async (origin: string, host: string) =>
-  (await buildSsrfSafeAgent(origin, { allowPrivateIps: getConfig().S3_COMPATIBLE_STORAGE_ALLOW_INTERNAL_IP }).catch(
-    (error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOTFOUND" && error.code !== "EAI_AGAIN") throw error;
-      throw new RuleViolationError({ message: `Could not resolve ${host}. Verify the hostname and try again.` });
-    }
-  )) as Agent | undefined;
-
 export class S3CompatibleClient {
   constructor(
     private readonly connection: {
@@ -45,6 +37,15 @@ export class S3CompatibleClient {
     },
     private readonly instanceConfigService: TInstanceConfigService
   ) {}
+
+  private static async buildCustomHostAgent(origin: string, host: string) {
+    return (await buildSsrfSafeAgent(origin, {
+      allowPrivateIps: getConfig().S3_COMPATIBLE_STORAGE_ALLOW_INTERNAL_IP
+    }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOTFOUND" && error.code !== "EAI_AGAIN") throw error;
+      throw new RuleViolationError({ message: `Could not resolve ${host}. Verify the hostname and try again.` });
+    })) as Agent | undefined;
+  }
 
   async getConfig() {
     const { credentials } = this.connection;
@@ -65,7 +66,7 @@ export class S3CompatibleClient {
       endpoint: parsed.provider === S3CompatibleProvider.AwsS3 ? undefined : parsed.origin,
       getHttpsAgent:
         parsed.provider === S3CompatibleProvider.Custom
-          ? () => buildCustomHostAgent(parsed.origin, providerName)
+          ? () => S3CompatibleClient.buildCustomHostAgent(parsed.origin, providerName)
           : undefined,
       credentials: { accessKeyId: credentials.accessKeyId, secretAccessKey: credentials.secretAccessKey }
     };

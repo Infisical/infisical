@@ -1,3 +1,4 @@
+import { TAlertLifecycleService } from "@app/domains/platform/alerting/ce/module";
 import { TDelegatedApprovalPolicyInput, TDelegatedApprovalService } from "@app/domains/platform/approvals/ce/module";
 import type {
   TApprovalLifecycleService,
@@ -108,4 +109,5 @@ export type TSecretAccessApprovalPolicyServiceFactoryDep = {
   approvalPolicyService: Pick<TApprovalPolicyService, "within" | "findSecretAccessPolicyForPath">;
   approvalRequestService: Pick<TApprovalRequestService, "within">;
   approvalLifecycleService: Pick<TApprovalLifecycleService, "within">;
+  alertLifecycleService: Pick<TAlertLifecycleService, "within">;
 };

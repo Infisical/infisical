@@ -16,6 +16,7 @@ import { getResourceLimits } from "@app/lib/resource-limits";
 import { ApprovalPolicyType } from "@app/services/approval-policy/approval-policy-enums";
 import { assertApprovalPolicyEnvironmentCapacity } from "@app/services/approval-policy/approval-policy-environment-limit-fns";
 
+import { SECRET_CHANGE_POLICY_RESOURCE_TYPE } from "../secret-change-request/secret-change-request-events";
 import {
   resolvePolicyForPath,
   secretChangePolicyFnsFactory,
@@ -46,7 +47,8 @@ export const secretChangePolicyServiceFactory = ({
   folderDAL,
   secretsPermissionService,
   licenseService,
-  autoApprovalService
+  autoApprovalService,
+  alertLifecycleService
 }: TSecretChangePolicyServiceFactoryDep) => {
   const {
     findSecretChangePolicyById,
@@ -310,6 +312,9 @@ export const secretChangePolicyServiceFactory = ({
       await approvalLifecycleService.within(sealed).deletePolicy(policy.id, {
         revokedByUserId: actor.principal.type === ActorType.USER ? actor.principal.id : null
       });
+      await alertLifecycleService
+        .within(sealed)
+        .deleteAlertsForDeletedResource({ resourceType: SECRET_CHANGE_POLICY_RESOURCE_TYPE, resourceId: policy.id });
     });
 
     return { ...policy, deletedAt: new Date() };

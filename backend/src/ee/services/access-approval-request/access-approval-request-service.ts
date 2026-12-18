@@ -49,6 +49,7 @@ import {
   toLegacyAccessApprovalRequest,
   toSecretAccessRequestListItem
 } from "./access-approval-request-details-fns";
+import { buildSecretAccessRequestEvent, SecretAccessRequestEvent } from "./access-approval-request-events";
 import { isRequestableSecretPath, verifyRequestedPermissions } from "./access-approval-request-fns";
 import {
   ApprovalStatus,
@@ -75,7 +76,6 @@ export const secretAccessApprovalRequestServiceFactory = ({
   secretAccessApprovalPolicyDAL,
   secretAccessApprovalRequestDAL,
   delegatedApprovalService,
-  smtpService,
   inAppNotificationService,
   secretsChatNotificationService,
   queueService,
@@ -86,7 +86,8 @@ export const secretAccessApprovalRequestServiceFactory = ({
   approvalDecisionService,
   approvalGrantService,
   approvalLifecycleService,
-  licenseService
+  licenseService,
+  eventEmitter
 }: TSecretAccessApprovalRequestServiceFactoryDep) => {
   const $findPolicyById = async (policyId: string, message: string) => {
     const [policy] = await secretAccessApprovalPolicyDAL.findSecretAccessPolicies({ policyId });
@@ -508,6 +509,12 @@ export const secretAccessApprovalRequestServiceFactory = ({
       if (delegatedPolicy) {
         await delegatedApprovalService.within(sealed).createRequest({ approvalRequest, delegatedPolicy });
       }
+      await eventEmitter.emit(
+        [
+          buildSecretAccessRequestEvent(SecretAccessRequestEvent.Requested, { ...approvalRequest, policyId: policy.id })
+        ],
+        tx
+      );
       return { approvalRequest, policySteps: currentSteps };
     });
 
@@ -524,13 +531,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
           environment: { slug: envSlug },
           secretPath
         },
-        {
-          userDAL,
-          userGroupMembershipDAL,
-          secretsChatNotificationService,
-          inAppNotificationService,
-          smtpService
-        }
+        { userDAL, userGroupMembershipDAL, secretsChatNotificationService, inAppNotificationService }
       );
     }
 
@@ -702,10 +703,9 @@ export const secretAccessApprovalRequestServiceFactory = ({
             policy,
             actingUser,
             environmentName: policy.environment.name,
-            secretPath: verifyRequestedPermissions({ permissions: data.permissions }).secretPath,
-            bypassReason: trimmedBypassReason
+            secretPath: verifyRequestedPermissions({ permissions: data.permissions }).secretPath
           },
-          { userDAL, userGroupMembershipDAL, inAppNotificationService, smtpService }
+          { userDAL, userGroupMembershipDAL, inAppNotificationService }
         );
       }
 
@@ -751,13 +751,7 @@ export const secretAccessApprovalRequestServiceFactory = ({
           environment: policy.environment,
           secretPath: verifyRequestedPermissions({ permissions: data.permissions }).secretPath
         },
-        {
-          userDAL,
-          userGroupMembershipDAL,
-          secretsChatNotificationService,
-          inAppNotificationService,
-          smtpService
-        }
+        { userDAL, userGroupMembershipDAL, secretsChatNotificationService, inAppNotificationService }
       );
     }
 
@@ -888,6 +882,18 @@ export const secretAccessApprovalRequestServiceFactory = ({
       );
       return;
     }
+
+    // A failed alert event must not cost the webhook below, which predates alerts.
+    await eventEmitter
+      .emit([
+        buildSecretAccessRequestEvent(
+          request.status === ApprovalRequestStatus.Approved
+            ? SecretAccessRequestEvent.Approved
+            : SecretAccessRequestEvent.Denied,
+          { ...request, policyId: request.policyId }
+        )
+      ])
+      .catch((error) => logger.error(error, `Failed to emit access request alert event [requestId=${requestId}]`));
 
     const [policy, project, requestedByUser] = await Promise.all([
       $findPolicyById(request.policyId, "The policy associated with this access request has been deleted."),

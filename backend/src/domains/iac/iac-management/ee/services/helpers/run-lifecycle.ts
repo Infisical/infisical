@@ -2,19 +2,23 @@ import { EntityNotFoundError } from "@app/domains/lib/errors";
 
 import { IacProjectSettings } from "../../models/iac-project-settings";
 import { IacRun } from "../../models/iac-run";
-import { iacProjectLock, TIacStores } from "../dependencies";
+import { IacStack } from "../../models/iac-stack";
+import { iacProjectLock, iacStackLock, TIacStackRef, TIacStores } from "../dependencies";
 
-// Takes the project lock, then reads the settings. Reading first would let another transaction change the lock
-// holder between the read and the write.
-export const lockProjectSettings = async (stores: TIacStores, projectId: string): Promise<IacProjectSettings> => {
-  await stores.locks.acquire(iacProjectLock(projectId));
-  const projectSettings = await stores.projectSettingsStore.findByProjectId(projectId);
-  if (!projectSettings) throw new EntityNotFoundError({ message: `Project '${projectId}' has no IaC settings` });
-  return projectSettings;
+// Takes the stack's lock, then reads the stack. Reading first would let another transaction change the lock holder
+// between the read and the write.
+export const lockStackIfExists = async (stores: TIacStores, ref: TIacStackRef): Promise<IacStack | null> => {
+  await stores.locks.acquire(iacStackLock(ref.stackId));
+  return stores.stackStore.findById(ref);
 };
 
-// For a write made by a person: a project has no settings row until the first one, so that reading the settings never
-// writes. Runs and jobs keep using lockProjectSettings, since a project that never saved settings has no executor.
+export const lockStack = async (stores: TIacStores, ref: TIacStackRef): Promise<IacStack> => {
+  const stack = await lockStackIfExists(stores, ref);
+  if (!stack) throw new EntityNotFoundError({ message: `Stack '${ref.stackId}' not found` });
+  return stack;
+};
+
+// A project has no settings row until its first write, so that reading the settings never writes.
 export const lockOrCreateProjectSettings = async (
   stores: TIacStores,
   { projectId, orgId }: { projectId: string; orgId: string }
@@ -27,22 +31,17 @@ export const lockOrCreateProjectSettings = async (
   return projectSettings;
 };
 
-export const findRunOrThrow = async (stores: TIacStores, projectId: string, runId: string): Promise<IacRun> => {
-  const run = await stores.runStore.findById(projectId, runId);
+export const findRunOrThrow = async (stores: TIacStores, ref: TIacStackRef, runId: string): Promise<IacRun> => {
+  const run = await stores.runStore.findById(ref, runId);
   if (!run) throw new EntityNotFoundError({ message: `Run '${runId}' not found` });
   return run;
 };
 
-// Every way a run ends goes through here, so the project lock is given back exactly when the run stops being able
+// Every way a run ends goes through here, so the stack's lock is given back exactly when the run stops being able
 // to write state: its unfinished jobs are ended first, which is what makes their tokens stop working.
 export const endRun = async (
   stores: TIacStores,
-  {
-    projectSettings,
-    run,
-    now,
-    jobOutcome
-  }: { projectSettings: IacProjectSettings; run: IacRun; now: Date; jobOutcome: "cancel" | "fail" }
+  { stack, run, now, jobOutcome }: { stack: IacStack; run: IacRun; now: Date; jobOutcome: "cancel" | "fail" }
 ): Promise<void> => {
   const jobs = await stores.runJobStore.listByRunId(run.id);
   for (const job of jobs) {
@@ -54,5 +53,5 @@ export const endRun = async (
     }
   }
   await stores.runStore.save(run);
-  if (projectSettings.releaseRun(run.id)) await stores.projectSettingsStore.save(projectSettings);
+  if (stack.releaseRun(run.id)) await stores.stackStore.save(stack);
 };

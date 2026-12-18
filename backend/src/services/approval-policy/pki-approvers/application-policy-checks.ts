@@ -27,6 +27,7 @@ import {
 } from "./application-approver-checks";
 import {
   buildCertificateApprovalPlanGate,
+  buildPkiApprovalPolicyCap,
   CERTIFICATE_ACTIONS,
   findPeopleWhoCanApprove,
   isCertificateActionRequestUndecidable,
@@ -65,6 +66,7 @@ type TApplicationApproverChecks = Required<
     | "filterActiveApprovers"
     | "buildTelemetryEvent"
     | "beforeCreatePolicy"
+    | "assertWithinPolicyLimit"
   >
 >;
 
@@ -299,7 +301,8 @@ export const applicationApproverChecksFactory = (
           }
         : null,
 
-    beforeCreatePolicy: buildCertificateApprovalPlanGate(licenseService)
+    beforeCreatePolicy: buildCertificateApprovalPlanGate(licenseService),
+    assertWithinPolicyLimit: buildPkiApprovalPolicyCap({ licenseService, orgDAL })
   };
   return checks;
 };

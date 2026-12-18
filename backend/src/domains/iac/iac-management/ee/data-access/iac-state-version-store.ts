@@ -4,11 +4,12 @@ import { TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
 import { IacStateVersion } from "../models/iac-state-version";
-import { TIacStateVersionStore } from "../services/dependencies";
+import { TIacStackRef, TIacStateVersionStore } from "../services/dependencies";
 
 const COLUMNS = [
   "id",
   "projectId",
+  "stackId",
   "version",
   "runId",
   "createdByUserId",
@@ -25,6 +26,7 @@ const toModel = (row: TVersionRow) =>
   IacStateVersion.restore({
     id: row.id,
     projectId: row.projectId,
+    stackId: row.stackId,
     version: row.version,
     runId: row.runId ?? null,
     createdByUserId: row.createdByUserId ?? null,
@@ -38,11 +40,15 @@ const toModel = (row: TVersionRow) =>
 export class IacStateVersionStore implements TIacStateVersionStore {
   constructor(private readonly connection: TStoreConnection) {}
 
-  async findById(projectId: string, id: string, options?: TReadOptions): Promise<IacStateVersion | null> {
+  async findById(
+    { projectId, stackId }: TIacStackRef,
+    id: string,
+    options?: TReadOptions
+  ): Promise<IacStateVersion | null> {
     try {
       const row = await this.connection
         .reader(options)(TableName.IacStateVersion)
-        .where({ projectId, id })
+        .where({ projectId, stackId, id })
         .first<TVersionRow>(...COLUMNS);
       return row ? toModel(row) : null;
     } catch (error) {
@@ -50,11 +56,11 @@ export class IacStateVersionStore implements TIacStateVersionStore {
     }
   }
 
-  async findLatestVersionNumber(projectId: string): Promise<number> {
+  async findLatestVersionNumber(stackId: string): Promise<number> {
     try {
       const row = await this.connection
         .writer()(TableName.IacStateVersion)
-        .where({ projectId })
+        .where({ stackId })
         .max<{ max: number | null }>("version as max")
         .first();
       return row?.max ?? 0;
@@ -64,19 +70,19 @@ export class IacStateVersionStore implements TIacStateVersionStore {
   }
 
   async list(
-    { projectId, limit, offset }: { projectId: string; limit: number; offset: number },
+    { projectId, stackId, limit, offset }: TIacStackRef & { limit: number; offset: number },
     options?: TReadOptions
   ): Promise<{ versions: IacStateVersion[]; totalCount: number }> {
     try {
       const reader = this.connection.reader(options);
       const [rows, [count]] = await Promise.all([
         reader(TableName.IacStateVersion)
-          .where({ projectId })
+          .where({ projectId, stackId })
           .orderBy("version", "desc")
           .limit(limit)
           .offset(offset)
           .select<TVersionRow[]>(...COLUMNS),
-        reader(TableName.IacStateVersion).where({ projectId }).count<{ count: string }[]>("* as count")
+        reader(TableName.IacStateVersion).where({ projectId, stackId }).count<{ count: string }[]>("* as count")
       ]);
       return { versions: rows.map(toModel), totalCount: Number(count.count) };
     } catch (error) {

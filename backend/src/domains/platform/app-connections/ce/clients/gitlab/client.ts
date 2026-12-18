@@ -77,11 +77,6 @@ export const createGitLabSdkClient = async (accessToken: string, instanceUrl?: s
   return client;
 };
 
-const gitLabAuthHeaders = (method: GitLabConnectionMethod, accessToken: string): Record<string, string> =>
-  method === GitLabConnectionMethod.OAuth
-    ? { Authorization: `Bearer ${accessToken}` }
-    : { "PRIVATE-TOKEN": accessToken };
-
 /** Authenticates as a token rather than the connection, for calls a token makes about itself. */
 export const gitLabTokenRequestAuth = (instanceUrl: string | undefined, token: string): TGitLabRequestAuth => ({
   instanceUrl,
@@ -124,67 +119,73 @@ export const getGitLabCurrentUserId = async (auth: TGitLabRequestAuth) => {
   return data.id.toString();
 };
 
-const exchangeOAuthCode = async (
-  code: string,
-  instanceConfigService: TInstanceConfigService,
-  instanceUrl?: string
-): Promise<GitLabOAuthTokenResponse> => {
-  const { INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_ID, INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_SECRET } =
-    await instanceConfigService.getOverridableEnv();
-  const { SITE_URL, isCloud } = getConfig();
-  if (
-    !INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_SECRET ||
-    !INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_ID ||
-    !SITE_URL ||
-    isCloud
-  ) {
-    throw new ExternalSystemError({
-      message: `GitLab environment variables have not been configured`
-    });
-  }
-
-  try {
-    const payload = new URLSearchParams({
-      grant_type: "authorization_code",
-      code,
-      client_id: INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_ID,
-      client_secret: INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_SECRET,
-      redirect_uri: `${SITE_URL}/organization/app-connections/gitlab/oauth/callback`
-    });
-    const url = await getGitLabInstanceUrl(instanceUrl);
-
-    const response = await safeRequest.post<GitLabOAuthTokenResponse>(`${url}/oauth/token`, payload.toString(), {
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        Accept: "application/json"
-      }
-    });
-
-    if (!response.data) {
-      throw new ExternalSystemError({
-        message: "Failed to exchange OAuth code: Empty response"
-      });
-    }
-
-    return response.data;
-  } catch (error: unknown) {
-    if (error instanceof AxiosError) {
-      throw new RuleViolationError({
-        message: `Failed to exchange OAuth code: ${error.message}`
-      });
-    }
-    throw new RuleViolationError({
-      message: "Unable to exchange OAuth code"
-    });
-  }
-};
-
 // Validation is static since it runs on the create input (an OAuth code), before a connection exists.
 export class GitLabClient {
   constructor(
     private readonly connection: TGitLabConnection,
     private readonly deps: TGitLabClientDeps
   ) {}
+
+  private static gitLabAuthHeaders(method: GitLabConnectionMethod, accessToken: string): Record<string, string> {
+    return method === GitLabConnectionMethod.OAuth
+      ? { Authorization: `Bearer ${accessToken}` }
+      : { "PRIVATE-TOKEN": accessToken };
+  }
+
+  private static async exchangeOAuthCode(
+    code: string,
+    instanceConfigService: TInstanceConfigService,
+    instanceUrl?: string
+  ): Promise<GitLabOAuthTokenResponse> {
+    const { INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_ID, INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_SECRET } =
+      await instanceConfigService.getOverridableEnv();
+    const { SITE_URL, isCloud } = getConfig();
+    if (
+      !INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_SECRET ||
+      !INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_ID ||
+      !SITE_URL ||
+      isCloud
+    ) {
+      throw new ExternalSystemError({
+        message: `GitLab environment variables have not been configured`
+      });
+    }
+
+    try {
+      const payload = new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        client_id: INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_ID,
+        client_secret: INF_APP_CONNECTION_GITLAB_OAUTH_CLIENT_SECRET,
+        redirect_uri: `${SITE_URL}/organization/app-connections/gitlab/oauth/callback`
+      });
+      const url = await getGitLabInstanceUrl(instanceUrl);
+
+      const response = await safeRequest.post<GitLabOAuthTokenResponse>(`${url}/oauth/token`, payload.toString(), {
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json"
+        }
+      });
+
+      if (!response.data) {
+        throw new ExternalSystemError({
+          message: "Failed to exchange OAuth code: Empty response"
+        });
+      }
+
+      return response.data;
+    } catch (error: unknown) {
+      if (error instanceof AxiosError) {
+        throw new RuleViolationError({
+          message: `Failed to exchange OAuth code: ${error.message}`
+        });
+      }
+      throw new RuleViolationError({
+        message: "Unable to exchange OAuth code"
+      });
+    }
+  }
 
   static async validateCredentials(config: TGitLabConnectionConfig, instanceConfigService: TInstanceConfigService) {
     const { credentials: inputCredentials, method } = config;
@@ -193,7 +194,11 @@ export class GitLabClient {
     let oauthData: GitLabOAuthTokenResponse | null = null;
 
     if (method === GitLabConnectionMethod.OAuth && "code" in inputCredentials) {
-      oauthData = await exchangeOAuthCode(inputCredentials.code, instanceConfigService, inputCredentials.instanceUrl);
+      oauthData = await GitLabClient.exchangeOAuthCode(
+        inputCredentials.code,
+        instanceConfigService,
+        inputCredentials.instanceUrl
+      );
       accessToken = oauthData.access_token;
     } else if (method === GitLabConnectionMethod.AccessToken && "accessToken" in inputCredentials) {
       accessToken = inputCredentials.accessToken;
@@ -284,6 +289,15 @@ export class GitLabClient {
         accessToken: data.access_token,
         expiresAt
       });
+
+      // Callers keep using the connection they passed in (a clone URL, a second client). Left as it was, they would
+      // send the expired access token, or refresh again with a refresh token GitLab has already retired.
+      Object.assign(this.connection.credentials, {
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token,
+        expiresAt
+      });
+
       return data.access_token;
     } catch (error: unknown) {
       if (error instanceof AxiosError) {
@@ -315,7 +329,7 @@ export class GitLabClient {
 
     return {
       instanceUrl: this.connection.credentials.instanceUrl,
-      headers: gitLabAuthHeaders(this.connection.method, accessToken)
+      headers: GitLabClient.gitLabAuthHeaders(this.connection.method, accessToken)
     };
   }
 

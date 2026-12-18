@@ -723,6 +723,11 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     skipConnectionTest,
     actor: ctx
   }: TCreatePamAccountDTO & TActorInput) => {
+    const folder = await pamFolderDAL.findById(folderId);
+    if (!folder || folder.projectId !== projectId) {
+      throw new NotFoundError({ message: `Folder with ID '${folderId}' not found` });
+    }
+
     const permission = await checkFolder(folderId, projectId, ctx);
     permission.assert({
       action: PamResourcePermissionActions.CreateAccounts,
@@ -753,11 +758,6 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
           message: "Failed to create PAM account due to plan limit reached. Upgrade plan to add more PAM accounts."
         });
       }
-    }
-
-    const folder = await pamFolderDAL.findById(folderId);
-    if (!folder || folder.projectId !== projectId) {
-      throw new NotFoundError({ message: `Folder with ID '${folderId}' not found` });
     }
 
     const resourceLimits = resourceLimitsForPlan(plan);
@@ -1465,6 +1465,10 @@ export const pamAccountServiceFactory = (deps: TPamAccountServiceFactoryDep) => 
     }
 
     await checkAccount(accountId, account.folderId, projectId, PamResourcePermissionActions.EditAccounts, ctx);
+
+    if (account.accountType !== PamAccountType.SSH) {
+      throw new BadRequestError({ message: "SSH certificate authorities are only available for SSH accounts" });
+    }
 
     const existing = parseInternalMetadata(
       account.accountType as PamAccountType,
