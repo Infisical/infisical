@@ -83,6 +83,7 @@ const buildService = ({ approvalPaths = [] as string[] } = {}) => {
       })
     },
     secretService: { createManySecretsRaw },
+    secretClassificationQueue: { record: vi.fn() },
     auditLogService: { createAuditLog: vi.fn().mockResolvedValue(undefined) },
     externalMigrationQueue: { enqueueVaultImportSideEffects: vi.fn().mockResolvedValue(undefined) },
     gatewayConnectionService: {},

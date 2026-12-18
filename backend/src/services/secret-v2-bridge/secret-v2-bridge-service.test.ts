@@ -78,7 +78,8 @@ const makeService = ({ secretInFolder = false }: { secretInFolder?: boolean } = 
       findByIds: vi.fn().mockResolvedValue([])
     },
     kmsDataKeyService: { createCipherPairWithDataKey: vi.fn().mockResolvedValue({ decryptor: decrypt }) },
-    orgDAL: { findOrgById: vi.fn().mockResolvedValue({ allowCrossProjectSecretSharing: false }) }
+    orgDAL: { findOrgById: vi.fn().mockResolvedValue({ allowCrossProjectSecretSharing: false }) },
+    secretClassificationQueue: { record: vi.fn().mockResolvedValue(undefined) }
   };
 
   return { service: secretV2BridgeServiceFactory(deps as unknown as TDeps), decrypt, findImportedSecrets };

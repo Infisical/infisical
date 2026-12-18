@@ -282,6 +282,11 @@ const envSchema = z
       .describe(
         "Check new passwords against Have I Been Pwned. When unset, on for Infisical Cloud and Dedicated and off for self-hosted."
       ),
+    SECRET_CLASSIFICATION_ENABLED: zodStrBool
+      .default("true")
+      .describe(
+        "Detect the type of credential each secret holds from its value. Only the type is stored. On unless set to false."
+      ),
     REDIS_URL: zpStr(z.string().optional()),
     REDIS_USERNAME: zpStr(z.string().optional()),
     REDIS_PASSWORD: zpStr(z.string().optional()),
@@ -889,6 +894,7 @@ const envSchema = z
       : undefined,
     // Only cloud holds the License Server service key; self-hosted authenticates with a license key.
     isCloud: Boolean(data.LICENSE_SERVER_V2_SERVICE_KEY),
+    isSecretClassificationEnabled: data.SECRET_CLASSIFICATION_ENABLED,
     isSmtpConfigured: Boolean(data.SMTP_HOST),
     isRedisConfigured: Boolean(data.REDIS_URL || data.REDIS_SENTINEL_HOSTS || data.REDIS_CLUSTER_HOSTS),
     isClickHouseConfigured: Boolean(data.CLICKHOUSE_URL),
