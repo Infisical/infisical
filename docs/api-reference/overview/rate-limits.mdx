@@ -17,6 +17,12 @@ Each API request is counted against one of the following categories:
 
 Tool calls to the [Infisical MCP server](/documentation/platform/mcp-server) count against the Secret category, per user instead of per client IP address.
 
+Machine identity logins count against the Write category as follows:
+
+- Logins with Alibaba Cloud, AWS, Azure, GCP, JWT, Kubernetes, OCI, OIDC, SPIFFE, or TLS certificate auth use the Write limit of the identity's organization plan
+- Infisical counts these logins per login endpoint and client IP address, shared between a root organization and its sub-organizations
+- Logins with Universal auth or LDAP auth use a Write limit of 200 per minute on every plan
+
 ## Limits on Infisical Cloud
 
  A global cap of 600 requests per minute per client IP applies to every endpoint (except the [status endpoint](/api-reference/endpoints/instance/status)).  On top of that, category-specific limits are tracked separately per client IP address.
