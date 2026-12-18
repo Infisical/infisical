@@ -130,7 +130,12 @@ const BundleSkills = ({
       header: "Name",
       primary: true,
       grow: true,
-      render: (skill) => <SkillNameCell skill={skill} onOpen={() => onOpen(skill.id)} />
+      render: (skill) => (
+        <SkillNameCell
+          skill={skill}
+          link={{ to: route, params: true, search: (prev) => ({ ...prev, skillId: skill.id }) }}
+        />
+      )
     }
   ];
 

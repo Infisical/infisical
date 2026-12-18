@@ -109,7 +109,7 @@ const Skills = ({ projectId, isAll }: { projectId: string; isAll: boolean }) => 
         <SkillNameCell
           skill={skill}
           bundles={isAll ? undefined : skill.accessBundles}
-          onOpen={() => openSheet(skill.id)}
+          link={{ to: route, params: true, search: (prev) => ({ ...prev, skillId: skill.id }) }}
         />
       )
     },

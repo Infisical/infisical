@@ -6,13 +6,14 @@ import {
   useRef,
   useState
 } from "react";
+import type { CipherLinkTarget } from "@infisical/cipher/lib/link";
 import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@infisical/cipher/ui/hover-card";
 import { Icon, type IconSource } from "@infisical/cipher/ui/icon";
 import { Inline, InlineItem, Stack } from "@infisical/cipher/ui/layout";
 import { List, ListRow } from "@infisical/cipher/ui/list";
-import { RowButton } from "@infisical/cipher/ui/row-link";
+import { RowButton, RowLink } from "@infisical/cipher/ui/row-link";
 import { Meta, SmallText } from "@infisical/cipher/ui/text";
 import { Tooltip, TooltipText } from "@infisical/cipher/ui/tooltip";
 
@@ -174,18 +175,19 @@ export const NameAndDescription = ({
 export const SkillNameCell = ({
   skill,
   bundles,
-  onOpen
+  link
 }: {
   skill: { name: string; description?: string | null };
   bundles?: readonly { id: string; name: string }[];
-  onOpen: () => void;
+  // The URL that opens the skill's sheet, so the row also opens in a new tab.
+  link: CipherLinkTarget;
 }) => (
-  <RowButton onClick={onOpen}>
+  <RowLink link={link} opens="panel">
     <NameAndDescription name={skill.name} description={skill.description}>
-      {/* Inside the button so it comes before the expand glyph. In a table row a tooltip trigger is no tab stop, so this nests no control in the button. */}
+      {/* Inside the link so it comes before the expand glyph. In a table row a tooltip trigger is no tab stop, so this nests no control in the link. */}
       <AccessBundlesHint bundles={bundles} />
     </NameAndDescription>
-  </RowButton>
+  </RowLink>
 );
 
 export const AppAvailabilityBadge = ({ service }: { service: TAgentVaultService }) => {
