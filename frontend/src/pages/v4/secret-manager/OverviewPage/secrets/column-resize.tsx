@@ -5,6 +5,7 @@ import styles from "./overview.module.css";
 
 const KEYBOARD_STEP = 16;
 const DRAG_THRESHOLD = 3;
+const ENVIRONMENT_MIN = 160;
 
 type Props = {
   label: string;
@@ -54,7 +55,8 @@ const write = (handle: HTMLElement, value: string | null) => {
 };
 
 const preview = (handle: HTMLElement, width: number) => {
-  write(handle, `${Math.round(width)}px`);
+  const floor = headOf(handle)?.cellIndex === 1 ? 0 : ENVIRONMENT_MIN;
+  write(handle, `${Math.round(Math.max(floor, width))}px`);
   const rendered = Math.round(headOf(handle)?.getBoundingClientRect().width ?? width);
   write(handle, `${rendered}px`);
   return rendered;
