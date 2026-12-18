@@ -166,6 +166,7 @@ import {
   type ImportSecretsRequest,
   ImportSecretsSheet
 } from "./secrets/import-secrets/import-secrets-sheet";
+import { NameColumnResize } from "./secrets/name-column-resize";
 import {
   countBucket,
   flowOutcome,
@@ -1586,6 +1587,10 @@ const OverviewPageContent = () => {
   }, []);
   const columns = visibleEnvironments;
   const narrow = !single && tableNarrow;
+  const [nameWidths, setNameWidths] = useLocalStorageState<
+    Partial<Record<"single" | "multi", number>>
+  >(`v4-overview-name-width-${projectId}`, {});
+  const nameWidth = nameWidths[single ? "single" : "multi"];
   const ctx: RowContext = {
     environments: visibleEnvironments,
     columns,
@@ -3028,9 +3033,11 @@ const OverviewPageContent = () => {
                         className={styles.table}
                         data-mode={single ? "single" : "multi"}
                         containerRef={measureTable}
+                        data-name-resized={nameWidth ? "" : undefined}
                         style={
                           {
-                            "--secrets-env-count": single ? 0 : columns.length
+                            "--secrets-env-count": single ? 0 : columns.length,
+                            "--secrets-name-user": nameWidth ? `${nameWidth}px` : undefined
                           } as CSSProperties
                         }
                         aria-label={`Resources in ${project} at ${path}`}
@@ -3065,6 +3072,16 @@ const OverviewPageContent = () => {
                             </TableHead>
                             <TableHead pin="start" pinOffset="var(--cipher-size-row)">
                               {sortMenu}
+                              {!tableNarrow && (
+                                <NameColumnResize
+                                  onResize={(width) =>
+                                    setNameWidths((current) => ({
+                                      ...current,
+                                      [single ? "single" : "multi"]: width
+                                    }))
+                                  }
+                                />
+                              )}
                             </TableHead>
                             {single ? (
                               <TableHead>Value</TableHead>
