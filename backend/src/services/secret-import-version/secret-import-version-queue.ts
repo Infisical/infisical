@@ -1,36 +1,38 @@
 import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
-import { shouldApplyPolicy } from "@app/ee/services/secret-change-policy/secret-change-policy-fns";
-import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
 import { MAX_REPLICATION_DEPTH } from "@app/ee/services/secret-replication/secret-replication-constants";
 import { logger } from "@app/lib/logger";
 import { QueueName, TQueueServiceFactory } from "@app/queue";
 
+import { TProjectEnvDALFactory } from "../project-env/project-env-dal";
 import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
 import { TSecretImportDALFactory } from "../secret-import/secret-import-dal";
 import { TSecretV2BridgeDALFactory } from "../secret-v2-bridge/secret-v2-bridge-dal";
 import { TSecretVersionV2DALFactory } from "../secret-v2-bridge/secret-version-dal";
 import { TSecretQueueFactory } from "../secret/secret-queue";
 import { TSecretImportVersionDALFactory } from "./secret-import-version-dal";
-import { hasPendingPinChanges, reconcileImportPins } from "./secret-import-version-fns";
+import { reconcileImportPins } from "./secret-import-version-fns";
+import { TSecretImportVersionServiceFactory } from "./secret-import-version-service";
 
 type TSecretImportVersionQueueFactoryDep = {
   queueService: Pick<TQueueServiceFactory, "start" | "listen">;
   folderDAL: Pick<TSecretFolderDALFactory, "findBySecretPath" | "findSecretPathByFolderIds" | "lockFoldersForUpdate">;
+  projectEnvDAL: Pick<TProjectEnvDALFactory, "findBySlugs">;
   secretImportDAL: Pick<TSecretImportDALFactory, "find" | "findOne" | "updateById" | "transaction">;
   secretImportVersionDAL: Pick<
     TSecretImportVersionDALFactory,
     "findPinsByImportFolderId" | "upsertNewerPins" | "find" | "delete"
   >;
   secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestSharedVersionsByFolderId">;
-  secretChangePolicyService: Pick<TSecretChangePolicyServiceFactory, "getSecretApprovalPolicy">;
+  secretImportVersionService: Pick<
+    TSecretImportVersionServiceFactory,
+    "findImportsHeldByChangePolicy" | "holdImportPinsForApproval"
+  >;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets">;
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "invalidateSecretCacheByProjectId">;
 };
 
 export type TSecretImportVersionQueueFactory = ReturnType<typeof secretImportVersionQueueFactory>;
 
-export const PINS_HELD_BY_CHANGE_POLICY_STATUS =
-  "The source has newer secret versions, but a secret change policy covers this folder and approving pinned version changes is not supported yet. The import keeps serving its current versions.";
 export const PIN_RECONCILE_FAILED_STATUS =
   "Failed to update the secret versions this import pins. It is retried automatically and on the next change to the source.";
 
@@ -43,10 +45,11 @@ enum PinReconcileOutcome {
 export const secretImportVersionQueueFactory = ({
   queueService,
   folderDAL,
+  projectEnvDAL,
   secretImportDAL,
   secretImportVersionDAL,
   secretVersionV2BridgeDAL,
-  secretChangePolicyService,
+  secretImportVersionService,
   secretQueueService,
   secretV2BridgeDAL
 }: TSecretImportVersionQueueFactoryDep) => {
@@ -65,11 +68,12 @@ export const secretImportVersionQueueFactory = ({
     if (depth > MAX_REPLICATION_DEPTH) return;
 
     const sourceFolder = await folderDAL.findBySecretPath(projectId, environmentSlug, secretPath);
-    if (!sourceFolder) return;
+    const sourceEnvId = sourceFolder?.envId ?? (await projectEnvDAL.findBySlugs(projectId, [environmentSlug]))[0]?.id;
+    if (!sourceEnvId) return;
 
     const pinnedImports = await secretImportDAL.find({
-      importPath: sourceFolder.path,
-      importEnv: sourceFolder.envId,
+      importPath: sourceFolder?.path ?? secretPath,
+      importEnv: sourceEnvId,
       isPinned: true
     });
     if (!pinnedImports.length) return;
@@ -80,28 +84,21 @@ export const secretImportVersionQueueFactory = ({
       const [destinationFolder] = await folderDAL.findSecretPathByFolderIds(projectId, [secretImport.folderId]);
       if (!destinationFolder) return PinReconcileOutcome.Skipped;
 
-      const policy = await secretChangePolicyService.getSecretApprovalPolicy(
+      const heldImports = await secretImportVersionService.findImportsHeldByChangePolicy([secretImport], {
         projectId,
-        destinationFolder.environmentSlug,
-        destinationFolder.path
-      );
-      if (!secretImport.ignoreChangePolicy && shouldApplyPolicy(policy, actor)) {
-        const isBehindSource = await hasPendingPinChanges({
-          secretVersionV2BridgeDAL,
-          secretImportVersionDAL,
-          secretImportId: secretImport.id,
-          sourceFolderId: sourceFolder.id
-        });
-        // TODO: implement change policy for policies
-        if (isBehindSource && secretImport.replicationStatus !== PINS_HELD_BY_CHANGE_POLICY_STATUS) {
-          await secretImportDAL.updateById(secretImport.id, {
-            lastReplicated: new Date(),
-            replicationStatus: PINS_HELD_BY_CHANGE_POLICY_STATUS,
-            isReplicationSuccess: false
-          });
-        }
+        actor
+      });
+      const heldImport = heldImports.get(secretImport.id);
+      if (heldImport) {
+        await secretImportDAL.transaction((tx) =>
+          secretImportVersionService.holdImportPinsForApproval(
+            { ...heldImport.holdDto, projectId, actor, actorId, actorOrgId: orgId },
+            tx
+          )
+        );
         return PinReconcileOutcome.Skipped;
       }
+      if (!sourceFolder) return PinReconcileOutcome.Skipped;
 
       const pinChanges = await secretImportDAL.transaction(async (tx) => {
         // The lock is on the destination folder, not on secret_versions_v2, because it guards the import's set of

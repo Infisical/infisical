@@ -21,7 +21,8 @@ import { summarizeCommitChanges } from "@app/services/folder-commit/folder-commi
 import {
   ResourceType,
   TCommitResourceChangeDTO,
-  TFolderCommitServiceFactory
+  TFolderCommitServiceFactory,
+  TReconcilePinnedImports
 } from "@app/services/folder-commit/folder-commit-service";
 import { TProjectEnvDALFactory } from "@app/services/project-env/project-env-dal";
 import { TProjectDALFactory } from "@app/services/project/project-dal";
@@ -63,7 +64,10 @@ type TPitServiceFactoryDep = {
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "sumSecretBytesInFolder">;
   folderCommitDAL: Pick<TFolderCommitDALFactory, "transaction">;
   secretQueueService: Pick<TSecretQueueFactory, "syncSecrets">;
-  secretImportVersionService: Pick<TSecretImportVersionServiceFactory, "syncPinnedImportDestinations">;
+  secretImportVersionService: Pick<
+    TSecretImportVersionServiceFactory,
+    "syncPinnedImportDestinations" | "reconcilePinsOfSourcePaths"
+  >;
   licenseService: Pick<TLicenseService, "getPlan">;
 };
 
@@ -86,6 +90,20 @@ export const pitServiceFactory = ({
   secretImportVersionService,
   licenseService
 }: TPitServiceFactoryDep) => {
+  const $reconcilePinnedImportsAs =
+    (projectId: string, actor: TActorContext): TReconcilePinnedImports =>
+    (sourcePaths, tx) =>
+      secretImportVersionService.reconcilePinsOfSourcePaths(
+        {
+          sourcePaths,
+          projectId,
+          actor: actor.principal.type,
+          actorId: actor.principal.id,
+          actorOrgId: actor.org.id
+        },
+        tx
+      );
+
   const getCommitsCount = async ({
     actor,
     projectId,
@@ -411,6 +429,7 @@ export const pitServiceFactory = ({
         actor.principal.id,
         actor.principal.type,
         projectId,
+        $reconcilePinnedImportsAs(projectId, actor),
         message
       );
       await secretImportVersionService.syncPinnedImportDestinations({
@@ -456,7 +475,8 @@ export const pitServiceFactory = ({
       },
       folderId,
       projectId,
-      reconstructNewFolders: deepRollback
+      reconstructNewFolders: deepRollback,
+      reconcilePinnedImports: $reconcilePinnedImportsAs(projectId, actor)
     });
     await secretImportVersionService.syncPinnedImportDestinations({
       projectId,
@@ -503,7 +523,8 @@ export const pitServiceFactory = ({
     const response = await folderCommitService.revertCommitChanges({
       commitId,
       actor,
-      projectId
+      projectId,
+      reconcilePinnedImports: $reconcilePinnedImportsAs(projectId, actor)
     });
     await secretImportVersionService.syncPinnedImportDestinations({
       projectId,

@@ -105,6 +105,7 @@ describe("toSecretChangeRequest", () => {
       statusChangedByUserId: null,
       bypassReason: null,
       commitMessage: "msg",
+      secretImportId: null,
       commits
     });
   });

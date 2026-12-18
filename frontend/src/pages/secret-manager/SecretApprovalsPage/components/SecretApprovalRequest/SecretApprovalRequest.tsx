@@ -663,7 +663,8 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
                     updatedAt,
                     environment,
                     secretPath,
-                    isReplicated
+                    isReplicated,
+                    secretImportId
                   } = secretApproval;
 
                   const isMergable = isChangeRequestMergeable(secretApproval);
@@ -754,7 +755,11 @@ export const SecretApprovalRequest = ({ onConfigurePolicies }: Props) => {
                           to="."
                           search={(prev) => ({ ...prev, requestId: reqId })}
                         >
-                          {generateCommitText(commits, isReplicated, true)}
+                          {generateCommitText(
+                            commits,
+                            isReplicated || Boolean(secretImportId),
+                            true
+                          )}
                         </RowLink>
                       </TableCell>
                       <TableCell title={environmentDisplayName}>{environmentDisplayName}</TableCell>

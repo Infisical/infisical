@@ -340,6 +340,22 @@ export const seedChangeRequests = (): Request[] => [
       { op: CommitType.CREATE, key: "LEDGER_DB_USERNAME", after: { value: "fake-ledger-user" } }
     ]
   }),
+  request("pinned-import", {
+    policy: development,
+    committer: tom,
+    hours: 6,
+    environment: "dev",
+    secretImportId: replicationImportId,
+    changes: [
+      {
+        op: CommitType.UPDATE,
+        key: "PAYMENTS_API_TIMEOUT_MS",
+        before: { value: "3000", version: 1 },
+        after: { value: "4500" },
+        current: 1
+      }
+    ]
+  }),
   request("rotate-jwt", {
     policy: production,
     committer: tom,

@@ -542,7 +542,7 @@ const BulkReviewChangeRequestsSheetContent = ({
                       </IconButton>
                       {generateCommitText(
                         details?.commits ?? request.commits,
-                        request.isReplicated
+                        request.isReplicated || Boolean(request.secretImportId)
                       )}
                       <span className="text-sm text-muted">#{request.slug}</span>
                       <span className="text-sm text-foreground">{getAuthorName(request)}</span>

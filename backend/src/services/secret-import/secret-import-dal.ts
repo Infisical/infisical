@@ -385,7 +385,7 @@ export const secretImportDALFactory = (db: TDbClient) => {
             );
           });
         })
-        .select("id", "folderId", "importEnv", "importPath");
+        .select("id", "folderId", "importEnv", "importPath", "ignoreChangePolicy");
       return docs;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find pinned secret imports reading paths" });

@@ -33,9 +33,6 @@ import { TSecretFolderDALFactory } from "../secret-folder/secret-folder-dal";
 import { FolderModifiedEventV1, previousSecretLocation } from "../secret-folder/secret-folder-events";
 import { assertEnvironmentFolderCapacity } from "../secret-folder/secret-folder-limit";
 import { TSecretFolderVersionDALFactory } from "../secret-folder/secret-folder-version-dal";
-import { TSecretImportDALFactory } from "../secret-import/secret-import-dal";
-import { TSecretImportVersionDALFactory } from "../secret-import-version/secret-import-version-dal";
-import { reconcilePinsOfImportsReadingPaths } from "../secret-import-version/secret-import-version-fns";
 import { TPinnedImportSourcePath } from "../secret-import-version/secret-import-version-types";
 import { TSecretTagDALFactory } from "../secret-tag/secret-tag-dal";
 import { secretModifiedEvents } from "../secret-v2-bridge/secret-events";
@@ -201,11 +198,6 @@ type TFolderCommitServiceFactoryDep = {
   >;
   resourceMetadataDAL: Pick<TResourceMetadataDALFactory, "find" | "insertMany" | "delete">;
   licenseService: Pick<TLicenseService, "getPlan">;
-  secretImportDAL: Pick<TSecretImportDALFactory, "findPinnedReadingPaths">;
-  secretImportVersionDAL: Pick<
-    TSecretImportVersionDALFactory,
-    "findPinsByImportFolderId" | "upsertNewerPins" | "find" | "delete"
-  >;
 };
 
 const pluralizeResource = (count: number, resource: string) => `${count} ${resource}${count === 1 ? "" : "s"}`;
@@ -293,9 +285,7 @@ export const folderCommitServiceFactory = ({
   secretTagDAL,
   resourceMetadataDAL,
   eventEmitter,
-  licenseService,
-  secretImportDAL,
-  secretImportVersionDAL
+  licenseService
 }: TFolderCommitServiceFactoryDep) => {
   const appCfg = getConfig();
 
@@ -1723,6 +1713,7 @@ export const folderCommitServiceFactory = ({
     reconstructUpToCommit?: string;
     resourceLimits?: TResourceLimits;
     folderDeleteCredit?: TFolderDeleteCredit;
+    reconcilePinnedImports: TReconcilePinnedImports;
     tx?: Knex;
   }): Promise<StateChangeResult & { changedPinnedImportIds: string[] }> => {
     const { resourceLimits: providedLimits, projectId, tx: providedTx } = params;
@@ -1756,10 +1747,7 @@ export const folderCommitServiceFactory = ({
         });
       const reconcilePins = async (result: StateChangeResult) => ({
         ...result,
-        changedPinnedImportIds: await reconcilePinsOfImportsReadingPaths(
-          { secretImportDAL, secretImportVersionDAL, secretVersionV2BridgeDAL, folderDAL, sourcePaths: pinnedSourcePaths },
-          tx
-        )
+        changedPinnedImportIds: await params.reconcilePinnedImports(pinnedSourcePaths, tx)
       });
       if (params.folderDeleteCredit) return reconcilePins(await apply());
       const folder = await folderDAL.findById(params.folderId, tx);
@@ -2304,6 +2292,7 @@ export const folderCommitServiceFactory = ({
     actorId: string,
     actorType: ActorType,
     projectId: string,
+    reconcilePinnedImports: TReconcilePinnedImports,
     message?: string
   ): Promise<{ affectedFolderIds: string[]; changedPinnedImportIds: string[] }> => {
     const affectedFolderIds: string[] = [];
@@ -2436,6 +2425,7 @@ export const folderCommitServiceFactory = ({
             reconstructUpToCommit: targetCommit.commitId.toString(),
             resourceLimits,
             folderDeleteCredit,
+            reconcilePinnedImports,
             tx
           });
           affectedFolderIds.push(folder.id);
@@ -2479,11 +2469,13 @@ export const folderCommitServiceFactory = ({
     commitId,
     actor,
     projectId,
+    reconcilePinnedImports,
     message = "Revert commit changes"
   }: {
     commitId: string;
     actor: TActorContext;
     projectId: string;
+    reconcilePinnedImports: TReconcilePinnedImports;
     message?: string;
   }) => {
     // Get the commit to revert first to get folder info for permission check
@@ -2562,7 +2554,8 @@ export const folderCommitServiceFactory = ({
       folderId: commitToRevert.folderId,
       projectId,
       reconstructNewFolders: true,
-      reconstructUpToCommit: commitToRevert.commitId.toString()
+      reconstructUpToCommit: commitToRevert.commitId.toString(),
+      reconcilePinnedImports
     });
 
     return {
@@ -2599,5 +2592,7 @@ export const folderCommitServiceFactory = ({
     revertCommitChanges
   };
 };
+
+export type TReconcilePinnedImports = (sourcePaths: TPinnedImportSourcePath[], tx: Knex) => Promise<string[]>;
 
 export type TFolderCommitServiceFactory = ReturnType<typeof folderCommitServiceFactory>;

@@ -58,17 +58,6 @@ export type TFnPinSourceVersions = {
 
 export type TPinnedImportSourcePath = { envId: string; secretPath: string };
 
-export type TFnReconcilePinsOfImportsReadingPaths = {
-  secretImportDAL: Pick<TSecretImportDALFactory, "findPinnedReadingPaths">;
-  secretImportVersionDAL: Pick<
-    TSecretImportVersionDALFactory,
-    "findPinsByImportFolderId" | "upsertNewerPins" | "find" | "delete"
-  >;
-  secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestSharedVersionsByFolderId">;
-  folderDAL: Pick<TSecretFolderDALFactory, "lockFoldersForUpdate" | "findByManySecretPath">;
-  sourcePaths: TPinnedImportSourcePath[];
-};
-
 export type TFnReconcileImportPins = {
   secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestSharedVersionsByFolderId">;
   secretImportVersionDAL: Pick<
@@ -84,11 +73,32 @@ export type TReconcileImportPinsResult = {
   deletedCount: number;
 };
 
-export type TFnHasPendingPinChanges = {
+export enum ImportPinLineOp {
+  Add = "add",
+  Update = "update",
+  Delete = "delete"
+}
+
+export type TImportPinLine = {
+  op: ImportPinLineOp;
+  secretId: string;
+  fromSecretVersionId: string | null;
+  toSecretVersionId: string | null;
+};
+
+export type TFnComputeImportPinDiff = {
   secretVersionV2BridgeDAL: Pick<TSecretVersionV2DALFactory, "findLatestSharedVersionsByFolderId">;
-  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "findPinsByImportFolderId" | "find">;
+  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "findPinsByImportFolderId" | "findPinsByImportId">;
   secretImportId: string;
-  sourceFolderId: string;
+  sourceFolderId?: string;
+};
+
+export type TApprovedImportPinLine = TImportPinLine & { id: string; toVersion: number | null };
+
+export type TFnApplyImportPinLines = {
+  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "findPinsByImportId" | "upsertNewerPins" | "delete">;
+  secretImportId: string;
+  lines: TApprovedImportPinLine[];
 };
 
 export type TFnFindPinnedImportOrThrow = {
@@ -136,20 +146,39 @@ export type TFnToPinnedImportedSecret = {
   secretPath: string;
 };
 
-export type TPinCreatedSecretsDTO = {
+export type TPinWriteActor = {
+  projectId: string;
+  actor: ActorType;
+  actorId: string;
+  actorOrgId: string;
+};
+
+export type THoldImportPinsForApprovalDTO = TPinWriteActor & {
+  secretImportId: string;
+  policyId: string;
+  destinationFolder: { id: string; path: string; environmentSlug: string };
+};
+
+export type TPinPolicyScope = Pick<TPinWriteActor, "projectId" | "actor">;
+
+export type TPinCreatedSecretsDTO = TPinPolicyScope & {
   sourceFolder: { id: string; envId: string; path: string };
   secretIds: string[];
 };
 
 export type TLockDestinationsOfPinnedImportsDTO = { envId: string; path: string }[];
 
-export type TMovePinsOfUpdatedSecretsDTO = {
+export type TMovePinsOfUpdatedSecretsDTO = TPinPolicyScope & {
   sourceFolderId: string;
   secretIds: string[];
 };
 
-export type TRemovePinsOfDeletedSecretsDTO = {
+export type TRemovePinsOfDeletedSecretsDTO = TPinPolicyScope & {
   secretIds: string[];
+};
+
+export type TReconcilePinsOfSourcePathsDTO = TPinWriteActor & {
+  sourcePaths: TPinnedImportSourcePath[];
 };
 
 export type TSyncPinnedImportDestinationsDTO = {

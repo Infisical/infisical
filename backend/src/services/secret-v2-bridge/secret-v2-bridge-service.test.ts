@@ -254,7 +254,14 @@ describe("deleting secrets that pinned imports hold", () => {
       type: SecretType.Shared
     });
 
-    expect(secretImportVersionService.removePinsOfDeletedSecrets).toHaveBeenCalledWith({ secretIds: ["A"] }, TX);
+    expect(secretImportVersionService.removePinsOfDeletedSecrets).toHaveBeenCalledWith(
+      {
+        secretIds: ["A"],
+        projectId: "project",
+        actor: "user"
+      },
+      TX
+    );
     expect(secretImportVersionService.syncPinnedImportDestinations).toHaveBeenCalledWith({
       projectId: "project",
       orgId: "org",
@@ -280,7 +287,11 @@ describe("deleting secrets that pinned imports hold", () => {
     });
 
     expect(secretImportVersionService.removePinsOfDeletedSecrets).toHaveBeenCalledWith(
-      { secretIds: [] },
+      {
+        secretIds: [],
+        projectId: "project",
+        actor: "user"
+      },
       expect.anything()
     );
     expect(secretImportVersionService.syncPinnedImportDestinations).not.toHaveBeenCalled();
@@ -300,7 +311,14 @@ describe("deleting secrets that pinned imports hold", () => {
       secrets: [{ secretKey: "A" }, { secretKey: "B" }]
     });
 
-    expect(secretImportVersionService.removePinsOfDeletedSecrets).toHaveBeenCalledWith({ secretIds: ["A", "B"] }, TX);
+    expect(secretImportVersionService.removePinsOfDeletedSecrets).toHaveBeenCalledWith(
+      {
+        secretIds: ["A", "B"],
+        projectId: "project",
+        actor: "user"
+      },
+      TX
+    );
     expect(calls).toEqual(["remove-pins", "commit", "sync-destinations", "sync-source"]);
   });
 
@@ -322,7 +340,14 @@ describe("deleting secrets that pinned imports hold", () => {
       deferredPinnedImportSyncs
     });
 
-    expect(secretImportVersionService.removePinsOfDeletedSecrets).toHaveBeenCalledWith({ secretIds: ["A"] }, callerTx);
+    expect(secretImportVersionService.removePinsOfDeletedSecrets).toHaveBeenCalledWith(
+      {
+        secretIds: ["A"],
+        projectId: "project",
+        actor: "user"
+      },
+      callerTx
+    );
     expect(deferredPinnedImportSyncs).toEqual(["import-staging"]);
     expect(secretImportVersionService.syncPinnedImportDestinations).not.toHaveBeenCalled();
   });

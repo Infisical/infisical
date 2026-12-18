@@ -56,6 +56,7 @@ export type TSecretApprovalSecChange = {
 export type TSecretApprovalRequest = {
   id: string;
   isReplicated?: boolean;
+  secretImportId?: string | null;
   slug: string;
   createdAt: string;
   updatedAt: string;

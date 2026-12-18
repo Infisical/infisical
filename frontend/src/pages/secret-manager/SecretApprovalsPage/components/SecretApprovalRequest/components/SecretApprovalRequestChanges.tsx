@@ -212,9 +212,10 @@ export const SecretApprovalRequestChanges = ({
       options: { enabled: isOpen }
     });
 
-  const approvalSecretPath = parsePathFromReplicatedPath(
-    secretApprovalRequestDetails?.secretPath || ""
-  );
+  const pinnedImportId = secretApprovalRequestDetails?.secretImportId;
+  const approvalSecretPath = pinnedImportId
+    ? secretApprovalRequestDetails?.secretPath || ""
+    : parsePathFromReplicatedPath(secretApprovalRequestDetails?.secretPath || "");
   const { data: secretImports } = useGetSecretImports({
     environment: secretApprovalRequestDetails?.environment || "",
     projectId,
@@ -222,11 +223,14 @@ export const SecretApprovalRequestChanges = ({
     options: { enabled: isOpen && Boolean(secretApprovalRequestDetails?.environment) }
   });
 
-  const replicatedImport = secretApprovalRequestDetails?.isReplicated
+  const legacyReplicatedImport = secretApprovalRequestDetails?.isReplicated
     ? secretImports?.find(
         (el) => secretApprovalRequestDetails?.secretPath?.includes(el.id) && el.isReplication
       )
     : undefined;
+  const replicatedImport = pinnedImportId
+    ? secretImports?.find((el) => el.id === pinnedImportId)
+    : legacyReplicatedImport;
 
   const {
     mutateAsync: updateSecretApprovalRequestStatus,
@@ -426,7 +430,7 @@ export const SecretApprovalRequestChanges = ({
   const importSource = `${replicatedImport?.importEnv?.slug ?? ""} ${
     replicatedImport?.importPath ?? ""
   }`.trim();
-  const isReplicated = secretApprovalRequestDetails?.isReplicated;
+  const isReplicated = secretApprovalRequestDetails?.isReplicated || Boolean(pinnedImportId);
   const getChangesStatusAlert = () => {
     if (hasMerged) {
       return {
@@ -626,10 +630,7 @@ export const SecretApprovalRequestChanges = ({
           </SheetTitle>
           {secretApprovalRequestDetails && (
             <div className="flex flex-wrap items-center gap-2">
-              {generateCommitText(
-                secretApprovalRequestDetails.commits,
-                secretApprovalRequestDetails.isReplicated
-              )}
+              {generateCommitText(secretApprovalRequestDetails.commits, isReplicated)}
               <SheetDescription>
                 Opened by{" "}
                 {committerUser ? (

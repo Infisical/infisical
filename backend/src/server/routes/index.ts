@@ -1115,9 +1115,7 @@ export const registerRoutes = async (
     kmsDataKeyService,
     secretTagDAL,
     resourceMetadataDAL,
-    licenseService,
-    secretImportDAL,
-    secretImportVersionDAL
+    licenseService
   });
 
   const telemetryService = telemetryServiceFactory({
@@ -2168,49 +2166,6 @@ export const registerRoutes = async (
     projectDAL,
     licenseService
   });
-  const secretImportVersionService = secretImportVersionServiceFactory({
-    secretImportDAL,
-    secretImportVersionDAL,
-    secretVersionV2BridgeDAL,
-    folderDAL,
-    projectEnvDAL,
-    projectDAL,
-    secretsPermissionService,
-    licenseService,
-    eventEmitter,
-    secretQueueService,
-    secretV2BridgeDAL
-  });
-  secretImportVersionQueueFactory({
-    queueService,
-    folderDAL,
-    secretImportDAL,
-    secretImportVersionDAL,
-    secretVersionV2BridgeDAL,
-    secretChangePolicyService,
-    secretQueueService,
-    secretV2BridgeDAL
-  });
-  const secretImportService = secretImportServiceFactory({
-    secretsPermissionService,
-    eventEmitter,
-    secretChangePolicyService,
-    licenseService,
-    projectBotService,
-    projectFolderGrantDAL,
-    orgDAL,
-    projectEnvDAL,
-    folderDAL,
-    secretImportDAL,
-    projectDAL,
-    secretDAL,
-    secretQueueService,
-    secretV2BridgeDAL,
-    kmsDataKeyService,
-    keyStore,
-    secretImportVersionService,
-    secretImportVersionDAL
-  });
   const projectFolderGrantService = projectFolderGrantServiceFactory({
     secretsPermissionService,
     projectFolderGrantDAL,
@@ -2252,7 +2207,56 @@ export const registerRoutes = async (
     smtpService,
     inAppNotificationService,
     queueService,
-    telemetryService
+    telemetryService,
+    secretImportDAL,
+    secretImportVersionDAL,
+    auditLogService
+  });
+  const secretImportVersionService = secretImportVersionServiceFactory({
+    secretImportDAL,
+    secretImportVersionDAL,
+    secretVersionV2BridgeDAL,
+    folderDAL,
+    projectEnvDAL,
+    projectDAL,
+    secretsPermissionService,
+    licenseService,
+    eventEmitter,
+    secretQueueService,
+    secretV2BridgeDAL,
+    secretChangePolicyService,
+    secretChangeRequestService
+  });
+  secretImportVersionQueueFactory({
+    queueService,
+    folderDAL,
+    projectEnvDAL,
+    secretImportDAL,
+    secretImportVersionDAL,
+    secretVersionV2BridgeDAL,
+    secretImportVersionService,
+    secretQueueService,
+    secretV2BridgeDAL
+  });
+  const secretImportService = secretImportServiceFactory({
+    secretsPermissionService,
+    eventEmitter,
+    secretChangePolicyService,
+    licenseService,
+    projectBotService,
+    projectFolderGrantDAL,
+    orgDAL,
+    projectEnvDAL,
+    folderDAL,
+    secretImportDAL,
+    projectDAL,
+    secretDAL,
+    secretQueueService,
+    secretV2BridgeDAL,
+    kmsDataKeyService,
+    keyStore,
+    secretImportVersionService,
+    secretImportVersionDAL
   });
 
   const secretV2BridgeService = secretV2BridgeServiceFactory({

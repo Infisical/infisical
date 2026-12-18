@@ -1,8 +1,10 @@
 import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { ProjectPermissionSecretActions, ProjectPermissionSet } from "@app/domains/platform/projects/ce/module";
 import { SecretReadAccess } from "@app/domains/secrets-manager/secrets/ce/module";
+import { toCommitOperation } from "@app/services/secret-import-version/secret-import-version-fns";
 import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "@app/services/secret/secret-fns";
 
+import { TSecretChangeRequestImportVersionLine } from "./secret-change-request-dal";
 import { TSecretApprovalBridgeCommit } from "./secret-change-request-merge-fns";
 
 export type TSecretApprovalCommitValueAccess = (tags: { slug: string }[]) => boolean;
@@ -119,3 +121,70 @@ export const formatSecretApprovalCommitsV2Bridge = ({
   });
 
 export type TFormattedSecretApprovalCommitV2Bridge = ReturnType<typeof formatSecretApprovalCommitsV2Bridge>[number];
+
+export const formatImportPinLinesAsCommits = ({
+  lines,
+  tagsBySecretId,
+  decryptor,
+  canReadSecretValue
+}: {
+  lines: TSecretChangeRequestImportVersionLine[];
+  tagsBySecretId: Record<string, { slug: string }[] | undefined>;
+  decryptor: (arg: { cipherTextBlob: Buffer }) => Buffer;
+  canReadSecretValue: TSecretApprovalCommitValueAccess;
+}) =>
+  lines.flatMap((line) => {
+    const shownVersion = line.toVersion ?? line.fromVersion;
+    if (!shownVersion) return [];
+
+    const secretValueHidden = !canReadSecretValue((line.secretId && tagsBySecretId[line.secretId]) || []);
+    const decryptValue = (encryptedValue?: Buffer | null) =>
+      encryptedValue ? decryptor({ cipherTextBlob: encryptedValue }).toString() : "";
+    const readValue = (encryptedValue?: Buffer | null) =>
+      secretValueHidden ? INFISICAL_SECRET_VALUE_HIDDEN_MASK : decryptValue(encryptedValue);
+
+    const previousVersion = line.fromVersion
+      ? {
+          id: line.fromVersion.id,
+          version: line.fromVersion.version,
+          secretKey: line.fromVersion.key,
+          secretValueHidden,
+          secretValue: readValue(line.fromVersion.encryptedValue),
+          secretComment: decryptValue(line.fromVersion.encryptedComment),
+          tags: [],
+          secretMetadata: [],
+          skipMultilineEncoding: line.fromVersion.skipMultilineEncoding
+        }
+      : undefined;
+
+    return [
+      {
+        id: line.id,
+        op: toCommitOperation(line.op),
+        secretKey: shownVersion.key,
+        secretValueHidden,
+        secretValue: line.toVersion ? readValue(line.toVersion.encryptedValue) : undefined,
+        secretComment: line.toVersion ? decryptValue(line.toVersion.encryptedComment) : undefined,
+        skipMultilineEncoding: line.toVersion?.skipMultilineEncoding ?? undefined,
+        isRotatedSecret: false,
+        tags: [],
+        secretMetadata: [],
+        createdAt: line.createdAt,
+        updatedAt: line.updatedAt,
+        secret:
+          previousVersion && line.secretId
+            ? {
+                id: line.secretId,
+                version: previousVersion.version,
+                secretKey: previousVersion.secretKey,
+                secretValueHidden,
+                secretValue: previousVersion.secretValue,
+                secretComment: previousVersion.secretComment
+              }
+            : undefined,
+        secretVersion: previousVersion
+      }
+    ];
+  });
+
+export type TFormattedImportPinCommit = ReturnType<typeof formatImportPinLinesAsCommits>[number];

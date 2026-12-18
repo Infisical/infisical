@@ -64,19 +64,21 @@ import {
 import {
   buildRequestedByActor,
   buildSecretMutationEvents,
-  secretApprovalRequestMergeFnsFactory
+  secretApprovalRequestMergeFnsFactory,
+  TMergedSecretsV2Bridge
 } from "./secret-change-request-merge-fns";
+import { secretChangeRequestSecretImportsFnsFactory } from "./secret-change-request-secret-imports-fns";
 import {
   ApprovalStatus,
   RequestState,
   TApprovalRequestCountDTO,
   TApprovalRequestUser,
   TListApprovalsDTO,
-  TSecretChangeRequestCommitInsert,
   TSecretChangeRequestAutoApprovalResult,
   TSecretChangeRequestMethods,
   TSecretChangeRequestPolicySummary,
-  TSecretChangeRequestServiceFactoryDep
+  TSecretChangeRequestServiceFactoryDep,
+  TWriteSecretChangeRequestInput
 } from "./secret-change-request-types";
 
 type TRequestSteps = Awaited<ReturnType<TApprovalRequestDALFactory["findStepsByRequestId"]>>;
@@ -117,7 +119,10 @@ export const secretChangeRequestServiceFactory = ({
   smtpService,
   inAppNotificationService,
   queueService,
-  telemetryService
+  telemetryService,
+  secretImportDAL,
+  secretImportVersionDAL,
+  auditLogService
 }: TSecretChangeRequestServiceFactoryDep) => {
   const { buildSecretApprovalCommits, validateSecrets } = secretApprovalRequestCommitFnsFactory({
     secretsPermissionService,
@@ -288,19 +293,10 @@ export const secretChangeRequestServiceFactory = ({
       commitMessage,
       isReplicated,
       commits,
-      commitTags
-    }: {
-      policyId: string;
-      folderId: string;
-      projectId: string;
-      orgId: string;
-      actor: ActorType;
-      actorId: string;
-      commitMessage?: string | null;
-      isReplicated?: boolean | null;
-      commits: TSecretChangeRequestCommitInsert[];
-      commitTags: Record<string, string[]>;
-    },
+      commitTags,
+      secretImportId,
+      importVersions = []
+    }: TWriteSecretChangeRequestInput,
     tx: Knex
   ) => {
     // Replicated changes copy secrets already checked in their own folders, see replicatedValues.
@@ -349,10 +345,17 @@ export const secretChangeRequestServiceFactory = ({
         slug: alphaNumericNanoId(),
         hasMerged: false,
         commitMessage,
-        isReplicated
+        isReplicated,
+        secretImportId
       },
       tx
     );
+    if (importVersions.length) {
+      await secretChangeRequestDAL.insertImportVersions(
+        importVersions.map((line) => ({ ...line, secretChangeId: secretChangeRequest.id })),
+        tx
+      );
+    }
 
     const approvalCommits = await secretChangeRequestDAL.insertV2Bridge(
       commits.map((commit) => ({ ...commit, secretChangeId: secretChangeRequest.id })),
@@ -482,6 +485,30 @@ export const secretChangeRequestServiceFactory = ({
     });
   };
 
+  const {
+    syncImportPinChangeRequest,
+    closeImportPinChangeRequests,
+    applyImportPinRequestLines,
+    syncMergedImportPins,
+    assertImportPinRequestCanReopen,
+    formatImportPinCommits,
+    findImportPinCommitsBySecretChangeIds
+  } = secretChangeRequestSecretImportsFnsFactory({
+    approvalRequestDAL,
+    approvalPolicyDAL,
+    secretChangeRequestDAL,
+    secretChangePolicyService,
+    projectDAL,
+    projectEnvDAL,
+    secretImportDAL,
+    secretImportVersionDAL,
+    auditLogService,
+    secretQueueService,
+    writeSecretChangeRequest: $writeSecretChangeRequest,
+    findSecretChangeRequestOrThrow: $findSecretChangeRequestOrThrow,
+    runSecretChangeRequestSideEffects
+  });
+
   const mergeSecretApprovalRequest: TSecretChangeRequestMethods["mergeSecretApprovalRequest"] = async ({
     approvalId,
     actor,
@@ -540,6 +567,7 @@ export const secretChangeRequestServiceFactory = ({
         message: "The policy associated with this secret approval request is not linked to the environment."
       });
     }
+    const { secretImportId } = secretChangeRequest;
     const commits = await secretChangeRequestDAL.findBySecretChangeIdBridgeSecretV2(secretChangeRequest.id);
     const { conflicts, creates, updates, deletes } = await detectSecretApprovalCommitConflicts({
       folderId: folder.id,
@@ -553,6 +581,7 @@ export const secretChangeRequestServiceFactory = ({
 
     const referenceSyncs: Parameters<TSecretQueueFactory["syncSecrets"]>[0][] = [];
     const merged = await approvalRequestDAL.transaction(async (tx) => {
+      if (secretImportId) await folderDAL.lockFoldersForUpdate([folder.id], tx);
       const locked = await approvalRequestDAL.findByIdForUpdate(approvalRequest.id, tx);
       if (!locked || locked.status !== ApprovalRequestStatus.Open) {
         throw new BadRequestError({ message: "You can only merge open approval requests" });
@@ -560,30 +589,39 @@ export const secretChangeRequestServiceFactory = ({
       const lockedSteps = await approvalRequestDAL.findStepsByRequestId(approvalRequest.id, tx);
       const bypass = resolveBypass(locked, lockedSteps);
 
-      const secrets = await applySecretApprovalCommitsV2Bridge({
-        projectId,
-        folderId: folder.id,
-        environment: folder.environmentSlug,
-        envId: folder.envId,
-        secretPath: folder.path,
-        actor: actor.principal.type,
-        actorId: actor.principal.id,
-        actorOrgId: actor.org.id,
-        permission: permission.toAbility(),
-        cipher,
-        blindIndexer,
-        creates,
-        updates,
-        deletes,
-        tx,
-        deferredReferenceSyncs: referenceSyncs,
-        isReplicated: Boolean(secretChangeRequest.isReplicated)
-      });
+      const mergedImportPins = secretImportId
+        ? await applyImportPinRequestLines(
+            { secretImportId, secretChangeId: secretChangeRequest.id, folderId: folder.id },
+            tx
+          )
+        : undefined;
+
+      const secrets: TMergedSecretsV2Bridge = !commits.length
+        ? { created: [], updated: [], deleted: [] }
+        : await applySecretApprovalCommitsV2Bridge({
+            projectId,
+            folderId: folder.id,
+            environment: folder.environmentSlug,
+            envId: folder.envId,
+            secretPath: folder.path,
+            actor: actor.principal.type,
+            actorId: actor.principal.id,
+            actorOrgId: actor.org.id,
+            permission: permission.toAbility(),
+            cipher,
+            blindIndexer,
+            creates,
+            updates,
+            deletes,
+            tx,
+            deferredReferenceSyncs: referenceSyncs,
+            isReplicated: Boolean(secretChangeRequest.isReplicated)
+          });
 
       const mergedChangeRequest = await secretChangeRequestDAL.updateById(
         secretChangeRequest.id,
         {
-          conflicts: JSON.stringify(conflicts),
+          conflicts: JSON.stringify([...conflicts, ...(mergedImportPins?.conflicts ?? [])]),
           hasMerged: true,
           statusChangedByUserId: actor.principal.id,
           bypassReason: bypass.bypassReason
@@ -597,18 +635,36 @@ export const secretChangeRequestServiceFactory = ({
       );
       await secretV2BridgeDAL.invalidateSecretCacheByProjectId(projectId, tx);
 
-      return { secrets, approvalRequest: mergedApprovalRequest, secretChangeRequest: mergedChangeRequest, bypass };
+      return {
+        secrets,
+        approvalRequest: mergedApprovalRequest,
+        secretChangeRequest: mergedChangeRequest,
+        bypass,
+        importSecretKeys: mergedImportPins?.secretKeys
+      };
     });
 
-    await syncMergedSecrets({
-      projectId,
-      actorOrgId: actor.org.id,
-      actor: actor.principal.type,
-      actorId: actor.principal.id,
-      folder,
-      secrets: merged.secrets,
-      referenceSyncs
-    });
+    if (secretImportId) {
+      await syncMergedImportPins({
+        secretImportId,
+        approvalRequestId: approvalRequest.id,
+        projectId,
+        actorOrgId: actor.org.id,
+        actor: actor.principal.type,
+        actorId: actor.principal.id,
+        folder
+      });
+    } else {
+      await syncMergedSecrets({
+        projectId,
+        actorOrgId: actor.org.id,
+        actor: actor.principal.type,
+        actorId: actor.principal.id,
+        folder,
+        secrets: merged.secrets,
+        referenceSyncs
+      });
+    }
 
     try {
       await queueChangeRequestWebhook({
@@ -654,6 +710,14 @@ export const secretChangeRequestServiceFactory = ({
         secretPath: folder.path,
         secrets: merged.secrets
       }),
+      mergedImport: secretImportId
+        ? {
+            secretImportId,
+            environment: folder.environmentSlug,
+            secretPath: folder.path,
+            secretKeys: merged.importSecretKeys ?? []
+          }
+        : undefined,
       isMergedViaBypass: merged.bypass.isMergedViaBypass,
       requestedByActor: buildRequestedByActor({
         committerUserId: approvalRequest.requesterId,
@@ -772,9 +836,16 @@ export const secretChangeRequestServiceFactory = ({
     if (secretChangeRequest.hasMerged) throw new BadRequestError({ message: "Approval request has been merged" });
     if (approvalRequest.status === status) throw new BadRequestError({ message: alreadyInStatusMessage });
 
+    const { secretImportId } = secretChangeRequest;
+    const isReopeningImportRequest = Boolean(secretImportId) && status === RequestState.Open;
     const updated = await approvalRequestDAL.transaction(async (tx) => {
+      if (isReopeningImportRequest) await folderDAL.lockFoldersForUpdate([secretChangeRequest.folderId], tx);
       const lockedPolicy = await approvalPolicyDAL.findByIdForShare(policy.id, tx);
       if (!lockedPolicy) throw new BadRequestError({ message: POLICY_DELETED_MESSAGE });
+
+      if (secretImportId && isReopeningImportRequest) {
+        await assertImportPinRequestCanReopen({ secretImportId, folderId: secretChangeRequest.folderId }, tx);
+      }
 
       const locked = await approvalRequestDAL.findByIdForUpdate(approvalRequest.id, tx);
       if (!locked || locked.status !== approvalRequest.status) {
@@ -1136,6 +1207,17 @@ export const secretChangeRequestServiceFactory = ({
       type: KmsDataKey.SecretManager,
       projectId
     });
+    const importPinCommits = secretChangeRequest.secretImportId
+      ? await formatImportPinCommits({
+          secretImportId: secretChangeRequest.secretImportId,
+          secretChangeId: secretChangeRequest.id,
+          projectId,
+          decryptor,
+          permission,
+          isReviewer,
+          isRequestOpen: approvalRequest.status === ApprovalRequestStatus.Open
+        })
+      : [];
 
     const isOpener = $wasOpenedByUser(approvalRequest, actor);
     const canViewAutoApprovalResults = isReviewer || permission.hasRole({ slug: ProjectMembershipRole.Admin });
@@ -1209,17 +1291,20 @@ export const secretChangeRequestServiceFactory = ({
             ]
           : [];
       }),
-      commits: formatSecretApprovalCommitsV2Bridge({
-        commits,
-        decryptor,
-        canReadSecretValue: buildSecretApprovalCommitValueAccess({
-          permission,
-          isReviewer,
-          isRequestOpen: approvalRequest.status === ApprovalRequestStatus.Open,
-          environment: folder.environmentSlug,
-          secretPath: folder.path
-        })
-      }),
+      commits: [
+        ...formatSecretApprovalCommitsV2Bridge({
+          commits,
+          decryptor,
+          canReadSecretValue: buildSecretApprovalCommitValueAccess({
+            permission,
+            isReviewer,
+            isRequestOpen: approvalRequest.status === ApprovalRequestStatus.Open,
+            environment: folder.environmentSlug,
+            secretPath: folder.path
+          })
+        }),
+        ...importPinCommits
+      ],
       autoApproval,
       canSubmitAutoApproval,
       hasFailedAutoApproval: Boolean(lastAutoApprovalCheck && !lastAutoApprovalCheck.approvedByRuleId),
@@ -1241,16 +1326,18 @@ export const secretChangeRequestServiceFactory = ({
           : []
       )
     );
-    const [stepsByRequestId, commits, bypassersByPolicyId, autoApprovalByPolicyId] = await Promise.all([
-      approvalRequestDAL.findStepsByRequestIds(rows.map((row) => row.id)),
-      secretChangeRequestDAL.findCommitsBySecretChangeIds(rows.map((row) => row.secretChangeId)),
-      approvalPolicyDAL.findBypassersByPolicyIds(
-        unique(rows.map((row) => row.policyId).filter((policyId): policyId is string => Boolean(policyId)))
-      ),
-      autoApprovalPolicyIds.length
-        ? autoApprovalService.findByPolicyIds(autoApprovalPolicyIds)
-        : new Map<string, TStoredAutoApproval>()
-    ]);
+    const [stepsByRequestId, commits, importPinCommits, bypassersByPolicyId, autoApprovalByPolicyId] =
+      await Promise.all([
+        approvalRequestDAL.findStepsByRequestIds(rows.map((row) => row.id)),
+        secretChangeRequestDAL.findCommitsBySecretChangeIds(rows.map((row) => row.secretChangeId)),
+        findImportPinCommitsBySecretChangeIds(rows.flatMap((row) => (row.secretImportId ? [row.secretChangeId] : []))),
+        approvalPolicyDAL.findBypassersByPolicyIds(
+          unique(rows.map((row) => row.policyId).filter((policyId): policyId is string => Boolean(policyId)))
+        ),
+        autoApprovalPolicyIds.length
+          ? autoApprovalService.findByPolicyIds(autoApprovalPolicyIds)
+          : new Map<string, TStoredAutoApproval>()
+      ]);
     const steps = Object.values(stepsByRequestId).flat();
     const groupIds = unique(
       [...steps.flatMap((step) => step.approvers), ...Object.values(bypassersByPolicyId).flat()]
@@ -1259,7 +1346,7 @@ export const secretChangeRequestServiceFactory = ({
     );
     const groupMembers = groupIds.length ? await userGroupMembershipDAL.find({ $in: { groupId: groupIds } }) : [];
     const userIdsByGroupId = groupUserIdsByGroupId(groupMembers);
-    const commitsBySecretChangeId = groupBy(commits, (commit) => commit.secretChangeId);
+    const commitsBySecretChangeId = groupBy([...commits, ...importPinCommits], (commit) => commit.secretChangeId);
 
     return {
       approvals: rows.map((row) =>
@@ -1366,6 +1453,8 @@ export const secretChangeRequestServiceFactory = ({
     submitAutoApproval,
     getSecretApprovalDetails,
     getSecretApprovals,
-    requestCount
+    requestCount,
+    syncImportPinChangeRequest,
+    closeImportPinChangeRequests
   };
 };

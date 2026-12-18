@@ -241,7 +241,10 @@ export const ChangeRequests = ({
       text: (row) => row.commits.map((commit) => commit.secretKey).join(", "),
       render: (row) => (
         <RowLink link={go.link(hrefFor(row.id, canAutoApprove(row)))}>
-          <ChangeSummary commits={row.commits} isReplicated={row.isReplicated} />
+          <ChangeSummary
+            commits={row.commits}
+            isReplicated={Boolean(row.isReplicated || row.secretImportId)}
+          />
         </RowLink>
       )
     },

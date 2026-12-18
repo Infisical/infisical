@@ -139,7 +139,8 @@ export const toSecretChangeRequestBase = ({
   committerIdentityId: approvalRequest.machineIdentityId ?? null,
   statusChangedByUserId: secretChangeRequest.statusChangedByUserId ?? null,
   bypassReason: secretChangeRequest.bypassReason ?? null,
-  commitMessage: secretChangeRequest.commitMessage ?? null
+  commitMessage: secretChangeRequest.commitMessage ?? null,
+  secretImportId: secretChangeRequest.secretImportId ?? null
 });
 
 export const toSecretChangeRequest = ({
@@ -543,6 +544,7 @@ export const toSecretChangeRequestListItem = ({
         bypassReason: row.bypassReason,
         isReplicated: row.isReplicated,
         statusChangedByUserId: row.statusChangedByUserId,
+        secretImportId: row.secretImportId,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt
       }

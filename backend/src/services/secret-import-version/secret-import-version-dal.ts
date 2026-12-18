@@ -3,8 +3,8 @@ import { Knex } from "knex";
 import { TDbClient } from "@app/db";
 import { SecretType, SecretVersionsV2Schema, TableName, TSecretImportVersionsInsert } from "@app/db/schemas";
 import { DatabaseError } from "@app/lib/errors";
-import { chunkArray } from "@app/lib/fn";
-import { ormify, selectAllTableCols, sqlNestRelationships } from "@app/lib/knex";
+import { chunkArray, groupBy } from "@app/lib/fn";
+import { ormify, selectAllTableCols } from "@app/lib/knex";
 
 export type TSecretImportVersionDALFactory = ReturnType<typeof secretImportVersionDALFactory>;
 
@@ -32,6 +32,27 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
       return pins;
     } catch (error) {
       throw new DatabaseError({ error, name: "Find pins by import folder id" });
+    }
+  };
+
+  const findPinsByImportId = async (secretImportId: string, tx: Knex) => {
+    try {
+      const pins = await tx(TableName.SecretImportVersion)
+        .join(
+          TableName.SecretVersionV2,
+          `${TableName.SecretVersionV2}.id`,
+          `${TableName.SecretImportVersion}.secretVersionId`
+        )
+        .where(`${TableName.SecretImportVersion}.secretImportId`, secretImportId)
+        .select(
+          db.ref("id").withSchema(TableName.SecretImportVersion),
+          db.ref("secretId").withSchema(TableName.SecretImportVersion),
+          db.ref("secretVersionId").withSchema(TableName.SecretImportVersion),
+          db.ref("version").withSchema(TableName.SecretVersionV2)
+        );
+      return pins;
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find pins by import id" });
     }
   };
 
@@ -122,26 +143,63 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
     }
   };
 
+  const findImportsPinningSecretIds = async (secretIds: string[], tx: Knex) => {
+    try {
+      const importsById = new Map<
+        string,
+        { id: string; folderId: string; importEnv: string; importPath: string; ignoreChangePolicy: boolean }
+      >();
+      for (const secretIdChunk of chunkArray(secretIds, SECRET_ID_CHUNK_SIZE)) {
+        // eslint-disable-next-line no-await-in-loop
+        const pinningImports = await tx(TableName.SecretImport)
+          .whereIn(
+            `${TableName.SecretImport}.id`,
+            tx(TableName.SecretImportVersion).whereIn("secretId", secretIdChunk).select("secretImportId")
+          )
+          .select(
+            db.ref("id").withSchema(TableName.SecretImport),
+            db.ref("folderId").withSchema(TableName.SecretImport),
+            db.ref("importEnv").withSchema(TableName.SecretImport),
+            db.ref("importPath").withSchema(TableName.SecretImport),
+            db.ref("ignoreChangePolicy").withSchema(TableName.SecretImport)
+          );
+        pinningImports.forEach((pinningImport) => importsById.set(pinningImport.id, pinningImport));
+      }
+      return Array.from(importsById.values());
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find imports pinning secret ids" });
+    }
+  };
+
   const moveNewerPinsBySecretIds = async (
-    { sourceFolderId, secretIds }: { sourceFolderId: string; secretIds: string[] },
+    {
+      sourceFolderId,
+      secretIds,
+      excludeImportIds = []
+    }: { sourceFolderId: string; secretIds: string[]; excludeImportIds?: string[] },
     tx: Knex
   ) => {
     try {
       const secretImportIds = new Set<string>();
       for (const secretIdChunk of chunkArray(secretIds, SECRET_ID_CHUNK_SIZE)) {
         // eslint-disable-next-line no-await-in-loop
-        const movedPins = (await tx(TableName.SecretImportVersion)
-          .update({ secretVersionId: tx.ref("latest.id") as unknown as string })
-          .updateFrom(latestSharedVersions(tx, sourceFolderId, secretIdChunk).as("latest"))
-          .where(`${TableName.SecretImportVersion}.secretId`, tx.ref("latest.secretId"))
-          .where(
-            "latest.version",
-            ">",
-            tx(TableName.SecretVersionV2)
-              .select("version")
-              .where("id", tx.ref("secretVersionId").withSchema(TableName.SecretImportVersion))
-          )
-          .returning(`${TableName.SecretImportVersion}.secretImportId`)) as { secretImportId: string }[];
+        const { rows: movedPins } = await tx.raw<{ rows: { secretImportId: string }[] }>(
+          `
+          UPDATE ?? AS pin
+          SET "secretVersionId" = latest."id"
+          FROM (?) AS latest
+          WHERE pin."secretId" = latest."secretId"
+            ${excludeImportIds.length ? `AND pin."secretImportId" NOT IN (${excludeImportIds.map(() => "?").join(", ")})` : ""}
+            AND latest."version" > (SELECT "version" FROM ?? WHERE "id" = pin."secretVersionId")
+          RETURNING pin."secretImportId"
+          `,
+          [
+            TableName.SecretImportVersion,
+            latestSharedVersions(tx, sourceFolderId, secretIdChunk),
+            ...excludeImportIds,
+            TableName.SecretVersionV2
+          ]
+        );
         movedPins.forEach(({ secretImportId }) => secretImportIds.add(secretImportId));
       }
       return Array.from(secretImportIds);
@@ -150,13 +208,19 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
     }
   };
 
-  const deletePinsBySecretIds = async (secretIds: string[], tx: Knex) => {
+  const deletePinsBySecretIds = async (
+    { secretIds, excludeImportIds = [] }: { secretIds: string[]; excludeImportIds?: string[] },
+    tx: Knex
+  ) => {
     try {
       const secretImportIds = new Set<string>();
       for (const secretIdChunk of chunkArray(secretIds, SECRET_ID_CHUNK_SIZE)) {
         // eslint-disable-next-line no-await-in-loop
         const deletedPins = await tx(TableName.SecretImportVersion)
           .whereIn("secretId", secretIdChunk)
+          .where((qb) => {
+            if (excludeImportIds.length) void qb.whereNotIn("secretImportId", excludeImportIds);
+          })
           .delete()
           .returning("secretImportId");
         deletedPins.forEach(({ secretImportId }) => secretImportIds.add(secretImportId));
@@ -270,8 +334,10 @@ export const secretImportVersionDALFactory = (db: TDbClient) => {
   return {
     ...secretImportVersionOrm,
     findPinsByImportFolderId,
+    findPinsByImportId,
     upsertNewerPins,
     pinLatestVersionsToDirectImports,
+    findImportsPinningSecretIds,
     moveNewerPinsBySecretIds,
     deletePinsBySecretIds,
     findPinnedVersionsByImportIds,

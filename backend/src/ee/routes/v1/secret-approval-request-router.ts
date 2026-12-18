@@ -86,7 +86,8 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
       projectId,
       secretMutationEvents,
       isMergedViaBypass,
-      requestedByActor
+      requestedByActor,
+      mergedImport
     }: Awaited<ReturnType<typeof mergeRequest>>
   ) => {
     await server.services.auditLog.createAuditLog({
@@ -100,7 +101,8 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
           secretApprovalRequestSlug: approval.slug,
           secretApprovalRequestId: approval.id,
           isMergedViaBypass,
-          bypassReason: approval.bypassReason ?? undefined
+          bypassReason: approval.bypassReason ?? undefined,
+          ...mergedImport
         }
       }
     });
@@ -226,6 +228,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
               })
               .nullish(),
             commits: z.object({ op: z.string(), secretId: z.string().nullable().optional() }).array(),
+            secretImportId: z.string().uuid().nullable().optional().describe(SECRET_CHANGE_REQUESTS.secretImportId),
             environment: z.string(),
             reviewers: z.object({ userId: z.string(), status: z.string() }).array(),
             approvers: z
@@ -596,6 +599,7 @@ export const registerSecretApprovalRequestRouter = async (server: FastifyZodProv
                   .describe(SECRET_CHANGE_REQUESTS.autoApprovalInputsRequiredTogether)
               }),
               environment: z.string(),
+              secretImportId: z.string().uuid().nullable().optional().describe(SECRET_CHANGE_REQUESTS.secretImportId),
               statusChangedByUser: approvalRequestUser.optional(),
               committerUser: approvalRequestUser.nullish(),
               committerIdentity: z

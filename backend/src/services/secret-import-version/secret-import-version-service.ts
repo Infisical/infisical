@@ -9,7 +9,12 @@ import {
 } from "@app/domains/platform/projects/ce/module";
 import { SecretReadAccess, TSecretsPermissionService } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
+import { shouldApplyPolicy } from "@app/ee/services/secret-change-policy/secret-change-policy-fns";
+import { TSecretChangePolicyServiceFactory } from "@app/ee/services/secret-change-policy/secret-change-policy-service";
+import { TSecretChangeRequestServiceFactory } from "@app/ee/services/secret-change-request/secret-change-request-service";
+import { ImportPinChangeRequestOutcome } from "@app/ee/services/secret-change-request/secret-change-request-types";
 import { MAX_REPLICATION_DEPTH } from "@app/ee/services/secret-replication/secret-replication-constants";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, ConflictError, NotFoundError, throwIfClientDisconnected } from "@app/lib/errors";
 import { groupBy, unique } from "@app/lib/fn";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
@@ -27,10 +32,11 @@ import { TSecretQueueFactory } from "../secret/secret-queue";
 import { TSecretImportVersionDALFactory } from "./secret-import-version-dal";
 import {
   assertPinnedImportNotCyclic,
+  computeImportPinDiff,
   emitPinnedImportModified,
   findPinnedImportOrThrow,
   pinSourceVersions,
-  reconcilePinsOfImportsReadingPaths,
+  reconcileImportPins,
   resolvePinnedKeyWinners,
   toPinnedImportedSecret
 } from "./secret-import-version-fns";
@@ -38,11 +44,14 @@ import {
   TCreatePinnedSecretImportDTO,
   TDeletePinnedSecretImportDTO,
   TGetSecretsFromPinnedImportsDTO,
+  THoldImportPinsForApprovalDTO,
   TLockDestinationsOfPinnedImportsDTO,
   TMovePinsOfUpdatedSecretsDTO,
   TPinCreatedSecretsDTO,
   TPinnedImportSecrets,
-  TPinnedImportSourcePath,
+  TPinPolicyScope,
+  TPinWriteActor,
+  TReconcilePinsOfSourcePathsDTO,
   TRemovePinsOfDeletedSecretsDTO,
   TSyncPinnedImportDestinationsDTO,
   TUnpinnedImport,
@@ -66,6 +75,7 @@ type TSecretImportVersionServiceFactoryDep = {
     | "findByFolderIds"
     | "findPinnedByFolderIds"
     | "findPinnedReadingPaths"
+    | "updateById"
   >;
   secretImportVersionDAL: Pick<
     TSecretImportVersionDALFactory,
@@ -73,6 +83,8 @@ type TSecretImportVersionServiceFactoryDep = {
     | "delete"
     | "find"
     | "findPinsByImportFolderId"
+    | "findPinsByImportId"
+    | "findImportsPinningSecretIds"
     | "findPinnedVersionsByImportIds"
     | "pinLatestVersionsToDirectImports"
     | "moveNewerPinsBySecretIds"
@@ -93,9 +105,19 @@ type TSecretImportVersionServiceFactoryDep = {
   secretsPermissionService: Pick<TSecretsPermissionService, "getSecretsPermission">;
   licenseService: Pick<TLicenseService, "getPlan">;
   eventEmitter: TEventEmitter;
-  secretQueueService: Pick<TSecretQueueFactory, "syncSecrets">;
+  secretQueueService: Pick<TSecretQueueFactory, "syncSecrets" | "reconcileSecretImportPins">;
   secretV2BridgeDAL: Pick<TSecretV2BridgeDALFactory, "invalidateSecretCacheByProjectId">;
+  secretChangePolicyService: Pick<TSecretChangePolicyServiceFactory, "getSecretApprovalPolicyByPaths">;
+  secretChangeRequestService: Pick<
+    TSecretChangeRequestServiceFactory,
+    "syncImportPinChangeRequest" | "closeImportPinChangeRequests"
+  >;
 };
+
+export const PINS_AWAITING_APPROVAL_STATUS =
+  "The source has newer secret versions waiting for approval in a secret change request. The import keeps serving its current versions until the request is merged.";
+
+type TPolicyCheckedImport = { id: string; folderId: string; ignoreChangePolicy: boolean };
 
 export type TSecretImportVersionServiceFactory = ReturnType<typeof secretImportVersionServiceFactory>;
 
@@ -110,7 +132,9 @@ export const secretImportVersionServiceFactory = ({
   licenseService,
   eventEmitter,
   secretQueueService,
-  secretV2BridgeDAL
+  secretV2BridgeDAL,
+  secretChangePolicyService,
+  secretChangeRequestService
 }: TSecretImportVersionServiceFactoryDep) => {
   const createImport = async ({
     environment,
@@ -300,6 +324,10 @@ export const secretImportVersionServiceFactory = ({
           },
           tx
         );
+        await secretChangeRequestService.closeImportPinChangeRequests(
+          { secretImportId: id, closedByUserId: actor.principal.type === ActorType.USER ? actor.principal.id : null },
+          tx
+        );
         await secretImportVersionDAL.delete({ secretImportId: id }, tx);
         await pinSourceVersions(
           { folderDAL, secretVersionV2BridgeDAL, secretImportVersionDAL, projectId, secretImportId: id, source },
@@ -384,6 +412,10 @@ export const secretImportVersionServiceFactory = ({
     const secImport = await secretImportDAL.transaction(async (tx) => {
       await folderDAL.lockFoldersForUpdate([folder.id], tx);
       const current = await findPinnedImportOrThrow({ secretImportDAL, folderId: folder.id, id }, tx);
+      await secretChangeRequestService.closeImportPinChangeRequests(
+        { secretImportId: id, closedByUserId: actor.principal.type === ActorType.USER ? actor.principal.id : null },
+        tx
+      );
       await secretImportDAL.delete({ folderId: folder.id, id }, tx);
       await secretImportDAL.updateAllPosition(folder.id, current.position, -1, 1, tx);
       await emitPinnedImportModified(
@@ -537,7 +569,120 @@ export const secretImportVersionServiceFactory = ({
     return unpinnedImportsBySourceFolderId;
   };
 
-  const pinCreatedSecrets = async ({ sourceFolder, secretIds }: TPinCreatedSecretsDTO, tx: Knex) => {
+  const $resolveHeldImports = async <T extends TPolicyCheckedImport>(
+    secretImports: T[],
+    { projectId, actor }: Pick<TPinWriteActor, "projectId" | "actor">,
+    tx?: Knex
+  ) => {
+    const heldImports = new Map<
+      string,
+      { secretImport: T; holdDto: Omit<THoldImportPinsForApprovalDTO, keyof TPinWriteActor> }
+    >();
+    const candidates = secretImports.filter(({ ignoreChangePolicy }) => !ignoreChangePolicy);
+    if (!candidates.length || (actor !== ActorType.USER && actor !== ActorType.IDENTITY)) return heldImports;
+
+    const destinationFolders = await folderDAL.findSecretPathByFolderIds(
+      projectId,
+      unique(candidates.map(({ folderId }) => folderId)),
+      tx
+    );
+    const destinationFolderById = new Map(
+      destinationFolders.flatMap((destinationFolder) =>
+        destinationFolder ? [[destinationFolder.id, destinationFolder] as const] : []
+      )
+    );
+    const destinationPathsByEnvironment = groupBy(
+      Array.from(destinationFolderById.values()),
+      ({ environmentSlug }) => environmentSlug
+    );
+    for (const [environmentSlug, environmentFolders] of Object.entries(destinationPathsByEnvironment)) {
+      // eslint-disable-next-line no-await-in-loop
+      const policyByPath = await secretChangePolicyService.getSecretApprovalPolicyByPaths(
+        projectId,
+        environmentSlug,
+        unique(environmentFolders.map(({ path }) => path)),
+        tx
+      );
+      candidates.forEach((secretImport) => {
+        const destinationFolder = destinationFolderById.get(secretImport.folderId);
+        if (!destinationFolder || destinationFolder.environmentSlug !== environmentSlug) return;
+        const policy = policyByPath.get(destinationFolder.path);
+        if (!shouldApplyPolicy(policy, actor)) return;
+        heldImports.set(secretImport.id, {
+          secretImport,
+          holdDto: {
+            secretImportId: secretImport.id,
+            policyId: policy.id,
+            destinationFolder: {
+              id: destinationFolder.id,
+              path: destinationFolder.path,
+              environmentSlug: destinationFolder.environmentSlug
+            }
+          }
+        });
+      });
+    }
+    return heldImports;
+  };
+
+  const holdImportPinsForApproval = async (
+    {
+      secretImportId,
+      policyId,
+      destinationFolder,
+      projectId,
+      actor,
+      actorId,
+      actorOrgId
+    }: THoldImportPinsForApprovalDTO,
+    tx: Knex
+  ) => {
+    await folderDAL.lockFoldersForUpdate([destinationFolder.id], tx);
+    const secretImport = await secretImportDAL.findOne({ id: secretImportId, folderId: destinationFolder.id }, tx);
+    if (!secretImport?.isPinned) return null;
+
+    const [sourceFolder] = await folderDAL.findByManySecretPath(
+      [{ envId: secretImport.importEnv, secretPath: secretImport.importPath }],
+      tx
+    );
+    const lines = await computeImportPinDiff(
+      { secretVersionV2BridgeDAL, secretImportVersionDAL, secretImportId, sourceFolderId: sourceFolder?.id },
+      tx
+    );
+    const result = await secretChangeRequestService.syncImportPinChangeRequest(
+      {
+        policyId,
+        projectId,
+        folderId: destinationFolder.id,
+        environment: destinationFolder.environmentSlug,
+        secretPath: destinationFolder.path,
+        secretImportId,
+        actor,
+        actorId,
+        actorOrgId,
+        lines: lines.map(({ op, fromSecretVersionId, toSecretVersionId }) => ({
+          op,
+          fromSecretVersionId,
+          toSecretVersionId
+        }))
+      },
+      tx
+    );
+
+    let replicationStatus: string | null = null;
+    if (result.outcome === ImportPinChangeRequestOutcome.Refused) replicationStatus = result.reason;
+    else if (lines.length) replicationStatus = PINS_AWAITING_APPROVAL_STATUS;
+    if ((secretImport.replicationStatus ?? null) !== replicationStatus) {
+      await secretImportDAL.updateById(
+        secretImportId,
+        { lastReplicated: new Date(), replicationStatus, isReplicationSuccess: replicationStatus === null },
+        tx
+      );
+    }
+    return result;
+  };
+
+  const pinCreatedSecrets = async ({ sourceFolder, secretIds, ...policyScope }: TPinCreatedSecretsDTO, tx: Knex) => {
     if (!secretIds.length) return [];
     const directImports = await secretImportDAL.find(
       { importEnv: sourceFolder.envId, importPath: sourceFolder.path, isPinned: true },
@@ -545,13 +690,17 @@ export const secretImportVersionServiceFactory = ({
     );
     if (!directImports.length) return [];
 
-    await folderDAL.lockFoldersForShare(unique(directImports.map(({ folderId }) => folderId)), tx);
+    const heldImports = await $resolveHeldImports(directImports, policyScope, tx);
+    const freeImports = directImports.filter(({ id }) => !heldImports.has(id));
+    if (!freeImports.length) return [];
+
+    await folderDAL.lockFoldersForShare(unique(freeImports.map(({ folderId }) => folderId)), tx);
     return secretImportVersionDAL.pinLatestVersionsToDirectImports(
       {
         sourceFolderId: sourceFolder.id,
         importEnv: sourceFolder.envId,
         importPath: sourceFolder.path,
-        secretImportIds: directImports.map(({ id }) => id),
+        secretImportIds: freeImports.map(({ id }) => id),
         secretIds
       },
       tx
@@ -568,21 +717,135 @@ export const secretImportVersionServiceFactory = ({
     await folderDAL.lockFoldersForShare(unique(destinationFolderIds), tx);
   };
 
-  const movePinsOfUpdatedSecrets = async ({ sourceFolderId, secretIds }: TMovePinsOfUpdatedSecretsDTO, tx: Knex) => {
-    if (!secretIds.length) return [];
-    return secretImportVersionDAL.moveNewerPinsBySecretIds({ sourceFolderId, secretIds }, tx);
+  const $findImportIdsBlockedByChangePolicy = async (secretIds: string[], policyScope: TPinPolicyScope, tx: Knex) => {
+    const pinningImports = await secretImportVersionDAL.findImportsPinningSecretIds(secretIds, tx);
+    const heldImports = await $resolveHeldImports(pinningImports, policyScope, tx);
+    if (!heldImports.size) return [];
+
+    const blockedImportIds = new Set(heldImports.keys());
+    const unblockedImports = pinningImports.filter(({ id }) => !blockedImportIds.has(id));
+    if (unblockedImports.length) {
+      const sourceFolders = await folderDAL.findByManySecretPath(
+        unblockedImports.map(({ importEnv, importPath }) => ({ envId: importEnv, secretPath: importPath })),
+        tx
+      );
+      const sourceFolderIdByImportId = new Map(
+        unblockedImports.map(({ id }, index) => [id, sourceFolders[index]?.id] as const)
+      );
+      const blockedSourceFolderIds = new Set(
+        Array.from(heldImports.values(), ({ holdDto }) => holdDto.destinationFolder.id)
+      );
+      for (let depth = 0; depth <= MAX_REPLICATION_DEPTH; depth += 1) {
+        const newlyBlocked = unblockedImports.filter(({ id }) => {
+          const sourceFolderId = sourceFolderIdByImportId.get(id);
+          return !blockedImportIds.has(id) && sourceFolderId && blockedSourceFolderIds.has(sourceFolderId);
+        });
+        if (!newlyBlocked.length) break;
+        newlyBlocked.forEach(({ id, folderId }) => {
+          blockedImportIds.add(id);
+          blockedSourceFolderIds.add(folderId);
+        });
+      }
+    }
+    return Array.from(blockedImportIds);
   };
 
-  const removePinsOfDeletedSecrets = async ({ secretIds }: TRemovePinsOfDeletedSecretsDTO, tx: Knex) => {
+  const movePinsOfUpdatedSecrets = async (
+    { sourceFolderId, secretIds, ...policyScope }: TMovePinsOfUpdatedSecretsDTO,
+    tx: Knex
+  ) => {
     if (!secretIds.length) return [];
-    return secretImportVersionDAL.deletePinsBySecretIds(secretIds, tx);
+    const excludeImportIds = await $findImportIdsBlockedByChangePolicy(secretIds, policyScope, tx);
+    return secretImportVersionDAL.moveNewerPinsBySecretIds({ sourceFolderId, secretIds, excludeImportIds }, tx);
   };
 
-  const reconcilePinsOfSourcePaths = (sourcePaths: TPinnedImportSourcePath[], tx: Knex) =>
-    reconcilePinsOfImportsReadingPaths(
-      { secretImportDAL, secretImportVersionDAL, secretVersionV2BridgeDAL, folderDAL, sourcePaths },
+  const removePinsOfDeletedSecrets = async (
+    { secretIds, ...policyScope }: TRemovePinsOfDeletedSecretsDTO,
+    tx: Knex
+  ) => {
+    if (!secretIds.length) return [];
+    const excludeImportIds = await $findImportIdsBlockedByChangePolicy(secretIds, policyScope, tx);
+    return secretImportVersionDAL.deletePinsBySecretIds({ secretIds, excludeImportIds }, tx);
+  };
+
+  const $queueReconcileOfHeldImports = async (
+    heldImports: { importEnv: string; importPath: string }[],
+    { projectId, actor, actorId, actorOrgId }: TPinWriteActor
+  ) => {
+    try {
+      const sourcePaths = unique(heldImports, ({ importEnv, importPath }) => `${importEnv}:${importPath}`);
+      for (const { importEnv, importPath } of sourcePaths) {
+        // eslint-disable-next-line no-await-in-loop
+        const sourceEnv = await projectEnvDAL.findById(importEnv);
+        if (sourceEnv) {
+          // eslint-disable-next-line no-await-in-loop
+          await secretQueueService.reconcileSecretImportPins({
+            projectId,
+            orgId: actorOrgId,
+            secretPath: importPath,
+            environmentSlug: sourceEnv.slug,
+            environmentName: sourceEnv.name,
+            actor,
+            actorId
+          });
+        }
+      }
+    } catch (error) {
+      logger.error(
+        error,
+        `Failed to queue the pin reconcile of imports held by a secret change policy [projectId=${projectId}]`
+      );
+    }
+  };
+
+  const reconcilePinsOfSourcePaths = async (
+    { sourcePaths, ...pinWriteActor }: TReconcilePinsOfSourcePathsDTO,
+    tx: Knex
+  ) => {
+    const pinnedImports = await secretImportDAL.findPinnedReadingPaths(sourcePaths, tx);
+    if (!pinnedImports.length) return [];
+
+    await folderDAL.lockFoldersForUpdate(unique(pinnedImports.map(({ folderId }) => folderId)), tx);
+    const lockedImports = await secretImportDAL.findPinnedReadingPaths(sourcePaths, tx);
+
+    const heldImports = await $resolveHeldImports(lockedImports, pinWriteActor, tx);
+    if (heldImports.size) {
+      const queueReconcile = () =>
+        $queueReconcileOfHeldImports(
+          Array.from(heldImports.values(), ({ secretImport }) => secretImport),
+          pinWriteActor
+        );
+      const commit = (tx as unknown as Partial<Knex.Transaction>).executionPromise;
+      if (commit) {
+        void commit.then(queueReconcile, () => undefined);
+      } else {
+        await queueReconcile();
+      }
+    }
+
+    const freeImports = lockedImports.filter(({ id }) => !heldImports.has(id));
+    const sourceFolders = await folderDAL.findByManySecretPath(
+      freeImports.map(({ importEnv, importPath }) => ({ envId: importEnv, secretPath: importPath })),
       tx
     );
+    const changedImportIds: string[] = [];
+    /* eslint-disable no-await-in-loop */
+    for (const [index, freeImport] of freeImports.entries()) {
+      const sourceFolderId = sourceFolders[index]?.id;
+      if (sourceFolderId) {
+        const { upsertedCount, deletedCount } = await reconcileImportPins(
+          { secretVersionV2BridgeDAL, secretImportVersionDAL, secretImportId: freeImport.id, sourceFolderId },
+          tx
+        );
+        if (upsertedCount + deletedCount > 0) changedImportIds.push(freeImport.id);
+      } else {
+        const removedPins = await secretImportVersionDAL.delete({ secretImportId: freeImport.id }, tx);
+        if (removedPins.length) changedImportIds.push(freeImport.id);
+      }
+    }
+    /* eslint-enable no-await-in-loop */
+    return changedImportIds;
+  };
 
   const syncPinnedImportDestinations = async ({
     projectId,
@@ -647,6 +910,8 @@ export const secretImportVersionServiceFactory = ({
     deleteImport,
     getSecretsFromPinnedImports,
     findUnpinnedImportsInPinnedChains,
+    holdImportPinsForApproval,
+    findImportsHeldByChangePolicy: $resolveHeldImports,
     pinCreatedSecrets,
     lockDestinationsOfPinnedImports,
     movePinsOfUpdatedSecrets,

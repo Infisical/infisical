@@ -4,9 +4,11 @@ import { Permission } from "@app/domains/platform/access-control/ce/module";
 import { FakeLicenseService } from "@app/domains/platform/license/ce/testing/fake-license-service";
 import { FolderGrants } from "@app/domains/secrets-manager/secrets/ce/module";
 import { ProjectEvents } from "@app/ee/services/project-events/project-events-types";
+import { ImportPinChangeRequestOutcome } from "@app/ee/services/secret-change-request/secret-change-request-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 
-import { secretImportVersionServiceFactory } from "./secret-import-version-service";
+import { PINS_AWAITING_APPROVAL_STATUS, secretImportVersionServiceFactory } from "./secret-import-version-service";
+import { ImportPinLineOp } from "./secret-import-version-types";
 
 vi.mock("@app/lib/config/env", () => ({
   getConfig: () => ({ isCloud: false })
@@ -20,6 +22,8 @@ const PROJECT_ID = "project-1";
 const ORG_ID = "org-1";
 const TX = { name: "import-transaction" };
 const actor = { principal: { type: ActorType.USER, id: "user-1" }, org: { id: ORG_ID } };
+const PIN_WRITE_ACTOR = { projectId: PROJECT_ID, actor: ActorType.USER, actorId: "user-1", actorOrgId: ORG_ID };
+const POLICY_SCOPE = { projectId: PROJECT_ID, actor: ActorType.USER };
 const destination = { id: "folder-app", path: "/app", environment: { id: "env-dev", slug: "dev", name: "Dev" } };
 const sourceFolders: Record<string, { id: string }> = {
   "staging:/shared": { id: "folder-staging-shared" },
@@ -75,6 +79,7 @@ const createService = (stored: TStoredImport[]) => {
     lockFoldersForUpdate: vi.fn()
   };
   const secretQueueService = { syncSecrets: vi.fn() };
+  const secretChangeRequestService = { closeImportPinChangeRequests: vi.fn() };
   const envOf = (slug: string) => ({ id: `env-${slug}`, slug, name: slug, projectId: PROJECT_ID });
   const service = secretImportVersionServiceFactory({
     secretImportDAL,
@@ -95,9 +100,18 @@ const createService = (stored: TStoredImport[]) => {
     eventEmitter: { emit: vi.fn() },
     secretQueueService,
     secretV2BridgeDAL: { invalidateSecretCacheByProjectId: vi.fn() },
-    licenseService: new FakeLicenseService()
+    licenseService: new FakeLicenseService(),
+    secretChangeRequestService
   } as never);
-  return { service, secretImportDAL, secretImportVersionDAL, secretVersionV2BridgeDAL, folderDAL, secretQueueService };
+  return {
+    service,
+    secretImportDAL,
+    secretImportVersionDAL,
+    secretVersionV2BridgeDAL,
+    folderDAL,
+    secretQueueService,
+    secretChangeRequestService
+  };
 };
 
 const create = (service: ReturnType<typeof createService>["service"], environment: string, sourcePath: string) =>
@@ -261,12 +275,17 @@ describe("updating a pinned import", () => {
 
   test("replaces the pins with the new source folder's versions when the import is repointed", async () => {
     // Setup
-    const { service, secretImportDAL, secretImportVersionDAL, secretQueueService } = createService([pinned]);
+    const { service, secretImportDAL, secretImportVersionDAL, secretQueueService, secretChangeRequestService } =
+      createService([pinned]);
 
     // Action
     await update(service, "import-1", { environment: "prod" });
 
     // Assert
+    expect(secretChangeRequestService.closeImportPinChangeRequests).toHaveBeenCalledWith(
+      { secretImportId: "import-1", closedByUserId: "user-1" },
+      TX
+    );
     expect(secretImportVersionDAL.delete).toHaveBeenCalledWith({ secretImportId: "import-1" }, TX);
     expect(secretImportVersionDAL.batchInsert).toHaveBeenCalledWith(
       [{ secretImportId: "import-1", secretVersionId: "version-prod-a", secretId: "secret-prod-a" }],
@@ -359,7 +378,7 @@ describe("updating a pinned import", () => {
 describe("deleting a pinned import", () => {
   test("removes the row and closes its single position slot", async () => {
     // Setup
-    const { service, secretImportDAL, secretQueueService } = createService([
+    const { service, secretImportDAL, secretQueueService, secretChangeRequestService } = createService([
       {
         id: "import-1",
         importEnv: "env-staging",
@@ -380,6 +399,10 @@ describe("deleting a pinned import", () => {
     });
 
     // Assert
+    expect(secretChangeRequestService.closeImportPinChangeRequests).toHaveBeenCalledWith(
+      { secretImportId: "import-1", closedByUserId: "user-1" },
+      TX
+    );
     expect(secretImportDAL.delete).toHaveBeenCalledWith({ folderId: destination.id, id: "import-1" }, TX);
     expect(secretImportDAL.updateAllPosition).toHaveBeenCalledWith(destination.id, 1, -1, 1, TX);
     expect(secretQueueService.syncSecrets).toHaveBeenCalledTimes(1);
@@ -800,44 +823,126 @@ describe("imports that are not pinned in the chain of a pinned import", () => {
   });
 });
 
+type TWriteImport = {
+  id: string;
+  folderId: string;
+  importEnv?: string;
+  importPath?: string;
+  ignoreChangePolicy?: boolean;
+  isPinned?: boolean;
+  replicationStatus?: string | null;
+};
+type TWriteFolder = { id: string; path: string; environmentSlug: string; environmentName: string };
+
 const createWriteService = ({
   directImports = [],
+  pinningImports = [],
   changedImportIds = [],
-  destinationFolders = []
+  destinationFolders = [],
+  policyByDestination = {},
+  sourceFolderIdByPath = {},
+  sourceVersions = [],
+  currentPins = [],
+  syncResult = { outcome: ImportPinChangeRequestOutcome.Opened, approvalRequestId: "request-1" }
 }: {
-  directImports?: { id: string; folderId: string }[];
+  directImports?: TWriteImport[];
+  pinningImports?: TWriteImport[];
   changedImportIds?: string[];
-  destinationFolders?: ({ id: string; path: string; environmentSlug: string; environmentName: string } | undefined)[];
+  destinationFolders?: (TWriteFolder | undefined)[];
+  policyByDestination?: Record<string, { id: string; bypassForMachineIdentities: boolean }>;
+  sourceFolderIdByPath?: Record<string, string>;
+  sourceVersions?: { id: string; secretId: string; version: number }[];
+  currentPins?: { id: string; secretId: string; secretVersionId: string; version: number }[];
+  syncResult?: { outcome: ImportPinChangeRequestOutcome; approvalRequestId?: string; reason?: string };
 } = {}) => {
   const calls: string[] = [];
+  const knownImports = [...directImports, ...pinningImports];
   const secretImportDAL = {
     find: vi.fn(async () => directImports),
-    findByIds: vi.fn(async (ids: string[]) => directImports.filter(({ id }) => ids.includes(id)))
+    findByIds: vi.fn(async (ids: string[]) => directImports.filter(({ id }) => ids.includes(id))),
+    findPinnedReadingPaths: vi.fn(async () => directImports),
+    findOne: vi.fn(async ({ id, folderId }: { id: string; folderId: string }) => {
+      const found = knownImports.find((secretImport) => secretImport.id === id && secretImport.folderId === folderId);
+      return found ? { isPinned: true, ...found } : undefined;
+    }),
+    updateById: vi.fn()
   };
   const secretImportVersionDAL = {
     pinLatestVersionsToDirectImports: vi.fn(async () => {
       calls.push("pin");
       return changedImportIds;
     }),
-    moveNewerPinsBySecretIds: vi.fn(async () => changedImportIds),
-    deletePinsBySecretIds: vi.fn(async () => changedImportIds)
+    findImportsPinningSecretIds: vi.fn(async () => pinningImports),
+    moveNewerPinsBySecretIds: vi.fn(async () => {
+      calls.push("move");
+      return changedImportIds;
+    }),
+    deletePinsBySecretIds: vi.fn(async () => changedImportIds),
+    findPinsByImportId: vi.fn(async () => currentPins),
+    findPinsByImportFolderId: vi.fn(async () => []),
+    upsertNewerPins: vi.fn(async () => 0),
+    find: vi.fn(async () => []),
+    delete: vi.fn(async () => [])
   };
+  const secretVersionV2BridgeDAL = { findLatestSharedVersionsByFolderId: vi.fn(async () => sourceVersions) };
   const folderDAL = {
     lockFoldersForShare: vi.fn(async () => {
       calls.push("lock");
       return [];
     }),
-    lockFoldersForUpdate: vi.fn(),
-    findSecretPathByFolderIds: vi.fn(async () => destinationFolders)
+    lockFoldersForUpdate: vi.fn(async () => {
+      calls.push("lock-for-update");
+      return [];
+    }),
+    findSecretPathByFolderIds: vi.fn(async () => destinationFolders),
+    findByManySecretPath: vi.fn(async (query: { envId: string; secretPath: string }[]) =>
+      query.map(({ envId, secretPath }) => {
+        const id = sourceFolderIdByPath[`${envId}:${secretPath}`];
+        return id ? { id } : undefined;
+      })
+    )
   };
-  const secretQueueService = { syncSecrets: vi.fn() };
+  const secretQueueService = { syncSecrets: vi.fn(), reconcileSecretImportPins: vi.fn() };
+  const projectEnvDAL = {
+    findById: vi.fn(async (id: string) => ({ id, slug: id.replace("env-", ""), name: id.replace("env-", "") }))
+  };
+  const secretChangePolicyService = {
+    getSecretApprovalPolicyByPaths: vi.fn(
+      async (_projectId: string, environment: string, paths: string[]) =>
+        new Map(
+          paths.flatMap((path) => {
+            const policy = policyByDestination[`${environment}:${path}`];
+            return policy ? [[path, policy] as const] : [];
+          })
+        )
+    )
+  };
+  const secretChangeRequestService = {
+    syncImportPinChangeRequest: vi.fn(async () => {
+      calls.push("sync-request");
+      return syncResult;
+    })
+  };
   const service = secretImportVersionServiceFactory({
     secretImportDAL,
     secretImportVersionDAL,
+    secretVersionV2BridgeDAL,
     folderDAL,
-    secretQueueService
+    projectEnvDAL,
+    secretQueueService,
+    secretChangePolicyService,
+    secretChangeRequestService
   } as never);
-  return { service, calls, secretImportDAL, secretImportVersionDAL, folderDAL, secretQueueService };
+  return {
+    service,
+    calls,
+    secretImportDAL,
+    secretImportVersionDAL,
+    folderDAL,
+    secretQueueService,
+    secretChangePolicyService,
+    secretChangeRequestService
+  };
 };
 
 const SOURCE_FOLDER = { id: "folder-prod-shared", envId: "env-prod", path: "/shared" };
@@ -856,7 +961,7 @@ describe("pinning a secret created in a folder that pinned imports read", () => 
 
     // Action
     const result = await service.pinCreatedSecrets(
-      { sourceFolder: SOURCE_FOLDER, secretIds: ["secret-new"] },
+      { sourceFolder: SOURCE_FOLDER, secretIds: ["secret-new"], ...POLICY_SCOPE },
       TX as never
     );
 
@@ -887,7 +992,7 @@ describe("pinning a secret created in a folder that pinned imports read", () => 
 
     // Action
     const result = await service.pinCreatedSecrets(
-      { sourceFolder: SOURCE_FOLDER, secretIds: ["secret-new"] },
+      { sourceFolder: SOURCE_FOLDER, secretIds: ["secret-new"], ...POLICY_SCOPE },
       TX as never
     );
 
@@ -902,7 +1007,10 @@ describe("pinning a secret created in a folder that pinned imports read", () => 
     const { service, secretImportDAL } = createWriteService();
 
     // Action
-    const result = await service.pinCreatedSecrets({ sourceFolder: SOURCE_FOLDER, secretIds: [] }, TX as never);
+    const result = await service.pinCreatedSecrets(
+      { sourceFolder: SOURCE_FOLDER, secretIds: [], ...POLICY_SCOPE },
+      TX as never
+    );
 
     // Assert
     expect(result).toEqual([]);
@@ -953,14 +1061,14 @@ describe("moving and removing pins when a secret is updated or deleted", () => {
 
     // Action
     const result = await service.movePinsOfUpdatedSecrets(
-      { sourceFolderId: "folder-prod-shared", secretIds: ["secret-a"] },
+      { sourceFolderId: "folder-prod-shared", secretIds: ["secret-a"], ...POLICY_SCOPE },
       TX as never
     );
 
     // Assert
     expect(result).toEqual(["import-staging", "import-dev"]);
     expect(secretImportVersionDAL.moveNewerPinsBySecretIds).toHaveBeenCalledWith(
-      { sourceFolderId: "folder-prod-shared", secretIds: ["secret-a"] },
+      { sourceFolderId: "folder-prod-shared", secretIds: ["secret-a"], excludeImportIds: [] },
       TX
     );
     expect(folderDAL.lockFoldersForShare).not.toHaveBeenCalled();
@@ -972,11 +1080,17 @@ describe("moving and removing pins when a secret is updated or deleted", () => {
     const { service, secretImportVersionDAL } = createWriteService({ changedImportIds: ["import-staging"] });
 
     // Action
-    const result = await service.removePinsOfDeletedSecrets({ secretIds: ["secret-a", "secret-b"] }, TX as never);
+    const result = await service.removePinsOfDeletedSecrets(
+      { secretIds: ["secret-a", "secret-b"], ...POLICY_SCOPE },
+      TX as never
+    );
 
     // Assert
     expect(result).toEqual(["import-staging"]);
-    expect(secretImportVersionDAL.deletePinsBySecretIds).toHaveBeenCalledWith(["secret-a", "secret-b"], TX);
+    expect(secretImportVersionDAL.deletePinsBySecretIds).toHaveBeenCalledWith(
+      { secretIds: ["secret-a", "secret-b"], excludeImportIds: [] },
+      TX
+    );
   });
 
   test("runs no statement when no shared secret changed", async () => {
@@ -985,16 +1099,356 @@ describe("moving and removing pins when a secret is updated or deleted", () => {
 
     // Action
     const moved = await service.movePinsOfUpdatedSecrets(
-      { sourceFolderId: "folder-prod-shared", secretIds: [] },
+      { sourceFolderId: "folder-prod-shared", secretIds: [], ...POLICY_SCOPE },
       TX as never
     );
-    const removed = await service.removePinsOfDeletedSecrets({ secretIds: [] }, TX as never);
+    const removed = await service.removePinsOfDeletedSecrets({ secretIds: [], ...POLICY_SCOPE }, TX as never);
 
     // Assert
     expect(moved).toEqual([]);
     expect(removed).toEqual([]);
     expect(secretImportVersionDAL.moveNewerPinsBySecretIds).not.toHaveBeenCalled();
     expect(secretImportVersionDAL.deletePinsBySecretIds).not.toHaveBeenCalled();
+  });
+});
+
+describe("imports whose destination a secret change policy covers", () => {
+  const stagingFolder = { id: "folder-staging", path: "/", environmentSlug: "staging", environmentName: "Staging" };
+  const devFolder = { id: "folder-dev", path: "/", environmentSlug: "dev", environmentName: "Dev" };
+  const qaFolder = { id: "folder-qa", path: "/", environmentSlug: "qa", environmentName: "QA" };
+  const stagingImport = {
+    id: "import-staging",
+    folderId: "folder-staging",
+    importEnv: "env-prod",
+    importPath: "/shared",
+    ignoreChangePolicy: false
+  };
+  const devImport = { ...stagingImport, id: "import-dev", folderId: "folder-dev" };
+  const policyByDestination = { "staging:/": { id: "policy-staging", bypassForMachineIdentities: true } };
+  const sourceFolderIdByPath = { "env-prod:/shared": "folder-prod-shared" };
+
+  test("a created secret is pinned only in the other imports, and the write opens no change request", async () => {
+    // Setup
+    const { service, secretImportDAL, secretImportVersionDAL, secretChangeRequestService, folderDAL } =
+      createWriteService({
+        directImports: [stagingImport, devImport],
+        destinationFolders: [stagingFolder, devFolder],
+        changedImportIds: ["import-dev"],
+        policyByDestination
+      });
+
+    // Action
+    const result = await service.pinCreatedSecrets(
+      { sourceFolder: SOURCE_FOLDER, secretIds: ["secret-new"], ...POLICY_SCOPE },
+      TX as never
+    );
+
+    // Assert
+    expect(result).toEqual(["import-dev"]);
+    expect(folderDAL.lockFoldersForShare).toHaveBeenCalledWith(["folder-dev"], TX);
+    expect(secretImportVersionDAL.pinLatestVersionsToDirectImports).toHaveBeenCalledWith(
+      expect.objectContaining({ secretImportIds: ["import-dev"] }),
+      TX
+    );
+    expect(secretChangeRequestService.syncImportPinChangeRequest).not.toHaveBeenCalled();
+    expect(secretImportDAL.updateById).not.toHaveBeenCalled();
+  });
+
+  test("a created secret writes no pin and takes no lock when every import reading the folder is held", async () => {
+    // Setup
+    const { service, secretImportVersionDAL, folderDAL } = createWriteService({
+      directImports: [stagingImport],
+      destinationFolders: [stagingFolder],
+      policyByDestination
+    });
+
+    // Action
+    const result = await service.pinCreatedSecrets(
+      { sourceFolder: SOURCE_FOLDER, secretIds: ["secret-new"], ...POLICY_SCOPE },
+      TX as never
+    );
+
+    // Assert
+    expect(result).toEqual([]);
+    expect(folderDAL.lockFoldersForShare).not.toHaveBeenCalled();
+    expect(secretImportVersionDAL.pinLatestVersionsToDirectImports).not.toHaveBeenCalled();
+  });
+
+  test("an updated secret leaves the held import and the imports reading its folder untouched", async () => {
+    // Setup
+    const downstreamImport = {
+      id: "import-qa",
+      folderId: "folder-qa",
+      importEnv: "env-staging",
+      importPath: "/",
+      ignoreChangePolicy: false
+    };
+    const { service, secretImportVersionDAL, secretChangeRequestService } = createWriteService({
+      pinningImports: [stagingImport, devImport, downstreamImport],
+      destinationFolders: [stagingFolder, devFolder, qaFolder],
+      changedImportIds: ["import-dev"],
+      policyByDestination,
+      sourceFolderIdByPath: { ...sourceFolderIdByPath, "env-staging:/": "folder-staging" }
+    });
+
+    // Action
+    const result = await service.movePinsOfUpdatedSecrets(
+      { sourceFolderId: "folder-prod-shared", secretIds: ["secret-a"], ...POLICY_SCOPE },
+      TX as never
+    );
+
+    // Assert
+    expect(result).toEqual(["import-dev"]);
+    expect(secretImportVersionDAL.moveNewerPinsBySecretIds).toHaveBeenCalledWith(
+      {
+        sourceFolderId: "folder-prod-shared",
+        secretIds: ["secret-a"],
+        excludeImportIds: ["import-staging", "import-qa"]
+      },
+      TX
+    );
+    expect(secretChangeRequestService.syncImportPinChangeRequest).not.toHaveBeenCalled();
+  });
+
+  test("a deleted secret keeps its pin in the held import", async () => {
+    // Setup
+    const { service, secretImportVersionDAL, secretChangeRequestService } = createWriteService({
+      pinningImports: [stagingImport],
+      destinationFolders: [stagingFolder],
+      policyByDestination
+    });
+
+    // Action
+    await service.removePinsOfDeletedSecrets({ secretIds: ["secret-a"], ...POLICY_SCOPE }, TX as never);
+
+    // Assert
+    expect(secretImportVersionDAL.deletePinsBySecretIds).toHaveBeenCalledWith(
+      { secretIds: ["secret-a"], excludeImportIds: ["import-staging"] },
+      TX
+    );
+    expect(secretChangeRequestService.syncImportPinChangeRequest).not.toHaveBeenCalled();
+  });
+
+  test("a renamed or deleted source folder leaves the held import's pins and queues its reconcile after commit", async () => {
+    // Setup
+    const { service, secretImportVersionDAL, secretChangeRequestService, secretQueueService } = createWriteService({
+      directImports: [stagingImport, devImport],
+      destinationFolders: [stagingFolder, devFolder],
+      policyByDestination
+    });
+    let commit: () => void = () => undefined;
+    const tx = {
+      executionPromise: new Promise<void>((resolve) => {
+        commit = resolve;
+      })
+    };
+
+    // Action
+    const result = await service.reconcilePinsOfSourcePaths(
+      { sourcePaths: [{ envId: "env-prod", secretPath: "/shared" }], ...PIN_WRITE_ACTOR },
+      tx as never
+    );
+
+    // Assert
+    expect(result).toEqual([]);
+    expect(secretImportVersionDAL.delete).toHaveBeenCalledTimes(1);
+    expect(secretImportVersionDAL.delete).toHaveBeenCalledWith({ secretImportId: "import-dev" }, tx);
+    expect(secretChangeRequestService.syncImportPinChangeRequest).not.toHaveBeenCalled();
+    expect(secretQueueService.reconcileSecretImportPins).not.toHaveBeenCalled();
+    commit();
+    await vi.waitFor(() =>
+      expect(secretQueueService.reconcileSecretImportPins).toHaveBeenCalledWith({
+        projectId: PROJECT_ID,
+        orgId: ORG_ID,
+        secretPath: "/shared",
+        environmentSlug: "prod",
+        environmentName: "prod",
+        actor: ActorType.USER,
+        actorId: "user-1"
+      })
+    );
+    expect(secretQueueService.reconcileSecretImportPins).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    { name: "an import that ignores change policies", secretImport: { ...stagingImport, ignoreChangePolicy: true } },
+    { name: "a machine identity the policy lets through", policyScope: { actor: ActorType.IDENTITY } },
+    { name: "a write made by the platform", policyScope: { actor: ActorType.PLATFORM } }
+  ])("moves the pins directly for $name", async ({ secretImport = stagingImport, policyScope = {} }) => {
+    // Setup
+    const { service, secretImportVersionDAL } = createWriteService({
+      pinningImports: [secretImport],
+      destinationFolders: [stagingFolder],
+      policyByDestination
+    });
+
+    // Action
+    await service.movePinsOfUpdatedSecrets(
+      { sourceFolderId: "folder-prod-shared", secretIds: ["secret-a"], ...POLICY_SCOPE, ...policyScope },
+      TX as never
+    );
+
+    // Assert
+    expect(secretImportVersionDAL.moveNewerPinsBySecretIds).toHaveBeenCalledWith(
+      expect.objectContaining({ excludeImportIds: [] }),
+      TX
+    );
+  });
+
+  const holdDto = {
+    secretImportId: "import-staging",
+    policyId: "policy-staging",
+    destinationFolder: stagingFolder,
+    ...PIN_WRITE_ACTOR
+  };
+
+  test("the reconcile job's request carries the whole difference, computed under the destination folder lock", async () => {
+    // Setup
+    const { service, calls, secretImportDAL, secretChangeRequestService, folderDAL } = createWriteService({
+      pinningImports: [stagingImport],
+      sourceFolderIdByPath,
+      sourceVersions: [
+        { id: "version-a-3", secretId: "secret-a", version: 3 },
+        { id: "version-new-1", secretId: "secret-new", version: 1 }
+      ],
+      currentPins: [
+        { id: "pin-a", secretId: "secret-a", secretVersionId: "version-a-2", version: 2 },
+        { id: "pin-gone", secretId: "secret-gone", secretVersionId: "version-gone-4", version: 4 }
+      ]
+    });
+
+    // Action
+    const result = await service.holdImportPinsForApproval(holdDto, TX as never);
+
+    // Assert
+    expect(result).toEqual({ outcome: ImportPinChangeRequestOutcome.Opened, approvalRequestId: "request-1" });
+    expect(folderDAL.lockFoldersForUpdate).toHaveBeenCalledWith(["folder-staging"], TX);
+    expect(secretChangeRequestService.syncImportPinChangeRequest).toHaveBeenCalledWith(
+      {
+        policyId: "policy-staging",
+        projectId: PROJECT_ID,
+        folderId: "folder-staging",
+        environment: "staging",
+        secretPath: "/",
+        secretImportId: "import-staging",
+        actor: ActorType.USER,
+        actorId: "user-1",
+        actorOrgId: ORG_ID,
+        lines: [
+          { op: ImportPinLineOp.Update, fromSecretVersionId: "version-a-2", toSecretVersionId: "version-a-3" },
+          { op: ImportPinLineOp.Add, fromSecretVersionId: null, toSecretVersionId: "version-new-1" },
+          { op: ImportPinLineOp.Delete, fromSecretVersionId: "version-gone-4", toSecretVersionId: null }
+        ]
+      },
+      TX
+    );
+    expect(secretImportDAL.updateById).toHaveBeenCalledWith(
+      "import-staging",
+      {
+        lastReplicated: expect.any(Date) as Date,
+        replicationStatus: PINS_AWAITING_APPROVAL_STATUS,
+        isReplicationSuccess: false
+      },
+      TX
+    );
+    expect(calls).toEqual(["lock-for-update", "sync-request"]);
+  });
+
+  test("proposes removing every pin when the source folder no longer exists", async () => {
+    // Setup
+    const { service, secretChangeRequestService } = createWriteService({
+      pinningImports: [stagingImport],
+      currentPins: [{ id: "pin-a", secretId: "secret-a", secretVersionId: "version-a-2", version: 2 }]
+    });
+
+    // Action
+    await service.holdImportPinsForApproval(holdDto, TX as never);
+
+    // Assert
+    expect(secretChangeRequestService.syncImportPinChangeRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lines: [{ op: ImportPinLineOp.Delete, fromSecretVersionId: "version-a-2", toSecretVersionId: null }]
+      }),
+      TX
+    );
+  });
+
+  test("opens nothing for an import that was deleted or moved to another folder while the job waited", async () => {
+    // Setup
+    const { service, secretChangeRequestService } = createWriteService({
+      pinningImports: [{ ...stagingImport, folderId: "folder-elsewhere" }]
+    });
+
+    // Action
+    const result = await service.holdImportPinsForApproval(holdDto, TX as never);
+
+    // Assert
+    expect(result).toBeNull();
+    expect(secretChangeRequestService.syncImportPinChangeRequest).not.toHaveBeenCalled();
+  });
+
+  test("clears the waiting status once the import matches its source again", async () => {
+    // Setup
+    const { service, secretImportDAL, secretChangeRequestService } = createWriteService({
+      pinningImports: [{ ...stagingImport, replicationStatus: PINS_AWAITING_APPROVAL_STATUS }],
+      sourceFolderIdByPath,
+      sourceVersions: [{ id: "version-a-2", secretId: "secret-a", version: 2 }],
+      currentPins: [{ id: "pin-a", secretId: "secret-a", secretVersionId: "version-a-2", version: 2 }],
+      syncResult: { outcome: ImportPinChangeRequestOutcome.Closed }
+    });
+
+    // Action
+    await service.holdImportPinsForApproval(holdDto, TX as never);
+
+    // Assert
+    expect(secretChangeRequestService.syncImportPinChangeRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ lines: [] }),
+      TX
+    );
+    expect(secretImportDAL.updateById).toHaveBeenCalledWith(
+      "import-staging",
+      { lastReplicated: expect.any(Date) as Date, replicationStatus: null, isReplicationSuccess: true },
+      TX
+    );
+  });
+
+  test("records why no change request could be opened", async () => {
+    // Setup
+    const reason = "The source has newer secret versions, but secret change policy 'Staging' has no approvers.";
+    const { service, secretImportDAL } = createWriteService({
+      pinningImports: [stagingImport],
+      sourceFolderIdByPath,
+      sourceVersions: [{ id: "version-a-3", secretId: "secret-a", version: 3 }],
+      currentPins: [{ id: "pin-a", secretId: "secret-a", secretVersionId: "version-a-2", version: 2 }],
+      syncResult: { outcome: ImportPinChangeRequestOutcome.Refused, reason }
+    });
+
+    // Action
+    await service.holdImportPinsForApproval(holdDto, TX as never);
+
+    // Assert
+    expect(secretImportDAL.updateById).toHaveBeenCalledWith(
+      "import-staging",
+      { lastReplicated: expect.any(Date) as Date, replicationStatus: reason, isReplicationSuccess: false },
+      TX
+    );
+  });
+
+  test("writes no status when the import is already marked as waiting", async () => {
+    // Setup
+    const { service, secretImportDAL } = createWriteService({
+      pinningImports: [{ ...stagingImport, replicationStatus: PINS_AWAITING_APPROVAL_STATUS }],
+      sourceFolderIdByPath,
+      sourceVersions: [{ id: "version-a-3", secretId: "secret-a", version: 3 }],
+      currentPins: [{ id: "pin-a", secretId: "secret-a", secretVersionId: "version-a-2", version: 2 }],
+      syncResult: { outcome: ImportPinChangeRequestOutcome.Unchanged, approvalRequestId: "request-1" }
+    });
+
+    // Action
+    await service.holdImportPinsForApproval(holdDto, TX as never);
+
+    // Assert
+    expect(secretImportDAL.updateById).not.toHaveBeenCalled();
   });
 });
 

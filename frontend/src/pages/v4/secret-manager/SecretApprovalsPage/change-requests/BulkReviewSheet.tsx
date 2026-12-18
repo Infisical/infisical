@@ -125,7 +125,7 @@ const GroupHeading = ({
   <Inline gap={8} align="center">
     <strong>{environmentName(request.environment)}</strong>
     <Meta>{pathOf(request)}</Meta>
-    {request.isReplicated && <Badge size="sm">Replication</Badge>}
+    {(request.isReplicated || request.secretImportId) && <Badge size="sm">Replication</Badge>}
   </Inline>
 );
 

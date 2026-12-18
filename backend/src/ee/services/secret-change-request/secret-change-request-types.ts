@@ -16,7 +16,7 @@ import {
   TSecretsChatNotificationService,
   TSecretsPermissionService
 } from "@app/domains/secrets-manager/secrets/ce/module";
-import { Actor, Event } from "@app/ee/services/audit-log/audit-log-types";
+import { Actor, Event, TAuditLogServiceFactory } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { TEventEmitter } from "@app/lib/knex/event-emitter";
 import { OrderByDirection, TActorInput, TProjectPermission } from "@app/lib/types";
@@ -40,6 +40,9 @@ import { TProjectDALFactory } from "@app/services/project/project-dal";
 import { TResourceMetadataDALFactory } from "@app/services/resource-metadata/resource-metadata-dal";
 import { ResourceMetadataWithEncryptionDTO } from "@app/services/resource-metadata/resource-metadata-schema";
 import { TSecretFolderDALFactory } from "@app/services/secret-folder/secret-folder-dal";
+import { TSecretImportVersionDALFactory } from "@app/services/secret-import-version/secret-import-version-dal";
+import { ImportPinLineOp } from "@app/services/secret-import-version/secret-import-version-types";
+import { TSecretImportDALFactory } from "@app/services/secret-import/secret-import-dal";
 import { TSecretTagDALFactory } from "@app/services/secret-tag/secret-tag-dal";
 import { TSecretV2BridgeDALFactory } from "@app/services/secret-v2-bridge/secret-v2-bridge-dal";
 import { SecretUpdateMode } from "@app/services/secret-v2-bridge/secret-v2-bridge-types";
@@ -55,7 +58,7 @@ import { TUserDALFactory } from "@app/services/user/user-dal";
 import { TUserGroupMembershipDALFactory } from "../group/user-group-membership-dal";
 import { TSecretChangePolicyServiceFactory } from "../secret-change-policy/secret-change-policy-service";
 import { TSecretChangeRequestDALFactory } from "./secret-change-request-dal";
-import { TFormattedSecretApprovalCommitV2Bridge } from "./secret-change-request-details-fns";
+import { TFormattedImportPinCommit, TFormattedSecretApprovalCommitV2Bridge } from "./secret-change-request-details-fns";
 import { TMergedSecretsV2Bridge } from "./secret-change-request-merge-fns";
 
 export enum RequestState {
@@ -125,6 +128,58 @@ export type TCreateSecretApprovalRequestV2BridgeDTO = {
   commits: TSecretApprovalRequestCommitV2[];
   isReplicated?: boolean;
   commitMessage?: string;
+};
+
+export type TSecretChangeRequestImportVersionInput = {
+  op: ImportPinLineOp;
+  fromSecretVersionId: string | null;
+  toSecretVersionId: string | null;
+};
+
+export type TWriteSecretChangeRequestInput = {
+  policyId: string;
+  folderId: string;
+  projectId: string;
+  orgId: string;
+  actor: ActorType;
+  actorId: string;
+  commitMessage?: string | null;
+  isReplicated?: boolean | null;
+  commits: TSecretChangeRequestCommitInsert[];
+  commitTags: Record<string, string[]>;
+  secretImportId?: string;
+  importVersions?: TSecretChangeRequestImportVersionInput[];
+};
+
+export type TSyncImportPinChangeRequestDTO = {
+  policyId: string;
+  projectId: string;
+  folderId: string;
+  environment: string;
+  secretPath: string;
+  secretImportId: string;
+  actor: ActorType;
+  actorId: string;
+  actorOrgId: string;
+  lines: TSecretChangeRequestImportVersionInput[];
+};
+
+export enum ImportPinChangeRequestOutcome {
+  Opened = "opened",
+  Unchanged = "unchanged",
+  Closed = "closed",
+  Refused = "refused"
+}
+
+export type TSyncImportPinChangeRequestResult =
+  | { outcome: ImportPinChangeRequestOutcome.Opened; approvalRequestId: string }
+  | { outcome: ImportPinChangeRequestOutcome.Unchanged; approvalRequestId?: string }
+  | { outcome: ImportPinChangeRequestOutcome.Closed }
+  | { outcome: ImportPinChangeRequestOutcome.Refused; reason: string };
+
+export type TCloseImportPinChangeRequestsDTO = {
+  secretImportId: string;
+  closedByUserId?: string | null;
 };
 
 export type TCreateSecretApprovalSideEffectsDTO = {
@@ -210,7 +265,10 @@ export type TSecretChangeRequestData = Record<string, never>;
 
 export type TSecretChangeRequest = TSecretApprovalRequests & { commits: TSecretApprovalRequestsSecretsV2[] };
 
-export type TSecretChangeRequestBase = Omit<TSecretChangeRequest, "commits" | "policyId"> & { policyId: string | null };
+export type TSecretChangeRequestBase = Omit<TSecretChangeRequest, "commits" | "policyId"> & {
+  policyId: string | null;
+  secretImportId: string | null;
+};
 
 export type TSecretChangeRequestCommitInsert = Omit<
   TSecretApprovalRequestsSecretsV2Insert,
@@ -224,6 +282,7 @@ export type TSecretChangeRequestMergeResult = {
   approval: TSecretChangeRequest;
   projectId: string;
   secretMutationEvents: Event[];
+  mergedImport?: { secretImportId: string; environment: string; secretPath: string; secretKeys: string[] };
   isMergedViaBypass: boolean;
   requestedByActor?: Actor;
 };
@@ -292,7 +351,7 @@ export type TSecretChangeRequestDetails = TSecretChangeRequestBase &
       createdAt: Date;
       isOrgMembershipActive: boolean | null;
     })[];
-    commits: TFormattedSecretApprovalCommitV2Bridge[];
+    commits: (TFormattedSecretApprovalCommitV2Bridge | TFormattedImportPinCommit)[];
     autoApproval?: TAutoApprovalOutcome;
     canSubmitAutoApproval: boolean;
     hasFailedAutoApproval: boolean;
@@ -337,6 +396,11 @@ export type TSecretChangeRequestMethods = {
     filter: TSecretApprovalRequestListFilter & { viewerUserId?: string }
   ) => Promise<TSecretChangeRequestListResult>;
   countSecretChangeRequests: (dto: TCountSecretChangeRequestsDTO) => Promise<TSecretChangeRequestCount>;
+  syncImportPinChangeRequest: (
+    dto: TSyncImportPinChangeRequestDTO,
+    tx: Knex
+  ) => Promise<TSyncImportPinChangeRequestResult>;
+  closeImportPinChangeRequests: (dto: TCloseImportPinChangeRequestsDTO, tx: Knex) => Promise<void>;
 };
 
 export type TSecretChangeRequestServiceFactoryDep = {
@@ -375,7 +439,14 @@ export type TSecretChangeRequestServiceFactoryDep = {
     | "findCommitsBySecretChangeIds"
     | "findCommitSummariesBySecretChangeId"
     | "primaryNode"
+    | "insertImportVersions"
+    | "findImportVersionsBySecretChangeIds"
+    | "findSecretTagSlugsBySecretIds"
+    | "findOpenBySecretImportId"
   >;
+  secretImportDAL: Pick<TSecretImportDALFactory, "findOne" | "updateById">;
+  secretImportVersionDAL: Pick<TSecretImportVersionDALFactory, "findPinsByImportId" | "upsertNewerPins" | "delete">;
+  auditLogService: Pick<TAuditLogServiceFactory, "createAuditLog">;
   membershipUserDAL: Pick<TMembershipUserDALFactory, "find">;
   secretChangePolicyService: Pick<
     TSecretChangePolicyServiceFactory,

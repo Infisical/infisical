@@ -503,7 +503,12 @@ export const secretV2BridgeServiceFactory = ({
 
       if (createdSecret.type === SecretType.Shared) {
         pinnedImportIds = await secretImportVersionService.pinCreatedSecrets(
-          { sourceFolder: { id: folderId, envId: folder.envId, path: folder.path }, secretIds: [createdSecret.id] },
+          {
+            sourceFolder: { id: folderId, envId: folder.envId, path: folder.path },
+            secretIds: [createdSecret.id],
+            projectId,
+            actor: actor.principal.type
+          },
           tx
         );
       }
@@ -873,7 +878,9 @@ export const secretV2BridgeServiceFactory = ({
       pinnedImportIds = await secretImportVersionService.movePinsOfUpdatedSecrets(
         {
           sourceFolderId: folderId,
-          secretIds: modifiedSecretsInDB.filter((el) => el.type === SecretType.Shared).map((el) => el.id)
+          secretIds: modifiedSecretsInDB.filter((el) => el.type === SecretType.Shared).map((el) => el.id),
+          projectId,
+          actor: actor.principal.type
         },
         tx
       );
@@ -1015,7 +1022,11 @@ export const secretV2BridgeServiceFactory = ({
           tx
         });
         pinnedImportIds = await secretImportVersionService.removePinsOfDeletedSecrets(
-          { secretIds: modifiedSecretsInDB.filter((el) => el.type === SecretType.Shared).map((el) => el.id) },
+          {
+            secretIds: modifiedSecretsInDB.filter((el) => el.type === SecretType.Shared).map((el) => el.id),
+            projectId,
+            actor: actor.principal.type
+          },
           tx
         );
         await secretDAL.invalidateSecretCacheByProjectId(projectId, tx);
@@ -2440,7 +2451,9 @@ export const secretV2BridgeServiceFactory = ({
               envId: folder.envId,
               path: `/${secretPath.split("/").filter(Boolean).join("/")}`
             },
-            secretIds: modifiedSecretsInDB.filter((el) => el.type === SecretType.Shared).map((el) => el.id)
+            secretIds: modifiedSecretsInDB.filter((el) => el.type === SecretType.Shared).map((el) => el.id),
+            projectId,
+            actor: actor.principal.type
           },
           tx
         );
@@ -2885,7 +2898,9 @@ export const secretV2BridgeServiceFactory = ({
             ...(await secretImportVersionService.movePinsOfUpdatedSecrets(
               {
                 sourceFolderId: folderId,
-                secretIds: bulkUpdatedSecrets.filter((el) => el.type === SecretType.Shared).map((el) => el.id)
+                secretIds: bulkUpdatedSecrets.filter((el) => el.type === SecretType.Shared).map((el) => el.id),
+                projectId,
+                actor: actor.principal.type
               },
               tx
             ))
@@ -2990,7 +3005,9 @@ export const secretV2BridgeServiceFactory = ({
               ...(await secretImportVersionService.pinCreatedSecrets(
                 {
                   sourceFolder: { id: folderId, envId: folder.envId, path: folder.path },
-                  secretIds: bulkInsertedSecrets.filter((el) => el.type === SecretType.Shared).map((el) => el.id)
+                  secretIds: bulkInsertedSecrets.filter((el) => el.type === SecretType.Shared).map((el) => el.id),
+                  projectId,
+                  actor: actor.principal.type
                 },
                 tx
               ))
@@ -3171,7 +3188,11 @@ export const secretV2BridgeServiceFactory = ({
       });
       if (!providedTx || deferredPinnedImportSyncs) {
         pinnedImportIds = await secretImportVersionService.removePinsOfDeletedSecrets(
-          { secretIds: modifiedSecretsInDB.filter((el) => el.type === SecretType.Shared).map((el) => el.id) },
+          {
+            secretIds: modifiedSecretsInDB.filter((el) => el.type === SecretType.Shared).map((el) => el.id),
+            projectId,
+            actor: actor.principal.type
+          },
           tx
         );
       }

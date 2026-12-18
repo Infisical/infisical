@@ -11,6 +11,10 @@ export interface SecretApprovalMerge {
     secretApprovalRequestId: string;
     isMergedViaBypass?: boolean;
     bypassReason?: string;
+    secretImportId?: string;
+    environment?: string;
+    secretPath?: string;
+    secretKeys?: string[];
   };
 }
 
@@ -39,6 +43,7 @@ export interface SecretApprovalRequest {
     secretApprovalRequestSlug: string;
     secretApprovalRequestId: string;
     eventType: SecretApprovalEvent;
+    secretImportId?: string;
     secretKey?: string;
     secretId?: string;
     secrets?: {

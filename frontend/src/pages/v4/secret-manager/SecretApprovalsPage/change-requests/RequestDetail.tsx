@@ -65,8 +65,10 @@ export const RequestDetail = ({
   const { data: imports } = secrets.useSecretImports({
     projectId,
     environment: request?.environment ?? "",
-    path: parsePathFromReplicatedPath(request?.secretPath ?? ""),
-    enabled: Boolean(request?.isReplicated)
+    path: request?.secretImportId
+      ? request.secretPath
+      : parsePathFromReplicatedPath(request?.secretPath ?? ""),
+    enabled: Boolean(request?.isReplicated || request?.secretImportId)
   });
 
   const go = useGo();
@@ -128,10 +130,14 @@ export const RequestDetail = ({
     mergeBlocked = "Only policy bypassers can merge without approval";
   else if (isMergeable && !canMerge) mergeBlocked = mergeRoleReason;
 
+  const isImportRequest = Boolean(request.isReplicated || request.secretImportId);
   const importSource = (() => {
-    const found = request.isReplicated
+    const legacyReplicated = request.isReplicated
       ? imports?.find((entry) => request.secretPath.includes(entry.id) && entry.isReplication)
       : undefined;
+    const found = request.secretImportId
+      ? imports?.find((entry) => entry.id === request.secretImportId)
+      : legacyReplicated;
     return `${found?.importEnv?.slug ?? ""} ${found?.importPath ?? ""}`.trim();
   })();
 
@@ -157,7 +163,7 @@ export const RequestDetail = ({
       <Alert tone="ok" title="Change request merged">
         {[
           changedBy && `Merged by ${changedBy}.`,
-          request.isReplicated
+          isImportRequest
             ? `These changes were added to the secret import from ${importSource || "its source"}.`
             : "These secret changes were applied to the target environment and path."
         ]
@@ -174,7 +180,7 @@ export const RequestDetail = ({
       >
         {[
           changedBy && `Closed by ${changedBy}.`,
-          request.isReplicated
+          isImportRequest
             ? "These changes were not added to the secret import."
             : "These secret changes were not applied to the target environment and path."
         ]
@@ -336,7 +342,7 @@ export const RequestDetail = ({
                   <ChangeSummary
                     key="changes"
                     commits={request.commits}
-                    isReplicated={request.isReplicated}
+                    isReplicated={isImportRequest}
                   />,
                   { span: "half" }
                 ],

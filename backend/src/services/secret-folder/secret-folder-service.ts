@@ -697,14 +697,20 @@ export const secretFolderServiceFactory = ({
       );
 
       const pinnedImportIds = await secretImportVersionService.reconcilePinsOfSourcePaths(
-        entries.flatMap(({ newFolder, parentFolder, env, folder }) =>
-          newFolder.name === folder.name
-            ? []
-            : [
-                { envId: env.id, secretPath: path.posix.join(parentFolder.path, folder.name) },
-                { envId: env.id, secretPath: path.posix.join(parentFolder.path, newFolder.name) }
-              ]
-        ),
+        {
+          sourcePaths: entries.flatMap(({ newFolder, parentFolder, env, folder }) =>
+            newFolder.name === folder.name
+              ? []
+              : [
+                  { envId: env.id, secretPath: path.posix.join(parentFolder.path, folder.name) },
+                  { envId: env.id, secretPath: path.posix.join(parentFolder.path, newFolder.name) }
+                ]
+          ),
+          projectId,
+          actor: actor.principal.type,
+          actorId: actor.principal.id,
+          actorOrgId: actor.org.id
+        },
         tx
       );
       return { results, changedPinnedImportIds: pinnedImportIds };
@@ -878,10 +884,16 @@ export const secretFolderServiceFactory = ({
           tx
         );
         pinnedImportIds = await secretImportVersionService.reconcilePinsOfSourcePaths(
-          [
-            { envId: env.id, secretPath: oldFolderWithPath.path },
-            { envId: env.id, secretPath: newFolderWithPath.path }
-          ],
+          {
+            sourcePaths: [
+              { envId: env.id, secretPath: oldFolderWithPath.path },
+              { envId: env.id, secretPath: newFolderWithPath.path }
+            ],
+            projectId,
+            actor: actor.principal.type,
+            actorId: actor.principal.id,
+            actorOrgId: actor.org.id
+          },
           tx
         );
       }
@@ -1138,7 +1150,13 @@ export const secretFolderServiceFactory = ({
         tx
       );
       const pinnedImportIds = await secretImportVersionService.reconcilePinsOfSourcePaths(
-        [{ envId: env.id, secretPath: path.posix.join(parentFolder.path, doc.name) }],
+        {
+          sourcePaths: [{ envId: env.id, secretPath: path.posix.join(parentFolder.path, doc.name) }],
+          projectId,
+          actor: actor.principal.type,
+          actorId: actor.principal.id,
+          actorOrgId: actor.org.id
+        },
         tx
       );
       return { folder: doc, changedPinnedImportIds: pinnedImportIds };
@@ -1854,7 +1872,16 @@ export const secretFolderServiceFactory = ({
         deletedPaths.push({ envId: env.id, secretPath: path.posix.join(parentFolder.path, doc.name) });
       }
 
-      const pinnedImportIds = await secretImportVersionService.reconcilePinsOfSourcePaths(deletedPaths, tx);
+      const pinnedImportIds = await secretImportVersionService.reconcilePinsOfSourcePaths(
+        {
+          sourcePaths: deletedPaths,
+          projectId,
+          actor: actor.principal.type,
+          actorId: actor.principal.id,
+          actorOrgId: actor.org.id
+        },
+        tx
+      );
       return { deletedFolders, changedPinnedImportIds: pinnedImportIds };
     };
 
@@ -2413,10 +2440,16 @@ export const secretFolderServiceFactory = ({
       );
 
       const pinnedImportIds = await secretImportVersionService.reconcilePinsOfSourcePaths(
-        [
-          { envId: deletedRoot.envId, secretPath: sourceFolderPath },
-          { envId: destinationEnvId, secretPath: destinationFolderRoot }
-        ],
+        {
+          sourcePaths: [
+            { envId: deletedRoot.envId, secretPath: sourceFolderPath },
+            { envId: destinationEnvId, secretPath: destinationFolderRoot }
+          ],
+          projectId,
+          actor: actor.principal.type,
+          actorId: actor.principal.id,
+          actorOrgId: actor.org.id
+        },
         tx
       );
 

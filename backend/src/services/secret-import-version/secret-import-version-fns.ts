@@ -7,17 +7,20 @@ import { chunkArray, groupBy, unique } from "@app/lib/fn";
 
 import { SecretImportModifiedEventV1 } from "../secret-import/secret-import-events";
 import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "../secret/secret-fns";
+import { SecretOperations } from "../secret/secret-types";
 import {
+  ImportPinLineOp,
+  TFnApplyImportPinLines,
   TFnAssertPinnedImportNotCyclic,
+  TFnComputeImportPinDiff,
   TFnEmitPinnedImportModified,
   TFnFindPinnedImportOrThrow,
-  TFnHasPendingPinChanges,
   TFnPinSourceVersions,
   TFnReconcileImportPins,
-  TFnReconcilePinsOfImportsReadingPaths,
   TFnResolvePinnedKeyWinners,
   TFnResolveSourcePins,
   TFnToPinnedImportedSecret,
+  TImportPinLine,
   TPinnedImportedSecret,
   TPinnedSecretVersion,
   TReconcileImportPinsResult
@@ -70,7 +73,11 @@ export const resolveSourcePins = async (
     if (!current || current.version < version) newestBySecretId.set(secretId, { secretVersionId, version });
   });
 
-  return Array.from(newestBySecretId, ([secretId, { secretVersionId }]) => ({ secretId, secretVersionId }));
+  return Array.from(newestBySecretId, ([secretId, { secretVersionId, version }]) => ({
+    secretId,
+    secretVersionId,
+    version
+  }));
 };
 
 export const pinSourceVersions = async (
@@ -117,56 +124,87 @@ export const reconcileImportPins = async (
   return { upsertedCount, deletedCount: stalePinIds.length };
 };
 
-export const reconcilePinsOfImportsReadingPaths = async (
-  {
-    secretImportDAL,
-    secretImportVersionDAL,
-    secretVersionV2BridgeDAL,
-    folderDAL,
-    sourcePaths
-  }: TFnReconcilePinsOfImportsReadingPaths,
+export const toCommitOperation = (importPinLineOp: string) =>
+  importPinLineOp === ImportPinLineOp.Add ? SecretOperations.Create : (importPinLineOp as SecretOperations);
+
+export const computeImportPinDiff = async (
+  { secretVersionV2BridgeDAL, secretImportVersionDAL, secretImportId, sourceFolderId }: TFnComputeImportPinDiff,
   tx: Knex
-) => {
-  const pinnedImports = await secretImportDAL.findPinnedReadingPaths(sourcePaths, tx);
-  if (!pinnedImports.length) return [];
+): Promise<TImportPinLine[]> => {
+  const sourcePins = sourceFolderId
+    ? await resolveSourcePins({ secretVersionV2BridgeDAL, secretImportVersionDAL, sourceFolderId }, tx)
+    : [];
+  const currentPins = await secretImportVersionDAL.findPinsByImportId(secretImportId, tx);
+  const currentPinBySecretId = new Map(currentPins.map((pin) => [pin.secretId, pin]));
+  const sourceSecretIds = new Set(sourcePins.map(({ secretId }) => secretId));
 
-  await folderDAL.lockFoldersForUpdate(unique(pinnedImports.map(({ folderId }) => folderId)), tx);
-  const lockedImports = await secretImportDAL.findPinnedReadingPaths(sourcePaths, tx);
-  const sourceFolders = await folderDAL.findByManySecretPath(
-    lockedImports.map(({ importEnv, importPath }) => ({ envId: importEnv, secretPath: importPath })),
-    tx
-  );
-
-  const changedImportIds: string[] = [];
-  /* eslint-disable no-await-in-loop */
-  for (const [index, pinnedImport] of lockedImports.entries()) {
-    const sourceFolderId = sourceFolders[index]?.id;
-    if (sourceFolderId) {
-      const { upsertedCount, deletedCount } = await reconcileImportPins(
-        { secretVersionV2BridgeDAL, secretImportVersionDAL, secretImportId: pinnedImport.id, sourceFolderId },
-        tx
-      );
-      if (upsertedCount + deletedCount > 0) changedImportIds.push(pinnedImport.id);
-    } else {
-      const removedPins = await secretImportVersionDAL.delete({ secretImportId: pinnedImport.id }, tx);
-      if (removedPins.length) changedImportIds.push(pinnedImport.id);
+  const lines: TImportPinLine[] = [];
+  sourcePins.forEach(({ secretId, secretVersionId, version }) => {
+    const currentPin = currentPinBySecretId.get(secretId);
+    if (!currentPin) {
+      lines.push({
+        op: ImportPinLineOp.Add,
+        secretId,
+        fromSecretVersionId: null,
+        toSecretVersionId: secretVersionId
+      });
+    } else if (currentPin.version < version) {
+      lines.push({
+        op: ImportPinLineOp.Update,
+        secretId,
+        fromSecretVersionId: currentPin.secretVersionId,
+        toSecretVersionId: secretVersionId
+      });
     }
-  }
-  /* eslint-enable no-await-in-loop */
-  return changedImportIds;
+  });
+  currentPins.forEach(({ secretId, secretVersionId }) => {
+    if (sourceSecretIds.has(secretId)) return;
+    lines.push({
+      op: ImportPinLineOp.Delete,
+      secretId,
+      fromSecretVersionId: secretVersionId,
+      toSecretVersionId: null
+    });
+  });
+  return lines;
 };
 
-export const hasPendingPinChanges = async ({
-  secretVersionV2BridgeDAL,
-  secretImportVersionDAL,
-  secretImportId,
-  sourceFolderId
-}: TFnHasPendingPinChanges) => {
-  const sourcePins = await resolveSourcePins({ secretVersionV2BridgeDAL, secretImportVersionDAL, sourceFolderId });
-  const currentPins = await secretImportVersionDAL.find({ secretImportId });
-  if (sourcePins.length !== currentPins.length) return true;
-  const currentVersionBySecretId = new Map(currentPins.map((pin) => [pin.secretId, pin.secretVersionId]));
-  return sourcePins.some(({ secretId, secretVersionId }) => currentVersionBySecretId.get(secretId) !== secretVersionId);
+export const applyImportPinLines = async (
+  { secretImportVersionDAL, secretImportId, lines }: TFnApplyImportPinLines,
+  tx: Knex
+) => {
+  const currentPins = await secretImportVersionDAL.findPinsByImportId(secretImportId, tx);
+  const currentPinBySecretId = new Map(currentPins.map((pin) => [pin.secretId, pin]));
+
+  const pinsToUpsert: { secretImportId: string; secretVersionId: string; secretId: string }[] = [];
+  const pinIdsToDelete: string[] = [];
+  const unappliedLines: TFnApplyImportPinLines["lines"] = [];
+  lines.forEach((line) => {
+    const currentPin = currentPinBySecretId.get(line.secretId);
+    if (line.op === ImportPinLineOp.Delete) {
+      if (!currentPin) return;
+      if (currentPin.secretVersionId === line.fromSecretVersionId) pinIdsToDelete.push(currentPin.id);
+      else unappliedLines.push(line);
+      return;
+    }
+    if (!line.toSecretVersionId || line.toVersion === null) {
+      unappliedLines.push(line);
+      return;
+    }
+    if (currentPin?.secretVersionId === line.toSecretVersionId) return;
+    if (currentPin && currentPin.version > line.toVersion) {
+      unappliedLines.push(line);
+      return;
+    }
+    pinsToUpsert.push({ secretImportId, secretVersionId: line.toSecretVersionId, secretId: line.secretId });
+  });
+
+  const upsertedCount = await secretImportVersionDAL.upsertNewerPins(pinsToUpsert, tx);
+  for (const pinIds of chunkArray(pinIdsToDelete, STALE_PIN_DELETE_CHUNK_SIZE)) {
+    // eslint-disable-next-line no-await-in-loop
+    await secretImportVersionDAL.delete({ $in: { id: pinIds } }, tx);
+  }
+  return { upsertedCount, deletedCount: pinIdsToDelete.length, unappliedLines };
 };
 
 export const findPinnedImportOrThrow = async (
