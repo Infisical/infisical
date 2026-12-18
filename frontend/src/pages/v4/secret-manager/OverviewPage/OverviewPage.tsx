@@ -592,6 +592,7 @@ const OverviewPageContent = () => {
             (entry) =>
               !entry.isReserved &&
               (Boolean(entry.isReplication) ||
+                Boolean(entry.hasNestedImports) ||
                 (Boolean(entry.importEnv.projectId) && entry.importEnv.projectId !== projectId))
           )
           .map((entry) => entry.environment ?? "")
@@ -1420,7 +1421,7 @@ const OverviewPageContent = () => {
   // A replication import's secrets live in its reserved folder and only arrive there once the change request that
   // copies them is approved, so they come from the imported secrets endpoint rather than the source folder.
   const readsSourceScope = (entry: Of<"import">) =>
-    entry.source.project === projectId && !entry.replicated;
+    entry.source.project === projectId && !entry.replicated && !entry.hasNestedImports;
   const sourceSecrets = (entry: Of<"import">) => {
     if (readsSourceScope(entry))
       return resources.filter(

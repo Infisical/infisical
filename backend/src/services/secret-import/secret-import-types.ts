@@ -96,10 +96,17 @@ export type TPinnedSecretList = {
   secretPath: string;
 };
 
+export type TDirectImportPinSlot = {
+  sourceFolderId: string;
+  secrets: TSecretImportSecretsV2["secrets"];
+  secretPath: string;
+};
+
 export type TFnAddPinnedImportSecrets = {
   processedImports: TSecretImportSecretsV2[];
   rootSecretImports: Pick<TSecretImports, "id" | "position">[];
   folderIds?: string[];
+  directImportPinSlots: TDirectImportPinSlot[];
   secretImportVersionService: Pick<TSecretImportVersionServiceFactory, "getSecretsFromPinnedImports">;
 } & Omit<TGetSecretsFromPinnedImportsDTO, "folderIds">;
 

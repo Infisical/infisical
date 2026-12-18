@@ -53,7 +53,8 @@ folder.
   one), and it is the only thing that moves pins for writers that are not hooked (change request merge, rotation, honey tokens, moves, reference
   rewrites, point-in-time rollback, and a new secret reaching a chained import).
 - **API reads serve pins through `fnSecretsV2FromImports`**, which calls `getSecretsFromPinnedImports` when it is given
-  `secretImportVersionService` and the `folderIds` being read. The import queries keep filtering
+  `secretImportVersionService` and the `folderIds` being read. It also serves the pins of every same-project folder
+  the read reaches through direct imports, at any depth. The import queries keep filtering
   `isReplication = false`, so a caller that does not pass the service gets no pinned secrets: `secretV2BridgeService`
   (`getSecrets`, `getSecretByName`) and `secretImportService.getRawSecretsFromImports` pass it, integrations, secret
   syncs and Relative-mode reference expansion (`createFetchFolderSecretsWithImports`) don't yet. Only code that runs

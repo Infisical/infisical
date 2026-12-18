@@ -403,4 +403,134 @@ describe("fnSecretsV2FromImports with pinned imports", () => {
     expect(imports.map(({ id }) => id)).toEqual(["import"]);
     expect(imports[0].secrets.map((s) => s.key)).toEqual(["A", "B"]);
   });
+
+  describe("in a chain of direct imports", () => {
+    type ChainFolder = { id: string; keys: string[]; imports?: { path: string; projectId?: string }[] };
+
+    const directImport = (folderId: string, importPath: string, projectId?: string) =>
+      ({
+        ...makeArgs().args.secretImports[0],
+        id: `import-of-${importPath}`,
+        folderId,
+        importPath,
+        importEnv: { id: "env", slug: "dev", name: "Development", projectId }
+      }) as Args["secretImports"][number];
+
+    const makeChainArgs = (folders: Record<string, ChainFolder>) => {
+      const { args } = makeArgs();
+      const folderByPath = (path: string) => folders[path];
+      const folderPathById = new Map(Object.entries(folders).map(([path, { id }]) => [id, path]));
+      args.folderDAL.findByManySecretPath = vi.fn(async (paths: { envId: string; secretPath: string }[]) =>
+        paths.map(({ envId, secretPath }) =>
+          folderByPath(secretPath) ? { id: folderByPath(secretPath).id, envId, path: secretPath } : undefined
+        )
+      ) as unknown as Args["folderDAL"]["findByManySecretPath"];
+      args.secretDAL.find = vi.fn(async (filter: { $in: { folderId: string[] } }) =>
+        filter.$in.folderId.flatMap((folderId) =>
+          folderByPath(folderPathById.get(folderId) ?? "").keys.map((key) => ({
+            id: key,
+            key,
+            version: 1,
+            type: "shared",
+            folderId,
+            encryptedValue: Buffer.from(`value-${key}`),
+            encryptedComment: null,
+            tags: [],
+            secretMetadata: []
+          }))
+        )
+      ) as unknown as Args["secretDAL"]["find"];
+      args.secretImportDAL.findByFolderIds = vi.fn(async (folderIds: string[]) =>
+        folderIds.flatMap((folderId) =>
+          (folderByPath(folderPathById.get(folderId) ?? "")?.imports ?? []).map(({ path, projectId }) =>
+            directImport(folderId, path, projectId)
+          )
+        )
+      ) as unknown as Args["secretImportDAL"]["findByFolderIds"];
+      return args;
+    };
+
+    const chain = {
+      "/shared": { id: "shared-folder", keys: ["A", "B"], imports: [{ path: "/deep" }] },
+      "/deep": { id: "deep-folder", keys: ["D"] }
+    };
+    const readScope = new Map([["root-folder", { environment: "dev", secretPath: "/app" }]]);
+
+    it("adds the pinned secrets of a folder two direct imports down to the root import", async () => {
+      const args = makeChainArgs(chain);
+      const secretImportVersionService = pinnedService({
+        "deep-folder": [pinnedImport("pinned-in-deep", "deep-folder", 1, ["C"])]
+      });
+
+      const imports = await fnSecretsV2FromImports({
+        ...args,
+        secretImportVersionService,
+        folderIds: ["root-folder"],
+        importAccessScopeByFolderId: readScope
+      });
+
+      expect(imports.map(({ id }) => id)).toEqual(["import"]);
+      expect(imports[0].secrets.map((s) => s.key)).toEqual(["A", "B", "D", "C"]);
+      expect(imports[0].secrets[3]).toMatchObject({ secretValue: "pinned-C", secretPath: "/app" });
+      expect(secretImportVersionService.getSecretsFromPinnedImports).toHaveBeenCalledTimes(1);
+      expect(secretImportVersionService.getSecretsFromPinnedImports).toHaveBeenCalledWith(
+        expect.objectContaining({ folderIds: ["root-folder", "shared-folder", "deep-folder"] })
+      );
+    });
+
+    it("returns the secrets of a third level of direct imports", async () => {
+      const args = makeChainArgs({
+        ...chain,
+        "/deep": { id: "deep-folder", keys: ["D"], imports: [{ path: "/deepest" }] },
+        "/deepest": { id: "deepest-folder", keys: ["E"] }
+      });
+
+      const imports = await fnSecretsV2FromImports({ ...args, folderIds: ["root-folder"] });
+
+      expect(imports[0].secrets.map((s) => s.key)).toEqual(["A", "B", "D", "E"]);
+    });
+
+    it("does not read the pins of a folder another project shares", async () => {
+      const args = makeChainArgs({
+        ...chain,
+        "/shared": { id: "shared-folder", keys: ["A", "B"], imports: [{ path: "/deep", projectId: "other-project" }] }
+      });
+      const secretImportVersionService = pinnedService({
+        "deep-folder": [pinnedImport("pinned-in-deep", "deep-folder", 1, ["C"])]
+      });
+
+      const imports = await fnSecretsV2FromImports({
+        ...args,
+        projectId: "project",
+        secretImportVersionService,
+        folderIds: ["root-folder"]
+      });
+
+      expect(secretImportVersionService.getSecretsFromPinnedImports).toHaveBeenCalledWith(
+        expect.objectContaining({ folderIds: ["root-folder", "shared-folder"] })
+      );
+      expect(imports[0].secrets.map((s) => s.key)).toEqual(["A", "B"]);
+    });
+
+    it("adds the secrets of an import that is not pinned in the chain of that pinned import", async () => {
+      const args = makeChainArgs({ ...chain, "/extra": { id: "extra-folder", keys: ["X"] } });
+      const secretImportVersionService = pinnedService(
+        { "deep-folder": [pinnedImport("pinned-in-deep", "deep-folder", 1, ["C"])] },
+        { "source-of-pinned-in-deep": [directImport("source-of-pinned-in-deep", "/extra")] as UnpinnedImports[string] }
+      );
+
+      const imports = await fnSecretsV2FromImports({
+        ...args,
+        secretImportVersionService,
+        folderIds: ["root-folder"],
+        importAccessScopeByFolderId: readScope
+      });
+
+      expect(imports[0].secrets.map((s) => s.key)).toEqual(["A", "B", "D", "C", "X"]);
+      expect(imports[0].secrets[4]).toMatchObject({ secretPath: "/app" });
+      expect(secretImportVersionService.findUnpinnedImportsInPinnedChains).toHaveBeenCalledWith([
+        "source-of-pinned-in-deep"
+      ]);
+    });
+  });
 });

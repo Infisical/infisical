@@ -281,6 +281,64 @@ func TestPinnedImport_Read(t *testing.T) {
 			[]importedGroup{{Env: "staging", Path: "/", Secrets: map[string]string{"STAGING_KEY": "stage-value", "PROD_KEY": "prod-value"}}},
 			importedSecrets(t, tn.Admin, proj, "dev", "/"))
 	})
+
+	t.Run("should return the pinned secrets of a folder that is imported directly", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
+		secretmanager.CreateSecret(t, proj, "dev", "DEV_KEY", "dev-value")
+		createPinnedImport(t, proj, "staging", devRoot)
+
+		// Action
+		secretmanager.CreateImport(t, proj, "prod", stagingRoot)
+
+		// Assert
+		require.Equal(t,
+			[]importedGroup{{Env: "staging", Path: "/", Secrets: map[string]string{"DEV_KEY": "dev-value"}}},
+			importedSecrets(t, tn.Admin, proj, "prod", "/"))
+	})
+
+	t.Run("should return the pinned secrets of a folder two direct imports away", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
+		secretmanager.CreateSecret(t, proj, "dev", "DEV_KEY", "dev-value")
+		secretmanager.CreateFolder(t, proj, "staging", stagingApp.Path)
+		secretmanager.CreateImport(t, proj, "staging", devRoot, secretmanager.IntoPath(stagingApp.Path), secretmanager.Replicated())
+		secretmanager.CreateImport(t, proj, "staging", stagingApp)
+
+		// Action
+		secretmanager.CreateImport(t, proj, "prod", stagingRoot)
+
+		// Assert
+		require.Equal(t,
+			[]importedGroup{{Env: "staging", Path: "/", Secrets: map[string]string{"DEV_KEY": "dev-value"}}},
+			importedSecrets(t, tn.Admin, proj, "prod", "/"))
+	})
+
+	t.Run("should return the secrets of a folder three direct imports away", func(t *testing.T) {
+		t.Parallel()
+
+		// Setup
+		tn := h.NewTenant(t)
+		proj := fixture.NewProject(t, tn, fixture.WithProjectType("secret-manager"))
+		secretmanager.CreateSecret(t, proj, "dev", "DEV_KEY", "dev-value")
+		secretmanager.CreateFolder(t, proj, "staging", stagingApp.Path)
+		secretmanager.CreateImport(t, proj, "staging", devRoot, secretmanager.IntoPath(stagingApp.Path))
+		secretmanager.CreateImport(t, proj, "staging", stagingApp)
+
+		// Action
+		secretmanager.CreateImport(t, proj, "prod", stagingRoot)
+
+		// Assert
+		require.Equal(t,
+			[]importedGroup{{Env: "staging", Path: "/", Secrets: map[string]string{"DEV_KEY": "dev-value"}}},
+			importedSecrets(t, tn.Admin, proj, "prod", "/"))
+	})
 }
 
 // pinInto asks for a pinned import of from in env's root folder as actor. The API takes the request through the

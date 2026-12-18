@@ -20,6 +20,7 @@ import { INFISICAL_SECRET_VALUE_HIDDEN_MASK } from "../secret/secret-fns";
 import { PersonalOverridesBehavior, SecretsOrderBy } from "../secret/secret-types";
 import { TSecretImportDALFactory } from "./secret-import-dal";
 import {
+  TDirectImportPinSlot,
   TFnAddPinnedImportSecrets,
   TFnAddUnpinnedImportSecretsInPinnedChains,
   TPinnedSecretList
@@ -319,6 +320,7 @@ const addPinnedImportSecrets = async ({
   processedImports,
   rootSecretImports,
   folderIds,
+  directImportPinSlots,
   secretImportVersionService,
   importAccessScopeByFolderId,
   ...pinnedReadOptions
@@ -326,27 +328,19 @@ const addPinnedImportSecrets = async ({
   const readFolderIds = new Set(folderIds);
   const getReadSecretPath = (importFolderId: string) =>
     importAccessScopeByFolderId?.get(importFolderId)?.secretPath ?? "";
-  const directImportsBySourceFolderId = groupBy(
-    processedImports.filter(({ crossProjectImport, folderId }) => !crossProjectImport && folderId),
-    (directImport) => directImport.folderId as string
-  );
+  const pinSlotsBySourceFolderId = groupBy(directImportPinSlots, (slot) => slot.sourceFolderId);
   const pinnedImports = await secretImportVersionService.getSecretsFromPinnedImports({
     ...pinnedReadOptions,
     importAccessScopeByFolderId,
-    folderIds: unique([...readFolderIds, ...Object.keys(directImportsBySourceFolderId)])
+    folderIds: unique([...readFolderIds, ...Object.keys(pinSlotsBySourceFolderId)])
   });
 
   const positionByImportId = new Map(rootSecretImports.map(({ id, position }) => [id, position]));
   const pinnedSecretLists: TPinnedSecretList[] = [];
   pinnedImports.forEach(({ position, ...pinnedImport }) => {
-    directImportsBySourceFolderId[pinnedImport.importFolderId]?.forEach((directImport) => {
-      const secretPath = getReadSecretPath(directImport.importFolderId);
-      directImport.secrets.push(...pinnedImport.secrets.map((pinnedSecret) => ({ ...pinnedSecret, secretPath })));
-      pinnedSecretLists.push({
-        pinnedSourceFolderId: pinnedImport.folderId,
-        secrets: directImport.secrets,
-        secretPath
-      });
+    pinSlotsBySourceFolderId[pinnedImport.importFolderId]?.forEach(({ secrets, secretPath }) => {
+      secrets.push(...pinnedImport.secrets.map((pinnedSecret) => ({ ...pinnedSecret, secretPath })));
+      pinnedSecretLists.push({ pinnedSourceFolderId: pinnedImport.folderId, secrets, secretPath });
     });
     if (readFolderIds.has(pinnedImport.importFolderId)) {
       positionByImportId.set(pinnedImport.id, position);
@@ -466,14 +460,12 @@ export const fnSecretsV2FromImports = async ({
   const stack: {
     secretImports: typeof rootSecretImports;
     depth: number;
-    parentImportedSecrets: (TSecretsV2 & {
-      secretValueHidden: boolean;
-      secretTags: { slug: string; name: string; id: string; color?: string | null }[];
-    })[];
+    rootImportedSecrets?: TSecretImportSecretsV2["secrets"];
     inheritedSecretPath?: string;
-  }[] = [{ secretImports: rootSecretImports, depth: 0, parentImportedSecrets: [] }];
+  }[] = [{ secretImports: rootSecretImports, depth: 0 }];
 
   const processedImports: TSecretImportSecretsV2[] = [];
+  const directImportPinSlots: TDirectImportPinSlot[] = [];
 
   // `find` returns `projectId` and `findByFolderIds` does not. Imports never read it, so a common
   // base type without it lets either result be assigned without unsafe casts.
@@ -481,7 +473,7 @@ export const fnSecretsV2FromImports = async ({
 
   while (stack.length) {
     throwIfClientDisconnected(abortSignal);
-    const { secretImports, depth, parentImportedSecrets, inheritedSecretPath } = stack.pop()!;
+    const { secretImports, depth, rootImportedSecrets, inheritedSecretPath } = stack.pop()!;
 
     if (depth > LEVEL_BREAK) continue;
     const sanitizedImports = secretImports.filter(
@@ -606,7 +598,6 @@ export const fnSecretsV2FromImports = async ({
     const deeperImports = await secretImportDAL.findByFolderIds(importedFolderIds);
     const deeperImportsGroupByFolderId = groupBy(deeperImports, (i) => i.folderId);
 
-    const isFirstIteration = !processedImports.length;
     processedBatchImports.forEach(({ importPath, importEnv, id, folderId, isReserved, replicationImportId }, i) => {
       const sourceImportFolder = importedFolderGroupBySourceImport[`${importEnv.id}-${importPath}`]?.[0];
 
@@ -616,6 +607,7 @@ export const fnSecretsV2FromImports = async ({
         isCrossProject && importAccessScopeByFolderId?.get(folderId)
           ? importAccessScopeByFolderId.get(folderId)!
           : { environment: importEnv.slug, secretPath: importPath };
+      const readSecretPath = importAccessScopeByFolderId?.get(folderId)?.secretPath ?? inheritedSecretPath ?? "";
 
       // Skip cross-project imports that have no corresponding ProjectFolderGrant
       if (isCrossProject && !grantedFolderIds.has(sourceImportFolder?.id || "")) {
@@ -650,10 +642,12 @@ export const fnSecretsV2FromImports = async ({
           secretTags: item.tags,
           secretComment: activeDecryptor(item.encryptedComment),
           environment: importEnv.slug,
-          secretPath: importAccessScopeByFolderId?.get(folderId)?.secretPath ?? inheritedSecretPath ?? "",
+          secretPath: readSecretPath,
           workspace: "", // This field should not be used, it's only here to keep the older Python SDK versions backwards compatible with the new Postgres backend.
           _id: item.id // The old Python SDK depends on the _id field being returned. We return this to keep the older Python SDK versions backwards compatible with the new Postgres backend.
         }));
+
+      const targetSecrets = rootImportedSecrets ?? secretsWithDuplicate;
 
       if (!isCrossProject && deeperImportsGroupByFolderId?.[sourceImportFolder?.id || ""]) {
         const deeperImportsForFolder = deeperImportsGroupByFolderId[sourceImportFolder?.id || ""];
@@ -663,13 +657,21 @@ export const fnSecretsV2FromImports = async ({
           stack.push({
             secretImports: deeperImportsForFolder,
             depth: depth + 1,
-            parentImportedSecrets: secretsWithDuplicate,
+            rootImportedSecrets: targetSecrets,
             inheritedSecretPath: resolvedSecretPath
           });
         }
       }
 
-      if (isFirstIteration) {
+      if (secretImportVersionService && !isCrossProject && sourceImportFolder?.id) {
+        directImportPinSlots.push({
+          sourceFolderId: sourceImportFolder.id,
+          secrets: targetSecrets,
+          secretPath: readSecretPath
+        });
+      }
+
+      if (!rootImportedSecrets) {
         processedImports.push({
           secretPath: importPath,
           environment: importEnv.slug,
@@ -685,7 +687,7 @@ export const fnSecretsV2FromImports = async ({
           crossProjectImport: isCrossProject
         });
       } else {
-        parentImportedSecrets.push(...secretsWithDuplicate);
+        rootImportedSecrets.push(...secretsWithDuplicate);
       }
     });
   }
@@ -695,6 +697,7 @@ export const fnSecretsV2FromImports = async ({
       processedImports,
       rootSecretImports,
       folderIds,
+      directImportPinSlots,
       secretImportVersionService,
       decryptor,
       viewSecretValue,
