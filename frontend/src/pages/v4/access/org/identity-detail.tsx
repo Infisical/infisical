@@ -224,11 +224,11 @@ const IdentityHeaderActions = ({
         <DropdownMenuItem
           onSelect={async () => {
             if (await copyText(identity.id))
-              toast({ tone: "neutral", title: "Machine identity ID copied to clipboard" });
+              toast({ tone: "neutral", title: "Machine ID copied to clipboard" });
           }}
         >
           <Icon name="copy" />
-          Copy machine identity ID
+          Copy machine ID
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -418,11 +418,11 @@ export const OrgIdentityDetail = () => {
                 items={[
                   ["Name", identity.name],
                   [
-                    "Machine identity ID",
+                    "Machine ID",
                     <TruncatedValue
                       key="id"
                       value={identity.id}
-                      copyLabel="Copy machine identity ID to clipboard"
+                      copyLabel="Copy machine ID to clipboard"
                     />
                   ],
                   [

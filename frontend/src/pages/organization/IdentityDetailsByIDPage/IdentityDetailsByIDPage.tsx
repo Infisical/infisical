@@ -126,12 +126,12 @@ const Page = () => {
                   onClick={async () => {
                     if (!(await copyToClipboardOrNotify(data.identity.id))) return;
                     createNotification({
-                      text: "Machine identity ID copied to clipboard",
+                      text: "Machine ID copied to clipboard",
                       type: "info"
                     });
                   }}
                 >
-                  Copy Machine Identity ID
+                  Copy Machine ID
                 </DropdownMenuItem>
                 <OrgPermissionCan
                   I={OrgPermissionActions.Delete}

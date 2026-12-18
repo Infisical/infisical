@@ -89,7 +89,7 @@ export const IdentityDetailsSection = ({
             <DetailValue>{data.identity.name}</DetailValue>
           </Detail>
           <Detail>
-            <DetailLabel>Machine identity ID</DetailLabel>
+            <DetailLabel>Machine ID</DetailLabel>
             <DetailValue className="flex items-center gap-x-1">
               {data.identity.id}
               <Tooltip hoverable delayDuration={50}>
@@ -106,7 +106,7 @@ export const IdentityDetailsSection = ({
                     {isCopyingId ? <CheckIcon /> : <ClipboardListIcon className="text-label" />}
                   </IconButton>
                 </TooltipTrigger>
-                <TooltipContent>Copy machine identity ID to clipboard</TooltipContent>
+                <TooltipContent>Copy machine ID to clipboard</TooltipContent>
               </Tooltip>
             </DetailValue>
           </Detail>
