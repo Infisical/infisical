@@ -8,11 +8,13 @@ import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { SecretInput } from "@infisical/cipher/ui/secret-input";
 import { SettingsCard } from "@infisical/cipher/ui/settings-card";
 import { Switch } from "@infisical/cipher/ui/switch";
+import { Tooltip } from "@infisical/cipher/ui/tooltip";
 
 import { PageTitle } from "@app/components/PageTitle";
 import type { AdminIntegrationsConfig } from "@app/hooks/api/admin/types";
 
 import { failed, toast } from "../../access/toast";
+import { copyText } from "../../clipboard";
 import { ProviderLabel } from "../../components/provider-label";
 import { useV4Adapter } from "../../data/adapters";
 
@@ -98,6 +100,33 @@ const MICROSOFT_TEAMS = {
 const changed = <T extends Record<string, string | boolean>>(draft: T, saved: T) =>
   Object.keys(draft).some((key) => draft[key] !== saved[key]);
 
+const CopyField = ({ label, value }: { label: string; value: string }) => (
+  <Field label={label}>
+    <Input
+      mono
+      readOnly
+      value={value}
+      trailing={
+        <Tooltip content={`Copy ${label}`} side="top">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            icon="copy"
+            iconOnly
+            onClick={async () => {
+              if (await copyText(value))
+                toast({ tone: "neutral", title: `${label} copied to clipboard` });
+            }}
+          >
+            {`Copy ${label}`}
+          </Button>
+        </Tooltip>
+      }
+    />
+  </Field>
+);
+
 const SlackSettings = ({ config }: { config: AdminIntegrationsConfig["slack"] }) => {
   const updateServerConfig = useV4Adapter("admin").useUpdateServerConfig();
   const [saved, setSaved] = useState(config);
@@ -160,10 +189,12 @@ const SlackSettings = ({ config }: { config: AdminIntegrationsConfig["slack"] })
         <Switch
           layout="row"
           label="Slash commands"
-          description={`Turn on once your Slack app has the /infisical command with Request URL ${slackCommandsUrl()}, the commands bot scope, and the Options Load URL ${slackInteractivityUrl()}. Slack installs fail while the app lacks the commands scope. Needs the signing secret.`}
+          description="Lets members run /infisical in Slack. Add the command, the commands bot scope and these URLs to your Slack app first, or new Slack installs fail."
           checked={draft.commandsEnabled}
           onCheckedChange={(commandsEnabled) => setDraft({ ...draft, commandsEnabled })}
         />
+        <CopyField label="Command Request URL" value={slackCommandsUrl()} />
+        <CopyField label="Options Load URL" value={slackInteractivityUrl()} />
       </Stack>
     </SettingsCard>
   );

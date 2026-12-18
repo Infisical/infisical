@@ -15,6 +15,7 @@ import {
   AlertDescription,
   AlertTitle,
   Button,
+  CopyButton,
   Field,
   FieldContent,
   FieldDescription,
@@ -22,6 +23,9 @@ import {
   FieldLabel,
   FieldTitle,
   Input,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
   SecretInput,
   Toggle
 } from "@app/components/v3";
@@ -249,12 +253,8 @@ export const SlackIntegrationForm = ({ adminIntegrationsConfig }: Props) => {
                     <FieldContent>
                       <FieldTitle>Slash Commands</FieldTitle>
                       <FieldDescription>
-                        Turn on once your Slack app has the /infisical command with Request URL{" "}
-                        <span className="break-all">{getSlackCommandsUrl()}</span>, the commands bot
-                        scope, and the Options Load URL{" "}
-                        <span className="break-all">{getSlackInteractivityUrl()}</span>. Slack
-                        installs fail while the app lacks the commands scope. Needs the signing
-                        secret.
+                        Lets members run /infisical in Slack. Add the command, the commands bot
+                        scope and these URLs to your Slack app first, or new Slack installs fail.
                       </FieldDescription>
                     </FieldContent>
                     <Toggle
@@ -267,6 +267,34 @@ export const SlackIntegrationForm = ({ adminIntegrationsConfig }: Props) => {
                   </Field>
                 )}
               />
+              <Field className="max-w-lg">
+                <FieldLabel htmlFor="slack-commands-url">Command Request URL</FieldLabel>
+                <InputGroup>
+                  <InputGroupInput id="slack-commands-url" value={getSlackCommandsUrl()} readOnly />
+                  <InputGroupAddon align="inline-end">
+                    <CopyButton
+                      value={getSlackCommandsUrl()}
+                      ariaLabel="Copy Command Request URL"
+                    />
+                  </InputGroupAddon>
+                </InputGroup>
+              </Field>
+              <Field className="max-w-lg">
+                <FieldLabel htmlFor="slack-options-load-url">Options Load URL</FieldLabel>
+                <InputGroup>
+                  <InputGroupInput
+                    id="slack-options-load-url"
+                    value={getSlackInteractivityUrl()}
+                    readOnly
+                  />
+                  <InputGroupAddon align="inline-end">
+                    <CopyButton
+                      value={getSlackInteractivityUrl()}
+                      ariaLabel="Copy Options Load URL"
+                    />
+                  </InputGroupAddon>
+                </InputGroup>
+              </Field>
               <div>
                 <Button
                   variant="neutral"
