@@ -35,16 +35,16 @@ func NewClient(baseURL string, opts ...api.ClientOption) (*api.ClientWithRespons
 	return c, nil
 }
 
-// ForwardedFor gives a caller its own rate-limit bucket.
+// ForwardedFor gives a caller its own source address.
 //
-// Only three rate limits are entitlements (read, write, secrets); auth, invite, MFA,
-// identity-creation and project-creation are hardcoded and keyed on req.realIp. A
-// suite running in parallel shares one source address and burns through
-// authRateLimit's 60 per minute in seconds.
+// The suites run with rate limiting off (RATE_LIMIT_ENABLED in infisical.go), except
+// suitesisolated/ratelimits. There, calls that carry no token (sign-up, login) are
+// counted per req.realIp, so a suite running in parallel from one address would burn
+// through authRateLimit's 60 per minute in seconds.
 //
 // Absent TRUSTED_PROXY_CIDRS, fastifyIp runs in legacy mode where the first matching
 // forwarded header wins verbatim, so a per-tenant address gives each tenant its own
-// bucket and the headroom scales with parallelism instead of being a fixed ceiling.
+// count and the headroom scales with parallelism instead of being a fixed ceiling.
 //
 // This is the one place the harness leans on a behaviour a reimplementation might not
 // share. If it stops being honoured the limits collapse back to per-process, which is

@@ -18,8 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// sourceIP is a fresh rate-limit bucket. Invites go through smtpRateLimit (two per
-// forty seconds per address), so every invite a test sends needs its own.
+// sourceIP is a fresh source address.
 func sourceIP() string {
 	b := make([]byte, 3)
 	_, _ = rand.Read(b)

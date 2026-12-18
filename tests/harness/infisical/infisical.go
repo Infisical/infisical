@@ -121,6 +121,9 @@ func (m *module) Start(ctx context.Context, d infra.Deps) (infra.Handle, error) 
 		"PORT":              fmt.Sprint(port),
 		"NODE_ENV":          "production",
 		"TELEMETRY_ENABLED": "false",
+		// The suites create tenants, users and invites far faster than any rate limit allows.
+		// suitesisolated/ratelimits turns it back on to test the limits themselves.
+		"RATE_LIMIT_ENABLED": "false",
 		// Serve every route and every field at /api/docs/json. The suite generates
 		// every call it makes and has no hand-written client to fall back on, so a
 		// route missing from the spec is a route no test can reach.

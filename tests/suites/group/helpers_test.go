@@ -48,7 +48,7 @@ func jsonBody(t *testing.T, v any) *bytes.Reader {
 	return bytes.NewReader(raw)
 }
 
-// sourceIP is a fresh rate-limit bucket, for calls that go through smtpRateLimit.
+// sourceIP is a fresh source address.
 func sourceIP() string {
 	b := make([]byte, 3)
 	_, _ = rand.Read(b)
