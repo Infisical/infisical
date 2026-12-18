@@ -36,6 +36,7 @@ import {
   TApprovalRequestStore,
   TApprovalRequestView,
   TApprovalsLegacyPorts,
+  TApprovalSlackMessageStore,
   TApprovalsStores,
   TApprovalType,
   TAutoApprovalConfigStore,
@@ -51,6 +52,7 @@ export type TApprovalsPoolStores = {
   autoApprovalConfigStore: TAutoApprovalConfigStore;
   delegatedApprovalPolicyStore: TDelegatedApprovalPolicyStore;
   delegatedApprovalRequestStore: TDelegatedApprovalRequestStore;
+  approvalSlackMessageStore: TApprovalSlackMessageStore;
 };
 
 export type TApprovalsServiceDeps = {

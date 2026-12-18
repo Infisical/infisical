@@ -15,6 +15,7 @@ import type { TSlackPayload } from "@app/lib/slack/slack-webhook";
 import { ApprovalGrant, TApprovalGrantRecord } from "../models/approval-grant";
 import { ApprovalPolicy, TApprovalPolicyRecord } from "../models/approval-policy";
 import { ApprovalRequest, TApprovalRequestRecord } from "../models/approval-request";
+import { ApprovalSlackMessage } from "../models/approval-slack-message";
 import { AutoApprovalConfig, TAutoApprovalConfigRecord } from "../models/auto-approval-config";
 import { TDelegatedApprovalProviderDetails } from "../models/delegated-approval-details";
 import { DelegatedApprovalPolicy } from "../models/delegated-approval-policy";
@@ -227,6 +228,18 @@ export type TDelegatedApprovalRequestStore = {
   countCallbackAttempt(id: string): Promise<DelegatedApprovalRequest | null>;
 };
 
+// Owns approval_request_slack_messages.
+export type TApprovalSlackMessageStore = {
+  create(message: ApprovalSlackMessage): Promise<void>;
+  findById(id: string, options?: TReadOptions): Promise<ApprovalSlackMessage | null>;
+  // Oldest first. The close rewrite passes the primary, since a close can be handled moments after a DM is stored.
+  listByRequestIds(
+    input: { orgId: string; approvalRequestIds: string[] },
+    options?: TReadOptions
+  ): Promise<ApprovalSlackMessage[]>;
+  deleteById(id: string): Promise<void>;
+};
+
 export type TApprovalsStores = {
   approvalPolicyStore: TApprovalPolicyStore;
   approvalRequestStore: TApprovalRequestStore;
@@ -234,6 +247,7 @@ export type TApprovalsStores = {
   autoApprovalConfigStore: TAutoApprovalConfigStore;
   delegatedApprovalPolicyStore: TDelegatedApprovalPolicyStore;
   delegatedApprovalRequestStore: TDelegatedApprovalRequestStore;
+  approvalSlackMessageStore: TApprovalSlackMessageStore;
   locks: TApprovalsLocks;
 };
 

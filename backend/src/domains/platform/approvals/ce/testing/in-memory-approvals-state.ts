@@ -1,6 +1,7 @@
 import { TApprovalGrantRecord } from "../models/approval-grant";
 import { TApprovalPolicyRecord } from "../models/approval-policy";
 import { TApprovalRequestRecord } from "../models/approval-request";
+import { TApprovalSlackMessageRecord } from "../models/approval-slack-message";
 import { TAutoApprovalConfigRecord } from "../models/auto-approval-config";
 import { TDelegatedApprovalPolicyRecord } from "../models/delegated-approval-policy";
 import { TDelegatedApprovalRequestRecord } from "../models/delegated-approval-request";
@@ -12,6 +13,7 @@ type TRows = {
   autoApprovalConfigs: Map<string, TAutoApprovalConfigRecord>;
   delegatedPolicies: Map<string, TDelegatedApprovalPolicyRecord>;
   delegatedRequests: Map<string, TDelegatedApprovalRequestRecord>;
+  slackMessages: Map<string, TApprovalSlackMessageRecord & { seq: number }>;
   seq: number;
 };
 
@@ -22,6 +24,7 @@ const emptyRows = (): TRows => ({
   autoApprovalConfigs: new Map(),
   delegatedPolicies: new Map(),
   delegatedRequests: new Map(),
+  slackMessages: new Map(),
   seq: 0
 });
 

@@ -5,6 +5,7 @@ import { RuleViolationError, StateConflictError } from "@app/domains/lib/errors"
 import { ApprovalGrant } from "../models/approval-grant";
 import { ApproverIdentity } from "../models/approver-identity";
 import { ApprovalRequestGrantStatus, ApprovalRequestStatus, AutoApprovalBuiltInSubject } from "../models/enums";
+import { describeApprovalSlackMessageStoreContract } from "./approval-slack-message-store-contract";
 import { ApprovalsSeeder, step, userApprover } from "./approvals-fixture";
 import { describeDelegatedApprovalStoreContract } from "./delegated-approval-store-contract";
 import { InMemoryApprovalsStores } from "./in-memory-approvals-stores";
@@ -182,6 +183,22 @@ describeDelegatedApprovalStoreContract("InMemoryDelegatedApprovalStores", async 
     newApprovalRequest: async () => {
       const request = await seed.request(await seed.policy());
       return { id: request.id, organizationId: request.organizationId, projectId: request.projectId };
+    }
+  };
+});
+
+describeApprovalSlackMessageStoreContract("InMemoryApprovalSlackMessageStore", async () => {
+  const { stores, seed } = setup();
+  return {
+    store: stores.approvalSlackMessageStore,
+    newApprovalRequest: async () => {
+      const request = await seed.request(await seed.policy());
+      return {
+        id: request.id,
+        organizationId: request.organizationId,
+        userId: randomUUID(),
+        workflowIntegrationId: randomUUID()
+      };
     }
   };
 });

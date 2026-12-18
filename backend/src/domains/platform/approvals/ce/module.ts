@@ -17,6 +17,7 @@ import { serviceNowProvider } from "./clients/servicenow/servicenow-fns";
 import { ApprovalGrantStore } from "./data-access/approval-grant-store";
 import { ApprovalPolicyStore } from "./data-access/approval-policy-store";
 import { ApprovalRequestStore } from "./data-access/approval-request-store";
+import { ApprovalSlackMessageStore } from "./data-access/approval-slack-message-store";
 import { PostgresApprovalsLocks } from "./data-access/approvals-locks";
 import { AutoApprovalConfigStore } from "./data-access/auto-approval-config-store";
 import { DelegatedApprovalPolicyStore } from "./data-access/delegated-approval-policy-store";
@@ -180,6 +181,7 @@ const buildStoreAccess = (db: TDbClient) => ({
       autoApprovalConfigStore: new AutoApprovalConfigStore(connection),
       delegatedApprovalPolicyStore: new DelegatedApprovalPolicyStore(connection),
       delegatedApprovalRequestStore: new DelegatedApprovalRequestStore(connection),
+      approvalSlackMessageStore: new ApprovalSlackMessageStore(connection),
       locks: new PostgresApprovalsLocks(trx, locks)
     };
   }),
@@ -189,7 +191,8 @@ const buildStoreAccess = (db: TDbClient) => ({
     approvalGrantStore: new ApprovalGrantStore(poolStoreConnection(db)),
     autoApprovalConfigStore: new AutoApprovalConfigStore(poolStoreConnection(db)),
     delegatedApprovalPolicyStore: new DelegatedApprovalPolicyStore(poolStoreConnection(db)),
-    delegatedApprovalRequestStore: new DelegatedApprovalRequestStore(poolStoreConnection(db))
+    delegatedApprovalRequestStore: new DelegatedApprovalRequestStore(poolStoreConnection(db)),
+    approvalSlackMessageStore: new ApprovalSlackMessageStore(poolStoreConnection(db))
   }
 });
 

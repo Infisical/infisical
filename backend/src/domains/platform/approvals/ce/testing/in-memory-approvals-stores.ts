@@ -5,6 +5,7 @@ import { TApprovalsStores } from "../services/dependencies";
 import { InMemoryApprovalGrantStore } from "./in-memory-approval-grant-store";
 import { InMemoryApprovalPolicyStore } from "./in-memory-approval-policy-store";
 import { InMemoryApprovalRequestStore } from "./in-memory-approval-request-store";
+import { InMemoryApprovalSlackMessageStore } from "./in-memory-approval-slack-message-store";
 import { InMemoryApprovalsLocks } from "./in-memory-approvals-locks";
 import { InMemoryApprovalsState } from "./in-memory-approvals-state";
 import { InMemoryAutoApprovalConfigStore } from "./in-memory-auto-approval-config-store";
@@ -23,6 +24,7 @@ export class InMemoryApprovalsStores {
     autoApprovalConfigStore: InMemoryAutoApprovalConfigStore;
     delegatedApprovalPolicyStore: InMemoryDelegatedApprovalPolicyStore;
     delegatedApprovalRequestStore: InMemoryDelegatedApprovalRequestStore;
+    approvalSlackMessageStore: InMemoryApprovalSlackMessageStore;
   };
 
   readonly transactionRunner: InMemoryTransactionRunner<TApprovalsStores>;
@@ -35,7 +37,8 @@ export class InMemoryApprovalsStores {
       approvalGrantStore: new InMemoryApprovalGrantStore(this.state),
       autoApprovalConfigStore: new InMemoryAutoApprovalConfigStore(this.state),
       delegatedApprovalPolicyStore: new InMemoryDelegatedApprovalPolicyStore(this.state),
-      delegatedApprovalRequestStore: new InMemoryDelegatedApprovalRequestStore(this.state)
+      delegatedApprovalRequestStore: new InMemoryDelegatedApprovalRequestStore(this.state),
+      approvalSlackMessageStore: new InMemoryApprovalSlackMessageStore(this.state)
     };
     this.transactionRunner = new InMemoryTransactionRunner<TApprovalsStores>(this.state, (locks: TStoreLocks) => ({
       approvalPolicyStore: new InMemoryApprovalPolicyStore(this.state),
@@ -44,6 +47,7 @@ export class InMemoryApprovalsStores {
       autoApprovalConfigStore: new InMemoryAutoApprovalConfigStore(this.state),
       delegatedApprovalPolicyStore: new InMemoryDelegatedApprovalPolicyStore(this.state),
       delegatedApprovalRequestStore: new InMemoryDelegatedApprovalRequestStore(this.state),
+      approvalSlackMessageStore: new InMemoryApprovalSlackMessageStore(this.state),
       locks: new InMemoryApprovalsLocks(locks)
     }));
   }
