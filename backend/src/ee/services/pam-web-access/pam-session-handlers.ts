@@ -18,40 +18,50 @@ export type TWebAccessHandler = (
 type TSessionHandlerEntry = {
   gatewayAccountType: PamAccountType;
   handler: TWebAccessHandler;
+  // A gateway advertising `pamWebAccess` runs the session itself, so `handler` only serves older gateways
+  runsOnGateway?: boolean;
 };
 
 export const SESSION_HANDLERS: Partial<Record<PamAccountType, TSessionHandlerEntry>> = {
   [PamAccountType.Postgres]: {
     gatewayAccountType: PamAccountType.Postgres,
-    handler: handlePostgresSession
+    handler: handlePostgresSession,
+    runsOnGateway: true
   },
   [PamAccountType.CockroachDB]: {
     gatewayAccountType: PamAccountType.Postgres,
-    handler: handleCockroachdbSession
+    handler: handleCockroachdbSession,
+    runsOnGateway: true
   },
   [PamAccountType.MySQL]: {
     gatewayAccountType: PamAccountType.MySQL,
-    handler: handleMysqlSession
+    handler: handleMysqlSession,
+    runsOnGateway: true
   },
   [PamAccountType.MsSQL]: {
     gatewayAccountType: PamAccountType.MsSQL,
-    handler: handleMssqlSession
+    handler: handleMssqlSession,
+    runsOnGateway: true
   },
   [PamAccountType.Redis]: {
     gatewayAccountType: PamAccountType.Redis,
-    handler: handleRedisSession
+    handler: handleRedisSession,
+    runsOnGateway: true
   },
   [PamAccountType.Snowflake]: {
     gatewayAccountType: PamAccountType.Snowflake,
-    handler: handleSnowflakeSession
+    handler: handleSnowflakeSession,
+    runsOnGateway: true
   },
   [PamAccountType.ClickHouse]: {
     gatewayAccountType: PamAccountType.ClickHouse,
-    handler: handleClickhouseSession
+    handler: handleClickhouseSession,
+    runsOnGateway: true
   },
   [PamAccountType.SSH]: {
     gatewayAccountType: PamAccountType.SSH,
-    handler: handleSSHSession
+    handler: handleSSHSession,
+    runsOnGateway: true
   },
   [PamAccountType.Windows]: {
     gatewayAccountType: PamAccountType.Windows,
@@ -63,3 +73,8 @@ export const SESSION_HANDLERS: Partial<Record<PamAccountType, TSessionHandlerEnt
     handler: handleRdpSession
   }
 };
+
+export const PAM_GATEWAY_WEB_ACCESS_CAPABILITY = "pamWebAccess";
+
+export const gatewayRunsWebAccess = (gateway: { capabilities?: unknown } | null | undefined) =>
+  (gateway?.capabilities as Record<string, unknown> | null | undefined)?.[PAM_GATEWAY_WEB_ACCESS_CAPABILITY] === true;

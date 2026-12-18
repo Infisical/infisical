@@ -276,6 +276,15 @@ account deletion). Duration is capped at the template max, the approval grant's 
 temporary folder or account membership (`pamPermissionService.getLaunchAccessRemainingMs`), since nothing ends a session when a
 membership lapses on its own; expiration is enforced by a delayed BullMQ job scheduled at session creation.
 
+**Browser sessions run on the gateway when it can.** For an entry with `runsOnGateway` in `SESSION_HANDLERS`, a
+gateway advertising `pamWebAccess` runs the data explorer or terminal in its sandboxed worker (CLI
+`packages/pam/webaccess/`), and the platform only relays frames through `pam-gateway-session-handler.ts` over
+`GatewayProxyProtocol.PamWebAccess`. The database and SSH drivers in `pam-web-access/` serve only older gateways
+and will be removed once those are gone, so never add a driver or a feature there: build it in the CLI. The
+browser message formats live in the CLI too; change them there and in the web app together. Gate an account type
+that gains `runsOnGateway` later on a new capability rather than `pamWebAccess`, since gateways already advertising
+`pamWebAccess` refuse types their worker doesn't run.
+
 **Nothing re-checks the actor mid-session**, so every path that takes access away has to close sessions
 itself. `pam-session-access-fns.ts` holds the helpers: `terminatePamSessionsWithoutLaunchAccess` re-derives
 `LaunchSessions` after a membership or role change, `terminatePamSessionsLosingGroupAccess` runs it for group
