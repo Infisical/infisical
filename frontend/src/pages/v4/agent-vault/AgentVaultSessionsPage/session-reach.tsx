@@ -49,7 +49,7 @@ export const SessionConnectionDetail = ({
           <Inline gap={8} align="center" wrap={false}>
             <Icon name="key" />
             {connection.tokenId ? (
-              <ConnectionLink orgId={orgId} projectId={projectId} search={{ token: connection.tokenId }}>
+              <ConnectionLink orgId={orgId} projectId={projectId} search={{ connectionId: connection.tokenId }}>
                 {connection.name}
               </ConnectionLink>
             ) : (
@@ -75,7 +75,7 @@ const ConnectionLink = ({
 }: {
   orgId: string;
   projectId: string;
-  search: { token?: string; app?: string };
+  search: { connectionId: string };
   children: ReactNode;
 }) => (
   <Button variant="link" underline="hover" asChild style={{ maxWidth: "100%" }}>
@@ -107,7 +107,7 @@ export const SessionConnectionCell = ({
       <Inline gap={8} align="center" wrap={false}>
         <Icon name="globe" />
         {/* In the demo, an MCP app's connection is its app session. */}
-        <ConnectionLink orgId={orgId} projectId={projectId} search={{ app: session.id }}>
+        <ConnectionLink orgId={orgId} projectId={projectId} search={{ connectionId: session.id }}>
           {mcpAppLabel(app)}
         </ConnectionLink>
       </Inline>
@@ -116,7 +116,7 @@ export const SessionConnectionCell = ({
     <Inline gap={8} align="center" wrap={false}>
       <Icon name="key" />
       {connection.tokenId ? (
-        <ConnectionLink orgId={orgId} projectId={projectId} search={{ token: connection.tokenId }}>
+        <ConnectionLink orgId={orgId} projectId={projectId} search={{ connectionId: connection.tokenId }}>
           {connection.name}
         </ConnectionLink>
       ) : (

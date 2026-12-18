@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   FilterBar,
   type FilterBarField,
@@ -42,6 +42,7 @@ import { mcpAppLabel } from "@app/helpers/agentVaultMcpApps";
 import { isAllResourcesView } from "@app/helpers/agentVaultResourceView";
 import { AgentVaultSessionScope } from "@app/hooks/api/agentVault/enums";
 import type { TAgentVaultSession } from "@app/hooks/api/agentVault/types";
+import { useAgentVaultSheetState } from "@app/hooks/useAgentVaultSheetState";
 
 import { useProjectPermission } from "../../access/permissions";
 import { failed, saved } from "../../access/toast";
@@ -207,7 +208,22 @@ const columns: DataTableColumn<TRow>[] = [
 
 const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
   const navigate = useNavigate();
-  const { connect, selectedTab, token: tokenFromUrl, app: appFromUrl } = useSearch({ from: route });
+  const { connect, selectedTab, token: legacyTokenId, app: legacyAppId } = useSearch({ from: route });
+  // A connection's panel lives in the URL as ?connectionId=, like sessionId on Sessions, so it can be shared.
+  const connectionSheet = useAgentVaultSheetState("connectionId");
+  const openConnectionId = connectionSheet.id;
+  const openConnection = (id?: string) =>
+    id ? connectionSheet.openSheet(id) : connectionSheet.closeSheet();
+  const legacyConnectionId = legacyTokenId ?? legacyAppId;
+  useEffect(() => {
+    if (!legacyConnectionId) return;
+    navigate({
+      to: route,
+      params: { orgId, projectId },
+      search: (prev) => ({ ...prev, token: undefined, app: undefined, connectionId: legacyConnectionId }),
+      replace: true
+    });
+  }, [legacyConnectionId, navigate, orgId, projectId]);
   const revoke = useV4Adapter("agentVault").useRevokeSession(orgId, projectId);
   const { permission } = useProjectPermission(projectId);
   const canSeeAll = permission.can(
@@ -238,19 +254,16 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
   const [filters, setFilters] = useState<FilterBarFilter[]>([]);
   // From a connection's panel: close it and show everything that identity has connected.
   const showIdentity = (identity: string) => {
-    setOpenTokenId(undefined);
-    setOpenAppId(undefined);
+    openConnection(undefined);
     setFilters([{ field: FILTER_MEMBER, values: [identity] }]);
   };
   const [sort, setSort] = useState<{ columnId: string; direction: "asc" | "desc" }>({
     columnId: "lastUsed",
     direction: "desc"
   });
-  const [openAppId, setOpenAppId] = useState<string | undefined>(appFromUrl);
-  const openApp = appRows.find((session) => session.id === openAppId);
+  const openApp = appRows.find((session) => session.id === openConnectionId);
   const [disconnecting, setDisconnecting] = useState<TAgentVaultSession>();
   const [revoking, setRevoking] = useState<TAccessToken>();
-  const [openTokenId, setOpenTokenId] = useState<string | undefined>(tokenFromUrl);
   const canDisconnect = permission.can(
     ProjectPermissionAgentVaultSessionActions.Revoke,
     ProjectPermissionSub.AgentVaultSessions
@@ -261,7 +274,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
       params: { orgId, projectId },
       search: { ...(selectedTab ? { selectedTab } : {}), ...(kind ? { connect: kind } : {}) }
     });
-  const openToken = tokens.find((token) => token.id === openTokenId);
+  const openToken = tokens.find((token) => token.id === openConnectionId);
   // Prototype: an app's last use is its latest conversation.
   const appLastUsedAt = new Date(Date.now() - 4 * 60_000).toISOString();
   const allRows: TRow[] = [
@@ -350,7 +363,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
     renderMenu: (row) =>
       row.kind === "token" ? (
         <>
-          <DropdownMenuItem onSelect={() => setOpenTokenId(row.token.id)}>
+          <DropdownMenuItem onSelect={() => openConnection(row.token.id)}>
             <Icon name={row.member === PROTOTYPE_ME ? "pencil" : "eye"} />
             {row.member === PROTOTYPE_ME ? "View and edit" : "View"}
           </DropdownMenuItem>
@@ -361,7 +374,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
         </>
       ) : (
         <>
-          <DropdownMenuItem onSelect={() => setOpenAppId(row.session.id)}>
+          <DropdownMenuItem onSelect={() => openConnection(row.session.id)}>
             <Icon name={row.member === PROTOTYPE_ME ? "pencil" : "eye"} />
             {row.member === PROTOTYPE_ME ? "View and edit" : "View"}
           </DropdownMenuItem>
@@ -424,7 +437,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
           sort={sort}
           onSortChange={setSort}
           onRowActivate={(row) =>
-            row.kind === "token" ? setOpenTokenId(row.token.id) : setOpenAppId(row.session.id)
+            row.kind === "token" ? openConnection(row.token.id) : openConnection(row.session.id)
           }
           empty={
             isLoadFailed ? (
@@ -453,7 +466,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
         projectId={projectId}
         open={connect === "token"}
         onOpenChange={(open) => !open && choose()}
-        onDone={setOpenTokenId}
+        onDone={openConnection}
       />
       {openApp && (
         <AppConnectionSheet
@@ -465,9 +478,9 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
           onShowIdentity={
             isAll ? () => showIdentity(memberColumn.text?.(openApp) ?? "") : undefined
           }
-          onOpenChange={(open) => !open && setOpenAppId(undefined)}
+          onOpenChange={(open) => !open && openConnection(undefined)}
           onDisconnect={() => {
-            setOpenAppId(undefined);
+            openConnection(undefined);
             setDisconnecting(openApp);
           }}
         />
@@ -477,7 +490,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
           projectId={projectId}
           token={openToken}
           onShowIdentity={isAll ? () => showIdentity(openToken.owner) : undefined}
-          onOpenChange={(open) => !open && setOpenTokenId(undefined)}
+          onOpenChange={(open) => !open && openConnection(undefined)}
           onRevoke={() => setRevoking(openToken)}
         />
       )}
@@ -496,7 +509,7 @@ const MemberView = ({ orgId, projectId }: { orgId: string; projectId: string }) 
               onClick={() => {
                 if (!revoking) return;
                 revokeAccessToken(revoking.id);
-                if (openTokenId === revoking.id) setOpenTokenId(undefined);
+                if (openConnectionId === revoking.id) openConnection(undefined);
                 saved(`Revoked ${revoking.name}`);
                 setRevoking(undefined);
               }}

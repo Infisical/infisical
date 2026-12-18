@@ -13,8 +13,12 @@ export const agentVaultHookSheetSearchParams = z.object({
   hookId: z.string().uuid().optional().catch(undefined)
 });
 
+export const agentVaultConnectionSheetSearchParams = z.object({
+  connectionId: z.string().uuid().optional().catch(undefined)
+});
+
 export const useAgentVaultSheetState = (
-  param: "sessionId" | "skillId" | "hookId" = "sessionId"
+  param: "sessionId" | "skillId" | "hookId" | "connectionId" = "sessionId"
 ) => {
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as Record<string, unknown>;
