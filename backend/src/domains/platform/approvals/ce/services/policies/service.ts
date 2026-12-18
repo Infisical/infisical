@@ -1,5 +1,6 @@
 import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
+import { ActorType } from "@app/lib/auth/actor-types";
 import { DatabaseError } from "@app/lib/errors";
 
 import { ApprovalPolicy, TCreateApprovalPolicyInput } from "../../models/approval-policy";
@@ -20,7 +21,7 @@ import {
   PolicyManagementAction
 } from "../../models/enums";
 import { PolicySecretEnvironment } from "../../models/policy-secret-environment";
-import { TPolicyStepRecord } from "../../models/policy-step";
+import { PolicyStep, TPolicyStepRecord } from "../../models/policy-step";
 import { TAutoApprovalCatalog } from "../auto-approval/service";
 import {
   TApprovalActor,
@@ -421,7 +422,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
     this.assertBypassSupported(policy.type, input);
 
     const steps = input.steps?.map(toStepRecord);
-    if (steps) policy.changeSteps(steps);
+    if (steps) PolicyStep.assertCanComplete(steps);
 
     await this.context.verifyPolicyActors({
       policyType: policy.type,
@@ -581,7 +582,7 @@ export class ApprovalPolicyService implements TApprovalPolicyService {
     scopeIds: string[],
     actor: Pick<TApprovalActor, "id" | "type" | "orgId">
   ) {
-    if (scopeIds.length === 0 || actor.type !== "user") return [];
+    if (scopeIds.length === 0 || actor.type !== ActorType.USER) return [];
 
     const policies = await this.stores.approvalPolicyStore.listInScopes({ type: policyType, scopeType, scopeIds });
     if (policies.length === 0) return [];

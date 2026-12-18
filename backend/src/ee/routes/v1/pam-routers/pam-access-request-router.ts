@@ -19,7 +19,6 @@ import {
   ApprovalPolicyType,
   ApproverType
 } from "@app/services/approval-policy/approval-policy-enums";
-import { asAuditEvent } from "@app/services/approval-policy/approvals-legacy-shapes";
 import { parsePamAccessDuration } from "@app/services/approval-policy/pam-access/pam-access-policy-fns";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 
@@ -157,14 +156,12 @@ export const registerPamAccessRequestRouter = async (server: FastifyZodProvider)
       }
 
       if (result.request.autoApprovedAt) {
-        const autoApprovedEvent = asAuditEvent(
-          await server.services.approvals.approvalAccessService.buildAuditEvent({
-            action: ApprovalAuditAction.RequestAutoApproved,
-            request: result.request,
-            grantId: result.grantId,
-            actorId: req.actor.id
-          })
-        );
+        const autoApprovedEvent = await server.services.approvals.approvalAccessService.buildAuditEvent({
+          action: ApprovalAuditAction.RequestAutoApproved,
+          request: result.request,
+          grantId: result.grantId,
+          actorId: req.actor.id
+        });
         if (autoApprovedEvent) {
           await server.services.auditLog.createAuditLog({
             ...req.auditLogInfo,

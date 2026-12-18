@@ -1,6 +1,6 @@
 import type { TApprovalSlackDecisionLegacyPorts } from "@app/domains/platform/approvals/ce/module";
 import type { TActorContextService } from "@app/domains/platform/organizations/ce/module";
-import { Event, TAuditLogServiceFactory, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
+import { TAuditLogServiceFactory, UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 // Declared exception: a decision from a Slack DM is audited through the legacy writer, which records no IP address
@@ -24,6 +24,6 @@ export const buildSlackDecisionLegacyPorts = ({
       userAgentType: UserAgentType.SLACK,
       orgId,
       projectId,
-      event: event as Event
+      event
     })
 });

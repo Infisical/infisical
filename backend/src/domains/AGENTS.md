@@ -383,7 +383,7 @@ a policy with its delegated approver and auto-approval rules, a removed member w
 Legacy callers (the secret access and secret change services, PAM, certificates, signers, PKI Application, signer and
 group memberships, project environments) join through `sealKnexTransaction`.
 
-- Seven services expose `within(tx)`, each returning a narrow type with only the methods a caller may run inside its
+- These services expose `within(tx)`, each returning a narrow type with only the methods a caller may run inside its
   transaction: `approvalPolicyService`, `approvalRequestService`, `approvalLifecycleService`, `approvalGrantService`,
   `approvalRevisableReviewService`, `delegatedApprovalService` and `autoApprovalService`.
 - Auto-approval evaluation and a type's network calls never run inside: `autoApprovalService.evaluate` is called

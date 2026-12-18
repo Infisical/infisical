@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { ReadFrom } from "@app/domains/lib/data-access";
 import { StateConflictError } from "@app/domains/lib/errors";
 import type { TOrganizationsService } from "@app/domains/platform/organizations/ce/module";
 import type { TUserService } from "@app/domains/platform/user-accounts/ce/module";
@@ -171,7 +172,7 @@ export class ApprovalSlackDecisionService implements TApprovalSlackDecisionServi
     slackTeamId
   }: Pick<TDecision, "messageId" | "slackUserId" | "slackTeamId">): Promise<TDecisionContext | null> {
     if (!z.string().uuid().safeParse(messageId).success) return null;
-    const message = await this.stores.approvalSlackMessageStore.findById(messageId);
+    const message = await this.stores.approvalSlackMessageStore.findById(messageId, { readFrom: ReadFrom.Primary });
     if (!message || !message.isSentTo(slackUserId)) return null;
 
     const slackIntegration = await this.workflowIntegrationService.findInOrg({
@@ -216,7 +217,7 @@ export class ApprovalSlackDecisionService implements TApprovalSlackDecisionServi
   }
 
   private async checkCanDecide({ message, tellApprover }: TDecisionContext) {
-    const request = await this.reads.findRequest(message.approvalRequestId);
+    const request = await this.reads.findRequest(message.approvalRequestId, { readFrom: ReadFrom.Primary });
     if (!request) {
       await tellApprover("This request no longer exists.");
       return null;

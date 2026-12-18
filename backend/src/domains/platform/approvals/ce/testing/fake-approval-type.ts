@@ -31,8 +31,6 @@ export class FakeApprovalType implements TApprovalType {
 
   singlePolicyPerScope?: boolean;
 
-  supportsAutoApproval?: boolean;
-
   noMatchingPolicyMessage?: string;
 
   assertCanWithdraw?: TApprovalType["assertCanWithdraw"];
@@ -42,8 +40,6 @@ export class FakeApprovalType implements TApprovalType {
   cancelRefusedMessage?: string;
 
   revokeRefusedMessage?: string;
-
-  selfApprovalMessage?: string;
 
   isBreakGlassEligible?: TApprovalType["isBreakGlassEligible"];
 

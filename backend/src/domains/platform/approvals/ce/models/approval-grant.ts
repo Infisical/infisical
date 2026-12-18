@@ -120,9 +120,8 @@ export class ApprovalGrant {
     return actor.isMachineIdentity ? this.granteeMachineIdentityId === actor.id : this.granteeUserId === actor.id;
   }
 
-  // Revoking only checks the stored status, as it always has: a grant past expiry that the job has not marked yet can
-  // still be revoked.
-  // A machine identity revoking leaves no user, so by is null.
+  // Checks only the stored status, so a grant past expiry the job hasn't marked can still be revoked. A machine
+  // identity revoking leaves no user, so by is null.
   revoke(by: string | null, reason: string | null | undefined, now: Date = new Date()): void {
     if (this.currentStatus !== ApprovalRequestGrantStatus.Active) {
       throw new RuleViolationError({ message: "Grant is not active" });

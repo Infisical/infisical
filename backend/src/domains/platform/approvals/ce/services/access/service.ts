@@ -1,5 +1,6 @@
 import { TReadOptions } from "@app/domains/lib/data-access";
 import { TTelemetryEntry } from "@app/domains/lib/telemetry";
+import type { TAuditLogEvent } from "@app/domains/platform/audit-log/ce/module";
 import { ActorType } from "@app/lib/auth/actor-types";
 
 import { ApprovalGrant, TApprovalGrantRecord } from "../../models/approval-grant";
@@ -111,7 +112,7 @@ export type TApprovalAccessService = {
     actorId: string;
     comment?: string;
     bypassReason?: string;
-  }): Promise<unknown>;
+  }): Promise<TAuditLogEvent | null>;
   buildTelemetryEvent(args: {
     action: ApprovalAuditAction;
     request: TApprovalRequestView;

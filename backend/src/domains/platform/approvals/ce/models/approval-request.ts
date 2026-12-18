@@ -381,10 +381,6 @@ export class ApprovalRequest {
     return null;
   }
 
-  isSatisfiedBy(liveApprovers: TLiveApprovers): boolean {
-    return this.reviewShortfall(liveApprovers) === null;
-  }
-
   // Revisable review: the requester applied the change, which closes the request. Whether the reviews had to
   // suffice is the caller's call, since a soft policy lets some users merge without them.
   merge(): void {

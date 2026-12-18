@@ -51,8 +51,6 @@ export const buildApprovals = ({
   const slackDecisionPorts = new FakeApprovalSlackDecisionPorts();
   // Alert providers by resource type; the Slack DM close rewrite takes its wording from their messageResolver.
   const alertProviders = new Map<string, { messageResolver?: unknown }>();
-  // Event types that close a request's messages.
-  const closingEventTypes = new Set<string>();
   // Users and orgs the blocklist refuses.
   const blocked = new Set<string>();
   const blocklist: TApprovalsBlocklist = {
@@ -95,7 +93,7 @@ export const buildApprovals = ({
     notificationService: notifier,
     alertProviderRegistry: {
       get: (resourceType) => alertProviders.get(resourceType) as never,
-      messageClosingKeys: () => closingEventTypes
+      messageClosingKeys: () => new Set<string>()
     },
     blocklist,
     siteUrl,
@@ -139,12 +137,10 @@ export const buildApprovals = ({
     delegatedPorts,
     projects,
     kms,
-    organizations,
     workflowIntegrations,
     chatDelivery,
     slackDecisionPorts,
     alertProviders,
-    closingEventTypes,
     blocked
   };
 };

@@ -1,4 +1,3 @@
-import { TApprovalRequestGrants } from "@app/db/schemas";
 import { ms } from "@app/lib/ms";
 
 import { TPamAccessGrantAttributes, TPamAccessPolicyInputs } from "./pam-access-policy-types";
@@ -29,6 +28,3 @@ export const matchesPamAccessSubject = (payload: unknown, inputs: TPamAccessPoli
 
   return (attributes?.accessType ?? PAM_DEFAULT_ACCESS_TYPE) === (inputs.accessType ?? PAM_DEFAULT_ACCESS_TYPE);
 };
-
-export const matchPamAccessGrants = (grants: TApprovalRequestGrants[], inputs: TPamAccessPolicyInputs) =>
-  grants.filter((grant) => matchesPamAccessSubject(grant.attributes, inputs));

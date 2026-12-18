@@ -14,7 +14,6 @@ import {
   BaseApprovalRequestGrantSchema,
   BaseApprovalRequestSchema,
   BaseCreateApprovalPolicySchema,
-  BaseCreateApprovalRequestSchema,
   BaseUpdateApprovalPolicySchema
 } from "../approval-policy-schemas";
 
@@ -144,10 +143,6 @@ export const CertRequestRequestSchema = BaseApprovalRequestSchema.extend({
     version: z.literal(1),
     requestData: CertRequestPolicyRequestDataSchema
   })
-});
-
-export const CreateCertRequestRequestSchema = BaseCreateApprovalRequestSchema.extend({
-  requestData: CertRequestPolicyRequestDataSchema
 });
 
 export const CertRequestRequestGrantSchema = BaseApprovalRequestGrantSchema.extend({

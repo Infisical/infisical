@@ -35,16 +35,16 @@ const ofActor = (knex: Knex, scope: TActorPrivilegeScope, includeFolderGrants = 
   return includeFolderGrants ? query : query.whereNull(`${TableName.AdditionalPrivilege}.folderId`);
 };
 
-// Declared exception: deletes revoke the approval grant behind a privilege, and the approval listing reads approval
-// tables. The grant hot path reads privileges through GrantStore, not here.
+// Declared exception: the approval listing and approval-status lookups read approval tables. The grant hot path
+// reads privileges through GrantStore, not here.
 
-// Type-only, so the compiler still checks these against the Approvals enums: a value import loads the Approvals
-// module, which loads Projects, which needs this domain to have finished loading.
 const NONE_DELETED: TDeletedPrivileges = { count: 0, grantIds: [] };
 
 const grantIdsOf = (rows: { grantId?: string | null }[]): string[] =>
   rows.map((row) => row.grantId).filter((grantId): grantId is string => Boolean(grantId));
 
+// Type-only, so the compiler still checks this against the Approvals enums: a value import loads the Approvals
+// module, which loads Projects, which needs this domain to have finished loading.
 const SECRET_ACCESS_POLICY_TYPE: `${ApprovalPolicyType.SecretAccess}` = "secret-access";
 
 export class PrivilegeStore implements TPrivilegeStore {

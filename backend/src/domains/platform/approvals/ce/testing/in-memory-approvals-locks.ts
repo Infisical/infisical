@@ -5,8 +5,6 @@ import { TApprovalsLocks } from "../services/dependencies";
 
 // Per-key mutexes held until the transaction ends, with the same keys and order the Postgres locks take.
 export class InMemoryApprovalsLocks implements TApprovalsLocks {
-  readonly linkedRecordKeys: string[] = [];
-
   constructor(private readonly base: TStoreLocks) {}
 
   acquire(key: string): Promise<void> {
@@ -18,7 +16,6 @@ export class InMemoryApprovalsLocks implements TApprovalsLocks {
     for (const key of keys) {
       // eslint-disable-next-line no-await-in-loop
       await this.base.acquire(key);
-      this.linkedRecordKeys.push(key);
     }
   }
 }

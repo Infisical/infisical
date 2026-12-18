@@ -30,7 +30,11 @@ locked:
 3. `afterGrantIssued` runs after commit (the secret access privilege, written in its own transaction and idempotent).
    It must never throw past its own logging: the approval already committed.
 
-`afterGrantRevoked` likewise runs after the revoking commit. `postApprovalRoutine` runs after commit for the approval
+`afterGrantRevoked` likewise runs after the revoking commit. Deleting a privilege revokes its grant asynchronously:
+Access Control emits `PrivilegeGrantsDeletedEvent` in the delete's transaction, and
+`privilege-grants-deleted-consumer.ts` closes the grant later. Until it runs the grant still reads as active, so a
+type whose `canAccess` answers from grants must confirm the resource behind the grant still exists (secret access
+checks the privilege by `grantId`). `postApprovalRoutine` runs after commit for the approval
 that completes a request and must never throw; see the root `AGENTS.md` Approvals section for reporting a failed
 approved action through `notifyApprovedActionFailed`.
 
@@ -116,9 +120,9 @@ needs from legacy code (`TDelegatedApprovalLegacyPorts`: decision notifiers and 
 `services/approval-policy/delegated-approval-legacy-ports.ts`) and what a Slack decision needs from the top level
 (`TApprovalSlackDecisionLegacyPorts`, `services/approval-policy/slack-decision-legacy-ports.ts`) still live outside
 the domain, reached through `registerLegacyPorts` (`services/approval-policy/approvals-legacy-ports.ts`), a declared
-exception to "a domain never takes legacy services". `start()` refuses to run without them. Audit events cross the
-module as `unknown`; the generic router casts them to the Audit Log catalog's `TAuditLogEvent`, and
-`services/approval-policy/approvals-legacy-shapes.ts` names them again for the legacy routes that log them. Don't widen the ports: new behavior goes into the domain.
+exception to "a domain never takes legacy services". `start()` refuses to run without them. A type's
+`buildAuditEvent` returns an Audit Log catalog `TAuditLogEvent`. Don't widen the ports: new behavior goes into the
+domain.
 
 ## Declared exceptions
 

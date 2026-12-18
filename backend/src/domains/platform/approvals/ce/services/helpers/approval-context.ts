@@ -118,10 +118,6 @@ export class ApprovalContext {
     return this.deps.registry;
   }
 
-  get ports(): TApprovalsLegacyPorts {
-    return this.deps.legacyPorts.get();
-  }
-
   now(): Date {
     return this.deps.now();
   }

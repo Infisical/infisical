@@ -10,6 +10,7 @@ import {
 import { inList, toCount, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { StateConflictError } from "@app/domains/lib/errors";
 import { DatabaseError } from "@app/lib/errors";
+import { groupBy } from "@app/lib/fn";
 
 import { ApprovalRequest, TApprovalRequestRecord, TRequestPayloadEnvelope } from "../models/approval-request";
 import { Approver, TApproverRecord } from "../models/approver";
@@ -26,12 +27,6 @@ const Q = TableName.ApprovalRequests;
 const S = TableName.ApprovalRequestSteps;
 const E = TableName.ApprovalRequestStepEligibleApprovers;
 const D = TableName.ApprovalRequestApprovals;
-
-const groupBy = <T>(rows: T[], key: (row: T) => string) =>
-  rows.reduce<Record<string, T[]>>((acc, row) => {
-    (acc[key(row)] ??= []).push(row);
-    return acc;
-  }, {});
 
 const toModel = (row: TApprovalRequests, steps: TRequestStepRecord[]) =>
   ApprovalRequest.restore({
@@ -78,7 +73,9 @@ const withSteps = async (knex: Knex, rows: TApprovalRequests[]): Promise<Approva
           .select("stepId", "userId", "groupId") as Promise<
           { stepId: string; userId: string | null; groupId: string | null }[]
         >,
-        knex(D).where(inList(knex, `${D}.stepId`, stepIds, "uuid")) as Promise<TApprovalRequestApprovals[]>
+        knex(D)
+          .where(inList(knex, `${D}.stepId`, stepIds, "uuid"))
+          .orderBy([{ column: "createdAt" }, { column: "id" }]) as Promise<TApprovalRequestApprovals[]>
       ])
     : [[], []];
 
@@ -172,9 +169,7 @@ export class ApprovalRequestStore implements TApprovalRequestStore {
 
   async findById(id: string, options?: TReadOptions): Promise<ApprovalRequest | null> {
     try {
-      const knex = this.connection.reader(options);
-      const row = (await knex(Q).where({ id }).first()) as TApprovalRequests | undefined;
-      return row ? (await withSteps(knex, [row]))[0] : null;
+      return await reload(this.connection.reader(options), id);
     } catch (error) {
       throw new DatabaseError({ error, name: "Find approval request" });
     }

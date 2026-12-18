@@ -5,7 +5,6 @@ import { logger } from "@app/lib/logger";
 
 import { ApprovalGrant } from "../../models/approval-grant";
 import { TApprovalRequestRecord } from "../../models/approval-request";
-import { BypassReason } from "../../models/bypass-reason";
 import {
   ApprovalNotificationEvent,
   ApprovalPolicyScope,
@@ -48,13 +47,6 @@ export type TApprovalLifecycleTransaction = {
   // Cancels the pending requests and revokes the active grants for the thing the inputs name. Returns the grant
   // revocation follow-ups, which the caller runs after its own commit.
   reapSubject(policyType: ApprovalPolicyType, input: TReapSubjectInput): Promise<() => Promise<void>>;
-  // For a product that decides its own requests: issues the grant for a request it approved in this transaction,
-  // whose row it already holds locked. The caller runs the type's afterGrantIssued after its commit.
-  issueGrant(
-    request: { id: string },
-    spec: TApprovalGrantSpec,
-    breakGlass: { bypassReason: string } | null
-  ): Promise<TApprovalGrantView>;
   // Deletes a policy a product authorized deleting: cancels its pending requests and revokes the active grants of
   // all its requests. Returns the revoked grants, for the product to undo their access in the same transaction.
   deletePolicy(policyId: string, input: { revokedByUserId: string | null }): Promise<TApprovalGrantView[]>;
@@ -127,16 +119,6 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
           await stores.approvalPolicyStore.removeUserStepApproversInOrgs(input);
           await stores.approvalPolicyStore.removeUserBypassersInOrgs(input);
         }),
-      issueGrant: (request, spec, breakGlass) =>
-        transactionRunner.run(async ({ stores }) => {
-          const stored = await stores.approvalRequestStore.findById(request.id);
-          if (!stored) throw new EntityNotFoundError({ message: "Request not found" });
-          const bypass = breakGlass ? BypassReason.parse(breakGlass.bypassReason) : null;
-          const grant = await stores.approvalGrantStore.create(
-            ApprovalGrant.issue(spec, stored, bypass, this.context.now())
-          );
-          return grant.toJSON();
-        }),
       deletePolicy: (policyId, { revokedByUserId }) =>
         transactionRunner.run(async ({ stores }) => {
           const cancelled = await stores.approvalRequestStore.closePending(
@@ -145,14 +127,14 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
           );
           await this.context.emitWithin(tx, ApprovalRequestClosure.Cancelled, cancelled);
           await stores.approvalRequestStore.closeOpenByPolicy(policyId);
-          const revoked: TApprovalGrantView[] = [];
-          for (const grant of await stores.approvalGrantStore.listActiveByPolicy(policyId)) {
-            grant.revoke(revokedByUserId, null, this.context.now());
-            // eslint-disable-next-line no-await-in-loop
-            revoked.push((await stores.approvalGrantStore.save(grant)).toJSON());
-          }
+          const revoked = await this.revokeStillActive(
+            stores,
+            await stores.approvalGrantStore.listActiveByPolicy(policyId),
+            revokedByUserId,
+            null
+          );
           await stores.approvalPolicyStore.deleteById(policyId);
-          return revoked;
+          return revoked.map((grant) => grant.toJSON());
         }),
       lockRequest: (requestId) =>
         transactionRunner.run(
@@ -282,6 +264,27 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
     });
   }
 
+  // A grant another writer closed since it was read (expired, revoked) has nothing left to revoke, so it is skipped
+  // rather than failing the caller.
+  private async revokeStillActive(
+    stores: Pick<TApprovalsStores, "approvalGrantStore">,
+    grants: ApprovalGrant[],
+    revokedBy: string | null,
+    reason: string | null
+  ): Promise<ApprovalGrant[]> {
+    const revoked: ApprovalGrant[] = [];
+    for (const grant of grants) {
+      grant.revoke(revokedBy, reason, this.context.now());
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        revoked.push(await stores.approvalGrantStore.save(grant));
+      } catch (error) {
+        if (!(error instanceof StateConflictError)) throw error;
+      }
+    }
+    return revoked;
+  }
+
   private reapSubject(
     transactionRunner: TTransactionRunner<TApprovalsStores>,
     policyType: ApprovalPolicyType,
@@ -311,17 +314,12 @@ export class ApprovalLifecycleService implements TApprovalLifecycleService {
         status: ApprovalRequestGrantStatus.Active
       });
 
-      const revoked: ApprovalGrant[] = [];
-      for (const grant of activeGrants.filter((candidate) => matches(candidate.attributes))) {
-        grant.revoke(actorId, reason, this.context.now());
-        try {
-          // eslint-disable-next-line no-await-in-loop
-          revoked.push(await stores.approvalGrantStore.save(grant));
-        } catch (error) {
-          // Another writer closed the grant since it was read, so there is nothing left to revoke.
-          if (!(error instanceof StateConflictError)) throw error;
-        }
-      }
+      const revoked = await this.revokeStillActive(
+        stores,
+        activeGrants.filter((candidate) => matches(candidate.attributes)),
+        actorId,
+        reason
+      );
 
       return async () => {
         for (const grant of revoked) {

@@ -1,4 +1,4 @@
-export type TAutoApprovalInputRecord = { id: string; connectionId: string; subject: string };
+type TAutoApprovalInputRecord = { id: string; connectionId: string; subject: string };
 
 export type TAutoApprovalConditionRecord = {
   id: string;

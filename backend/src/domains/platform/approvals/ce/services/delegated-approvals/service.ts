@@ -194,7 +194,6 @@ export class DelegatedApprovalService implements TDelegatedApprovalService {
   }
 
   async listRequests(requestIds: string[]) {
-    if (!requestIds.length) return [];
     return (await this.stores.delegatedApprovalRequestStore.listByRequestIds(requestIds)).map((request) =>
       request.toJSON()
     );

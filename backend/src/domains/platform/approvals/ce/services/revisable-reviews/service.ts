@@ -1,5 +1,5 @@
 import { TReadOptions } from "@app/domains/lib/data-access";
-import { EntityNotFoundError, RuleViolationError } from "@app/domains/lib/errors";
+import { EntityNotFoundError } from "@app/domains/lib/errors";
 import { TTransaction, TTransactionRunner } from "@app/domains/lib/transactions";
 
 import {
@@ -16,6 +16,7 @@ import { TStepDecisionRecord } from "../../models/request-step";
 import { Requester } from "../../models/requester";
 import { TApprovalsStores, TLinkedRecord } from "../dependencies";
 import { ApprovalContext, TApprovalsPoolStores } from "../helpers/approval-context";
+import { claimUnusedLinkedRecords } from "../helpers/linked-records";
 
 export type TOpenRevisableRequestInput = Omit<TOpenApprovalRequestInput, "requester" | "payload"> & {
   requesterUserId?: string | null;
@@ -110,26 +111,12 @@ export class ApprovalRevisableReviewService implements TApprovalRevisableReviewS
           if (!request?.policyId) throw new EntityNotFoundError({ message: "Request not found" });
           const { policyId } = request;
           const claimed = evidence.approvedByRuleId ? getClaimedAutoApprovalRecords(evidence) : [];
-          if (claimed.length) {
-            await stores.locks.linkedRecords(policyId, claimed);
-            const used = await Promise.all(
-              claimed.map(async (record) =>
-                (await stores.approvalRequestStore.hasAutoApprovedRequestLinkingRecord({
-                  policyId,
-                  connectionId: record.connectionId,
-                  subject: record.subject,
-                  stableId: record.stableId,
-                  recordId: record.id
-                }))
-                  ? record
-                  : null
-              )
-            );
-            const taken = used.find(Boolean);
-            if (taken) {
-              throw new RuleViolationError({ message: `${taken.label} ${taken.id} was just used for another request` });
-            }
-          }
+          await claimUnusedLinkedRecords({
+            locks: stores.locks,
+            policyId,
+            records: claimed,
+            isUsed: (record) => stores.approvalRequestStore.hasAutoApprovedRequestLinkingRecord(record)
+          });
           request.recordAutoApproval(evidence, this.context.now());
           return (await stores.approvalRequestStore.save(request)).toJSON();
         })

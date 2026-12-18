@@ -92,7 +92,6 @@ export {
   PolicyManagementAction
 } from "./models/enums";
 export type {
-  TAccessStatus,
   TApprovalActor,
   TApprovalApprover,
   TApprovalGrantSpec,
@@ -225,7 +224,7 @@ export type TApprovalsDeps = (
   orgPermissionService: Pick<TOrgPermissionService, "getOrgPermission">;
   projectPermissionService: Pick<TProjectPermissionService, "getProjectPermission">;
   groupService: Pick<TGroupService, "findUserGroupsInOrg" | "findGroupsByIds">;
-  groupMemberService: Pick<TGroupMemberService, "listUserIdsByGroupIds" | "findMembers">;
+  groupMemberService: Pick<TGroupMemberService, "listUserIdsByGroupIds" | "findGroupIdsOfUser">;
   membershipService: Pick<
     TMembershipService,
     "listMembers" | "within" | "findEffectiveOrgMembership" | "findProjectMemberIds"
@@ -336,14 +335,12 @@ export class ApprovalsModule {
   // Policy and request writes for requests a delegated approval system (ServiceNow) reviews.
   readonly delegatedApprovalService: TDelegatedApprovalService;
 
-  // The delegated approval system's callback.
   readonly delegatedApprovalCallbackService: TDelegatedApprovalCallbackService;
 
   readonly delegatedApprovalDispatchConsumer: TEventConsumer<unknown>;
 
   readonly delegatedApprovalDecisionConsumer: TEventConsumer<unknown>;
 
-  // Sends approvers a Slack DM about a new request.
   readonly approvalSlackDirectMessageService: TApprovalSlackDirectMessageService;
 
   // Rewrites approvers' Slack DMs when their request closes.
@@ -400,6 +397,7 @@ export class ApprovalsModule {
         deps.eventEmitterService,
         { isSmtpConfigured: deps.isSmtpConfigured }
       );
+    const now = deps.now ?? (() => new Date());
     const context = new ApprovalContext({
       stores,
       registry: this.registry,
@@ -413,7 +411,7 @@ export class ApprovalsModule {
       userService: deps.userService,
       autoApprovalService: this.autoApprovalService,
       notificationService,
-      now: deps.now ?? (() => new Date())
+      now
     });
     const decorator = new RequestDecorator(stores, context);
     const reviewChecks = new ReviewChecks(context);
@@ -440,7 +438,6 @@ export class ApprovalsModule {
     this.approvalRevisableReviewService = new ApprovalRevisableReviewService(transactionRunner, stores, context);
     this.privilegeGrantsDeletedConsumer = new PrivilegeGrantsDeletedConsumer(this.approvalLifecycleService);
 
-    const now = deps.now ?? (() => new Date());
     const providers = deps.delegatedApprovalProviders ?? DELEGATED_APPROVAL_PROVIDERS;
     this.delegatedApprovalService = new DelegatedApprovalService(
       transactionRunner,
@@ -505,10 +502,6 @@ export class ApprovalsModule {
 
   registerLegacyPorts(ports: TApprovalsLegacyPorts): void {
     this.legacyPorts.register(ports);
-  }
-
-  findType(type: string): TApprovalType | undefined {
-    return this.registry.find(type);
   }
 
   // Products register before start(), which seals the registry.

@@ -694,18 +694,15 @@ export const pamMembershipServiceFactory = ({
 
       // A user/group removed from the product must no longer be an approver on any folder policy.
       if (kind !== PamMemberKind.Identity) {
-        await approvalLifecycleService.within(sealKnexTransaction(tx)).removeApprover({
+        const lifecycle = approvalLifecycleService.within(sealKnexTransaction(tx));
+        const subject = {
           projectId,
           scopeType: ApprovalPolicyScope.PamFolder,
           userId: kind === PamMemberKind.User ? id : undefined,
           groupId: kind === PamMemberKind.Group ? id : undefined
-        });
-        await approvalLifecycleService.within(sealKnexTransaction(tx)).removeBypasser({
-          projectId,
-          scopeType: ApprovalPolicyScope.PamFolder,
-          userId: kind === PamMemberKind.User ? id : undefined,
-          groupId: kind === PamMemberKind.Group ? id : undefined
-        });
+        };
+        await lifecycle.removeApprover(subject);
+        await lifecycle.removeBypasser(subject);
       }
 
       await membershipDAL.deleteById(membership.id, tx);
@@ -786,6 +783,7 @@ export const pamMembershipServiceFactory = ({
       if (resourceLimits.max(memberLimit) !== null) {
         const lapsed = await membershipDAL.deleteLapsedResourceMembers(resourceType, resourceId, tx);
         if (isFolder) {
+          const lifecycle = approvalLifecycleService.within(sealKnexTransaction(tx));
           for (const member of lapsed) {
             if (member.actorUserId || member.actorGroupId) {
               const subject = {
@@ -796,9 +794,9 @@ export const pamMembershipServiceFactory = ({
                 groupId: member.actorGroupId ?? undefined
               };
               // eslint-disable-next-line no-await-in-loop
-              await approvalLifecycleService.within(sealKnexTransaction(tx)).removeApprover(subject);
+              await lifecycle.removeApprover(subject);
               // eslint-disable-next-line no-await-in-loop
-              await approvalLifecycleService.within(sealKnexTransaction(tx)).removeBypasser(subject);
+              await lifecycle.removeBypasser(subject);
             }
           }
         }
@@ -1027,20 +1025,16 @@ export const pamMembershipServiceFactory = ({
       await membershipDAL.deleteById(membership.id, tx);
 
       if (kind !== PamMemberKind.Identity) {
-        await approvalLifecycleService.within(sealKnexTransaction(tx)).removeApprover({
+        const lifecycle = approvalLifecycleService.within(sealKnexTransaction(tx));
+        const subject = {
           projectId,
           scopeType: ApprovalPolicyScope.PamFolder,
           scopeId: folderId,
           userId: kind === PamMemberKind.User ? id : undefined,
           groupId: kind === PamMemberKind.Group ? id : undefined
-        });
-        await approvalLifecycleService.within(sealKnexTransaction(tx)).removeBypasser({
-          projectId,
-          scopeType: ApprovalPolicyScope.PamFolder,
-          scopeId: folderId,
-          userId: kind === PamMemberKind.User ? id : undefined,
-          groupId: kind === PamMemberKind.Group ? id : undefined
-        });
+        };
+        await lifecycle.removeApprover(subject);
+        await lifecycle.removeBypasser(subject);
       }
 
       // Folder access reaches every account in the folder, so this can strip launch access on any of them.

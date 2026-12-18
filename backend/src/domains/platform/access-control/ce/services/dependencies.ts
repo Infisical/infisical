@@ -409,6 +409,8 @@ export type TGroupMemberStore = {
   listUserIds(groupId: string, options?: TReadOptions): Promise<string[]>;
   // Every user of each group, pending ones included, in one query. A group with no users has no key.
   listUserIdsByGroupIds(groupIds: string[], options?: TReadOptions): Promise<Map<string, string[]>>;
+  // Which of these groups the user is in, pending membership included, in one query.
+  findGroupIdsOfUser(input: { userId: string; groupIds: string[] }, options?: TReadOptions): Promise<Set<string>>;
   // The org that owns the group and every org it is linked into, for the removed event.
   findGroupOrgIds(groupId: string, options?: TReadOptions): Promise<string[]>;
   insert(members: GroupMember[]): Promise<void>;

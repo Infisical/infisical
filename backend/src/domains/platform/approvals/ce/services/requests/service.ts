@@ -32,6 +32,7 @@ import {
   TApprovalType
 } from "../dependencies";
 import { ApprovalContext, PRIMARY, TApprovalsPoolStores } from "../helpers/approval-context";
+import { claimUnusedLinkedRecords } from "../helpers/linked-records";
 import { RequestDecorator, TDecoratedRequest } from "../helpers/request-decorator";
 import { ReviewChecks } from "../helpers/review-checks";
 
@@ -86,10 +87,10 @@ export type TApprovalRequestService = {
     input: TCreateRequestInput,
     actor: TApprovalActor
   ): Promise<{ request: TDecoratedRequest; grantId?: string }>;
-  // For a product bridge that opens a request inside its own transaction.
   // Opens a request already approved, with its grant, for a grantee someone with the right to grant access chose
   // (code signing pre-approval). The caller has authorized that; no policy step is asked.
   preApprove(input: TPreApproveInput): Promise<{ request: TApprovalRequestRecord; grant: TApprovalGrantView }>;
+  // For a product bridge that opens a request inside its own transaction.
   within(tx: TTransaction): {
     createRequestFromPolicy(
       input: TCreateRequestFromPolicyInput
@@ -111,7 +112,6 @@ export type TApprovalRequestService = {
     actor: TApprovalActor
   ): Promise<{ requests: TRequestView[]; projectId: string }>;
   cancelRequest(requestId: string, actor: TApprovalActor): Promise<{ request: TDecoratedRequest }>;
-  findUndecidablePendingRequestIds(requestIds: string[]): Promise<Set<string>>;
 };
 
 type TPolicyCheck = { policy: ApprovalPolicy; storedAutoApproval?: AutoApprovalConfig; expiresAt?: Date };
@@ -348,25 +348,12 @@ export class ApprovalRequestService implements TApprovalRequestService {
         throw new RuleViolationError({ message: POLICY_CHANGED });
       }
 
-      if (claimed.length > 0) {
-        await stores.locks.linkedRecords(policy.id, claimed);
-        const used = await Promise.all(
-          claimed.map(async (record) =>
-            (await stores.approvalRequestStore.hasApprovedRequestLinkingRecord({
-              policyId: policy.id,
-              connectionId: record.connectionId,
-              subject: record.subject,
-              stableId: record.stableId,
-              recordId: record.id
-            }))
-              ? record
-              : null
-          )
-        );
-        const taken = used.find(Boolean);
-        if (taken)
-          throw new RuleViolationError({ message: `${taken.label} ${taken.id} was just used for another request` });
-      }
+      await claimUnusedLinkedRecords({
+        locks: stores.locks,
+        policyId: policy.id,
+        records: claimed,
+        isUsed: (record) => stores.approvalRequestStore.hasApprovedRequestLinkingRecord(record)
+      });
 
       const created = await stores.approvalRequestStore.create(request);
       const issued = grantSpec
@@ -469,7 +456,7 @@ export class ApprovalRequestService implements TApprovalRequestService {
   }
 
   // Reads the primary, so the flag on a listed or fetched request agrees with what revoking does.
-  async findUndecidablePendingRequestIds(requestIds: string[]): Promise<Set<string>> {
+  private async findUndecidablePendingRequestIds(requestIds: string[]): Promise<Set<string>> {
     if (requestIds.length === 0) return new Set<string>();
     return this.undecidableAmong(await this.stores.approvalRequestStore.listByIds(requestIds, PRIMARY));
   }

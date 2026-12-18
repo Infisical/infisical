@@ -93,7 +93,6 @@ export class DelegatedApprovalDecisionService implements TDelegatedApprovalDecis
     externalId,
     isFinalAttempt
   }: TApplyDelegatedApprovalDecisionInput): Promise<TApplyDelegatedApprovalDecisionResult> {
-    const ports = this.legacyPorts.get().delegatedApproval;
     const delegatedApprovalContext = await loadDelegatedApprovalContext(delegatedRequestId, this.stores);
     if (!delegatedApprovalContext) {
       logger.warn(
@@ -277,7 +276,7 @@ export class DelegatedApprovalDecisionService implements TDelegatedApprovalDecis
     }
     if (finalized.kind === "applied" && isDelegatedApprovalSupportedPolicyType(approvalRequest.type)) {
       try {
-        await ports.decisionNotifiers[approvalRequest.type]({
+        await this.legacyPorts.get().delegatedApproval.decisionNotifiers[approvalRequest.type]({
           approvalRequestId: approvalRequest.id,
           decision: decided.decision
         });

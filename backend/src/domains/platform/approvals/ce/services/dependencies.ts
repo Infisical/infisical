@@ -26,7 +26,6 @@ import { DelegatedApprovalRequest } from "../models/delegated-approval-request";
 import { DelegatedApprovalDecision, DelegatedApprovalPolicyType } from "../models/delegated-enums";
 import { DelegatedRequestTransition } from "../models/delegated-request-transition";
 import {
-  ApprovalAccessStatus,
   ApprovalAuditAction,
   ApprovalNotificationEvent,
   ApprovalPolicyScope,
@@ -312,12 +311,6 @@ export type TApprovalsStores = {
   locks: TApprovalsLocks;
 };
 
-export type TAccessStatus = {
-  accessStatus: ApprovalAccessStatus;
-  grantExpiresAt: Date | null;
-  pendingRequestId: string | null;
-};
-
 // What a type's hooks see. Records, not models, so a type never reaches a model's methods.
 export type TApprovalPolicyView = TApprovalPolicyRecord;
 export type TApprovalRequestView = TApprovalRequestRecord;
@@ -447,7 +440,7 @@ export type TApprovalType = {
     actorId: string;
     comment?: string;
     bypassReason?: string;
-  }): Promise<unknown>;
+  }): Promise<TAuditLogEvent | null>;
   buildNotification?(args: {
     event: ApprovalNotificationEvent;
     request: TApprovalRequestView;
@@ -679,7 +672,7 @@ export type TApprovalSlackDecisionLegacyPorts = {
     orgId: string;
     projectId: string;
     user: { id: string; email: string | null; username: string };
-    event: unknown;
+    event: TAuditLogEvent;
   }): Promise<void>;
 };
 

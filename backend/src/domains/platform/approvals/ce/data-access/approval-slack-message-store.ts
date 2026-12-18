@@ -1,4 +1,4 @@
-import { TableName, TApprovalRequestSlackMessages } from "@app/db/schemas";
+import { TableName, TApprovalRequestSlackMessages, TApprovalRequestSlackMessagesInsert } from "@app/db/schemas";
 import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
 
@@ -26,20 +26,19 @@ export class ApprovalSlackMessageStore implements TApprovalSlackMessageStore {
 
   async create(message: ApprovalSlackMessage): Promise<void> {
     const record = message.toJSON();
+    const row: TApprovalRequestSlackMessagesInsert & { id: string } = {
+      id: record.id,
+      orgId: record.orgId,
+      approvalRequestId: record.approvalRequestId,
+      userId: record.userId,
+      workflowIntegrationId: record.workflowIntegrationId,
+      slackUserId: record.slackUserId,
+      slackChannelId: record.slackChannelId,
+      messageTs: record.messageTs,
+      encryptedMessage: record.encryptedMessage
+    };
     try {
-      await this.connection
-        .writer()(T)
-        .insert({
-          id: record.id,
-          orgId: record.orgId,
-          approvalRequestId: record.approvalRequestId,
-          userId: record.userId,
-          workflowIntegrationId: record.workflowIntegrationId,
-          slackUserId: record.slackUserId,
-          slackChannelId: record.slackChannelId,
-          messageTs: record.messageTs,
-          encryptedMessage: record.encryptedMessage
-        } as never);
+      await this.connection.writer()(T).insert(row);
     } catch (error) {
       throw new DatabaseError({ error, name: "Create approval request slack message" });
     }

@@ -300,7 +300,7 @@ Delivery to the delegated system is asynchronous and goes through the event outb
 provider as `providerType` so `(providerRequestId, providerType)` can be unique, and emits
 `delegated-approval.request.dispatch-requested` (`delegated-approval-events.ts`) in the caller's transaction, so
 the dispatch is exactly as durable as the request; never enqueue it after commit. The
-`delegated-approval-dispatch` consumer (`delegated-approval/dispatch/delegated-approval-dispatch-consumer.ts`)
+`delegated-approval-dispatch` consumer (`services/consumers/delegated-approval-dispatch-consumer.ts` in the Approvals domain)
 calls the provider inline and moves the row `pending_dispatch` → `waiting_approval` (storing the provider's
 record id in `providerRequestId`) or `failed_dispatch` with a `statusReason` a user can read. A transient
 failure returns `Retry`, so the outbox backs off and tries again (up to `MAX_OUTBOX_ATTEMPTS`), and the reason
@@ -353,7 +353,7 @@ died before that write stays until it is older than `DELEGATED_APPROVAL_DECISION
 (70 minutes), which is what lets a fresh notification start one then. The event's `type` is the body's event
 and its id is derived (uuid v5) from the delegated request id plus the attempt count. The
 `delegated-approval-decision` consumer (`services/consumers/` in the Approvals domain, a thin outbox
-adapter over `delegatedApprovalDecisionService.applyDecision` that, like dispatch, reads up to 10 different
+adapter over `DelegatedApprovalDecisionService.applyDecision` (`services/delegated-decision/`) that, like dispatch, reads up to 10 different
 requests at once and one request's events serially) then reads the decision back through the
 policy's app connection: `TDelegatedApprovalProvider.fetchDecision` returns `pending` or a decision with
 the permissions the provider holds, and the consumer answers `Retry` for `pending` (on the last attempt, `Failed`

@@ -287,15 +287,20 @@ describe("autoApprovalService requester checks", () => {
       { id: operations, name: "Operations" }
     ];
     const service = buildService({
-      userService: { findUser: async (id: string) => users.find((candidate) => candidate.id === id) ?? null },
+      userService: {
+        listUsersByIds: async (ids: string[]) => users.filter((candidate) => ids.includes(candidate.id))
+      },
       groupService: {
         findGroupsByIds: async ({ ids }: { ids: string[] }) => groups.filter((candidate) => ids.includes(candidate.id))
       },
       groupMemberService: {
-        findMembers: async ({ groupId, actors }: { groupId: string; actors: { id: string }[] }, options?: unknown) => {
+        findGroupIdsOfUser: async ({ userId, groupIds }: { userId: string; groupIds: string[] }, options?: unknown) => {
           groupLookupReaders.push(options);
-          const members = requesterGroupIds.includes(groupId) ? [alice, bob, carol] : [alice];
-          return actors.filter((actor) => members.includes(actor.id));
+          return new Set(
+            groupIds.filter((groupId) =>
+              (requesterGroupIds.includes(groupId) ? [alice, bob, carol] : [alice]).includes(userId)
+            )
+          );
         }
       },
       membershipService: {

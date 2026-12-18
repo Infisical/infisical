@@ -97,6 +97,23 @@ export class GroupMemberStore implements TGroupMemberStore {
     }
   }
 
+  async findGroupIdsOfUser(
+    { userId, groupIds }: { userId: string; groupIds: string[] },
+    options?: TReadOptions
+  ): Promise<Set<string>> {
+    if (!groupIds.length) return new Set();
+    try {
+      const knex = this.connection.reader(options);
+      const rows = (await knex(TableName.UserGroupMembership)
+        .where({ userId })
+        .where(inList(knex, "groupId", [...new Set(groupIds)], "uuid"))
+        .select("groupId")) as { groupId: string }[];
+      return new Set(rows.map(({ groupId }) => groupId));
+    } catch (error) {
+      throw new DatabaseError({ error, name: "Find group ids of user" });
+    }
+  }
+
   async findGroupOrgIds(groupId: string, options?: TReadOptions): Promise<string[]> {
     try {
       const knex = this.connection.reader(options);

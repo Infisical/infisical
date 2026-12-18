@@ -127,7 +127,25 @@ export class AutoApprovalConfigStore implements TAutoApprovalConfigStore {
 
   // Replaces a policy's inputs and rules, the way policy steps are replaced.
   async replace(policyId: string, config: TAutoApprovalConfigInput): Promise<void> {
-    let unknownSubject: { rule: string; subject: string } | null = null;
+    const inputKeys = new Set(config.inputs.map((input) => `${input.connectionId}:${input.subject}`));
+    const builtInSubjects: string[] = [
+      AutoApprovalBuiltInSubject.Ai,
+      AutoApprovalBuiltInSubject.DevicePosture,
+      AutoApprovalBuiltInSubject.Requester
+    ];
+    for (const rule of config.rules) {
+      const unknown = rule.conditions.find(
+        (condition) =>
+          !builtInSubjects.includes(condition.subject) &&
+          !inputKeys.has(`${condition.connectionId}:${condition.subject}`)
+      );
+      if (unknown) {
+        throw new RuleViolationError({
+          message: `Rule '${rule.name}' checks '${unknown.subject}', which is not in the policy's request form fields`
+        });
+      }
+    }
+
     try {
       const knex = this.connection.writer();
       await knex(R).where({ policyId }).delete();
@@ -180,10 +198,6 @@ export class AutoApprovalConfigStore implements TAutoApprovalConfigStore {
           } else {
             const isRequester = condition.subject === AutoApprovalBuiltInSubject.Requester;
             const inputId = isRequester ? null : inputIdByKey.get(`${condition.connectionId}:${condition.subject}`);
-            if (!isRequester && !inputId) {
-              unknownSubject = { rule: rule.name, subject: condition.subject };
-              break;
-            }
             conditionRows.push({
               ruleId,
               position,
@@ -194,10 +208,9 @@ export class AutoApprovalConfigStore implements TAutoApprovalConfigStore {
             });
           }
         }
-        if (unknownSubject) break;
       }
 
-      if (!unknownSubject && conditionRows.length) {
+      if (conditionRows.length) {
         const conditions = (await knex(C).insert(conditionRows).returning("*")) as TConditionRow[];
         const conditionIdByPosition = new Map(
           conditions.map((condition) => [`${condition.ruleId}:${condition.position}`, condition.id])
@@ -214,11 +227,6 @@ export class AutoApprovalConfigStore implements TAutoApprovalConfigStore {
       }
     } catch (error) {
       throw new DatabaseError({ error, name: "Replace approval policy auto-approval rules" });
-    }
-    if (unknownSubject) {
-      throw new RuleViolationError({
-        message: `Rule '${(unknownSubject as { rule: string }).rule}' checks '${(unknownSubject as { subject: string }).subject}', which is not in the policy's request form fields`
-      });
     }
   }
 }

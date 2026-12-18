@@ -30,7 +30,7 @@ const evidenceFor = (stored: TStoredAutoApproval, passedIndex: number | null, re
   }))
 });
 
-export const failedEvidence = (stored: TStoredAutoApproval, reason = "Ticket is not approved"): TAutoApprovalEvidence =>
+const failedEvidence = (stored: TStoredAutoApproval, reason = "Ticket is not approved"): TAutoApprovalEvidence =>
   evidenceFor(stored, null, reason);
 
 export const approvingEvidence = (stored: TStoredAutoApproval): TAutoApprovalEvidence => evidenceFor(stored, 0, null);

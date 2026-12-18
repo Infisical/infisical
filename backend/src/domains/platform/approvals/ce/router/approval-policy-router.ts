@@ -6,7 +6,6 @@ import { PostHogEventTypes, TTelemetryRecorder } from "@app/domains/lib/telemetr
 import {
   EventType,
   type TAuditLogApprovalRequestSubject,
-  type TAuditLogEvent,
   type TAuditLogRecorderService
 } from "@app/domains/platform/audit-log/ce/module";
 import { APPROVAL_POLICY_AUTO_APPROVAL } from "@app/lib/api-docs";
@@ -103,9 +102,6 @@ export type TApprovalPolicyRouterConfig = {
   types: Partial<Record<ApprovalPolicyType, TApprovalPolicyTypeRoutes>>;
   getRequestSubjectMetadata: (request: { type: string; requestData: unknown }) => TAuditLogApprovalRequestSubject;
 };
-
-// buildAuditEvent returns unknown because the type that builds the event lives outside the module.
-const asAuditEvent = (event: unknown) => event as TAuditLogEvent | null;
 
 const refineAutoApprovalScopeId = ({ scope, id }: { scope: ApprovalPolicyScope; id: string }, ctx: z.RefinementCtx) => {
   if (scope !== ApprovalPolicyScope.Project && !z.string().uuid().safeParse(id).success) {
@@ -553,13 +549,11 @@ const registerApprovalPolicyEndpoints = (
 
         await services.auditLogRecorderService.record(req.actor, {
           projectId: request.projectId,
-          event: asAuditEvent(
-            await services.approvalAccessService.buildAuditEvent({
-              action: ApprovalAuditAction.RequestCreated,
-              request,
-              actorId: req.actor.id
-            })
-          ) ?? {
+          event: (await services.approvalAccessService.buildAuditEvent({
+            action: ApprovalAuditAction.RequestCreated,
+            request,
+            actorId: req.actor.id
+          })) ?? {
             type: EventType.APPROVAL_REQUEST_CREATE,
             metadata: {
               policyType: request.type,
@@ -580,14 +574,12 @@ const registerApprovalPolicyEndpoints = (
           await services.auditLogRecorderService.record(req.actor, {
             actor: { type: ActorType.PLATFORM, metadata: {} },
             projectId: request.projectId,
-            event: asAuditEvent(
-              await services.approvalAccessService.buildAuditEvent({
-                action: ApprovalAuditAction.RequestAutoApproved,
-                request,
-                grantId,
-                actorId: req.actor.id
-              })
-            ) ?? {
+            event: (await services.approvalAccessService.buildAuditEvent({
+              action: ApprovalAuditAction.RequestAutoApproved,
+              request,
+              grantId,
+              actorId: req.actor.id
+            })) ?? {
               type: EventType.APPROVAL_REQUEST_AUTO_APPROVE,
               metadata: {
                 policyType: request.type,
@@ -691,14 +683,12 @@ const registerApprovalPolicyEndpoints = (
 
       await services.auditLogRecorderService.record(req.actor, {
         projectId: request.projectId,
-        event: asAuditEvent(
-          await services.approvalAccessService.buildAuditEvent({
-            action: ApprovalAuditAction.RequestReviewed,
-            request,
-            actorId: req.actor.id,
-            comment: req.body.comment
-          })
-        ) ?? {
+        event: (await services.approvalAccessService.buildAuditEvent({
+          action: ApprovalAuditAction.RequestReviewed,
+          request,
+          actorId: req.actor.id,
+          comment: req.body.comment
+        })) ?? {
           type: EventType.APPROVAL_REQUEST_APPROVE,
           metadata: {
             policyType: request.type,
@@ -755,15 +745,13 @@ const registerApprovalPolicyEndpoints = (
 
       await services.auditLogRecorderService.record(req.actor, {
         projectId: request.projectId,
-        event: asAuditEvent(
-          await services.approvalAccessService.buildAuditEvent({
-            action: ApprovalAuditAction.RequestBypassed,
-            request,
-            grantId: bypassMetadata?.grantId,
-            actorId: req.actor.id,
-            bypassReason: req.body.bypassReason
-          })
-        ) ?? {
+        event: (await services.approvalAccessService.buildAuditEvent({
+          action: ApprovalAuditAction.RequestBypassed,
+          request,
+          grantId: bypassMetadata?.grantId,
+          actorId: req.actor.id,
+          bypassReason: req.body.bypassReason
+        })) ?? {
           type: EventType.APPROVAL_REQUEST_APPROVE,
           metadata: {
             policyType: request.type,
@@ -820,14 +808,12 @@ const registerApprovalPolicyEndpoints = (
 
       await services.auditLogRecorderService.record(req.actor, {
         projectId: request.projectId,
-        event: asAuditEvent(
-          await services.approvalAccessService.buildAuditEvent({
-            action: ApprovalAuditAction.RequestReviewed,
-            request,
-            actorId: req.actor.id,
-            comment: req.body.comment
-          })
-        ) ?? {
+        event: (await services.approvalAccessService.buildAuditEvent({
+          action: ApprovalAuditAction.RequestReviewed,
+          request,
+          actorId: req.actor.id,
+          comment: req.body.comment
+        })) ?? {
           type: EventType.APPROVAL_REQUEST_REJECT,
           metadata: {
             policyType: request.type,
@@ -1007,14 +993,12 @@ const registerApprovalPolicyEndpoints = (
       await services.auditLogRecorderService.record(req.actor, {
         projectId: grant.projectId,
         event: (request &&
-          asAuditEvent(
-            await services.approvalAccessService.buildAuditEvent({
-              action: ApprovalAuditAction.GrantRevoked,
-              request,
-              grantId: grant.id,
-              actorId: req.actor.id
-            })
-          )) || {
+          (await services.approvalAccessService.buildAuditEvent({
+            action: ApprovalAuditAction.GrantRevoked,
+            request,
+            grantId: grant.id,
+            actorId: req.actor.id
+          }))) || {
           type: EventType.APPROVAL_REQUEST_GRANT_REVOKE,
           metadata: {
             policyType,

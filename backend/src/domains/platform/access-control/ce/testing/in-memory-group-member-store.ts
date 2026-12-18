@@ -37,6 +37,15 @@ export class InMemoryGroupMemberStore implements TGroupMemberStore {
     return byGroup;
   }
 
+  async findGroupIdsOfUser({ userId, groupIds }: { userId: string; groupIds: string[] }): Promise<Set<string>> {
+    const wanted = new Set(groupIds);
+    return new Set(
+      [...this.grantStore.rows.userGroupMembers.values()]
+        .filter((member) => member.userId === userId && wanted.has(member.groupId))
+        .map((member) => member.groupId)
+    );
+  }
+
   async findGroupOrgIds(groupId: string): Promise<string[]> {
     const { groups, memberships } = this.grantStore.rows;
     const owner = groups.get(groupId)?.orgId;

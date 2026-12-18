@@ -3,6 +3,7 @@ import { Knex } from "knex";
 import { TableName, TApprovalPolicies, TApprovalPoliciesInsert } from "@app/db/schemas";
 import { inList, TReadOptions, TStoreConnection } from "@app/domains/lib/data-access";
 import { DatabaseError } from "@app/lib/errors";
+import { groupBy } from "@app/lib/fn";
 
 import { ApprovalPolicy, TPolicyEnvelope } from "../models/approval-policy";
 import { Approver, TApproverRecord } from "../models/approver";
@@ -30,12 +31,6 @@ type TStepRow = {
   requiredApprovals: number;
   notifyApprovers?: boolean | null;
 };
-
-const groupBy = <T, K extends string>(rows: T[], key: (row: T) => K) =>
-  rows.reduce<Record<string, T[]>>((acc, row) => {
-    (acc[key(row)] ??= []).push(row);
-    return acc;
-  }, {});
 
 const toModel = (row: TApprovalPolicies, steps: TPolicyStepRecord[], bypassers: TApproverRecord[]) =>
   ApprovalPolicy.restore({

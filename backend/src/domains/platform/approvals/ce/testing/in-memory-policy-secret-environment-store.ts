@@ -20,7 +20,6 @@ export class InMemoryPolicySecretEnvironmentStore implements TPolicySecretEnviro
       .map((row) => PolicySecretEnvironment.restore(clone(row)));
   }
 
-  // Memory has no row locks.
   // eslint-disable-next-line class-methods-use-this
   async lockByPolicyId() {}
 

@@ -117,10 +117,6 @@ export class RequestDecorator {
     return { ...request, canBreakGlass, isBreakGlass, bypassReason, autoApproval };
   }
 
-  decorateAll(requests: TApprovalRequestRecord[], actor: TApprovalActor, ctx: TDecorationContext) {
-    return Promise.all(requests.map((request) => this.decorate(request, actor, ctx)));
-  }
-
   private async findRequesterGrant(requestId: string, requesterId: string): Promise<ApprovalGrant | null> {
     const grants = await this.stores.approvalGrantStore.listByRequestIds([requestId]);
     return grants.find((grant) => grant.isHeldBy({ id: requesterId, isMachineIdentity: false })) ?? null;

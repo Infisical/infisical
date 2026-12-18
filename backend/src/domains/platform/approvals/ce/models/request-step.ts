@@ -98,10 +98,6 @@ export class RequestStep {
     return this.decisions.map((decision) => ({ ...decision }));
   }
 
-  get approvalCount(): number {
-    return this.decisions.filter((decision) => decision.decision === ApprovalRequestApprovalDecision.Approved).length;
-  }
-
   namesApprover(identity: ApproverIdentity): boolean {
     return identity.isNamedIn(this.stepApprovers);
   }

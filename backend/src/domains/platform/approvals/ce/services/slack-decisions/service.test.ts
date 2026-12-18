@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { RuleViolationError } from "@app/domains/lib/errors";
+import type { TAuditLogEvent } from "@app/domains/platform/audit-log/ce/module";
 import { ChatPostFailure } from "@app/domains/platform/workflow-integrations/ce/module";
 import {
   slackInstallation,
@@ -140,7 +141,9 @@ describe("ApprovalSlackDecisionService.handle", () => {
   it("should record the review through the Slack audit log port", async () => {
     // Setup
     const { service, click, type, slackDecisionPorts, approverId, request } = await arrange();
-    type.buildAuditEvent = async ({ request: decided }) => ({ type: "review", metadata: { id: decided.id } });
+    // The port passes the type's event through unchanged, so its shape is opaque here.
+    const reviewEvent = (id: string) => ({ type: "review", metadata: { id } }) as unknown as TAuditLogEvent;
+    type.buildAuditEvent = async ({ request: decided }) => reviewEvent(decided.id);
 
     // Action
     await service.handle(click(SlackApprovalAction.Approve));
@@ -151,7 +154,7 @@ describe("ApprovalSlackDecisionService.handle", () => {
         orgId: request.organizationId,
         projectId: request.projectId,
         user: { id: approverId, email: "ada@example.com", username: "ada@example.com" },
-        event: { type: "review", metadata: { id: request.id } }
+        event: reviewEvent(request.id)
       }
     ]);
   });
