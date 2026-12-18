@@ -5,7 +5,7 @@ import { JiraClient, TJiraApproval, TJiraIssue, TJiraUser } from "@app/domains/p
 
 import { TAutoApprovalContext } from "../../models/auto-approval-types";
 import { JIRA_SUBMITTED_TICKET_SUBJECT, JiraTicketConstraint } from "../../models/jira-auto-approval-constants";
-import { JIRA_AUTO_APPROVAL_PROVIDER, parseJiraTicket, TJiraTicketFacts } from "./jira-auto-approval-provider";
+import { JiraAutoApprovalClient, parseJiraTicket, TJiraTicketFacts } from "./client";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
@@ -31,7 +31,8 @@ const facts = (overrides: Partial<TJiraTicketFacts> = {}): TJiraTicketFacts => (
   ...overrides
 });
 
-const { constraints } = JIRA_AUTO_APPROVAL_PROVIDER.subjects[JIRA_SUBMITTED_TICKET_SUBJECT];
+const provider = new JiraAutoApprovalClient();
+const { constraints } = provider.subjects[JIRA_SUBMITTED_TICKET_SUBJECT];
 const check = (constraint: JiraTicketConstraint, ticket: TJiraTicketFacts, values: string[] = []) =>
   constraints[constraint].test(ticket, values, ctx);
 
@@ -112,7 +113,7 @@ describe("Jira ticket checks", () => {
 });
 
 describe("resolving a Jira ticket", () => {
-  const { resolve } = JIRA_AUTO_APPROVAL_PROVIDER.subjects[JIRA_SUBMITTED_TICKET_SUBJECT];
+  const { resolve } = provider.subjects[JIRA_SUBMITTED_TICKET_SUBJECT];
 
   const issue = (assignee: TJiraUser | null = null): TJiraIssue => ({
     id: "10001",
@@ -210,7 +211,7 @@ describe("resolving a Jira ticket", () => {
 
   test("identifies a ticket by Jira's issue id, which survives a move to another key", async () => {
     getIssue.mockResolvedValue({ ...issue(), key: "OPS-9" });
-    const { getStableId } = JIRA_AUTO_APPROVAL_PROVIDER.subjects[JIRA_SUBMITTED_TICKET_SUBJECT];
+    const { getStableId } = provider.subjects[JIRA_SUBMITTED_TICKET_SUBJECT];
 
     expect(getStableId?.(await resolveTicket([]))).toBe("10001");
   });

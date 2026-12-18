@@ -13,7 +13,9 @@ import { anyOf, AUTO_APPROVAL_MAX_OPTIONS as MAX_OPTIONS } from "../../models/au
 import {
   AUTO_APPROVAL_REQUESTER_SUBJECT,
   AutoApprovalConstraintValue,
-  TAutoApprovalProvider
+  TAutoApprovalContext,
+  TAutoApprovalProvider,
+  TAutoApprovalProviderDeps
 } from "../../models/auto-approval-types";
 import { IncidentIoRequesterConstraint } from "../../models/incident-io-auto-approval-constants";
 
@@ -53,68 +55,21 @@ const getNamedSchedules = <T extends { id: string; name: string }>(
     )
   );
 
-const readSchedules = async (conn: TIncidentIoConnection, signal?: AbortSignal) => {
-  try {
-    return await new IncidentIoClient(conn).listSchedules(signal);
-  } catch (error) {
-    throw new RuleViolationError({
-      message: `Couldn't read schedules from incident.io: ${incidentIoErrorMessage(error)}`
-    });
-  }
-};
+export class IncidentIoAutoApprovalClient implements TAutoApprovalProvider<TIncidentIoConnection> {
+  readonly app = AppConnectionProvider.IncidentIo;
 
-export const INCIDENT_IO_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TIncidentIoConnection> = {
-  app: AppConnectionProvider.IncidentIo,
-  subjects: {
+  readonly subjects: TAutoApprovalProvider<TIncidentIoConnection>["subjects"] = {
     [AUTO_APPROVAL_REQUESTER_SUBJECT]: {
       label: "Requester",
       input: null,
-      resolve: async (conn, _id, ctx, valuesByConstraint, deps): Promise<TIncidentIoRequesterFacts> => {
-        const values = valuesByConstraint[IncidentIoRequesterConstraint.OnCall] ?? [];
-        if (!values.length) return { schedules: [], ambiguousNames: [] };
-
-        const email = ctx.requester.email?.trim().toLowerCase();
-        if (!email)
-          throw new RuleViolationError({ message: "The requester has no email address to find in incident.io" });
-
-        const all = await readSchedules(conn, deps.signal);
-        const counts = countByName(all);
-        const ambiguousNames = [
-          ...new Set(
-            values
-              .filter((value) => !isScheduleId(value))
-              .map((value) => value.toLowerCase())
-              .filter((name) => (counts.get(name) ?? 0) > 1)
-          )
-        ];
-        const named = getNamedSchedules(all, values, ambiguousNames);
-        const now = new Date();
-        const schedules = await Promise.all(
-          named.map(async ({ id, name }) => {
-            try {
-              const shifts = await new IncidentIoClient(conn).listShiftsAt(id, now, deps.signal);
-              const onCall = shifts.some((shift) => shift.user?.email?.trim().toLowerCase() === email);
-              return { id, name, onCall, error: null };
-            } catch (error) {
-              return {
-                id,
-                name,
-                onCall: false,
-                error: `Couldn't read who is on call in ${name}: ${incidentIoErrorMessage(error)}`
-              };
-            }
-          })
-        );
-
-        return { schedules, ambiguousNames };
-      },
+      resolve: (conn, id, ctx, valuesByConstraint, deps) => this.readRequester(conn, id, ctx, valuesByConstraint, deps),
       constraints: {
         [IncidentIoRequesterConstraint.OnCall]: {
           label: "is on call in incident.io schedule",
           value: AutoApprovalConstraintValue.Many,
           maxValues: MAX_CHECKED_SCHEDULES,
           listOptions: async (conn, { search, selected }, deps) => {
-            const schedules = await readSchedules(conn, deps.signal);
+            const schedules = await this.readSchedules(conn, deps.signal);
             const counts = countByName(schedules);
             const picked = new Set(selected);
             return schedules
@@ -150,5 +105,61 @@ export const INCIDENT_IO_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TIncident
         }
       }
     }
+  };
+
+  private async readRequester(
+    conn: TIncidentIoConnection,
+    _id: string | null,
+    ctx: TAutoApprovalContext,
+    valuesByConstraint: Record<string, string[]>,
+    deps: TAutoApprovalProviderDeps
+  ): Promise<TIncidentIoRequesterFacts> {
+    const values = valuesByConstraint[IncidentIoRequesterConstraint.OnCall] ?? [];
+    if (!values.length) return { schedules: [], ambiguousNames: [] };
+
+    const email = ctx.requester.email?.trim().toLowerCase();
+    if (!email) throw new RuleViolationError({ message: "The requester has no email address to find in incident.io" });
+
+    const all = await this.readSchedules(conn, deps.signal);
+    const counts = countByName(all);
+    const ambiguousNames = [
+      ...new Set(
+        values
+          .filter((value) => !isScheduleId(value))
+          .map((value) => value.toLowerCase())
+          .filter((name) => (counts.get(name) ?? 0) > 1)
+      )
+    ];
+    const named = getNamedSchedules(all, values, ambiguousNames);
+    const now = new Date();
+    const schedules = await Promise.all(
+      named.map(async ({ id, name }) => {
+        try {
+          const shifts = await new IncidentIoClient(conn).listShiftsAt(id, now, deps.signal);
+          const onCall = shifts.some((shift) => shift.user?.email?.trim().toLowerCase() === email);
+          return { id, name, onCall, error: null };
+        } catch (error) {
+          return {
+            id,
+            name,
+            onCall: false,
+            error: `Couldn't read who is on call in ${name}: ${incidentIoErrorMessage(error)}`
+          };
+        }
+      })
+    );
+
+    return { schedules, ambiguousNames };
   }
-};
+
+  // eslint-disable-next-line class-methods-use-this
+  private async readSchedules(conn: TIncidentIoConnection, signal?: AbortSignal): Promise<TIncidentIoSchedule[]> {
+    try {
+      return await new IncidentIoClient(conn).listSchedules(signal);
+    } catch (error) {
+      throw new RuleViolationError({
+        message: `Couldn't read schedules from incident.io: ${incidentIoErrorMessage(error)}`
+      });
+    }
+  }
+}

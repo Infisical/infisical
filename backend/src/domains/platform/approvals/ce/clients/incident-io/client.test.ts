@@ -5,14 +5,15 @@ import { IncidentIoClient, TIncidentIoScheduleEntry } from "@app/domains/platfor
 
 import { AUTO_APPROVAL_REQUESTER_SUBJECT, TAutoApprovalContext } from "../../models/auto-approval-types";
 import { IncidentIoRequesterConstraint } from "../../models/incident-io-auto-approval-constants";
-import { INCIDENT_IO_AUTO_APPROVAL_PROVIDER, TIncidentIoRequesterFacts } from "./incident-io-auto-approval-provider";
+import { IncidentIoAutoApprovalClient, TIncidentIoRequesterFacts } from "./client";
 
 const listSchedules = vi.spyOn(IncidentIoClient.prototype, "listSchedules");
 const listShiftsAt = vi.spyOn(IncidentIoClient.prototype, "listShiftsAt");
 
 const ctx: TAutoApprovalContext = { requester: { email: "Dev@Acme.com" } };
 
-const { resolve, constraints } = INCIDENT_IO_AUTO_APPROVAL_PROVIDER.subjects[AUTO_APPROVAL_REQUESTER_SUBJECT];
+const provider = new IncidentIoAutoApprovalClient();
+const { resolve, constraints } = provider.subjects[AUTO_APPROVAL_REQUESTER_SUBJECT];
 const { test: checkOnCall, listOptions, describeValues } = constraints[IncidentIoRequesterConstraint.OnCall];
 
 const shift = (email?: string): TIncidentIoScheduleEntry => ({

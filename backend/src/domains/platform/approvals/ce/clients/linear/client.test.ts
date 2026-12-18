@@ -9,7 +9,7 @@ import {
 
 import { TAutoApprovalContext } from "../../models/auto-approval-types";
 import { LINEAR_SUBMITTED_ISSUE_SUBJECT, LinearIssueConstraint } from "../../models/linear-auto-approval-constants";
-import { LINEAR_AUTO_APPROVAL_PROVIDER, parseLinearIssue, TLinearIssueFacts } from "./linear-auto-approval-provider";
+import { LinearAutoApprovalClient, parseLinearIssue, TLinearIssueFacts } from "./client";
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 
@@ -37,7 +37,8 @@ const facts = (overrides: Partial<TLinearIssueFacts> = {}): TLinearIssueFacts =>
   ...overrides
 });
 
-const subject = LINEAR_AUTO_APPROVAL_PROVIDER.subjects[LINEAR_SUBMITTED_ISSUE_SUBJECT];
+const provider = new LinearAutoApprovalClient();
+const subject = provider.subjects[LINEAR_SUBMITTED_ISSUE_SUBJECT];
 const { constraints } = subject;
 const check = (constraint: LinearIssueConstraint, issue: TLinearIssueFacts, values: string[] = []) =>
   constraints[constraint].test(issue, values, ctx);

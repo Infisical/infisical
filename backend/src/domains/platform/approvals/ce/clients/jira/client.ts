@@ -128,41 +128,16 @@ const matchAssigneeToRequester = (
     : { matchesRequester: false, reason: `${issue.key} isn't assigned to the requester` };
 };
 
-const readLatestApproval = async (
-  conn: TJiraConnection,
-  key: string,
-  deps: TAutoApprovalProviderDeps
-): Promise<NonNullable<TJiraTicketFacts["approval"]>> => {
-  try {
-    const approvals = await new JiraClient(conn, deps).listIssueApprovals(key);
-    if (!approvals.length) return { approved: false, reason: `${key} has no approvals in Jira yet` };
-
-    const sorted = [...approvals].sort((a, b) => (a.createdDate?.epochMillis ?? 0) - (b.createdDate?.epochMillis ?? 0));
-    return sorted[sorted.length - 1]?.finalDecision === "approved"
-      ? { approved: true, reason: null }
-      : { approved: false, reason: `${key} isn't approved in Jira` };
-  } catch (error) {
-    if (isJiraNotFoundError(error)) {
-      return {
-        approved: false,
-        reason: `${key} isn't a Jira Service Management request, or the Jira connection can't see its approvals`
-      };
-    }
-    if (isBadRequestError(error)) return { approved: false, reason: error.message };
-    logger.warn({ err: error }, `Couldn't read Jira approvals [issueKey=${key}]`);
-    return { approved: false, reason: `Couldn't read Jira approvals on ${key}` };
-  }
-};
-
 const createdRelativeToChange = createCreatedRelativeToChangeConstraints<TJiraTicketFacts>({
   appName: "Jira",
   noun: "ticket",
   getRecord: ({ key, createdAt }) => ({ id: key, createdAt })
 });
 
-export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection> = {
-  app: AppConnectionProvider.Jira,
-  subjects: {
+export class JiraAutoApprovalClient implements TAutoApprovalProvider<TJiraConnection> {
+  readonly app = AppConnectionProvider.Jira;
+
+  readonly subjects: TAutoApprovalProvider<TJiraConnection>["subjects"] = {
     [JIRA_SUBMITTED_TICKET_SUBJECT]: {
       label: "Jira ticket",
       input: {
@@ -171,43 +146,7 @@ export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection>
         parse: parseJiraTicket,
         getUrl: (id, conn) => `${removeTrailingSlash(conn.credentials.instanceUrl)}/browse/${encodeURIComponent(id)}`
       },
-      resolve: async (conn, id, ctx, valuesByConstraint, deps): Promise<TJiraTicketFacts> => {
-        if (!id) throw new RuleViolationError({ message: "No Jira ticket was provided" });
-
-        let issue: TJiraIssue;
-        try {
-          issue = await new JiraClient(conn, deps).getIssue(id, JIRA_TICKET_FIELDS);
-        } catch (error) {
-          if (isJiraNotFoundError(error)) {
-            throw new RuleViolationError({
-              message: `Jira ticket ${id} doesn't exist, or the Jira connection can't see it`
-            });
-          }
-          if (isBadRequestError(error)) throw error;
-          logger.warn({ err: error }, `Couldn't read Jira ticket [issueKey=${id}]`);
-          throw new RuleViolationError({ message: `Couldn't read Jira ticket ${id}` });
-        }
-
-        const key = issue.key || id;
-        const [assignee, approval] = await Promise.all([
-          Object.hasOwn(valuesByConstraint, JiraTicketConstraint.AssignedToRequester)
-            ? matchAssigneeToRequester({ ...issue, key }, ctx)
-            : null,
-          Object.hasOwn(valuesByConstraint, JiraTicketConstraint.Approved) ? readLatestApproval(conn, key, deps) : null
-        ]);
-
-        return {
-          issueId: issue.id || null,
-          key,
-          status: issue.fields?.status?.name ?? null,
-          projectKey: issue.fields?.project?.key ?? null,
-          issueType: issue.fields?.issuetype?.name ?? null,
-          labels: (issue.fields?.labels ?? []).slice(0, MAX_STORED_LABELS),
-          createdAt: issue.fields?.created ?? null,
-          assignee,
-          approval
-        };
-      },
+      resolve: (conn, id, ctx, valuesByConstraint, deps) => this.readTicket(conn, id, ctx, valuesByConstraint, deps),
       getStableId: (facts: TJiraTicketFacts) => facts.issueId,
       constraints: {
         [JiraTicketConstraint.AssignedToRequester]: {
@@ -277,5 +216,78 @@ export const JIRA_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TJiraConnection>
         [JiraTicketConstraint.CreatedBeforeChange]: createdRelativeToChange.before
       }
     }
+  };
+
+  private async readTicket(
+    conn: TJiraConnection,
+    id: string | null,
+    ctx: TAutoApprovalContext,
+    valuesByConstraint: Record<string, string[]>,
+    deps: TAutoApprovalProviderDeps
+  ): Promise<TJiraTicketFacts> {
+    if (!id) throw new RuleViolationError({ message: "No Jira ticket was provided" });
+
+    let issue: TJiraIssue;
+    try {
+      issue = await new JiraClient(conn, deps).getIssue(id, JIRA_TICKET_FIELDS);
+    } catch (error) {
+      if (isJiraNotFoundError(error)) {
+        throw new RuleViolationError({
+          message: `Jira ticket ${id} doesn't exist, or the Jira connection can't see it`
+        });
+      }
+      if (isBadRequestError(error)) throw error;
+      logger.warn({ err: error }, `Couldn't read Jira ticket [issueKey=${id}]`);
+      throw new RuleViolationError({ message: `Couldn't read Jira ticket ${id}` });
+    }
+
+    const key = issue.key || id;
+    const [assignee, approval] = await Promise.all([
+      Object.hasOwn(valuesByConstraint, JiraTicketConstraint.AssignedToRequester)
+        ? matchAssigneeToRequester({ ...issue, key }, ctx)
+        : null,
+      Object.hasOwn(valuesByConstraint, JiraTicketConstraint.Approved) ? this.readLatestApproval(conn, key, deps) : null
+    ]);
+
+    return {
+      issueId: issue.id || null,
+      key,
+      status: issue.fields?.status?.name ?? null,
+      projectKey: issue.fields?.project?.key ?? null,
+      issueType: issue.fields?.issuetype?.name ?? null,
+      labels: (issue.fields?.labels ?? []).slice(0, MAX_STORED_LABELS),
+      createdAt: issue.fields?.created ?? null,
+      assignee,
+      approval
+    };
   }
-};
+
+  // eslint-disable-next-line class-methods-use-this
+  private async readLatestApproval(
+    conn: TJiraConnection,
+    key: string,
+    deps: TAutoApprovalProviderDeps
+  ): Promise<NonNullable<TJiraTicketFacts["approval"]>> {
+    try {
+      const approvals = await new JiraClient(conn, deps).listIssueApprovals(key);
+      if (!approvals.length) return { approved: false, reason: `${key} has no approvals in Jira yet` };
+
+      const sorted = [...approvals].sort(
+        (a, b) => (a.createdDate?.epochMillis ?? 0) - (b.createdDate?.epochMillis ?? 0)
+      );
+      return sorted[sorted.length - 1]?.finalDecision === "approved"
+        ? { approved: true, reason: null }
+        : { approved: false, reason: `${key} isn't approved in Jira` };
+    } catch (error) {
+      if (isJiraNotFoundError(error)) {
+        return {
+          approved: false,
+          reason: `${key} isn't a Jira Service Management request, or the Jira connection can't see its approvals`
+        };
+      }
+      if (isBadRequestError(error)) return { approved: false, reason: error.message };
+      logger.warn({ err: error }, `Couldn't read Jira approvals [issueKey=${key}]`);
+      return { approved: false, reason: `Couldn't read Jira approvals on ${key}` };
+    }
+  }
+}

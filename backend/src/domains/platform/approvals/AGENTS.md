@@ -90,15 +90,17 @@ Requests a delegated approval system (ServiceNow) reviews live in `delegated_app
   the same transaction, as `failDelegatedApprovalRequest` does; the other order deadlocks against cancel and decide.
 - Don't rename the consumers (`delegated-approval-dispatch`, `delegated-approval-decision`), the event types or the
   callback event id derivation: the outbox keys delivery state on them, and pods of the previous release share it.
-- Providers implement `TDelegatedApprovalProvider` under `clients/<name>/` and register in the module's
-  `DELEGATED_APPROVAL_PROVIDERS`; tests pass fakes through `delegatedApprovalProviders`.
+- Providers implement `TDelegatedApprovalProvider` as a class in `clients/<name>/client.ts`, with error mapping in
+  `errors.ts` beside it, and register in the module's `DELEGATED_APPROVAL_PROVIDERS`; tests pass fakes through
+  `delegatedApprovalProviders`.
 
 ## Auto-approval
 
 The engine is `AutoApprovalService` (`services/auto-approval/`): rule validation, the request form fields, the
 catalog and evaluation. Pure rules live in `models/` (`auto-approval-rules.ts`, `auto-approval-types.ts`,
-`auto-approval-requester-checks.ts`), the providers that call Jira, Linear and incident.io in `clients/`, and the API
-schemas in `router/auto-approval-schemas.ts`; legacy code imports all of them from `ce/module`.
+`auto-approval-requester-checks.ts`), the providers that call Jira, Linear and incident.io in `clients/`, each a class
+implementing `TAutoApprovalProvider` in `clients/<name>/client.ts`, and the API schemas in
+`router/auto-approval-schemas.ts`; legacy code imports all of them from `ce/module`.
 
 - Never change what `evaluate` stores as evidence, or the shape of the catalog, options or outcome: stored evidence
   is read back by `toAutoApprovalOutcome`, and the frontend builds rules from the catalog.

@@ -129,85 +129,7 @@ const listContentChanges = (entry: TLinearHistoryEntry) =>
     entry.toTeamId != null && entry.toTeamId !== entry.fromTeamId ? "team" : null
   ].filter((field): field is string => field !== null);
 
-const readStatusSetter = async (
-  conn: TLinearConnection,
-  issue: TLinearIssue,
-  ctx: TAutoApprovalContext,
-  deps: TAutoApprovalProviderDeps
-): Promise<NonNullable<TLinearIssueFacts["statusSetter"]>> => {
-  const { identifier } = issue;
-  const fail = (reason: string) => ({ email: null, reason });
-
-  let history;
-  try {
-    history = await new LinearClient(conn).getIssueHistory(issue.id || identifier, deps.signal);
-  } catch (error) {
-    logger.warn({ err: error }, `Couldn't read Linear issue history [identifier=${identifier}]`);
-    return fail(`Couldn't read the history of ${identifier}: ${linearErrorMessage(error)}`);
-  }
-
-  const { entries, complete } = history;
-  const index = entries.findIndex((entry) => entry.toStateId && entry.toStateId !== entry.fromStateId);
-  if (index === -1) {
-    // Linear doesn't record changes made in an issue's first three minutes, so the creator can't be credited
-    return fail(
-      complete
-        ? `Linear has no record of anyone changing ${identifier}'s status`
-        : `Couldn't find who set the status of ${identifier} in its recent history`
-    );
-  }
-  if (!issue.state?.id || entries[index].toStateId !== issue.state.id) {
-    return fail(`${identifier}'s status changed while Infisical was checking it. Submit the request again.`);
-  }
-
-  const setter = entries[index].actor;
-  if (!setter) {
-    const bot = entries[index].botActor?.name;
-    return fail(`${identifier}'s status was set by ${bot || "an integration or automation"}, not a person`);
-  }
-
-  const email = setter.email?.trim().toLowerCase();
-  if (!email) return fail(`Linear doesn't share the email address of whoever set ${identifier}'s status`);
-  if (email === ctx.requester.email?.trim().toLowerCase()) {
-    return fail(`${identifier}'s status was set by the requester`);
-  }
-  const later = entries.slice(0, index);
-  if (later.some(isAssigneeChange)) return fail(`${identifier} was reassigned after its status was set`);
-
-  const isSetter = (id?: string | null) => Boolean(setter.id) && id === setter.id;
-  // Linear can group description edits by several people into one entry credited to one of them
-  const describedByOthers = (entry: TLinearHistoryEntry) =>
-    Boolean(entry.updatedDescription) && (entry.descriptionUpdatedBy ?? []).some(({ id }) => !isSetter(id));
-  const changedByOthers = [
-    ...new Set([
-      ...(describedByOthers(entries[index]) ? ["description"] : []),
-      ...later.flatMap((entry) => {
-        if (!isSetter(entry.actor?.id)) return listContentChanges(entry);
-        return describedByOthers(entry) ? ["description"] : [];
-      })
-    ])
-  ];
-  if (changedByOthers.length) {
-    return fail(
-      `Someone other than whoever set ${identifier}'s status changed its ${changedByOthers.join(", ")} afterward`
-    );
-  }
-
-  return { email, reason: null };
-};
-
 const describeStatus = ({ name, team }: TLinearWorkflowState) => (team?.key ? `${name} (${team.key})` : name);
-
-const readStatusNames = async (conn: TLinearConnection, ids: string[], deps: TAutoApprovalProviderDeps) => {
-  if (!ids.length) return {};
-  try {
-    const states = await new LinearClient(conn).listStatuses({ ids }, deps.signal);
-    return Object.fromEntries(states.map((state) => [state.id, describeStatus(state)]));
-  } catch (error) {
-    logger.warn({ err: error }, "Couldn't read the names of Linear statuses");
-    return {};
-  }
-};
 
 const describeStatusValues = (facts: TLinearIssueFacts, values: string[]) =>
   values.map((value) => facts.statusNames?.[value] ?? value);
@@ -220,9 +142,10 @@ const createdRelativeToChange = createCreatedRelativeToChangeConstraints<TLinear
 
 const toNameOptions = (names: string[]) => names.slice(0, MAX_OPTIONS).map((name) => ({ value: name, label: name }));
 
-export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnection> = {
-  app: AppConnectionProvider.Linear,
-  subjects: {
+export class LinearAutoApprovalClient implements TAutoApprovalProvider<TLinearConnection> {
+  readonly app = AppConnectionProvider.Linear;
+
+  readonly subjects: TAutoApprovalProvider<TLinearConnection>["subjects"] = {
     [LINEAR_SUBMITTED_ISSUE_SUBJECT]: {
       label: "Linear issue",
       input: {
@@ -234,46 +157,7 @@ export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnect
             ? `https://${LINEAR_SITE_HOST}/${encodeURIComponent(conn.credentials.workspaceUrlKey)}/issue/${encodeURIComponent(id)}`
             : `https://${LINEAR_SITE_HOST}/issue/${encodeURIComponent(id)}`
       },
-      resolve: async (conn, id, ctx, valuesByConstraint, deps): Promise<TLinearIssueFacts> => {
-        if (!id) throw new RuleViolationError({ message: "No Linear issue was provided" });
-
-        let issue: TLinearIssue;
-        try {
-          issue = await new LinearClient(conn).getIssue(id, { signal: deps.signal });
-        } catch (error) {
-          if (isLinearNotFoundError(error)) {
-            throw new RuleViolationError({
-              message: `Linear issue ${id} doesn't exist, or the Linear connection can't see it`
-            });
-          }
-          if (isBadRequestError(error)) throw error;
-          logger.warn({ err: error }, `Couldn't read Linear issue [identifier=${id}]`);
-          throw new RuleViolationError({ message: `Couldn't read Linear issue ${id}: ${linearErrorMessage(error)}` });
-        }
-
-        const identifier = issue.identifier || id;
-        if (issue.trashed) throw new RuleViolationError({ message: `Linear issue ${identifier} is in the trash` });
-        if (issue.archivedAt) throw new RuleViolationError({ message: `Linear issue ${identifier} is archived` });
-
-        return {
-          issueId: issue.id || null,
-          identifier,
-          status: issue.state?.name ?? null,
-          statusId: issue.state?.id ?? null,
-          statusNames: Object.hasOwn(valuesByConstraint, LinearIssueConstraint.Status)
-            ? await readStatusNames(conn, valuesByConstraint[LinearIssueConstraint.Status], deps)
-            : {},
-          teamKey: issue.team?.key ?? null,
-          labels: (issue.labels?.nodes ?? []).map(({ name }) => name).slice(0, MAX_STORED_LABELS),
-          createdAt: issue.createdAt ?? null,
-          assignee: Object.hasOwn(valuesByConstraint, LinearIssueConstraint.AssignedToRequester)
-            ? matchAssigneeToRequester({ ...issue, identifier }, ctx)
-            : null,
-          statusSetter: Object.hasOwn(valuesByConstraint, LinearIssueConstraint.StatusSetBy)
-            ? await readStatusSetter(conn, { ...issue, identifier }, ctx, deps)
-            : null
-        };
-      },
+      resolve: (conn, id, ctx, valuesByConstraint, deps) => this.readIssue(conn, id, ctx, valuesByConstraint, deps),
       getStableId: (facts: TLinearIssueFacts) => facts.issueId,
       constraints: {
         [LinearIssueConstraint.AssignedToRequester]: {
@@ -380,5 +264,136 @@ export const LINEAR_AUTO_APPROVAL_PROVIDER: TAutoApprovalProvider<TLinearConnect
         [LinearIssueConstraint.CreatedBeforeChange]: createdRelativeToChange.before
       }
     }
+  };
+
+  private async readIssue(
+    conn: TLinearConnection,
+    id: string | null,
+    ctx: TAutoApprovalContext,
+    valuesByConstraint: Record<string, string[]>,
+    deps: TAutoApprovalProviderDeps
+  ): Promise<TLinearIssueFacts> {
+    if (!id) throw new RuleViolationError({ message: "No Linear issue was provided" });
+
+    let issue: TLinearIssue;
+    try {
+      issue = await new LinearClient(conn).getIssue(id, { signal: deps.signal });
+    } catch (error) {
+      if (isLinearNotFoundError(error)) {
+        throw new RuleViolationError({
+          message: `Linear issue ${id} doesn't exist, or the Linear connection can't see it`
+        });
+      }
+      if (isBadRequestError(error)) throw error;
+      logger.warn({ err: error }, `Couldn't read Linear issue [identifier=${id}]`);
+      throw new RuleViolationError({ message: `Couldn't read Linear issue ${id}: ${linearErrorMessage(error)}` });
+    }
+
+    const identifier = issue.identifier || id;
+    if (issue.trashed) throw new RuleViolationError({ message: `Linear issue ${identifier} is in the trash` });
+    if (issue.archivedAt) throw new RuleViolationError({ message: `Linear issue ${identifier} is archived` });
+
+    return {
+      issueId: issue.id || null,
+      identifier,
+      status: issue.state?.name ?? null,
+      statusId: issue.state?.id ?? null,
+      statusNames: Object.hasOwn(valuesByConstraint, LinearIssueConstraint.Status)
+        ? await this.readStatusNames(conn, valuesByConstraint[LinearIssueConstraint.Status], deps)
+        : {},
+      teamKey: issue.team?.key ?? null,
+      labels: (issue.labels?.nodes ?? []).map(({ name }) => name).slice(0, MAX_STORED_LABELS),
+      createdAt: issue.createdAt ?? null,
+      assignee: Object.hasOwn(valuesByConstraint, LinearIssueConstraint.AssignedToRequester)
+        ? matchAssigneeToRequester({ ...issue, identifier }, ctx)
+        : null,
+      statusSetter: Object.hasOwn(valuesByConstraint, LinearIssueConstraint.StatusSetBy)
+        ? await this.readStatusSetter(conn, { ...issue, identifier }, ctx, deps)
+        : null
+    };
   }
-};
+
+  // eslint-disable-next-line class-methods-use-this
+  private async readStatusSetter(
+    conn: TLinearConnection,
+    issue: TLinearIssue,
+    ctx: TAutoApprovalContext,
+    deps: TAutoApprovalProviderDeps
+  ): Promise<NonNullable<TLinearIssueFacts["statusSetter"]>> {
+    const { identifier } = issue;
+    const fail = (reason: string) => ({ email: null, reason });
+
+    let history;
+    try {
+      history = await new LinearClient(conn).getIssueHistory(issue.id || identifier, deps.signal);
+    } catch (error) {
+      logger.warn({ err: error }, `Couldn't read Linear issue history [identifier=${identifier}]`);
+      return fail(`Couldn't read the history of ${identifier}: ${linearErrorMessage(error)}`);
+    }
+
+    const { entries, complete } = history;
+    const index = entries.findIndex((entry) => entry.toStateId && entry.toStateId !== entry.fromStateId);
+    if (index === -1) {
+      // Linear doesn't record changes made in an issue's first three minutes, so the creator can't be credited
+      return fail(
+        complete
+          ? `Linear has no record of anyone changing ${identifier}'s status`
+          : `Couldn't find who set the status of ${identifier} in its recent history`
+      );
+    }
+    if (!issue.state?.id || entries[index].toStateId !== issue.state.id) {
+      return fail(`${identifier}'s status changed while Infisical was checking it. Submit the request again.`);
+    }
+
+    const setter = entries[index].actor;
+    if (!setter) {
+      const bot = entries[index].botActor?.name;
+      return fail(`${identifier}'s status was set by ${bot || "an integration or automation"}, not a person`);
+    }
+
+    const email = setter.email?.trim().toLowerCase();
+    if (!email) return fail(`Linear doesn't share the email address of whoever set ${identifier}'s status`);
+    if (email === ctx.requester.email?.trim().toLowerCase()) {
+      return fail(`${identifier}'s status was set by the requester`);
+    }
+    const later = entries.slice(0, index);
+    if (later.some(isAssigneeChange)) return fail(`${identifier} was reassigned after its status was set`);
+
+    const isSetter = (id?: string | null) => Boolean(setter.id) && id === setter.id;
+    // Linear can group description edits by several people into one entry credited to one of them
+    const describedByOthers = (entry: TLinearHistoryEntry) =>
+      Boolean(entry.updatedDescription) && (entry.descriptionUpdatedBy ?? []).some(({ id }) => !isSetter(id));
+    const changedByOthers = [
+      ...new Set([
+        ...(describedByOthers(entries[index]) ? ["description"] : []),
+        ...later.flatMap((entry) => {
+          if (!isSetter(entry.actor?.id)) return listContentChanges(entry);
+          return describedByOthers(entry) ? ["description"] : [];
+        })
+      ])
+    ];
+    if (changedByOthers.length) {
+      return fail(
+        `Someone other than whoever set ${identifier}'s status changed its ${changedByOthers.join(", ")} afterward`
+      );
+    }
+
+    return { email, reason: null };
+  }
+
+  // eslint-disable-next-line class-methods-use-this
+  private async readStatusNames(
+    conn: TLinearConnection,
+    ids: string[],
+    deps: TAutoApprovalProviderDeps
+  ): Promise<Record<string, string>> {
+    if (!ids.length) return {};
+    try {
+      const states = await new LinearClient(conn).listStatuses({ ids }, deps.signal);
+      return Object.fromEntries(states.map((state) => [state.id, describeStatus(state)]));
+    } catch (error) {
+      logger.warn({ err: error }, "Couldn't read the names of Linear statuses");
+      return {};
+    }
+  }
+}
