@@ -168,7 +168,7 @@ export const OrgSSOSection = ({ onSwitchProvider }: Props): JSX.Element => {
           <FieldGroup>
             <Field orientation="horizontal">
               <FieldContent>
-                <FieldTitle>Enable SAML</FieldTitle>
+                <FieldTitle id="enable-saml-sso-title">Enable SAML</FieldTitle>
                 <FieldDescription>
                   Allow members to authenticate into Infisical with SAML.
                 </FieldDescription>
@@ -192,6 +192,7 @@ export const OrgSSOSection = ({ onSwitchProvider }: Props): JSX.Element => {
                     <div>
                       <Toggle
                         id="enable-saml-sso"
+                        aria-labelledby="enable-saml-sso-title"
                         variant="org"
                         checked={data ? data.isActive : false}
                         onCheckedChange={(value) => handleSamlSSOToggle(value)}
