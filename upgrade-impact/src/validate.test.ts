@@ -366,4 +366,41 @@ describe("validateUpgradeImpactData", () => {
     expect(errors[2]).toContain("changes/migrations.yaml uses the title");
     expect(errors[3]).toContain("changes/vague.yaml uses unclear operator action");
   });
+
+  const validateFragment = async (fields: { description: string; action: string }) => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "upgrade-impact-"));
+    const dataDir = path.join(dir, "data");
+    const changesDir = path.join(dir, "changes");
+    await fs.mkdir(path.join(dataDir, "releases"), { recursive: true });
+    await fs.mkdir(changesDir);
+    await fs.writeFile(path.join(dataDir, "index.yaml"), stringify(makeIndex([])));
+    await fs.writeFile(
+      path.join(changesDir, "note.yaml"),
+      stringify({ category: "breaking", impactLevel: "low", title: "T", ...fields })
+    );
+
+    return (await validateUpgradeImpactData({ dataDir, changesDir, skipGitChecks: true })).errors;
+  };
+
+  it.each([
+    "Infisical v0.158.0 changes how backend/src/lib/config/env.ts reads REDIS_URL. Set it before upgrading.",
+    "Routes reject values over 10.5 MB, e.g. imported PEMs. See https://infisical.com/docs/self-hosting/overview.html for details.",
+    "Set `AUDIT_LOG_RETENTION_DAYS=0` (i.e. keep logs forever) vs. the new default. Requests return 400.",
+    "POST /api/v1/pki/ca/:caId/issue-certificate rejects more than 100 SANs (approx. the old cap)."
+  ])("counts at most two sentences in %s", async (text) => {
+    expect(await validateFragment({ description: text, action: text })).toEqual([]);
+  });
+
+  it("rejects a description or action over two sentences", async () => {
+    const errors = await validateFragment({
+      description:
+        "Certificate Manager Product Admins no longer receive implicit Admin or Operator access on Certificate Authorities, Certificate Policies, and Certificate Profiles they do not hold a role on. Existing permanent active Product Admins (users, machine identities, and groups) are backfilled as Admins on existing items during the migration. Temporary Product Admins, legacy custom project roles with CA/policy/profile edit permissions, and newly added Product Admins or Terraform machine identities are skipped by the backfill and start with default Read access. During a rolling deploy, any CA, policy, or profile created by an older pod has no initial Admin.",
+      action: "Upgrade to v0.158.0. Then restart. `REDIS_URL` must be set."
+    });
+
+    expect(errors).toEqual([
+      "changes/note.yaml has 4 sentences in description. Keep it to one or two sentences (move steps into action).",
+      "changes/note.yaml has 3 sentences in action. Keep it to one or two sentences (put a longer procedure on a docs page and link to it)."
+    ]);
+  });
 });

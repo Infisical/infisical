@@ -79,6 +79,31 @@ const unclearActionPatterns = [
 
 const isUnclearAction = (action: string) => unclearActionPatterns.some((pattern) => pattern.test(action));
 
+const MAX_FRAGMENT_SENTENCES = 2;
+
+// A sentence ends at terminal punctuation followed by whitespace and a capital, digit, quote or code
+// span. Periods inside versions, paths, URLs and decimals have no whitespace after them, and these
+// abbreviations are followed by more of the same sentence.
+const SENTENCE_BOUNDARY = /[.!?]+["')\]`]*\s+(?=[A-Z0-9"'`(\[])/g;
+const MID_SENTENCE_ABBREVIATION = /(?:^|[\s(\[])(?:e\.g|i\.e|vs|cf|approx|incl)\.$/i;
+
+const countSentences = (text: string) => {
+  let count = 1;
+
+  for (const match of text.matchAll(SENTENCE_BOUNDARY)) {
+    if (!MID_SENTENCE_ABBREVIATION.test(text.slice(0, match.index + match[0].trimEnd().length))) {
+      count += 1;
+    }
+  }
+
+  return count;
+};
+
+const SENTENCE_CAP_HINTS = {
+  description: "move steps into action",
+  action: "put a longer procedure on a docs page and link to it"
+} as const;
+
 const validateDuplicateContent = (release: ReleaseImpact, file: string, errors: string[]) => {
   const seenEntryTitles = new Map<string, string>();
   // Fragments from separate pull requests can share a title, and by the time a release collects
@@ -190,20 +215,30 @@ const validateFragments = async (changesDir: string, errors: string[]) => {
     }
 
     try {
-      const { title, action } = parseFragment(
+      const fragment = parseFragment(
         await fs.readFile(path.join(changesDir, file), "utf8"),
         `changes/${file}`
       );
 
       // A release copies these verbatim and fails on the same rules, when it's too late to edit.
-      if (isUnclearAction(action)) {
-        errors.push(`changes/${file} uses unclear operator action: ${action}`);
+      if (isUnclearAction(fragment.action)) {
+        errors.push(`changes/${file} uses unclear operator action: ${fragment.action}`);
       }
 
-      if (normalizeEntryKey(title) === normalizeEntryKey(MIGRATIONS_ENTRY_TITLE)) {
+      if (normalizeEntryKey(fragment.title) === normalizeEntryKey(MIGRATIONS_ENTRY_TITLE)) {
         errors.push(
-          `changes/${file} uses the title "${title}", which is reserved for the entry a release adds for its migrations. Name the specific change instead.`
+          `changes/${file} uses the title "${fragment.title}", which is reserved for the entry a release adds for its migrations. Name the specific change instead.`
         );
+      }
+
+      for (const field of ["description", "action"] as const) {
+        const sentences = countSentences(fragment[field]);
+
+        if (sentences > MAX_FRAGMENT_SENTENCES) {
+          errors.push(
+            `changes/${file} has ${sentences} sentences in ${field}. Keep it to one or two sentences (${SENTENCE_CAP_HINTS[field]}).`
+          );
+        }
       }
     } catch (error) {
       errors.push((error as Error).message);
