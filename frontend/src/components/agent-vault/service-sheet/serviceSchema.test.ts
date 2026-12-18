@@ -728,6 +728,13 @@ describe("buildServiceSchema with a database or SSH service", () => {
     ).toEqual([]);
     expect(issuesOf(redis({ username: UNCHANGED_SECRET, secret: "" }))).toEqual([]);
     expect(issuesOf(redis({ username: "reader", secret: UNCHANGED_SECRET }))).toEqual([]);
+    const memberUsername = [AgentVaultVariableReferenceField.CredentialUsername];
+    expect(
+      issuesOf(redis({ username: "", secret: "", memberProvidedFields: memberUsername }))
+    ).toEqual(["secret"]);
+    expect(
+      issuesOf(redis({ username: "", secret: "pw", memberProvidedFields: memberUsername }))
+    ).toEqual([]);
   });
 
   it("checks a ClickHouse native port only when set, and keeps it apart from the HTTP port", () => {

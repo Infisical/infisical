@@ -536,7 +536,7 @@ The proxy then runs PAM's protocol handler, which logs in as the service's accou
   service over a bundle one with the same name (`accessBundleName === null`), so a bundle edit made after a session
   started can't redirect `connect db` to another database.
 - **Credentials.** `basic` for every type, and it must have a username (set, or left to members). A Redis username
-  other than `default` (a `{{variable}}` one counts as named) needs a password unless either half is left to members
+  other than `default` (a `{{variable}}` one, or one left to members, counts as named) needs a password unless the password is left to members
   (`assertRedisUserHasPassword` on create and on the merged update, and the same check on an inline mint): PAM's Redis
   handler sends AUTH only with a password, so the user would connect as `default`, which on a stock Redis has no
   password and every permission. `ssh-key` (username,

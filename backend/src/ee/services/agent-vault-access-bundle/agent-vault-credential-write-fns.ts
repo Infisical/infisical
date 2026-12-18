@@ -154,18 +154,11 @@ export const REDIS_USER_NEEDS_PASSWORD_MESSAGE =
 export const isRedisUserMissingPassword = (username: string | undefined, password: string | undefined) =>
   (username ?? "").trim() !== "default" && !password;
 
-// A half left to members is unknown until they set it, so only a credential the admin sets in full is checked.
+// A password left to members is never empty, and a username left to them may name any user (it is absent from the
+// secret, so it counts as named), so only the password being left to members skips the check.
 export const assertRedisUserHasPassword = (write: TCredentialWrite) => {
   if (write.config.type !== AgentVaultCredentialType.Basic || write.secret === undefined) return;
-  if (
-    write.memberProvidedFields?.some(
-      (field) =>
-        field === AgentVaultVariableReferenceField.CredentialUsername ||
-        field === AgentVaultVariableReferenceField.CredentialValue
-    )
-  ) {
-    return;
-  }
+  if (write.memberProvidedFields?.includes(AgentVaultVariableReferenceField.CredentialValue)) return;
   if (isRedisUserMissingPassword(write.secret?.username, write.secret?.password)) {
     throw new BadRequestError({ message: REDIS_USER_NEEDS_PASSWORD_MESSAGE });
   }

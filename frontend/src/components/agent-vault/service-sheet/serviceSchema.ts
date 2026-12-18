@@ -1385,19 +1385,22 @@ export const buildServiceSchema = (
 
       // Every database and SSH login names its user, so a password alone isn't enough.
       if (isNativeServiceType(data.serviceType)) {
-        if (isUsernameMemberProvided) return;
         const hasUsername =
-          data.username === UNCHANGED_SECRET ? !typeChanged : Boolean(data.username);
+          isUsernameMemberProvided ||
+          (data.username === UNCHANGED_SECRET ? !typeChanged : Boolean(data.username));
         if (!hasUsername) {
           issue("username", "Enter the username to log in as, or leave it to each member.");
           return;
         }
-        // A stored username or password is unknown on edit, so the API checks those cases on save.
+        // A username left to members may name any user. A stored username or password is unknown on edit, so the
+        // API checks those cases on save.
+        const isNamedUser =
+          isUsernameMemberProvided ||
+          (data.username !== UNCHANGED_SECRET && data.username?.trim() !== "default");
         if (
           data.serviceType === AgentVaultServiceType.Redis &&
           !isSecretMemberProvided &&
-          data.username !== UNCHANGED_SECRET &&
-          data.username?.trim() !== "default" &&
+          isNamedUser &&
           !isUnchanged &&
           !data.secret
         ) {
