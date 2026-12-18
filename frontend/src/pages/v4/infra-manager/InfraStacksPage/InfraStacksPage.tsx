@@ -152,7 +152,7 @@ export const InfraStacksPage = () => {
       header: "Stack",
       primary: true,
       grow: true,
-      minWidth: 220,
+      minWidth: 280,
       text: (stack) => stack.name,
       secondary: (stack) => stack.description || undefined,
       badges: stackBadges,
@@ -176,8 +176,7 @@ export const InfraStacksPage = () => {
     {
       id: "last-run",
       header: "Last run",
-      grow: true,
-      minWidth: 220,
+      width: 280,
       text: (stack) => stack.latestRun?.message ?? "",
       secondary: (stack) =>
         stack.latestRun ? formatInfraRelativeTime(stack.latestRun.createdAt) : undefined,
@@ -186,7 +185,7 @@ export const InfraStacksPage = () => {
     {
       id: "folder",
       header: "Folder",
-      width: 240,
+      width: 200,
       render: (stack) => (
         <Meta mono truncate>
           {stack.workingDirectory || "/"}
