@@ -9,7 +9,7 @@ export type TAiToolDeps = {
   signal?: AbortSignal;
 };
 
-// A read-only lookup an app connection offers to every AI feature
+// A read-only lookup an app connection offers to auto-approval AI checks
 export type TAppConnectionAiTool<TConn, TInput extends z.AnyZodObject = z.AnyZodObject> = {
   description: string;
   inputSchema: TInput;

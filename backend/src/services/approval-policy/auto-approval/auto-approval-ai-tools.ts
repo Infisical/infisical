@@ -12,7 +12,7 @@ import { TAiToolDeps, TAppConnectionAiTool } from "./auto-approval-ai-tool-types
 import { JIRA_AI_TOOLS } from "./providers/jira-auto-approval-ai-tools";
 import { LINEAR_AI_TOOLS } from "./providers/linear-auto-approval-ai-tools";
 
-// Apps listed here can be added as context to any AI feature
+// Apps listed here can be added as context to auto-approval AI checks
 const APP_CONNECTION_AI_TOOLS: Partial<
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   Record<AppConnectionProvider, Record<string, TAppConnectionAiTool<any, any>>>

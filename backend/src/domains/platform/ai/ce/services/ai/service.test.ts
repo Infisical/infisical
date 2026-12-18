@@ -47,7 +47,7 @@ const arrange = async (options: Parameters<typeof buildAi>[0] = {}) => {
 };
 
 describe("AiService.runJudge", () => {
-  test("without an org model it fails instead of throwing", async () => {
+  test("should return a failure instead of throwing when the org has no model", async () => {
     // Setup
     const { aiService, actor, aiModelClient } = await arrange();
 
@@ -70,7 +70,7 @@ describe("AiService.runJudge", () => {
     expect(aiModelClient.messages).toEqual([]);
   });
 
-  test("returns the model's decision, sent through the org's connection", async () => {
+  test("should return the model's decision, sent through the org's connection", async () => {
     // Setup
     const { aiService, actor, aiModelClient, connection, configure } = await arrange();
     await configure();
@@ -108,7 +108,7 @@ describe("AiService.runJudge", () => {
     });
   });
 
-  test("a model call that fails does not approve", async () => {
+  test("should not approve when the model call fails", async () => {
     // Setup
     const { aiService, actor, aiModelClient, configure } = await arrange();
     await configure();
@@ -130,7 +130,7 @@ describe("AiService.runJudge", () => {
     });
   });
 
-  test("a model call that hangs past the deadline does not approve", async () => {
+  test("should not approve when the model call hangs past the deadline", async () => {
     // Setup
     vi.useFakeTimers();
     try {
@@ -164,7 +164,7 @@ describe("AiService.runJudge", () => {
     }
   });
 
-  test("an org connection that was deleted does not approve", async () => {
+  test("should not approve when the org's connection was deleted", async () => {
     // Setup
     const { aiService, actor, connection, configure, appConnections } = await arrange();
     await configure();
@@ -187,7 +187,7 @@ describe("AiService.runJudge", () => {
 });
 
 describe("AiService.generateStructuredOutput", () => {
-  test("without an org model it throws what an admin can act on", async () => {
+  test("should throw what an admin can act on when the org has no model", async () => {
     // Setup
     const { aiService, actor, aiModelClient } = await arrange();
 
@@ -207,7 +207,7 @@ describe("AiService.generateStructuredOutput", () => {
     expect(aiModelClient.messages).toEqual([]);
   });
 
-  test("refuses an actor without Connect before calling the model", async () => {
+  test("should refuse an actor without Connect before calling the model", async () => {
     // Setup
     const { aiService, actor, aiModelClient, configure } = await arrange({
       canConnect: false
@@ -227,7 +227,7 @@ describe("AiService.generateStructuredOutput", () => {
     expect(aiModelClient.messages).toEqual([]);
   });
 
-  test("returns the model's answer", async () => {
+  test("should return the model's answer", async () => {
     // Setup
     const { aiService, actor, aiModelClient, configure } = await arrange();
     await configure();
@@ -255,7 +255,7 @@ describe("AiService.generateStructuredOutput", () => {
     expect(aiModelClient.messages[0]).toMatchObject({ timeoutMs: 60_000 });
   });
 
-  test("a model error surfaces as a rule violation", async () => {
+  test("should surface a model error as a rule violation", async () => {
     // Setup
     const { aiService, actor, aiModelClient, configure } = await arrange();
     await configure();

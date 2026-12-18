@@ -17,7 +17,7 @@ const settingsRule = (action: OrgPermissionActions) =>
   ({ action, subject: OrgPermissionSubjects.Settings }) as TPermissionRule<OrgPermissionSet>;
 
 describe("OrgAiConfigService.getOrgAiConfig", () => {
-  test("refuses an actor without Settings Read", async () => {
+  test("should refuse an actor without Settings Read", async () => {
     // Setup
     const { orgAiConfigService, memberWithRules } = buildAi();
     const actor = await memberWithRules([]);
@@ -29,7 +29,7 @@ describe("OrgAiConfigService.getOrgAiConfig", () => {
     await expect(result).rejects.toBeInstanceOf(PermissionDeniedError);
   });
 
-  test("returns null when AI is off", async () => {
+  test("should return null when AI is off", async () => {
     // Setup
     const { orgAiConfigService, member } = buildAi();
     const actor = await member();
@@ -41,7 +41,7 @@ describe("OrgAiConfigService.getOrgAiConfig", () => {
     expect(result).toBeNull();
   });
 
-  test("returns the saved model with its connection", async () => {
+  test("should return the saved model with its connection", async () => {
     // Setup
     const { orgAiConfigService, member, addConnection, setAiSettings } = buildAi();
     const actor = await member();
@@ -64,7 +64,7 @@ describe("OrgAiConfigService.getOrgAiConfig", () => {
 });
 
 describe("OrgAiConfigService.getOrgAiModel", () => {
-  test("is null for a connection that is not Anthropic", async () => {
+  test("should return null for a connection that is not Anthropic", async () => {
     // Setup
     const { orgAiConfigService, addConnection, setAiSettings } = buildAi();
     const orgId = ORG_ID;
@@ -81,7 +81,7 @@ describe("OrgAiConfigService.getOrgAiModel", () => {
     expect(result).toBeNull();
   });
 
-  test("is null for another org's connection", async () => {
+  test("should return null for another org's connection", async () => {
     // Setup
     const { orgAiConfigService, addConnection, setAiSettings } = buildAi();
     const connection = addConnection(OTHER_ORG_ID);
@@ -97,7 +97,7 @@ describe("OrgAiConfigService.getOrgAiModel", () => {
     expect(result).toBeNull();
   });
 
-  test("is null when the org has no model chosen", async () => {
+  test("should return null when the org has no model chosen", async () => {
     // Setup
     const { orgAiConfigService, addConnection, setAiSettings } = buildAi();
     const connection = addConnection(ORG_ID);
@@ -112,7 +112,7 @@ describe("OrgAiConfigService.getOrgAiModel", () => {
 });
 
 describe("OrgAiConfigService.updateOrgAiConfig", () => {
-  test("refuses an actor without Settings Edit", async () => {
+  test("should refuse an actor without Settings Edit", async () => {
     // Setup
     const { orgAiConfigService, memberWithRules, aiModelClient } = buildAi();
     const actor = await memberWithRules([settingsRule(OrgPermissionActions.Read)]);
@@ -125,7 +125,7 @@ describe("OrgAiConfigService.updateOrgAiConfig", () => {
     expect(aiModelClient.modelListings).toEqual([]);
   });
 
-  test("a null connection turns AI off", async () => {
+  test("should turn AI off for a null connection", async () => {
     // Setup
     const { orgAiConfigService, member, addConnection, setAiSettings, organizationsService } = buildAi();
     const actor = await member();
@@ -146,7 +146,7 @@ describe("OrgAiConfigService.updateOrgAiConfig", () => {
     });
   });
 
-  test("asks for a model when a connection is given without one", async () => {
+  test("should ask for a model when a connection is given without one", async () => {
     // Setup
     const { orgAiConfigService, member, addConnection } = buildAi();
     const actor = await member();
@@ -159,7 +159,7 @@ describe("OrgAiConfigService.updateOrgAiConfig", () => {
     await expect(result).rejects.toThrow("Choose a model for the AI connection");
   });
 
-  test("a missing connection is not found", async () => {
+  test("should refuse a missing connection as not found", async () => {
     // Setup
     const { orgAiConfigService, member } = buildAi();
     const actor = await member();
@@ -177,7 +177,7 @@ describe("OrgAiConfigService.updateOrgAiConfig", () => {
     await expect(result).rejects.toBeInstanceOf(EntityNotFoundError);
   });
 
-  test("another org's connection is not found", async () => {
+  test("should refuse another org's connection as not found", async () => {
     // Setup
     const { orgAiConfigService, member, addConnection } = buildAi();
     const actor = await member();
@@ -191,7 +191,7 @@ describe("OrgAiConfigService.updateOrgAiConfig", () => {
     await expect(result).rejects.toThrow(`Could not find App Connection with ID '${connection.id}'`);
   });
 
-  test("a project connection is refused", async () => {
+  test("should refuse a project connection", async () => {
     // Setup
     const { orgAiConfigService, member, addConnection } = buildAi();
     const actor = await member();
@@ -208,7 +208,7 @@ describe("OrgAiConfigService.updateOrgAiConfig", () => {
     await expect(result).rejects.toThrow("App Connection 'project-claude' belongs to a project.");
   });
 
-  test("an actor without Connect on the connection is refused before Anthropic is asked", async () => {
+  test("should refuse an actor without Connect on the connection before asking Anthropic", async () => {
     // Setup
     const { orgAiConfigService, member, addConnection, aiModelClient } = buildAi({ canConnect: false });
     const actor = await member();
@@ -222,7 +222,7 @@ describe("OrgAiConfigService.updateOrgAiConfig", () => {
     expect(aiModelClient.modelListings).toEqual([]);
   });
 
-  test("a failure listing models from Anthropic is a user-facing error", async () => {
+  test("should turn a failure listing models from Anthropic into a user-facing error", async () => {
     // Setup
     const { orgAiConfigService, member, addConnection, aiModelClient, organizationsService } = buildAi();
     const actor = await member();
@@ -241,7 +241,7 @@ describe("OrgAiConfigService.updateOrgAiConfig", () => {
     });
   });
 
-  test("a model the connection doesn't offer is refused", async () => {
+  test("should refuse a model the connection doesn't offer", async () => {
     // Setup
     const { orgAiConfigService, member, addConnection, aiModelClient } = buildAi();
     const actor = await member();
@@ -256,7 +256,7 @@ describe("OrgAiConfigService.updateOrgAiConfig", () => {
     await expect(result).rejects.toThrow("Anthropic connection 'claude' doesn't have access to model 'claude-test'");
   });
 
-  test("saves the connection and model through Organizations and returns them", async () => {
+  test("should save the connection and model through Organizations and return them", async () => {
     // Setup
     const { orgAiConfigService, member, addConnection, aiModelClient, organizationsService } = buildAi();
     const actor = await member(OrgMembershipRole.Admin);
