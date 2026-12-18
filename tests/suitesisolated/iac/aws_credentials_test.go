@@ -78,6 +78,34 @@ func TestIacAwsCredentials(t *testing.T) {
 		sts.ExpectNoEvent(t, func(e aws.RoleAssumed) bool { return e.RoleArn == applyRole || e.RoleArn == projectRole })
 	})
 
+	t.Run("should stop issuing credentials once the project's are removed", func(t *testing.T) {
+		// Setup
+		tn := h.NewTenant(t)
+		proj := newIacProject(t, tn)
+		connection, roleArn, _ := roleConnection(t, tn)
+		saved, err := tn.Admin.API.SaveIacAwsCredentialsWithBodyWithResponse(t.Context(), proj.project.ID, "application/json",
+			credentialsBody(t, connection, nil))
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, saved.StatusCode(), "saving the project's credentials: %s", apierr.Body(saved.Body))
+		own, err := tn.Admin.API.GetIacStackAwsCredentialsWithResponse(t.Context(), proj.project.ID, proj.stackID)
+		require.NoError(t, err)
+		require.NotNilf(t, own.JSON200, "reading the stack's credentials returned %d: %s", own.StatusCode(), apierr.Body(own.Body))
+		require.Nil(t, own.JSON200.Credential, "the project's credentials were reported as the stack's own")
+		sts := infisicalSTS(t, tn)
+
+		// Action
+		removed, err := tn.Admin.API.DeleteIacAwsCredentialsWithResponse(t.Context(), proj.project.ID)
+		require.NoError(t, err)
+		require.Equalf(t, http.StatusOK, removed.StatusCode(), "removing the project's credentials: %s", apierr.Body(removed.Body))
+		status, body, env := proj.planJobVariables(t)
+
+		// Assert
+		require.Equalf(t, http.StatusOK, status, "reading the job's variables: %s", apierr.Body(body))
+		require.NotContains(t, env, "AWS_ACCESS_KEY_ID")
+		require.NotContains(t, env, "AWS_SESSION_TOKEN")
+		sts.ExpectNoEvent(t, func(e aws.RoleAssumed) bool { return e.RoleArn == roleArn })
+	})
+
 	t.Run("should refuse a job its variables once the role stops trusting Infisical", func(t *testing.T) {
 		// Setup
 		tn := h.NewTenant(t)
