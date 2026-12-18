@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { ServiceNowRequestOperation } from "./servicenow-enums";
-import { ServiceNowAccessRequestPayloadSchema } from "./servicenow-schemas";
+import { ServiceNowRequestOperation } from "./enums";
+import { ServiceNowAccessRequestPayloadSchema } from "./schemas";
 
 export type TServiceNowAccessRequestPayload = z.infer<typeof ServiceNowAccessRequestPayloadSchema>;
 

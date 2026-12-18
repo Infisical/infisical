@@ -9,13 +9,13 @@ import { logger } from "@app/lib/logger";
 import { DelegatedApprovalDecision } from "../../models/delegated-enums";
 import { ApprovalPolicyType } from "../../models/enums";
 import { TDelegatedApprovalDispatchInput } from "../../services/dependencies";
-import { ServiceNowRequestOperation, ServiceNowRequestType } from "./servicenow-enums";
 import {
   buildServiceNowAccessRequestPayload,
   parseServiceNowAccessRequestResponse,
-  parseServiceNowDecision,
-  toServiceNowRequestError
-} from "./servicenow-fns";
+  parseServiceNowDecision
+} from "./client";
+import { ServiceNowRequestOperation, ServiceNowRequestType } from "./enums";
+import { toServiceNowRequestError } from "./errors";
 
 vi.mock("@app/lib/logger", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@app/lib/logger")>()),

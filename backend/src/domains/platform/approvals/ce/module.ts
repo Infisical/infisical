@@ -20,7 +20,7 @@ import type {
 } from "@app/domains/platform/workflow-integrations/ce/module";
 
 import { AUTO_APPROVAL_PROVIDER_REGISTRY } from "./clients/auto-approval-providers";
-import { serviceNowProvider } from "./clients/servicenow/servicenow-fns";
+import { ServiceNowApprovalClient } from "./clients/servicenow/client";
 import { ApprovalGrantStore } from "./data-access/approval-grant-store";
 import { ApprovalPolicyStore } from "./data-access/approval-policy-store";
 import { ApprovalRequestStore } from "./data-access/approval-request-store";
@@ -265,7 +265,7 @@ export type TApprovalsDeps = (
 };
 
 const DELEGATED_APPROVAL_PROVIDERS: TDelegatedApprovalProviders = {
-  [DelegatedApprovalPolicyType.ServiceNow]: serviceNowProvider
+  [DelegatedApprovalPolicyType.ServiceNow]: new ServiceNowApprovalClient()
 };
 
 const buildStoreAccess = (db: TDbClient) => ({

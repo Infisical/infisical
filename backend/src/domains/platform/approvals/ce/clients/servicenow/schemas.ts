@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import { DELEGATED_APPROVAL_PROVIDER_RECORD_NUMBER_MAX_CHARS } from "../../models/delegated-approval-details";
-import { SERVICENOW_PERMISSIONS_MAX_CHARS } from "./servicenow-constants";
-import { ServiceNowRequestType } from "./servicenow-enums";
+import { SERVICENOW_PERMISSIONS_MAX_CHARS } from "./constants";
+import { ServiceNowRequestType } from "./enums";
 
 // Mirrors what the Infisical Approvals ServiceNow application accepts, so a request that would be
 // rejected there fails here with the field named instead of as an opaque 400.
