@@ -92,7 +92,8 @@ export class OrgAiConfigService implements TOrgAiConfigService {
 
     const config = OrgAiConfig.choose({
       orgId: actor.org.id,
-      connection,
+      // The id as the caller sent it, which the response and audit log echo back.
+      connection: { id: connectionId, name: connection.name },
       model,
       offeredModelIds: models.map((candidate) => candidate.id)
     });

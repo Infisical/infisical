@@ -33,10 +33,7 @@ const DECISION_TOOL = {
   input_schema: {
     type: "object",
     properties: {
-      approve: {
-        type: "boolean",
-        description: "true only if the request clearly meets the instructions"
-      },
+      approve: { type: "boolean", description: "true only if the request clearly meets the instructions" },
       reason: {
         type: "string",
         minLength: 1,
@@ -86,22 +83,12 @@ export const runAiJudge = async ({
   limits?: typeof AI_JUDGE_LIMITS;
 }): Promise<TAiJudgeResult> => {
   const toolCalls: TAiJudgeToolCall[] = [];
-  const fail = (error: string): TAiJudgeResult => ({
-    approve: false,
-    reason: error,
-    model,
-    toolCalls,
-    error
-  });
+  const fail = (error: string): TAiJudgeResult => ({ approve: false, reason: error, model, toolCalls, error });
 
   const toolByName = new Map(tools.map((tool) => [tool.name, tool]));
   const system = buildSystemPrompt(instructions);
   const modelTools = [
-    ...tools.map((tool) => ({
-      name: tool.name,
-      description: tool.description,
-      input_schema: tool.inputSchema
-    })),
+    ...tools.map((tool) => ({ name: tool.name, description: tool.description, input_schema: tool.inputSchema })),
     DECISION_TOOL
   ];
   const messages: TAnthropicMessage[] = [
@@ -138,21 +125,12 @@ export const runAiJudge = async ({
     if (decision && toolUses.length === 1) {
       const parsed = DecisionSchema.safeParse(decision.input);
       if (!parsed.success) return fail("The AI's decision wasn't in the expected format");
-      return {
-        approve: parsed.data.approve,
-        reason: parsed.data.reason,
-        model,
-        toolCalls,
-        error: null
-      };
+      return { approve: parsed.data.approve, reason: parsed.data.reason, model, toolCalls, error: null };
     }
     if (!toolUses.length) {
       if (!response.content?.length) return fail("The AI didn't reach a decision");
       messages.push({ role: "assistant", content: response.content });
-      messages.push({
-        role: "user",
-        content: `Submit your decision now by calling ${AI_JUDGE_DECISION_TOOL}.`
-      });
+      messages.push({ role: "user", content: `Submit your decision now by calling ${AI_JUDGE_DECISION_TOOL}.` });
       // eslint-disable-next-line no-continue
       continue;
     }
@@ -190,12 +168,7 @@ export const runAiJudge = async ({
       } else if (!tool) {
         call.error = `There is no tool named '${use.name}'`;
         toolCalls.push(call);
-        results.push({
-          type: "tool_result",
-          tool_use_id: use.id,
-          content: call.error,
-          is_error: true
-        });
+        results.push({ type: "tool_result", tool_use_id: use.id, content: call.error, is_error: true });
       } else {
         try {
           const output = await tool.run(use.input, signal);
@@ -211,12 +184,7 @@ export const runAiJudge = async ({
             logger.error(error, `AI tool call failed [tool=${use.name}] [connectionId=${tool.connectionId}]`);
           }
           call.error = isBadRequestError(error) ? error.message : "The lookup failed";
-          results.push({
-            type: "tool_result",
-            tool_use_id: use.id,
-            content: call.error,
-            is_error: true
-          });
+          results.push({ type: "tool_result", tool_use_id: use.id, content: call.error, is_error: true });
         }
         toolCalls.push(call);
       }

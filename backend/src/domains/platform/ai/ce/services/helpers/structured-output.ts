@@ -37,11 +37,7 @@ export const runAiStructuredOutput = async <T extends z.AnyZodObject>({
   tool: TAiStructuredOutputTool<T>;
   limits?: typeof AI_STRUCTURED_OUTPUT_LIMITS;
 }): Promise<TAiStructuredOutputResult<z.infer<T>>> => {
-  const modelTool = {
-    name: tool.name,
-    description: tool.description,
-    input_schema: toAiToolInputSchema(tool.schema)
-  };
+  const modelTool = { name: tool.name, description: tool.description, input_schema: toAiToolInputSchema(tool.schema) };
   const messages: TAnthropicMessage[] = [{ role: "user", content: prompt }];
 
   for (let round = 0; round < limits.maxRounds; round += 1) {
@@ -62,17 +58,11 @@ export const runAiStructuredOutput = async <T extends z.AnyZodObject>({
     }
 
     if (response.stop_reason === "refusal") {
-      return {
-        data: null,
-        error: "The AI model declined to answer. Rephrase the question and try again."
-      };
+      return { data: null, error: "The AI model declined to answer. Rephrase the question and try again." };
     }
     // A tool call cut off by max_tokens can still parse, missing the fields it never reached
     if (response.stop_reason === "max_tokens") {
-      return {
-        data: null,
-        error: "The AI model's answer was cut off. Ask a shorter question and try again."
-      };
+      return { data: null, error: "The AI model's answer was cut off. Ask a shorter question and try again." };
     }
 
     const uses = (response.content ?? []).filter(

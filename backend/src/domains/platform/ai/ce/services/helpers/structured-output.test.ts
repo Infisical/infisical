@@ -8,11 +8,7 @@ import {
 
 import { runAiStructuredOutput } from "./structured-output";
 
-const tool = {
-  name: "set_color",
-  description: "Set the color",
-  schema: z.object({ color: z.enum(["red", "blue"]) })
-};
+const tool = { name: "set_color", description: "Set the color", schema: z.object({ color: z.enum(["red", "blue"]) }) };
 
 const reply = (content: TAnthropicContentBlock[], stopReason = "tool_use"): TAnthropicMessageResponse => ({
   id: "msg",
@@ -47,26 +43,12 @@ describe("runAiStructuredOutput", () => {
   test("returns the first valid answer", async () => {
     const sendMessage = mockSend().mockResolvedValueOnce(reply([answer("a", { color: "blue" })]));
 
-    expect(await run(sendMessage)).toEqual({
-      data: { color: "blue" },
-      error: null
-    });
+    expect(await run(sendMessage)).toEqual({ data: { color: "blue" }, error: null });
     expect(sendMessage).toHaveBeenCalledTimes(1);
     expect(sendMessage.mock.calls[0][0]).toMatchObject({
       tool_choice: { type: "auto" },
-      system: [
-        {
-          type: "text",
-          text: "Pick a color",
-          cache_control: { type: "ephemeral" }
-        }
-      ],
-      tools: [
-        {
-          name: "set_color",
-          input_schema: { properties: { color: { enum: ["red", "blue"] } } }
-        }
-      ]
+      system: [{ type: "text", text: "Pick a color", cache_control: { type: "ephemeral" } }],
+      tools: [{ name: "set_color", input_schema: { properties: { color: { enum: ["red", "blue"] } } } }]
     });
   });
 
@@ -75,14 +57,8 @@ describe("runAiStructuredOutput", () => {
       .mockResolvedValueOnce(reply([{ type: "text", text: "Blue, probably" }], "end_turn"))
       .mockResolvedValueOnce(reply([answer("a", { color: "blue" })]));
 
-    expect(await run(sendMessage)).toEqual({
-      data: { color: "blue" },
-      error: null
-    });
-    expect(lastMessage(sendMessage, 1)).toEqual({
-      role: "user",
-      content: "Answer by calling set_color."
-    });
+    expect(await run(sendMessage)).toEqual({ data: { color: "blue" }, error: null });
+    expect(lastMessage(sendMessage, 1)).toEqual({ role: "user", content: "Answer by calling set_color." });
   });
 
   test("sends validation errors back for an invalid answer, and answers every tool call", async () => {
@@ -92,21 +68,10 @@ describe("runAiStructuredOutput", () => {
       )
       .mockResolvedValueOnce(reply([answer("c", { color: "red" })]));
 
-    expect(await run(sendMessage)).toEqual({
-      data: { color: "red" },
-      error: null
-    });
+    expect(await run(sendMessage)).toEqual({ data: { color: "red" }, error: null });
     const [invalid, unknown] = (lastMessage(sendMessage, 1)?.content ?? []) as TAnthropicContentBlock[];
-    expect(invalid).toMatchObject({
-      type: "tool_result",
-      tool_use_id: "a",
-      is_error: true
-    });
-    expect(unknown).toMatchObject({
-      type: "tool_result",
-      tool_use_id: "b",
-      is_error: true
-    });
+    expect(invalid).toMatchObject({ type: "tool_result", tool_use_id: "a", is_error: true });
+    expect(unknown).toMatchObject({ type: "tool_result", tool_use_id: "b", is_error: true });
   });
 
   test("gives up after the round limit", async () => {
