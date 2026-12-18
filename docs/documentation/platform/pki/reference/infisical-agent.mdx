@@ -351,7 +351,7 @@ With `private-key-source: local`, the private key never leaves the machine. At e
   - A certificate profile whose issuer can issue and renew from a CSR (see [Availability by issuer](/documentation/platform/pki/applications/certificate-renewal#availability-by-issuer))
   - A `key-algorithm` and `ttl` that both the profile's [certificate policy](/documentation/platform/pki/settings/policies) and its issuer accept, since some issuers, such as [GoDaddy](/documentation/platform/pki/ca/godaddy) and [ZeroSSL](/documentation/platform/pki/ca/zerossl), accept only some of them
   - Permission to edit the certificate, because Infisical counts a renewal from a CSR as an edit (the Admin and Operator [Application roles](/documentation/platform/pki/applications/overview#application-roles) include it)
-  - [Auto-renewal](/documentation/platform/pki/applications/enrollment-methods/api) turned off for these certificates, or its **Renew Before Days** set to fewer days than the agent's `renew-before-expiry`, because Infisical renews on the existing key, and the agent then requests a new certificate instead of renewing
+  - [Auto-renewal](/documentation/platform/pki/applications/enrollment-methods/api) turned off for these certificates, because the agent renews them
 
   If your configuration uses `version: v1`, the machine identity's project role needs the **Edit** permission on certificates, or Infisical refuses the renewal. A renewal from a CSR can also wait for approval: [Renewals](/documentation/platform/pki/applications/approvals#renewals) explains which approval policy applies and when machine identities bypass it.
 </Note>
@@ -434,7 +434,7 @@ To move to a new key:
 
     <Tabs>
       <Tab title="At the next renewal">
-        Restart the agent before the renewal window opens. Wait until it logs `resuming management of the existing certificate on disk`, then replace the file at `csr-path` with the new CSR. The agent sends it at the next renewal. If the agent restarts before then, such as after a reboot, it issues a new certificate for the new key at once and runs `on-issuance`, not `on-renewal`.
+        Restart the agent before the renewal window opens. Once it is running, replace the file at `csr-path` with the new CSR. The agent sends it at the next renewal. If the agent restarts before then, such as after a reboot, it issues a new certificate for the new key at once and runs `on-issuance`, not `on-renewal`.
       </Tab>
       <Tab title="Now">
         Use this when you want the new key now, or when the renewal window is already open. Stop the agent, replace the file at `csr-path`, then start the agent. It issues a new certificate for the new key and runs `on-issuance`, not `on-renewal`.
