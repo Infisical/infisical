@@ -60,6 +60,11 @@ describe("durationOptions", () => {
     expect(options[options.length - 1].seconds).toBe(7200);
   });
 
+  test("labels a maximum that is not a preset the way the web UI does", () => {
+    expect(durationOptions(2 * 3600).at(-1)).toMatchObject({ value: "2h", label: "2 hours" });
+    expect(durationOptions(90 * 60).at(-1)).toMatchObject({ value: "90m", label: "90 minutes" });
+  });
+
   test("offers minutes for a maximum below the first preset", () => {
     expect(durationOptions(10 * 60).map((option) => option.value)).toEqual(["10m"]);
   });
@@ -93,6 +98,21 @@ describe("accountDetailsModal", () => {
     expect(text).toContain('"initial_option":{"text":{"type":"plain_text","text":"1 hour","emoji":true},"value":"1h"}');
     expect(text).toContain('"optional":true');
     expect(text).toContain("Approvers: Alice, Bob");
+  });
+
+  test("says how long the account allows when it has a maximum", () => {
+    const view = accountDetailsModal({
+      state,
+      account: account({ maxAccessDurationSeconds: 4 * 3600 }),
+      links,
+      approvers: null
+    });
+    expect(blockText(view)).toContain('"hint":{"type":"plain_text","text":"This account allows up to 4 hours."');
+  });
+
+  test("has no duration hint without a maximum", () => {
+    const view = accountDetailsModal({ state, account: account(), links, approvers: null });
+    expect(blockText(view)).not.toContain("allows up to");
   });
 
   test("makes the reason required when the template does", () => {

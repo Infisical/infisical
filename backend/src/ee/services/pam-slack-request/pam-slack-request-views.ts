@@ -73,13 +73,24 @@ const cliCommand = (path: string, requireReason: boolean) => {
   return `\`infisical pam access ${clean.includes(" ") ? `"${clean}"` : clean}${reason}\``;
 };
 
+const DURATION_UNITS = [
+  { seconds: 86_400, suffix: "d", name: "day" },
+  { seconds: 3600, suffix: "h", name: "hour" },
+  { seconds: 60, suffix: "m", name: "minute" },
+  { seconds: 1, suffix: "s", name: "second" }
+];
+
+export const describeDuration = (seconds: number) => {
+  const unit = DURATION_UNITS.find((u) => seconds % u.seconds === 0) ?? DURATION_UNITS[3];
+  const amount = seconds / unit.seconds;
+  return { value: `${amount}${unit.suffix}`, label: `${amount} ${unit.name}${amount === 1 ? "" : "s"}` };
+};
+
 export const durationOptions = (maxSeconds: number | null) => {
   if (!maxSeconds) return DURATION_PRESETS;
   const capped = DURATION_PRESETS.filter((preset) => preset.seconds <= maxSeconds);
   if (capped.some((preset) => preset.seconds === maxSeconds)) return capped;
-  const hours = maxSeconds / 3600;
-  const value = Number.isInteger(hours) ? `${hours}h` : `${Math.max(1, Math.floor(maxSeconds / 60))}m`;
-  return [...capped, { value, label: `Up to the maximum (${value})`, seconds: maxSeconds }];
+  return [...capped, { ...describeDuration(maxSeconds), seconds: maxSeconds }];
 };
 
 const formatDate = (date: Date) => {
@@ -200,7 +211,10 @@ export const accountDetailsModal = ({
         action_id: PAM_SLACK_INPUT_ACTION_ID,
         options: options.map((option) => ({ text: plain(option.label), value: option.value })),
         initial_option: { text: plain(initial.label), value: initial.value }
-      }
+      },
+      ...(account.maxAccessDurationSeconds
+        ? { hint: plain(`This account allows up to ${describeDuration(account.maxAccessDurationSeconds).label}.`) }
+        : {})
     },
     {
       type: "input",
