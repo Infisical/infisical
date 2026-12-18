@@ -491,10 +491,8 @@ const resolveCriticality = ({
 }): { critical: boolean; errors: string[] } => {
   const preset = getCustomExtensionPreset(oid);
 
-  const fixed = (critical: boolean, reason: string) => {
-    const contested = [declaration.critical, requested?.critical].some(
-      (asked) => asked !== undefined && asked !== critical
-    );
+  const fixed = (critical: boolean, reason: string, asked = [declaration.critical, requested?.critical]) => {
+    const contested = asked.some((value) => value !== undefined && value !== critical);
     return {
       critical,
       errors: contested ? [`Custom extension '${oid}' ${reason}, so its criticality cannot be set.`] : []
@@ -503,9 +501,12 @@ const resolveCriticality = ({
 
   if (preset) {
     const presetCriticality = preset.critical ? "critical" : "non-critical";
+    const reason = `is always emitted as ${presetCriticality}`;
     // Profiles and rules saved before this OID became a preset can still carry the opposite criticality.
-    // They only matter when the extension is emitted.
-    if ((requested?.value ?? declaration.value) === undefined) return { critical: preset.critical, errors: [] };
+    // They only matter when the extension is emitted; a request that sets it is refused either way.
+    if ((requested?.value ?? declaration.value) === undefined) {
+      return fixed(preset.critical, reason, [requested?.critical]);
+    }
     if (rule.critical && (rule.critical === CertExtensionCriticality.CRITICAL) !== preset.critical) {
       return {
         critical: preset.critical,
@@ -514,7 +515,7 @@ const resolveCriticality = ({
         ]
       };
     }
-    return fixed(preset.critical, `is always emitted as ${presetCriticality}`);
+    return fixed(preset.critical, reason);
   }
 
   if (rule.critical) {

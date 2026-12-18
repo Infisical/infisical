@@ -107,15 +107,17 @@ If the certificate policy's rule for Application policies matches only the old v
 
 <Steps>
   <Step>
-    Remove the Application policies default from the profile.
+    Remove the Application policies default from every profile that uses the policy.
   </Step>
   <Step>
     Update the policy's rule so it matches the list of OIDs, then save the policy, which also clears the rule's criticality setting.
   </Step>
   <Step>
-    Add the default back to the profile as a list of OIDs.
+    Add the default back to each of those profiles as a list of OIDs.
   </Step>
 </Steps>
+
+A certificate issued with the old text value can't carry it into a renewal, even after you fix the profile's default. An automatic renewal issues the certificate without Application policies. To keep the extension, renew the certificate manually and add Application policies as a list of OIDs in the **Custom Extensions** step. If the old extension was marked critical, Infisical refuses every renewal of the certificate, automatic or manual. Request a new certificate instead.
 </Note>
 
 

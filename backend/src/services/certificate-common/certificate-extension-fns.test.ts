@@ -245,6 +245,21 @@ describe("application policies validation", () => {
     expect(extensions).toEqual([]);
   });
 
+  it.each([APPLICATION_POLICIES_OID, CUSTOM_EXTENSION_PRESET_OIDS.TLS_FEATURE])(
+    "refuses a request that marks preset %s critical without a value",
+    (oid) => {
+      const { extensions, errors } = resolveCustomExtensions({
+        rules: null,
+        requestExtensions: [{ oid, critical: true }]
+      });
+
+      expect(extensions).toEqual([]);
+      expect(errors).toEqual([
+        `Custom extension '${oid}' is always emitted as non-critical, so its criticality cannot be set.`
+      ]);
+    }
+  );
+
   it("refuses a profile saved critical under an old pin once a request supplies a value", () => {
     const { errors } = resolveCustomExtensions({
       declarations: [{ oid: APPLICATION_POLICIES_OID, critical: true }],
