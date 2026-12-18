@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FilterBar } from "@infisical/cipher/patterns/filter-bar";
 import { Button } from "@infisical/cipher/ui/button";
 import {
   DataTable,
@@ -14,10 +15,11 @@ import { Stack } from "@infisical/cipher/ui/layout";
 import { NoResultsState } from "@infisical/cipher/ui/no-results";
 import { PageHeader } from "@infisical/cipher/ui/page-header";
 import { Pagination } from "@infisical/cipher/ui/pagination";
+import { RowButton } from "@infisical/cipher/ui/row-link";
 import { TooltipProvider } from "@infisical/cipher/ui/tooltip";
 import { useParams } from "@tanstack/react-router";
 
-import { AgentVaultHooksUpgradeIntent } from "@app/components/license/UpgradeGate";
+import { AgentVaultHooksUpgradeIntent } from "@app/components/license/UpgradeGate/upgrade-intents";
 import { PageTitle } from "@app/components/PageTitle";
 import {
   ProjectPermissionAgentVaultHookActions,
@@ -37,6 +39,7 @@ import { useUpgradeGate } from "../../license";
 import { v4Path } from "../../links";
 import { AgentVaultDocs } from "../resources/agent-vault-utils";
 import { DeleteHookDialog, HookFormSheet, HookUsedBy, HookViewSheet } from "../resources/hooks";
+import { descriptionLine } from "../resources/shared";
 
 const route = v4Path("/organizations/$orgId/projects/agent-vault/$projectId/hooks");
 const TABLE = "agentVaultHooksTable";
@@ -90,16 +93,11 @@ const Hooks = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
       grow: true,
       minWidth: 240,
       text: (hook) => hook.name,
-      secondary: (hook) => hook.description,
+      secondary: (hook) => descriptionLine(hook.description),
       render: (hook) => (
-        <Button
-          variant="link"
-          underline="hover"
-          title={hook.name}
-          onClick={() => openSheet(hook.id)}
-        >
+        <RowButton title={hook.name} onClick={() => openSheet(hook.id)}>
           {hook.name}
-        </Button>
+        </RowButton>
       )
     },
     {
@@ -195,6 +193,7 @@ const Hooks = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
       <Stack gap={24}>
         <PageHeader
           title="Hooks"
+          description="Let your own server allow or refuse requests from an agent."
           badges={<DocumentationLink href={AgentVaultDocs.hooks} subject="hooks" />}
           actions={
             canCreate ? (
@@ -204,17 +203,23 @@ const Hooks = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
             ) : undefined
           }
         />
-        <Input
-          icon="search"
-          aria-label="Search hooks"
-          placeholder="Search hooks..."
-          slashShortcut
-          maxLength={255}
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            setPage(1);
-          }}
+        <FilterBar
+          label="Hook filters"
+          searchValue={search}
+          search={
+            <Input
+              icon="search"
+              aria-label="Search hooks"
+              placeholder="Search hooks..."
+              slashShortcut
+              maxLength={255}
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+            />
+          }
         />
         <DataTable
           label="Hooks"
@@ -224,8 +229,6 @@ const Hooks = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
           getRowId={(hook) => hook.id}
           rowLabel={(hook) => hook.name}
           rowActions={rowActions}
-          // v4-check-ignore row-activate-navigates -- opens the hook sheet in place; the search param only keeps it addressable
-          onRowActivate={(hook) => openSheet(hook.id)}
           focusedRowId={hookId}
           stackBelow={640}
           empty={empty}

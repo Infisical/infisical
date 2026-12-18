@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
-import { TGatewayRootOrgUsage } from "@app/ee/services/gateway-v2/gateway-v2-dal";
+import { TGatewayRootOrgUsage } from "@app/domains/platform/gateway/ce/module";
 import { TPamRootOrgUsage } from "@app/ee/services/pam-account/pam-account-dal";
 import { PamAccountType } from "@app/ee/services/pam/pam-enums";
 import { KeyStorePrefixes, TKeyStoreFactory } from "@app/keystore/keystore";
@@ -33,7 +33,7 @@ vi.mock("@app/lib/logger", () => ({
 }));
 
 vi.mock("posthog-node", () => ({
-  PostHog: vi.fn((_apiKey: string, options: Record<string, unknown>) => {
+  PostHog: vi.fn(function MockPostHog(_apiKey: string, options: Record<string, unknown>) {
     const client = { options, flushes: [] as TGroupIdentify[][], pending: [] as TGroupIdentify[] };
     postHogClients.push(client);
     return {
@@ -104,6 +104,7 @@ const setup = ({
     setItem: vi.fn<TKeyStoreFactory["setItem"]>(async () => "OK")
   };
   const setOrgGroupProperties = vi.fn(async () => undefined);
+  const processAggregatedEvents = vi.fn<(options?: { deadlineAt?: number }) => Promise<void>>(async () => undefined);
 
   const queue = telemetryQueueServiceFactory({
     instanceConfigService: {} as never,
@@ -112,14 +113,15 @@ const setup = ({
     telemetryDAL: {} as never,
     certManagerService: {} as never,
     pamAccountDAL: { getUsageByRootOrg: vi.fn(async () => pam) },
-    gatewayV2DAL: { getUsageByRootOrg: vi.fn(async () => gateways) },
+    gatewayReadService: { getUsageByRootOrg: vi.fn(async () => gateways) },
     projectsService: {
       countProjectIdentitiesByKind: vi.fn(async (_type, orgId?: string) =>
         orgId === ROOT_ORG_ID ? { users: 7, identities: 2 } : { users: 0, identities: 0 }
       )
     },
-    telemetryService: { processAggregatedEvents: vi.fn(), setOrgGroupProperties }
+    telemetryService: { processAggregatedEvents, setOrgGroupProperties }
   });
+  queue.startAggregatedEventsJob();
   queue.startPamOrgUsageJob();
   queue.startGatewayOrgUsageJob();
 
@@ -146,6 +148,7 @@ const setup = ({
     handlers,
     keyStore,
     setOrgGroupProperties,
+    processAggregatedEvents,
     runPam: sent(CronJobName.TelemetryPamOrgUsage),
     runGateway: sent(CronJobName.TelemetryGatewayOrgUsage),
     run,
@@ -156,6 +159,31 @@ const setup = ({
 beforeEach(() => {
   mockConfig.INFISICAL_CLOUD = true;
   postHogClients.length = 0;
+});
+
+describe("aggregated events telemetry job", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const deadlineOfRunStartedAt = async (startedAt: string) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(startedAt));
+    const { run, processAggregatedEvents } = setup();
+    await (
+      await run(CronJobName.TelemetryAggregatedEvents)
+    ).result;
+    return new Date(processAggregatedEvents.mock.calls[0][0]?.deadlineAt ?? 0).toISOString();
+  };
+
+  test("gives a run that starts on time seven minutes to drain, short of the handler timeout", async () => {
+    expect(await deadlineOfRunStartedAt("2026-01-01T00:01:00.000Z")).toBe("2026-01-01T00:08:00.000Z");
+  });
+
+  // A retry starts late and has to be done before the next fire.
+  test("stops a run that starts late ahead of the next fire", async () => {
+    expect(await deadlineOfRunStartedAt("2026-01-01T00:06:00.000Z")).toBe("2026-01-01T00:09:45.000Z");
+  });
 });
 
 describe("PAM org usage telemetry job", () => {
@@ -231,7 +259,7 @@ describe("PAM org usage telemetry job", () => {
       stored: { [KeyStorePrefixes.TelemetryPamOrgUsageReportedOrgs]: JSON.stringify([DROPPED_ROOT_ORG_ID]) }
     });
     const PostHogMock = (await import("posthog-node")).PostHog as unknown as ReturnType<typeof vi.fn>;
-    PostHogMock.mockImplementationOnce((_apiKey: string, options: Record<string, unknown>) => {
+    PostHogMock.mockImplementationOnce(function MockPostHog(_apiKey: string, options: Record<string, unknown>) {
       postHogClients.push({ options, flushes: [], pending: [] });
       return {
         groupIdentify: vi.fn(),

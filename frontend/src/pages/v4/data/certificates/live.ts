@@ -42,11 +42,15 @@ import {
   fetchCertManagerInstanceState
 } from "@app/hooks/api/certManagerInstance";
 import { useListPkiInstallations } from "@app/hooks/api/pkiDiscovery/queries";
-import { pkiSubscriberKeys } from "@app/hooks/api/pkiSubscriber/queries";
 import { projectKeys } from "@app/hooks/api/projects";
 import { useListWorkspaceCertificates } from "@app/hooks/api/projects/queries";
 import { useGetUserProjectPermissions } from "@app/hooks/api/roles/queries";
-import { useListSigners, useListSigningOperations } from "@app/hooks/api/signers/queries";
+import {
+  useGetSigningActivityBySigner,
+  useGetSigningActivityTrend,
+  useListSigners,
+  useListSigningOperations
+} from "@app/hooks/api/signers/queries";
 
 import type { CertificatesAdapter, TExportCertificateDTO } from "./contract";
 
@@ -102,7 +106,6 @@ const useRevokeCertificate = () => {
         [
           certKeys.getCertificateById(dto.id),
           certificateProfileKeys.lists(),
-          pkiSubscriberKeys.allPkiSubscriberCertificates(),
           projectKeys.allProjectCertificates(),
           ["cert-dashboard-stats"]
         ].forEach((queryKey) => queryClient.invalidateQueries({ queryKey }));
@@ -125,6 +128,8 @@ export const certificatesLive: CertificatesAdapter = {
   usePqcTrend: useGetCertPqcTrend,
   useSigners: useListSigners,
   useSigningOperations: useListSigningOperations,
+  useSigningActivityTrend: useGetSigningActivityTrend,
+  useSigningActivityBySigner: useGetSigningActivityBySigner,
   useProjectPermission: useGetUserProjectPermissions,
   useCertificate: useGetCertificateById,
   useCertificateAuthorities: useListCasByProjectId,

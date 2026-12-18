@@ -171,7 +171,7 @@ export const RequestActionsSection = ({ request, canReview }: Props) => {
           </Field>
           <DialogFooter>
             <Button
-              variant="outline"
+              variant="ghost"
               onClick={() => handlePopUpToggle("approveModal", false)}
               className="flex-1"
             >
@@ -212,7 +212,7 @@ export const RequestActionsSection = ({ request, canReview }: Props) => {
           </Field>
           <DialogFooter>
             <Button
-              variant="outline"
+              variant="ghost"
               onClick={() => handlePopUpToggle("rejectModal", false)}
               className="flex-1"
             >

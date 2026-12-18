@@ -1,10 +1,54 @@
 import { z } from "zod";
 
 import { AcmeDnsProvider, CaStatus, CaType, GoDaddyProductType } from "@app/hooks/api/ca";
+import {
+  GCP_CAS_CA_POOL_NAME_FORMAT,
+  GCP_CAS_CA_POOL_NAME_REGEX
+} from "@app/hooks/api/ca/constants";
 import { DigiCertCaPurpose } from "@app/hooks/api/ca/types";
 import { slugSchema } from "@app/lib/schemas";
 
-import { DIGICERT_MAX_DNS_ZONES, REQUIRED_EAB_DIRECTORIES } from "./constants";
+import {
+  DIGICERT_MAX_DNS_ZONES,
+  REQUIRED_EAB_DIRECTORIES,
+  ZEROSSL_MAX_DNS_ZONES
+} from "./constants";
+
+const dnsZoneItemSchema = z
+  .object({
+    provider: z.nativeEnum(AcmeDnsProvider),
+    appConnection: z
+      .object({ id: z.string(), name: z.string() })
+      .refine(({ id }) => Boolean(id), { message: "DNS App Connection is required" }),
+    hostedZoneId: z.string().trim().max(1024)
+  })
+  .superRefine(({ provider, hostedZoneId }, ctx) => {
+    if (hostedZoneId) return;
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["hostedZoneId"],
+      message:
+        provider === AcmeDnsProvider.ROUTE53 ? "Hosted Zone ID is required" : "Zone is required"
+    });
+  });
+
+const checkDuplicateDnsZones = (
+  dnsZones: { provider: AcmeDnsProvider; hostedZoneId: string }[] | undefined,
+  ctx: z.RefinementCtx
+) => {
+  dnsZones?.forEach((zone, index) => {
+    const firstIndex = dnsZones.findIndex(
+      (other) => other.provider === zone.provider && other.hostedZoneId === zone.hostedZoneId
+    );
+    if (zone.hostedZoneId && firstIndex !== index) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["dnsZones", index, "hostedZoneId"],
+        message: "This zone is already linked. Link each zone once."
+      });
+    }
+  });
+};
 
 const baseSchema = z.object({
   type: z.nativeEnum(CaType),
@@ -86,6 +130,21 @@ const awsPcaConfigurationSchema = z.object({
   region: z.string().min(1, "Region is required")
 });
 
+const gcpCasConfigurationSchema = z.object({
+  gcpConnection: z.object({
+    id: z.string().min(1, "GCP Connection is required"),
+    name: z.string()
+  }),
+  caPoolName: z
+    .string()
+    .trim()
+    .min(1, "CA Pool Name is required")
+    .regex(
+      GCP_CAS_CA_POOL_NAME_REGEX,
+      `Enter the full resource name: ${GCP_CAS_CA_POOL_NAME_FORMAT}`
+    )
+});
+
 const digicertConfigurationSchema = z
   .object({
     digicertConnection: z.object({
@@ -105,30 +164,7 @@ const digicertConfigurationSchema = z
         telephone: z.string().trim().max(32).optional()
       })
       .optional(),
-    dnsZones: z
-      .array(
-        z
-          .object({
-            provider: z.nativeEnum(AcmeDnsProvider),
-            appConnection: z
-              .object({ id: z.string(), name: z.string() })
-              .refine(({ id }) => Boolean(id), { message: "DNS App Connection is required" }),
-            hostedZoneId: z.string().trim().max(1024)
-          })
-          .superRefine(({ provider, hostedZoneId }, ctx) => {
-            if (hostedZoneId) return;
-            ctx.addIssue({
-              code: z.ZodIssueCode.custom,
-              path: ["hostedZoneId"],
-              message:
-                provider === AcmeDnsProvider.ROUTE53
-                  ? "Hosted Zone ID is required"
-                  : "Zone is required"
-            });
-          })
-      )
-      .max(DIGICERT_MAX_DNS_ZONES)
-      .optional()
+    dnsZones: z.array(dnsZoneItemSchema).max(DIGICERT_MAX_DNS_ZONES).optional()
   })
   .superRefine((cfg, ctx) => {
     if (cfg.purpose !== DigiCertCaPurpose.CodeSigning || !cfg.csRequiresContact) return;
@@ -159,18 +195,7 @@ const digicertConfigurationSchema = z
   })
   .superRefine((cfg, ctx) => {
     if (cfg.purpose === DigiCertCaPurpose.CodeSigning) return;
-    cfg.dnsZones?.forEach((zone, index) => {
-      const firstIndex = cfg.dnsZones?.findIndex(
-        (other) => other.provider === zone.provider && other.hostedZoneId === zone.hostedZoneId
-      );
-      if (zone.hostedZoneId && firstIndex !== index) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["dnsZones", index, "hostedZoneId"],
-          message: "This zone is already linked. Link each zone once."
-        });
-      }
-    });
+    checkDuplicateDnsZones(cfg.dnsZones, ctx);
   });
 
 const awsAcmPublicCaConfigurationSchema = z.object({
@@ -202,6 +227,18 @@ const godaddyConfigurationSchema = z.object({
   productType: z.nativeEnum(GoDaddyProductType)
 });
 
+const zerosslConfigurationSchema = z
+  .object({
+    zerosslConnection: z.object({
+      id: z.string().min(1, "ZeroSSL Connection is required"),
+      name: z.string()
+    }),
+    dnsZones: z.array(dnsZoneItemSchema).max(ZEROSSL_MAX_DNS_ZONES).optional()
+  })
+  .superRefine((cfg, ctx) => {
+    checkDuplicateDnsZones(cfg.dnsZones, ctx);
+  });
+
 export const schema = z.discriminatedUnion("type", [
   baseSchema.extend({
     type: z.literal(CaType.ACME),
@@ -220,6 +257,10 @@ export const schema = z.discriminatedUnion("type", [
     configuration: awsPcaConfigurationSchema
   }),
   baseSchema.extend({
+    type: z.literal(CaType.GCP_CAS),
+    configuration: gcpCasConfigurationSchema
+  }),
+  baseSchema.extend({
     type: z.literal(CaType.DIGICERT),
     configuration: digicertConfigurationSchema
   }),
@@ -234,6 +275,10 @@ export const schema = z.discriminatedUnion("type", [
   baseSchema.extend({
     type: z.literal(CaType.GODADDY),
     configuration: godaddyConfigurationSchema
+  }),
+  baseSchema.extend({
+    type: z.literal(CaType.ZEROSSL),
+    configuration: zerosslConfigurationSchema
   })
 ]);
 

@@ -35,6 +35,7 @@ import { useV4Session } from "../data/session/contract";
 import { orgHref, useGo, v4Path } from "../links";
 import { useV4ThemeChoice } from "../useV4Theme";
 import { FeedbackCard, useFeedback } from "./feedback";
+import { useClassicSwitchInTopBar, V4WelcomeCard } from "./new-ui-rollout";
 import { ServerAdminsDialog } from "./server-admins";
 import { useSwitchToClassic } from "./switch-to-classic";
 
@@ -150,6 +151,7 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
   };
   const switchToClassic = () =>
     toClassic(classicHrefOf(router.state.location.href), "account-menu");
+  const showClassicSwitch = useClassicSwitchInTopBar();
   const items: ShellMenuEntry[] = [
     {
       label: "Personal settings",
@@ -180,6 +182,7 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
   const markSeen = org.useMarkAnnouncementSeen();
   const { data: currentOrg } = org.useOrganization(orgId);
   const [announcementsOpen, setAnnouncementsOpen] = useState(false);
+  const [announcementIndex, setAnnouncementIndex] = useState(0);
   const [serverAdminsOpen, setServerAdminsOpen] = useState(false);
   const version = useVersion();
   const feedback = useFeedback();
@@ -189,7 +192,10 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
     (item) => item.id === announcementData?.lastSeenAnnouncementId
   );
   const unread = seenIndex === -1 ? announcementList.length : seenIndex;
-  const openAnnouncements = () => setAnnouncementsOpen(true);
+  const openAnnouncements = () => {
+    setAnnouncementIndex(0);
+    setAnnouncementsOpen(true);
+  };
   const onAnnouncementsOpenChange = (open: boolean) => {
     setAnnouncementsOpen(open);
     if (!open && latest && latest.id !== announcementData?.lastSeenAnnouncementId)
@@ -256,7 +262,7 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
               icon: Info,
               onSelect: () => {
                 setIntroDismissed(false);
-                go(orgHref(orgId, `/projects/agent-vault/${agentVaultProjectId}/sessions`));
+                go(orgHref(orgId, `/projects/agent-vault/${agentVaultProjectId}/services`));
               }
             }
           ]
@@ -276,7 +282,20 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
   return {
     account,
     help,
-    versionBadge: version.badge,
+    topBarActions: (
+      <>
+        {showClassicSwitch && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => toClassic(classicHrefOf(router.state.location.href), "top-bar")}
+          >
+            Back to Classic
+          </Button>
+        )}
+        {version.badge}
+      </>
+    ),
     announcements: latest && { unread, onClick: openAnnouncements },
     whatsNew:
       latest && unread > 0
@@ -299,6 +318,8 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
         {latest && (
           <Announcements
             items={announcementList.map(toAnnouncement)}
+            index={announcementIndex}
+            onIndexChange={setAnnouncementIndex}
             open={announcementsOpen}
             onOpenChange={onAnnouncementsOpenChange}
           />
@@ -309,6 +330,7 @@ export const useShellChrome = (agentVaultProjectId?: string) => {
           onOpenChange={setServerAdminsOpen}
         />
         <FeedbackCard open={feedback.open} prompted={feedback.prompted} onClose={feedback.close} />
+        {!feedback.open && <V4WelcomeCard />}
       </>
     )
   };

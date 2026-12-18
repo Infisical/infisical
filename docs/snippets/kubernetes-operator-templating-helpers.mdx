@@ -285,7 +285,7 @@ The Infisical Secrets Operator exposes a wide range of helper functions to make 
     <Accordion title="secretFrom">
       <Note>This function is only available in `v1beta1` resources (e.g. `InfisicalStaticSecret`).</Note>
 
-      Resolves a secret from a specific folder path within the Infisical project. Takes a path and a secret name as parameters, and returns the secret's value by default. You can optionally use `.Value` or `.SecretPath` accessors on the result -- if omitted, `.Value` is used.
+      Resolves a secret from a specific folder path within the Infisical project. Takes a path and a secret name as parameters, and returns the secret's value by default. You can optionally use `.Value`, `.SecretPath`, or `.Tags` accessors on the result -- if omitted, `.Value` is used.
 
       This is especially useful when multiple secrets share the same key, either from recursive fetches across different paths or from multiple sources. In both cases, the merge strategy only keeps the first occurrence (read more [here](/integrations/platforms/kubernetes/infisical-static-secret-crd#sources)), so `secretFrom` lets you explicitly select the one you need by its full path.
 
@@ -309,6 +309,8 @@ The Infisical Secrets Operator exposes a wide range of helper functions to make 
           # Using .SecretPath to get the folder path instead of the value
           DATADOG_API_KEY: '{{ (secretFrom "/services/observability" "API_KEY").Value }}'
           DATADOG_API_KEY_PATH: '{{ (secretFrom "/services/observability" "API_KEY").SecretPath }}'
+          # Using .Tags to check whether the secret has a tag
+          DATADOG_API_KEY_IS_PRIVATE: '{{ has "private" (secretFrom "/services/observability" "API_KEY").Tags }}'
       ```
     </Accordion>
   </MDX>

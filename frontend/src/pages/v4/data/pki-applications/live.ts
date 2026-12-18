@@ -45,6 +45,7 @@ import {
 } from "@app/hooks/api/projects/queries";
 import { ProjectType } from "@app/hooks/api/projects/types";
 
+import { useV4Session } from "../session/contract";
 import type { MemberCandidate, PkiApplicationsAdapter } from "./contract";
 import { enrollmentLive } from "./live-enrollment";
 
@@ -52,6 +53,20 @@ const candidates = <T>(
   query: { data?: T[]; isPending: boolean; error: unknown },
   toCandidate: (entry: T) => MemberCandidate
 ) => ({ data: query.data?.map(toCandidate), isPending: query.isPending, error: query.error });
+
+const useJoinApplication = () => {
+  const { user } = useV4Session();
+  const addUserMembers = useAddPkiApplicationUserMembers();
+  return {
+    isPending: addUserMembers.isPending,
+    mutateAsync: ({ applicationId }: { applicationId: string }) =>
+      addUserMembers.mutateAsync({
+        applicationId,
+        userIds: [user.id],
+        role: "admin"
+      })
+  };
+};
 
 export const pkiApplicationsLive: PkiApplicationsAdapter = {
   ...enrollmentLive,
@@ -123,10 +138,14 @@ export const pkiApplicationsLive: PkiApplicationsAdapter = {
     });
     const issuance = useQuery(listOf(ApprovalPolicyType.CertRequest));
     const revocation = useQuery(listOf(ApprovalPolicyType.CertRevocation));
+    const deletion = useQuery(listOf(ApprovalPolicyType.CertDeletion));
     return {
-      data: issuance.data && revocation.data ? [...issuance.data, ...revocation.data] : undefined,
-      isPending: issuance.isPending || revocation.isPending,
-      error: issuance.error ?? revocation.error
+      data:
+        issuance.data && revocation.data && deletion.data
+          ? [...issuance.data, ...revocation.data, ...deletion.data]
+          : undefined,
+      isPending: issuance.isPending || revocation.isPending || deletion.isPending,
+      error: issuance.error ?? revocation.error ?? deletion.error
     };
   },
   useApplicationAlerts: (dto) => useListAlerts(dto, { enabled: Boolean(dto.resourceId) }),
@@ -141,6 +160,7 @@ export const pkiApplicationsLive: PkiApplicationsAdapter = {
   useDetachProfile: useDetachPkiApplicationProfile,
   useAddMember: useAddPkiApplicationMember,
   useAddUserMembers: useAddPkiApplicationUserMembers,
+  useJoinApplication,
   useUpdateMemberRole: useUpdatePkiApplicationMemberRole,
   useRemoveMember: useRemovePkiApplicationMember,
   useCancelCertificateRequest,

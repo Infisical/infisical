@@ -30,16 +30,7 @@ import { EmptyState } from "@infisical/cipher/ui/empty";
 import { Field } from "@infisical/cipher/ui/field";
 import { Icon } from "@infisical/cipher/ui/icon";
 import { Inline, Stack } from "@infisical/cipher/ui/layout";
-import { DataList } from "@infisical/cipher/ui/list";
 import { RowLink } from "@infisical/cipher/ui/row-link";
-import {
-  Sheet,
-  SheetBody,
-  SheetContent,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle
-} from "@infisical/cipher/ui/sheet";
 import { Switch } from "@infisical/cipher/ui/switch";
 import { Text } from "@infisical/cipher/ui/text";
 import { formatDistanceToNow } from "date-fns";
@@ -55,18 +46,13 @@ import {
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
 import {
-  AlertChannelType,
   AlertRunStatus,
   CertificateAlertResourceType,
   CertificateApplicationAlertEventType,
   type TAlert
 } from "@app/hooks/api/alerts/types";
 import { ApprovalPolicyScope, type TApprovalPolicy } from "@app/hooks/api/approvalPolicies/types";
-import {
-  PkiAlertChannelTypeV2,
-  PkiAlertEventTypeV2,
-  type TPkiAlertV2
-} from "@app/hooks/api/pkiAlertsV2/types";
+import { PkiAlertEventTypeV2, type TPkiAlertV2 } from "@app/hooks/api/pkiAlertsV2/types";
 import {
   PkiApplicationResourceActions,
   PkiApplicationResourceSub,
@@ -75,7 +61,6 @@ import {
 } from "@app/hooks/api/pkiApplications/types";
 
 import { useOrgPermission, useProjectPermission } from "../../access/permissions";
-import { formatDate } from "../../access/roles";
 import { failed, saved } from "../../access/toast";
 import { RESTRICTED } from "../../access/ui";
 import { copyText } from "../../clipboard";
@@ -88,14 +73,14 @@ import { PolicyProfileBadges } from "../ApprovalsPage/policies-tab";
 import { PolicySheet } from "../ApprovalsPage/policy-sheet";
 import { policyTypeLabel } from "../components/approval";
 import { canCreateAttachableProfile } from "../components/profile-model";
-import { ChannelTypeLabel } from "../SettingsPage/alert-channels";
 import {
   CertificateAlertScopeKind,
   MAX_ALERTS_PER_APPLICATION,
   type TCertificateAlertScope,
   toMemberEmails
 } from "../SettingsPage/alert-model";
-import { AlertWizard } from "../SettingsPage/alert-sheet";
+import { AlertDetailsSheet, AlertWizard } from "../SettingsPage/alert-sheet";
+import { LastRun, LegacyAlertSheet, legacyEventLabel } from "../SettingsPage/legacy-alert-sheet";
 import { type EnrollmentMethod, EnrollmentSheet, METHOD_LABELS } from "./enrollment-sheet";
 import { APPLICATION_DOCS, appCan, formatAlertBefore } from "./shared";
 
@@ -117,26 +102,6 @@ const alertEventLabel: Record<string, string> = {
   [CertificateApplicationAlertEventType.Renewal]: "Certificate renewal",
   [CertificateApplicationAlertEventType.Revocation]: "Certificate revocation"
 };
-
-const legacyChannelType: Record<PkiAlertChannelTypeV2, AlertChannelType> = {
-  [PkiAlertChannelTypeV2.EMAIL]: AlertChannelType.Email,
-  [PkiAlertChannelTypeV2.WEBHOOK]: AlertChannelType.Webhook,
-  [PkiAlertChannelTypeV2.SLACK]: AlertChannelType.Slack,
-  [PkiAlertChannelTypeV2.PAGERDUTY]: AlertChannelType.PagerDuty
-};
-
-const legacyEventLabel: Record<PkiAlertEventTypeV2, string> = {
-  [PkiAlertEventTypeV2.EXPIRATION]: "Certificate expiration",
-  [PkiAlertEventTypeV2.RENEWAL]: "Certificate renewal",
-  [PkiAlertEventTypeV2.ISSUANCE]: "Certificate issuance",
-  [PkiAlertEventTypeV2.REVOCATION]: "Certificate revocation"
-};
-
-const LastRun = ({ ok, at, error }: { ok: boolean; at: string; error?: string | null }) => (
-  <Badge tone={ok ? "ok" : "bad"} dot reason={ok ? undefined : error || undefined}>
-    {`${ok ? "Sent" : "Failed"} ${ago(at)}`}
-  </Badge>
-);
 
 const ConfirmDelete = ({
   title,
@@ -707,12 +672,13 @@ const AlertsCard = ({
   const hasEnterprise = settings.useHasEnterpriseAlerting(orgId).data ?? false;
   const [opened, setOpened] = useState<{ alert?: TAlert; session: number }>({ session: 0 });
   const [isWizardOpen, setIsWizardOpen] = useState(false);
+  const [viewing, setViewing] = useState<TAlert>();
   const canReadMembers = orgPermission.can(
     OrgPermissionMemberActions.Read,
     OrgPermissionSubjects.Member
   );
   const orgUsers = settings.useAlertOrgUsers(orgId, {
-    enabled: isWizardOpen && canReadMembers
+    enabled: (isWizardOpen || Boolean(viewing)) && canReadMembers
   });
   const members = toMemberEmails(orgUsers.data);
   const isMembersPending = canReadMembers && orgUsers.isPending;
@@ -744,6 +710,7 @@ const AlertsCard = ({
     setOpened((current) => ({ alert, session: current.session + 1 }));
     setIsWizardOpen(true);
   };
+  const activate = (alert: TAlert) => (canEdit ? openWizard(alert) : setViewing(alert));
 
   const toggle = async (alert: TAlert, enabled: boolean) => {
     try {
@@ -763,19 +730,16 @@ const AlertsCard = ({
       grow: true,
       text: (alert) => alert.name,
       secondary: (alert) => alert.description || undefined,
-      render: (alert) =>
-        canEdit ? (
-          <Button
-            variant="link"
-            underline="hover"
-            style={{ maxWidth: "100%" }}
-            onClick={() => openWizard(alert)}
-          >
-            <span className="truncate">{alert.name}</span>
-          </Button>
-        ) : (
-          alert.name
-        )
+      render: (alert) => (
+        <Button
+          variant="link"
+          underline="hover"
+          style={{ maxWidth: "100%" }}
+          onClick={() => activate(alert)}
+        >
+          <span className="truncate">{alert.name}</span>
+        </Button>
+      )
     },
     {
       id: "event",
@@ -858,13 +822,17 @@ const AlertsCard = ({
                   <Icon name="copy" />
                   Copy ID
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabledReason={canEdit ? undefined : RESTRICTED}
-                  onSelect={() => openWizard(alert)}
-                >
-                  <Icon name="pencil" />
-                  Edit alert
-                </DropdownMenuItem>
+                {canEdit ? (
+                  <DropdownMenuItem onSelect={() => openWizard(alert)}>
+                    <Icon name="pencil" />
+                    Edit alert
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem onSelect={() => setViewing(alert)}>
+                    <Icon name="eye" />
+                    View details
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   variant="destructive"
@@ -892,6 +860,12 @@ const AlertsCard = ({
           scope={scope}
         />
       )}
+      <AlertDetailsSheet
+        alert={isMembersPending ? undefined : viewing}
+        members={members}
+        scope={scope}
+        onClose={() => setViewing(undefined)}
+      />
       <ConfirmDelete
         open={Boolean(deleting)}
         title={`Delete ${deleting?.name ?? "alert"}?`}
@@ -913,63 +887,6 @@ const AlertsCard = ({
     </>
   );
 };
-
-const LegacyAlertSheet = ({ alert, onClose }: { alert?: TPkiAlertV2; onClose: () => void }) => (
-  <Sheet open={Boolean(alert)} onOpenChange={(open) => !open && onClose()}>
-    <SheetContent>
-      <SheetHeader>
-        <SheetTitle>{alert?.name ?? "Legacy alert"}</SheetTitle>
-      </SheetHeader>
-      <SheetBody>
-        {alert && (
-          <DataList
-            variant="props"
-            density="compact"
-            items={[
-              ["Event", legacyEventLabel[alert.eventType] ?? alert.eventType],
-              ["Status", alert.enabled ? "Enabled" : "Disabled"],
-              [
-                "Alert before",
-                alert.eventType === PkiAlertEventTypeV2.EXPIRATION
-                  ? formatAlertBefore(alert.alertBefore)
-                  : "None"
-              ],
-              ["Description", alert.description || "None"],
-              [
-                "Channels",
-                alert.channels.length ? (
-                  <Stack key="channels" gap={4}>
-                    {alert.channels.map((channel) => (
-                      <ChannelTypeLabel
-                        key={channel.id}
-                        channelType={legacyChannelType[channel.channelType]}
-                      />
-                    ))}
-                  </Stack>
-                ) : (
-                  "None"
-                )
-              ],
-              ["Filters", alert.filters.length ? `${alert.filters.length}` : "None"],
-              [
-                "Last run",
-                alert.lastRun
-                  ? `${alert.lastRun.status === "success" ? "Sent" : "Failed"} ${ago(alert.lastRun.timestamp)}`
-                  : "Never"
-              ],
-              ["Created", formatDate(alert.createdAt)]
-            ]}
-          />
-        )}
-      </SheetBody>
-      <SheetFooter>
-        <Button variant="outline" onClick={onClose}>
-          Close
-        </Button>
-      </SheetFooter>
-    </SheetContent>
-  </Sheet>
-);
 
 const LegacyAlertsCard = ({
   application,

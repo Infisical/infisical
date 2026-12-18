@@ -1,6 +1,6 @@
+import { getSecretSyncDestinationColValues } from "@app/helpers/secretSyncDestination";
 import { TSnowflakeSync } from "@app/hooks/api/secretSyncs/types/snowflake-sync";
 
-import { getSecretSyncDestinationColValues } from "../helpers";
 import { SecretSyncTableCell } from "../SecretSyncTableCell";
 
 type Props = {

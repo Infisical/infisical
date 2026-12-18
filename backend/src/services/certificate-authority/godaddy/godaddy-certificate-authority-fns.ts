@@ -4,18 +4,21 @@ import RE2 from "re2";
 
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  buildGoDaddySsoKeyHeader,
+  goDaddyApiBaseUrl,
+  TGoDaddyConnection
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { keyAlgorithmToAlgCfg } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { causeOf, isBadRequestError } from "@app/lib/errors/guards";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { logger } from "@app/lib/logger";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnectionCredentials } from "@app/services/app-connection/app-connection-fns";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
-import { buildGoDaddySsoKeyHeader } from "@app/services/app-connection/godaddy/godaddy-connection-constants";
-import { getGoDaddyApiBaseUrl } from "@app/services/app-connection/godaddy/godaddy-connection-fns";
-import { TGoDaddyConnection } from "@app/services/app-connection/godaddy/godaddy-connection-types";
+import type { TAltNameEntry } from "@app/services/certificate-common/certificate-constants";
 import {
   GoDaddyExternalMetadataSchema,
   TGoDaddyExternalMetadata
@@ -32,7 +35,7 @@ import { CertKeyAlgorithm, CertStatus, CrlReason } from "@app/services/certifica
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import { caNotFoundError, duplicateCaNameError, externalCaNotSavedError } from "../certificate-authority-errors";
-import { createDistinguishedName, keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
+import { createDistinguishedName, getOrderCommonName } from "../certificate-authority-fns";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import { createGoDaddyApiClient } from "./godaddy-api-client";
 import { GoDaddyCertificateStatus, GoDaddyProductType } from "./godaddy-certificate-authority-enums";
@@ -42,11 +45,13 @@ import {
   TGoDaddyCertificateRequestMetadata,
   TUpdateGoDaddyCertificateAuthorityDTO
 } from "./godaddy-certificate-authority-types";
-import { isGoDaddyCoveredSan, validateGoDaddyIssuanceInputs } from "./godaddy-certificate-authority-validators";
+import { validateGoDaddyIssuanceInputs } from "./godaddy-certificate-authority-validators";
 
 type TGoDaddyCertificateAuthorityFnsDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "connectForProject" | "saveRefreshedCredentials" | "reveal"
+  >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     "create" | "transaction" | "findByIdWithAssociatedCa" | "updateById" | "findWithAssociatedCa" | "findById"
@@ -165,33 +170,35 @@ export const castDbEntryToGoDaddyCertificateAuthority = (
 
 export const getGoDaddyClientCredentials = async (
   appConnectionId: string,
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById">,
-  kmsDataKeyService: TKmsDataKeyService
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal" | "saveRefreshedCredentials">
 ): Promise<{ authHeader: string; baseUrl: string }> => {
-  const appConnection = await appConnectionDAL.findById(appConnectionId);
+  const appConnection = await connectionAccessService.reveal(appConnectionId);
   if (!appConnection) {
     throw new NotFoundError({ message: `GoDaddy app connection with ID '${appConnectionId}' not found` });
   }
-  if (appConnection.app !== AppConnection.GoDaddy) {
+  if (appConnection.app !== AppConnectionProvider.GoDaddy) {
     throw new BadRequestError({ message: `App connection with ID '${appConnectionId}' is not a GoDaddy connection` });
   }
 
-  const credentials = (await decryptAppConnectionCredentials({
-    orgId: appConnection.orgId,
-    projectId: appConnection.projectId,
-    encryptedCredentials: appConnection.encryptedCredentials,
-    kmsDataKeyService
-  })) as TGoDaddyConnection["credentials"];
+  const credentials = appConnection.credentials as TGoDaddyConnection["credentials"];
 
   return {
     authHeader: buildGoDaddySsoKeyHeader(credentials.apiKey, credentials.apiSecret),
-    baseUrl: getGoDaddyApiBaseUrl()
+    baseUrl: goDaddyApiBaseUrl()
   };
 };
 
+// True when GoDaddy answered the request and refused it, as opposed to no answer or a server error. The API client
+// keeps the HTTP status in the error's `error` field, which is never sent to the caller.
+const isGoDaddyRefusal = (error: unknown) => {
+  const httpStatus = isBadRequestError(error)
+    ? (causeOf(error) as { httpStatus?: number } | undefined)?.httpStatus
+    : undefined;
+  return httpStatus !== undefined && httpStatus >= 400 && httpStatus < 500;
+};
+
 export const GoDaddyCertificateAuthorityFns = ({
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   certificateAuthorityDAL,
   externalCertificateAuthorityDAL,
   certificateDAL,
@@ -217,18 +224,18 @@ export const GoDaddyCertificateAuthorityFns = ({
   }) => {
     const { appConnectionId, productType } = configuration;
 
-    const appConnection = await appConnectionDAL.findById(appConnectionId);
+    const appConnection = await connectionAccessService.findById(appConnectionId);
     if (!appConnection) {
       throw new NotFoundError({ message: `GoDaddy app connection with ID '${appConnectionId}' not found` });
     }
-    if (appConnection.app !== AppConnection.GoDaddy) {
+    if (appConnection.app !== AppConnectionProvider.GoDaddy) {
       throw new BadRequestError({
         message: `App connection with ID '${appConnectionId}' is not a GoDaddy connection`
       });
     }
 
-    await appConnectionService.validateAppConnectionUsageById(
-      appConnection.app as AppConnection,
+    await connectionAccessService.connectForProject(
+      appConnection.app as AppConnectionProvider,
       { connectionId: appConnectionId, projectId },
       actor
     );
@@ -294,11 +301,11 @@ export const GoDaddyCertificateAuthorityFns = ({
     // Validated before the transaction: the connection check decrypts through KMS Core, which takes its own connection.
     if (configuration) {
       const { appConnectionId } = configuration;
-      const appConnection = await appConnectionDAL.findById(appConnectionId);
+      const appConnection = await connectionAccessService.findById(appConnectionId);
       if (!appConnection) {
         throw new NotFoundError({ message: `GoDaddy app connection with ID '${appConnectionId}' not found` });
       }
-      if (appConnection.app !== AppConnection.GoDaddy) {
+      if (appConnection.app !== AppConnectionProvider.GoDaddy) {
         throw new BadRequestError({
           message: `App connection with ID '${appConnectionId}' is not a GoDaddy connection`
         });
@@ -309,8 +316,8 @@ export const GoDaddyCertificateAuthorityFns = ({
         throw caNotFoundError(id);
       }
 
-      await appConnectionService.validateAppConnectionUsageById(
-        appConnection.app as AppConnection,
+      await connectionAccessService.connectForProject(
+        appConnection.app as AppConnectionProvider,
         { connectionId: appConnectionId, projectId: ca.projectId },
         actor
       );
@@ -378,7 +385,7 @@ export const GoDaddyCertificateAuthorityFns = ({
   }: {
     caId: string;
     commonName: string;
-    altNames?: string[];
+    altNames?: TAltNameEntry[];
     signatureAlgorithm?: string;
     keyAlgorithm?: CertKeyAlgorithm;
     csr?: string;
@@ -399,11 +406,9 @@ export const GoDaddyCertificateAuthorityFns = ({
       throw new BadRequestError({ message: `GoDaddy CA is disabled [caId=${caId}]` });
     }
 
-    validateGoDaddyIssuanceInputs({ keyAlgorithm });
-
     const { productType } = godaddyCa.configuration;
 
-    const effectiveCommonName = commonName?.trim() || altNames.find((value) => value.trim().length > 0)?.trim() || "";
+    const effectiveCommonName = getOrderCommonName(commonName, altNames);
     if (!effectiveCommonName) {
       throw new BadRequestError({
         message: `GoDaddy requires a common name or at least one DNS SAN [caId=${caId}]`
@@ -413,13 +418,7 @@ export const GoDaddyCertificateAuthorityFns = ({
     // GoDaddy DV products cover the common name and its `www.` host (GoDaddy adds the www SAN itself);
     // any other domain isn't supported. Callers validate this earlier — guard here too so we never
     // silently issue against an unexpected domain.
-    const extraSans = altNames.filter((value) => !isGoDaddyCoveredSan(value, effectiveCommonName));
-    if (extraSans.length > 0) {
-      throw new BadRequestError({
-        message:
-          "GoDaddy DV certificates cover only the common name and its www subdomain; additional domains aren't supported"
-      });
-    }
+    validateGoDaddyIssuanceInputs({ keyAlgorithm, altNames, commonName: effectiveCommonName });
 
     let csrPem = csr?.trim();
     let privateKeyPem = "";
@@ -443,8 +442,7 @@ export const GoDaddyCertificateAuthorityFns = ({
 
     const { authHeader, baseUrl } = await getGoDaddyClientCredentials(
       godaddyCa.configuration.appConnectionId,
-      appConnectionDAL,
-      kmsDataKeyService
+      connectionAccessService
     );
     const client = createGoDaddyApiClient(authHeader, baseUrl);
 
@@ -519,8 +517,7 @@ export const GoDaddyCertificateAuthorityFns = ({
 
     const { authHeader, baseUrl } = await getGoDaddyClientCredentials(
       godaddyCa.configuration.appConnectionId,
-      appConnectionDAL,
-      kmsDataKeyService
+      connectionAccessService
     );
     const client = createGoDaddyApiClient(authHeader, baseUrl);
 
@@ -640,8 +637,7 @@ export const GoDaddyCertificateAuthorityFns = ({
     const godaddyCa = castDbEntryToGoDaddyCertificateAuthority(ca);
     const { authHeader, baseUrl } = await getGoDaddyClientCredentials(
       godaddyCa.configuration.appConnectionId,
-      appConnectionDAL,
-      kmsDataKeyService
+      connectionAccessService
     );
     const client = createGoDaddyApiClient(authHeader, baseUrl);
 
@@ -667,15 +663,19 @@ export const GoDaddyCertificateAuthorityFns = ({
       ) {
         throw revokeError;
       }
+      // Only a refusal shows the certificate was revoked before this request. With no answer or a server error,
+      // GoDaddy may have applied this revoke and lost the response, so it stays the requester's revocation.
+      const alreadyRevoked = isGoDaddyRefusal(revokeError);
       logger.info(
-        `GoDaddy certificate already revoked upstream, treating as success [caId=${caId}] [certificateId=${cert.id}] [godaddyCertificateId=${certificateId}] [status=${current.status}]`
+        `GoDaddy certificate revoked upstream after a failed revoke, treating as success [caId=${caId}] [certificateId=${cert.id}] [godaddyCertificateId=${certificateId}] [status=${current.status}] [alreadyRevoked=${alreadyRevoked}]`
       );
-      return;
+      return { alreadyRevoked };
     }
 
     logger.info(
       `GoDaddy certificate revocation submitted [caId=${caId}] [certificateId=${cert.id}] [godaddyCertificateId=${certificateId}] [reason=${reason}]`
     );
+    return { alreadyRevoked: false };
   };
 
   return {

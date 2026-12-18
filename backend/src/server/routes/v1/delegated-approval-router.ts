@@ -1,9 +1,9 @@
 import { z } from "zod";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { readLimit } from "@app/server/config/rateLimiter";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { DelegatedApprovalPolicyType } from "@app/services/delegated-approval/delegated-approval-enums";
 
 const DelegatedApprovalOptionSchema = z.object({
@@ -12,7 +12,7 @@ const DelegatedApprovalOptionSchema = z.object({
     .nativeEnum(DelegatedApprovalPolicyType)
     .describe("The value to send as delegatedApproval.type when creating or updating a policy."),
   connection: z
-    .nativeEnum(AppConnection)
+    .nativeEnum(AppConnectionProvider)
     .describe("The App Connection type that delegatedApproval.connectionId must reference.")
 });
 

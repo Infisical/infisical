@@ -23,6 +23,7 @@ import { useV4ThemeChoice } from "../useV4Theme";
 import { withoutNavItems } from "./location";
 import {
   agentVaultSections,
+  infraSections,
   kmsSections,
   orgSections,
   pamSections,
@@ -37,7 +38,7 @@ import {
   scanningSections,
   type ShellNavSection
 } from "./navigation";
-import { useBlockedProducts } from "./product-access";
+import { useBlockedProducts, useHiddenProducts } from "./product-access";
 
 export const CommandPalette = ({
   orgId,
@@ -71,9 +72,12 @@ export const CommandPalette = ({
       orgPermission?.permission.can(OrgPermissionGroupActions.Read, OrgPermissionSubjects.Groups)
     )
   });
+  const { data: organizationTree } = useV4Adapter("org").useOrganizationsWithSubOrgs();
   const base = orgHref(orgId);
   const project = session.projects.find((entry) => entry.id === projectId);
-  const blocked = useBlockedProducts(orgId);
+  const blockedProducts = useBlockedProducts(orgId);
+  const hiddenProducts = useHiddenProducts();
+  const blocked = new Set([...blockedProducts, ...hiddenProducts]);
   const valueSearch = useValueSearch();
   const showValueSearch = valueSearch.canSearch && !blocked.has(ProjectType.SecretManager);
   const openValueSearch = valueSearch.open;
@@ -108,6 +112,7 @@ export const CommandPalette = ({
     const projectSectionsOf = (type: ProjectType, id: string) => {
       const projectPath = projectBase(type, id);
       if (type === ProjectType.AgentVault) return agentVaultSections(projectPath);
+      if (type === ProjectType.InfraManager) return infraSections(projectPath);
       return type === ProjectType.KMS ? kmsSections(projectPath) : projectSections(projectPath);
     };
     const productPages = (product: (typeof products)[number]) => {
@@ -118,7 +123,8 @@ export const CommandPalette = ({
       if (
         product.type === ProjectType.SecretManager ||
         product.type === ProjectType.KMS ||
-        product.type === ProjectType.AgentVault
+        product.type === ProjectType.AgentVault ||
+        product.type === ProjectType.InfraManager
       )
         return productSections(product);
       return [];
@@ -128,7 +134,8 @@ export const CommandPalette = ({
       project &&
       (project.type === ProjectType.SecretManager ||
         project.type === ProjectType.KMS ||
-        project.type === ProjectType.AgentVault)
+        project.type === ProjectType.AgentVault ||
+        project.type === ProjectType.InfraManager)
     ) {
       result.push({
         label: project.name,
@@ -173,7 +180,8 @@ export const CommandPalette = ({
           (entry) =>
             entry.type === ProjectType.SecretManager ||
             entry.type === ProjectType.KMS ||
-            entry.type === ProjectType.AgentVault
+            entry.type === ProjectType.AgentVault ||
+            entry.type === ProjectType.InfraManager
         )
         .map((entry) => ({
           id: `project-entity:${entry.id}`,
@@ -201,12 +209,19 @@ export const CommandPalette = ({
     if (orgId !== V4_DEMO_ORG_ID) {
       result.push({
         label: "Organizations",
-        items: session.organizations
+        items: (
+          organizationTree?.flatMap((root) => [
+            { id: root.id, name: root.name, slug: root.slug, parent: undefined },
+            ...root.subOrganizations.map((subOrg) => ({ ...subOrg, parent: root.name }))
+          ]) ?? session.organizations.map((entry) => ({ ...entry, slug: "", parent: undefined }))
+        )
           .filter((entry) => entry.id !== orgId)
           .map((entry) => ({
             id: `org:${entry.id}`,
             label: entry.name,
             kind: "organization" as const,
+            description: entry.parent && `${entry.parent} / Sub-organization`,
+            keywords: [entry.slug, ...(entry.parent ? [entry.parent, "sub-organization"] : [])],
             onSelect: () => navigate({ to: resolve(orgHref(entry.id, "/projects")) as never })
           })),
         searchOnly: true,
@@ -253,6 +268,7 @@ export const CommandPalette = ({
     base,
     blocked,
     groupData,
+    organizationTree,
     project,
     hidden,
     pkiHidden,

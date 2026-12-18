@@ -35,6 +35,7 @@ Amazon
 Microsoft
 Google
 Google Workspace
+Google Cloud CA Service
 Kubernetes
 Docker
 Docker Compose
@@ -183,6 +184,7 @@ DNSCache
 Dataplane
 Dataplane V2
 Cloud SQL
+Cloud Load Balancing
 Cloud Run
 Cloud 66
 
@@ -317,6 +319,7 @@ Sigstore
 Fortanix
 Thales
 Luna
+Luna Cloud HSM
 SunPKCS11
 SEKM
 NGINX
@@ -728,3 +731,7 @@ SOCKS5
 # --- Surfaced by the Agent Vault guide catalog ---
 Ashby
 Droplet
+ZeroSSL
+
+# --- Surfaced by the Vercel sandbox guide ---
+nftables

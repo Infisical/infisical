@@ -1,6 +1,7 @@
 import {
   canonicalizeSecretPath,
   canonicalizeSecretPathPattern,
+  escapeMarkdown,
   hasDotPathSegment,
   sanitizeSqlLikeString
 } from "./string";
@@ -76,5 +77,32 @@ describe("sanitizeSqlLikeString", () => {
     ["mix_%\\", "mix\\_\\%\\\\"]
   ])("escapes LIKE wildcards in %p", (input, expected) => {
     expect(sanitizeSqlLikeString(input)).toBe(expected);
+  });
+});
+
+describe("escapeMarkdown", () => {
+  test("escapes an autolink so it shows as text", () => {
+    expect(escapeMarkdown("<https://evil.example|click>")).toBe("\\<https://evil.example\\|click\\>");
+  });
+
+  test("escapes emphasis and links", () => {
+    expect(escapeMarkdown("*bold* [link](https://evil.example)")).toBe(
+      "\\*bold\\* \\[link\\]\\(https://evil.example\\)"
+    );
+  });
+
+  test("keeps a multi-line comment on one line, so it can't start a heading or a list", () => {
+    expect(escapeMarkdown("Title\n===\n1. step &amp;")).toBe("Title === 1. step \\&amp;");
+  });
+
+  test("turns each run of line breaks into one space and keeps the spaces around it", () => {
+    expect(escapeMarkdown("a  \r\n  b")).toBe("a     b");
+  });
+
+  // A whitespace quantifier next to the line-break class takes seconds on this input.
+  test("handles a long run of whitespace in linear time", () => {
+    const start = performance.now();
+    escapeMarkdown(" ".repeat(100_000));
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });

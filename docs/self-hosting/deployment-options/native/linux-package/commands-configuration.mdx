@@ -1,39 +1,31 @@
 ---
 title: "Linux package commands and configuration"
 sidebarTitle: "Commands and configuration"
-description: "Learn how to configure and manage the Infisical Linux package"
+description: "Configure and manage an Infisical Linux package installation."
 ---
 
-## Configuration overview
-
-All configuration for the Infisical Linux package is managed through a single file called `infisical.rb`, located in the `/etc/infisical` directory. 
-This file defines all necessary settings, including encryption keys, database connections, and environment-specific settings.
-
-<Info> After making any changes to the `infisical.rb` file, always run `infisical-ctl reconfigure` to apply them. </Info>
-
-### Example configuration
+The Infisical Linux package reads all of its configuration, including encryption keys and database connections, from `/etc/infisical/infisical.rb`. The file accepts the [environment variables](/self-hosting/configuration/envars) Infisical reads.
 
 ```ruby infisical.rb
-# Important: Replace these values with secure keys in production
-infisical_core['ENCRYPTION_KEY'] = 'UbChdPj0wRvylLT0eGqDdJdyHmT8/CKnaKpKO01p+kY='
-infisical_core['AUTH_SECRET'] = '5lrMXKKWCVocS/uerPsl7V+TX/aaUaI7iDkgl3tSmLE='
+infisical_core['ENCRYPTION_KEY'] = '<encryption-key>'
+infisical_core['AUTH_SECRET'] = '<auth-secret>'
 
-# Database connection strings
 infisical_core['DB_CONNECTION_URI'] = 'postgres://<username>:<password>@<host>:5432/<database>'
 infisical_core['REDIS_URL'] = 'redis://<host>:6379'
 ```
 
-For a full list of supported configuration variables, refer to the [configuration variables documentation](/self-hosting/configuration/envars).
+<Note>
+  After you change `infisical.rb`, run `infisical-ctl reconfigure` to apply the changes.
+</Note>
 
-## All `infisical-ctl` commands
+## infisical-ctl commands
 
-The Infisical Linux package includes the `infisical-ctl` command-line tool, which allows you to manage your deployment. 
-The available commands are listed below.
+Use `infisical-ctl` to manage the Infisical service:
 
-| Command                      | Description                                                                 |
-|-----------------------------|-----------------------------------------------------------------------------|
-| `infisical-ctl reconfigure` | Applies changes from `infisical.rb` and restarts the Infisical services.   |
-| `infisical-ctl start`       | Starts the Infisical services.                                             |
-| `infisical-ctl stop`        | Stops all running Infisical services.                                      |
-| `infisical-ctl status`      | Displays the current status of the Infisical services.                     |
-| `infisical-ctl tail`        | Streams real-time logs from the Infisical application.                     |
+| Command | Description |
+|---------|-------------|
+| `infisical-ctl reconfigure` | Applies the changes in `infisical.rb` and restarts the Infisical services |
+| `infisical-ctl start` | Starts the Infisical services |
+| `infisical-ctl stop` | Stops the Infisical services |
+| `infisical-ctl status` | Shows the status of the Infisical services |
+| `infisical-ctl tail` | Streams the Infisical logs |

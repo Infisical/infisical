@@ -168,47 +168,27 @@ export function TagForm({
   );
 }
 
-type MetadataEntry = { id: string; key: string; value: string; encrypted: boolean };
+export type MetadataEntry = { id: string; key: string; value: string; encrypted: boolean };
 
-export function MetadataForm({
-  metadata,
+export function MetadataEntries({
+  entries,
+  errors,
   canEdit,
-  onSave,
-  onClose
+  onChange,
+  onEdit
 }: {
-  metadata: Secret["metadata"];
+  entries: MetadataEntry[];
+  errors: Record<string, string>;
   canEdit: boolean;
-  onSave: (metadata: Secret["metadata"]) => void;
-  onClose: () => void;
+  onChange: (entries: MetadataEntry[]) => void;
+  onEdit?: (id: string) => void;
 }) {
-  const [entries, setEntries] = useState<MetadataEntry[]>(() =>
-    metadata.map((entry) => ({ ...entry, id: crypto.randomUUID() }))
-  );
-  const [errors, setErrors] = useState<string[]>([]);
-  const strip = (list: MetadataEntry[]) =>
-    list.map(({ key, value, encrypted }) => ({ key, value, encrypted }));
-  const dirty = JSON.stringify(strip(entries)) !== JSON.stringify(metadata);
   const update = (id: string, value: Partial<MetadataEntry>) => {
-    setEntries((current) =>
-      current.map((entry) => (entry.id === id ? { ...entry, ...value } : entry))
-    );
-    setErrors((current) => current.filter((entry) => entry !== id));
+    onChange(entries.map((entry) => (entry.id === id ? { ...entry, ...value } : entry)));
+    onEdit?.(id);
   };
   return (
-    <form
-      className={styles.popoverForm}
-      onSubmit={(event) => {
-        event.preventDefault();
-        const missing = entries.filter((entry) => !entry.key).map((entry) => entry.id);
-        setErrors(missing);
-        if (missing.length) return;
-        onSave(strip(entries));
-      }}
-    >
-      <div>
-        <div className={styles.formLabel}>Metadata</div>
-        <SmallText muted>Encrypted metadata is not searchable in the UI or API.</SmallText>
-      </div>
+    <>
       <div className={styles.metadataList} data-scroll-fade="y">
         {entries.length === 0 && (
           <SmallText muted className={styles.center}>
@@ -219,7 +199,7 @@ export function MetadataForm({
           <div
             key={entry.id}
             className={styles.metadataRow}
-            data-invalid={errors.includes(entry.id) || undefined}
+            data-invalid={Boolean(errors[entry.id]) || undefined}
           >
             <div className={styles.grow}>
               {index === 0 && <span className={styles.columnLabel}>Key</span>}
@@ -228,10 +208,10 @@ export function MetadataForm({
                 value={entry.key}
                 placeholder="Enter key"
                 disabled={!canEdit}
-                invalid={errors.includes(entry.id)}
+                invalid={Boolean(errors[entry.id])}
                 onChange={(event) => update(entry.id, { key: event.target.value })}
               />
-              {errors.includes(entry.id) && <FieldError>Key is required</FieldError>}
+              {errors[entry.id] && <FieldError>{errors[entry.id]}</FieldError>}
             </div>
             <div className={styles.grow}>
               {index === 0 && <span className={styles.columnLabel}>Value</span>}
@@ -265,9 +245,7 @@ export function MetadataForm({
                 disabledReason={
                   canEdit ? undefined : "You don't have permission to edit metadata on this secret"
                 }
-                onClick={() =>
-                  setEntries((current) => current.filter((item) => item.id !== entry.id))
-                }
+                onClick={() => onChange(entries.filter((item) => item.id !== entry.id))}
               >
                 {`Remove metadata entry ${index + 1}`}
               </Button>
@@ -283,8 +261,8 @@ export function MetadataForm({
             size="xs"
             icon="plus"
             onClick={() =>
-              setEntries((current) => [
-                ...current,
+              onChange([
+                ...entries,
                 { id: crypto.randomUUID(), key: "", value: "", encrypted: false }
               ])
             }
@@ -295,6 +273,50 @@ export function MetadataForm({
       ) : (
         <SmallText muted>You do not have permission to edit metadata on this secret.</SmallText>
       )}
+    </>
+  );
+}
+
+export function MetadataForm({
+  metadata,
+  canEdit,
+  onSave,
+  onClose
+}: {
+  metadata: Secret["metadata"];
+  canEdit: boolean;
+  onSave: (metadata: Secret["metadata"]) => void;
+  onClose: () => void;
+}) {
+  const [entries, setEntries] = useState<MetadataEntry[]>(() =>
+    metadata.map((entry) => ({ ...entry, id: crypto.randomUUID() }))
+  );
+  const [errors, setErrors] = useState<string[]>([]);
+  const strip = (list: MetadataEntry[]) =>
+    list.map(({ key, value, encrypted }) => ({ key, value, encrypted }));
+  const dirty = JSON.stringify(strip(entries)) !== JSON.stringify(metadata);
+  return (
+    <form
+      className={styles.popoverForm}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const missing = entries.filter((entry) => !entry.key).map((entry) => entry.id);
+        setErrors(missing);
+        if (missing.length) return;
+        onSave(strip(entries));
+      }}
+    >
+      <div>
+        <div className={styles.formLabel}>Metadata</div>
+        <SmallText muted>Encrypted metadata is not searchable in the UI or API.</SmallText>
+      </div>
+      <MetadataEntries
+        entries={entries}
+        errors={Object.fromEntries(errors.map((id) => [id, "Key is required"]))}
+        canEdit={canEdit}
+        onChange={(next) => setEntries(next)}
+        onEdit={(id) => setErrors((current) => current.filter((entry) => entry !== id))}
+      />
       <Inline gap={8} justify="end">
         <Button type="button" variant="ghost" size="xs" onClick={onClose}>
           Close

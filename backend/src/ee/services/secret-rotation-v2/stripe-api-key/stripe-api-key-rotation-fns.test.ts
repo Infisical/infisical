@@ -8,14 +8,25 @@ import { TSecretRotationV2Raw } from "@app/ee/services/secret-rotation-v2/secret
 const { getMock, postMock, authorizeMock } = vi.hoisted(() => ({
   getMock: vi.fn<(url: string, config?: unknown) => Promise<unknown>>(),
   postMock: vi.fn<(url: string, body?: unknown, config?: unknown) => Promise<unknown>>(),
-  authorizeMock: vi.fn<(connectionId: string) => Promise<void>>()
+  authorizeMock: vi.fn<(connectionId: string, deps: unknown) => Promise<void>>()
 }));
 
-vi.mock("@app/lib/config/request", () => ({
+vi.mock("@app/lib/config/request", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/lib/config/request")>()),
   request: { get: getMock, post: postMock }
 }));
-vi.mock("@app/services/app-connection/stripe/stripe-connection-fns", () => ({
-  assertStripeConnectionAuthorized: authorizeMock
+vi.mock("@app/domains/platform/app-connections/ce/module", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@app/domains/platform/app-connections/ce/module")>()),
+  StripeClient: class {
+    constructor(
+      private readonly connection: { id: string },
+      private readonly deps: unknown
+    ) {}
+
+    assertAuthorized() {
+      return authorizeMock(this.connection.id, this.deps);
+    }
+  }
 }));
 vi.mock("@app/lib/logger", () => ({
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn(), debug: vi.fn() }
@@ -45,12 +56,11 @@ const NEW_KEY: TCredential = { keyId: "mk_new", apiKey: "rk_test_mk_new" };
 const COMMITTED = "committed" as unknown as TSecretRotationV2Raw;
 
 // These only reach the authorization check, which is mocked, so they're never used.
-const UNUSED_DEPENDENCIES = [{}, {}, {}, {}, {}] as unknown as [
+const UNUSED_DEPENDENCIES = [{}, {}, {}, {}] as unknown as [
   Parameters<typeof stripeApiKeyRotationFactory>[1],
   Parameters<typeof stripeApiKeyRotationFactory>[2],
   Parameters<typeof stripeApiKeyRotationFactory>[3],
-  Parameters<typeof stripeApiKeyRotationFactory>[4],
-  Parameters<typeof stripeApiKeyRotationFactory>[5]
+  Parameters<typeof stripeApiKeyRotationFactory>[4]
 ];
 
 // The factory reads these four fields of the rotation row and nothing else, so the rest of the row
@@ -192,8 +202,7 @@ describe("stripeApiKeyRotationFactory", () => {
       const { headers } = postMock.mock.calls[0][2] as { headers: Record<string, string> };
 
       expect(authorizeMock).toHaveBeenCalledWith("connection-id", {
-        appConnectionDAL: {},
-        kmsDataKeyService: {},
+        connectionAccessService: {},
         keyStore: {},
         instanceConfigService
       });

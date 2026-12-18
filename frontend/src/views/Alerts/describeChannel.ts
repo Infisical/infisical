@@ -12,6 +12,7 @@ const describeRecipientType = (principalType: AlertPrincipalType, count: number)
   switch (principalType) {
     case AlertPrincipalType.ProjectMembers:
     case AlertPrincipalType.ProjectAdmins:
+    case AlertPrincipalType.Approvers:
       return ALERT_PROJECT_RECIPIENT_LABELS[principalType];
     case AlertPrincipalType.User:
       return pluralize(count, "user");
@@ -45,10 +46,14 @@ export const describeChannel = (channel: TChannelForm) => {
       return describeSlackChannels(channel.slackChannels);
     case AlertChannelType.Slack:
       return "Slack incoming webhook";
+    case AlertChannelType.MicrosoftTeams:
+      return "Microsoft Teams incoming webhook";
     case AlertChannelType.Webhook:
       return channel.url;
     case AlertChannelType.PagerDuty:
       return "PagerDuty Events API v2";
+    case AlertChannelType.IncidentIo:
+      return channel.url || "incident.io HTTP alert source";
     default:
       return "";
   }

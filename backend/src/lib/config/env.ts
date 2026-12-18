@@ -294,7 +294,9 @@ const envSchema = z
     REDIS_SENTINEL_MASTER_NAME: zpStr(
       z.string().optional().default("mymaster").describe("The name of the Redis master set monitored by Sentinel")
     ),
-    REDIS_SENTINEL_ENABLE_TLS: zodStrBool.optional().describe("Whether to use TLS/SSL for Redis Sentinel connection"),
+    REDIS_SENTINEL_ENABLE_TLS: zodStrBool
+      .optional()
+      .describe("Whether to use TLS/SSL for the connections to Redis Sentinel and to the Redis nodes it reports"),
     REDIS_SENTINEL_USERNAME: zpStr(z.string().optional().describe("Authentication username for Redis Sentinel")),
     REDIS_SENTINEL_PASSWORD: zpStr(z.string().optional().describe("Authentication password for Redis Sentinel")),
     REDIS_CLUSTER_HOSTS: zpStr(
@@ -714,6 +716,8 @@ const envSchema = z
     OTEL_COLLECTOR_BASIC_AUTH_PASSWORD: zpStr(z.string().optional()),
     OTEL_EXPORT_TYPE: z.enum(["prometheus", "otlp"]).optional(),
     OTEL_DROP_HIGH_CARDINALITY_METERS: zodStrBool.default("false"),
+    OTEL_DIAG_LOG_LEVEL: zpStr(z.string().optional()),
+    OTEL_HTTP_INSTRUMENTATION_ENABLED: zodStrBool.default("true"),
 
     PYLON_API_KEY: zpStr(z.string().optional()),
     DISABLE_AUDIT_LOG_GENERATION: zodStrBool.default("false"),
@@ -847,7 +851,11 @@ const envSchema = z
     TNS_ADMIN: zpStr(z.string().optional()),
 
     /* INTERNAL ----------------------------------------------------------------------------- */
-    INTERNAL_REGION: zpStr(z.enum(["us", "eu"]).optional())
+    INTERNAL_REGION: zpStr(z.enum(["us", "eu"]).optional()),
+    // Strictly internal. Infrastructure Management is not yet advertised or recommended to the
+    // public: leave this off on every instance outside Infisical's own testing. While off, the
+    // product is hidden in the UI and no Infrastructure Management project can be created.
+    INTERNAL_INFRA_MANAGEMENT_ENABLED: zodStrBool.default("false")
   })
   .refine(
     (data) => Boolean(data.REDIS_URL) || Boolean(data.REDIS_SENTINEL_HOSTS) || Boolean(data.REDIS_CLUSTER_HOSTS),
@@ -988,12 +996,14 @@ export const getTelemetryConfig = () => {
     useOtel: parsedEnv.data.OTEL_TELEMETRY_COLLECTION_ENABLED,
     useDataDogTracer: parsedEnv.data.SHOULD_USE_DATADOG_TRACER,
     dropHighCardinalityMeters: parsedEnv.data.OTEL_DROP_HIGH_CARDINALITY_METERS,
+    httpInstrumentationEnabled: parsedEnv.data.OTEL_HTTP_INSTRUMENTATION_ENABLED,
     OTEL: {
       otlpURL: parsedEnv.data.OTEL_EXPORT_OTLP_ENDPOINT,
       otlpUser: parsedEnv.data.OTEL_COLLECTOR_BASIC_AUTH_USERNAME,
       otlpPassword: parsedEnv.data.OTEL_COLLECTOR_BASIC_AUTH_PASSWORD,
       otlpPushInterval: parsedEnv.data.OTEL_OTLP_PUSH_INTERVAL,
-      exportType: parsedEnv.data.OTEL_EXPORT_TYPE
+      exportType: parsedEnv.data.OTEL_EXPORT_TYPE,
+      logLevel: parsedEnv.data.OTEL_DIAG_LOG_LEVEL
     },
     TRACER: {
       profiling: parsedEnv.data.DATADOG_PROFILING_ENABLED,

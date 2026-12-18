@@ -1,14 +1,15 @@
 import { CertSubjectAttributeType } from "@app/helpers/certificateConstants";
+import type { FormData } from "@app/helpers/certificateIssuanceForm";
 import {
   filterUsages,
   formatSubjectAltNames,
   SUBJECT_ATTR_MAP
 } from "@app/helpers/certificateUtils";
 import { TCertificateProfileDefaults } from "@app/hooks/api/certificateProfiles/types";
+import { dropNonSigningKeyUsages } from "@app/hooks/api/certificates/constants";
 import { CertExtendedKeyUsage, CertKeyUsage } from "@app/hooks/api/certificates/enums";
 import { TUnifiedCertificateIssuanceDTO } from "@app/hooks/api/certificates/types";
 import type { TemplateConstraints } from "@app/hooks/useCertificatePolicy";
-import type { FormData } from "@app/pages/cert-manager/CertificatesPage/components/CertificateIssuanceModal";
 
 type ManagedFormData = Extract<FormData, { requestMethod: "managed" }>;
 
@@ -58,7 +59,9 @@ export const buildManagedRequest = ({
       ...(!isAdcsProfile && {
         ttl,
         signatureAlgorithm: signatureAlgorithm || "",
-        keyUsages: filterUsages(keyUsages) as CertKeyUsage[],
+        keyUsages: filterUsages(
+          dropNonSigningKeyUsages(keyAlgorithm, keyUsages ?? {}, constraints.requiredKeyUsages)
+        ) as CertKeyUsage[],
         extendedKeyUsages: filterUsages(extendedKeyUsages) as CertExtendedKeyUsage[]
       })
     },

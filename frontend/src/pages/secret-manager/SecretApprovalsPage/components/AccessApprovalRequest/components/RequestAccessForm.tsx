@@ -73,18 +73,18 @@ import {
   ProjectPermissionHoneyTokenActions,
   ProjectPermissionSecretRotationActions
 } from "@app/context/ProjectPermissionContext/types";
-import { useCreateAccessRequest } from "@app/hooks/api";
-import { useListProjectEnvironmentsFolders } from "@app/hooks/api/secretFolders/queries";
-import { TAccessApprovalPolicy } from "@app/hooks/api/types";
-import { normalizeFolderPath } from "@app/pages/secret-manager/OverviewPage/components/FolderAccessSheet/folder-access.utils";
-
 import {
   ENTIRE_SCOPE_PATH,
   getAccessDurationLabel,
   isGlobPath,
   parseAccessDurationMs,
   resolveAccessPolicyForPath
-} from "../AccessApprovalRequest.utils";
+} from "@app/helpers/accessApprovalRequest";
+import { normalizeFolderPath } from "@app/helpers/folderAccess";
+import { useCreateAccessRequest } from "@app/hooks/api";
+import { useListProjectEnvironmentsFolders } from "@app/hooks/api/secretFolders/queries";
+import { TAccessApprovalPolicy } from "@app/hooks/api/types";
+
 import { AccessRequestPathInput } from "./AccessRequestPathInput";
 import { AccessRequestScope } from "./AccessRequestScope";
 
@@ -947,7 +947,7 @@ export const RequestAccessForm = ({
         />
       </div>
       <SheetFooter className="justify-end border-t">
-        <Button type="button" variant="outline" onClick={onClose}>
+        <Button type="button" variant="ghost" onClick={onClose}>
           Cancel
         </Button>
         <RequestAccessSubmitButton

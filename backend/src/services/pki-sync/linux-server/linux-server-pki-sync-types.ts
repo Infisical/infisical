@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { TSshConnection } from "@app/services/app-connection/ssh/ssh-connection-types";
+import { TSshConnection } from "@app/domains/platform/app-connections/ce/module";
 
 import {
   CreateLinuxServerPkiSyncSchema,

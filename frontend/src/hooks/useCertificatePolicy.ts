@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { UseFormSetValue, UseFormWatch } from "react-hook-form";
 
+import { useSubscription } from "@app/context";
 import {
   CertPolicyState,
   CertSubjectAlternativeNameType,
@@ -18,12 +19,18 @@ import {
   getProfileReferenceSans,
   isValidSanValue,
   SubjectAltName,
-  SubjectAttribute
+  SubjectAttribute,
+  ZEROSSL_DEFAULT_TTL
 } from "@app/helpers/certificateUtils";
+import { CaType } from "@app/hooks/api/ca/enums";
+import { IssuerType } from "@app/hooks/api/certificateProfiles/types";
 import {
   certKeyAlgorithms,
   EXTENDED_KEY_USAGES_OPTIONS,
+  getCaKeyIncompatibilityReason,
   getCaSignatureIncompatibilityReason,
+  getRequiredKeyUsageIncompatibilityReason,
+  getSelfSignedIssuedKeyAlgorithm,
   KEY_USAGES_OPTIONS,
   SIGNATURE_ALGORITHMS_OPTIONS
 } from "@app/hooks/api/certificates/constants";
@@ -267,7 +274,9 @@ export const useCertificatePolicy = (
       const profileTtlDays = defaults?.ttlDays;
       const policyMaxValidity = templateData.validity?.max;
 
-      // Set TTL: use min(profile.defaults.ttlDays, policy.maxValidity)
+      const isZeroSslProfile =
+        selectedProfile?.certificateAuthority?.externalType === CaType.ZEROSSL;
+
       if (profileTtlDays && policyMaxValidity) {
         const profileTtlMs = profileTtlDays * 24 * 60 * 60 * 1000;
         const policyMaxMs = parseTtlToMs(policyMaxValidity);
@@ -275,8 +284,12 @@ export const useCertificatePolicy = (
         setValue("ttl", convertTemplateTtlToCertificateTtl(ttl));
       } else if (profileTtlDays) {
         setValue("ttl", `${profileTtlDays}d`);
+      } else if (isZeroSslProfile) {
+        setValue("ttl", ZEROSSL_DEFAULT_TTL);
       } else if (policyMaxValidity) {
         setValue("ttl", convertTemplateTtlToCertificateTtl(policyMaxValidity));
+      } else if (profileChanged) {
+        setValue("ttl", "30d");
       }
 
       // Set basic constraints defaults
@@ -443,6 +456,25 @@ export const useCertificatePolicy = (
     }
   }, [isModalOpen, selectedSignatureAlgorithm, caKeyAlgorithm, setValue]);
 
+  const isExternalCa = selectedProfile?.certificateAuthority?.isExternal;
+  const selectedKeyAlgorithm = watch("keyAlgorithm") as string | undefined;
+  useEffect(() => {
+    if (!isModalOpen || !selectedKeyAlgorithm) return;
+    if (
+      getCaKeyIncompatibilityReason(selectedKeyAlgorithm, caKeyAlgorithm, isExternalCa) ||
+      getRequiredKeyUsageIncompatibilityReason(selectedKeyAlgorithm, constraints.requiredKeyUsages)
+    ) {
+      setValue("keyAlgorithm", "");
+    }
+  }, [
+    isModalOpen,
+    selectedKeyAlgorithm,
+    caKeyAlgorithm,
+    isExternalCa,
+    constraints.requiredKeyUsages,
+    setValue
+  ]);
+
   useEffect(() => {
     if (!isModalOpen || !selectedProfile) return;
     const defaults = selectedProfile?.defaults;
@@ -455,11 +487,15 @@ export const useCertificatePolicy = (
     ) {
       setValue("signatureAlgorithm", defaults.signatureAlgorithm);
     }
+    const profileKeyAlgorithm =
+      selectedProfile.issuerType === IssuerType.SELF_SIGNED
+        ? getSelfSignedIssuedKeyAlgorithm(defaults.keyAlgorithm, defaults.signatureAlgorithm)
+        : defaults.keyAlgorithm;
     if (
-      defaults.keyAlgorithm &&
-      availableKeyAlgorithms.some((opt) => opt.value === defaults.keyAlgorithm)
+      profileKeyAlgorithm &&
+      availableKeyAlgorithms.some((opt) => opt.value === profileKeyAlgorithm)
     ) {
-      setValue("keyAlgorithm", defaults.keyAlgorithm);
+      setValue("keyAlgorithm", profileKeyAlgorithm);
     }
   }, [
     isModalOpen,
@@ -470,6 +506,8 @@ export const useCertificatePolicy = (
     setValue
   ]);
 
+  const { subscription } = useSubscription();
+  const maxSansPerCertificate = subscription?.maxSansPerCertificate;
   const [dismissedCommonNameSanTypes, setDismissedCommonNameSanTypes] = useState<
     CertSubjectAlternativeNameType[]
   >([]);
@@ -506,6 +544,12 @@ export const useCertificatePolicy = (
               isValidSanValue(type, currentCommonName) &&
               !isListed(type)
           )
+          .slice(
+            0,
+            typeof maxSansPerCertificate === "number"
+              ? Math.max(0, maxSansPerCertificate - requestedRows.length)
+              : undefined
+          )
           .map(({ type }) => ({ type, value: currentCommonName, isFromCommonName: true }))
       : [];
     if (dismissedCommonNameSanTypes.length && !requestedRows.length && !commonNameRows.length) {
@@ -528,6 +572,7 @@ export const useCertificatePolicy = (
     commonName,
     profileReferenceSans,
     dismissedCommonNameSanTypes,
+    maxSansPerCertificate,
     setValue,
     watch
   ]);

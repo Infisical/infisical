@@ -7,6 +7,7 @@ import {
   CertSubjectAttributeType,
   isIssuerGeneratedExtensionOid
 } from "@app/helpers/certificateConstants";
+import type { RenewalFormData } from "@app/helpers/certificateRenewalForm";
 import {
   filterUsages,
   formatSubjectAltNames,
@@ -14,8 +15,10 @@ import {
   sanTypeCandidatesFromValue,
   SUBJECT_ATTR_MAP
 } from "@app/helpers/certificateUtils";
+import { CaType } from "@app/hooks/api/ca/enums";
 import {
   certKeyAlgorithms,
+  dropNonSigningKeyUsages,
   SIGNATURE_ALGORITHMS_OPTIONS
 } from "@app/hooks/api/certificates/constants";
 import { CertificateRenewalKeySource } from "@app/hooks/api/certificates/enums";
@@ -25,7 +28,6 @@ import {
   TRenewCertificateAttributes
 } from "@app/hooks/api/certificates/types";
 import type { TemplateConstraints } from "@app/hooks/useCertificatePolicy";
-import type { RenewalFormData } from "@app/pages/cert-manager/CertificatesPage/components/CertificateRenewalModal";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -51,6 +53,9 @@ const toUsageFormKeys = (usages: string[] | undefined, known: Map<string, string
   );
 
 const deriveTtlFromCertificate = (cert: TCertificate): string => {
+  if (cert.externalMetadata?.type === CaType.ZEROSSL && cert.externalMetadata.validityDays) {
+    return `${cert.externalMetadata.validityDays}d`;
+  }
   const spanMs = new Date(cert.notAfter).getTime() - new Date(cert.notBefore).getTime();
   if (!Number.isFinite(spanMs) || spanMs <= 0) return "";
 
@@ -244,7 +249,11 @@ export const buildRenewalRequestAttributes = ({
     : {
         ttl: formData.ttl,
         keyUsages: withRequiredUsages(
-          formData.keyUsages as Record<string, boolean>,
+          dropNonSigningKeyUsages(
+            formData.keyAlgorithm,
+            formData.keyUsages as Record<string, boolean>,
+            constraints.requiredKeyUsages
+          ),
           constraints.requiredKeyUsages
         ),
         extendedKeyUsages: withRequiredUsages(

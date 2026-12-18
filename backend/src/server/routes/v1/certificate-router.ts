@@ -17,6 +17,7 @@ import { getTelemetryDistinctId } from "@app/server/lib/telemetry";
 import { verifyAuth } from "@app/server/plugins/auth/verify-auth";
 import { CaType } from "@app/services/certificate-authority/certificate-authority-enums";
 import { validateCaDateField } from "@app/services/certificate-authority/certificate-authority-validators";
+import { CertificateChangeVia } from "@app/services/certificate-common/certificate-change-attribution";
 import {
   CertExtendedKeyUsageType,
   buildAltNamesSchema,
@@ -28,6 +29,7 @@ import {
   CertSubjectAlternativeNameType,
   csrSchema,
   CUSTOM_EXTENSIONS_WITH_CSR_ERROR_MESSAGE,
+  MAX_IMPORT_PEM_LENGTH,
   resolvedCustomExtensionSchema,
   subjectAlternativeNameSchema,
   subjectAttributeSchema
@@ -1701,6 +1703,24 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
               .describe(CERTIFICATES.GET.deletedByActorType),
             deletedByActorId: z.string().uuid().nullable().optional().describe(CERTIFICATES.GET.deletedByActorId),
             deletedByActorName: z.string().nullable().optional().describe(CERTIFICATES.GET.deletedByActorName),
+            deletedVia: z.nativeEnum(CertificateChangeVia).nullable().optional().describe(CERTIFICATES.GET.deletedVia),
+            revokedByActorType: z
+              .nativeEnum(ActorType)
+              .nullable()
+              .optional()
+              .describe(CERTIFICATES.GET.revokedByActorType),
+            revokedByActorId: z.string().uuid().nullable().optional().describe(CERTIFICATES.GET.revokedByActorId),
+            revokedByActorName: z.string().nullable().optional().describe(CERTIFICATES.GET.revokedByActorName),
+            revokedVia: z.nativeEnum(CertificateChangeVia).nullable().optional().describe(CERTIFICATES.GET.revokedVia),
+            renewedAt: z.date().nullable().optional().describe(CERTIFICATES.GET.renewedAt),
+            renewedByActorType: z
+              .nativeEnum(ActorType)
+              .nullable()
+              .optional()
+              .describe(CERTIFICATES.GET.renewedByActorType),
+            renewedByActorId: z.string().uuid().nullable().optional().describe(CERTIFICATES.GET.renewedByActorId),
+            renewedByActorName: z.string().nullable().optional().describe(CERTIFICATES.GET.renewedByActorName),
+            renewedVia: z.nativeEnum(CertificateChangeVia).nullable().optional().describe(CERTIFICATES.GET.renewedVia),
             metadata: z.array(z.object({ key: z.string(), value: z.string() })).optional()
           })
         })
@@ -1939,9 +1959,20 @@ export const registerCertificateRouter = async (server: FastifyZodProvider) => {
       tags: [ApiDocsTags.PkiCertificates],
       description: "Import certificate",
       body: z.object({
-        certificatePem: z.string().trim().min(1).describe(CERTIFICATES.IMPORT.certificatePem),
-        privateKeyPem: z.string().trim().min(1).optional().describe(CERTIFICATES.IMPORT.privateKeyPem),
-        chainPem: z.string().trim().min(1).optional().describe(CERTIFICATES.IMPORT.chainPem),
+        certificatePem: z
+          .string()
+          .trim()
+          .min(1)
+          .max(MAX_IMPORT_PEM_LENGTH)
+          .describe(CERTIFICATES.IMPORT.certificatePem),
+        privateKeyPem: z
+          .string()
+          .trim()
+          .min(1)
+          .max(MAX_IMPORT_PEM_LENGTH)
+          .optional()
+          .describe(CERTIFICATES.IMPORT.privateKeyPem),
+        chainPem: z.string().trim().min(1).max(MAX_IMPORT_PEM_LENGTH).optional().describe(CERTIFICATES.IMPORT.chainPem),
         csr: csrSchema.optional().describe(CERTIFICATES.IMPORT.csr),
 
         friendlyName: z.string().trim().max(255).optional().describe(CERTIFICATES.IMPORT.friendlyName),

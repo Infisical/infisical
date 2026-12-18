@@ -4,6 +4,7 @@ export const APP_CONNECTION_DESCRIPTIONS: Record<AppConnection, string> = {
   [AppConnection.AWS]: "Sync secrets and rotate IAM user keys",
   [AppConnection.GitHub]: "Sync secrets to repos and orgs",
   [AppConnection.GitHubRadar]: "Scan repositories for leaked secrets",
+  [AppConnection.GitHubIac]: "Run Terraform from repositories",
   [AppConnection.GCP]: "Sync secrets and rotate account keys",
   [AppConnection.AzureKeyVault]: "Sync secrets and certificates",
   [AppConnection.AzureAppConfiguration]: "Sync secrets to App Configuration",
@@ -78,6 +79,7 @@ export const APP_CONNECTION_DESCRIPTIONS: Record<AppConnection, string> = {
   [AppConnection.Datadog]: "Rotate API and application keys",
   [AppConnection.F5BigIp]: "Sync certificates to BIG-IP",
   [AppConnection.GoDaddy]: "Issue certificates from GoDaddy",
+  [AppConnection.ZeroSSL]: "Issue certificates from ZeroSSL",
   [AppConnection.Convex]: "Sync secrets, rotate access keys",
   [AppConnection.TriggerDev]: "Sync secrets to environment variables",
   [AppConnection.Rundeck]: "Sync secrets to Rundeck",
@@ -104,5 +106,6 @@ export const APP_CONNECTION_DESCRIPTIONS: Record<AppConnection, string> = {
   [AppConnection.Jenkins]: "Sync secrets to Jenkins",
   [AppConnection.Coolify]: "Sync secrets to environment variables",
   [AppConnection.Buildkite]: "Sync secrets to cluster secrets",
-  [AppConnection.Rfc2136]: "Answer ACME DNS challenges"
+  [AppConnection.Rfc2136]: "Answer ACME DNS challenges",
+  [AppConnection.Kubernetes]: "Discover certificates in TLS secrets"
 };

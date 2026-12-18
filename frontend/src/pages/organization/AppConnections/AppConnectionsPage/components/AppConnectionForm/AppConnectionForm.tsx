@@ -54,6 +54,7 @@ import { FireworksConnectionForm } from "./FireworksConnectionForm";
 import { FlyioConnectionForm } from "./FlyioConnectionForm";
 import { GcpConnectionForm } from "./GcpConnectionForm";
 import { GitHubConnectionForm } from "./GitHubConnectionForm";
+import { GitHubIacConnectionForm } from "./GitHubIacConnectionForm";
 import { GitHubRadarConnectionForm } from "./GitHubRadarConnectionForm";
 import { GitLabConnectionForm } from "./GitLabConnectionForm";
 import { GoDaddyConnectionForm } from "./GoDaddyConnectionForm";
@@ -67,6 +68,7 @@ import { JenkinsConnectionForm } from "./JenkinsConnectionForm";
 import { JiraConnectionForm } from "./JiraConnectionForm";
 import { KeeperConnectionForm } from "./KeeperConnectionForm";
 import { KempLoadMasterConnectionForm } from "./KempLoadMasterConnectionForm";
+import { KubernetesConnectionForm } from "./KubernetesConnectionForm";
 import { LaravelForgeConnectionForm } from "./LaravelForgeConnectionForm";
 import { LdapConnectionForm } from "./LdapConnectionForm";
 import { LinearConnectionForm } from "./LinearConnectionForm";
@@ -119,6 +121,7 @@ import { VercelConnectionForm } from "./VercelConnectionForm";
 import { WindmillConnectionForm } from "./WindmillConnectionForm";
 import { WinRMConnectionForm } from "./WinRMConnectionForm";
 import { ZabbixConnectionForm } from "./ZabbixConnectionForm";
+import { ZeroSslConnectionForm } from "./ZeroSslConnectionForm";
 
 type AppConnectionFormData = DiscriminativePick<
   TAppConnection,
@@ -170,7 +173,7 @@ const RotationConfirmation = ({
         >
           I Understand
         </Button>
-        <Button variant="outline" onClick={onCancel} isDisabled={isSubmitting}>
+        <Button variant="ghost" onClick={onCancel} isDisabled={isSubmitting}>
           Cancel
         </Button>
       </div>
@@ -235,6 +238,8 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         return <GitHubConnectionForm projectId={projectId} onSubmit={onSubmit} />;
       case AppConnection.GitHubRadar:
         return <GitHubRadarConnectionForm projectId={projectId} />;
+      case AppConnection.GitHubIac:
+        return <GitHubIacConnectionForm projectId={projectId} />;
       case AppConnection.GCP:
         return <GcpConnectionForm onSubmit={onSubmit} />;
       case AppConnection.AzureKeyVault:
@@ -401,6 +406,8 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         return <DigiCertConnectionForm onSubmit={onSubmit} />;
       case AppConnection.GoDaddy:
         return <GoDaddyConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.ZeroSSL:
+        return <ZeroSslConnectionForm onSubmit={onSubmit} />;
       case AppConnection.TravisCI:
         return <TravisCIConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Salesforce:
@@ -437,6 +444,8 @@ const CreateForm = ({ app, onComplete, projectId, projectType }: CreateFormProps
         return <PowerDnsConnectionForm onSubmit={onSubmit} />;
       case AppConnection.Rfc2136:
         return <Rfc2136ConnectionForm onSubmit={onSubmit} />;
+      case AppConnection.Kubernetes:
+        return <KubernetesConnectionForm onSubmit={onSubmit} />;
       default:
         throw new Error(`Unhandled App ${app}`);
     }
@@ -533,6 +542,13 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
       case AppConnection.GitHubRadar:
         return (
           <GitHubRadarConnectionForm
+            appConnection={appConnection}
+            projectId={appConnection.projectId}
+          />
+        );
+      case AppConnection.GitHubIac:
+        return (
+          <GitHubIacConnectionForm
             appConnection={appConnection}
             projectId={appConnection.projectId}
           />
@@ -737,6 +753,8 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
         return <DigiCertConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.GoDaddy:
         return <GoDaddyConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.ZeroSSL:
+        return <ZeroSslConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.TravisCI:
         return <TravisCIConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Salesforce:
@@ -775,6 +793,8 @@ const UpdateForm = ({ appConnection, onComplete }: UpdateFormProps) => {
         return <PowerDnsConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Rfc2136:
         return <Rfc2136ConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
+      case AppConnection.Kubernetes:
+        return <KubernetesConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.Venafi:
         return <VenafiConnectionForm onSubmit={onSubmit} appConnection={appConnection} />;
       case AppConnection.VenafiTpp:

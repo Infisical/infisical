@@ -1,29 +1,37 @@
 /* eslint-disable no-await-in-loop */
 import * as x509 from "@peculiar/x509";
+import { isAxiosError } from "axios";
 import RE2 from "re2";
 
 import { TableName } from "@app/db/schemas";
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import {
+  TConnectionAccessService,
+  AppConnectionProvider,
+  AzureAdcsClient,
+  revealAzureAdcsCredentials
+} from "@app/domains/platform/app-connections/ce/module";
 import { TKmsDataKeyService, TKmsKeyService } from "@app/domains/platform/kms-core/ce/module";
+import { keyAlgorithmToAlgCfg, splitPemChain } from "@app/lib/certificates/x509-fns";
 import { crypto } from "@app/lib/crypto/cryptography";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
+import { isBadRequestError } from "@app/lib/errors/guards";
 import { ProcessedPermissionRules } from "@app/lib/knex/permission-filter-utils";
 import { ms } from "@app/lib/ms";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { TAppConnectionServiceFactory } from "@app/services/app-connection/app-connection-service";
+import type { TAltNameEntry } from "@app/services/certificate-common/certificate-constants";
+import { isRequestKeyOfCertificate } from "@app/services/certificate-common/certificate-csr-utils";
 import {
-  createAdcsHttpClient,
-  getAzureADCSConnectionCredentials
-} from "@app/services/app-connection/azure-adcs/azure-adcs-connection-fns";
-import { CertificateRequestCancelledError } from "@app/services/certificate-common/certificate-request-errors";
+  CaOrderOutcomeUnknownError,
+  CertificateRequestCancelledError,
+  ExternalCaPendingError,
+  RetryableCaError
+} from "@app/services/certificate-common/certificate-request-errors";
 import { TCertificateProfileDALFactory } from "@app/services/certificate-profile/certificate-profile-dal";
 import { TCertificateBodyDALFactory } from "@app/services/certificate/certificate-body-dal";
 import { TCertificateDALFactory } from "@app/services/certificate/certificate-dal";
 import {
   extractExternallyIssuedCertificateFields,
-  linkRenewedCertificate,
-  splitPemChain
+  linkRenewedCertificate
 } from "@app/services/certificate/certificate-fns";
 import { TCertificateSecretDALFactory } from "@app/services/certificate/certificate-secret-dal";
 import {
@@ -31,7 +39,7 @@ import {
   CertKeyAlgorithm,
   CertKeyUsage,
   CertStatus,
-  TAltNameType
+  toAltNameMappings
 } from "@app/services/certificate/certificate-types";
 import { TPkiSubscriberDALFactory } from "@app/services/pki-subscriber/pki-subscriber-dal";
 import { TPkiSubscriberProperties } from "@app/services/pki-subscriber/pki-subscriber-types";
@@ -39,21 +47,30 @@ import { TPkiSyncDALFactory } from "@app/services/pki-sync/pki-sync-dal";
 import { TPkiSyncQueueFactory } from "@app/services/pki-sync/pki-sync-queue";
 import { triggerAutoSyncForSubscriber } from "@app/services/pki-sync/pki-sync-utils";
 
+import { caAppConnectionNotFoundError } from "../certificate-authority-app-connection-errors";
 import { TCertificateAuthorityDALFactory } from "../certificate-authority-dal";
 import { CaStatus, CaType } from "../certificate-authority-enums";
 import {
-  caAppConnectionNotFoundError,
+  caTlsVerificationError,
   caNotFoundError,
   duplicateCaNameError,
-  externalCaNotSavedError
+  externalCaNotSavedError,
+  isCaRequestNeverSent
 } from "../certificate-authority-errors";
-import { keyAlgorithmToAlgCfg } from "../certificate-authority-fns";
+import {
+  createDistinguishedName,
+  importKeyPairFromPrivateKeyPem,
+  toValidMicrosoftCaCommonName
+} from "../certificate-authority-fns";
 import { TExternalCertificateAuthorityDALFactory } from "../external-certificate-authority-dal";
 import {
   TAzureAdCsCertificateAuthority,
+  TAzureAdCsCertificateOrderResume,
   TCreateAzureAdCsCertificateAuthorityDTO,
   TUpdateAzureAdCsCertificateAuthorityDTO
 } from "./azure-ad-cs-certificate-authority-types";
+
+const AZURE_AD_CS_ISSUANCE_WAIT_LIMIT_MS = 60_000;
 
 const parseTtlToDays = (ttl: string): number => {
   const match = ttl.match(new RE2("^(\\d+)([dhm])$"));
@@ -110,8 +127,10 @@ const calculateFinalRenewBeforeDays = (
 };
 
 type TAzureAdCsCertificateAuthorityFnsDeps = {
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findById" | "updateById">;
-  appConnectionService: Pick<TAppConnectionServiceFactory, "validateAppConnectionUsageById">;
+  connectionAccessService: Pick<
+    TConnectionAccessService,
+    "findById" | "reveal" | "saveRefreshedCredentials" | "connectForProject"
+  >;
   certificateAuthorityDAL: Pick<
     TCertificateAuthorityDALFactory,
     "create" | "transaction" | "findByIdWithAssociatedCa" | "updateById" | "findWithAssociatedCa" | "findById"
@@ -143,21 +162,7 @@ type AzureCertificateResponse = {
 };
 
 const buildSubjectDN = (commonName: string, properties?: TPkiSubscriberProperties): string => {
-  // Validate and sanitize common name - it's required and cannot be empty
-  if (!commonName || !commonName.trim()) {
-    throw new BadRequestError({ message: "Common Name is required and cannot be empty" });
-  }
-
-  const trimmedCN = commonName.trim();
-
-  const invalidCharsRegex = new RE2("[,=+<>#;\\\\\\]]");
-  if (invalidCharsRegex.test(trimmedCN)) {
-    throw new BadRequestError({
-      message: "Common Name contains invalid characters: , = + < > # ; \\ ]"
-    });
-  }
-
-  let subject = `CN=${trimmedCN}`;
+  let subject = `CN=${toValidMicrosoftCaCommonName(commonName)}`;
 
   const validateComponent = (value: string | undefined, componentName: string): string | null => {
     if (!value || typeof value !== "string") return null;
@@ -287,13 +292,13 @@ const submitCertificateRequest = async (
   certificateRequest: AzureCertificateRequest
 ): Promise<AzureCertificateResponse> => {
   try {
-    const adcsClient = createAdcsHttpClient(
-      credentials.username,
-      credentials.password,
-      caServiceUrl,
-      credentials.sslRejectUnauthorized ?? true,
-      credentials.sslCertificate
-    );
+    const adcsClient = new AzureAdcsClient({
+      username: credentials.username,
+      password: credentials.password,
+      adcsUrl: caServiceUrl,
+      sslRejectUnauthorized: credentials.sslRejectUnauthorized ?? true,
+      sslCertificate: credentials.sslCertificate
+    });
 
     // Clean CSR by removing headers and newlines for ADCS submission
     const cleanCsr = certificateRequest.csr
@@ -527,7 +532,7 @@ const submitCertificateRequest = async (
       status
     };
   } catch (error) {
-    if (error instanceof BadRequestError) {
+    if (isBadRequestError(error)) {
       throw error;
     }
 
@@ -546,6 +551,18 @@ const submitCertificateRequest = async (
         errorMessage = "Request timed out. The ADCS server may be overloaded or unreachable.";
       }
 
+      if (isCaRequestNeverSent(error)) throw new RetryableCaError(errorMessage);
+      const tlsError = caTlsVerificationError(
+        "the AD CS Web Enrollment server",
+        error,
+        "Check the server's certificate, and the SSL Certificate on the App Connection's SSL tab if it sets one."
+      );
+      if (tlsError) throw tlsError;
+      if (isAxiosError(error) && (!error.response || error.response.status >= 500)) {
+        throw new CaOrderOutcomeUnknownError(
+          `Active Directory Certificate Services didn't confirm the certificate request (${error.message}). A certificate from template '${certificateRequest.template}' may have been issued: check the CA's issued and pending requests before requesting it again.`
+        );
+      }
       throw new BadRequestError({ message: errorMessage });
     }
 
@@ -561,13 +578,13 @@ const retrieveCertificate = async (
   certificateId: string
 ): Promise<string> => {
   try {
-    const adcsClient = createAdcsHttpClient(
-      credentials.username,
-      credentials.password,
-      caServiceUrl,
-      credentials.sslRejectUnauthorized ?? true,
-      credentials.sslCertificate
-    );
+    const adcsClient = new AzureAdcsClient({
+      username: credentials.username,
+      password: credentials.password,
+      adcsUrl: caServiceUrl,
+      sslRejectUnauthorized: credentials.sslRejectUnauthorized ?? true,
+      sslCertificate: credentials.sslCertificate
+    });
 
     const response = await adcsClient.get(`/certsrv/certnew.cer?ReqID=${certificateId}&Enc=b64`, {
       Accept: "application/pkix-cert,application/x-x509-ca-cert,application/octet-stream,*/*"
@@ -618,7 +635,7 @@ const retrieveCertificate = async (
       });
     }
   } catch (error) {
-    if (error instanceof BadRequestError) {
+    if (isBadRequestError(error)) {
       throw error;
     }
 
@@ -646,8 +663,7 @@ const retrieveCertificate = async (
 };
 
 export const AzureAdCsCertificateAuthorityFns = ({
-  appConnectionDAL,
-  appConnectionService,
+  connectionAccessService,
   certificateAuthorityDAL,
   externalCertificateAuthorityDAL,
   certificateDAL,
@@ -676,20 +692,20 @@ export const AzureAdCsCertificateAuthorityFns = ({
     actor: TActorContext;
   }) => {
     const { azureAdcsConnectionId } = configuration;
-    const appConnection = await appConnectionDAL.findById(azureAdcsConnectionId);
+    const appConnection = await connectionAccessService.findById(azureAdcsConnectionId);
 
     if (!appConnection) {
-      throw caAppConnectionNotFoundError(azureAdcsConnectionId, AppConnection.AzureADCS);
+      throw caAppConnectionNotFoundError(azureAdcsConnectionId, AppConnectionProvider.AzureADCS);
     }
 
-    if (appConnection.app !== AppConnection.AzureADCS) {
+    if (appConnection.app !== AppConnectionProvider.AzureADCS) {
       throw new BadRequestError({
         message: `App connection with ID '${azureAdcsConnectionId}' is not an Azure ADCS connection`
       });
     }
 
-    await appConnectionService.validateAppConnectionUsageById(
-      appConnection.app as AppConnection,
+    await connectionAccessService.connectForProject(
+      appConnection.app as AppConnectionProvider,
       { connectionId: azureAdcsConnectionId, projectId },
       actor
     );
@@ -752,13 +768,13 @@ export const AzureAdCsCertificateAuthorityFns = ({
     // Validated before the transaction: the connection check decrypts through KMS Core, which takes its own connection.
     if (configuration) {
       const { azureAdcsConnectionId } = configuration;
-      const appConnection = await appConnectionDAL.findById(azureAdcsConnectionId);
+      const appConnection = await connectionAccessService.findById(azureAdcsConnectionId);
 
       if (!appConnection) {
-        throw caAppConnectionNotFoundError(azureAdcsConnectionId, AppConnection.AzureADCS);
+        throw caAppConnectionNotFoundError(azureAdcsConnectionId, AppConnectionProvider.AzureADCS);
       }
 
-      if (appConnection.app !== AppConnection.AzureADCS) {
+      if (appConnection.app !== AppConnectionProvider.AzureADCS) {
         throw new BadRequestError({
           message: `App connection with ID '${azureAdcsConnectionId}' is not an Azure ADCS connection`
         });
@@ -770,8 +786,8 @@ export const AzureAdCsCertificateAuthorityFns = ({
         throw caNotFoundError(id);
       }
 
-      await appConnectionService.validateAppConnectionUsageById(
-        appConnection.app as AppConnection,
+      await connectionAccessService.connectForProject(
+        appConnection.app as AppConnectionProvider,
         { connectionId: azureAdcsConnectionId, projectId: ca.projectId },
         actor
       );
@@ -857,12 +873,10 @@ export const AzureAdCsCertificateAuthorityFns = ({
     });
 
     // Get credentials from the Azure ADCS connection
-    const { username, password, adcsUrl, sslRejectUnauthorized, sslCertificate } =
-      await getAzureADCSConnectionCredentials(
-        azureCa.configuration.azureAdcsConnectionId,
-        appConnectionDAL,
-        kmsDataKeyService
-      );
+    const { username, password, adcsUrl, sslRejectUnauthorized, sslCertificate } = await revealAzureAdcsCredentials(
+      azureCa.configuration.azureAdcsConnectionId,
+      connectionAccessService
+    );
 
     const credentials: {
       username: string;
@@ -932,7 +946,8 @@ export const AzureAdCsCertificateAuthorityFns = ({
         break; // Success, exit retry loop
       } catch (error) {
         const isOidError =
-          error instanceof BadRequestError &&
+          isBadRequestError(error) &&
+          !(error instanceof CaOrderOutcomeUnknownError) &&
           (error.message.includes("OID resolution error") || error.message.includes("Cannot get OID for name type"));
 
         if (isOidError && oidRetryCount < maxOidRetries) {
@@ -1121,12 +1136,14 @@ export const AzureAdCsCertificateAuthorityFns = ({
     csr,
     isRenewal,
     originalCertificateId,
-    isCancelled
+    isCancelled,
+    resume,
+    onSubmitted
   }: {
     caId: string;
     profileId?: string;
     commonName: string;
-    altNames?: string[];
+    altNames?: TAltNameEntry[];
     keyUsages?: CertKeyUsage[];
     extendedKeyUsages?: CertExtendedKeyUsage[];
     template?: string;
@@ -1139,6 +1156,8 @@ export const AzureAdCsCertificateAuthorityFns = ({
     isRenewal?: boolean;
     originalCertificateId?: string;
     isCancelled?: () => Promise<boolean>;
+    resume?: TAzureAdCsCertificateOrderResume;
+    onSubmitted?: (submission: TAzureAdCsCertificateOrderResume) => Promise<void>;
   }) => {
     const ca = await certificateAuthorityDAL.findByIdWithAssociatedCa(caId);
     if (!ca.externalCa || ca.externalCa.type !== CaType.AZURE_AD_CS) {
@@ -1156,12 +1175,10 @@ export const AzureAdCsCertificateAuthorityFns = ({
       kmsId: certificateManagerKmsId
     });
 
-    const { username, password, adcsUrl, sslRejectUnauthorized, sslCertificate } =
-      await getAzureADCSConnectionCredentials(
-        azureCa.configuration.azureAdcsConnectionId,
-        appConnectionDAL,
-        kmsDataKeyService
-      );
+    const { username, password, adcsUrl, sslRejectUnauthorized, sslCertificate } = await revealAzureAdcsCredentials(
+      azureCa.configuration.azureAdcsConnectionId,
+      connectionAccessService
+    );
 
     const credentials: {
       username: string;
@@ -1210,33 +1227,26 @@ export const AzureAdCsCertificateAuthorityFns = ({
       alg = keyAlgorithmToAlgCfg(keyAlgorithm);
     }
 
-    const subjectDN = buildSubjectDN(commonName);
+    const validCommonName = toValidMicrosoftCaCommonName(commonName);
 
-    let sanExtension = "";
-    if (altNames && altNames.length > 0) {
-      sanExtension = altNames.join(",");
-    }
-
-    let skLeaf: string | undefined;
-    let csrPem: string;
+    let skLeaf = resume?.privateKey;
+    let csrPem = "";
     if (csr) {
       csrPem = new x509.Pkcs10CertificateRequest(csr).toString("pem");
-    } else {
-      const leafKeys = await crypto.nativeCrypto.subtle.generateKey(alg, true, ["sign", "verify"]);
+    } else if (!resume?.requestId) {
+      // An order Azure AD CS already accepted is only retrieved, so its CSR isn't built again.
+      const leafKeys = skLeaf
+        ? await importKeyPairFromPrivateKeyPem(skLeaf, alg)
+        : await crypto.nativeCrypto.subtle.generateKey(alg, true, ["sign", "verify"]);
       const skLeafObj = crypto.nativeCrypto.KeyObject.from(leafKeys.privateKey);
       skLeaf = skLeafObj.export({ format: "pem", type: "pkcs8" }) as string;
 
       const csrObj = await x509.Pkcs10CertificateRequestGenerator.create({
-        name: subjectDN,
+        name: createDistinguishedName({ commonName: validCommonName }),
         keys: leafKeys,
         signingAlgorithm: alg,
-        ...(sanExtension && {
-          extensions: [
-            new x509.SubjectAlternativeNameExtension(
-              altNames.map((name) => ({ type: "dns" as TAltNameType, value: name })),
-              false
-            )
-          ]
+        ...(altNames.length > 0 && {
+          extensions: [new x509.SubjectAlternativeNameExtension(toAltNameMappings(altNames), false)]
         })
       });
 
@@ -1283,87 +1293,56 @@ export const AzureAdCsCertificateAuthorityFns = ({
       csr: csrPem,
       template: templateInput,
       attributes: {
-        subject: subjectDN,
-        ...(sanExtension && { subjectAlternativeName: sanExtension }),
         ...(validityPeriod && { validityPeriod })
       }
     };
 
-    let submissionResponse;
-    const maxOidRetries = 3;
-    let oidRetryCount = 0;
-
-    while (oidRetryCount <= maxOidRetries) {
-      try {
-        submissionResponse = await submitCertificateRequest(credentials, adcsUrl, certificateRequest);
-        break;
-      } catch (error) {
-        const isOidError =
-          error instanceof BadRequestError &&
-          (error.message.includes("OID resolution error") || error.message.includes("Cannot get OID for name type"));
-
-        if (isOidError && oidRetryCount < maxOidRetries) {
-          oidRetryCount += 1;
-
-          const delay = 3000 * oidRetryCount;
-          await new Promise((resolve) => {
-            setTimeout(resolve, delay);
-          });
-          // eslint-disable-next-line no-continue
-          continue;
-        }
-
-        throw error;
-      }
-    }
-
-    if (!submissionResponse) {
-      throw new BadRequestError({
-        message: "Failed to submit certificate request after multiple attempts due to OID resolution issues"
-      });
-    }
-
-    if (submissionResponse.status === "denied") {
-      throw new BadRequestError({ message: "Certificate request was denied by ADCS" });
-    }
-
+    let requestId = resume?.requestId;
     let certificatePem = "";
+    let certificateChainPem = "";
 
-    if (submissionResponse.status === "issued" && submissionResponse.certificate) {
-      certificatePem = submissionResponse.certificate;
-    } else {
-      const maxRetries = 5;
-      const initialDelay = 2000;
-      let retryCount = 0;
-      let lastError: Error | null = null;
+    if (!requestId) {
+      if (!resume && onSubmitted) await onSubmitted({ privateKey: skLeaf });
 
-      // eslint-disable-next-line no-await-in-loop
-      while (retryCount < maxRetries) {
-        try {
-          // eslint-disable-next-line no-await-in-loop
-          certificatePem = await retrieveCertificate(credentials, adcsUrl, submissionResponse.certificateId);
-          break;
-        } catch (error) {
-          lastError = error as Error;
-          // eslint-disable-next-line no-plusplus
-          retryCount++;
-
-          if (retryCount < maxRetries) {
-            // Wait with exponential backoff: 2s, 4s, 8s, 16s, 32s
-            const delay = initialDelay * 2 ** (retryCount - 1);
-            // eslint-disable-next-line no-await-in-loop
-            await new Promise((resolve) => {
-              setTimeout(resolve, delay);
+      const submissionResponse = await submitCertificateRequest(credentials, adcsUrl, certificateRequest).catch(
+        (error: unknown) => {
+          if (
+            isBadRequestError(error) &&
+            !(error instanceof CaOrderOutcomeUnknownError) &&
+            (error.message.includes("OID resolution error") || error.message.includes("Cannot get OID for name type"))
+          ) {
+            throw new ExternalCaPendingError({
+              message: "Waiting for Azure AD CS to resolve the certificate template",
+              timeoutMessage: `Azure AD CS couldn't resolve the certificate template after several attempts. ${error.message}`,
+              waitLimitMs: AZURE_AD_CS_ISSUANCE_WAIT_LIMIT_MS
             });
           }
+          throw error;
         }
+      );
+
+      if (submissionResponse.status === "denied") {
+        throw new BadRequestError({ message: "Certificate request was denied by ADCS" });
       }
 
-      if (retryCount === maxRetries) {
-        throw new BadRequestError({
-          message: `Certificate request submitted with ID ${submissionResponse.certificateId} but failed to retrieve after ${maxRetries} attempts. The certificate may still be pending approval or processing. Last error: ${lastError?.message || "Unknown error"}.`
-        });
+      certificateChainPem = submissionResponse.certificateChain || "";
+      if (submissionResponse.status === "issued" && submissionResponse.certificate) {
+        certificatePem = submissionResponse.certificate;
+      } else {
+        requestId = submissionResponse.certificateId;
+        if (onSubmitted) await onSubmitted({ requestId });
       }
+    }
+
+    if (!certificatePem && requestId) {
+      const pendingRequestId = requestId;
+      certificatePem = await retrieveCertificate(credentials, adcsUrl, pendingRequestId).catch((error: unknown) => {
+        throw new ExternalCaPendingError({
+          message: `Waiting for Azure AD CS to issue the certificate (request ID: ${pendingRequestId})`,
+          timeoutMessage: `Certificate request submitted with ID ${pendingRequestId} but failed to retrieve it within ${AZURE_AD_CS_ISSUANCE_WAIT_LIMIT_MS / 1000} seconds. The certificate may still be pending approval or processing. Last error: ${error instanceof Error ? error.message : "Unknown error"}.`,
+          waitLimitMs: AZURE_AD_CS_ISSUANCE_WAIT_LIMIT_MS
+        });
+      });
     }
 
     if (!certificatePem) {
@@ -1400,11 +1379,15 @@ export const AzureAdCsCertificateAuthorityFns = ({
       });
     }
 
+    if (!isRequestKeyOfCertificate({ privateKeyPem: skLeaf, csrPem }, certObj)) {
+      throw new BadRequestError({
+        message: `Azure AD CS CA '${azureCa.name}' returned a certificate whose public key doesn't match this request's key. Request the certificate again.`
+      });
+    }
+
     const { cipherTextBlob: encryptedCertificate } = await kmsEncryptor({
       plainText: Buffer.from(new Uint8Array(certObj.rawData))
     });
-
-    const certificateChainPem = submissionResponse.certificateChain || "";
 
     const { cipherTextBlob: encryptedCertificateChain } = await kmsEncryptor({
       plainText: Buffer.from(certificateChainPem)
@@ -1432,7 +1415,7 @@ export const AzureAdCsCertificateAuthorityFns = ({
           projectId: ca.projectId,
           friendlyName: parsedFields.commonName ?? commonName,
           commonName: parsedFields.commonName ?? commonName,
-          altNames: parsedFields.altNames ?? altNames.join(","),
+          altNames: parsedFields.altNames ?? altNames.map((san) => san.value).join(","),
           keyUsages: parsedFields.keyUsages ?? keyUsages,
           extendedKeyUsages: parsedFields.extendedKeyUsages ?? extendedKeyUsages,
           keyAlgorithm: parsedFields.keyAlgorithm ?? keyAlgorithm,
@@ -1504,14 +1487,16 @@ export const AzureAdCsCertificateAuthorityFns = ({
     const azureCa = castDbEntryToAzureAdCsCertificateAuthority(ca);
     const { azureAdcsConnectionId } = azureCa.configuration;
 
-    const appConnection = await appConnectionDAL.findById(azureAdcsConnectionId);
+    const appConnection = await connectionAccessService.findById(azureAdcsConnectionId);
     if (!appConnection) {
       throw new NotFoundError({ message: `App connection with ID '${azureAdcsConnectionId}' not found` });
     }
 
     // Get credentials from the Azure ADCS connection
-    const { username, password, adcsUrl, sslRejectUnauthorized, sslCertificate } =
-      await getAzureADCSConnectionCredentials(azureAdcsConnectionId, appConnectionDAL, kmsDataKeyService);
+    const { username, password, adcsUrl, sslRejectUnauthorized, sslCertificate } = await revealAzureAdcsCredentials(
+      azureAdcsConnectionId,
+      connectionAccessService
+    );
 
     const credentials: {
       username: string;
@@ -1525,13 +1510,13 @@ export const AzureAdCsCertificateAuthorityFns = ({
       sslCertificate
     };
 
-    const client = createAdcsHttpClient(
-      credentials.username,
-      credentials.password,
+    const client = new AzureAdcsClient({
+      username: credentials.username,
+      password: credentials.password,
       adcsUrl,
-      credentials.sslRejectUnauthorized ?? true,
-      credentials.sslCertificate
-    );
+      sslRejectUnauthorized: credentials.sslRejectUnauthorized ?? true,
+      sslCertificate: credentials.sslCertificate
+    });
 
     try {
       // Get available templates from ADCS web interface and filter to only usable ones

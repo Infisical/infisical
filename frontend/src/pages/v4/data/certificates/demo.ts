@@ -7,6 +7,8 @@ import {
   type ProjectPermissionSet,
   ProjectPermissionSub
 } from "@app/context/ProjectPermissionContext/types";
+import type { TCertificateActionRequestData } from "@app/hooks/api/approvalRequests/types";
+import { ActorType } from "@app/hooks/api/auditLogs/enums";
 import { CaStatus, CaType, InternalCaType } from "@app/hooks/api/ca/enums";
 import {
   DigiCertCaPurpose,
@@ -29,32 +31,44 @@ import {
   CertificateRequestStatus,
   CertKeyAlgorithm,
   CertKeyUsage,
+  CertificateChangeVia,
   CertSource,
-  CertStatus
+  CertStatus,
+  CrlReason
 } from "@app/hooks/api/certificates/enums";
 import {
+  CertificateDeletionStatus,
   CertificateRevocationStatus,
   type TCertificate,
   type TDashboardDistribution,
   type TDashboardStats,
+  type TDeleteCertResponse,
   type TRevokeCertResponse
 } from "@app/hooks/api/certificates/types";
 import { SigningAlgorithm } from "@app/hooks/api/cmeks/types";
+import { OrderByDirection } from "@app/hooks/api/generic/types";
 import {
   PkiInstallationLocationType,
   PkiInstallationType,
   type TPkiInstallation
 } from "@app/hooks/api/pkiDiscovery/types";
+import { MAX_SIGNING_ACTIVITY_SIGNERS } from "@app/hooks/api/signers/constants";
 import {
   SignerKeyAlgorithm,
   SignerStatus,
+  SigningActivityOrderBy,
   SigningActorType,
   SigningOperationStatus,
+  type TGetSigningActivityTrendDTO,
   type TSigner,
   type TSigningOperation
 } from "@app/hooks/api/signers/types";
 
-import { requestDemoRevocation } from "../approval-requests/demo";
+import {
+  onDemoCertificateActionApproved,
+  requestDemoDeletion,
+  requestDemoRevocation
+} from "../approval-requests/demo";
 import { useDemoCreatedCas } from "../certificate-authorities/demo";
 import { createFixtureStore, fixtureMutation } from "../fixture-store";
 import { demoApplications, demoCertificateRequests } from "../pki-applications/demo-store";
@@ -66,6 +80,14 @@ const projectId = "internal-pki";
 const applicationName = (applicationId?: string | null) =>
   demoApplications.get().find((entry) => entry.id === applicationId)?.name;
 const day = (offset: number) => new Date(Date.now() + offset * 864e5).toISOString();
+
+// The demo's signed-in user, who makes every change done through the demo UI.
+const demoChangeByMe = {
+  actorType: ActorType.USER,
+  actorId: "u-sarah",
+  actorName: "Sarah Lin",
+  via: CertificateChangeVia.Ui
+};
 
 const authority = (
   id: string,
@@ -315,7 +337,12 @@ const store = createFixtureStore<TCertificate[]>([
     {
       applicationName: "platform-core",
       status: CertStatus.RENEWED,
-      renewedByCertificateId: "a3d97f02-5e6b-4c18-9a4f-1b8e2c7d6053"
+      renewedByCertificateId: "a3d97f02-5e6b-4c18-9a4f-1b8e2c7d6053",
+      renewedAt: day(-5),
+      renewedByActorType: ActorType.IDENTITY,
+      renewedByActorId: "4e1c9a72-0b3d-4f85-9a26-7d5e8c1b3f40",
+      renewedByActorName: "platform-terraform",
+      renewedVia: CertificateChangeVia.Terraform
     }
   ),
   certificate(
@@ -326,7 +353,13 @@ const store = createFixtureStore<TCertificate[]>([
     226,
     505,
     codeSigning,
-    CertKeyAlgorithm.ECDSA_P384
+    CertKeyAlgorithm.ECDSA_P384,
+    {
+      customExtensions: [
+        { oid: "1.3.6.1.4.1.311.20.2", critical: false, value: "CodeSigning" },
+        { oid: "1.2.3.4.5", critical: true, value: "ok" }
+      ]
+    }
   ),
   certificate(
     "93f1d7a4-6b2e-4c58-a0d9-5e8c2b7a1f36",
@@ -348,7 +381,15 @@ const store = createFixtureStore<TCertificate[]>([
     102,
     tlsServer,
     CertKeyAlgorithm.RSA_2048,
-    { status: CertStatus.REVOKED }
+    {
+      status: CertStatus.REVOKED,
+      revokedAt: day(-12),
+      revocationReason: 4,
+      revokedByActorType: ActorType.USER,
+      revokedByActorId: "u-marcus",
+      revokedByActorName: "Marcus Okonkwo",
+      revokedVia: CertificateChangeVia.Ui
+    }
   ),
   certificate(
     "e0a6c3b9-8f14-4d72-b6e5-2c9a7d0f4b83",
@@ -716,6 +757,28 @@ const signers: TSigner[] = [
     lastSignedAt: day(-2),
     createdAt: day(-180),
     updatedAt: day(-2)
+  },
+  {
+    id: "8d27b4e1-3c90-4f5a-a6d8-1e7b9c2f4a06",
+    projectId,
+    name: "container-signer",
+    description: "Signs container images pushed to the registry",
+    status: SignerStatus.Active,
+    keyAlgorithm: SignerKeyAlgorithm.ECDSA_P256,
+    lastSignedAt: day(-1),
+    createdAt: day(-120),
+    updatedAt: day(-1)
+  },
+  {
+    id: "f4e9a2c6-1b38-4d7e-9c05-6a3b8d1e7f29",
+    projectId,
+    name: "windows-driver-signer",
+    description: "Signs Windows kernel drivers",
+    status: SignerStatus.Active,
+    keyAlgorithm: SignerKeyAlgorithm.RSA_4096,
+    lastSignedAt: day(-6),
+    createdAt: day(-90),
+    updatedAt: day(-6)
   }
 ];
 
@@ -741,6 +804,33 @@ const signingOperations: TSigningOperation[] = signers.flatMap((signer, signerIn
     }))
   ).flat()
 );
+
+const activityDays: Record<TGetSigningActivityTrendDTO["range"], number> = {
+  "7d": 7,
+  "30d": 30,
+  "6m": 180
+};
+
+const signingActivity = (range: TGetSigningActivityTrendDTO["range"], signerIds?: string[]) => {
+  const daily = range !== "6m";
+  const periodOf = (date: Date) => date.toISOString().slice(0, daily ? 10 : 7);
+  const cursor = new Date();
+  cursor.setUTCDate(cursor.getUTCDate() - activityDays[range] + 1);
+  cursor.setUTCHours(0, 0, 0, 0);
+  if (!daily) cursor.setUTCDate(1);
+  const periods: string[] = [];
+  while (cursor <= new Date()) {
+    periods.push(periodOf(cursor));
+    if (daily) cursor.setUTCDate(cursor.getUTCDate() + 1);
+    else cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+  }
+  const first = periods[0];
+  const operations = signingOperations
+    .filter((operation) => !signerIds?.length || signerIds.includes(operation.signerId))
+    .map((operation) => ({ ...operation, period: periodOf(new Date(operation.createdAt)) }))
+    .filter((operation) => operation.period >= first);
+  return { periods, operations };
+};
 
 const projectPermission = {
   permission: createMongoAbility<ProjectPermissionSet>([
@@ -787,6 +877,48 @@ const change = (id: string, patch: Partial<TCertificate>) => {
 };
 
 export const demoCertificates = store;
+
+const revocationReasonCodes: Record<CrlReason, number> = {
+  [CrlReason.UNSPECIFIED]: 0,
+  [CrlReason.KEY_COMPROMISE]: 1,
+  [CrlReason.CA_COMPROMISE]: 2,
+  [CrlReason.AFFILIATION_CHANGED]: 3,
+  [CrlReason.SUPERSEDED]: 4,
+  [CrlReason.CESSATION_OF_OPERATION]: 5,
+  [CrlReason.CERTIFICATE_HOLD]: 6,
+  [CrlReason.PRIVILEGE_WITHDRAWN]: 9,
+  [CrlReason.A_A_COMPROMISE]: 10
+};
+
+onDemoCertificateActionApproved((request) => {
+  const data = request.requestData.requestData as TCertificateActionRequestData;
+  const now = new Date().toISOString();
+  const actor = {
+    type: ActorType.USER,
+    id: request.requesterId,
+    name: request.requesterName,
+    via: CertificateChangeVia.ApprovalRequest
+  };
+  if ("revocationReason" in data) {
+    change(data.certificateId, {
+      status: CertStatus.REVOKED,
+      revokedAt: now,
+      revocationReason: revocationReasonCodes[data.revocationReason],
+      revokedByActorType: actor.type,
+      revokedByActorId: actor.id,
+      revokedByActorName: actor.name,
+      revokedVia: actor.via
+    });
+    return;
+  }
+  change(data.certificateId, {
+    deletedAt: now,
+    deletedByActorType: actor.type,
+    deletedByActorId: actor.id,
+    deletedByActorName: actor.name,
+    deletedVia: actor.via
+  });
+});
 
 const systemView = (id: string, name: string, filters: TSystemView["filters"]): TSystemView => ({
   id,
@@ -1005,6 +1137,63 @@ export const certificatesDemo: CertificatesAdapter = {
       error: null
     };
   },
+  useSigningActivityTrend: ({ range, signerIds }) => {
+    const { periods, operations } = signingActivity(range, signerIds);
+    return result(
+      periods.map((period) => {
+        const inPeriod = operations.filter((operation) => operation.period === period);
+        const failed = inPeriod.filter(
+          (operation) => operation.status === SigningOperationStatus.Failed
+        ).length;
+        return { period, success: inPeriod.length - failed, failed };
+      })
+    );
+  },
+  useSigningActivityBySigner: ({ range, signerIds, orderBy, orderDirection }) => {
+    const { periods, operations } = signingActivity(range, signerIds);
+    const signerTotals = signers
+      .filter((signer) => !signerIds?.length || signerIds.includes(signer.id))
+      .map((signer) => {
+        const own = operations.filter((operation) => operation.signerId === signer.id);
+        const failed = own.filter(
+          (operation) => operation.status === SigningOperationStatus.Failed
+        ).length;
+        return {
+          signerId: signer.id,
+          signerName: signer.name,
+          success: own.length - failed,
+          failed
+        };
+      })
+      .sort((a, b) => {
+        const valueOf = (entry: typeof a) =>
+          orderBy === SigningActivityOrderBy.Failed ? entry.failed : entry.success + entry.failed;
+        const order = orderDirection === OrderByDirection.ASC ? 1 : -1;
+        return (valueOf(a) - valueOf(b)) * order || a.signerName.localeCompare(b.signerName);
+      });
+    const charted =
+      signerIds?.length || signerTotals.length <= MAX_SIGNING_ACTIVITY_SIGNERS
+        ? signerTotals
+        : signerTotals.slice(0, MAX_SIGNING_ACTIVITY_SIGNERS - 1);
+    const chartedIds = charted.map((entry) => entry.signerId);
+    return result({
+      signerTotals,
+      periods: periods.map((period) => {
+        const inPeriod = operations.filter((operation) => operation.period === period);
+        return {
+          period,
+          signerCounts: Object.fromEntries(
+            chartedIds.map((id) => [
+              id,
+              inPeriod.filter((operation) => operation.signerId === id).length
+            ])
+          ),
+          otherCount: inPeriod.filter((operation) => !chartedIds.includes(operation.signerId))
+            .length
+        };
+      })
+    });
+  },
   useProjectPermission: () => result(projectPermission),
   useCertificate: (certificateId) => {
     const found = store.use().find((cert) => cert.id === certificateId);
@@ -1028,9 +1217,27 @@ export const certificatesDemo: CertificatesAdapter = {
         : [];
     return result({ installations: found, totalCount: found.length });
   },
-  useDeleteCertificate: fixtureMutation(({ id }) => ({
-    certificate: change(id, { deletedAt: new Date().toISOString() })
-  })),
+  useDeleteCertificate: fixtureMutation(({ id }): TDeleteCertResponse => {
+    const current = store.get().find((cert) => cert.id === id);
+    if (!current) throw new Error("Certificate not found");
+    const approvalRequestId = requestDemoDeletion(current);
+    if (approvalRequestId)
+      return {
+        message: "Deletion request submitted for approval",
+        status: CertificateDeletionStatus.PendingApproval,
+        serialNumber: current.serialNumber,
+        approvalRequestId
+      };
+    return {
+      certificate: change(id, {
+        deletedAt: new Date().toISOString(),
+        deletedByActorType: demoChangeByMe.actorType,
+        deletedByActorId: demoChangeByMe.actorId,
+        deletedByActorName: demoChangeByMe.actorName,
+        deletedVia: demoChangeByMe.via
+      })
+    };
+  }),
   useRevokeCertificate: fixtureMutation(({ id, revocationReason }): TRevokeCertResponse => {
     const current = store.get().find((cert) => cert.id === id);
     if (!current) throw new Error("Certificate not found");
@@ -1042,12 +1249,21 @@ export const certificatesDemo: CertificatesAdapter = {
         serialNumber: current.serialNumber,
         approvalRequestId
       };
-    const cert = change(id, { status: CertStatus.REVOKED });
+    const revokedAt = new Date().toISOString();
+    const cert = change(id, {
+      status: CertStatus.REVOKED,
+      revokedAt,
+      revocationReason: revocationReasonCodes[revocationReason as CrlReason],
+      revokedByActorType: demoChangeByMe.actorType,
+      revokedByActorId: demoChangeByMe.actorId,
+      revokedByActorName: demoChangeByMe.actorName,
+      revokedVia: demoChangeByMe.via
+    });
     return {
       message: "Successfully revoked certificate",
       status: CertificateRevocationStatus.Revoked,
       serialNumber: cert.serialNumber,
-      revokedAt: new Date().toISOString()
+      revokedAt
     };
   }),
   useRenewalPreview: () =>
@@ -1067,9 +1283,21 @@ export const certificatesDemo: CertificatesAdapter = {
       notBefore: day(0),
       notAfter: day(ttlDays(attributes?.ttl)),
       renewedFromCertificateId: current.id,
-      renewedByCertificateId: undefined
+      renewedByCertificateId: undefined,
+      renewedAt: undefined,
+      renewedByActorType: undefined,
+      renewedByActorId: undefined,
+      renewedByActorName: undefined,
+      renewedVia: undefined
     });
-    change(certificateId, { renewedByCertificateId: renewed.id });
+    change(certificateId, {
+      renewedByCertificateId: renewed.id,
+      renewedAt: new Date().toISOString(),
+      renewedByActorType: demoChangeByMe.actorType,
+      renewedByActorId: demoChangeByMe.actorId,
+      renewedByActorName: demoChangeByMe.actorName,
+      renewedVia: demoChangeByMe.via
+    });
     return {
       status: CertificateRequestStatus.ISSUED,
       ...issuedResponse(renewed),

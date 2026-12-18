@@ -1,12 +1,11 @@
-.chip {
+/* Logos draw smaller than icons, so a fixed box keeps the names after them lined up. */
+.glyph {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: var(--cipher-size-control-sm);
-  height: var(--cipher-size-control-sm);
-  color: var(--cipher-muted);
-  background: var(--cipher-inset);
+  width: var(--cipher-size-icon);
+  height: var(--cipher-size-icon);
 }
 
 .detailPage {
@@ -21,7 +20,20 @@
   white-space: nowrap;
 }
 
-.description {
+/* A cell value that needs nothing from the reader, such as "Admin-managed" beside "Your own", so it recedes. */
+.mutedText {
+  color: var(--cipher-muted);
+}
+/* Holds an action at the bottom of a sheet's details pane, however few details sit above it. */
+.asideBottom {
+  margin-top: auto;
+}
+/* A long URL or host in a narrow details column breaks anywhere rather than overflowing it. */
+.wrapAnywhere {
+  overflow-wrap: anywhere;
+}
+/* A service's host after its name on the same line. It takes only the room the name leaves, so the name truncates last. */
+.inlineTarget {
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
@@ -33,15 +45,6 @@
   display: flex;
   flex: 0 1 auto;
   min-width: 0;
-}
-
-.variableKey {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  font-family: var(--cipher-type-mono-font-family);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .fieldRow {
@@ -106,4 +109,24 @@
   .headerFields .miniLabel[data-repeat] {
     display: block;
   }
+}
+
+.fitRow {
+  position: relative;
+  min-width: 0;
+}
+
+/* Lays out every item at full width, unseen, so useFittingCount can tell which ones fit. */
+.fitMeasure {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  gap: inherit;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.fitMeasure > * {
+  flex: none;
 }

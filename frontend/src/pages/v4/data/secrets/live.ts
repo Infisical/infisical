@@ -1,6 +1,8 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { matchQuery, useQueries, useQueryClient } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
 
 import {
+  dashboardKeys,
   secretKeyExistsQueryOptions,
   useGetProjectSecretsOverview,
   useGetSecretValue
@@ -19,6 +21,8 @@ import {
   useUpdateSecretV3
 } from "@app/hooks/api/secrets/mutations";
 import {
+  fetchProjectSecrets,
+  secretKeys,
   useGetExpandedSecretValue,
   useGetSecretReferences,
   useGetSecretReferenceTree
@@ -53,7 +57,20 @@ export const secretsLive: SecretsAdapter = {
   useTags: useGetWsTags,
   useCreateTag: (options) => useCreateWsTag({ meta: options?.meta }),
   useOverview: (dto, options) =>
-    useGetProjectSecretsOverview({ ...dto, includeImportDetails: true }, options),
+    useGetProjectSecretsOverview(
+      { ...dto, includeImportDetails: true },
+      {
+        ...options,
+        // Rows link to childPath(current path, name), so a page from another folder can't stand in.
+        placeholderData: (previous, previousQuery) =>
+          previousQuery &&
+          matchQuery({ queryKey: dashboardKeys.getDashboardSecrets(dto) }, previousQuery)
+            ? previous
+            : undefined,
+        retry: (failureCount, error) =>
+          failureCount < 1 && !(isAxiosError(error) && error.response?.status === 404)
+      }
+    ),
   useSecretValue: useGetSecretValue,
   useImportedSecrets: ({ projectId, environments, path }) => {
     const { secretImports } = useGetImportedSecretsAllEnvs({ projectId, environments, path });
@@ -67,6 +84,7 @@ export const secretsLive: SecretsAdapter = {
           environment,
           {
             status,
+            refetch: query?.refetch,
             groups: (query?.data ?? []).map((group) => ({
               importId: group.importId,
               environment: group.environment,
@@ -85,6 +103,37 @@ export const secretsLive: SecretsAdapter = {
   useSecretReferenceTree: useGetSecretReferenceTree,
   useSecretReferences: useGetSecretReferences,
   useExpandedSecretValue: useGetExpandedSecretValue,
+  useSecretsExportPreflight: ({ projectId, environments, secretPath }) => {
+    const queries = useQueries({
+      queries: environments.map((environment) => ({
+        enabled: Boolean(projectId && environment),
+        queryKey: secretKeys.getProjectSecretExportPreflight({
+          projectId,
+          environment,
+          secretPath
+        }),
+        queryFn: () =>
+          fetchProjectSecrets({
+            projectId,
+            environment,
+            secretPath,
+            includeImports: true,
+            viewSecretValue: false
+          })
+      }))
+    });
+    return Object.fromEntries(
+      environments.map((environment, index) => [
+        environment,
+        {
+          data: queries[index]?.data,
+          isPending: queries[index]?.isPending ?? true,
+          error: queries[index]?.error ?? null
+        }
+      ])
+    );
+  },
+  useFetchSecretsExport: () => fetchProjectSecrets,
   useCreateSecret: withMutationMeta(useCreateSecretV3),
   useUpdateSecret: withMutationMeta(useUpdateSecretV3),
   useDeleteSecret: withMutationMeta(useDeleteSecretV3),

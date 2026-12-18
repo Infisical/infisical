@@ -11,10 +11,15 @@ import { isAxiosError } from "axios";
 
 import { apiRequest } from "@app/config/request";
 import { AgentVaultMemberType } from "@app/hooks/api/agentVault/enums";
-import { useCompleteAgentVaultOauthAuthorization } from "@app/hooks/api/agentVault/mutations";
+import {
+  useCompleteAgentVaultOauthAuthorization,
+  useCreateAgentVaultMcpAuthorization,
+  useDenyAgentVaultMcpAuthorization
+} from "@app/hooks/api/agentVault/mutations";
 import {
   AGENT_VAULT_SESSION_LOG_LIVE_POLL_MS,
   agentVaultKeys,
+  getAgentVaultMcpAuthorizationRequestQuery,
   getSessionLogStorageError,
   type TAgentVaultProxyList,
   type TAgentVaultSessionList
@@ -69,7 +74,6 @@ import { ProjectType } from "@app/hooks/api/projects/types";
 
 import {
   type AgentVaultAdapter,
-  GRANTED_SERVICES_REQUIRING_SETUP,
   isNoUniversalAuthError,
   type TAgentVaultAccessBundleList,
   type TAgentVaultSessionLogs
@@ -114,6 +118,9 @@ const useInvalidateMembers = (projectId: string) => {
   return () => {
     queryClient.invalidateQueries({ queryKey: agentVaultKeys.members(orgId, projectId) });
     queryClient.invalidateQueries({ queryKey: agentVaultKeys.accessBundles(orgId, projectId) });
+    // A removal takes the member's service and skill grants, and a role change moves their Admin badges.
+    queryClient.invalidateQueries({ queryKey: agentVaultKeys.services(orgId, projectId) });
+    queryClient.invalidateQueries({ queryKey: agentVaultKeys.skills(orgId, projectId) });
   };
 };
 
@@ -306,7 +313,7 @@ export const agentVaultLive: AgentVaultAdapter = {
       placeholderData: keepPreviousInProject(projectId),
       queryKey: agentVaultKeys.sessionList(orgId, projectId, params),
       queryFn: async () => {
-        const { statuses, metadata, ...rest } = params;
+        const { statuses, sources, metadata, ...rest } = params;
         const metadataFilter = Object.entries(metadata ?? {}).map(
           ([key, value]) => `${key}=${value}`
         );
@@ -317,6 +324,7 @@ export const agentVaultLive: AgentVaultAdapter = {
               ...rest,
               projectId,
               status: statuses?.length ? statuses.join(",") : undefined,
+              source: sources?.length ? sources.join(",") : undefined,
               metadata: metadataFilter.length ? metadataFilter : undefined
             },
             // The API reads a repeated metadata=key=value, not axios's default metadata[]=.
@@ -486,22 +494,10 @@ export const agentVaultLive: AgentVaultAdapter = {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: agentVaultKeys.accessBundles(orgId, projectId) });
         queryClient.invalidateQueries({ queryKey: agentVaultKeys.services(orgId, projectId) });
+        queryClient.invalidateQueries({ queryKey: agentVaultKeys.skills(orgId, projectId) });
       }
     });
   },
-  useGrantedServicesRequiringSetupCount: (orgId, projectId, enabled) =>
-    useQuery({
-      queryKey: agentVaultKeys.serviceList(orgId, projectId, GRANTED_SERVICES_REQUIRING_SETUP),
-      queryFn: async () => {
-        const { data } = await apiRequest.get<{ services: unknown[]; totalCount: number }>(
-          "/api/v1/agent-vault/services",
-          { params: { ...GRANTED_SERVICES_REQUIRING_SETUP, projectId } }
-        );
-        return data;
-      },
-      enabled,
-      select: (data) => data.totalCount
-    }),
   useIdentityUniversalAuth: (identityId) =>
     useGetIdentityUniversalAuth(identityId, {
       retry: (failureCount, error) => !isNoUniversalAuthError(error) && failureCount < 1,
@@ -710,5 +706,17 @@ export const agentVaultLive: AgentVaultAdapter = {
       onSuccess: (delegation, { machineIdentityId }) => writeResult(machineIdentityId, delegation)
     });
   },
-  useCompleteOauthAuthorization: useCompleteAgentVaultOauthAuthorization
+  useCompleteOauthAuthorization: useCompleteAgentVaultOauthAuthorization,
+  useMcpAuthorizationRequest: (orgId, params) =>
+    useQuery({
+      ...getAgentVaultMcpAuthorizationRequestQuery(
+        orgId,
+        params ?? { clientId: "", redirectUri: "", resource: "" }
+      ),
+      enabled: Boolean(params),
+      // A service can be set up in another tab too, so coming back shows whether it's done.
+      refetchOnWindowFocus: "always"
+    }),
+  useCreateMcpAuthorization: useCreateAgentVaultMcpAuthorization,
+  useDenyMcpAuthorization: useDenyAgentVaultMcpAuthorization
 };

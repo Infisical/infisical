@@ -132,6 +132,23 @@ export const DiscoveryReviewFields = () => {
           </ReviewGroup>
         </>
       )}
+      {values.discoveryType === PkiDiscoveryType.Kubernetes && (
+        <>
+          <ReviewGroup title="Clusters">
+            <ReviewBadgesDetail
+              label="Kubernetes Connections"
+              items={values.connections.map((connection) => connection.name)}
+            />
+          </ReviewGroup>
+          <ReviewGroup title="Namespaces">
+            {values.namespaces.length ? (
+              <ReviewBadgesDetail label="Namespaces" items={values.namespaces} />
+            ) : (
+              <ReviewDetail label="Namespaces">All namespaces</ReviewDetail>
+            )}
+          </ReviewGroup>
+        </>
+      )}
       <ReviewGroup title="Details">
         <ReviewDetail label="Type">
           {PKI_DISCOVERY_TYPE_MAP[values.discoveryType].name}

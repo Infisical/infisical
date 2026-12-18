@@ -1,19 +1,18 @@
 import { Knex } from "knex";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { TApprovalRequestApprovals, TApprovalRequests, TSecretChangeRequests } from "@app/db/schemas";
 import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
+import { FakeSecretsChatNotificationService } from "@app/domains/secrets-manager/secrets/ce/testing/fake-secrets-chat-notification-service";
 import { ActorType } from "@app/lib/auth/actor-types";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
 import { EnforcementLevel } from "@app/lib/types";
-import { triggerWorkflowIntegrationNotification } from "@app/lib/workflow-integrations/trigger-notification";
 import { QueueJobs, QueueName } from "@app/queue";
 import {
   ApprovalPolicyType,
   ApprovalRequestApprovalDecision,
   ApprovalRequestStatus
 } from "@app/services/approval-policy/approval-policy-enums";
-import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 import { PostHogEventTypes } from "@app/services/telemetry/telemetry-types";
 import { ChangeRequestWebhookAction, WebhookEvents } from "@app/services/webhook/webhook-types";
 
@@ -26,11 +25,19 @@ import { ApprovalStatus, RequestState } from "./secret-change-request-types";
 
 vi.mock("@app/lib/config/env", () => ({ getConfig: () => ({ SITE_URL: "https://app.test" }) }));
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
-vi.mock("@app/lib/workflow-integrations/trigger-notification", () => ({
-  triggerWorkflowIntegrationNotification: vi.fn().mockResolvedValue(undefined)
-}));
 
-const TX = { isTx: true } as unknown as Knex;
+const TX = { isTransaction: true, executionPromise: new Promise(() => {}) } as unknown as Knex;
+
+// A caller's transaction the test commits or rolls back.
+const controlledTx = () => {
+  let commit = () => {};
+  let rollback = () => {};
+  const executionPromise = new Promise<void>((resolve, reject) => {
+    commit = () => resolve();
+    rollback = () => reject(new Error("rolled back"));
+  });
+  return { tx: { isTx: true, executionPromise } as unknown as Knex, commit, rollback };
+};
 const CREATED_AT = new Date("2026-01-01T00:00:00.000Z");
 
 const approvalRequest = (overrides: Partial<TApprovalRequests> = {}): TApprovalRequests => ({
@@ -178,12 +185,16 @@ const buildFns = ({
     { id: "user-3", firstName: "Eve", email: null }
   ]
 } = {}) => {
+  const findIdentityById = vi.fn().mockResolvedValue(identity);
   const deps = {
     userDAL: {
       findById: vi.fn().mockResolvedValue(user),
       find: vi.fn().mockResolvedValue(approvers)
     },
-    identityDAL: { findById: vi.fn().mockResolvedValue(identity) },
+    machineIdentityService: {
+      findById: findIdentityById,
+      within: vi.fn(() => ({ findById: findIdentityById }))
+    },
     projectDAL: {
       findById: vi.fn(),
       findProjectWithOrg: vi
@@ -191,11 +202,7 @@ const buildFns = ({
         .mockResolvedValue({ id: "project-1", name: "Project", orgId: "org-1", organization: { name: "Org" } })
     },
     projectEnvDAL: { findOne: vi.fn().mockResolvedValue({ id: "env-1", name: "Development", slug: "dev" }) },
-    kmsDataKeyService: { createCipherPairWithDataKey: vi.fn() },
-    projectSlackConfigDAL: { getIntegrationDetailsByProject: vi.fn() },
-    projectMicrosoftTeamsConfigDAL: { getIntegrationDetailsByProject: vi.fn() },
-    microsoftTeamsService: { sendNotification: vi.fn() },
-    smtpService: { sendMail: vi.fn().mockResolvedValue(undefined) },
+    secretsChatNotificationService: new FakeSecretsChatNotificationService(),
     inAppNotificationService: { createUserNotifications: vi.fn().mockResolvedValue(undefined) },
     queueService: { queue: vi.fn().mockResolvedValue(undefined) },
     telemetryService: { sendPostHogEvents: vi.fn().mockResolvedValue(undefined) }
@@ -237,7 +244,8 @@ describe("resolveRequester", () => {
       requesterName: "ci-bot",
       requesterEmail: ""
     });
-    expect(deps.identityDAL.findById).toHaveBeenCalledWith("identity-1", TX);
+    expect(deps.machineIdentityService.within).toHaveBeenCalledTimes(1);
+    expect(deps.machineIdentityService.findById).toHaveBeenCalledWith("identity-1");
   });
 
   test("rejects a missing user and an unsupported actor type", async () => {
@@ -310,52 +318,34 @@ describe("runSecretChangeRequestSideEffects", () => {
     actorOrgId: "org-1"
   };
 
-  beforeEach(() => {
-    vi.mocked(triggerWorkflowIntegrationNotification).mockClear();
-  });
-
   test("notifies workflow integrations, approvers, the webhook queue and telemetry", async () => {
     const { fns, deps } = buildFns();
 
     await fns.runSecretChangeRequestSideEffects(input);
 
-    expect(triggerWorkflowIntegrationNotification).toHaveBeenCalledWith(
-      expect.objectContaining({
-        input: {
-          projectId: "project-1",
-          notification: {
-            type: "secret-approval",
-            payload: expect.objectContaining({
-              userEmail: "alice@example.com",
-              machineIdentityId: undefined,
-              environment: "Development",
-              requestId: "request-1",
-              secretKeys: ["KEY"],
-              approvalUrl:
-                "https://app.test/organizations/org-1/projects/secret-management/project-1/approval?requestId=request-1"
-            }) as object
-          }
+    expect(deps.secretsChatNotificationService.notifications).toEqual([
+      {
+        projectId: "project-1",
+        notification: {
+          type: "secret-approval",
+          payload: expect.objectContaining({
+            userEmail: "alice@example.com",
+            machineIdentityId: undefined,
+            environment: "Development",
+            requestId: "request-1",
+            secretKeys: ["KEY"],
+            approvalUrl:
+              "https://app.test/organizations/org-1/projects/secret-management/project-1/approval?requestId=request-1"
+          }) as object
         }
-      })
-    );
+      }
+    ]);
 
     expect(deps.userDAL.find).toHaveBeenCalledWith({ $in: { id: ["user-2", "user-3"] } }, { tx: undefined });
     expect(deps.inAppNotificationService.createUserNotifications).toHaveBeenCalledWith([
       expect.objectContaining({ userId: "user-2", type: NotificationType.SECRET_CHANGE_REQUEST }),
       expect.objectContaining({ userId: "user-3", type: NotificationType.SECRET_CHANGE_REQUEST })
     ]);
-    expect(deps.smtpService.sendMail).toHaveBeenCalledTimes(1);
-    expect(deps.smtpService.sendMail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        recipients: ["bob@example.com"],
-        template: SmtpTemplates.SecretApprovalRequestNeedsReview,
-        substitutions: expect.objectContaining({
-          firstName: "Bob",
-          projectName: "Project",
-          organizationName: "Org"
-        }) as object
-      })
-    );
 
     expect(deps.queueService.queue).toHaveBeenCalledWith(
       QueueName.SecretWebhook,
@@ -398,6 +388,31 @@ describe("runSecretChangeRequestSideEffects", () => {
     );
   });
 
+  test("posts to chat only once the caller's transaction commits", async () => {
+    const { fns, deps } = buildFns();
+    const { tx, commit } = controlledTx();
+
+    await fns.runSecretChangeRequestSideEffects({ ...input, tx });
+    const beforeCommit = deps.secretsChatNotificationService.notifications.length;
+    commit();
+    await vi.waitFor(() => expect(deps.secretsChatNotificationService.notifications).toHaveLength(1));
+
+    expect(beforeCommit).toBe(0);
+  });
+
+  test("never posts to chat when the caller's transaction rolls back", async () => {
+    const { fns, deps } = buildFns();
+    const { tx, rollback } = controlledTx();
+
+    await fns.runSecretChangeRequestSideEffects({ ...input, tx });
+    rollback();
+    await new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+
+    expect(deps.secretsChatNotificationService.notifications).toEqual([]);
+  });
+
   test("reads through the caller's transaction and rethrows a webhook failure when one is supplied", async () => {
     const { fns, deps } = buildFns();
     deps.queueService.queue.mockRejectedValueOnce(new Error("redis down"));
@@ -418,7 +433,7 @@ describe("runSecretChangeRequestSideEffects", () => {
     expect(deps.telemetryService.sendPostHogEvents).toHaveBeenCalled();
   });
 
-  test("skips the user lookup and emails for a machine identity requester", async () => {
+  test("skips the user lookup for a machine identity requester", async () => {
     const { fns, deps } = buildFns({ approvers: [] });
 
     await fns.runSecretChangeRequestSideEffects({
@@ -431,7 +446,6 @@ describe("runSecretChangeRequestSideEffects", () => {
 
     expect(deps.userDAL.findById).not.toHaveBeenCalled();
     expect(deps.userDAL.find).not.toHaveBeenCalled();
-    expect(deps.smtpService.sendMail).not.toHaveBeenCalled();
     expect(deps.queueService.queue).toHaveBeenCalledWith(
       QueueName.SecretWebhook,
       QueueJobs.SecWebhook,
@@ -448,30 +462,5 @@ describe("runSecretChangeRequestSideEffects", () => {
         properties: expect.objectContaining({ actorType: "identity" }) as object
       })
     );
-  });
-
-  const twoMailableApprovers = [
-    { id: "user-2", firstName: "Bob", email: "bob@example.com" },
-    { id: "user-3", firstName: "Eve", email: "eve@example.com" }
-  ];
-
-  test("keeps going when an approver email fails: next approver, webhook and telemetry still run", async () => {
-    const { fns, deps } = buildFns({ approvers: twoMailableApprovers });
-    deps.smtpService.sendMail.mockRejectedValueOnce(new Error("Invalid login: 535 Authentication Credentials Invalid"));
-
-    await expect(fns.runSecretChangeRequestSideEffects(input)).resolves.toBeUndefined();
-
-    expect(deps.smtpService.sendMail).toHaveBeenCalledTimes(2);
-    expect(deps.smtpService.sendMail).toHaveBeenLastCalledWith(
-      expect.objectContaining({ recipients: ["eve@example.com"] })
-    );
-    expect(deps.inAppNotificationService.createUserNotifications).toHaveBeenCalled();
-    expect(deps.queueService.queue).toHaveBeenCalledWith(
-      QueueName.SecretWebhook,
-      QueueJobs.SecWebhook,
-      expect.anything(),
-      expect.anything()
-    );
-    expect(deps.telemetryService.sendPostHogEvents).toHaveBeenCalled();
   });
 });

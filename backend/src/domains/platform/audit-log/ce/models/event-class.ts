@@ -88,7 +88,8 @@ const EXPLICIT_MANAGEMENT_EVENT_TYPES: readonly EventType[] = [
   EventType.CREATE_ALERT,
   EventType.UPDATE_ALERT,
   EventType.DELETE_ALERT,
-  EventType.TEST_ALERT_CHANNEL
+  EventType.TEST_ALERT_CHANNEL,
+  EventType.ALERT_DELIVERY_FAILED
 ];
 
 const DATA_ACCESS_EVENT_TYPES: readonly EventType[] = [

@@ -26,8 +26,9 @@ const SearchSchema = z.object({
 export const Route = createFileRoute("/v4/agent-vault/oauth/callback")({
   validateSearch: zodValidator(SearchSchema),
   beforeLoad: async ({ context, location, search }) => {
-    const { isV4AppEnabled, V4_DEMO_ORG_ID } = await import("../../mode");
+    const { assertDemoAvailable, isV4AppEnabled, V4_DEMO_ORG_ID } = await import("../../mode");
     if (search.org === V4_DEMO_ORG_ID) {
+      assertDemoAvailable();
       const { demoAdapters } = await import("../../data/demo");
       return { v4Mode: "demo" as const, adapters: demoAdapters };
     }

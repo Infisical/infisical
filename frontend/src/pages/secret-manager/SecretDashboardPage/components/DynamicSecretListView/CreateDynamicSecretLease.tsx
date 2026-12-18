@@ -11,7 +11,7 @@ import {
   dynamicSecretProviderRegistry,
   TDynamicSecretLeaseOutput
 } from "@app/components/dynamic-secrets";
-import { createNotification } from "@app/components/notifications";
+import { copyToClipboardOrNotify, createNotification } from "@app/components/notifications";
 import {
   Button,
   DialogFooter,
@@ -71,8 +71,8 @@ const OutputDisplay = ({
               variant="ghost-muted"
               size="xs"
               className="absolute top-1 right-1"
-              onClick={() => {
-                navigator.clipboard.writeText(value).catch(() => undefined);
+              onClick={async () => {
+                if (!(await copyToClipboardOrNotify(value))) return;
                 setCopyText("Copied");
               }}
             >
@@ -362,8 +362,8 @@ const SshLeaseOutput = ({
   const chmodCommand = "chmod 600 key.pem";
   const sshCommand = `ssh -i key.pem -o CertificateFile=cert.pub ${firstPrincipal}@<hostname>`;
 
-  const copyCommand = (cmd: string) => {
-    navigator.clipboard.writeText(cmd);
+  const copyCommand = async (cmd: string) => {
+    if (!(await copyToClipboardOrNotify(cmd))) return;
     createNotification({ text: "Command copied to clipboard", type: "info" });
   };
 
@@ -379,8 +379,8 @@ const SshLeaseOutput = ({
                   aria-label="Copy private key"
                   variant="ghost-muted"
                   size="xs"
-                  onClick={() => {
-                    navigator.clipboard.writeText(data.PRIVATE_KEY).catch(() => undefined);
+                  onClick={async () => {
+                    if (!(await copyToClipboardOrNotify(data.PRIVATE_KEY))) return;
                     setCopyTextPrivateKey("Copied");
                   }}
                 >
@@ -416,8 +416,8 @@ const SshLeaseOutput = ({
                   aria-label="Copy signed certificate"
                   variant="ghost-muted"
                   size="xs"
-                  onClick={() => {
-                    navigator.clipboard.writeText(data.SIGNED_KEY).catch(() => undefined);
+                  onClick={async () => {
+                    if (!(await copyToClipboardOrNotify(data.SIGNED_KEY))) return;
                     setCopyTextSignedKey("Copied");
                   }}
                 >

@@ -293,6 +293,14 @@ export enum TableName {
   AgentVaultPersonalValue = "agent_vault_personal_values",
   AgentVaultPersonalValueReference = "agent_vault_personal_value_references",
   AgentVaultSession = "agent_vault_sessions",
+  IacProjectSettings = "iac_project_settings",
+  IacStack = "iac_stacks",
+  IacVcsConnection = "iac_vcs_connections",
+  IacVariable = "iac_variables",
+  IacRun = "iac_runs",
+  IacRunJob = "iac_run_jobs",
+  IacRunLog = "iac_run_logs",
+  IacStateVersion = "iac_state_versions",
   AgentVaultSessionAccessBundle = "agent_vault_session_access_bundles",
   AgentVaultSessionInlineService = "agent_vault_session_inline_services",
   AgentVaultSessionService = "agent_vault_session_services",
@@ -305,6 +313,7 @@ export enum TableName {
   AgentVaultDelegationSubject = "agent_vault_delegation_subjects",
   AgentVaultProxy = "agent_vault_proxies",
   AgentVaultSessionLogConfig = "agent_vault_session_log_configs",
+  AgentVaultAllowedAppConfig = "agent_vault_allowed_app_configs",
   AgentVaultSkill = "agent_vault_skills",
   AgentVaultSkillVersion = "agent_vault_skill_versions",
   AgentVaultAccessBundleSkill = "agent_vault_access_bundle_skills",
@@ -436,7 +445,9 @@ export enum ProjectMembershipRole {
   Viewer = "viewer",
   NoAccess = "no-access",
   // kms
-  KmsCryptographicOperator = "cryptographic-operator"
+  KmsCryptographicOperator = "cryptographic-operator",
+  IacOperator = "iac-operator",
+  IacPlanner = "iac-planner"
 }
 
 export enum ResourceMembershipRole {
@@ -461,7 +472,9 @@ export enum ResourceType {
   Signer = "pki-signer",
   PamFolder = "pam-folder",
   PamAccount = "pam-account",
-  AgentVaultAccessBundle = "agent-vault-access-bundle"
+  AgentVaultAccessBundle = "agent-vault-access-bundle",
+  AgentVaultService = "agent-vault-service",
+  AgentVaultSkill = "agent-vault-skill"
 }
 
 export enum SecretEncryptionAlgo {
@@ -513,7 +526,8 @@ export enum ProjectType {
   KMS = "kms",
   SecretScanning = "secret-scanning",
   PAM = "pam",
-  AgentVault = "agent-vault"
+  AgentVault = "agent-vault",
+  IacManagement = "infra-management"
 }
 
 export enum OrganizationActionScope {

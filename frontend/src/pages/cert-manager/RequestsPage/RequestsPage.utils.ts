@@ -1,5 +1,5 @@
-import { getCertificateLabel } from "@app/components/utilities/certificateDisplayUtils";
 import { truncateSerialNumber } from "@app/components/utilities/serialNumberUtils";
+import { getCertificateLabel } from "@app/helpers/certificateDisplay";
 import {
   APPLICATION_POLICY_TYPE_LABELS,
   isCertificateActionPolicyType

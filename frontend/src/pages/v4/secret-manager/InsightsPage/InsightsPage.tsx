@@ -29,38 +29,15 @@ import { UnusedAccessCard } from "./unused-access-card";
 
 const ROUTE = v4Path("/organizations/$orgId/projects/secret-management/$projectId/insights");
 
-const ActivityCards = ({ orgId, projectId }: { orgId: string; projectId: string }) => {
-  const insights = useV4Adapter("secretInsights");
-  const duplication = insights.useSecretsDuplication(projectId);
-  const volume = insights.useAccessVolume(projectId);
-  const methods = insights.useAuthMethodDistribution({ projectId, days: 30 });
-
-  const showDuplicated =
-    duplication.isPending ||
-    !(duplication.data?.secretBlindIndexEnabled ?? true) ||
-    Boolean(duplication.data?.groups.length);
-  const showVolume =
-    volume.isPending ||
-    Boolean(volume.error) ||
-    Boolean(volume.data?.days.some((day) => day.total > 0));
-  const showMethods =
-    methods.isPending || Boolean(methods.error) || Boolean(methods.data?.methods.length);
-
-  const side = (showVolume || showMethods) && (
+const ActivityCards = ({ orgId, projectId }: { orgId: string; projectId: string }) => (
+  <Grid gap={24} min="card">
+    <DuplicatedSecretsCard orgId={orgId} projectId={projectId} />
     <Stack gap={24}>
-      {showVolume && <AccessVolumeCard projectId={projectId} />}
-      {showMethods && <AuthMethodCard projectId={projectId} />}
+      <AccessVolumeCard projectId={projectId} />
+      <AuthMethodCard projectId={projectId} />
     </Stack>
-  );
-  if (!showDuplicated) return side || null;
-  if (!side) return <DuplicatedSecretsCard orgId={orgId} projectId={projectId} />;
-  return (
-    <Grid gap={24} min="card">
-      <DuplicatedSecretsCard orgId={orgId} projectId={projectId} />
-      {side}
-    </Grid>
-  );
-};
+  </Grid>
+);
 
 const Insights = () => {
   const { orgId, projectId } = useParams({ from: ROUTE });
@@ -99,20 +76,18 @@ const Insights = () => {
     ProjectPermissionHoneyTokenActions.Read,
     ProjectPermissionSub.HoneyTokens
   );
-  const statParts =
+  const statParts: string[] =
     hasInsightsPlan && counts
-      ? (
-          [
-            [counts.secretCount, "secret"],
-            [environments.length, "environment"],
-            [counts.folderCount, "folder"],
-            [counts.secretRotationCount, "rotation"],
-            [counts.dynamicSecretCount, "dynamic secret"],
-            [canReadHoneyTokens ? (counts.honeyTokenCount ?? 0) : 0, "honey token"]
-          ] satisfies [number, string][]
-        )
-          .filter(([count]) => count > 0)
-          .map(([count, noun]) => plural(count, noun))
+      ? [
+          plural(counts.secretCount, "secret"),
+          plural(environments.length, "environment"),
+          plural(counts.folderCount, "folder"),
+          plural(counts.secretRotationCount, "rotation"),
+          plural(counts.dynamicSecretCount, "dynamic secret"),
+          ...(canReadHoneyTokens && counts.honeyTokenCount !== null
+            ? [plural(counts.honeyTokenCount, "honey token")]
+            : [])
+        ]
       : [];
   const stats = statParts.length ? statParts.join(", ") : undefined;
 
@@ -123,11 +98,7 @@ const Insights = () => {
         <>
           <InsightsSummaryCards orgId={orgId} projectId={projectId} />
           <UnusedAccessCard orgId={orgId} projectId={projectId} environmentName={environmentName} />
-          <CalendarCard
-            orgId={orgId}
-            projectId={projectId}
-            hasRotations={counts ? counts.secretRotationCount > 0 : true}
-          />
+          <CalendarCard orgId={orgId} projectId={projectId} />
           <ActivityCards orgId={orgId} projectId={projectId} />
           <AuditReportsCard projectId={projectId} />
         </>

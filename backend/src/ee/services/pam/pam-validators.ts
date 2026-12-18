@@ -1,20 +1,14 @@
 import type { TActorContext } from "@app/domains/lib/actor-context";
+import { TConnectionAccessService, AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
+import type { TGatewayAttachService, TGatewayReadService } from "@app/domains/platform/gateway/ce/module";
 import { TInstanceConfigService } from "@app/domains/platform/instance-config-core/ce/module";
-import { TKmsDataKeyService } from "@app/domains/platform/kms-core/ce/module";
 import {
   OrgPermissionAppConnectionActions,
   OrgPermissionGatewayActions,
   OrgPermissionSubjects,
   TOrgPermissionService
 } from "@app/domains/platform/organizations/ce/module";
-import { assertIndividualGatewayAllowed } from "@app/ee/services/gateway-pool/gateway-pool-policy-fns";
-import { TGatewayPoolServiceFactory } from "@app/ee/services/gateway-pool/gateway-pool-service";
-import { TGatewayV2DALFactory } from "@app/ee/services/gateway-v2/gateway-v2-dal";
 import { BadRequestError, NotFoundError } from "@app/lib/errors";
-import { TAppConnectionDALFactory } from "@app/services/app-connection/app-connection-dal";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
-import { decryptAppConnection } from "@app/services/app-connection/app-connection-fns";
-import { TOrgDALFactory } from "@app/services/org/org-dal";
 
 import { TPamAccountSettingsOverrides } from "../pam-account-template/pam-account-template-schemas";
 import {
@@ -42,21 +36,21 @@ import { normalizeKeyPrefix, TPamRecordingResolvedConfig } from "../pam-session-
 
 export type TPamValidatorDeps = {
   orgPermissionService: TOrgPermissionService;
-  gatewayV2DAL: Pick<TGatewayV2DALFactory, "findOne">;
-  gatewayPoolService: Pick<TGatewayPoolServiceFactory, "resolveAttachableGatewayFromPool">;
-  appConnectionDAL: Pick<TAppConnectionDALFactory, "findOne" | "findById">;
-  kmsDataKeyService: TKmsDataKeyService;
+  gatewayReadService: Pick<TGatewayReadService, "findGatewayById">;
+  gatewayAttachService: Pick<
+    TGatewayAttachService,
+    "resolveAttachableGatewayFromPool" | "assertIndividualGatewayAllowed"
+  >;
+  connectionAccessService: Pick<TConnectionAccessService, "findById" | "reveal">;
   instanceConfigService: TInstanceConfigService;
-  orgDAL: Pick<TOrgDALFactory, "findById">;
 };
 
 export const validateGatewayAttachment = async (
   {
     orgPermissionService,
-    gatewayV2DAL,
-    gatewayPoolService,
-    orgDAL
-  }: Pick<TPamValidatorDeps, "orgPermissionService" | "gatewayV2DAL" | "gatewayPoolService" | "orgDAL">,
+    gatewayReadService,
+    gatewayAttachService
+  }: Pick<TPamValidatorDeps, "orgPermissionService" | "gatewayReadService" | "gatewayAttachService">,
   gwId: string | null | undefined,
   poolId: string | null | undefined,
   ctx: TActorContext,
@@ -64,7 +58,7 @@ export const validateGatewayAttachment = async (
   { previousGatewayId, inheritedFrom }: { previousGatewayId?: string | null; inheritedFrom?: string } = {}
 ) => {
   if (gwId) {
-    const gw = await gatewayV2DAL.findOne({ id: gwId, orgId: ctx.org.id });
+    const gw = await gatewayReadService.findGatewayById({ gatewayId: gwId, orgId: ctx.org.id });
     if (!gw) {
       throw new NotFoundError({ message: "Gateway not found in your organization" });
     }
@@ -75,8 +69,7 @@ export const validateGatewayAttachment = async (
       subject: OrgPermissionSubjects.Gateway
     });
 
-    await assertIndividualGatewayAllowed({
-      orgDAL,
+    await gatewayAttachService.assertIndividualGatewayAllowed({
       orgId: ctx.org.id,
       gatewayId: gwId,
       previousGatewayId,
@@ -84,7 +77,7 @@ export const validateGatewayAttachment = async (
     });
   }
   if (poolId) {
-    await gatewayPoolService.resolveAttachableGatewayFromPool({
+    await gatewayAttachService.resolveAttachableGatewayFromPool({
       poolId,
       orgId: ctx.org.id,
       actor: ctx
@@ -93,16 +86,19 @@ export const validateGatewayAttachment = async (
 };
 
 const enforceAppConnectionConnect = async (
-  { orgPermissionService, appConnectionDAL }: Pick<TPamValidatorDeps, "orgPermissionService" | "appConnectionDAL">,
+  {
+    orgPermissionService,
+    connectionAccessService
+  }: Pick<TPamValidatorDeps, "orgPermissionService" | "connectionAccessService">,
   connectionId: string,
   ctx: TActorContext
 ) => {
-  const conn = await appConnectionDAL.findById(connectionId);
+  const conn = await connectionAccessService.findById(connectionId);
   if (!conn) {
     throw new NotFoundError({ message: "Recording connection not found" });
   }
 
-  if (!PAM_RECORDING_CONNECTION_APPS.includes(conn.app as AppConnection)) {
+  if (!PAM_RECORDING_CONNECTION_APPS.includes(conn.app as AppConnectionProvider)) {
     throw new BadRequestError({
       message: `Recording connection must be an ${PAM_RECORDING_CONNECTION_APP_NAMES} connection`
     });
@@ -129,7 +125,7 @@ const enforceAppConnectionConnect = async (
 };
 
 export const validateRecordingConnection = async (
-  deps: Pick<TPamValidatorDeps, "orgPermissionService" | "appConnectionDAL">,
+  deps: Pick<TPamValidatorDeps, "orgPermissionService" | "connectionAccessService">,
   connectionId: string | null | undefined,
   ctx: TActorContext
 ) => {
@@ -140,7 +136,10 @@ export const validateRecordingConnection = async (
 
 // Only connections the policy didn't already use are checked, so an admin without Connect on them can still edit the template
 export const validateDevicePostureConnections = async (
-  { orgPermissionService, appConnectionDAL }: Pick<TPamValidatorDeps, "orgPermissionService" | "appConnectionDAL">,
+  {
+    orgPermissionService,
+    connectionAccessService
+  }: Pick<TPamValidatorDeps, "orgPermissionService" | "connectionAccessService">,
   policy: TPamDevicePosturePolicy | null,
   previous: TPamDevicePosturePolicy | null,
   ctx: TActorContext
@@ -150,7 +149,7 @@ export const validateDevicePostureConnections = async (
     // eslint-disable-next-line no-continue
     if (previousIds.has(config.connectionId)) continue;
     const name = PAM_DEVICE_POSTURE_PROVIDER_NAMES[config.provider];
-    const conn = await appConnectionDAL.findById(config.connectionId);
+    const conn = await connectionAccessService.findById(config.connectionId);
     if (!conn || conn.orgId !== ctx.org.id) {
       throw new NotFoundError({ message: `${name} connection not found` });
     }
@@ -170,23 +169,21 @@ export const validateDevicePostureConnections = async (
 };
 
 export const validateRecordingStorageConfig = async (
-  deps: Pick<
-    TPamValidatorDeps,
-    "orgPermissionService" | "appConnectionDAL" | "kmsDataKeyService" | "instanceConfigService"
-  >,
+  deps: Pick<TPamValidatorDeps, "orgPermissionService" | "connectionAccessService" | "instanceConfigService">,
   connectionId: string,
   location: TPamRecordingLocation,
   ctx: TActorContext
 ): Promise<TPamRecordingResolvedConfig> => {
   const raw = await enforceAppConnectionConnect(deps, connectionId, ctx);
   const { name, connectionApps } = PAM_RECORDING_BACKEND_DETAILS[location.backend];
-  if (!connectionApps.includes(raw.app as AppConnection)) {
+  if (!connectionApps.includes(raw.app as AppConnectionProvider)) {
     throw new BadRequestError({
       message: `${name} recordings need ${describeRecordingConnectionApps(location.backend)}`
     });
   }
 
-  const appConnection = await decryptAppConnection(raw, deps.kmsDataKeyService);
+  const appConnection = await deps.connectionAccessService.reveal(raw.id);
+  if (!appConnection) throw new NotFoundError({ message: "Recording connection not found" });
   const resolvedConfig = await buildExternalRecordingConfig(location, appConnection, deps.instanceConfigService);
   await PAM_RECORDING_STORAGE_FACTORY_MAP[location.backend]().validateConfig({ config: resolvedConfig });
 
@@ -194,10 +191,7 @@ export const validateRecordingStorageConfig = async (
 };
 
 export const resolveOverridesRecordingConfig = async (
-  deps: Pick<
-    TPamValidatorDeps,
-    "orgPermissionService" | "appConnectionDAL" | "kmsDataKeyService" | "instanceConfigService"
-  >,
+  deps: Pick<TPamValidatorDeps, "orgPermissionService" | "connectionAccessService" | "instanceConfigService">,
   templateSettings: unknown,
   settingsOverrides: TPamAccountSettingsOverrides | null | undefined,
   effectiveConnectionId: string | null | undefined,

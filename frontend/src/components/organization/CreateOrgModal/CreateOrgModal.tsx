@@ -119,7 +119,7 @@ export const CreateOrgModal: FC<CreateOrgModalProps> = ({ isOpen, onClose, logou
           />
           <DialogFooter>
             {onClose && (
-              <Button type="button" variant="outline" onClick={onClose}>
+              <Button type="button" variant="ghost" onClick={onClose}>
                 Cancel
               </Button>
             )}

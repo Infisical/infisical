@@ -22,6 +22,7 @@ import {
   getKeystoreStatusBadge,
   getStorePath,
   isHostFileInstallation,
+  isKubernetesSecretInstallation,
   isStoreInstallation
 } from "@app/pages/cert-manager/pki-discovery-utils";
 
@@ -34,6 +35,7 @@ export const InstallationDetailsSection = ({ installation }: Props) => {
   const endpoint = locationDetails.fqdn || locationDetails.ipAddress;
   const isHostFile = isHostFileInstallation(installation);
   const isStore = isStoreInstallation(installation);
+  const isKubernetesSecret = isKubernetesSecretInstallation(installation);
   const isKeystore = installation.locationType === PkiInstallationLocationType.Keystore;
 
   return (
@@ -83,6 +85,40 @@ export const InstallationDetailsSection = ({ installation }: Props) => {
                   <DetailLabel>Private Key</DetailLabel>
                   <DetailValue>
                     {locationDetails.hasPrivateKey ? "Present" : "Not present"}
+                  </DetailValue>
+                </Detail>
+                <Detail>
+                  <DetailLabel>Connection</DetailLabel>
+                  <DetailValue>
+                    {installation.connection?.name || <span className="text-muted">-</span>}
+                  </DetailValue>
+                </Detail>
+              </>
+            )}
+            {isKubernetesSecret && (
+              <>
+                <Detail>
+                  <DetailLabel>Cluster</DetailLabel>
+                  <DetailValue>
+                    {locationDetails.clusterName || <span className="text-muted">-</span>}
+                  </DetailValue>
+                </Detail>
+                <Detail>
+                  <DetailLabel>Cluster ID</DetailLabel>
+                  <DetailValue className="font-mono break-all">
+                    {locationDetails.clusterId}
+                  </DetailValue>
+                </Detail>
+                <Detail>
+                  <DetailLabel>Namespace</DetailLabel>
+                  <DetailValue className="font-mono break-all">
+                    {locationDetails.namespace}
+                  </DetailValue>
+                </Detail>
+                <Detail>
+                  <DetailLabel>Secret</DetailLabel>
+                  <DetailValue className="font-mono break-all">
+                    {locationDetails.secretName}
                   </DetailValue>
                 </Detail>
                 <Detail>

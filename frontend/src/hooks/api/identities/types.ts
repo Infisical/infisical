@@ -167,8 +167,8 @@ export type AddIdentityUniversalAuthDTO = {
   clientSecretTrustedIps: {
     ipAddress: string;
   }[];
-  accessTokenTTL: number;
-  accessTokenMaxTTL: number;
+  accessTokenTTL?: number;
+  accessTokenMaxTTL?: number;
   accessTokenNumUsesLimit: number;
   accessTokenPeriod: number;
   accessTokenTrustedIps: {

@@ -62,6 +62,21 @@ import {
   useServerConfig
 } from "@app/context";
 import { ProjectPermissionSecretActions } from "@app/context/ProjectPermissionContext/types";
+import { normalizeCopyPath } from "@app/helpers/copySecrets";
+import { TParsedEnv } from "@app/helpers/parsedEnv";
+import {
+  buildFolderTree,
+  chunkByCount,
+  chunkSecretsByRequestSize,
+  createFolderResolver,
+  createRateLimitedQueue,
+  flattenNestedJson,
+  getNestedJsonObject,
+  joinSecretPath,
+  runNestedImport,
+  TFolderNode,
+  TQueueProgress
+} from "@app/helpers/parseNestedJson";
 import { useToggle } from "@app/hooks";
 import {
   useCreateFolder,
@@ -87,26 +102,11 @@ import {
   TCreatedSecret,
   TNotifySecretsCreated
 } from "../../useNotifySecretsCreated";
-import { normalizeCopyPath } from "../CopySecretsSheet/copySecrets.utils";
 import { getCopySecretsQueryOptions } from "../CopySecretsSheet/useCopySecretsQuery";
 import { SecretConflictsDialog } from "../SecretConflictsDialog";
 import { CsvColumnMapContent } from "./CsvColumnMapDialog";
-import {
-  buildFolderTree,
-  chunkByCount,
-  chunkSecretsByRequestSize,
-  createFolderResolver,
-  createRateLimitedQueue,
-  flattenNestedJson,
-  getNestedJsonObject,
-  joinSecretPath,
-  runNestedImport,
-  TFolderNode,
-  TQueueProgress
-} from "./parseNestedJson";
 import { CsvData, parseSecretFile } from "./parseSecretFile";
 import { PASTE_SECRETS_FORM_ID, PasteSecretsContent } from "./PasteSecretsDialog";
-import { TParsedEnv } from "./types";
 
 const MAX_BATCH_REQUEST_BYTES = 1024 * 1024;
 
@@ -422,14 +422,6 @@ const ImportSecretsContent = ({
     return new TextEncoder().encode(payload).length > MAX_BATCH_REQUEST_BYTES;
   }, [activeSecrets, keyOverrides, nestedImport, projectId, secretPath, selectedEnvs]);
 
-  // A nested or batch-capped upload sends its requests one at a time through the rate-limited
-  // queue and can run for minutes, so the sheet stays open until it finishes, and anything still
-  // queued is dropped if the sheet unmounts anyway
-  const isQueuedUploadRunning =
-    isImporting && (Boolean(nestedImport) || Boolean(maxSecretsPerBatchRequest));
-  useEffect(() => {
-    onLockChange?.(isQueuedUploadRunning);
-  }, [isQueuedUploadRunning, onLockChange]);
   useEffect(() => () => abortControllerRef.current?.abort(), []);
 
   const handleParsedSecrets = useCallback((env: TParsedEnv, jsonSource?: string) => {
@@ -477,6 +469,7 @@ const ImportSecretsContent = ({
 
     if (isImportRunningRef.current) return;
     isImportRunningRef.current = true;
+    onLockChange?.(true);
     setIsImporting.on();
     const flow = {
       action: "import" as const,
@@ -1002,6 +995,7 @@ const ImportSecretsContent = ({
       showSecretWriteErrors([{ error: err }]);
     } finally {
       isImportRunningRef.current = false;
+      onLockChange?.(false);
       setNestedProgress(null);
       setIsImporting.off();
     }
@@ -1501,19 +1495,19 @@ const ImportSecretsContent = ({
             variant="outline"
             onClick={handleBack}
             className="mr-auto"
-            isDisabled={isQueuedUploadRunning}
+            isDisabled={isImporting}
           >
             Back
           </Button>
         )}
-        {isQueuedUploadRunning && nestedProgress && (
+        {isImporting && nestedProgress && (
           <p className="self-center text-xs text-muted" aria-live="polite">
             {nestedProgress.waitMs
               ? "Rate limit reached, resuming shortly…"
               : `Sent ${nestedProgress.completed} of ${nestedProgress.queued} requests…`}
           </p>
         )}
-        <Button variant="ghost" onClick={onClose} isDisabled={isQueuedUploadRunning}>
+        <Button variant="ghost" onClick={onClose} isDisabled={isImporting}>
           Cancel
         </Button>
         <Button
@@ -1584,14 +1578,14 @@ export const ImportSecretsSheet = ({
     },
     [isOpen, telemetry]
   );
-  const [isLocked, setIsLocked] = useState(false);
+  const lockedInvocation = useRef<object | null>(null);
   const handleLockChange = useCallback(
     (locked: boolean) => {
-      if (owner.current.invocation === invocation) setIsLocked(locked);
+      if (owner.current.invocation === invocation)
+        lockedInvocation.current = locked ? invocation : null;
     },
     [invocation]
   );
-  // Covers the close button, Escape and outside clicks while a queued upload is running
   const closeSheet = (open: boolean) => {
     if (owner.current.invocation !== invocation) return false;
     if (!open)
@@ -1606,7 +1600,7 @@ export const ImportSecretsSheet = ({
     return true;
   };
   const handleOpenChange = (open: boolean) => {
-    if (!open && isLocked) return;
+    if (!open && lockedInvocation.current === invocation) return;
     closeSheet(open);
   };
 

@@ -9,7 +9,6 @@ import {
   SheetDescription,
   SheetFooter,
   SheetHeader,
-  SheetSubheader,
   SheetTitle
 } from "@infisical/cipher/ui/sheet";
 
@@ -32,17 +31,11 @@ import styles from "./row-actions.module.css";
 
 export type ProvisionOutcome = LeaseResult | { connect: OAuthConnectPrompt };
 
-const headings: Record<
-  "list" | "generate" | "connect" | "credentials",
-  { title: string; description?: string }
-> = {
-  list: { title: "Leases" },
-  generate: { title: "Generate lease" },
-  connect: { title: "Generate lease" },
-  credentials: {
-    title: "Lease credentials",
-    description: "Shown once. Copy them before you go back."
-  }
+const titles: Record<"list" | "generate" | "connect" | "credentials", string> = {
+  list: "Leases",
+  generate: "Generate lease",
+  connect: "Generate lease",
+  credentials: "Lease credentials"
 };
 
 export function DynamicSecretLeasesSheet({
@@ -81,7 +74,7 @@ export function DynamicSecretLeasesSheet({
   if (!entry) return null;
 
   const { leaseCapabilities } = getDynamicSecretProviderRuntimeMetadata(provider);
-  let view: keyof typeof headings = "list";
+  let view: keyof typeof titles = "list";
   if (generating) {
     view = "generate";
     if (connectPrompt) view = "connect";
@@ -148,10 +141,6 @@ export function DynamicSecretLeasesSheet({
     );
   if (view === "credentials") footer = <Button onClick={backToList}>Back to leases</Button>;
 
-  const description =
-    view === "list" && userConnections
-      ? "Users who connected their account, and their active leases. Deleting a user's tokens revokes them at the provider and ends their leases."
-      : headings[view].description;
   let body;
   if (view === "list")
     body = userConnections ?? (
@@ -189,13 +178,12 @@ export function DynamicSecretLeasesSheet({
     >
       <SheetContent size="lg" pending={pending || connecting}>
         <SheetHeader>
-          <SheetTitle>{headings[view].title}</SheetTitle>
-          {description && <SheetDescription>{description}</SheetDescription>}
+          <SheetTitle>{titles[view]}</SheetTitle>
+          <SheetDescription className={styles.subjectLine}>
+            <span className={styles.subjectName}>{entry.name}</span>
+            <Badge tone="outline">{environmentLabel(entry.environment)}</Badge>
+          </SheetDescription>
         </SheetHeader>
-        <SheetSubheader className={styles.subject}>
-          <span className={styles.subjectName}>{entry.name}</span>
-          <Badge tone="outline">{environmentLabel(entry.environment)}</Badge>
-        </SheetSubheader>
         <SheetBody>{body}</SheetBody>
         {footer && (
           <SheetFooter>

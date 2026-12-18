@@ -2,17 +2,29 @@ import { Badge } from "@infisical/cipher/ui/badge";
 import { Button } from "@infisical/cipher/ui/button";
 import { Card } from "@infisical/cipher/ui/card";
 import { DataList } from "@infisical/cipher/ui/list";
+import { Switch } from "@infisical/cipher/ui/switch";
 import { format } from "date-fns";
 
+import { ProjectPermissionCertificateAuthorityActions } from "@app/context/ProjectPermissionContext/types";
 import { AppConnection } from "@app/hooks/api/appConnections/enums";
 import { caTypeToNameMap } from "@app/hooks/api/ca/constants";
-import { CaStatus, InternalCaType } from "@app/hooks/api/ca/enums";
+import { CaStatus, CaType, InternalCaType } from "@app/hooks/api/ca/enums";
 import type { TInternalCertificateAuthority } from "@app/hooks/api/ca/types";
-import { certKeyAlgorithmToNameMap } from "@app/hooks/api/certificates/constants";
+import {
+  certKeyAlgorithmToNameMap,
+  compositeClassicalKeyNameMap
+} from "@app/hooks/api/certificates/constants";
 import { CertKeySource } from "@app/hooks/api/signers/types";
 
+import { failed, saved } from "../../access/toast";
 import { providerMedia } from "../../components/provider-label";
+import { useV4Adapter } from "../../data/adapters";
 import { TruncatedValue } from "../../networking/truncated-value";
+import {
+  CA_DELETE_PROTECTION_DESCRIPTION,
+  caBlock,
+  useCaScope
+} from "../CertificateAuthoritiesPage/scope";
 import { CaStatusBadge } from "../CertificateAuthoritiesPage/shared";
 
 type Configuration = TInternalCertificateAuthority["configuration"];
@@ -23,22 +35,60 @@ const KEY_SOURCE_LABELS: Record<CertKeySource, string> = {
   [CertKeySource.AwsKms]: "AWS KMS"
 };
 
-const hsmItems = (config: Configuration) => [
-  ["HSM connector", config.hsmConnectorName ?? config.hsmConnectorId ?? "None"] as const,
-  ...(config.externalKeyId
-    ? [["HSM key label", <code key="label">{config.externalKeyId}</code>] as const]
-    : [])
-];
+const classicalKeyPrefix = (config: Configuration) =>
+  config.postQuantumExternalKeyId
+    ? `${(compositeClassicalKeyNameMap as Record<string, string | undefined>)[config.keyAlgorithm] ?? ""} `
+    : "";
 
-const kmsItems = (config: Configuration) => [
-  ["Connection", config.appConnectionName ?? config.appConnectionId ?? "None"] as const,
-  ...(config.externalKeyId
-    ? [
-        ["Region", config.region ?? "None"] as const,
-        ["Key ARN", <code key="arn">{config.externalKeyId}</code>] as const
-      ]
-    : [])
-];
+const hsmItems = (config: Configuration) => {
+  const prefix = classicalKeyPrefix(config);
+  return [
+    ["HSM connector", config.hsmConnectorName ?? config.hsmConnectorId ?? "None"] as const,
+    ...(config.postQuantumExternalKeyId
+      ? [
+          [
+            "HSM ML-DSA key label",
+            <code key="pq-label">{config.postQuantumExternalKeyId}</code>
+          ] as const
+        ]
+      : []),
+    ...(config.externalKeyId
+      ? [[`HSM ${prefix}key label`, <code key="label">{config.externalKeyId}</code>] as const]
+      : [])
+  ];
+};
+
+const kmsItems = (config: Configuration) => {
+  const prefix = classicalKeyPrefix(config);
+  return [
+    ["Connection", config.appConnectionName ?? config.appConnectionId ?? "None"] as const,
+    ...(config.externalKeyId
+      ? [
+          ["Region", config.region ?? "None"] as const,
+          ...(config.postQuantumExternalKeyId
+            ? [
+                [
+                  "ML-DSA key ARN",
+                  <TruncatedValue
+                    key="pq-arn"
+                    value={config.postQuantumExternalKeyId}
+                    copyLabel="Copy ML-DSA key ARN to clipboard"
+                  />
+                ] as const
+              ]
+            : []),
+          [
+            prefix ? `${prefix}key ARN` : "Key ARN",
+            <TruncatedValue
+              key="arn"
+              value={config.externalKeyId}
+              copyLabel="Copy key ARN to clipboard"
+            />
+          ] as const
+        ]
+      : [])
+  ];
+};
 
 const keyLocationItems = (config: Configuration, keySource: CertKeySource) => {
   if (keySource === CertKeySource.Hsm) return hsmItems(config);
@@ -129,6 +179,38 @@ export const CaDetailsCard = ({
             : []),
           ...subjectItems(ca)
         ]}
+      />
+    </Card>
+  );
+};
+
+export const CaSettingsCard = ({ ca }: { ca: TInternalCertificateAuthority }) => {
+  const { permission } = useCaScope();
+  const update = useV4Adapter("certificateAuthorities").useUpdateCa();
+  const editBlock = caBlock(permission, ProjectPermissionCertificateAuthorityActions.Edit, ca.name);
+
+  const save = async (checked: boolean) => {
+    try {
+      await update.mutateAsync({
+        id: ca.id,
+        type: CaType.INTERNAL,
+        hasDeleteProtection: checked
+      });
+      saved(`Delete protection turned ${checked ? "on" : "off"}`);
+    } catch (error) {
+      failed("Could not update delete protection", error);
+    }
+  };
+
+  return (
+    <Card variant="framed" title="Settings">
+      <Switch
+        layout="row"
+        label="Delete protection"
+        description={CA_DELETE_PROTECTION_DESCRIPTION}
+        checked={ca.hasDeleteProtection}
+        disabledReason={editBlock ?? (update.isPending ? "Saving" : undefined)}
+        onCheckedChange={(checked) => save(checked)}
       />
     </Card>
   );

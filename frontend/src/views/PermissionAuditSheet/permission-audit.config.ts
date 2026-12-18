@@ -1,10 +1,10 @@
 import { ProjectPermissionSub } from "@app/context/ProjectPermissionContext";
-import { ProjectType } from "@app/hooks/api/projects/types";
 import {
   EXCLUDED_PERMISSION_SUBS,
   PROJECT_PERMISSION_OBJECT,
   ProjectTypePermissionSubjects
-} from "@app/pages/project/RoleDetailsBySlugPage/components/ProjectRoleModifySection.utils";
+} from "@app/helpers/projectRolePermissions";
+import { ProjectType } from "@app/hooks/api/projects/types";
 
 import { SubjectDescriptor } from "./permission-audit.types";
 

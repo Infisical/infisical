@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { AccessScope, OrgMembershipStatus } from "@app/db/schemas";
+import { NotificationType } from "@app/domains/platform/in-app-notifications/ce/module";
 import { BadRequestError, ForbiddenRequestError } from "@app/lib/errors";
+import { SmtpTemplates } from "@app/services/smtp/smtp-service";
 
 import {
   ApprovalNotificationEvent,
@@ -542,12 +544,22 @@ describe("certRevocationApprovalResourceFactory.buildNotification", () => {
     });
   });
 
-  it("sends nothing for decisions, which show on the certificate itself", async () => {
+  it("tells the requester who approved the revocation, linking to the request", async () => {
     const { resource } = setup([]);
 
-    const notification = await resource.buildNotification!({ event: ApprovalNotificationEvent.Approved, request });
+    const notification = await resource.buildNotification!({
+      event: ApprovalNotificationEvent.Approved,
+      request,
+      decidedBy: "Bob Approver"
+    });
 
-    expect(notification).toBeNull();
+    expect(notification?.inApp).toEqual({
+      type: NotificationType.ACCESS_APPROVAL_REQUEST_UPDATED,
+      title: "Certificate Revocation Request Approved",
+      body: "**Bob Approver** approved your request to revoke the certificate 'api.example.com'.",
+      link: "https://app.example.com/organizations/org-1/cert-manager/approvals/approval-1?policyType=cert-revocation&from=root-requests"
+    });
+    expect(notification?.email?.template).toBe(SmtpTemplates.PkiApprovalRequestDecided);
   });
 });
 

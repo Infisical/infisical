@@ -554,22 +554,7 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
                 </FieldSet>
               </FormSection>
             </div>
-            <SheetFooter className="justify-between border-t">
-              <div className="flex gap-2">
-                <Button type="submit" variant="org" isPending={isPending}>
-                  {!data?.isActive ? "Configure SAML" : "Update Configuration"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    handlePopUpClose("addSSO");
-                    discardEdits();
-                  }}
-                >
-                  Cancel
-                </Button>
-              </div>
+            <SheetFooter className="border-t">
               {!hideDelete && (
                 <OrgPermissionCan I={OrgPermissionSsoActions.Delete} a={OrgPermissionSubjects.Sso}>
                   {(isAllowed) => (
@@ -584,6 +569,21 @@ export const SSOModal = ({ popUp, handlePopUpClose, handlePopUpToggle, hideDelet
                   )}
                 </OrgPermissionCan>
               )}
+              <div className="ml-auto flex gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    handlePopUpClose("addSSO");
+                    discardEdits();
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" variant="org" isPending={isPending}>
+                  {!data?.isActive ? "Configure SAML" : "Update Configuration"}
+                </Button>
+              </div>
             </SheetFooter>
           </form>
         </SheetContent>

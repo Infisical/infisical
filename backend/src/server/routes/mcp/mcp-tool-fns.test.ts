@@ -1,11 +1,12 @@
 import { createMongoAbility, ForbiddenError } from "@casl/ability";
 import { z } from "zod";
 
-import { EntityNotFoundError } from "@app/domains/lib/errors";
+import { EntityNotFoundError, PermissionDeniedError } from "@app/domains/lib/errors";
+import { UserAgentType } from "@app/ee/services/audit-log/audit-log-types";
 import { AuthMode } from "@app/lib/auth/actor-types";
 import { ForbiddenRequestError, NotFoundError } from "@app/lib/errors";
 import { logger } from "@app/lib/logger";
-import { assertOrgAllowsMcp } from "@app/services/oauth-client/oauth-client-fns";
+import { PostHogEventTypes, TPostHogEvent } from "@app/services/telemetry/telemetry-types";
 
 import { createMcpToolContext } from "./mcp-tool-fns";
 
@@ -24,8 +25,8 @@ const callTool = async ({
 }: {
   run: () => Promise<unknown>;
   getOrgPermission?: () => Promise<unknown>;
-  assertOrgMcpAccess?: () => Promise<unknown>;
-  markSessionUsed?: (sessionId: string, lastUsed: Date) => Promise<unknown>;
+  assertOrgMcpAccess?: () => Promise<void>;
+  markSessionUsed?: (sessionId: string, lastUsed: Date) => Promise<void>;
 }) => {
   const recordPermissionDenied = vi.fn().mockResolvedValue(undefined);
   let handler: ((args: Record<string, unknown>) => Promise<TToolResult>) | undefined;
@@ -37,9 +38,7 @@ const callTool = async ({
   const server = {
     services: {
       auditLog: { recordPermissionDenied },
-      orgPermissionService: { getOrgPermission },
-      oauthClient: { assertOrgMcpAccess },
-      authToken: { markSessionUsed }
+      orgPermissionService: { getOrgPermission }
     }
   };
   const req = {
@@ -49,8 +48,15 @@ const callTool = async ({
     auth: { authMode: AuthMode.OAUTH, tokenVersionId: "session-id", sessionLastUsed: SESSION_LAST_USED }
   };
 
-  const { registerTool } = createMcpToolContext(server as never, req as never, mcpServer as never, []);
-  registerTool("create-project", { description: "", inputSchema: z.object({}), annotations: {} }, run);
+  const { registerTool } = createMcpToolContext(server as never, req as never, mcpServer as never, [], {
+    mcpAccessService: { assertOrgMcpAccess },
+    sessionService: { markSessionUsed }
+  });
+  registerTool(
+    "secrets-management.create-project",
+    { description: "", inputSchema: z.object({}), annotations: {} },
+    run
+  );
 
   const result = await handler!({ projectId: "project-id" });
   return { result, recordPermissionDenied };
@@ -80,7 +86,7 @@ describe("MCP tool refusals", () => {
       expect.objectContaining({
         orgId: "org-id",
         projectId: "project-id",
-        metadata: { errorName: "ForbiddenError", route: "MCP tool create-project", method: "POST" }
+        metadata: { errorName: "ForbiddenError", route: "MCP tool secrets-management.create-project", method: "POST" }
       })
     );
   });
@@ -92,7 +98,7 @@ describe("MCP tool refusals", () => {
     expect(denial.metadata).toMatchObject({
       permissionAction: "create",
       permissionSubject: "secrets",
-      route: "MCP tool create-project"
+      route: "MCP tool secrets-management.create-project"
     });
   });
 
@@ -139,7 +145,13 @@ describe("MCP tool refusals", () => {
     const run = vi.fn();
     const { result, recordPermissionDenied } = await callTool({
       run,
-      assertOrgMcpAccess: async () => assertOrgAllowsMcp({ name: "Acme Corp", mcpEnabled: false })
+      assertOrgMcpAccess: () =>
+        Promise.reject(
+          new PermissionDeniedError({
+            message:
+              "MCP access is turned off for the organization Acme Corp. An organization admin can turn it back on in Organization Settings."
+          })
+        )
     });
 
     expect(run).not.toHaveBeenCalled();
@@ -153,6 +165,21 @@ describe("MCP tool refusals", () => {
       isError: true
     });
     expect(recordPermissionDenied).not.toHaveBeenCalled();
+  });
+
+  test("an org that no longer exists is reported by name, not as a failure", async () => {
+    const run = vi.fn();
+    const { result } = await callTool({
+      run,
+      assertOrgMcpAccess: () =>
+        Promise.reject(new EntityNotFoundError({ message: "Organization with ID 'org-id' not found" }))
+    });
+
+    expect(run).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      content: [{ type: "text", text: "Organization with ID 'org-id' not found" }],
+      isError: true
+    });
   });
 });
 
@@ -169,7 +196,7 @@ describe("MCP connection last used", () => {
     await callTool({
       run: async () => ({}),
       markSessionUsed,
-      assertOrgMcpAccess: async () => assertOrgAllowsMcp({ name: "Acme Corp", mcpEnabled: false })
+      assertOrgMcpAccess: () => Promise.reject(new PermissionDeniedError({ message: "MCP access is turned off" }))
     });
 
     expect(markSessionUsed).not.toHaveBeenCalled();
@@ -194,5 +221,24 @@ describe("MCP connection last used", () => {
 
     expect(result).toEqual({ content: [{ type: "text", text: JSON.stringify({ ok: true }) }] });
     await vi.waitFor(() => expect(logger.error).toHaveBeenCalled());
+  });
+});
+
+describe("MCP analytics", () => {
+  test("every event a tool sends is tagged with the remote MCP channel", async () => {
+    const sendPostHogEvents = vi.fn().mockResolvedValue(undefined);
+    const server = { services: { telemetry: { sendPostHogEvents } } };
+    const req = { auditLogInfo: {}, actor: { type: "user", id: "user-id", orgId: "org-id" } };
+    const { sendEvent } = createMcpToolContext(server as never, req as never, {} as never, [], {} as never);
+    const event: TPostHogEvent = {
+      distinctId: "user-id",
+      organizationId: "org-id",
+      event: PostHogEventTypes.EnvironmentCreated,
+      properties: { projectId: "project-id", environmentName: "Staging", environmentSlug: "staging" }
+    };
+
+    await sendEvent(event);
+
+    expect(sendPostHogEvents).toHaveBeenCalledWith({ ...event, channel: UserAgentType.REMOTE_MCP });
   });
 });

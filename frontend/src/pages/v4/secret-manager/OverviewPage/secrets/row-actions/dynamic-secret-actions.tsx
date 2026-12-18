@@ -22,11 +22,7 @@ import { wasErrorReported } from "@app/hooks/api/reactQuery";
 import { errorMessage } from "../../../../access/toast";
 import { useV4Adapter } from "../../../../data/adapters";
 import { useGo } from "../../../../links";
-import {
-  dynamicSecretDefinitionFor,
-  DynamicSecretEditSheet,
-  type DynamicSecretResource
-} from "../flows/dynamic-secret-flow";
+import { DynamicSecretEditSheet, type DynamicSecretResource } from "../flows/dynamic-secret-flow";
 import { environmentLabel, Gate } from "../flows/shared";
 import { useLastDefined } from "../use-last-defined";
 import type { LeaseRequest } from "./dynamic-secret-lease-provision";
@@ -38,7 +34,7 @@ import { useManagedBlock } from "./permissions";
 import type { RowActionHostProps } from "./types";
 
 const providerOf = (entry: DynamicSecretResource) =>
-  dynamicSecretDefinitionFor(entry)?.provider ?? DynamicSecretProviders.SqlDatabase;
+  (entry.config?.type ?? entry.providerType) as DynamicSecretProviders;
 
 export function DynamicSecretActions({
   action,
@@ -265,7 +261,10 @@ export function DynamicSecretActions({
         }}
       />
       <DynamicSecretEditSheet
-        entry={kind === "edit" ? entry : undefined}
+        key={session}
+        open={kind === "edit"}
+        entry={kind === "edit" && entry?.config ? entry : undefined}
+        loadError={kind === "edit" && !entry?.config ? detailsQuery.error : undefined}
         onClose={onClose}
         onSave={(updated, successMessage) => {
           const duplicate = resources.some(

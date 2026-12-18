@@ -6,7 +6,8 @@ export const PROJECT_TYPE_PATH: Record<ProjectType, string> = {
   [ProjectType.KMS]: "kms",
   [ProjectType.PAM]: "pam",
   [ProjectType.SecretScanning]: "secret-scanning",
-  [ProjectType.AgentVault]: "agent-vault"
+  [ProjectType.AgentVault]: "agent-vault",
+  [ProjectType.InfraManager]: "infra-management"
 };
 
 export type SubmenuItem = {

@@ -11,4 +11,10 @@ export class InMemoryOrganizationLocks implements TOrganizationLocks {
   async tryLockOrganizationCreation(userId: string): Promise<boolean> {
     return !this.heldElsewhere.has(userId);
   }
+
+  readonly inviteSeatLocks: string[] = [];
+
+  async lockInviteSeats(orgId: string): Promise<void> {
+    this.inviteSeatLocks.push(orgId);
+  }
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { subject } from "@casl/ability";
+import { useNavigate } from "@tanstack/react-router";
 import { format } from "date-fns";
 import {
   ArrowDownIcon,
@@ -19,10 +20,7 @@ import {
 } from "lucide-react";
 
 import { createNotification } from "@app/components/notifications";
-import {
-  CertificateDisplayName,
-  getCertificateDisplayName
-} from "@app/components/utilities/certificateDisplayUtils";
+import { CertificateDisplayName } from "@app/components/utilities/certificateDisplayUtils";
 import { truncateSerialNumber } from "@app/components/utilities/serialNumberUtils";
 import {
   Badge,
@@ -63,39 +61,7 @@ import {
   useProjectPermission,
   useUser
 } from "@app/context";
-import { useSlashFocusSearch } from "@app/hooks";
-import { useUpdateRenewalConfig } from "@app/hooks/api";
-import { ApprovalPolicyType, TCertificateActionPolicyType } from "@app/hooks/api/approvalPolicies";
-import { useCertificateActionApprovalData } from "@app/hooks/api/approvalRequests";
-import { caSupportsCapability } from "@app/hooks/api/ca/constants";
-import { CaCapability, CaType } from "@app/hooks/api/ca/enums";
-import { useListCasByProjectId } from "@app/hooks/api/ca/queries";
-import {
-  useDeleteCertificateInventoryView,
-  useListCertificateInventoryViews,
-  useUpdateCertificateInventoryView
-} from "@app/hooks/api/certificateInventoryViews";
-import type {
-  TInventoryViewFilters,
-  TSystemViewFilters
-} from "@app/hooks/api/certificateInventoryViews/types";
-import { useListCertificateProfiles } from "@app/hooks/api/certificateProfiles";
-import { getEnrollmentTypeName, PQC_KEY_ALGORITHMS } from "@app/hooks/api/certificates/constants";
-import { CertSource, CertStatus } from "@app/hooks/api/certificates/enums";
-import { useListPkiApplications } from "@app/hooks/api/pkiApplications";
-import { useGetPkiApplicationPermissions } from "@app/hooks/api/pkiApplications/queries";
-import {
-  PkiApplicationResourceActions,
-  PkiApplicationResourceSub
-} from "@app/hooks/api/pkiApplications/types";
-import { useListWorkspaceCertificates } from "@app/hooks/api/projects";
-import { useDebounce } from "@app/hooks/useDebounce";
-import { UsePopUpState } from "@app/hooks/usePopUp";
-
-import { getCertManagerLink } from "../../cert-manager-link";
-import { ActiveFilterChips } from "./ActiveFilterChips";
-import { AssignCertificateToApplicationModal } from "./AssignCertificateToApplicationModal";
-import { BlockedActionTooltip } from "./BlockedActionTooltip";
+import { getCertificateDisplayName } from "@app/helpers/certificateDisplay";
 import {
   canRenewOnExistingKeyPair,
   canRevokeAfterDeletion,
@@ -110,7 +76,46 @@ import {
   isExpiringWithinOneDay,
   isManagedCertificate,
   TCertificateActionApproval
-} from "./CertificatesTable.utils";
+} from "@app/helpers/certificateTable";
+import { getCertManagerLink } from "@app/helpers/certManagerLink";
+import { useSlashFocusSearch } from "@app/hooks";
+import { useUpdateRenewalConfig } from "@app/hooks/api";
+import { ApprovalPolicyType, TCertificateActionPolicyType } from "@app/hooks/api/approvalPolicies";
+import { useCertificateActionApprovalData } from "@app/hooks/api/approvalRequests";
+import { caSupportsCapability, getCaRevokeBlockedReason } from "@app/hooks/api/ca/constants";
+import { CaCapability } from "@app/hooks/api/ca/enums";
+import { useListCasByProjectId } from "@app/hooks/api/ca/queries";
+import { TUnifiedCertificateAuthority } from "@app/hooks/api/ca/types";
+import {
+  useDeleteCertificateInventoryView,
+  useListCertificateInventoryViews,
+  useUpdateCertificateInventoryView
+} from "@app/hooks/api/certificateInventoryViews";
+import type {
+  TInventoryViewFilters,
+  TSystemViewFilters
+} from "@app/hooks/api/certificateInventoryViews/types";
+import { useListCertificateProfiles } from "@app/hooks/api/certificateProfiles";
+import {
+  certKeyAlgorithmToNameMap,
+  getEnrollmentTypeName,
+  isCompositeAlgorithm,
+  PQC_KEY_ALGORITHMS
+} from "@app/hooks/api/certificates/constants";
+import { CertKeyAlgorithm, CertSource, CertStatus } from "@app/hooks/api/certificates/enums";
+import { useListPkiApplications } from "@app/hooks/api/pkiApplications";
+import { useGetPkiApplicationPermissions } from "@app/hooks/api/pkiApplications/queries";
+import {
+  PkiApplicationResourceActions,
+  PkiApplicationResourceSub
+} from "@app/hooks/api/pkiApplications/types";
+import { useListWorkspaceCertificates } from "@app/hooks/api/projects";
+import { useDebounce } from "@app/hooks/useDebounce";
+import { UsePopUpState } from "@app/hooks/usePopUp";
+
+import { ActiveFilterChips } from "./ActiveFilterChips";
+import { AssignCertificateToApplicationModal } from "./AssignCertificateToApplicationModal";
+import { BlockedActionTooltip } from "./BlockedActionTooltip";
 import { ColumnVisibilityToggle, getDefaultVisibleColumns } from "./ColumnVisibilityToggle";
 import { certificatesToCSV, downloadCSV } from "./csvExport";
 import { FilterBuilder } from "./FilterBuilder";
@@ -152,6 +157,8 @@ type Props = {
       isRevocationApprovalRequired?: boolean;
       isDeletionApprovalRequired?: boolean;
       applicationId?: string | null;
+      keyAlgorithm?: string | null;
+      signatureAlgorithm?: string | null;
     }
   ) => void;
   externalFilter?: {
@@ -215,6 +222,7 @@ export const CertificatesTable = ({
   applicationName
 }: Props) => {
   const isInventoryView = !applicationId;
+  const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(PER_PAGE_INIT);
   const [search, setSearch] = useState(externalFilter?.search || "");
@@ -360,11 +368,11 @@ export const CertificatesTable = ({
   const { mutateAsync: updateRenewalConfig } = useUpdateRenewalConfig();
   const { user } = useUser();
 
-  const caCapabilityMap = useMemo(() => {
+  const casById = useMemo(() => {
     if (!caData) return {};
-    const map: Record<string, CaType> = {};
+    const map: Partial<Record<string, TUnifiedCertificateAuthority>> = {};
     caData.forEach((ca) => {
-      map[ca.id] = ca.type;
+      map[ca.id] = ca;
     });
     return map;
   }, [caData]);
@@ -989,20 +997,22 @@ export const CertificatesTable = ({
                     approval: deletion,
                     accessBlockedReason: rowApplicationAccess?.deleteBlockedReason
                   });
-                  const certificateCaType = caCapabilityMap[certificate.caId];
-                  const canRevokeCertificate =
-                    Boolean(certificate.caId) &&
-                    (!certificateCaType ||
-                      caSupportsCapability(certificateCaType, CaCapability.REVOKE_CERTIFICATES));
+                  const certificateCa = casById[certificate.caId];
+                  const certificateCaType = certificateCa?.type;
+                  const caRevokeBlockedReason =
+                    certificateCa && getCaRevokeBlockedReason(certificateCa);
+                  const canRevokeCertificate = Boolean(certificate.caId) && !caRevokeBlockedReason;
                   const isRevocableAfterDeletion = canRevokeAfterDeletion(
                     certificate,
                     certificateCaType
                   );
                   const canOfferRevoke =
-                    canRevokeCertificate &&
+                    Boolean(certificate.caId) &&
+                    (!certificateCaType ||
+                      caSupportsCapability(certificateCaType, CaCapability.REVOKE_CERTIFICATES)) &&
                     !isRevoked &&
                     certificate.source !== CertSource.Discovered &&
-                    (!isDeleted || isRevocableAfterDeletion) &&
+                    (!isDeleted || (isRevocableAfterDeletion && !caRevokeBlockedReason)) &&
                     !(isInventoryView && certificate.applicationId);
                   const canEditPkiSyncs = rowApplicationAccess
                     ? rowApplicationAccess.canManagePkiSyncs
@@ -1114,7 +1124,12 @@ export const CertificatesTable = ({
                       {visibleColumns.has("algorithm") && (
                         <TableCell>
                           <span className="text-xs">
-                            {certificate.keyAlgorithm?.replace("_", "-") || <EmptyCell />}
+                            {(certificate.keyAlgorithm &&
+                            isCompositeAlgorithm(certificate.keyAlgorithm)
+                              ? certKeyAlgorithmToNameMap[
+                                  certificate.keyAlgorithm as CertKeyAlgorithm
+                                ]
+                              : certificate.keyAlgorithm?.replace("_", "-")) || <EmptyCell />}
                           </span>
                         </TableCell>
                       )}
@@ -1236,7 +1251,9 @@ export const CertificatesTable = ({
                                     e.stopPropagation();
                                     handlePopUpOpen("certificateExport", {
                                       certificateId: certificate.id,
-                                      serialNumber: certificate.serialNumber
+                                      serialNumber: certificate.serialNumber,
+                                      keyAlgorithm: certificate.keyAlgorithm,
+                                      signatureAlgorithm: certificate.signatureAlgorithm
                                     });
                                   }}
                                 >
@@ -1249,9 +1266,7 @@ export const CertificatesTable = ({
                                   isDisabled={!canReadCertificate}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    handlePopUpOpen("certificateCert", {
-                                      serialNumber: certificate.serialNumber
-                                    });
+                                    navigate(detailLink);
                                   }}
                                 >
                                   <EyeIcon />
@@ -1409,7 +1424,8 @@ export const CertificatesTable = ({
                                         e.stopPropagation();
                                         handlePopUpOpen("managePkiSyncs", {
                                           certificateId: certificate.id,
-                                          commonName: certificate.commonName
+                                          commonName: certificate.commonName,
+                                          keyAlgorithm: certificate.keyAlgorithm
                                         });
                                       }}
                                     >
@@ -1436,7 +1452,8 @@ export const CertificatesTable = ({
                                 const revokeMenu = getCertificateActionMenuState({
                                   canAct: hasRevokePermission,
                                   approval: revocation,
-                                  accessBlockedReason: rowApplicationAccess?.revokeBlockedReason
+                                  accessBlockedReason: rowApplicationAccess?.revokeBlockedReason,
+                                  unavailableReason: caRevokeBlockedReason
                                 });
 
                                 return (

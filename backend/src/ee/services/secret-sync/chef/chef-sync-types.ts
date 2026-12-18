@@ -1,6 +1,6 @@
 import z from "zod";
 
-import { TChefConnection } from "@app/ee/services/app-connections/chef";
+import { TChefConnection } from "@app/domains/domains";
 
 import { ChefSyncListItemSchema, ChefSyncSchema, CreateChefSyncSchema } from "./chef-sync-schemas";
 

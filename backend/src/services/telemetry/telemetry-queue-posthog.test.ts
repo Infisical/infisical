@@ -84,7 +84,7 @@ describe("org usage jobs with the real PostHog client", () => {
       telemetryDAL: {} as never,
       certManagerService: {} as never,
       pamAccountDAL: { getUsageByRootOrg: async () => [usage] },
-      gatewayV2DAL: { getUsageByRootOrg: async () => [] },
+      gatewayReadService: { getUsageByRootOrg: async () => [] },
       projectsService: { countProjectIdentitiesByKind: async () => ({ users: 1, identities: 0 }) },
       telemetryService: { processAggregatedEvents: vi.fn(), setOrgGroupProperties: vi.fn() }
     }).startPamOrgUsageJob();

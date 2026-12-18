@@ -1,9 +1,16 @@
 import {
+  useGetFoldersMoveDestinationEligibility,
+  useGetFoldersMoveEligibility
+} from "@app/hooks/api/dashboard/queries";
+import {
   useCreateDynamicSecret,
   useDeleteDynamicSecret,
   useUpdateDynamicSecret
 } from "@app/hooks/api/dynamicSecret/mutation";
-import { useGetDynamicSecretDetails } from "@app/hooks/api/dynamicSecret/queries";
+import {
+  useGetDynamicSecretDetails,
+  useGetSshCaPublicKey
+} from "@app/hooks/api/dynamicSecret/queries";
 import {
   useCreateDynamicSecretLease,
   useRenewDynamicSecretLease,
@@ -17,6 +24,7 @@ import {
 } from "@app/hooks/api/dynamicSecretOAuthConnection/mutations";
 import { useListDynamicSecretOAuthConnections } from "@app/hooks/api/dynamicSecretOAuthConnection/queries";
 import { useDeleteWsEnvironment } from "@app/hooks/api/projects/queries";
+import { getAuthToken } from "@app/hooks/api/reactQuery";
 import { useCreateReminder, useDeleteReminder } from "@app/hooks/api/reminders/queries";
 import {
   useListProjectEnvironmentsFolders,
@@ -60,6 +68,9 @@ export const secretsFlowsLive: SecretsFlowsAdapter = {
   useCreateDynamicSecret,
   useUpdateDynamicSecret,
   useDeleteDynamicSecret,
+  useSshCaPublicKey: useGetSshCaPublicKey,
+  useSshCaSetupCommand: (dynamicSecretId) =>
+    `curl -H "Authorization: Bearer ${getAuthToken()}" "${window.location.origin}/api/v1/dynamic-secrets/ssh-ca-setup/${dynamicSecretId}" | sudo bash`,
   useDynamicSecretLeases: useGetDynamicSecretLeases,
   useCreateDynamicSecretLease,
   useRenewDynamicSecretLease,
@@ -85,6 +96,8 @@ export const secretsFlowsLive: SecretsFlowsAdapter = {
   useUpdateSecretBatch: withMutationMeta(useUpdateSecretBatch),
   useMoveSecrets: withMutationMeta(useMoveSecrets),
   useMoveFolder,
+  useFoldersMoveEligibility: useGetFoldersMoveEligibility,
+  useFoldersMoveDestinationEligibility: useGetFoldersMoveDestinationEligibility,
   useCreateCommit: withMutationMeta(useCreateCommit),
   useDeleteEnvironment: useDeleteWsEnvironment,
   useCreateSecretImport,

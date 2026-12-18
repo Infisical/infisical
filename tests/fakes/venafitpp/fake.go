@@ -6,6 +6,9 @@
 package venafitpp
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -60,11 +63,33 @@ type Server struct {
 	Tokens map[string]*Token `json:"tokens"`
 	// Root is the CA that signs every certificate, in PEM.
 	Root string `json:"root"`
+	// Submissions is every certificate request accepted, oldest first.
+	Submissions []Submission `json:"submissions"`
+	// Retrieve is how retrieve answers; the zero value answers 202 once, then the certificate.
+	Retrieve RetrieveMode `json:"retrieve"`
+	// OmitCertificateDN makes a request answer without the certificate's DN.
+	OmitCertificateDN bool `json:"omitCertificateDN"`
 
 	mu     sync.Mutex
 	mux    *http.ServeMux
 	events fakenet.Emitter
 	ca     *issuer.CA
+}
+
+// RetrieveMode is how retrieve answers.
+type RetrieveMode string
+
+const (
+	// RetrieveNever answers 202 on every retrieve, as a workflow that never finishes does.
+	RetrieveNever RetrieveMode = "never"
+	// RetrieveOtherKey signs the certificate for a key other than the CSR's.
+	RetrieveOtherKey RetrieveMode = "other-key"
+)
+
+// Submission is one certificate request as the client sent it.
+type Submission struct {
+	DN              string `json:"dn"`
+	WorkToDoTimeout int    `json:"workToDoTimeout"`
 }
 
 // Token is an access token TPP issued.
@@ -83,6 +108,8 @@ type Certificate struct {
 	Origin     string `json:"origin"`
 	// Retrievals counts retrieve calls since the latest request.
 	Retrievals int `json:"retrievals"`
+	// RetrieveWorkToDoTimeout is the WorkToDoTimeout the latest retrieve sent.
+	RetrieveWorkToDoTimeout int `json:"retrieveWorkToDoTimeout"`
 	// Requests counts requests on the object; a request for an existing object
 	// re-enrolls it, as a renewal does.
 	Requests int    `json:"requests"`
@@ -96,8 +123,26 @@ func (s *Server) Snapshot() ([]byte, error) {
 	return json.Marshal(s)
 }
 
-// Seed accepts nothing: every token and certificate is one a client asked for.
-func (s *Server) Seed([]byte) error { return nil }
+// Seed sets how the server answers. It adds no token or certificate: every one is one a
+// client asked for.
+func (s *Server) Seed(raw []byte) error {
+	var in struct {
+		Retrieve          RetrieveMode `json:"retrieve"`
+		OmitCertificateDN *bool        `json:"omitCertificateDN"`
+	}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if in.Retrieve != "" {
+		s.Retrieve = in.Retrieve
+	}
+	if in.OmitCertificateDN != nil {
+		s.OmitCertificateDN = *in.OmitCertificateDN
+	}
+	return nil
+}
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.ServeHTTP(w, r) }
 
@@ -163,6 +208,8 @@ func (s *Server) request(w http.ResponseWriter, r *http.Request) {
 		PKCS10     string `json:"PKCS10"`
 		ObjectName string `json:"ObjectName"`
 		Origin     string `json:"Origin"`
+
+		WorkToDoTimeout int `json:"WorkToDoTimeout"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.PolicyDN == "" || in.ObjectName == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"Error": "PolicyDN and ObjectName are required"})
@@ -172,6 +219,17 @@ func (s *Server) request(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"Error": "PKCS10 is invalid: " + err.Error()})
 		return
+	}
+	s.mu.Lock()
+	mode, omitDN := s.Retrieve, s.OmitCertificateDN
+	s.mu.Unlock()
+	if mode == RetrieveOtherKey {
+		other, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"Error": err.Error()})
+			return
+		}
+		csr.PublicKey = other.Public()
 	}
 	leaf, err := s.ca.Sign(csr, 365)
 	if err != nil {
@@ -185,8 +243,13 @@ func (s *Server) request(w http.ResponseWriter, r *http.Request) {
 		requests = prev.Requests + 1
 	}
 	s.Certificates[dn] = &Certificate{DN: dn, PolicyDN: in.PolicyDN, ObjectName: in.ObjectName, Origin: in.Origin, PEM: leaf.PEM, Requests: requests}
+	s.Submissions = append(s.Submissions, Submission{DN: dn, WorkToDoTimeout: in.WorkToDoTimeout})
 	s.mu.Unlock()
 	s.events.Publish(CertificateRequested{DN: dn})
+	if omitDN {
+		writeJSON(w, http.StatusOK, map[string]string{"Guid": "{" + id.Hex(16) + "}"})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"CertificateDN": dn, "Guid": "{" + id.Hex(16) + "}"})
 }
 
@@ -195,8 +258,9 @@ func (s *Server) retrieve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		CertificateDN string `json:"CertificateDN"`
-		IncludeChain  bool   `json:"IncludeChain"`
+		CertificateDN   string `json:"CertificateDN"`
+		IncludeChain    bool   `json:"IncludeChain"`
+		WorkToDoTimeout int    `json:"WorkToDoTimeout"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"Error": "invalid body"})
@@ -210,7 +274,8 @@ func (s *Server) retrieve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.Retrievals++
-	if c.Retrievals == 1 {
+	c.RetrieveWorkToDoTimeout = in.WorkToDoTimeout
+	if s.Retrieve == RetrieveNever || (s.Retrieve != RetrieveOtherKey && c.Retrievals == 1) {
 		s.mu.Unlock()
 		writeJSON(w, http.StatusAccepted, map[string]string{"Stage": "500", "Status": "Post CSR"})
 		return

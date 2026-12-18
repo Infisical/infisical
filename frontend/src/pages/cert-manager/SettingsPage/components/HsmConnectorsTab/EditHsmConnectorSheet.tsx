@@ -309,7 +309,7 @@ export const EditHsmConnectorSheet = ({ connector, onClose }: Props) => {
           </div>
 
           <SheetFooter className="shrink-0 items-center justify-end border-t">
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" variant="project" isPending={updateMutation.isPending}>

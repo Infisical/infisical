@@ -6,6 +6,7 @@ import {
   TUserTokenRefreshResult,
   TUserTokenResult
 } from "@app/ee/services/dynamic-secret-oauth-connection/dynamic-secret-oauth-connection-types";
+import { OauthGrantType } from "@app/lib/auth/oauth";
 import { getConfig } from "@app/lib/config/env";
 import { crypto } from "@app/lib/crypto";
 import { BadRequestError } from "@app/lib/errors";
@@ -15,7 +16,6 @@ import { ms } from "@app/lib/ms";
 import { alphaNumericNanoId } from "@app/lib/nanoid";
 import { clientSecretBasicCredentials, DEAD_REFRESH_TOKEN_ERROR_CODES, formUrlEncode } from "@app/lib/oauth";
 import { safeRequest } from "@app/lib/validator";
-import { OauthGrantType } from "@app/services/oauth-client/oauth-client-types";
 
 import {
   DynamicSecretOAuth2Schema,

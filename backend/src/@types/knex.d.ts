@@ -29,6 +29,9 @@ import {
   TAgentVaultAccessBundleSkillsInsert,
   TAgentVaultAccessBundleSkillsUpdate,
   TAgentVaultAccessBundlesUpdate,
+  TAgentVaultAllowedAppConfigs,
+  TAgentVaultAllowedAppConfigsInsert,
+  TAgentVaultAllowedAppConfigsUpdate,
   TAgentVaultDelegations,
   TAgentVaultDelegationsInsert,
   TAgentVaultDelegationSubjects,
@@ -818,6 +821,26 @@ import {
   TCertificateRequestsUpdate
 } from "@app/db/schemas/certificate-requests";
 import { TEmailDomains, TEmailDomainsInsert, TEmailDomainsUpdate } from "@app/db/schemas/email-domains";
+import {
+  TIacProjectSettings,
+  TIacProjectSettingsInsert,
+  TIacProjectSettingsUpdate
+} from "@app/db/schemas/iac-project-settings";
+import { TIacRunJobs, TIacRunJobsInsert, TIacRunJobsUpdate } from "@app/db/schemas/iac-run-jobs";
+import { TIacRunLogs, TIacRunLogsInsert, TIacRunLogsUpdate } from "@app/db/schemas/iac-run-logs";
+import { TIacRuns, TIacRunsInsert, TIacRunsUpdate } from "@app/db/schemas/iac-runs";
+import { TIacStacks, TIacStacksInsert, TIacStacksUpdate } from "@app/db/schemas/iac-stacks";
+import {
+  TIacStateVersions,
+  TIacStateVersionsInsert,
+  TIacStateVersionsUpdate
+} from "@app/db/schemas/iac-state-versions";
+import { TIacVariables, TIacVariablesInsert, TIacVariablesUpdate } from "@app/db/schemas/iac-variables";
+import {
+  TIacVcsConnections,
+  TIacVcsConnectionsInsert,
+  TIacVcsConnectionsUpdate
+} from "@app/db/schemas/iac-vcs-connections";
 import {
   TIdentityAuthTemplates,
   TIdentityAuthTemplatesInsert,
@@ -2008,6 +2031,11 @@ declare module "knex/types/tables" {
       TAgentVaultSessionLogConfigsInsert,
       TAgentVaultSessionLogConfigsUpdate
     >;
+    [TableName.AgentVaultAllowedAppConfig]: KnexOriginal.CompositeTableType<
+      TAgentVaultAllowedAppConfigs,
+      TAgentVaultAllowedAppConfigsInsert,
+      TAgentVaultAllowedAppConfigsUpdate
+    >;
     [TableName.AgentVaultSessionStats]: KnexOriginal.CompositeTableType<
       TAgentVaultSessionStats,
       TAgentVaultSessionStatsInsert,
@@ -2237,6 +2265,26 @@ declare module "knex/types/tables" {
       TSecretValidationRules,
       TSecretValidationRulesInsert,
       TSecretValidationRulesUpdate
+    >;
+    [TableName.IacProjectSettings]: KnexOriginal.CompositeTableType<
+      TIacProjectSettings,
+      TIacProjectSettingsInsert,
+      TIacProjectSettingsUpdate
+    >;
+    [TableName.IacVcsConnection]: KnexOriginal.CompositeTableType<
+      TIacVcsConnections,
+      TIacVcsConnectionsInsert,
+      TIacVcsConnectionsUpdate
+    >;
+    [TableName.IacStack]: KnexOriginal.CompositeTableType<TIacStacks, TIacStacksInsert, TIacStacksUpdate>;
+    [TableName.IacVariable]: KnexOriginal.CompositeTableType<TIacVariables, TIacVariablesInsert, TIacVariablesUpdate>;
+    [TableName.IacRun]: KnexOriginal.CompositeTableType<TIacRuns, TIacRunsInsert, TIacRunsUpdate>;
+    [TableName.IacRunJob]: KnexOriginal.CompositeTableType<TIacRunJobs, TIacRunJobsInsert, TIacRunJobsUpdate>;
+    [TableName.IacRunLog]: KnexOriginal.CompositeTableType<TIacRunLogs, TIacRunLogsInsert, TIacRunLogsUpdate>;
+    [TableName.IacStateVersion]: KnexOriginal.CompositeTableType<
+      TIacStateVersions,
+      TIacStateVersionsInsert,
+      TIacStateVersionsUpdate
     >;
   }
 }

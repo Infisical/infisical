@@ -58,8 +58,10 @@ def run_agent(prompt: str) -> str:
             app=app,
             image=image,
             timeout=15 * 60,
-            # An empty allowlist blocks the internet but not the sidecar.
-            outbound_cidr_allowlist=[],
+            # Blocks the internet but not the sidecar.
+            outbound_policy=modal.OutboundPolicy(
+                routes=[modal.OutboundRoute.any().block()]
+            ),
         )
         # The agent reaches the proxy at agent-proxy:17323. Nothing outside the
         # sandbox can reach it.

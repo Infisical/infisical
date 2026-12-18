@@ -6,8 +6,7 @@ import {
   parseJson,
   parseYaml
 } from "@app/components/utilities/parseSecrets";
-
-import { TParsedEnv } from "./types";
+import { TParsedEnv } from "@app/helpers/parsedEnv";
 
 export type CsvData = {
   headers: string[];

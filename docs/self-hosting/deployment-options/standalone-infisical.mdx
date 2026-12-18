@@ -1,59 +1,71 @@
 ---
 title: "Deploy Infisical as a standalone Docker container"
 sidebarTitle: "Standalone container"
-description: "Learn how to run Infisical with Docker."
+description: "Run Infisical as a single Docker container."
 ---
 
-Prerequisites:
-- Basic knowledge of [Docker](https://www.docker.com/)
-- Have Docker installed on your system. If not, follow the installation guide [here](https://docs.docker.com/get-docker/).
+Infisical is available as a single Docker image. The image contains only the application, so you connect it to your own PostgreSQL database and Redis instance.
 
-Infisical is available as a single Docker image to ease deployment.
-This Docker image only includes the application code, meaning you must supply a connection to a PostgreSQL database and a Redis instance.
-The following guide provides a detailed step-by-step walkthrough on how you can deploy Infisical with Docker.
+## Prerequisites
+
+- [Docker](https://docs.docker.com/get-docker/) installed on your system
+- A PostgreSQL database and a Redis instance that the container can reach
+
+## Deploy Infisical
 
 <Steps>
-  <Step title="Pull the Infisical Docker image">
-    Visit [Docker Hub](https://hub.docker.com/r/infisical/infisical/tags) and select a version of Infisical image you would like to deploy.
-    Then run the following command in your terminal to pull the specific Infisical Docker image.
-    
-    ```
-    docker pull infisical/infisical:<version>
-    ```
-    
-    Remember to replace `<version>` with the docker image tag of your choice.
-  </Step>
-  <Step title="Start Infisical">
-    For a minimal installation of Infisical, you must configure `ENCRYPTION_KEY`, `AUTH_SECRET`, `DB_CONNECTION_URI`, `SITE_URL`, and `REDIS_URL`.     [View all available configurations](/self-hosting/configuration/envars).
-    
-
-    We recommend using Cloud-based Platform as a Service (PaaS) solutions for PostgreSQL and Redis to ensure high availability. 
-
-    Once you have added the required environment variables to your docker run command, execute it in your terminal to get Infisical up and running.
-    
-    For example:
+  <Step>
+    Pick a version of the Infisical image on [Docker Hub](https://hub.docker.com/r/infisical/infisical/tags), and pull it. Replace `<version>` with the image tag:
 
     ```bash
-    docker run -p 80:8080  \
-    -e ENCRYPTION_KEY="tkMHkU2MNkFmzLVwpM8Odp12I7ZpCSn+TqeEJqEeEJQ=" \
-    -e AUTH_SECRET="q6LRi7c717a3DQ8JUxlWYkZpMhG4+RHLoFUVt3Bvo2U=" \
-    -e DB_CONNECTION_URI="<>" \
-    -e REDIS_URL="<>" \
-    -e SITE_URL="<>" \
-    infisical/infisical:<version>
+    docker pull infisical/infisical:<version>
     ```
-    
-    <Warning>
-      The above environment variable values are only to be used as an example and should not be used in production 
-    </Warning>
-    
-      Once the container is running, verify the installation by opening your web browser and navigating to `http://localhost:80`.
+  </Step>
+  <Step>
+    Generate an encryption key and an auth secret:
 
-      ![self-hosted sign up](/images/self-hosting/applicable-to-all/selfhost-signup.png)
+    ```bash
+    export ENCRYPTION_KEY=$(openssl rand -base64 32)
+    export AUTH_SECRET=$(openssl rand -base64 32)
+    ```
+
+    Save both values somewhere safe. If you lose the encryption key, you can't decrypt your data.
+  </Step>
+  <Step>
+    Start the container with the five [environment variables](/self-hosting/configuration/envars) a minimal installation needs: `ENCRYPTION_KEY`, `AUTH_SECRET`, `DB_CONNECTION_URI`, `REDIS_URL`, and `SITE_URL`.
+
+    ```bash
+    docker run -p 80:8080 \
+      -e ENCRYPTION_KEY="$ENCRYPTION_KEY" \
+      -e AUTH_SECRET="$AUTH_SECRET" \
+      -e DB_CONNECTION_URI="<postgres-connection-uri>" \
+      -e REDIS_URL="<redis-url>" \
+      -e SITE_URL="<site-url>" \
+      infisical/infisical:<version>
+    ```
+  </Step>
+  <Step>
+    Open `http://localhost:80` in your browser to check the installation.
+
+    ![self-hosted sign up](/images/self-hosting/applicable-to-all/selfhost-signup.png)
   </Step>
 </Steps>
 
-### Additional discussion 
-It's important to note that the above is a basic example of deploying Infisical using Docker. 
-In practice, for production deployments, you may want to use container orchestration platforms such as AWS ECS, Google Cloud Run, or Kubernetes. 
-These platforms offer additional features like scalability, load balancing, and automated deployment, making them suitable for handling production-level traffic and providing high availability.
+## Next steps
+
+A single container is enough to try Infisical. For production, run it on a platform that scales, load balances, and replaces failed containers:
+
+<CardGroup cols={2}>
+  <Card title="Deploy with Helm" icon="/images/integrations/logos/kubernetes.png" href="/self-hosting/deployment-options/kubernetes-helm">
+    Deploy Infisical on Kubernetes with the Infisical Helm chart.
+  </Card>
+  <Card title="ECS with Fargate" icon="/images/integrations/logos/aws-mono.png" href="/self-hosting/deployment-options/aws-native">
+    Deploy Infisical on AWS with ECS Fargate, RDS, ElastiCache, and an Application Load Balancer.
+  </Card>
+  <Card title="GKE with Cloud SQL" icon="/images/integrations/logos/google-cloud.svg" href="/self-hosting/deployment-options/gcp-native">
+    Deploy Infisical on Google Cloud with GKE, Cloud SQL, and Memorystore.
+  </Card>
+  <Card title="Cloud Run" icon="/images/integrations/logos/google-cloud.svg" href="/self-hosting/reference-architectures/google-cloud-run">
+    Deploy Infisical on Google Cloud Run with Cloud SQL and Memorystore.
+  </Card>
+</CardGroup>

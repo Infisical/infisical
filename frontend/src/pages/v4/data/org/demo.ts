@@ -34,6 +34,7 @@ const organization = createFixtureStore<Organization>({
   defaultMembershipRole: "member",
   enforceMfa: false,
   ssoMfaTrust: SsoMfaTrust.None,
+  trustSsoEmails: false,
   shouldUseNewPrivilegeSystem: true,
   userRole: "admin",
   userJoinedAt: createdAt,
@@ -368,6 +369,11 @@ export const orgDemo: OrgAdapter = {
     return id;
   }),
   useOrganization: () => ({ data: organization.use(), isPending: false, error: null }),
+  useOrganizationsWithSubOrgs: () => ({
+    data: [{ ...organization.use(), subOrganizations: [] }],
+    isPending: false,
+    error: null
+  }),
   useProductStats: () => ({ data: productStats(), isPending: false, error: null }),
   useUpdateOrganization: fixtureMutation(
     ({ orgId, name, slug, defaultMembershipRoleSlug, ...rest }) => {
@@ -392,7 +398,8 @@ export const orgDemo: OrgAdapter = {
       authEnforced: next.authEnforced,
       googleSsoAuthEnforced: next.googleSsoAuthEnforced,
       bypassOrgAuthEnabled: next.bypassOrgAuthEnabled,
-      ssoMfaTrust: next.ssoMfaTrust
+      ssoMfaTrust: next.ssoMfaTrust,
+      trustSsoEmails: next.trustSsoEmails
     };
   }),
   useRoles: () => ({ data: roles, isPending: false, error: null }),

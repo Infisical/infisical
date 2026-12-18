@@ -8,6 +8,7 @@ import {
   CertificateAlertResourceType,
   CertificateApplicationAlertEventType,
   CertificateManagerAlertEventType,
+  normalizeWebhookUrl,
   SignerAlertEventType,
   type TAlert,
   type TAlertChannelEmbedded,
@@ -38,7 +39,8 @@ const application = (id: string, name: string, certificateCount: number) => ({
   updatedAt: "2026-04-02T10:00:00Z",
   profileCount: 2,
   memberCount: 4,
-  certificateCount
+  certificateCount,
+  isMember: true
 });
 
 const applications: TPkiApplicationListItem[] = [
@@ -109,6 +111,11 @@ const toFilters = (condition: TAlert["condition"]) =>
 const savedFlag = (value: unknown, previous: unknown) =>
   value === null ? false : Boolean(value) || Boolean(previous);
 
+const isUrlChanged = (savedUrl: unknown, url: unknown) =>
+  typeof savedUrl === "string" &&
+  savedUrl !== "" &&
+  normalizeWebhookUrl(savedUrl) !== normalizeWebhookUrl(typeof url === "string" ? url : undefined);
+
 export const toStoredChannel = (
   input: TAlertChannelInput,
   previous?: TAlertChannelEmbedded
@@ -116,7 +123,8 @@ export const toStoredChannel = (
   const config = input.config ?? {};
   const before = previous?.config ?? {};
   const stored: Record<AlertChannelType, () => Record<string, unknown>> = {
-    [AlertChannelType.Email]: () => ({}),
+    [AlertChannelType.Email]: () =>
+      config.sendOneEmailToAllRecipients === true ? { sendOneEmailToAllRecipients: true } : {},
     [AlertChannelType.SlackApp]: () => ({
       workflowIntegrationId: config.workflowIntegrationId,
       channels: config.channels ?? []
@@ -124,8 +132,11 @@ export const toStoredChannel = (
     [AlertChannelType.Slack]: () => ({
       hasWebhookUrl: savedFlag(config.webhookUrl, before.hasWebhookUrl)
     }),
+    [AlertChannelType.MicrosoftTeams]: () => ({
+      hasWebhookUrl: savedFlag(config.webhookUrl, before.hasWebhookUrl)
+    }),
     [AlertChannelType.Webhook]: () => {
-      const urlChanged = Boolean(before.url) && before.url !== config.url;
+      const urlChanged = isUrlChanged(before.url, config.url);
       const keep = (field: string, flag: string) =>
         config.authType === before.authType && !urlChanged
           ? savedFlag(config[field], before[flag])
@@ -148,7 +159,14 @@ export const toStoredChannel = (
     },
     [AlertChannelType.PagerDuty]: () => ({
       hasIntegrationKey: savedFlag(config.integrationKey, before.hasIntegrationKey)
-    })
+    }),
+    [AlertChannelType.IncidentIo]: () => {
+      const urlChanged = isUrlChanged(before.url, config.url);
+      return {
+        url: config.url,
+        hasToken: urlChanged ? Boolean(config.token) : savedFlag(config.token, before.hasToken)
+      };
+    }
   };
   return {
     id: input.id ?? crypto.randomUUID(),
@@ -217,7 +235,8 @@ const syncAlerts = () => [
       config: {},
       recipients: [
         { principalType: AlertPrincipalType.ProjectAdmins, principalId: IDENTITY_PROJECT_ID },
-        { principalType: AlertPrincipalType.User, principalId: "u-sarah" }
+        { principalType: AlertPrincipalType.User, principalId: "u-sarah" },
+        { principalType: AlertPrincipalType.Email, principalId: "payments-oncall@acme.com" }
       ]
     },
     {
@@ -245,6 +264,31 @@ const syncAlerts = () => [
       recipients: []
     }
   ])
+];
+
+const rotationAlerts = () => [
+  alert({
+    id: "7da4f063-9051-4c3b-b8f2-4e1a0b3c5d73",
+    name: "Rotation failure alert",
+    eventType: AlertEventType.SecretRotationFailed,
+    resourceType: AlertResourceType.SecretRotation,
+    resourceId: "rotation-ledger-app-db-creds",
+    projectId: IDENTITY_PROJECT_ID,
+    condition: null,
+    channels: [
+      {
+        id: "c1a2b3c4-0301-4000-8000-000000000001",
+        name: "Email",
+        channelType: AlertChannelType.Email,
+        enabled: true,
+        config: {},
+        recipients: [
+          { principalType: AlertPrincipalType.ProjectAdmins, principalId: IDENTITY_PROJECT_ID },
+          { principalType: AlertPrincipalType.Email, principalId: "ledger-dba@acme.com" }
+        ]
+      }
+    ]
+  })
 ];
 
 const identityAlerts = () => [
@@ -562,6 +606,7 @@ const alerts = createFixtureStore<TAlert[]>([
   }),
   ...identityAlerts(),
   ...syncAlerts(),
+  ...rotationAlerts(),
   ...orgAlerts()
 ]);
 
@@ -600,6 +645,7 @@ export const alertsDemo: CertManagerAlertsAdapter = {
           (!resourceId || entry.resourceId === resourceId)
       ),
     isPending: false,
+    isFetchedAfterMount: true,
     error: null
   }),
   useCreateAlert: fixtureMutation(addDemoAlert),

@@ -2,8 +2,8 @@ import { AsnConvert } from "@peculiar/asn1-schema";
 import { Name } from "@peculiar/asn1-x509";
 import * as x509 from "@peculiar/x509";
 
+import { AppConnectionProvider } from "@app/domains/platform/app-connections/ce/module";
 import { BadRequestError } from "@app/lib/errors";
-import { AppConnection } from "@app/services/app-connection/app-connection-enums";
 import { CrlReason } from "@app/services/certificate/certificate-types";
 
 import { CaStatus, CaType } from "../certificate-authority-enums";
@@ -16,26 +16,24 @@ const { client } = vi.hoisted(() => ({
 
 vi.mock("@app/lib/logger", () => ({ logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() } }));
 vi.mock("./godaddy-api-client", () => ({ createGoDaddyApiClient: () => client }));
-vi.mock("@app/services/app-connection/app-connection-fns", () => ({
-  decryptAppConnectionCredentials: vi.fn().mockResolvedValue({ apiKey: "key", apiSecret: "secret" })
-}));
 
 const CA_ID = "ca-1";
 const SERIAL_NUMBER = "0a1b";
 const GODADDY_CERTIFICATE_ID = "godaddy-cert-1";
 const REVOKE_ERROR = new BadRequestError({
-  message: `GoDaddy certificate revocation for ${GODADDY_CERTIFICATE_ID} failed: Certificate state does not allow revoke`
+  message: `GoDaddy certificate revocation for ${GODADDY_CERTIFICATE_ID} failed: Certificate state does not allow revoke`,
+  error: { httpStatus: 409 }
 });
 
 const buildFns = (renewedByCertificateId: string | null = null) =>
   GoDaddyCertificateAuthorityFns({
-    appConnectionDAL: {
-      findById: vi.fn().mockResolvedValue({
+    connectionAccessService: {
+      reveal: vi.fn().mockResolvedValue({
         id: "connection-1",
-        app: AppConnection.GoDaddy,
+        app: AppConnectionProvider.GoDaddy,
         orgId: "org-1",
         projectId: null,
-        encryptedCredentials: Buffer.from("")
+        credentials: { apiKey: "key", apiSecret: "secret" }
       })
     },
     certificateAuthorityDAL: {
@@ -84,9 +82,27 @@ describe("GoDaddy revokeCertificate", () => {
       status: GoDaddyCertificateStatus.Revoked
     });
 
-    await expect(revoke()).resolves.toBeUndefined();
+    await expect(revoke()).resolves.toEqual({ alreadyRevoked: true });
     expect(client.getCertificate).toHaveBeenCalledWith(GODADDY_CERTIFICATE_ID);
   });
+
+  test.each([
+    ["no response", undefined],
+    ["a server error", 502]
+  ])(
+    "credits the requester when the revoke got %s but GoDaddy now reports the certificate revoked",
+    async (_label, httpStatus) => {
+      client.revokeCertificate.mockRejectedValue(
+        new BadRequestError({ message: "GoDaddy certificate revocation failed: timeout", error: { httpStatus } })
+      );
+      client.getCertificate.mockResolvedValue({
+        certificateId: GODADDY_CERTIFICATE_ID,
+        status: GoDaddyCertificateStatus.Revoked
+      });
+
+      await expect(revoke()).resolves.toEqual({ alreadyRevoked: false });
+    }
+  );
 
   test("throws the revoke error when the certificate isn't revoked at GoDaddy", async () => {
     client.getCertificate.mockResolvedValue({
@@ -115,7 +131,7 @@ describe("GoDaddy revokeCertificate", () => {
   test("doesn't read the certificate back when the revoke succeeds", async () => {
     client.revokeCertificate.mockResolvedValue(undefined);
 
-    await expect(revoke()).resolves.toBeUndefined();
+    await expect(revoke()).resolves.toEqual({ alreadyRevoked: false });
     expect(client.getCertificate).not.toHaveBeenCalled();
   });
 });
