@@ -89,7 +89,7 @@ export const IdentityDetailsSection = ({
             <DetailValue>{data.identity.name}</DetailValue>
           </Detail>
           <Detail>
-            <DetailLabel>ID</DetailLabel>
+            <DetailLabel>Machine identity ID</DetailLabel>
             <DetailValue className="flex items-center gap-x-1">
               {data.identity.id}
               <Tooltip hoverable delayDuration={50}>

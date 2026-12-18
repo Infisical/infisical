@@ -116,7 +116,7 @@ export const ProjectIdentityDetailsSection = ({
               <DetailValue>{identity.name}</DetailValue>
             </Detail>
             <Detail>
-              <DetailLabel>ID</DetailLabel>
+              <DetailLabel>Machine identity ID</DetailLabel>
               <DetailValue className="flex items-center gap-x-1">
                 {identity.id}
                 <Tooltip>

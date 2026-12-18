@@ -285,7 +285,7 @@ const DetailsCard = ({
         items={[
           ["Name", identity.name],
           [
-            "ID",
+            "Machine identity ID",
             <CopyValue key="id" value={identity.id} label="Copy machine identity ID">
               <code>{identity.id}</code>
             </CopyValue>
