@@ -376,6 +376,20 @@ no foreign key and a rolled-back delete must keep them. The v1 create also count
 `organizationsService.within(tx).lockAndCountBillableOrgActors`. These run in `IdentityLifecycle`
 (`ce/services/helpers/identity-lifecycle.ts`); no other Machine Identities code hands its `tx` to another domain.
 
+### Approvals joins legacy transactions
+
+A product's write has to commit with the approval rows it implies: a secret change request with its approval request,
+a policy with its delegated approver and auto-approval rules, a removed member with the approver rows that named them.
+Legacy callers (the secret access and secret change services, PAM, certificates, signers, PKI Application, signer and
+group memberships, project environments) join through `sealKnexTransaction`.
+
+- Seven services expose `within(tx)`, each returning a narrow type with only the methods a caller may run inside its
+  transaction: `approvalPolicyService`, `approvalRequestService`, `approvalLifecycleService`, `approvalGrantService`,
+  `approvalRevisableReviewService`, `delegatedApprovalService` and `autoApprovalService`.
+- Auto-approval evaluation and a type's network calls never run inside: `autoApprovalService.evaluate` is called
+  before the transaction opens.
+- See `platform/approvals/AGENTS.md` for the lock order and for closing requests through the lifecycle methods.
+
 ### Actors
 
 `TPrincipal` (`lib/auth/principal.ts`) is who is calling; `Actor` (`lib/actor-context/actor.ts`) is who holds access.
