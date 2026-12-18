@@ -779,7 +779,7 @@ export const productSettingsDemo: ProductSettingsAdapter = {
     const projects = linksOf(templateId, linkedProjects.use())
       .filter((link) => !needle || link.projectName.includes(needle))
       .map(({ templateId: _templateId, ...project }) => project);
-    return ok({ projects, totalCount: projects.length });
+    return { ...ok({ projects, totalCount: projects.length }), refetch: async () => undefined };
   },
   useProjectTemplateV2ApplyPreview: ({ templateId, revision }, options) => {
     const links = linkedProjects.use();

@@ -47,7 +47,10 @@ import type {
   TProjectTemplateV2LinkedProject
 } from "@app/hooks/api/projectTemplatesV2";
 import type { TProjectRole } from "@app/hooks/api/roles/types";
-import { useTemplateV2ApplyWatch } from "@app/hooks/useTemplateV2ApplyWatch";
+import {
+  useRefreshAppliedProjects,
+  useTemplateV2ApplyWatch
+} from "@app/hooks/useTemplateV2ApplyWatch";
 import { ProjectTypePermissionSubjects } from "@app/pages/project/RoleDetailsBySlugPage/components/ProjectRoleModifySection.utils";
 
 import { useOrgId, useOrgPermission } from "../../../access/permissions";
@@ -244,13 +247,19 @@ const TemplateV2Editor = ({
   const withEnvironments = base.type === ProjectType.SecretManager;
   const apply = productSettings.useApplyProjectTemplateV2();
   const applyWatch = useTemplateV2ApplyWatch();
-  const { data: linkedData, isPending: linkedPending } =
-    productSettings.useProjectTemplateV2LinkedProjects(
-      { templateId: base.id },
-      { applyWatch: applyWatch.watch }
-    );
+  const {
+    data: linkedData,
+    isPending: linkedPending,
+    error: linkedError,
+    refetch: refetchLinked
+  } = productSettings.useProjectTemplateV2LinkedProjects(
+    { templateId: base.id },
+    { applyWatch: applyWatch.watch }
+  );
+  useRefreshAppliedProjects(linkedData?.projects, applyWatch.watch);
   const statusRows = withSyncStatus(linkedData?.projects ?? [], base.revision, applyWatch.watch);
-  const linkedCount = linkedData?.totalCount ?? 0;
+  const { upToDate, behind, applying, failed: failedCount } = base.syncSummary;
+  const linkedCount = linkedData?.totalCount ?? upToDate + behind + applying + failedCount;
   const behindCount = statusRows.filter(
     (row) => row.syncStatus === TemplateV2SyncStatus.Behind
   ).length;
@@ -502,6 +511,7 @@ const TemplateV2Editor = ({
             <TemplateV2LinkedProjectsTable
               rows={statusRows}
               loading={linkedPending}
+              onReload={linkedError && !linkedData ? () => refetchLinked() : undefined}
               revision={base.revision}
               retry={retry}
             />

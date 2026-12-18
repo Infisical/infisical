@@ -74,7 +74,9 @@ export type ProductSettingsAdapter = {
   useProjectTemplateV2LinkedProjects: (
     params: { templateId: string; search?: string },
     options?: { enabled?: boolean; applyWatch?: TTemplateV2ApplyWatch }
-  ) => V4QueryResult<TListProjectTemplateV2LinkedProjectsResponse>;
+  ) => V4QueryResult<TListProjectTemplateV2LinkedProjectsResponse> & {
+    refetch: () => Promise<unknown>;
+  };
   useProjectTemplateV2ApplyPreview: (
     dto: TPreviewProjectTemplateV2ApplyDTO,
     options?: { enabled?: boolean }

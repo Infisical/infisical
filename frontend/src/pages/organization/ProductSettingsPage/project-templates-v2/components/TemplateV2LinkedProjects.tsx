@@ -10,6 +10,8 @@ import {
   CardHeader,
   CardTitle,
   Empty,
+  EmptyContent,
+  EmptyDescription,
   EmptyHeader,
   EmptyTitle,
   InputGroup,
@@ -91,6 +93,9 @@ type Props = {
   projects: TTemplateV2LinkedProjectRow[];
   revision: number;
   isLoading: boolean;
+  // Set when the list couldn't be loaded, so it isn't mistaken for a template with no projects.
+  hasLoadError: boolean;
+  onReload: () => void;
   retryingProjectId?: string;
   retryDisabledReason?: string;
   canRetry: boolean;
@@ -101,6 +106,8 @@ export const TemplateV2LinkedProjects = ({
   projects,
   revision,
   isLoading,
+  hasLoadError,
+  onReload,
   retryingProjectId,
   retryDisabledReason,
   canRetry,
@@ -135,74 +142,89 @@ export const TemplateV2LinkedProjects = ({
             placeholder="Search projects..."
           />
         </InputGroup>
-        {!isLoading && filtered.length === 0 ? (
+        {hasLoadError && (
           <Empty className="border border-dashed">
             <EmptyHeader>
-              <EmptyTitle>
-                {term
-                  ? "No linked projects match search"
-                  : "No projects have been created from this template yet"}
-              </EmptyTitle>
+              <EmptyTitle>Couldn&apos;t load the linked projects</EmptyTitle>
+              <EmptyDescription>Try again in a moment.</EmptyDescription>
             </EmptyHeader>
+            <EmptyContent>
+              <Button variant="outline" onClick={onReload}>
+                <RotateCw className="size-4" />
+                Try Again
+              </Button>
+            </EmptyContent>
           </Empty>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Project</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Detail</TableHead>
-                <TableHead>Last Applied</TableHead>
-                <TableHead />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {isLoading &&
-                skeletonRowIds.map((rowId) => (
-                  <TableRow key={rowId}>
-                    {tableColumnKeys.map((columnKey) => (
-                      <TableCell key={`${rowId}-${columnKey}`}>
-                        <Skeleton className="h-5 w-full" />
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))}
-              {filtered.map((project) => {
-                const isApplied =
-                  project.syncStatus === TemplateV2SyncStatus.UpToDate ||
-                  project.syncStatus === TemplateV2SyncStatus.Behind;
-                return (
-                  <TableRow key={project.projectId}>
-                    <TableCell className="max-w-0 truncate">{project.projectName}</TableCell>
-                    <TableCell>
-                      <TemplateV2SyncStatusBadge status={project.syncStatus} />
-                    </TableCell>
-                    <TableCell className="max-w-0 text-muted">
-                      <span className="line-clamp-2 break-words">
-                        {describeDetail(project, revision)}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-muted">
-                      {isApplied
-                        ? formatDistanceToNow(new Date(project.updatedAt), { addSuffix: true })
-                        : "-"}
-                    </TableCell>
-                    <TableCell className="w-5">
-                      {canRetry && isRetryableSyncStatus(project.syncStatus) && (
-                        <TemplateV2RetryButton
-                          project={project}
-                          isPending={retryingProjectId === project.projectId}
-                          disabledReason={retryDisabledReason}
-                          onRetry={onRetry}
-                        />
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
         )}
+        {!hasLoadError &&
+          (!isLoading && filtered.length === 0 ? (
+            <Empty className="border border-dashed">
+              <EmptyHeader>
+                <EmptyTitle>
+                  {term
+                    ? "No linked projects match search"
+                    : "No projects have been created from this template yet"}
+                </EmptyTitle>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Project</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Detail</TableHead>
+                  <TableHead>Last Applied</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {isLoading &&
+                  skeletonRowIds.map((rowId) => (
+                    <TableRow key={rowId}>
+                      {tableColumnKeys.map((columnKey) => (
+                        <TableCell key={`${rowId}-${columnKey}`}>
+                          <Skeleton className="h-5 w-full" />
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))}
+                {filtered.map((project) => {
+                  const isApplied =
+                    project.syncStatus === TemplateV2SyncStatus.UpToDate ||
+                    project.syncStatus === TemplateV2SyncStatus.Behind;
+                  return (
+                    <TableRow key={project.projectId}>
+                      <TableCell className="max-w-0 truncate">{project.projectName}</TableCell>
+                      <TableCell>
+                        <TemplateV2SyncStatusBadge status={project.syncStatus} />
+                      </TableCell>
+                      <TableCell className="max-w-0 text-muted">
+                        <span className="line-clamp-2 break-words">
+                          {describeDetail(project, revision)}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-muted">
+                        {isApplied
+                          ? formatDistanceToNow(new Date(project.updatedAt), { addSuffix: true })
+                          : "-"}
+                      </TableCell>
+                      <TableCell className="w-5">
+                        {canRetry && isRetryableSyncStatus(project.syncStatus) && (
+                          <TemplateV2RetryButton
+                            project={project}
+                            isPending={retryingProjectId === project.projectId}
+                            disabledReason={retryDisabledReason}
+                            onRetry={onRetry}
+                          />
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          ))}
       </CardContent>
     </Card>
   );

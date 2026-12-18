@@ -88,7 +88,9 @@ const RoleOptions = ({
 }: Pick<RoleEditorProps, "role" | "isCustom" | "isDefault" | "can" | "lockedReason"> & {
   onOpen: (overlay: Overlay) => void;
 }) => {
-  const builtInNote = lockedReason ?? (isCustom ? undefined : BUILT_IN);
+  const readOnlyNote = isCustom ? undefined : BUILT_IN;
+  // A template-managed role can still be duplicated: the copy is the project's own.
+  const builtInNote = lockedReason ?? readOnlyNote;
   const copy = async (value: string, title: string) => {
     if (await copyText(value)) toast({ tone: "neutral", title });
   };
@@ -116,7 +118,7 @@ const RoleOptions = ({
           Edit role
         </DropdownMenuItem>
         <DropdownMenuItem
-          disabledReason={builtInNote ?? (can.create ? undefined : RESTRICTED)}
+          disabledReason={readOnlyNote ?? (can.create ? undefined : RESTRICTED)}
           onSelect={() => onOpen("duplicate")}
         >
           <Icon name="copy" />

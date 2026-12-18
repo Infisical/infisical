@@ -53,7 +53,7 @@ export const SyncSummaryBadges = ({
   const badges = [
     summary.applying > 0 && (
       <Badge key="applying" tone="info" icon="sync">
-        Applying
+        {`${summary.applying} applying`}
       </Badge>
     ),
     summary.failed > 0 && (
@@ -152,11 +152,14 @@ export const withSyncStatus = (
 export const TemplateV2LinkedProjectsTable = ({
   rows,
   loading,
+  onReload,
   revision,
   retry
 }: {
   rows: StatusRow[];
   loading: boolean;
+  // Set when the list couldn't be loaded, so it isn't mistaken for a template with no projects.
+  onReload?: () => void;
   revision: number;
   retry: RetryControl;
 }) => {
@@ -164,7 +167,9 @@ export const TemplateV2LinkedProjectsTable = ({
     table: "projectTemplateV2LinkedProjectsTable",
     rows,
     initialSort: { columnId: "status", direction: "asc" },
-    matches: (row, needle) => row.projectName.toLowerCase().includes(needle),
+    matches: (row, needle) =>
+      row.projectName.toLowerCase().includes(needle) ||
+      row.projectSlug.toLowerCase().includes(needle),
     compare: (a, b, column) => {
       if (column === "status")
         return STATUS_ORDER.indexOf(a.syncStatus) - STATUS_ORDER.indexOf(b.syncStatus);
@@ -235,7 +240,18 @@ export const TemplateV2LinkedProjectsTable = ({
       <Inline gap={8}>
         <ListToolbar search={list.search} onSearch={list.setSearch} placeholder="Search projects" />
       </Inline>
-      {loading || list.filtered.length > 0 ? (
+      {onReload && (
+        <Alert
+          tone="bad"
+          title="Couldn't load the linked projects"
+          actions={
+            <Button variant="outline" size="sm" onClick={onReload}>
+              Retry
+            </Button>
+          }
+        />
+      )}
+      {!onReload && (loading || list.filtered.length > 0) && (
         <DataTable
           label="Linked projects"
           rows={list.pageRows}
@@ -248,16 +264,18 @@ export const TemplateV2LinkedProjectsTable = ({
           rowLabel={(row) => row.projectName}
           pagination={loading ? undefined : list.pagination}
         />
-      ) : (
-        (rows.length > 0 && <NoResultsState onClear={() => list.setSearch("")} />) || (
+      )}
+      {!onReload &&
+        !loading &&
+        list.filtered.length === 0 &&
+        ((rows.length > 0 && <NoResultsState onClear={() => list.setSearch("")} />) || (
           <EmptyState
             size="sm"
             icon="layout-grid"
             title="No linked projects"
             description="Projects created from this template show up here."
           />
-        )
-      )}
+        ))}
     </Stack>
   );
 };
@@ -344,6 +362,7 @@ const PreviewRow = ({ project }: { project: TProjectTemplateV2ApplyPreviewProjec
           </Text>
         ))}
         {phrases.length > 0 && <Text muted>{sentence(phrases)}</Text>}
+        {!phrases.length && !project.problems.length && <Text muted>No changes.</Text>}
         {project.warnings.map((warning) => (
           <Text key={warning} muted className="break-words">
             {warning}
@@ -382,8 +401,11 @@ export const TemplateV2ReviewApplyDialog = ({
   );
   const isConflict = conflict || isTemplateV2ConflictError(previewError);
   const projects = preview?.projects ?? [];
-  const changing = projects.filter((project) => project.hasChanges);
-  const unchanged = projects.filter((project) => !project.hasChanges);
+  // A project with nothing to change still gets its own row when it has problems or warnings to show.
+  const hasDetails = (project: TProjectTemplateV2ApplyPreviewProject) =>
+    project.hasChanges || project.problems.length > 0 || project.warnings.length > 0;
+  const changing = projects.filter(hasDetails);
+  const unchanged = projects.filter((project) => !hasDetails(project));
   const failing = projects.filter((project) => project.problems.length > 0).length;
 
   const submit = async () => {

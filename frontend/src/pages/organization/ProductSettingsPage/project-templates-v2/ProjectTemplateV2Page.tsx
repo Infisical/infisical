@@ -47,7 +47,7 @@ import {
   TSectionUpdate,
   TTemplateV2SectionKey
 } from "@app/helpers/projectTemplateV2";
-import { usePopUp, useTemplateV2ApplyWatch } from "@app/hooks";
+import { usePopUp, useRefreshAppliedProjects, useTemplateV2ApplyWatch } from "@app/hooks";
 import { ProjectType } from "@app/hooks/api/projects/types";
 import {
   TProjectTemplateV2,
@@ -107,11 +107,16 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
   const deleteTemplate = useDeleteProjectTemplateV2();
   const applyTemplate = useApplyProjectTemplateV2();
   const applyWatch = useTemplateV2ApplyWatch();
-  const { data: linkedProjectsData, isPending: isLoadingLinkedProjects } =
-    useListProjectTemplateV2LinkedProjects(
-      { templateId: template.id },
-      { applyWatch: applyWatch.watch }
-    );
+  const {
+    data: linkedProjectsData,
+    isPending: isLoadingLinkedProjects,
+    isError: hasLinkedProjectsError,
+    refetch: refetchLinkedProjects
+  } = useListProjectTemplateV2LinkedProjects(
+    { templateId: template.id },
+    { applyWatch: applyWatch.watch }
+  );
+  useRefreshAppliedProjects(linkedProjectsData?.projects, applyWatch.watch);
   const { popUp, handlePopUpOpen, handlePopUpToggle, handlePopUpClose } = usePopUp([
     "editDetails",
     "deleteTemplate",
@@ -237,6 +242,15 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
         projectId
       });
       applyWatch.start(watched);
+      const projectName = linkedProjectsData?.projects.find(
+        (project) => project.projectId === projectId
+      )?.projectName;
+      createNotification({
+        text: projectName
+          ? `Applying "${template.name}" to "${projectName}" again`
+          : `Applying "${template.name}" to the project again`,
+        type: "success"
+      });
     } catch (error) {
       if (isTemplateV2ConflictError(error)) setHasApplyConflict(true);
     } finally {
@@ -452,6 +466,8 @@ const ProjectTemplateV2Editor = ({ template, onBack, onReload }: EditorProps) =>
             projects={linkedProjects}
             revision={template.revision}
             isLoading={isLoadingLinkedProjects}
+            hasLoadError={hasLinkedProjectsError && !linkedProjectsData}
+            onReload={() => refetchLinkedProjects()}
             retryingProjectId={retryingProjectId}
             retryDisabledReason={applyDisabledReason}
             canRetry={canApply}
